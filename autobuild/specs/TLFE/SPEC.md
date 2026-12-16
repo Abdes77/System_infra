@@ -367,17 +367,15 @@ lists the contact pages). Reading PDFs. Fetching team pages per tenant (TLFG). E
   check has no `unknown`.
 - `domain_age` uses IANA's RDAP bootstrap instead of `rdap.org`'s redirects, so the gate policy
   names the one host called.
-- A blocked site key is expected to answer `busy` to every claim until its `blocked_until`
-  (TLFB's `leadfinder_shared_block`); TLFES08's test pins it, and if TLFB's claim answers
-  otherwise the step records a finding for TLFB instead of working around it.
-- Free tool answers are shared as kind `lookup` (public inputs: domain or registry id); answers of
-  the runner's `records` businesses never are.
-- The gate is a placeholder here so that the facts step has one place where a paid call is asked
-  for; TLFF replaces `runner/gate.ts`. The tool-kind map is a file this track creates and TLFF
-  appends to.
-- If the runner of TLFR offers no hook to add facts to `ScoringInput` and to the filter
-  environment, the step that needs it changes the one place where TLFR builds them, and its report
-  names the lines.
+- A blocked site key answers `busy` to every claim until its `blocked_until` (TLFB), and a caller
+  cannot tell busy from blocked; so a business whose claim stays `busy` 900 s (longer than one
+  600 s lease and a renewal) is given up for the run as `site_busy` instead of waiting 7 days.
+- Free tool answers that make a request are shared as kind `lookup` (public inputs: domain or
+  registry id, and catalog-fixed params only); page tools are computed per tenant from the
+  digest; answers of the runner's `records` businesses are never shared.
+- The gate is a placeholder here, with TLFF's exact signature, so that the facts step has one
+  place where a paid call is asked for; TLFF replaces `runner/gate.ts`. The tool-kind map is a
+  file this track creates and TLFF appends to.
 - Tool labels are catalog keys `leadfinder.sources.tool.<id>`; step labels
   `leadfinder.runner.step.crawl` and `.facts`; review kinds `field_conflict`,
   `registry_name_mismatch`.
@@ -395,9 +393,13 @@ and `runner/`, `packages/leadfinder/src/index.ts`, `packages/leadfinder/package.
 `packages/server/src/leadfinder/sources/adapters/index.ts`,
 `packages/server/src/leadfinder/runner/steps/index.ts`, `packages/i18n/locales/en.json` and
 `ar-XB.json`, `packages/db/src/tenant-tables.ts`, `packages/db/test/tenant-rows.ts`,
-`packages/db/test/client-role.extras.json`, `tools/kpi/lf-world.mjs`, `tools/kpi/lf3.mjs` (the
-`--stage 2` mode, if missing), `packages/leadfinder/test/parity/differences.json`, `.env.example`,
-`THIRD_PARTY.md`, `docs/HUMAN_TODO.md`, `docs/HOWTO.md`, `autobuild/kpi.json`, `docs/KPI_LOG.md`.
+`packages/db/test/client-role.extras.json`, `tools/kpi/lf-world.mjs` (`WORLD_PARTS`),
+`tools/kpi/lf-worker.ts` (`LF_FAKES`), `tools/kpi/lf3.mjs` (TLFQ's `--stage 2` refusal replaced),
+`packages/server/src/leadfinder/runner/purge/index.ts`, the fact-provider line in
+`packages/server/src/leadfinder/runner/index.ts`, `packages/leadfinder/test/parity/differences.json`,
+`.env.example`, `THIRD_PARTY.md`, `docs/HUMAN_TODO.md`, `docs/HOWTO.md`, `autobuild/kpi.json`,
+`docs/KPI_LOG.md`. In case 2 of Q39.206 also TKNW's `packages/server/src/knowledge/crawl.ts` and
+`packages/knowledge/src/frontier.ts`, as that case says.
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |

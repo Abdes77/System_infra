@@ -529,12 +529,18 @@ There is no table of crawls and none of gate decisions: the crawl's state lives 
 while it runs and its result is the shared site digest plus the fact candidates; a gate decision is
 part of `leadfinder_leads.decision` and of the reservations by step.
 
-Purge (TLFQ): the schedule `leadfinder.purge` (daily, every tenant with `leadfinder.core`) deletes
+A snapshot's `features` are the `ScoringInput` the score used (`identityKey`, `facts` with each
+value's origin, `signals`, `reachability`, `segment`, `group`) plus `source` (the source entry id
+of the business's first raw row); for a `records` business, copied values are replaced by presence
+booleans.
+
+Purge (TLFQ): the schedule `leadfinder.purge` (daily, feature `core`) deletes
 in batches of 5,000 rows per slice, by the indexed time columns: `leadfinder_raw` older than the
 settings' `retention.rawDays` (default 90); businesses with no lead in state `passed` or
 `recorded`, unseen for `retention.rawDays`; snapshots older than 400 days; fact candidates past
 expiry plus 30 days; signals past expiry; people older than the `retentionDaysPersonal` of their
-business's country pack in the current settings (default 365), and names blanked where that pack's
+business's country pack in the current settings (default 365), and names and guessed addresses
+(`email_status` `mx_valid_guess`, built from the name) blanked where that pack's
 `storeNamedContacts` is false; exclusion keys of finished runs. Lead records are CRM
 data and are never purged by the module.
 
@@ -551,7 +557,8 @@ bounded batches.
 Fields added to `lead` (`0190f200-0000-7000-8000-000000036003`) in the CRM template itself
 (`templates/crm/objects/lead.json`), for every CRM tenant: `status` (choice `new`, `attempted`,
 `reached`, `qualified`, `meeting`, `proposal`, `won`, `lost`, `not_a_fit`, `opt_out`, `merged`;
-required, default `new`, indexed; the shared field of R12, the same key and options TINB4 uses),
+indexed and not required: no default member exists, and every part-39 writer sets `new` on create;
+the shared field of R12, the same key and options TINB4 uses),
 `website` (url), `city` (text), `country` (text, ISO 3166-1 alpha-2). The one of part 39 and TINB4
 that merges first adds `status` with all eleven options; the other finds it on main.
 

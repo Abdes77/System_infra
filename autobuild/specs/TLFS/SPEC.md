@@ -49,11 +49,11 @@ reader.
   return ['filter']; }` (TLFR later replaces that line); the `leadfinder` entry of
   `packages/api-contract/src/contract/index.ts` and `packages/server/src/procedures/index.ts`.
 - TLFB is merged: `reserve`, `markStarted`, `settle`, `release` (purpose keys `search:` …),
-  `takeLease`, `renewLease`, `dropLease`, `hostSlot`, `claimShared`, `renewShared`,
-  `sharedStarted`, `writeChunk`, `readChunk`, `finishShared`, `getShared(kind, keyHash)`,
-  `startingRef`, `parseAdoptRef`, `SHARED_LEASE_S` (600), `sharedObjects`, `apify()` (with `findRun(actorId, input, options, since)`), `ApifyError` (kinds
-  `retry`, `start_unknown`, `invalid`, `auth`, `out_of_credit`, `account_limit`, `not_found`,
-  `too_large`), `apifyCostMinor`, `createFakeApify`.
+  `takeLease`, `renewLease`, `dropLease`, `hostSlot`, `claimShared`, `renewShared`, `sharedStarted`,
+  `writeChunk`, `readChunk`, `finishShared`, `getShared(kind, keyHash)`, `startingRef`,
+  `parseAdoptRef`, `SHARED_LEASE_S` (600), `sharedObjects`, `apify()` (with `findRun(actorId, input,
+  options, since)`), `ApifyError` (kinds `retry`, `start_unknown`, `invalid`, `auth`,
+  `out_of_credit`, `account_limit`, `not_found`, `too_large`), `apifyCostMinor`, `createFakeApify`.
 - The record store: `RecordStore` (`packages/records/src/contract.ts`) with `store.list({ typeId,
   filter, sort, cursor, limit })`; the runner (TLFR) passes the run principal's store in the
   `ctx` of `advanceSearch`. The CRM `lead` type has name, email, phone,
@@ -64,18 +64,19 @@ reader.
 
 ## Requirements
 
-- **Q39.105 Search key and estimate.** Pure, `packages/leadfinder/src/sourcing/key.ts`, exported
-  by the package: `canonicalJson(value)` (keys sorted, no spaces, numbers as JSON gives them),
+- **Q39.105 Search key and estimate.** Pure, `packages/leadfinder/src/sourcing/key.ts`, exported by
+  the package: `canonicalJson(value)` (keys sorted, no spaces, numbers as JSON gives them),
   `searchKeyHash({ entry, version, input, resultLimit }) → string` (64 lower-case hex, SHA-256 of
   the canonical JSON; `input` is what the entry's `input(query, limit)` built from the search's
   public parameters and area), `estimateMinor(entry, resultLimit) → Minor` (`perResult`:
-  `ceil(resultLimit × perResultMicros / 10,000) + perRunMinor`; `compute`: `ceil(memoryMbytes /
-  1024 × timeoutSecs / 3600 × perComputeUnitMicros / 10,000) + ceil(extraUsdMax × 100)`, where
+  `ceil(resultLimit × perResultMicros / 10,000) + perRunMinor`; `compute`: `ceil(memoryMbytes / 1024
+  × timeoutSecs / 3600 × perComputeUnitMicros / 10,000) + ceil(extraUsdMax × 100)`, where
   `extraUsdMax` of the bound covers proxy and storage use; free entries 0) and
-  `apifyRunOptions(entry, resultLimit) → { maxItems?, maxTotalChargeUsd?, memoryMbytes?,
-  timeoutSecs }` (`timeoutSecs` always set: the bound's `timeoutSecs`, else 3,600). The estimate is an upper bound of what the run options let the vendor charge.
-  A test plants a tenant id, plan id, brief, filter and question in the plan around a search and
-  shows the key does not change; another shows a different `resultLimit` gives another key.
+  `apifyRunOptions(entry, resultLimit) → { maxItems?, maxTotalChargeUsd?, memoryMbytes?, timeoutSecs
+  }` (`timeoutSecs` always set: the bound's `timeoutSecs`, else 3,600). The estimate is an upper
+  bound of what the run options let the vendor charge. A test plants a tenant id, plan id, brief,
+  filter and question in the plan around a search and shows the key does not change; another shows a
+  different `resultLimit` gives another key.
 - **Q39.106 Candidates and priority.** Pure, `packages/leadfinder/src/sourcing/plan.ts`:
   `planSearches({ sourcing, entries, stats, remainingMinor, unworkedLeads, freeDone, paidDone })
   → SearchPick[]` (design 4.11). Candidates are every search crossed with every area whose
@@ -87,15 +88,15 @@ reader.
   `rphMeanMinor` scaled to 0..1 against the best search), 20 (pass share: n = results, data =
   passed / results) and 5 (new share: n = results, data = newResults / results, prior 1.0).
 - **Q39.107 Picks and stops.** Picks: `round(n × exploreShare)` explore picks with the least data
-  first (results ascending), the rest by priority descending; ties by key hash; a pick only from
-  a search that is new or `pending`, or of a `records` entry whatever its state (it costs nothing;
+  first (results ascending), the rest by priority descending; ties by key hash; a pick only from a
+  search that is new or `pending`, or of a `records` entry whatever its state (it costs nothing;
   Q39.119). A `reading` row of an earlier run is not picked: the next run continues it with
-  `advanceSearch` and no reservation (`searchesOf(db, planId, { states: ['reading'] })`). Stops: at `maxSearchesPerRun` picks (paid entries, counting
-  `paidDone`), `maxFreeSearchesPerRun` (free entries, counting `freeDone`), when `unworkedLeads`
-  reaches `maxUnworkedLeads`, and when the next pick's estimate exceeds what is left of
-  `remainingMinor` (that pick is skipped and the next cheaper one may fit, as leadrank does).
-  Deterministic: the same input gives the same picks. Tests port leadrank's PASS checks of
-  `tests/steps/test_s13_sourcing.py` that concern targeting.
+  `advanceSearch` and no reservation (`searchesOf(db, planId, { states: ['reading'] })`). Stops: at
+  `maxSearchesPerRun` picks (paid entries, counting `paidDone`), `maxFreeSearchesPerRun` (free
+  entries, counting `freeDone`), when `unworkedLeads` reaches `maxUnworkedLeads`, and when the next
+  pick's estimate exceeds what is left of `remainingMinor` (that pick is skipped and the next
+  cheaper one may fit, as leadrank does). Deterministic: the same input gives the same picks. Tests
+  port leadrank's PASS checks of `tests/steps/test_s13_sourcing.py` that concern targeting.
 - **Q39.108 The search ledger.** `packages/db/migrations/tenant/3920_leadfinder_searches.sql`
   creates `tenant.leadfinder_searches` exactly as design 3.2 row TLFS, plus one column `work jsonb
   not null default '{}'` (at most 4,096 bytes; Decisions); checks: `length(key_hash) = 32`,
@@ -104,17 +105,17 @@ reader.
   `packages/db/src/schema/tenant.ts`; a row factory in `packages/db/test/tenant-rows.ts`; a line in
   `packages/db/test/client-role.extras.json`; `TENANT_TABLES` restore kind `keep` (a paid search is
   never paid twice, also after a restore).
-- **Q39.109 Ledger functions.** `packages/server/src/leadfinder/sources/ledger.ts`, exported
-  through `sources/index.ts`; the runner (TLFR) calls the two writers inside its own
-  `commitChange`: `recordPicks(tx, { planId, runId, picks })` in the slice commit that plans the
-  searches (inserts `pending` rows on conflict do nothing, `first_run_id` the run; a picked
-  `records` search not yet picked by this run is set back to `pending` with its cursor cleared and
-  `work.runId` = the run), `searchesOf(db, planId, { states?, cursor?,
-  limit? }) → SearchRow[]` (also the `SearchStat` list for `planSearches`), and
-  `markChunkRead(tx, { planId, keyHash, chunk, results, newResults, last })` which the runner calls
-  inside the `commitChange` that takes the chunk's leads in: it advances `read_chunks` only from
-  `chunk` to `chunk + 1` (else `CONFLICT chunk_order`), adds the counts and, with `last`, sets
-  `complete`. Every other change of a row is one `commitChange` of `advanceSearch`.
+- **Q39.109 Ledger functions.** `packages/server/src/leadfinder/sources/ledger.ts`, exported through
+  `sources/index.ts`; the runner (TLFR) calls the two writers inside its own `commitChange`:
+  `recordPicks(tx, { planId, runId, picks })` in the slice commit that plans the searches (inserts
+  `pending` rows on conflict do nothing, `first_run_id` the run; a picked `records` search not yet
+  picked by this run is set back to `pending` with its cursor cleared and `work.runId` = the run),
+  and `markChunkRead(tx, { planId, keyHash, chunk, results, newResults, last })` in the
+  `commitChange` that takes the chunk's leads in (TLFR's intake): it advances `read_chunks` only
+  from `chunk` to `chunk + 1` (else `CONFLICT chunk_order`), adds the counts and, with `last`, sets
+  `complete`. The reader `searchesOf(db, planId, { states?, cursor?, limit? }) → SearchRow[]` also
+  gives the `SearchStat` list for `planSearches`. Every other change of a row is one `commitChange`
+  of `advanceSearch`.
 - **Q39.110 The adapter registry and contexts.** `packages/server/src/leadfinder/sources/
   adapters/index.ts` maps an adapter id to a `SourceAdapter` (design 4.5), one line per adapter;
   `sourceCtx(tenantId, entry, deadline) → SourceCtx` gives `egress(request)` that sets the policy
@@ -138,36 +139,36 @@ reader.
   an item that fails the schema or exceeds 4 KiB. Only mapped and stripped leads are written to
   the shared store, never raw vendor items. A test with planted person names in personal email
   addresses shows none in the written chunks.
-- **Q39.113 Reserve and claim.** `advanceSearch(db, ctx, search) → { state, wait?, items?,
-  chunk?, stop? }` in `packages/server/src/leadfinder/sources/advance.ts`, exported through
+- **Q39.113 Reserve and claim.** `advanceSearch(db, ctx, search) → { state, wait?, items?, chunk?,
+  stop? }` in `packages/server/src/leadfinder/sources/advance.ts`, exported through
   `sources/index.ts`; `ctx = { tenantId, runId, planId, deadline, runCeilingMinor,
-  stepCeilingMinor?, store: RecordStore, now?: () => Date }` (`store` is the run principal's
-  record store; `now` is forwarded as `{ now: ctx.now?.() }` to every `reserve`, `settle` and
-  `monthUsage` call; TLFS never calls `principalOf`); `stop` is `'no_cap' | 'month_cap' | 'run_cap' | 'step_cap' | 'overrun' |
-  'vendor_credit' | 'vendor_auth'`. For a `pending` public search: `reserve` (step `sourcing`,
-  purpose `search`, `purposeKey` `search:<planId>:<keyHash>` for the first reservation of the
-  search and `search:<planId>:<keyHash>#<n>` for every later one, with `n` = `work.reservations +
-  1` kept in `work` (a failed retry, a lost generation, a re-pick after a released or settled
-  reservation), the estimate of Q39.105); a refusal
-  returns it as `stop` and changes nothing. Then `claimShared('search', keyHash, 600)`: `fresh`
-  sets `generation`, state `reading` and settles the reservation at the stored cost (a reused
-  search costs exactly what the fresh one cost); `busy` returns `wait: 30` with the reservation
-  kept; `claimed` sets state `running` and keeps the generation and `adoptRef` in `work`.
-- **Q39.114 Start, adopt and poll.** A claimed search with no vendor run takes an `apify_runs`
-  lease (none: `wait: 60`) and calls `markStarted`; then, in one `commitChange`, it stores in
-  `work` the lease id, `startingAt` (the marker time) and `starts + 1`, and calls
+  stepCeilingMinor?, store: RecordStore, now?: () => Date }` (`store` is the run principal's record
+  store; `now` is forwarded as `{ now: ctx.now?.() }` to every `reserve`, `settle` and `monthUsage`
+  call; TLFS never calls `principalOf`); `stop` is `'no_cap' | 'month_cap' | 'run_cap' | 'step_cap'
+  | 'overrun' | 'vendor_credit' | 'vendor_auth'`. For a `pending` public search: `reserve` (step
+  `sourcing`, purpose `search`, `purposeKey` `search:<planId>:<keyHash>` for the first reservation
+  of the search and `search:<planId>:<keyHash>#<n>` for every later one, with `n` =
+  `work.reservations + 1` kept in `work` (a failed retry, a lost generation, a re-pick after a
+  released or settled reservation), the estimate of Q39.105); a refusal returns it as `stop` and
+  changes nothing. Then `claimShared('search', keyHash, 600)`: `fresh` sets `generation`, state
+  `reading` and settles the reservation at the stored cost (a reused search costs exactly what the
+  fresh one cost); `busy` returns `wait: 30` with the reservation kept; `claimed` sets state
+  `running` and keeps the generation and `adoptRef` in `work`.
+- **Q39.114 Start, adopt and poll.** A claimed search with no vendor run takes an `apify_runs` lease
+  (none: `wait: 60`) and calls `markStarted`; then, in one `commitChange`, it stores in `work` the
+  lease id, `startingAt` (the marker time) and `starts + 1`, and calls
   `sharedStarted(startingRef(startingAt))`; only then does it start, and it records the vendor run
   id and `startedAt` with `sharedStarted` and in `work`. A call that finds `startingAt` without a
   vendor run id (its own slice killed between start and record), an `adoptRef` that is a starting
   marker, and a `start_unknown` answer first look the run up with `findRun(actorId, input,
   apifyRunOptions(entry, resultLimit), startingAt − 2 minutes)`, which adopts only a run whose
-  options match exactly: found, it is adopted; not found, it is started only when `starts < 3`.
-  An `adoptRef` that is a run id is polled, not started. A vendor run still running
-  `timeoutSecs + 600` s after `work.startedAt` is aborted as in Q39.118, settled at its real cost,
-  and then follows the `FAILED` retry path of Q39.117. Every later call polls (at most every 30 s: `wait`), renews the
+  options match exactly: found, it is adopted; not found, it is started only when `starts < 3`. An
+  `adoptRef` that is a run id is polled, not started. A vendor run still running `timeoutSecs + 600`
+  s after `work.startedAt` is aborted as in Q39.118, settled at its real cost, and then follows the
+  `FAILED` retry path of Q39.117. Every later call polls (at most every 30 s: `wait`), renews the
   claim and the lease; a renewal answering false (the claim was taken over) or `StaleClaimError`
-  stops the work on that generation: the search returns to `pending` with its reservation kept
-  for the next call. `retry` and `account_limit` answers wait (`retryAfterS`, 60 s), never fail.
+  stops the work on that generation: the search returns to `pending` with its reservation kept for
+  the next call. `retry` and `account_limit` answers wait (`retryAfterS`, 60 s), never fail.
 - **Q39.115 Write chunks.** When the vendor run is ready the claimant reads the dataset from the
   offset in `work`, maps every item with TLFA's `mapItem(entry, item, keyHash, seq)`, strips it, and
   writes chunks of 500 (the last one shorter) with `writeChunk`, the next chunk number and offset
@@ -175,17 +176,17 @@ reader.
   mid-page stores nothing of that page and the next slice reads the page again (all or nothing per
   chunk). At the end: cost through `cost`, `settle`, `finishShared('ready', { chunks, items,
   costMinor, ttlSeconds: ttlDays × 86,400 })`, `dropLease`, state `reading`, `charged_minor` set.
-- **Q39.116 Read chunks.** In `reading`, `advanceSearch` returns the next chunk `read_chunks` of
-  the row's generation with `readChunk`, its leads re-validated against the `Lead` schema, as
-  `items` with `chunk`; the runner takes them in and calls `markChunkRead`. A generation that is
-  gone (`null`) before every chunk was read returns the search to `pending` with a new
-  reservation under the next `#<n>` key (a lost entry is fetched again, the rows already read stay counted). At most 2,000
-  leads per call.
+- **Q39.116 Read chunks.** In `reading`, `advanceSearch` returns the next chunk `read_chunks` of the
+  row's generation with `readChunk`, its leads re-validated against the `Lead` schema, as `items`
+  with `chunk`; the runner takes them in and calls `markChunkRead`. A generation that is gone
+  (`null`) before every chunk was read returns the search to `pending` with a new reservation under
+  the next `#<n>` key (a lost entry is fetched again, the rows already read stay counted). At most
+  2,000 leads per call.
 - **Q39.117 Failures.** `invalid` (400): state `invalid`, the reservation settled at the cost
-  reported (0 when no run started), `finishShared('failed')`. A vendor `FAILED` run is costed at
-  its real cost and settled; the search is retried up to 3 attempts with a new reservation each
-  under the next `#<n>` key, then `failed`. `out_of_credit`: `stop: 'vendor_credit'`, reservation kept, one
-  Sentry error per hour across the installation (`job_cursor` key
+  reported (0 when no run started), `finishShared('failed')`. A vendor `FAILED` run is costed at its
+  real cost and settled; the search is retried up to 3 attempts with a new reservation each under
+  the next `#<n>` key, then `failed`. `out_of_credit`: `stop: 'vendor_credit'`, reservation kept,
+  one Sentry error per hour across the installation (`job_cursor` key
   `leadfinder.apify.credit_reported`). `auth` and `not_found`: `stop: 'vendor_auth'`, the search
   `failed`, the reservation settled at 0 or released if not started, one Sentry error per hour. A
   settle answering `overrun` returns `stop: 'overrun'`. A failed shared row is finished with TTL 0
@@ -196,12 +197,12 @@ reader.
   `pending` row with an unstarted reservation releases it.
 - **Q39.119 The records kind.** A `records` entry skips the shared store, the claim and the
   reservation. It reads the type its entry names through the binding (`resolveBinding`) with
-  `ctx.store` (the run principal's record store) through `store.list` with the entry's `where`
-  and a cursor kept in `work`, at most 500 records per call; each lead carries `record { typeId, recordId }` and the
-  bound fields for that call only; nothing is written to the shared store or to an object, and
-  the ledger keeps counts only. Its search key is the hash of `{ entry, version, typeId, where,
-  resultLimit }` and never leaves the tenant table. TLFS adds the entry `records_leads` (type key
-  `lead`, fields name, website, phone, email, city, country from the binding), not public, free.
+  `ctx.store` (the run principal's record store) through `store.list` with the entry's `where` and a
+  cursor kept in `work`, at most 500 records per call; each lead carries `record { typeId, recordId
+  }` and the bound fields for that call only; nothing is written to the shared store or to an
+  object, and the ledger keeps counts only. Its search key is the hash of `{ entry, version, typeId,
+  where, resultLimit }` and never leaves the tenant table. TLFS adds the entry `records_leads` (type
+  key `lead`, fields name, website, phone, email, city, country from the binding), not public, free.
   At each run's first pick a `records` search is set back to `pending` with its cursor cleared
   (`recordPicks`, Q39.109), so records added since the last run are read.
 - **Q39.120 `leadfinder.menus.get`.** Contract
@@ -210,9 +211,10 @@ reader.
   'tenant'`, `grant: 'customize'`, `effect: 'read'`; input `{ menu: 'sources' | 'tools' | 'steps' |
   'facts' | 'signals' | 'roles' }` → `{ version, entries }` from `menus(steps)` with `steps` =
   `stepKinds()` of `packages/server/src/leadfinder/runner/index.ts` (TLFC's stand-in `['filter']`,
-  which TLFR replaces; this track adds nothing to the runner folder). The contract and handler
-  are the member `menus` of TLFC's `leadfinder` entry in both index files. A source entry carries `configured: boolean` (Q39.110). Without the binding:
-  `CONFLICT leadfinder_not_included`; without `customize`: `FORBIDDEN`.
+  which TLFR replaces; this track adds nothing to the runner folder). The contract and handler are
+  the member `menus` of TLFC's `leadfinder` entry in both index files. A source entry carries
+  `configured: boolean` (Q39.110). Without the binding: `CONFLICT leadfinder_not_included`; without
+  `customize`: `FORBIDDEN`.
 - **Q39.121 Isolation and attack cases.** `packages/server/test/isolation/leadfinder-tlfs.test.ts`
   proves design section 5 cases 1 and 2 for the search ledger (B's plan ids and key hashes:
   nothing read, `markChunkRead` `NOT_FOUND`), 5 (B reusing A's search is charged exactly A's stored
@@ -271,22 +273,32 @@ The run, its phases, slices, states `waiting_budget` and `waiting_vendor`, the i
   a vendor run or a read after a crash.
 - `advanceSearch` returns more than 4.11 shows: `state`, `chunk` and `stop`, so the runner knows
   which chunk to mark and why to wait; `wait` and `items` keep their meaning.
-- A retry after a vendor `FAILED` run reserves again with `purposeKey`
-  `search:<planId>:<keyHash>#<attempt>` (attempt 2 and 3), because a settled reservation keeps its
-  key and the failed run's cost is real; the caps are checked for every attempt.
+- Every reservation of a search after its first uses `purposeKey` `search:<planId>:<keyHash>#<n>`
+  (`n` = `work.reservations + 1`), because a settled reservation keeps its key and a second paid
+  run is real money; the caps are checked for every one (ruling C3.4).
 - leadrank charged nothing for a failed run; here a failed or aborted run is settled at its real
   cost (the vendor bills it).
-- The role-email test is `normalizeEmail(email).role` of TLFA's identity functions when merged;
-  until then `stripForShare` removes every email.
+- The role-email test is `normalizeEmail(email).role` of TLFI (a need of this track), so role
+  addresses stay in shared content and personal ones never enter it.
 - The records entry is `records_leads` on the `lead` type only: it reads through the binding, and
   `no-crm-code` refuses the other CRM type names in `packages/*/src`.
 - In `planSearches` the data count of each blended factor is as written in Q39.106 (leadrank
   counts value by scored leads and the new share by complete cells; here passed leads and results,
-  which the ledger keeps); `maxResultsPerRun` is enforced by the runner, not by the picker.
-- A failed or `reading` search is not picked again; a run picks only `pending` or new searches.
+  which the ledger keeps). `maxResultsPerRun` is not the picker's: TLFR makes no new pick once the
+  run's `counts.raw` reaches it, and searches already started are read to their end.
+- A failed or `reading` search is not picked again; a run picks only `pending` or new searches and
+  every `records` search; a `reading` row of an earlier run is continued with no reservation.
+- The vendor start is recorded before it is made (`startingAt` and `starts` in `work`), so a
+  killed slice looks the run up instead of paying twice; `findRun` adopts only a run whose run
+  options equal the search's (`apifyRunOptions`), so a run with another limit is never adopted.
+- `timeoutSecs` is always a run option (3,600 s when the bound has none), and a run still going
+  600 s after it is aborted, so a vendor run cannot keep a run alive forever.
 - Canonical JSON: sorted keys, no spaces, UTF-8.
-- `runner/steps/index.ts` is created by TLFS as an empty registry if absent; TLFR appends.
-- Contract file `leadfinder-menus.ts`, key `menus` in the `leadfinder` entry of both index files;
+- The steps menu is `stepKinds()` of `runner/index.ts` (TLFC's stand-in, replaced by TLFR); TLFS
+  creates nothing in the runner folder.
+- `advanceSearch` gets the record store and the clock in its `ctx` (`store`, `now`) from the
+  runner; the `sources` folder never reads the run row or calls `principalOf`.
+- Contract file `leadfinder-menus.ts`, key `menus` in TLFC's `leadfinder` entry of both index files;
   per-track files for isolation inputs and the K2 matrix (`leadfinder-tlfs.ts`,
   `part-39-tlfs.test.ts`).
 
@@ -299,18 +311,18 @@ tool menus with versions and whether each entry is configured; calls `leadfinder
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TLFSS01 | Port source; search key and estimate | build | leadrank attached outside the repository; `packages/leadfinder/src/sourcing/key.ts`; `packages/leadfinder/test/sourcing/key.test.ts` (planted values, result limit, estimate against run options). Proven by the test | opus, medium | opus, medium | Q39.105 |
-| TLFSS02 | planSearches | build | `sourcing/plan.ts`; `packages/leadfinder/test/sourcing/plan.test.ts` with leadrank's targeting checks. Proven by `pnpm test packages/leadfinder/test/sourcing` | opus, high | opus, medium | Q39.106, Q39.107 |
+| TLFSS01 | Port source; search key and estimate | build | leadrank attached outside the repository; `packages/leadfinder/src/sourcing/key.ts`; `packages/leadfinder/test/sourcing/key.test.ts` (planted values, result limit, estimate against run options, `extraUsdMax`, `timeoutSecs` always set). Proven by the test | opus, medium | opus, medium | Q39.105 |
+| TLFSS02 | planSearches | build | `sourcing/plan.ts`; `packages/leadfinder/test/sourcing/plan.test.ts` with leadrank's targeting checks and `records` searches picked whatever their state. Proven by `pnpm test packages/leadfinder/test/sourcing` | opus, high | opus, medium | Q39.106, Q39.107 |
 | TLFSS03 | The search ledger table | build | `tenant/3920_leadfinder_searches.sql`; Drizzle; row factory; extras line; `TENANT_TABLES` (`keep`); `packages/db/test/leadfinder-searches-table.test.ts`. Proven by `pnpm db:migrate`, the test, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | opus, medium | opus, high, independent (isolation; Fable owed) | Q39.108 |
-| TLFSS04 | Ledger functions | build | `sources/ledger.ts`; `sources/ledger.test.ts`. Proven by `pnpm test packages/server/test/leadfinder/sources` | opus, medium | opus, medium | Q39.109 |
+| TLFSS04 | Ledger functions | build | `sources/ledger.ts`; `sources/ledger.test.ts` (a `records` search set back to `pending` at a run's first pick, chunk order). Proven by `pnpm test packages/server/test/leadfinder/sources` | opus, medium | opus, medium | Q39.109 |
 | TLFSS05 | Adapter registry and contexts | build | `sources/adapters/index.ts`, `sources/context.ts`; `sources/context.test.ts` (fixed hosts, pacing, deadline, refusal `source_not_configured`). Proven by the test | opus, high | opus, high, independent (outgoing-call gate; Fable owed) | Q39.110 |
 | TLFSS06 | The generic Apify entry adapter | build | `sources/apify-entry.ts`; `sources/apify-entry.test.ts` on the fake (statuses, resurrect, page halving, cost). Proven by the test | opus, high | opus, medium | Q39.111 |
 | TLFSS07 | Stripping | build | `sources/strip.ts`; `sources/strip.test.ts`. Proven by the test | sonnet, high | opus, medium | Q39.112 |
-| TLFSS08 | Reserve and claim | build | `sources/advance.ts` (pending to running, reading or waiting); `sources/advance-claim.test.ts`. Proven by the test | opus, high | opus, medium | Q39.113 |
-| TLFSS09 | Start, adopt and poll | build | `advance.ts` (start, markers, `findRun`, renewals, takeover); `sources/advance-start.test.ts`. Proven by the test | opus, high | opus, medium | Q39.114 |
+| TLFSS08 | Reserve and claim | build | `sources/advance.ts` (pending to running, reading or waiting); `sources/advance-claim.test.ts` (`#<n>` keys, `ctx.now` reaches `reserve` and `settle`). Proven by the test | opus, high | opus, medium | Q39.113 |
+| TLFSS09 | Start, adopt and poll | build | `advance.ts` (start recorded before it is made, markers, `findRun` with options, renewals, takeover, abort after `timeoutSecs` + 600 s); `sources/advance-start.test.ts` (killed between start and record, other options not adopted). Proven by the test | opus, high | opus, medium | Q39.114 |
 | TLFSS10 | Write and read chunks, failures, abort | build | `advance.ts` (chunks, settle, reading, failures), `abortSearch`; `sources/advance-read.test.ts`. Proven by the test | opus, high | opus, medium | Q39.115, Q39.116, Q39.117, Q39.118 |
-| TLFSS11 | The records kind | build | records path in `advance.ts`, entry `packages/leadfinder/src/sources/entries/records-leads.ts` (one line in the entries `index.ts`); `sources/records.test.ts` (principal, cursor, nothing shared). Proven by the test | opus, high | opus, high, independent (isolation; Fable owed) | Q39.119 |
-| TLFSS12 | `leadfinder.menus.get` | build | Contract file, handler, both index lines, `runner/steps/index.ts` if absent, `isolation-inputs/leadfinder-tlfs.ts`, `packages/permissions/test/matrix/part-39-tlfs.test.ts`, `sources/menus.test.ts`. Proven by the tests, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, medium | opus, high, independent (permissions; Fable owed) | Q39.120 |
+| TLFSS11 | The records kind | build | records path in `advance.ts`, entry `packages/leadfinder/src/sources/entries/records-leads.ts` (one line in the entries `index.ts`); `sources/records.test.ts` (`ctx.store`, cursor, read again by the next run, nothing shared). Proven by the test | opus, high | opus, high, independent (isolation; Fable owed) | Q39.119 |
+| TLFSS12 | `leadfinder.menus.get` | build | Contract file, handler, the member `menus` in TLFC's `leadfinder` entry of both index files, the steps from TLFC's `stepKinds()`, `isolation-inputs/leadfinder-tlfs.ts`, `packages/permissions/test/matrix/part-39-tlfs.test.ts`, `sources/menus.test.ts`. Proven by the tests, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, medium | opus, high, independent (permissions; Fable owed) | Q39.120 |
 | TLFSS13 | Hardening | harden | `packages/server/test/isolation/leadfinder-tlfs.test.ts`; `sources/flow.test.ts`; repairs. Proven by `pnpm kpi:k1 --gate` and `pnpm test packages/server/test/leadfinder/sources` | opus, high | opus, medium | Q39.121, Q39.122 |
 | TLFSS14 | Screens recorded | docs | The row of "Screens for later" in `autobuild/UI_DEFERRED.md`. Proven by `pnpm check` | sonnet, medium | opus, medium | Q39.120 |
 | TLFSS15 | Independent review | review | An agent on `opus` at `high` that saw none of the work examines that every key is built from public inputs only, that the `records` kind writes nothing shared, stripping, the reuse charge, the claim handover and the never-twice rule; it is told that `busy` reveals a live identical query and that a sole trader's listing is personal data kept at most 30 days in the shared store. Findings into `autobuild/FINDINGS.md`; a line in `autobuild/FABLE_OWED.md`. Proven by `node tools/checks/findings.mjs --closed TLFSS15` | opus, high | — | Q39.105 to Q39.122 |
@@ -324,8 +336,8 @@ TLFSS06 and TLFSS07; TLFSS09 and TLFSS10 after TLFSS08, in that order; TLFSS11 a
 TLFSS12 after TLFSS05. TLFSS13 to TLFSS18 last, in that order. 18 steps against the estimate of
 16: the flow of `advanceSearch` is split in three steps to keep each reviewable. Shared files this
 track appends to: the `index.ts` of `sources`, `packages/leadfinder/src/index.ts`, the source
-entries `index.ts`, `sources/adapters/index.ts` (created here), `runner/steps/index.ts` (created
-if absent), `packages/api-contract/src/contract/index.ts`,
+entries `index.ts`, `sources/adapters/index.ts` (created here),
+`packages/api-contract/src/contract/index.ts`,
 `packages/server/src/procedures/index.ts`, `packages/db/src/schema/tenant.ts`,
 `packages/db/src/tenant-tables.ts`, `packages/db/test/tenant-rows.ts`,
 `packages/db/test/client-role.extras.json`, `packages/i18n/locales/en.json` and `ar-XB.json`
