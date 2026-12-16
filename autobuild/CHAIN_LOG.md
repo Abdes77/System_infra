@@ -188,3 +188,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-15 17:35 UTC: TINB3 paused at TINB3S01 attempt 1 (verify 900 s gate; no limit raised); WIP patch saved; resumes after TVSP merges.
 - 2026-12-15 18:27 UTC: TDSN paused at TDSNS08 attempt 1 (verify 900 s gate; 7 of 15 done, head 6ed61eb4); resumes after TVSP merges. Only TVSP is running.
 - 2026-12-16 11:40 UTC: information from the owner's conversation "Leadrank automation integration": part 39 (lead finding, 17 tracks TLF*, 303 steps) designed in pull request 50 (documents only). Not in the 15 December scope; no track started; starts only if the owner adds it to the scope.
+- 2026-12-16 12:25 UTC: OWNER line (relayed): run as many tracks in parallel as possible after TVSP merges; max_running 14; 12 tracks to start/resume at TVSP merge.
