@@ -4,7 +4,16 @@
   "started_at": "2026-12-15T16:53:48Z",
   "runner": "016VpDmk5CintHhsrZHPyQ2e",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TVSPS04",
+    "phase": "review",
+    "attempt": 2,
+    "base": "a1f857e7f42333fca3524f67b579455dfb93fc48",
+    "issued": false,
+    "issued_at": "2026-12-16T04:31:59Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TVSPS01": {
       "status": "done",
@@ -32,7 +41,10 @@
     },
     "TVSPS04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "flaky_checks": [
+        "pnpm test:split"
+      ]
     },
     "TVSPS05": {
       "status": "todo",
@@ -52,5 +64,13 @@
     "TVSPS06"
   ],
   "watchdog": "trig_012ftsJHq2fiw1aPEatq8iMh",
-  "runner_started_at": "2026-12-15T16:53:55Z"
+  "runner_started_at": "2026-12-15T16:53:55Z",
+  "last_failure": {
+    "id": "TVSPS04",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"pnpm test:split\" exited with code 1 (twice in a row). Last output:\n… finishes the rest and leaves the first alone\nTestTimeoutError: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\n ❯ tools/config/test/online.test.ts:280:3\n    278|   });\n    279|\n    280|   it('stopped after the first tenant and started again, it finishes th…\n       |   ^\n    281|     const tenants = await Promise.all(withOverrides.map(inStorage2));\n    282|     const ids = tenants.map((t) => t.tenantId);\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯\n\n FAIL  |node| packages/db/test/contract/sql-isolation.test.ts > plain SQL on schema tenant > with no tenant set, on a connection that just served a tenant, only rows of that tenant are reached (§2.4, R29)\nTestTimeoutError: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\n ❯ packages/db/test/contract/sql-isolation.test.ts:97:20\n     95|     ['a tenant without rows set', () => newTenantId(), false],\n     96|   ];\n     97|   it.each(contexts)(\n       |                    ^\n     98|     'with %s, only rows of that tenant are reached (§2.4, R29)',\n     99|     async (_c, id, served) => {\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯\n\n\n Test Files  2 failed | 886 passed | 16 skipped (904)\n      Tests  3 failed | 32493 passed | 23 skipped (32519)\n   Start at  04:18:28\n   Duration  810.81s (tests 81%, import 17%, environment 2%)\n\n ELIFECYCLE  Command failed with exit code 1.",
+    "log": "autobuild/logs/TVSPS04.build.1.log",
+    "at": "2026-12-16T04:31:59Z"
+  }
 }

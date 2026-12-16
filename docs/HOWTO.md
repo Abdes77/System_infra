@@ -780,6 +780,8 @@ through the record store, never by naming a record table. A new record index mus
 - A walk over every active tenant of the shared database is narrowed to the file's own tenants (a mock of the tenant list that keeps the real query); never time such a walk against a fixed limit (track TFX2).
 - A helper must not read what other files wrote: read only the inbox files written since your own send began (`readFakeInboxSince`), never the whole shared inbox (track TFX2).
 - A deadline that decides a result is read through an injected clock (`EvalContext.clock`), never the wall clock of a busy machine (track TFX2).
+- A node test file shares its worker's modules with the files before it (project `node`, `isolate: false`) unless `vitest.config.ts` finds a reason for a fresh module context in the file or in a local file it imports (`nodeIsolationReasons`; project `node-isolated`): a module mock, an env or global stub, a write to `process.env`, a working-directory change, fake timers, a spy, a call of a module-state seam (`register…`, `reset…`, `clear…`, `define…`, `set…ForTests`, `setDbRole`, …), a process listener, or a place in the isolation and permission suites. A shared file leaves module state as it found it; a file that reads module state another file changes, with none of these in its text, is named in `MODULE_STATE_FILES` with its reason (track TVSP).
+- A test that needs a fully migrated database of its own copies the scratch template that the global setup builds: `createFromScratchTemplate(name)` of `@erp/db/testing` (owner `erp_migrator`, the template's database privileges). When it answers false (no template for these migrations), create the database and migrate it as before (track TVSP).
 
 ## Check that K3's record index is ready
 
