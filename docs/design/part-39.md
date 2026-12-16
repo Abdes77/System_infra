@@ -124,31 +124,31 @@ whose robots rules disallow everything.
 **R6 (D5). The shared store holds public entries only: small index rows in schema `platform`,
 content in the object store, by generation, without personal fields.** Only entries marked
 `public` (the `apify` and `adapter` sources, site digests, and the tools that make a request with
-parameters the catalog fixes, such as paid lookups by a company's domain or registry id) use it. The `records` source, any future own-account source and
-every answer of the AI page reader stay in tenant tables. The index is the fx pattern (a platform
-table with every privilege revoked, `platform_api` definer functions, lines in
-`client-role.extras.json`, isolation inputs): one row per entry with its kind, the hash of its key,
-its state, its claim, its **generation** (the claim id that produced the current content) and its
-expiry. The content is compressed JSON in the object store under a platform-owned prefix
-`s/leadfinder/<kind>/<key hex>/<generation>/<chunk>.json.gz`, built by the adapter only from a
-fixed kind, a 64-hex hash and a UUID. A tenant's search row stores the generation it read, and the
-slice that reads a chunk takes its items in at once (identity, guard, pre-filters), so nothing
-reads a shared object after its search was read; the generation protects the reading window, and
-the purge deletes objects by generation, one day after the generation was superseded or expired.
-Personal fields are stripped before anything is written: no person names, no personal email
-addresses (an email is kept only when its local part is on the role list of
-`packages/leadfinder/data/identity.json`, such as `info` or `contact`), no team-page text, no
-review texts. The shared expiry is at most 28 days for searches and lookups and 14 days for sites,
-and the bucket lifecycle rule on the prefix is 30 days, so nothing shared outlives the shortest
-personal retention a tenant may set (30 days). With nothing personal left and every entry gone
-within 30 days, the shared store has no erasure machinery; the independent reviewer is told that a
-sole trader's listing (a business name that is a person's name, a phone) is personal data kept at
-most 30 days in the shared store, and `docs/HUMAN_TODO.md` gets a line for the privacy notice.
-Reason: at 1,000 tenants the items alone are about 25 GB a month and site digests ten times that;
-the platform database also serves sign-in (reuse map D5 trap). Rejected: content in `platform`
-tables (size); per-tenant stores (the owner's accepted default says fetch once and share); a copy
-of raw payloads in tenant rows (doubles storage, and the immediate intake makes it unnecessary);
-an erased-keys table (nothing personal stays to erase).
+parameters the catalog fixes, such as paid lookups by a company's domain or registry id) use it. The
+`records` source, any future own-account source and every answer of the AI page reader stay in
+tenant tables. The index is the fx pattern (a platform table with every privilege revoked,
+`platform_api` definer functions, lines in `client-role.extras.json`, isolation inputs): one row per
+entry with its kind, the hash of its key, its state, its claim, its **generation** (the claim id
+that produced the current content) and its expiry. The content is compressed JSON in the object
+store under a platform-owned prefix `s/leadfinder/<kind>/<key hex>/<generation>/<chunk>.json.gz`,
+built by the adapter only from a fixed kind, a 64-hex hash and a UUID. A tenant's search row stores
+the generation it read, and the slice that reads a chunk takes its items in at once (identity,
+guard, pre-filters), so nothing reads a shared object after its search was read; the generation
+protects the reading window, and the purge deletes objects by generation, one day after the
+generation was superseded or expired. Personal fields are stripped before anything is written: no
+person names, no personal email addresses (an email is kept only when its local part is on the role
+list of `packages/leadfinder/data/identity.json`, such as `info` or `contact`), no team-page text,
+no review texts. The shared expiry is at most 28 days for searches and lookups and 14 days for
+sites, and the bucket lifecycle rule on the prefix is 30 days, so nothing shared outlives the
+shortest personal retention a tenant may set (30 days). With nothing personal left and every entry
+gone within 30 days, the shared store has no erasure machinery; the independent reviewer is told
+that a sole trader's listing (a business name that is a person's name, a phone) is personal data
+kept at most 30 days in the shared store, and `docs/HUMAN_TODO.md` gets a line for the privacy
+notice. Reason: at 1,000 tenants the items alone are about 25 GB a month and site digests ten times
+that; the platform database also serves sign-in (reuse map D5 trap). Rejected: content in `platform`
+tables (size); per-tenant stores (the owner's accepted default says fetch once and share); a copy of
+raw payloads in tenant rows (doubles storage, and the immediate intake makes it unnecessary); an
+erased-keys table (nothing personal stays to erase).
 
 **R7 (D5). "A tenant cannot tell a reused entry" is about data, not timing.** A reused entry
 returns the same items, with no fetch time, no claimant and no vendor reference, and it is charged
@@ -197,15 +197,16 @@ stores the model-call row as `started` in its own commit and marks the reservati
 slice whose time left is too short to finish a call starts none and runs again later. A slice that
 finds a `started` row older than the time limit settles it at its estimate (the call may have been
 billed) and starts a new call; the hourly sweep `leadfinder.plan.sweep` fails an attempt that
-stopped moving and settles its started reservations at their estimates. The page reader (stage 2) uses the same export with a short answer inside a
-normal slice. Model prices live where T13C puts them (`packages/server/src/ai/prices.ts`, with
-T13C's names); if T13C is not merged, the planner's track creates that file with those names, not a
-second table. AI use is counted in the module's own meters (`leadfinder_ai_requests`,
-`leadfinder_ai_tokens`), so it never eats the tenant's own AI allowance. Reason: builder rule 14 and
-the owner's rule of 14 December (AI through the AI SDK and the model adapter, no second SDK; the
-model provider stays replaceable). Rejected: Message Batches through `@anthropic-ai/sdk` (a batch
-cannot be found again after a crash, takes no refusal fallback, exists on one provider only, and
-three stages with repairs would wait hours); raising the 20 s limit for every job.
+stopped moving and settles its started reservations at their estimates. The page reader (stage 2)
+uses the same export with a short answer inside a normal slice. Model prices live where T13C puts
+them (`packages/server/src/ai/prices.ts`, with T13C's names); if T13C is not merged, the planner's
+track creates that file with those names, not a second table. AI use is counted in the module's own
+meters (`leadfinder_ai_requests`, `leadfinder_ai_tokens`), so it never eats the tenant's own AI
+allowance. Reason: builder rule 14 and the owner's rule of 14 December (AI through the AI SDK and
+the model adapter, no second SDK; the model provider stays replaceable). Rejected: Message Batches
+through `@anthropic-ai/sdk` (a batch cannot be found again after a crash, takes no refusal fallback,
+exists on one provider only, and three stages with repairs would wait hours); raising the 20 s limit
+for every job.
 
 **R11 (D12). Step types are `leadfinderPlan` and `leadfinderRun`.** The existing step types are
 camelCase words (`createRecord`, `callConnector`); a dot is untried in the editor and the corpus.
@@ -329,16 +330,16 @@ for the email marketing module. In stage 1 the record gets the listing's phone a
 events and no backfill job: the daily job `leadfinder.numbers.publish` reads, through the record
 store and as the role the outcome map names, the records of the bound types changed since its
 cursor and at least five minutes before the job started (the cursor never passes that horizon, so
-a change committed late is never skipped), and for each the versions since the last one it saw (`store.history`), turning each change
-of a mapped field into an outcome event at the version's time. Its first run reads all of them and
-is the backfill. Reason: a second subscriber would double the record-event jobs of the whole
-platform (review 1.11).
+a change committed late is never skipped), and for each the versions since the last one it saw
+(`store.history`), turning each change of a mapped field into an outcome event at the version's
+time. Its first run reads all of them and is the backfill. Reason: a second subscriber would double
+the record-event jobs of the whole platform (review 1.11).
 
 **R25 (new). Stage 2 works in parallel inside a slice.** A run's slices are serial (the `bulk`
 queue runs one slice per tenant), so each slice of the `steps` phase works on up to 32 businesses
 at once, within the installation limiter and the per-host pacing, and each phase has a slice and
-time budget (4.8). There are no shards, and runs get no queue of their own. KLF4a measures stage 2 with realistic
-vendor, site and reader delays.
+time budget (4.8). There are no shards, and runs get no queue of their own. KLF4a measures stage 2
+with realistic vendor, site and reader delays.
 
 **R26 (D13 corrections). The binding reuses the inbox's lookup.** The inbox's `publishedSchema` and
 the key-to-id lookup inside `resolveBinding` (`packages/server/src/inbox/binding.ts`) move as a pure
@@ -639,15 +640,15 @@ the model kind (deal value, probability, hours and routing settings of inventory
 with its range), written in TLFA because plans are saved before TLFK exists; TLFK may only append
 optional members. A plan version is saved only after `validatePlan(doc, menus, settings)` returned
 no issue (the caller validates, with `planId` and the next `version` set first; the store re-checks
-the shape and its own rules): the zod shape, the planner rules 1 to 12, the pipeline guardrails G1 to G10 of inventory
-section 2 for the step kinds on the menu (R21), "a rule can only use facts that some source or tool
-can collect", formulas that check against the fact environment, every named source, tool, signal,
-role, step kind and fact present in the menus, every area's country allowed in the settings, and
-`budget.runCapMinor` at most the tenant's run ceiling. The runner calls the same function at
-`check`, so no plan that breaks a rule reaches a run. The person's inputs on the plan row
-(`planInputsSchema`, `PlanInputs`, TLFA) are the plan document without `schemaVersion`, `planId`,
-`version`, `basedOn`, `plannedBy` and `name`: every top-level member optional, each present member
-checked whole (a brief is needed only to plan, which the planner checks).
+the shape and its own rules): the zod shape, the planner rules 1 to 12, the pipeline guardrails G1
+to G10 of inventory section 2 for the step kinds on the menu (R21), "a rule can only use facts that
+some source or tool can collect", formulas that check against the fact environment, every named
+source, tool, signal, role, step kind and fact present in the menus, every area's country allowed in
+the settings, and `budget.runCapMinor` at most the tenant's run ceiling. The runner calls the same
+function at `check`, so no plan that breaks a rule reaches a run. The person's inputs on the plan
+row (`planInputsSchema`, `PlanInputs`, TLFA) are the plan document without `schemaVersion`,
+`planId`, `version`, `basedOn`, `plannedBy` and `name`: every top-level member optional, each
+present member checked whole (a brief is needed only to plan, which the planner checks).
 
 ### 4.2 The tenant settings
 
@@ -922,9 +923,10 @@ recordOutcome(db, event): { id, duplicate: boolean }    // learning/index.ts; id
 The ladder is `attempted < reached < replied < meeting < proposal < won`; `lost`, `opt_out`,
 `bounced` and `unreachable` close an attempt. An `opt_out` also adds a permanent suppression of the
 business's keys (`runner/index.ts` `suppress`), called after the commit also when the event is a
-duplicate (it is idempotent), so a crash in between loses no opt-out. Writers: the daily job of R24 (channel `crm`,
-`sourceKey` = `crm:<recordId>:<version>`), the API (`leadfinder.outcomes.record`), and later the
-email marketing module and the inbox, which call `recordOutcome`; learning imports none of them.
+duplicate (it is idempotent), so a crash in between loses no opt-out. Writers: the daily job of R24
+(channel `crm`, `sourceKey` = `crm:<recordId>:<version>`), the API (`leadfinder.outcomes.record`),
+and later the email marketing module and the inbox, which call `recordOutcome`; learning imports
+none of them.
 
 ### 4.10 The numbers version
 
@@ -1140,9 +1142,9 @@ factory), procedure, job, `platform_api` function. Attack cases:
 11. A tenant moved with `tenants.moveTemplate` keeps every object, override and record (TLFX); a
     move onto a template that is not a superset changes nothing.
 
-K2 matrix (one file per track, `packages/permissions/test/matrix/part-39-<track>.test.ts`): a member without `customize` gets
-`FORBIDDEN` from every procedure; a principal without create on `lead` makes the run fail
-`forbidden_create`; a field hidden from the principal is never written.
+K2 matrix (one file per track, `packages/permissions/test/matrix/part-39-<track>.test.ts`): a member
+without `customize` gets `FORBIDDEN` from every procedure; a principal without create on `lead`
+makes the run fail `forbidden_create`; a field hidden from the principal is never written.
 
 The independent reviews (Opus at high, an agent that did not see the work; a `FABLE_OWED` line
 each) examine: the shared store, its keys per entry kind (public inputs only), the generations, the
@@ -1286,17 +1288,17 @@ under `packages/server/src/leadfinder/` (TLFC creates them; e.g. `store` gets th
 and the documents from TLFD), `packages/leadfinder/src/index.ts` and
 `packages/leadfinder/package.json` (exports), `packages/leadfinder/src/sources/entries/index.ts`,
 `packages/leadfinder/src/tools/entries/index.ts`, `packages/server/src/leadfinder/sources/adapters/index.ts`,
-`packages/server/src/leadfinder/runner/steps/index.ts`, `packages/api-contract/src/contract/index.ts`
-and `packages/server/src/procedures/index.ts` (TLFC creates their `leadfinder` entry, to which
-each track adds its members), `packages/server/src/jobs/index.ts`,
-`packages/workflow/src/types.ts`, `packages/workflow/src/steps/index.ts`,
-`packages/server/src/workflows/steps/index.ts`, `packages/i18n/locales/en.json` and `ar-XB.json`
-(each track only under its own namespace `leadfinder.<folder>.`), `packages/db/src/tenant-tables.ts`,
-`packages/db/test/tenant-rows.ts`, `packages/db/test/client-role.extras.json`,
-`packages/server/test/isolation-inputs/platform-api.ts`, `packages/server/src/cron.ts`,
-`package.json` (one script line per measure command, added by the track that creates the command),
-`.env.example`, `THIRD_PARTY.md`, `docs/HUMAN_TODO.md`, `docs/HOWTO.md`, `docs/WORKFLOWS.md`,
-`autobuild/kpi.json`, `docs/KPI_LOG.md`.
+`packages/server/src/leadfinder/runner/steps/index.ts`,
+`packages/api-contract/src/contract/index.ts` and `packages/server/src/procedures/index.ts` (TLFC
+creates their `leadfinder` entry, to which each track adds its members),
+`packages/server/src/jobs/index.ts`, `packages/workflow/src/types.ts`,
+`packages/workflow/src/steps/index.ts`, `packages/server/src/workflows/steps/index.ts`,
+`packages/i18n/locales/en.json` and `ar-XB.json` (each track only under its own namespace
+`leadfinder.<folder>.`), `packages/db/src/tenant-tables.ts`, `packages/db/test/tenant-rows.ts`,
+`packages/db/test/client-role.extras.json`, `packages/server/test/isolation-inputs/platform-api.ts`,
+`packages/server/src/cron.ts`, `package.json` (one script line per measure command, added by the
+track that creates the command), `.env.example`, `THIRD_PARTY.md`, `docs/HUMAN_TODO.md`,
+`docs/HOWTO.md`, `docs/WORKFLOWS.md`, `autobuild/kpi.json`, `docs/KPI_LOG.md`.
 
 ### Stage 1
 
@@ -1333,21 +1335,22 @@ functions. Steps: 18.
 **TLFI, "Lead finding: identity, exclusions and filters".** Needs: TLFA. Requirements `Q39.25` to
 `Q39.40`. Holds, in `packages/leadfinder/src/{identity,exclusions,filters}/`: the identity
 functions of 4.11 (legal forms, blocked and generic domains, role emails from `identity.json`;
-`libphonenumber-js`, `fuzzball` and `tldts` after the rule-14 check); `exclusionDecision` (the built-in order
-DNC … PERMANENTLY_CLOSED with `CUSTOMER`, `OPEN_DEAL`, `EXISTING_LEAD` from given CRM keys, lost
-cooldowns, filter audit by `shareBucket`); `evaluateFilters` with `onUnknown`; `shareBucket` and
-`identityKey` (R13); the KLF1 families matching and filters. Offers: those functions and `inShare`.
-Migrations: none. Acceptance: `pnpm test packages/leadfinder/test/{identity,exclusions,filters}`,
-`pnpm kpi:lf1 --family matching,filters`, `pnpm verify`. Files outside its folders:
-`packages/leadfinder/package.json` (three dependencies: `libphonenumber-js`, `fuzzball` and
-`tldts`, the public suffix list), `tools/kpi/lf1.mjs` (new: the frame, which loads one file per
-family from `tools/kpi/lf1/`; its test `tools/kpi/test/lf1.test.ts`), `tools/kpi/lf1/matching.mjs`
-and `filters.mjs`, the shared files. leadrank: `spec/06-02-intake-identity.md`, `leadrank/identity.py`,
-`leadrank/library/identity.yaml`, `leadrank/steps/s02_intake.py`, `spec/06-03-exclusions.md`,
-`leadrank/steps/s03_exclusions.py`, `leadrank/sampling.py`, `samples/apify_google_maps_sample.json`,
-`samples/expected.csv`, `samples/README.md`, `tests/fixtures/intake/`, `tests/fixtures/exclusions/`.
-Must not forget: the token-set cap at 0.90 unless the word sets are equal; rules 3 to 5 merge only
-within one country; the differences file. Steps: 14.
+`libphonenumber-js`, `fuzzball` and `tldts` after the rule-14 check); `exclusionDecision` (the
+built-in order DNC … PERMANENTLY_CLOSED with `CUSTOMER`, `OPEN_DEAL`, `EXISTING_LEAD` from given CRM
+keys, lost cooldowns, filter audit by `shareBucket`); `evaluateFilters` with `onUnknown`;
+`shareBucket` and `identityKey` (R13); the KLF1 families matching and filters. Offers: those
+functions and `inShare`. Migrations: none. Acceptance: `pnpm test
+packages/leadfinder/test/{identity,exclusions,filters}`, `pnpm kpi:lf1 --family matching,filters`,
+`pnpm verify`. Files outside its folders: `packages/leadfinder/package.json` (three dependencies:
+`libphonenumber-js`, `fuzzball` and `tldts`, the public suffix list), `tools/kpi/lf1.mjs` (new: the
+frame, which loads one file per family from `tools/kpi/lf1/`; its test
+`tools/kpi/test/lf1.test.ts`), `tools/kpi/lf1/matching.mjs` and `filters.mjs`, the shared files.
+leadrank: `spec/06-02-intake-identity.md`, `leadrank/identity.py`, `leadrank/library/identity.yaml`,
+`leadrank/steps/s02_intake.py`, `spec/06-03-exclusions.md`, `leadrank/steps/s03_exclusions.py`,
+`leadrank/sampling.py`, `samples/apify_google_maps_sample.json`, `samples/expected.csv`,
+`samples/README.md`, `tests/fixtures/intake/`, `tests/fixtures/exclusions/`. Must not forget: the
+token-set cap at 0.90 unless the word sets are equal; rules 3 to 5 merge only within one country;
+the differences file. Steps: 14.
 
 **TLFC, "Lead finding: feature key, binding, CRM fields and bundle".** Needs: TVSP. Requirements
 `Q39.41` to `Q39.52`. Holds: the feature key `leadfinder.core` (`packages/config/src/features.ts`);
@@ -1459,20 +1462,20 @@ ported from leadrank into `packages/server/src/leadfinder/planner/prompts/` with
 included) as data; the three stages, each with an output schema; validation and one repair per
 stage; attempts and model calls (R10), stored answers reused by `input_hash`; the AI reservation per
 call and the `ai_calls` lease; `ifChanged`; `leadfinder.plans.plan`, `.attempt`; job
-`leadfinder.plan` and the schedule `leadfinder.plan.sweep` (R10); step type `leadfinderPlan`; hypothesis mode (the evidence member is optional
-and empty until TLFL); the conversion of leadrank's recorded replies (each stage's JSON reply from
-the copied `tests/fixtures/planner/*.json`, renamed through `renames.ts`, registered as
-`setMockObjects` answers by stage; differences in the differences file); the 20 briefs (written for
-this set, different industries and countries; leadrank's example brief is one) and `pnpm kpi:lf2
-[--live]` (`tools/kpi/lf2.mjs`). Migration `3930`. Acceptance: `pnpm test
-packages/server/test/leadfinder/planner` (leadrank's P1, P2, P3 checks), `pnpm test packages/jobs
-packages/workflow`, `pnpm kpi:lf2`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm kpi:k4
---gate`, `pnpm kpi:jobs --gate`, `pnpm verify`. Files outside its folders:
-`packages/jobs/src/registry.ts` and the worker (one member), `packages/db/src/queue.ts` (the queue
-`ai` and the per-job expiry), `packages/server/src/adapters/model.ts`
-(one export), `packages/server/src/ai/prices.ts` (one file per T13C's names), the shared files.
-leadrank: `leadrank/planner/` (`run.py`, `prompt.py`, `stages.py`, `scoring.py`, `enrichment.py`,
-`daily.py`, `client.py`, `changes.py`), `leadrank/planner/prompts/`, `spec/06-00-planner.md`,
+`leadfinder.plan` and the schedule `leadfinder.plan.sweep` (R10); step type `leadfinderPlan`;
+hypothesis mode (the evidence member is optional and empty until TLFL); the conversion of leadrank's
+recorded replies (each stage's JSON reply from the copied `tests/fixtures/planner/*.json`, renamed
+through `renames.ts`, registered as `setMockObjects` answers by stage; differences in the
+differences file); the 20 briefs (written for this set, different industries and countries;
+leadrank's example brief is one) and `pnpm kpi:lf2 [--live]` (`tools/kpi/lf2.mjs`). Migration
+`3930`. Acceptance: `pnpm test packages/server/test/leadfinder/planner` (leadrank's P1, P2, P3
+checks), `pnpm test packages/jobs packages/workflow`, `pnpm kpi:lf2`, `pnpm kpi:k1 --gate`, `pnpm
+kpi:k2 --gate`, `pnpm kpi:k4 --gate`, `pnpm kpi:jobs --gate`, `pnpm verify`. Files outside its
+folders: `packages/jobs/src/registry.ts` and the worker (one member), `packages/db/src/queue.ts`
+(the queue `ai` and the per-job expiry), `packages/server/src/adapters/model.ts` (one export),
+`packages/server/src/ai/prices.ts` (one file per T13C's names), the shared files. leadrank:
+`leadrank/planner/` (`run.py`, `prompt.py`, `stages.py`, `scoring.py`, `enrichment.py`, `daily.py`,
+`client.py`, `changes.py`), `leadrank/planner/prompts/`, `spec/06-00-planner.md`,
 `tests/fixtures/planner/`, `tests/fake_claude.py`, `examples/campaign.brief.example.yaml`. Must not
 forget: no model call inside a transaction; the request privacy scan; a failed attempt saves no
 version; Opus 5.5 rejects forced tool choice (structured output; the builder checks the vendor
