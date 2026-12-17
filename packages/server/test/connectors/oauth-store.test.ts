@@ -618,6 +618,62 @@ describe('the refresh lease', () => {
   });
 });
 
+describe('another tenant', () => {
+  it('neither reads, leases, marks nor writes the OAuth state of this tenant’s connection', async () => {
+    const id = await keyedConnection();
+    const tokens = tokensOf();
+    await storeTokens(db, actor, { connectionId: id, flow: 'code', tokens, kind: 'connect' });
+    const otherDb = getTenantDb(other.tenantId);
+    const otherActor: Actor = {
+      userId: Object.values(other.users)[0] ?? null,
+      staffId: null,
+      requestId: `req-${tag()}`,
+    };
+    expect(await readOAuthStatus(otherDb, id)).toBeNull();
+    // The claim's `where exists` finds no connection of the other tenant: no lease, no row.
+    expect(await claimRefreshLease(otherDb, otherActor, id, keyed)).toBeNull();
+    const stray = await withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [other.tenantId]);
+      const rows = await c.query(
+        'select 1 from tenant.integration_oauth where connection_id = $1::uuid',
+        [id],
+      );
+      await c.query('commit');
+      return rows;
+    });
+    expect(stray).toEqual([]);
+    const lease = await claimRefreshLease(db, actor, id, keyed);
+    expect(lease).not.toBeNull();
+    expect(
+      await failure(
+        markRefreshFailed(otherDb, otherActor, id, 'oauth_invalid_grant', lease as string),
+      ),
+    ).toBeInstanceOf(OAuthLeaseLostError);
+    expect(
+      await failure(
+        storeTokens(otherDb, otherActor, {
+          connectionId: id,
+          flow: 'code',
+          tokens: tokensOf(),
+          kind: 'refresh',
+          leaseId: lease as string,
+        }),
+      ),
+    ).toBeInstanceOf(ConnectionNotFoundError);
+    // This tenant's state is as it was: its tokens, its lease, no failure.
+    expect(openTokens(await rowOf(id), keyed)).toEqual({
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+    });
+    expect((await oauthRows(id))[0]).toMatchObject({
+      refresh_lease_id: lease,
+      refresh_failed_at: null,
+    });
+    expect(await releaseRefreshLease(db, actor, id, lease as string)).toBe(true);
+  });
+});
+
 describe('no token anywhere but the box', () => {
   it('finds no form of a planted value in any audit row, outbox row, OAuth row, error or answer', async () => {
     expect(planted.size).toBeGreaterThan(5);
