@@ -20,6 +20,8 @@ import { registerPrintOutputsCleanupJob } from './print-outputs-cleanup.ts';
 import { registerPrintRenderJob } from './print-render.ts';
 import { registerRecordJobs } from './record-jobs.ts';
 import { registerRecordCountsJob } from './records-counts.ts';
+import { registerRecordsImportJob } from './records-import.ts';
+import { registerRecordsImportSweepJob } from './records-import-sweep.ts';
 import { registerRecordIndexFillJob } from './records-index-fill.ts';
 
 /** The message every job failure and every drain error keeps in place of the error's text. */
@@ -58,6 +60,8 @@ export function registerServerJobs(): void {
   registerLimitsMeasureJob();
   registerRecordIndexFillJob();
   registerRecordJobs();
+  registerRecordsImportJob();
+  registerRecordsImportSweepJob();
   registerFileJobs();
   registerNotificationsDeliverJob();
   registerNotificationsDigestJob();

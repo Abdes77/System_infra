@@ -323,6 +323,36 @@ export async function writeRow(
 }
 
 /**
+ * Writes one row of a started import with the command id `importStart` gave it (records.md §6.14),
+ * as `writeRow` does. A row whose command was carried out before is answered `'written'`, never
+ * refused: the `ValidationError` `key_reused` (an `upsert` row that was first created, then seen
+ * as an existing record after a crash, claims its id for an update), and a `NotFoundError` when
+ * `claimed(commandId)` says the id is in the command log (the replay found the record, but the
+ * importer cannot read it now). Any other refusal of the store is thrown as `writeRow` throws it.
+ */
+export async function writeCommandRow(
+  store: RecordStore,
+  type: RecordTypeDef,
+  mode: ImportMode,
+  row: { id: string | undefined; values: Values },
+  commandId: string,
+  claimed: (commandId: string) => Promise<boolean>,
+): Promise<'created' | 'updated' | 'written'> {
+  try {
+    return await writeRow(store, type, mode, row, { commandId });
+  } catch (error) {
+    if (
+      error instanceof ValidationError &&
+      error.issues.some((i) => i.path === 'commandId' && i.code === 'key_reused')
+    ) {
+      return 'written';
+    }
+    if (error instanceof NotFoundError && (await claimed(commandId))) return 'written';
+    throw error;
+  }
+}
+
+/**
  * The number of data rows that would create a record, for the quota `records.count`: in `create`
  * every row that is not blank; in `upsert` the rows without an id, plus each id (once) that names
  * no record of the type the caller can read (`writeRow` creates those). A row whose id is not a
