@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-17 13:55: owner: chain A keeps every scaling group; chain B starts first the tracks they wait on (T06A, T11A, T11F, and T11D), then the rest. T06A and T11A are already running. Decision: the 10-track limit stays, so queue order for free places is now T11D, then T11F (once T11A and T11D are in main), then T13C, T09D, T21A, then the usual order.
+
 - 2026-12-17 13:50: owner asked to start the scaling groups (TS6A–E, TS7A–F, TS9A/M/B/C, TS10A/S/B). Chain A recorded the same order as an OWNER line in docs/DECISIONS.md on claude/final-build at 13:42 (commit 350255f2) and has started them (TS7D, TS9M running). Decision: chain B starts none of them, because two sessions on one branch would collide and the instruction "never start another track" holds. Instead chain B unblocks them: TS6D, TS6E and TS7F need T06A, T11A and T11F, so T11D and then T11F start first when a place frees.
 
 - 2026-12-17 13:32 check-in: TVSP merged into main (3f8d8bec, PR #51). All ten running tracks told to merge main and resume. T07D still not in main (T10D, TF14, T12D wait).
