@@ -4,23 +4,18 @@
   "started_at": "2026-12-15T16:47:52Z",
   "runner": "016VpDmneYyxFyhp4iuMspVL",
   "lean": true,
-  "current": {
-    "id": "TINB2S01",
-    "phase": "review",
-    "attempt": 4,
-    "base": "7ad437f083f1af3b766af30018f3e97f47d7b880",
-    "issued": false,
-    "issued_at": "2026-12-17T13:55:04Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TINB2S01": {
-      "status": "todo",
+      "status": "done",
       "attempts": 4,
       "flaky_checks": [
         "K4_STEP=TINB2S01 pnpm kpi:k4 --gate"
-      ]
+      ],
+      "done_at": "2026-12-17T15:22:21Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TINB2S15a": {
       "status": "todo",
@@ -122,13 +117,5 @@
     "TINB2S14"
   ],
   "watchdog": "trig_01Tc4C16toQr6oN8T4FjDCLB",
-  "runner_started_at": "2026-12-15T16:48:02Z",
-  "last_failure": {
-    "id": "TINB2S01",
-    "phase": "build",
-    "attempt": 3,
-    "summary": "The agent changed files it must not touch: autobuild/plan.json. They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-17T13:55:04Z"
-  }
+  "runner_started_at": "2026-12-15T16:48:02Z"
 }
