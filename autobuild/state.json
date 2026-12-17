@@ -1,21 +1,23 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-17T11:13:43Z",
   "runner": "016VpDmn5CmzkCuBDuVCsWHx",
   "lean": true,
   "current": {
     "id": "TOBXS01",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 2,
     "base": "6a704fdba711aa3ce453d1fc9994e94a77978168",
-    "issued": true,
-    "issued_at": "2026-12-17T11:13:51Z"
+    "issued": false,
+    "issued_at": "2026-12-17T13:00:24Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TOBXS01": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     },
     "TOBXS02": {
       "status": "todo",
@@ -48,5 +50,12 @@
   ],
   "watchdog": "trig_018p7yanzySr3cXrMiWEHKT1",
   "runner_started_at": "2026-12-17T11:13:49Z",
-  "reason": "owner rule 3: TVSP (PR 51) not in main at the first verify gate. TOBXS01 attempt 1 built, not gated; its work is only in autobuild/failed/TOBXS01-attempt1-paused-for-TVSP.patch. On resume: merge origin/main, git apply that patch, ab.mjs resume, then ab.mjs gate --wait 540"
+  "last_failure": {
+    "id": "TOBXS01",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: docs/contracts (protected for this step: make the code satisfy these files instead of changing them); packages/blocks/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/config/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/permissions/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server-admin/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/contract (protected for this step: make the code satisfy these files instead of changing them); tools/contract-baseline.json (protected for this step: make the code satisfy these files instead of changing them); tools/contract-frozen.json (protected for this step: make the code satisfy these files instead of changing them); CLAUDE.md (protected for this step: make the code satisfy these files instead of changing them); docs/REQUIREMENTS.md (protected for this step: make the code satisfy these files instead of changing them); docs/OPEN_QUESTIONS.md (protected for this step: make the code satisfy these files instead of changing them); docs/README.md (protected for this step: make the code satisfy these files instead of changing them); docs/plan (protected for this step: make the code satisfy these files instead of changing them); docs/design (protected for this step: make the code satisfy these files instead of changing them); autobuild/archive (protected for this step: make the code satisfy these files instead of changing them); autobuild/specs (protected for this step: make the code satisfy these files instead of changing them); .github (protected for this step: make the code satisfy these files instead of changing them); pnpm-workspace.yaml (protected for this step: make the code satisfy these files instead of changing them); pnpm-lock.yaml (protected for this step: make the code satisfy these files instead of changing them); package.json (protected for this step: make the code satisfy these files instead of changing them); e2e (protected for this step: make the code satisfy these files instead of changing them); playwright.config.ts (protected for this step: make the code satisfy these files instead of changing them); playwright.perf.config.ts (protected for this step: make the code satisfy these files instead of changing them); playwright.pwa.config.ts (protected for this step: make the code satisfy these files instead of changing them); apps (protected for this step: make the code satisfy these files instead of changing them); tools (protected for this step: make the code satisfy these files instead of changing them); templates (protected for this step: make the code satisfy these files instead of changing them); packages/db (protected for this step: make the code satisfy these files instead of changing them); packages/jobs (protected for this step: make the code satisfy these files instead of changing them); packages/api-contract (protected for this step: make the code satisfy these files instead of changing them); packages/server-admin (protected for this step: make the code satisfy these files instead of changing them); packages/server/package.json (protected for this step: make the code satisfy these files instead of changing them); .env.test (protected for this step: make the code satisfy these files instead of changing them); .env.test.split (protected for this step: make the code satisfy these files instead of changing them); .env.example (protected for this step: make the code satisfy these files instead of changing them); packages/server/src/middleware (protected for this step: make the code satisfy these files instead of changing them); packages/server/src/routes (protected for this step: make the code satisfy these files instead of changing them); packages/server/src/app.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/security (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/request-path (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/isolation (protected for this step: make the code satisfy these files instead of changing them). They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-17T13:00:24Z"
+  }
 }
