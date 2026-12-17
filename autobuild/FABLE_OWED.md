@@ -114,3 +114,4 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TOAU | TOAUS01 | independent review of integration_oauth and platform_api.oauth_state_put/peek/take (tenant isolation) done on Opus at high; Fable second look owed | autobuild/archive/TOAU/FABLE_OWED.md |
 | TOAU | TOAUS02 | independent review of ConnectorDef.oauth and the OAuth flow code (client secrets, tokens) done on Opus at high; Fable second look owed | autobuild/archive/TOAU/FABLE_OWED.md |
 | TOAU | TOAUS03 | independent review of the OAuth token store (token handling) done on Opus at high; Fable second look owed | autobuild/archive/TOAU/FABLE_OWED.md |
+| TOAU | TOAUS04 | independent review of connections.oauth.start and .status (permissions, sign-in-like start) done on Opus at high; Fable second look owed | autobuild/archive/TOAU/FABLE_OWED.md |
