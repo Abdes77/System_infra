@@ -372,6 +372,10 @@ describe('buildServicePolicy rewrites a role variable like user.id (§2.11)', ()
         });
       });
       const service = buildServicePolicy(roles).types[type.id]?.read;
+      // What the run as these roles allows depends on the row only, not on the user: judged once
+      // per round, then checked for each of the 4 users (`evaluate` parses and checks the
+      // condition on every call, the cost of this test).
+      const allowedRows = rows.filter((row) => allows(service, row, null));
       for (let a = 0; a < 4; a++) {
         const attrs = attributes();
         const id = pick(POOL);
@@ -383,8 +387,7 @@ describe('buildServicePolicy rewrites a role variable like user.id (§2.11)', ()
           refusedUnions += 1;
           continue;
         }
-        for (const row of rows) {
-          if (!allows(service, row, null)) continue;
+        for (const row of allowedRows) {
           allowedByService += 1;
           const label = `${JSON.stringify(roles)} with ${JSON.stringify({ id, ...attrs })} on ${row.ownerId} ${row.values[choice]}`;
           expect(allows(user, row, id), label).toBe(true);
