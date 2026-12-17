@@ -38,5 +38,9 @@
   {
     "file": "packages/server/src/adapters/mail-socket.ts",
     "reason": "IMAP and SMTP of a tenant's own mailbox (TINBS04, design part 36 D6): the only file that loads imapflow and nodemailer. The mail host is typed by a tenant, so every connection is first checked by resolveSocketTarget of @erp/egress (no IP literal, no private name, the platform's own hosts and the block list refused, every resolved address public, ports 993, 465 and 587 only) and the connection is pinned to the one checked address (the clients get the address, never the name), with the host name as TLS server name and the certificate checked against it"
+  },
+  {
+    "file": "packages/regions/src/send.ts",
+    "reason": "Signed messages between the control plane and the regions (TS7D, design part 31 2.21): one POST of a signed envelope to a URL the caller reads from the operator's environment (REGION_ENDPOINTS, CONTROL_PLANE_URL; TS7E), never a host a tenant setting chooses; https only, http only for a loopback host (the local stand-in); redirects are not followed; the gate would refuse the loopback stand-in and a region host under the platform's own domain"
   }
 ]

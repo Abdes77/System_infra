@@ -880,3 +880,19 @@ Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. Th
 - **A test under load:** `node tools/test/under-load.mjs --runs 20 --file <test file> --name '<test name>'` runs it 20 times with typecheck, lint, check and the whole vitest suite beside it; every run must pass in under 5 s.
 - **Allowed repairs** of a slow or fragile test (see "Write a test that runs beside the whole suite"): setup repeated per case that no case changes goes once per file; a walk over every tenant of the shared database is narrowed to the file's own tenants; sleeping or polling on a real timer becomes an injected clock, fake timers or waiting on the event; a whole inbox read becomes `readFakeInboxSince`; a server, `tsx` process or scratch database per case happens once per file or comes from the template. Product source only for a test's cause, behaviour-identical, and never permissions, `packages/db/src`, `packages/records/src`, sign-in or migrations.
 - **Forbidden:** fewer rounds, cases, rows, users, `numRuns` or loop bounds; a removed or weaker assertion; a skip, `only`, `todo`, `skipIf`, `fails`, retry or timeout; renaming a file to `*.slow.test.ts` or moving it out of the vitest projects; any change to the verify runner, the checks, the vitest configuration, the global setup, `package.json`, `turbo.json` or `.env.test*` without a recorded reason.
+
+## Make and rotate the region signing keys
+
+Signed messages between the control plane and the regions use Ed25519 key pairs (design part 31, 2.21; package `packages/regions`). Nothing reads the variables below yet: they are read from track TS7E on.
+
+- **Make a pair:** `pnpm regions:keygen --kid <id>` prints `private=<kid>:<base64url PKCS#8>` and `public=<kid>:<base64url SPKI>` and stores nothing. A key id is `[a-z0-9-]{1,32}`; use `cp1` for the control plane and `na1` for North America (`--kid` left out gives `key-<yyyymmdd>`).
+- **Where the values go:** the control plane's private value goes into `CONTROL_PLANE_SIGNING_KEY` (EU projects) and its public ones into `CONTROL_PLANE_PUBLIC_KEYS` (every region). Each region's private value goes into its own `REGION_SIGNING_KEY` and its public ones into `REGION_PUBLIC_KEYS` of the control plane, kept per region as design 2.29 has it (`REGION_PUBLIC_KEYS[from]`); the receiver passes `expectFrom` with that region's list. A region's public key never goes into `CONTROL_PLANE_PUBLIC_KEYS`.
+- **Format:** a public list is comma-separated and read by `loadPublicKeys`; a private key is one entry read by `loadPrivateKey`. Keep a copy in the password manager, never in a file. A malformed value fails with `RegionKeyError` naming the variable, never its value.
+- **Test vector:** `packages/regions/test/vector.json` is a test vector only; its key signs nothing outside `packages/regions/test` and is never a deployment key.
+
+Rotation, one key at a time:
+
+1. Make a pair with a new kid (`pnpm regions:keygen --kid cp2`).
+2. Add the new public key to every list that verifies it (after the old one, comma-separated), and deploy that everywhere first.
+3. Switch the private key to the new value in the signing environment variable.
+4. Remove the old public key from the lists once no message signed with it can still arrive (more than the 300 s skew).
