@@ -25,9 +25,27 @@ export const AI_SETTINGS_MAX_BYTES = 16_384;
 const fail = (ctx: z.RefinementCtx, code: string, path: (string | number)[] = []) =>
   ctx.addIssue({ code: 'custom', message: code, params: { code }, path });
 
+/**
+ * A NUL character or a lone surrogate: `JSON.stringify` writes them as `\u0000` or `\ud800`,
+ * which PostgreSQL's jsonb refuses, so such a value would fail the write instead of being refused
+ * here.
+ */
+const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+const isStorable = (value: string) => !value.includes('\u0000') && !LONE_SURROGATE.test(value);
+/** A string of `min` to `max` characters that jsonb can store. */
+const storable = (min: number, max: number) =>
+  z
+    .string()
+    .min(min)
+    .max(max)
+    .refine(isStorable, {
+      message: 'not_storable',
+      params: { code: 'not_storable' },
+    });
+
 /** Text of `min` to `max` characters; `{{name}}` placeholders only of `variables` when given. */
 const text = (min: number, max: number, variables?: readonly string[]) => {
-  const base = z.string().min(min).max(max);
+  const base = storable(min, max);
   if (variables === undefined) return base;
   return base.superRefine((value, ctx) => {
     for (const [, name] of value.matchAll(/\{\{\s*([^{}]*?)\s*\}\}/g)) {
@@ -39,12 +57,7 @@ const text = (min: number, max: number, variables?: readonly string[]) => {
 /** A list of distinct short texts (the source's `f.stringList`). */
 const stringList = (opts: { min?: number; max: number; itemMax?: number }) =>
   z
-    .array(
-      z
-        .string()
-        .min(1)
-        .max(opts.itemMax ?? 120),
-    )
+    .array(storable(1, opts.itemMax ?? 120))
     .min(opts.min ?? 0)
     .max(opts.max)
     .superRefine((list, ctx) => {

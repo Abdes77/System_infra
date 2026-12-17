@@ -487,6 +487,27 @@ describe('the bounds of each section', () => {
       { path: 'hours.afterHoursMessage', code: 'unknown_variable' },
     ]);
   });
+
+  // Review of TINB3S01: PostgreSQL's jsonb refuses `\u0000` and a lone surrogate, so a value
+  // holding one would fail the write; it is refused here with a path instead.
+  it('refuses a NUL character or a lone surrogate in a text or a list item, as jsonb cannot store them', () => {
+    expect(refusal({ business: { name: 'Acme\u0000' } })).toEqual([
+      { path: 'business.name', code: 'not_storable' },
+    ]);
+    expect(refusal({ prices: [{ label: 'fix \ud800', amountMinor: 1, currency: 'USD' }] })).toEqual(
+      [{ path: 'prices.0.label', code: 'not_storable' }],
+    );
+    expect(refusal({ optOut: { stopWords: ['stop', '\udc00x'] } })).toEqual([
+      { path: 'optOut.stopWords.1', code: 'not_storable' },
+    ]);
+    expect(refusal({ hours: { holidays: [{ date: '2027-01-01', name: '\u0000' }] } })).toEqual([
+      { path: 'hours.holidays.0.name', code: 'not_storable' },
+    ]);
+    // A character outside the basic plane (a surrogate pair) is stored as it is.
+    expect(parseAiSettings({ business: { name: 'Acme \u{1F527}' } }).business.name).toBe(
+      'Acme \u{1F527}',
+    );
+  });
 });
 
 describe('the size limit', () => {

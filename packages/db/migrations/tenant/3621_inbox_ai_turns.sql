@@ -2,8 +2,9 @@
 -- AI turn on a conversation, the record of a model call made (and paid) and what came of it. It
 -- holds no text of the conversation: `seq` is the thread's `message_seq` the turn answered,
 -- `message_id` the outbound message it queued or drafted (null when none), `guard_codes` the bare
--- codes of the guard's findings (lower-case letters and underscores only, so no address, number,
--- price or text can be stored there), `model` and `prompt_version` identifiers without spaces.
+-- codes of the guard's findings (lower-case letters and underscores only, at most 40 each, so no
+-- address, number, price or text can be stored there; a comma inside one element is refused, as
+-- it would pass the joined pattern), `model` and `prompt_version` identifiers without spaces.
 -- `conversation_id` is the conversation record's id; no foreign key, as every inbox table.
 create table tenant.inbox_ai_turns (
   tenant_id uuid not null,
@@ -26,6 +27,7 @@ create table tenant.inbox_ai_turns (
   constraint inbox_ai_turns_seq_check check (seq >= 0),
   constraint inbox_ai_turns_guard_codes_check check (
     array_to_string(guard_codes, ',') ~ '^([a-z][a-z_]{0,39}(,|$))*$'
+    and position(',' in array_to_string(guard_codes, '')) = 0
     and array_position(guard_codes, null) is null
     and not ('' = any (guard_codes))
     and cardinality(guard_codes) <= 64),

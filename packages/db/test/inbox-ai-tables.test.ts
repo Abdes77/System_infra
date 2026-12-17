@@ -51,6 +51,13 @@ describe('the checks of the AI columns and of inbox_ai_turns', () => {
     ['inbox_ai_turns', 'an empty guard code', { guard_codes: [''] }],
     ['inbox_ai_turns', 'an empty guard code after one', { guard_codes: ['link', ''] }],
     ['inbox_ai_turns', 'a null guard code', { guard_codes: ['link', null] }],
+    // Review of TINB3S01: a comma inside one element passed the joined pattern.
+    ['inbox_ai_turns', 'a guard code holding a comma', { guard_codes: ['link,price'] }],
+    [
+      'inbox_ai_turns',
+      'a guard code of 81 characters joined by a comma',
+      { guard_codes: [`${'a'.repeat(40)},${'b'.repeat(40)}`] },
+    ],
     ['inbox_ai_turns', '65 guard codes', { guard_codes: Array.from({ length: 65 }, () => 'link') }],
     ['inbox_ai_turns', 'a model with a space', { model: 'call me at' }],
     ['inbox_ai_turns', 'a model of 101 characters', { model: 'm'.repeat(101) }],

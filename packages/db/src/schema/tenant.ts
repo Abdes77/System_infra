@@ -1329,7 +1329,7 @@ export const inboxAiTurns = tenantSchema.table(
     check('inbox_ai_turns_seq_check', sql`${t.seq} >= 0`),
     check(
       'inbox_ai_turns_guard_codes_check',
-      sql`array_to_string(${t.guardCodes}, ',') ~ '^([a-z][a-z_]{0,39}(,|$))*$' and array_position(${t.guardCodes}, null) is null and not ('' = any (${t.guardCodes})) and cardinality(${t.guardCodes}) <= 64`,
+      sql`array_to_string(${t.guardCodes}, ',') ~ '^([a-z][a-z_]{0,39}(,|$))*$' and position(',' in array_to_string(${t.guardCodes}, '')) = 0 and array_position(${t.guardCodes}, null) is null and not ('' = any (${t.guardCodes})) and cardinality(${t.guardCodes}) <= 64`,
     ),
     check('inbox_ai_turns_model_check', sql`${t.model} ~ '^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$'`),
     check(

@@ -112,3 +112,4 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TVSP | TVSPS05a | second look at the review of the changed isolation and permission test helpers (`packages/server/test/isolation/world.ts`, `packages/server/test/permissions/support.ts`, `packages/permissions/test/matrix/part-03.test.ts`, `packages/server/test/email/tenant-support.ts`; no product code; reviewed on Opus at high, K1 and K2 pass) | 8288033f, f95aecb4 |
 | TINB3 | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/PLAN_REVIEW.md` |
 | TINB3 | TINB3S01 (attempt 3) | build retry the script sent to fable, run on Opus at high instead | step commits of TINB3S01 |
+| TINB3 | TINB3S01 | independent review of tables 3620 and 3621 and the AI settings schema (tenant isolation) done on Opus at high; Fable second look owed | autobuild/archive/TINB3/FABLE_OWED.md |
