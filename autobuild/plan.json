@@ -1314,13 +1314,13 @@
       ]
     },
     {
-      "id": "T07DS13",
-      "title": "Runtime",
+      "id": "T07DS13a",
+      "title": "Runtime (rescued: the same step after the verify-speed track)",
       "milestone": "M5",
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "Two hooks in the established pattern of BlockRuntime.people and timeline, with keys, chunking and a stale refetch all fixed by the brief, so sonnet at high (plan review M7); the runtime tests, the frozen hooks test, the bundle check and compile-time type equality prove it, and an opus review at medium checks the types against the contracts.",
+      "why": "Two hooks in the established pattern of BlockRuntime.people and timeline, with keys, chunking and a stale refetch all fixed by the brief, so sonnet at high (plan review M7); the runtime tests, the frozen hooks test, the bundle check and compile-time type equality prove it, and an opus review at medium checks the types against the contracts. Rescued: the gate timed verify out at 1000 s before track TVSP made the suite faster; the step is unchanged.",
       "depends_on": [
         "T07DS09a",
         "T07DS12"
@@ -1708,7 +1708,7 @@
       "effort": "medium",
       "why": "Runs the acceptance commands of the spec and of CHAIN.md one at a time and records them, with code, tests and tools protected so it can repair or weaken nothing, so sonnet at medium without a review (plan review M4; precedents T07CS07, T08CS10b): the gate re-runs every command and its checks read every recorded result. skip_verify because its first command runs verify itself.",
       "depends_on": [
-        "T07DS13",
+        "T07DS13a",
         "T07DS14a",
         "T07DS15"
       ],

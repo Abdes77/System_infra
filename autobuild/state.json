@@ -4,16 +4,7 @@
   "started_at": "2026-12-10T22:36:51Z",
   "runner": "016VpDmp912vFecqKCjN7cVV",
   "lean": true,
-  "current": {
-    "id": "T07DS13",
-    "phase": "rescue",
-    "attempt": 3,
-    "base": "ab222e368e72e737c433937d20389cd7eb20257d",
-    "issued": false,
-    "issued_at": "2026-12-14T12:28:37Z",
-    "idle": 0,
-    "rescue_reason": "exhausted"
-  },
+  "current": null,
   "steps": {
     "T07DS01": {
       "status": "done",
@@ -172,6 +163,11 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "T07DS13a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -189,7 +185,7 @@
     "T07DS11",
     "T07DS12",
     "T07DS12a",
-    "T07DS13",
+    "T07DS13a",
     "T07DS14",
     "T07DS14a",
     "T07DS15",
