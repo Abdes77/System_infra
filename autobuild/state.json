@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-11T10:33:43Z",
   "runner": "016VpDmoJZyfZKKA7Kx7JMrm",
   "lean": true,
@@ -9,7 +9,7 @@
     "phase": "build",
     "attempt": 3,
     "base": "f8d85942a14e2a33fbf81c8c5bb6d06de4d9de0e",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-17T13:37:12Z",
     "idle": 0
   },
@@ -118,9 +118,9 @@
     "TDSNS13",
     "TDSNS14"
   ],
-  "watchdog": "trig_011MG97bH3DkkjDiQKBjHTe6",
+  "watchdog": null,
   "runner_started_at": "2026-12-11T10:33:54Z",
-  "taken_over_at": "2026-12-17T13:00:10Z",
+  "taken_over_at": "2026-12-17T13:41:22Z",
   "last_failure": {
     "id": "TDSNS08",
     "phase": "build",
@@ -128,6 +128,5 @@
     "summary": "\"pnpm verify\" timed out after 900s. Last output:\n…-cleanup.test.ts > the cleanup of jobs.failures > a worker deletes the failures older than 90 days when it opens a database; one scoped to tenantIds does not\nworker.stopping {\"id\":\"01a28438-99d4-75e4-94bd-e1c9361ae1fe\",\"kind\":\"worker\",\"graceMs\":1000}\n\nstdout | packages/jobs/test/worker-cleanup.test.ts > the cleanup of jobs.failures > a worker deletes the failures older than 90 days when it opens a database; one scoped to tenantIds does not\nworker.stopped {\"id\":\"01a28438-99d4-75e4-94bd-e1c9361ae1fe\",\"kind\":\"worker\"}\n\nstdout | packages/jobs/test/worker-cleanup.test.ts > the cleanup of jobs.failures > a worker deletes the failures older than 90 days when it opens a database; one scoped to tenantIds does not\nworker.started {\"id\":\"01a28438-9a2a-7543-bb45-d14a4fb05b78\",\"kind\":\"worker\",\"queues\":[\"interactive\"],\"dispatch\":false,\"build\":null,\"databases\":[\"main\"]}\n\nstdout | packages/jobs/test/worker-cleanup.test.ts > the cleanup of jobs.failures > a worker deletes the failures older than 90 days when it opens a database; one scoped to tenantIds does not\nworker.stopping {\"id\":\"01a28438-9a2a-7543-bb45-d14a4fb05b78\",\"kind\":\"worker\",\"graceMs\":1000}\n\nstdout | packages/jobs/test/worker-cleanup.test.ts > the cleanup of jobs.failures > a worker deletes the failures older than 90 days when it opens a database; one scoped to tenantIds does not\nworker.stopped {\"id\":\"01a28438-9a2a-7543-bb45-d14a4fb05b78\",\"kind\":\"worker\"}\n\n ✓ |node-isolated| packages/jobs/test/worker-cleanup.test.ts (1 test) 395ms",
     "log": "autobuild/logs/TDSNS08.build.2.log",
     "at": "2026-12-17T13:37:12Z"
-  },
-  "reason": "chain: pnpm verify ~980 s exceeds the plan's 900 s gate limit after TVSP"
+  }
 }
