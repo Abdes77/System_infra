@@ -4,16 +4,7 @@
   "started_at": "2026-12-17T11:04:50Z",
   "runner": "016VpDmoYUPZtG4grciuTzdK",
   "lean": true,
-  "current": {
-    "id": "TSETS05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "df2ae495d3118bd7efd88f8f4938a45c2d320501",
-    "issued": false,
-    "issued_at": "2026-12-17T17:26:40Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TSETS01": {
       "status": "done",
@@ -48,8 +39,12 @@
       "review": "applied"
     },
     "TSETS05": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T18:53:55Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
     },
     "TSETS06": {
       "status": "todo",

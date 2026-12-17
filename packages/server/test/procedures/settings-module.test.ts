@@ -6,7 +6,10 @@
 // an invalid value is refused with one issue per problem at `value.<path>`, a stale version is a
 // CONFLICT, `reset` returns to the inherited value, and the audit rows and events of a sensitive
 // setting hold no value.
+import { contract } from '@erp/api-contract';
+import { KEY_PATTERN, MAX_VALUE_BYTES, MODULE_PATTERN } from '@erp/settings-registry';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { z } from 'zod';
 import { registerModuleSettings } from '../../src/settings-module/index.ts';
 import { type TestSession, testApp, unregisterModuleSettings } from '../../src/testing.ts';
 import { grantFeatures } from '../inbox/support.ts';
@@ -230,6 +233,8 @@ describe('settings.module.set and .reset', () => {
       expect(setRes.data.data).toBeUndefined();
       const resetRes = await reset(key, 1);
       expect(resetRes.status, key).toBe(403);
+      expect(resetRes.data.code).toBe('FORBIDDEN');
+      expect(resetRes.data.data).toBeUndefined();
       expect(await storedRow(ws.tenantId, written, key)).toBeUndefined();
     }
   });
@@ -326,5 +331,36 @@ describe('settings.module.set and .reset', () => {
     // A setting that is not sensitive keeps its before and after in the audit row.
     const greeting = await auditOf(ws.tenantId, written, 'reply.greeting');
     expect(greeting[0]?.detail).toMatchObject({ before: null, after: 'Welcome', version: 1 });
+  });
+});
+
+describe('the bounds of the contract and of the registry', () => {
+  // The contract cannot import @erp/settings-registry: its copies of the name patterns and the
+  // size limit must accept exactly what the registry and the store accept.
+  it('accept the same module names, keys and value sizes', () => {
+    const set = contract.settings.module.set['~orpc'].inputSchema as z.ZodType;
+    const valid = (module: string, key: string, value: unknown) =>
+      set.safeParse({ module, key, value, expectedVersion: null }).success;
+    const modules = ['a', 'a'.repeat(40), 'a'.repeat(41), 'mod_1', '1mod', 'Mod', 'a-b', 'a.b', ''];
+    for (const module of modules) {
+      expect(valid(module, 'k', 1), module).toBe(MODULE_PATTERN.test(module));
+    }
+    const keys = [
+      'k',
+      'a.b_c.d1',
+      'k'.repeat(64),
+      'k'.repeat(65),
+      'a..b',
+      '.a',
+      'a.',
+      'A',
+      'a.1b',
+      '',
+    ];
+    for (const key of keys) expect(valid('m', key, 1), key).toBe(KEY_PATTERN.test(key));
+    // `"` and `"` around the text: the JSON of a string of n ASCII characters is n + 2 bytes.
+    expect(valid('m', 'k', 'x'.repeat(MAX_VALUE_BYTES - 2))).toBe(true);
+    expect(valid('m', 'k', 'x'.repeat(MAX_VALUE_BYTES - 1))).toBe(false);
+    expect(valid('m', 'k', undefined)).toBe(false);
   });
 });
