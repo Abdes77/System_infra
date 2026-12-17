@@ -189,6 +189,15 @@ export const FEATURES = [
     description:
       'Staff may restore this one tenant to a past moment (preview, start, the staff job, the command); off unless staff switch it on for the tenant',
   },
+  {
+    key: 'knowledge.core',
+    description:
+      'The knowledge base: facts about the business kept by administrators and read by AI features; off unless granted',
+  },
+  {
+    key: 'knowledge.crawl',
+    description: "Reading the workspace's own website into knowledge facts; off unless granted",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

@@ -2621,5 +2621,77 @@
     "myFiles": "My files",
     "emailSubject": "{{name}}",
     "emailText": "Your document \"{{name}}\" is attached."
+  },
+  "knowledge": {
+    "category": {
+      "services": "Services",
+      "service_area": "Service area",
+      "hours": "Opening hours",
+      "licenses": "Licences and insurance",
+      "warranties": "Warranties",
+      "financing": "Financing",
+      "team": "Team",
+      "brands": "Brands",
+      "reviews": "Reviews",
+      "differentiators": "What sets the business apart",
+      "pricing": "Pricing",
+      "policies": "Policies",
+      "faq": "Frequent questions",
+      "other": "Other"
+    },
+    "origin": {
+      "manual": "Written by a person",
+      "website": "From the website",
+      "import": "Imported"
+    },
+    "sourceStatus": {
+      "idle": "Not read yet",
+      "queued": "Waiting to be read",
+      "crawling": "Reading the website",
+      "ready": "Read",
+      "failed": "Reading failed"
+    },
+    "pageState": {
+      "queued": "Waiting",
+      "read": "Read",
+      "unchanged": "Unchanged since the last reading",
+      "disallowed": "Not allowed by the website (robots.txt)",
+      "off_site": "Outside the website",
+      "failed": "Could not be read"
+    },
+    "error": {
+      "knowledge_url_refused": "This address cannot be read. Use the public address of your own website.",
+      "knowledge_one_source": "The workspace already has a website. Remove it before adding another.",
+      "knowledge_crawl_running": "The website is being read already. Wait until it is done.",
+      "knowledge_crawl_limit": "The website was read too often today. Try again tomorrow.",
+      "knowledge_crawl_failed": "The website could not be read.",
+      "knowledge_item_limit": "The knowledge base holds its most active facts (500). Archive some first.",
+      "knowledge_ai_limit": "The workspace has used this month's AI requests.",
+      "knowledge_spend_paused": "AI features are paused because the spending limit was reached.",
+      "knowledge_extract_failed": "The facts of this page could not be read.",
+      "knowledge_not_found": "This fact or source no longer exists.",
+      "knowledge_invalid_category": "Choose one of the categories.",
+      "knowledge_invalid_title": "A title needs 1 to 200 characters.",
+      "knowledge_invalid_content": "A fact needs 1 to 4000 characters of text.",
+      "knowledge_invalid_position": "The position must be a whole number from 0 to 100000.",
+      "knowledge_invalid_flag": "Choose yes or no.",
+      "robots_unavailable": "The website's robots.txt could not be read.",
+      "http_error": "The website answered with an error.",
+      "not_html": "The page is not a web page.",
+      "off_site": "The page is outside the website.",
+      "scheme": "Only https addresses can be read.",
+      "ip_literal": "An address made of numbers cannot be read; use the website name.",
+      "port": "Only the standard https port can be read.",
+      "host_not_allowed": "The page is on another website.",
+      "host_blocked": "This website cannot be read.",
+      "self_host": "An address of this service cannot be read.",
+      "dns_failed": "The website name could not be found.",
+      "address_not_public": "The website is not on the public internet.",
+      "response_too_large": "The page is too large to read.",
+      "timeout": "The website took too long to answer.",
+      "connect_failed": "The website could not be reached.",
+      "tls": "The website has no valid secure connection.",
+      "too_many_redirects": "The page sends the reader on too many times."
+    }
   }
 }
