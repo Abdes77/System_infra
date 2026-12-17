@@ -25,6 +25,7 @@ const folders = [
   'packages/runtime',
   'packages/server',
   'packages/server-admin',
+  'packages/settings-registry',
   'packages/tax',
   'packages/ui',
   'packages/workflow',
@@ -121,6 +122,7 @@ const allowed = {
     T('workflow'),
     T('egress'),
     T('einvoice'),
+    T('settings-registry'),
     T('tax'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
@@ -134,8 +136,12 @@ const allowed = {
     T('config'),
     T('api-contract'),
     T('api-contract-admin'),
+    T('settings-registry'),
   ],
   'packages/blocks-staff': [T('blocks')],
+  // Browser-safe settings declarations (design part 37, M6): money, and only the canonical JSON
+  // of workflow.
+  'packages/settings-registry': [T('money'), T('workflow', { subs: ['canonical'] })],
   'packages/workflow': [],
   // The client worker runs the product's jobs: it reaches the queue, the jobs and the server.
   'apps/worker': [T('db'), T('jobs'), T('server')],

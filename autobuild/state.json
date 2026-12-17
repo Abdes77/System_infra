@@ -1,16 +1,18 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-17T11:04:50Z",
   "runner": "016VpDmoYUPZtG4grciuTzdK",
   "lean": true,
   "current": {
     "id": "TSETS01",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "a17b04eb6eae8ea9493a83ea6565569cc3b98601",
-    "issued": true,
-    "issued_at": "2026-12-17T11:04:57Z"
+    "issued": false,
+    "issued_at": "2026-12-17T11:04:57Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TSETS01": {
@@ -72,6 +74,5 @@
     "TSETS11"
   ],
   "watchdog": "trig_01Uqa5a7ejDTh3L3xnsVop2x",
-  "runner_started_at": "2026-12-17T11:04:55Z",
-  "reason": "TVSP (pull request 51) not merged at the first verify gate; TSETS01 built, gate not run; work kept in the tree and in autobuild/failed/TSETS01-paused-for-TVSP.patch"
+  "runner_started_at": "2026-12-17T11:04:55Z"
 }
