@@ -24,7 +24,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FEATURE_KEYS, type Pin } from '@erp/config';
 import { applyDraftOps, commitVersion, getDraft, listVersions, publish } from '@erp/config/server';
-import { commitChange, getTenantDb, platformApi, type TenantDb } from '@erp/db';
+import { commitChange, getTenantDb, platformApi, type SqlRunner, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import {
@@ -40,6 +40,7 @@ import { canonicalJson } from '@erp/workflow';
 import { generateVapidKeys } from '../../../../tools/push/keys.mjs';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import { insertSql } from '../../../db/test/contract/support.ts';
+import { heldConn } from '../../../db/test/held-conn.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { storeFile } from '../../src/adapters/files.ts';
 import { setPushLookup } from '../../src/adapters/push.ts';
@@ -1120,7 +1121,7 @@ export async function refresh(t: Tenant): Promise<void> {
   // The record table of the tenant's own storage state (the seam of @erp/records/testing): the
   // run's layout for the world's tenants, and still right for a tenant moved to the other one.
   const { records } = await recordTablesOf(t.db);
-  const [row] = await withConn('migrator', 'tenant', async (c) => {
+  const [row] = await onHeld('tenant', async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [t.ids.tenantId]);
     const rows = await c.query(`select version from ${records} where id = $1::uuid`, [
@@ -1200,14 +1201,22 @@ export async function createWorld(app: TestApp): Promise<World> {
   };
 }
 
+/**
+ * The migrator's connections for the reads `fingerprint` and `refresh` repeat after every case,
+ * kept open between them (`heldConn`): a fresh connection per read loads the catalog entries of
+ * every tenant table and partition again, which cost most of a fingerprint.
+ */
+const held = { tenant: heldConn('migrator', 'tenant'), platform: heldConn('migrator', 'platform') };
+const onHeld = <T>(target: 'tenant' | 'platform', fn: (c: SqlRunner) => Promise<T>): Promise<T> =>
+  held[target].run(fn);
+
+const TENANT_TABLES_SQL = `select c.relname::text as name
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'tenant' and c.relkind in ('r', 'p') order by 1`;
+
 /** Tables of schema `tenant`, from the catalog. */
 export async function tenantTables(): Promise<string[]> {
-  const rows = await withConn('migrator', 'tenant', (c) =>
-    c.query(
-      `select c.relname::text as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
-        where n.nspname = 'tenant' and c.relkind in ('r', 'p') order by 1`,
-    ),
-  );
+  const rows = await withConn('migrator', 'tenant', (c) => c.query(TENANT_TABLES_SQL));
   return rows.map((r) => String(r.name));
 }
 
@@ -1218,18 +1227,29 @@ export async function tenantTables(): Promise<string[]> {
  */
 export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
-  const tables = await tenantTables();
-  await withConn('migrator', 'tenant', async (c) => {
+  await onHeld('tenant', async (c) => {
     await c.query('begin');
-    await c.query(`select set_config('app.tenant_id', $1, true)`, [t.ids.tenantId]);
-    for (const table of tables) {
-      const [row] = await c.query(
-        `select count(*)::int as n, coalesce(md5(string_agg(x::text, '|' order by x::text)), '') as h
-           from tenant."${table}" x`,
+    try {
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [t.ids.tenantId]);
+      // The statement below spans every table: PostgreSQL would start parallel workers for it,
+      // which takes longer than reading one tenant's rows. The result is the same either way.
+      await c.query('set local max_parallel_workers_per_gather = 0');
+      const tables = (await c.query(TENANT_TABLES_SQL)).map((r) => String(r.name));
+      // One statement for all tables: per table the same count and hash as a query of its own.
+      const rows = await c.query<{ i: number; n: number; h: string }>(
+        tables
+          .map(
+            (table, i) =>
+              `select ${i} as i, count(*)::int as n,
+                      coalesce(md5(string_agg(x::text, '|' order by x::text)), '') as h
+                 from tenant."${table}" x`,
+          )
+          .join('\nunion all\n'),
       );
-      out[`tenant.${table}`] = `${row?.n}:${row?.h}`;
+      for (const row of rows) out[`tenant.${tables[Number(row.i)]}`] = `${row.n}:${row.h}`;
+    } finally {
+      await c.query('commit');
     }
-    await c.query('commit');
   });
   // [what of a row counts, the rows of B]; `$1` is B's tenant id, `$2` its owner's user id; with
   // a third element `owner`, `$1` is the owner's user id.
@@ -1275,21 +1295,29 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
     ],
     'platform.inbox_routes': ['x::text', 'platform.inbox_routes x where x.tenant_id = $1::uuid'],
   };
-  await withConn('migrator', 'platform', async (c) => {
-    for (const [name, [expr, from, key]] of Object.entries(platform)) {
-      const params =
-        key === 'owner'
-          ? [t.ids.ownerId]
-          : from.includes('$2')
-            ? [t.ids.tenantId, t.ids.ownerId]
-            : [t.ids.tenantId];
-      const [row] = await c.query(
-        `select coalesce(string_agg(${expr}, '|' order by ${expr}), '') as v from ${from}`,
-        params,
-      );
-      out[name] = String(row?.v ?? '');
-    }
+  // One statement for all entries, each with its own parameters: an entry's `$1` and `$2` are
+  // renumbered to its place in the list.
+  const entries = Object.entries(platform);
+  const params: string[] = [];
+  const selects = entries.map(([, [expr, from, key]], i) => {
+    const own =
+      key === 'owner'
+        ? [t.ids.ownerId]
+        : from.includes('$2')
+          ? [t.ids.tenantId, t.ids.ownerId]
+          : [t.ids.tenantId];
+    const at = params.length;
+    params.push(...own);
+    const renumbered = from.replace(/\$([12])\b/g, (_, n: string) => `$${at + Number(n)}`);
+    return `select ${i} as i, (select coalesce(string_agg(${expr}, '|' order by ${expr}), '')
+              from ${renumbered}) as v`;
   });
+  const rows = await onHeld('platform', (c) =>
+    c.query<{ i: number; v: string | null }>(selects.join('\nunion all\n'), params),
+  );
+  for (const row of rows) {
+    out[(entries[Number(row.i)] as [string, unknown])[0]] = String(row.v ?? '');
+  }
   return out;
 }
 

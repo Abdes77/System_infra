@@ -9,9 +9,16 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadDbEnv } from '../../../packages/db/src/env.ts';
 import { newId } from '../../../packages/db/src/id.ts';
 import { migrate } from '../../../packages/db/src/migrate.ts';
+import { createFromScratchTemplate } from '../../../packages/db/src/testing.ts';
 import { psql } from '../../db/lib.mjs';
 // @ts-expect-error a plain module without types
 import { checkRestored, logRestore, main, parseStarted, timing } from '../hosted-restore.mjs';
+
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
 
 const PREFIX = 'erp_hosted_restore_';
 const name = `${PREFIX}${randomBytes(4).toString('hex')}`;
@@ -40,11 +47,14 @@ function dropScratch(): void {
 
 beforeAll(async () => {
   dropScratch();
-  psql(`create database ${name} owner ${base.username}`);
-  await migrate({
-    env: { MIGRATOR_PLATFORM_DATABASE_URL: url, MIGRATOR_TENANT_DATABASE_URL: url },
-    log: () => {},
-  });
+  // A copy of the run's migrated template (owned by erp_migrator), else a database migrated here.
+  if (base.username !== 'erp_migrator' || !createFromScratchTemplate(name, (sql) => psql(sql))) {
+    psql(`create database ${name} owner ${base.username}`);
+    await migrate({
+      env: { MIGRATOR_PLATFORM_DATABASE_URL: url, MIGRATOR_TENANT_DATABASE_URL: url },
+      log: () => {},
+    });
+  }
   psql(
     `insert into platform.databases (id, region) values ('main', 'eu') on conflict do nothing;
      insert into platform.plans (key, name) values ('standard', 'Standard') on conflict do nothing;

@@ -5,12 +5,18 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInbox } from '../../src/adapters/email.ts';
 import { SUPPORT_SESSION_SECONDS } from '../../src/auth/index.ts';
 import { seedTenant, testApp } from '../../src/testing.ts';
 import { cookieOf, unique } from '../contract/support.ts';
 import { answer, crmWorkspace, DEAL, NAME, PROBABILITY, STAGE } from '../procedures/support.ts';
+
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 const REDEEM = '/api/handoff/redeem?token=';

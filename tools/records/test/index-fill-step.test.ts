@@ -20,6 +20,12 @@ import {
 } from '../../../packages/records/src/testing.ts';
 import { fillRecordIndexStep } from '../index-fill.ts';
 
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
 vi.stubEnv('SAMPLE_FORCE_INDEXED', '');
 
 const cid = (n: number) => `0190f501-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
