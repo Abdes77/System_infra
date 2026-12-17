@@ -24,15 +24,6 @@ with these procedure names (TSCHS09 built them): the settings row calls `schedul
 `schedule.book`; the upcoming row `schedule.bookings.upcoming`, `schedule.cancel`. Keep a blank
 line before the heading.
 
-## Reuse before port
-
-Owner rule of 15 December 2026 (builder rule 15, `autobuild/CHAIN.md` "Reuse before port"):
-before writing anything, look on main (this branch) for what already does it and reuse or extend
-it; port from the source only what is missing; never write a second copy. A piece you drop or
-shrink because main has it gets a line at the end of `docs/DECISIONS.md`:
-`TSCHS10: reuse existing <thing> instead of port` (short reason). Reviewers treat a duplicate of
-existing code as a MUST finding.
-
 ## Read
 
 - `autobuild/SPEC.md` section "Screens for later"
@@ -48,9 +39,8 @@ existing code as a MUST finding.
 
 ## Done when
 
-- `pnpm verify` exits 0
 - `grep -q '### Track TSCH' autobuild/UI_DEFERRED.md` and the file names `schedule.slots` and `schedule.bookings.upcoming`
-- `git diff --numstat HEAD -- autobuild/UI_DEFERRED.md` shows 0 deleted lines
+- `git diff --numstat HEAD -- autobuild/UI_DEFERRED.md` shows 0 deleted lines, and no file under `packages`, `apps`, `tools`, `templates` or `e2e` changed (this step runs without `pnpm verify`)
 
 ## Out of scope
 

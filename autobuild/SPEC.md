@@ -73,9 +73,9 @@ is the record people see.
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| K1 isolation | 0 leaks; 2 tenant tables, 1 platform table, 7 procedures, 1 route, 2 jobs | `pnpm kpi:k1 --gate` |
+| K1 isolation | 0 leaks; 3 tenant tables, 1 platform table, 9 procedures, 1 route, 2 jobs (plan review: `schedule_calendly`, `schedule.calendly.connect` and `.disconnect`) | `pnpm kpi:k1 --gate` |
 | K2 permission matrix | 100 % with the booking type | `pnpm kpi:k2 --gate` |
-| K4 upgrade | passes with `3720`–`3722` | `pnpm kpi:k4 --gate` |
+| K4 upgrade | passes with `3720`–`3724` | `pnpm kpi:k4 --gate` |
 | KS1 slots | the source's availability cases and the DST cases: 0 differences | `pnpm test packages/scheduling` |
 | KS2 double booking | 100 concurrent books of 10 slots: 10 bookings, 0 overlaps | `pnpm test packages/server/test/schedule/book.test.ts` |
 | Browser suite | 0 new tests | `git diff --stat origin/main -- e2e` empty |
@@ -111,22 +111,27 @@ bookings, reminders by SMS. Every screen.
 
 ## Step outline
 
-| Step | Title | Kind | Produces | Build | Review | Covers |
-| --- | --- | --- | --- | --- | --- | --- |
-| TSCHS01 | Package `@erp/scheduling` | build | Ported availability and time; tests with DST cases (KS1). Proven by `pnpm test packages/scheduling`, `pnpm check` | opus, medium | opus, medium | Q37.30 |
-| TSCHS02 | Record type | build | `schedule_booking.json`, `roles.json` lines; `crm-template.test.ts` extended. Proven by the test | sonnet, high | opus, medium | Q37.31 |
-| TSCHS03 | Tables | build | Tenant `3720`, `3721` (exclusion constraint), platform `3722` with functions; Drizzle; row factories. Proven by `pnpm db:migrate`, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | opus, high | opus, high, independent (isolation; Fable owed) | Q37.32 |
-| TSCHS04 | Binding, settings, system store | build | `schedule/{binding,settings,records}.ts`; permissions.md §6.1 line and record line; tests. Proven by the tests, `node tools/checks/frozen.mjs` | opus, high | opus, high, independent (frozen contract; Fable owed) | Q37.33, Q37.34 |
-| TSCHS05 | Slots and booking | build | `schedule/{slots,book}.ts` (from `server/bookings.ts`, `facts.ts`, `event-text.ts`); `book.test.ts` (KS2). Proven by the test | opus, high | opus, high | Q37.35 |
-| TSCHS06 | Calendly connector | build | `connectors/types/calendly.ts`; catalog; tests against the test server. Proven by the tests | opus, medium | opus, medium | Q37.36 |
-| TSCHS07 | Calendly route and events | build | `routes/schedule-hooks.ts`; signature; route mapping; events to bookings; tests. Proven by the tests | opus, high | opus, high, independent (webhook-to-tenant mapping, signatures; Fable owed) | Q37.36 |
-| TSCHS08 | Jobs | build | `schedule.holds.sweep`, `schedule.calendly.sync`; isolation-jobs entries; tests. Proven by the tests, `pnpm kpi:k1 --gate` | sonnet, high | opus, medium | Q37.37 |
-| TSCHS09 | Procedures | build | Contract `schedule.ts`, handlers, features, `effect`, isolation inputs; tests. Proven by the test, `pnpm kpi:k1 --gate` | opus, high | opus, high, independent (permissions; Fable owed) | Q37.38 |
-| TSCHS10 | Screens recorded | docs | Rows into `autobuild/UI_DEFERRED.md`. Proven by `pnpm verify` | sonnet, low | — | Q37.40 |
-| TSCHS11 | Hardening | harden | Attack cases of Q37.39; `part-37.test.ts`. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | opus, medium | Q37.39 |
-| TSCHS12 | Independent review | review | An agent on `opus` at `high` that saw none of the work: the route, the signature, the system store, the slot race; findings; `FABLE_OWED.md` lines. Proven by `node tools/checks/findings.mjs --closed TSCHS12` | opus, high | — | Q37.39 |
-| TSCHS13 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; `pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7`; KS1, KS2; `e2e` untouched | opus, medium | opus, medium | all |
-| TSCHS14 | Documents | docs | `docs/ARCHITECTURE.md`, `docs/HOWTO.md` ("Book from code"), `docs/RUNBOOK.md`, `docs/HUMAN_TODO.md` (Calendly live check), `docs/BUILD_REPORT.md`, `THIRD_PARTY.md`. Proven by `pnpm verify` | sonnet, medium | opus, medium | Q37.40 |
+Brought in line with `autobuild/plan.json` after the plan review of 17 December 2026 (decisions in
+`docs/DECISIONS.md`, lines starting `- TSCH (plan`).
 
-Order: TSCHS01, TSCHS02, TSCHS03, TSCHS04, TSCHS05; TSCHS06 after TSCHS03; TSCHS07 after TSCHS06
-and TSCHS05; TSCHS08, TSCHS09 in order; TSCHS10 to TSCHS14 last.
+| Step | Title | Kind | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- |
+| TSCHS01 | Package @erp/scheduling: availability engine and zone-safe time, ported, with DST cases (KS1) | build | opus, medium | opus, medium | Q37.30, Q37.40 |
+| TSCHS02 | Record type schedule_booking in the CRM template and its role rights | build | sonnet, medium | opus, medium | Q37.31 |
+| TSCHS03a | Tenant tables 3720 settings, 3721 holds, 3723 call source, 3724 Calendly state | build | opus, high | opus, high, independent (Fable owed) | Q37.32 |
+| TSCHS03b | Platform route table 3722 with the schedule_route_* definer functions | build | opus, high | opus, high, independent (Fable owed) | Q37.32 |
+| TSCHS04a | Binding by keys shared with the inbox, the schedule system store, its frozen clause, feature keys | build | opus, high | opus, high, independent (Fable owed) | Q37.33, Q37.34 |
+| TSCHS04b | Schedule settings: the zod schema, read and set with version | build | sonnet, high | opus, medium | Q37.33 |
+| TSCHS05 | Slots and booking: holds.ts lock and re-check, slots.ts, book.ts, the walking skeleton, KS2 | build | opus, high | opus, high | Q37.35 |
+| TSCHS06 | Calendly connector, the call source schedule, the clean list of callConnector | build | sonnet, high | opus, high | Q37.36 |
+| TSCHS07a | Calendly connect and disconnect: route claim, signing key, subscription | build | opus, high | opus, high, independent (Fable owed) | Q37.36 |
+| TSCHS07b | Calendly webhook route and invitee events to bookings | build | opus, high | opus, high, independent (Fable owed) | Q37.36 |
+| TSCHS08 | Jobs: schedule.holds.sweep and schedule.calendly.sync with their isolation entries | build | sonnet, high | opus, high | Q37.37 |
+| TSCHS09 | Procedures: contract schedule.ts, handlers, effect, isolation inputs | build | opus, high | opus, high, independent (Fable owed) | Q37.33, Q37.35, Q37.38 |
+| TSCHS10 | Screens recorded in UI_DEFERRED.md | docs | haiku, low | — | Q37.40 |
+| TSCHS11 | Hardening: the attack cases of Q37.39 and the part-37 permission matrix | harden | opus, high | — | Q37.39 |
+| TSCHS12 | Independent review of the whole track: route, signature, system store, slot race, role rights | harden | opus, high | opus, high, independent (Fable owed) | Q37.31, Q37.34, Q37.36, Q37.39 |
+| TSCHS13 | Acceptance: accept:run of the track, K1-K7, KS1, KS2, no browser test, no screen | accept | sonnet, medium | — | all |
+| TSCHS14 | Documents: architecture, how-to, runbook, human to-do, build report, THIRD_PARTY complete | accept | sonnet, medium | opus, medium | Q37.40 |
+
+Order (`depends_on` in the plan): TSCHS01 first; TSCHS02 first; TSCHS03a first; TSCHS03b after TSCHS03a; TSCHS04a after TSCHS02, TSCHS03a; TSCHS04b after TSCHS04a; TSCHS05 after TSCHS01, TSCHS04b; TSCHS06 after TSCHS03a, TSCHS04a; TSCHS07a after TSCHS03b, TSCHS05, TSCHS06; TSCHS07b after TSCHS07a; TSCHS08 after TSCHS05, TSCHS07b; TSCHS09 after TSCHS04b, TSCHS05, TSCHS07a, TSCHS08; TSCHS10 after TSCHS09; TSCHS11 after TSCHS08, TSCHS09; TSCHS12 after TSCHS11; TSCHS13 after TSCHS12; TSCHS14 after TSCHS13.

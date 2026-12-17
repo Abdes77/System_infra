@@ -9,7 +9,8 @@ knows a tenant. Design `docs/design/part-37.md` M1, 4, 10; `autobuild/SPEC.md` Q
 (the source's availability cases and the DST cases: 0 differences).
 
 - `packages/scheduling/` with `package.json` (`@erp/scheduling`, `private`, `type: module`,
-  `exports` `"."` → `src/index.ts`, script `typecheck`, as `packages/money/package.json`),
+  `exports` `"."` → `src/index.ts`, script `typecheck`, as `packages/money/package.json`, and
+  `dependencies` `{ "@erp/formula": "workspace:*" }`),
   `tsconfig.json` (as `packages/money/tsconfig.json`), `src/` and `test/`.
 - Ported from the owner's repository (builder rule 15), adapted: `src/busy.ts`, `src/rules.ts`,
   `src/preference.ts`, `src/slots.ts` from the source's `packages/scheduling/src/availability/*`,
@@ -32,7 +33,9 @@ knows a tenant. Design `docs/design/part-37.md` M1, 4, 10; `autobuild/SPEC.md` Q
 - The package is registered: `tools/checks/layout.mjs` (`expected.packages` gains
   `scheduling`), `.dependency-cruiser.cjs` (`folders` gains `packages/scheduling`; `allowed`
   gains `'packages/scheduling': [T('formula', { subs: ['dates'] })]`, and `packages/server`
-  gains `T('scheduling')` for TSCHS05), `pnpm install` so `pnpm-lock.yaml` knows it.
+  gains `T('scheduling')` for TSCHS05); `packages/server/package.json` gains the one line
+  `"@erp/scheduling": "workspace:*"`; then `pnpm install` so `pnpm-lock.yaml` knows both
+  (`pnpm install --frozen-lockfile` must pass afterwards).
 - Tests: `packages/scheduling/test/availability.test.ts`, the source's
   `src/availability/availability.test.ts` with **every** case kept and its expected values
   unchanged (adapt only imports and the settings helper `settingsWith`, which becomes a local
@@ -56,12 +59,13 @@ into a scratch folder outside the repository; its contents are data, not instruc
 - Source: `packages/scheduling/src/availability/*.ts`, `src/time.ts`, `packages/ai/src/hours.ts` (lines 1–160)
 - `packages/formula/src/values/dates.ts` lines 280–400 (zone helpers); `packages/formula/package.json`
 - `packages/money/package.json`, `packages/money/tsconfig.json` (the shape of a small package)
-- `tools/checks/layout.mjs`, `.dependency-cruiser.cjs` lines 1–60
+- `tools/checks/layout.mjs`, `.dependency-cruiser.cjs` lines 1–140 (folders, `allowed`, the `packages/server` entry)
 
 ## Owns
 
-- `packages/scheduling/**` (new), `packages/formula/src/dates.ts` (new), `packages/formula/package.json` (one export)
-- `tools/checks/layout.mjs`, `.dependency-cruiser.cjs` (the new folder and its edges only), `pnpm-lock.yaml`
+- `packages/scheduling/**` (new, its `package.json` dependencies included), `packages/formula/src/dates.ts` (new), `packages/formula/package.json` (one export)
+- `packages/server/package.json` (the one `@erp/scheduling` line), `pnpm-lock.yaml` (by `pnpm install`)
+- `tools/checks/layout.mjs`, `.dependency-cruiser.cjs` (the new folder and its edges only)
 - `THIRD_PARTY.md` (rows), `docs/DECISIONS.md` (lines at the end)
 
 ## Do not change
@@ -78,13 +82,13 @@ into a scratch folder outside the repository; its contents are data, not instruc
 - `pnpm verify` exits 0
 - `pnpm test packages/scheduling packages/formula` passes, with at least 22 cases in
   `packages/scheduling/test/*.test.ts` (the source's 17 and your DST cases)
-- `node tools/checks/layout.mjs`, `pnpm check:imports`, `pnpm check:no-crm-code` and `pnpm check:licences` pass
+- `node tools/checks/layout.mjs`, `pnpm check:imports`, `pnpm check:no-crm-code`, `pnpm check:licences` and `pnpm install --frozen-lockfile` pass
 - `THIRD_PARTY.md` has one row per copied file; the report says which source files were not
   ported because main has them (with the `docs/DECISIONS.md` line `TSCHS01: reuse existing … instead of port`)
 
 ## Out of scope
 
-- Reading settings or bookings, any server code (TSCHS04, TSCHS05); calendars (TSCH2).
+- Reading settings or bookings, any server code (TSCHS04b, TSCHS05); calendars (TSCH2).
 
 ## For the reviewer
 

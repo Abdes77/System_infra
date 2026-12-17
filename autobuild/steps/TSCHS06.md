@@ -5,7 +5,7 @@
 Calendly is reached only through the platform's connector registry and the outgoing-call gate, as
 every vendor API (design `docs/design/part-37.md` M2; `autobuild/SPEC.md` Q37.36). A tenant creates
 a `calendly` connection with `connections.*` (T08A) holding its personal access token; the
-schedule calls its operations with `callConnector` (TSCHS07, TSCHS08). Reuse, do not port: the
+schedule calls its operations with `callConnector` (TSCHS07a, TSCHS07b, TSCHS08). Reuse, do not port: the
 source's `calendly/client.ts`, `http.ts` and `oauth.ts` are replaced by one `defineConnector` file
 (`docs/DECISIONS.md`, "TSCH (plan): reuse existing connector registry…"). Port only the request
 and answer shapes the source's client knows.
@@ -22,8 +22,11 @@ and answer shapes the source's client knows.
   `url`, events `invitee.created` and `invitee.canceled`, `organization`, `user`, `scope`
   `user`, `signing_key` → `uri`, `state`), `webhook_get` (`GET /webhook_subscriptions/<id>` →
   `uri`, `state`, `callbackUrl`) and `webhook_delete` (`DELETE /webhook_subscriptions/<id>`).
-  `test`: `current_user`. Texts in `packages/server/src/connectors/locales/en.json` (namespace
-  `connectors`, every label key). One line in `types/index.ts`.
+  `test`: `current_user`. The feature key `schedule.calendly` exists since TSCHS04a. Texts for
+  every label key in `packages/server/src/connectors/locales/en.json` and in
+  `packages/i18n/locales/en.json` (`connectors.calendly.*`, beside `connectors.slack`); then
+  `pnpm i18n:test-language` regenerates `packages/i18n/locales/ar-XB.json`. One line in
+  `types/index.ts`.
 - The signing key goes in a body, where the gate puts no placeholder (`docs/DECISIONS.md`, "TSCH
   (plan): the gate fills placeholders only…"): `webhook_subscribe` takes it as input
   `signingKey` (made by the server, never a tenant's secret), and `ConnectorCallInput` gains an
@@ -31,7 +34,7 @@ and answer shapes the source's client knows.
   body, from what the operation read and from the call record, exactly as it cleans
   `cleanSecrets` values today (`packages/server/src/connectors/call.ts`). Update the comment of
   `ConnectorOperation.build` in `registry.ts` to say so.
-- `ConnectorCallSource` gains `'schedule'` (the database check allows it since TSCHS03's tenant
+- `ConnectorCallSource` gains `'schedule'` (the database check allows it since TSCHS03a's tenant
   migration 3723).
 - Vendor details: compare with Calendly's API documentation when reachable (the network here
   usually reaches only the npm registry and GitHub); otherwise keep the source's shapes (read by
@@ -54,32 +57,34 @@ and answer shapes the source's client knows.
 - `autobuild/SPEC.md` Q37.36; `docs/HOWTO.md` "Add a connector", "Call an outside system"
 - `packages/server/src/connectors/registry.ts` lines 1–80, `types/slack.ts`, `types/index.ts`, `call.ts` lines 1–140 and 330–450
 - `packages/server/test/connectors/slack.test.ts`, `support.ts`; `packages/server/test/live/slack.live.test.ts`
+- `packages/i18n/locales/en.json` around `"slack"` (line ~2060); `docs/HOWTO.md` line 420 (`pnpm i18n:test-language`)
 - Source: `packages/scheduling/src/calendly/client.ts` (request and answer shapes only)
 
 ## Owns
 
 - `packages/server/src/connectors/types/calendly.ts` (new), `types/index.ts` (one line), `connectors/locales/en.json` (texts), `connectors/call.ts` and `registry.ts` (`clean`, the source value, the comment)
 - `packages/server/test/schedule/calendly-connector.test.ts`, `packages/server/test/live/schedule-calendly.live.test.ts` (new), `packages/server/test/connectors/registry.test.ts` (the key list)
+- `packages/i18n/locales/en.json` (the `connectors.calendly` texts), `packages/i18n/locales/ar-XB.json` (regenerated only)
 - `.env.example` (one line), `docs/HUMAN_TODO.md` (the line above), `THIRD_PARTY.md` (rows), `docs/DECISIONS.md` (lines at the end)
 
 ## Do not change
 
-- Every frozen file; `packages/egress/**`; the other connector tests' assertions; migrations; `e2e/**`.
+- Every frozen file; `packages/egress/**`; the other connector tests' assertions; the tests of TSCHS04a and TSCHS04b; migrations; `e2e/**`.
 
 ## Interfaces
 
-- Provides the `calendly` connector and `ConnectorCallInput.clean` to TSCHS07 and TSCHS08.
+- Provides the `calendly` connector and `ConnectorCallInput.clean` to TSCHS07a and TSCHS08.
 
 ## Done when
 
 - `pnpm verify` exits 0
-- `pnpm test packages/server/test/schedule/calendly-connector.test.ts packages/server/test/connectors` passes
+- `pnpm test packages/server/test/schedule/calendly-connector.test.ts packages/server/test/connectors packages/i18n` passes; `ar-XB.json` holds the `calendly` texts
 - `node tools/checks/egress-only.mjs` and `pnpm check:no-crm-code` pass
 - without the variable, `pnpm test:live schedule-calendly` prints `live schedule-calendly: skipped`; `.env.example` has `CALENDLY_LIVE_TOKEN=`
 
 ## Out of scope
 
-- Connecting a tenant, the route and the events (TSCHS07); the sync (TSCHS08); OAuth (TOAU).
+- Connecting a tenant, the route and the events (TSCHS07a, TSCHS07b); the sync (TSCHS08); OAuth (TOAU).
 
 ## For the reviewer
 

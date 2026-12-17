@@ -10,7 +10,7 @@ procedures (`docs/DECISIONS.md`, "TSCH (plan): two procedures beside the spec's 
 Contract `packages/api-contract/src/contract/schedule.ts` (registered in `contract/index.ts`,
 `effect` on each, `docs/HOWTO.md` "Set `effect` on a new procedure"), on the pattern of
 `contract/inbox.ts`; inputs and outputs in zod, the settings schema imported from
-`packages/api-contract/src/schemas/schedule.ts` (TSCHS04):
+`packages/api-contract/src/schemas/schedule.ts` (TSCHS04b):
 
 | Procedure | Feature, grant | Effect | Input → output |
 | --- | --- | --- | --- |
@@ -25,12 +25,14 @@ Contract `packages/api-contract/src/contract/schedule.ts` (registered in `contra
 | `schedule.bookings.upcoming` | `schedule.core` | read | `{ limit? }` (1–100) → booking rows |
 
 Handlers `packages/server/src/procedures/schedule.ts` (registered in `procedures/index.ts`), thin
-over TSCHS04, TSCHS05 and TSCHS07: the member procedures use the caller's `ctx.store` only
+over TSCHS04a, TSCHS04b, TSCHS05 and TSCHS07a (`calendly` of `settings.get` comes from
+`tenant.schedule_calendly`): the member procedures use the caller's `ctx.store` only
 (source `manual`), so a booking the caller may not read is `NOT_FOUND` and one they may not
 create or update is `FORBIDDEN`; errors mapped as `procedures/inbox.ts` maps them
 (`schedule_not_bound`, `schedule_binding_stale` as `VALIDATION` path `schedule`;
 `schedule_slot_taken`, `schedule_calendly_connected` as `CONFLICT` with the reason;
-`schedule_slot_unavailable`, `schedule_day_full` as `VALIDATION`). A connection id of another
+`schedule_slot_unavailable`, `schedule_day_full` as `VALIDATION`; `ScheduleSettingsConflictError`
+as `CONFLICT` reason `schedule_settings_version`). A connection id of another
 tenant or of another connector is `NOT_FOUND`.
 
 Isolation: `packages/server/test/isolation-inputs/schedule.ts` (as `isolation-inputs/inbox.ts`): a
@@ -55,7 +57,7 @@ Reuse before port (builder rule 15): each dropped piece gets a line `TSCHS09: re
 - `packages/server/src/procedures/inbox.ts` lines 1–140; `procedures/index.ts`
 - `packages/server/test/isolation-inputs/inbox.ts`, `types.ts`; `packages/server/test/isolation/world.ts` lines 640–720
 - `packages/server/test/procedures/inbox-admin.test.ts` lines 1–80 (test shape)
-- `packages/server/src/schedule/*.ts` (TSCHS04–TSCHS07)
+- `grep -n '^export' packages/server/src/schedule/*.ts`; then `packages/server/src/schedule/calendly.ts` only for the signatures of `connectCalendly` and `disconnectCalendly`
 
 ## Owns
 
@@ -63,10 +65,11 @@ Reuse before port (builder rule 15): each dropped piece gets a line `TSCHS09: re
 - `packages/server/src/procedures/schedule.ts` (new), `procedures/index.ts` (one line)
 - `packages/server/test/isolation-inputs/schedule.ts` (new), `isolation-inputs/types.ts`, `packages/server/test/isolation/world.ts` (additions)
 - `packages/server/test/procedures/schedule.test.ts` (new)
+- Measurement output as `pnpm kpi:k1` writes it (`autobuild/kpi.json`, `docs/KPI_LOG.md`)
 
 ## Do not change
 
-- Every frozen file; `packages/server/src/schedule/**` except to fix a bug you prove with a test; the tests of TSCHS04–TSCHS08; `e2e/**`.
+- Every frozen file; `packages/server/src/schedule/**` except to fix a bug you prove with a test; the tests of TSCHS04a–TSCHS08; `e2e/**`.
 
 ## Interfaces
 

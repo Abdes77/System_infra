@@ -5,7 +5,7 @@
 Bookings are records people see in the generic record screens and the existing calendar block
 (design `docs/design/part-37.md` M3: data people work with is records; machinery is tables). The
 CRM template gains one record type with fixed ids, so every tenant on the template gets the same
-ids and the schedule binds it by key (TSCHS04). `autobuild/SPEC.md` Q37.31.
+ids and the schedule binds it by key (TSCHS04a). `autobuild/SPEC.md` Q37.31.
 
 `templates/crm/objects/schedule_booking.json`, shaped like `inbox_conversation.json` (labels as
 language maps `{ "en": … }`, storage `json`, `rev` 1, fields as objects of kind `field` with
@@ -59,7 +59,7 @@ existing code as a MUST finding.
 
 ## Interfaces
 
-- Provides the type and field keys TSCHS04 binds (`SCHEDULE_FIELD_KEYS`) and the role rights the
+- Provides the type and field keys TSCHS04a binds (`SCHEDULE_FIELD_KEYS`) and the role rights the
   part-37 matrix of TSCHS11 checks.
 
 ## Done when
@@ -71,12 +71,13 @@ existing code as a MUST finding.
 
 ## Out of scope
 
-- The binding and every server code (TSCHS04); the matrix (TSCHS11).
+- The binding and every server code (TSCHS04a); the matrix (TSCHS11).
 
 ## For the reviewer
 
 Check the ids against the brief, the field types, `required` and `indexed`, the option ids, and
 that every role's rights on the booking type equal its rights on `task` (also `when`
-conditions). No screen, page or navigation entry may have been added.
+conditions), with no `fields` map. No screen, page or navigation entry may have been added.
+The independent look at these rights is TSCHS12's.
 
 A duplicate of existing code is a MUST finding: replace it with the existing code.

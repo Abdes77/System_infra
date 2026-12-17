@@ -8,8 +8,9 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4); `autobuild/SPEC.md` Q37.40
 - `docs/ARCHITECTURE.md`: a section "## Scheduling (track TSCH)": the package `@erp/scheduling`
   (pure, on `@erp/formula/dates`) and its interface (`freeSlots`, `findSlot`, slot ids); the
   booking record type and the binding by keys (`packages/server/src/binding/by-keys.ts`, shared
-  with the inbox); the tables (tenant 3720, 3721 with its exclusion constraint, 3723; platform
-  3722) and their restore kinds; the booking flow (re-check, hold, record, release); the system
+  with the inbox); the tables (tenant 3720, 3721, 3723, 3724; platform 3722) and their restore
+  kinds; the booking flow (`writeHold`: the lock and the overlap query; hold, record, release;
+  why there is no exclusion constraint); the system
   store in `schedule/records.ts`; the Calendly connector, `schedule.calendly.connect`, the route
   `POST /api/schedule/hooks/calendly/<key>` and its signature; the two jobs; the nine procedures in
   one table (feature, grant, effect, input → output); what TSCH2 relies on.
@@ -17,8 +18,8 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4); `autobuild/SPEC.md` Q37.40
   cancels through `bookSlot` and `cancelBooking` with the caller's store or `scheduleRecords`,
   with ids first and a `commandId`, and what each refusal code means. Add one row for
   `pnpm test:live schedule-calendly` where `docs/HOWTO.md` lists commands.
-- `docs/RUNBOOK.md`: "## Scheduling: Calendly not delivering" (read `calendly_error_code` and
-  `calendly_synced_at`, the sync job, disconnect and connect again; a route key held by another
+- `docs/RUNBOOK.md`: "## Scheduling: Calendly not delivering" (read `error_code` and
+  `synced_at` of `tenant.schedule_calendly`, the sync job, disconnect and connect again; a route key held by another
   tenant) and "## Scheduling: a slot stays taken" (the hold and its record, the sweep).
 - `docs/HUMAN_TODO.md`: check that TSCHS06's line (Calendly account, personal access token in
   `CALENDLY_LIVE_TOKEN`, `pnpm test:live schedule-calendly`) is there and complete, and that it
@@ -30,19 +31,10 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4); `autobuild/SPEC.md` Q37.40
 - `THIRD_PARTY.md`: complete; one row per ported file (compare with the files whose header or
   report says "ported"), no empty cell.
 
-## Reuse before port
-
-Owner rule of 15 December 2026 (builder rule 15, `autobuild/CHAIN.md` "Reuse before port"):
-before writing anything, look on main (this branch) for what already does it and reuse or extend
-it; port from the source only what is missing; never write a second copy. A piece you drop or
-shrink because main has it gets a line at the end of `docs/DECISIONS.md`:
-`TSCHS14: reuse existing <thing> instead of port` (short reason). Reviewers treat a duplicate of
-existing code as a MUST finding.
-
 ## Read
 
 - `autobuild/SPEC.md` Q37.40; `docs/DECISIONS.md` lines starting `- TSCH`
-- `autobuild/reports/TSCHS*.md` (their `Deviations:` and `Skipped:`), `autobuild/reports/TSCHS13.md` (readings)
+- `grep -n -A8 -E '^(Deviations|Skipped):' autobuild/reports/TSCHS[0-9][0-9]*.md`; `autobuild/reports/TSCHS13.md` (whole: the readings)
 - `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/BUILD_REPORT.md`: their headings
   (`grep -n '^## '`) and the TINB sections as the model (`## Unified inbox (track TINB)`, `## Final build, track TINB`)
 
