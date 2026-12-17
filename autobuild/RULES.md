@@ -84,6 +84,12 @@ The build is unattended: nobody is watching and nobody can answer a question.
     blocks and contracts) nor for small glue. One short search per qualifying step: installed
     packages first, then the npm registry; stop at the first good fit; no open-ended browsing.
     Country packs and US sales tax qualify (published charts of accounts, tax data, Stripe Tax SDK).
+    AI features (owner, 14 December 2026): never write an own AI harness. The agent loop, tool
+    calling, retries, streaming and structured output come from the AI SDK on main (`ai` +
+    `@ai-sdk/anthropic`: `generateText`/`streamText` with tools and multi-step stopping) through the
+    platform's model adapter; evaluations use an existing MIT/Apache tool when one fits. Only what
+    no library can know stays custom: tenant isolation, permissions and hidden fields, limits, audit,
+    and the feature's own prompts, tools and rules.
 
 15. **The owner's own channels and connectors** (owner, 8 December 2026). Messaging channels
     (email, SMS, WhatsApp, Facebook Messenger, Instagram, website chat), social media
