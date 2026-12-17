@@ -6,10 +6,11 @@ import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { AppRuntime, RuntimeShell } from '@erp/runtime';
 import { useDesign } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
-import { Outlet, useRouter, useRouterState } from '@tanstack/react-router';
+import { Outlet, type RouterState, useRouter, useRouterState } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef } from 'react';
 import { api, brandingQuery, configQuery, meQuery, queryClient, signOut } from '../api';
 import { refreshAfterStart, useDeviceBoot } from '../device';
+import { holdRuntimeClient, navigateWhenLoaded, runtimeClient } from '../page-data';
 import { LockedLayout } from './billing/billing';
 import { BillingAlert } from './billing/billing-alert';
 import { ReadOnlyBanner } from './billing/read-only-banner';
@@ -21,6 +22,18 @@ import { SupportBanner } from './support-banner';
 /** The client's block registry: the standard blocks. */
 export const registry = createRegistry();
 registerStandardBlocks(registry);
+
+/**
+ * The address the content area shows: the page a runtime navigation opens once its address is
+ * current (`ahead`), the current address once the router has drawn its route (the last drawn
+ * match is the address's), else the last address the router finished loading. Never an address
+ * whose route is still loading.
+ */
+function shownHref(s: RouterState, ahead: string | null): string {
+  if (ahead === s.location.href) return ahead;
+  if (s.matches[s.matches.length - 1]?.pathname === s.location.pathname) return s.location.href;
+  return (s.resolvedLocation ?? s.location).href;
+}
 
 /** How often the shell asks who the user is and what they may do (permissions.md §7.5). */
 const ME_POLL_MS = 30_000;
@@ -62,9 +75,31 @@ export function TenantShell() {
     seenStage.current = stage;
   }, [stage]);
   const branding = useQuery({ ...brandingQuery(), enabled: open });
-  const href = useRouterState({ select: (s) => s.location.href });
+  // The runtime follows the address whose route the router has finished loading and drawn: while
+  // the next page's route loads its data, the open page stays on screen (QDSN.8). The runtime's own
+  // navigations load the next page first; the page they open (`ahead`) is drawn with the new
+  // address at once, in the same render.
+  const ahead = useRef<string | null>(null);
+  useEffect(() => router.subscribe('onResolved', () => (ahead.current = null)), [router]);
+  const href = useRouterState({ select: (s) => shownHref(s, ahead.current) });
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const navigate = useCallback((to: string) => router.history.push(to), [router]);
+  const navigate = useCallback(
+    (to: string) =>
+      navigateWhenLoaded(registry, to, (next) => {
+        ahead.current = next;
+        router.history.push(next);
+        // The address in the browser before the page is drawn, not a moment after.
+        router.history.flush();
+      }),
+    [router],
+  );
+  // The runtime's query client, the one the page route's loader reads into (`runtimeClient`).
+  const runtimeQueries = me.data ? runtimeClient(me.data) : undefined;
+  const meData = me.data;
+  useEffect(
+    () => (runtimeQueries && meData ? holdRuntimeClient(runtimeQueries, meData) : undefined),
+    [runtimeQueries],
+  );
   const locked = me.data?.locked === true;
   // A workspace that locks while it is open goes to the payment page.
   useEffect(() => {
@@ -114,6 +149,7 @@ export function TenantShell() {
       api={api}
       location={href}
       navigate={navigate}
+      {...(runtimeQueries ? { queryClient: runtimeQueries } : {})}
       {...(device ? { device } : {})}
     >
       <RuntimeShell

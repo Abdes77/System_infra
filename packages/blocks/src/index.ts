@@ -5,6 +5,7 @@ export {
   type BlockBoundaryProps,
   BlockChunkError,
   BlockPlaceholder,
+  loadBlock,
   type PlaceholderReason,
   preloadBlock,
 } from './Boundary.tsx';

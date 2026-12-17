@@ -13,6 +13,7 @@ import {
 import { configQuery, errorCode, meQuery, myTenantsQuery, queryClient } from './api';
 import { isAppHost } from './host';
 import { pageChunk } from './page-chunk';
+import { homePageId, loadRuntimePage } from './page-data';
 import { BillingPage } from './views/billing/billing';
 import { BillingPending, loadBillingPage } from './views/billing/billing-data';
 import { BuilderPage, BuilderPending, loadBuilderPage } from './views/builder';
@@ -35,7 +36,7 @@ import {
   StaffAccessPage,
   StaffAccessPending,
 } from './views/settings/staff-access';
-import { TenantShell } from './views/shell';
+import { registry, TenantShell } from './views/shell';
 import { SignupDonePage } from './views/signup/done';
 import { SignupPage } from './views/signup/signup';
 
@@ -124,6 +125,17 @@ const authRoute = createRoute({
 const indexRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/',
+  // A workspace with a home page goes there from the route (QDSN.8): nothing of `/` shows, the
+  // previous content stays until the home page has loaded, and the history entry is replaced.
+  // Without a home page (or on the app host) it goes on to `Home`, whose effect stays the
+  // fallback. No loop: only `/` goes anywhere. Every visit runs it again.
+  gcTime: 0,
+  loader: () => {
+    const pageId = homePageId();
+    if (pageId !== undefined) {
+      throw redirect({ to: '/p/$pageId', params: { pageId }, replace: true });
+    }
+  },
   component: () => (isAppHost() ? <TenantPicker /> : <Home />),
 });
 
@@ -131,6 +143,11 @@ const pageRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/p/$pageId',
   // The runtime's page: the page id from the address, its parameters from the query string.
+  // The blocks' code and declared data, in the runtime's client, before the page shows; the
+  // previous page stays meanwhile (QDSN.8). Every visit waits; a change of the query string on
+  // the same page does not. No pending view: the previous content stays.
+  gcTime: 0,
+  loader: ({ location }) => loadRuntimePage(registry, location.href),
   component: () => (isAppHost() ? <NotFound /> : <PageView />),
 });
 
