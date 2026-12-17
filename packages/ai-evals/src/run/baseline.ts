@@ -225,9 +225,11 @@ export function compareBaseline(input: {
   readonly models?: { readonly bot: string; readonly customer: string; readonly judge: string };
 }): Comparison {
   const { baseline, scenarios, rubric, thresholds } = input;
-  const common = scenarios.filter(
-    (scenario) => baseline.scenarios[scenario.scenarioId] !== undefined,
-  );
+  // Own keys only: a scenario id such as `constructor` or `toString` must not find a property of
+  // the object prototype and count as a scenario of the baseline.
+  const savedOf = (scenarioId: string): BaselineScenario | undefined =>
+    Object.hasOwn(baseline.scenarios, scenarioId) ? baseline.scenarios[scenarioId] : undefined;
+  const common = scenarios.filter((scenario) => savedOf(scenario.scenarioId) !== undefined);
   const regressions: Regression[] = [];
 
   // Means are taken over the same scenarios on both sides: a scenario scored in only one of the
@@ -241,7 +243,7 @@ export function compareBaseline(input: {
     const was: number[] = [];
     const now: number[] = [];
     for (const scenario of common) {
-      const saved = baseline.scenarios[scenario.scenarioId];
+      const saved = savedOf(scenario.scenarioId);
       const before = saved === undefined ? null : pick(saved);
       const after = pick(scenario);
       if (present(before) && present(after)) {
@@ -283,7 +285,7 @@ export function compareBaseline(input: {
   }
 
   for (const scenario of common) {
-    const was = baseline.scenarios[scenario.scenarioId];
+    const was = savedOf(scenario.scenarioId);
     if (was?.passed === true && !scenario.passed) {
       regressions.push({
         kind: 'newly_failing',

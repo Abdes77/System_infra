@@ -270,6 +270,29 @@ describe('KE2 through decideVerdict', () => {
       `${GENERIC_RUBRIC.version} in the baseline, rubric-next in this run`,
     );
   });
+  it('does not take a scenario id that names a property of every object for a baseline scenario', () => {
+    const [kept, ...others] = summarizeRun({
+      rows: at(4.5).slice(0, 3),
+      errors: [],
+      rubric: GENERIC_RUBRIC,
+    }).scenarios;
+    const renamed = others.map((scenario, index) => ({
+      ...scenario,
+      scenarioId: index === 0 ? 'constructor' : 'toString',
+      passed: false,
+    }));
+    const comparison = compareBaseline({
+      baseline,
+      scenarios: [...(kept === undefined ? [] : [kept]), ...renamed],
+      rubric: GENERIC_RUBRIC,
+      thresholds: DEFAULT_THRESHOLDS,
+    });
+    expect(comparison.compared).toBe(1);
+    expect(comparison.regressions).toEqual([]);
+    expect(comparison.notes).toEqual([
+      '2 scenarios of this run are not in the baseline and were not compared.',
+    ]);
+  });
 });
 
 describe('KE2 through pnpm ai-evals compare', () => {
