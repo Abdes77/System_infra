@@ -41,7 +41,7 @@ import { outboundHooks, queueOutbound } from '../../../src/inbox/outbound.ts';
 import { inboxRecords } from '../../../src/inbox/records.ts';
 import { sendHooks } from '../../../src/inbox/send/job.ts';
 import { type StageChannel, stageInbound } from '../../../src/inbox/stage.ts';
-import { sweepInbox } from '../../../src/inbox/sweep.ts';
+import { SWEEP_BATCH, sweepInbox } from '../../../src/inbox/sweep.ts';
 import type { TenantState } from '../../../src/middleware/tenant-state.ts';
 import {
   addChannel,
@@ -1015,6 +1015,72 @@ describe('inbox.reply: crash points', () => {
     expect((await turnsOf(w.t, conversationId)).map((r) => r.outcome)).toEqual(['replied']);
     expect((await threadOf(w.t, conversationId))?.handled).toBe(1);
   });
+  it('the sweeper finds a lost AI draft behind more than a batch of pending ones and does not loop on them', async () => {
+    // Review of TINB3S06: drafts waiting for a member keep their records and never move; read
+    // as one slice of the oldest, they hid a newer lost draft and made every sweep answer `again`.
+    const w = await world({ mode: 'draft' });
+    const { conversationId } = await inbound(w, testMessage({ text: 'Hello?' }));
+    const { store } = await inboxRecords(w.t.tenantId);
+    const b = w.t.bindings.inbox_message;
+    const pending = Array.from({ length: SWEEP_BATCH + 1 }, () => newId());
+    const lost = newId();
+    const all = [...pending, lost];
+    await inChange(w.t.db, async (tx) => {
+      // Oldest first: the pending drafts, then the lost one (all older than the 5 minutes).
+      await tx.query(
+        `insert into tenant.inbox_messages
+           (tenant_id, message_id, type_id, conversation_id, channel_id, direction, state,
+            command_id, payload, updated_at)
+         select $1::uuid, m.id, $3::uuid, $4::uuid, $5::uuid, 'out', 'draft', m.command_id,
+                '{"turnId":"x"}'::jsonb, now() - make_interval(secs => 3600 - m.n)
+           from unnest($2::uuid[], $6::uuid[]) with ordinality as m(id, command_id, n)`,
+        [tx.tenantId, all, b.typeId, conversationId, w.channel.id, all.map(() => newId())],
+      );
+      await tx.query(
+        `insert into tenant.inbox_ai_turns
+           (tenant_id, id, conversation_id, seq, task, outcome, message_id)
+         select $1::uuid, m.turn_id, $2::uuid, 1, 'inbox.reply', 'drafted', m.id
+           from unnest($3::uuid[], $4::uuid[]) as m(id, turn_id)`,
+        [tx.tenantId, conversationId, all, all.map(() => newId())],
+      );
+      await tx.query(
+        `update tenant.inbox_threads set handled_through_seq = 1
+          where tenant_id = $1::uuid and conversation_id = $2::uuid`,
+        [tx.tenantId, conversationId],
+      );
+    });
+    for (let i = 0; i < pending.length; i += 50) {
+      await Promise.all(
+        pending.slice(i, i + 50).map((id) =>
+          store.create(b.typeId, {
+            id,
+            commandId: newId(),
+            values: {
+              [b.fields.conversation]: conversationId,
+              [b.fields.direction]: 'out',
+              [b.fields.author]: 'ai',
+              [b.fields.sent_at]: new Date().toISOString(),
+              [b.fields.kind]: 'text',
+              [b.fields.body]: 'Pending draft',
+            },
+          }),
+        ),
+      );
+    }
+
+    expect(await sweep(w.t)).toBeUndefined();
+    const out = await outOf(w.t, conversationId);
+    expect(out.map((r) => r.message_id)).not.toContain(lost);
+    expect(out).toHaveLength(pending.length);
+    expect((await turnsOf(w.t, conversationId)).filter((r) => r.outcome === 'failed')).toEqual([
+      expect.objectContaining({ message_id: lost }),
+    ]);
+    expect((await threadOf(w.t, conversationId))?.handled).toBe(0);
+    expect(await eventCount(w.t, 'job.inbox.reply', 'conversationId', conversationId)).toBe(1);
+    // Nothing left to do: the pending drafts do not make the sweep run again.
+    expect(await sweep(w.t)).toBeUndefined();
+    expect(await outOf(w.t, conversationId)).toHaveLength(pending.length);
+  }, 60_000);
 });
 
 describe('inbox.reply: the context', () => {

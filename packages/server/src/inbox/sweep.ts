@@ -219,24 +219,39 @@ async function candidates(
  * The drafts an AI turn names that are older than `QUEUED_AFTER_SECONDS` and have no message
  * record (the reply job died between `queueOutbound`'s row and its record), at most
  * `SWEEP_BATCH`; the records are checked through the inbox's system store. A draft no turn names
- * is never read here.
+ * is never read here. The drafts waiting for a member's approval have their records and never
+ * move, so they are read page by page (oldest first) until `SWEEP_BATCH` lost ones are found or
+ * none is left: `more` only when a full batch of lost drafts is found, which this run deletes
+ * (review of TINB3S06: a slice of the oldest drafts alone would hold its places for ever, hide
+ * a lost draft behind them and make every run answer `again`).
  */
 async function lostDrafts(
   ctx: JobContext,
   options: SweepOptions,
 ): Promise<{ without: string[]; more: boolean }> {
-  const found = await ctx.db.read((tx) =>
-    tx.query<{ message_id: string; type_id: string }>(
-      `select m.message_id, m.type_id from tenant.inbox_messages m
-        where m.tenant_id = $1::uuid and m.state = 'draft' and m.direction = 'out'
-          and m.updated_at <= now() - make_interval(secs => $2)
-          and exists (select 1 from tenant.inbox_ai_turns a
-                       where a.tenant_id = m.tenant_id and a.message_id = m.message_id)
-        order by m.updated_at, m.message_id
-        limit $3`,
-      [tx.tenantId, QUEUED_AFTER_SECONDS, SWEEP_BATCH + 1],
-    ),
-  );
+  type Row = { message_id: string; type_id: string; at: string };
+  const page = (after: Row | null) =>
+    ctx.db.read((tx) =>
+      tx.query<Row>(
+        `select m.message_id, m.type_id, m.updated_at::text as at from tenant.inbox_messages m
+          where m.tenant_id = $1::uuid and m.state = 'draft' and m.direction = 'out'
+            and m.updated_at <= now() - make_interval(secs => $2)
+            and exists (select 1 from tenant.inbox_ai_turns a
+                         where a.tenant_id = m.tenant_id and a.message_id = m.message_id)
+            and ($3::timestamptz is null
+                 or (m.updated_at, m.message_id) > ($3::timestamptz, $4::uuid))
+          order by m.updated_at, m.message_id
+          limit $5`,
+        [
+          tx.tenantId,
+          QUEUED_AFTER_SECONDS,
+          after?.at ?? null,
+          after?.message_id ?? null,
+          SWEEP_BATCH,
+        ],
+      ),
+    );
+  let found = await page(null);
   if (found.length === 0) return { without: [], more: false };
   let records: Awaited<ReturnType<typeof inboxRecords>>;
   try {
@@ -249,10 +264,21 @@ async function lostDrafts(
     throw error;
   }
   const typeId = records.bindings.inbox_message.typeId;
-  const rows = found.slice(0, SWEEP_BATCH).filter((r) => r.type_id === typeId);
-  const ours = rows.map((r) => r.message_id);
-  const kept = new Set((await records.store.getMany(typeId, ours)).map((r) => r.id));
-  return { without: ours.filter((id) => !kept.has(id)), more: found.length > SWEEP_BATCH };
+  const without: string[] = [];
+  for (;;) {
+    const ours = found.filter((r) => r.type_id === typeId).map((r) => r.message_id);
+    if (ours.length > 0) {
+      const kept = new Set((await records.store.getMany(typeId, ours)).map((r) => r.id));
+      for (const id of ours) {
+        if (kept.has(id)) continue;
+        without.push(id);
+        if (without.length >= SWEEP_BATCH) return { without, more: true };
+      }
+    }
+    const last = found.at(-1);
+    if (found.length < SWEEP_BATCH || !last) return { without, more: false };
+    found = await page(last);
+  }
 }
 
 /**
