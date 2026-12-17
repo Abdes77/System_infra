@@ -1,11 +1,43 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-17T11:13:43Z",
   "runner": "016VpDmn5CmzkCuBDuVCsWHx",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TOBXS01",
+    "phase": "build",
+    "attempt": 1,
+    "base": "6a704fdba711aa3ce453d1fc9994e94a77978168",
+    "issued": true,
+    "issued_at": "2026-12-17T11:13:51Z"
+  },
+  "steps": {
+    "TOBXS01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TOBXS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TOBXS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TOBXS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TOBXS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TOBXS06": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TOBXS01",
     "TOBXS02",
@@ -15,5 +47,6 @@
     "TOBXS06"
   ],
   "watchdog": "trig_018p7yanzySr3cXrMiWEHKT1",
-  "runner_started_at": "2026-12-17T11:13:49Z"
+  "runner_started_at": "2026-12-17T11:13:49Z",
+  "reason": "owner rule 3: TVSP (PR 51) not in main at the first verify gate; TOBXS01 attempt 1 built, not gated; work kept in the tree and in autobuild/failed/TOBXS01-attempt1-paused-for-TVSP.patch"
 }
