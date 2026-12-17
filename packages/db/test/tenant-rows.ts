@@ -416,6 +416,17 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   inbox_lead_state: (tenantId) => ({
     row: { tenant_id: tenantId, lead_id: newId(), type_id: newId() },
   }),
+  // AI replies of the inbox (TINB3, migration 3621).
+  inbox_ai_turns: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      conversation_id: newId(),
+      seq: 1,
+      task: 'inbox.reply',
+      outcome: 'replied',
+    },
+  }),
   print_outputs: (tenantId) => ({
     row: {
       tenant_id: tenantId,

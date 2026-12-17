@@ -185,6 +185,11 @@ export const FEATURES = [
       'The test channel of the inbox: messages staged without a provider, to try the inbox; off unless granted',
   },
   {
+    key: 'inbox.ai.reply',
+    description:
+      'AI replies in the inbox: the AI answers or drafts replies on the channels set to it, within the AI settings; off unless granted',
+  },
+  {
     key: 'tenant_restore',
     description:
       'Staff may restore this one tenant to a past moment (preview, start, the staff job, the command); off unless staff switch it on for the tenant',

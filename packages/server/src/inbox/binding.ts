@@ -4,7 +4,9 @@
 // each field's type (and the type a reference targets), and stores the ids in
 // `tenant.inbox_settings.bindings`. From then on only the stored ids are used: a renamed label or
 // key changes nothing, and an id that is gone from the published schema makes the binding stale
-// (`readBinding`), which stops every inbox write until an administrator binds again.
+// (`readBinding`), which stops every inbox write until an administrator binds again. A field
+// rule marked `optional` (TINB3's `ai_state`) is bound when the type has a field of its key and
+// type, and is otherwise left out without an issue; it never makes a binding stale.
 import { ConfigConflictError, effectiveConfig } from '@erp/config';
 import { loadConfigInput, toSchemaView } from '@erp/config/server';
 import { type Actor, commitChange, type TenantDb, ValidationError } from '@erp/db';
@@ -17,6 +19,8 @@ export type InboxTypeKey = (typeof INBOX_TYPE_KEYS)[number];
 export interface InboxFieldRule {
   type: FieldTypeKey;
   target?: InboxTypeKey;
+  /** Bound when present and fitting; missing, of another type or gone: unbound, no issue. */
+  optional?: true;
 }
 
 /** Per inbox type key: field key → the field type it must have (design 4.2 and 13 L1). */
@@ -32,6 +36,9 @@ export const INBOX_FIELD_KEYS = {
     last_message_at: { type: 'dateTime' },
     last_message_preview: { type: 'text' },
     lead: { type: 'reference', target: 'lead' },
+    // TINB3 (QINB.41): the AI state shown on the conversation; optional, so a binding stored
+    // before it and a type without it stay valid.
+    ai_state: { type: 'choice', optional: true },
   },
   inbox_message: {
     conversation: { type: 'reference', target: 'inbox_conversation' },
@@ -57,11 +64,21 @@ export const INBOX_FIELD_KEYS = {
 } as const satisfies Record<InboxTypeKey, Record<string, InboxFieldRule>>;
 
 export type InboxFieldKey<T extends InboxTypeKey> = keyof (typeof INBOX_FIELD_KEYS)[T] & string;
+type Rules<T extends InboxTypeKey> = (typeof INBOX_FIELD_KEYS)[T];
+/** The field keys of `T` marked `optional`: they may be absent from a binding. */
+export type InboxOptionalFieldKey<T extends InboxTypeKey> = {
+  [K in keyof Rules<T>]: Rules<T>[K] extends { optional: true } ? K : never;
+}[keyof Rules<T>] &
+  string;
+type RequiredFieldKey<T extends InboxTypeKey> = Exclude<InboxFieldKey<T>, InboxOptionalFieldKey<T>>;
 
-/** One bound type: its id and, per field key of `INBOX_FIELD_KEYS`, the field's id. */
+/**
+ * One bound type: its id and, per field key of `INBOX_FIELD_KEYS`, the field's id; an optional
+ * key only when it is bound.
+ */
 export interface InboxTypeBinding<T extends InboxTypeKey = InboxTypeKey> {
   typeId: string;
-  fields: Record<InboxFieldKey<T>, string>;
+  fields: Record<RequiredFieldKey<T>, string> & Partial<Record<InboxOptionalFieldKey<T>, string>>;
 }
 export type InboxBindings = { [T in InboxTypeKey]: InboxTypeBinding<T> };
 
@@ -108,7 +125,11 @@ export function resolveBinding(schema: SchemaView): ResolvedBinding {
     for (const [fieldKey, rule] of fieldRules(typeKey)) {
       const field = type.fields.find((f) => f.key === fieldKey);
       const key = `${typeKey}.${fieldKey}`;
-      if (!field) {
+      if (rule.optional) {
+        if (field && fits(field, rule, (target) => types.get(target)?.id)) {
+          fields[fieldKey] = field.id;
+        }
+      } else if (!field) {
         issues.push({ code: 'inbox_field_missing', key });
       } else if (rule.target !== undefined && !types.has(rule.target)) {
         // The target type is missing: `inbox_type_missing` names it already.
@@ -165,10 +186,10 @@ function parseStored(value: unknown): { bindings: InboxBindings; missing: string
     }
     const stored = entry.fields;
     const fields: Record<string, string> = {};
-    for (const [fieldKey] of fieldRules(typeKey)) {
+    for (const [fieldKey, rule] of fieldRules(typeKey)) {
       const id = stored[fieldKey];
       if (isId(id)) fields[fieldKey] = id;
-      else missing.push(`${typeKey}.${fieldKey}`);
+      else if (!rule.optional) missing.push(`${typeKey}.${fieldKey}`);
     }
     out[typeKey] = { typeId: entry.typeId, fields } as InboxTypeBinding;
   }
@@ -192,6 +213,8 @@ export function staleKeys(bindings: InboxBindings, schema: SchemaView): string[]
     }
     const fields = bound.fields as Record<string, string>;
     for (const [fieldKey, rule] of fieldRules(typeKey)) {
+      // An optional field never makes the binding stale (`readBinding` drops it when gone).
+      if (rule.optional) continue;
       const field = type.fields.find((f) => f.id === fields[fieldKey]);
       if (!field || !fits(field, rule, (target) => bindings[target].typeId)) {
         stale.push(`${typeKey}.${fieldKey}`);
@@ -225,13 +248,12 @@ export async function readBinding(db: TenantDb, schema?: SchemaView): Promise<In
   const parsed = parseStored(row?.bindings);
   if (!parsed) return { bindings: null, stored: null, issues: [] };
   const missing = parsed.missing;
-  const stale =
-    missing.length > 0
-      ? missing
-      : staleKeys(parsed.bindings, schema ?? (await publishedSchema(db.tenantId)));
+  const view = missing.length > 0 ? undefined : (schema ?? (await publishedSchema(db.tenantId)));
+  const stale = view === undefined ? missing : staleKeys(parsed.bindings, view);
   const issues = stale.map((key): InboxBindingIssue => ({ code: 'inbox_binding_stale', key }));
   return {
-    bindings: issues.length === 0 ? parsed.bindings : null,
+    bindings:
+      view !== undefined && issues.length === 0 ? withoutGoneOptional(parsed.bindings, view) : null,
     stored: parsed.bindings,
     issues,
   };
@@ -278,6 +300,25 @@ export async function bindInbox(
       { topic: 'inbox.settings.bind', payload: { types: typeIdsOf(bindings) } },
     ],
   });
+}
+
+/**
+ * `bindings` without the optional fields whose stored id no longer fits `schema` (gone, or of
+ * another type): such a field is unbound, not stale.
+ */
+export function withoutGoneOptional(bindings: InboxBindings, schema: SchemaView): InboxBindings {
+  const out = structuredClone(bindings);
+  const byId = new Map(schema.types.map((t) => [t.id, t]));
+  for (const typeKey of INBOX_TYPE_KEYS) {
+    const type = byId.get(out[typeKey].typeId);
+    const fields = out[typeKey].fields as Record<string, string>;
+    for (const [fieldKey, rule] of fieldRules(typeKey)) {
+      if (!rule.optional || fields[fieldKey] === undefined) continue;
+      const field = type?.fields.find((f) => f.id === fields[fieldKey]);
+      if (!field || !fits(field, rule, (target) => out[target].typeId)) delete fields[fieldKey];
+    }
+  }
+  return out;
 }
 
 /** Per inbox type key, the bound type id. */
