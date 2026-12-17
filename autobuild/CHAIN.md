@@ -466,3 +466,11 @@ The part 37 modules start without waiting for TVSP. Each plans and builds, merge
 first verify gate, and if TVSP is still not in main at that gate pauses cleanly (no retries used,
 no limit raised, nothing skipped), keeps the step's work as a patch and tells the chain session. It
 resumes as soon as TVSP merges. This replaces the section "Part 37 modules wait for TVSP".
+
+## Scope from 17 December 2026 (owner)
+
+The scope is the 15 December list plus the scaling groups TS6A–TS6E, TS7A–TS7F, TS9A, TS9M,
+TS9B, TS9C, TS10A, TS10S and TS10B, started as needs are met and places free (`max_running` 14).
+Accounting (parts 14–18), the chain B tracks and TCH stay out. Tracks that need a chain B track
+(T06A, T11A, T11F) wait until main has it. Order among the startable scaling tracks: TS7D, TS9M,
+TS6A, TS7A, TS9A, TS10A.

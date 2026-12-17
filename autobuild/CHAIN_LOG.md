@@ -196,3 +196,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-17 13:05 UTC: TVSP PR 51 ready (head a4125877, verify+e2e green); independent review OK TO MERGE (autobuild/merge-checks/TVSP.md); merge request sent. TKNW, TSCH, TOAU, TEVL, TOBX, TSET, TINT paused at first gate awaiting TVSP.
 - 2026-12-17 13:00 UTC: TVSP merged (3f8d8bec, PR 51). Resuming TDSN, T10B, T07D, TINB2, TINB3, TKNW, TSCH, TOAU, TINT, TEVL, TSET, TOBX. Open SHOULD for a later track: packages/server/test/security into the isolated test dirs.
 - 2026-12-17 13:45 UTC: OWNER (in this session): step-gate verify_timeout_s 900 -> 1,000 for every track plan; acceptance limit stays 1,000 s. Resuming TDSN; all running tracks told.
+- 2026-12-17 13:55 UTC: OWNER (approved in this session): scope adds scaling groups. 12 of 14 places used: starting TS7D and TS9M now; TS6A, TS7A, TS9A, TS10A start as places free.
