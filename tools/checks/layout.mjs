@@ -29,6 +29,7 @@ const expected = {
     'money',
     'tax',
     'einvoice',
+    'ai-evals',
   ],
 };
 
