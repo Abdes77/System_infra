@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-17T11:13:18Z",
+  "runner": "01LiNex3uxz24tnDYcJnwiMn",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "T05S01",
+    "T05S02",
+    "T05S03a",
+    "T05S03b",
+    "T05S04",
+    "T05S04i",
+    "T05S05",
+    "T05S06",
+    "T05S07",
+    "T05S08a",
+    "T05S08b",
+    "T05S09",
+    "T05S10",
+    "T05S11",
+    "T05S12",
+    "T05S13",
+    "T05S14a",
+    "T05S14b",
+    "T05S15",
+    "T05S16"
+  ],
+  "watchdog": null
+}
