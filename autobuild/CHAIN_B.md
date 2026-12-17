@@ -14,7 +14,7 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 - 2026-12-17: chain B started. main (718ef6ae) does not yet contain the merge of
   claude/final-build-tvsp, so no track starts (every gate would exceed the 1,000 s verify
-  limit). Hourly scheduled check-in created. Decision: tracks run on `opus` at `high` (owner
+  limit). Hourly scheduled check-in created (trig_01XDC1zjQtXPj197xDb5jXK4, minute 32). Decision: tracks run on `opus` at `high` (owner
   instruction to chain B), not `medium` as CHAIN.md's section "Schedule" says for chain A.
 - 2026-12-17: decision: chain B's records branch starts from claude/final-build at its current
   head; only chain B's tracks are updated in its copy of tracks.json.
