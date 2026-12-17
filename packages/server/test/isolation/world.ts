@@ -689,6 +689,7 @@ async function buildTenant(
     secrets: { secret: `${sentinel}-signing-secret` },
   });
   const inbox = await seedInbox(db, seeded.tenantId, sentinel, inboxChannel.id);
+  const knowledge = await seedKnowledge(seeded.tenantId, sentinel);
   const subscriptionId = newId();
   const memberRowId = await withConn('migrator', 'platform', async (c) => {
     await c.query(
@@ -926,6 +927,10 @@ async function buildTenant(
     inboxConversationVersion: 0,
     inboxMessageId: inbox.messageId,
     inboxFailedMessageId: inbox.failedMessageId,
+    knowledgeSourceId: knowledge.sourceId,
+    knowledgeSourceVersion: 1,
+    knowledgeItemId: knowledge.itemId,
+    knowledgeItemVersion: 1,
     version: Math.max(...versions.map((v) => v.version)),
     draftRev: 0,
     latestVersion: 0,
@@ -984,6 +989,8 @@ async function buildTenant(
       ids.inboxConversationId,
       ids.inboxMessageId,
       ids.inboxFailedMessageId,
+      ids.knowledgeSourceId,
+      ids.knowledgeItemId,
       draftType.id,
       ids.orgUnitId,
       ids.groupId,
@@ -1004,6 +1011,41 @@ async function buildTenant(
   };
   await refresh(tenant);
   return { tenant, draftTypeId: draftType.id, dualId: user(plan.dualEmail) };
+}
+
+/**
+ * The knowledge base of a tenant (TKNWS09): its website source, `ready` (no crawl queued, so the
+ * valid `crawl` is not refused `knowledge_crawl_running`), and one fact a person wrote, both
+ * named after the tenant. Written with plain SQL as the migrator (no audit row, no event, no job);
+ * the same rows again (`on conflict do nothing`) when a call removed the source.
+ */
+export async function seedKnowledge(
+  tenantId: string,
+  sentinel: string,
+  ids: { sourceId: string; itemId: string } = { sourceId: newId(), itemId: newId() },
+): Promise<{ sourceId: string; itemId: string }> {
+  const host = `www.${sentinel}.example.com`;
+  await withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await c.query(
+      `insert into tenant.knowledge_sources (tenant_id, id, url, host, status)
+       values ($1::uuid, $2::uuid, $3, $4, 'ready') on conflict do nothing`,
+      [tenantId, ids.sourceId, `https://${host}/`, host],
+    );
+    await c.query(
+      `insert into tenant.knowledge_items (tenant_id, id, origin, category, title, content)
+       values ($1::uuid, $2::uuid, 'manual', 'services', $3, $4) on conflict do nothing`,
+      [
+        tenantId,
+        ids.itemId,
+        `${sentinel} roof repairs`,
+        `${sentinel} repairs roofs and gutters across the county.`,
+      ],
+    );
+    await c.query('commit');
+  });
+  return ids;
 }
 
 /**
@@ -1134,6 +1176,14 @@ export async function refresh(t: Tenant): Promise<void> {
     const conversations = await c.query(`select version from ${records} where id = $1::uuid`, [
       t.ids.inboxConversationId,
     ]);
+    const knowledgeSources = await c.query(
+      'select version from tenant.knowledge_sources where id = $1::uuid',
+      [t.ids.knowledgeSourceId],
+    );
+    const knowledgeItems = await c.query(
+      'select version from tenant.knowledge_items where id = $1::uuid',
+      [t.ids.knowledgeItemId],
+    );
     await c.query('commit');
     if (!rows[0]) return [];
     return [
@@ -1141,6 +1191,8 @@ export async function refresh(t: Tenant): Promise<void> {
         ...rows[0],
         channelVersion: channels[0]?.version,
         conversationVersion: conversations[0]?.version,
+        knowledgeSourceVersion: knowledgeSources[0]?.version,
+        knowledgeItemVersion: knowledgeItems[0]?.version,
       },
     ];
   });
@@ -1152,6 +1204,8 @@ export async function refresh(t: Tenant): Promise<void> {
   t.ids.recordVersion = Number(row.version);
   t.ids.inboxChannelVersion = Number(row.channelVersion ?? 1);
   t.ids.inboxConversationVersion = Number(row.conversationVersion ?? 1);
+  t.ids.knowledgeSourceVersion = Number(row.knowledgeSourceVersion ?? 1);
+  t.ids.knowledgeItemVersion = Number(row.knowledgeItemVersion ?? 1);
   const unit = (await listOrgUnits(t.db)).find((u) => u.id === t.ids.orgUnitId);
   const group = (await listGroups(t.db)).find((g) => g.id === t.ids.groupId);
   t.ids.orgUnitVersion = unit?.version ?? 1;

@@ -70,7 +70,14 @@ const allowed = {
     T('workflow'),
   ],
   'packages/print': [T('records', { subs: exprModel }), T('config')],
-  'packages/api-contract': [T('records', { subs: exprModel }), T('permissions'), T('config')],
+  'packages/api-contract': [
+    T('records', { subs: exprModel }),
+    T('permissions'),
+    T('config'),
+    // The knowledge categories only (TKNWS09): the file imports nothing, so no parser reaches
+    // the contract or the browser bundle.
+    T('knowledge', { subs: ['categories'] }),
+  ],
   'packages/blocks': [
     T('formula', browserFormula),
     T('ui'),

@@ -137,11 +137,14 @@ describe('the classification of the contract', () => {
       comments.list print.templates print.preview print.emailPreview print.outputGet
       print.outputList print.outputDownload inbox.settings.get
       inbox.channels.list inbox.conversations.list inbox.conversations.get inbox.messages.list
-      inbox.leads.list inbox.leads.timeline`.split(/\s+/);
+      inbox.leads.list inbox.leads.timeline knowledge.sources.list knowledge.items.list
+      knowledge.search`.split(/\s+/);
+    // What costs per call: the AI, and a crawl of a website (it reads pages and asks the model).
+    const spends = ['ai.ask', 'knowledge.sources.add', 'knowledge.sources.crawl'];
     for (const name of reads) expect(effectOf[name], name).toBe('read');
-    expect(effectOf['ai.ask']).toBe('spend');
+    for (const name of spends) expect(effectOf[name], name).toBe('spend');
     for (const p of all) {
-      if (!reads.includes(p.name) && p.name !== 'ai.ask')
+      if (!reads.includes(p.name) && !spends.includes(p.name))
         expect(p.meta.effect, p.name).toBe('change');
     }
   });
