@@ -707,7 +707,10 @@ describe('offline use: attacks from tenant A', () => {
     for (const row of rows) {
       actual[row.label] = {};
       for (const who of Object.keys(callers) as Who[]) {
-        const r = await call(a, callers[who].session, row.procedure, await row.input(who));
+        const input = await row.input(who);
+        const send = () => call(a, callers[who].session, row.procedure, input);
+        // A refused cell writes nothing in either tenant (tables, audit_log, outbox).
+        const r = row.expected[who] >= 400 ? await leavingNothing(send) : await send();
         (actual[row.label] as Record<string, number>)[who] = r.status;
       }
     }
