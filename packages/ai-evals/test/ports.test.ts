@@ -234,6 +234,32 @@ describe('failureMessage', () => {
     expect(message).not.toContain('overloaded"');
   });
 
+  it('keeps neither the request of a retried call nor the text of a failed structured answer', () => {
+    const retry = new RetryError({
+      message: 'Failed after 3 attempts. Last error: Overloaded',
+      reason: 'maxRetriesExceeded',
+      errors: [apiError(529), apiError(529), apiError(529)],
+    });
+    expect(failureMessage(retry)).not.toContain('SECRET PROMPT TEXT');
+    expect(failureMessage(retry)).not.toContain('overloaded"');
+    const noObject = new NoObjectGeneratedError({
+      message: 'No object generated: could not parse the response.',
+      text: 'THE MODEL WROTE THIS',
+      response: { id: 'r1', timestamp: new Date(0), modelId: 'stand-in' },
+      usage: {
+        inputTokens: 1,
+        outputTokens: 1,
+        totalTokens: 2,
+        inputTokenDetails: { noCacheTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 },
+        outputTokenDetails: { textTokens: 1, reasoningTokens: 0 },
+      },
+      finishReason: 'stop',
+    });
+    expect(failureMessage(noObject)).toBe(
+      'AI_NoObjectGeneratedError: No object generated: could not parse the response.',
+    );
+  });
+
   it('keeps the message of the evaluation errors and names other errors', () => {
     expect(failureMessage(new JudgeError('No verdict.', true))).toBe('No verdict.');
     expect(failureMessage(new EvalConfigError('Missing model.'))).toBe('Missing model.');

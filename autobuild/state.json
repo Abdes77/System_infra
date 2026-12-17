@@ -4,20 +4,15 @@
   "started_at": "2026-12-17T11:02:16Z",
   "runner": "016VpDmo4xBKBTBDsTxVCpHR",
   "lean": true,
-  "current": {
-    "id": "TEVLS01",
-    "phase": "review",
-    "attempt": 2,
-    "base": "b73b04c6934b54a0d646b5529e419f50a0aaab08",
-    "issued": false,
-    "issued_at": "2026-12-17T13:00:14Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TEVLS01": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-17T14:49:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TEVLS01b": {
       "status": "todo",
@@ -74,13 +69,5 @@
     "TEVLS07"
   ],
   "watchdog": "trig_01Dj5YXktqQie2nrizADCdKM",
-  "runner_started_at": "2026-12-17T11:02:20Z",
-  "last_failure": {
-    "id": "TEVLS01",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: packages/blocks/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/config/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/permissions/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server-admin/test/contract (protected for this step: make the code satisfy these files instead of changing them); docs/contracts (protected for this step: make the code satisfy these files instead of changing them); tools/contract-frozen.json (protected for this step: make the code satisfy these files instead of changing them); tools/contract-baseline.json (protected for this step: make the code satisfy these files instead of changing them); CLAUDE.md (protected for this step: make the code satisfy these files instead of changing them); docs/REQUIREMENTS.md (protected for this step: make the code satisfy these files instead of changing them); docs/OPEN_QUESTIONS.md (protected for this step: make the code satisfy these files instead of changing them); docs/README.md (protected for this step: make the code satisfy these files instead of changing them); docs/plan (protected for this step: make the code satisfy these files instead of changing them); docs/design (protected for this step: make the code satisfy these files instead of changing them); autobuild/archive (protected for this step: make the code satisfy these files instead of changing them); autobuild/specs (protected for this step: make the code satisfy these files instead of changing them); e2e (protected for this step: make the code satisfy these files instead of changing them); playwright.config.ts (protected for this step: make the code satisfy these files instead of changing them); playwright.perf.config.ts (protected for this step: make the code satisfy these files instead of changing them); playwright.pwa.config.ts (protected for this step: make the code satisfy these files instead of changing them); vitest.config.ts (protected for this step: make the code satisfy these files instead of changing them). They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-17T13:00:14Z"
-  }
+  "runner_started_at": "2026-12-17T11:02:20Z"
 }
