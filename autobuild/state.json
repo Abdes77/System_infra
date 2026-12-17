@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-17T11:09:44Z",
+  "runner": "01LiNex19D8qaxZKrtZ6LqYw",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "T09BS01",
+    "T09BS02",
+    "T09BS03",
+    "T09BS04",
+    "T09BS05",
+    "T09BS06"
+  ],
+  "watchdog": null
+}
