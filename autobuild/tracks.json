@@ -2493,10 +2493,10 @@
       "groups": "part 37 recycled modules (owner, 10 December 2026)",
       "needs": [],
       "steps_estimate": 14,
-      "state": "prepared",
+      "state": "running",
       "priority": 3,
       "branch": "claude/final-build-tknw",
-      "session": null,
+      "session": "session_016VpDmma3avvqpNFZM22Zaw",
       "pr": null
     },
     {
@@ -2522,10 +2522,10 @@
       "groups": "part 37 recycled modules (owner, 10 December 2026)",
       "needs": [],
       "steps_estimate": 14,
-      "state": "prepared",
+      "state": "running",
       "priority": 4,
       "branch": "claude/final-build-tsch",
-      "session": null,
+      "session": "session_016VpDmnubc6Uf4fWBo5w83n",
       "pr": null
     },
     {
@@ -2552,10 +2552,10 @@
       "groups": "part 37 recycled modules (owner, 10 December 2026)",
       "needs": [],
       "steps_estimate": 10,
-      "state": "prepared",
+      "state": "running",
       "priority": 4,
       "branch": "claude/final-build-toau",
-      "session": null,
+      "session": "session_016VpDmmjQucwnvfpwLGDq18",
       "pr": null
     },
     {
@@ -2565,10 +2565,10 @@
       "groups": "part 37 recycled modules (owner, 10 December 2026)",
       "needs": [],
       "steps_estimate": 14,
-      "state": "prepared",
+      "state": "running",
       "priority": 4,
       "branch": "claude/final-build-tint",
-      "session": null,
+      "session": "session_016VpDmnLmuDPZEVFLkCUh1H",
       "pr": null
     },
     {
@@ -2594,10 +2594,10 @@
       "groups": "part 37 recycled modules (owner, 10 December 2026)",
       "needs": [],
       "steps_estimate": 7,
-      "state": "prepared",
+      "state": "running",
       "priority": 4,
       "branch": "claude/final-build-tevl",
-      "session": null,
+      "session": "session_016VpDmo4xBKBTBDsTxVCpHR",
       "pr": null
     },
     {
@@ -2623,10 +2623,10 @@
       "groups": "part 37 recycled modules (owner, 10 December 2026)",
       "needs": [],
       "steps_estimate": 10,
-      "state": "prepared",
+      "state": "running",
       "priority": 4,
       "branch": "claude/final-build-tset",
-      "session": null,
+      "session": "session_016VpDmoYUPZtG4grciuTzdK",
       "pr": null
     },
     {
@@ -2636,10 +2636,10 @@
       "groups": "part 37 recycled modules (owner, 10 December 2026)",
       "needs": [],
       "steps_estimate": 5,
-      "state": "prepared",
+      "state": "running",
       "priority": 6,
       "branch": "claude/final-build-tobx",
-      "session": null,
+      "session": "session_016VpDmn5CmzkCuBDuVCsWHx",
       "pr": null
     },
     {

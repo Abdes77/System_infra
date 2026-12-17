@@ -459,3 +459,10 @@ requests into main. Its tracks have state `external` and `owner: "chain-b"` in `
 chain never starts, plans or merges them. Chain B cannot message this chain: coordinate only
 through git. When main contains a chain B track's work, set that track to `merged` here so the
 needs of other tracks see it. None of the 15 December scope needs a chain B track.
+
+## Start before TVSP merges (owner, 17 December 2026)
+
+The part 37 modules start without waiting for TVSP. Each plans and builds, merges main before its
+first verify gate, and if TVSP is still not in main at that gate pauses cleanly (no retries used,
+no limit raised, nothing skipped), keeps the step's work as a patch and tells the chain session. It
+resumes as soon as TVSP merges. This replaces the section "Part 37 modules wait for TVSP".
