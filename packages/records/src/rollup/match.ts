@@ -2,13 +2,14 @@
 // stored rollup gives exactly the live answer to one totals query of one caller, and the plan to
 // read it, or the reason it does not; and the definition hash that stops the use of stored totals
 // at once when the schema changes. Pure and browser-safe: dates through `@erp/formula/eval`, the
-// canonical JSON of `@erp/workflow`, SHA-256 of noble-hashes (copied, `./sha256.ts`).
+// canonical JSON of `@erp/workflow`, SHA-256 of `@noble/hashes`.
 import { addDays, dateToDays } from '@erp/formula/eval';
 import { canonicalJson } from '@erp/workflow';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { FIELD_TYPES, type Measure, type Period, type RecordTypeDef } from '../contract.ts';
 import { TOTALS_MAX_DIMS, TOTALS_MAX_MEASURES } from './constants.ts';
 import { fieldTypeIn, intersect } from './constraints.ts';
-import { sha256Hex } from './sha256.ts';
 import type {
   Advice,
   Constraints,
@@ -47,7 +48,7 @@ export function defHash(def: RollupDefinition, type: RecordTypeDef): string {
     dims: def.dims.map(typed),
     measures: def.measures.map(typed),
   });
-  return sha256Hex(text);
+  return bytesToHex(sha256(utf8ToBytes(text)));
 }
 
 // ---------- the match (design 2.4) ----------

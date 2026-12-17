@@ -8,7 +8,6 @@ import { canonicalJson } from '@erp/workflow';
 import { describe, expect, it } from 'vitest';
 import type { FieldDef, FieldTypeKey, RecordTypeDef } from '../../src/contract.ts';
 import { defHash, type RollupDefinition } from '../../src/rollup/index.ts';
-import { sha256Hex } from '../../src/rollup/sha256.ts';
 import { sampleSchema } from '../../src/testing.ts';
 
 const [JSON_TYPE, TABLE_TYPE] = sampleSchema().types as [RecordTypeDef, RecordTypeDef];
@@ -167,25 +166,24 @@ describe('defHash', () => {
   });
 });
 
-describe('sha256Hex (the copied noble-hashes SHA-256)', () => {
-  it('gives the published test vectors (FIPS 180-4 examples)', () => {
-    expect(sha256Hex('')).toBe('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
-    expect(sha256Hex('abc')).toBe(
-      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
-    );
-    expect(sha256Hex('abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq')).toBe(
-      '248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1',
-    );
-  });
-
-  it('equals node:crypto on every padding edge and on multi-byte text', () => {
-    const texts: string[] = [];
-    for (const n of [1, 54, 55, 56, 57, 63, 64, 65, 119, 120, 127, 128, 129, 1000, 70_000]) {
-      texts.push('x'.repeat(n));
-    }
-    texts.push('é€😀 ', '日本語'.repeat(40), canonicalJson({ a: [1, 'b', null], z: { y: true } }));
-    for (const text of texts) {
-      expect(sha256Hex(text)).toBe(createHash('sha256').update(text, 'utf8').digest('hex'));
+describe('the SHA-256 of defHash (@noble/hashes)', () => {
+  it('equals node:crypto for multi-byte ids and long definitions', () => {
+    const odd = 'é€😀 日本語';
+    const defs: RollupDefinition[] = [
+      { ...DEF, dims: [odd], measures: [] },
+      { ...DEF, dims: [], measures: Array.from({ length: 400 }, (_, i) => `m${i}`) },
+    ];
+    for (const def of defs) {
+      const text = canonicalJson({
+        typeId: def.typeId,
+        storage: 'json',
+        table: null,
+        grain: def.grain,
+        dateField: [def.dateField, 'date'],
+        dims: def.dims.map((d) => [d, null]),
+        measures: def.measures.map((m) => [m, null]),
+      });
+      expect(defHash(def, JSON_TYPE)).toBe(createHash('sha256').update(text, 'utf8').digest('hex'));
     }
   });
 });
