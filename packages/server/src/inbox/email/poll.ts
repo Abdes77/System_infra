@@ -45,6 +45,7 @@ import { tenantAdmins } from '../../tenant-admins.ts';
 import { readBinding } from '../binding.ts';
 import type { NormalizedInbound } from '../channels/contract.ts';
 import { openChannelSecrets } from '../channels/secrets.ts';
+import { ROUTE_TAKEN_CODE } from '../routes.ts';
 import { stageInbound } from '../stage.ts';
 import { channelLoopToken } from './adapter.ts';
 import { domainOf, normalizeAddress } from './addresses.ts';
@@ -612,8 +613,8 @@ async function finishRun(ctx: JobContext, outcomes: ChannelOutcome[], now: Date)
       const changed: { channelId: string; status: string; code: string | null }[] = [];
       for (const outcome of writes) {
         const channelId = outcome.channel.id;
-        const [row] = await tx.query<{ status: string }>(
-          `select status from tenant.inbox_channels
+        const [row] = await tx.query<{ status: string; last_error_code: string | null }>(
+          `select status, last_error_code from tenant.inbox_channels
             where tenant_id = $1::uuid and id = $2::uuid and kind = 'email' for update`,
           [tx.tenantId, channelId],
         );
@@ -621,6 +622,9 @@ async function finishRun(ctx: JobContext, outcomes: ChannelOutcome[], now: Date)
         if (outcome.cursor) await writeCursor(tx, channelId, outcome.cursor);
         // An administrator paused or disabled it meanwhile: its state stays theirs.
         if (row.status !== 'active' && row.status !== 'error') continue;
+        // Another tenant holds its address (the reconcile set `inbox_route_taken`): its state
+        // stays the reconcile's, whose successful claim alone sets it `active` again (TINB2S15b).
+        if (isRouteTaken(row.status, row.last_error_code)) continue;
         if (outcome.ok) {
           await tx.query(
             `update tenant.inbox_channels
@@ -657,9 +661,16 @@ async function finishRun(ctx: JobContext, outcomes: ChannelOutcome[], now: Date)
   });
 }
 
+/** Whether the reconcile found the channel's address held by another tenant. */
+function isRouteTaken(status: string, lastErrorCode: string | null): boolean {
+  return status === 'error' && lastErrorCode === ROUTE_TAKEN_CODE;
+}
+
 function needsWrite(outcome: ChannelOutcome, now: Date): boolean {
   if (outcome.cursor !== null) return true;
   const { channel } = outcome;
+  // Only the cursor of a channel whose route is taken is the poll's to write.
+  if (isRouteTaken(channel.status, channel.lastErrorCode)) return false;
   if (!outcome.ok) return channel.status !== 'error' || channel.lastErrorCode !== outcome.code;
   if (channel.status !== 'active' || channel.lastOkAt === null) return true;
   if (outcome.staged + outcome.skipped > 0) return true;

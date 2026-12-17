@@ -16,8 +16,13 @@ import { bindInbox, type InboxBindings, publishedSchema } from '../../src/inbox/
 import type { ChannelKind, NormalizedInbound } from '../../src/inbox/channels/contract.ts';
 import { INBOX_INGEST_JOB, INBOX_MESSAGE_STAGED } from '../../src/inbox/ingest.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
+import { refusalHooks } from '../../src/inbox/refusal.ts';
 import type { StageChannel } from '../../src/inbox/stage.ts';
 import { seedTenant } from '../../src/testing.ts';
+
+// The refusals of the open inbox routes are sent at once in the inbox's tests (TINB2S15b): only
+// `hooks-timing.test.ts` and the timing attack of TINB2S11 wait for the real floor.
+refusalHooks.floorMs = 0;
 
 const actor = { userId: null, staffId: null, requestId: 'inbox-ingest-test' };
 export const unique = (p: string) => `${p}${Math.random().toString(36).slice(2, 8)}`;

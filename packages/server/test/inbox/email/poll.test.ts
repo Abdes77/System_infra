@@ -11,7 +11,7 @@
 // KINB2 runs in its full form (200 messages, 30 of them automatic) with `INBOX_KPI=1`; a plain
 // `pnpm test` (and so `pnpm verify`) runs a short form (60 messages, 9 automatic) of the same
 // case, without timing.
-import { commitChange, type Json } from '@erp/db';
+import { commitChange, type Json, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { JobContext, JobResult } from '@erp/jobs';
@@ -29,7 +29,19 @@ import {
   pollEmail,
   pollHooks,
 } from '../../../src/inbox/email/poll.ts';
-import { grantFeatures, type InboxTenant, inboxTenant, inChange, rows } from '../support.ts';
+import {
+  INBOX_ROUTES_RECONCILE_JOB,
+  ROUTE_TAKEN_CODE,
+  reconcileRoutes,
+} from '../../../src/inbox/routes.ts';
+import {
+  grantFeatures,
+  type InboxTenant,
+  inboxTenant,
+  inChange,
+  rows,
+  unique,
+} from '../support.ts';
 import {
   automaticMail,
   CUSTOMER,
@@ -153,6 +165,22 @@ function pollContext(t: InboxTenant, signal = new AbortController().signal): Job
 
 const poll = (t: InboxTenant, options: PollOptions = {}): Promise<JobResult> =>
   pollEmail(pollContext(t), options);
+
+/** A scheduled run of `inbox.routes.reconcile` for the tenant. */
+const reconcile = (t: InboxTenant): Promise<JobResult> => {
+  const runId = newId();
+  return reconcileRoutes({
+    job: INBOX_ROUTES_RECONCILE_JOB,
+    tenantId: t.tenantId,
+    attempt: 1,
+    lastAttempt: false,
+    signal: new AbortController().signal,
+    db: t.db,
+    actor: { userId: null, staffId: null, requestId: `job:${runId}` },
+    idempotencyKey: `${INBOX_ROUTES_RECONCILE_JOB}:${t.tenantId}:${new Date().toISOString()}`,
+    commit: (change) => commitChange(t.db, change),
+  });
+};
 
 /** Polls until a run leaves nothing waiting; the runs it took. */
 async function pollUntilDone(t: InboxTenant, max = 50): Promise<number> {
@@ -493,6 +521,54 @@ describe('the email poll', () => {
       status: 'error',
       last_error_code: 'secrets_unavailable',
     });
+  });
+
+  it('keeps inbox_route_taken: a good or failing poll leaves the channel in error and notifies nobody again; only the reconcile claim sets it active (TINB2S15b)', async () => {
+    const t = await emailTenant();
+    const address = `${unique('taken')}@example.test`;
+    const channelId = await addEmailChannel(t, { address });
+    // Another tenant holds the address: the reconcile marks the channel and notifies once.
+    const other = await inboxTenant('inpollo');
+    await platformApi().inbox_route_claim(other.tenantId, 'email', address, newId());
+    try {
+      expect(await reconcile(t)).toBeUndefined();
+      const taken = { status: 'error', last_error_code: ROUTE_TAKEN_CODE };
+      expect(await channelOf(t, channelId)).toMatchObject(taken);
+      const first = await errorNotifications(t);
+      expect(first.length).toBeGreaterThan(0);
+
+      // A good poll: the mail is read, the channel stays as the reconcile left it.
+      deliver(customerMail(1, new Date()).raw);
+      expect(await poll(t)).toBeUndefined();
+      expect(await channelOf(t, channelId)).toMatchObject(taken);
+      // Nothing to read: no write at all.
+      const audits = await auditCount(t);
+      expect(await poll(t)).toBeUndefined();
+      expect(await auditCount(t)).toBe(audits);
+      // The next reconcile finds it still taken: nobody is notified again.
+      expect(await reconcile(t)).toBeUndefined();
+      expect(await channelOf(t, channelId)).toMatchObject(taken);
+      expect(await errorNotifications(t)).toHaveLength(first.length);
+
+      // A failing poll keeps the code too (a later good poll would otherwise undo it).
+      fake.password = 'another-password-5e2';
+      expect(await poll(t)).toBeUndefined();
+      expect(await channelOf(t, channelId)).toMatchObject(taken);
+      fake.password = MAIL_PASSWORD;
+      expect(await poll(t)).toBeUndefined();
+      expect(await channelOf(t, channelId)).toMatchObject(taken);
+      expect(await errorNotifications(t)).toHaveLength(first.length);
+    } finally {
+      await platformApi().inbox_route_release(other.tenantId, 'email', address);
+    }
+
+    // The address is free again: the reconcile's claim alone sets the channel active.
+    expect(await reconcile(t)).toBeUndefined();
+    expect(await channelOf(t, channelId)).toMatchObject({
+      status: 'active',
+      last_error_code: null,
+    });
+    await platformApi().inbox_route_release(t.tenantId, 'email', address);
   });
 
   it('leaves a paused channel and a tenant without a binding alone', async () => {
