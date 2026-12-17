@@ -1,7 +1,8 @@
-// Asks one real question of the chat against seeded data. Run with `pnpm test:live ai`; skipped
-// without ANTHROPIC_API_KEY and AI_MODEL.
+// Asks one real question of the chat against seeded data, and one text answer through `askText`
+// (T13CS01). Run with `pnpm test:live ai`; skipped without ANTHROPIC_API_KEY and AI_MODEL.
 import { withConn } from '@erp/db/testing';
 import { describe, expect, it } from 'vitest';
+import { askText } from '../../src/adapters/model.ts';
 import { testApp } from '../../src/testing.ts';
 import { AMOUNT, answer, crmWorkspace, DEAL, NAME, STAGE } from '../procedures/support.ts';
 
@@ -40,5 +41,19 @@ describe.skipIf(!ready)('live chat', () => {
     expect(res.status, JSON.stringify(res.data)).toBe(200);
     expect(res.data.stopped).toBe('done');
     expect(res.data.answer).toMatch(/\b3\b|three/i);
+  }, 120_000);
+
+  it('gives one text answer through askText, with usage, the model that answered and the stop', async () => {
+    const reply = await askText({
+      task: 'chat',
+      system: 'Answer with one word.',
+      user: 'What colour is a clear daytime sky?',
+    });
+    expect(reply.text).toMatch(/blue/i);
+    expect(reply.stop).toBe('end');
+    expect(reply.model).not.toBe('mock');
+    expect(reply.usage.input).toBeGreaterThan(0);
+    expect(reply.usage.output).toBeGreaterThan(0);
+    expect(reply.tokens).toBe(reply.usage.input + reply.usage.output);
   }, 120_000);
 });

@@ -1,13 +1,28 @@
-// Model adapter (SPEC R60): one model turn for the read-only chat. With ANTHROPIC_API_KEY set the
-// turn goes to Anthropic through the Vercel AI SDK, and the model id comes from AI_MODEL (required
-// then, no default in code). Without a key a scripted mock answers: it replays tool calls and
-// texts from fixtures, so tests and a local run need no account.
+// Model adapter (SPEC R60; design part 13, 2.15 and 4.2): one model turn, in one shape for every
+// caller. Live mode is on when ANTHROPIC_API_KEY or any of the four AI_BEDROCK_* route settings is
+// set; then the turn goes to the provider through the Vercel AI SDK (`generateText`), and a route
+// without its settings throws `ModelUnavailableError('route')` before any request. The default route
+// is Anthropic: the model id comes from the task's settings (`ai/tasks.ts`; `'default'` is AI_MODEL,
+// required then, no default in code), with the task's effort and output limit, and the system text
+// and the last tool marked for prompt caching. The `eu` route arrives with T13CS08. Without any of
+// those settings a scripted stand-in answers: it replays tool calls and texts from fixtures, so tests
+// and a local run need no account.
 //
 // The adapter runs ONE turn and never executes a tool: the tools are declared without an
 // `execute`, the caller (procedures/ai.ts) runs them through the record store and calls again.
 import { createAnthropic } from '@ai-sdk/anthropic';
-import { generateText, jsonSchema, type ModelMessage as SdkMessage, tool } from 'ai';
+import {
+  type FinishReason,
+  generateText,
+  jsonSchema,
+  type LanguageModelUsage,
+  type ModelMessage as SdkMessage,
+  type SystemModelMessage,
+  type ToolSet,
+  tool,
+} from 'ai';
 import { z } from 'zod';
+import { type AiTask, taskSettings } from '../ai/tasks.ts';
 
 /** A tool the model may call: its description and the Zod schema of its input. */
 export interface ModelToolSpec {
@@ -35,26 +50,83 @@ export type ModelMessage =
   | { role: 'assistant'; content: string; toolCalls?: ModelToolCall[] }
   | { role: 'tool'; results: ModelToolResult[] };
 
+/** Where a request is processed: the default provider, or the EU (T13CS08). */
+export type AiRoute = 'default' | 'eu';
+
 export interface AskModelInput {
+  task: AiTask;
   system: string;
   messages: readonly ModelMessage[];
   tools: ModelTools;
+  route?: AiRoute;
 }
-/** One model turn: a text, tool calls, or both, and the tokens it cost. */
+
+/** The tokens of one turn. `input` includes the cache reads and writes. */
+export interface ModelUsage {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+}
+
+/** Why a turn ended: an answer, tool calls, the output limit, or the model declined. */
+export type ModelStop = 'end' | 'tool_use' | 'max_tokens' | 'refusal';
+
+/** One model turn: a text, tool calls, or both; what it cost, which model answered and why it ended. */
 export interface ModelTurn {
   text: string;
   toolCalls: ModelToolCall[];
+  /** Always `usage.input + usage.output`. */
   tokens: number;
+  usage: ModelUsage;
+  model: string;
+  stop: ModelStop;
 }
 
-const MAX_OUTPUT_TOKENS = 1024;
+export interface AskTextInput {
+  task: AiTask;
+  system: string;
+  user: string;
+  /** Instead of the task's output limit. */
+  maxOutputTokens?: number;
+  route?: AiRoute;
+}
+/** One text answer without tools. */
+export interface TextAnswer {
+  text: string;
+  tokens: number;
+  usage: ModelUsage;
+  model: string;
+  stop: ModelStop;
+}
 
-// ---------- mock ----------
+/** The route cannot be used (not configured), or the provider is out of reach. */
+export class ModelUnavailableError extends Error {
+  readonly reason: 'route' | 'provider';
+  constructor(reason: 'route' | 'provider', message?: string) {
+    super(message ?? `model: the ${reason} is unavailable`);
+    this.name = 'ModelUnavailableError';
+    this.reason = reason;
+  }
+}
 
-/** One scripted turn: tool calls to make, or the final text. `{{last}}` is the last tool output. */
+/** One turn as the adapter runs it: `askModel`'s input, or `askText`'s as one user message. */
+interface TurnRequest extends AskModelInput {
+  /** `askText`: one text answer, no tools. */
+  textOnly: boolean;
+  maxOutputTokens?: number;
+}
+
+// ---------- stand-in ----------
+
+/**
+ * One scripted turn: tool calls to make, or the final text. `{{last}}` is the last tool output.
+ * `refusal: true` declines: no text, no tool calls, stop `refusal`.
+ */
 export interface MockStep {
   text?: string;
   toolCalls?: { name: string; input: unknown }[];
+  refusal?: boolean;
 }
 /** A fixture: the steps replayed for a conversation whose last user message contains `match`. */
 export interface MockFixture {
@@ -116,28 +188,56 @@ function defaultStep(messages: readonly ModelMessage[], step: number): MockStep 
   return { text: 'The result is {{last}}.' };
 }
 
-function mockTurn(input: AskModelInput): ModelTurn {
-  const question = lastUserText(input.messages).toLowerCase();
-  const fixture = fixtures.find((f) => question.includes(f.match.toLowerCase()));
+/** The scripted step of a turn: the fixture's next one, else the default conversation. */
+function scriptedStep(input: TurnRequest): { step: number; scripted: MockStep } {
+  const user = lastUserText(input.messages);
+  const fixture = fixtures.find((f) => user.toLowerCase().includes(f.match.toLowerCase()));
+  if (input.textOnly) {
+    // One text answer: the fixture's first step without its tool calls, else an echo.
+    const first = fixture?.steps[0];
+    if (!fixture) return { step: 0, scripted: { text: `[mock] ${user.slice(0, 200)}` } };
+    return {
+      step: 0,
+      scripted: first?.refusal ? { refusal: true } : { text: first?.text ?? '' },
+    };
+  }
   const step = stepIndex(input.messages);
   const scripted = fixture
     ? (fixture.steps[step] ?? { text: '' })
     : defaultStep(input.messages, step);
+  return { step, scripted };
+}
+
+function mockTurn(input: TurnRequest, route: AiRoute): ModelTurn {
+  const { step, scripted } = scriptedStep(input);
   const last = lastToolResults(input.messages)
     .map((r) => JSON.stringify(r.output))
     .join(' ');
-  const text = (scripted.text ?? '').replaceAll('{{last}}', last);
-  const toolCalls = (scripted.toolCalls ?? []).map((c, at) => ({
-    id: callId(step, at),
-    name: c.name,
-    input: c.input,
-  }));
-  const spent =
-    estimateTokens(input.system) +
-    input.messages.reduce((n, m) => n + estimateTokens(JSON.stringify(m)), 0) +
-    estimateTokens(text) +
-    estimateTokens(JSON.stringify(toolCalls));
-  return { text, toolCalls, tokens: spent };
+  const refused = scripted.refusal === true;
+  const text = refused ? '' : (scripted.text ?? '').replaceAll('{{last}}', last);
+  const toolCalls = refused
+    ? []
+    : (scripted.toolCalls ?? []).map((c, at) => ({
+        id: callId(step, at),
+        name: c.name,
+        input: c.input,
+      }));
+  const usage: ModelUsage = {
+    input:
+      estimateTokens(input.system) +
+      input.messages.reduce((n, m) => n + estimateTokens(JSON.stringify(m)), 0),
+    output: estimateTokens(text) + estimateTokens(JSON.stringify(toolCalls)),
+    cacheRead: 0,
+    cacheWrite: 0,
+  };
+  return {
+    text,
+    toolCalls,
+    tokens: usage.input + usage.output,
+    usage,
+    model: route === 'eu' ? 'mock-eu' : 'mock',
+    stop: refused ? 'refusal' : toolCalls.length > 0 ? 'tool_use' : 'end',
+  };
 }
 
 // ---------- real model ----------
@@ -175,27 +275,72 @@ function toSdkMessages(messages: readonly ModelMessage[]): SdkMessage[] {
   });
 }
 
-async function liveTurn(input: AskModelInput, key: string): Promise<ModelTurn> {
-  const modelId = process.env.AI_MODEL;
-  if (!modelId) throw new Error('model: AI_MODEL is required when ANTHROPIC_API_KEY is set');
-  const anthropic = createAnthropic({ apiKey: key });
-  const tools = Object.fromEntries(
-    Object.entries(input.tools).map(([name, spec]) => [
+/** Marks a system text or a tool for Anthropic's prompt cache. */
+const CACHED = { anthropic: { cacheControl: { type: 'ephemeral' as const } } };
+
+/** The tools without an `execute`; the last one carries the cache mark (tools render first). */
+function toSdkTools(tools: ModelTools): ToolSet | undefined {
+  const entries = Object.entries(tools);
+  if (entries.length === 0) return undefined;
+  return Object.fromEntries(
+    entries.map(([name, spec], at) => [
       name,
       // No `execute`: the model's call comes back to the caller, which checks and runs it.
       tool({
         description: spec.description,
         inputSchema: jsonSchema(z.toJSONSchema(spec.inputSchema) as never),
+        ...(at === entries.length - 1 ? { providerOptions: CACHED } : {}),
       }),
     ]),
   );
+}
+
+/** The SDK's usage as the adapter reports it; the SDK's `inputTokens` already counts the cache. */
+function usageOf(usage: LanguageModelUsage): ModelUsage {
+  return {
+    input: usage.inputTokens ?? 0,
+    output: usage.outputTokens ?? 0,
+    cacheRead: usage.inputTokenDetails?.cacheReadTokens ?? 0,
+    cacheWrite: usage.inputTokenDetails?.cacheWriteTokens ?? 0,
+  };
+}
+
+/** The SDK's finish reason as the adapter's stop; only Anthropic's `refusal` is a refusal. */
+function stopOf(finishReason: FinishReason, rawFinishReason: string | undefined): ModelStop {
+  if (finishReason === 'tool-calls') return 'tool_use';
+  if (finishReason === 'length') return 'max_tokens';
+  if (finishReason === 'content-filter' && rawFinishReason === 'refusal') return 'refusal';
+  return 'end';
+}
+
+/** A live turn on the default route (Anthropic). */
+async function anthropicTurn(input: TurnRequest): Promise<ModelTurn> {
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key) {
+    throw new ModelUnavailableError(
+      'route',
+      'model: ANTHROPIC_API_KEY is not set for the default route',
+    );
+  }
+  const settings = taskSettings(input.task);
+  const modelId = settings.model === 'default' ? process.env.AI_MODEL : settings.model;
+  if (!modelId) throw new Error('model: AI_MODEL is required when ANTHROPIC_API_KEY is set');
+  const anthropic = createAnthropic({ apiKey: key });
+  const system: SystemModelMessage = {
+    role: 'system',
+    content: input.system,
+    providerOptions: CACHED,
+  };
   const result = await generateText({
     model: anthropic(modelId),
-    system: input.system,
+    instructions: system,
     messages: toSdkMessages(input.messages),
-    tools,
-    maxOutputTokens: MAX_OUTPUT_TOKENS,
+    tools: input.textOnly ? undefined : toSdkTools(input.tools),
+    maxOutputTokens: input.maxOutputTokens ?? settings.maxOutputTokens,
+    // The provider sends it as `output_config.effort`. No `thinking`: the model always thinks.
+    providerOptions: { anthropic: { effort: settings.effort } },
   });
+  const usage = usageOf(result.usage);
   return {
     text: result.text,
     toolCalls: result.toolCalls.map((c) => ({
@@ -203,13 +348,57 @@ async function liveTurn(input: AskModelInput, key: string): Promise<ModelTurn> {
       name: c.toolName,
       input: c.input,
     })),
-    tokens: result.usage.totalTokens ?? 0,
+    tokens: usage.input + usage.output,
+    usage,
+    model: result.response.modelId,
+    stop: stopOf(result.finishReason, result.rawFinishReason),
   };
 }
 
-/** One model turn; the live model when `ANTHROPIC_API_KEY` is set, the scripted mock otherwise. */
+/** Live when a key or any route setting is set; the stand-in only when none is. */
+function liveMode(): boolean {
+  return Boolean(
+    process.env.ANTHROPIC_API_KEY ||
+      process.env.AI_BEDROCK_REGION ||
+      process.env.AI_BEDROCK_MODEL ||
+      process.env.AI_BEDROCK_ACCESS_KEY_ID ||
+      process.env.AI_BEDROCK_SECRET_ACCESS_KEY,
+  );
+}
+
+/** The one path of every turn: the task's settings, then the live route or the stand-in. */
+async function runTurn(input: TurnRequest): Promise<ModelTurn> {
+  const route = input.route ?? 'default';
+  // Read on every turn, so a malformed AI_TASK_OVERRIDES fails the stand-in as it fails live.
+  taskSettings(input.task);
+  if (!liveMode()) return mockTurn(input, route);
+  if (route === 'eu') {
+    throw new ModelUnavailableError('route', 'model: the eu route is not configured');
+  }
+  return anthropicTurn(input);
+}
+
+/** One model turn of a task, with tools. */
 export async function askModel(input: AskModelInput): Promise<ModelTurn> {
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (key) return liveTurn(input, key);
-  return mockTurn(input);
+  return runTurn({ ...input, textOnly: false });
+}
+
+/** One text answer for one system text and one user message, without tools. */
+export async function askText(input: AskTextInput): Promise<TextAnswer> {
+  const turn = await runTurn({
+    task: input.task,
+    system: input.system,
+    messages: [{ role: 'user', content: input.user }],
+    tools: {},
+    ...(input.route ? { route: input.route } : {}),
+    ...(input.maxOutputTokens !== undefined ? { maxOutputTokens: input.maxOutputTokens } : {}),
+    textOnly: true,
+  });
+  return {
+    text: turn.text,
+    tokens: turn.tokens,
+    usage: turn.usage,
+    model: turn.model,
+    stop: turn.stop,
+  };
 }

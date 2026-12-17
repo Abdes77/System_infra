@@ -184,7 +184,12 @@ export async function runAsk(
 ): Promise<AskOutcome> {
   const conversation: ModelMessage[] = messages.map((m) => ({ role: m.role, content: m.content }));
   for (let step = 1; step <= MAX_STEPS; step++) {
-    const turn = await ask({ system: SYSTEM_PROMPT, messages: conversation, tools: TOOLS });
+    const turn = await ask({
+      task: 'chat',
+      system: SYSTEM_PROMPT,
+      messages: conversation,
+      tools: TOOLS,
+    });
     spent.tokens += turn.tokens;
     if (turn.toolCalls.length === 0)
       return { answer: turn.text, stopped: 'done', steps: step, tokens: spent.tokens };

@@ -119,7 +119,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
     }
   });
   // Settings unfit for production (`settingsRefusal`: the test hosting mode `DEPLOY_MODE`, QDEP.2,
-  // the tenant domain, item 1.11, and the hosting's CNAME target): the API serves
+  // the tenant domain, item 1.11, the hosting's CNAME target and `AI_TASK_OVERRIDES`): the API serves
   // nothing, every route answers 503 and `/api/health` gives the reason. Read per request, so the
   // first request after a start with a bad setting is already refused.
   const refusal = settingsRefusal();
