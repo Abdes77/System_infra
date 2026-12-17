@@ -2673,3 +2673,4 @@ T02BS16: catalog key records.count.capped is "{{count}}+" (double braces as the 
 - T21BS03: `offline.deviceRevoke` is lock-exempt (a lost device can be revoked while the workspace is shut or read-only); `offline.settingsSet` and the other settings writes stay locked like every change.
 - T21BS03: a support session may revoke a device as the user it acts for (reason `user` for that user's device, `revoked_by` the user, the audit row carries the staff id); it may not enrol one (`support`).
 - T21BS03: revoking a device that is already revoked, or losing the race to another revocation, answers the stored `revokedAt` and writes nothing (no audit row, no event).
+- T21BS04: no matrix of procedure grants exists on main; the grant rows of design 5.3 are the case "T21B grants:" of packages/server/test/isolation/offline.test.ts, and K2 gains no rows (design 5.3: record rights do not change).
