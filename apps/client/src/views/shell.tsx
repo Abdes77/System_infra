@@ -4,6 +4,7 @@
 import { createRegistry, registerStandardBlocks } from '@erp/blocks';
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { AppRuntime, RuntimeShell } from '@erp/runtime';
+import { useDesign } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useRouter, useRouterState } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef } from 'react';
@@ -27,6 +28,8 @@ const ME_POLL_MS = 30_000;
 export function TenantShell() {
   const { t } = useTranslation(['shell', 'auth', 'connectors', 'device']);
   const router = useRouter();
+  // The layout of the design pack `Root` applies (QDSN.4); a new pack changes it in place.
+  const { layout, sidebarVariant } = useDesign();
   // After the first render, what was seeded from the copy is read again once in the background.
   useEffect(() => refreshAfterStart(), []);
   const me = useQuery({ ...meQuery(), refetchInterval: ME_POLL_MS });
@@ -114,6 +117,8 @@ export function TenantShell() {
       {...(device ? { device } : {})}
     >
       <RuntimeShell
+        layout={layout}
+        sidebarVariant={sidebarVariant}
         toggleLabel={t('shell:toggleSidebar')}
         sidebarTitle={t('common:sidebarTitle')}
         sidebarDescription={t('common:sidebarDescription')}

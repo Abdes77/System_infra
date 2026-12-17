@@ -421,6 +421,9 @@ importers:
       '@erp/builder':
         specifier: workspace:*
         version: link:../../packages/builder
+      '@erp/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@erp/db':
         specifier: workspace:*
         version: link:../../packages/db
