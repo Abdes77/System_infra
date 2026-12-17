@@ -99,6 +99,9 @@ export {
   type ModelTools,
   systemClock,
 } from './ports.ts';
+export { renderReport } from './report/html.ts';
+export { type ReportInput, renderSummaryMarkdown } from './report/markdown.ts';
+export { writeReports } from './report/write.ts';
 export {
   BASELINE_VERSION,
   type Baseline,
