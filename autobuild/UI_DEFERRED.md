@@ -237,3 +237,17 @@ The rows of "Screens for later" in `autobuild/SPEC.md` of track TINB, as they st
 | TINB | TINBS11 | Inbox page (owner, 10 December 2026): leads, not conversations, newest message first; each lead with the icons of every platform it used, the latest message, the unread count; filters by channel, assignee, unread; paging | `inbox.leads.list` |
 | TINB | TINBS11 | Lead view: the lead's conversations on all platforms as one timeline (each message with its platform icon, direction, author, delivery state); a reply box that answers on the latest platform or a chosen one; mark read; status and assignee of each conversation; "Retry" on a failed message | `inbox.leads.timeline`, `inbox.leads.markRead`, `inbox.messages.send`, `.retry`, `inbox.conversations.setStatus`, `.assign` |
 | TINB | TINBS11 | Test channel console: send a message as a customer and see the answer | `inbox.test.receive`, `inbox.messages.list` |
+
+### Track T05 (every sign-in method), added at planning
+
+Parts of design sections 4.7, 4.8 and 9.2 of `docs/design/part-05.md` that the rows T05S14 to T05S16 above do not name one by one. The procedures and routes they call are built and tested by the track.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| T05 | T05S09 | `apps/client/src/passkey.ts`, the only importer of `@simplewebauthn/browser` (in the catalog, no package uses it yet), loaded by a static split path only from the platform's login and account views so the shell does not grow (K6) | `/api/auth/passkey/*` routes |
+| T05 | T05S08 | `login-second-factor.tsx`: the authenticator or backup code step after an emailed code or password, and the enrolment of an enrolment-only session (QR code and secret, first code, then the ten backup codes shown once) | `/api/auth/two-factor/enable`, `/verify-totp`, `/verify-backup-code`; `GET /api/signin/options` (`session: 'pending'`) |
+| T05 | T05S07 | `login-password.tsx`: address, emailed code, new password (12 to 128 characters, not the address), "setting a password signs you out everywhere" | `/api/auth/email-otp/request-password-reset`, `/email-otp/reset-password`, `/sign-in/email` |
+| T05 | T05S13 | The platform login page shows a refused Google or Microsoft sign-in from the library's error redirect (`onAPIError.errorURL` = `/login`): R-A names the other methods; an unverified address says so | `GET /api/auth/callback/google`, `/callback/microsoft`; `GET /api/signin/options` |
+| T05 | T05S04 | The client shell answers `SIGNIN_REQUIRED`: reason `second-factor` leads to the enrolment, `fresh` to `/login?next=<path>`, `policy` shows what the workspace accepts (`methods`, `secondFactor`) | every procedure (`SIGNIN_REQUIRED`), `tenants.handoff` |
+| T05 | T05S16 | Catalog texts `auth:*` and `settings:*` in `packages/i18n/locales/en.json` for the screens above, logical `start`/`end` layout, and the literal-text and logical-CSS scans of them (Q5.25) | none |
+| T05 | T05S16 | Browser specs of design 9.2: `e2e/signin-password.spec.ts`, `signin-second-factor.spec.ts`, `signin-passkey.spec.ts` (Chromium virtual authenticator), `signin-social.spec.ts` (stand-in on port 12112, which `tools/dev/stack.mjs` then also starts for `e2e`), `signin-policy.spec.ts`, `signin-account.spec.ts`, `e2e/admin/passkey.spec.ts`, and `e2e/a11y` scans of the new screens, within the browser suite's time cap | as in rows T05S14 and T05S15 |

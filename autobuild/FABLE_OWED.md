@@ -107,3 +107,19 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TRST1 | merge-fix review | second look at the independent review of the merge review's fixes (record-layout guard and swap recheck, per-page layout recheck in the count) (done on Opus at high) | cbb05d80, 67a4ca9f |
 | TPERF | TPERFS03 | second look at the independent review (`docs/REQUIREMENTS.md` section 12) of the scoped-read change: `orgUnit` reads served through the record index (done on Opus at high; Fable second look owed) | `7f29831d`, `9eeefb1f` |
 | TPERF | TPERFS06a (review) | second look at the review of the change to the isolation test CF-9 (`packages/server/test/isolation/client-functions.test.ts`; reviewed on Opus at high) | `6f962166`, `6fc8ca9b` |
+
+## T05
+
+- T05 T05S02: independent review of the sign-in tables, the `auth_*` and `signin_*` definer functions, the `client-role.allow.json` and tenancy §1.3 change (design 5.5) — commits: (filled at build)
+- T05 T05S03a: independent review of `effectivePolicy` against design 2.5 (fallbacks), `deployedMethods` and the start-up refusal of the local-only provider settings — commits: (filled at build)
+- T05 T05S03b: independent review of the allow-list by host and switch, the three router conditions, `auth-routes.test.ts` and tenancy §7/§7.1 — commits: (filled at build)
+- T05 T05S04: independent review of the session rule (no request input reaches the session columns, renewal off, `signin_session_touch`, old sessions, per-request cost, R-A second layer, tenancy §6.1/§6.4/§6.6) — commits: (filled at build)
+- T05 T05S05: independent review of the hand-off carrying the sign-in (acceptance rule and clock, invited people, `host`, `next`, support hand-offs, tenancy §6.3/§3) — commits: (filled at build)
+- T05 T05S06: independent review of the tenant policy (grant and step-up, `own_session`, the race with a sign-in, looser policy lengthens nothing, `signin.sessionsEnd`, tenancy §6.5) — commits: (filled at build)
+- T05 T05S07: independent review of password sign-in (no password without the emailed code, equal answers, limits, nothing logged) — commits: (filled at build)
+- T05 T05S08: independent review of the second factor (R-A on every session-creating path, the step cookie, enrolment-only sessions, end of weak sessions) — commits: (filled at build)
+- T05 T05S09: independent review of passkeys (origin and rpID, user verification, our freshness gate, `signin_session_add_passkey`) — commits: (filled at build)
+- T05 T05S10: independent review of staff passkeys and `signin.authenticatorRemove` (router gate before the library, the mark, who may remove, what is written and sent) — commits: (filled at build)
+- T05 T05S11: independent review of account and devices (a person reaches only their own sessions and credentials, no token leaves the server) — commits: (filled at build)
+- T05 T05S13: independent review of Google and Microsoft sign-in (the six rules of design 2.13, verified address and Microsoft claims, local-only settings, no token stored) — commits: (filled at build)
+- T05 T05S14: independent review of the whole track against `docs/THREAT_MODEL.md` (design 5.5 "The whole") — commits: (filled at build)
