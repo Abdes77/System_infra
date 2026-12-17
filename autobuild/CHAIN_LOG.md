@@ -201,3 +201,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-17 19:58 UTC: TS7D merged (0d894360, PR 52). Budget rule added to CHAIN.md (no suite dropped; lower measured timeouts, >=1.5x margin).
 - 2026-12-17 20:00 UTC: started TS6A (place freed by TS7D).
 - 2026-12-17 22:05 UTC: TOBX PR 53 ready; verify flake in implies.test.ts rerun once, green; merge request sent; FINDINGS line added.
+- 2026-12-17 22:10 UTC: TOBX merged (06469154, PR 53). The two test repairs (implies.test.ts flake, security tests isolated) are TS10A's first step.
