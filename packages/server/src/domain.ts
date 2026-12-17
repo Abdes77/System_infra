@@ -67,10 +67,11 @@ const isProduction = (value: string | undefined): boolean =>
  * host itself says this is its production deployment (`VERCEL_ENV`, as F-15 reads it for the
  * preview tenant), so a missing or mistyped `APP_ENV` on the hosted production does not switch
  * the refusal off. An unset `APP_ENV` alone is not production here: suites and local entries
- * that leave it empty keep working.
+ * that leave it empty keep working. `env` (default `process.env`) lets the readiness facts read
+ * the environment they were given.
  */
-function refusalApplies(): boolean {
-  return isProduction(process.env.APP_ENV) || isProduction(process.env.VERCEL_ENV);
+export function refusalApplies(env: NodeJS.ProcessEnv = process.env): boolean {
+  return isProduction(env.APP_ENV) || isProduction(env.VERCEL_ENV);
 }
 
 /**

@@ -25,6 +25,11 @@ import type { AppEnv, RequestContext } from './middleware/context.ts';
 import { errorResponse, fail, internalError, tooLarge } from './middleware/errors.ts';
 import { hostnameOf, hostStage } from './middleware/host.ts';
 import { type ErrorReporter, reportError } from './middleware/report.ts';
+import {
+  OPEN_ROUTE_LIMITS,
+  type OpenRouteLimit,
+  routeLimiter,
+} from './middleware/route-limiter.ts';
 import { RPC_PREFIX, rpcStage } from './middleware/rpc.ts';
 import { type RuntimeReader, runtimeReader } from './middleware/tenant-state.ts';
 import { usageStage } from './middleware/usage.ts';
@@ -74,6 +79,11 @@ export interface AppDeps {
    * address.
    */
   workspace?: WorkspaceOption;
+  /**
+   * The per-address limits in memory in front of the open routes; default `OPEN_ROUTE_LIMITS`.
+   * Each app makes its own limiters, so two apps of one process never share counts.
+   */
+  openRouteLimits?: readonly OpenRouteLimit[];
 }
 
 /** The Stripe webhook below the sign-in base path, as the auth router names it. */
@@ -207,6 +217,13 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
 
   // 2. build check.
   app.use('/api/*', buildCheck());
+
+  // 2a. the open routes' limits per address, in memory, for every method: before the host stage,
+  // any database read and the route's handler (route-limiter.ts). On the workspace's address
+  // they run after the other-host refusal above, so another hostname is never counted.
+  for (const limit of deps.openRouteLimits ?? OPEN_ROUTE_LIMITS) {
+    app.use(limit.route, routeLimiter(limit));
+  }
 
   // On the workspace's address only `/api/health` of the open routes.
   for (const m of modules) if (servesOpenRoute(m, alias)) m.mount(app);

@@ -4795,6 +4795,31 @@ This section supersedes the "about three minutes" row of `pnpm verify` in the co
 - **`tools/test/under-load.mjs`.** Runs one named test again and again while typecheck, lint, check and the whole vitest suite run beside it, and counts a run only when the test passes in under 5,000 ms (KVSP3); tests in `tools/test/under-load.test.ts`.
 - **The licence check's engine.** `tools/checks/licences.mjs` reads every installed package from one `pnpm ls -r --depth Infinity --parseable` pass and follows `dependencies`, optional dependencies and peers from each workspace project (the proof is in `docs/DECISIONS.md`, TVSPS03); results are cached in `node_modules/.cache/erp-licences`.
 
+## Route limiter and readiness (track TOBX)
+
+Track TOBX puts a first line in front of the open routes and adds a readiness route. No migration,
+no screen.
+
+- **Route limiter.** `packages/server/src/middleware/route-limiter.ts` holds `routeLimiter` (a
+  fixed-window counter in the process's memory, bounded keys) and `OPEN_ROUTE_LIMITS` (one row per
+  open prefix: the webhook prefixes 600 a minute, the widget session 20, the widget config 60).
+  `createApp` mounts one limiter per row after the build check and before the open routes, so a
+  flood is refused before the host stage and any database read. The address comes from `clientIp`
+  of `middleware/client-ip.ts` (`x-forwarded-for` entry `TRUSTED_PROXY_HOPS`, 1 to 5, from the
+  right, or `CLIENT_IP_HEADER`); an IPv6 address counts by its /64 prefix (`addressKey`). The answer is `tooManyRequests` of `middleware/errors.ts` (the `429` of the
+  webhook route moved there). `scrubSecrets` (`adapters/scrub.ts`) got added patterns for secrets
+  the platform did not yet remove from reports.
+- **Readiness rules.** `packages/server/src/health/readiness.ts`: `readinessVerdict` (pure; facts
+  in, `{ready, codes}` out, codes in the order of `READINESS_CODES`) and `createReadinessCache`
+  (one evaluation per process for 15 s, none started while one is pending).
+- **Facts.** `packages/server/src/health/facts.ts` gathers them from existing code: `pingDb` and
+  `assertSafeDbRole` for the database, `queue.stats()` for the lag, `failures.list` of the queue for
+  the dead jobs of the last hour (the `staff` queue left out), the production predicate of
+  `domain.ts` for the missing settings. Each database read has a 5 s deadline, and the databases are
+  read in parallel. The migrations fact is left null in the client API.
+- **Route.** `GET /api/health/ready` (`routes/health.ts`): `200` or `503`, `no-store`; `{status}`
+  for anyone, `{status, codes}` for the holder of `CRON_SECRET`. Operation: `docs/RUNBOOK.md`.
+
 ## Staff workspace host (track T19W)
 
 `createApp` takes the option `workspace: { host, tenantHost }` (`AppDeps.workspace`, type `WorkspaceOption`
@@ -4812,6 +4837,9 @@ The rule (tenancy contract §4.4):
 - The staff gate (`staffGate`) runs after the host stage and before usage: `404` unless the tenant is
   active and its features hold `staff`. It reads the 30 s runtime cache shared with `rpcStage`.
 - No hand-off is redeemed on the workspace host.
+- With track TOBX: `/api/health/ready` is an `open` route, so it is not served on the workspace host
+  (`404`). The open-route limiters run after the other-host refusal (another hostname is never counted)
+  and before the host stage and the staff gate.
 
 Sessions: `AuthDeps.workspace` makes the sign-in instance of the workspace app, one instance per app
 (`createApp` throws for an instance made for another address). On the workspace host the session's

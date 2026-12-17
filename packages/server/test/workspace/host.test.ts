@@ -254,6 +254,49 @@ describe('the staff gate', () => {
   });
 });
 
+describe('with the open routes of track TOBX', () => {
+  /** A limit of two calls a minute on the probe route, per address. */
+  const probeLimit = { openRouteLimits: [{ route: '/api/probe/*', windowSeconds: 60, max: 2 }] };
+  const fromAddress = (host: string, address: string) =>
+    new Request(`https://${host}/api/probe/host`, { headers: { 'x-forwarded-for': address } });
+
+  it('/api/health/ready is not served on the workspace host', async () => {
+    const work = workspaceHostname();
+    for (const tenantHost of [a.host, b.host]) {
+      const app = appWith({ host: work, tenantHost });
+      const res = await app.as(null, work).get('/api/health/ready');
+      expect(res.status, tenantHost).toBe(404);
+      expect(await res.json()).toMatchObject({ json: { code: 'NOT_FOUND' } });
+    }
+  });
+
+  it('another hostname is refused before the limiter counts it; the workspace host is counted', async () => {
+    const work = workspaceHostname();
+    const app = appWith({ host: work, tenantHost: a.host }, probeLimit);
+    const address = '203.0.113.7';
+    for (const host of [a.host, b.host, APP_HOST, workspaceHostname()]) {
+      for (let call = 0; call < 3; call += 1) {
+        expect((await app.fetch(fromAddress(host, address))).status, host).toBe(404);
+      }
+    }
+    const answers = [];
+    for (let call = 0; call < 3; call += 1) {
+      answers.push((await app.fetch(fromAddress(work, address))).status);
+    }
+    expect(answers).toEqual([200, 200, 429]);
+  });
+
+  it('the limiter answers 429 before the staff gate reads the tenant state', async () => {
+    const work = workspaceHostname();
+    const app = appWith({ host: work, tenantHost: b.host }, probeLimit);
+    const answers = [];
+    for (let call = 0; call < 3; call += 1) {
+      answers.push((await app.fetch(fromAddress(work, '203.0.113.8'))).status);
+    }
+    expect(answers).toEqual([404, 404, 429]);
+  });
+});
+
 describe('without the option', () => {
   it("the workspace hostname is not found and A's own host is served as before", async () => {
     const work = workspaceHostname();
