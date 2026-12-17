@@ -12,10 +12,10 @@
     "detail": "12299 of 12299 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 4519)"
   },
   "K3": {
-    "value": 56,
+    "value": 38.6,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 56 ms, grouped total 506.8 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 56 ms; page 21 p95 52.2 ms; count and money sum by status 506.8 ms; count by month 367.9 ms; pages found by walk1 231)"
+    "detail": "list p95 38.6 ms, grouped total 482.6 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 38.3 ms; page 21 p95 38.6 ms; count and money sum by status 482.6 ms; count by month 375.4 ms; pages found by walk1 231)"
   },
   "K4": {
     "value": 0,
@@ -24,19 +24,19 @@
     "detail": "0 failed of 5105 requests (60/s over 85 s; A 471, B 4634; latency p50 17 ms, p95 152 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 1 open request(s) in 30 ms; jobs: 1531 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 190 rows, 0301_record_links 258 rows"
   },
   "K5": {
-    "value": 4.01,
+    "value": 4.52,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 4.01 s end to end, provisioning 0.66 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 4.52 s end to end, provisioning 0.76 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 54.2,
+      "navP95Ms": 43.8,
       "shellKb": 299.44
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 54.2 ms (visited 48.1 ms over 60, hovered 54.2 ms over 20, 7 pages); shell 299.44 kB gzip (production build)"
+    "detail": "navigation p95 43.8 ms (visited 43.8 ms over 60, hovered 32.2 ms over 20, 7 pages); shell 299.44 kB gzip (production build)"
   },
   "K7": {
     "value": 100,

@@ -857,3 +857,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-17 | T09BS05 | KS2 | split of 2000000 records in 3.1 min; longest lock 5 ms | target met; 1001 tenants moved |
 | 2026-12-17 | T09BS05 | K3 | list p95 56 ms; total 506.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-17 | TS7DS03 | KRG1 | 100 % (60 of 60) | target met; every case of design part 31, 5.2 refused with its code, a rotated key list accepted, the test vector checked (autobuild/steps/ts7d-checks.mjs krg1 --seen; pnpm test packages/regions) |
+| 2026-12-17 | S081 | K6 | navigation p95 43.8 ms; shell 299.44 kB gzip | target met; visited p95 43.8 ms, hovered p95 32.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | manual | K3 | list p95 38.6 ms; total 482.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-17 | S066 | K5 | signup 4.52 s; provisioning 0.76 s | target met; mock payment; browser test e2e/signup.spec.ts |
