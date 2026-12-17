@@ -136,13 +136,13 @@
       }
     },
     {
-      "id": "T11AS02",
-      "title": "The owner function that creates, repairs and drops parts (1123), maintainDatedParts and pnpm db:parts",
+      "id": "T11AS02a",
+      "title": "Parts made by the owner: maintainDatedParts on the migrator connection, 1123 and pnpm db:parts (replanned)",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A SECURITY DEFINER function that runs DDL and switches forced row security off inside its own transaction is the riskiest code of the track, so opus at high with an independent opus review in place of the spec's fable review.",
+      "why": "Replanned after a rescue: rule 2i of the definer rules forbids create table in a SECURITY DEFINER function, so the parts are made by the owner from TypeScript on the migrator connection (in db:migrate and db:parts) and the horizon is widened. DDL with forced row security switched off inside the owner's transaction is the riskiest code of the track, so opus at high with an independent opus review in place of the spec's fable review.",
       "depends_on": [
         "T11AS01a"
       ],
@@ -156,7 +156,7 @@
       "checks": [
         "pnpm db:migrate",
         "pnpm check:migrations",
-        "pnpm test packages/db/test/dated packages/db/test/write-path/exports.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/db/test/security",
+        "pnpm test packages/db/test/dated packages/db/test/migrate packages/db/test/write-path/exports.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/db/test/security",
         {
           "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated-parts.slow.test.ts",
           "timeout_s": 300
@@ -281,7 +281,7 @@
       "effort": "high",
       "why": "The migrator copies and deletes every tenant's audit rows in a resumable state machine, which needs judgment; opus at high with an independent opus review in place of the spec's fable review.",
       "depends_on": [
-        "T11AS02",
+        "T11AS02a",
         "T11AS03"
       ],
       "covers": [
@@ -304,14 +304,14 @@
     },
     {
       "id": "T11AS08",
-      "title": "Hourly part maintenance on the admin cron route and the daily job lifecycle.sweep",
+      "title": "Hourly part status check on the admin cron route and the daily job lifecycle.sweep",
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
       "effort": "medium",
-      "why": "Two small additions that follow the existing cron drain and cleanup-job patterns; medium is enough and an opus review at high checks the budget, the cursor and the sweep's tenant scoping (as the spec says).",
+      "why": "Two small additions that follow the existing cron drain and cleanup-job patterns (the hourly tick only reads datedPartsStatus and warns; parts are made by the owner, T11AS02a); medium is enough and an opus review at high checks the budget, the cursor and the sweep's tenant scoping (as the spec says).",
       "depends_on": [
-        "T11AS02",
+        "T11AS02a",
         "T11AS03"
       ],
       "covers": [

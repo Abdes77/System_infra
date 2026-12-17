@@ -13,7 +13,8 @@
     },
     "T11AS02": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "T11AS03": {
       "status": "todo",
@@ -63,11 +64,16 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "T11AS02a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
     "T11AS01a",
-    "T11AS02",
+    "T11AS02a",
     "T11AS03",
     "T11AS04",
     "T11AS05",
@@ -82,11 +88,11 @@
   "watchdog": "trig_01Fbv1X3HbJEb3FXM64dCmJq",
   "runner_started_at": "2026-12-17T11:08:47Z",
   "last_failure": {
-    "id": "T11AS01",
+    "id": "T11AS02",
     "phase": "build",
-    "attempt": 4,
-    "summary": "\"pnpm verify\" timed out after 900s. Last output:\n…x > chart block > renders the bar kind\nThe width(0) and height(0) of chart should be greater than 0,\n       please check the style of container, or the props width(100%) and height(100%),\n       or add a minWidth(0) or minHeight(undefined) or use aspect(undefined) to control the\n       height and width.\n\nstderr | packages/blocks/test/figures/figures.test.tsx > chart block > renders the line kind\nThe width(0) and height(0) of chart should be greater than 0,\n       please check the style of container, or the props width(100%) and height(100%),\n       or add a minWidth(0) or minHeight(undefined) or use aspect(undefined) to control the\n       height and width.\n\n ✓ |browser| packages/blocks/test/figures/figures.test.tsx (14 tests) 1060ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/signup/provision.test.ts (6 tests) 1166ms\n   ✓ provision (6)\n     ✓ lets the owner sign in by code on the workspace, as a first sign-in 427ms\n ✓ |node-isolated| packages/server-admin/test/staff-roles/matrix.test.ts (195 tests) 1032ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |browser| packages/builder/test/schema-editor/schema-editor.test.tsx (9 tests) 1088ms\n ✓ |browser| packages/blocks/test/layout/layout.test.tsx (11 tests) 1165ms\n ✓ |browser| packages/blocks/test/calendar/drop-point.test.tsx (6 tests) 799ms\n ✓ |node-isolated| packages/server/test/domains/clocks.test.ts (2 tests) 1044ms",
-    "log": "autobuild/logs/T11AS01.build.4.log",
-    "at": "2026-12-17T16:10:03Z"
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T11AS02.md) says:\n# T11AS02: the owner function that creates, repairs and drops parts (1123), maintainDatedParts and pnpm db:parts\n\n## What blocks the step\n\nDesign 2.5 and this brief need `create table <part> (like <parent> including defaults including constraints)` inside the SECURITY DEFINER function `tenant_fn.dated_parts_maintain`, because the function runs for `erp_admin`, which cannot run DDL. Rule 2i of `packages/db/test/security/definer-rules.ts` says \"no statement that defines a type-bearing object\". It refuses every `create table` in a definer body, dynamic SQL included. `pnpm verify` runs that rule through `packages/db/test/security/definer-functions.test.ts`, which now fails with exactly one finding:\n\n```\nrule 2i: \"create table\" inside a string literal in tenant_fn.dated_parts_maintain(timestamp with time zone)\n```\n\nEvery other rule (1, 2a to 2h, 2j) passes on both new functions.\n\nI tried to add a narrow exception to rule 2i in `definer-rules.ts`. The permission system refused it as a change to a security check. Following rule 12, I did not try another route: no helper function outside the rule's scope, and no rewording of the SQL to slip past the regex. The owner has to decide one of th",
+    "log": null,
+    "at": "2026-12-17T18:19:30Z"
   }
 }
