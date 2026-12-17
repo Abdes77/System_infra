@@ -36,15 +36,28 @@ export const designPlatformSet = impl.design.platformSet.handler(
       });
     }
     await authDb('admin').transaction(async (tx) => {
-      const previous = await storedPlatformPack(tx);
-      await tx.query(
+      // The insert comes first: while another write of the row is still open it waits here, and
+      // then the row is locked before it is read, so `previous` is the pack stored when this
+      // change was applied (TDSNS10; reading first would name the pack before the other write).
+      const inserted = await tx.query(
         `insert into platform.design_settings (id, pack, updated_at, updated_by)
          values (true, $1, now(), $2::uuid)
-         on conflict (id) do update
-           set pack = excluded.pack, updated_at = excluded.updated_at,
-               updated_by = excluded.updated_by`,
+         on conflict (id) do nothing
+         returning id`,
         [input.pack, context.staff.staffId],
       );
+      let previous = DEFAULT_DESIGN_PACK_KEY;
+      if (inserted.length === 0) {
+        const [row] = await tx.query<{ pack: string }>(
+          'select pack from platform.design_settings where id for update',
+        );
+        if (isDesignPackKey(row?.pack)) previous = row.pack;
+        await tx.query(
+          `update platform.design_settings set pack = $1, updated_at = now(), updated_by = $2::uuid
+            where id`,
+          [input.pack, context.staff.staffId],
+        );
+      }
       await context.audit.record(tx, { target: TARGET, detail: { previous } });
     });
     return answer(input.pack);

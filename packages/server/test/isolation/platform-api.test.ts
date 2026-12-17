@@ -16,15 +16,15 @@ import type { PlatformArg } from '../isolation-inputs/types.ts';
 import { platformInputs } from './registry.ts';
 import { changed, createWorld, fingerprint, leaksOf, type World } from './world.ts';
 
-const catalog = (
-  await withConn('migrator', 'platform', (c) =>
-    c.query(
-      `select p.proname::text as name from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-        where n.nspname = 'platform_api'
-          and has_function_privilege('erp_client', p.oid, 'EXECUTE') order by 1`,
-    ),
-  )
-).map((r) => String(r.name));
+const signatures = await withConn('migrator', 'platform', (c) =>
+  c.query<{ name: string; nargs: number }>(
+    `select p.proname::text as name, p.pronargs::int as nargs
+       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'platform_api'
+        and has_function_privilege('erp_client', p.oid, 'EXECUTE') order by 1, 2`,
+  ),
+);
+const catalog = signatures.map((r) => String(r.name));
 
 let w: World;
 let before: Record<string, string>;
@@ -78,6 +78,12 @@ describe('the platform functions, as erp_client', () => {
     }
     if (entry.args.length === 0) {
       it(`platform function ${name}: takes no argument, answers nothing of B and changes nothing of B`, async () => {
+        // Every form of it in the catalog takes no argument: an entry `args: []` cannot hide a
+        // function whose arguments all have defaults (TDSNS10).
+        expect(
+          signatures.filter((s) => s.name === name).map((s) => s.nargs),
+          'the argument counts of its forms in the catalog',
+        ).toEqual(signatures.filter((s) => s.name === name).map(() => 0));
         const answer = await callAsClient(name, [], []);
         expect(answer.code, 'the call without arguments succeeds').toBeNull();
         expect(leaksOf(answer.rows, w.b), JSON.stringify(answer)).toEqual([]);
