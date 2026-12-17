@@ -4,22 +4,27 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createTestTenant } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInbox } from '../../src/adapters/email.ts';
 import { authRouter, createAuth, getSession, SESSION_SECONDS } from '../../src/auth/index.ts';
 import { signInAs } from '../../src/testing.ts';
 import { codeBox, cookieOf, get, post, sql, unique } from './support.ts';
+
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const appHost = `app.${process.env.APP_DOMAIN ?? 'erp.test'}`;
 const savedInbox = process.env.FAKE_INBOX_DIR;
 
 beforeAll(() => {
-  process.env.FAKE_INBOX_DIR = mkdtempSync(join(tmpdir(), 'erp-inbox-'));
+  vi.stubEnv('FAKE_INBOX_DIR', mkdtempSync(join(tmpdir(), 'erp-inbox-')));
 });
 afterAll(() => {
-  if (savedInbox === undefined) delete process.env.FAKE_INBOX_DIR;
-  else process.env.FAKE_INBOX_DIR = savedInbox;
+  vi.stubEnv('FAKE_INBOX_DIR', savedInbox);
 });
 
 const tenantsOf = async (userId: string): Promise<string[]> =>
