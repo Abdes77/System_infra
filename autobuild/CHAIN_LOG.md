@@ -193,3 +193,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-17 10:12 UTC: TVSP opened pull request 51 (head c3918442; local verify 709 s on a fresh database); GitHub checks running.
 - 2026-12-17 10:30 UTC: OWNER line (relayed): chain B owns 41 tracks (state external, owner chain-b); none needed by this chain's scope.
 - 2026-12-17 10:36 UTC: OWNER (relayed): start part 37 modules before TVSP merges. Started TKNW, TSCH, TOAU, TINT, TEVL, TSET, TOBX (each pauses at its first verify gate if TVSP is not in main). Paused TDSN, T10B, T07D, TINB2, TINB3 have only gate work left (next action is a gate retry), so they stay paused until TVSP merges.
+- 2026-12-17 13:05 UTC: TVSP PR 51 ready (head a4125877, verify+e2e green); independent review OK TO MERGE (autobuild/merge-checks/TVSP.md); merge request sent. TKNW, TSCH, TOAU, TEVL, TOBX, TSET, TINT paused at first gate awaiting TVSP.
