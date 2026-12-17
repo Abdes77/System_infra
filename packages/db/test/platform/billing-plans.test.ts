@@ -2,8 +2,14 @@
 // (docs/design/part-06.md 3.3). Every case that writes runs in a transaction that is rolled back,
 // so the shared test database keeps its rows.
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { type SqlRunner, withConn } from '../../src/testing.ts';
+
+const MIGRATION = readFileSync(
+  new URL('../../migrations/platform/0640_billing_plans.sql', import.meta.url),
+  'utf8',
+);
 
 const sql = (text: string, params: unknown[] = []) =>
   withConn('migrator', 'platform', (c) => c.query(text, params));
@@ -216,10 +222,25 @@ describe('platform.plans (migration 0640)', () => {
   });
 
   it('makes the plan standard public (the migration, then the seed on a fresh database)', async () => {
-    const rows = await sql(`select public from platform.plans where key = 'standard'`);
-    // The migration set it where the plan existed; a database seeded afterwards gets it from
-    // `seedPlatform`. Either way a plan `standard` that exists is public.
-    for (const r of rows) expect(r.public).toBe(true);
+    // The migration sets it where the plan exists; a database seeded afterwards gets it from
+    // `seedPlatform` (tools/seed/platform.test.ts). The live row is not read here: on a fresh test
+    // database other test files create a bare `standard` (`ensurePlan` of packages/server) after
+    // the migrations ran, so its flag depends on the file order. The file's own statement runs
+    // again instead, on a `standard` that is not public, in a rolled-back transaction.
+    const update = MIGRATION.match(
+      /^update platform\.plans set public = true where key = 'standard';/m,
+    );
+    expect(update).not.toBeNull();
+    const after = await rolledBack(async (c) => {
+      await c.query(`set local lock_timeout = '5s'`);
+      await c.query(
+        `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict (key) do nothing`,
+      );
+      await c.query(`update platform.plans set public = false where key = 'standard'`);
+      await c.query((update as RegExpMatchArray)[0]);
+      return c.query(`select public from platform.plans where key = 'standard'`);
+    });
+    expect(after).toEqual([{ public: true }]);
   });
 });
 
@@ -490,16 +511,28 @@ describe('platform.signups and platform.tenant_overrides (migration 0640)', () =
 
   it('refuses an override naming a policy that does not exist', async () => {
     await rolledBack(async (c) => {
-      const [t] = await c.query(`select id from platform.tenants limit 1`);
-      if (!t) return;
-      expect(
-        await refused(
+      await c.query(`insert into platform.plans (key, name) values ('p640', 'P')`);
+      const id = randomUUID();
+      await c.query(
+        `insert into platform.tenants (id, name, subdomain, region, database_id, plan_key)
+         values ($1::uuid, 'T', $2, 'eu', 'main', 'p640')`,
+        [id, `o${id.slice(0, 12)}`],
+      );
+      const ins = (policy: string | null) =>
+        refused(
           c,
-          `insert into platform.tenant_overrides (tenant_id, billing_policy) values ($1::uuid, 'nope')
-           on conflict (tenant_id) do update set billing_policy = 'nope'`,
-          [t.id],
-        ),
-      ).toBe(true);
+          `insert into platform.tenant_overrides (tenant_id, billing_policy) values ($1::uuid, $2)
+           on conflict (tenant_id) do update set billing_policy = excluded.billing_policy`,
+          [id, policy],
+        );
+      expect(await ins('nope')).toBe(true);
+      expect(await ins('default')).toBe(false);
+      // A new row takes no day counts: null means "use the policy".
+      const [row] = await c.query(
+        `select grace_days, shut_days from platform.tenant_overrides where tenant_id = $1::uuid`,
+        [id],
+      );
+      expect(row).toEqual({ grace_days: null, shut_days: null });
     });
   });
 });
