@@ -19,6 +19,7 @@
   "dependencies": {
     "@erp/db": "workspace:*",
     "@erp/formula": "workspace:*",
+    "@erp/workflow": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {

@@ -10,6 +10,13 @@ export {
   type TypeOfField,
   toConstraints,
 } from './constraints.ts';
+export {
+  defHash,
+  type MatchInput,
+  type MatchResult,
+  matchRollup,
+  type RollupDefinition,
+} from './match.ts';
 export type {
   Advice,
   Constraints,

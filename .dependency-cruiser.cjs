@@ -57,7 +57,9 @@ const allowed = {
   'packages/tax': [],
   'packages/ui': [T('i18n')],
   'packages/jobs': [T('db')],
-  'packages/records': [T('db'), T('formula'), T('money')],
+  // `packages/workflow` (its `canonicalJson`, for the rollup definition hash) must stay free of
+  // workspace imports: it is allowed below records, and below config, which records may not reach.
+  'packages/records': [T('db'), T('formula'), T('money'), T('workflow')],
   'packages/permissions': [T('records', { subs: exprModel }), T('db', { fromSub: 'server' })],
   'packages/config': [
     T('records', { subs: ['expr', 'model', 'formula'] }),
