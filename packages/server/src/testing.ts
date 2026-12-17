@@ -1,7 +1,7 @@
 // @erp/server/testing: helpers of the server tests (docs/contracts/tenancy.md §9). A stub throws
 // until the step named in its message replaces it. Nothing outside tests imports this file.
 import { FEATURE_KEYS } from '@erp/config';
-import type { DbTarget } from '@erp/db';
+import { type DbTarget, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, withConn } from '@erp/db/testing';
 import { readFakeInboxSince } from './adapters/email.ts';
@@ -16,7 +16,16 @@ import {
   provisionOrganization,
 } from './auth/index.ts';
 import { instanceOf } from './auth/instance.ts';
-import { createPortalApp, dropPortalSettings, type PortalAppDeps } from './portal/index.ts';
+import {
+  createPortalApp,
+  dropPortalSettings,
+  PORTAL_COOKIE,
+  PORTAL_SIGNIN_START_PATH,
+  PORTAL_SIGNIN_VERIFY_PATH,
+  type PortalAppDeps,
+  readPortalSession,
+  resolvePortalHost,
+} from './portal/index.ts';
 import { EMAIL_EVENTS_PATH } from './routes/email-events.ts';
 
 export interface SeedTenantInput {
@@ -271,6 +280,42 @@ export function portalApp(deps: PortalAppDeps = {}): PortalTestApp {
   const app = createPortalApp({ ...deps, startMinMs: deps.startMinMs ?? 0 });
   const fetch = async (request: Request): Promise<Response> => app.fetch(request);
   return { fetch, as: (session, host) => clientOn(fetch, session, host) };
+}
+
+/**
+ * Signs a portal user in on a portal host (docs/design/part-20.md 2.5, 2.7): the start and verify
+ * routes of `portalApp()` (no floor), the code from the fake inbox among the messages written since
+ * the start began, as `signInAs` reads them. Returns the `cookie` request header that carries the
+ * session and the portal user's id. Writes no environment variable and keeps nothing between calls.
+ */
+export async function portalSignIn(
+  email: string,
+  portalHost: string,
+): Promise<{ cookie: string; portalUserId: string }> {
+  const client = portalApp().as(null, portalHost);
+  const since = Date.now();
+  const start = await client.post(PORTAL_SIGNIN_START_PATH, { email });
+  if (start.status !== 200) throw new Error(`portalSignIn: the start answered ${start.status}`);
+  const { challengeId } = (await start.json()) as { challengeId: string };
+  const address = email.trim().toLowerCase();
+  const message = (await readFakeInboxSince(address, since)).at(-1);
+  const code = message?.subject.match(SIGN_IN_CODE)?.[1];
+  if (!code) throw new Error(`portalSignIn: no sign-in code arrived for ${address}`);
+  const verify = await client.post(PORTAL_SIGNIN_VERIFY_PATH, { challengeId, code });
+  if (verify.status !== 200) throw new Error(`portalSignIn: the verify answered ${verify.status}`);
+  const pair = verify.headers
+    .getSetCookie()
+    .map((c) => c.split(';')[0] as string)
+    .find((c) => c.startsWith(`${PORTAL_COOKIE}=`));
+  if (!pair) throw new Error('portalSignIn: the verify set no session cookie');
+  const tenant = await resolvePortalHost(portalHost);
+  if (!tenant) throw new Error(`portalSignIn: ${portalHost} is not a portal host`);
+  const user = await readPortalSession(
+    getTenantDb(tenant.tenantId),
+    pair.slice(PORTAL_COOKIE.length + 1),
+  );
+  if (!user) throw new Error('portalSignIn: the session cookie finds no session');
+  return { cookie: pair, portalUserId: user.id };
 }
 
 export interface SeedPortalUserInput {

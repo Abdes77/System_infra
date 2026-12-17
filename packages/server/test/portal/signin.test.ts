@@ -538,3 +538,353 @@ describe('signin start', () => {
     expect(logged[0]).not.toContain(sent?.code);
   });
 });
+
+// ---------- the verify (T20AS09, design 2.5 rule 4, 2.7) ----------
+
+const VERIFY = '/api/portal/signin/verify';
+/** The code every planted row expects. */
+const RIGHT = '246810';
+const WRONG = '135790';
+
+/** A code row of a user planted as the migrator; its hash expects `RIGHT`. */
+async function plant(
+  t: TestTenant,
+  portalUserId: string,
+  opts: { attempts?: number; used?: boolean; expired?: boolean } = {},
+): Promise<string> {
+  const id = newId();
+  await tsql(
+    t,
+    `insert into tenant.portal_codes
+       (tenant_id, id, portal_user_id, code_hash, expires_at, attempts, used_at)
+     values ($1::uuid, $2::uuid, $3::uuid, $4,
+             now() + case when $5::boolean then interval '-1 minute' else interval '10 minutes' end,
+             $6::int, case when $7::boolean then now() end)`,
+    [
+      t.tenantId,
+      id,
+      portalUserId,
+      createHash('sha256').update(`${id}:${RIGHT}`).digest('hex'),
+      opts.expired === true,
+      opts.attempts ?? 0,
+      opts.used === true,
+    ],
+  );
+  return id;
+}
+
+const verify = (t: TestTenant, body: unknown, host = hostOf(t)) =>
+  app.as(null, host).post(VERIFY, body);
+
+const attemptsOf = async (t: TestTenant, id: string): Promise<number> =>
+  (
+    await tsql<{ attempts: number }>(
+      t,
+      'select attempts from tenant.portal_codes where tenant_id = $1::uuid and id = $2::uuid',
+      [t.tenantId, id],
+    )
+  )[0]?.attempts ?? -1;
+
+const sessionsOf = (t: TestTenant, portalUserId?: string) =>
+  tsql<{ id: string; portal_user_id: string }>(
+    t,
+    `select id, portal_user_id::text from tenant.portal_sessions
+      where tenant_id = $1::uuid and ($2::uuid is null or portal_user_id = $2::uuid)`,
+    [t.tenantId, portalUserId ?? null],
+  );
+
+type UserRow = {
+  status: string;
+  activated_at: Date | null;
+  last_signin_at: Date | null;
+  version: number;
+};
+const userOf = async (t: TestTenant, id: string): Promise<UserRow | undefined> =>
+  (
+    await tsql<UserRow>(
+      t,
+      `select status, activated_at, last_signin_at, version from tenant.portal_users
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [t.tenantId, id],
+    )
+  )[0];
+
+const auditsOf = async (t: TestTenant, portalUserId: string) =>
+  (await audits(t)).filter((a) => a.object_id === portalUserId);
+const outboxOf = async (t: TestTenant, portalUserId: string) =>
+  (await outbox(t)).filter(
+    (e) => (e.payload as { portalUserId?: string }).portalUserId === portalUserId,
+  );
+const counts = async (t: TestTenant) => ({
+  audits: (await audits(t)).length,
+  outbox: (await outbox(t)).length,
+});
+
+async function expectCodeInvalid(res: Response): Promise<void> {
+  expect(res.status).toBe(400);
+  expect(res.headers.getSetCookie()).toEqual([]);
+  const body = (await res.json()) as { code: string; message: string };
+  expect(Object.keys(body).sort()).toEqual(['code', 'message']);
+  expect(body.code).toBe('CODE_INVALID');
+  expect(body.message.length).toBeGreaterThan(0);
+}
+
+/** The code a real start mailed to `email`, with its challenge. */
+async function startFor(t: TestTenant, email: string): Promise<{ id: string; code: string }> {
+  const since = Date.now();
+  const res = await start(t, email);
+  const { challengeId } = (await res.json()) as { challengeId: string };
+  const code = (await readFakeInboxSince(email, since)).at(-1)?.subject.match(CODE)?.[1];
+  if (!code) throw new Error('no code mailed');
+  return { id: challengeId, code };
+}
+
+describe('signin verify', () => {
+  let other: TestTenant;
+  let vOff: TestTenant;
+  beforeAll(async () => {
+    [other, vOff] = await Promise.all([tenant(), tenant()]);
+    await Promise.all(
+      [other, vOff].map((t) => seedPortalUser({ tenantId: t.tenantId, email: address('seed') })),
+    );
+  });
+
+  it('verify: the right code answers 200 with the cookie, uses the code and makes the user active once', async () => {
+    const { portalUserId } = await seedPortalUser({
+      tenantId: main.tenantId,
+      email: address('right'),
+    });
+    const id = await plant(main, portalUserId);
+    const res = await verify(main, { challengeId: id, code: RIGHT });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    expect(res.headers.getSetCookie()).toHaveLength(1);
+    expect(res.headers.getSetCookie()[0]).toMatch(/^erp_portal=[A-Za-z0-9_-]{43};/);
+
+    const [code] = await tsql<{ attempts: number; used_at: Date | null }>(
+      main,
+      'select attempts, used_at from tenant.portal_codes where tenant_id = $1::uuid and id = $2::uuid',
+      [main.tenantId, id],
+    );
+    expect(code?.attempts).toBe(1);
+    expect(code?.used_at).not.toBeNull();
+    expect(await sessionsOf(main, portalUserId)).toHaveLength(1);
+    const first = await userOf(main, portalUserId);
+    expect(first?.status).toBe('active');
+    expect(first?.activated_at).not.toBeNull();
+    expect(first?.last_signin_at).not.toBeNull();
+    expect(first?.version).toBe(2);
+    expect(await auditsOf(main, portalUserId)).toEqual([
+      {
+        action: 'portal.signin.verify',
+        object_kind: 'portal_user',
+        object_id: portalUserId,
+        detail: { portalUserId, ok: true },
+        actor_user_id: null,
+        actor_staff_id: null,
+        request_id: expect.stringMatching(/^p-/),
+      },
+    ]);
+    expect(await outboxOf(main, portalUserId)).toEqual([
+      { topic: 'portal.signin.verified', payload: { portalUserId } },
+    ]);
+
+    // A second sign-in keeps `activated_at` and moves `last_signin_at`.
+    const again = await plant(main, portalUserId);
+    expect((await verify(main, { challengeId: again, code: RIGHT, remember: false })).status).toBe(
+      200,
+    );
+    const second = await userOf(main, portalUserId);
+    expect(second?.activated_at).toEqual(first?.activated_at);
+    expect(second?.last_signin_at?.getTime() ?? 0).toBeGreaterThanOrEqual(
+      first?.last_signin_at?.getTime() ?? Number.POSITIVE_INFINITY,
+    );
+    expect(second?.version).toBe(3);
+    expect(await sessionsOf(main, portalUserId)).toHaveLength(2);
+  });
+
+  it('verify: five wrong codes then the right one: refused, attempts 5, no session', async () => {
+    const { portalUserId } = await seedPortalUser({
+      tenantId: main.tenantId,
+      email: address('five'),
+    });
+    const id = await plant(main, portalUserId);
+    for (let i = 0; i < PORTAL_CODE_TRIES; i += 1) {
+      await expectCodeInvalid(await verify(main, { challengeId: id, code: WRONG }));
+    }
+    expect(await attemptsOf(main, id)).toBe(5);
+    await expectCodeInvalid(await verify(main, { challengeId: id, code: RIGHT }));
+    expect(await attemptsOf(main, id)).toBe(5);
+    expect(await sessionsOf(main, portalUserId)).toEqual([]);
+    expect((await userOf(main, portalUserId))?.status).toBe('invited');
+    const audit = await auditsOf(main, portalUserId);
+    expect(audit.map((a) => a.detail)).toEqual(
+      Array.from({ length: 5 }, () => ({ portalUserId, ok: false })),
+    );
+    expect(await outboxOf(main, portalUserId)).toHaveLength(5);
+  });
+
+  it("verify: a wrong code's attempt is committed, with its audit and outbox row", async () => {
+    const { portalUserId } = await seedPortalUser({
+      tenantId: main.tenantId,
+      email: address('wrong'),
+    });
+    const id = await plant(main, portalUserId);
+    const before = await counts(main);
+    await expectCodeInvalid(await verify(main, { challengeId: id, code: WRONG }));
+    expect(await attemptsOf(main, id)).toBe(1);
+    expect(await counts(main)).toEqual({ audits: before.audits + 1, outbox: before.outbox + 1 });
+    expect((await auditsOf(main, portalUserId)).map((a) => [a.action, a.detail])).toEqual([
+      ['portal.signin.verify', { portalUserId, ok: false }],
+    ]);
+    expect(await outboxOf(main, portalUserId)).toEqual([
+      { topic: 'portal.signin.verified', payload: { portalUserId } },
+    ]);
+    expect(await sessionsOf(main, portalUserId)).toEqual([]);
+    // The code still works.
+    expect((await verify(main, { challengeId: id, code: RIGHT })).status).toBe(200);
+  });
+
+  it('verify: after five attempts, and for a used and an expired code, a further verify writes nothing', async () => {
+    const { portalUserId } = await seedPortalUser({
+      tenantId: main.tenantId,
+      email: address('spent'),
+    });
+    const spent = await plant(main, portalUserId, { attempts: 5 });
+    const used = await plant(main, portalUserId, { used: true });
+    const expired = await plant(main, portalUserId, { expired: true });
+    const before = await counts(main);
+    for (const id of [spent, used, expired]) {
+      await expectCodeInvalid(await verify(main, { challengeId: id, code: RIGHT }));
+      await expectCodeInvalid(await verify(main, { challengeId: id, code: WRONG }));
+    }
+    expect(await counts(main)).toEqual(before);
+    expect(await attemptsOf(main, spent)).toBe(5);
+    expect(await attemptsOf(main, used)).toBe(0);
+    expect(await attemptsOf(main, expired)).toBe(0);
+    expect(await sessionsOf(main, portalUserId)).toEqual([]);
+  });
+
+  it('verify: two concurrent verifies of one right code: one 200 and one session row', async () => {
+    const { portalUserId } = await seedPortalUser({
+      tenantId: main.tenantId,
+      email: address('twice'),
+    });
+    const id = await plant(main, portalUserId);
+    const answers = await Promise.all([
+      verify(main, { challengeId: id, code: RIGHT }),
+      verify(main, { challengeId: id, code: RIGHT }),
+    ]);
+    expect(answers.map((r) => r.status).sort()).toEqual([200, 400]);
+    expect(await sessionsOf(main, portalUserId)).toHaveLength(1);
+    expect(await attemptsOf(main, id)).toBe(1);
+    expect((await auditsOf(main, portalUserId)).map((a) => a.detail)).toEqual([
+      { portalUserId, ok: true },
+    ]);
+  });
+
+  it("verify: a challenge of tenant B on A's portal host is refused, no session in either", async () => {
+    const { portalUserId } = await seedPortalUser({
+      tenantId: other.tenantId,
+      email: address('tenant-b'),
+    });
+    const id = await plant(other, portalUserId);
+    const before = { main: await counts(main), other: await counts(other) };
+    const mainSessions = (await sessionsOf(main)).length;
+    await expectCodeInvalid(await verify(main, { challengeId: id, code: RIGHT }));
+    expect(await attemptsOf(other, id)).toBe(0);
+    expect(await sessionsOf(other)).toEqual([]);
+    expect((await sessionsOf(main)).length).toBe(mainSessions);
+    expect({ main: await counts(main), other: await counts(other) }).toEqual(before);
+  });
+
+  it('verify: the challenge of user X never signs in Y', async () => {
+    const x = await seedPortalUser({ tenantId: main.tenantId, email: address('x') });
+    const y = await seedPortalUser({ tenantId: main.tenantId, email: address('y') });
+    const id = await plant(main, x.portalUserId);
+    expect((await verify(main, { challengeId: id, code: RIGHT })).status).toBe(200);
+    expect((await sessionsOf(main, x.portalUserId)).length).toBe(1);
+    expect(await sessionsOf(main, y.portalUserId)).toEqual([]);
+    expect((await userOf(main, y.portalUserId))?.status).toBe('invited');
+    expect(await auditsOf(main, y.portalUserId)).toEqual([]);
+  });
+
+  it('verify: a user disabled between start and verify is refused', async () => {
+    const email = address('disabled-later');
+    const { portalUserId } = await seedPortalUser({ tenantId: main.tenantId, email });
+    const { id, code } = await startFor(main, email);
+    await tsql(
+      main,
+      `update tenant.portal_users set status = 'disabled' where tenant_id = $1::uuid and id = $2::uuid`,
+      [main.tenantId, portalUserId],
+    );
+    await expectCodeInvalid(await verify(main, { challengeId: id, code }));
+    expect(await sessionsOf(main, portalUserId)).toEqual([]);
+    expect((await userOf(main, portalUserId))?.status).toBe('disabled');
+    expect(await attemptsOf(main, id)).toBe(1);
+  });
+
+  it("verify: a portal switched off by SQL while the app's cache says on: refused, no session", async () => {
+    const email = address('switched-verify');
+    const { portalUserId } = await seedPortalUser({ tenantId: vOff.tenantId, email });
+    const { id, code } = await startFor(vOff, email);
+    await tsql(
+      vOff,
+      `update tenant.portal_settings set enabled = false where tenant_id = $1::uuid`,
+      [vOff.tenantId],
+    );
+    await expectCodeInvalid(await verify(vOff, { challengeId: id, code }));
+    expect(await sessionsOf(vOff)).toEqual([]);
+    expect(await attemptsOf(vOff, id)).toBe(1);
+    expect((await userOf(vOff, portalUserId))?.status).toBe('invited');
+  });
+
+  it('verify: malformed bodies and unknown challenges answer CODE_INVALID at once and write nothing', async () => {
+    const { portalUserId } = await seedPortalUser({
+      tenantId: main.tenantId,
+      email: address('malformed'),
+    });
+    const id = await plant(main, portalUserId);
+    const before = await counts(main);
+    const bodies: unknown[] = [
+      {},
+      { challengeId: 'not-a-uuid', code: RIGHT },
+      { challengeId: id, code: '24681' },
+      { challengeId: id, code: '2468100' },
+      { challengeId: id, code: 246810 },
+      { challengeId: id, code: ' 246810' },
+      { challengeId: id, code: RIGHT, remember: 'yes' },
+      { challengeId: id, code: RIGHT, remember: null },
+      { challengeId: newId(), code: RIGHT },
+      [id, RIGHT],
+      null,
+    ];
+    for (const body of bodies) await expectCodeInvalid(await verify(main, body));
+    for (const text of ['not json', '']) {
+      await expectCodeInvalid(
+        await app.fetch(
+          new Request(`https://${hostOf(main)}${VERIFY}`, {
+            method: 'POST',
+            headers: { origin: `https://${hostOf(main)}`, 'content-type': 'application/json' },
+            body: text,
+          }),
+        ),
+      );
+    }
+    expect(await attemptsOf(main, id)).toBe(0);
+    expect(await counts(main)).toEqual(before);
+    expect(await sessionsOf(main, portalUserId)).toEqual([]);
+  });
+
+  it('verify: a portal that is off answers 404', async () => {
+    expect((await verify(off, { challengeId: newId(), code: RIGHT })).status).toBe(404);
+  });
+
+  it('verify: no audit detail or outbox payload holds an address', async () => {
+    const all = [main, other, vOff];
+    for (const t of all) {
+      expect(JSON.stringify(await audits(t))).not.toContain('@');
+      expect(JSON.stringify(await outbox(t))).not.toContain('@');
+    }
+  });
+});

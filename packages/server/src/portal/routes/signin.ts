@@ -1,10 +1,25 @@
-// `POST /api/portal/signin/start` (docs/design/part-20.md 2.5, 4.2): a host route, after the state
-// gate. A body that is not a JSON object with a string `email` of at most 254 characters answers
-// `400` at once: a malformed request says nothing about any address. Every other request answers
-// `200 { challengeId }` through `startSignIn`, not before the app's floor since the handler began.
-import { getTenantDb } from '@erp/db';
+// The sign-in routes of the portal API (docs/design/part-20.md 2.5, 2.7, 4.2), host routes after the
+// state gate.
+// `POST /api/portal/signin/start`: a body that is not a JSON object with a string `email` of at
+// most 254 characters answers `400` at once: a malformed request says nothing about any address.
+// Every other request answers `200 { challengeId }` through `startSignIn`, not before the app's
+// floor since the handler began.
+// `POST /api/portal/signin/verify { challengeId, code, remember? }`: `200 { ok: true }` with the
+// session cookie, or `400 { code: 'CODE_INVALID', message }` for every failure. `CODE_INVALID` is
+// not an error code of the contract (these are routes, not procedures): the route writes it.
+// `POST /api/portal/signout`: deletes the cookie's session (one `commitChange`) when it is valid,
+// clears the cookie and answers `200 { ok: true }` in every case.
+import { commitChange, getTenantDb, type TenantDb } from '@erp/db';
 import { errorResponse } from '../../middleware/errors.ts';
-import { PORTAL_EMAIL_MAX, startSignIn } from '../signin.ts';
+import {
+  expirePortalCookie,
+  portalCookieOf,
+  readPortalSession,
+  sessionHostOf,
+  sessionUserAgentOf,
+  setPortalCookie,
+} from '../session.ts';
+import { PORTAL_EMAIL_MAX, startSignIn, verifySignIn } from '../signin.ts';
 import type { PortalRouteModule } from './index.ts';
 
 /** Where the sign-in start is posted. */
@@ -52,6 +67,126 @@ export const portalSignInStartRoute: PortalRouteModule = {
         sleep: deps.sleep,
       });
       return c.json(answer, 200);
+    });
+  },
+};
+
+/** Where the sign-in verify is posted. */
+export const PORTAL_SIGNIN_VERIFY_PATH = '/api/portal/signin/verify';
+/** Where the sign-out is posted. */
+export const PORTAL_SIGNOUT_PATH = '/api/portal/signout';
+
+/** The code of every failed verify. */
+export const CODE_INVALID = 'CODE_INVALID';
+/** Its message: the same for a wrong, used, expired or exhausted code. */
+export const CODE_INVALID_MESSAGE = 'The code is wrong or no longer valid. Ask for a new code.';
+
+/** The audit action and event topic of a sign-out. */
+export const PORTAL_SIGNOUT_ACTION = 'portal.signout';
+export const PORTAL_SIGNOUT_EVENT = 'portal.session.ended';
+
+/** The answer of every failed verify. */
+const codeInvalid = (requestId: string): Response =>
+  new Response(JSON.stringify({ code: CODE_INVALID, message: CODE_INVALID_MESSAGE }), {
+    status: 400,
+    headers: { 'content-type': 'application/json', 'x-request-id': requestId },
+  });
+
+/** The fields of a verify body that is a JSON object, else null (each is checked by the verify). */
+export function verifyBodyOf(
+  text: string,
+): { challengeId: unknown; code: unknown; remember: unknown } | null {
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
+  const { challengeId, code, remember } = body as Record<string, unknown>;
+  return { challengeId, code, remember };
+}
+
+export const portalSignInVerifyRoute: PortalRouteModule = {
+  name: 'signin-verify',
+  stage: 'host',
+  mount(app) {
+    app.post(PORTAL_SIGNIN_VERIFY_PATH, async (c) => {
+      const requestId = c.get('requestId');
+      const tenant = c.get('host').tenant;
+      if (!tenant) return errorResponse('NOT_FOUND', undefined, requestId);
+      const body = verifyBodyOf(await c.req.text());
+      if (body === null) return codeInvalid(requestId);
+      const result = await verifySignIn({
+        db: getTenantDb(tenant.id),
+        requestId,
+        challengeId: body.challengeId,
+        code: body.code,
+        remember: body.remember,
+        host: sessionHostOf(c.req.url),
+        userAgent: sessionUserAgentOf(c.req.header('user-agent')),
+      });
+      if (!result.ok) return codeInvalid(requestId);
+      setPortalCookie(c, result.token, result.maxAgeS);
+      return c.json({ ok: true }, 200);
+    });
+  },
+};
+
+/** No row deleted (another sign-out came first): the transaction rolls back. */
+class SignOutGone extends Error {
+  constructor() {
+    super('portal session already ended');
+    this.name = 'SignOutGone';
+  }
+}
+
+/** Deletes one session row in one `commitChange`; nothing is written when it is gone already. */
+async function endSession(
+  db: TenantDb,
+  session: { id: string; portalUserId: string },
+  requestId: string,
+): Promise<void> {
+  try {
+    await commitChange(db, {
+      actor: { userId: null, staffId: null, requestId },
+      action: PORTAL_SIGNOUT_ACTION,
+      object: { kind: 'portal_user', id: session.portalUserId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        const gone = await tx.query(
+          `delete from tenant.portal_sessions
+            where tenant_id = $1::uuid and id = $2::uuid and portal_user_id = $3::uuid
+            returning id`,
+          [tx.tenantId, session.id, session.portalUserId],
+        );
+        if (gone.length === 0) throw new SignOutGone();
+      },
+      audit: () => ({ portalUserId: session.portalUserId }),
+      events: () => [
+        { topic: PORTAL_SIGNOUT_EVENT, payload: { portalUserId: session.portalUserId } },
+      ],
+    });
+  } catch (error) {
+    if (!(error instanceof SignOutGone)) throw error;
+  }
+}
+
+export const portalSignOutRoute: PortalRouteModule = {
+  name: 'signout',
+  stage: 'host',
+  mount(app) {
+    app.post(PORTAL_SIGNOUT_PATH, async (c) => {
+      const requestId = c.get('requestId');
+      const tenant = c.get('host').tenant;
+      if (!tenant) return errorResponse('NOT_FOUND', undefined, requestId);
+      const db = getTenantDb(tenant.id);
+      const user = await readPortalSession(db, portalCookieOf(c));
+      if (user !== null)
+        await endSession(db, { id: user.sessionId, portalUserId: user.id }, requestId);
+      expirePortalCookie(c);
+      return c.json({ ok: true }, 200);
     });
   },
 };

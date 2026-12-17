@@ -2,7 +2,7 @@
 // `open` routes are mounted before the hostname is resolved (health); `host` routes after the host
 // stage and the state gate, with `host`, `runtime`, `portalSettings` and `stage` on the context
 // but no session. Each module gets the app's start floor and wait (`PortalRouteDeps`). The sign-in
-// start is in `signin.ts`; verify and sign-out come with T20AS09.
+// start, verify and sign-out are in `signin.ts`.
 import { getTenantDb } from '@erp/db';
 import type { Hono } from 'hono';
 import { readFile } from '../../adapters/files.ts';
@@ -13,7 +13,7 @@ import { fileAnswer, PUBLIC_FILE_KINDS } from '../../routes/files.ts';
 import { healthRoute } from '../../routes/health.ts';
 import type { PortalEnv } from '../context.ts';
 import { BOOTSTRAP_PATH } from '../state.ts';
-import { portalSignInStartRoute } from './signin.ts';
+import { portalSignInStartRoute, portalSignInVerifyRoute, portalSignOutRoute } from './signin.ts';
 
 /** What `createPortalApp` gives every route module. */
 export interface PortalRouteDeps {
@@ -102,4 +102,6 @@ export const portalRoutes: readonly PortalRouteModule[] = [
   portalBootstrapRoute,
   portalLogoRoute,
   portalSignInStartRoute,
+  portalSignInVerifyRoute,
+  portalSignOutRoute,
 ];

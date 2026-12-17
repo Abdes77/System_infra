@@ -26,7 +26,15 @@ export {
   portalLogoRoute,
   portalRoutes,
 } from './routes/index.ts';
-export { PORTAL_SIGNIN_START_PATH, portalSignInStartRoute } from './routes/signin.ts';
+export {
+  CODE_INVALID,
+  PORTAL_SIGNIN_START_PATH,
+  PORTAL_SIGNIN_VERIFY_PATH,
+  PORTAL_SIGNOUT_PATH,
+  portalSignInStartRoute,
+  portalSignInVerifyRoute,
+  portalSignOutRoute,
+} from './routes/signin.ts';
 export {
   PORTAL_RPC_PREFIX,
   type PortalRpcDeps,
@@ -35,6 +43,12 @@ export {
   portalRpcStage,
 } from './rpc.ts';
 export {
+  expirePortalCookie,
+  PORTAL_COOKIE,
+  readPortalSession,
+  setPortalCookie,
+} from './session.ts';
+export {
   PORTAL_CODE_TRIES,
   PORTAL_CODE_TTL_S,
   PORTAL_CODES_PER_HOUR,
@@ -42,6 +56,9 @@ export {
   type StartSignInInput,
   type StartSignInResult,
   startSignIn,
+  type VerifySignInInput,
+  type VerifySignInResult,
+  verifySignIn,
 } from './signin.ts';
 export {
   BOOTSTRAP_PATH,

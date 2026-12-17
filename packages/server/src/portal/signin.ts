@@ -7,7 +7,15 @@
 // process, so only this read is current; the row lock serialises every start of the tenant, so
 // both counts hold under concurrent requests and in every process) and the user's row. The answer
 // is always `{ challengeId }` and never comes before the floor, whatever the address.
-import { createHash, randomInt } from 'node:crypto';
+//
+// The verify (2.5 rule 4, 2.7): a malformed input or a code row the guarded read does not find
+// (unknown, another tenant's, used, expired, out of tries) writes nothing. Otherwise one
+// `commitChange` counts the try with the guarded `update` (its row lock serialises two verifies
+// of one code, so the second sees `used_at` set), re-reads the settings row `for share`, compares
+// the hashes in constant time and, on a match, marks the code used, makes the session, makes the
+// user `active` and deletes the user's expired sessions. A wrong code returns `{ ok: false }`
+// from `apply`, so its counted try is committed.
+import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import type { LocalizedText } from '@erp/config';
 import { commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -15,6 +23,7 @@ import { scrubError } from '../adapters/scrub.ts';
 import { brandingOf } from '../branding.ts';
 import type { TenantInfo } from '../middleware/context.ts';
 import { type PortalCodeEmail, sendPortalCode } from './emails.ts';
+import { newPortalToken, portalTokenHash } from './session.ts';
 
 /** Seconds a sign-in code is valid. */
 export const PORTAL_CODE_TTL_S = 600;
@@ -220,4 +229,188 @@ export async function startSignIn(input: StartSignInInput): Promise<StartSignInR
   // nothing to the answer's time.
   await Promise.all([sending, floor()]);
   return { challengeId: issued.challengeId };
+}
+
+/** The audit action and event topic of a counted verify. */
+export const PORTAL_VERIFY_ACTION = 'portal.signin.verify';
+export const PORTAL_VERIFY_EVENT = 'portal.signin.verified';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SIX_DIGITS = /^\d{6}$/;
+
+export interface VerifySignInInput {
+  /** `getTenantDb(<the host's tenant>)`. */
+  db: TenantDb;
+  requestId: string;
+  /** As sent; checked here (a UUID). */
+  challengeId: unknown;
+  /** As sent; checked here (six digits). */
+  code: unknown;
+  /** As sent; a boolean or absent. */
+  remember?: unknown;
+  /** The session row's `host`: the request's hostname, lower case, no port, no trailing dot. */
+  host: string;
+  /** The session row's `user_agent`, at most 300 characters. */
+  userAgent: string | null;
+}
+
+/** A verify's outcome: the session's token and the cookie's `Max-Age` (null: none), or a refusal. */
+export type VerifySignInResult =
+  | { ok: true; portalUserId: string; token: string; expiresAt: Date; maxAgeS: number | null }
+  | { ok: false };
+
+/** What `apply` returns: the counted try's outcome. */
+type Verified =
+  | { ok: true; portalUserId: string; token: string; expiresAt: Date; maxAgeS: number | null }
+  | { ok: false; portalUserId: string };
+
+/** No row to count: the transaction rolls back, nothing is written. */
+class VerifyRefused extends Error {
+  constructor() {
+    super('portal sign-in verify refused');
+    this.name = 'VerifyRefused';
+  }
+}
+
+/** The code row the verify may count: the full guard of the `update` (no lock, no write). */
+async function findChallenge(db: TenantDb, challengeId: string): Promise<string | null> {
+  const [row] = await db.read((tx) =>
+    tx.query<{ portal_user_id: string }>(
+      `select portal_user_id from tenant.portal_codes
+        where tenant_id = $1::uuid and id = $2::uuid and used_at is null
+          and expires_at > now() and attempts < ${PORTAL_CODE_TRIES}`,
+      [tx.tenantId, challengeId],
+    ),
+  );
+  return row?.portal_user_id ?? null;
+}
+
+/** Whether two hex hashes are equal, in time that does not depend on where they differ. */
+function sameHash(stored: string, computed: string): boolean {
+  const a = Buffer.from(stored, 'utf8');
+  const b = Buffer.from(computed, 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** The checks and writes of one counted try (inside `commitChange`). */
+async function verifyTry(
+  tx: TenantWriteTx,
+  portalUserId: string,
+  input: {
+    challengeId: string;
+    code: string;
+    remember: boolean;
+    host: string;
+    userAgent: string | null;
+  },
+): Promise<Verified> {
+  const refused: Verified = { ok: false, portalUserId };
+  const [counted] = await tx.query<{ code_hash: string; portal_user_id: string }>(
+    `update tenant.portal_codes set attempts = attempts + 1
+      where tenant_id = $1::uuid and id = $2::uuid and used_at is null and expires_at > now()
+        and attempts < ${PORTAL_CODE_TRIES}
+      returning code_hash, portal_user_id`,
+    [tx.tenantId, input.challengeId],
+  );
+  // Used, expired or out of tries since the read (another verify committed first).
+  if (!counted || counted.portal_user_id !== portalUserId) throw new VerifyRefused();
+  // The member API that switches the portal off runs in another process: only this read is
+  // current. `for share` lets concurrent verifies through and waits for a write of the row.
+  const [settings] = await tx.query<{
+    enabled: boolean;
+    session_hours: number;
+    remember_days: number | null;
+  }>(
+    `select enabled, session_hours, remember_days from tenant.portal_settings
+      where tenant_id = $1::uuid for share`,
+    [tx.tenantId],
+  );
+  if (!settings?.enabled) return refused;
+  if (!sameHash(counted.code_hash, portalCodeHash(input.challengeId, input.code))) return refused;
+  const [user] = await tx.query<{ id: string }>(
+    `update tenant.portal_users
+        set status = 'active', activated_at = coalesce(activated_at, now()),
+            last_signin_at = now(), version = version + 1, updated_at = now()
+      where tenant_id = $1::uuid and id = $2::uuid and status in ('invited', 'active')
+      returning id`,
+    [tx.tenantId, portalUserId],
+  );
+  if (!user) return refused;
+  await tx.query(
+    `update tenant.portal_codes set used_at = now() where tenant_id = $1::uuid and id = $2::uuid`,
+    [tx.tenantId, input.challengeId],
+  );
+  await tx.query(
+    `delete from tenant.portal_sessions
+      where tenant_id = $1::uuid and portal_user_id = $2::uuid and expires_at <= now()`,
+    [tx.tenantId, portalUserId],
+  );
+  const remember = input.remember && settings.remember_days !== null;
+  const token = newPortalToken();
+  const [session] = await tx.query<{ expires_at: Date }>(
+    `insert into tenant.portal_sessions
+       (tenant_id, id, portal_user_id, token_hash, host, remember, user_agent, expires_at)
+     values ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6::boolean, $7,
+             now() + case when $6::boolean then make_interval(days => $8::int)
+                          else make_interval(hours => $9::int) end)
+     returning expires_at`,
+    [
+      tx.tenantId,
+      newId(),
+      portalUserId,
+      portalTokenHash(token),
+      input.host,
+      remember,
+      input.userAgent,
+      settings.remember_days ?? 0,
+      settings.session_hours,
+    ],
+  );
+  return {
+    ok: true,
+    portalUserId,
+    token,
+    expiresAt: new Date((session as { expires_at: Date }).expires_at),
+    maxAgeS: remember ? (settings.remember_days as number) * 86_400 : null,
+  };
+}
+
+/**
+ * The verify (design 2.5 rule 4, 2.7): `{ ok: true, token, ... }` when the code is right, its row
+ * unused, unexpired and under its tries, the user `invited` or `active` and the portal on; else
+ * `{ ok: false }`. A malformed input or a code row the guarded read does not find writes nothing;
+ * every other try is counted in one `commitChange`, also when it fails.
+ */
+export async function verifySignIn(input: VerifySignInInput): Promise<VerifySignInResult> {
+  const { challengeId, code, remember } = input;
+  if (typeof challengeId !== 'string' || !UUID.test(challengeId)) return { ok: false };
+  if (typeof code !== 'string' || !SIX_DIGITS.test(code)) return { ok: false };
+  if (remember !== undefined && typeof remember !== 'boolean') return { ok: false };
+  const id = challengeId.toLowerCase();
+  const portalUserId = await findChallenge(input.db, id);
+  if (portalUserId === null) return { ok: false };
+  try {
+    const result = await commitChange(input.db, {
+      actor: { userId: null, staffId: null, requestId: input.requestId },
+      action: PORTAL_VERIFY_ACTION,
+      object: { kind: 'portal_user', id: portalUserId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: (tx) =>
+        verifyTry(tx, portalUserId, {
+          challengeId: id,
+          code,
+          remember: remember === true,
+          host: input.host,
+          userAgent: input.userAgent,
+        }),
+      audit: (r) => ({ portalUserId, ok: r.ok }),
+      events: () => [{ topic: PORTAL_VERIFY_EVENT, payload: { portalUserId } }],
+    });
+    if (!result.ok) return { ok: false };
+    return result;
+  } catch (error) {
+    if (error instanceof VerifyRefused) return { ok: false };
+    throw error;
+  }
 }
