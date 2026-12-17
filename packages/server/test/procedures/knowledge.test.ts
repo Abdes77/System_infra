@@ -99,7 +99,10 @@ const ADMIN_PROCEDURES = [
   'knowledge.items.pin',
 ];
 const PROCEDURES = [...ADMIN_PROCEDURES, 'knowledge.search'];
-/** The words of a page the crawl read: they travel in the job's event, never in an answer. */
+/**
+ * The words of a page the crawl read: they travel in the job's event (planted in the outbox of
+ * `ws` below, as the crawl writes it), never in an answer.
+ */
 const PAGE_TEXT = 'planted page text 5c1e9a: every roof inspected by a licensed crew';
 
 const app = testApp();
@@ -537,8 +540,22 @@ describe('knowledge.items', () => {
          'https://page.example.com/roofs', 'warranties:roof-warranty')`,
       [source?.id],
     );
+    // The page's text as the crawl hands it to the extraction: in a job's event payload, the only
+    // place it is ever written. Marked processed, so no worker takes it.
+    await sql(
+      ws,
+      `insert into tenant.outbox (tenant_id, id, topic, payload, processed_at)
+       values ($1::uuid, gen_random_uuid(), 'knowledge.page.changed',
+         jsonb_build_object('sourceId', $2::text, 'urlHash', repeat('a', 64),
+           'url', 'https://page.example.com/roofs', 'text', $3::text), now())`,
+      [source?.id, PAGE_TEXT],
+    );
+    const sources = await call<{ sources: Source[] }>('knowledge.sources.list');
+    expect(sources.status).toBe(200);
+    expectNothingPrivate(sources.data);
     const list = await call<{ items: Item[] }>('knowledge.items.list', { category: 'warranties' });
     expect(list.status).toBe(200);
+    expectNothingPrivate(list.data);
     expect(list.data.items).toHaveLength(1);
     expectItemShape(list.data.items[0] as Item);
     expect(list.data.items[0]).toMatchObject({
