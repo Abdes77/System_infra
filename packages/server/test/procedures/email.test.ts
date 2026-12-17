@@ -13,6 +13,14 @@ import { inTenant, setLimits, suppress } from '../email/tenant-support.ts';
 import { seedPlan, unique } from '../request-path/support.ts';
 import { answer, crmWorkspace, type Workspace } from './support.ts';
 
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
 interface DomainOut {
   domain: string;
   status: 'pending' | 'verified' | 'failed';
@@ -64,7 +72,7 @@ const issue = (code: string) => ({ data: { issues: [{ path: 'domain', code }] } 
 const savedEnv = { key: process.env.RESEND_API_KEY, verified: process.env.EMAIL_FAKE_VERIFIED };
 
 beforeAll(async () => {
-  delete process.env.RESEND_API_KEY;
+  vi.stubEnv('RESEND_API_KEY', undefined);
   a = await crmWorkspace();
   b = await crmWorkspace();
   plain = await crmWorkspace(await seedPlan(['core', 'builder']));
@@ -81,10 +89,9 @@ afterEach(() => {
     ['RESEND_API_KEY', savedEnv.key],
     ['EMAIL_FAKE_VERIFIED', savedEnv.verified],
   ] as const) {
-    if (value === undefined) delete process.env[name];
-    else process.env[name] = value;
+    vi.stubEnv(name, value);
   }
-  delete process.env.RESEND_API_KEY;
+  vi.stubEnv('RESEND_API_KEY', undefined);
 });
 afterAll(async () => {
   await withConn('migrator', 'platform', (c) =>
@@ -148,7 +155,7 @@ describe('add, check, list, remove', () => {
     expect(early.status).toBe(200);
     expect(early.data).toMatchObject({ domain: name, status: 'pending', dmarc: 'missing' });
 
-    process.env.EMAIL_FAKE_VERIFIED = name;
+    vi.stubEnv('EMAIL_FAKE_VERIFIED', name);
     const done = await check(a, name);
     expect(done.data).toMatchObject({ domain: name, status: 'verified', dmarc: 'missing' });
     expect(done.data.verifiedAt).not.toBeNull();
@@ -223,13 +230,13 @@ describe('each refusal', () => {
       asked.push(url);
       return new Response('{"message":"down"}', { status: 500 });
     });
-    process.env.RESEND_API_KEY = 're_test_not_a_real_key';
+    vi.stubEnv('RESEND_API_KEY', 're_test_not_a_real_key');
     const name = domain();
     const r = await add(a, name);
     expect(r.status).toBe(422);
     expect(r.data).toMatchObject(issue('provider_error'));
     expect(asked).toEqual(['https://api.resend.com/domains']);
-    delete process.env.RESEND_API_KEY;
+    vi.stubEnv('RESEND_API_KEY', undefined);
     expect((await list(a)).items.map((d) => d.domain)).not.toContain(name);
   });
 
