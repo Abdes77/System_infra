@@ -1,6 +1,7 @@
 // pnpm dev:stack [--target dev|e2e] [--no-seed]: the whole product on *.localhost: the platform on app.localhost,
 //   the workspaces on <name>.ws.localhost (TENANT_DOMAIN).
 //   client API 3100, client app 3000 (/api goes to the API), admin API 3101, admin app 3001,
+//   the portal API 3102 (apps/portal/server, PORTAL_DOMAIN portal.localhost:3002; no portal app yet),
 //   the Stripe stand-in 12111 (tools/stripe-mock: Checkout and portal pages, signed webhooks to
 //   the client API as app.<domain>), the PDF renderer stand-in 3120 (tools/print/renderer.mjs:
 //   Gotenberg's HTML route printed with the local Chromium; PDF_RENDERER_URL points every API at it),
@@ -37,6 +38,8 @@ const env = {
   ...dbEnv(target),
   APP_DOMAIN: `localhost:${PORTS.clientApp}`,
   TENANT_DOMAIN: `ws.localhost:${PORTS.clientApp}`,
+  // The member API and the portal API build invitation links from the same portal domain.
+  PORTAL_DOMAIN: 'portal.localhost:3002',
   APP_ENV: 'development',
   RESEND_API_KEY: '', // the fake inbox, never a real mailbox
   STRIPE_SECRET_KEY: '', // mock payment: tools/stripe-mock
@@ -149,7 +152,14 @@ try {
       TENANT_SECRETS_KEYS: process.env.TENANT_SECRETS_KEYS || LOCAL_TENANT_SECRETS_KEYS,
     },
   );
-  await ready(PORTS.clientApi, '/api/health');
+  // The portal API starts beside the client API; both are waited for together.
+  start(
+    'portal API',
+    tsx,
+    ['--tsconfig', 'tools/dev/tsconfig.json', 'apps/portal/server/index.ts'],
+    { PORT: String(PORTS.portalApi) },
+  );
+  await Promise.all([ready(PORTS.clientApi, '/api/health'), ready(PORTS.portalApi, '/api/health')]);
   // The workers, after the APIs: the process itself, not a `tsx` wrapper, gets the signals.
   const worker = (name, file) =>
     start(name, process.execPath, ['--import', 'tsx', file], {
