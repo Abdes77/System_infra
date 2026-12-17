@@ -288,4 +288,21 @@ describe('readScheduleSettings and setScheduleSettings', () => {
     const saved = await setScheduleSettings(fresh.db, actor, { maxDaysAhead: 30 }, 0);
     expect(saved).toEqual({ rules: { ...DEFAULTS, maxDaysAhead: 30 }, version: 1 });
   }, 60_000);
+
+  it('of two first saves of a tenant without a row one wins and the other conflicts', async () => {
+    const fresh = await scheduleTenant('schrace', { bind: false });
+    const results = await Promise.allSettled([
+      setScheduleSettings(fresh.db, actor, { maxDaysAhead: 30 }, 0),
+      setScheduleSettings(fresh.db, actor, { maxDaysAhead: 40 }, 0),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    const won = results.find((r) => r.status === 'fulfilled') as PromiseFulfilledResult<{
+      rules: { maxDaysAhead: number };
+    }>;
+    const lost = results.find((r) => r.status === 'rejected') as PromiseRejectedResult;
+    expect(lost.reason).toBeInstanceOf(ScheduleSettingsConflictError);
+    const stored = await readScheduleSettings(fresh.db);
+    expect(stored.version).toBe(1);
+    expect(stored.rules.maxDaysAhead).toBe(won.value.rules.maxDaysAhead);
+  }, 60_000);
 });

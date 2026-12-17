@@ -115,7 +115,14 @@ export async function setScheduleSettings(
          returning version`,
         [tx.tenantId, JSON.stringify(next), actor.userId],
       );
-      return { settings: { rules: next, version: saved?.version ?? actual + 1 }, changed };
+      // With no row there is nothing to lock: a concurrent first save or bind may insert the row
+      // first, and the upsert then lands on it. Anything but `expectedVersion + 1` means the row
+      // moved under this save; throwing rolls the upsert back.
+      const version = saved?.version ?? 0;
+      if (version !== expectedVersion + 1) {
+        throw new ScheduleSettingsConflictError(expectedVersion, version - 1);
+      }
+      return { settings: { rules: next, version }, changed };
     },
     audit: (result) => ({ changed: result.changed }),
     events: (result) => [{ topic: 'schedule.settings.set', payload: { changed: result.changed } }],
