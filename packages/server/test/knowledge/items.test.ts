@@ -415,6 +415,65 @@ describe('knowledge items store', () => {
     ]);
   }, 30_000);
 
+  it('a create waits for a write that holds the knowledge lock and counts what it committed', async () => {
+    // Deterministic form of the parallel case: a transaction takes the lock and adds the 500th
+    // fact; a create started meanwhile must wait for it and then be refused. Without the lock the
+    // create would count 499 (the 500th is not committed yet) and the tenant would hold 501.
+    const own = await knowledgeTenant('knwait');
+    const ids = Array.from({ length: MAX_ACTIVE_ITEMS - 1 }, () => newId());
+    await inChange(own.db, (tx) =>
+      tx.query(
+        `insert into tenant.knowledge_items (tenant_id, id, origin, category, title, content)
+         select $1::uuid, u, 'manual', 'faq', 'Fact', 'Text' from unnest($2::uuid[]) as u`,
+        [tx.tenantId, ids],
+      ),
+    );
+    let release = (): void => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let entered = (): void => {};
+    const inside = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const holder = inChange(own.db, async (tx) => {
+      await lockActiveItems(tx);
+      await tx.query(
+        `insert into tenant.knowledge_items (tenant_id, id, origin, category, title, content)
+         values ($1::uuid, $2::uuid, 'manual', 'faq', 'Last', 'Text')`,
+        [tx.tenantId, newId()],
+      );
+      entered();
+      await gate;
+    });
+    await inside;
+    let settled = false;
+    const racing = createItem(own.db, own.actor(), {
+      category: 'faq',
+      title: 'Late',
+      content: 'Too many',
+    }).then(
+      (item) => {
+        settled = true;
+        return item;
+      },
+      (error: unknown) => {
+        settled = true;
+        return error;
+      },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(settled).toBe(false);
+    release();
+    await holder;
+    const outcome = await racing;
+    expect(outcome).toBeInstanceOf(ValidationError);
+    expect((outcome as ValidationError).issues).toEqual([
+      { path: 'items', code: 'knowledge_item_limit' },
+    ]);
+    expect(await itemCount(own)).toBe(MAX_ACTIVE_ITEMS);
+  }, 30_000);
+
   it('lockActiveItems and activeItemCount work inside a write transaction', async () => {
     const own = await knowledgeTenant('knlock');
     await createItem(own.db, own.actor(), { category: 'faq', title: 'Q', content: 'A' });
