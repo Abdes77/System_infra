@@ -21,13 +21,14 @@ const words = (s: string): string[] => s.trim().split(/\s+/);
 const FUNCTIONS = words(`resolve_host tenant_runtime template_version latest_template
   signup_create signup_create_staff signup_get signup_mark_paid provision_tenant
   billing_set_past_due handoff_create handoff_redeem branding_set usage_add funnel_track
-  sweep_tenants job_cursor_get job_cursor_set`).sort();
+  sweep_tenants job_cursor_get job_cursor_set billing_stage billing_state tenant_set_plan
+  plans_public`).sort();
 const TABLES = words(`databases tenants tenant_domains features plans plan_features
   tenant_overrides tenant_billing signups funnel_events handoffs usage_daily templates
-  template_versions staff_audit job_cursors`);
+  template_versions staff_audit job_cursors billing_policy trial_offers trial_uses`);
 // The platform rows of one tenant, `table:key` (key tenant_id when not given).
 const OWN = words(`tenants:id tenant_domains tenant_billing tenant_overrides signups
-  funnel_events handoffs usage_daily`);
+  funnel_events handoffs usage_daily trial_uses`);
 const CATALOG = `
   select p.proname::text as name, p.prosecdef as definer, pg_get_userbyid(p.proowner)::text as owner,
          replace(replace(array_to_string(p.proconfig, ';'), ' ', ''), '"', '') as config,
@@ -459,6 +460,80 @@ describe('platform_api (§3, R30)', () => {
     });
   });
 
+  describe('billing_state, billing_stage, tenant_set_plan and plans_public (§3)', () => {
+    const DAYS = (n: number): number => n * 86_400_000;
+    it('the stage of a trial that ended: restricted, then shut (closed) after the read-only days; paid: ok', async () => {
+      const { tenantId } = await createTestTenant({ planKey: PLAN });
+      const trial = async (end: Date) =>
+        sql(
+          `insert into platform.tenant_billing (tenant_id, trial_ends_at) values ($1::uuid, $2)
+           on conflict (tenant_id) do update set trial_ends_at = excluded.trial_ends_at`,
+          [tenantId, end],
+        );
+      const running = new Date(Date.now() + DAYS(2));
+      await trial(running);
+      expect(await pa().billing_stage(tenantId)).toEqual({
+        stage: 'ok',
+        restrictedAt: running,
+        shutAt: new Date(running.getTime() + DAYS(30)),
+      });
+      expect((await pa().billing_state(tenantId)).state).toBe('trialing');
+      const ended = ago(1);
+      await trial(ended);
+      const restricted = { restrictedAt: ended, shutAt: new Date(ended.getTime() + DAYS(30)) };
+      expect(await pa().billing_stage(tenantId)).toEqual({ stage: 'restricted', ...restricted });
+      expect(await pa().billing_state(tenantId)).toMatchObject({
+        state: 'restricted',
+        stage: 'restricted',
+        trialEndsAt: ended,
+        closeAt: restricted.shutAt,
+        policyKey: 'default',
+      });
+      const long = ago(31);
+      await trial(long);
+      expect((await pa().billing_stage(tenantId)).stage).toBe('shut');
+      expect((await pa().billing_state(tenantId)).state).toBe('closed');
+      // A subscription row, whatever its status, ends the card-less trial's rule.
+      await sql(
+        `insert into auth.organization (id, name, slug, created_at) values ($1::uuid, 'C', $2, now())`,
+        [tenantId, `contract-${tenantId}`],
+      );
+      await sql(
+        `insert into auth.subscription (id, plan, reference_id, status) values ($1::uuid, $2, $1::uuid, 'canceled')`,
+        [tenantId, PLAN],
+      );
+      expect(await pa().billing_stage(tenantId)).toEqual({
+        stage: 'ok',
+        restrictedAt: null,
+        shutAt: null,
+      });
+      expect((await pa().billing_state(tenantId)).state).toBe('active');
+    });
+
+    it('billing_state and billing_stage: TENANT_NOT_FOUND', async () => {
+      expect(await failure(pa().billing_state(uuid()))).toBe('TENANT_NOT_FOUND');
+      expect(await failure(pa().billing_stage(uuid()))).toBe('TENANT_NOT_FOUND');
+    });
+
+    it('tenant_set_plan: sets the plan; UNKNOWN_PLAN; TENANT_NOT_FOUND', async () => {
+      const { tenantId } = await createTestTenant({ planKey: PLAN });
+      await pa().tenant_set_plan(tenantId, PLAN);
+      expect((await pa().tenant_runtime(tenantId))?.planKey).toBe(PLAN);
+      expect(await failure(pa().tenant_set_plan(tenantId, `${PLAN}_none`))).toBe('UNKNOWN_PLAN');
+      expect(await failure(pa().tenant_set_plan(uuid(), PLAN))).toBe('TENANT_NOT_FOUND');
+    });
+
+    it('plans_public: only active public plans, never a private one', async () => {
+      const keys = (await pa().plans_public()).map((p) => p.key);
+      expect(keys).not.toContain(PLAN);
+      const hidden = await sql(
+        `select key from platform.plans where key = any($1::text[]) and not (status = 'active' and public)`,
+        [keys],
+      );
+      expect(hidden).toEqual([]);
+    });
+  });
+
   describe('handoff_create and handoff_redeem (§3)', () => {
     it('handoff_create: a self hand-off for 60 s, stored as the SHA-256 of its token', async () => {
       const { tenantId, owner } = fx.a;
@@ -681,6 +756,9 @@ describe('platform_api (§3, R30)', () => {
       ['signup_mark_paid', (a) => pa().signup_mark_paid(a.signup.id)],
       ['provision_tenant', (a) => pa().provision_tenant(a.signup.id, uuid(), uuid(), a.host)],
       ['billing_set_past_due', (a) => pa().billing_set_past_due(a.tenantId, ago(1))],
+      ['billing_state', (a) => pa().billing_state(a.tenantId)],
+      ['billing_stage', (a) => pa().billing_stage(a.tenantId)],
+      ['tenant_set_plan', (a) => pa().tenant_set_plan(a.tenantId, PLAN)],
       ['handoff_create', (a) => pa().handoff_create(a.owner, a.tenantId)],
       ['handoff_redeem', redeem],
       // granted to erp_admin only: the client role is refused (nothing of B is answered or changed)

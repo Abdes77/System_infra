@@ -82,5 +82,8 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.inbox_lead_state",
   "SELECT, INSERT, UPDATE, DELETE on tenant.comments",
   "SELECT, INSERT on tenant.activity",
-  "SELECT, INSERT, UPDATE on tenant.print_outputs"
+  "SELECT, INSERT, UPDATE on tenant.print_outputs",
+  "EXECUTE on platform_api.billing_state",
+  "EXECUTE on platform_api.tenant_set_plan",
+  "EXECUTE on platform_api.plans_public"
 ]

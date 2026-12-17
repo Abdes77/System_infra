@@ -11,6 +11,15 @@ const HOUR = 3_600_000;
 const later = (ms: number): string => new Date(Date.now() + ms).toISOString();
 const k1Email = (): string => `k1.${newId().slice(-12)}@example.test`;
 
+/**
+ * The functions that take no id at all and answer data of no tenant: an entry for one of them
+ * swaps nothing, so the generic check of `platform-api.test.ts` skips exactly these names and
+ * that file gives each its own case. Name -> why it reaches no tenant.
+ */
+export const ACROSS_TENANTS: Record<string, string> = {
+  plans_public: 'the active public plans with their features and limits: plan data, no tenant',
+};
+
 export const functions: PlatformInputs = {
   resolve_host: {
     args: [{ type: 'text', value: (t) => t.host, id: 'host', swap: ['host', ...FOREIGN] }],
@@ -27,6 +36,15 @@ export const functions: PlatformInputs = {
   // all the function reveals (docs/design/part-01.md section 5); B's ids of another kind name no
   // tenant and are refused with TENANT_NOT_FOUND. It changes nothing.
   billing_stage: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // The billing state (migration 0641): B's own id answers B's state, stage, dates, policy and
+  // trial rules, nothing more (docs/design/part-06.md 3.3), as `billing_stage` does; B's ids of
+  // another kind name no tenant and are refused with TENANT_NOT_FOUND. It changes nothing.
+  billing_state: {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
@@ -83,6 +101,17 @@ export const functions: PlatformInputs = {
       { type: 'timestamptz', value: () => null },
     ],
   },
+  // The plan of a tenant follows its subscription (migration 0641): the tenant id is the one the
+  // server passes (the webhook's or the billing user's own), as for `billing_set_past_due`; B's
+  // ids of another kind name no tenant (TENANT_NOT_FOUND) and change nothing.
+  tenant_set_plan: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'isolation' },
+    ],
+  },
+  // Takes no id (ACROSS_TENANTS): its own case in platform-api.test.ts.
+  plans_public: { args: [] },
   handoff_create: {
     args: [
       { type: 'uuid', value: (t) => t.ownerId },

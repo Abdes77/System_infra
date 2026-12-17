@@ -100,6 +100,12 @@ const SURFACE: Record<string, Surface> = {
   // CF-8: domains, usage, funnel, job cursors, templates, the staff name of a hand-off, the stage,
   // and the reference rates (public data of no tenant, track T14P; migration 1499 puts pg_temp last).
   billing_stage: at('CF-8'),
+  // CF-8 too: the billing state of track T06B (migration 0641; pg_temp last): a tenant's state,
+  // stage, dates and rules by its id; the active public plans (no id); a tenant's plan set to an
+  // existing plan by the tenant id the server passes, which the row recommends narrowing.
+  billing_state: at('CF-8'),
+  plans_public: at('CF-8'),
+  tenant_set_plan: at('CF-8', 'recommended'),
   domain_request: at('CF-8'),
   domain_activate: at('CF-8'),
   domain_check_record: at('CF-8'),
@@ -892,6 +898,9 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(Object.values(stored ?? {})).toEqual([0]);
       const [stage] = await rowsOf(q, 'billing_stage', ['uuid'], [w.b.ids.tenantId]);
       expect(stage?.stage).toBe('ok');
+      const [state] = await rowsOf(q, 'billing_state', ['uuid'], [w.b.ids.tenantId]);
+      expect([state?.state, state?.stage]).toEqual(['active', 'ok']);
+      expect((await q(callText('plans_public', []), [])).code).toBeNull();
       expect(await rowsOf(q, 'handoff_staff', ['uuid'], [newId()])).toEqual([]);
     });
   });

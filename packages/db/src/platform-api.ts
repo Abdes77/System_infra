@@ -4,6 +4,7 @@
 import postgres from 'postgres';
 import type {
   BillingStage,
+  BillingState,
   Branding,
   CustomDomain,
   DbRole,
@@ -21,6 +22,7 @@ import type {
   ListedDomain,
   PlatformApi,
   PlatformErrorCode,
+  PublicPlan,
   Row,
   Signup,
   SignupInput,
@@ -277,6 +279,43 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         shutAt: r.shut_at as Date | null,
       };
       return stage;
+    },
+    async billing_state(tenantId) {
+      const r = (await first('select * from platform_api.billing_state($1::uuid)', [
+        tenantId,
+      ])) as Row;
+      const state: BillingState = {
+        state: r.state as BillingState['state'],
+        stage: r.stage as BillingState['stage'],
+        trialEndsAt: r.trial_ends_at as Date | null,
+        restrictedAt: r.restricted_at as Date | null,
+        shutAt: r.shut_at as Date | null,
+        closeAt: r.close_at as Date | null,
+        policyKey: r.policy_key as string,
+        reminderDays: r.reminder_days as number[],
+        readonlyFeatures: r.readonly_features as string[] | null,
+        trialFeaturesOff: r.trial_features_off as string[] | null,
+        trialLimits: r.trial_limits as Record<string, number> | null,
+      };
+      return state;
+    },
+    async tenant_set_plan(tenantId, planKey) {
+      await rows('select platform_api.tenant_set_plan($1::uuid, $2::text)', [tenantId, planKey]);
+    },
+    async plans_public() {
+      const list = await rows('select * from platform_api.plans_public()', []);
+      return list.map(
+        (r): PublicPlan => ({
+          key: r.key as string,
+          name: r.name as string,
+          description: r.description as Record<string, string>,
+          seatMin: r.seat_min as number,
+          seatMax: r.seat_max as number | null,
+          sort: r.sort as number,
+          features: r.features as string[],
+          limits: r.limits as Record<string, number>,
+        }),
+      );
     },
     async template_version(templateId, version) {
       const r = await first('select * from platform_api.template_version($1::uuid, $2::int)', [
