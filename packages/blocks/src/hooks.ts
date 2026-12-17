@@ -2,8 +2,9 @@
 // React context `@erp/runtime` provides. Blocks import no API client; the runtime supplies the
 // implementations (TanStack Query, actions, page state) through `BlockRuntimeContext`.
 import type { ResolvedRecordType } from '@erp/config';
+import type { Plan } from '@erp/formula';
 import type { Expr } from '@erp/records/expr';
-import type { RecordRow, Values, ValuesPatch } from '@erp/records/model';
+import type { FieldValue, RecordRow, Values, ValuesPatch } from '@erp/records/model';
 import { createContext, useContext } from 'react';
 import type {
   Action,
@@ -70,6 +71,37 @@ export interface LabelsState {
   status: LoadStatus;
   /** Record id to its label. */
   labels: Readonly<Record<string, string>>;
+}
+
+/** The plans of one record type the caller may see: one type of the `formulas.plans` answer. */
+export interface TypePlans {
+  /** Computed fields by field id; `mode` says where the value lives (`read` and `job` are asked
+   * of the server through `useComputed`). */
+  computed: Record<string, { plan: Plan; mode: 'save' | 'read' | 'job' }>;
+  /** Default value plans by field id. */
+  defaults: Record<string, Plan>;
+  /** Show-when plans by field id. */
+  showWhen: Record<string, Plan>;
+  /** Rules; `plan` is null for a rule that reads something hidden (the server checks it). */
+  rules: { id: string; plan: Plan | null; fieldId?: string; message: Record<string, string> }[];
+}
+
+/** One computed value as `records.computed` answers it: `stale` only when the value is stale. */
+export interface ComputedEntry {
+  value: FieldValue | null;
+  /** Something the user may not see was left out of the inputs. */
+  partial: boolean;
+  /** True while a `job` field's stored value is being recalculated. */
+  stale?: boolean;
+  /** The formula's evaluation error (the value is empty). */
+  error?: string;
+}
+
+/** The computed values of the rows shown: record id to field id to entry. */
+export interface ComputedState {
+  values: Record<string, Record<string, ComputedEntry>>;
+  loading: boolean;
+  error: BlockDataError | null;
 }
 
 /** What `useAction` gives a block: the five actions and the record changes. */
@@ -348,6 +380,17 @@ export interface BlockRuntime {
   timeline?: TimelineAccess;
   /** Print templates and files; absent without the feature `print.templates` or its client. */
   print?: PrintRuntime;
+  /**
+   * The published formula plans and the computed values of `read` fields; absent when the client
+   * has no `formulas.plans` or `records.computed`. Not gated on the feature `records.formulas`
+   * (a tenant without it gets empty plans).
+   */
+  formulas?: {
+    /** The plans of the type, loaded once per configuration version; null when it has none. */
+    usePlans(typeId: string): TypePlans | null;
+    /** The computed values of the records `ids`; refetched while one is `stale`. */
+    useComputed(typeId: string, ids: readonly string[]): ComputedState;
+  };
 }
 
 export const BlockRuntimeContext = createContext<BlockRuntime | null>(null);
@@ -396,6 +439,25 @@ export function useAsk(): AskRunner | null {
 /** Print templates and files; `null` when the runtime offers no printing. */
 export function usePrint(): BlockRuntime['print'] | null {
   return useBlockRuntime('usePrint').print ?? null;
+}
+const NO_COMPUTED: ComputedState = Object.freeze({
+  values: Object.freeze({}),
+  loading: false,
+  error: null,
+}) as ComputedState;
+
+/** The published plans of a record type; null when the runtime has none or the type has none. */
+export function useFormulaPlans(typeId: string): TypePlans | null {
+  const formulas = useBlockRuntime('useFormulaPlans').formulas;
+  return formulas ? formulas.usePlans(typeId) : null;
+}
+/**
+ * The values of the `read` and `job` fields of records `ids`, with their `partial` and `stale`
+ * states; empty and not loading when the runtime has no formulas.
+ */
+export function useComputed(typeId: string, ids: readonly string[]): ComputedState {
+  const formulas = useBlockRuntime('useComputed').formulas;
+  return formulas ? formulas.useComputed(typeId, ids) : NO_COMPUTED;
 }
 const NO_PEOPLE: PeopleState = Object.freeze({
   status: 'success',
