@@ -2,14 +2,15 @@
 // on a tenant host the tenant state is read and the tenant's request bucket charged first
 // (`rate.tenant`, design part 6, 2.8), then scope, session and membership, the user's bucket
 // (`rate.user`), tenant state (closed, the non-payment stage), feature key, the access of the
-// member (configuration, policy, record store) and grant, then the
-// oRPC router with the base context. Every procedure of the contract passes through here whether
-// or not a handler exists yet, so a handler written later cannot skip a step. Every answer on a
-// tenant host carries the `RateLimit-*` headers of the bucket with the least left. Once the tenant
-// state is known the tenant's cap on database work is set (design part 6, 2.9); a transaction
-// refused by it (`TenantBusyError`, in the access loading or in a handler) answers
-// `429 TENANT_BUSY` and is never reported, and what the cap counted in observe is added to the
-// request's usage as `over.db.concurrent`.
+// member (configuration, policy, record store) and grant, the quota of a procedure that grows one
+// (`meta.quota`, `402 QUOTA_EXCEEDED`), then the oRPC router with the base context. Every
+// procedure of the contract passes through here whether or not a handler exists yet, so a
+// handler written later cannot skip a step. Every answer on a tenant host carries the
+// `RateLimit-*` headers of the bucket with the least left. Once the tenant state is known the
+// tenant's cap on database work is set (design part 6, 2.9); a transaction refused by it
+// (`TenantBusyError`, in the access loading or in a handler) answers `429 TENANT_BUSY` and is
+// never reported, and what the cap counted in observe is added to the request's usage as
+// `over.db.concurrent`.
 import { contract, contractToJson, type ErrorCode, type ProcedureMeta } from '@erp/api-contract';
 import {
   type BillingStageName,
@@ -26,6 +27,7 @@ import type { MiddlewareHandler } from 'hono';
 import type { ClientAuth } from '../auth/index.ts';
 import { holdsGrant, withAccess } from '../context.ts';
 import { over } from '../limits/mode.ts';
+import { quotaRefusal } from '../limits/quota.ts';
 import { chargeRate, rateLimitedResponse, setRateHeaders } from '../limits/rate.ts';
 import { usageOf } from '../usage.ts';
 import { type AppEnv, noGrants, type RequestContext, type TenantState } from './context.ts';
@@ -273,6 +275,16 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
       !(await holdsAnyGrant(ctx, meta.grant, deps.holdsGrant ?? holdsGrant))
     ) {
       return fail(c, 'FORBIDDEN');
+    }
+
+    // A procedure that grows a quota (design part 6, 2.12) is refused while the tenant's measured
+    // amount is at or above its limit; in observe mode only `over.<key>` is counted.
+    if (meta.quota !== undefined && host.tenant) {
+      const refused = await quotaRefusal(
+        { tenantId: host.tenant.id, limits: ctx.limits, usage: ctx.usage },
+        meta.quota,
+      );
+      if (refused) return fail(c, 'QUOTA_EXCEEDED', refused);
     }
 
     const { matched, response } = await handler.handle(c.req.raw, {

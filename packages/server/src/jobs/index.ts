@@ -12,6 +12,7 @@ import { registerWorkflowJobs } from '../workflows/index.ts';
 import { registerCommentsNotifyJob } from './comments-notify.ts';
 import { registerFileJobs } from './file-jobs.ts';
 import { registerInvitationEmailJob } from './invitation-email.ts';
+import { registerLimitsMeasureJob } from './limits-measure.ts';
 import { registerNotificationsCleanupJob } from './notifications-cleanup.ts';
 import { registerNotificationsDeliverJob } from './notifications-deliver.ts';
 import { registerNotificationsDigestJob } from './notifications-digest.ts';
@@ -54,6 +55,7 @@ export function registerServerJobs(): void {
   configureJobs({ scrub: withholdJobMessage, report: reportError, afterRun: overAfterRun });
   registerInvitationEmailJob();
   registerRecordCountsJob();
+  registerLimitsMeasureJob();
   registerRecordIndexFillJob();
   registerRecordJobs();
   registerFileJobs();

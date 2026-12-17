@@ -26,19 +26,25 @@ export class UsageCounters {
   }
 }
 
-/** One `usage_add` call for the request; a failure is logged and swallowed. */
+/**
+ * One `usage_add` call for the request; a failure is logged and swallowed. Answers the items it
+ * wrote, or none when there was nothing to write or the write failed (so a caller adds only what
+ * was stored to the quota usage of this process, `noteLocalUsage` of `limits/quota.ts`).
+ */
 export async function writeUsage(
   write: UsageWriter,
   tenantId: string,
   counters: UsageCounters,
   at: Date = new Date(),
-): Promise<void> {
+): Promise<UsageItem[]> {
   const batch = counters.items(tenantId, at);
-  if (batch.length === 0) return;
+  if (batch.length === 0) return [];
   try {
     await write(batch);
+    return batch;
   } catch (error) {
     console.error('usage: the write failed and was dropped', scrubError(error));
+    return [];
   }
 }
 

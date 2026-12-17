@@ -2,8 +2,11 @@
 // whether the handler answered or failed. It runs after the host stage, so only requests that
 // belong to a tenant are counted. Every counted request adds `api_calls` 1; one whose answer has
 // status 500 or more, or whose handler threw past every error handler, also adds `api_errors` 1
-// in the same batch (design part 11, 2.19). 2xx, 3xx and 4xx answers add nothing more.
+// in the same batch (design part 11, 2.19). 2xx, 3xx and 4xx answers add nothing more. What a
+// successful write stored is added to the quota usage this process keeps for the tenant
+// (`noteLocalUsage`, design part 6, 2.12), so the AI tokens of a request count at once.
 import type { MiddlewareHandler } from 'hono';
+import { noteLocalUsage } from '../limits/quota.ts';
 import { closeUsage, openUsage, type UsageWriter, writeUsage } from '../usage.ts';
 import type { AppEnv } from './context.ts';
 
@@ -20,7 +23,8 @@ export function usageStage(write: UsageWriter): MiddlewareHandler<AppEnv> {
     } finally {
       if (failed) counters.add('api_errors', 1);
       closeUsage(c.req.raw);
-      await writeUsage(write, tenantId, counters);
+      const written = await writeUsage(write, tenantId, counters);
+      if (written.length > 0) noteLocalUsage(tenantId, written);
     }
   };
 }

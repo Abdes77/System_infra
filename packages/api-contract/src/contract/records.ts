@@ -38,7 +38,7 @@ export const records = {
    * `commandId` (on `create`, `update`, `remove`): a UUID the client makes per user action; the
    * same one sent again writes nothing and answers as the first call would now (records.md §6.14).
    */
-  create: procedure({ ...tenant, effect: 'change' })
+  create: procedure({ ...tenant, effect: 'change', quota: 'records.count' })
     .input(
       z.object({
         typeId: z.string(),
