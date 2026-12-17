@@ -104,9 +104,10 @@ describe('sendEnvelope', () => {
     expect(busy).toEqual({ ok: false, status: 503, body: 'busy' });
     expect(count('/busy')).toBe(1);
     clean(busy);
-    const denied = await sendEnvelope(`${base}/deny`, envelope, key);
+    const denied = await sendEnvelope(`${base}/deny?token=${SECRET}`, envelope, key);
     expect(denied).toEqual({ ok: false, status: 401, body: 'bad_signature' });
     expect(count('/deny')).toBe(1);
+    clean(denied);
   });
 
   it('ends as timeout with no answer', async () => {
@@ -118,8 +119,11 @@ describe('sendEnvelope', () => {
   });
 
   it('ends as timeout when the answer stalls after its head', async () => {
-    const result = await sendEnvelope(`${base}/stall`, envelope, key, { timeoutMs: 200 });
+    const result = await sendEnvelope(`${base}/stall?token=${SECRET}`, envelope, key, {
+      timeoutMs: 200,
+    });
     expect(result).toEqual({ ok: false, status: 0, body: '', reason: 'timeout' });
+    clean(result);
   });
 
   it('ends as network on a closed port', async () => {
@@ -140,15 +144,17 @@ describe('sendEnvelope', () => {
   });
 
   it('does not follow a 307', async () => {
-    const result = await sendEnvelope(`${base}/move`, envelope, key);
+    const result = await sendEnvelope(`${base}/move?token=${SECRET}`, envelope, key);
     expect(result).toEqual({ ok: false, status: 307, body: '', reason: 'redirect' });
+    clean(result);
     await new Promise((r) => setTimeout(r, 50));
     expect(count('/moved')).toBe(0);
   });
 
   it('refuses an answer over the cap', async () => {
-    const result = await sendEnvelope(`${base}/big`, envelope, key);
-    expect(result).toMatchObject({ ok: false, status: 200, body: '', reason: 'too_large' });
+    const result = await sendEnvelope(`${base}/big?token=${SECRET}`, envelope, key);
+    expect(result).toEqual({ ok: false, status: 200, body: '', reason: 'too_large' });
+    clean(result);
   });
 
   it('throws too_large for a body over 1 MiB and sends nothing', async () => {
@@ -184,5 +190,27 @@ describe('sendEnvelope', () => {
       clean(result);
     }
     expect(seen.length).toBe(before);
+  });
+
+  it('lets https and http of a loopback host through the URL check', async () => {
+    const closed = createServer();
+    await new Promise<void>((r) => closed.listen(0, '127.0.0.1', r));
+    const port = (closed.address() as AddressInfo).port;
+    await new Promise((r) => closed.close(r));
+    const urls = [
+      `https://127.0.0.1:${port}/`,
+      `http://localhost:${port}/`,
+      `http://LOCALHOST:${port}/`,
+      `http://region.localhost:${port}/`,
+      `http://127.0.0.2:${port}/`,
+      `http://[::1]:${port}/`,
+    ];
+    const results = await Promise.all(
+      urls.map((url) => sendEnvelope(url, envelope, key, { timeoutMs: 1000 })),
+    );
+    for (const result of results) {
+      expect(result.ok).toBe(false);
+      expect(['network', 'timeout']).toContain(result.reason);
+    }
   });
 });
