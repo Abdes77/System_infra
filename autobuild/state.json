@@ -4,17 +4,7 @@
   "started_at": "2026-12-17T11:09:44Z",
   "runner": "01LiNex19D8qaxZKrtZ6LqYw",
   "lean": true,
-  "current": {
-    "id": "T09BS04",
-    "phase": "review",
-    "attempt": 4,
-    "base": "19e00c1a3dad07e15c07b14eb6a9cc3abe99a448",
-    "issued": false,
-    "issued_at": "2026-12-17T18:44:41Z",
-    "idle": 0,
-    "top": true,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T09BS01": {
       "status": "done",
@@ -41,10 +31,14 @@
       "review": "none"
     },
     "T09BS04": {
-      "status": "todo",
+      "status": "done",
       "attempts": 4,
       "rescued": true,
-      "retried": true
+      "retried": true,
+      "done_at": "2026-12-17T19:51:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T09BS05": {
       "status": "todo",
@@ -64,13 +58,5 @@
     "T09BS06"
   ],
   "watchdog": "trig_01QYhJpJEGnzU5Y425xg6q8J",
-  "runner_started_at": "2026-12-17T13:33:14Z",
-  "last_failure": {
-    "id": "T09BS04",
-    "phase": "build",
-    "attempt": 3,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T09BS04.md) says:\nEvery \"Done when\" item of the brief holds. The step cannot pass its gate because the plan's last\ncheck needs `autobuild/reports/T09BS04.review.md`. The reviewer writes that file only after the\nbuild gate passes (`autobuild/ab.mjs`: `c.phase = 'review'` is set only after `res.ok` in the build\ngate), and rule 11 does not let the builder write it. Attempts 1 and 2 failed on this check alone.\nIn attempt 2, verify, K1, K2, the browser specs, the frozen check and the Paths check all passed\non this same source tree (`autobuild/logs/T09BS04.build.2.log`).\n\nWhat is wrong, exactly: in `autobuild/plan.json`, step T09BS04, the check\n`for f in autobuild/reports/T09BS04.md autobuild/reports/T09BS04.review.md; do test -s $f || { echo \"no report $f\"; exit 1; }; ...`\nruns during the build phase, before any review exists. Correction for a replan: check only\n`autobuild/reports/T09BS04.md` in the build phase, for example by adding\n`[ \"$f\" = autobuild/reports/T09BS04.review.md ] && [ ! -e \"$f\" ] && continue;` at the start of the\nloop body. The review phase already fails when the reviewer writes no report (`ab.mjs`,\n`failReview` \"wrote no report\"). The review report's `[high open]` rule could also move ",
-    "log": null,
-    "at": "2026-12-17T18:44:24Z"
-  }
+  "runner_started_at": "2026-12-17T13:33:14Z"
 }
