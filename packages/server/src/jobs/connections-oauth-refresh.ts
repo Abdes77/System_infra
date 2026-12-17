@@ -14,7 +14,8 @@
 // row refused less than 15 minutes ago (the rule of `connectors/oauth/refresh.ts`) and a row whose
 // refresh lease another caller holds now. At most
 // 20 connections per run, and the run stops when its signal aborts or 15 seconds have passed; when
-// rows are left it returns `again` after 60 seconds.
+// rows are left it returns `again` after 60 seconds, provided the run refreshed or marked at least
+// one connection (a slice that only failed for a passing reason waits for the next tick).
 //
 // Each connection goes through `refreshConnection` (`connectors/oauth/refresh.ts`), which claims
 // the lease, calls the vendor through the egress gate with no transaction open and writes through
@@ -31,7 +32,11 @@
 import { platformApi } from '@erp/db';
 import { defineJob, defineSchedule, type JobContext, type JobResult, jobByName } from '@erp/jobs';
 import { oauthClient } from '../connectors/oauth/flow.ts';
-import { CLIENT_CREDENTIALS_RETRY_MS, refreshConnection } from '../connectors/oauth/refresh.ts';
+import {
+  CLIENT_CREDENTIALS_RETRY_MS,
+  type RefreshResult,
+  refreshConnection,
+} from '../connectors/oauth/refresh.ts';
 import { connectorTypes, oauthUsable } from '../connectors/registry.ts';
 
 export const CONNECTIONS_OAUTH_REFRESH_JOB = 'connections.oauth.refresh';
@@ -110,15 +115,18 @@ export async function refreshOAuthConnections(ctx: JobContext): Promise<JobResul
   const slice = due.slice(0, OAUTH_REFRESH_SLICE);
   const started = Date.now();
   let done = 0;
+  let settled = 0;
   let failure: string | null = null;
   for (const id of slice) {
     if (ctx.signal.aborted || Date.now() - started >= OAUTH_REFRESH_BUDGET_MS) break;
     done += 1;
     try {
-      await refreshConnection(ctx.db, ctx.actor, id, {
+      const result = await refreshConnection(ctx.db, ctx.actor, id, {
         within: OAUTH_REFRESH_WITHIN_SECONDS,
         features,
       });
+      if (leftDue(result)) continue;
+      settled += 1;
     } catch (error) {
       // One connection's error never stops the others; only its class is kept.
       failure = error instanceof Error ? error.name : 'Error';
@@ -126,7 +134,21 @@ export async function refreshOAuthConnections(ctx: JobContext): Promise<JobResul
   }
   if (failure !== null)
     throw new Error(`${CONNECTIONS_OAUTH_REFRESH_JOB}: a refresh failed (${failure})`);
-  return done < due.length ? { again: { afterSeconds: OAUTH_REFRESH_AGAIN_SECONDS } } : undefined;
+  // `again` only when this run moved something out of the due list: a slice that failed for a
+  // passing reason only (the vendor down, a 5xx, a timeout) stays due, and an `again` would ask
+  // the vendor for the same connections every minute; the next tick of the schedule tries them.
+  return done < due.length && settled > 0
+    ? { again: { afterSeconds: OAUTH_REFRESH_AGAIN_SECONDS } }
+    : undefined;
+}
+
+/**
+ * The connection is still due after this answer: a failure other than a marked refusal (a marked
+ * code-flow row waits for a new sign-in, a client-credentials one 15 minutes). An `ok` answer
+ * means the token now runs out later than the hour (stored here or by another caller).
+ */
+function leftDue(result: RefreshResult): boolean {
+  return !result.ok && result.code !== 'oauth_refresh_failed';
 }
 
 /** Defines `connections.oauth.refresh` and its schedule, unless this process knows it already. */

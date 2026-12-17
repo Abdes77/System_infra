@@ -316,6 +316,18 @@ describe('which rows are refreshed', () => {
       false,
     ]);
   }, 120_000);
+
+  it('gives no `again` when every refresh of a full slice failed for a passing reason', async () => {
+    for (let i = 0; i < OAUTH_REFRESH_SLICE + 1; i += 1) {
+      await connect(await connectionOf(), (30 + i) * MINUTE);
+    }
+    // The vendor is down: each refresh answers http_503 (transient) and its row stays due.
+    fake.mode.error = { status: 503, error: 'temporarily_unavailable' };
+    const ran = await run();
+    expect(ran.map((r) => r.outcome)).toEqual(['done']);
+    expect(tokenRequests()).toHaveLength(OAUTH_REFRESH_SLICE);
+    expect(await failedNotifications()).toHaveLength(0);
+  }, 120_000);
 });
 
 describe('a refused refresh', () => {
