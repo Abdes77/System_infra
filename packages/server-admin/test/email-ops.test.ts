@@ -10,9 +10,15 @@ import { newId } from '@erp/db/id';
 import { purgeTenant, withConn } from '@erp/db/testing';
 import { sendEmail } from '@erp/server/adapters';
 import { seedTenant } from '@erp/server/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
 import { staffAuditRows } from './overrides/support.ts';
+
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const staff = staffApp();
 const RUN = newId().replaceAll('-', '').slice(-10);
@@ -228,9 +234,9 @@ describe('emailOps.domains', () => {
 
 describe('pause and resume', () => {
   const sendExternal = async (tenantId: string) => {
-    process.env.FAKE_INBOX_DIR = await mkdtemp(join(tmpdir(), 'inbox-ops-'));
-    process.env.EMAIL_FROM = 'Platform <platform@example.test>';
-    delete process.env.RESEND_API_KEY;
+    vi.stubEnv('FAKE_INBOX_DIR', await mkdtemp(join(tmpdir(), 'inbox-ops-')));
+    vi.stubEnv('EMAIL_FROM', 'Platform <platform@example.test>');
+    vi.stubEnv('RESEND_API_KEY', undefined);
     return sendEmail({
       to: `to-${newId()}@example.test`,
       subject: 'Hello',

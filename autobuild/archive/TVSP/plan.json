@@ -1,0 +1,669 @@
+{
+  "version": 1,
+  "project": "erp-final-TVSP",
+  "branch": "claude/final-build-tvsp",
+  "verify": "pnpm verify",
+  "verify_from": "TVSPS05a",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmk5CintHhsrZHPyQ2e",
+  "requirements": {
+    "QVSP.1": "Measure first: per-phase and per-file wall times of pnpm verify on main, 3 runs on this machine and the GitHub runner's verify job; the 20 slowest test files with their share; in the step report and docs/KPI_LOG.md",
+    "QVSP.2": "Repair by cause and structure (parallel phases, split or sharded vitest work, shared setup, licence check by cause or lockfile cache, slowest tests by cause); never drop, skip or loosen a test or a check, never lower a case count, never raise the 1,000 s limit",
+    "QVSP.3": "The two tests that time out at 5 s under load (custom-domains-safety 'email the admins…', permissions service.test 'union of several roles') are repaired by cause; the timeout stays 5 s and the property test keeps its number of runs",
+    "QVSP.4": "pnpm verify of main under 1,000 s on a 4-CPU container, 3 runs in a row, not slower on GitHub's runner; the same tests before and after (count printed in the report)",
+    "QVSP.5": "Nothing else changes: no product behaviour, no frozen contract, no acceptance limit, no CI job"
+  },
+  "kpis": [
+    {
+      "id": "KVSP1",
+      "name": "pnpm verify wall time on 4 CPUs",
+      "target": "< 1,000 s in each of 3 runs in a row on this 4-CPU container (baseline: about 1,310 s), and not slower than main's last GitHub verify job",
+      "how": "TVSPS01 measures the baseline (3 runs, per phase and per file); the gate of TVSPS05 runs pnpm verify with a 1,000 s limit; one check of TVSPS06 runs pnpm accept:run --only verify --strict three times in a row (the first with a cold turbo and licence cache), each within the suite's 1,000 s, and the readings go to docs/KPI_LOG.md",
+      "step": "TVSPS06"
+    },
+    {
+      "id": "KVSP2",
+      "name": "Test and check count",
+      "target": "no test of the TVSPS01 baseline lost, renamed without a listed move, newly skipped or failed; every added test listed; the same checks in pnpm check",
+      "how": "node tools/test/count.mjs --compare tools/test/count-baseline.json <vitest JSON reports>: every baseline test by file and full name present and not newly skipped, none failed; in every step from TVSPS02 on (the shard reports, then .tmp/verify); pnpm check's list checked in TVSPS03",
+      "step": "TVSPS06"
+    },
+    {
+      "id": "KVSP3",
+      "name": "The two named tests under full load",
+      "target": "pass within 5 s in 20 of 20 runs each, with the whole vitest suite running beside them",
+      "how": "node tools/test/under-load.mjs (built by TVSPS02): 20 runs of each test while typecheck, lint, check and the whole vitest suite run beside it (the real verify phases, reports kept out of .tmp/verify); the last checks of TVSPS02, TVSPS03, TVSPS04 and TVSPS06",
+      "step": "TVSPS06"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Measured: where the 1,310 s go, and the count guard"
+    },
+    {
+      "id": "M2",
+      "title": "The two 5 s tests, then structure: parallel phases, licence check, vitest work and shared setup"
+    },
+    {
+      "id": "M3",
+      "title": "The slowest files by cause, verify under 1,000 s"
+    },
+    {
+      "id": "M4",
+      "title": "Acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TVSPS01",
+      "title": "Measure pnpm verify per phase and per file; the test-count baseline and its compare tool",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Attributing the 1,310 s to causes is the judgment every later step builds on, and the count tool is the track's guard against a lost, skipped or renamed test, so opus with an opus review of the compare semantics; real-data mutation checks prove the tool on the actual baseline. Full verify exceeds the 1,000 s gate, so verify is skipped and its pieces are checked.",
+      "depends_on": [],
+      "covers": [
+        "QVSP.1"
+      ],
+      "checks": [
+        "node -e \"const b=JSON.parse(require('fs').readFileSync('tools/test/count-baseline.json','utf8'));const f=Object.entries(b.files||{});const t=f.reduce((s,[,v])=>s+v.tests,0);const bad=[];if(f.length<850)bad.push('only '+f.length+' files');if(t<32000)bad.push('only '+t+' tests');if(t!==b.tests)bad.push('tests '+b.tests+' is not the sum of the files '+t);if(!f.every(([k])=>/^(apps|packages|tools)\\/.+\\.test\\.tsx?$/.test(k)))bad.push('a file key is not a repository-relative test path');if(!/^[0-9a-f]{7,40}$/.test(b.commit||''))bad.push('no commit');if(!Array.isArray(b.sources)||!b.sources.length)bad.push('no sources');for(const [k,v] of f){const n=Object.values(v.names||{}).reduce((s,x)=>s+x[0],0);if(n!==v.tests){bad.push(k+': names count '+n+' is not tests '+v.tests);break}}if(bad.length){console.error('count-baseline: '+bad.join('; '));process.exit(1)}console.log('baseline '+f.length+' files, '+t+' tests')\"",
+        "node -e \"const t=require('fs').readFileSync('autobuild/reports/TVSPS01.md','utf8').split('\\n');const bad=[];const num=/^-?\\d+(\\.\\d+)?$/;for(const p of ['ensure','typecheck','typecheck (cold)','lint','check','check:licences','check:selftest','check:deploy-build','test','test:setup','test node','test browser','test:split','test:legacy','verify (whole)','verify (clean database)']){const l=t.find((x)=>x.startsWith('Phase '+p+': '));if(!l){bad.push('no line Phase '+p+':');continue}const v=l.slice(('Phase '+p+': ').length).split(/\\s*\\|\\s*/)[0].split(/[,;]\\s*/).map((s)=>s.replace(/ s$/,'').trim()).filter(Boolean);if((['verify (whole)','typecheck (cold)','test:split','test:legacy','verify (clean database)'].includes(p)?1:3)===3&&!/\\| *cpu /.test(l))bad.push('Phase '+p+': no | cpu note (user+sys seconds)');if(v.length<(['verify (whole)','typecheck (cold)','test:split','test:legacy','verify (clean database)'].includes(p)?1:3)||!v.every((s)=>num.test(s)))bad.push('Phase '+p+': needs '+((['verify (whole)','typecheck (cold)','test:split','test:legacy','verify (clean database)'].includes(p)?1:3)===1?'1':'3')+' readings in seconds')}const i=t.findIndex((x)=>x.startsWith('Slowest files:'));const rows=i<0?[]:t.slice(i+1).filter((x)=>/^\\| *\\d+ *\\|.*\\.test\\.tsx?\\x60? *\\|/.test(x));if(rows.length<20)bad.push('Slowest files: has '+rows.length+' of 20 rows');for(const w of ['Machine:','Database:','Count:','GitHub:','Named tests:','Limits:','Causes:'])if(!t.some((x)=>x.startsWith(w)))bad.push('no line '+w);if(bad.length){console.error('report TVSPS01: '+bad.join('; '));process.exit(1)}\"",
+        "node tools/checks/kpi-log.mjs KVSP1 && node tools/checks/kpi-log.mjs KVSP2",
+        "node tools/test/count.mjs --show tools/test/count-baseline.json",
+        {
+          "cmd": "node autobuild/checks/count-mutations.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm lint",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm exec vitest run tools/test/count.test.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages",
+        "apps",
+        "templates",
+        "e2e",
+        "vitest.config.ts",
+        "turbo.json",
+        "package.json",
+        "pnpm-lock.yaml",
+        "tools/verify.mjs",
+        "tools/checks",
+        "tools/db",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/accept/suites.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/FINDINGS.md",
+        "autobuild/checks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TVSPS02",
+      "title": "The two tests that time out at 5 s under load, repaired by cause, and the under-load harness",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding why a test is slow only under load needs profiling and judgment, and the repair must keep every assertion and the property test's rounds, which only a reader can confirm, so an opus review; it runs first after the measurement so the parallel-phases and vitest-layout steps are measured against tests that no longer time out, and the 20-run harness under the real verify phases proves it.",
+      "depends_on": [
+        "TVSPS01"
+      ],
+      "covers": [
+        "QVSP.3",
+        "QVSP.2"
+      ],
+      "checks": [
+        "node autobuild/checks/guards.mjs",
+        "node autobuild/checks/loosening.mjs",
+        "grep -qE 'round < 150;' packages/permissions/test/service.test.ts && grep -qE 'round < 300;' packages/permissions/test/service.test.ts",
+        {
+          "cmd": "pnpm typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm lint",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm exec vitest run packages/permissions/test/service.test.ts packages/server/test/custom-domains-safety.test.ts tools/test/under-load.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp/tvsp && rm -f .tmp/tvsp/s02-1.json && pnpm exec vitest run --shard=1/3 --reporter=dot --reporter=json --outputFile.json=.tmp/tvsp/s02-1.json",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "mkdir -p .tmp/tvsp && rm -f .tmp/tvsp/s02-2.json && pnpm exec vitest run --shard=2/3 --reporter=dot --reporter=json --outputFile.json=.tmp/tvsp/s02-2.json",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "mkdir -p .tmp/tvsp && rm -f .tmp/tvsp/s02-3.json && pnpm exec vitest run --shard=3/3 --reporter=dot --reporter=json --outputFile.json=.tmp/tvsp/s02-3.json",
+          "timeout_s": 1200
+        },
+        "node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/tvsp/s02-1.json .tmp/tvsp/s02-2.json .tmp/tvsp/s02-3.json",
+        {
+          "cmd": "node tools/test/under-load.mjs --runs 20 --file packages/permissions/test/service.test.ts --name 'nor through the union of several roles'",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "node tools/test/under-load.mjs --runs 20 --file packages/server/test/custom-domains-safety.test.ts --name 'email the admins of the tenant, and nobody else, once per event'",
+          "timeout_s": 3600
+        }
+      ],
+      "protect": [
+        "packages/permissions/src",
+        "tools/checks",
+        "tools/db",
+        "tools/verify.mjs",
+        "vitest.*",
+        "package.json",
+        "turbo.json",
+        ".env.test*",
+        "templates",
+        "e2e",
+        "pnpm-lock.yaml",
+        "tools/test/count.mjs",
+        "tools/test/count.test.ts",
+        "tools/test/count-baseline.json",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/accept/suites.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/FINDINGS.md",
+        "autobuild/checks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TVSPS03",
+      "title": "pnpm verify runs its phases in parallel, can run one phase alone and writes the vitest report; the licence check by cause",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The verify runner judges every later step and the licence check must not lose a package, so opus for the failure semantics and the equivalence proof, and an opus review that runs verify's planted-failure cases; verify is checked in pieces (including one phase through the new --only path) because the whole command still exceeds the 1,000 s gate.",
+      "depends_on": [
+        "TVSPS02"
+      ],
+      "covers": [
+        "QVSP.2",
+        "QVSP.5"
+      ],
+      "checks": [
+        "node autobuild/checks/guards.mjs",
+        "node autobuild/checks/loosening.mjs",
+        "node -e \"const n=JSON.parse(require('fs').readFileSync('tools/checks/index.json','utf8')).map((e)=>e.split(/\\s+/)[0]);for(const c of ['layout','pins','licences','imports','db-access','auth-imports','migrations','markers','no-eval','staff-jobs','logical-css','literal-text','no-crm-code','claude-md','ci-workflow','deploy-config','runbook','env-example','feature-keys','contract','pending','frozen','e2e-gate','findings','notify-only','egress-only','record-tables','deploy-build','selftest'])if(!n.includes(c)){console.error('pnpm check lost '+c);process.exit(1)}\"",
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs",
+        {
+          "cmd": "pnpm typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm lint",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "rm -rf node_modules/.cache/erp-licences && node tools/checks/licences.mjs",
+          "timeout_s": 240
+        },
+        {
+          "cmd": "node tools/checks/licences.mjs",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm check:selftest",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm exec vitest run tools/test/verify-runner.test.ts tools/test/verify-no-browser.test.ts tools/checks/test",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "mkdir -p .tmp/tvsp && rm -f .tmp/tvsp/s03-1.json && pnpm exec vitest run --shard=1/3 --reporter=dot --reporter=json --outputFile.json=.tmp/tvsp/s03-1.json",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "mkdir -p .tmp/tvsp && rm -f .tmp/tvsp/s03-2.json && pnpm exec vitest run --shard=2/3 --reporter=dot --reporter=json --outputFile.json=.tmp/tvsp/s03-2.json",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "mkdir -p .tmp/tvsp && rm -f .tmp/tvsp/s03-3.json && pnpm exec vitest run --shard=3/3 --reporter=dot --reporter=json --outputFile.json=.tmp/tvsp/s03-3.json",
+          "timeout_s": 1200
+        },
+        "node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/tvsp/s03-1.json .tmp/tvsp/s03-2.json .tmp/tvsp/s03-3.json",
+        {
+          "cmd": "node tools/test/under-load.mjs --runs 20 --file packages/permissions/test/service.test.ts --name 'nor through the union of several roles'",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "node tools/test/under-load.mjs --runs 20 --file packages/server/test/custom-domains-safety.test.ts --name 'email the admins of the tenant, and nobody else, once per event'",
+          "timeout_s": 3600
+        }
+      ],
+      "protect": [
+        "packages",
+        "apps",
+        "templates",
+        "e2e",
+        "vitest.*",
+        "pnpm-lock.yaml",
+        "tools/checks/verify-selftest.mjs",
+        ".env.test*",
+        "tools/test/under-load.mjs",
+        "tools/test/under-load.test.ts",
+        "tools/test/count.mjs",
+        "tools/test/count.test.ts",
+        "tools/test/count-baseline.json",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/accept/suites.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/FINDINGS.md",
+        "autobuild/checks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TVSPS04",
+      "title": "Vitest work and shared test setup: per-file overhead, workers and order, global setup and scratch databases",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Changes the test infrastructure every test runs on (pool, isolation, workers, global setup, scratch databases) where a mistake shows up as flakiness or a silently uncollected file, so opus with a review on opus at high; gated on the test phase run alone through verify's own runner, test:split, test:legacy at its limit, K1 and K2, and the two named tests under load.",
+      "depends_on": [
+        "TVSPS03"
+      ],
+      "covers": [
+        "QVSP.2",
+        "QVSP.5"
+      ],
+      "checks": [
+        "node autobuild/checks/guards.mjs",
+        "node autobuild/checks/loosening.mjs",
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs",
+        {
+          "cmd": "pnpm typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm lint",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm exec vitest run tools/test/vitest-projects.test.ts tools/test/verify-no-browser.test.ts tools/test/verify-runner.test.ts tools/db",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only test",
+          "timeout_s": 1500
+        },
+        "node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify",
+        "if pgrep -af '[p]rune-test-tenants|[d]eleteClosedTestTenants|[g]lobal-setup'; then echo 'a prune, delete or setup process outlived the test run'; exit 1; fi",
+        {
+          "cmd": "pnpm test:legacy",
+          "timeout_s": 250
+        },
+        {
+          "cmd": "pnpm test:split",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && pnpm kpi:k2 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/test/under-load.mjs --runs 20 --file packages/permissions/test/service.test.ts --name 'nor through the union of several roles'",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "node tools/test/under-load.mjs --runs 20 --file packages/server/test/custom-domains-safety.test.ts --name 'email the admins of the tenant, and nobody else, once per event'",
+          "timeout_s": 3600
+        }
+      ],
+      "protect": [
+        "packages/api-contract-admin/src",
+        "packages/api-contract/src",
+        "packages/blocks-staff/src",
+        "packages/blocks/src",
+        "packages/builder/src",
+        "packages/config/src",
+        "packages/egress/src",
+        "packages/einvoice/src",
+        "packages/formula/src",
+        "packages/i18n/src",
+        "packages/jobs/src",
+        "packages/money/src",
+        "packages/permissions/src",
+        "packages/print/src",
+        "packages/records/src",
+        "packages/runtime/src",
+        "packages/server-admin/src",
+        "packages/server/src",
+        "packages/tax/src",
+        "packages/ui/src",
+        "packages/workflow/src",
+        "packages/db/src/env.ts",
+        "packages/db/src/tenant-db.ts",
+        "packages/db/migrations",
+        "apps",
+        "templates",
+        "e2e",
+        "pnpm-lock.yaml",
+        "tools/checks/index.json",
+        "tools/checks/run.mjs",
+        "tools/checks/selftest.mjs",
+        "tools/checks/licences.mjs",
+        "tools/checks/lib.mjs",
+        "tools/checks/fixtures",
+        ".env.test*",
+        "tools/test/under-load.mjs",
+        "tools/test/under-load.test.ts",
+        "tools/test/count.mjs",
+        "tools/test/count.test.ts",
+        "tools/test/count-baseline.json",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/accept/suites.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/FINDINGS.md",
+        "autobuild/checks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TVSPS05a",
+      "title": "Keep the TVSPS05 repairs, narrow the isolated test set, until pnpm verify ends under 1,000 s",
+      "milestone": "M3",
+      "kind": "optimize",
+      "model": "opus",
+      "effort": "high",
+      "why": "Rescue of TVSPS05, which repaired 8 slow files (385 s -> 175 s) but ended at 826.6 s and 921.2 s, over the 900 s margin, and left test:split failing; its report puts the rest in the per-file import cost of 361 isolated test files and the frozen sql-isolation test under load, both in the vitest layout its brief protected. Same opus/high build and review, same checks, with the isolation lists of vitest.config.ts opened.",
+      "depends_on": [
+        "TVSPS04"
+      ],
+      "covers": [
+        "QVSP.2",
+        "QVSP.4",
+        "QVSP.5"
+      ],
+      "checks": [
+        "mkdir -p .tmp && sed 's#autobuild/reports/TVSPS05.md#autobuild/reports/TVSPS05a.md#; s#report TVSPS05#report TVSPS05a#g' autobuild/checks/s05-report.mjs > .tmp/s05a-report.mjs && node .tmp/s05a-report.mjs",
+        "node autobuild/checks/guards.mjs",
+        "node autobuild/checks/loosening.mjs",
+        "grep -qE 'round < 150;' packages/permissions/test/service.test.ts && grep -qE 'round < 300;' packages/permissions/test/service.test.ts",
+        "node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify",
+        {
+          "cmd": "base=$(node autobuild/checks/base.mjs); if git diff --name-only $base -- ':(glob)packages/*/src/**' packages/server/test/isolation packages/server/test/permissions packages/permissions/test packages/records/test | grep -q .; then pnpm kpi:k1 --gate && pnpm kpi:k2 --gate; else echo 'no product source, isolation or permission test changed'; fi",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:legacy",
+          "timeout_s": 250
+        },
+        {
+          "cmd": "pnpm test:split",
+          "timeout_s": 960
+        },
+        {
+          "cmd": "node tools/checks/verify-selftest.mjs",
+          "timeout_s": 3600
+        }
+      ],
+      "protect": [
+        "tools/verify*",
+        "tools/checks",
+        "tools/db/global-setup.mjs",
+        "package.json",
+        "turbo.json",
+        ".env.test*",
+        "tools/test/verify-*",
+        "packages/permissions/src",
+        "packages/db/src",
+        "packages/records/src",
+        "packages/server/src/auth",
+        "packages/db/migrations",
+        "templates",
+        "e2e",
+        "pnpm-lock.yaml",
+        "tools/test/under-load.mjs",
+        "tools/test/under-load.test.ts",
+        "tools/test/count.mjs",
+        "tools/test/count.test.ts",
+        "tools/test/count-baseline.json",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/accept/suites.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/FINDINGS.md",
+        "autobuild/checks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TVSPS06",
+      "title": "Acceptance: three verify runs in a row under 1,000 s (the first cold), counts, verify self-test, browser suite, under-load runs; documents",
+      "milestone": "M4",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs the suites and writes added sections from readings the brief names; the gate re-runs every suite with its own limit, the three verify runs as one command, and checks each document section, so sonnet at medium without a review; it repairs no code.",
+      "depends_on": [
+        "TVSPS05a"
+      ],
+      "covers": [
+        "QVSP.4",
+        "QVSP.5"
+      ],
+      "checks": [
+        "node autobuild/checks/guards.mjs",
+        "node autobuild/checks/loosening.mjs",
+        "node tools/checks/kpi-log.mjs KVSP1 && node tools/checks/kpi-log.mjs KVSP2 && node tools/checks/kpi-log.mjs KVSP3",
+        "node autobuild/checks/s06-docs.mjs",
+        "base=$(node autobuild/checks/base.mjs); git diff --numstat $base -- docs/ARCHITECTURE.md docs/HOWTO.md docs/KPI_LOG.md docs/BUILD_REPORT.md docs/DECISIONS.md | awk '$2 != 0 { print \"lines removed from \" $3; bad = 1 } END { exit bad }'",
+        "node tools/checks/report.mjs",
+        {
+          "cmd": "pnpm exec tsx tools/db/prune-test-tenants.mjs --all && for i in 1 2 3; do if [ $i = 1 ]; then rm -rf node_modules/.cache/erp-licences; export TURBO_FORCE=true; else unset TURBO_FORCE; fi; pnpm accept:run --only verify --strict || exit 1; echo \"verify run $i: $(node -e \"console.log(require('./docs/acceptance/suites.json').find((x)=>x.id==='verify').seconds)\") s\"; done",
+          "timeout_s": 3400
+        },
+        "node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify",
+        {
+          "cmd": "node tools/checks/verify-selftest.mjs",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "pnpm accept:run --only test:split,test:legacy,check:selftest --strict",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm accept:run --only test:e2e --strict",
+          "timeout_s": 2800
+        },
+        "node tools/accept/run.mjs --floor",
+        {
+          "cmd": "node tools/test/under-load.mjs --runs 20 --file packages/permissions/test/service.test.ts --name 'nor through the union of several roles'",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "node tools/test/under-load.mjs --runs 20 --file packages/server/test/custom-domains-safety.test.ts --name 'email the admins of the tenant, and nobody else, once per event'",
+          "timeout_s": 3600
+        }
+      ],
+      "protect": [
+        "packages",
+        "apps",
+        "templates",
+        "e2e",
+        "tools",
+        "vitest.*",
+        "turbo.json",
+        "package.json",
+        "pnpm-lock.yaml",
+        "docs/HUMAN_TODO.md",
+        "docs/RUNBOOK.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/accept/suites.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/FINDINGS.md",
+        "autobuild/checks"
+      ],
+      "review": null,
+      "skip_verify": true
+    }
+  ]
+}

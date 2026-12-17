@@ -6,6 +6,12 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { assertSafeDbRole, UnsafeDbRoleError } from '../../src/index.ts';
 import { LOCAL_SUPERUSER, unsafeDbEnv } from '../../src/testing.ts';
 
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
 const tag = randomBytes(4).toString('hex');
 const PASSWORD = 'scratch_local';
 const scratch = { bypass: `scratch_bypass_${tag}`, reader: `scratch_reader_${tag}` };

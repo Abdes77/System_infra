@@ -2,12 +2,18 @@
 // `platform.email_domains` and a fake provider that holds more domains; the listing names exactly
 // the domains no row holds, `--remove` removes exactly those, and a second run finds none.
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { newId } from '../../../packages/db/src/id.ts';
 import { purgeTenant, withConn } from '../../../packages/db/src/testing.ts';
 import { fakeEmailProvider } from '../../../packages/server/src/adapters/email-provider.ts';
 import { seedTenant } from '../../../packages/server/src/testing.ts';
 import { adminPlatformUrl, isPlatformDomain, platformDomains, runOrphans } from '../orphans.mjs';
+
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const RUN = newId().replaceAll('-', '').slice(-10);
 const name = (label: string) => `${label}-${RUN}.example.test`;
@@ -221,14 +227,14 @@ describe('email:orphans', () => {
 
   it('prints a count of 0 with the default fake provider', async () => {
     const saved = process.env.RESEND_API_KEY;
-    delete process.env.RESEND_API_KEY;
+    vi.stubEnv('RESEND_API_KEY', undefined);
     try {
       const lines: string[] = [];
       const result = await runOrphans({ argv: [], log: (l) => lines.push(l) });
       expect(result).toEqual({ orphans: [], removed: 0, failed: 0 });
       expect(lines).toEqual(['orphans: 0']);
     } finally {
-      if (saved !== undefined) process.env.RESEND_API_KEY = saved;
+      if (saved !== undefined) vi.stubEnv('RESEND_API_KEY', saved);
     }
   });
 });
