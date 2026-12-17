@@ -240,19 +240,37 @@ describe('loadPrintCtx for reports: hidden measures', () => {
       { fn: 'avg', field: AMOUNT },
     ];
     const flat = totalsNeed({ filter: tagged('T'), measures: all, report: true });
+    const { ctx, calls, empty } = await loadSpied(mover, [flat]);
+    expect(totalsCalls(calls)).toEqual([]);
+    expect(ctx.totals(flat)).toEqual({
+      groups: [{ key: null, values: [null, null] }],
+      truncated: false,
+    });
+    expect(empty).toEqual({ tooSlow: 0, refused: 0, groupsTruncated: 0 });
+  });
+
+  // Step T10BS08 (the K2 matrix of part 10B): a pivot or chart of one hidden measure printed an
+  // empty block; design section 5 (T10B) makes a hidden measure an empty column, the keys of the
+  // visible groupings kept.
+  it('keeps the groups when every measure is hidden: keys by a count, every value null', async () => {
+    const all: PrintTotalsNeed['measures'] = [
+      { fn: 'sum', field: AMOUNT },
+      { fn: 'avg', field: AMOUNT },
+    ];
     const grouped = totalsNeed({
       filter: tagged('T'),
       groupBy: { field: STAGE },
       measures: all,
       report: true,
     });
-    const { ctx, calls, empty } = await loadSpied(mover, [flat, grouped]);
-    expect(totalsCalls(calls)).toEqual([]);
-    expect(ctx.totals(flat)).toEqual({
-      groups: [{ key: null, values: [null, null] }],
-      truncated: false,
-    });
-    expect(ctx.totals(grouped)).toEqual({ groups: [], truncated: false });
+    const { ctx, calls, empty, hiddenFieldIds } = await loadSpied(mover, [grouped]);
+    // Only a count reaches the store; the hidden field never does.
+    expect(totalsCalls(calls).map((q) => q.measures)).toEqual([[{ fn: 'count' }]]);
+    expect(byKeys(ctx.totals(grouped))).toEqual([
+      { key: 'lead', values: [null, null] },
+      { key: 'won', values: [null, null] },
+    ]);
+    expect(hiddenFieldIds).toEqual([AMOUNT]);
     expect(empty).toEqual({ tooSlow: 0, refused: 0, groupsTruncated: 0 });
   });
 });

@@ -13,7 +13,8 @@
 //
 // Report blocks (design 2.22, 2.25, section 5 T10B) read through the same loader. A totals need
 // with `report: true` asks for the exact count, gives a measure over a field the person may not
-// see as `null` in each group (that measure never reaches the store), is `null` when its
+// see as `null` in each group (that measure never reaches the store; with every measure hidden a
+// grouped need still gets its groups, by a count it never shows), is `null` when its
 // `groupBy` or `thenBy` is hidden or unknown, and gets labels and names for the ids of its keys.
 // Print templates never set the flag and load as before. `deadline` stops a load before the next
 // store call (`PrintDeadlineError`), and `empty` says why lists and totals came back empty. The
@@ -615,7 +616,11 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
         totals.set(key, null);
         continue;
       }
-      if (plan.measures.length === 0) {
+      // Every measure hidden but grouped, in a report: the groups are keys of fields the person
+      // sees, so they come from the store by a count that `plan.at` (all -1) never shows (design
+      // section 5, T10B: a hidden measure is an empty column, not an empty block).
+      const keysOnly = plan.measures.length === 0 && need.groupBy !== undefined && plan.at !== null;
+      if (plan.measures.length === 0 && !keysOnly) {
         // Every measure is hidden: nothing to ask the store.
         const nulls = need.measures.map(() => null);
         totals.set(key, {
@@ -631,7 +636,7 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
           ...(need.filter ? { filter: need.filter } : {}),
           ...(need.groupBy ? { groupBy: need.groupBy } : {}),
           ...(need.thenBy ? { thenBy: need.thenBy } : {}),
-          measures: plan.measures,
+          measures: keysOnly ? [{ fn: 'count' }] : plan.measures,
           scope: storeScope,
           ...(need.report ? { exactCount: true } : {}),
         });
