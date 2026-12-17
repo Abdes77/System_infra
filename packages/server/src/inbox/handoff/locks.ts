@@ -71,9 +71,10 @@ export const CLOCK_SQL = `to_char(clock_timestamp() at time zone 'utc', 'YYYY-MM
 
 /**
  * The threads of the lead of `conversationId`'s identity, and that conversation itself (its
- * identity may have no lead yet), in the transaction's tenant.
+ * identity may have no lead yet), in the transaction's tenant. Parameters: `$1` the tenant id,
+ * `$2` the conversation id. Also read by `inbox.conversations.release` (`../ai/drafts.ts`).
  */
-const LEAD_THREADS_SQL = `with me as (
+export const LEAD_THREADS_SQL = `with me as (
     select t0.conversation_id, i0.lead_id
       from tenant.inbox_threads t0
       left join tenant.inbox_identities i0

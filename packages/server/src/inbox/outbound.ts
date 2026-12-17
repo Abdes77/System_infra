@@ -435,8 +435,11 @@ async function undoHold(tx: TenantWriteTx, hold: MemberHold): Promise<void> {
   );
 }
 
-/** After a member's hold: the bound `ai_state` shows `paused`, when the tenant's AI is on. */
-async function mirrorHold(db: TenantDb, actor: Actor, pause: PauseResult): Promise<void> {
+/**
+ * After a member's hold: the bound `ai_state` shows `paused`, when the tenant's AI is on. Also
+ * used by `inbox.conversations.takeOver` (`./ai/drafts.ts`).
+ */
+export async function mirrorHold(db: TenantDb, actor: Actor, pause: PauseResult): Promise<void> {
   if (pause.conversationIds.length === 0) return;
   try {
     if (!(await readAiSettings(db)).settings.enabled) return;
@@ -521,10 +524,18 @@ function messageValues(
     [f.kind]: 'text',
     [f.body]: text,
   };
-  const preview = cut(text.replace(/\s+/gu, ' ').trim(), PREVIEW_MAX);
+  const preview = outboundPreview(text);
   if (preview) values[f.preview] = preview;
   if (author === 'member' && actor.userId) values[f.author_user] = actor.userId;
   return values as ValuesPatch;
+}
+
+/**
+ * The record's `preview` of an outbound text: its white space folded, cut to `PREVIEW_MAX`
+ * characters (also for an approved draft whose text a member edited, `./ai/drafts.ts`).
+ */
+export function outboundPreview(text: string): string {
+  return cut(text.replace(/\s+/gu, ' ').trim(), PREVIEW_MAX);
 }
 
 /** Whether the store answers the record; a read it refuses counts as none. */
