@@ -116,3 +116,9 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TOBX | TOBXS01 | second look at the review of the scrub patterns (done on Opus at high) | `9467e8e`, `826b93a` |
 | TOBX | TOBXS02 | second look at the independent review (section 12) of the route limiter and `clientIp`, the track session's extra review of the review commit, and the closing repair (done on Opus at high) | `autobuild/archive/TOBX/FABLE_OWED.md` |
 | TOBX | TOBXS04 | second look at the independent review (section 12) of `GET /api/health/ready` (done on Opus at high) | `1df521a`, `5e72599` |
+| T11D | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/T11D/PLAN_REVIEW.md` |
+| T11D | T11DS04 | independent permissions review (section 12) of the six fleet and alert staff procedures, `fleet.read`, `alerts.manage`, and the role migration (spec: Fable at high; run on Opus at high) | `git log --oneline --grep '^T11DS04'` |
+| T11D | T11DS02 | independent isolation review (section 12) of the health pass's admin reads of every tenant database and the grouped open-failure count over `erp_dispatch` (run on Opus at high) | `git log --oneline --grep '^T11DS02'` |
+| T11D | T11DS03b | independent isolation review (section 12) of the hourly isolation check and the five alert rules (run on Opus at high) | `git log --oneline --grep '^T11DS03b'` |
+| T11D | T11DS05 | independent isolation review (section 12) of the T11D K1 cases and their fixes (run on Opus at high) | `git log --oneline --grep '^T11DS05'` |
+| T11D | T11DS04b | independent permissions review (section 12) of the `tenants.list` health input and summary field (run on Opus at high) | `git log --oneline --grep '^T11DS04b'` |
