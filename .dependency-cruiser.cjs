@@ -23,6 +23,7 @@ const folders = [
   'packages/print',
   'packages/records',
   'packages/runtime',
+  'packages/scheduling',
   'packages/server',
   'packages/server-admin',
   'packages/tax',
@@ -55,6 +56,7 @@ const allowed = {
   'packages/i18n': [],
   'packages/money': [],
   'packages/tax': [],
+  'packages/scheduling': [T('formula', { subs: ['dates'] })],
   'packages/ui': [T('i18n')],
   'packages/jobs': [T('db')],
   'packages/records': [T('db'), T('formula'), T('money')],
@@ -122,6 +124,7 @@ const allowed = {
     T('egress'),
     T('einvoice'),
     T('tax'),
+    T('scheduling'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
