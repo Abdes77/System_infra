@@ -1,8 +1,11 @@
 // The session a hand-off redemption creates on a tenant host (docs/contracts/tenancy.md §6.3):
 // a normal session of the sign-in library for the user, with the tenant set, and the host-only
 // cookie that carries it. A `support` hand-off (docs/ARCHITECTURE.md section 11) makes a session
-// that also names the staff member and ends one hour after redemption; the library's refresh
-// never extends it (the adapter keeps its expiry, `getSession` caps it at creation plus one hour).
+// that also names the staff member and ends one hour after redemption; nothing extends it (the
+// library's renewal is off, `signin_session_touch` skips it, `auth_session_update` keeps its
+// expiry, `getSession` caps it at creation plus one hour). The session hook (./signin-hooks.ts)
+// gives a support session `methods = {support}`; a hand-off session made without sign-in values
+// keeps the six columns of design 3.1 null (step T05S05 passes the hand-off's).
 import { makeSignature } from 'better-auth/crypto';
 import { createAuth } from './index.ts';
 import { instanceOf, SUPPORT_SESSION_SECONDS } from './instance.ts';

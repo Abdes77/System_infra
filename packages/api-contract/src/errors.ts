@@ -17,6 +17,7 @@ export const ERROR_CODES = [
   'REFRESH_REQUIRED',
   'SEAT_LIMIT',
   'QUERY_LIMIT',
+  'SIGNIN_REQUIRED',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -50,6 +51,18 @@ export const queryLimitDataSchema = z.object({
   field: z.string().optional(),
 });
 
+/**
+ * `SIGNIN_REQUIRED` (docs/design/part-05.md 4.6): the session may not do this until the person
+ * signs in again. `reason`: `second-factor` (the session lacks the second factor the tenant
+ * requires), `fresh` (the sign-in is older than the step allows), `policy` (the sign-in does not
+ * satisfy the tenant's policy); `methods` the accepted ones, `secondFactor` whether one is needed.
+ */
+export const signinRequiredDataSchema = z.object({
+  reason: z.enum(['second-factor', 'fresh', 'policy']),
+  methods: z.array(z.string()).optional(),
+  secondFactor: z.boolean().optional(),
+});
+
 export const ERRORS = {
   UNAUTHENTICATED: { status: 401, message: 'Sign-in required' },
   FORBIDDEN: { status: 403, message: 'Not allowed' },
@@ -62,6 +75,7 @@ export const ERRORS = {
   REFRESH_REQUIRED: { status: 409, message: 'Reload required', data: refreshRequiredDataSchema },
   SEAT_LIMIT: { status: 402, message: 'No seat left', data: seatLimitDataSchema },
   QUERY_LIMIT: { status: 422, message: 'The query needs an index', data: queryLimitDataSchema },
+  SIGNIN_REQUIRED: { status: 403, message: 'Sign in again', data: signinRequiredDataSchema },
 } as const satisfies Record<ErrorCode, { status: number; message: string; data?: z.ZodType }>;
 
 /** The HTTP status of each code. */
@@ -74,3 +88,4 @@ export type ConflictData = z.infer<typeof conflictDataSchema>;
 export type RefreshRequiredData = z.infer<typeof refreshRequiredDataSchema>;
 export type SeatLimitData = z.infer<typeof seatLimitDataSchema>;
 export type QueryLimitData = z.infer<typeof queryLimitDataSchema>;
+export type SigninRequiredData = z.infer<typeof signinRequiredDataSchema>;

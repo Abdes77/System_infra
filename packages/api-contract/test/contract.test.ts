@@ -190,7 +190,15 @@ describe('error codes', () => {
       REFRESH_REQUIRED: 409,
       SEAT_LIMIT: 402,
       QUERY_LIMIT: 422,
+      SIGNIN_REQUIRED: 403,
     });
+  });
+
+  it('carries the reason, the methods and the second factor on SIGNIN_REQUIRED', () => {
+    const data = { reason: 'policy', methods: ['email-code', 'passkey'], secondFactor: true };
+    expect(ERRORS.SIGNIN_REQUIRED.data.parse(data)).toEqual(data);
+    expect(ERRORS.SIGNIN_REQUIRED.data.parse({ reason: 'fresh' })).toEqual({ reason: 'fresh' });
+    expect(ERRORS.SIGNIN_REQUIRED.data.safeParse({ reason: 'other' }).success).toBe(false);
   });
 
   it('carries the code, the type and the field on QUERY_LIMIT, and never a count', () => {

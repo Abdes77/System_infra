@@ -1,7 +1,9 @@
-// createAuth(deps): the client sign-in instance (docs/contracts/tenancy.md §6.1 and §7,
+// createAuth(deps): the client sign-in instance (docs/contracts/tenancy.md §6.1, §6.4 and §7,
 // docs/ARCHITECTURE.md sections 11 and 12): Better Auth with the email-code, organization and
-// Stripe plugins on schema `auth`. Six-digit codes stored hashed, 30-day sessions, host-only cookies, ids from
-// newId(). Users cannot create organizations; the library's roles are never read by the product.
+// Stripe plugins on schema `auth`. Six-digit codes stored hashed, host-only cookies, ids from
+// newId(). A session lasts as its row says (./signin-session.ts): the library's own renewal is
+// off and only `signin_session_touch` extends a session. Users cannot create organizations; the
+// library's roles are never read by the product.
 // The plugins of every sign-in method (docs/design/part-05.md 4.2: two-factor, passkey, generic
 // OAuth for Google and Microsoft; email and password with sign-up off) are always mounted, so every
 // route the instance will serve is registered and classified (./allow-list.ts); `authRouter`
@@ -9,7 +11,7 @@
 // Microsoft are configured only when `deployedMethods()` holds them.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { passkey } from '@better-auth/passkey';
-import { authDb, getTenantDb, normaliseHost, platformApi } from '@erp/db';
+import { authDb, getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setUserRoles } from '@erp/permissions/server';
 import { betterAuth } from 'better-auth';
@@ -22,12 +24,13 @@ import { scrubSecrets } from '../adapters/scrub.ts';
 import { tenantLimits } from '../billing/index.ts';
 import { billingPlugin } from '../billing/plugin.ts';
 import { receiveWebhook, STRIPE_WEBHOOK_PATH, WebhookError } from '../billing/webhook.ts';
-import { appDomain as domainOf, platformAppHost, resolveWorkspace } from '../domain.ts';
+import { appDomain as domainOf, platformAppHost } from '../domain.ts';
 import { signInCodeMessage } from '../emails/index.ts';
 import { functionAdapter, sweepExpiredVerifications } from './adapter-functions.ts';
 import { AUTH_BASE_PATH } from './allow-list.ts';
 import { type RequestActor, recordChange } from './changes.ts';
 import { limitCodeRequests, rateLimitStorage, SEND_CODE_PATH } from './rate-limit.ts';
+import { hostOf, type SessionAdapter, sessionCreateHooks, tenantOfHost } from './signin-hooks.ts';
 import { deployedMethods } from './signin-methods.ts';
 // A cycle (./signin-providers.ts reads LOCAL_ENVS of this file): both sides read the other's
 // constants only inside functions, never while the modules load.
@@ -36,7 +39,16 @@ import { widenTwoFactorAfter } from './two-factor.ts';
 import type { AuthDeps, AuthEndpoint, ClientAuth } from './types.ts';
 
 const DAY = 24 * 60 * 60;
+/**
+ * How long an unused session lasts where every session "stays signed in" (the legacy policy and
+ * a row from before the release, design 2.5 and 3.1). The row decides: the session hook sets
+ * `expires_at` from the host's policy, and only `signin_session_touch` moves it.
+ */
 export const SESSION_SECONDS = 30 * DAY;
+/** The lifetime of the session cookie and the library's default expiry (design 2.8). */
+export const SESSION_COOKIE_SECONDS = 90 * DAY;
+/** A step-up needs a sign-in no older than this (design 2.7, the library's `freshAge`). */
+export const SIGNIN_FRESH_SECONDS = 15 * 60;
 export const CODE_SECONDS = 10 * 60;
 /** A support sign-in lasts at most one hour from its redemption and is never extended. */
 export const SUPPORT_SESSION_SECONDS = 60 * 60;
@@ -93,20 +105,6 @@ export function authSecret(): string {
 export function secureCookies(): boolean {
   const domain = appDomain();
   return !(domain === 'localhost' || domain.endsWith('.localhost'));
-}
-
-/** The hostname of the request a hook runs for, or null for a call from server code. */
-function hostOf(ctx: HookContext | null | undefined): string | null {
-  if (ctx?.request) return new URL(ctx.request.url).host;
-  return ctx?.headers?.get('host') ?? null;
-}
-
-/**
- * §6.1: the tenant `resolveTenant` gives for the request's hostname (none on app.<domain>), through
- * `resolveWorkspace`, so a platform host of test hosting never carries one.
- */
-async function tenantOfHost(host: string): Promise<string | null> {
-  return (await resolveWorkspace(host))?.tenantId ?? null;
 }
 
 /** The route a code is redeemed on (allow-listed). */
@@ -303,6 +301,7 @@ function build(deps: AuthDeps) {
     instance?: {
       api: { getSession: (input: never) => Promise<unknown> };
       $context: Promise<{
+        internalAdapter: SessionAdapter;
         adapter: {
           update(input: {
             model: string;
@@ -373,6 +372,11 @@ function build(deps: AuthDeps) {
   // The methods switched on when the instance is built: only they get their providers.
   const deployed = deployedMethods(process.env, deps.builtMethods);
 
+  const sessionHooks = sessionCreateHooks(deps, async () => {
+    if (!self.instance) throw new Error('auth: the instance is not built yet');
+    return (await self.instance.$context).internalAdapter;
+  });
+
   const instance = betterAuth({
     appName: 'ERP',
     secret: authSecret(),
@@ -382,8 +386,9 @@ function build(deps: AuthDeps) {
     baseURL: { allowedHosts: ['*'], protocol: 'auto', fallback: originOf(undefined) },
     trustedOrigins: (request) => (request ? [new URL(request.url).origin] : []),
     // No table SQL: every row of `auth` is reached through a keyed function (F-01,
-    // ./adapter-functions.ts). Support sessions keep their expiry: `auth_session_update` never
-    // moves it later, so the refresh below (`updateAge`) cannot extend them.
+    // ./adapter-functions.ts). The library never extends a session (`disableSessionRefresh`
+    // below); `auth_session_update` caps a raise of `expires_at` all the same, and never moves a
+    // support session's later.
     database: functionAdapter(),
     // The library's clean-up asks for expired rows by expiry alone, which no key serves; the code
     // routes delete them through `auth_verification_delete_expired` instead (hook below).
@@ -433,9 +438,12 @@ function build(deps: AuthDeps) {
       },
       customStorage: rateLimitStorage('auth', limitsDb),
     },
+    // Design 2.8: the library's renewal is off; each row carries its own limits, set by the hook
+    // below, and `signin_session_touch` (./signin-session.ts) is the only thing that extends it.
     session: {
-      expiresIn: SESSION_SECONDS,
-      updateAge: DAY,
+      expiresIn: SESSION_COOKIE_SECONDS,
+      disableSessionRefresh: true,
+      freshAge: SIGNIN_FRESH_SECONDS,
       additionalFields: {
         tenantId: { type: 'string', required: false, input: false },
         supportStaffId: { type: 'string', required: false, input: false },
@@ -443,6 +451,14 @@ function build(deps: AuthDeps) {
         // The normalised hostname the session was created on (design 2.7): deactivating a custom
         // domain ends the sessions of that name. Set by the hook below only.
         host: { type: 'string', required: false, input: false },
+        // Design 3.1 and 4.2: how and when the person proved who they are, and the session's own
+        // limits. Set by the hook below only; no request input reaches them.
+        methods: { type: 'string[]', required: false, input: false },
+        authenticatedAt: { type: 'date', required: false, input: false },
+        remember: { type: 'boolean', required: false, input: false },
+        idleSeconds: { type: 'number', required: false, input: false },
+        absoluteExpiresAt: { type: 'date', required: false, input: false },
+        pending: { type: 'string', required: false, input: false },
       },
     },
     advanced: {
@@ -455,25 +471,10 @@ function build(deps: AuthDeps) {
       ipAddress: { ipAddressHeaders: ['x-forwarded-for'] },
     },
     databaseHooks: {
-      session: {
-        create: {
-          // §6.1: the tenant of the hostname the session is issued on; nothing else sets it. The
-          // session also records that hostname as `resolveTenant` compares it (lower case, no
-          // port, no trailing dot), so `domain_deactivate` finds the sessions of a custom domain.
-          // A request's own host always wins; only server code without a request (the hand-off,
-          // ./handoff.ts) gives the tenant and host itself; a server call gives none: null.
-          before: async (session, ctx) => {
-            const requestHost = hostOf(ctx as HookContext | null);
-            const given = session as { tenantId?: string | null; host?: string | null };
-            const tenantId = requestHost
-              ? await tenantOfHost(requestHost)
-              : (given.tenantId ?? null);
-            const named = requestHost ?? given.host ?? null;
-            const host = named ? normaliseHost(named) || null : null;
-            return { data: { ...session, tenantId, host } };
-          },
-        },
-      },
+      // §6.1 and design 4.2 (./signin-hooks.ts): the tenant and host of the session, then how
+      // and when the person proved who they are and the session's limits; R-A and the host's
+      // policy refuse; the after hook deletes a session that raced a policy change.
+      session: { create: sessionHooks },
     },
     hooks: {
       // At most five sign-in codes an hour for one address, from any client address. An

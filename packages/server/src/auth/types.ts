@@ -61,4 +61,16 @@ export interface AuthSession {
   tenantId: string | null;
   expiresAt: Date;
   supportStaffId: string | null;
+  /**
+   * How the person proved who they are (design 4.2): `email-code`, `password`, `passkey`,
+   * `google`, `microsoft`, plus `totp` or `backup-code`; `support` for a support session.
+   * `['email-code']` for a row from before the release.
+   */
+  methods: string[];
+  /** When they did (the row's `created_at` for a row from before the release). */
+  authenticatedAt: Date;
+  /** The "Stay signed in" choice that selected the idle limit (true for an old row). */
+  remember: boolean;
+  /** `second-factor` for an enrolment-only session (rule R-B), else null. */
+  pending: 'second-factor' | null;
 }

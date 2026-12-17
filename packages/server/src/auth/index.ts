@@ -4,6 +4,12 @@
 
 import { createClientAuth, instanceOf, provisioning, SUPPORT_SESSION_SECONDS } from './instance.ts';
 import { routerOver } from './router.ts';
+import {
+  readSessionSignin,
+  type SessionRowLike,
+  sessionState,
+  touchIfDue,
+} from './signin-session.ts';
 import type { AuthDeps, AuthRouter, AuthSession, ClientAuth } from './types.ts';
 
 export {
@@ -22,7 +28,13 @@ export {
   type HandoffSession,
   supportSessionEnd,
 } from './handoff.ts';
-export { CODE_SECONDS, SESSION_SECONDS, SUPPORT_SESSION_SECONDS } from './instance.ts';
+export {
+  CODE_SECONDS,
+  SESSION_COOKIE_SECONDS,
+  SESSION_SECONDS,
+  SIGNIN_FRESH_SECONDS,
+  SUPPORT_SESSION_SECONDS,
+} from './instance.ts';
 export {
   countSeats,
   findMember,
@@ -43,6 +55,13 @@ export {
   userTenants,
 } from './members.ts';
 export { assertSigninConfig } from './signin-providers.ts';
+export {
+  assertFreshSignIn,
+  type SessionState,
+  sessionState,
+  signinRequired,
+  touchIfDue,
+} from './signin-session.ts';
 export type { AuthDeps, AuthEndpoint, AuthRouter, AuthSession, ClientAuth } from './types.ts';
 
 let shared: ClientAuth | undefined;
@@ -66,26 +85,38 @@ export function authRouter(auth?: ClientAuth): AuthRouter {
 }
 
 /**
- * The session of a request's cookie, or null. A support session ends one hour after it was
- * created whatever its row says, so nothing that touched the row can make it last longer.
+ * The session of a request's cookie, or null. The library is asked without its renewal
+ * (`disableRefresh`; design 2.8). A support session ends one hour after it was created whatever
+ * its row says, so nothing that touched the row can make it last longer. A session whose user has
+ * an authenticator while its methods hold no second factor is treated as absent (rule R-A, its
+ * second layer: tenancy.md §6.6). A session past its total limit is absent too. When the row just
+ * read shows less than 90 % of its idle limit left (or no total limit yet, a row from before the
+ * release), `touchIfDue` extends it; otherwise the read costs no statement beyond the library's.
  */
 export async function getSession(request: Request, auth?: ClientAuth): Promise<AuthSession | null> {
   const instance = instanceOf(auth ?? sharedAuth());
   const headers = new Headers(request.headers);
   headers.set('host', new URL(request.url).host);
-  const found = await instance.api.getSession({ headers });
+  const found = await instance.api.getSession({ headers, query: { disableRefresh: true } });
   if (!found) return null;
-  const session = found.session as typeof found.session & {
-    tenantId?: string | null;
-    supportStaffId?: string | null;
-  };
+  const session = found.session as typeof found.session &
+    SessionRowLike & { tenantId?: string | null; supportStaffId?: string | null };
   const supportStaffId = session.supportStaffId ?? null;
+  const now = new Date();
   let expiresAt = new Date(session.expiresAt);
   if (supportStaffId) {
     const limit = new Date(session.createdAt).getTime() + SUPPORT_SESSION_SECONDS * 1000;
-    if (!(limit > Date.now())) return null;
+    if (!(limit > now.getTime())) return null;
     if (expiresAt.getTime() > limit) expiresAt = new Date(limit);
   }
+  const signin = readSessionSignin(session);
+  const user = found.user as typeof found.user & { twoFactorEnabled?: boolean | null };
+  if (sessionState({ ...signin, supportStaffId }, user) === 'insufficient') return null;
+  if (signin.absoluteExpiresAt && !(signin.absoluteExpiresAt.getTime() > now.getTime())) {
+    return null;
+  }
+  const moved = await touchIfDue({ ...session, supportStaffId }, now);
+  if (moved) expiresAt = new Date(moved);
   return {
     sessionId: session.id,
     userId: found.user.id,
@@ -93,6 +124,10 @@ export async function getSession(request: Request, auth?: ClientAuth): Promise<A
     tenantId: session.tenantId ?? null,
     expiresAt,
     supportStaffId,
+    methods: signin.methods,
+    authenticatedAt: signin.authenticatedAt,
+    remember: signin.remember,
+    pending: signin.pending,
   };
 }
 

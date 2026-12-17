@@ -351,7 +351,9 @@ export function functionAdapter(db: AuthDb = authDb(), opts: FunctionAdapterOpti
         supportsJSON: false,
         supportsDates: true,
         supportsBooleans: true,
-        supportsArrays: false,
+        // The session's `methods` (`text[]`, docs/design/part-05.md 3.1) go to the functions as a
+        // JSON array, which `jsonb_populate_record` stores as an array (a JSON text would not).
+        supportsArrays: true,
         customIdGenerator: () => newId(),
         transaction: inTransaction
           ? false

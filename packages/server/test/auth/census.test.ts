@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import type { AuthDb } from '@erp/db';
 import type { BetterAuthOptions } from 'better-auth';
 import { organization, twoFactor } from 'better-auth/plugins';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AuthKeyRequiredError, functionAdapter } from '../../src/auth/adapter-functions.ts';
 import { authRouter, createAuth } from '../../src/auth/index.ts';
 import {
@@ -246,9 +246,17 @@ describe('fail closed: a query on no key throws AUTH_KEY_REQUIRED and sends no S
 
 describe('passkeys through the keyed functions (the field credentialID is the column credential_id)', () => {
   // The passkey routes are dormant behind the router (`passkey` is not built): the library is
-  // called itself, as server code may, on the platform address its relying party names.
+  // called itself, as server code may, on the platform address its relying party names. The
+  // session hook (T05S04) accepts a passkey sign-in only where the host's policy does, so the
+  // method counts as built for this instance and is switched on while these cases run.
   const box = codeBox();
-  const auth = createAuth({ sendCode: box.sendCode });
+  const auth = createAuth({ sendCode: box.sendCode, builtMethods: ['passkey'] });
+  beforeAll(() => {
+    vi.stubEnv('SIGNIN_METHODS', 'passkey');
+  });
+  afterAll(() => {
+    vi.unstubAllEnvs();
+  });
   const host = `app.${process.env.APP_DOMAIN ?? 'erp.test'}`;
   const library = async (request: Request) => {
     const res = await auth.handler(request);
