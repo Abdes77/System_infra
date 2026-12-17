@@ -69,6 +69,10 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   workflow_approvals: { restore: 'restore' },
   workflow_approval_assignees: { restore: 'restore' },
   workflow_schedules: { restore: 'restore' },
+  // TSCH: the schedule's bindings and meeting rules (configuration, as inbox_settings), and the
+  // holds of the booking records, restored with those records.
+  schedule_settings: { restore: 'restore' },
+  schedule_holds: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },
@@ -94,6 +98,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   workflow_hooks: { restore: 'keep' },
   workflow_hook_receipts: { restore: 'keep' },
   workflow_usage: { restore: 'keep' },
+  // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
+  // not undo them.
+  schedule_calendly: { restore: 'keep' },
   // counter: sequences of issued numbers.
   record_counters: { restore: 'counter', columns: ['next_value'] },
   // guard: a run is refused when the tenant's live rows differ from the snapshot's.
