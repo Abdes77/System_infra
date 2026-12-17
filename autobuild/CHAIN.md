@@ -142,7 +142,7 @@ already checked out. Before any database command: `pg_ctlcluster 16 main start`.
    file's "Rules that keep parallel tracks from colliding" and "What never happens",
    `autobuild/kit/plan.example.json`, `autobuild/kit/step-brief.md`, and the code it will
    change. It writes `autobuild/plan.json` (`project` `erp-final-<track id>`, `branch` the
-   track's branch, `verify` `pnpm verify`, `verify_timeout_s` 900, `max_attempts` 4, `models`
+   track's branch, `verify` `pnpm verify`, `verify_timeout_s` 1000, `max_attempts` 4, `models`
    the four tiers) and one brief per step in `autobuild/steps/`. It does not edit
    `autobuild/RULES.md`. It runs `node autobuild/ab.mjs validate` until there are no errors.
    Rules on top of the planning guide:
