@@ -6,5 +6,5 @@ Fable look is owed. A second look reads the step's brief, the diff of its commit
 report, repairs what it finds with a test, and keeps `pnpm verify` green.
 
 - plan review | completeness and architecture critic of the plan (spec: fable high) | `autobuild/archive/T09B/PLAN_REVIEW.md`
-- T09BS02 | independent review of what a user is given (the keep rule of `resolveConfig` for views) and who may edit a view (the `views.core` feature rule of `builder.draftApply`) | commits: (filled at closing)
-- T09BS04 | independent review of the keep rule and the view expansion end to end (every path by which a view reaches a user or a draft) | commits: (filled at closing)
+- T09BS02 | independent review of what a user is given (the keep rule of `resolveConfig` for views) and who may edit a view (the `views.core` feature rule of `builder.draftApply`) | commits: c2f77ca9 52531b7b
+- T09BS04 | independent review of the keep rule and the view expansion end to end (every path by which a view reaches a user or a draft) | commits: ca6dde35 bcd6ef14
