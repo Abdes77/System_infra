@@ -381,6 +381,45 @@ describe('policyOf', () => {
     expect(r.version).toBe(1);
   });
 
+  it('a tenant with both keys and no row has the default (cut to the emailed code here)', async () => {
+    const tenant = await createTestTenant();
+    const r = await policyOf(tenant.tenantId, features(['signin.methods', 'signin.policy']), env);
+    expect(r.policy).toEqual({ ...DEFAULT_POLICY, methods: ['email-code'] });
+    expect(r.version).toBe(0);
+  });
+
+  it('a tenant with signin.policy only and a row has the row, cut to the emailed code', async () => {
+    const tenant = await createTestTenant();
+    await insertRow(tenant);
+    const r = await policyOf(tenant.tenantId, features(['signin.policy']), env);
+    expect(r.policy).toEqual({
+      methods: ['email-code'],
+      secondFactor: 'optional',
+      ...ROW_LIMITS,
+    });
+    expect(r.version).toBe(1);
+  });
+
+  it('the default reader sees keys granted by an override, and then reads the row', async () => {
+    const tenant = await createTestTenant();
+    await insertRow(tenant);
+    await withConn('migrator', 'platform', async (c) => {
+      for (const key of ['signin.methods', 'signin.policy']) {
+        await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
+          key,
+        ]);
+      }
+      await c.query(
+        `insert into platform.tenant_overrides (tenant_id, features)
+         values ($1, '{"signin.methods": true, "signin.policy": true}'::jsonb)`,
+        [tenant.tenantId],
+      );
+    });
+    const r = await policyOf(tenant.tenantId, {}, env);
+    expect(r.policy).toEqual({ methods: ['email-code'], secondFactor: 'optional', ...ROW_LIMITS });
+    expect(r.version).toBe(1);
+  });
+
   it('a row of another tenant is never read', async () => {
     const a = await createTestTenant();
     const b = await createTestTenant();
