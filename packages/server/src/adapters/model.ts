@@ -221,8 +221,11 @@ async function liveTurn(input: AskModelInput, key: string): Promise<ModelTurn> {
     ...(input.output ? { output: Output.object({ schema: input.output }) } : {}),
     ...(input.signal ? { abortSignal: input.signal } : {}),
   });
-  // Reading `result.output` throws `NoObjectGeneratedError` when the reply does not match.
-  const object = input.output ? (result.output as unknown) : undefined;
+  // A reply that does not match the schema makes `generateText` reject with
+  // `NoObjectGeneratedError`. A turn that ends in tool calls has no structured answer yet
+  // (`result.output` would throw `NoOutputGeneratedError`): its tool calls go back to the caller.
+  const object =
+    input.output && result.toolCalls.length === 0 ? (result.output as unknown) : undefined;
   return {
     text: result.text,
     toolCalls: result.toolCalls.map((c) => ({

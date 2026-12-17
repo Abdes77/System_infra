@@ -184,6 +184,39 @@ describe('structured output, limits and usage (TEVLS01b)', () => {
     expect(turn.model).toBe('model-under-test');
     expect(requests[0]?.body.max_tokens).toBe(77);
     expect(requests[0]?.signal).toBeInstanceOf(AbortSignal);
+    // The request's signal follows the caller's: aborting the caller's controller aborts it.
+    expect(requests[0]?.signal?.aborted).toBe(false);
+    controller.abort();
+    expect(requests[0]?.signal?.aborted).toBe(true);
+  });
+
+  it('live: with output and tools, a turn that calls a tool returns its tool calls and no object', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-test');
+    vi.stubEnv('AI_MODEL', 'model-under-test');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        const reply = anthropicReply([
+          { type: 'tool_use', id: 'toolu_9', name: 'lookup', input: { key: 'a' } },
+        ]);
+        const body = (await reply.json()) as Record<string, unknown>;
+        return new Response(JSON.stringify({ ...body, stop_reason: 'tool_use' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }),
+    );
+    const turn = await askModel({
+      system: 'judge',
+      messages: [{ role: 'user', content: 'Rate it' }],
+      tools: {
+        lookup: { description: 'Looks up a key.', inputSchema: z.object({ key: z.string() }) },
+      },
+      output: answerSchema,
+    });
+    expect(turn.toolCalls).toEqual([{ id: 'toolu_9', name: 'lookup', input: { key: 'a' } }]);
+    expect(turn).not.toHaveProperty('object');
+    expect(turn.usage).toEqual({ input: 21, output: 9 });
   });
 
   it('live: a reply that does not match the schema rejects with NoObjectGeneratedError', async () => {
