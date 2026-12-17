@@ -35,4 +35,13 @@ export {
   procedure,
   SCOPES,
 } from './meta.ts';
+export { type PortalContract, portalContract } from './portal/contract.ts';
+export {
+  PORTAL_ACCESS,
+  PORTAL_EFFECTS,
+  type PortalAccess,
+  type PortalEffect,
+  type PortalProcedureMeta,
+  portalProcedure,
+} from './portal/meta.ts';
 export * as schemas from './schemas/index.ts';

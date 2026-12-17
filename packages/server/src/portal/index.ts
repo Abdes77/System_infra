@@ -1,0 +1,45 @@
+// @erp/server/portal: the portal API (docs/design/part-20.md 4.2). The hosting entry of the portal
+// (T20AS05) imports this and nothing of the member API, so the sign-in library is never loaded.
+export { createPortalApp, PORTAL_START_MIN_MS, type PortalAppDeps } from './app.ts';
+export type {
+  PortalContext,
+  PortalEnv,
+  PortalLinkInfo,
+  PortalSubject,
+  PortalUserInfo,
+} from './context.ts';
+export {
+  PORTAL_DOMAIN_INVALID,
+  portalDomain,
+  portalDomainProblem,
+  portalHostFor,
+  portalLabelOf,
+  portalUrlFor,
+} from './domain.ts';
+export { portalHostStage, resolvePortalHost } from './host.ts';
+export {
+  PORTAL_LOGO_PATH,
+  type PortalRouteModule,
+  portalBootstrapRoute,
+  portalHealthRoute,
+  portalLogoRoute,
+  portalRoutes,
+} from './routes/index.ts';
+export {
+  PORTAL_RPC_PREFIX,
+  type PortalRpcDeps,
+  portalImpl,
+  portalRouter,
+  portalRpcStage,
+} from './rpc.ts';
+export {
+  BOOTSTRAP_PATH,
+  dropPortalSettings,
+  PORTAL_SETTINGS_TTL_MS,
+  type PortalSettings,
+  type PortalSettingsReader,
+  type PortalStateDeps,
+  portalSettingsReader,
+  portalStateStage,
+  readPortalSettings,
+} from './state.ts';

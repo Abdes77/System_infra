@@ -13,7 +13,8 @@
     "./emails": "./src/emails/index.ts",
     "./connectors/registry": "./src/connectors/types/index.ts",
     "./print": "./src/print/index.ts",
-    "./domain": "./src/domain.ts"
+    "./domain": "./src/domain.ts",
+    "./portal": "./src/portal/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

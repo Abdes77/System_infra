@@ -14,6 +14,7 @@ import {
   provisionOrganization,
 } from './auth/index.ts';
 import { instanceOf } from './auth/instance.ts';
+import { createPortalApp, type PortalAppDeps } from './portal/index.ts';
 import { EMAIL_EVENTS_PATH } from './routes/email-events.ts';
 
 export interface SeedTenantInput {
@@ -54,6 +55,15 @@ export interface TestApp {
   fetch(request: Request): Promise<Response>;
   /** A client on one hostname, with a session's cookie or (null) without one. */
   as(session: { cookie: string } | null, host: string): TestClient;
+}
+export interface PortalTestClient extends TestClient {
+  /** `POST https://<host><path>` with a JSON body; redirects are not followed. */
+  post(path: string, body: unknown): Promise<Response>;
+}
+export interface PortalTestApp {
+  fetch(request: Request): Promise<Response>;
+  /** A client on one portal hostname, with a portal session's cookie or (null) without one. */
+  as(session: { cookie: string } | null, host: string): PortalTestClient;
 }
 
 /** The staff feature `admin.core` and the tenant entitlement `staff` belong to no test plan. */
@@ -198,6 +208,45 @@ export async function signInAs(email: string, host: string): Promise<TestSession
   return { cookie, userId: user.id, host };
 }
 
+/** A client of an app on one hostname: same-origin requests with the session's cookie, if any. */
+function clientOn(
+  fetch: (request: Request) => Promise<Response>,
+  session: { cookie: string } | null,
+  host: string,
+): PortalTestClient {
+  const headers = (extra: Record<string, string> = {}): Record<string, string> => ({
+    origin: `https://${host}`,
+    ...(session ? { cookie: session.cookie } : {}),
+    ...extra,
+  });
+  return {
+    async call(procedure, input) {
+      const path = procedure.split('.').join('/');
+      const res = await fetch(
+        new Request(`https://${host}/api/rpc/${path}`, {
+          method: 'POST',
+          headers: headers({ 'content-type': 'application/json' }),
+          body: JSON.stringify({ json: input }),
+        }),
+      );
+      const text = await res.text();
+      const body = text ? (JSON.parse(text) as { json?: unknown }) : {};
+      return { status: res.status, data: body.json };
+    },
+    get: (path) =>
+      fetch(new Request(`https://${host}${path}`, { headers: headers(), redirect: 'manual' })),
+    post: (path, body) =>
+      fetch(
+        new Request(`https://${host}${path}`, {
+          method: 'POST',
+          headers: headers({ 'content-type': 'application/json' }),
+          body: JSON.stringify(body),
+          redirect: 'manual',
+        }),
+      ),
+  };
+}
+
 /** The client API made by `createApp`, without a network. */
 export function testApp(deps?: AppDeps): TestApp {
   const app = createApp(deps);
@@ -205,30 +254,21 @@ export function testApp(deps?: AppDeps): TestApp {
   return {
     fetch,
     as(session, host) {
-      const headers = (extra: Record<string, string> = {}): Record<string, string> => ({
-        origin: `https://${host}`,
-        ...(session ? { cookie: session.cookie } : {}),
-        ...extra,
-      });
-      return {
-        async call(procedure, input) {
-          const path = procedure.split('.').join('/');
-          const res = await fetch(
-            new Request(`https://${host}/api/rpc/${path}`, {
-              method: 'POST',
-              headers: headers({ 'content-type': 'application/json' }),
-              body: JSON.stringify({ json: input }),
-            }),
-          );
-          const text = await res.text();
-          const body = text ? (JSON.parse(text) as { json?: unknown }) : {};
-          return { status: res.status, data: body.json };
-        },
-        get: (path) =>
-          fetch(new Request(`https://${host}${path}`, { headers: headers(), redirect: 'manual' })),
-      };
+      const { call, get } = clientOn(fetch, session, host);
+      return { call, get };
     },
   };
+}
+
+/**
+ * The portal API made by `createPortalApp`, without a network (docs/design/part-20.md 4.2): the
+ * one shape every portal test uses. No start floor unless `deps.startMinMs` gives one. It writes
+ * no environment variable and keeps nothing between calls.
+ */
+export function portalApp(deps: PortalAppDeps = {}): PortalTestApp {
+  const app = createPortalApp({ ...deps, startMinMs: deps.startMinMs ?? 0 });
+  const fetch = async (request: Request): Promise<Response> => app.fetch(request);
+  return { fetch, as: (session, host) => clientOn(fetch, session, host) };
 }
 
 /** Resend's event type of each delivery status (`email-provider.ts`, `parseEvent`). */
