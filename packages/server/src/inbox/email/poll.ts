@@ -21,15 +21,29 @@
 // The intermediate writes are `commitChange(ctx.db, …)`; the run ends with at most one
 // `ctx.commit` (the channels' state, the cursors not yet written), none when nothing changed.
 //
+// The mailbox proof (TINB2S16; autobuild/SPEC.md QINB.36): a channel that is `unverified` holds no
+// route and nothing of its mailbox is staged. While its token is valid, `proveMailbox` reads only
+// the messages that arrived since the verification message was sent (from `verify_sent_at`, found
+// by the Date search of a new UIDVALIDITY, at most the run's slice; the position is kept in the
+// cursor) and looks for one from the platform's sender (`platformFrom()`) whose subject holds a
+// token with the stored SHA-256 (compared in constant time). Found and not expired: the route is
+// claimed (`inbox_route_claim`), then one change sets the channel `active`, clears the token and
+// puts the cursor after that message, so nothing older is ever staged and the verification message
+// is never staged. `ROUTE_TAKEN` keeps it `unverified` with `inbox_route_taken`. A channel that
+// turns `unverified` while a run reads it stages nothing more (`ChannelUnverifiedError`).
+//
 // Ported from the owner's customer-support repository (THIRD_PARTY.md):
 // `packages/channels/email/src/server/sync.ts` (`imapBatch`, `syncBatch`, `saveState`, `load`;
 // Gmail and Graph left out) and `process.ts` (`processEmail`, `resolveThread`, `storedMessageId`,
 // `uuidFrom`, `ownSentCopy`; attachments are not stored by this track).
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import {
+  type Actor,
   commitChange,
   type Json,
   type OutboxEvent,
+  PlatformApiError,
+  platformApi,
   type TenantDb,
   type TenantWriteTx,
   ValidationError,
@@ -37,7 +51,9 @@ import {
 import { newId } from '@erp/db/id';
 import { EgressError } from '@erp/egress';
 import type { JobContext, JobResult } from '@erp/jobs';
+import { platformFrom } from '../../adapters/email.ts';
 import { MailSocketError } from '../../adapters/mail-socket.ts';
+import { scrubError } from '../../adapters/scrub.ts';
 import { SecretsUnavailableError } from '../../connectors/secret-box.ts';
 import { INBOX_CHANNEL_ERROR } from '../../notifications/kinds.ts';
 import { notify } from '../../notifications/notify.ts';
@@ -132,15 +148,9 @@ export interface PollOptions {
 }
 
 /** A row of `tenant.inbox_channels` as the poll reads it. */
-interface ChannelRow {
-  id: string;
+interface ChannelRow extends ProofChannel {
   status: string;
-  externalId: string;
-  settings: unknown;
-  secretBox: unknown;
-  cursor: unknown;
   lastOkAt: string | null;
-  lastErrorCode: string | null;
 }
 
 interface Counts {
@@ -175,6 +185,17 @@ export async function pollEmail(ctx: JobContext, options: PollOptions = {}): Pro
       more = true;
       break;
     }
+    // A mailbox not proven yet: only the verification message is looked for, nothing is staged.
+    if (channel.status === 'unverified') {
+      const proof = await proveMailbox(ctx.db, ctx.actor, channel, {
+        clock,
+        outOfTime,
+        batch: left,
+      });
+      left -= proof.read;
+      if (proof.more) more = true;
+      continue;
+    }
     const outcome = await pollChannel(ctx, channel, typeId, {
       clock,
       outOfTime,
@@ -199,11 +220,16 @@ async function loadChannels(db: TenantDb): Promise<ChannelRow[]> {
       cursor: unknown;
       last_ok_at: string | null;
       last_error_code: string | null;
+      verify_hash: string | null;
+      verify_sent_at: Date | null;
+      verify_expires_at: Date | null;
     }>(
       `select id, status, external_id, settings, secret_box, cursor,
-              to_json(last_ok_at) #>> '{}' as last_ok_at, last_error_code
+              to_json(last_ok_at) #>> '{}' as last_ok_at, last_error_code,
+              verify_hash, verify_sent_at, verify_expires_at
          from tenant.inbox_channels
-        where tenant_id = $1::uuid and kind = 'email' and status in ('active', 'error')
+        where tenant_id = $1::uuid and kind = 'email'
+          and status in ('active', 'error', 'unverified')
         order by created_at, id`,
       [tx.tenantId],
     ),
@@ -217,6 +243,9 @@ async function loadChannels(db: TenantDb): Promise<ChannelRow[]> {
     cursor: row.cursor,
     lastOkAt: row.last_ok_at,
     lastErrorCode: row.last_error_code,
+    verifyHash: row.verify_hash,
+    verifySentAt: row.verify_sent_at,
+    verifyExpiresAt: row.verify_expires_at,
   }));
 }
 
@@ -296,6 +325,11 @@ async function pollChannel(
     });
     return { channel, ok: true, more, cursor: progress.cursor, ...counts };
   } catch (error) {
+    // The channel turned `unverified` (a new mail server) while this run read it: nothing more
+    // of it is staged, and its state is the proof's.
+    if (error instanceof ChannelUnverifiedError) {
+      return { channel, ok: true, more: false, cursor: null, ...counts };
+    }
     const code = mailErrorCode(error);
     if (code === null) throw error;
     return failed(code, progress.cursor);
@@ -457,7 +491,10 @@ async function takeMessage(
   next: EmailCursor,
   run: TakeRun,
 ): Promise<boolean> {
-  const moveCursor = (tx: TenantWriteTx) => writeCursor(tx, channelId, next);
+  const moveCursor = async (tx: TenantWriteTx) => {
+    await refuseUnverified(tx, channelId);
+    await writeCursor(tx, channelId, next);
+  };
   const skip = (externalId: string, code: SkipCode) =>
     stageSkipped(ctx, { channelId, typeId, externalId, code, alsoApply: moveCursor }, run.counts);
   const inbox = run.context.inbox;
@@ -502,6 +539,28 @@ async function takeMessage(
 
 function isUnknownChannel(error: ValidationError): boolean {
   return error.issues.some((issue) => issue.code === 'unknown_channel');
+}
+
+/** A channel the poll was staging for is `unverified` now: the change is rolled back. */
+export class ChannelUnverifiedError extends Error {
+  constructor() {
+    super('inbox channel is unverified');
+    this.name = 'ChannelUnverifiedError';
+  }
+}
+
+/**
+ * Throws `ChannelUnverifiedError` when the channel is `unverified`, inside the change that stages
+ * one of its messages. The row is read `for share`, so an update that makes it `unverified` either
+ * commits first (and this refuses) or waits for this change.
+ */
+async function refuseUnverified(tx: TenantWriteTx, channelId: string): Promise<void> {
+  const [row] = await tx.query<{ status: string }>(
+    `select status from tenant.inbox_channels
+      where tenant_id = $1::uuid and id = $2::uuid for share`,
+    [tx.tenantId, channelId],
+  );
+  if (row?.status === 'unverified') throw new ChannelUnverifiedError();
 }
 
 /** Moves the channel's cursor forward (never back within one UIDVALIDITY). */
@@ -619,6 +678,9 @@ async function finishRun(ctx: JobContext, outcomes: ChannelOutcome[], now: Date)
           [tx.tenantId, channelId],
         );
         if (!row) continue;
+        // It turned `unverified` (a new mail server) during the run: its cursor and state are
+        // the proof's now.
+        if (row.status === 'unverified') continue;
         if (outcome.cursor) await writeCursor(tx, channelId, outcome.cursor);
         // An administrator paused or disabled it meanwhile: its state stays theirs.
         if (row.status !== 'active' && row.status !== 'error') continue;
@@ -676,6 +738,332 @@ function needsWrite(outcome: ChannelOutcome, now: Date): boolean {
   if (outcome.staged + outcome.skipped > 0) return true;
   const lastOk = Date.parse(channel.lastOkAt);
   return Number.isNaN(lastOk) || now.getTime() - lastOk >= LAST_OK_REFRESH_MS;
+}
+
+// ---- the mailbox proof (TINB2S16) ----
+
+/** How long a verification token is valid. */
+export const VERIFY_TTL_MS = 24 * 3600_000;
+/** How far before `verify_sent_at` the search for the verification message starts (clock skew). */
+export const VERIFY_SKEW_MS = 10 * 60_000;
+/** A token in a subject: 128 random bits in base64url, in square brackets. */
+const TOKEN_IN_SUBJECT = /\[([A-Za-z0-9_-]{22})\]/g;
+
+/** The SHA-256 of a verification token, as `verify_hash` stores it (hex). */
+export function verifyTokenHash(token: string): string {
+  return createHash('sha256').update(token, 'utf8').digest('hex');
+}
+
+/** Whether a token's hash is the stored one, compared in constant time. */
+function sameHash(candidate: string, stored: string): boolean {
+  const a = Buffer.from(candidate, 'hex');
+  const b = Buffer.from(stored, 'hex');
+  return a.byteLength === 32 && b.byteLength === 32 && timingSafeEqual(a, b);
+}
+
+/** The address of the platform's sender (EMAIL_FROM), lower case. */
+export function platformSenderAddress(): string {
+  const from = platformFrom().trim();
+  const bracketed = /<([^<>]+)>\s*$/.exec(from);
+  return (bracketed?.[1] ?? from).trim().toLowerCase();
+}
+
+/** What the proof reads of a channel row. */
+export interface ProofChannel {
+  id: string;
+  externalId: string;
+  settings: unknown;
+  secretBox: unknown;
+  cursor: unknown;
+  lastErrorCode: string | null;
+  verifyHash: string | null;
+  verifySentAt: Date | null;
+  verifyExpiresAt: Date | null;
+}
+
+/**
+ * What a proof came to: `verified` (the route is claimed and the channel `active`), `taken` (the
+ * token was found but another tenant or channel holds the address), `pending` (not found yet, or
+ * the mailbox failed), `expired` (no valid token: nothing was read). `read` counts the messages
+ * listed, `more` says messages wait beyond the slice.
+ */
+export interface ProofOutcome {
+  state: 'verified' | 'taken' | 'pending' | 'expired';
+  read: number;
+  more: boolean;
+}
+
+export interface ProofDeps {
+  clock: () => Date;
+  outOfTime: () => boolean;
+  batch: number;
+}
+
+/** Whether the channel has a token that is valid at `now`. */
+export function hasValidToken(channel: ProofChannel, now: Date): boolean {
+  return (
+    channel.verifyHash !== null &&
+    channel.verifySentAt !== null &&
+    channel.verifyExpiresAt !== null &&
+    now.getTime() < channel.verifyExpiresAt.getTime()
+  );
+}
+
+/**
+ * Looks for the channel's verification message in its own mailbox and, found while the token is
+ * valid, claims the route and sets the channel `active` (see the head of this file). Talks to the
+ * mail server with no transaction open; the writes come after the mailbox is closed.
+ */
+export async function proveMailbox(
+  db: TenantDb,
+  actor: Actor,
+  channel: ProofChannel,
+  deps: ProofDeps,
+): Promise<ProofOutcome> {
+  const none: ProofOutcome = { state: 'expired', read: 0, more: false };
+  if (!hasValidToken(channel, deps.clock())) return none;
+  const hash = channel.verifyHash as string;
+  const sentAt = (channel.verifySentAt as Date).getTime();
+  const pending = (read: number, more: boolean): ProofOutcome => ({
+    state: 'pending',
+    read,
+    more,
+  });
+
+  const settings = emailChannelSettingsSchema.safeParse(channel.settings);
+  if (!settings.success) {
+    await recordProof(db, actor, channel, hash, { code: 'settings_invalid' });
+    return pending(0, false);
+  }
+  let mailbox: MailboxPort;
+  try {
+    const opened = EmailChannelSecrets.safeParse(
+      openChannelSecrets(db.tenantId, {
+        id: channel.id,
+        kind: 'email',
+        externalId: channel.externalId,
+        settings: channel.settings,
+        secretBox: channel.secretBox,
+      }),
+    );
+    if (!opened.success) {
+      await recordProof(db, actor, channel, hash, { code: 'secrets_invalid' });
+      return pending(0, false);
+    }
+    mailbox = await openChannelMailbox(settings.data, opened.data);
+  } catch (error) {
+    const code = mailErrorCode(error);
+    if (code === null) throw error;
+    await recordProof(db, actor, channel, hash, { code });
+    return pending(0, false);
+  }
+
+  let read = 0;
+  let more = false;
+  let found: number | null = null;
+  let position: EmailCursor;
+  try {
+    const state = await mailbox.open(settings.data.folder);
+    const stored = parseCursor(channel.cursor);
+    position =
+      stored !== null && stored.uidvalidity === state.uidValidity
+        ? stored
+        : {
+            uidvalidity: state.uidValidity,
+            last_uid: await restartAfter(mailbox, state, sentAt - VERIFY_SKEW_MS, deps.outOfTime),
+          };
+    scan: while (read < deps.batch) {
+      if (deps.outOfTime()) {
+        more = true;
+        break;
+      }
+      const entries = await mailbox.listAfter(
+        position.last_uid,
+        Math.min(LIST_CHUNK, deps.batch - read),
+      );
+      if (entries.length === 0) break;
+      for (const entry of entries) {
+        if (deps.outOfTime()) {
+          more = true;
+          break scan;
+        }
+        read += 1;
+        if (!entry.tooLarge && (await holdsToken(mailbox, entry.uid, hash))) {
+          found = entry.uid;
+          break scan;
+        }
+        position = { uidvalidity: position.uidvalidity, last_uid: entry.uid };
+      }
+    }
+    if (found === null && read >= deps.batch) more = position.last_uid < state.uidNext - 1;
+  } catch (error) {
+    const code = mailErrorCode(error);
+    if (code === null) throw error;
+    await recordProof(db, actor, channel, hash, { code });
+    return pending(read, false);
+  } finally {
+    await mailbox.close().catch(() => {});
+  }
+
+  if (found === null) {
+    await recordProof(db, actor, channel, hash, { code: null, cursor: position });
+    return pending(read, more);
+  }
+  // The token proves the mailbox only while it is valid.
+  if (!hasValidToken(channel, deps.clock())) return { state: 'expired', read, more: false };
+  try {
+    await platformApi().inbox_route_claim(db.tenantId, 'email', channel.externalId, channel.id);
+  } catch (error) {
+    if (error instanceof PlatformApiError && error.code === 'ROUTE_TAKEN') {
+      // The message stays ahead of the cursor: the next run (or a check) claims again.
+      await recordProof(db, actor, channel, hash, {
+        code: ROUTE_TAKEN_CODE,
+        cursor: { uidvalidity: position.uidvalidity, last_uid: found - 1 },
+      });
+      return { state: 'taken', read, more: false };
+    }
+    throw error;
+  }
+  const after: EmailCursor = { uidvalidity: position.uidvalidity, last_uid: found };
+  let outcome: { activated: boolean; status: string | null };
+  try {
+    outcome = await commitChange(db, {
+      actor,
+      action: 'inbox.channels.verify',
+      object: { kind: 'inbox_channel', id: channel.id },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        const updated = await tx.query(
+          `update tenant.inbox_channels
+              set status = 'active', verify_hash = null, verify_sent_at = null,
+                  verify_expires_at = null, last_error_code = null, last_ok_at = now(),
+                  cursor = jsonb_build_object('uidvalidity', $4::text, 'last_uid', $5::bigint),
+                  updated_at = now()
+            where tenant_id = $1::uuid and id = $2::uuid and kind = 'email'
+              and status = 'unverified' and verify_hash = $3
+            returning id`,
+          [tx.tenantId, channel.id, hash, after.uidvalidity, after.last_uid],
+        );
+        if (updated.length > 0) return { activated: true, status: 'active' };
+        const [row] = await tx.query<{ status: string }>(
+          'select status from tenant.inbox_channels where tenant_id = $1::uuid and id = $2::uuid',
+          [tx.tenantId, channel.id],
+        );
+        return { activated: false, status: row?.status ?? null };
+      },
+      audit: (o) => ({ state: o.activated ? 'verified' : 'stale' }),
+      events: (o) => [
+        {
+          topic: 'inbox.channels.verify',
+          payload: { channelId: channel.id, state: o.activated ? 'verified' : 'stale' },
+        },
+      ],
+    });
+  } catch (error) {
+    await releaseClaim(db.tenantId, channel);
+    throw error;
+  }
+  if (outcome.activated) return { state: 'verified', read, more: false };
+  // Another proof activated it meanwhile: the route is its. Otherwise (a new token, a new server,
+  // the row removed) the claim of this stale proof goes again.
+  if (outcome.status !== null && outcome.status !== 'unverified') {
+    return { state: 'verified', read, more: false };
+  }
+  await releaseClaim(db.tenantId, channel);
+  return pending(read, false);
+}
+
+/** Releases the route this channel holds; a failure is logged (codes only), never thrown. */
+async function releaseClaim(tenantId: string, channel: ProofChannel): Promise<void> {
+  try {
+    await platformApi().inbox_route_release_channel(
+      tenantId,
+      'email',
+      channel.externalId,
+      channel.id,
+    );
+  } catch (error) {
+    console.error(`inbox: route_release_failed kind=email ${scrubError(error)}`);
+  }
+}
+
+/** Whether the message is from the platform's sender with a token of the stored hash. */
+async function holdsToken(mailbox: MailboxPort, uid: number, hash: string): Promise<boolean> {
+  const message = await mailbox.fetch(uid);
+  if (message?.raw == null) return false;
+  let email: ParsedEmail;
+  try {
+    email = await parseEmail(message.raw);
+  } catch {
+    return false;
+  }
+  if (email.from?.address.trim().toLowerCase() !== platformSenderAddress()) return false;
+  let match = false;
+  for (const [, token] of email.subject.matchAll(TOKEN_IN_SUBJECT)) {
+    // Every candidate is compared, so the time does not tell which one matched.
+    if (token !== undefined && sameHash(verifyTokenHash(token), hash)) match = true;
+  }
+  return match;
+}
+
+/**
+ * Writes what a proof run found that the row does not say yet: the error code (`null` clears a
+ * mail failure) and the position of the search. Only while the row still waits for this token.
+ */
+async function recordProof(
+  db: TenantDb,
+  actor: Actor,
+  channel: ProofChannel,
+  hash: string,
+  found: { code: string | null; cursor?: EmailCursor },
+): Promise<void> {
+  const stored = parseCursor(channel.cursor);
+  const cursorMoved =
+    found.cursor !== undefined &&
+    (stored === null ||
+      stored.uidvalidity !== found.cursor.uidvalidity ||
+      stored.last_uid !== found.cursor.last_uid);
+  if (!cursorMoved && channel.lastErrorCode === found.code) return;
+  await commitChange(db, {
+    actor,
+    action: 'inbox.channels.verify',
+    object: { kind: 'inbox_channel', id: channel.id },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await tx.query(
+        `update tenant.inbox_channels
+            set last_error_code = $4,
+                cursor = case when $5::text is null then cursor
+                              else jsonb_build_object('uidvalidity', $5::text,
+                                                      'last_uid', $6::bigint) end
+          where tenant_id = $1::uuid and id = $2::uuid and kind = 'email'
+            and status = 'unverified' and verify_hash = $3`,
+        [
+          tx.tenantId,
+          channel.id,
+          hash,
+          found.code,
+          found.cursor?.uidvalidity ?? null,
+          found.cursor?.last_uid ?? null,
+        ],
+      );
+    },
+    audit: () => ({
+      state: found.code === ROUTE_TAKEN_CODE ? 'taken' : 'pending',
+      code: found.code,
+    }),
+    events: () => [
+      {
+        topic: 'inbox.channels.verify',
+        payload: {
+          channelId: channel.id,
+          state: found.code === ROUTE_TAKEN_CODE ? 'taken' : 'pending',
+        },
+      },
+    ],
+  });
 }
 
 // ---- one message: read, classify, thread (the source's `process.ts`) ----

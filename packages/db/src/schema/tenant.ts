@@ -1095,6 +1095,10 @@ export const inboxChannels = tenantSchema.table(
     updatedAt: at('updated_at').notNull().defaultNow(),
     createdBy: uuid('created_by'),
     updatedBy: uuid('updated_by'),
+    /** The SHA-256 of the mailbox proof's token (TINB2S16); never the token. */
+    verifyHash: text('verify_hash'),
+    verifySentAt: at('verify_sent_at'),
+    verifyExpiresAt: at('verify_expires_at'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
@@ -1104,7 +1108,7 @@ export const inboxChannels = tenantSchema.table(
     ),
     check(
       'inbox_channels_status_check',
-      sql`${t.status} in ('active', 'paused', 'error', 'disabled')`,
+      sql`${t.status} in ('active', 'paused', 'error', 'disabled', 'unverified')`,
     ),
     check('inbox_channels_name_len', sql`char_length(${t.name}) between 1 and 100`),
     check('inbox_channels_external_id_len', sql`char_length(${t.externalId}) between 1 and 320`),

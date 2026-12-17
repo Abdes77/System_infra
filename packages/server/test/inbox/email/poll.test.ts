@@ -18,7 +18,6 @@ import type { JobContext, JobResult } from '@erp/jobs';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setMailSocketForTests } from '../../../src/adapters/mail-socket.ts';
 import { listTenantMembers } from '../../../src/auth/index.ts';
-import { sealChannelSecrets } from '../../../src/inbox/channels/secrets.ts';
 import { channelLoopToken } from '../../../src/inbox/email/adapter.ts';
 import type { EmailChannelSettings } from '../../../src/inbox/email/config.ts';
 import { setMailTransportForTests } from '../../../src/inbox/email/mailbox.ts';
@@ -35,10 +34,12 @@ import {
   reconcileRoutes,
 } from '../../../src/inbox/routes.ts';
 import {
+  addVerifiedEmailChannel,
   grantFeatures,
   type InboxTenant,
   inboxTenant,
   inChange,
+  releaseFixtureRoutes,
   rows,
   unique,
 } from '../support.ts';
@@ -85,8 +86,9 @@ afterEach(() => {
   setMailSocketForTests(null);
 });
 
-afterAll(() => {
+afterAll(async () => {
   pollHooks.afterMessage = null;
+  await releaseFixtureRoutes();
 });
 
 /**
@@ -121,30 +123,27 @@ const auditRows = (t: InboxTenant) =>
   });
 const auditCount = async (t: InboxTenant) => (await auditRows(t)).length;
 
-/** An email channel of the tenant with its passwords sealed (design D8). */
+/**
+ * A verified email channel of the tenant (its mailbox proven, TINB2S16; its passwords sealed,
+ * design D8): `addVerifiedEmailChannel` writes the row a finished proof leaves, with the route of
+ * its address, an address of the business's domain of its own (routes are unique across tenants).
+ * `route: false` leaves the route to the test.
+ */
 async function addEmailChannel(
   t: InboxTenant,
-  input: { password?: string; settings?: EmailChannelSettings; address?: string } = {},
+  input: {
+    password?: string;
+    settings?: EmailChannelSettings;
+    address?: string;
+    route?: boolean;
+  } = {},
 ): Promise<string> {
-  const id = newId();
-  const settings = input.settings ?? SETTINGS;
-  const address = input.address ?? INBOX;
-  const password = input.password ?? MAIL_PASSWORD;
-  const box = sealChannelSecrets(
-    t.tenantId,
-    { id, kind: 'email', externalId: address, settings },
-    { imapPassword: password, smtpPassword: password },
-  );
-  await inChange(t.db, (tx) =>
-    tx.query(
-      `insert into tenant.inbox_channels
-         (tenant_id, id, kind, name, external_id, settings, secret_box, secret_names)
-       values ($1::uuid, $2::uuid, 'email', 'Mailbox', $3, $4::jsonb, $5::jsonb,
-               array['imapPassword', 'smtpPassword'])`,
-      [tx.tenantId, id, address, JSON.stringify(settings), JSON.stringify(box)],
-    ),
-  );
-  return id;
+  return addVerifiedEmailChannel(t, {
+    address: input.address ?? `${unique('office-')}@${INBOX.split('@')[1]}`,
+    settings: input.settings ?? SETTINGS,
+    password: input.password ?? MAIL_PASSWORD,
+    ...(input.route === undefined ? {} : { route: input.route }),
+  });
 }
 
 /** The job context of a scheduled run of `inbox.email.poll` (no event). */
@@ -526,7 +525,8 @@ describe('the email poll', () => {
   it('keeps inbox_route_taken: a good or failing poll leaves the channel in error and notifies nobody again; only the reconcile claim sets it active (TINB2S15b)', async () => {
     const t = await emailTenant();
     const address = `${unique('taken')}@example.test`;
-    const channelId = await addEmailChannel(t, { address });
+    // Verified, but another tenant took its address before the reconcile claimed it.
+    const channelId = await addEmailChannel(t, { address, route: false });
     // Another tenant holds the address: the reconcile marks the channel and notifies once.
     const other = await inboxTenant('inpollo');
     await platformApi().inbox_route_claim(other.tenantId, 'email', address, newId());

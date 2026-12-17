@@ -31,7 +31,9 @@
     "email_recipient_invalid": "The customer has no valid email address.",
     "email_recipient_refused": "The mail server refused the customer's address.",
     "email_unsupported": "Email has no message templates.",
-    "email_media_unavailable": "The attachment cannot be sent by email here."
+    "email_media_unavailable": "The attachment cannot be sent by email here.",
+    "inbox_unverified": "This mailbox is not confirmed yet: the inbox reads it only after the confirmation message sent to its address was found in it.",
+    "rate_limited": "Too many confirmation messages were sent today. Try again tomorrow."
   },
   "conversation": {
     "untitled": "Conversation without a subject"
@@ -57,5 +59,9 @@
       "when": "{date} at {time}",
       "header": "On {when}, {who} wrote:"
     }
+  },
+  "verify": {
+    "subject": "Confirm this mailbox for your inbox [{token}]",
+    "text": "This message confirms that your workspace can read the mail of {address}.\n\nLeave it in the mailbox: your inbox looks for it there and connects the mailbox when it finds it. The code in the subject is valid for 24 hours.\n\nIf you did not add this mailbox to a workspace, you can ignore this message: nothing is connected without it."
   }
 }

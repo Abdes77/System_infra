@@ -31,8 +31,19 @@ export const inboxChannelKindSchema = z.enum([
   'widget',
   'test',
 ]);
-export const inboxChannelStatusSchema = z.enum(['active', 'paused', 'error', 'disabled']);
-/** The statuses an administrator sets; `error` is set by the poll. */
+/**
+ * A channel's status. `unverified`: a mailbox whose ownership is not proven yet (TINB2S16): it holds
+ * no route and nothing of it is read until its own poll finds the verification message sent to
+ * its address.
+ */
+export const inboxChannelStatusSchema = z.enum([
+  'active',
+  'paused',
+  'error',
+  'disabled',
+  'unverified',
+]);
+/** The statuses an administrator sets; `error` is set by the poll, `unverified` by the proof. */
 export const inboxChannelSetStatusSchema = z.enum(['active', 'paused', 'disabled']);
 
 /** One stored binding of an inbox type: its id and, per field key, the field id. */
@@ -145,13 +156,16 @@ export const inbox = {
       z.object({ items: z.array(inboxChannelSchema) }),
     ),
     /**
-     * Adds a channel. The route of its account is claimed before the row is written and released
-     * if the write fails. `VALIDATION` codes: `unknown_kind`, `feature_off`, `inbox_not_bound`,
-     * `inbox_route_taken`, `inbox_channel_limit`, `invalid_name`, `invalid_external_id`,
-     * `invalid_setting`, `host` (the gate's code in `message`), `unknown_secret`,
-     * `secret_required`, `secret_invalid`, `secrets_unavailable`. An email channel's
-     * `externalId` is its mailbox address (stored in lower case); its secrets are `imapPassword`
-     * and `smtpPassword`. A test channel has no settings and the signing secret `secret` (16
+     * Adds a channel. A test channel's route is claimed before the row is written and released
+     * if the write fails. An email channel is answered `unverified` and claims no route: a
+     * verification message goes to its address, and the route is claimed when the mailbox's own
+     * poll (or `verify`) finds it there (TINB2S16). `VALIDATION` codes: `unknown_kind`,
+     * `feature_off`, `inbox_not_bound`, `inbox_route_taken`, `inbox_channel_limit`,
+     * `invalid_name`, `invalid_external_id`, `invalid_setting`, `host` (the gate's code in
+     * `message`), `unknown_secret`, `secret_required`, `secret_invalid`, `secrets_unavailable`,
+     * `rate_limited` (a daily limit of verification messages). An email channel's `externalId`
+     * is its mailbox address (stored in lower case); its secrets are `imapPassword` and
+     * `smtpPassword`. A test channel has no settings and the signing secret `secret` (16
      * characters or more).
      */
     create: procedure({ ...admin, effect: 'change' })
@@ -169,7 +183,10 @@ export const inbox = {
      * Changes a channel at `expectedVersion` (`CONFLICT` when stale). `settings` replaces the
      * settings; each secret given is set, one left out is kept (sealed again for the new
      * settings). A changed IMAP or SMTP host is checked again, and its password must be given
-     * again (`secret_required`): a kept password never follows a mailbox to another server.
+     * again (`secret_required`): a kept password never follows a mailbox to another server. An
+     * `unverified` channel takes no `status` (`inbox_unverified`); a verified mailbox whose IMAP
+     * host or user changes goes back to `unverified` (its route released, a new verification
+     * message sent; a `status` in the same call: `inbox_unverified`).
      */
     update: procedure({ ...admin, effect: 'change' })
       .input(
@@ -194,6 +211,18 @@ export const inbox = {
     test: procedure({ ...admin, effect: 'change' })
       .input(z.object({ id: z.string() }))
       .output(z.object({ ok: z.boolean(), code: z.string().nullable() })),
+    /**
+     * The mailbox proof now (TINB2S16): `verified` when the channel needs none (a test channel)
+     * or is proven, or when its mailbox holds the verification message now (the route is claimed
+     * and the channel `active`); `taken` when it does but another workspace holds the address;
+     * `pending` while a valid token waits to be found; otherwise a new verification message is
+     * sent (`sent`), unless the tenant's suppression list holds the address (`suppressed`).
+     * `VALIDATION` `rate_limited` (5 messages a day per channel, 5 per address, 20 per tenant),
+     * `send_failed`.
+     */
+    verify: procedure({ ...admin, effect: 'change' })
+      .input(z.object({ id: z.string() }))
+      .output(z.object({ state: z.enum(['verified', 'sent', 'pending', 'taken', 'suppressed']) })),
   },
   conversations: {
     /**

@@ -7,7 +7,8 @@
 // state only for the ids that store returned (`../inbox/leads.ts`). A channel kind has its own key (`inbox.email`,
 // `inbox.test`), which the handler asks for: without it the answer is `VALIDATION`
 // `feature_off`. Channel rows and their routes go through `../inbox/channels/store.ts`; a test
-// of a mailbox talks to the mail servers with no transaction open. No answer holds a secret.
+// of a mailbox and its proof (`inbox.channels.verify`) talk to the mail servers with no
+// transaction open. No answer holds a secret or a verification token.
 import { ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
@@ -32,6 +33,7 @@ import {
   removeChannel,
   tryChannel,
   updateChannel,
+  verifyChannel,
 } from '../inbox/channels/store.ts';
 import {
   boundInbox,
@@ -245,6 +247,16 @@ export const inbox = {
         const outcome = await tryChannel(t.db.tenantId, row);
         await recordChannelTest(t.db, t.actor, row.id, outcome);
         return outcome;
+      });
+    }),
+
+    // The mailbox proof now (TINB2S16): reads the mailbox with no transaction open, or sends a
+    // new verification message when no token is valid.
+    verify: impl.inbox.channels.verify.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        const row = await managedChannel(t, input.id);
+        return { state: await verifyChannel(t.db, t.actor, row) };
       });
     }),
   },

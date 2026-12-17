@@ -50,6 +50,8 @@ export const procedures: ProcedureInputs = {
     name: `${t.subdomain} renamed channel`,
   })),
   'inbox.channels.test': byChannel(),
+  // A's test channel needs no mailbox proof (`verified`); B's channel id: NOT_FOUND (TINB2S16).
+  'inbox.channels.verify': byChannel(),
   'inbox.test.receive': {
     input: (t) => ({
       channelId: t.inboxChannelId,

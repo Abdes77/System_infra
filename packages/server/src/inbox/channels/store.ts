@@ -10,29 +10,47 @@
 // only while the route still names that channel. A failed release leaves a route without its row,
 // which the webhook answers `401` and the daily reconcile (TINBS12) releases.
 //
+// A mailbox is proven before its address is held (TINB2S16; autobuild/SPEC.md QINB.36): an email
+// channel is written `unverified` and claims **no** route; a verification message with a token of
+// 128 random bits in its subject goes to the claimed address (only the token's SHA-256 is stored,
+// valid 24 hours), and the channel's own poll claims the route and sets it `active` when it finds
+// the message in the mailbox (`proveMailbox` of `../email/poll.ts`). The message is platform mail
+// (`sendEmail` with `platform: true`), sent after the row's commit with no transaction open, to an
+// address the tenant's suppression list does not hold, and within three daily limits counted
+// before it is sent: per channel, per address across every tenant (keyed by the address's
+// SHA-256) and per tenant. Nothing an administrator does activates an `unverified` channel, and a
+// verified mailbox whose IMAP host or user changes needs a new proof. A test channel needs none:
+// its account id is a free label and its webhook needs the channel's own secret.
+//
 // Secrets are write-only: the values are held only between the input and `sealChannelSecrets`;
 // rows, answers, audit rows, events and errors carry the secret names alone. A box is sealed for
 // the row as it is stored (`channelBoxOwner`: id, kind, account and settings), so a change of the
 // settings opens the box with the old owner and seals it again for the new one, and a changed
 // mail server host needs its password again: a kept password never follows a mailbox to another
 // server.
+import { createHash, randomBytes } from 'node:crypto';
 import type { JsonObject } from '@erp/config';
 import {
   type Actor,
+  authDb,
   commitChange,
   PlatformApiError,
   platformApi,
   resolveTenant,
   type TenantDb,
+  type TenantWriteTx,
   ValidationError,
   type ValidationIssue,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { type CheckSettings, checkSocketHost, EgressError, normalizePattern } from '@erp/egress';
 import { z } from 'zod';
+import { EmailSendError, sendEmail } from '../../adapters/email.ts';
 import { MailSocketError } from '../../adapters/mail-socket.ts';
 import { scrubError } from '../../adapters/scrub.ts';
+import { countRequest } from '../../auth/rate-limit.ts';
 import { SecretsUnavailableError } from '../../connectors/secret-box.ts';
+import { checkEmailSuppression } from '../../email/log.ts';
 import { readBinding } from '../binding.ts';
 import {
   type EmailChannelSettings,
@@ -41,7 +59,16 @@ import {
   SMTP_SETTINGS_PORTS,
 } from '../email/config.ts';
 import { checkChannelMail, EMAIL_SECRET_NAMES, EmailChannelSecrets } from '../email/mailbox.ts';
+import {
+  hasValidToken,
+  POLL_BATCH,
+  POLL_BUDGET_MS,
+  proveMailbox,
+  VERIFY_TTL_MS,
+  verifyTokenHash,
+} from '../email/poll.ts';
 import { MAX_CHANNELS_PER_TENANT } from '../limits.ts';
+import { inboxText } from '../text.ts';
 import type { ChannelKind } from './contract.ts';
 import { openChannelSecrets, sealChannelSecrets } from './secrets.ts';
 import { testChannelSecret } from './test/adapter.ts';
@@ -97,12 +124,20 @@ export const channelStoreHooks: {
   beforeWrite: ((action: 'create' | 'update' | 'remove', channelId: string) => unknown) | null;
 } = { beforeWrite: null };
 
+/** The verification messages one channel may be sent a day (TINB2S16). */
+export const VERIFY_SENDS_PER_CHANNEL = 5;
+/** The verification messages one address may be sent a day, across every tenant. */
+export const VERIFY_SENDS_PER_ADDRESS = 5;
+/** The verification messages one tenant may send a day. */
+export const VERIFY_SENDS_PER_TENANT = 20;
+const VERIFY_WINDOW_SECONDS = 86_400;
+
 /** One row of `tenant.inbox_channels`, its columns in camelCase. */
 export interface ChannelRow {
   id: string;
   kind: ChannelKind;
   name: string;
-  status: 'active' | 'paused' | 'error' | 'disabled';
+  status: 'active' | 'paused' | 'error' | 'disabled' | 'unverified';
   externalId: string;
   settings: JsonObject;
   secretBox: unknown;
@@ -112,6 +147,12 @@ export interface ChannelRow {
   version: number;
   createdAt: Date;
   updatedAt: Date;
+  /** The poll's position in the mailbox (the proof keeps its search position here too). */
+  cursor: unknown;
+  /** The SHA-256 of the mailbox proof's token; never answered. */
+  verifyHash: string | null;
+  verifySentAt: Date | null;
+  verifyExpiresAt: Date | null;
 }
 
 /** What the procedures answer of a channel: the secret names, never a value or the box. */
@@ -131,7 +172,8 @@ export interface ChannelSummary {
 }
 
 const COLUMNS = `id::text, kind, name, status, external_id, settings, secret_box, secret_names,
-  last_ok_at, last_error_code, version, created_at, updated_at`;
+  last_ok_at, last_error_code, version, created_at, updated_at, cursor, verify_hash,
+  verify_sent_at, verify_expires_at`;
 
 type ChannelSqlRow = {
   id: string;
@@ -147,6 +189,10 @@ type ChannelSqlRow = {
   version: number;
   created_at: Date;
   updated_at: Date;
+  cursor: unknown;
+  verify_hash: string | null;
+  verify_sent_at: Date | null;
+  verify_expires_at: Date | null;
 };
 
 function toRow(r: ChannelSqlRow): ChannelRow {
@@ -164,6 +210,10 @@ function toRow(r: ChannelSqlRow): ChannelRow {
     version: Number(r.version),
     createdAt: r.created_at,
     updatedAt: r.updated_at,
+    cursor: r.cursor ?? {},
+    verifyHash: r.verify_hash,
+    verifySentAt: r.verify_sent_at,
+    verifyExpiresAt: r.verify_expires_at,
   };
 }
 
@@ -384,8 +434,11 @@ export interface CreateChannelInput {
  * Adds a channel of a managed kind (the caller has checked the kind's feature key). Refused with
  * `ValidationError` when the inbox was never bound (`inbox_not_bound`), the input is invalid,
  * a mail server host is refused (`host`), the tenant has `MAX_CHANNELS_PER_TENANT` channels
- * (`inbox_channel_limit`) or the account is held already (`inbox_route_taken`). The route is
- * claimed before the row is written and released when the write fails.
+ * (`inbox_channel_limit`) or the account is held already (`inbox_route_taken`). A test channel's
+ * route is claimed before the row is written and released when the write fails. An email channel
+ * is written `unverified` and claims nothing: its verification message is sent after the commit
+ * (`rate_limited` when a daily limit is reached, before anything is written; a suppressed address
+ * gets no message and the row `last_error_code` `suppressed`).
  */
 export async function createChannel(
   db: TenantDb,
@@ -416,6 +469,65 @@ export async function createChannel(
   const box = seal(db.tenantId, { id, kind, externalId, settings }, { ...secrets });
   const secretNames = Object.keys(secrets).sort();
 
+  // A mailbox: proven before its address is held, so no route now (TINB2S16).
+  if (kind === 'email') {
+    const plan = await planProof(db.tenantId, id, externalId, 'externalId');
+    const proof = proofColumns(plan);
+    const created = await commitChange(db, {
+      actor,
+      action: 'inbox.channels.create',
+      object: { kind: 'inbox_channel', id },
+      authorize: async () => {},
+      validate: lockChannelCount,
+      apply: async (tx) => {
+        await channelStoreHooks.beforeWrite?.('create', id);
+        try {
+          const [row] = await tx.query<ChannelSqlRow>(
+            `insert into tenant.inbox_channels (tenant_id, id, kind, name, status, external_id,
+               settings, secret_box, secret_names, last_error_code, verify_hash, verify_sent_at,
+               verify_expires_at, created_by, updated_by)
+             values ($1::uuid, $2::uuid, 'email', $3, 'unverified', $4, $5::jsonb, $6::jsonb,
+               $7::text[], $8, $9, $10::timestamptz, $11::timestamptz, $12::uuid, $12::uuid)
+             returning ${COLUMNS}`,
+            [
+              tx.tenantId,
+              id,
+              name,
+              externalId,
+              JSON.stringify(settings),
+              box === null ? null : JSON.stringify(box),
+              secretNames,
+              proof.lastErrorCode,
+              proof.hash,
+              proof.sentAt,
+              proof.expiresAt,
+              actor.userId,
+            ],
+          );
+          return toRow(row as ChannelSqlRow);
+        } catch (error) {
+          if (isUniqueViolation(error)) {
+            refuse([{ path: 'externalId', code: 'inbox_route_taken' }]);
+          }
+          throw error;
+        }
+      },
+      audit: () => ({
+        kind,
+        externalId,
+        settings: Object.keys(settings).sort(),
+        secretNames,
+        proof: plan.kind,
+      }),
+      events: () => [{ topic: 'inbox.channels.create', payload: { channelId: id, kind } }],
+    });
+    if (plan.kind === 'send') {
+      const sent = await sendProof(db, actor, created, plan);
+      if (!sent) return channelSummary((await readChannel(db, id)) ?? created);
+    }
+    return channelSummary(created);
+  }
+
   // 1. The route, before anything is written: another tenant's (or channel's) claim refuses.
   try {
     await platformApi().inbox_route_claim(db.tenantId, kind, externalId, id);
@@ -433,19 +545,7 @@ export async function createChannel(
       action: 'inbox.channels.create',
       object: { kind: 'inbox_channel', id },
       authorize: async () => {},
-      validate: async (tx) => {
-        // One create at a time per tenant, so the limit holds under concurrent calls.
-        await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
-          `inbox.channels:${tx.tenantId}`,
-        ]);
-        const [count] = await tx.query<{ n: number }>(
-          'select count(*)::int as n from tenant.inbox_channels where tenant_id = $1::uuid',
-          [tx.tenantId],
-        );
-        if (Number(count?.n ?? 0) >= MAX_CHANNELS_PER_TENANT) {
-          refuse([{ path: 'kind', code: 'inbox_channel_limit' }]);
-        }
-      },
+      validate: lockChannelCount,
       apply: async (tx) => {
         await channelStoreHooks.beforeWrite?.('create', id);
         try {
@@ -482,6 +582,231 @@ export async function createChannel(
     await releaseRoute(db.tenantId, kind, externalId);
     throw error;
   }
+}
+
+/** One create at a time per tenant, so the channel limit holds under concurrent calls. */
+async function lockChannelCount(tx: TenantWriteTx): Promise<void> {
+  await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
+    `inbox.channels:${tx.tenantId}`,
+  ]);
+  const [count] = await tx.query<{ n: number }>(
+    'select count(*)::int as n from tenant.inbox_channels where tenant_id = $1::uuid',
+    [tx.tenantId],
+  );
+  if (Number(count?.n ?? 0) >= MAX_CHANNELS_PER_TENANT) {
+    refuse([{ path: 'kind', code: 'inbox_channel_limit' }]);
+  }
+}
+
+// ---------- the mailbox proof (TINB2S16) ----------
+
+/** A new token for a channel: the token itself goes only into the message, never to a row. */
+interface Proof {
+  kind: 'send';
+  token: string;
+  hash: string;
+  sentAt: Date;
+  expiresAt: Date;
+}
+
+/** What the next proof of a mailbox does: send a new token, or nothing (a suppressed address). */
+type ProofPlan = Proof | { kind: 'suppressed' };
+
+/** The `verify_*` columns and `last_error_code` a plan writes. */
+function proofColumns(plan: ProofPlan): {
+  hash: string | null;
+  sentAt: string | null;
+  expiresAt: string | null;
+  lastErrorCode: string | null;
+} {
+  return plan.kind === 'send'
+    ? {
+        hash: plan.hash,
+        sentAt: plan.sentAt.toISOString(),
+        expiresAt: plan.expiresAt.toISOString(),
+        lastErrorCode: null,
+      }
+    : { hash: null, sentAt: null, expiresAt: null, lastErrorCode: 'suppressed' };
+}
+
+const addressKey = (address: string): string =>
+  createHash('sha256').update(address.trim().toLowerCase(), 'utf8').digest('hex');
+
+/**
+ * Decides the next proof of a mailbox before anything is written: an address on the tenant's
+ * suppression list gets no message (platform mail itself skips suppression); otherwise one send is
+ * counted against each daily limit (channel, address across every tenant, tenant), and the first
+ * that is used up refuses with `rate_limited` (at `path`).
+ */
+async function planProof(
+  tenantId: string,
+  channelId: string,
+  address: string,
+  path: string,
+): Promise<ProofPlan> {
+  if ((await checkEmailSuppression(tenantId, address)).suppressed) return { kind: 'suppressed' };
+  const limits: [key: string, max: number][] = [
+    [`inbox-verify-channel:${tenantId}:${channelId}`, VERIFY_SENDS_PER_CHANNEL],
+    [`inbox-verify-address:${addressKey(address)}`, VERIFY_SENDS_PER_ADDRESS],
+    [`inbox-verify-tenant:${tenantId}`, VERIFY_SENDS_PER_TENANT],
+  ];
+  for (const [key, max] of limits) {
+    const decision = await countRequest(authDb(), 'auth', key, {
+      window: VERIFY_WINDOW_SECONDS,
+      max,
+    });
+    if (!decision.allowed) refuse([{ path, code: 'rate_limited' }]);
+  }
+  const token = randomBytes(16).toString('base64url');
+  const sentAt = new Date();
+  return {
+    kind: 'send',
+    token,
+    hash: verifyTokenHash(token),
+    sentAt,
+    expiresAt: new Date(sentAt.getTime() + VERIFY_TTL_MS),
+  };
+}
+
+const escapeHtml = (text: string): string =>
+  text.replace(/[&<>"']/g, (c) => `&#${c.codePointAt(0)};`);
+
+/**
+ * The verification message of a mailbox: platform text from the catalog (namespace `inbox`), the
+ * token in its subject, to the one address the channel claims. Nothing a tenant wrote is in it.
+ */
+export function mailboxProofMessage(
+  address: string,
+  token: string,
+): { to: string; subject: string; text: string; html: string } {
+  const text = inboxText('verify.text', { address });
+  return {
+    to: address,
+    subject: inboxText('verify.subject', { token }),
+    text,
+    html: text
+      .split('\n\n')
+      .map((p) => `<p>${escapeHtml(p)}</p>`)
+      .join(''),
+  };
+}
+
+/**
+ * Sends the verification message of a committed proof, with no transaction open: platform mail
+ * from EMAIL_FROM to the claimed address, the token in its subject. A send the provider refuses
+ * or does not take clears the token (`last_error_code` `send_failed`), so a check sends a new one;
+ * answers whether it was sent.
+ */
+async function sendProof(
+  db: TenantDb,
+  actor: Actor,
+  row: { id: string; externalId: string },
+  proof: Proof,
+): Promise<boolean> {
+  try {
+    await sendEmail({
+      ...mailboxProofMessage(row.externalId, proof.token),
+      platform: true,
+      idempotencyKey: `inbox.verify:${row.id}:${proof.sentAt.toISOString()}`,
+    });
+    return true;
+  } catch (error) {
+    if (!(error instanceof EmailSendError)) throw error;
+    console.error(`inbox: verify_send_failed code=${error.code}`);
+    await commitChange(db, {
+      actor,
+      action: 'inbox.channels.verify',
+      object: { kind: 'inbox_channel', id: row.id },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        await tx.query(
+          `update tenant.inbox_channels
+              set verify_hash = null, verify_sent_at = null, verify_expires_at = null,
+                  last_error_code = 'send_failed'
+            where tenant_id = $1::uuid and id = $2::uuid and status = 'unverified'
+              and verify_hash = $3`,
+          [tx.tenantId, row.id, proof.hash],
+        );
+      },
+      audit: () => ({ state: 'send_failed' }),
+      events: () => [
+        { topic: 'inbox.channels.verify', payload: { channelId: row.id, state: 'send_failed' } },
+      ],
+    });
+    return false;
+  }
+}
+
+/** What `inbox.channels.verify` answers. */
+export type VerifyState = 'verified' | 'sent' | 'pending' | 'taken' | 'suppressed';
+
+export interface VerifyOptions {
+  /** The time the token's validity is judged at; default the system clock. */
+  clock?: () => Date;
+}
+
+/**
+ * The proof of a channel now: a channel that is not an `unverified` mailbox is `verified` (a test
+ * channel needs no proof); with a valid token its mailbox is read now (no transaction open while
+ * it talks to the server): `verified`, `taken` or `pending`; without one a new token is sent
+ * (`sent`, or `suppressed`, or `rate_limited` refused). A refused send answers `send_failed`.
+ */
+export async function verifyChannel(
+  db: TenantDb,
+  actor: Actor,
+  row: ChannelRow,
+  options: VerifyOptions = {},
+): Promise<VerifyState> {
+  const clock = options.clock ?? (() => new Date());
+  if (row.kind !== 'email' || row.status !== 'unverified') return 'verified';
+  if (hasValidToken(row, clock())) {
+    const started = Date.now();
+    const proof = await proveMailbox(db, actor, row, {
+      clock,
+      outOfTime: () => Date.now() - started >= POLL_BUDGET_MS,
+      batch: POLL_BATCH,
+    });
+    if (proof.state !== 'expired') return proof.state;
+  }
+  const plan = await planProof(db.tenantId, row.id, row.externalId, 'id');
+  if (plan.kind === 'suppressed') return 'suppressed';
+  const stored = await commitChange(db, {
+    actor,
+    action: 'inbox.channels.verify',
+    object: { kind: 'inbox_channel', id: row.id },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const updated = await tx.query(
+        `update tenant.inbox_channels
+            set verify_hash = $3, verify_sent_at = $4::timestamptz,
+                verify_expires_at = $5::timestamptz, cursor = '{}'::jsonb, last_error_code = null
+          where tenant_id = $1::uuid and id = $2::uuid and kind = 'email'
+            and status = 'unverified'
+          returning id`,
+        [tx.tenantId, row.id, plan.hash, plan.sentAt.toISOString(), plan.expiresAt.toISOString()],
+      );
+      return updated.length > 0;
+    },
+    audit: (ok) => ({ state: ok ? 'sent' : 'stale' }),
+    events: (ok) => [
+      {
+        topic: 'inbox.channels.verify',
+        payload: { channelId: row.id, state: ok ? 'sent' : 'stale' },
+      },
+    ],
+  });
+  // Verified (or removed) meanwhile: nothing to send.
+  if (!stored) {
+    const now = await readChannel(db, row.id);
+    if (now === null) throw new ChannelNotFoundError();
+    return 'verified';
+  }
+  if (!(await sendProof(db, actor, row, plan))) {
+    refuse([{ path: 'id', code: 'send_failed' }]);
+  }
+  return 'sent';
 }
 
 async function channelCount(db: TenantDb): Promise<number> {
@@ -523,12 +848,29 @@ function hostOf(settings: Record<string, unknown>, protocol: 'imap' | 'smtp'): s
   return parsed.success ? parsed.data[protocol].host : null;
 }
 
+/** The IMAP host and user of stored email settings (lower case), or null when not readable. */
+function imapLoginOf(settings: Record<string, unknown>): string | null {
+  const parsed = emailChannelSettingsSchema.safeParse(settings);
+  return parsed.success
+    ? JSON.stringify([
+        parsed.data.imap.host.toLowerCase(),
+        parsed.data.imap.username.trim().toLowerCase(),
+      ])
+    : null;
+}
+
 /**
  * Changes a channel at its expected version. `settings` replaces the settings (checked with the
  * kind's schema; an email channel's hosts are checked again). A changed IMAP host needs
  * `imapPassword` and a changed SMTP host `smtpPassword` in the same call (`secret_required`).
  * Every kept secret is opened with the box's old owner and sealed again for the row as it will
  * be (`secrets_unavailable` when the old box does not open).
+ *
+ * The mailbox proof (TINB2S16): the status of an `unverified` channel is the proof's alone (a
+ * `status` refuses with `inbox_unverified`). A verified mailbox whose IMAP host or user changes
+ * goes back to `unverified` (a `status` in the same call refuses with `inbox_unverified`): its
+ * route is released after the commit and a new verification message is sent. An unverified
+ * mailbox whose IMAP host or user changes searches its new server from the start.
  */
 export async function updateChannel(
   db: TenantDb,
@@ -543,6 +885,9 @@ export async function updateChannel(
 
   const secrets = input.secrets ?? {};
   const issues = [...nameIssues(input.name), ...secretIssues(kind, secrets, false)];
+  if (row.status === 'unverified' && input.status !== undefined) {
+    issues.push({ path: 'status', code: 'inbox_unverified' });
+  }
   let settings = row.settings;
   if (input.settings !== undefined) {
     const next = settingsOf(kind, input.settings);
@@ -560,7 +905,18 @@ export async function updateChannel(
       }
     }
   }
+  // A new IMAP host or user is another mailbox: a verified one needs a new proof.
+  const imapMoved =
+    kind === 'email' &&
+    input.settings !== undefined &&
+    imapLoginOf(row.settings) !== imapLoginOf(settings);
+  const reprove = imapMoved && row.status !== 'unverified';
+  if (reprove && input.status !== undefined) {
+    issues.push({ path: 'status', code: 'inbox_unverified' });
+  }
   if (issues.length > 0) refuse(issues);
+  const plan = reprove ? await planProof(db.tenantId, row.id, row.externalId, 'settings') : null;
+  const proof = plan === null ? null : proofColumns(plan);
 
   const before = { id: row.id, kind, externalId: row.externalId, settings: row.settings };
   const after = { ...before, settings };
@@ -591,24 +947,26 @@ export async function updateChannel(
   }
 
   const name = input.name === undefined ? row.name : input.name.trim();
-  const status = input.status ?? row.status;
+  const status = reprove ? 'unverified' : (input.status ?? row.status);
   const changed = [
     ...(name !== row.name ? ['name'] : []),
     ...(status !== row.status ? ['status'] : []),
   ];
-  return commitChange(db, {
+  const updated = await commitChange(db, {
     actor,
     action: 'inbox.channels.update',
     object: { kind: 'inbox_channel', id: row.id },
     authorize: async () => {},
     validate: async (tx) => {
-      const [current] = await tx.query<{ version: number }>(
-        `select version from tenant.inbox_channels where tenant_id = $1::uuid and id = $2::uuid
-           for update`,
+      const [current] = await tx.query<{ version: number; status: string }>(
+        `select version, status from tenant.inbox_channels
+          where tenant_id = $1::uuid and id = $2::uuid for update`,
         [tx.tenantId, row.id],
       );
       if (current === undefined) throw new ChannelNotFoundError();
       if (Number(current.version) !== input.expectedVersion) throw new ChannelConflictError();
+      // The poll (or the proof) changed the status meanwhile: decided on a stale state.
+      if (current.status !== row.status) throw new ChannelConflictError();
     },
     apply: async (tx) => {
       await channelStoreHooks.beforeWrite?.('update', row.id);
@@ -616,7 +974,14 @@ export async function updateChannel(
         `update tenant.inbox_channels
             set name = $3, status = $4, settings = $5::jsonb, secret_box = $6::jsonb,
                 secret_names = $7::text[], version = version + 1, updated_at = now(),
-                updated_by = $8::uuid
+                updated_by = $8::uuid,
+                cursor = case when $9::boolean then '{}'::jsonb else cursor end,
+                verify_hash = case when $10::boolean then $11 else verify_hash end,
+                verify_sent_at = case when $10::boolean then $12::timestamptz
+                                      else verify_sent_at end,
+                verify_expires_at = case when $10::boolean then $13::timestamptz
+                                         else verify_expires_at end,
+                last_error_code = case when $10::boolean then $14 else last_error_code end
           where tenant_id = $1::uuid and id = $2::uuid
           returning ${COLUMNS}`,
         [
@@ -628,14 +993,36 @@ export async function updateChannel(
           box === null ? null : JSON.stringify(box),
           secretNames,
           actor.userId,
+          imapMoved,
+          proof !== null,
+          proof?.hash ?? null,
+          proof?.sentAt ?? null,
+          proof?.expiresAt ?? null,
+          proof?.lastErrorCode ?? null,
         ],
       );
       if (updated === undefined) throw new ChannelNotFoundError();
-      return channelSummary(toRow(updated));
+      return toRow(updated);
     },
-    audit: () => ({ changed, settings: settingsChanged, secretsSet: given }),
+    audit: () => ({
+      changed,
+      settings: settingsChanged,
+      secretsSet: given,
+      ...(plan === null ? {} : { proof: plan.kind }),
+    }),
     events: () => [{ topic: 'inbox.channels.update', payload: { channelId: row.id } }],
   });
+  if (plan === null) return channelSummary(updated);
+  // Another mailbox now: the address is held again only after its proof.
+  try {
+    await platformApi().inbox_route_release_channel(db.tenantId, kind, row.externalId, row.id);
+  } catch (error) {
+    console.error(`inbox: route_release_failed kind=${kind} ${scrubError(error)}`);
+  }
+  if (plan.kind === 'send' && !(await sendProof(db, actor, updated, plan))) {
+    return channelSummary((await readChannel(db, row.id)) ?? updated);
+  }
+  return channelSummary(updated);
 }
 
 // ---------- remove ----------
@@ -667,19 +1054,21 @@ export async function removeChannel(
     },
     apply: async (tx) => {
       await channelStoreHooks.beforeWrite?.('remove', id);
-      const [row] = await tx.query<{ kind: string; external_id: string }>(
+      const [row] = await tx.query<{ kind: string; external_id: string; status: string }>(
         `delete from tenant.inbox_channels where tenant_id = $1::uuid and id = $2::uuid
-          returning kind, external_id`,
+          returning kind, external_id, status`,
         [tx.tenantId, id],
       );
       if (row === undefined) throw new ChannelNotFoundError();
-      return { kind: row.kind, externalId: row.external_id };
+      return { kind: row.kind, externalId: row.external_id, status: row.status };
     },
     audit: (row) => ({ kind: row.kind, externalId: row.externalId }),
     events: (row) => [
       { topic: 'inbox.channels.remove', payload: { channelId: id, kind: row.kind } },
     ],
   });
+  // An unverified mailbox held no route: nothing is released (TINB2S16).
+  if (gone.status === 'unverified') return;
   // The row is gone: its route goes, unless it names another channel by now. The check and the
   // delete are one statement (`inbox_route_release_channel`), so a claim in between stays.
   try {

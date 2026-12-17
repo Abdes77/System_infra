@@ -84,6 +84,11 @@ export interface StoredEmail extends EmailContent {
 
 const DEFAULT_FROM = 'onboarding@resend.dev';
 
+/** The sender of platform mail: EMAIL_FROM (`Name <address>` or an address), else the default. */
+export function platformFrom(): string {
+  return process.env.EMAIL_FROM || DEFAULT_FROM;
+}
+
 const inboxDir = (): string => process.env.FAKE_INBOX_DIR || '.tmp/inbox';
 
 /** Sends one message through `emailProvider()`; resolves its result or throws `EmailSendError`. */
@@ -131,7 +136,7 @@ async function deliver(
 ): Promise<{ providerId: string | null; repeated: boolean }> {
   try {
     const { providerId, repeated } = await emailProvider().send({
-      from: process.env.EMAIL_FROM || DEFAULT_FROM,
+      from: platformFrom(),
       to: message.to,
       ...(message.replyTo ? { replyTo: message.replyTo } : {}),
       subject: message.subject,

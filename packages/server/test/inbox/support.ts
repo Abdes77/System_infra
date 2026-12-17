@@ -5,15 +5,25 @@
 import { join } from 'node:path';
 import type { ConfigDoc, Pin } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
-import { commitChange, getTenantDb, type Json, type TenantDb, type TenantWriteTx } from '@erp/db';
+import {
+  commitChange,
+  getTenantDb,
+  type Json,
+  platformApi,
+  type TenantDb,
+  type TenantWriteTx,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import type { RecordRow, SchemaView } from '@erp/records';
 import { testIndexTable, testRecordTable } from '@erp/records/testing';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
+import { readFakeInboxSince, type StoredEmail } from '../../src/adapters/email.ts';
 import { bindInbox, type InboxBindings, publishedSchema } from '../../src/inbox/binding.ts';
 import type { ChannelKind, NormalizedInbound } from '../../src/inbox/channels/contract.ts';
+import { sealChannelSecrets } from '../../src/inbox/channels/secrets.ts';
+import type { EmailChannelSettings } from '../../src/inbox/email/config.ts';
 import { INBOX_INGEST_JOB, INBOX_MESSAGE_STAGED } from '../../src/inbox/ingest.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
 import { refusalHooks } from '../../src/inbox/refusal.ts';
@@ -151,6 +161,108 @@ export async function addChannel(t: InboxTenant, kind: ChannelKind): Promise<Sta
     ),
   );
   return { id, kind };
+}
+
+// ---- verified mailboxes (TINB2S16) ----
+
+/** The routes `addVerifiedEmailChannel` claimed, for `releaseFixtureRoutes`. */
+const fixtureRoutes: { tenantId: string; externalId: string }[] = [];
+
+/**
+ * An email channel as a finished mailbox proof leaves it (TINB2S16): `active`, its passwords
+ * sealed (design D8), no token, and the route of its address claimed for it, unless `route` is
+ * false (a verified channel whose address another tenant took meanwhile). For the tests of what
+ * a verified mailbox does; `ownership.test.ts` runs the proof itself.
+ */
+export async function addVerifiedEmailChannel(
+  t: { tenantId: string; db: TenantDb },
+  input: {
+    address: string;
+    settings: EmailChannelSettings;
+    password: string;
+    name?: string;
+    route?: boolean;
+  },
+): Promise<string> {
+  const id = newId();
+  const address = input.address.toLowerCase();
+  const box = sealChannelSecrets(
+    t.tenantId,
+    { id, kind: 'email', externalId: address, settings: input.settings },
+    { imapPassword: input.password, smtpPassword: input.password },
+  );
+  if (input.route !== false) {
+    await platformApi().inbox_route_claim(t.tenantId, 'email', address, id);
+    fixtureRoutes.push({ tenantId: t.tenantId, externalId: address });
+  }
+  await inChange(t.db, (tx) =>
+    tx.query(
+      `insert into tenant.inbox_channels
+         (tenant_id, id, kind, name, status, external_id, settings, secret_box, secret_names)
+       values ($1::uuid, $2::uuid, 'email', $3, 'active', $4, $5::jsonb, $6::jsonb,
+               array['imapPassword', 'smtpPassword'])`,
+      [
+        tx.tenantId,
+        id,
+        input.name ?? 'Mailbox',
+        address,
+        JSON.stringify(input.settings),
+        JSON.stringify(box),
+      ],
+    ),
+  );
+  return id;
+}
+
+/** Releases the routes `addVerifiedEmailChannel` claimed (a file's `afterAll`). */
+export async function releaseFixtureRoutes(): Promise<void> {
+  for (const route of fixtureRoutes.splice(0)) {
+    await platformApi().inbox_route_release(route.tenantId, 'email', route.externalId);
+  }
+}
+
+/** The verification messages the platform sent to `address` since `since` (the test provider). */
+export async function verificationMails(address: string, since: number): Promise<StoredEmail[]> {
+  return (await readFakeInboxSince(address, since)).filter((m) => m.tenantId === null);
+}
+
+/**
+ * A captured platform message as it arrives in the mailbox: raw MIME with its sender, recipient
+ * and subject (each may be replaced, to forge one).
+ */
+export function arrivedRaw(
+  mail: StoredEmail,
+  over: { from?: string; subject?: string; date?: Date } = {},
+): string {
+  return [
+    `From: ${over.from ?? mail.from}`,
+    `To: ${mail.to}`,
+    `Subject: ${over.subject ?? mail.subject}`,
+    `Date: ${(over.date ?? new Date(mail.sentAt)).toUTCString()}`,
+    `Message-ID: <${mail.id}@platform.example.test>`,
+    'MIME-Version: 1.0',
+    'Content-Type: text/plain; charset=utf-8',
+    '',
+    mail.text,
+    '',
+  ].join('\r\n');
+}
+
+/**
+ * The real proof of a mailbox the tests reach: the verification message the platform sent to
+ * the address since `since` is put into the mailbox with `deliver`, so the channel's own poll
+ * (or `inbox.channels.verify`) finds it. Answers the message delivered.
+ */
+export async function deliverVerification(
+  address: string,
+  since: number,
+  deliver: (raw: string) => unknown,
+): Promise<StoredEmail> {
+  const mails = await verificationMails(address, since);
+  const last = mails.at(-1);
+  if (last === undefined) throw new Error(`no verification message was sent to ${address}`);
+  deliver(arrivedRaw(last));
+  return last;
 }
 
 export interface MessageInput {
