@@ -12,6 +12,10 @@
 // A script runs in the same global scope and could patch `URL`, `Request` or their getters to
 // make a check see one address while the real `fetch` sends to another; the checks use these.
 
+// The platform's `fetch`, taken once here: a run sends through this one, never through whatever
+// `globalThis.fetch` holds when it starts (in a reused isolate that can be the closed guard of an
+// earlier, overlapping run).
+const nativeFetch = globalThis.fetch;
 const NativeURL = URL;
 const NativeRequest = Request;
 const getter = (proto, name) => Object.getOwnPropertyDescriptor(proto, name).get;
@@ -24,10 +28,8 @@ const responseStatusOf = getter(Response.prototype, 'status');
 const responseTypeOf = getter(Response.prototype, 'type');
 const responseBodyOf = getter(Response.prototype, 'body');
 const apply = Reflect.apply;
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
-const encode = TextEncoder.prototype.encode;
-const decode = TextDecoder.prototype.decode;
+const charCodeAt = String.prototype.charCodeAt;
+const sliceText = String.prototype.slice;
 const NativeString = String;
 const stringify = JSON.stringify;
 const parse = JSON.parse;
@@ -77,30 +79,58 @@ export class ScriptApiError extends Error {
 
 // ---------- small helpers ----------
 
-const utf8Bytes = (text) => apply(encode, encoder, [NativeString(text)]).length;
-
-/** Cuts `text` to at most `max` UTF-8 bytes without splitting a character. */
-function cutBytes(text, max) {
-  const bytes = apply(encode, encoder, [NativeString(text)]);
-  if (bytes.length <= max) return NativeString(text);
-  let end = max;
-  // Step back over continuation bytes (10xxxxxx) to the start of the cut character.
-  while (end > 0 && (bytes[end] & 0xc0) === 0x80) end -= 1;
-  return apply(decode, decoder, [new Uint8Array(bytes.buffer, 0, end)]);
+/**
+ * Cuts `value` (as text) to at most `max` UTF-8 bytes without splitting a character and answers
+ * `{ text, bytes }`. Counts with the native string methods taken above and stops at `max`: typed
+ * arrays, `Array.from` and their getters can be patched by the script (a `length` getter that
+ * answers 0 would lift every log and output limit), and a huge text is never walked to its end.
+ * A lone surrogate counts 3 bytes, as `TextEncoder` writes it (U+FFFD).
+ */
+function cutBytes(value, max) {
+  const text = NativeString(value);
+  let bytes = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = apply(charCodeAt, text, [i]);
+    let size = 3;
+    let width = 1;
+    if (c < 0x80) size = 1;
+    else if (c < 0x800) size = 2;
+    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < text.length) {
+      const next = apply(charCodeAt, text, [i + 1]);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        size = 4;
+        width = 2;
+      }
+    }
+    if (bytes + size > max) return { text: apply(sliceText, text, [0, i]), bytes };
+    bytes += size;
+    i += width - 1;
+  }
+  return { text, bytes };
 }
 
-/** Cuts `text` to at most `max` characters (code points). */
-function cutChars(text, max) {
-  if (text.length <= max) return text;
-  return Array.from(text).slice(0, max).join('');
+/** Cuts `value` (as text) to at most `max` characters (code points), with native methods only. */
+function cutChars(value, max) {
+  const text = NativeString(value);
+  let chars = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (chars === max) return apply(sliceText, text, [0, i]);
+    const c = apply(charCodeAt, text, [i]);
+    if (c >= 0xd800 && c <= 0xdbff && i + 1 < text.length) {
+      const next = apply(charCodeAt, text, [i + 1]);
+      if (next >= 0xdc00 && next <= 0xdfff) i += 1;
+    }
+    chars += 1;
+  }
+  return text;
 }
 
 const isPlainObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 function messageOf(err) {
   try {
-    if (err instanceof Error) return String(err.message);
-    return String(err);
+    if (err instanceof Error) return NativeString(err.message);
+    return NativeString(err);
   } catch {
     return 'unknown error';
   }
@@ -194,13 +224,14 @@ function createLog() {
     lines,
     write(values) {
       if (truncated) return;
-      let line;
+      let cut;
       try {
-        line = cutBytes(values.map(formatValue).join(' '), LOG_LINE_BYTES);
+        cut = cutBytes(values.map(formatValue).join(' '), LOG_LINE_BYTES);
       } catch {
-        line = '[unprintable]';
+        cut = { text: '[unprintable]', bytes: 13 };
       }
-      const size = utf8Bytes(line);
+      const line = cut.text;
+      const size = cut.bytes;
       if (lines.length >= LOG_LINES || bytes + size > LOG_BYTES) {
         truncated = true;
         lines[lines.length] = LOG_TRUNCATED;
@@ -246,8 +277,11 @@ function createGuard(realFetch, apiOrigin, maxCalls, state) {
     } catch {
       throw new ScriptBlockedError('fetch refused: not an absolute URL');
     }
+    const protocol = apply(urlProtocolOf, url, []);
     if (
       apiOrigin === null ||
+      // A `blob:` URL has the origin of the URL inside it, so the origin alone is not enough.
+      (protocol !== 'https:' && protocol !== 'http:') ||
       apply(urlOriginOf, url, []) !== apiOrigin ||
       apply(urlUsernameOf, url, []) !== '' ||
       apply(urlPasswordOf, url, [])
@@ -405,7 +439,7 @@ function outputAnswer(result) {
   if (text === undefined) {
     return { status: 'error', errorCode: 'output_invalid', errorMessage: 'the output is not JSON' };
   }
-  if (utf8Bytes(text) > OUTPUT_BYTES) {
+  if (cutBytes(text, OUTPUT_BYTES).text.length < text.length) {
     return {
       status: 'limit',
       errorCode: 'output_too_large',
@@ -437,11 +471,11 @@ export async function runOnce(request, opts) {
     Number.isInteger(limits.calls) && limits.calls >= 0 ? limits.calls : DEFAULT_CALLS;
   const state = { closed: false, calls: 0, limitHit: false };
   const log = createLog();
-  const realFetch = globalThis.fetch;
+  const previousFetch = globalThis.fetch;
   const realConsole = CONSOLE_METHODS.map((name) => console[name]);
   let answer;
   try {
-    const guard = createGuard(realFetch, originOf(req.apiBase), maxCalls, state);
+    const guard = createGuard(nativeFetch, originOf(req.apiBase), maxCalls, state);
     globalThis.fetch = guard;
     for (const name of CONSOLE_METHODS) console[name] = (...values) => log.write(values);
     const ctx = createCtx(req, guard, log);
@@ -465,7 +499,7 @@ export async function runOnce(request, opts) {
     }
   } finally {
     state.closed = true;
-    globalThis.fetch = realFetch;
+    globalThis.fetch = previousFetch;
     CONSOLE_METHODS.forEach((name, i) => {
       console[name] = realConsole[i];
     });

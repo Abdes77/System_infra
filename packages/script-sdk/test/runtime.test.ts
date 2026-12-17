@@ -227,6 +227,47 @@ describe('the fetch guard', () => {
     expect(api.requests).toHaveLength(5);
   });
 
+  it('refuses a blob: URL that names the API origin inside it', async () => {
+    const res = await run(async () => [
+      await outcome(() => fetch(`blob:${api.baseUrl}/0191f0c2-a0b3-7c4d-8e9f-00112233aabb`)),
+    ]);
+    expect(res.output).toEqual(['ScriptBlockedError']);
+    expect(res.calls).toBe(0);
+  });
+
+  it('sends through the platform fetch after overlapping runs left a closed guard behind', async () => {
+    api.route('/ping', { json: { pong: true } });
+    const original = globalThis.fetch;
+    try {
+      let releaseA!: () => void;
+      const gateA = new Promise<void>((resolve) => {
+        releaseA = resolve;
+      });
+      let releaseB!: () => void;
+      const gateB = new Promise<void>((resolve) => {
+        releaseB = resolve;
+      });
+      // A starts, B starts (B sees A's guard as the global fetch), A ends, then B ends.
+      const a = run(async () => {
+        await gateA;
+        return 'a';
+      });
+      const b = run(async () => {
+        await gateB;
+        return 'b';
+      });
+      releaseA();
+      await a;
+      releaseB();
+      await b;
+      const c = await run(async () => (await fetch(`${api.baseUrl}/ping`)).json());
+      expect(c).toMatchObject({ status: 'ok', output: { pong: true }, calls: 1 });
+      expect(api.requests).toHaveLength(1);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
   it('exports its error classes', () => {
     expect(new ScriptBlockedError('x').name).toBe('ScriptBlockedError');
     expect(new ScriptLimitError('calls')).toMatchObject({
@@ -512,6 +553,38 @@ describe('logs', () => {
     expect(res.logs).toHaveLength(9);
     expect(res.logs.slice(0, 8).join('').length).toBe(16_384);
     expect(res.logs[8]).toBe('[log truncated]');
+  });
+  it('keeps every limit when the script patches the typed array length getter', async () => {
+    const typedArray = Object.getPrototypeOf(Uint8Array.prototype) as object;
+    const length = Object.getOwnPropertyDescriptor(typedArray, 'length') as PropertyDescriptor;
+    try {
+      const res = await run(async () => {
+        Object.defineProperty(typedArray, 'length', { get: () => 0, configurable: true });
+        for (let i = 0; i < 20; i++) console.log('w'.repeat(100_000));
+        return 'b'.repeat(2_000_000);
+      });
+      // Restored before anything else runs: the run's own checks ran with the patch in place.
+      Object.defineProperty(typedArray, 'length', length);
+      expect(res).toMatchObject({ status: 'limit', errorCode: 'output_too_large' });
+      expect(res.logs).toHaveLength(9);
+      expect(res.logs.slice(0, 8).every((l) => l.length === 2048)).toBe(true);
+      expect(res.logs[8]).toBe('[log truncated]');
+    } finally {
+      Object.defineProperty(typedArray, 'length', length);
+    }
+  });
+
+  it('cuts by whole characters: a 4-byte character and a lone surrogate', async () => {
+    const res = await run(async (ctx) => {
+      ctx.log(`${'x'.repeat(2045)}😀`);
+      ctx.log(`${'x'.repeat(2044)}😀`);
+      ctx.log(`${'x'.repeat(2045)}\ud800`);
+      throw new Error(`${'😀'.repeat(499)}ab`);
+    });
+    expect(res.logs[0]).toBe('x'.repeat(2045));
+    expect(res.logs[1]).toBe(`${'x'.repeat(2044)}😀`);
+    expect(res.logs[2]).toBe(`${'x'.repeat(2045)}\ud800`);
+    expect(res.errorMessage).toBe(`${'😀'.repeat(499)}a`);
   });
 });
 
