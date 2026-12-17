@@ -108,6 +108,21 @@ const scopes = async (tenant: TestTenant, fieldId: string) =>
     ).map((r) => [r.scope, Number(r.next_value)]),
   );
 
+/** Waits until a backend of `tenant`'s database waits for a lock that backend `pid` holds (10 s at most). */
+async function waitUntilBlocked(tenant: TestTenant, pid: number): Promise<void> {
+  const until = Date.now() + 10_000;
+  while (Date.now() < until) {
+    const [row] = await asOwner<{ n: number }>(
+      tenant,
+      'select count(*)::int as n from pg_stat_activity where $1::int = any(pg_blocking_pids(pid))',
+      [pid],
+    );
+    if ((row?.n ?? 0) > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error('the create never waited for the holder');
+}
+
 /** The error a promise rejects with. */
 async function errorOf(p: Promise<unknown>): Promise<unknown> {
   try {
@@ -336,7 +351,7 @@ describe.each(STORAGES)('number patterns on %s storage', (storage) => {
   });
 
   it('two creates at once (two transactions) get two numbers; the second waits for the first', async () => {
-    const { db } = await world();
+    const { tenant, db } = await world();
     const { schema, type, ids } = schemaWith(storage, {
       inv: { pattern: 'INV-{YYYY}-{seq:5}', date: 'date' },
     });
@@ -347,8 +362,8 @@ describe.each(STORAGES)('number patterns on %s storage', (storage) => {
     const gate = new Promise<boolean>((r) => {
       release = r;
     });
-    let took: () => void = () => {};
-    const taken = new Promise<void>((r) => {
+    let took: (pid: number) => void = () => {};
+    const taken = new Promise<number>((r) => {
       took = r;
     });
     // A save that takes a number and holds its transaction open until released.
@@ -364,7 +379,8 @@ describe.each(STORAGES)('number patterns on %s storage', (storage) => {
             typeId: type.id,
             values: { [date]: '2026-04-01' },
           });
-          took();
+          const [me] = await tx.query<{ pid: number }>('select pg_backend_pid() as pid');
+          took(Number(me?.pid));
           if (await gate) throw new Error(`refused after taking ${n}`);
           return n;
         },
@@ -374,13 +390,14 @@ describe.each(STORAGES)('number patterns on %s storage', (storage) => {
 
     // First: the holder commits, the waiting create gets the next number.
     const first = holding();
-    await taken;
+    const holder = await taken;
     let settled = false;
     const second = store.create(type.id, { values: { [date]: '2026-09-09' } }).then((r) => {
       settled = true;
       return r;
     });
-    await new Promise((r) => setTimeout(r, 300));
+    // The create is seen waiting for the holder's lock, not given a moment to finish.
+    await waitUntilBlocked(tenant, holder);
     expect(settled).toBe(false);
     release(false);
     expect(await first).toBe('INV-2026-00001');

@@ -587,8 +587,15 @@ describe.each(STORAGES)('values stored at save on %s storage', (storage) => {
     const { db, schema, type } = await world();
     const formulas = schema.types.flatMap((t) => t.fields.filter((f) => f.computed !== undefined));
     const before = formulaParses();
-    for (let i = 0; i < 1000; i++) {
-      await storeOf(db, schema).create(type.id, { values: byKey(type, { number: i }) });
+    // Ten at a time (the tenant pool's size): each of the 1,000 is still its own
+    // createRecordStore plus create on the one schema, and the parse count is what is measured,
+    // not the order of the saves.
+    for (let i = 0; i < 1000; i += 10) {
+      await Promise.all(
+        Array.from({ length: 10 }, (_, j) =>
+          storeOf(db, schema).create(type.id, { values: byKey(type, { number: i + j }) }),
+        ),
+      );
     }
     expect(formulaParses() - before).toBe(formulas.length);
   }, 180_000);
