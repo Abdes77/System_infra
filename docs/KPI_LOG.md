@@ -855,3 +855,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-17 | T10BS06 | K6 | navigation p95 38.5 ms; shell 299.06 kB gzip | target met; visited p95 38.5 ms, hovered p95 33.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-17 | T10BS06 | K6 | navigation p95 44.1 ms; shell 299.06 kB gzip | target met; visited p95 44.1 ms, hovered p95 34.2 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-17 | T10BS06 | K6 | navigation p95 44.8 ms; shell 299.05 kB gzip | target met; visited p95 44.8 ms, hovered p95 40.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | T10BS06 | K6 | navigation p95 48.3 ms; shell 299.06 kB gzip | target met; visited p95 48.3 ms, hovered p95 29.3 ms; browser test e2e/perf/navigation.spec.ts |

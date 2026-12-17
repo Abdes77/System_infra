@@ -4,16 +4,7 @@
   "started_at": "2026-12-11T11:08:54Z",
   "runner": "016VpDmobM2i6AWTcFaR34bm",
   "lean": true,
-  "current": {
-    "id": "T10BS06",
-    "phase": "review",
-    "attempt": 2,
-    "base": "f0d684fb44d4d3aa9f49bf761a5370c6324ba9cb",
-    "issued": false,
-    "issued_at": "2026-12-17T18:55:48Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T10BS01": {
       "status": "done",
@@ -72,8 +63,12 @@
       "review": "applied"
     },
     "T10BS06": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-17T19:37:35Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "T10BS07": {
       "status": "todo",
@@ -118,13 +113,5 @@
   ],
   "watchdog": "trig_01165y4GkJjAfg27P6YL7h5b",
   "runner_started_at": "2026-12-11T11:09:01Z",
-  "taken_over_at": "2026-12-17T18:55:45Z",
-  "last_failure": {
-    "id": "T10BS06",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node -e \"const v=require('./autobuild/kpi.json').K6.value;if(!v||v.shellKb>298||v.navP95Ms>49){console.error(JSON.stringify(v));process.exit(1)}\"\" exited with code 1 (twice in a row). Last output:\n{\"navP95Ms\":44.1,\"shellKb\":299.06}",
-    "log": "autobuild/logs/T10BS06.build.1.log",
-    "at": "2026-12-17T18:55:29Z"
-  }
+  "taken_over_at": "2026-12-17T18:55:45Z"
 }
