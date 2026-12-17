@@ -59,11 +59,17 @@
     },
     "TS9MS06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "TS9MS07": {
       "status": "todo",
       "attempts": 0
+    },
+    "TS9MS09": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -73,9 +79,17 @@
     "TS9MS03",
     "TS9MS04",
     "TS9MS05",
-    "TS9MS06",
+    "TS9MS09",
     "TS9MS07"
   ],
   "watchdog": "trig_01NEmiDQtt4cPiYfyBBLgfL5",
-  "runner_started_at": "2026-12-17T14:13:37Z"
+  "runner_started_at": "2026-12-17T14:13:37Z",
+  "last_failure": {
+    "id": "TS9MS06",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS9MS06.md) says:\nSummary: the acceptance commands all ran and exit 0, the six KPI_LOG rows are written, and the frozen and review checks pass. The step is BLOCKED because two readings are worse than `autobuild/kpi.json` at the start: K5 (signup 3.37 s to 6.96 s) and K6 (shell 297.79 kB to 298.81 kB gzip). Both are still inside their targets. The step builds and repairs nothing, so the run's rescue decides.\n\nCommands run (in the order of the brief):\n\n1. `pg_ctlcluster 16 main start` (already running) and `pnpm db:setup`: \"db:setup ok: 5 roles, 5 databases\". `autobuild/kpi.json` copied to `.tmp/kpi-before.json`.\n2. `pnpm test packages/records/test/rollup packages/server/test/totals`: exit 0, 8 files, 433 tests passed.\n   - `MATCH: 1791 plans, 42984 pairs, 0 differences` (match-generated.test.ts)\n   - `MATCH coverage: 362 empty, 340 day and 44 hour plans with buckets (166 with days), 1016 with dimension sets, 10819 pairs selected, 2624 pairs in years below 100, 1038 on 9999-12-31, 481 unstorable date values dropped; advice {\"scope\":2546,\"filter\":1542,\"group\":82,\"measure\":39}`\n   - The `KM1:` line did not appear in this combined run's output, so I ran `pnpm exec vitest run packages/records/test/rollup/",
+    "log": null,
+    "at": "2026-12-17T22:07:14Z"
+  }
 }

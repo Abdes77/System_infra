@@ -19,7 +19,7 @@ wrote stays as it is (`autobuild/CHAIN.md`, rule 4).
   expressions", the headings only)
 - `docs/BUILD_REPORT.md` section "Final build, track TVSP" (the shape of a track section)
 - `docs/DECISIONS.md` section "Final build, track TS9M"
-- `autobuild/reports/TS9MS01.md` to `TS9MS06.md` and the `.review.md` files present
+- `autobuild/reports/TS9MS01.md` to `TS9MS09.md` and the `.review.md` files present
 - `autobuild/FABLE_OWED.md` (the rows whose step starts with `TS9MS`, written by the track session)
 
 ## Owns
@@ -30,7 +30,7 @@ wrote stays as it is (`autobuild/CHAIN.md`, rule 4).
 ## Do not change
 
 Code, tests, checks, tools and configuration (`packages/`, `apps/`, `tools/`, `templates/`, `e2e/`,
-`package.json`, `pnpm-lock.yaml`), `docs/KPI_LOG.md` (TS9MS06 wrote its rows), `autobuild/kpi.json`, `autobuild/FABLE_OWED.md`,
+`package.json`, `pnpm-lock.yaml`), `docs/KPI_LOG.md` (TS9MS09 wrote its rows), `autobuild/kpi.json`, `autobuild/FABLE_OWED.md`,
 `docs/acceptance/`, `docs/HUMAN_TODO.md`.
 
 ## What to write
@@ -56,7 +56,7 @@ Code, tests, checks, tools and configuration (`packages/`, `apps/`, `tools/`, `t
   (`records-rollup-browser`, `records-rollup-browser-core`).
 - `docs/BUILD_REPORT.md`, a new section `## Final build, track TS9M` at the end: one paragraph on
   what the track delivered; a table `Requirement | Result | Evidence` with one row each for Q32.10 to
-  Q32.17; the KPI readings of TS9MS06 (KM1, K1, K2, K5 to K7); what is not verified; "Owed
+  Q32.17; the KPI readings of TS9MS09 (KM1, K1, K2, K5 to K7); what is not verified; "Owed
   reviews": every row of `autobuild/FABLE_OWED.md` whose step starts with `TS9MS`, copied with its
   step and what Fable is to do (if there is none yet, write that the track session lists them at
   closing for TS9MS01, TS9MS08 and TS9MS02).
@@ -80,5 +80,5 @@ author's note is TS9B's). The track session writes `autobuild/FABLE_OWED.md` its
 
 ## Out of scope
 
-New readings (TS9MS06), `docs/HUMAN_TODO.md` (nothing for the owner: no account, key or
+New readings (TS9MS09), `docs/HUMAN_TODO.md` (nothing for the owner: no account, key or
 production step), `docs/RUNBOOK.md` (nothing runs yet), any code.
