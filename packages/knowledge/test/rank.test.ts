@@ -163,6 +163,14 @@ describe('rankFacts', () => {
     expect(ids).toEqual(['f0', 'f1', 'f2', 'f3', 'f4', 'f5']);
   });
 
+  it('lets in no intent fact of a category that was not asked', () => {
+    // Without the guard a row outside `asked` (indexOf -1) would score above every asked fact.
+    expect(rankFacts([], [row('stray', 'team'), financing], ['financing'], 8)).toEqual([
+      'financing',
+    ]);
+    expect(rankFacts([{ ...metal, rank: 0.5 }], [row('stray', 'team')], [], 8)).toEqual(['metal']);
+  });
+
   it('keeps the earlier asked category and the earlier fact first', () => {
     const ids = rankFacts(
       [],

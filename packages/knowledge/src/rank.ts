@@ -143,6 +143,8 @@ export function rankFacts(
   const perCategory = new Map<string, number>();
   for (const row of [...intent].sort(byDisplayOrder)) {
     if (scored.has(row.id)) continue;
+    // Only facts of an asked category join this way; any other would score above them all.
+    if (!(asked as readonly string[]).includes(row.category)) continue;
     const taken = perCategory.get(row.category) ?? 0;
     if (taken >= PER_INTENT) continue;
     perCategory.set(row.category, taken + 1);
