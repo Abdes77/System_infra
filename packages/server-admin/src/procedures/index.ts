@@ -5,6 +5,7 @@ import { isContractProcedure } from '@orpc/contract';
 import type { Router } from '@orpc/server';
 import { auditList } from './audit.ts';
 import { type AdminContext, impl } from './base.ts';
+import { billingPoliciesList, billingPoliciesSave } from './billing-policies.ts';
 import { connectorTypesList } from './connector-types.ts';
 import {
   creditsApply,
@@ -28,6 +29,7 @@ import {
   overridesSetLimit,
   overridesSetPlan,
 } from './overrides.ts';
+import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
 import { recordStorageTenant } from './record-storage.ts';
 import { staffMe } from './staff-me.ts';
 import { staffRolesList, staffRolesRemove, staffRolesSave } from './staff-roles.ts';
@@ -152,6 +154,14 @@ export const implemented: Tree = {
     get: tenantRestoreGet,
     list: tenantRestoreList,
   },
+  plans: {
+    list: plansList,
+    get: plansGet,
+    save: plansSave,
+    setFeature: plansSetFeature,
+    setLimit: plansSetLimit,
+  },
+  billingPolicies: { list: billingPoliciesList, save: billingPoliciesSave },
 };
 
 type Implementer = {

@@ -119,6 +119,8 @@ describe('the gate', () => {
     const app = adminTestApp({ session: session('owner') });
     expect([...withHandler].sort()).toEqual([
       'audit.list',
+      'billingPolicies.list',
+      'billingPolicies.save',
       'connectorTypes.list',
       'credits.apply',
       'credits.compute',
@@ -142,6 +144,11 @@ describe('the gate', () => {
       'overrides.setGrace',
       'overrides.setLimit',
       'overrides.setPlan',
+      'plans.get',
+      'plans.list',
+      'plans.save',
+      'plans.setFeature',
+      'plans.setLimit',
       'recordStorage.tenant',
       'staff.me',
       'staffRoles.list',

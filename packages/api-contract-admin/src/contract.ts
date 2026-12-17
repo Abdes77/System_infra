@@ -936,6 +936,110 @@ const tenantRestore = {
     ),
 };
 
+/** Whether a plan is offered: a `retired` plan stays with the tenants on it but is not sold. */
+export const planStatusSchema = z.enum(['active', 'retired']);
+
+/** A plan as staff manage it (`platform.plans`, docs/design/part-06.md 3.3). */
+export const planSchema = z.object({
+  /** The identity of the plan; never changes. */
+  key: z.string(),
+  name: z.string(),
+  /** A language map: language tag to text. */
+  description: z.record(z.string(), z.string()),
+  status: planStatusSchema,
+  /** Shown to tenants in the client's plan list (when also `active`). */
+  public: z.boolean(),
+  sort: z.number().int(),
+  seatMin: z.number().int(),
+  /** `null`: no upper bound. */
+  seatMax: z.number().int().nullable(),
+  /** The billing policy the plan's tenants follow; `null` is the policy `default`. */
+  billingPolicy: z.string().nullable(),
+  /** The feature keys of the plan, sorted. */
+  features: z.array(z.string()),
+  limits: z.record(z.string(), z.number()),
+  /** The tenants on the plan, closed ones included. */
+  tenantCount: z.number().int(),
+});
+export type Plan = z.infer<typeof planSchema>;
+
+export const planSaveInputSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  description: z.record(z.string(), z.string()),
+  public: z.boolean(),
+  sort: z.number().int(),
+  seatMin: z.number().int(),
+  seatMax: z.number().int().nullable(),
+  billingPolicy: z.string().nullable(),
+  status: planStatusSchema,
+});
+export type PlanSaveInput = z.infer<typeof planSaveInputSchema>;
+
+const planKey = z.object({ key: z.string() });
+
+/** Plans as data (Q6.33, Q6.46). Every write answers with the plan after the change. */
+const plans = {
+  list: adminProcedure('tenants.read').output(z.object({ plans: z.array(planSchema) })),
+  get: adminProcedure('tenants.read').input(planKey).output(planSchema),
+  /** Creates the plan of `key`, or edits it; a plan with tenants cannot be retired (`CONFLICT`). */
+  save: adminProcedure('plans.write').input(planSaveInputSchema).output(planSchema),
+  /** `on` true gives the plan the feature, false takes it away; never `admin.core`. */
+  setFeature: adminProcedure('plans.write')
+    .input(z.object({ key: z.string(), feature: z.string(), on: z.boolean() }))
+    .output(planSchema),
+  /** `value` null removes the limit from the plan. */
+  setLimit: adminProcedure('plans.write')
+    .input(z.object({ key: z.string(), limitKey: z.string(), value: z.number().int().nullable() }))
+    .output(planSchema),
+};
+
+/** The stage rules of a plan or tenant (`platform.billing_policy`, docs/design/part-06.md 2.14). */
+export const billingPolicySchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  graceDays: z.number().int(),
+  shutDays: z.number().int(),
+  trialReadonlyDays: z.number().int(),
+  /** Days after the payment failed on which a reminder goes out, ascending. */
+  reminderDays: z.array(z.number().int()),
+  /** Days before a trial ends on which a reminder goes out, descending. */
+  trialReminderDays: z.array(z.number().int()),
+  /** The features that stay on while read-only; `null`: all of them. */
+  readonlyFeatures: z.array(z.string()).nullable(),
+  /** ISO time of the last change; `billingPolicies.save` takes it back as `expectedUpdatedAt`. */
+  updatedAt: z.string(),
+  updatedBy: z.string().nullable(),
+  /** The plans that name the policy. */
+  plans: z.array(z.string()),
+});
+export type BillingPolicy = z.infer<typeof billingPolicySchema>;
+
+export const billingPolicySaveInputSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  graceDays: z.number().int(),
+  shutDays: z.number().int(),
+  trialReadonlyDays: z.number().int(),
+  reminderDays: z.array(z.number().int()),
+  trialReminderDays: z.array(z.number().int()),
+  readonlyFeatures: z.array(z.string()).nullable(),
+  /**
+   * `new` for a policy that does not exist yet, else the `updatedAt` the policy was read with: a
+   * policy someone changed in between is refused (`CONFLICT`, reason `stale`).
+   */
+  expectedUpdatedAt: z.string(),
+});
+export type BillingPolicySaveInput = z.infer<typeof billingPolicySaveInputSchema>;
+
+/** The billing policies; there is no delete, and `default` keeps its key. */
+const billingPolicies = {
+  list: adminProcedure('tenants.read').output(z.object({ policies: z.array(billingPolicySchema) })),
+  save: adminProcedure('plans.write')
+    .input(billingPolicySaveInputSchema)
+    .output(billingPolicySchema),
+};
+
 export const adminContract = {
   staff,
   staffRoles,
@@ -954,5 +1058,7 @@ export const adminContract = {
   jobs,
   credits,
   tenantRestore,
+  plans,
+  billingPolicies,
 };
 export type AdminContract = typeof adminContract;

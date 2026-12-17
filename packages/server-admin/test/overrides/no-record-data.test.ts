@@ -204,6 +204,35 @@ describe('no record data in a staff answer', () => {
       'tenantRestore.cancel': { runId: newId() },
       'tenantRestore.get': { runId: newId() },
       'tenantRestore.list': { tenantId },
+      // Plans and billing policies hold no tenant data; each write is refused without a write:
+      // a malformed key, an unknown plan, a malformed `expectedUpdatedAt`.
+      'plans.list': undefined,
+      'plans.get': { key: 'standard' },
+      'plans.save': {
+        key: 'NR',
+        name: 'Nope',
+        description: {},
+        public: false,
+        sort: 0,
+        seatMin: 1,
+        seatMax: null,
+        billingPolicy: null,
+        status: 'active',
+      },
+      'plans.setFeature': { key: 'nr-no-such-plan', feature: 'core', on: true },
+      'plans.setLimit': { key: 'nr-no-such-plan', limitKey: 'projects', value: 1 },
+      'billingPolicies.list': undefined,
+      'billingPolicies.save': {
+        key: 'nr-no-such-policy',
+        name: 'Nope',
+        graceDays: 14,
+        shutDays: 30,
+        trialReadonlyDays: 30,
+        reminderDays: [0],
+        trialReminderDays: [1],
+        readonlyFeatures: null,
+        expectedUpdatedAt: 'not a date',
+      },
     };
     // A procedure added to the contract must be listed here.
     const paths = procedurePaths(adminContract).filter((p) => p !== EXPORT);
@@ -247,6 +276,19 @@ describe('no record data in a staff answer', () => {
     });
     expect(refusal('credits.hold')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
     expect(refusal('credits.waive')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    expect(refusal('plans.save')).toMatchObject({ status: 422, data: issue('key', 'invalid_key') });
+    expect(refusal('plans.setFeature')).toMatchObject({
+      status: 422,
+      data: issue('key', 'unknown_plan'),
+    });
+    expect(refusal('plans.setLimit')).toMatchObject({
+      status: 422,
+      data: issue('key', 'unknown_plan'),
+    });
+    expect(refusal('billingPolicies.save')).toMatchObject({
+      status: 422,
+      data: issue('expectedUpdatedAt', 'invalid_date'),
+    });
 
     // The export is the one answer with record data: the archive holds the sentinel.
     const exported = await staff.fetch(

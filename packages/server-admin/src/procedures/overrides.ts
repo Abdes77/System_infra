@@ -11,15 +11,9 @@ import type { Overrides } from '@erp/api-contract-admin';
 import { authDb, platformApi, type SqlRunner } from '@erp/db';
 import { DEFAULT_GRACE_DAYS, DEFAULT_SHUT_DAYS, daysLeft, lockAtOf } from '@erp/server';
 import { impl } from './base.ts';
+import { LIMIT_KEY } from './limit-key.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/**
- * A limit key: segments separated by dots, each starting with a lower-case letter and holding
- * letters, digits and `_`, at most 64 characters in all. Capital letters inside a segment are part
- * of the fair-use and workflow keys (`roles.perUser`, `config.rolesPerItem`, `org.unitsPerUser`,
- * `email.perDay`, `workflows.runsPerMonth`).
- */
-const LIMIT_KEY = /^(?=.{1,64}$)[a-z][A-Za-z0-9_]*(?:\.[a-z][A-Za-z0-9_]*)*$/;
 /** The feature of the staff API; a tenant never has it. */
 const STAFF_FEATURE = 'admin.core';
 const GRACE_DAYS_MAX = 3650;
