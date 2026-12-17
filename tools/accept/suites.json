@@ -479,6 +479,12 @@
       "command": "pnpm test packages/config/test/views-resolve.test.ts",
       "step": "T09BS02",
       "timeout": 30
+    },
+    {
+      "id": "regions-messages",
+      "command": "pnpm test packages/regions",
+      "step": "TS7DS01",
+      "timeout": 20
     }
   ]
 }
