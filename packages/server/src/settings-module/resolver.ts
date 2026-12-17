@@ -64,6 +64,48 @@ export interface ModuleSettingsReaderOptions {
   platform?: PresetSource;
 }
 
+/**
+ * The tenant layer as the server reads it (TSETS08): only rows of settings a tenant may change.
+ * The store refuses to write a setting that is not `tenantEditable`, so a live row of one can only
+ * have been written behind its back; it is skipped with the issue `scope_not_allowed` (the tenant
+ * layer is not open to that setting) and the layer below applies. A tombstone is kept: it counts
+ * as absent anyway.
+ */
+function tenantLayer(
+  mod: ModuleSettings,
+  own: readonly StoredValue[],
+): { rows: StoredValue[]; skipped: SettingIssue[] } {
+  const rows: StoredValue[] = [];
+  const skipped: SettingIssue[] = [];
+  for (const row of own) {
+    const declaration = mod.find(row.key);
+    if (declaration !== undefined && !declaration.tenantEditable && row.cleared !== true) {
+      skipped.push({ layer: 'tenant', key: row.key, reason: 'scope_not_allowed', problems: [] });
+      continue;
+    }
+    rows.push(row);
+  }
+  return { rows, skipped };
+}
+
+const LAYERS = ['preset', 'tenant'];
+/** Issues by layer (preset first), then key: the order of `resolveModule`. */
+function sortedIssues(issues: readonly SettingIssue[]): SettingIssue[] {
+  return [...issues].sort((a, b) => {
+    const byLayer = LAYERS.indexOf(a.layer) - LAYERS.indexOf(b.layer);
+    if (byLayer !== 0) return byLayer;
+    return a.key === b.key ? 0 : a.key < b.key ? -1 : 1;
+  });
+}
+
+/** A resolved module with the issues of the rows skipped before it was resolved, frozen again. */
+function withIssues(resolved: ResolvedModule, skipped: readonly SettingIssue[]): ResolvedModule {
+  if (skipped.length === 0) return resolved;
+  const issues = sortedIssues([...resolved.issues, ...skipped]);
+  for (const issue of issues) Object.freeze(issue.problems);
+  return Object.freeze({ ...resolved, issues: Object.freeze(issues.map((i) => Object.freeze(i))) });
+}
+
 /** Caches a load; a failed load is forgotten so the next call tries again. */
 function once<T>(load: () => Promise<T>): () => Promise<T> {
   let pending: Promise<T> | null = null;
@@ -108,14 +150,17 @@ export function createModuleSettingsReader(
     return mod;
   }
 
-  async function layersOf(mod: ModuleSettings): Promise<SettingLayers> {
+  async function layersOf(
+    mod: ModuleSettings,
+  ): Promise<{ layers: SettingLayers; skipped: SettingIssue[] }> {
     let tenant = tenantRows.get(mod.module);
     if (tenant === undefined) {
       tenant = once(() => readTenantValues(db, mod.module));
       tenantRows.set(mod.module, tenant);
     }
     const [preset, own] = await Promise.all([presetRows(), tenant()]);
-    return { preset: preset.get(mod.module) ?? [], tenant: own };
+    const { rows, skipped } = tenantLayer(mod, own);
+    return { layers: { preset: preset.get(mod.module) ?? [], tenant: rows }, skipped };
   }
 
   function report(module: string, issues: readonly SettingIssue[]): void {
@@ -136,7 +181,8 @@ export function createModuleSettingsReader(
 
   async function resolve(module: string): Promise<ResolvedModule> {
     const mod = moduleOf(module);
-    const resolved = resolveModule(mod, await layersOf(mod));
+    const { layers, skipped } = await layersOf(mod);
+    const resolved = withIssues(resolveModule(mod, layers), skipped);
     report(mod.module, resolved.issues);
     return resolved;
   }
@@ -145,9 +191,11 @@ export function createModuleSettingsReader(
     resolve,
     async view(module) {
       const mod = moduleOf(module);
-      const view = moduleView(mod, await layersOf(mod));
-      report(mod.module, view.issues);
-      return view;
+      const { layers, skipped } = await layersOf(mod);
+      const view = moduleView(mod, layers);
+      const issues = sortedIssues([...view.issues, ...skipped]);
+      report(mod.module, issues);
+      return { entries: view.entries, issues };
     },
     async value<T = unknown>(module: string, key: string): Promise<T> {
       const mod = moduleOf(module);
@@ -158,21 +206,29 @@ export function createModuleSettingsReader(
   };
 }
 
-const readers = new WeakMap<object, ModuleSettingsReader>();
+const readers = new WeakMap<object, { db: TenantDb; reader: ModuleSettingsReader }>();
 
 /**
  * The reader of one request context: created on first use and kept as long as the context object
  * lives (the "cached per request" of the spec). Never shared: a context belongs to one request of
- * one tenant.
+ * one tenant. The reader is bound to the database it was made with: a context whose `db` was
+ * swapped afterwards (another tenant's, by mistake) is refused, so a reader holding one tenant's
+ * rows never answers for another (TSETS08).
  */
 export function moduleSettingsFor(ctx: {
   db: TenantDb;
   runtime: { planKey: string };
 }): ModuleSettingsReader {
-  let reader = readers.get(ctx);
-  if (reader === undefined) {
-    reader = createModuleSettingsReader({ db: ctx.db, planKey: ctx.runtime.planKey });
-    readers.set(ctx, reader);
+  const held = readers.get(ctx);
+  if (held !== undefined) {
+    if (held.db !== ctx.db) {
+      throw new Error(
+        'module settings: a request reader is bound to the database it was made with',
+      );
+    }
+    return held.reader;
   }
+  const reader = createModuleSettingsReader({ db: ctx.db, planKey: ctx.runtime.planKey });
+  readers.set(ctx, { db: ctx.db, reader });
   return reader;
 }

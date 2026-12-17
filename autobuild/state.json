@@ -63,8 +63,12 @@
       "review": "applied"
     },
     "TSETS08": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T22:07:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "TSETS09": {
       "status": "todo",
