@@ -1,0 +1,49 @@
+diff --git a/packages/server/src/integrations/mapping.ts b/packages/server/src/integrations/mapping.ts
+index 3790384f..5e7970e8 100644
+--- a/packages/server/src/integrations/mapping.ts
++++ b/packages/server/src/integrations/mapping.ts
+@@ -338,6 +338,14 @@ function transformValue(
+   }
+ }
+ 
++/** `text` cut at `MAX_FIELD_LENGTH` code units, never inside a surrogate pair (an emoji). */
++function capText(text: string): string {
++  if (text.length <= MAX_FIELD_LENGTH) return text;
++  const last = text.charCodeAt(MAX_FIELD_LENGTH - 1);
++  const end = last >= 0xd800 && last <= 0xdbff ? MAX_FIELD_LENGTH - 1 : MAX_FIELD_LENGTH;
++  return text.slice(0, end);
++}
++
+ export interface MappingResult {
+   fields: PushPayload;
+   /** The sources of entries that were left out because the type has no such field or name. */
+@@ -370,7 +378,7 @@ export function applyMapping(
+         : valueAt(row.values, entry.source);
+     const value = transformValue(raw, transformOf(entry, kind), entry.country);
+     if (value === null) continue;
+-    fields[entry.target] = typeof value === 'string' ? value.slice(0, MAX_FIELD_LENGTH) : value;
++    fields[entry.target] = typeof value === 'string' ? capText(value) : value;
+   }
+   return { fields, skipped };
+ }
+diff --git a/packages/server/test/integrations/mapping.test.ts b/packages/server/test/integrations/mapping.test.ts
+index b42ce5ea..e94fbc99 100644
+--- a/packages/server/test/integrations/mapping.test.ts
++++ b/packages/server/test/integrations/mapping.test.ts
+@@ -371,6 +371,16 @@ describe('applyMapping', () => {
+     expect((out.a as string).length).toBe(MAX_FIELD_LENGTH);
+   });
+ 
++  it('never cuts text inside a surrogate pair (no lone half of an emoji is sent)', () => {
++    const long = `${'x'.repeat(MAX_FIELD_LENGTH - 1)}\u{1F600}tail`;
++    const out = apply({ [F.note]: long }, [{ source: F.note, target: 'a' }]).a as string;
++    expect(out).toBe('x'.repeat(MAX_FIELD_LENGTH - 1));
++    expect(out.charCodeAt(out.length - 1)).toBe('x'.charCodeAt(0));
++    const fits = `${'x'.repeat(MAX_FIELD_LENGTH - 2)}\u{1F600}tail`;
++    const kept = apply({ [F.note]: fits }, [{ source: F.note, target: 'a' }]).a as string;
++    expect(kept).toBe(`${'x'.repeat(MAX_FIELD_LENGTH - 2)}\u{1F600}`);
++  });
++
+   it('phone_e164: with +, without + and a country, without both, invalid', () => {
+     const phone = (value: string, country?: string) =>
+       apply({ [F.phone]: value }, [
