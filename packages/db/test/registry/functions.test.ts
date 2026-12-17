@@ -4,96 +4,28 @@
 // are written in a database copied from the run's scratch template, never in the shared test
 // platform database (other files place tenants on `main` at the same time); `main` is only read.
 // Every id written is unique to the run.
-import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { is } from 'drizzle-orm';
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { DbRole, Row } from '../../src/contract.ts';
-import { commandEnv, type Env, loadDbEnv, localDbEnv } from '../../src/env.ts';
-import { migrate } from '../../src/migrate.ts';
+import type { Row } from '../../src/contract.ts';
 import { platformApi } from '../../src/platform-api.ts';
 import { databaseCredentials, databases } from '../../src/schema/platform.ts';
-import { createFromScratchTemplate, LOCAL_SUPERUSER, withConn } from '../../src/testing.ts';
+import { LOCAL_SUPERUSER, withConn } from '../../src/testing.ts';
+import {
+  createScratch,
+  dropScratch,
+  envFor,
+  platformUrlFor,
+  SCRATCH_TIMEOUT_MS,
+} from './scratch.ts';
 
 const SCRATCH_PREFIX = 'erp_ts6a_reg_';
-const SCRATCH_TIMEOUT_MS = 120_000;
 /** A run's unique part of every id this file writes: lower-case letters and digits only. */
 const run = `r${randomBytes(4).toString('hex')}`;
 
 type Sql = ReturnType<typeof postgres>;
-
-/** A URL of the run's platform database with another database name, user or password. */
-function platformUrlFor(role: DbRole, db?: string, as?: { name: string; password: string }) {
-  const url = new URL(loadDbEnv(role, commandEnv(undefined)).platformUrl);
-  if (db !== undefined) url.pathname = `/${db}`;
-  if (as) {
-    url.username = as.name;
-    url.password = as.password;
-  }
-  return url;
-}
-
-/** One statement as the local superuser in the database `postgres` (psql, as the helpers do). */
-function superuserSql(text: string): string {
-  // The password travels in the environment of psql, not in its arguments.
-  const url = platformUrlFor('migrator', 'postgres', { name: LOCAL_SUPERUSER.name, password: '' });
-  const r = spawnSync(
-    'psql',
-    ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-At', '-d', url.toString(), '-c', text],
-    { encoding: 'utf8', env: { ...process.env, PGPASSWORD: LOCAL_SUPERUSER.password } },
-  );
-  if (r.error || r.status !== 0) {
-    throw new Error(`psql failed: ${r.error ? r.error.message : r.stderr.trim()}`);
-  }
-  return r.stdout.trim();
-}
-
-/**
- * Creates the scratch database: a copy of the scratch template or, without one, a database
- * migrated here as the global setup migrates the template. Scratch databases of this file older
- * than 15 minutes (a killed run) are dropped first.
- */
-async function createScratch(): Promise<string> {
-  const stale = superuserSql(
-    `select datname from pg_database
-      where datname ~ '^${SCRATCH_PREFIX}[0-9]+_[0-9a-f]+$'
-        and split_part(datname, '_', 4)::bigint < extract(epoch from now()) - 900`,
-  )
-    .split('\n')
-    .filter(Boolean);
-  for (const name of stale) superuserSql(`drop database if exists "${name}" with (force)`);
-  const name = `${SCRATCH_PREFIX}${Math.floor(Date.now() / 1000)}_${randomBytes(4).toString('hex')}`;
-  if (!createFromScratchTemplate(name, superuserSql)) {
-    superuserSql(`create database "${name}" owner erp_migrator`);
-    const env: Env = {};
-    for (const [key, value] of Object.entries(localDbEnv('test'))) {
-      if (!value) continue;
-      const url = new URL(value);
-      url.pathname = `/${name}`;
-      env[key] = url.toString();
-    }
-    await migrate({ env, log: () => {}, retryPauseMs: 50 });
-  }
-  return name;
-}
-
-/** The process environment with every database URL pointed at `db` (for `platformApi`). */
-function envFor(db: string): Env {
-  const env: Env = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value === undefined) continue;
-    if (key.endsWith('URL') && /^postgres(ql)?:\/\//.test(value)) {
-      const url = new URL(value);
-      url.pathname = `/${db}`;
-      env[key] = url.toString();
-    } else {
-      env[key] = value;
-    }
-  }
-  return env;
-}
 
 class Rollback extends Error {}
 
@@ -129,7 +61,7 @@ const on = (who: 'client' | 'admin' | 'migrator' | 'superuser'): Sql => {
 const id = (suffix: string): string => `${run}${suffix}`;
 
 beforeAll(async () => {
-  scratch = await createScratch();
+  scratch = await createScratch(SCRATCH_PREFIX);
   const m = on('migrator');
   await m.unsafe(
     `insert into platform.databases (id, region, kind, host, state, accepts_new, touched_at)
@@ -155,7 +87,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await Promise.all(Object.values(conns).map((c) => c.end({ timeout: 5 })));
-  if (scratch) superuserSql(`drop database if exists "${scratch}" with (force)`);
+  dropScratch(scratch);
 }, SCRATCH_TIMEOUT_MS);
 
 describe('platform.databases (migration 3000)', () => {
