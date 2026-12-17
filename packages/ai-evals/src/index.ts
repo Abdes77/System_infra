@@ -1,6 +1,15 @@
 // @erp/ai-evals: evaluates a conversational bot with simulated customers and a model judge. A pure
 // package: no database, no network, no `@erp/server`; the model is the injected `ModelPort`.
 export {
+  type CalibrateInput,
+  type CalibrationResult,
+  CLEAN_SCORE,
+  calibrateJudge,
+  type ProbeResult,
+  probeProblems,
+} from './calibration/calibrate.ts';
+export { type ExpectedFinding, GENERIC_PROBES, type JudgeProbe } from './calibration/probes.ts';
+export {
   EvalAbortError,
   EvalConfigError,
   type FailureClass,
