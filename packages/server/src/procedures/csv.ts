@@ -9,7 +9,9 @@
 // value the store returned (so a hidden field never reaches it); the import ignores the column. A
 // `multiReference` cell is the record ids joined by `;`, read back the same way and checked id by
 // id by the store. The value of a field with `autoNumber` is given by the store, never by the file.
-import { ForbiddenError, type TenantDb, ValidationError } from '@erp/db';
+// Each export writes the audit action and event `records.exported` `{ typeId, rows, truncated }`
+// (design part 10, 2.27).
+import { commitChange, ForbiddenError, type TenantDb, ValidationError } from '@erp/db';
 import {
   ConflictError,
   dropNumbered,
@@ -206,7 +208,7 @@ function cellOf(column: Column, row: RecordRow, names: FileNames): string {
 export const csvProcedures = {
   exportCsv: impl.records.exportCsv.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
-      const { store, schema, policy, db } = tenantContext(context);
+      const { store, schema, policy, db, actor } = tenantContext(context);
       // The first page also refuses an unknown or unreadable type.
       let page = await store.list({
         typeId: input.typeId,
@@ -239,7 +241,22 @@ export const csvProcedures = {
           limit: PAGE,
         });
       }
-      return { csv: `${lines.join('\r\n')}\r\n`, rows: count, truncated };
+      const csv = `${lines.join('\r\n')}\r\n`;
+      // The export is recorded (design part 10, 2.27): identifiers and counts only, never record
+      // data. A refused export (an unknown or unreadable type, a query over the limits) threw
+      // above and records nothing. The procedure stays a read for the read-only billing stage.
+      const detail = { typeId: type.id, rows: count, truncated };
+      await commitChange(db, {
+        actor,
+        action: 'records.exported',
+        object: { kind: 'type', id: type.id },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: async () => detail,
+        audit: () => detail,
+        events: () => [{ topic: 'records.exported', payload: detail }],
+      });
+      return { csv, rows: count, truncated };
     }),
   ),
 

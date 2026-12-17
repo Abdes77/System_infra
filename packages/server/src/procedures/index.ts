@@ -22,6 +22,7 @@ import { print } from './print.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
 import { uniqueProcedures } from './records-unique.ts';
+import { reports } from './reports.ts';
 import { searchProcedures } from './search.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
@@ -54,6 +55,7 @@ export const procedures = {
   org,
   people,
   print,
+  reports,
   notifications,
   push,
   signup,
