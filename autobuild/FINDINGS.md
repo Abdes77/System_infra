@@ -60,3 +60,5 @@ that touches the code named, which repairs the cause with a test and never loose
 - 12 Dec 2026 (chain, from TPERF): acceptance records without an `at` time can carry stale readings through merges (it produced a stale 200 s test:split limit). Candidate check: refuse acceptance rows without `at`.
 
 - 14 Dec 2026 (chain, from T07D): full `pnpm verify` of main + a track now takes ~1,311 s on a 4-CPU container (acceptance limit 1,000 s); under that load main's custom-domains-safety "email the admins…" and permissions service.test "union of several roles" time out at 5 s. Verify time is the next bottleneck: candidate priority-1 track after the reset (split or parallelise verify, find the slowest suites by measurement; never drop or loosen a test).
+
+- 2026-12-17 (chain, TOBX pull request 53): `packages/records/test/scope-index-review/implies.test.ts` hit its 5 s TestTimeoutError on GitHub's verify (run 50158988632, head 415a763), passed on rerun. Same family as the 5 s GitHub timeouts TVSP's close left open. Needs a by-cause repair (no timeout raise) in a later track.
