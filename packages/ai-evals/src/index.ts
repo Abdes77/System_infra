@@ -100,6 +100,21 @@ export {
   systemClock,
 } from './ports.ts';
 export {
+  BASELINE_VERSION,
+  type Baseline,
+  BaselineError,
+  type BaselineRubric,
+  type BaselineScenario,
+  baselineFrom,
+  baselineSchema,
+  type ComparedScenario,
+  type Comparison,
+  compareBaseline,
+  loadBaseline,
+  type Regression,
+  saveBaseline,
+} from './run/baseline.ts';
+export {
   type ModelResult,
   modelResults,
   RUN_FILE_VERSION,
@@ -135,6 +150,12 @@ export {
   type SummarizeInput,
   summarizeRun,
 } from './run/summary.ts';
+export {
+  type DecideVerdictInput,
+  decideVerdict,
+  STAND_IN_NOTICE,
+  type Verdict,
+} from './run/verdict.ts';
 export {
   buildMatrix,
   type MatrixDecide,

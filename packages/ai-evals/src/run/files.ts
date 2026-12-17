@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 
 import { EvalConfigError } from '../errors.ts';
+import type { Comparison } from './baseline.ts';
 import type { ErrorRow, ResultRow, RunResult, TranscriptFile } from './rows.ts';
 import {
   aggregateScenarios,
@@ -23,6 +24,7 @@ import {
   type RunSummary,
   type ScenarioAggregate,
 } from './summary.ts';
+import type { Verdict } from './verdict.ts';
 
 /** The version of the file shape; a reader refuses any other. */
 export const RUN_FILE_VERSION = 1;
@@ -60,6 +62,10 @@ export interface RunFile {
   readonly summary: RunSummary;
   readonly scenarios: readonly ScenarioAggregate[];
   readonly errors: readonly ErrorRow[];
+  /** What the run came to (`decideVerdict`), when the caller decided it. */
+  readonly verdict?: Verdict;
+  /** The comparison with the baseline (`compareBaseline`), when one was made. */
+  readonly comparison?: Comparison;
 }
 
 export interface RunTranscriptsFile {
@@ -75,6 +81,10 @@ export interface RunFileOptions {
   readonly task: string;
   /** The day of the run: `YYYY-MM-DD`, or a time whose UTC day is taken. */
   readonly date: string | Date;
+  /** Written into the results file when given. */
+  readonly verdict?: Verdict;
+  /** Written into the results file when given. */
+  readonly comparison?: Comparison;
 }
 
 const TASK = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -178,6 +188,8 @@ export async function writeRunFiles(
       criteria: Object.keys(result.summary.criteria).map((id) => ({ id })),
     }),
     errors: result.errors,
+    ...(options.verdict === undefined ? {} : { verdict: options.verdict }),
+    ...(options.comparison === undefined ? {} : { comparison: options.comparison }),
   };
   const transcripts: RunTranscriptsFile = {
     version: RUN_FILE_VERSION,
@@ -271,6 +283,35 @@ const scenarioSchema = z.object({
   usage: usagesSchema,
 });
 
+const verdictSchema = z.object({
+  ok: z.boolean(),
+  exitCode: z.union([z.literal(0), z.literal(1), z.literal(3)]),
+  headline: z.string(),
+  reasons: z.array(z.string()),
+  notes: z.array(z.string()),
+});
+
+const comparisonSchema = z.object({
+  baselineRunId: z.string(),
+  baselineSavedAt: z.string(),
+  compared: z.number().int().nonnegative(),
+  overall: z.object({ baseline: z.number(), current: z.number() }).nullable(),
+  criteria: z.record(
+    z.string(),
+    z.object({ baseline: z.number().nullable(), current: z.number().nullable() }),
+  ),
+  regressions: z.array(
+    z.object({
+      kind: z.enum(['overall', 'criterion', 'newly_failing']),
+      id: z.string(),
+      baseline: z.number().nullable(),
+      current: z.number().nullable(),
+      detail: z.string(),
+    }),
+  ),
+  notes: z.array(z.string()),
+});
+
 /** The schema `readRunFile` checks a run file against. */
 export const runFileSchema = z.object({
   version: z.literal(RUN_FILE_VERSION),
@@ -283,6 +324,8 @@ export const runFileSchema = z.object({
   summary: summarySchema,
   scenarios: z.array(scenarioSchema),
   errors: z.array(errorRowSchema),
+  verdict: verdictSchema.optional(),
+  comparison: comparisonSchema.optional(),
 });
 
 const transcriptsFileSchema = z.object({
