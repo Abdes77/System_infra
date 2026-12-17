@@ -9,11 +9,14 @@
 // `commitChange` with the gates checked again under the thread's row lock; the turn row is written
 // only when the turn commits (`commit.ts`). The source's business status, segment and connection
 // checks are the channel's `ai_mode` and `status` here; its takeover lock is `ai_paused_until`.
+// TINB3S07: a hold is the lead's (`leadPaused` of `../../handoff/locks.ts`: a live hold on any
+// thread of the lead stops the turn, so a thread the lead opens after a member's hold is held).
 //
 // Only the thread row of the event's conversation id in the run's tenant is trusted: every read
 // and write here is of `tenant.inbox_threads` and the rows it names, in `ctx.db`'s tenant.
 import { commitChange, type TenantDb } from '@erp/db';
 import type { JobContext } from '@erp/jobs';
+import { leadPaused } from '../../handoff/locks.ts';
 import type { InboxAiSettings } from '../settings.ts';
 
 /** How long a claim holds the conversation (the model's 15 s and the commit fit well inside). */
@@ -97,7 +100,7 @@ function gatesHold(row: GateRow | undefined): row is GateRow {
 export async function readGate(db: TenantDb, conversationId: string): Promise<ReplyGate | null> {
   return db.read(async (tx) => {
     const [row] = await tx.query<GateRow>(GATE_SQL, [tx.tenantId, conversationId]);
-    if (!gatesHold(row)) return null;
+    if (!gatesHold(row) || (await leadPaused(tx, conversationId))) return null;
     const unanswered = Number(row.message_seq) - Number(row.handled_through_seq);
     const [first] = await tx.query<{ at: Date }>(
       `select coalesce(received_at, created_at) as at from tenant.inbox_messages
@@ -192,7 +195,9 @@ export async function claimTurn(ctx: JobContext, conversationId: string): Promis
           tx.tenantId,
           conversationId,
         ]);
-        if (!gatesHold(row)) throw new NoClaim({ kind: 'gone' });
+        if (!gatesHold(row) || (await leadPaused(tx, conversationId))) {
+          throw new NoClaim({ kind: 'gone' });
+        }
         const [lease] = await tx.query<{ left: number | null }>(
           `select extract(epoch from (reply_lease_until - now()))::float8 as left
              from tenant.inbox_threads

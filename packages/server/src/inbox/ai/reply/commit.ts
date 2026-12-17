@@ -9,6 +9,11 @@
 // `reply_lease_until` and the turn row's `outcome`; its takeover locks are the thread's pause
 // (`handOver`); its observers, dead letters and in-app alerts are not ported (a failed run is in
 // `jobs.failures`; the handover notification is TINB3S07's).
+// TINB3S07: the turn's check asks `leadPaused` (a hold on any thread of the lead, `../../handoff/
+// locks.ts`) and whether the identity opted out; every handover notifies `inbox.handoff`
+// (`handoff.ts`, recipients worked out before the change), and so does the daily AI limit, once a
+// day; the turn row's `created_at` is `clock_timestamp()` after the thread's row lock (KINB7
+// orders it against a member's hold).
 //
 // One transaction: lock the thread row, check again that it is not paused and that
 // `handled_through_seq < S`; then move `handled_through_seq` to `S`, clear the lease, insert the
@@ -24,15 +29,16 @@
 import { commitChange, type OutboxEvent, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { type JobContext, jobEvent } from '@erp/jobs';
-import { ConflictError } from '@erp/records';
+import { INBOX_REPLY_JOB, leadPaused, mirrorAiState } from '../../handoff/locks.ts';
 import { queueOutbound } from '../../outbound.ts';
 import type { InboxRecords } from '../../records.ts';
 import type { GuardCode } from '../guard/guard.ts';
-import type { ReplyClaim } from './claim.ts';
+import { type ReplyClaim, replyHooks } from './claim.ts';
 import type { TurnDecision } from './generate.ts';
+import { aiLimitDedupeKey, type HandoffNotice, notifyHandoff } from './handoff.ts';
 
-/** The reply job (`job.ts`); queued by name here and by the sweeper. */
-export const INBOX_REPLY_JOB = 'inbox.reply';
+/** The reply job (`job.ts`); queued by name here, by the sweeper and by a release. */
+export { INBOX_REPLY_JOB, mirrorAiState };
 /** The event of a committed turn: `{ conversationId, turnId, outcome }` (ids and codes only). */
 export const INBOX_AI_TURN = 'inbox.ai.turn';
 /** The event of the AI handing a conversation over: `{ conversationId, outcome, codes }`. */
@@ -47,12 +53,19 @@ type Actor = JobContext['actor'];
  * Every AI handover goes through here (the handoff tool, `end_conversation` `stop_replying`,
  * `mark_not_a_fit`, a failed guard, the reply limit, the last failure): the thread is paused
  * until a member releases it (`'infinity'`, reason `ai`, by nobody), inside the caller's
- * transaction. Answers the event the caller's change adds.
+ * transaction, and the members of `notice` (worked out before the change, `handoffRecipients`)
+ * get the notification `inbox.handoff`. Answers the event the caller's change adds.
  */
 export async function handOver(
   tx: TenantWriteTx,
-  input: { conversationId: string; outcome: string; codes: readonly GuardCode[] },
+  input: {
+    conversationId: string;
+    outcome: string;
+    codes: readonly GuardCode[];
+    notice?: HandoffNotice | null;
+  },
 ): Promise<OutboxEvent> {
+  if (input.notice) await notifyHandoff(tx, input.notice, input.conversationId);
   await tx.query(
     `update tenant.inbox_threads
         set ai_paused_until = 'infinity', ai_paused_reason = 'ai', ai_paused_by = null,
@@ -72,14 +85,15 @@ export async function handOver(
 
 /** Thrown by the turn's check inside its change: nothing is written. */
 export class TurnLost extends Error {
-  constructor(readonly reason: 'paused' | 'answered' | 'gone') {
+  constructor(readonly reason: 'paused' | 'opted_out' | 'answered' | 'gone') {
     super(`turn_lost:${reason}`);
     this.name = 'TurnLost';
   }
 }
 
 /**
- * The turn's check, under the thread's row lock: the thread is there, not paused, and nothing
+ * The turn's check, under the thread's row lock: the thread is there, its lead is not held
+ * (`leadPaused`: a hold on any thread of the lead), its identity did not opt out, and nothing
  * answered it through `seq` meanwhile (`handled_through_seq < seq`).
  */
 export async function checkTurn(
@@ -88,16 +102,23 @@ export async function checkTurn(
   seq: number,
   silent = false,
 ) {
-  const [row] = await tx.query<{ paused: boolean; handled: number }>(
-    `select (ai_paused_until is not null and ai_paused_until > now()) as paused,
-            handled_through_seq as handled
+  const [row] = await tx.query<{ handled: number }>(
+    `select handled_through_seq as handled
        from tenant.inbox_threads
       where tenant_id = $1::uuid and conversation_id = $2::uuid
       for update`,
     [tx.tenantId, conversationId],
   );
   if (!row) throw new TurnLost('gone');
-  if (row.paused) throw new TurnLost('paused');
+  if (await leadPaused(tx, conversationId)) throw new TurnLost('paused');
+  const [identity] = await tx.query<{ opted_out: boolean }>(
+    `select (i.opted_out_at is not null) as opted_out
+       from tenant.inbox_threads t
+       join tenant.inbox_identities i on i.tenant_id = t.tenant_id and i.id = t.identity_id
+      where t.tenant_id = $1::uuid and t.conversation_id = $2::uuid`,
+    [tx.tenantId, conversationId],
+  );
+  if (identity?.opted_out) throw new TurnLost('opted_out');
   if (Number(row.handled) >= seq) throw new TurnLost('answered');
   if (silent) {
     // A turn that stays silent and leaves the messages unanswered (after hours) is recorded once
@@ -123,13 +144,15 @@ export interface CommittedTurn {
 
 /**
  * Step 7: commits `decision` for `claim` in one transaction (through `queueOutbound`'s `within`
- * when there is a text). Throws `TurnLost` when the check fails (nothing written).
+ * when there is a text). Throws `TurnLost` when the check fails (nothing written). `notice`: who
+ * hears of a handover or of the daily AI limit (`inbox.handoff`), worked out before.
  */
 export async function commitTurn(
   ctx: { db: JobContext['db']; actor: Actor },
   records: InboxRecords,
   claim: ReplyClaim,
   decision: TurnDecision,
+  notice: HandoffNotice | null = null,
 ): Promise<CommittedTurn> {
   const { conversationId, seq } = claim;
   const turnId = newId();
@@ -164,9 +187,9 @@ export async function commitTurn(
     await tx.query(
       `insert into tenant.inbox_ai_turns
          (tenant_id, id, conversation_id, seq, task, outcome, tokens, model, prompt_version,
-          guard_codes, message_id)
+          guard_codes, message_id, created_at)
        values ($1::uuid, $2::uuid, $3::uuid, $4, 'inbox.reply', $5, $6, $7, $8, $9::text[],
-               $10::uuid)`,
+               $10::uuid, clock_timestamp())`,
       [
         tx.tenantId,
         turnId,
@@ -182,8 +205,16 @@ export async function commitTurn(
     );
     if (decision.handOver) {
       events.push(
-        await handOver(tx, { conversationId, outcome: decision.outcome, codes: decision.codes }),
+        await handOver(tx, {
+          conversationId,
+          outcome: decision.outcome,
+          codes: decision.codes,
+          notice,
+        }),
       );
+    } else if (decision.outcome === 'limit' && notice) {
+      // The tenant's daily AI limit: the members hear of it once a UTC day.
+      await notifyHandoff(tx, notice, conversationId, aiLimitDedupeKey(replyHooks.now()));
     }
     events.push({
       topic: INBOX_AI_TURN,
@@ -238,6 +269,7 @@ export async function recordFailure(
   ctx: { db: JobContext['db']; actor: Actor },
   records: InboxRecords | null,
   claim: ReplyClaim,
+  notice: HandoffNotice | null = null,
 ): Promise<void> {
   const { conversationId, seq } = claim;
   const turnId = newId();
@@ -268,7 +300,7 @@ export async function recordFailure(
               and reply_lease_until = $3::timestamptz`,
           [tx.tenantId, conversationId, claim.lease],
         );
-        return handOver(tx, { conversationId, outcome: 'failed', codes: [] });
+        return handOver(tx, { conversationId, outcome: 'failed', codes: [], notice });
       },
       audit: () => ({ conversationId, seq, outcome: 'failed' }),
       events: (handed) => [
@@ -380,28 +412,4 @@ async function afterCommit(
     }
   }
   await mirrorAiState(records, conversationId, committed.paused ? 'paused' : 'on');
-}
-
-/** Sets the conversation's bound `ai_state` to `value` when it holds another (best effort). */
-export async function mirrorAiState(
-  records: InboxRecords,
-  conversationId: string,
-  value: 'on' | 'paused' | 'off',
-): Promise<void> {
-  const { store, bindings: b } = records;
-  const field = b.inbox_conversation.fields.ai_state;
-  if (!field) return;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    try {
-      const row = await store.get(b.inbox_conversation.typeId, conversationId);
-      if (!row || row.values[field] === value) return;
-      await store.update(b.inbox_conversation.typeId, conversationId, {
-        expectedVersion: row.version,
-        values: { [field]: value },
-      });
-      return;
-    } catch (error) {
-      if (!(error instanceof ConflictError)) return;
-    }
-  }
 }

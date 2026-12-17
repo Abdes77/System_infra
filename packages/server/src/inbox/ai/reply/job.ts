@@ -22,6 +22,10 @@
 //      answer; else one model turn within `REPLY_MODEL_BUDGET_MS`, then the guard.
 //   7. Commit (`commit.ts`). An aborted or failed model call gives the lease back, writes nothing
 //      else and throws (the queue retries); the last attempt records `failed` and hands over.
+// TINB3S07: an event `job.inbox.reply { conversationId, optOut, seq }` (the ingest's, after a stop
+// or start word changed the identity) is answered once with the catalog confirmation instead
+// (`answerOptOut` of `../../handoff/opt-out.ts`); a handover or the daily AI limit tells the
+// members (`inbox.handoff`, recipients worked out before the commit, `handoff.ts`).
 // Every write is `commitChange(ctx.db, …)` (and `queueOutbound(ctx.db, …)`): the runner records
 // the event done when the handler returns, so a run that answers `again` or throws is run again.
 import {
@@ -32,7 +36,9 @@ import {
   jobByName,
   onEvent,
 } from '@erp/jobs';
+import { INBOX_HANDOFF } from '../../../notifications/kinds.ts';
 import type { ChannelKind } from '../../channels/contract.ts';
+import { answerOptOut, optOutRequestOf } from '../../handoff/opt-out.ts';
 import { INBOX_MESSAGE_STORED } from '../../ingest.ts';
 import { type InboxRecords, inboxRecords } from '../../records.ts';
 import { readAiSettings } from '../settings.ts';
@@ -54,6 +60,7 @@ import {
   TurnLost,
 } from './commit.ts';
 import { decideTurn, plainDecision, readContext, type TurnDecision } from './generate.ts';
+import { aiLimitDedupeKey, type HandoffNotice, handoffRecipients } from './handoff.ts';
 import { presenceTarget, showPresence } from './presence.ts';
 
 export { handOver } from './commit.ts';
@@ -95,6 +102,12 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   // 1. The gates, reads only.
   const { settings } = await readAiSettings(ctx.db);
   if (!settings.enabled) return;
+  // The one answer to an opt-out change, without a model call.
+  const optOut = optOutRequestOf(ctx.event?.payload);
+  if (optOut) {
+    await answerOptOut(ctx, conversationId, optOut);
+    return;
+  }
   const gate = await readGate(ctx.db, conversationId);
   if (!gate) return;
   // 2. The debounce.
@@ -140,13 +153,17 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
     throw error;
   }
 
-  // 7. The commit.
+  // 7. The commit; who hears of a handover is read first, with no transaction open.
   try {
-    await commitTurn(ctx, records, claim, decision);
+    const notice =
+      decision.handOver || (decision.outcome === 'limit' && !(await limitNoticed(ctx)))
+        ? await noticeOf(ctx, records, conversationId)
+        : null;
+    await commitTurn(ctx, records, claim, decision, notice);
   } catch (error) {
     if (error instanceof TurnLost) {
-      // Lost the race (a member paused it, another turn answered): nothing of the turn is
-      // written; the lease is given back for the next message.
+      // Lost the race (a member paused it, the customer opted out, another turn answered):
+      // nothing of the turn is written; the lease is given back for the next message.
       await releaseLease(ctx, claim);
       if (error.reason === 'paused') await mirrorAiState(records, conversationId, 'paused');
       return;
@@ -165,9 +182,38 @@ async function giveUp(
 ): Promise<void> {
   try {
     await releaseLease(ctx, claim);
-    if (ctx.lastAttempt) await recordFailure(ctx, records, claim);
+    if (ctx.lastAttempt) {
+      const notice = records ? await noticeOf(ctx, records, claim.conversationId) : null;
+      await recordFailure(ctx, records, claim, notice);
+    }
   } catch {
     // The lease runs out by itself; the queue's failure is what the caller sees.
+  }
+}
+
+/** Whether today's (UTC) daily-limit notice was sent in this tenant: at most one a day. */
+async function limitNoticed(ctx: JobContext): Promise<boolean> {
+  const [row] = await ctx.db.read((tx) =>
+    tx.query(
+      `select 1 from tenant.notifications
+        where tenant_id = $1::uuid and kind = $2 and dedupe_key = $3 limit 1`,
+      [tx.tenantId, INBOX_HANDOFF.key, aiLimitDedupeKey(replyHooks.now())],
+    ),
+  );
+  return row !== undefined;
+}
+
+/** Who hears of a handover of `conversationId` (`inbox.handoff`); none when it cannot be read. */
+async function noticeOf(
+  ctx: JobContext,
+  records: InboxRecords,
+  conversationId: string,
+): Promise<HandoffNotice | null> {
+  try {
+    return await handoffRecipients(ctx.db, records, conversationId, ctx.actor.requestId);
+  } catch {
+    // A handover never waits for its notice: the bound `ai_state` and the hold still show it.
+    return null;
   }
 }
 
