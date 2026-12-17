@@ -9,6 +9,20 @@ import { seatsSchema } from './members.ts';
  */
 export const billingStageSchema = z.enum(['ok', 'past_due', 'restricted', 'shut']);
 
+/**
+ * The billing state of the workspace (docs/design/part-06.md 2.13): `trialing` during a trial,
+ * `active` when paid, then `past_due`, `restricted` and `shut` as the stage of the same name;
+ * `closed` only for a trial that ended unpaid (such a workspace is no longer found).
+ */
+export const billingStateNameSchema = z.enum([
+  'trialing',
+  'active',
+  'past_due',
+  'restricted',
+  'shut',
+  'closed',
+]);
+
 const exempt = { feature: 'core', scope: 'tenant', lockExempt: true } as const;
 
 export const billingStatusSchema = z.object({
@@ -24,6 +38,10 @@ export const billingStatusSchema = z.object({
   readOnlyAt: z.string().nullable().optional(),
   /** When the workspace shuts if nothing is paid; `null` while nothing is overdue. */
   shutAt: z.string().nullable().optional(),
+  /** The billing state: `trialing`, `active`, `past_due`, `restricted`, `shut` or `closed`. */
+  state: billingStateNameSchema.optional(),
+  /** When the trial ends (ISO date); `null` outside a trial. */
+  trialEndsAt: z.string().nullable().optional(),
   /** The user is the tenant's billing user and may open the portal. */
   billingUser: z.boolean(),
   /** Who to ask to pay; given to everyone but the billing user, and only when it is known. */

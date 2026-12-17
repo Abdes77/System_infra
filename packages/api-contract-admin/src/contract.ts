@@ -333,8 +333,21 @@ const tenantConfig = {
 
 /** Where a feature of a tenant comes from: its plan, or a staff override on or off. */
 export const featureSourceSchema = z.enum(['plan', 'override_on', 'override_off']);
-/** The state of a tenant's payments. */
-export const billingStateSchema = z.enum(['ok', 'grace', 'restricted', 'shut', 'locked']);
+/**
+ * The state of a tenant's payments: the five values the admin screen reads today, and the billing
+ * states of `platform_api.billing_state` (docs/design/part-06.md 2.13).
+ */
+export const billingStateSchema = z.enum([
+  'ok',
+  'grace',
+  'restricted',
+  'shut',
+  'locked',
+  'trialing',
+  'active',
+  'past_due',
+  'closed',
+]);
 
 /** What the plan and billing tabs show, computed on the admin server. */
 export const overridesSchema = z.object({

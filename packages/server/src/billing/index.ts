@@ -28,6 +28,13 @@ export {
 } from './grace.ts';
 export { onPaid } from './hooks.ts';
 export { billingPlugin, PLAN_KEY } from './plugin.ts';
+export {
+  applyReadOnly,
+  applyTrial,
+  type FeaturesAndLimits,
+  LOCK_EXEMPT_FEATURES,
+  lockExemptFeaturesOf,
+} from './state.ts';
 export { customerOfTenant, subscriptionSeats } from './store.ts';
 export {
   createStripeClient,

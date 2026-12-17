@@ -21,7 +21,7 @@ export const billing = {
   status: impl.billing.status.handler(async ({ context }) => {
     const t = tenantContext(context);
     const { runtime } = t;
-    const { stage, restrictedAt, shutAt } = runtime.billing;
+    const { stage, restrictedAt, shutAt, state, trialEndsAt } = runtime.billing;
     const billingUser = runtime.billingUserId === t.user.id;
     let payer: { name: string; email: string } | null = null;
     if (!billingUser && runtime.billingUserId) {
@@ -44,6 +44,8 @@ export const billing = {
       stage,
       readOnlyAt: restrictedAt ? iso(restrictedAt) : null,
       shutAt: shutAt ? iso(shutAt) : null,
+      state,
+      trialEndsAt: trialEndsAt ? iso(trialEndsAt) : null,
       billingUser,
       ...(billingUser ? {} : { payer }),
     };
