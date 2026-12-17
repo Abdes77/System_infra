@@ -4,7 +4,16 @@
   "started_at": "2026-12-17T11:16:35Z",
   "runner": "016VpDmmjQucwnvfpwLGDq18",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TOAUS03",
+    "phase": "review",
+    "attempt": 1,
+    "base": "ad71b3e5e36f32167b58c813e8482968fcfa1942",
+    "issued": false,
+    "issued_at": "2026-12-17T15:26:06Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TOAUS01": {
       "status": "done",
@@ -24,7 +33,7 @@
     },
     "TOAUS03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TOAUS04": {
       "status": "todo",

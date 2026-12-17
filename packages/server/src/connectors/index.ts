@@ -28,6 +28,18 @@ export {
 } from './oauth/flow.ts';
 export { challengeOf, isVerifierShape, newVerifier } from './oauth/pkce.ts';
 export { isStateShape, newState, stateHash } from './oauth/state.ts';
+// `openTokens` is not exported: only the refresh and revoke code of `oauth/` opens the tokens.
+export {
+  claimRefreshLease,
+  markRefreshFailed,
+  OAuthLeaseLostError,
+  type OAuthStatus,
+  REFRESH_LEASE_SECONDS,
+  readOAuthStatus,
+  releaseRefreshLease,
+  type StoreTokensInput,
+  storeTokens,
+} from './oauth/store.ts';
 export * from './registry.ts';
 export * from './secret-box.ts';
 export {
