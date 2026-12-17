@@ -189,6 +189,10 @@ export const FEATURES = [
     description:
       'Staff may restore this one tenant to a past moment (preview, start, the staff job, the command); off unless staff switch it on for the tenant',
   },
+  {
+    key: 'views.core',
+    description: 'Saved views over one record type, used by blocks; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

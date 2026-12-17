@@ -556,6 +556,22 @@ export interface ResolvedRole {
   key: string;
   name: LocalizedText;
 }
+/**
+ * Part 9 (§5.11, design 2.35, 2.36): a view kept for one user, its body as stored without `roles`.
+ * A block that names it asks the runtime for the `records.list` or `records.totals` query it holds.
+ */
+export interface ResolvedView {
+  id: string;
+  key: string;
+  name: LocalizedText;
+  typeId: string;
+  filter?: Expr;
+  sort?: ViewSort[];
+  columns?: ViewFieldName[];
+  groupBy?: ViewGroupBy;
+  thenBy?: ViewGroupBy;
+  measures?: ViewMeasure[];
+}
 /** What one user sees; the only form of a configuration the server sends to the browser. */
 export interface ResolvedConfig {
   recordTypes: ResolvedRecordType[];
@@ -569,6 +585,12 @@ export interface ResolvedConfig {
   grants: Grants;
   /** The home page of the first held role (by `order`, key, id) that names a page in `pages`. */
   homePageId?: string;
+  /**
+   * §5.11: the views kept for this user (`views.core` on, a held role when it has `roles`, its
+   * record type kept, every field it names one of that type's `fields` or a system field), by key,
+   * then id; absent when none is kept.
+   */
+  views?: ResolvedView[];
 }
 
 // ---------- draft operations (configuration.md §6) ----------

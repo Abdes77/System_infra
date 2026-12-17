@@ -10,6 +10,7 @@ import {
   PARAM_TYPES,
   type ResolvedNavItem,
   VERSION_SOURCES,
+  VIEW_PERIODS,
   viewObjectBodySchema,
   workflowObjectBodySchema,
 } from '@erp/config';
@@ -367,6 +368,34 @@ export const resolvedRoleSchema = z.object({
   key: z.string(),
   name: localizedTextSchema,
 });
+/** Part 9: a grouping of a view, `RecordGroupBy` of `@erp/blocks`. */
+const resolvedViewGroupSchema = z.object({
+  field: z.string(),
+  period: z.enum(VIEW_PERIODS).optional(),
+});
+/**
+ * Part 9 (configuration.md §5.11): a view kept for the user, its body as stored without `roles`.
+ * Shapes only: what is kept is decided by `resolveConfig`.
+ */
+export const resolvedViewSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  name: localizedTextSchema,
+  typeId: z.string(),
+  filter: exprSchema.optional(),
+  sort: z.array(z.object({ field: z.string(), dir: z.enum(['asc', 'desc']) })).optional(),
+  columns: z.array(z.string()).optional(),
+  groupBy: resolvedViewGroupSchema.optional(),
+  thenBy: resolvedViewGroupSchema.optional(),
+  measures: z
+    .array(
+      z.union([
+        z.object({ fn: z.literal('count') }),
+        z.object({ fn: z.enum(['sum', 'avg']), field: z.string() }),
+      ]),
+    )
+    .optional(),
+});
 export const resolvedConfigSchema = z.object({
   recordTypes: z.array(resolvedRecordTypeSchema),
   navigation: z.array(resolvedNavItemSchema),
@@ -375,6 +404,7 @@ export const resolvedConfigSchema = z.object({
   heldRoleIds: z.array(z.string()),
   grants: grantsSchema,
   homePageId: z.string().optional(),
+  views: z.array(resolvedViewSchema).optional(),
 });
 
 // ---------- versions and the draft (configuration.md §7) ----------

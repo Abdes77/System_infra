@@ -482,7 +482,9 @@ describe('a workflow in the draft (part 8, configuration.md §2.10, §7.3)', () 
 describe('a view in the draft (part 9, configuration.md §2.11, §7.3)', () => {
   let g: GrantWorkspace;
   beforeAll(async () => {
-    g = await grantWorkspace();
+    // A view needs the feature `views.core` besides the grant (design part 9, 4.5); its refusal
+    // is tested in builder-views.test.ts.
+    g = await grantWorkspace({ features: { 'views.core': true } });
   }, 120_000);
   afterAll(async () => {
     await g.discard();
