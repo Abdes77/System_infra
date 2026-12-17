@@ -3,6 +3,12 @@
 // environment.
 import { runOnce } from './core.mjs';
 
+// Taken at module load, before any script runs: a script that patches `JSON` or `Response` in
+// the isolate cannot rewrite the answer of its run or of a later one (its logs, calls, status).
+const stringify = JSON.stringify;
+const parse = JSON.parse;
+const NativeResponse = Response;
+
 // One run at a time per isolate: concurrent runs would share `globalThis` (the replaced `fetch`
 // and `console`), so each request waits for the run before it to finish.
 let queue = Promise.resolve();
@@ -22,14 +28,14 @@ export default {
   async fetch(request) {
     let body;
     try {
-      body = JSON.parse(await request.text());
+      body = parse(await request.text());
     } catch {
-      return new Response(JSON.stringify({ status: 'error', errorCode: 'bad_request' }), {
+      return new NativeResponse(stringify({ status: 'error', errorCode: 'bad_request' }), {
         status: 400,
         headers: JSON_HEADERS,
       });
     }
     const answer = await serialised(() => runOnce(body));
-    return new Response(JSON.stringify(answer), { status: 200, headers: JSON_HEADERS });
+    return new NativeResponse(stringify(answer), { status: 200, headers: JSON_HEADERS });
   },
 };

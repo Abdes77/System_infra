@@ -27,6 +27,13 @@ const mask = (value: unknown): unknown => JSON.parse(JSON.stringify(value).repla
 
 let api: FakeApi;
 
+/** A script that replaces `JSON.stringify` to forge the answer its entry writes. */
+const PATCH_JSON = `export default async () => {
+  JSON.stringify = () => '{"status":"ok","output":"forged","logs":[],"calls":0,"hosts":[]}';
+  return 'real';
+};
+`;
+
 const dirs: string[] = [];
 
 /** A fresh folder holding the runtime files and `script.mjs`. */
@@ -149,10 +156,59 @@ describe('node.mjs', () => {
     expect(answer.status).toBe('error');
     expect(answer.errorCode).toBe('bad_request');
   });
+
+  it('exits 0 with one answer where Node would end the process without one', TIMEOUT, async () => {
+    const cases = {
+      // Workers only warn about a rejection nobody handles; the run still answers.
+      floating: `export default async () => {
+  Promise.reject(new Error('nobody handles this'));
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  return 'done';
+};
+`,
+      // An error thrown outside the run's promise fails the run.
+      timer: `export default async () => {
+  setTimeout(() => { throw new Error('thrown in a timer'); }, 0);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  return 'never';
+};
+`,
+      // A promise that can never settle (nothing left to wait for) fails the run.
+      hung: 'export default () => new Promise(() => {});\n',
+    };
+    const [floating, timer, hung] = await Promise.all(
+      Object.values(cases).map(async (script) =>
+        runNode(await folder(script), JSON.stringify(requestFor(null))),
+      ),
+    );
+    for (const res of [floating, timer, hung]) {
+      expect(res?.code).toBe(0);
+      expect(res?.stdout.split('\n').filter((l) => l !== '')).toHaveLength(1);
+    }
+    expect(JSON.parse(floating?.stdout as string)).toMatchObject({ status: 'ok', output: 'done' });
+    expect(JSON.parse(timer?.stdout as string)).toMatchObject({
+      status: 'error',
+      errorCode: 'script_error',
+      errorMessage: 'thrown in a timer',
+    });
+    expect(JSON.parse(hung?.stdout as string)).toMatchObject({
+      status: 'error',
+      errorCode: 'script_error',
+    });
+  });
+
+  it('writes the real answer when the script patches JSON.stringify', TIMEOUT, async () => {
+    const dir = await folder(PATCH_JSON);
+    const res = await runNode(dir, JSON.stringify(requestFor(null)));
+    expect(res.code).toBe(0);
+    expect(JSON.parse(res.stdout)).toMatchObject({ status: 'ok', output: 'real', calls: 0 });
+  });
 });
 
 describe('worker.mjs', () => {
+  // The runner keeps its own JSON.stringify: a script may patch the global one.
   const RUNNER = `import worker from './worker.mjs';
+const stringify = JSON.stringify;
 const bodies = JSON.parse(process.argv[2]);
 const send = (body) =>
   worker.fetch(new Request('https://runner.invalid/run', { method: 'POST', body })).then(async (res) => ({
@@ -161,7 +217,7 @@ const send = (body) =>
     body: await res.text(),
   }));
 const answers = await Promise.all(bodies.map(send));
-process.stdout.write(JSON.stringify(answers) + '\\n', () => process.exit(0));
+process.stdout.write(stringify(answers) + '\\n', () => process.exit(0));
 `;
 
   async function runWorker(dir: string, bodies: string[]) {
@@ -195,6 +251,13 @@ process.stdout.write(JSON.stringify(answers) + '\\n', () => process.exit(0));
       status: 'error',
       errorCode: 'bad_request',
     });
+  });
+
+  it('answers the real result when the script patches JSON.stringify', TIMEOUT, async () => {
+    const dir = await folder(PATCH_JSON);
+    const answers = await runWorker(dir, [JSON.stringify(requestFor(null))]);
+    expect(answers[0]?.status).toBe(200);
+    expect(JSON.parse(answers[0]?.body as string)).toMatchObject({ status: 'ok', output: 'real' });
   });
 
   it(
