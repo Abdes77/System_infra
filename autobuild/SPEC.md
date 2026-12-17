@@ -81,7 +81,7 @@ exists, the procedures get their rows there.
   user's device or another tenant's type.
 - **Q21.24 Isolation and permissions.** `packages/server/test/isolation-inputs/offline.ts` covers
   the nine procedures; the isolation suite covers the three tables; the attack cases T21B 1 to 8 of
-  design 5.2 pass (`packages/server/test/offline/*.test.ts`). K2 gains the grant rows of design 5.3
+  design 5.2 pass (`packages/server/test/isolation/offline.test.ts`). K2 gains the grant rows of design 5.3
   where the matrix of procedure grants lives on `main`.
 - **Q21.25 Admin page.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
   screens built later: `apps/client/src/views/settings/offline.tsx`, route `/settings/offline`,
@@ -173,7 +173,7 @@ not see the work. No step builds on Fable. Each step leaves `pnpm verify` green 
 | T21BS01 | Tables and the feature key | build | Migration `2100`; Drizzle definitions, row factories, client-role grants, the purge test; `offline.use`. Proven by `pnpm db:migrate` twice, `pnpm test packages/db`, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | opus, medium | fable, high | Q21.15, Q21.16 |
 | T21BS02 | Settings and working sets | build | `packages/api-contract/src/contract/offline.ts` (four procedures), `packages/server/src/offline/settings.ts`, `procedures/offline.ts`, both index files; isolation inputs for them; `packages/server/test/offline/settings.test.ts` (every validation code, the revocation by settings, audit rows). Proven by that test, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q21.17, Q21.18, Q21.23 |
 | T21BS03 | Eligibility, enrolment, devices, revocation | build | `eligibility.ts`, `devices.ts`, the other five procedures, their isolation inputs; `packages/server/test/offline/devices.test.ts`. Proven by that test, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q21.19 to Q21.23, Q21.28 |
-| T21BS04 | Attack cases and the matrix | test | The cases T21B 1 to 8 of design 5.2 in `packages/server/test/offline/isolation.test.ts`; the K2 rows of design 5.3. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q21.24 |
+| T21BS04 | Attack cases and the matrix | test | The cases T21B 1 to 8 of design 5.2 in `packages/server/test/isolation/offline.test.ts`; the K2 rows of design 5.3. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q21.24 |
 | T21BS05 | Harden | harden | A read of the procedures against design 4.2 and 5.4; repairs with tests; `docs/THREAT_MODEL.md` lines. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm test packages/server/test/offline` | opus, high | fable, high | Q21.17 to Q21.24 |
 | T21BS06 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; `node tools/accept/run.mjs --floor --raise`; `pnpm kpi:k3`, `pnpm kpi:k5`, `pnpm kpi:k6`, `pnpm kpi:k7` compared with the start | sonnet, medium | none | Q21.27, all |
 | T21BS07 | Documents | docs | The added lines of Q21.29 | sonnet, medium | sonnet, medium | Q21.29 |

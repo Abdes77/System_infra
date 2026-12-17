@@ -107,3 +107,9 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TRST1 | merge-fix review | second look at the independent review of the merge review's fixes (record-layout guard and swap recheck, per-page layout recheck in the count) (done on Opus at high) | cbb05d80, 67a4ca9f |
 | TPERF | TPERFS03 | second look at the independent review (`docs/REQUIREMENTS.md` section 12) of the scoped-read change: `orgUnit` reads served through the record index (done on Opus at high; Fable second look owed) | `7f29831d`, `9eeefb1f` |
 | TPERF | TPERFS06a (review) | second look at the review of the change to the isolation test CF-9 (`packages/server/test/isolation/client-functions.test.ts`; reviewed on Opus at high) | `6f962166`, `6fc8ca9b` |
+| T21B | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/T21B/PLAN_REVIEW.md` |
+| T21B | T21BS01 | independent review (section 12, tenant isolation and permissions) planned on Fable, run on Opus at high; Fable second look owed | commits of T21BS01 |
+| T21B | T21BS02 | independent review (section 12, tenant isolation and permissions) planned on Fable, run on Opus at high; Fable second look owed | commits of T21BS02 |
+| T21B | T21BS03 | independent review (section 12, tenant isolation and permissions) planned on Fable, run on Opus at high; Fable second look owed | commits of T21BS03 |
+| T21B | T21BS04 | independent review (section 12, tenant isolation and permissions) planned on Fable, run on Opus at high; Fable second look owed | commits of T21BS04 |
+| T21B | T21BS05 | independent review (section 12, tenant isolation and permissions) planned on Fable, run on Opus at high; Fable second look owed | commits of T21BS05 |
