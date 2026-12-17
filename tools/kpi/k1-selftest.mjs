@@ -159,6 +159,7 @@ export async function selftest() {
     ],
     ['membership', () => runOnce({ [FAULT_VARIABLE]: 'membership' })],
     ['handoff', () => runOnce({ [FAULT_VARIABLE]: 'handoff' })],
+    ['workspace-host', () => runOnce({ [FAULT_VARIABLE]: 'workspace-host' })],
   ];
   for (const [name, plant] of faults) {
     const result = plant();
@@ -191,6 +192,6 @@ if (isMain(import.meta.url)) {
     process.exit(1);
   }
   console.log(
-    'k1-selftest ok: green without a fault, red for each of the three, and for a job without a case',
+    'k1-selftest ok: green without a fault, red for each of the four, and for a job without a case',
   );
 }

@@ -4,7 +4,16 @@
   "started_at": "2026-12-17T11:06:10Z",
   "runner": "01LiNex3vzVmr3w7MDV5PY5s",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T19WS03",
+    "phase": "review",
+    "attempt": 2,
+    "base": "0886e5b37c5a9cbd01949b6bd275905bd8f09564",
+    "issued": false,
+    "issued_at": "2026-12-17T16:42:46Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T19WS01": {
       "status": "done",
@@ -27,7 +36,7 @@
     },
     "T19WS03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T19WS04": {
       "status": "todo",
@@ -56,5 +65,13 @@
     "T19WS07"
   ],
   "watchdog": "trig_01Ly4r3zUWS8yEh3xRsrtB33",
-  "runner_started_at": "2026-12-17T13:33:19Z"
+  "runner_started_at": "2026-12-17T13:33:19Z",
+  "last_failure": {
+    "id": "T19WS03",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"grep -q '^Plan changes needed:' autobuild/reports/T19WS03.md\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/T19WS03.build.1.log",
+    "at": "2026-12-17T16:42:46Z"
+  }
 }
