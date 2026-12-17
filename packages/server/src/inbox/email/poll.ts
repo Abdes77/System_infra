@@ -942,8 +942,17 @@ export async function proveMailbox(
                   updated_at = now()
             where tenant_id = $1::uuid and id = $2::uuid and kind = 'email'
               and status = 'unverified' and verify_hash = $3
+              and settings -> 'imap' = $6::jsonb
             returning id`,
-          [tx.tenantId, channel.id, hash, after.uidvalidity, after.last_uid],
+          [
+            tx.tenantId,
+            channel.id,
+            hash,
+            after.uidvalidity,
+            after.last_uid,
+            // Only the mailbox this proof read: an IMAP change meanwhile proves nothing here.
+            JSON.stringify((channel.settings as { imap?: unknown }).imap ?? null),
+          ],
         );
         if (updated.length > 0) return { activated: true, status: 'active' };
         const [row] = await tx.query<{ status: string }>(

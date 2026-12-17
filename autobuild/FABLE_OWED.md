@@ -114,3 +114,4 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TINB2 | TINB2S01 | independent review of the widget-session and template tables and the connector-call source (tenant isolation) done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S01:'`: 562503ac |
 | TINB2 | TINB2S15a | independent review of the route functions (shut tenants, channel-checked release, command_id index) done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S15a:'`: eb288bd1 |
 | TINB2 | TINB2S15b | independent review of the uniform refusals of the inbox hooks and the poll's route_taken rule done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S15b:'`: 001fd76e |
+| TINB2 | TINB2S16 | independent review of the mailbox ownership proof (route claim only after a verification message) done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S16:'`: a66248d4 |

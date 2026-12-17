@@ -31,8 +31,10 @@ import type { EmailChannelSettings } from '../../../src/inbox/email/config.ts';
 import { type MailTransport, setMailTransportForTests } from '../../../src/inbox/email/mailbox.ts';
 import {
   INBOX_EMAIL_POLL_JOB,
+  POLL_BATCH,
   type PollOptions,
   pollEmail,
+  proveMailbox,
   verifyTokenHash,
 } from '../../../src/inbox/email/poll.ts';
 import {
@@ -410,6 +412,35 @@ describe('the mailbox ownership proof', () => {
     await deliverVerification(address, hostSince, (raw) => deliver(real, raw));
     expect(await poll(t)).toBeUndefined();
     expect((await current(t, channel.id)).status).toBe('unverified');
+    expect(await route(address)).toBeNull();
+  });
+
+  it('a proof that read the mail server of before an IMAP change activates nothing (review of TINB2S16)', async () => {
+    const t = await emailTenant();
+    const address = newAddress();
+    const since = Date.now();
+    // The proof reads this row: the address's real mailbox, which holds the token.
+    const read = await create(t, address);
+    await deliverVerification(address, since, (raw) => deliver(real, raw));
+    // Meanwhile an administrator points the unverified channel at another IMAP server.
+    const moved = await updateChannel(t.db, actor, {
+      id: read.id,
+      expectedVersion: read.version,
+      settings: settingsOf(SQUAT_HOST, address) as unknown as Record<string, unknown>,
+      secrets: { imapPassword: MAIL_PASSWORD },
+    });
+    expect(moved.status).toBe('unverified');
+    const outcome = await proveMailbox(t.db, actor, read, {
+      clock: () => new Date(),
+      outOfTime: () => false,
+      batch: POLL_BATCH,
+    });
+    expect(outcome.state).toBe('pending');
+    expect(await route(address)).toBeNull();
+    expect((await current(t, read.id)).status).toBe('unverified');
+    // The server it reads now never received the message: nothing proves it there either.
+    expect(await poll(t)).toBeUndefined();
+    expect((await current(t, read.id)).status).toBe('unverified');
     expect(await route(address)).toBeNull();
   });
 
