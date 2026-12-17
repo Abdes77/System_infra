@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-15T16:40:34Z",
   "runner": "016VpDmnQhJE7SsJE8fy9upU",
   "lean": true,
-  "current": {
-    "id": "TINB3S08",
-    "phase": "review",
-    "attempt": 1,
-    "base": "3c695478602c2ae274c43700210d18e90de2cf64",
-    "issued": false,
-    "issued_at": "2026-12-17T22:03:38Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TINB3S01": {
       "status": "done",
@@ -72,8 +63,12 @@
       "review": "applied"
     },
     "TINB3S08": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T23:19:19Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TINB3S09": {
       "status": "todo",
@@ -107,5 +102,6 @@
     "TINB3S12"
   ],
   "watchdog": "trig_01QDn4EBjAWZuk7u3sbFxP76",
-  "runner_started_at": "2026-12-15T16:40:41Z"
+  "runner_started_at": "2026-12-15T16:40:41Z",
+  "reason": "add open review findings to S09/S10 briefs"
 }

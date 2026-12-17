@@ -116,3 +116,4 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TINB3 | TINB3S02 (attempt 3) | build retry the script sent to fable, run on Opus at high instead | step commits of TINB3S02 |
 | TINB3 | TINB3S06 | independent review of the reply job and queueOutbound's within (tenant isolation) done on Opus at high; Fable second look owed | autobuild/archive/TINB3/FABLE_OWED.md |
 | TINB3 | TINB3S07 | independent review of takeover, signals, opt-out, the send-time withhold and inbox.handoff recipients (permissions) done on Opus at high; Fable second look owed | autobuild/archive/TINB3/FABLE_OWED.md |
+| TINB3 | TINB3S08 | independent review of the inbox AI procedures and draft rights (permissions) done on Opus at high; Fable second look owed | autobuild/archive/TINB3/FABLE_OWED.md |
