@@ -404,8 +404,13 @@ export function placeholderPlaybook(trade: string): {
     .trim()
     .toLowerCase()
     .replaceAll(/[\s_]+/g, '-');
-  const key = BY_SLUG[slug] !== undefined ? slug : ALIASES[slug];
-  const document = key === undefined ? undefined : BY_SLUG[key];
+  // Own keys only: a trade named "constructor" must not reach `Object.prototype`.
+  const key = Object.hasOwn(BY_SLUG, slug)
+    ? slug
+    : Object.hasOwn(ALIASES, slug)
+      ? ALIASES[slug]
+      : undefined;
+  const document = key === undefined || !Object.hasOwn(BY_SLUG, key) ? undefined : BY_SLUG[key];
   return document === undefined || key === undefined
     ? { slug: 'general', document: GENERAL }
     : { slug: key, document };

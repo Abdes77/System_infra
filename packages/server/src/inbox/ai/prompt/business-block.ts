@@ -138,6 +138,26 @@ export function allowedLinkDomains(settings: Pick<Settings, 'guardrails'>): stri
 }
 
 /**
+ * The host a link leads to, as a browser reads it (the WHATWG URL parser: user info, ports and
+ * backslashes are what a browser makes of them), lower case, without trailing dots or a leading
+ * "www."; null for a link that is not http(s), carries user info or does not parse.
+ */
+function linkHost(link: string): string | null {
+  // Sentence punctuation after a link is not part of it.
+  const trimmed = link.trim().replace(/[.,;:!?]+$/, '');
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  let url: URL;
+  try {
+    url = new URL(withScheme);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+  if (url.username.length > 0 || url.password.length > 0) return null;
+  return bareDomain(url.hostname.replace(/\.+$/, ''));
+}
+
+/**
  * Whether a reply may carry this link (the output guard's rule): a link to an allowed domain or
  * below it passes; any other link is removed.
  */
@@ -146,9 +166,8 @@ export function linkAllowed(
   settings: Pick<Settings, 'guardrails'>,
   domains: readonly string[] = allowedLinkDomains(settings),
 ): boolean {
-  const bare = link.replace(/^https?:\/\//i, '').replace(/^www\./i, '');
-  const host = (bare.split(/[/?#:]/)[0] ?? '').toLowerCase().replace(/[.,;:!?]+$/, '');
-  if (host.length === 0) return false;
+  const host = linkHost(link);
+  if (host === null || host.length === 0) return false;
   return domains.some((domain) => host === domain || host.endsWith(`.${domain}`));
 }
 

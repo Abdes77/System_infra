@@ -545,4 +545,22 @@ describe('the business section', () => {
     expect(linkAllowed('https://summitroofing.example/', settingsWith({}))).toBe(false);
     expect(render()).toContain('Links: do not include links.');
   });
+
+  it('reads the host of a link as a browser does (review)', () => {
+    const settings = settingsWith({
+      guardrails: { allowedLinkDomains: ['summitroofing.example'] },
+    });
+    // A port is no part of the host.
+    expect(linkAllowed('summitroofing.example:8080/quote', settings)).toBe(true);
+    expect(linkAllowed('https://summitroofing.example/quote.', settings)).toBe(true);
+    // User info: the browser goes to the host after "@".
+    expect(linkAllowed('https://summitroofing.example:pw@evil.example/x', settings)).toBe(false);
+    expect(linkAllowed('https://summitroofing.example@evil.example/x', settings)).toBe(false);
+    // A backslash ends the host for the browser.
+    expect(linkAllowed('https://evil.example\\.summitroofing.example/', settings)).toBe(false);
+    // Other schemes are not links a reply may carry.
+    expect(linkAllowed('javascript:alert(1)//summitroofing.example', settings)).toBe(false);
+    expect(linkAllowed('mailto:office@summitroofing.example', settings)).toBe(false);
+    expect(linkAllowed('ftp://summitroofing.example/x', settings)).toBe(false);
+  });
 });

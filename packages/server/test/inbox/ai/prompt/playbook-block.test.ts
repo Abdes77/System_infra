@@ -177,6 +177,13 @@ describe('the playbook in force', () => {
     expect(effectivePlaybook(null, 'plumbers').label).toBe('plumbing (built-in placeholder)');
     expect(effectivePlaybook(null, '').label).toBe('general (built-in placeholder)');
     expect(effectivePlaybook(null, 'landscaping').label).toBe('general (built-in placeholder)');
+    // A trade named like a property of every object is unknown too (review).
+    for (const trade of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      expect(effectivePlaybook(null, trade).label, trade).toBe('general (built-in placeholder)');
+      expect(renderPlaybookBlock(null, settingsWith({ playbook: { trade } }))).toContain(
+        '# Common jobs',
+      );
+    }
     // The placeholders hold no prices: a figure nobody reviewed never reaches a customer.
     for (const slug of [...PLACEHOLDER_PLAYBOOK_SLUGS, 'general']) {
       expect(placeholderPlaybook(slug).document.priceNorms, slug).toEqual([]);
