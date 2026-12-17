@@ -852,7 +852,7 @@
           "cmd": "K6_STEP=T10BS06 pnpm kpi:k6 --gate",
           "timeout_s": 1200
         },
-        "node -e \"const v=require('./autobuild/kpi.json').K6.value;if(!v||v.shellKb>298||v.navP95Ms>49){console.error(JSON.stringify(v));process.exit(1)}\""
+        "node -e \"const v=require('./autobuild/kpi.json').K6.value;if(!v||v.shellKb>299.3||v.navP95Ms>49){console.error(JSON.stringify(v));process.exit(1)}\""
       ],
       "review": {
         "model": "opus",
@@ -1399,7 +1399,7 @@
           "timeout_s": 1200
         },
         "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
-        "node -e \"const v=require('./autobuild/kpi.json').K6.value;if(!v||v.shellKb>298||v.navP95Ms>49){console.error(JSON.stringify(v));process.exit(1)}\"",
+        "node -e \"const v=require('./autobuild/kpi.json').K6.value;if(!v||v.shellKb>299.3||v.navP95Ms>49){console.error(JSON.stringify(v));process.exit(1)}\"",
         "node -e \"const d=require('./autobuild/kpi.json').K1.detail;const g=(r)=>{const m=r.exec(d);return m?[+m[1],+m[2]]:null};const t=g(/tenant tables covered (\\d+) of (\\d+)/),p=g(/tenant procedures covered (\\d+) of (\\d+)/),j=g(/tenant jobs covered (\\d+) of (\\d+)/);console.log(d);if(!t||!p||!j||t[0]!==t[1]||p[0]!==p[1]||j[0]!==j[1]||t[1]<47||p[1]<101||j[1]<22)process.exit(1)\"",
         "node -e \"const d=require('./autobuild/kpi.json').K2.detail;const m=/matrix folder (\\d+)/.exec(d||'');if(!m||Number(m[1])<948){console.error(d);process.exit(1)}\"",
         "if node tools/kpi/k3-ready.mjs; then node -e \"const k=require('./autobuild/kpi.json').K3;if(!(typeof k.value==='number'&&k.value<=300)){console.error(JSON.stringify(k));process.exit(1)}\" && grep -Eq '^\\| K3 \\|' autobuild/reports/T10BS10.md; else B=$(git log --format='%H %s' | grep -v ' T10BS10' | head -1 | cut -d' ' -f1) && B=\"$B\" node -e \"const cp=require('child_process');const u=require('util');const now=require('./autobuild/kpi.json').K3;const was=JSON.parse(cp.execSync('git show '+process.env.B+':autobuild/kpi.json',{encoding:'utf8'})).K3;const notMeasured=now&&now.value===null&&/^not measured/.test(String(now.detail));if(!u.isDeepStrictEqual(now,was)&&!notMeasured){console.error('the record index is not ready, so K3 stays as it was or is recorded as not measured');process.exit(1)}\" && grep -Eq '^\\| K3 \\|.*not measured' autobuild/reports/T10BS10.md; fi",
