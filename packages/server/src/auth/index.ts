@@ -33,6 +33,7 @@ export {
   userNames,
   userTenants,
 } from './members.ts';
+export { assertSigninConfig } from './signin-providers.ts';
 export type { AuthDeps, AuthEndpoint, AuthRouter, AuthSession, ClientAuth } from './types.ts';
 
 let shared: ClientAuth | undefined;

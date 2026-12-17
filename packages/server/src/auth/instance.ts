@@ -63,7 +63,7 @@ interface HookContext {
 const appDomain = (): string => domainOf('localhost');
 
 /** The environments that run only on a developer's machine or in CI, never hosted. */
-const LOCAL_ENVS = new Set(['development', 'test']);
+export const LOCAL_ENVS: ReadonlySet<string> = new Set(['development', 'test']);
 
 /**
  * AUTH_SECRET; a fixed, public secret only in a local environment. Hosted ones (production,

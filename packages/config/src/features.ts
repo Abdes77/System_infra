@@ -189,6 +189,16 @@ export const FEATURES = [
     description:
       'Staff may restore this one tenant to a past moment (preview, start, the staff job, the command); off unless staff switch it on for the tenant',
   },
+  {
+    key: 'signin.methods',
+    description:
+      "The workspace's own sign-in page offers and accepts the sign-in methods the deployment has switched on (password, passkey, Google, Microsoft, authenticator) and offers 'Stay signed in'; off unless granted",
+  },
+  {
+    key: 'signin.policy',
+    description:
+      'Admins of the workspace set its sign-in policy: accepted methods, second factor, session limits; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

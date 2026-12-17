@@ -34,6 +34,11 @@ export interface AuthDeps {
   seatLimit?(tenantId: string): Promise<number>;
   /** The Stripe client, webhook secret and paid hook of the billing plugin; default: billing's. */
   billing?: BillingDeps;
+  /**
+   * The features that are on for a tenant (the keys of its plan and overrides); default: the
+   * tenant's runtime features as the rest of the server reads them (`tenant_runtime`).
+   */
+  tenantFeatures?(tenantId: string): Promise<readonly string[]>;
 }
 
 export interface AuthRouter {
