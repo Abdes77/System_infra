@@ -46,17 +46,34 @@ describe('the checks of the offline tables', () => {
   });
 
   it('accept every valid value at its limit, and null where the design allows it', async () => {
-    const tenant = newTenantId();
+    // `offline_settings` has one row per tenant (primary key `tenant_id`): each valid value is
+    // inserted for a tenant of its own, so every one is proven accepted, not only refused by the key.
+    const settings: JsonObject[] = [
+      { max_days: 1 },
+      { max_days: 13 },
+      { role_ids: null },
+      { role_ids: Array.from({ length: 100 }, () => newId()) },
+      { role_ids: [] },
+    ];
     for (const { id, target } of tenantDatabases()) {
+      const own: (number | string)[] = [];
+      for (const over of settings) {
+        const tenant = newTenantId();
+        own.push(
+          await inTenant('client', target, tenant, (c) =>
+            code(c, 'offline_settings', rowOf('offline_settings', tenant, over)),
+          ),
+        );
+      }
+      expect(own, id).toEqual([1, 1, 1, 1, 1]);
+      const tenant = newTenantId();
       const done = await inTenant('client', target, tenant, async (c) => {
         const out: (number | string)[] = [];
         const ok = async (table: string, over: JsonObject) =>
           out.push(await code(c, table, rowOf(table, tenant, over)));
-        await ok('offline_settings', { max_days: 1 });
-        await ok('offline_settings', { max_days: 13 });
-        await ok('offline_settings', { role_ids: null });
-        await ok('offline_settings', { role_ids: Array.from({ length: 100 }, () => newId()) });
-        await ok('offline_settings', { role_ids: [] });
+        await ok('offline_settings', {});
+        // The primary key is (tenant_id) for settings: a second row of the tenant is refused.
+        await ok('offline_settings', {});
         await ok('offline_working_sets', { max_rows: 1 });
         await ok('offline_working_sets', { max_rows: 2000 });
         await ok('offline_working_sets', { filter: null });
@@ -67,8 +84,7 @@ describe('the checks of the offline tables', () => {
         }
         return out;
       });
-      // The primary key is (tenant_id) for settings: a second row of the tenant is refused.
-      expect(done, id).toEqual([1, '23505', '23505', '23505', '23505', 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+      expect(done, id).toEqual([1, '23505', 1, 1, 1, 1, 1, 1, 1, 1, 1]);
     }
   });
 });
