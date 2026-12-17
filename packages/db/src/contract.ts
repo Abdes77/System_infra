@@ -280,6 +280,35 @@ export interface PlatformApi {
   inbox_route_find(kind: string, externalId: string): Promise<InboxRouteTarget | null>;
   /** The tenant's routes, by kind and account id (the reconcile job). */
   inbox_routes_of(tenantId: string): Promise<InboxRoute[]>;
+  /**
+   * Stores a new OAuth state of the tenant's connection: its SHA-256 (hex) and the sealed PKCE
+   * verifier. Removes the tenant's states older than 10 minutes first. `TENANT_NOT_FOUND` for an
+   * unknown or closed tenant, `OAUTH_STATE_LIMIT` when it holds 20 live states; a stored hash is
+   * never overwritten (the unique violation, 23505).
+   */
+  oauth_state_put(
+    stateHash: string,
+    tenantId: string,
+    connectionId: string,
+    box: JsonObject,
+  ): Promise<void>;
+  /**
+   * The state of that hash when it is less than 10 minutes old and its tenant active, else null.
+   * Consumes nothing.
+   */
+  oauth_state_peek(stateHash: string): Promise<OAuthState | null>;
+  /**
+   * Deletes the state of that hash and answers it when it was less than 10 minutes old and its
+   * tenant active, else null (an expired state is deleted all the same). Answers a state once.
+   */
+  oauth_state_take(stateHash: string): Promise<OAuthState | null>;
+}
+
+/** What `oauth_state_peek` and `oauth_state_take` answer: the verifier stays sealed. */
+export interface OAuthState {
+  tenantId: string;
+  connectionId: string;
+  codeVerifierBox: JsonObject;
 }
 
 /** What `inbox_route_find` answers: the tenant and channel of an account id, nothing else. */
@@ -405,7 +434,8 @@ export type PlatformErrorCode =
   | 'DOMAIN_TAKEN'
   | 'DOMAIN_NOT_FOUND'
   | 'UNKNOWN_PROVIDER'
-  | 'ROUTE_TAKEN';
+  | 'ROUTE_TAKEN'
+  | 'OAUTH_STATE_LIMIT';
 
 // ---------- write path (tenancy.md §5) ----------
 

@@ -1,6 +1,7 @@
 // Isolation inputs of the functions of schema `platform_api` that `erp_client` may execute
 // (tenancy.md §3). Each argument that carries an id is swapped for ids of tenant B, among them
 // its member, invitation and subscription ids, which name no tenant, signup or host anywhere.
+import { createHash } from 'node:crypto';
 import { newId } from '@erp/db/id';
 import type { IdKind, PlatformInputs } from './types.ts';
 
@@ -10,6 +11,8 @@ const FOREIGN: IdKind[] = ['memberRowId', 'invitationId', 'subscriptionId'];
 const HOUR = 3_600_000;
 const later = (ms: number): string => new Date(Date.now() + ms).toISOString();
 const k1Email = (): string => `k1.${newId().slice(-12)}@example.test`;
+/** The SHA-256 (hex) of a text, as OAuth states are stored. */
+const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
 
 export const functions: PlatformInputs = {
   resolve_host: {
@@ -712,6 +715,44 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
     trusted: ['tenantId'],
+  },
+  // OAuth states (TOAUS01). The world stores for each tenant a state under the SHA-256 of
+  // `k1-state-<tenant id>`, its verifier box carrying the sentinel. `oauth_state_put` is keyed by
+  // the tenant id the server passes (tenancy.md §3): with B's tenant id and A's stored hash the
+  // insert meets A's stored state and is refused (23505), so B gets no row and nothing of B's is
+  // removed; an id of B that names no tenant is TENANT_NOT_FOUND. A state's hash cannot carry an
+  // id (64 hex digits): a real one is the SHA-256 of 32 random bytes only the flow's browser holds,
+  // which no id of B derives. So `oauth_state_peek` and `oauth_state_take` get A's guess built
+  // from the swapped id (`k1-state-<id>`, not a stored hash) and must neither answer nor consume
+  // anything of B. The own-hash cases (once only, ten minutes, active tenant, a stored hash never
+  // overwritten by another tenant) are packages/db/test/oauth-tables.test.ts.
+  oauth_state_put: {
+    args: [
+      { type: 'text', value: (t) => sha256(`k1-state-${t.tenantId}`) },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'uuid', value: (t) => t.recordId },
+      { type: 'jsonb', value: () => ({ v: 1, data: 'k1 verifier' }) },
+    ],
+  },
+  oauth_state_peek: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-state-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  oauth_state_take: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-state-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
   },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the
   // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,

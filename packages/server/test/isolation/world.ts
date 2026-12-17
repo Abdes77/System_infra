@@ -719,6 +719,19 @@ async function buildTenant(
        values ('test', $1, $2::uuid, $3::uuid)`,
       [`k1-route-${seeded.tenantId}`, seeded.tenantId, recordId],
     );
+    // An OAuth flow in progress of the tenant (TOAUS01): a state stored under the SHA-256 of
+    // `k1-state-<tenant id>`, so the swapped calls of `oauth_state_put` meet it (never
+    // overwritten); its verifier box carries the sentinel, so a peek or take of it would leak.
+    await c.query(
+      `insert into platform.oauth_states (state_hash, tenant_id, connection_id, code_verifier_box)
+       values ($1, $2::uuid, $3::uuid, $4::jsonb)`,
+      [
+        createHash('sha256').update(`k1-state-${seeded.tenantId}`).digest('hex'),
+        seeded.tenantId,
+        recordId,
+        JSON.stringify({ v: 1, data: `${sentinel} verifier` }),
+      ],
+    );
     return String(row?.id);
   });
   // The keys of the sign-in functions (migration 0100): a session token of the owner on the
@@ -1294,6 +1307,7 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
       'platform.email_tenant_state x where x.tenant_id = $1::uuid',
     ],
     'platform.inbox_routes': ['x::text', 'platform.inbox_routes x where x.tenant_id = $1::uuid'],
+    'platform.oauth_states': ['x::text', 'platform.oauth_states x where x.tenant_id = $1::uuid'],
   };
   // One statement for all entries, each with its own parameters: an entry's `$1` and `$2` are
   // renumbered to its place in the list.
