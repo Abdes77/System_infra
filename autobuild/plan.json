@@ -1,0 +1,237 @@
+{
+  "version": 1,
+  "project": "erp-final-TS7D",
+  "branch": "claude/final-build-ts7d",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmjrJ5wSi95Cr1tNJnL",
+  "requirements": {
+    "Q31.20": "packages/regions (@erp/regions) with the files of design 4.2, in the workspace, typed, linted; the dependency rules let packages/server and packages/server-admin import it, it imports no workspace package but @erp/db/id (newId), it is server-only",
+    "Q31.21": "generateKeyPair({ kid }) (Ed25519), loadPrivateKey(text) (<kid>:<base64url PKCS#8 DER>), loadPublicKeys(text) (comma-separated <kid>:<base64url SPKI DER>); kid [a-z0-9-]{1,32}; a malformed value throws RegionKeyError naming the variable, never its value; pnpm regions:keygen [--kid <id>] prints one pair and stores nothing",
+    "Q31.22": "signEnvelope returns the exact JSON body and x-erp-region-signature: v1;kid=<kid>;sig=<base64url> over \"erp-region-v1\\n\" + body; verifyEnvelope returns the envelope or throws RegionMessageError malformed, too_large, unknown_key, bad_signature, stale or wrong_recipient (plus wrong_sender with the optional expectFrom of design 2.29); size before parsing, signature before anything in the body is trusted",
+    "Q31.23": "sendEnvelope: one POST with content-type application/json, { ok, status, body }, no throw for an HTTP answer, { ok: false, status: 0 } with a clean reason on network failure or timeout; SeenStore and MemorySeenStore; readLimited for bounded reads",
+    "Q31.24": "KRG1: packages/regions/test refuses every case of design 5.2 with its code, accepts a rotated key list, and checks the committed test vector packages/regions/test/vector.json",
+    "Q31.25": "Added lines only: docs/ARCHITECTURE.md sections 1 and 2, docs/HOWTO.md \"Make and rotate the region signing keys\", docs/THREAT_MODEL.md (forged or replayed orders between the control plane and a region)"
+  },
+  "kpis": [
+    {
+      "id": "KRG1",
+      "name": "Tampering and replay refused",
+      "target": "100 % of the cases of design part 31, 5.2 refused with their code; rotated key list accepted; test vector checked",
+      "how": "pnpm test packages/regions (suite regions-messages) and node --import tsx autobuild/steps/ts7d-checks.mjs krg1 --seen; one KRG1 row in docs/KPI_LOG.md (not written to autobuild/kpi.json, whose ids are fixed by tools/kpi/lib.mjs)",
+      "step": "TS7DS03"
+    },
+    {
+      "id": "K1",
+      "name": "Tenant isolation",
+      "target": "0 leaks; every tenant table and procedure covered (nothing changes)",
+      "how": "pnpm accept:run --only kpi:k1 --strict in the gate of TS7DS03 (strict fails on a missed target, as --gate does)",
+      "step": "TS7DS03"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 % (nothing changes)",
+      "how": "pnpm accept:run --only kpi:k2 --strict in the gate of TS7DS03",
+      "step": "TS7DS03"
+    },
+    {
+      "id": "E2E",
+      "name": "Browser suite",
+      "target": "100 % pass, at least the floor of tools/accept/suites.json; no new browser test",
+      "how": "test:e2e in the strict acceptance run of TS7DS03 and node tools/accept/run.mjs --floor",
+      "step": "TS7DS03"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Package @erp/regions: keys, signing, verification, sending"
+    },
+    {
+      "id": "M2",
+      "title": "Acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TS7DS01",
+      "title": "Package @erp/regions: envelope, keys, sign and verify, KRG1 tests and test vector",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The authentication of every later order between the control plane and a region: the signed bytes, header parsing, order of checks and key loading need judgment and are hard to test exhaustively, so opus at high builds it; the brief fixes every signature and rule, the planner-written probe (krg1, vector, rules) is tamper-proof, and the independent review by an agent that did not see the work runs on opus at high in place of the Fable review of design 5.2 (owner, 9 and 17 December 2026). A dropped review blocks closing: the accept probe of TS7DS03 fails without autobuild/reports/TS7DS01.review.md, and the orchestrator then runs one more fresh opus/high reviewer on the final diff, or the track closes as not finished.",
+      "depends_on": [],
+      "covers": [
+        "Q31.20",
+        "Q31.21",
+        "Q31.22",
+        "Q31.24"
+      ],
+      "checks": [
+        "pnpm test packages/regions",
+        "node autobuild/steps/ts7d-checks.mjs rules",
+        "node autobuild/steps/ts7d-checks.mjs vector",
+        "node --import tsx autobuild/steps/ts7d-checks.mjs krg1"
+      ],
+      "protect": [
+        "tools/checks/egress-only.mjs",
+        "tools/checks/egress-allow.json",
+        "tools/checks/imports.mjs",
+        "tools/checks/index.json",
+        "tools/checks/lib.mjs",
+        "tools/accept",
+        "vitest.config.ts",
+        "biome.json",
+        "package.json",
+        "packages/server",
+        "packages/server-admin"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TS7DS02",
+      "title": "sendEnvelope, the seen-id store, readLimited and pnpm regions:keygen",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Implementation against an exact contract with the signing code of TS7DS01 frozen; the probe checks send (local listener: answers, timeout, refused connection, redirect, clean results), keygen (two lines, one pair, nothing stored) and the replay case, so sonnet at high is enough; opus at high reviews because it prints private keys and makes outgoing calls. A dropped review blocks closing: the accept probe of TS7DS03 fails without autobuild/reports/TS7DS02.review.md, and the orchestrator then runs one more fresh opus/high reviewer on the final diff, or the track closes as not finished.",
+      "depends_on": [
+        "TS7DS01"
+      ],
+      "covers": [
+        "Q31.21",
+        "Q31.23",
+        "Q31.24"
+      ],
+      "checks": [
+        "pnpm test packages/regions",
+        "node autobuild/steps/ts7d-checks.mjs rules --s02",
+        "node autobuild/steps/ts7d-checks.mjs allow",
+        "node --import tsx autobuild/steps/ts7d-checks.mjs send",
+        "node --import tsx autobuild/steps/ts7d-checks.mjs krg1 --seen",
+        {
+          "cmd": "node autobuild/steps/ts7d-checks.mjs keygen",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/ts7d-checks.mjs vector"
+      ],
+      "protect": [
+        "packages/regions/src/envelope.ts",
+        "packages/regions/src/keys.ts",
+        "packages/regions/src/sign.ts",
+        "packages/regions/test/sign.test.ts",
+        "packages/regions/test/keys.test.ts",
+        "packages/regions/test/vector.test.ts",
+        "packages/regions/test/vector.json",
+        "packages/regions/package.json",
+        ".dependency-cruiser.cjs",
+        "tools/checks/layout.mjs",
+        "tools/checks/egress-only.mjs",
+        "tools/checks/imports.mjs",
+        "tools/checks/index.json",
+        "tools/checks/lib.mjs",
+        "tools/accept",
+        "vitest.config.ts",
+        "biome.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TS7DS03",
+      "title": "Acceptance run of track TS7D",
+      "milestone": "M2",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Mechanical: one suite entry, one KPI log row and two decision lines, with all code protected; the gate itself runs the strict acceptance suites (browser suite, K1, K2, frozen and browser-exception reviews, regions-messages), the floor and the KRG1 probe, so sonnet at medium without a review.",
+      "depends_on": [
+        "TS7DS01",
+        "TS7DS02"
+      ],
+      "covers": [
+        "Q31.20",
+        "Q31.21",
+        "Q31.22",
+        "Q31.23",
+        "Q31.24"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only regions-messages,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,test:e2e --strict",
+          "timeout_s": 4500
+        },
+        "node tools/accept/run.mjs --floor",
+        "node autobuild/steps/ts7d-checks.mjs accept",
+        "node --import tsx autobuild/steps/ts7d-checks.mjs krg1 --seen",
+        "node tools/checks/kpi-log.mjs KRG1"
+      ],
+      "protect": [
+        "packages",
+        "apps",
+        "e2e",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "vitest.config.ts",
+        "playwright.config.ts"
+      ],
+      "review": null
+    },
+    {
+      "id": "TS7DS04",
+      "title": "Documents of track TS7D (added lines only)",
+      "milestone": "M2",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Adding sections and rows whose places, names and readings the brief lists, so sonnet at medium; the docs probe proves nothing was removed since the plan commit, every name is present and every threat-model proof file exists, report.mjs ties the rows to the readings; the review runs on opus at high by the track owner rule (17 December 2026: \"Reviews on Opus at high, never Fable\") and because the THREAT_MODEL controls and the HOWTO rotation steps must match the code exactly, which no command checks.",
+      "depends_on": [
+        "TS7DS03"
+      ],
+      "covers": [
+        "Q31.25"
+      ],
+      "checks": [
+        "node autobuild/steps/ts7d-checks.mjs docs",
+        "node tools/checks/report.mjs",
+        "node tools/checks/kpi-log.mjs KRG1"
+      ],
+      "protect": [
+        "packages",
+        "apps",
+        "e2e",
+        "tools",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "vitest.config.ts",
+        "docs/acceptance",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    }
+  ]
+}
