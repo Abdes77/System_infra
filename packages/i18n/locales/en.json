@@ -2691,7 +2691,9 @@
       "timeout": "The website took too long to answer.",
       "connect_failed": "The website could not be reached.",
       "tls": "The website has no valid secure connection.",
-      "too_many_redirects": "The page sends the reader on too many times."
+      "too_many_redirects": "The page sends the reader on too many times.",
+      "credentials_in_url": "An address with a user name or password cannot be read.",
+      "too_long": "The address is too long (300 characters at most)."
     }
   }
 }
