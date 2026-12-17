@@ -471,6 +471,40 @@ describe('the sign-in functions of migration 0501, as erp_client', () => {
     expect(other?.two_factor_enabled).toBe(false);
   });
 
+  // Migration 0503 (review of T05S02): the two-factor plugin's default `twoFactorEnabled: false`
+  // travels with every new user the library creates; the insert takes it and stores false.
+  it('auth_user_insert takes two_factor_enabled and stores false whatever the row says', async () => {
+    for (const flag of [false, true]) {
+      const id = newId();
+      const [user] = await call(
+        'auth_user_insert',
+        ['jsonb'],
+        [
+          JSON.stringify({
+            id,
+            name: 'sf new',
+            email: `sf.new.${flag}.${RUN}@example.test`,
+            email_verified: true,
+            two_factor_enabled: flag,
+          }),
+        ],
+      );
+      expect([user?.id, user?.two_factor_enabled], String(flag)).toEqual([id, false]);
+      const [stored] = await sql('select two_factor_enabled from auth."user" where id = $1::uuid', [
+        id,
+      ]);
+      expect(stored?.two_factor_enabled, String(flag)).toBe(false);
+      await sql('delete from auth."user" where id = $1::uuid', [id]);
+    }
+    expect(
+      await refusal(
+        'auth_user_insert',
+        ['jsonb'],
+        [JSON.stringify({ id: newId(), email: `sf.bad.${RUN}@example.test`, role: 'admin' })],
+      ),
+    ).toBe('AUTH_COLUMN_NOT_WRITABLE');
+  });
+
   describe('session', () => {
     it('auth_session_insert accepts the six new columns and refuses any other', async () => {
       const id = newId();
