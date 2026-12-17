@@ -1,9 +1,11 @@
 // The tables of connections and their call records (docs/design/part-08.md §3.1): each check
 // refuses a bad value, the key is unique per tenant only, and row-level security keeps one
 // tenant's rows from another. Every transaction runs as erp_client and is rolled back.
+import { getTableConfig } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 import type { JsonObject, SqlRunner } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
+import { connectorCalls } from '../src/schema/tenant.ts';
 import { newTenantId, tenantDatabases } from '../src/testing.ts';
 import { insertSql, inTenant } from './contract/support.ts';
 import { tenantRows } from './tenant-rows.ts';
@@ -176,6 +178,55 @@ describe('tenant.connector_calls', () => {
         tryInsert(c, 'connector_calls', call(tenant, change)),
       );
       expect(code, id).toBe(CHECK);
+    }
+  });
+});
+
+// TINTS01 (3752): after every migration the call source check takes each source known, so a
+// call of a sync rule (`integrations`) and of the inbox (`inbox`, TINB2) is recorded; the Drizzle
+// description lists the same values.
+describe('the call sources of tenant.connector_calls', () => {
+  const SOURCES = ['test', 'workflow', 'inbox', 'integrations'];
+  const quoted = (text: string): string[] =>
+    [...text.matchAll(/'([a-z_]+)'/g)].map((m) => m[1] ?? '').sort();
+
+  it('takes test, workflow, inbox and integrations, and refuses button', async () => {
+    const tenant = newTenantId();
+    for (const { id, target } of tenantDatabases()) {
+      const codes = await inTenant('client', target, tenant, async (c) => {
+        const out: string[] = [];
+        for (const source of [...SOURCES, 'button']) {
+          out.push(await tryInsert(c, 'connector_calls', call(tenant, { source })));
+        }
+        return out;
+      });
+      expect(codes, id).toEqual(['accepted', 'accepted', 'accepted', 'accepted', CHECK]);
+    }
+  });
+
+  it('is validated in the database and matches the Drizzle check', async () => {
+    const check = getTableConfig(connectorCalls).checks.find(
+      (k) => k.name === 'connector_calls_source_check',
+    );
+    const chunks = (check?.value.queryChunks ?? [])
+      .map((chunk) =>
+        typeof chunk === 'object' && chunk !== null && 'value' in chunk
+          ? String((chunk as { value: unknown }).value)
+          : '',
+      )
+      .join('');
+    expect(quoted(chunks)).toEqual([...SOURCES].sort());
+    for (const { id, target } of tenantDatabases()) {
+      const [r] = await inTenant('client', target, null, (c) =>
+        c.query<{ def: string; validated: boolean }>(
+          `select pg_get_constraintdef(k.oid) as def, k.convalidated as validated
+             from pg_constraint k
+            where k.conname = 'connector_calls_source_check'
+              and k.conrelid = 'tenant.connector_calls'::regclass`,
+        ),
+      );
+      expect(r?.validated, id).toBe(true);
+      expect(quoted(r?.def ?? ''), id).toEqual([...SOURCES].sort());
     }
   });
 });

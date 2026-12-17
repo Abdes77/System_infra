@@ -407,11 +407,98 @@ export const connectorCalls = tenantSchema.table(
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
-    check('connector_calls_source_check', sql`${t.source} in ('test', 'workflow')`),
+    check(
+      'connector_calls_source_check',
+      sql`${t.source} in ('test', 'workflow', 'inbox', 'integrations')`,
+    ),
     check('connector_calls_path_length', sql`char_length(${t.path}) <= 500`),
     index('connector_calls_connection_idx').on(t.tenantId, t.connectionId, t.at.desc()),
     index('connector_calls_at_idx').on(t.tenantId, t.at),
     index('connector_calls_run_idx').on(t.tenantId, t.runId).where(sql`${t.runId} is not null`),
+  ],
+);
+
+/** The sync rules of track TINT (docs/design/part-37.md section 3, 3750_integration_sync_rules). */
+export const integrationSyncRules = tenantSchema.table(
+  'integration_sync_rules',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    name: text('name').notNull(),
+    connectionId: uuid('connection_id').notNull(),
+    object: text('object').notNull(),
+    typeId: uuid('type_id').notNull(),
+    events: text('events').array().notNull(),
+    roleId: uuid('role_id').notNull(),
+    mapping: jsonb('mapping').notNull(),
+    minConditions: jsonb('min_conditions'),
+    active: boolean('active').notNull().default(true),
+    version: integer('version').notNull().default(1),
+    createdBy: uuid('created_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('integration_sync_rules_name_length', sql`char_length(${t.name}) between 1 and 200`),
+    check('integration_sync_rules_object_pattern', sql`${t.object} ~ '^[a-z][a-z0-9_]{0,39}$'`),
+    check(
+      'integration_sync_rules_events_check',
+      sql`cardinality(${t.events}) > 0 and ${t.events} <@ array['created', 'updated']::text[]`,
+    ),
+    check('integration_sync_rules_mapping_array', sql`jsonb_typeof(${t.mapping}) = 'array'`),
+    check('integration_sync_rules_mapping_size', sql`pg_column_size(${t.mapping}) <= 32768`),
+    check(
+      'integration_sync_rules_conditions_object',
+      sql`${t.minConditions} is null or jsonb_typeof(${t.minConditions}) = 'object'`,
+    ),
+    index('integration_sync_rules_type_idx').on(t.tenantId, t.typeId).where(sql`${t.active}`),
+    index('integration_sync_rules_connection_idx').on(t.tenantId, t.connectionId),
+  ],
+);
+
+/** The delivery journal of track TINT: one row per planned push (3751_integration_events). */
+export const integrationEvents = tenantSchema.table(
+  'integration_events',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    ruleId: uuid('rule_id').notNull(),
+    recordId: uuid('record_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    event: text('event').notNull(),
+    idempotencyKey: text('idempotency_key').notNull(),
+    state: text('state').notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    externalId: text('external_id'),
+    created: boolean('created'),
+    payloadHash: text('payload_hash'),
+    errorCode: text('error_code'),
+    nextAttemptAt: at('next_attempt_at').notNull().defaultNow(),
+    lockedUntil: at('locked_until'),
+    firstAttemptAt: at('first_attempt_at'),
+    sentAt: at('sent_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('integration_events_event_check', sql`${t.event} in ('created', 'updated', 'test')`),
+    check(
+      'integration_events_state_check',
+      sql`${t.state} in ('pending', 'sent', 'skipped', 'failed')`,
+    ),
+    check('integration_events_attempts_min', sql`${t.attempts} >= 0`),
+    check('integration_events_key_length', sql`char_length(${t.idempotencyKey}) <= 200`),
+    check('integration_events_external_id_length', sql`char_length(${t.externalId}) <= 200`),
+    check('integration_events_error_code_length', sql`char_length(${t.errorCode}) <= 100`),
+    check('integration_events_payload_hash_length', sql`char_length(${t.payloadHash}) <= 64`),
+    uniqueIndex('integration_events_key_idx').on(t.tenantId, t.ruleId, t.idempotencyKey),
+    index('integration_events_record_idx').on(t.tenantId, t.ruleId, t.recordId, t.createdAt.desc()),
+    index('integration_events_due_idx')
+      .on(t.tenantId, t.nextAttemptAt)
+      .where(sql`${t.state} = 'pending'`),
+    index('integration_events_recent_idx').on(t.tenantId, t.createdAt.desc()),
   ],
 );
 

@@ -153,6 +153,30 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       duration_ms: 12,
     },
   }),
+  integration_sync_rules: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      name: 'Push contacts',
+      connection_id: newId(),
+      object: 'contacts',
+      type_id: newId(),
+      events: ['created', 'updated'],
+      role_id: newId(),
+      mapping: [{ field: 'email', property: 'email' }],
+    },
+  }),
+  integration_events: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      rule_id: newId(),
+      record_id: newId(),
+      type_id: newId(),
+      event: 'created',
+      idempotency_key: `${newId()}:${newId()}`,
+    },
+  }),
   workflow_definitions: (tenantId) => ({
     row: {
       tenant_id: tenantId,

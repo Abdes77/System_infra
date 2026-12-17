@@ -59,6 +59,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   inbox_settings: { restore: 'restore' },
   inbox_threads: { restore: 'restore' },
   inbox_lead_state: { restore: 'restore' },
+  // TINT: sync rules are tenant configuration.
+  integration_sync_rules: { restore: 'restore' },
   // T08E: a workflow's published bodies, its runs and their approvals go back with the records and
   // the configuration they act on; schedules are armed from the configuration (`workflows.arm`
   // arms anew a row whose job is no longer pending). Pages of at most about 10 MB: a body is at
@@ -82,6 +84,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   email_settings: { restore: 'keep' },
   integration_connections: { restore: 'keep' },
   connector_calls: { restore: 'keep' },
+  // TINT: the delivery journal holds calls made outside, vendor ids and idempotency keys.
+  integration_events: { restore: 'keep' },
   push_subscriptions: { restore: 'keep' },
   device_settings: { restore: 'keep' },
   inbox_channels: { restore: 'keep' },
