@@ -3,9 +3,46 @@
   "status": "running",
   "started_at": "2026-12-17T14:13:28Z",
   "runner": "016VpDmm52aRYEgBBeq4JAes",
-  "lean": false,
+  "lean": true,
   "current": null,
-  "steps": {},
+  "steps": {
+    "TS9MS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T14:50:23Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TS9MS08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS9MS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS9MS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS9MS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS9MS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS9MS06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS9MS07": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TS9MS01",
     "TS9MS08",

@@ -10,7 +10,8 @@
     "./system": "./src/system.ts",
     "./testing": "./src/testing.ts",
     "./formula": "./src/formula/index.ts",
-    "./formula/server": "./src/formula/server.ts"
+    "./formula/server": "./src/formula/server.ts",
+    "./rollup-plan": "./src/rollup/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
