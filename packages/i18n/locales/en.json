@@ -2621,5 +2621,22 @@
     "myFiles": "My files",
     "emailSubject": "{{name}}",
     "emailText": "Your document \"{{name}}\" is attached."
+  },
+  "limits": {
+    "rate": {
+      "write": "Too many requests: try again in a few seconds."
+    },
+    "quota": {
+      "records": {
+        "count": "This workspace has reached its record limit."
+      },
+      "storage": {
+        "bytes": "This workspace has reached its storage limit."
+      },
+      "ai": {
+        "tokens_month": "This workspace has used its AI allowance for this month."
+      },
+      "other": "This workspace has reached a usage limit."
+    }
   }
 }

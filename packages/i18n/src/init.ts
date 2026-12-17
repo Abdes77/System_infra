@@ -18,6 +18,7 @@ export const NAMESPACES = [
   'device',
   'workflows',
   'print',
+  'limits',
 ] as const;
 
 export type InitOptions = {

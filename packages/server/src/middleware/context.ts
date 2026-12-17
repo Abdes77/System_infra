@@ -7,6 +7,7 @@ import type { Actor, BillingStage, Branding, TenantDb, TenantRuntime } from '@er
 import { GRANT_KEYS, type Grants } from '@erp/permissions';
 import type { AccessPolicy, RecordStore, SchemaView } from '@erp/records';
 import type { AuthSession, ClientAuth } from '../auth/index.ts';
+import type { RateStore } from '../limits/rate.ts';
 import type { UsageCounters } from '../usage.ts';
 
 export interface TenantInfo {
@@ -84,6 +85,8 @@ export interface RequestContext {
   attributesHash: string;
   /** The usage counters of the request; a handler adds its metrics (`ai_requests`). */
   usage?: UsageCounters | undefined;
+  /** The request buckets that count this request (`limits.status` reads them); default the process's. */
+  rateStore?: RateStore | undefined;
 }
 
 /** The context of a procedure of scope `tenant`: a tenant, a member and a database. */

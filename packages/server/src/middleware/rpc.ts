@@ -28,7 +28,7 @@ import type { ClientAuth } from '../auth/index.ts';
 import { holdsGrant, withAccess } from '../context.ts';
 import { over } from '../limits/mode.ts';
 import { quotaRefusal } from '../limits/quota.ts';
-import { chargeRate, rateLimitedResponse, setRateHeaders } from '../limits/rate.ts';
+import { chargeRate, rateLimitedResponse, rateStoreOf, setRateHeaders } from '../limits/rate.ts';
 import { usageOf } from '../usage.ts';
 import { type AppEnv, noGrants, type RequestContext, type TenantState } from './context.ts';
 import { fail, tenantBusyError, tenantBusyResponse } from './errors.ts';
@@ -236,6 +236,7 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
       attributesHash: '',
       grants: noGrants(),
       usage: usageOf(c.req.raw),
+      rateStore: rateStoreOf(c.req.raw),
     };
 
     if (meta.scope !== 'public') {
