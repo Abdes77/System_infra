@@ -33,7 +33,16 @@
     "email_unsupported": "Email has no message templates.",
     "email_media_unavailable": "The attachment cannot be sent by email here.",
     "inbox_unverified": "This mailbox is not confirmed yet: the inbox reads it only after the confirmation message sent to its address was found in it.",
-    "rate_limited": "Too many confirmation messages were sent today. Try again tomorrow."
+    "rate_limited": "Too many confirmation messages were sent today. Try again tomorrow.",
+    "inbox_window_closed": "The customer last wrote more than 24 hours ago, so this channel accepts only an approved message template now. Send an approved template to start the conversation again.",
+    "inbox_template_not_approved": "This message template is not approved by the provider yet, so it cannot be sent.",
+    "inbox_template_params": "The message template needs {expected} values, and {given} were given.",
+    "inbox_connection_invalid": "The connection of this channel is missing, belongs to another channel kind, or its access was revoked: connect the account again.",
+    "inbox_account_unproven": "The account could not be confirmed with the provider: check the account id and the access token.",
+    "inbox_media_refused": "The attachment was refused: its type is not one the inbox keeps.",
+    "inbox_media_too_large": "The attachment is larger than {max} MB, the most the inbox keeps.",
+    "inbox_widget_refused": "The chat is not available here.",
+    "inbox_widget_limited": "Too many messages were sent from here. Please wait a moment and try again."
   },
   "conversation": {
     "untitled": "Conversation without a subject"
@@ -43,7 +52,8 @@
   },
   "message": {
     "attachmentsLeftOut": "{count} attachments were left out.",
-    "attachmentLeftOut": "1 attachment was left out."
+    "attachmentLeftOut": "1 attachment was left out.",
+    "attachmentNotStored": "[An attachment of this message could not be stored.]"
   },
   "email": {
     "replySubjectDefault": "Re: Your message",
@@ -63,5 +73,8 @@
   "verify": {
     "subject": "Confirm this mailbox for your inbox [{token}]",
     "text": "This message confirms that your workspace can read the mail of {address}.\n\nLeave it in the mailbox: your inbox looks for it there and connects the mailbox when it finds it. The code in the subject is valid for 24 hours.\n\nIf you did not add this mailbox to a workspace, you can ignore this message: nothing is connected without it."
+  },
+  "widget": {
+    "greeting": "Hi! How can we help you today?"
   }
 }
