@@ -196,7 +196,8 @@ function runSeeds(from: number, to: number): Difference[] {
       const live = attempt(() => evaluate(c.expr, record, c.scope));
       const stored = attempt(() => holds(constraints, row, c.type));
       totals.pairs += 1;
-      if (live !== stored) {
+      // A throw on either side is a difference, even when both sides throw the same message.
+      if (live !== stored || typeof live === 'string') {
         found.push({
           seed,
           expr: c.expr,
