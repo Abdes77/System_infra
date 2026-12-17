@@ -870,6 +870,16 @@ A table of the platform database (`platform`, `auth`, `staff`) or of a tenant da
    fingerprints every row of every schema of both databases, so the new table is covered for
    "other tenants are untouched" without more work.
 
+## Use a view in a block
+
+A view is a saved query of the configuration (ARCHITECTURE.md, "Views in the configuration (track T09B)"). A block reads it only through the hooks of `@erp/blocks`:
+
+- `useRecords({ viewId, filter?, limit? })` gives the pages of the view's records: its type, filter and sort, with your `filter` joined by `and` and your `limit` as page size.
+- `useTotals({ viewId, filter? })` gives the view's totals: its grouping and measures, with your `filter` joined by `and`.
+- `useView(viewId)` gives the resolved view (`columns`, `groupBy`, `thenBy`, `measures`, `name`, `typeId`) or null. Take the columns, grouping and measures from it; the hooks do not repeat them.
+
+The block binds its own filter first (`bindScope`, `page.<name>` and `vars.<name>`); the view's filter is already bound and is never edited by the block. When the view is not given to the user (removed, limited to other roles, naming a field hidden from them, or `views.core` off), the hook answers the error `NOT_FOUND` with `reason: 'view_unavailable'`: show an empty or "not available" state, never fall back to an unfiltered query. Test it with a fake `views` list on the runtime, as `packages/runtime/test/data/views-provider.test.tsx` does.
+
 ## Keep pnpm verify under its limit
 
 Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. The limit is 1,000 s: it is the `verify` entry of `tools/accept/suites.json` (and the gate of every step that runs verify). Never raise it; repair the slow test instead.
