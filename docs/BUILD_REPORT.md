@@ -2767,6 +2767,27 @@ For the chain session: this track settles the FINDINGS lines of 10 December 2026
 
 Owed reviews: `packages/server/test/isolation/world.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/permissions/support.ts` (TVSPS05, kept by TVSPS05a), `packages/permissions/test/matrix/part-03.test.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/email/tenant-support.ts` (TVSPS05a), `docs/DECISIONS.md` (named in TVSPS02's line; a document, no review needed)
 
+
+## Final build, track T21B
+
+Track T21B adds the server side of offline use, with no screen: three tenant tables (`tenant.offline_settings`, `tenant.offline_working_sets`, `tenant.offline_devices`, migration `2100_offline.sql`, restore kind `keep`) and nine procedures under the feature `offline.use` (`offline.settingsGet`, `offline.settingsSet`, `offline.workingSetSet`, `offline.workingSetRemove`, `offline.policy`, `offline.enroll`, `offline.devices`, `offline.devicesAll`, `offline.deviceRevoke`). A tenant's admin records the consent, the window, the roles and the working sets; members enrol devices within eligibility rules the server computes itself (`offlineEligibility`); a lost device can be revoked even while the workspace is locked. What changes for people using the app: nothing at the release, because `offline.use` is in no plan. When staff switch it on for a tenant, nothing in the app calls the procedures until track T21C; the settings page is deferred (`autobuild/UI_DEFERRED.md`, row of T21B, step T21BS05).
+
+| KPI or suite | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation | 0 leaks; the three tables and nine procedures covered; the 8 cases of design 5.2 | 0 leaks: 1549 cases, 0 failed; tenant tables covered 68 of 68 (65 before); tenant procedures covered 140 of 140 (131 before); tenant jobs covered 32 of 32; the nine cases of `packages/server/test/isolation/offline.test.ts` pass | pass |
+| K2 permission matrix | 100 % | 12134 of 12134 matrix cases pass (the same as before: no matrix of procedure grants exists, the grants are the case "T21B grants:") | pass |
+| K3 list speed | list p95 at most 300 ms, grouped total at most 1000 ms | list p95 27.2 ms, grouped total 420.8 ms (before 31.6 ms and 443.8 ms) | pass |
+| K4 upgrade under load | 0 failed of at least 5000 | 0 failed of 5101 requests, p95 86 ms; jobs 1531 events, 0 lost, 0 run twice | pass |
+| K5 signup | signup at most 60 s, provisioning at most 5 s | signup 3.51 s, provisioning 0.64 s | pass |
+| K6 navigation and shell | navigation p95 at most 150 ms, shell at most 350 kB gzip | navigation p95 41.6 ms, shell 298.89 kB gzip | pass |
+| K7 fixtures | 100 % | 68 of 68 fixture cases open | pass |
+| Browser suite (`pnpm test:e2e`) | 100 % pass, none skipped | 184 passed, 0 failed, 0 flaky, 0 skipped | pass |
+| Accessibility (`pnpm test:a11y`) | 100 % pass, 0 serious or critical | 29 passed, 0 failed, 0 flaky, 0 skipped | pass |
+
+Steps: T21BS01 (the three tables, grants, restore kind), T21BS02 (settings and working-set procedures), T21BS03 (eligibility, enrolment, device list and revocation), T21BS04 (attack cases and grant cases), T21BS05 (hardening: three repairs and the findings), T21BS06 (readings), T21BS07 (documents). The one deferred screen, `/settings/offline`, is in `autobuild/UI_DEFERRED.md`.
+
+Not verified: no device uses enrolment until track T21C, so `offline.enroll`, `offline.policy` and the device rows are proven by server and isolation tests only (no client, no `offline.check`). Device rows outlive a member's removal, and switching the feature `offline.use` off revokes nothing; T21C's check must refuse them. No browser test or accessibility scan covers an offline page (deferred by the owner, 9 December 2026). The phone check of offline use is T21C's. Five second looks by Fable are owed, one per step T21BS01 to T21BS05; their independent reviews ran on Opus at high.
+
 ## Final build, track TS7D
 
 Track TS7D added `packages/regions` (`@erp/regions`): Ed25519 signatures for the messages between the control plane and the regions (envelope, key loading, `signEnvelope`, `verifyEnvelope`, `sendEnvelope`, `readLimited`, `MemorySeenStore`, `pnpm regions:keygen`), a committed test vector, and the documents. Nothing calls it until track TS7E, so nothing changes for people using the app.

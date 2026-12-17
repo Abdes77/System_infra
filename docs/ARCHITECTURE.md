@@ -330,6 +330,9 @@ a migration.
 | `outbox` | `id`, `topic`, `payload jsonb`, `created_at`, `available_at`, `attempts`, `processed_at` |
 | `files` | `id`, `kind`, `content_type`, `size`, `bytes bytea` (at most 524288 bytes, a check constraint), `created_at` |
 | `device_settings` | `mode` (`device` or `memory`, a check constraint), `updated_at`, `updated_by`; one row per tenant, no row means `device`; the tenant's own switch of the device copy, written by `device.settingsSet` through `commitChange` (migration 1300, track T13A) |
+| `offline_settings` | `allowed bool` (default false), `max_days int` (default 3, check 1 to 13), `role_ids uuid[]` (null means every member; check at most 100 ids), `consent_at`, `consent_by`, `updated_at`, `updated_by`; one row per tenant (primary key `tenant_id`), no row means not allowed; written by `offline.settingsSet`; `erp_client` has no delete, `erp_admin` reads only; restore kind `keep`; migration `2100_offline.sql`, track T21B (written `tenant.offline_settings` in SQL) |
+| `offline_working_sets` | `type_id`, `filter jsonb` (an expression document, or null; the JSON value `false` marks a removed set, since `erp_client` has no delete), `max_rows int` (default 500, check 1 to 2000), `updated_at`, `updated_by` (primary key `tenant_id`, `type_id`); the record types a device may keep, written by `offline.workingSetSet` and `offline.workingSetRemove`; no delete for `erp_client`, staff read only, restore kind `keep`; migration `2100_offline.sql`, track T21B (`tenant.offline_working_sets`) |
+| `offline_devices` | `id`, `user_id`, `label text` (check 1 to 80 characters), `created_at`, `last_check_at`, `revoked_at`, `revoked_by`, `revoked_reason` (check null or `user`, `admin`, `settings`); a partial index on active devices per user; a revoked device keeps its row, nothing deletes it (no delete for `erp_client`, staff read only); written by `offline.enroll` and `offline.deviceRevoke`; restore kind `keep`; migration `2100_offline.sql`, track T21B (`tenant.offline_devices`) |
 
 `tenant_fn.purge_tenant(tenant_id)` deletes every row of one tenant; only `erp_admin` may run it.
 It is `SECURITY DEFINER`, sets the tenant for its own transaction (the forced policy binds the
@@ -1571,6 +1574,10 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `emailSuppressions` (feature `email.domains`, grant `customize`) | `check`, `remove` |
 | `device` (feature `device.copy`) | `open` (the one request of a warm start: this session's device key and store id, and the check of the browser's sealed index through `getMany` of the caller's own store; `me` as `me.get`; mode `memory` gives no key; docs/design/part-13.md §2.5, §4.1) |
 | `device` (feature `device.copy`, grant `customize`) | `settingsGet`, `settingsSet` (the tenant's own switch of the device copy, `{ mode: 'device' \| 'memory' }`; docs/design/part-13.md §4.1) |
+| `offline` (feature `offline.use`, grant `customize`) | `settingsGet`, `settingsSet`, `workingSetSet`, `workingSetRemove` (the tenant's consent, window, roles and working sets; docs/design/part-21.md 4.2) |
+| `offline` (feature `offline.use`, grant `manageMembers`) | `devicesAll` (every enrolled device of the tenant with its user, active first, at most 500) |
+| `offline` (feature `offline.use`) | `policy`, `enroll`, `devices` (eligibility and the working sets the caller may read; enrolment, `FORBIDDEN` with `data.reason` when not eligible; the caller's own devices) |
+| `offline` (feature `offline.use`, lock-exempt) | `deviceRevoke` (the caller's own device, or any device of the tenant with `manageMembers`; else `NOT_FOUND`) |
 | `members` (grant `manageMembers`) | `list`, `invite`, `revokeInvitation`, `remove`, `setRoles` |
 | `staffAccess` (grant `manageMembers`) | `list` (each support sign-in of staff into the workspace, newest first: `id`, `staffName`, `userId`, `userName`, `startedAt`, `expiresAt`; `cursor?`, `limit?` 1 to 100, default 50; rows of `tenant.staff_access`, written before the support session exists) |
 | `org` (feature `org.units`) | `unitsList`, `groupsList` (any member; `memberIds` only for `manageMembers`) |
@@ -1635,6 +1642,35 @@ as `me.get`); `device.settingsGet` and `device.settingsSet` (grant `customize`, 
 change, event `device.settings_changed`) read and set the tenant's mode. Every answer below
 `/api/rpc/` carries `cache-control: no-store` (the first middleware of `app.ts`, refusals and
 500s included), so nothing on the path is cached.
+
+Offline procedures (feature `offline.use`, track T21B; `packages/api-contract/src/contract/offline.ts`):
+nine procedures over `tenant.offline_settings`, `tenant.offline_working_sets` and
+`tenant.offline_devices`. `offline.settingsGet`, `offline.settingsSet`, `offline.workingSetSet`
+and `offline.workingSetRemove` need the grant `customize`: they read and change the tenant's consent,
+window (`maxDays` 1 to 13), roles and working sets (at most 20 types, 2,000 rows per type and 5,000
+in all). The three writes answer `FORBIDDEN` in a support session and in a preview, before any input
+is read; a value out of range is `VALIDATION` `out_of_range`; setting `allowed` to false revokes every
+active device of the tenant (reason `settings`). `offline.policy` (any member) answers the caller's
+eligibility and the working sets of the types the caller may read, with filters that still check
+against the type as the caller sees it. `offline.enroll` (any eligible member) adds a device (label
+1 to 80 characters, at most ten active devices per user, else `VALIDATION` `too_many_devices`) and
+answers `FORBIDDEN` when not eligible. `offline.devices` lists the caller's own devices;
+`offline.devicesAll` (grant `manageMembers`) lists the tenant's; both list active devices first, then
+newest, at most 500. `offline.deviceRevoke` revokes the caller's own device (reason `user`) or, with
+`manageMembers`, any device of the tenant (reason `admin`); any other id is `NOT_FOUND` and writes
+nothing. `offline.deviceRevoke` is lock-exempt: a lost device can be revoked while the workspace is
+shut or read-only; the settings writes are not. Refusal codes: `FORBIDDEN` (no grant, support session,
+preview, not eligible), `NOT_FOUND` (feature off, or a device that is not the caller's to revoke),
+`VALIDATION` (`out_of_range`, `unknown_type`, `unknown_role`, `unknown_field`, `invalid_shape`,
+`invalid`, `too_long`, `too_many_devices`). `FORBIDDEN` may carry `data.reason` (`forbiddenDataSchema`,
+`{ reason: string }`); only `offline.enroll` fills it, with the reason `offline.policy` answers.
+`offlineEligibility` (`packages/server/src/offline/`) decides eligibility from the server's own
+state only, in this order: `support` (a support session), `preview` (any preview header value),
+`not_allowed` (no settings row, or `allowed` false), `role` (the caller holds none of `role_ids`);
+`offline.enroll` checks it again inside its transaction. Feature `offline.use` is off and in no plan.
+Nothing in the app calls these procedures until track T21C; no job and no `outboxHandlers` entry is
+added, the events (`offline.settings_changed`, `offline.device_enrolled`, `offline.device_revoked`) have no handler. Migration:
+`packages/db/migrations/tenant/2100_offline.sql`.
 
 ## 11. Sign-in, sessions, hand-off
 

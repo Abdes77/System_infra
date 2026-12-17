@@ -23,6 +23,7 @@ export {
   type HeldFile,
 } from './store/attachments.ts';
 export { countLiveByType, type LiveCount } from './store/counts.ts';
+export { filterIssue } from './store/filter-check.ts';
 export {
   COUNT_CAP,
   GUARD_REFUSE_FROM,

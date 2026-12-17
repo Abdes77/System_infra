@@ -895,6 +895,18 @@ Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. Th
 - **Allowed repairs** of a slow or fragile test (see "Write a test that runs beside the whole suite"): setup repeated per case that no case changes goes once per file; a walk over every tenant of the shared database is narrowed to the file's own tenants; sleeping or polling on a real timer becomes an injected clock, fake timers or waiting on the event; a whole inbox read becomes `readFakeInboxSince`; a server, `tsx` process or scratch database per case happens once per file or comes from the template. Product source only for a test's cause, behaviour-identical, and never permissions, `packages/db/src`, `packages/records/src`, sign-in or migrations.
 - **Forbidden:** fewer rounds, cases, rows, users, `numRuns` or loop bounds; a removed or weaker assertion; a skip, `only`, `todo`, `skipIf`, `fails`, retry or timeout; renaming a file to `*.slow.test.ts` or moving it out of the vitest projects; any change to the verify runner, the checks, the vitest configuration, the global setup, `package.json`, `turbo.json` or `.env.test*` without a recorded reason.
 
+
+## How a tenant allows offline use
+
+Offline use (track T21B) is data and procedures only: no page calls them until track T21C, and the settings page waits for the owner's mockups (`autobuild/UI_DEFERRED.md`). The steps, in order:
+
+1. Staff switch the feature `offline.use` on for the tenant (`docs/RUNBOOK.md`, "Offline use: switching it on for a tenant, and revoking a lost device"). It is off for everyone otherwise.
+2. An admin who holds `customize` shows the consent text (the text of the settings page, once it exists), then calls `offline.settingsSet` with `allowed: true`, the window `maxDays` (1 to 13, default 3) and, if wanted, `roleIds` (null means every member; an empty list means nobody). With no settings row, offline use is not allowed.
+3. The same admin calls `offline.workingSetSet` once per record type the devices may keep, with `typeId`, `maxRows` (1 to 2,000) and `filter`: `null` for every record the member may read, or the expression of "records the user owns" (docs/design/part-21.md 2.7; a JSON expression, never code). A filter may not name a field hidden from any reader of the type. `offline.workingSetRemove` takes a type out again.
+4. Members enrol their device through `offline.enroll` once track T21C ships the device page; `offline.policy` tells them what they may keep, and `offline.devices` lists their own devices.
+5. Admins with `manageMembers` see every device with `offline.devicesAll` and revoke one with `offline.deviceRevoke`.
+
+Turning `allowed` off through `offline.settingsSet` revokes every active device of the tenant at once (reason `settings`) and clears the consent. A support session and a preview cannot change the settings.
 ## Make and rotate the region signing keys
 
 Signed messages between the control plane and the regions use Ed25519 key pairs (design part 31, 2.21; package `packages/regions`). Nothing reads the variables below yet: they are read from track TS7E on.
