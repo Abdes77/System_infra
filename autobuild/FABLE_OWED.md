@@ -112,3 +112,23 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TVSP | TVSPS05a | second look at the review of the changed isolation and permission test helpers (`packages/server/test/isolation/world.ts`, `packages/server/test/permissions/support.ts`, `packages/permissions/test/matrix/part-03.test.ts`, `packages/server/test/email/tenant-support.ts`; no product code; reviewed on Opus at high, K1 and K2 pass) | 8288033f, f95aecb4 |
 | TS7D | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TS7D/PLAN_REVIEW.md` |
 | TS7D | TS7DS01 | independent review of design part 31, 5.2 (signed bytes, header parsing, constant-time checks, key loading) of `@erp/regions`, done on Opus at high; Fable second look owed | `git log --oneline --grep '^TS7DS01'`: 10e3f71e, 11a2745b |
+
+## Track TS6A (open; this section moves to `autobuild/archive/TS6A/FABLE_OWED.md` at closing)
+
+Owner rule of 9 December 2026: no agent runs on Fable until the owner says so. Each review below
+runs on Opus at high, by an agent that did not see the work, as the independent review of
+`docs/REQUIREMENTS.md` section 12; a Fable second look is owed. The commits are filled in at
+closing.
+
+| Track | Step | What Fable was to do | Commits |
+| --- | --- | --- | --- |
+| TS6A | TS6AS01 | independent review (section 12, tenant isolation / credentials) of platform migration 3000 (registry columns, `platform.database_credentials`, `databases_list`, `database_endpoint` and their grants, `session_user` mapping) and tenancy §1.7, §3, done on Opus; Fable second look owed | (filled at closing) |
+| TS6A | TS6AS02 | independent review (section 12, tenant isolation / credentials) of the placement trigger and the state guard (platform migration 3002, concurrent dedicated inserts) and tenancy §3, done on Opus; Fable second look owed | (filled at closing) |
+| TS6A | TS6AS04a | independent review (section 12, tenant isolation / credentials) of `registry.ts` (environment first, the role's own sealed credential, caches by platform URL, id and role) and the shared URL scrubbing, done on Opus; Fable second look owed | (filled at closing) |
+| TS6A | TS6AS04b | independent review (section 12, tenant isolation / credentials) of the pools by registry entry, eviction, `openTenantPool` in every async caller and the 28P01 refetch, done on Opus; Fable second look owed | (filled at closing) |
+| TS6A | TS6AS05 | independent review (section 12, tenant isolation / credentials) of migration 3001, `hosting.enter`/`set_state`, grants, §1.4, done on Opus; Fable second look owed | (filled at closing) |
+| TS6A | TS6AS05a | independent review (section 12, tenant isolation / credentials) of the own-id write and `DatabaseIdentityError` in `migrate.ts` and target `multi` (the routing guard of design 2.5), done on Opus; Fable second look owed | (filled at closing) |
+| TS6A | TS6AS06 | independent review (section 12, tenant isolation / credentials) of `inTenantTransaction` with the hosting call and the retry, and tenancy §4.1, done on Opus; Fable second look owed | (filled at closing) |
+| TS6A | TS6AS10 | independent review (section 12, tenant isolation / credentials) of the ten isolation cases of design part 30, 5.1 and their repairs, done on Opus; Fable second look owed | (filled at closing) |
+| TS6A | TS6AS11 | independent review (section 12, tenant isolation / credentials) of the hardening pass: the whole route of a tenant transaction and the credential path end to end, done on Opus; Fable second look owed | (filled at closing) |
+| TS6A | plan review | plan review — completeness and architecture critic of the plan (run on Opus) | `autobuild/PLAN_REVIEW.md` |
