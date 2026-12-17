@@ -280,6 +280,28 @@ export interface PlatformApi {
   inbox_route_find(kind: string, externalId: string): Promise<InboxRouteTarget | null>;
   /** The tenant's routes, by kind and account id (the reconcile job). */
   inbox_routes_of(tenantId: string): Promise<InboxRoute[]>;
+  /**
+   * Claims a Calendly route key (`kind`, `externalId`) for the tenant's scheduling connection.
+   * Held already by the same tenant and connection: nothing changes. `ROUTE_TAKEN` when another
+   * tenant, or another connection of this one, holds it; `TENANT_NOT_FOUND` for an unknown or
+   * closed tenant.
+   */
+  schedule_route_claim(
+    tenantId: string,
+    kind: string,
+    externalId: string,
+    connectionId: string,
+  ): Promise<void>;
+  /** Releases the tenant's own route: true when it was there; another tenant's stays. */
+  schedule_route_release(tenantId: string, kind: string, externalId: string): Promise<boolean>;
+  /** The tenant and connection holding a route key; null for an unknown one. */
+  schedule_route_find(kind: string, externalId: string): Promise<ScheduleRouteTarget | null>;
+}
+
+/** What `schedule_route_find` answers: the tenant and connection of a route key, nothing else. */
+export interface ScheduleRouteTarget {
+  tenantId: string;
+  connectionId: string;
 }
 
 /** What `inbox_route_find` answers: the tenant and channel of an account id, nothing else. */

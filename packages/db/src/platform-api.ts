@@ -493,6 +493,27 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         createdAt: r.created_at as Date,
       }));
     },
+    async schedule_route_claim(tenantId, kind, externalId, connectionId) {
+      await rows(
+        'select platform_api.schedule_route_claim($1::uuid, $2::text, $3::text, $4::uuid)',
+        [tenantId, kind, externalId, connectionId],
+      );
+    },
+    async schedule_route_release(tenantId, kind, externalId) {
+      const r = await first(
+        'select platform_api.schedule_route_release($1::uuid, $2::text, $3::text) as released',
+        [tenantId, kind, externalId],
+      );
+      return (r as Row).released as boolean;
+    },
+    async schedule_route_find(kind, externalId) {
+      const r = await first('select * from platform_api.schedule_route_find($1::text, $2::text)', [
+        kind,
+        externalId,
+      ]);
+      if (!r) return null;
+      return { tenantId: r.tenant_id as string, connectionId: r.connection_id as string };
+    },
     async email_send_find(providerId) {
       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);
       if (!r) return null;

@@ -240,3 +240,29 @@ export const inboxRoutes = platformSchema.table(
     index('inbox_routes_tenant_idx').on(t.tenantId),
   ],
 );
+
+/**
+ * A Calendly route key held by one tenant's scheduling connection (track TSCH, migration 3722):
+ * reached by erp_client only through `platform_api.schedule_route_*`.
+ */
+export const scheduleHookRoutes = platformSchema.table(
+  'schedule_hook_routes',
+  {
+    kind: text('kind').notNull(),
+    externalId: text('external_id').notNull(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    connectionId: uuid('connection_id').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.kind, t.externalId] }),
+    check('schedule_hook_routes_kind_check', sql`${t.kind} ~ '^[a-z][a-z0-9_]{0,39}$'`),
+    check(
+      'schedule_hook_routes_external_id_len',
+      sql`char_length(${t.externalId}) between 1 and 320`,
+    ),
+    index('schedule_hook_routes_tenant_idx').on(t.tenantId),
+  ],
+);

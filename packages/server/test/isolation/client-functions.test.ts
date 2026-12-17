@@ -132,6 +132,11 @@ const SURFACE: Record<string, Surface> = {
   inbox_route_release: at('CF-8'),
   inbox_route_find: at('CF-8'),
   inbox_routes_of: at('CF-8'),
+  // CF-8 too: the Calendly routes of track TSCH (migration 3722; pg_temp last), claimed and
+  // released by the tenant id the server passes; found by the route key alone.
+  schedule_route_claim: at('CF-8'),
+  schedule_route_release: at('CF-8'),
+  schedule_route_find: at('CF-8'),
 };
 
 /** The functions of `platform_api` and `platform`: settings, owner, body and who may run them. */
