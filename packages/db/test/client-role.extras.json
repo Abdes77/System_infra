@@ -80,6 +80,10 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.inbox_message_parts",
   "SELECT, INSERT, UPDATE, DELETE on tenant.inbox_identity_keys",
   "SELECT, INSERT, UPDATE, DELETE on tenant.inbox_lead_state",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.portal_settings",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.portal_users",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.portal_codes",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.portal_sessions",
   "SELECT, INSERT, UPDATE, DELETE on tenant.comments",
   "SELECT, INSERT on tenant.activity",
   "SELECT, INSERT, UPDATE on tenant.print_outputs"

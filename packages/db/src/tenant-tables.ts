@@ -89,6 +89,12 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   inbox_identity_keys: { restore: 'keep' },
   inbox_messages: { restore: 'keep' },
   inbox_message_parts: { restore: 'keep' },
+  // T20A: the portal's settings (on/off, session limits: a security setting), its users (personal
+  // data; a disabled or removed portal user must not come back), their codes and sessions.
+  portal_settings: { restore: 'keep' },
+  portal_users: { restore: 'keep' },
+  portal_codes: { restore: 'keep' },
+  portal_sessions: { restore: 'keep' },
   // T08E: hook signing secrets (credentials), the receipts that refuse a replayed call, and the
   // usage that the limits count (runs started, calls made and mails sent stay done).
   workflow_hooks: { restore: 'keep' },

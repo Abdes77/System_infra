@@ -9,6 +9,7 @@ import {
   check,
   customType,
   date,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -1277,6 +1278,115 @@ export const inboxLeadState = tenantSchema.table(
     primaryKey({ columns: [t.tenantId, t.leadId] }),
     check('inbox_lead_state_unread_check', sql`${t.unreadCount} >= 0`),
     index('inbox_lead_state_recent_idx').on(t.tenantId, t.lastMessageAt.desc()),
+  ],
+);
+
+// Customer portal (track T20A, docs/design/part-20.md 3.1; migration 2000). Constraint names are
+// PostgreSQL's defaults for the unnamed checks and foreign keys of the migration.
+
+/** The tenant's portal settings, one row: on/off, its title and the session limits. */
+export const portalSettings = tenantSchema.table(
+  'portal_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    enabled: boolean('enabled').notNull().default(false),
+    title: jsonb('title'),
+    sessionHours: integer('session_hours').notNull().default(12),
+    rememberDays: integer('remember_days').default(30),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check('portal_settings_session_hours_check', sql`${t.sessionHours} between 1 and 720`),
+    check('portal_settings_remember_days_check', sql`${t.rememberDays} between 1 and 90`),
+  ],
+);
+
+/** A portal user: a person outside the tenant, optionally tied to one record, with portal roles. */
+export const portalUsers = tenantSchema.table(
+  'portal_users',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    email: text('email').notNull(),
+    name: text('name').notNull(),
+    status: text('status').notNull().default('invited'),
+    recordTypeId: uuid('record_type_id'),
+    recordId: uuid('record_id'),
+    roleIds: uuid('role_ids').array().notNull().default(sql`'{}'::uuid[]`),
+    invitedBy: uuid('invited_by'),
+    invitedAt: at('invited_at').notNull().defaultNow(),
+    activatedAt: at('activated_at'),
+    lastSigninAt: at('last_signin_at'),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check(
+      'portal_users_email_check',
+      sql`${t.email} = lower(${t.email}) and length(${t.email}) between 3 and 254`,
+    ),
+    check('portal_users_name_check', sql`length(${t.name}) between 1 and 100`),
+    check('portal_users_status_check', sql`${t.status} in ('invited', 'active', 'disabled')`),
+    check('portal_users_check', sql`(${t.recordTypeId} is null) = (${t.recordId} is null)`),
+    uniqueIndex('portal_users_email_key').on(t.tenantId, t.email),
+    index('portal_users_record_idx')
+      .on(t.tenantId, t.recordId)
+      .where(sql`${t.recordId} is not null`),
+  ],
+);
+
+/** A one-time sign-in code of a portal user (only its hash is stored). */
+export const portalCodes = tenantSchema.table(
+  'portal_codes',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    portalUserId: uuid('portal_user_id').notNull(),
+    codeHash: text('code_hash').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    expiresAt: at('expires_at').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    usedAt: at('used_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'portal_codes_tenant_id_portal_user_id_fkey',
+      columns: [t.tenantId, t.portalUserId],
+      foreignColumns: [portalUsers.tenantId, portalUsers.id],
+    }).onDelete('cascade'),
+    index('portal_codes_user_idx').on(t.tenantId, t.portalUserId, t.createdAt),
+    index('portal_codes_created_idx').on(t.tenantId, t.createdAt),
+  ],
+);
+
+/** A signed-in session of a portal user (only the token's hash is stored). */
+export const portalSessions = tenantSchema.table(
+  'portal_sessions',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    portalUserId: uuid('portal_user_id').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    host: text('host').notNull(),
+    remember: boolean('remember').notNull().default(false),
+    userAgent: text('user_agent'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'portal_sessions_tenant_id_portal_user_id_fkey',
+      columns: [t.tenantId, t.portalUserId],
+      foreignColumns: [portalUsers.tenantId, portalUsers.id],
+    }).onDelete('cascade'),
+    uniqueIndex('portal_sessions_token_key').on(t.tenantId, t.tokenHash),
+    index('portal_sessions_user_idx').on(t.tenantId, t.portalUserId),
   ],
 );
 
