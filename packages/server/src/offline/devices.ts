@@ -8,7 +8,7 @@ import { commitChange, type SqlRunner, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { TenantContext } from '../middleware/context.ts';
 import { eligibilityOf, type OfflineReason, offlineEligibility } from './eligibility.ts';
-import { OFFLINE_MAX_DAYS_DEFAULT } from './settings.ts';
+import { OFFLINE_MAX_DAYS_DEFAULT, unstorableText } from './settings.ts';
 
 /** The most active devices one user may have enrolled (design 2.4). */
 export const OFFLINE_DEVICES_MAX = 10;
@@ -77,10 +77,12 @@ const COLUMNS = `id::text as id, user_id::text as user_id, label, created_at, la
 const ORDER = `order by (revoked_at is null) desc, created_at desc, id desc
   limit ${OFFLINE_DEVICES_LIST_MAX}`;
 
-/** The label trimmed, or the `VALIDATION` issue of path `label`. */
+/** The label trimmed, or the `VALIDATION` issue of path `label` (`required`, `invalid`, `too_long`). */
 function checkLabel(label: string): string {
   const trimmed = label.trim();
   if (trimmed === '') throw new ValidationError([{ path: 'label', code: 'required' }]);
+  // A NUL character or half a surrogate pair: `text` refuses the first and changes the second.
+  if (unstorableText(trimmed)) throw new ValidationError([{ path: 'label', code: 'invalid' }]);
   // Characters as the table's `char_length` counts them (code points).
   if ([...trimmed].length > OFFLINE_LABEL_MAX) {
     throw new ValidationError([{ path: 'label', code: 'too_long' }]);

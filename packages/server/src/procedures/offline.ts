@@ -9,6 +9,7 @@
 // the request path); `deviceRevoke` reads the same grant through `holdsGrant` to revoke another
 // member's device. Eligibility comes from `../offline/eligibility.ts`, the devices from
 // `../offline/devices.ts`; a refused enrolment answers `FORBIDDEN` with `data.reason`.
+import { filterIssue } from '@erp/records';
 import { holdsGrant } from '../context.ts';
 import { previewAsked } from '../device/mode.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
@@ -34,12 +35,21 @@ function refuseWrite(t: TenantContext, errors: unknown): void {
   }
 }
 
-/** The working sets whose type is in the schema and readable for the caller. */
+/**
+ * The working sets whose type is in the schema and readable for the caller, and whose stored
+ * filter still checks against the type as the caller sees it (`filterIssue` with the caller's
+ * hidden fields, as `records.list` checks it). A filter stored before one of its fields became
+ * hidden from the caller, or was removed, is left out (T21BS05): it would name that field to the
+ * caller, and `records.list` refuses it to their device anyway.
+ */
 function readableWorkingSets(t: TenantContext, settings: OfflineSettings) {
-  const types = new Set(t.schema.types.map((type) => type.id));
-  return settings.workingSets.filter(
-    (ws) => types.has(ws.typeId) && readablePolicy(t, ws.typeId) !== null,
-  );
+  const types = new Map(t.schema.types.map((type) => [type.id, type]));
+  return settings.workingSets.filter((ws) => {
+    const type = types.get(ws.typeId);
+    const policy = type ? readablePolicy(t, ws.typeId) : null;
+    if (!type || !policy) return false;
+    return ws.filter === null || filterIssue(type, ws.filter, new Set(policy.hidden)) === null;
+  });
 }
 
 export const offline = {

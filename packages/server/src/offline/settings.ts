@@ -43,6 +43,23 @@ export const LIVE = `filter is distinct from '${REMOVED}'::jsonb`;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+/**
+ * Text PostgreSQL does not store as given: a NUL character, or half of a surrogate pair (`text`
+ * refuses the first and silently replaces the second, `jsonb` refuses both). A label or a filter
+ * holding it is an issue of the input, never a failed statement (T21BS05).
+ */
+export function unstorableText(text: string): boolean {
+  return text.includes('\u0000') || /\p{Cs}/u.test(text);
+}
+
+/** Whether a JSON value holds unstorable text anywhere, in a value or in a member name. */
+function holdsUnstorable(value: unknown): boolean {
+  if (typeof value === 'string') return unstorableText(value);
+  if (Array.isArray(value)) return value.some(holdsUnstorable);
+  if (typeof value !== 'object' || value === null) return false;
+  return Object.entries(value).some(([name, v]) => unstorableText(name) || holdsUnstorable(v));
+}
+
 export interface OfflineWorkingSet {
   typeId: string;
   /** Null: every record the user may read. */
@@ -271,6 +288,9 @@ async function workingSetIssues(ctx: Ctx, input: WorkingSetInput): Promise<Valid
   const type = ctx.schema.types.find((t) => t.id === input.typeId);
   if (!type) {
     issues.push({ path: 'typeId', code: 'unknown_type' });
+  } else if (input.filter !== null && holdsUnstorable(input.filter)) {
+    // No expression document `jsonb` can hold, so none `parseExpr` is asked about.
+    issues.push({ path: 'filter', code: 'invalid_shape' });
   } else if (input.filter !== null) {
     const reason = filterIssue(type, input.filter, await hiddenFromSomeReader(ctx, type.id));
     if (reason !== null) issues.push({ path: 'filter', code: reason });

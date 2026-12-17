@@ -67,7 +67,7 @@ export const offlinePolicySchema = z.object({
 });
 
 export const offlineEnrollInputSchema = z.object({
-  /** For example "Chrome on Android"; trimmed, 1 to 80 characters. */
+  /** For example "Chrome on Android"; trimmed, 1 to 80 characters, no NUL nor half a surrogate pair. */
   label: z.string(),
 });
 
