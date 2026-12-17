@@ -1,8 +1,10 @@
 // A platform database of its own for the tests of the staff rules (T12AS03, reused by T12AS04 and
 // T12AS05). In the shared test database many owners exist, so "the last manager" cannot be staged
 // there. `createScratchPlatform(prefix)` drops the databases of that prefix a killed run left,
-// creates `erp_t12a_<prefix>_<random>` (owner erp_migrator) as the local superuser, migrates it
-// with `pnpm db:migrate` and the role URLs of that database, and hands out erp_admin connections;
+// creates `erp_t12a_<prefix>_<random>` (owner erp_migrator) as the local superuser, as a copy of
+// the run's scratch template (`createFromScratchTemplate` of `@erp/db/testing`, built by the global
+// setup) or, without one, migrated with `pnpm db:migrate` and the role URLs of that database, and
+// hands out erp_admin connections;
 // `drop()` removes it. `withScratchPlatform(prefix, fn)` is the pair with a `finally`. Call them
 // from hooks with an explicit timeout (`SCRATCH_TIMEOUT_MS`).
 import { spawnSync } from 'node:child_process';
@@ -10,6 +12,7 @@ import { randomBytes } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type AuthDb, authDb } from '@erp/db';
+import { createFromScratchTemplate } from '@erp/db/testing';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 
@@ -103,12 +106,14 @@ function dropDatabase(name: string): void {
   psql(`drop database if exists "${name}" with (force)`);
 }
 
-/** Creates and migrates a scratch platform database; the caller drops it (`drop()`). */
+/** Creates a migrated scratch platform database; the caller drops it (`drop()`). */
 export function createScratchPlatform(prefix: string): ScratchPlatform {
   if (!/^[a-z][a-z0-9]{0,19}$/.test(prefix)) throw new Error(`bad scratch prefix "${prefix}"`);
   for (const stale of scratchDatabases(prefix)) dropDatabase(stale);
   const name = `${SCRATCH_DB_PREFIX}${prefix}_${randomBytes(4).toString('hex')}`;
-  psql(`create database "${name}" owner erp_migrator`);
+  // A copy of the migrated template of the run; without one, a new database migrated below.
+  const copied = createFromScratchTemplate(name, psql);
+  if (!copied) psql(`create database "${name}" owner erp_migrator`);
   const dropped = { done: false };
   const drop = (): void => {
     if (dropped.done) return;
@@ -118,13 +123,15 @@ export function createScratchPlatform(prefix: string): ScratchPlatform {
   try {
     // Only this database's URLs: no URL of the shared test database reaches the migration.
     const { base, env, urls } = scratchEnv(name);
-    const run = spawnSync('pnpm', ['db:migrate'], {
-      cwd: root,
-      env: { ...base, ...env },
-      encoding: 'utf8',
-    });
-    if (run.status !== 0) {
-      throw new Error(`pnpm db:migrate of ${name} failed: ${run.stderr || run.stdout}`);
+    if (!copied) {
+      const run = spawnSync('pnpm', ['db:migrate'], {
+        cwd: root,
+        env: { ...base, ...env },
+        encoding: 'utf8',
+      });
+      if (run.status !== 0) {
+        throw new Error(`pnpm db:migrate of ${name} failed: ${run.stderr || run.stdout}`);
+      }
     }
     return { name, env, urls, admin: authDb('admin', env), drop };
   } catch (error) {

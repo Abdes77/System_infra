@@ -4,21 +4,26 @@
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { readFakeInbox } from '../../src/adapters/email.ts';
 import { seedTenant, signInAs } from '../../src/testing.ts';
 import { unique } from '../request-path/support.ts';
 
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
 const saved = process.env.FAKE_INBOX_DIR;
 afterEach(() => {
-  if (saved === undefined) delete process.env.FAKE_INBOX_DIR;
-  else process.env.FAKE_INBOX_DIR = saved;
+  vi.stubEnv('FAKE_INBOX_DIR', saved);
 });
 
 describe('signInAs and the fake inbox', () => {
   it('signs in without opening the mail written before its send', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'inbox-sign-in-'));
-    process.env.FAKE_INBOX_DIR = dir;
+    vi.stubEnv('FAKE_INBOX_DIR', dir);
     const email = `${unique('inbox')}@example.test`;
     // Earlier mail of other files, as unreadable as can be: a reader that opened one would fail.
     const earlier = Date.now() - 60_000;
