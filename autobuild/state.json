@@ -23,8 +23,12 @@
       "review": "applied"
     },
     "TS7DS03": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T17:16:35Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "TS7DS04": {
       "status": "todo",
