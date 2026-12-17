@@ -220,6 +220,20 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   workflow_usage: (tenantId) => ({ row: { tenant_id: tenantId, day: '2026-12-10' } }),
+  imports: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      type_id: newId(),
+      mode: 'create',
+      header: ['name'],
+      rows: 1,
+      created_by: newId(),
+    },
+  }),
+  import_chunks: (tenantId) => ({
+    row: { tenant_id: tenantId, import_id: newId(), seq: 0, first_row: 0, lines: [] },
+  }),
   org_units: (tenantId) => ({
     row: { tenant_id: tenantId, id: newId(), kind: 'team', name: { en: 'Test unit' } },
   }),

@@ -94,6 +94,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   workflow_hooks: { restore: 'keep' },
   workflow_hook_receipts: { restore: 'keep' },
   workflow_usage: { restore: 'keep' },
+  imports: { restore: 'restore' },
+  import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.
   record_counters: { restore: 'counter', columns: ['next_value'] },
   // guard: a run is refused when the tenant's live rows differ from the snapshot's.
