@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-17 13:50: owner asked to start the scaling groups (TS6A–E, TS7A–F, TS9A/M/B/C, TS10A/S/B). Chain A recorded the same order as an OWNER line in docs/DECISIONS.md on claude/final-build at 13:42 (commit 350255f2) and has started them (TS7D, TS9M running). Decision: chain B starts none of them, because two sessions on one branch would collide and the instruction "never start another track" holds. Instead chain B unblocks them: TS6D, TS6E and TS7F need T06A, T11A and T11F, so T11D and then T11F start first when a place frees.
+
 - 2026-12-17 13:32 check-in: TVSP merged into main (3f8d8bec, PR #51). All ten running tracks told to merge main and resume. T07D still not in main (T10D, TF14, T12D wait).
 
 - 2026-12-17 11:32 check-in: TVSP still not in main. Planned and paused for TVSP: T05, T21B, T06B, T19A, T06A, T11A, T19W, T06C, T09B; T20A plan reviewed, closing its planning.
