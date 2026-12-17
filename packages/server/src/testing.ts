@@ -16,6 +16,9 @@ import {
 import { instanceOf } from './auth/instance.ts';
 import { EMAIL_EVENTS_PATH } from './routes/email-events.ts';
 
+/** Removes a module of settings a test registered with `registerModuleSettings`. */
+export { unregisterModuleSettings } from './settings-module/registry.ts';
+
 export interface SeedTenantInput {
   /** Unique per call. */
   subdomain: string;
