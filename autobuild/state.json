@@ -4,7 +4,16 @@
   "started_at": "2026-12-17T11:17:18Z",
   "runner": "016VpDmnubc6Uf4fWBo5w83n",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TSCHS04a",
+    "phase": "review",
+    "attempt": 2,
+    "base": "878987232dc57492c96d8cbb76fc0c11e3e9d975",
+    "issued": false,
+    "issued_at": "2026-12-17T18:17:54Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TSCHS01": {
       "status": "done",
@@ -40,7 +49,7 @@
     },
     "TSCHS04a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TSCHS04b": {
       "status": "todo",
@@ -111,5 +120,13 @@
     "TSCHS14"
   ],
   "watchdog": "trig_01TdL1xizhn7SUJY7jWzue2F",
-  "runner_started_at": "2026-12-17T11:17:25Z"
+  "runner_started_at": "2026-12-17T11:17:25Z",
+  "last_failure": {
+    "id": "TSCHS04a",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"pnpm verify\" exited with code 1 (twice in a row). Last output:\n…wait sql.unsafe(\n     67|         'select key, permissions from staff.roles where key = any($1) …\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\n\n FAIL  |node| tools/seed/platform.test.ts > seed:platform > leaves plan standard with exactly the eight after the default call, and no plan has staff\nAssertionError: expected [ 'ai.chat', 'builder', 'core', …(7) ] to deeply equal [ 'ai.chat', 'builder', 'core', …(5) ]\n\n- Expected\n+ Received\n\n@@ -5,6 +5,8 @@\n    \"domains.custom\",\n    \"editor.visual\",\n    \"records.csv\",\n    \"records.pdf\",\n    \"records.search\",\n+   \"schedule.calendly\",\n+   \"schedule.core\",\n  ]\n\n ❯ tools/seed/platform.test.ts:135:60\n    133|     try {\n    134|       await seedPlatform(sql);\n    135|       expect(await featuresOfPlan(sql, STANDARD_PLAN.key)).toEqual([..…\n       |                                                            ^\n    136|       await seedPlatform(sql, { key, name: 'No staff', features: STAND…\n    137|       for (const k of [STANDARD_PLAN.key, key]) {\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯\n\n\n Test Files  1 failed | 894 passed | 17 skipped (912)\n      Tests  2 failed | 32534 passed | 30 skipped (32566)\n   Start at  18:03:52\n   Duration  840.54s (tests 83%, import 15%, environment 2%)\n\nJSON report written to /home/user/System_infra/.tmp/verify/vitest.json\n ELIFECYCLE  Test failed. See above for more details.\nverify: FAILED at \"pnpm test\"\nverify: pnpm test exited with 1 after 843.1 s\nverify: failed in 843.3 s at \"pnpm test\"\n ELIFECYCLE  Command failed with exit code 1.",
+    "log": "autobuild/logs/TSCHS04a.build.1.log",
+    "at": "2026-12-17T18:17:54Z"
+  }
 }

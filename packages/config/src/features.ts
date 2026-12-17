@@ -189,6 +189,16 @@ export const FEATURES = [
     description:
       'Staff may restore this one tenant to a past moment (preview, start, the staff job, the command); off unless staff switch it on for the tenant',
   },
+  {
+    key: 'schedule.core',
+    description:
+      'Meeting scheduling: the booking binding, meeting rules, free slots and bookings; off unless granted',
+  },
+  {
+    key: 'schedule.calendly',
+    description:
+      'Calendly for meeting scheduling: the connection and its invitee events as bookings; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

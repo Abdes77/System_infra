@@ -5,16 +5,12 @@
 // (docs/contracts/permissions.md §6.1). Its store answers only for the three type ids the tenant
 // bound (`binding.ts`); every other type id is refused before the record store is called, for
 // every method, `getMany`, `labels` and `history` included. A tenant without a binding, or with a
-// stale one, gets no store at all.
+// stale one, gets no store at all. The restriction itself is `restrictStore` of
+// `../binding/by-keys.ts`, shared with the schedule's system store.
 import { getTenantDb } from '@erp/db';
-import {
-  createRecordStore,
-  type ListQuery,
-  type RecordStore,
-  type SchemaView,
-  type TotalsQuery,
-} from '@erp/records';
+import { createRecordStore, type RecordStore, type SchemaView } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
+import { freezeDeep, restrictStore } from '../binding/by-keys.ts';
 import {
   INBOX_TYPE_KEYS,
   type InboxBindingIssue,
@@ -77,7 +73,6 @@ export async function inboxRecords(
       : new InboxBindingError('inbox_not_bound');
   }
   const bindings = freezeDeep(structuredClone(state.bindings));
-  const bound: ReadonlySet<string> = new Set(INBOX_TYPE_KEYS.map((key) => bindings[key].typeId));
   const inner = createRecordStore({
     db,
     schema,
@@ -85,33 +80,10 @@ export async function inboxRecords(
     actor: { userId: null, staffId: null, requestId: options.requestId ?? 'inbox' },
     ...(options.now ? { now: options.now } : {}),
   });
-  /** Refuses a type id that is not one of the three bound ids, before the store sees it. */
-  const only = (typeId: unknown): string => {
-    if (typeof typeId !== 'string' || !bound.has(typeId)) {
-      throw new InboxTypeNotBoundError(String(typeId));
-    }
-    return typeId;
-  };
-  const store: RecordStore = {
-    // The query is copied with the checked id, so a query object cannot show one id to the
-    // check and another to the store.
-    list: async (q: ListQuery) => inner.list({ ...q, typeId: only(q?.typeId) }),
-    get: async (typeId, id) => inner.get(only(typeId), id),
-    totals: async (q: TotalsQuery) => inner.totals({ ...q, typeId: only(q?.typeId) }),
-    labels: async (typeId, ids) => inner.labels(only(typeId), ids),
-    getMany: async (typeId, ids) => inner.getMany(only(typeId), ids),
-    create: async (typeId, input) => inner.create(only(typeId), input),
-    update: async (typeId, id, input) => inner.update(only(typeId), id, input),
-    remove: async (typeId, id, input) => inner.remove(only(typeId), id, input),
-    history: async (typeId, id, opts) => inner.history(only(typeId), id, opts),
-  };
-  return { store: Object.freeze(store), bindings };
-}
-
-function freezeDeep<T>(value: T): T {
-  if (typeof value === 'object' && value !== null) {
-    for (const inner of Object.values(value)) freezeDeep(inner);
-    Object.freeze(value);
-  }
-  return value;
+  const store = restrictStore(
+    inner,
+    INBOX_TYPE_KEYS.map((key) => bindings[key].typeId),
+    (typeId) => new InboxTypeNotBoundError(typeId),
+  );
+  return { store, bindings };
 }
