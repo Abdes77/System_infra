@@ -1,6 +1,6 @@
 // The sixteen library facts L1 to L16 of docs/design/part-05.md section 9.1 (step T05S01), proved
-// against scratch Better Auth 1.7.29 instances on the library's own memory adapter: no table, no
-// product code. Every instance is configured as design 4.2 says the client (or, for L16, the
+// against scratch Better Auth 1.7.29 instances on the library's own memory adapter: no table, and of the
+// product code only the adapter's naming rule (L1). Every instance is configured as design 4.2 says the client (or, for L16, the
 // staff) instance will be. Nothing of the library is mocked: requests go through `auth.handler`,
 // passkey responses come from the software authenticator of ./webauthn-fake.ts, and Google and
 // Microsoft are stand-ins answering the library's own fetch calls (discovery, keys, token).
@@ -18,6 +18,7 @@ import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { emailOTP, genericOAuth, twoFactor } from 'better-auth/plugins';
 import { createRemoteJWKSet, jwtVerify, SignJWT } from 'jose';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { snakeCase } from '../../src/auth/adapter.ts';
 import { type CeremonyOverrides, SoftwareAuthenticator } from './webauthn-fake.ts';
 
 // ---------- addresses and settings ----------
@@ -849,7 +850,10 @@ describe('library facts L1 to L16 (docs/design/part-05.md section 9.1)', () => {
     // names a column by the snake case of the field (`snakeCase` of src/auth/adapter.ts, the same
     // rule as `snake` here), which turns `credentialID` into `credential_i_d`; the plugin's own
     // `schema` option maps that one field to `credential_id`.
-    expect(snake('credentialID')).toBe('credential_i_d');
+    expect(snakeCase('credentialID')).toBe('credential_i_d');
+    for (const field of ['userId', 'publicKey', 'deviceType', 'backedUp', 'createdAt']) {
+      expect(snake(field)).toBe(snakeCase(field));
+    }
     const mapped = passkey({
       rpID: APP_HOST,
       origin: APP,
@@ -1213,11 +1217,21 @@ describe('library facts L1 to L16 (docs/design/part-05.md section 9.1)', () => {
     for (const [what, claims, options] of bad) {
       const { callback } = await providerSignIn(new Browser(s), 'google', claims, options);
       expect(callback.status, what).toBe(302);
-      expect(callback.location, what).toMatch(new RegExp(`^${ERROR_URL}\\?error=`));
+      // Refused by the token check, not by a later step such as linking.
+      expect(callback.location, what).toBe(`${ERROR_URL}?error=unable_to_get_user_info`);
       expect(sessionCookieOf(callback), what).toBeUndefined();
     }
     expect(rows(s, 'user').length).toBe(people);
     expect(rows(s, 'session').length).toBe(sessions);
+    // The control: the same subject and address with a sound token signs in (it links to the
+    // person of the first sign-in), so each refusal above came from the one claim changed.
+    const control = await providerSignIn(
+      new Browser(s),
+      'google',
+      googleClaims({ sub: 'l9-other' }),
+    );
+    expect(control.callback.location).toBe('/home');
+    expect(sessionCookieOf(control.callback)).toBeTruthy();
   });
 
   it('L10: the Microsoft provider works against the stand-in through authority and checks tid against the issuer (fails: fallback taken)', async () => {
@@ -1277,10 +1291,19 @@ describe('library facts L1 to L16 (docs/design/part-05.md section 9.1)', () => {
       { foreignKey: true },
     );
     for (const refused of [refusedIssuer, refusedKey]) {
-      expect(refused.callback.location).toMatch(new RegExp(`^${ERROR_URL}\\?error=`));
+      expect(refused.callback.location).toBe(`${ERROR_URL}?error=unable_to_get_user_info`);
       expect(sessionCookieOf(refused.callback)).toBeUndefined();
     }
     expect(rows(fallback, 'user')).toHaveLength(1);
+    // What L14 and L15 prove for the built-in provider holds for the fallback that is built: the
+    // session is made at `/callback/:id` with the parameter `microsoft`, and the callback's
+    // adapter calls are the list recorded for `GET /callback/microsoft`.
+    expect(fallback.sessionCreates.map((h) => [h.path, h.params?.id])).toEqual([
+      ['/callback/:id', 'microsoft'],
+    ]);
+    expect(callsByRoute(fallback.calls)['GET /callback/microsoft']).toEqual(
+      EXPECTED_CALLS['GET /callback/microsoft'],
+    );
   });
 
   it('L11: an unverified provider address creates no person and no link; user.create.before can refuse at /callback/*', async () => {
