@@ -9,6 +9,16 @@ import { MutationObserver } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@orpc/client', () => ({ createORPCClient: () => ({}) }));
+// The link is a fake that keeps its interceptors, so a call can pass them as `api`'s calls do.
+type Interceptor = (options: { next: () => Promise<unknown> }) => Promise<unknown>;
+const links = vi.hoisted(() => [] as { interceptors: Interceptor[] }[]);
+vi.mock('@orpc/client/fetch', () => ({
+  RPCLink: class {
+    constructor(options: { interceptors: Interceptor[] }) {
+      links.push(options);
+    }
+  },
+}));
 
 const { limitsRefusalOf, limitsTextKey, onAppEvent, queryClient } = await import('../src/api.ts');
 type Refusal = import('../src/api.ts').LimitsRefusal;
@@ -16,6 +26,13 @@ type Refusal = import('../src/api.ts').LimitsRefusal;
 /** An API error as the oRPC client throws it: a code and its data. */
 const refused = (code: string, data?: Record<string, unknown>) =>
   Object.assign(new Error(code), { code, data });
+
+/** A call of `api` that the server answers with `error`: it passes the link's interceptors. */
+const callFailing = (error: unknown): Promise<unknown> => {
+  const [interceptor] = links[0]?.interceptors ?? [];
+  if (!interceptor) throw new Error('the API link has no interceptor');
+  return interceptor({ next: () => Promise.reject(error) });
+};
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -97,7 +114,7 @@ describe('writes refused by a limit', () => {
   async function write(error: unknown) {
     const seen: Refusal[] = [];
     const stop = onAppEvent<Refusal>('limits-refused', (detail) => seen.push(detail));
-    const mutationFn = vi.fn<() => Promise<unknown>>(() => Promise.reject(error));
+    const mutationFn = vi.fn<() => Promise<unknown>>(() => callFailing(error));
     await new MutationObserver(queryClient, { mutationFn }).mutate().catch(() => undefined);
     await vi.advanceTimersByTimeAsync(60_000);
     stop();
@@ -124,6 +141,16 @@ describe('writes refused by a limit', () => {
     );
     expect(calls).toBe(1);
     expect(seen).toEqual([{ code: 'QUOTA_EXCEEDED', key: 'records.count' }]);
+  });
+
+  it('QUOTA_EXCEEDED of a write outside these mutations (the page runtime) raises the event', async () => {
+    const seen: Refusal[] = [];
+    const stop = onAppEvent<Refusal>('limits-refused', (detail) => seen.push(detail));
+    await callFailing(refused('QUOTA_EXCEEDED', { key: 'storage.bytes', used: 5, limit: 5 })).catch(
+      () => undefined,
+    );
+    stop();
+    expect(seen).toEqual([{ code: 'QUOTA_EXCEEDED', key: 'storage.bytes' }]);
   });
 
   it('raises nothing for any other failure', async () => {

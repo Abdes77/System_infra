@@ -100,6 +100,9 @@ const interceptors = [
       if (code === 'UNAUTHENTICATED') emitAppEvent('unauthenticated');
       // A change refused because the workspace is read-only (non-payment): one toast, see Root.
       if (code === 'TENANT_READ_ONLY') emitAppEvent('read-only-refused');
+      // Only a change carries a quota, so a QUOTA_EXCEEDED is always a refused write: raised here,
+      // where every write passes, also those of the page runtime (its own QueryClient).
+      if (code === 'QUOTA_EXCEEDED') emitAppEvent('limits-refused', limitsRefusalOf(error));
       throw error;
     }
   },
@@ -159,11 +162,12 @@ export function previewApiFor({
 export const previewApi: ContractRouterClient<TenantContract> = previewApiFor({});
 
 export const queryClient = new QueryClient({
-  // A refused write shows one toast (see Root); a write is never tried again by itself.
+  // A write refused by a rate limit shows one toast (see Root); a write is never tried again by
+  // itself. QUOTA_EXCEEDED is raised by the interceptor above, for every client.
   mutationCache: new MutationCache({
     onError: (error) => {
       const refusal = limitsRefusalOf(error);
-      if (refusal) emitAppEvent('limits-refused', refusal);
+      if (refusal && refusal.code !== 'QUOTA_EXCEEDED') emitAppEvent('limits-refused', refusal);
     },
   }),
   defaultOptions: {
