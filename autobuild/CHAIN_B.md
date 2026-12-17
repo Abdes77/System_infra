@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-17 13:32 check-in: TVSP merged into main (3f8d8bec, PR #51). All ten running tracks told to merge main and resume. T07D still not in main (T10D, TF14, T12D wait).
+
 - 2026-12-17 11:32 check-in: TVSP still not in main. Planned and paused for TVSP: T05, T21B, T06B, T19A, T06A, T11A, T19W, T06C, T09B; T20A plan reviewed, closing its planning.
 
 - 2026-12-17 11:06: T21B planned, plan reviewed, init done; paused before its first verify gate (TVSP not in main).
