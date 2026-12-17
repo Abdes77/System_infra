@@ -8,6 +8,7 @@ export {
   type ConnectorCallResult,
   type ConnectorCallSource,
   callConnector,
+  OAUTH_REFRESH_WITHIN_SECONDS,
 } from './call.ts';
 export {
   authorizeUrl,
@@ -29,6 +30,14 @@ export {
 export { challengeOf, isVerifierShape, newVerifier } from './oauth/pkce.ts';
 export { OAUTH_CALLBACK_PATH, OAUTH_FINISH_PATH, oauthRedirectUri } from './oauth/redirect.ts';
 export {
+  CLIENT_CREDENTIALS_RETRY_MS,
+  REFRESH_POLL_MS,
+  REFRESH_WAIT_MS,
+  type RefreshOptions,
+  type RefreshResult,
+  refreshConnection,
+} from './oauth/refresh.ts';
+export {
   oauthStateOwner,
   type StartOAuthFlowInput,
   startOAuthFlow,
@@ -42,6 +51,7 @@ export {
   type OAuthStatus,
   REFRESH_LEASE_SECONDS,
   readOAuthStatus,
+  refreshLeaseRunning,
   releaseRefreshLease,
   type StoreTokensInput,
   storeTokens,

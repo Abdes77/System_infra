@@ -368,7 +368,8 @@ async function lockLeased(
 
 /**
  * Records that the vendor refused a refresh: sets `refresh_failed_code`, and `refresh_failed_at`
- * only when it was not set yet (`turned`: this failure is the first since the last success), and
+ * only when it was not set yet (`turned`: this failure is the first since the last success; a
+ * client-credentials connection's time is set again on each refusal, `turned` stays as said), and
  * clears the lease. Only the lease holder marks: a refresher whose lease was lost (another one
  * rotated the token since) would mark a connection that works, so it gets `OAuthLeaseLostError`
  * and nothing is written. TOAUS07 adds the administrators' notification here.
@@ -394,9 +395,13 @@ export async function markRefreshFailed(
     validate: async () => {},
     apply: async (tx) => {
       const before = await lockLeased(tx, id, leaseId);
+      // A client-credentials connection is tried again 15 minutes after its last refusal
+      // (`refresh.ts`), so each refusal sets the time again; a code-flow one keeps its first.
       await tx.query(
         `update tenant.integration_oauth
-            set refresh_failed_at = coalesce(refresh_failed_at, now()), refresh_failed_code = $2,
+            set refresh_failed_at = case when flow = 'client_credentials' then now()
+                                         else coalesce(refresh_failed_at, now()) end,
+                refresh_failed_code = $2,
                 refresh_lease_id = null, refresh_lease_until = null,
                 version = version + 1, updated_at = now()
           where connection_id = $1::uuid`,
@@ -444,4 +449,21 @@ export async function releaseRefreshLease(
     if (error instanceof OAuthLeaseLostError) return false;
     throw error;
   });
+}
+
+/**
+ * Whether a refresh lease of the connection is running now (held and not run out): what a caller
+ * that could not claim the lease waits on (`refresh.ts`).
+ */
+export async function refreshLeaseRunning(db: TenantDb, connectionId: string): Promise<boolean> {
+  if (!isId(connectionId)) return false;
+  const [row] = await db.read((tx) =>
+    tx.query<{ running: boolean }>(
+      `select refresh_lease_until is not null and refresh_lease_until >= now() as running
+         from tenant.integration_oauth
+        where connection_id = $1::uuid`,
+      [connectionId],
+    ),
+  );
+  return row?.running === true;
 }

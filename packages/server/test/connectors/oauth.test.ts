@@ -1,7 +1,8 @@
 // KO1 of the TOAU track (autobuild/SPEC.md Q37.63, Q37.66): the OAuth flows of a connection end to
 // end with the fake vendor of `oauth-fake.ts` behind the real gate (`setEgressForTests`) and the
-// whole client API (`testApp()`). Later steps add their `describe` blocks (refresh, client
-// credentials, revoke).
+// whole client API (`testApp()`). Later steps add their `describe` blocks: the refresh before a
+// call (`connections.test` after `expires_at` was moved near) and client credentials (TOAUS06);
+// revoke comes later.
 //
 // The code flow: start as the owner on the tenant's host, play the browser with
 // `fake.issueCode(challenge)`, call the callback on the app host, follow its `302` to the finish on
@@ -742,6 +743,158 @@ describe('KO1 code flow: callback on the app host, finish on the tenant host', (
       true,
     );
     expect(tokenCalls()).toBe(0);
+  });
+});
+
+/** One statement as the migrator in a tenant. */
+async function asMigrator(tenantId: string, sql: string, params: unknown[]): Promise<void> {
+  await withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await c.query(sql, params);
+    await c.query('commit');
+  });
+}
+
+/** `connections.test` as the owner on the tenant's host. */
+async function testCall(id: string) {
+  return answer<{ ok: boolean; status?: number; code?: string }>(
+    app.as(ws.members.admin.session, ws.host).call('connections.test', { id }),
+  );
+}
+
+/** `connections.oauth.status` with its refresh and flow fields. */
+async function fullStatusOf(connectionId: string) {
+  const res = await answer<
+    Status & { flow: string | null; refreshedAt: string | null; refreshFailedAt: string | null }
+  >(app.as(ws.members.admin.session, ws.host).call('connections.oauth.status', { connectionId }));
+  expect(res.status, JSON.stringify(res.data)).toBe(200);
+  return res.data;
+}
+
+describe('KO1 refresh: a token that runs out is refreshed before the call', () => {
+  it('connections.test refreshes a token moved to run out in 30 s, then calls with the new one', async () => {
+    const id = await connectionOf();
+    const started = await start(id);
+    expect((await finishAt(await forwarded(started, codeFor(started.challenge)))).location).toBe(
+      OK,
+    );
+    const [oldAccess] = [...fake.live.access];
+    const [oldRefresh] = [...fake.live.refresh];
+    expect(oldRefresh).toBeDefined();
+    await asMigrator(
+      ws.tenantId,
+      `update tenant.integration_oauth set expires_at = now() + interval '30 seconds'
+        where connection_id = $1::uuid`,
+      [id],
+    );
+    const calls = tokenCalls();
+
+    const tested = await testCall(id);
+    expect(tested.status, JSON.stringify(tested.data)).toBe(200);
+    expect(tested.data).toMatchObject({ ok: true, status: 200 });
+    expect(tokenCalls()).toBe(calls + 1);
+    const refresh = fake.requests.filter((r) => r.path === '/token').at(-1);
+    const form = new URLSearchParams(refresh?.body ?? '');
+    expect(form.get('grant_type')).toBe('refresh_token');
+    expect(form.get('refresh_token')).toBe(oldRefresh);
+    // The vendor rotated the refresh token; the call carried the new access token.
+    expect(fake.live.refresh.has(oldRefresh as string)).toBe(false);
+    const me = fake.requests.filter((r) => r.path === '/api/me');
+    expect(me).toHaveLength(1);
+    expect(me[0]?.headers.authorization).toMatch(/^Bearer at-/);
+    expect(me[0]?.headers.authorization).not.toBe(`Bearer ${oldAccess}`);
+
+    const status = await fullStatusOf(id);
+    expect(status.connected).toBe(true);
+    expect(status.refreshedAt).not.toBeNull();
+    expect(status.refreshFailedAt).toBeNull();
+    expect(Math.abs(Date.parse(status.expiresAt ?? '') - (Date.now() + 3_600_000))).toBeLessThan(
+      120_000,
+    );
+
+    // A second test reuses the new token.
+    expect((await testCall(id)).data).toMatchObject({ ok: true, status: 200 });
+    expect(tokenCalls()).toBe(calls + 1);
+  });
+
+  it('a refused refresh answers oauth_refresh_failed and is not asked again', async () => {
+    const id = await connectionOf();
+    const started = await start(id);
+    await finishAt(await forwarded(started, codeFor(started.challenge)));
+    await asMigrator(
+      ws.tenantId,
+      `update tenant.integration_oauth set expires_at = now() + interval '30 seconds'
+        where connection_id = $1::uuid`,
+      [id],
+    );
+    const calls = tokenCalls();
+    fake.mode.error = { status: 400, error: 'invalid_grant', description: 'toaus06 grant text' };
+    const first = await testCall(id);
+    expect(first.data).toMatchObject({ ok: false, code: 'oauth_refresh_failed' });
+    expect(JSON.stringify(first.data)).not.toContain('toaus06');
+    expect(tokenCalls()).toBe(calls + 1);
+    const second = await testCall(id);
+    expect(second.data).toMatchObject({ ok: false, code: 'oauth_refresh_failed' });
+    expect(tokenCalls()).toBe(calls + 1);
+    const status = await fullStatusOf(id);
+    expect(status.refreshFailedAt).not.toBeNull();
+  });
+});
+
+describe('KO1 client credentials: a token with no person', () => {
+  const ccDef = defineFakeOAuthConnector({
+    key: 'toaus06_ko1_cc',
+    host: VENDOR_HOST,
+    flow: 'client_credentials',
+  });
+
+  beforeAll(() => {
+    fake.stubClientEnv(ccDef);
+  });
+
+  it('the first test call fetches a token, the second reuses it, the status shows it', async () => {
+    const id = newId();
+    await createConnection(
+      ws.db,
+      actor,
+      { id, key: `cc_${tag()}`, name: 'CC vendor', connector: ccDef.key, settings: {} },
+      { features: [ccDef.feature, 'connectors.oauth'] },
+    );
+    const before = await fullStatusOf(id);
+    expect(before).toMatchObject({ connected: false, flow: 'client_credentials' });
+
+    const first = await testCall(id);
+    expect(first.status, JSON.stringify(first.data)).toBe(200);
+    expect(first.data).toMatchObject({ ok: true, status: 200 });
+    const tokens = fake.requests.filter((r) => r.path === '/token');
+    expect(tokens).toHaveLength(1);
+    const form = new URLSearchParams(tokens[0]?.body ?? '');
+    expect(form.get('grant_type')).toBe('client_credentials');
+    expect(form.get('scope')).toBe('me.read');
+    expect(form.has('code')).toBe(false);
+    expect(form.has('refresh_token')).toBe(false);
+    const [access] = [...fake.live.access];
+    expect(fake.requests.filter((r) => r.path === '/api/me')[0]?.headers.authorization).toBe(
+      `Bearer ${access}`,
+    );
+
+    const second = await testCall(id);
+    expect(second.data).toMatchObject({ ok: true, status: 200 });
+    expect(fake.requests.filter((r) => r.path === '/token')).toHaveLength(1);
+    expect(fake.requests.filter((r) => r.path === '/api/me')).toHaveLength(2);
+
+    const status = await fullStatusOf(id);
+    expect(status).toMatchObject({
+      connected: true,
+      flow: 'client_credentials',
+      scopes: ['me.read'],
+      refreshFailedAt: null,
+    });
+    expect(status.connectedAt).not.toBeNull();
+    expect(Math.abs(Date.parse(status.expiresAt ?? '') - (Date.now() + 3_600_000))).toBeLessThan(
+      120_000,
+    );
   });
 });
 

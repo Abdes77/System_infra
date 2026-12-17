@@ -9,6 +9,10 @@
 // `cleanSecrets` (the password of a `basic` header a server decodes and echoes) are cleaned here,
 // from the answer's headers and body before the operation reads it, from what it read, and from
 // the call record, with the gate's own placeholder (T08ES08).
+// An OAuth connector (TOAUS06) needs `connectors.oauth` besides its own feature; its token is
+// refreshed before the call when it runs out within 60 seconds (`oauth/refresh.ts`). Of the
+// platform's OAuth names only the access token is handed to the gate; the refresh token is cleaned
+// from the answer and the record like the values a connector names.
 import { randomUUID } from 'node:crypto';
 import type { Json, JsonObject } from '@erp/config';
 import { type Actor, commitChange, type TenantDb } from '@erp/db';
@@ -25,6 +29,7 @@ import {
 } from '@erp/egress';
 import { egress } from '../adapters/egress.ts';
 import { isPlatformHost as isPlatformOwnHost, resolveWorkspace } from '../domain.ts';
+import { refreshConnection } from './oauth/refresh.ts';
 import {
   type ConnectorDef,
   ConnectorInputError,
@@ -32,6 +37,8 @@ import {
   type DeclaredOutput,
   getConnector,
   hostOf,
+  OAUTH_SECRET_NAMES,
+  oauthUsable,
   policyFor,
 } from './registry.ts';
 import { openSecrets, SecretsUnavailableError } from './secret-box.ts';
@@ -71,6 +78,12 @@ const SENT_CODES: ReadonlySet<string> = new Set([
 
 const isTransientStatus = (status: number): boolean => status === 429 || status >= 500;
 
+/** A token that runs out within this many seconds is refreshed before the call. */
+export const OAUTH_REFRESH_WITHIN_SECONDS = 60;
+/** The one OAuth name handed to the gate; the platform's other names never are. */
+const OAUTH_GATE_NAME = 'oauthAccessToken';
+const OAUTH_KEPT_NAMES: readonly string[] = OAUTH_SECRET_NAMES.filter((n) => n !== OAUTH_GATE_NAME);
+
 /** Cleans every form of the values a connector names from a text; the identity when none. */
 type Clean = (text: string) => string;
 
@@ -92,9 +105,16 @@ function cleanFormsOf(value: string): string[] {
   return [...new Set([...forms, ...wire])].filter((form) => form !== '');
 }
 
-/** The cleaning of the non-empty values `def.cleanSecrets` names for the opened `values`. */
-function cleanOf(def: ConnectorDef, values: Readonly<Record<string, string>>): Clean {
-  const named = (def.cleanSecrets?.(values) ?? []).filter(
+/**
+ * The cleaning of the non-empty values `def.cleanSecrets` names for the opened `values`, and of
+ * the `extra` values (the platform's OAuth values the gate is not handed).
+ */
+function cleanOf(
+  def: ConnectorDef,
+  values: Readonly<Record<string, string>>,
+  extra: readonly string[] = [],
+): Clean {
+  const named = [...(def.cleanSecrets?.(values) ?? []), ...extra].filter(
     (v): v is string => typeof v === 'string' && v !== '',
   );
   if (named.length === 0) return (text) => text;
@@ -289,7 +309,8 @@ async function prepare(
   if (connection === null) return { refusal: 'connection_missing' };
   if (connection.status === 'disabled') return { refusal: 'connection_disabled' };
   const def = getConnector(connection.connector);
-  if (def === undefined || !c.features.includes(def.feature)) return { refusal: 'connector_off' };
+  // The one feature rule: its own feature, and `connectors.oauth` for an OAuth connector.
+  if (def === undefined || !oauthUsable(def, c.features)) return { refusal: 'connector_off' };
   const op = def.operations.find((o) => o.key === c.operation);
   if (op === undefined) return { refusal: 'invalid_input' };
   return { connection, def, op };
@@ -322,12 +343,19 @@ function secretsOf(
     if (error instanceof ConnectorInputError) return { refusal: 'invalid_input' };
     throw error;
   }
+  // The platform's OAuth values other than the access token (the refresh token) stay here: they
+  // are never handed to the gate or to the connector's code, only cleaned from what comes back.
+  const own: Record<string, string> = {};
+  const kept: string[] = [];
+  for (const [name, value] of Object.entries(values)) {
+    if (OAUTH_KEPT_NAMES.includes(name)) kept.push(value);
+    else own[name] = value;
+  }
   try {
     // Derived names are added; an opened value of the same name is never replaced.
-    return {
-      secrets: { ...(def.deriveSecrets?.(values) ?? {}), ...values },
-      clean: cleanOf(def, values),
-    };
+    const secrets: Record<string, string> = { ...(def.deriveSecrets?.(own) ?? {}), ...own };
+    for (const name of OAUTH_KEPT_NAMES) delete secrets[name];
+    return { secrets, clean: cleanOf(def, own, kept) };
   } catch (error) {
     if (error instanceof ConnectorInputError) return { refusal: 'invalid_input' };
     throw error;
@@ -342,8 +370,25 @@ export async function callConnector(
 ): Promise<ConnectorCallResult> {
   const started = Date.now();
   // 1. One read; the transaction is closed when it resolves.
-  const prepared = await prepare(db, c);
+  let prepared = await prepare(db, c);
   if ('refusal' in prepared) return refused(prepared.refusal, started);
+
+  // 1b. An OAuth connector's token, refreshed when it runs out within 60 seconds (no call record
+  //     for a refusal, like the refusals above); after a refresh the connection is read again so
+  //     the call uses the new box.
+  if (prepared.def.oauth !== undefined) {
+    const fresh = await refreshConnection(db, actor, prepared.connection.id, {
+      within: OAUTH_REFRESH_WITHIN_SECONDS,
+      features: c.features,
+    });
+    if (!fresh.ok) {
+      return { ok: false, code: fresh.code, ms: Date.now() - started, transient: fresh.transient };
+    }
+    if (fresh.refreshed) {
+      prepared = await prepare(db, c);
+      if ('refusal' in prepared) return refused(prepared.refusal, started);
+    }
+  }
   const { connection, def, op } = prepared;
 
   // 2. The secrets, only for the gate; and the cleaning of the values the connector names.
