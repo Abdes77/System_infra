@@ -2755,11 +2755,17 @@
   "reports": {
     "notice": {
       "firstRows": "{{count}} lists show their first rows only",
+      "firstRows_one": "{{count}} list shows its first rows only",
       "hidden": "{{count}} fields you may not see are left empty",
+      "hidden_one": "{{count}} field you may not see is left empty",
       "calculated": "{{count}} calculated columns could not be computed and are left empty",
+      "calculated_one": "{{count}} calculated column could not be computed and is left empty",
       "tooSlow": "{{count}} parts took too long to read and are left empty",
+      "tooSlow_one": "{{count}} part took too long to read and is left empty",
       "refused": "{{count}} parts could not be read and are left empty",
-      "groupsTruncated": "{{count}} totals have more groups than a file holds and show the first ones"
+      "refused_one": "{{count}} part could not be read and is left empty",
+      "groupsTruncated": "{{count}} totals have more groups than a file holds and show the first ones",
+      "groupsTruncated_one": "{{count}} total has more groups than a file holds and shows the first ones"
     },
     "error": {
       "timeZone": {

@@ -121,4 +121,29 @@ describe('rtl reports', () => {
     expect(de).toContain(new Intl.NumberFormat('de').format(1234));
     expect(de).not.toEqual(en);
   });
+
+  it('writes the periods of dates in the language of the context', () => {
+    const settings = reportTable.settings.parse({
+      typeId: DEAL,
+      groupBy: { field: D.closed, period: 'month' },
+      measures: [{ key: 'n', fn: 'count' }],
+    });
+    const keysOf = (lang: string) => {
+      const c = reportCtx({
+        lang,
+        totals: () => ({ groups: [{ key: '2026-03-01', values: [2] }], truncated: false }),
+      });
+      c.dir = 'rtl';
+      const doc = reportTable.print(settings, c, {}) as DocNode & { kind: 'stack' };
+      const table = doc.children.find((n) => n.kind === 'table') as DocNode & { kind: 'table' };
+      return table.rows.map((r) => r[0]);
+    };
+    const month = (lang: string) =>
+      new Intl.DateTimeFormat(lang, { year: 'numeric', month: 'long', timeZone: 'UTC' }).format(
+        new Date('2026-03-01T00:00:00Z'),
+      );
+    expect(keysOf('en')).toEqual([month('en')]);
+    expect(keysOf('de')).toEqual([month('de')]);
+    expect(month('de')).not.toBe(month('en'));
+  });
 });
