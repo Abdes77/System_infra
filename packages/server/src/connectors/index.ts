@@ -27,6 +27,12 @@ export {
   vendorErrorCode,
 } from './oauth/flow.ts';
 export { challengeOf, isVerifierShape, newVerifier } from './oauth/pkce.ts';
+export { OAUTH_CALLBACK_PATH, oauthRedirectUri } from './oauth/redirect.ts';
+export {
+  oauthStateOwner,
+  type StartOAuthFlowInput,
+  startOAuthFlow,
+} from './oauth/start.ts';
 export { isStateShape, newState, stateHash } from './oauth/state.ts';
 // `openTokens` is not exported: only the refresh and revoke code of `oauth/` opens the tokens.
 export {

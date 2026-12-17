@@ -57,6 +57,7 @@ import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
 import { createOutput } from '../../src/print/outputs.ts';
 import { seedTenant, signInAs, type TestApp, type TestSession } from '../../src/testing.ts';
 import { definitionHash } from '../../src/workflows/runs.ts';
+import { defineFakeOAuthConnector } from '../connectors/oauth-fake.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 
 export const APP_DOMAIN = process.env.APP_DOMAIN ?? 'erp.test';
@@ -678,6 +679,19 @@ async function buildTenant(
     },
     { features: FEATURE_KEYS },
   );
+  // A connection of the fake code-flow connector `oauth_probe` (`connections.oauth.*`), no secret.
+  const oauthConnection = await createConnection(
+    db,
+    actor,
+    {
+      id: newId(),
+      key: `o_${sentinel}`,
+      name: `${sentinel} oauth connection`,
+      connector: OAUTH_PROBE.key,
+      settings: {},
+    },
+    { features: FEATURE_KEYS },
+  );
   // The inbox bound to the published types, and a test channel made the way
   // `inbox.channels.create` makes it (its route claimed, its signing secret sealed).
   await bindInbox(db, actor, await publishedSchema(seeded.tenantId));
@@ -932,6 +946,7 @@ async function buildTenant(
     staleFileId,
     staffAccessId,
     connectionId: connection.id,
+    oauthConnectionId: oauthConnection.id,
     inboxChannelId: inboxChannel.id,
     inboxChannelVersion: inboxChannel.version,
     inboxLeadId: inbox.leadId,
@@ -992,6 +1007,7 @@ async function buildTenant(
       ids.staleFileId,
       ids.staffAccessId,
       ids.connectionId,
+      ids.oauthConnectionId,
       ids.inboxChannelId,
       ids.inboxLeadId,
       ids.inboxConversationId,
@@ -1172,6 +1188,23 @@ export async function refresh(t: Tenant): Promise<void> {
 }
 
 /**
+ * The fake code-flow connector of the suite (`connections.oauth.*`) and its client id and secret,
+ * so `connections.oauth.start` of A's own connection answers its URL.
+ */
+const OAUTH_PROBE = defineFakeOAuthConnector({
+  key: 'oauth_probe',
+  host: 'oauth-probe.example.test',
+  flow: 'code',
+});
+function configureOAuth(): void {
+  const oauth = OAUTH_PROBE.oauth;
+  if (oauth === undefined) throw new Error('the connector oauth_probe has no oauth');
+  // The variables the connector names (`OAUTH_FAKE_OAUTH_PROBE_*`), test values only.
+  process.env[oauth.clientIdEnv] = 'k1-oauth-probe-client';
+  process.env[oauth.clientSecretEnv] = 'k1-oauth-probe-secret';
+}
+
+/**
  * Push for the suite: a VAPID pair, the fake push service in a temp folder (no push leaves the
  * process), and the adapter's lookup seam answering a public address for every host.
  */
@@ -1187,6 +1220,7 @@ function configurePush(): void {
 /** Builds the world: A with one published version, B with three, both with an open draft. */
 export async function createWorld(app: TestApp): Promise<World> {
   configurePush();
+  configureOAuth();
   await ensurePlan();
   const run = hex(10);
   const shared = {
