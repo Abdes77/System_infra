@@ -380,29 +380,34 @@ export async function maintainDatedPartsOn(
     if (tables === null) return;
 
     // One run at a time per database: the later one waits for the earlier one's commit, at most
-    // `lock_timeout`, and then does what is left (usually nothing).
-    const asked = performance.now();
-    try {
-      await tx.savepoint((sp) =>
-        sp.unsafe('select pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended($1, 0))', [
-          RUN_LOCK,
-        ]),
-      );
-    } catch (e) {
-      if (sqlCode(e) !== LOCK_NOT_AVAILABLE) throw e;
-      out.push({
-        action: 'skipped',
-        part: null,
-        detail: 'another run is going on; retried at the next run',
-      });
-      return;
-    }
-    const waitedMs = performance.now() - asked;
-    if (waitedMs > 10) {
+    // `lock_timeout`, and then does what is left (usually nothing). The lock is first tried
+    // without waiting, so that `waited` means another run held it, not the round trips of a
+    // distant database (T11AS02a review).
+    const [free] = await tx.unsafe(
+      'select pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended($1, 0)) as got',
+      [RUN_LOCK],
+    );
+    if (free?.got !== true) {
+      const asked = performance.now();
+      try {
+        await tx.savepoint((sp) =>
+          sp.unsafe('select pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended($1, 0))', [
+            RUN_LOCK,
+          ]),
+        );
+      } catch (e) {
+        if (sqlCode(e) !== LOCK_NOT_AVAILABLE) throw e;
+        out.push({
+          action: 'skipped',
+          part: null,
+          detail: 'another run is going on; retried at the next run',
+        });
+        return;
+      }
       out.push({
         action: 'waited',
         part: null,
-        detail: `${Math.round(waitedMs)} ms for another run`,
+        detail: `${Math.round(performance.now() - asked)} ms for another run`,
       });
     }
 

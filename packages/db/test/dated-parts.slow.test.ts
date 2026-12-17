@@ -140,6 +140,55 @@ async function savesDuring<T>(
   }
 }
 
+/** `sql` with every statement, savepoint and transaction 15 ms later: a distant database. */
+function distant(sql: postgres.Sql): postgres.Sql {
+  const pause = () => new Promise((r) => setTimeout(r, 15));
+  type Fn = (...args: unknown[]) => unknown;
+  const wrap = <T extends object>(target: T): T =>
+    new Proxy(target, {
+      get(t, key, receiver) {
+        const value = Reflect.get(t, key, receiver) as unknown;
+        if (key === 'unsafe') {
+          return async (...args: unknown[]) => {
+            await pause();
+            return (value as Fn).apply(t, args);
+          };
+        }
+        if (key === 'begin' || key === 'savepoint') {
+          return (cb: (inner: object) => unknown) =>
+            (value as Fn).call(t, async (inner: object) => {
+              await pause();
+              return cb(wrap(inner));
+            });
+        }
+        return value;
+      },
+    });
+  return wrap(sql);
+}
+
+/** Runs `during` while another migrator session holds the run's advisory lock for `ms`. */
+async function holdRunLock<T>(ms: number, during: () => Promise<T>): Promise<T> {
+  const other = db.connect('migrator');
+  let locked: () => void = () => {};
+  const ready = new Promise<void>((r) => {
+    locked = r;
+  });
+  const holder = other.begin(async (tx) => {
+    await tx.unsafe(
+      `select pg_advisory_xact_lock(hashtextextended('lifecycle.dated_parts_maintain', 0))`,
+    );
+    locked();
+    await new Promise((r) => setTimeout(r, ms));
+  });
+  await ready;
+  try {
+    return await during();
+  } finally {
+    await holder;
+  }
+}
+
 const forced = () => expectAllForced((text) => mig.unsafe(text) as Promise<unknown[]>);
 
 beforeAll(async () => {
@@ -358,6 +407,32 @@ describe('the owner run of the dated parts on a scratch database', () => {
       expect(names(after, 'skipped')).toEqual([]);
       const all = (await datedPartsStatus('main', { env: db.env })).map((s) => s.part);
       for (let k = -120; k < -40; k++) expect(all).toContain(monthName(monthStart(k)));
+      await forced();
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
+
+  it(
+    'reports waited only when another run held the lock (not on a distant database), and skipped with nothing done past 500 ms (T11AS02a review)',
+    async () => {
+      // Nothing to do, on a connection 15 ms away per statement: no `waited`.
+      const far = await maintain(undefined, distant(mig));
+      expect(far.filter((r) => r.part === null)).toEqual([]);
+
+      // Another run holds the lock for 150 ms: this one waits, says so, and then runs.
+      const near = await holdRunLock(150, () => maintain());
+      expect(near[0]).toMatchObject({ action: 'waited', part: null });
+      expect(near.filter((r) => r.part === null)).toHaveLength(1);
+
+      // Held past the lock timeout: the run ends at once with one `skipped` and nothing else.
+      const late = await holdRunLock(900, () => maintain());
+      expect(late).toEqual([
+        {
+          action: 'skipped',
+          part: null,
+          detail: 'another run is going on; retried at the next run',
+        },
+      ]);
       await forced();
     },
     SCRATCH_TIMEOUT_MS,
