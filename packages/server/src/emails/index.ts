@@ -20,6 +20,12 @@ import {
   type NotificationEmailProps,
   notificationSubject,
 } from './notification.tsx';
+import { PortalCodeEmail, type PortalCodeEmailProps, portalCodeSubject } from './portal-code.tsx';
+import {
+  PortalInvitationEmail,
+  type PortalInvitationEmailProps,
+  portalInvitationSubject,
+} from './portal-invitation.tsx';
 import {
   SendingPausedEmail,
   type SendingPausedEmailProps,
@@ -42,6 +48,8 @@ export type {
   DomainNoticeKind,
   InvitationEmailProps,
   NotificationEmailProps,
+  PortalCodeEmailProps,
+  PortalInvitationEmailProps,
   SendingPausedEmailProps,
   SignInCodeEmailProps,
   StaffAccessEmailProps,
@@ -127,4 +135,25 @@ export function domainNoticeMessage(
   props: DomainNoticeEmailProps,
 ): Promise<EmailContent> {
   return message(to, domainNoticeSubject(props), createElement(DomainNoticeEmail, props));
+}
+
+/** The sign-in code email of a portal, ready for `sendEmail`. */
+export function portalCodeMessage(to: string, props: PortalCodeEmailProps): Promise<EmailContent> {
+  return message(
+    to,
+    portalCodeSubject(props.code, props.portalName, props.lang),
+    createElement(PortalCodeEmail, props),
+  );
+}
+
+/** The invitation to a portal, ready for `sendEmail`. */
+export function portalInvitationMessage(
+  to: string,
+  props: PortalInvitationEmailProps,
+): Promise<EmailContent> {
+  return message(
+    to,
+    portalInvitationSubject(props.inviter, props.portalName, props.lang),
+    createElement(PortalInvitationEmail, props),
+  );
 }

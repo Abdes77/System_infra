@@ -4,7 +4,16 @@
   "started_at": "2026-12-17T13:49:15Z",
   "runner": "01LiNewzrrdYbs51k6wyNkWr",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T20AS07",
+    "phase": "review",
+    "attempt": 1,
+    "base": "9dc259fac21e701a2a9e8539c85005337cb7ece1",
+    "issued": false,
+    "issued_at": "2026-12-17T20:07:29Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T20AS01": {
       "status": "done",
@@ -56,7 +65,16 @@
     },
     "T20AS07": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live portal",
+          "missing": [
+            "RESEND_API_KEY",
+            "LIVE_EMAIL_TO"
+          ]
+        }
+      ]
     },
     "T20AS08": {
       "status": "todo",
