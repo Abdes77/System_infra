@@ -19,6 +19,7 @@ export const STAFF_PERMISSIONS = [
   'usage.read',
   'credits.read',
   'credits.manage',
+  'design.manage',
   'jobs.read',
   'jobs.manage',
   'staff.manage',

@@ -1866,6 +1866,10 @@
         "label": "Manage service credits",
         "description": "Set the availability and the credit schedule, and compute, apply, hold or waive service credits."
       },
+      "design.manage": {
+        "label": "Choose the default design",
+        "description": "Choose the design pack every workspace shows unless it has chosen its own."
+      },
       "tenants.restore": {
         "label": "Restore tenants",
         "description": "Preview, start and cancel the restore of one tenant to a past moment, once its tenant_restore feature is on."

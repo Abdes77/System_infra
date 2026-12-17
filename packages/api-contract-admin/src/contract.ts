@@ -923,6 +923,25 @@ const tenantRestore = {
     ),
 };
 
+// The platform's default design pack (QDSN.3, QDSN.6; track TDSNS): the pack every workspace
+// shows unless it has its own choice and the feature `design.packs`. Every role that can open the
+// admin app reads it; `design.manage` changes it.
+export const platformDesignSchema = z.object({
+  /** The stored default; `default` without a row or for a key the registry does not know. */
+  pack: z.string(),
+  /** Every pack of the registry with its catalog name, `default` first. */
+  packs: z.array(z.object({ key: z.string(), nameKey: z.string() })),
+});
+export type PlatformDesign = z.infer<typeof platformDesignSchema>;
+
+const design = {
+  platformGet: adminProcedure('tenants.read').output(platformDesignSchema),
+  /** A key the registry does not know: `VALIDATION` `unknown_pack`. One staff audit row per call. */
+  platformSet: adminProcedure('design.manage')
+    .input(z.object({ pack: z.string().max(100) }))
+    .output(platformDesignSchema),
+};
+
 export const adminContract = {
   staff,
   staffRoles,
@@ -941,5 +960,6 @@ export const adminContract = {
   jobs,
   credits,
   tenantRestore,
+  design,
 };
 export type AdminContract = typeof adminContract;
