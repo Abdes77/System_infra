@@ -1,7 +1,8 @@
 // The route modules of the portal API besides the oRPC router (docs/design/part-20.md 4.2).
 // `open` routes are mounted before the hostname is resolved (health); `host` routes after the host
 // stage and the state gate, with `host`, `runtime`, `portalSettings` and `stage` on the context
-// but no session. The sign-in routes come with T20AS08 and T20AS09.
+// but no session. Each module gets the app's start floor and wait (`PortalRouteDeps`). The sign-in
+// start is in `signin.ts`; verify and sign-out come with T20AS09.
 import { getTenantDb } from '@erp/db';
 import type { Hono } from 'hono';
 import { readFile } from '../../adapters/files.ts';
@@ -12,12 +13,21 @@ import { fileAnswer, PUBLIC_FILE_KINDS } from '../../routes/files.ts';
 import { healthRoute } from '../../routes/health.ts';
 import type { PortalEnv } from '../context.ts';
 import { BOOTSTRAP_PATH } from '../state.ts';
+import { portalSignInStartRoute } from './signin.ts';
+
+/** What `createPortalApp` gives every route module. */
+export interface PortalRouteDeps {
+  /** The least time the sign-in start takes to answer, in ms. */
+  startMinMs: number;
+  /** How the sign-in start waits for its floor. */
+  sleep: (ms: number) => Promise<void>;
+}
 
 /** A route module of the portal API, like `RouteModule` of the member API. */
 export interface PortalRouteModule {
   name: string;
   stage: 'open' | 'host';
-  mount(app: Hono<PortalEnv>): void;
+  mount(app: Hono<PortalEnv>, deps: PortalRouteDeps): void;
 }
 
 /** Where the portal serves the tenant's logo. */
@@ -91,4 +101,5 @@ export const portalRoutes: readonly PortalRouteModule[] = [
   portalHealthRoute,
   portalBootstrapRoute,
   portalLogoRoute,
+  portalSignInStartRoute,
 ];

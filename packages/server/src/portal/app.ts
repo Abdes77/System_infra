@@ -29,12 +29,21 @@ import { defaultUsageWriter, type UsageWriter } from '../usage.ts';
 import type { PortalContext, PortalEnv } from './context.ts';
 import { PORTAL_DOMAIN_INVALID, portalDomainProblem } from './domain.ts';
 import { portalHostStage } from './host.ts';
-import { portalRoutes } from './routes/index.ts';
+import { type PortalRouteDeps, portalRoutes } from './routes/index.ts';
 import { PORTAL_RPC_PREFIX, portalRouter, portalRpcStage } from './rpc.ts';
+import { PORTAL_START_MIN_MS } from './signin.ts';
 import { portalSettingsReader, portalStateStage } from './state.ts';
 
-/** The floor of the sign-in start's answer (design 2.5, `PORTAL_START_MIN_MS`). */
-export const PORTAL_START_MIN_MS = 800;
+/** The floor of the sign-in start's answer (design 2.5); defined with the sign-in in `signin.ts`. */
+export { PORTAL_START_MIN_MS };
+
+/** The default wait of the start floor: a timer, set again while it fired early. */
+async function timerSleep(ms: number): Promise<void> {
+  const end = performance.now() + ms;
+  for (let left = ms; left > 0; left = end - performance.now()) {
+    await new Promise((resolve) => setTimeout(resolve, Math.ceil(left)));
+  }
+}
 
 /** No body of more than 2 MB is read on a portal host. */
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
@@ -48,9 +57,9 @@ export interface PortalAppDeps {
   usage?: UsageWriter;
   /** Called for an error no handler answered; default: Sentry when SENTRY_DSN is set. */
   reportError?: ErrorReporter;
-  /** The least time the sign-in start takes to answer (T20AS08); default 800 ms. */
+  /** The least time the sign-in start takes to answer; default `PORTAL_START_MIN_MS` (800 ms). */
   startMinMs?: number;
-  /** How the sign-in start waits (T20AS08); default a timer. */
+  /** How the sign-in start waits for its floor; default a timer. */
   sleep?: (ms: number) => Promise<void>;
 }
 
@@ -77,6 +86,10 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
   const report = deps.reportError ?? reportError;
   const runtime = runtimeReaderWith(planLimits, deps.now);
   const settings = portalSettingsReader(deps.now);
+  const routeDeps: PortalRouteDeps = {
+    startMinMs: deps.startMinMs ?? PORTAL_START_MIN_MS,
+    sleep: deps.sleep ?? timerSleep,
+  };
   // The shared stages are written for the member app's variables, which the portal's extend.
   const shared = app as unknown as Hono<AppEnv>;
 
@@ -102,7 +115,7 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
   // 2. build check.
   shared.use('*', buildCheck());
 
-  for (const m of portalRoutes) if (m.stage === 'open') m.mount(app);
+  for (const m of portalRoutes) if (m.stage === 'open') m.mount(app, routeDeps);
 
   // 3. the portal host, then the gate: runtime, feature `portal`, settings, the stage `shut`.
   shared.use('*', portalHostStage());
@@ -111,7 +124,7 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
   // Usage: one `usage_add` call when a request the gate let through ends.
   shared.use('*', usageStage(deps.usage ?? defaultUsageWriter));
 
-  for (const m of portalRoutes) if (m.stage === 'host') m.mount(app);
+  for (const m of portalRoutes) if (m.stage === 'host') m.mount(app, routeDeps);
 
   app.all(
     `${PORTAL_RPC_PREFIX}/*`,

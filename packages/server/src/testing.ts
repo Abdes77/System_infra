@@ -1,6 +1,8 @@
 // @erp/server/testing: helpers of the server tests (docs/contracts/tenancy.md §9). A stub throws
 // until the step named in its message replaces it. Nothing outside tests imports this file.
 import { FEATURE_KEYS } from '@erp/config';
+import type { DbTarget } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { createTestTenant, withConn } from '@erp/db/testing';
 import { readFakeInboxSince } from './adapters/email.ts';
 import { type ProviderEventStatus, signFakeEvent } from './adapters/email-provider.ts';
@@ -14,7 +16,7 @@ import {
   provisionOrganization,
 } from './auth/index.ts';
 import { instanceOf } from './auth/instance.ts';
-import { createPortalApp, type PortalAppDeps } from './portal/index.ts';
+import { createPortalApp, dropPortalSettings, type PortalAppDeps } from './portal/index.ts';
 import { EMAIL_EVENTS_PATH } from './routes/email-events.ts';
 
 export interface SeedTenantInput {
@@ -269,6 +271,93 @@ export function portalApp(deps: PortalAppDeps = {}): PortalTestApp {
   const app = createPortalApp({ ...deps, startMinMs: deps.startMinMs ?? 0 });
   const fetch = async (request: Request): Promise<Response> => app.fetch(request);
   return { fetch, as: (session, host) => clientOn(fetch, session, host) };
+}
+
+export interface SeedPortalUserInput {
+  tenantId: string;
+  /** Trimmed and lower-cased before it is stored. */
+  email: string;
+  /** Default 'Portal user'. */
+  name?: string;
+  /** The record the portal user stands for. */
+  record?: { typeId: string; id: string };
+  /** Accepted and ignored until T20B (portal roles): nothing is written. */
+  roleIds?: string[];
+  /** Default 'invited'. */
+  status?: 'invited' | 'active' | 'disabled';
+}
+
+/** The tenant database a tenant lives in, from `platform.tenants`. */
+async function targetOf(tenantId: string): Promise<DbTarget> {
+  const [row] = await withConn('migrator', 'platform', (c) =>
+    c.query<{ database_id: string }>('select database_id from platform.tenants where id = $1', [
+      tenantId,
+    ]),
+  );
+  if (!row) throw new Error(`seedPortalUser: no tenant ${tenantId}`);
+  return row.database_id === 'main' ? 'tenant' : `tenant:${row.database_id}`;
+}
+
+/**
+ * A portal user of a tenant, written directly as the migrator (docs/design/part-20.md 3.1). The
+ * tenant's portal is switched on first when it is off: the feature `portal` by
+ * `platform.tenant_overrides.features` (its key inserted into `platform.features` first, as no
+ * migration fills it) and an enabled `portal_settings` row; then `dropPortalSettings(tenantId)`,
+ * so every app of this process reads the row again. An app's tenant-state cache (30 s) is not
+ * dropped: make the app, or its first request of the tenant, after this call. Writes no
+ * environment variable and keeps nothing between calls.
+ */
+export async function seedPortalUser(
+  input: SeedPortalUserInput,
+): Promise<{ portalUserId: string }> {
+  const { tenantId } = input;
+  await withConn('migrator', 'platform', async (c) => {
+    await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
+      'portal',
+    ]);
+    await c.query(
+      `insert into platform.tenant_overrides (tenant_id, features) values ($1::uuid, $2::jsonb)
+       on conflict (tenant_id) do update
+         set features = platform.tenant_overrides.features || $2::jsonb
+         where (platform.tenant_overrides.features ->> 'portal') is distinct from 'true'`,
+      [tenantId, JSON.stringify({ portal: true })],
+    );
+  });
+  const portalUserId = newId();
+  await withConn('migrator', await targetOf(tenantId), async (c) => {
+    await c.query('begin');
+    try {
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+      await c.query(
+        `insert into tenant.portal_settings (tenant_id, enabled) values ($1::uuid, true)
+         on conflict (tenant_id) do update
+           set enabled = true, version = portal_settings.version + 1, updated_at = now()
+           where not portal_settings.enabled`,
+        [tenantId],
+      );
+      await c.query(
+        `insert into tenant.portal_users
+           (tenant_id, id, email, name, status, record_type_id, record_id, activated_at)
+         values ($1::uuid, $2::uuid, $3, $4, $5, $6::uuid, $7::uuid,
+                 case when $5 = 'active' then now() end)`,
+        [
+          tenantId,
+          portalUserId,
+          input.email.trim().toLowerCase(),
+          input.name ?? 'Portal user',
+          input.status ?? 'invited',
+          input.record?.typeId ?? null,
+          input.record?.id ?? null,
+        ],
+      );
+      await c.query('commit');
+    } catch (error) {
+      await c.query('rollback');
+      throw error;
+    }
+  });
+  dropPortalSettings(tenantId);
+  return { portalUserId };
 }
 
 /** Resend's event type of each delivery status (`email-provider.ts`, `parseEvent`). */

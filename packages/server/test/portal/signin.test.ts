@@ -1,0 +1,540 @@
+// The portal sign-in by emailed code (T20AS08, docs/design/part-20.md 2.5, 4.2, 5.2): the start.
+// An invited or active portal user of the host's tenant gets one code row (only its hash stored),
+// one audit row and one outbox row, and the code by email; an unknown or disabled address gets
+// nothing; every answer is `200 { challengeId }` and never comes before the floor. The limits per
+// user and per tenant hold under concurrent requests, and a portal switched off in another
+// process (the app's cache still on) issues nothing. Tenants of this file only; audit and outbox
+// rows are read as the migrator; the fake inbox only through `readFakeInboxSince`.
+import { createHash } from 'node:crypto';
+import { getTenantDb } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { readFakeInboxSince } from '../../src/adapters/email.ts';
+import { createPortalApp } from '../../src/portal/app.ts';
+import { portalDomain } from '../../src/portal/domain.ts';
+import {
+  PORTAL_CODE_TRIES,
+  PORTAL_CODE_TTL_S,
+  PORTAL_CODES_PER_HOUR,
+  PORTAL_START_MIN_MS,
+  PORTAL_TENANT_CODES_PER_HOUR,
+  startSignIn,
+} from '../../src/portal/signin.ts';
+import { portalApp, seedPortalUser } from '../../src/testing.ts';
+
+// Undone after each case, so the file shares its worker with other files.
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const START = '/api/portal/signin/start';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const CODE = /\b(\d{6})\b/;
+const DAY = 86_400_000;
+
+const tenants: TestTenant[] = [];
+let main: TestTenant;
+let full: TestTenant;
+let race: TestTenant;
+let off: TestTenant;
+let shut: TestTenant;
+let switched: TestTenant;
+
+/** One statement on the tenant's database as the migrator, inside the tenant's setting. */
+async function tsql<R extends Record<string, unknown>>(
+  t: TestTenant,
+  text: string,
+  params: unknown[] = [],
+): Promise<R[]> {
+  return withConn('migrator', t.target, async (c) => {
+    await c.query('begin');
+    try {
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
+      const rows = await c.query<R>(text, params);
+      await c.query('commit');
+      return rows;
+    } catch (error) {
+      await c.query('rollback');
+      throw error;
+    }
+  });
+}
+
+const platformSql = (text: string, params: unknown[] = []) =>
+  withConn('migrator', 'platform', (c) => c.query(text, params));
+
+/** Inserts `n` code rows of a user in one statement, made `ageMinutes` ago. */
+async function insertCodes(
+  t: TestTenant,
+  portalUserId: string,
+  n: number,
+  ageMinutes = 1,
+): Promise<string[]> {
+  const ids = Array.from({ length: n }, () => newId());
+  await tsql(
+    t,
+    `insert into tenant.portal_codes (tenant_id, id, portal_user_id, code_hash, created_at, expires_at)
+     select $1::uuid, id, $2::uuid, 'seeded', now() - make_interval(mins => $3),
+            now() - make_interval(mins => $3) + interval '10 minutes'
+       from unnest($4::uuid[]) as id`,
+    [t.tenantId, portalUserId, ageMinutes, ids],
+  );
+  return ids;
+}
+
+type CodeRow = { id: string; code_hash: string; ttl: number; attempts: number; used_at: unknown };
+const codeRows = (t: TestTenant, portalUserId: string) =>
+  tsql<CodeRow>(
+    t,
+    `select id, code_hash, extract(epoch from expires_at - created_at)::int as ttl, attempts, used_at
+       from tenant.portal_codes where tenant_id = $1::uuid and portal_user_id = $2::uuid
+      order by created_at, id`,
+    [t.tenantId, portalUserId],
+  );
+const tenantCodeCount = async (t: TestTenant): Promise<number> =>
+  (
+    await tsql<{ n: number }>(
+      t,
+      `select count(*)::int as n from tenant.portal_codes
+        where tenant_id = $1::uuid and created_at > now() - interval '60 minutes'`,
+      [t.tenantId],
+    )
+  )[0]?.n ?? -1;
+
+type AuditRow = {
+  action: string;
+  object_kind: string;
+  object_id: string;
+  detail: unknown;
+  actor_user_id: string | null;
+  actor_staff_id: string | null;
+  request_id: string;
+};
+const audits = (t: TestTenant) =>
+  tsql<AuditRow>(
+    t,
+    `select action, object_kind, object_id::text, detail, actor_user_id::text,
+            actor_staff_id::text, request_id
+       from tenant.audit_log where tenant_id = $1::uuid and action like 'portal.%' order by at`,
+    [t.tenantId],
+  );
+const outbox = (t: TestTenant) =>
+  tsql<{ topic: string; payload: unknown }>(
+    t,
+    `select topic, payload from tenant.outbox
+      where tenant_id = $1::uuid and topic like 'portal.%' order by created_at`,
+    [t.tenantId],
+  );
+const writes = async (t: TestTenant) => ({
+  codes: await tenantCodeCount(t),
+  audits: (await audits(t)).length,
+  outbox: (await outbox(t)).length,
+});
+
+const hostOf = (t: TestTenant): string => `${t.subdomain}.${portalDomain()}`;
+let n = 0;
+/** An address unique to this run. */
+const address = (tag: string): string => `portal-${tag}-${++n}-${newId().slice(-8)}@example.test`;
+
+async function tenant(): Promise<TestTenant> {
+  const t = await createTestTenant();
+  tenants.push(t);
+  return t;
+}
+
+/** The floor's waits of `floored`; its `sleep` resolves at once. */
+const waits: number[] = [];
+const app = portalApp();
+const floored = portalApp({
+  startMinMs: PORTAL_START_MIN_MS,
+  sleep: async (ms) => void waits.push(ms),
+});
+
+const start = (t: TestTenant, email: unknown, on = app) =>
+  on.as(null, hostOf(t)).post(START, { email });
+const raw = (t: TestTenant, body: string, on = app) =>
+  on.fetch(
+    new Request(`https://${hostOf(t)}${START}`, {
+      method: 'POST',
+      headers: { origin: `https://${hostOf(t)}`, 'content-type': 'application/json' },
+      body,
+    }),
+  );
+
+/** The code of the message to `to` since `since` whose code matches the row's hash. */
+async function mailedCode(to: string, since: number, row: CodeRow): Promise<string | undefined> {
+  for (const mail of await readFakeInboxSince(to, since)) {
+    const code = mail.subject.match(CODE)?.[1];
+    if (code && createHash('sha256').update(`${row.id}:${code}`).digest('hex') === row.code_hash)
+      return code;
+  }
+  return undefined;
+}
+
+let filler: string;
+beforeAll(async () => {
+  [main, full, race, off, shut, switched] = await Promise.all([
+    tenant(),
+    tenant(),
+    tenant(),
+    tenant(),
+    tenant(),
+    tenant(),
+  ]);
+  await Promise.all(
+    [main, full, race, off, shut, switched].map((t) =>
+      seedPortalUser({ tenantId: t.tenantId, email: address('seed') }),
+    ),
+  );
+  await tsql(
+    main,
+    `update tenant.portal_settings set title = $2::jsonb where tenant_id = $1::uuid`,
+    [main.tenantId, JSON.stringify({ en: 'Help desk', fr: 'Aide' })],
+  );
+  await tsql(off, `update tenant.portal_settings set enabled = false where tenant_id = $1::uuid`, [
+    off.tenantId,
+  ]);
+  await platformSql(
+    `insert into platform.tenant_billing (tenant_id, past_due_since, updated_at)
+     values ($1::uuid, $2, now())
+     on conflict (tenant_id) do update set past_due_since = $2, updated_at = now()`,
+    [shut.tenantId, new Date(Date.now() - 31 * DAY)],
+  );
+  ({ portalUserId: filler } = await seedPortalUser({
+    tenantId: full.tenantId,
+    email: address('filler'),
+  }));
+});
+
+afterAll(async () => {
+  for (const t of tenants) await purgeTenant(t.tenantId);
+});
+
+describe('signin start', () => {
+  it('start: the constants of design 4.2', () => {
+    expect(PORTAL_CODE_TTL_S).toBe(600);
+    expect(PORTAL_CODE_TRIES).toBe(5);
+    expect(PORTAL_CODES_PER_HOUR).toBe(5);
+    expect(PORTAL_TENANT_CODES_PER_HOUR).toBe(200);
+    expect(PORTAL_START_MIN_MS).toBe(800);
+  });
+
+  it.each(['invited', 'active'] as const)(
+    'start: an %s user gets one hashed code valid 10 minutes, one audit and one outbox row, and the email',
+    async (status) => {
+      const email = address(status);
+      const { portalUserId } = await seedPortalUser({ tenantId: main.tenantId, email, status });
+      const before = await writes(main);
+      const since = Date.now();
+      const res = await start(main, email);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { challengeId: string };
+      expect(Object.keys(body)).toEqual(['challengeId']);
+
+      const rows = await codeRows(main, portalUserId);
+      expect(rows).toHaveLength(1);
+      const [row] = rows as [CodeRow];
+      expect(row.id).toBe(body.challengeId);
+      expect(row.ttl).toBe(600);
+      expect(row.attempts).toBe(0);
+      expect(row.used_at).toBeNull();
+      expect(row.code_hash).toMatch(/^[0-9a-f]{64}$/);
+      const code = await mailedCode(email, since, row);
+      expect(code).toMatch(/^\d{6}$/);
+      expect(row.code_hash).not.toContain(code);
+      const [mail] = await readFakeInboxSince(email, since);
+      expect(mail?.subject).toContain('Help desk');
+
+      const audit = (await audits(main)).filter((a) => a.object_id === portalUserId);
+      expect(audit).toEqual([
+        {
+          action: 'portal.signin.code',
+          object_kind: 'portal_user',
+          object_id: portalUserId,
+          detail: { portalUserId },
+          actor_user_id: null,
+          actor_staff_id: null,
+          request_id: expect.stringMatching(/^p-/),
+        },
+      ]);
+      const events = (await outbox(main)).filter(
+        (e) => (e.payload as { portalUserId?: string }).portalUserId === portalUserId,
+      );
+      expect(events).toEqual([{ topic: 'portal.signin.code_issued', payload: { portalUserId } }]);
+      expect(JSON.stringify([audit, events])).not.toContain('@');
+      expect(await writes(main)).toEqual({
+        codes: before.codes + 1,
+        audits: before.audits + 1,
+        outbox: before.outbox + 1,
+      });
+      const [user] = await tsql<{ status: string }>(
+        main,
+        'select status from tenant.portal_users where tenant_id = $1::uuid and id = $2::uuid',
+        [main.tenantId, portalUserId],
+      );
+      expect(user?.status).toBe(status);
+    },
+  );
+
+  it('start: unknown and disabled addresses get no code, audit, outbox row or email', async () => {
+    const unknown = address('unknown');
+    const disabled = address('disabled');
+    const { portalUserId } = await seedPortalUser({
+      tenantId: main.tenantId,
+      email: disabled,
+      status: 'disabled',
+    });
+    const before = await writes(main);
+    const since = Date.now();
+    for (const email of [unknown, disabled]) {
+      const res = await start(main, email);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { challengeId: string };
+      expect(Object.keys(body)).toEqual(['challengeId']);
+      expect(body.challengeId).toMatch(UUID);
+    }
+    expect(await codeRows(main, portalUserId)).toEqual([]);
+    expect(await writes(main)).toEqual(before);
+    expect(await readFakeInboxSince(unknown, since)).toEqual([]);
+    expect(await readFakeInboxSince(disabled, since)).toEqual([]);
+  });
+
+  it('start: known, unknown and disabled answer alike and none before the floor', async () => {
+    const known = address('floor-known');
+    const disabled = address('floor-disabled');
+    await seedPortalUser({ tenantId: main.tenantId, email: known });
+    await seedPortalUser({ tenantId: main.tenantId, email: disabled, status: 'disabled' });
+    const answers: { status: number; keys: string[]; id: string }[] = [];
+    for (const email of [known, address('floor-unknown'), disabled]) {
+      waits.length = 0;
+      const began = performance.now();
+      const res = await start(main, email, floored);
+      const elapsed = performance.now() - began;
+      const body = (await res.json()) as { challengeId: string };
+      answers.push({ status: res.status, keys: Object.keys(body), id: body.challengeId });
+      // One wait, of what was left of the floor when the work was done.
+      expect(waits).toHaveLength(1);
+      const [wait] = waits as [number];
+      expect(wait).toBeGreaterThan(0);
+      expect(wait).toBeLessThanOrEqual(PORTAL_START_MIN_MS);
+      expect(wait).toBeGreaterThanOrEqual(PORTAL_START_MIN_MS - elapsed);
+    }
+    for (const a of answers) {
+      expect(a.status).toBe(200);
+      expect(a.keys).toEqual(['challengeId']);
+      expect(a.id).toMatch(UUID);
+    }
+    expect(new Set(answers.map((a) => a.id)).size).toBe(3);
+  });
+
+  it("start: createPortalApp's default floor of 800 ms holds on the real clock", async () => {
+    const real = createPortalApp({ usage: async () => {} });
+    const began = performance.now();
+    const res = await real.fetch(
+      new Request(`https://${hostOf(main)}${START}`, {
+        method: 'POST',
+        headers: { origin: `https://${hostOf(main)}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ email: address('real-clock') }),
+      }),
+    );
+    const elapsed = performance.now() - began;
+    expect(res.status).toBe(200);
+    expect(elapsed).toBeGreaterThanOrEqual(PORTAL_START_MIN_MS);
+  });
+
+  it('start: the address is trimmed and lower-cased', async () => {
+    const { portalUserId } = await seedPortalUser({
+      tenantId: main.tenantId,
+      email: 'bob@example.test',
+    });
+    const since = Date.now();
+    const res = await start(main, '  Bob@Example.TEST ');
+    expect(res.status).toBe(200);
+    const { challengeId } = (await res.json()) as { challengeId: string };
+    const rows = await codeRows(main, portalUserId);
+    expect(rows.map((r) => r.id)).toEqual([challengeId]);
+    expect(await mailedCode('bob@example.test', since, rows[0] as CodeRow)).toMatch(/^\d{6}$/);
+  });
+
+  it('start: the sixth code of a user in an hour is refused, with the same answer', async () => {
+    const email = address('sixth');
+    const { portalUserId } = await seedPortalUser({ tenantId: main.tenantId, email });
+    for (let i = 0; i < PORTAL_CODES_PER_HOUR; i += 1) {
+      expect((await start(main, email)).status).toBe(200);
+    }
+    expect(await codeRows(main, portalUserId)).toHaveLength(5);
+    const before = await writes(main);
+    const since = Date.now();
+    const res = await start(main, email);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { challengeId: string };
+    expect(Object.keys(body)).toEqual(['challengeId']);
+    expect(body.challengeId).toMatch(UUID);
+    expect(await codeRows(main, portalUserId)).toHaveLength(5);
+    expect(await writes(main)).toEqual(before);
+    expect(await readFakeInboxSince(email, since)).toEqual([]);
+  });
+
+  it("start: the tenant's 201st code in an hour is refused", async () => {
+    await insertCodes(full, filler, PORTAL_TENANT_CODES_PER_HOUR);
+    const email = address('tenant-limit');
+    const { portalUserId } = await seedPortalUser({ tenantId: full.tenantId, email });
+    const before = await writes(full);
+    expect(before.codes).toBe(200);
+    const since = Date.now();
+    const res = await start(full, email);
+    expect(res.status).toBe(200);
+    expect(Object.keys((await res.json()) as object)).toEqual(['challengeId']);
+    expect(await codeRows(full, portalUserId)).toEqual([]);
+    expect(await writes(full)).toEqual(before);
+    expect(await readFakeInboxSince(email, since)).toEqual([]);
+  });
+
+  it('start: two concurrent starts of a user at four codes issue one more at most', async () => {
+    const email = address('concurrent');
+    const { portalUserId } = await seedPortalUser({ tenantId: main.tenantId, email });
+    await insertCodes(main, portalUserId, PORTAL_CODES_PER_HOUR - 1);
+    const since = Date.now();
+    const answers = await Promise.all([start(main, email), start(main, email)]);
+    expect(answers.map((r) => r.status)).toEqual([200, 200]);
+    expect(await codeRows(main, portalUserId)).toHaveLength(PORTAL_CODES_PER_HOUR);
+    expect(await readFakeInboxSince(email, since)).toHaveLength(1);
+    const audit = (await audits(main)).filter((a) => a.object_id === portalUserId);
+    expect(audit).toHaveLength(1);
+  });
+
+  it('start: concurrent starts of two users at 199 tenant codes issue one at most', async () => {
+    const { portalUserId: seeded } = await seedPortalUser({
+      tenantId: race.tenantId,
+      email: address('race-filler'),
+    });
+    await insertCodes(race, seeded, PORTAL_TENANT_CODES_PER_HOUR - 1);
+    const a = address('race-a');
+    const b = address('race-b');
+    await seedPortalUser({ tenantId: race.tenantId, email: a });
+    await seedPortalUser({ tenantId: race.tenantId, email: b });
+    const since = Date.now();
+    const answers = await Promise.all([start(race, a), start(race, b)]);
+    expect(answers.map((r) => r.status)).toEqual([200, 200]);
+    expect(await tenantCodeCount(race)).toBe(PORTAL_TENANT_CODES_PER_HOUR);
+    const mails = [
+      ...(await readFakeInboxSince(a, since)),
+      ...(await readFakeInboxSince(b, since)),
+    ];
+    expect(mails).toHaveLength(1);
+    expect((await audits(race)).length).toBe(1);
+  });
+
+  it("start: a portal switched off while the app's cache says on issues nothing", async () => {
+    const email = address('switched');
+    const { portalUserId } = await seedPortalUser({ tenantId: switched.tenantId, email });
+    // The app reads (and caches) the settings row: the portal is on.
+    expect((await app.as(null, hostOf(switched)).get('/api/portal/bootstrap')).status).toBe(200);
+    // Another process switches it off; this process's cache is not dropped.
+    await tsql(
+      switched,
+      `update tenant.portal_settings set enabled = false where tenant_id = $1::uuid`,
+      [switched.tenantId],
+    );
+    const before = await writes(switched);
+    const since = Date.now();
+    const res = await start(switched, email);
+    expect(res.status).toBe(200);
+    expect(Object.keys((await res.json()) as object)).toEqual(['challengeId']);
+    expect(await codeRows(switched, portalUserId)).toEqual([]);
+    expect(await writes(switched)).toEqual(before);
+    expect(await readFakeInboxSince(email, since)).toEqual([]);
+  });
+
+  it("start: a user's codes older than 24 hours are deleted at the next issue", async () => {
+    const email = address('old');
+    const { portalUserId } = await seedPortalUser({ tenantId: main.tenantId, email });
+    const [old] = await insertCodes(main, portalUserId, 1, 25 * 60);
+    const [recent] = await insertCodes(main, portalUserId, 1, 23 * 60);
+    const other = address('old-other');
+    const { portalUserId: otherId } = await seedPortalUser({
+      tenantId: main.tenantId,
+      email: other,
+    });
+    const [othersOld] = await insertCodes(main, otherId, 1, 25 * 60);
+    const res = await start(main, email);
+    const { challengeId } = (await res.json()) as { challengeId: string };
+    const ids = (await codeRows(main, portalUserId)).map((r) => r.id);
+    expect(ids).not.toContain(old);
+    expect(ids.sort()).toEqual([recent, challengeId].sort());
+    expect((await codeRows(main, otherId)).map((r) => r.id)).toEqual([othersOld]);
+  });
+
+  it('start: malformed bodies answer 400 at once and write nothing', async () => {
+    const before = await writes(main);
+    waits.length = 0;
+    const bodies = [
+      'not json',
+      '',
+      'null',
+      '[]',
+      '"a@example.test"',
+      '{}',
+      JSON.stringify({ email: 5 }),
+      JSON.stringify({ email: null }),
+      JSON.stringify({ email: `${'a'.repeat(242)}@example.test` }),
+    ];
+    for (const body of bodies) {
+      const res = await raw(main, body, floored);
+      expect(res.status, body).toBe(400);
+      expect(await res.json()).toEqual({ code: 'BAD_REQUEST' });
+    }
+    expect(waits).toEqual([]);
+    expect(await writes(main)).toEqual(before);
+  });
+
+  it('start: a portal that is off answers 404', async () => {
+    const res = await start(off, address('off'));
+    expect(res.status).toBe(404);
+  });
+
+  it('start: a shut workspace answers 402', async () => {
+    const res = await start(shut, address('shut'));
+    expect(res.status).toBe(402);
+    expect(((await res.json()) as { json: { code: string } }).json.code).toBe('TENANT_LOCKED');
+  });
+
+  it('start: a failed send is logged without the address or the code and changes nothing in the answer', async () => {
+    const email = address('send-fails');
+    const { portalUserId } = await seedPortalUser({ tenantId: main.tenantId, email });
+    const logged: string[] = [];
+    vi.spyOn(console, 'error').mockImplementation(
+      (line: unknown) => void logged.push(String(line)),
+    );
+    let sent: { to: string; code: string; portalName: string } | undefined;
+    const result = await startSignIn({
+      tenant: {
+        id: main.tenantId,
+        name: 'Main',
+        subdomain: main.subdomain,
+        host: hostOf(main),
+        databaseId: main.databaseId,
+        region: 'eu',
+        branding: {},
+      },
+      db: getTenantDb(main.tenantId),
+      requestId: 'p-send-fails',
+      email,
+      minMs: 0,
+      sleep: async () => {},
+      send: async (input) => {
+        sent = input;
+        throw new Error(`provider refused ${input.to} for ${input.code}`);
+      },
+    });
+    const rows = await codeRows(main, portalUserId);
+    expect(rows.map((r) => r.id)).toEqual([result.challengeId]);
+    expect(sent?.to).toBe(email);
+    expect(sent?.portalName).toBe('Help desk');
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toContain('portal: sign-in code not sent');
+    expect(logged[0]).not.toContain(email);
+    expect(logged[0]).not.toContain(sent?.code);
+  });
+});

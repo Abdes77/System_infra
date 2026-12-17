@@ -19,12 +19,14 @@ export {
 export { portalHostStage, resolvePortalHost } from './host.ts';
 export {
   PORTAL_LOGO_PATH,
+  type PortalRouteDeps,
   type PortalRouteModule,
   portalBootstrapRoute,
   portalHealthRoute,
   portalLogoRoute,
   portalRoutes,
 } from './routes/index.ts';
+export { PORTAL_SIGNIN_START_PATH, portalSignInStartRoute } from './routes/signin.ts';
 export {
   PORTAL_RPC_PREFIX,
   type PortalRpcDeps,
@@ -32,6 +34,15 @@ export {
   portalRouter,
   portalRpcStage,
 } from './rpc.ts';
+export {
+  PORTAL_CODE_TRIES,
+  PORTAL_CODE_TTL_S,
+  PORTAL_CODES_PER_HOUR,
+  PORTAL_TENANT_CODES_PER_HOUR,
+  type StartSignInInput,
+  type StartSignInResult,
+  startSignIn,
+} from './signin.ts';
 export {
   BOOTSTRAP_PATH,
   dropPortalSettings,
