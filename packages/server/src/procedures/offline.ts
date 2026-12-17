@@ -4,15 +4,25 @@
 // `push.subscribe` refuses staff) and in a preview (`previewAsked`: the context's schema and
 // configuration are then the draft's), before any input is checked. `../offline/settings.ts`
 // checks the input and writes.
+//
+// The member's procedures (T21BS03) need no grant but `devicesAll` (`manageMembers`, checked by
+// the request path); `deviceRevoke` reads the same grant through `holdsGrant` to revoke another
+// member's device. Eligibility comes from `../offline/eligibility.ts`, the devices from
+// `../offline/devices.ts`; a refused enrolment answers `FORBIDDEN` with `data.reason`.
+import { holdsGrant } from '../context.ts';
 import { previewAsked } from '../device/mode.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { enroll, listAll, listMine, NotEligibleError, revoke } from '../offline/devices.ts';
+import { eligibilityOf } from '../offline/eligibility.ts';
 import {
+  type OfflineSettings,
   readSettings,
   removeWorkingSet,
   setWorkingSet,
   writeSettings,
 } from '../offline/settings.ts';
 import { impl } from './base.ts';
+import { readablePolicy } from './device.ts';
 import { mapped } from './records.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
@@ -22,6 +32,14 @@ function refuseWrite(t: TenantContext, errors: unknown): void {
   if (t.session.supportStaffId || previewAsked(t.headers)) {
     throw (errors as Raise).FORBIDDEN?.();
   }
+}
+
+/** The working sets whose type is in the schema and readable for the caller. */
+function readableWorkingSets(t: TenantContext, settings: OfflineSettings) {
+  const types = new Set(t.schema.types.map((type) => type.id));
+  return settings.workingSets.filter(
+    (ws) => types.has(ws.typeId) && readablePolicy(t, ws.typeId) !== null,
+  );
 }
 
 export const offline = {
@@ -48,5 +66,46 @@ export const offline = {
     return mapped(errors, async () => ({
       workingSets: await removeWorkingSet(t, input.typeId),
     }));
+  }),
+
+  policy: impl.offline.policy.handler(async ({ context }) => {
+    const t = tenantContext(context);
+    const settings = await readSettings(t);
+    return {
+      ...eligibilityOf(t, settings),
+      maxDays: settings.maxDays,
+      workingSets: readableWorkingSets(t, settings),
+    };
+  }),
+
+  enroll: impl.offline.enroll.handler(({ input, context, errors }) => {
+    const t = tenantContext(context);
+    return mapped(errors, async () => {
+      try {
+        return await enroll(t, input.label);
+      } catch (error) {
+        if (error instanceof NotEligibleError) {
+          throw (errors as Raise).FORBIDDEN?.({ data: { reason: error.reason } });
+        }
+        throw error;
+      }
+    });
+  }),
+
+  devices: impl.offline.devices.handler(async ({ context }) => {
+    const t = tenantContext(context);
+    return { devices: await listMine(t) };
+  }),
+
+  devicesAll: impl.offline.devicesAll.handler(async ({ context }) => {
+    const t = tenantContext(context);
+    return { devices: await listAll(t) };
+  }),
+
+  deviceRevoke: impl.offline.deviceRevoke.handler(async ({ input, context, errors }) => {
+    const t = tenantContext(context);
+    const revoked = await revoke(t, input.deviceId, await holdsGrant(t, 'manageMembers'));
+    if (!revoked) throw (errors as Raise).NOT_FOUND?.();
+    return revoked;
   }),
 };
