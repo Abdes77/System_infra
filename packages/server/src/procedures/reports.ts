@@ -87,12 +87,20 @@ function isDate(value: string): boolean {
   return at.getUTCFullYear() === year && at.getUTCMonth() === month - 1 && at.getUTCDate() === day;
 }
 
+/**
+ * Text PostgreSQL's `jsonb` does not store: a NUL character, or half of a surrogate pair (as
+ * `unstorable` of workflows/hooks.ts). Such a value is no text: refused, never a failed statement.
+ */
+function unstorable(text: string): boolean {
+  return text.includes('\u0000') || /\p{Cs}/u.test(text);
+}
+
 /** Whether `value` is a value of a page variable of `type` (null always is). */
 function fits(type: PageVariable['type'], value: VarValue): boolean {
   if (value === null) return true;
   switch (type) {
     case 'text':
-      return typeof value === 'string';
+      return typeof value === 'string' && !unstorable(value);
     case 'number':
       return typeof value === 'number' && Number.isFinite(value);
     case 'boolean':

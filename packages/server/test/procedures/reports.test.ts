@@ -343,6 +343,14 @@ describe('reports.export', () => {
         code: 'invalid',
       })),
     );
+    // Text PostgreSQL's `jsonb` cannot store (a NUL character, half of a surrogate pair) is no
+    // text value: refused as the variable's, never a failed statement.
+    expect(
+      issuesOf(await exportOf(admin, { pageId: TYPED, vars: { label: 'a\u0000b', n: 1 } })),
+    ).toEqual([{ path: 'vars.label', code: 'invalid' }]);
+    expect(issuesOf(await exportOf(admin, { pageId: TYPED, vars: { label: 'a\ud800' } }))).toEqual([
+      { path: 'vars.label', code: 'invalid' },
+    ]);
     // A name of another page, a variable that is no id, a lone wrong value.
     expect(issuesOf(await exportOf(admin, { vars: { label: 'x' } }))).toEqual([
       { path: 'vars.label', code: 'invalid' },
