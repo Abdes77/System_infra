@@ -1,0 +1,977 @@
+{
+  "version": 1,
+  "project": "erp-final-TINT",
+  "branch": "claude/final-build-tint",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 900,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmnLmuDPZEVFLkCUh1H",
+  "requirements": {
+    "Q37.70": "IntegrationAdapter interface (key, connector, objects, push) with the common code (upsert by email or phone, lasting or passing errors, rate-limit waits) and a registry of adapters",
+    "Q37.71": "Connectors and adapters hubspot, gohighlevel, housecall_pro ported from the source, with the narrow no-crm-code exception for vendor files",
+    "Q37.72": "A mapping is JSON {source, target, transform?}; only fields the saver can read and the rule's role does not hide are allowed",
+    "Q37.73": "Tenant tables 3750 integration_sync_rules and 3751 integration_events: protected, Drizzle, row factories, client-role extras, restore kinds",
+    "Q37.74": "Job integrations.plan on record.created and record.updated: one journal row per matching active rule, idempotency key <event id>:<rule id>, records read as the rule's role",
+    "Q37.75": "Job integrations.deliver: one push per journal row through callConnector (source integrations), newest values, pending/sent/skipped/failed, retries up to 24 hours, vendor id kept, no row stranded",
+    "Q37.76": "Procedures integrations.rules.list/create/update/remove/test and integrations.events.list/retry with grant config.edit.workflows and features integrations.* (off)",
+    "Q37.77": "Isolation and permissions: no record or connection of another tenant, no hidden field, jobs of A touch nothing of B, no token in answers or logs",
+    "Q37.78": "No screen and no browser test; screens recorded in UI_DEFERRED; ported files recorded in THIRD_PARTY; documents refreshed"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation",
+      "target": "0 leaks; tenant tables covered n of n with integration_sync_rules and integration_events; the 7 integrations.* procedures and the jobs integrations.plan, integrations.deliver, integrations.sweep covered",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TINTS14"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TINTS14"
+    },
+    {
+      "id": "K4",
+      "name": "Upgrade",
+      "target": "passes with tenant 3750, 3751, 3752",
+      "how": "pnpm kpi:k4 --gate",
+      "step": "TINTS14"
+    },
+    {
+      "id": "K3-K7",
+      "name": "K3, K5, K6, K7",
+      "target": "not worse than main",
+      "how": "pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
+      "step": "TINTS14"
+    },
+    {
+      "id": "KINT1",
+      "name": "Delivery",
+      "target": "fake vendors: 500 record events, each planned once and pushed once; forced failures retried; 0 duplicate vendor objects",
+      "how": "INTEGRATIONS_KPI=1 pnpm test packages/server/test/integrations/deliver.test.ts",
+      "step": "TINTS09"
+    },
+    {
+      "id": "KINT2",
+      "name": "Adapters",
+      "target": "the source's connector cases pass for the three vendors (at least 10 HubSpot, 7 GoHighLevel, 6 Housecall Pro cases)",
+      "how": "pnpm test packages/server/test/integrations/adapters.test.ts",
+      "step": "TINTS07"
+    },
+    {
+      "id": "KE2E",
+      "name": "Browser suite",
+      "target": "0 new tests; 2,100 s cap untouched",
+      "how": "git diff --stat origin/main...HEAD -- e2e is empty",
+      "step": "TINTS14"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Tables and the adapter contract"
+    },
+    {
+      "id": "M2",
+      "title": "Mapping and the check exception"
+    },
+    {
+      "id": "M3",
+      "title": "The three vendors"
+    },
+    {
+      "id": "M4",
+      "title": "Planning and delivery"
+    },
+    {
+      "id": "M5",
+      "title": "Procedures"
+    },
+    {
+      "id": "M6",
+      "title": "Hardening, independent review, acceptance, documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TINTS01",
+      "title": "Tables: sync rules, the delivery journal, and the call source integrations",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Two tables and one check widening fully specified by the brief, so opus at medium; tenant isolation changes, so an independent opus high review (Fable owed).",
+      "depends_on": [],
+      "covers": [
+        "Q37.73",
+        "Q37.75"
+      ],
+      "checks": [
+        "pnpm db:migrate && pnpm db:migrate",
+        "pnpm db:migrate --target test && pnpm db:migrate --target test",
+        "pnpm check:migrations",
+        "pnpm test packages/db/test/integration-tables.test.ts packages/db/test/connections-tables.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/security",
+        "pnpm test:contract packages/db/test/contract/client-role.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "K4_STEP=TINTS01 pnpm kpi:k4 --gate",
+          "timeout_s": 1800
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ]
+    },
+    {
+      "id": "TINTS02",
+      "title": "Adapter interface, common code, adapter registry and the fake-vendor harness",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Sets the contract every vendor and the delivery job build on (parent objects, the call source) and touches callConnector on the gate path, so opus at high with an opus high review.",
+      "depends_on": [
+        "TINTS01"
+      ],
+      "covers": [
+        "Q37.70"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/integrations/common.test.ts packages/server/test/integrations/registry.test.ts packages/server/test/connectors/call.test.ts packages/server/test/connectors/leak.test.ts packages/server/test/inbox/leads-resolve.test.ts",
+        "node tools/checks/egress-only.mjs",
+        "pnpm check:licences",
+        "grep -q 'export interface IntegrationAdapter' packages/server/src/integrations/adapter.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ]
+    },
+    {
+      "id": "TINTS03",
+      "title": "Mapping: JSON field mappings, transforms and the hidden-field check",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Pure functions against a contract the brief fixes in detail, with unit tests, so sonnet at high; an opus high review catches a wrong hidden-field or money rule.",
+      "depends_on": [
+        "TINTS02"
+      ],
+      "covers": [
+        "Q37.72"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/integrations/mapping.test.ts",
+        "pnpm check:no-eval",
+        "pnpm check:licences"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ]
+    },
+    {
+      "id": "TINTS04",
+      "title": "The no-crm-code exception for vendor API files",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "A small change to a shared check whose narrowness matters, so opus at medium; an independent opus high review because it changes a check (Fable owed).",
+      "depends_on": [],
+      "covers": [
+        "Q37.71"
+      ],
+      "checks": [
+        "pnpm test tools/checks/test/no-crm-code.test.ts",
+        "pnpm check:no-crm-code",
+        "pnpm check:selftest",
+        "grep -q 'TINTS04: tools/checks/no-crm-code.mjs' docs/DECISIONS.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ]
+    },
+    {
+      "id": "TINTS05",
+      "title": "HubSpot connector and adapter (the exemplar)",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The first vendor sets the pattern the other two copy and writes it down, so opus at high with an opus high review.",
+      "depends_on": [
+        "TINTS03",
+        "TINTS04"
+      ],
+      "covers": [
+        "Q37.71"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/integrations/adapters.test.ts packages/server/test/connectors/registry.test.ts",
+        "test $(grep -cE \"(it|test)\\\\(['\\\"\\`]HubSpot: \" packages/server/test/integrations/adapters.test.ts) -ge 10",
+        "pnpm check:no-crm-code",
+        "node tools/checks/egress-only.mjs",
+        "env -u LIVE_HUBSPOT_TOKEN pnpm test:live integrations-hubspot",
+        {
+          "cmd": "pnpm test:live integrations-hubspot",
+          "needs_env": [
+            "LIVE_HUBSPOT_TOKEN"
+          ]
+        },
+        "grep -q '^## Add an integration adapter' docs/HOWTO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/checks",
+        "packages/server/src/integrations/adapter.ts",
+        "packages/server/src/integrations/common.ts",
+        "packages/server/src/integrations/registry.ts",
+        "packages/server/src/integrations/mapping.ts"
+      ]
+    },
+    {
+      "id": "TINTS06",
+      "title": "GoHighLevel connector and adapter, following the exemplar",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Same shape as TINTS05 with the pattern written down and the source to port, so sonnet at high; an opus high review catches vendor-shape and reuse mistakes.",
+      "depends_on": [
+        "TINTS05"
+      ],
+      "covers": [
+        "Q37.71"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/integrations/adapters.test.ts packages/server/test/connectors/registry.test.ts",
+        "test $(grep -cE \"(it|test)\\\\(['\\\"\\`]GoHighLevel: \" packages/server/test/integrations/adapters.test.ts) -ge 7",
+        "test $(grep -cE \"(it|test)\\\\(['\\\"\\`]HubSpot: \" packages/server/test/integrations/adapters.test.ts) -ge 10",
+        "pnpm check:no-crm-code",
+        "node tools/checks/egress-only.mjs",
+        "env -u LIVE_GOHIGHLEVEL_TOKEN -u LIVE_GOHIGHLEVEL_LOCATION_ID pnpm test:live integrations-gohighlevel",
+        {
+          "cmd": "pnpm test:live integrations-gohighlevel",
+          "needs_env": [
+            "LIVE_GOHIGHLEVEL_TOKEN",
+            "LIVE_GOHIGHLEVEL_LOCATION_ID"
+          ]
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/checks",
+        "packages/server/src/integrations/adapter.ts",
+        "packages/server/src/integrations/common.ts",
+        "packages/server/src/integrations/registry.ts",
+        "packages/server/src/integrations/mapping.ts",
+        "packages/server/src/connectors/types/hubspot.ts",
+        "packages/server/src/integrations/adapters/hubspot.ts"
+      ]
+    },
+    {
+      "id": "TINTS07",
+      "title": "Housecall Pro connector and adapter, following the exemplar",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Same shape as TINTS05 with the pattern written down and the source to port, so sonnet at high; an opus high review catches vendor-shape and reuse mistakes.",
+      "depends_on": [
+        "TINTS05"
+      ],
+      "covers": [
+        "Q37.71"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/integrations/adapters.test.ts packages/server/test/connectors/registry.test.ts",
+        "test $(grep -cE \"(it|test)\\\\(['\\\"\\`]Housecall Pro: \" packages/server/test/integrations/adapters.test.ts) -ge 6",
+        "test $(grep -cE \"(it|test)\\\\(['\\\"\\`]HubSpot: \" packages/server/test/integrations/adapters.test.ts) -ge 10",
+        "pnpm check:no-crm-code",
+        "node tools/checks/egress-only.mjs",
+        "env -u LIVE_HOUSECALL_PRO_API_KEY pnpm test:live integrations-housecall-pro",
+        {
+          "cmd": "pnpm test:live integrations-housecall-pro",
+          "needs_env": [
+            "LIVE_HOUSECALL_PRO_API_KEY"
+          ]
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/checks",
+        "packages/server/src/integrations/adapter.ts",
+        "packages/server/src/integrations/common.ts",
+        "packages/server/src/integrations/registry.ts",
+        "packages/server/src/integrations/mapping.ts",
+        "packages/server/src/connectors/types/hubspot.ts",
+        "packages/server/src/integrations/adapters/hubspot.ts",
+        "packages/server/src/connectors/types/gohighlevel.ts",
+        "packages/server/src/integrations/adapters/gohighlevel.ts"
+      ]
+    },
+    {
+      "id": "TINTS08",
+      "title": "Reading records as the rule's role, and the planning job integrations.plan",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides how records are read for a rule (tenant isolation, hidden fields, idempotent planning), so opus at high with an independent opus high review (Fable owed).",
+      "depends_on": [
+        "TINTS01",
+        "TINTS03",
+        "TINTS05"
+      ],
+      "covers": [
+        "Q37.74"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/integrations/records.test.ts packages/server/test/integrations/plan.test.ts packages/server/test/workflows/triggers.test.ts",
+        "pnpm test packages/server/test/isolation/jobs.test.ts",
+        "pnpm test:contract packages/permissions/test/contract/system-importers.test.ts",
+        "node tools/checks/frozen.mjs",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/server/src/integrations/adapter.ts",
+        "packages/server/src/integrations/common.ts",
+        "packages/server/src/integrations/registry.ts",
+        "packages/server/src/integrations/mapping.ts"
+      ]
+    },
+    {
+      "id": "TINTS09",
+      "title": "Delivery: integrations.deliver, the sweep, retries up to 24 hours, KINT1",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Exactly-once pushes, serialization per record, bounded retries and no stranded rows need judgment, so opus at high; an independent opus high review because a duplicate vendor object or a lost push is expensive (Fable owed).",
+      "depends_on": [
+        "TINTS05",
+        "TINTS06",
+        "TINTS07",
+        "TINTS08"
+      ],
+      "covers": [
+        "Q37.75"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/integrations/deliver.test.ts",
+        {
+          "cmd": "INTEGRATIONS_KPI=1 pnpm test packages/server/test/integrations/deliver.test.ts",
+          "timeout_s": 1200
+        },
+        "pnpm test packages/server/test/isolation/jobs.test.ts packages/server/test/connectors/call.test.ts",
+        "grep -q '^INTEGRATIONS_KPI=' .env.example",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/server/src/integrations/adapter.ts",
+        "packages/server/src/integrations/common.ts",
+        "packages/server/src/integrations/registry.ts",
+        "packages/server/src/integrations/mapping.ts"
+      ]
+    },
+    {
+      "id": "TINTS10",
+      "title": "Procedures integrations.rules.list/create/update/remove and the save check",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Permission checks at save time (hidden fields of saver and role, both halves of the role cover) need judgment, so opus at high with an independent opus high review (Fable owed).",
+      "depends_on": [
+        "TINTS09"
+      ],
+      "covers": [
+        "Q37.76",
+        "Q37.72"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/procedures/integrations-rules.test.ts packages/api-contract/test/contract.test.ts",
+        "pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/billing-stage/matrix.test.ts",
+        "pnpm check",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/server/src/integrations/adapter.ts",
+        "packages/server/src/integrations/common.ts",
+        "packages/server/src/integrations/registry.ts",
+        "packages/server/src/integrations/mapping.ts"
+      ]
+    },
+    {
+      "id": "TINTS11",
+      "title": "Procedures integrations.rules.test, integrations.events.list and .retry",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Id re-checks before journal rows are answered and a synchronous test push need care, so opus at high with an opus high review.",
+      "depends_on": [
+        "TINTS10"
+      ],
+      "covers": [
+        "Q37.76"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/procedures/integrations-events.test.ts packages/server/test/procedures/integrations-rules.test.ts packages/server/test/procedures/connections.test.ts",
+        "pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/billing-stage/matrix.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/server/src/integrations/adapter.ts",
+        "packages/server/src/integrations/common.ts",
+        "packages/server/src/integrations/registry.ts",
+        "packages/server/src/integrations/mapping.ts"
+      ]
+    },
+    {
+      "id": "TINTS12",
+      "title": "Hardening: the attack cases of Q37.77",
+      "milestone": "M6",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Writing attacks that really prove isolation needs judgment, so opus at high; no review of its own because TINTS13, independent, reverts every attack's guard.",
+      "depends_on": [
+        "TINTS11"
+      ],
+      "covers": [
+        "Q37.77"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/isolation/integrations.test.ts",
+        "test $(grep -oE \"(it|test)\\\\(['\\\"\\`]TINT attack [0-9]+:\" packages/server/test/isolation/integrations.test.ts | grep -oE '[0-9]+:$' | sort -u | wc -l) -ge 12",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 1500
+        },
+        "node tools/checks/findings.mjs --schema"
+      ],
+      "review": null,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/server/test/integrations/adapters.test.ts"
+      ]
+    },
+    {
+      "id": "TINTS13",
+      "title": "Independent review of the whole track (mapping limits, hidden fields, journal re-checks, tokens)",
+      "milestone": "M6",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The review docs/REQUIREMENTS.md section 12 asks for, by an agent that saw none of the work; it would run on Fable, so opus at high now and a Fable pass is owed; its repairs get their own opus high review.",
+      "depends_on": [
+        "TINTS12"
+      ],
+      "covers": [
+        "Q37.77"
+      ],
+      "checks": [
+        "node tools/checks/findings.mjs --closed TINTS13",
+        "node tools/checks/findings.mjs --schema",
+        "node tools/checks/findings.mjs --report",
+        "pnpm test packages/server/test/isolation/integrations.test.ts packages/server/test/integrations",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        "grep -q '| TINT | TINTS13 |' autobuild/FABLE_OWED.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ]
+    },
+    {
+      "id": "TINTS14",
+      "title": "Acceptance run of the track",
+      "milestone": "M6",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Runs and records the measurements with no design left and every repair of protected code forbidden, so sonnet at high; its checks prove the readings, so no review.",
+      "depends_on": [
+        "TINTS13"
+      ],
+      "covers": [
+        "Q37.70",
+        "Q37.71",
+        "Q37.72",
+        "Q37.73",
+        "Q37.74",
+        "Q37.75",
+        "Q37.76",
+        "Q37.77"
+      ],
+      "checks": [
+        {
+          "cmd": "K4_STEP=TINTS14 pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "pnpm accept:run --only connectors:leak,egress:attacks",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "K3_STEP=TINTS14 K5_STEP=TINTS14 K6_STEP=TINTS14 pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "INTEGRATIONS_KPI=1 pnpm test packages/server/test/integrations/deliver.test.ts",
+          "timeout_s": 1200
+        },
+        "pnpm test packages/server/test/integrations/adapters.test.ts",
+        "test -z \"$(git diff --stat origin/main...HEAD -- e2e)\"",
+        "node tools/checks/frozen.mjs --reviewed",
+        "node tools/checks/findings.mjs --schema",
+        "for i in 01 02 03 04 05 06 07 08 09 10 11 13; do test -s autobuild/reports/TINTS$i.review.md || node -e \"const s=require('./autobuild/state.json');const r=((s.steps||{})['TINTS$i']||{}).review;process.exit(['applied','dropped'].includes(r)?0:1)\" || { echo \"missing review of TINTS$i\"; exit 1; }; done; for i in 01 04 08 09 10 13; do grep -q \"| TINT | TINTS$i |\" autobuild/FABLE_OWED.md || { echo \"missing FABLE_OWED row of TINTS$i\"; exit 1; }; done"
+      ],
+      "review": null,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "packages/server/test/isolation/integrations.test.ts",
+        "packages/server/src/integrations",
+        "packages/server/src/procedures/integrations.ts",
+        "packages/server/src/connectors",
+        "packages/db/migrations"
+      ]
+    },
+    {
+      "id": "TINTS15",
+      "title": "Documents, deferred screens and the reuse record",
+      "milestone": "M6",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Writing added sections from the reports and the code is mechanical for sonnet at medium; an opus medium review checks the text against the code; kind accept because it closes the track with the build report.",
+      "depends_on": [
+        "TINTS14"
+      ],
+      "covers": [
+        "Q37.78"
+      ],
+      "checks": [
+        "grep -q '^## Add an integration adapter' docs/HOWTO.md && grep -q '^## Final build, track TINT' docs/BUILD_REPORT.md",
+        "grep -q 'integrations.rules.create' docs/ARCHITECTURE.md && grep -q 'integrations.events.list' autobuild/UI_DEFERRED.md",
+        "for p in 01:1 02:4 03:4 05:1 06:1 07:1 08:3 09:4 10:2 11:1; do i=${p%:*}; n=${p#*:}; test $(grep -cE \"^- TINTS$i: reuse existing \" docs/DECISIONS.md) -ge $n || { echo \"TINTS$i: reuse lines missing\"; exit 1; }; done",
+        "test $(grep -cE '^\\| packages/server/(src|test)/(integrations/|connectors/types/(hubspot|gohighlevel|housecall-pro))' THIRD_PARTY.md) -ge 6",
+        "node tools/checks/report.mjs --extras",
+        "node tools/checks/owner-docs.mjs",
+        "node tools/checks/findings.mjs --report",
+        "pnpm check:licences",
+        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/HUMAN_TODO.md docs/BUILD_REPORT.md | awk '$2 != 0 {bad=1} END {exit bad}'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages",
+        "apps",
+        "tools",
+        "templates"
+      ]
+    }
+  ]
+}
