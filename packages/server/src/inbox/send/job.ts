@@ -70,7 +70,7 @@ import { INBOX_SEND_JOB } from '../outbound.ts';
 import { inboxRecords } from '../records.ts';
 import { applyHeldStatuses, recordParts, type SentPart } from './deliveries.ts';
 import { type SendFailureInfo, SendRetryError, safeCode } from './failures.ts';
-import { prepareSend, type SendPlan, type SendTargetInfo } from './prepare.ts';
+import { prepareSend, type SendChannel, type SendPlan, type SendTargetInfo } from './prepare.ts';
 
 export { INBOX_SEND_JOB };
 
@@ -205,23 +205,8 @@ export async function runSend(ctx: JobContext, options: SendOptions = {}): Promi
   }
 
   // 6. The parts.
-  let credentials: unknown = {};
-  if (plan.channel.secretBox !== null && plan.channel.secretBox !== undefined) {
-    try {
-      credentials = openChannelSecrets(ctx.tenantId, plan.channel);
-    } catch (error) {
-      if (!(error instanceof SecretsUnavailableError)) throw error;
-      return markSendFailed(ctx, messageId, row, 'secrets_unavailable', []);
-    }
-  }
-  const channel: ChannelContext = {
-    channelId: plan.channel.id,
-    tenantId: ctx.tenantId,
-    kind: plan.channel.kind,
-    externalId: plan.channel.externalId,
-    credentials,
-    settings: plan.channel.settings,
-  };
+  const channel = channelContextOf(ctx.tenantId, plan.channel);
+  if (channel === null) return markSendFailed(ctx, messageId, row, 'secrets_unavailable', []);
   const stored = await storedParts(ctx.db, messageId);
   const sent: SentPart[] = [];
   let failure: SendFailureInfo | null = null;
@@ -276,8 +261,35 @@ export async function runSend(ctx: JobContext, options: SendOptions = {}): Promi
   await markSent(ctx, messageId, plan, sent, at);
 }
 
-/** The test channel's transport, when a test set one, else the registered adapter. */
-function adapterOf(kind: ChannelKind): ChannelAdapter | null {
+/**
+ * The channel as its adapter takes it, with its secrets opened (the reply job's typing indicator
+ * and read receipt use it too, TINB3S06); null when the secrets cannot be opened.
+ */
+export function channelContextOf(tenantId: string, channel: SendChannel): ChannelContext | null {
+  let credentials: unknown = {};
+  if (channel.secretBox !== null && channel.secretBox !== undefined) {
+    try {
+      credentials = openChannelSecrets(tenantId, channel);
+    } catch (error) {
+      if (!(error instanceof SecretsUnavailableError)) throw error;
+      return null;
+    }
+  }
+  return {
+    channelId: channel.id,
+    tenantId,
+    kind: channel.kind,
+    externalId: channel.externalId,
+    credentials,
+    settings: channel.settings,
+  };
+}
+
+/**
+ * The test channel's transport, when a test set one, else the registered adapter. Also the
+ * adapter of the reply job's typing indicator and read receipt (TINB3S06).
+ */
+export function adapterOf(kind: ChannelKind): ChannelAdapter | null {
   const transport = sendHooks.testTransport;
   if (kind === 'test' && transport) {
     return {
@@ -291,6 +303,20 @@ function adapterOf(kind: ChannelKind): ChannelAdapter | null {
           message: parts.message,
           idempotencyKey,
           sentByHuman: parts.sentByHuman,
+        }),
+      sendTyping: (_ch, parts, state) =>
+        transport.signal({
+          type: state === 'on' ? 'typing_on' : 'typing_off',
+          conversationId: parts.conversationId,
+          externalMessageId: null,
+          at: new Date().toISOString(),
+        }),
+      markRead: (_ch, parts, externalMessageId) =>
+        transport.signal({
+          type: 'read',
+          conversationId: parts.conversationId,
+          externalMessageId,
+          at: new Date().toISOString(),
         }),
     };
   }

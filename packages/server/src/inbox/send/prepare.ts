@@ -239,7 +239,8 @@ export async function prepareSend(
   };
 }
 
-async function readChannel(db: TenantDb, channelId: string): Promise<SendChannel | null> {
+/** The channel row of `channelId` in `db`'s tenant (also read by the reply job's presence). */
+export async function readChannel(db: TenantDb, channelId: string): Promise<SendChannel | null> {
   const [row] = await db.read((tx) =>
     tx.query<{
       kind: ChannelKind;

@@ -1,0 +1,196 @@
+// The job `inbox.reply` (TINB3S06, QINB.46, QINB.53; docs/design/part-36.md D12, D13, 13 L6): a new
+// customer message is answered by the AI, or drafted, once, in its own tenant, never after a
+// member took over, never with the model called inside a transaction. Ported from the owner's
+// Customer-Support repository (https://github.com/Abdes77/customer-support, branch
+// claude/autobuild, commit 5e75fe36b576617e6b0c1c77781239d5c18196c1,
+// `packages/pipeline/src/reply/job.ts`, owner's own code). Changes: an `@erp/jobs` job (queue
+// `interactive`, feature `inbox.ai.reply`) on the event `inbox.message.stored` and on its own topic
+// `job.inbox.reply { conversationId }` instead of the source's Inngest function with debounce,
+// concurrency key, step memo and `onFailure`; the debounce is a retry-after (`again`); the
+// requested turns (follow-ups, check-ins) are not ported (follow-ups are TCH's; QINB.47's release
+// is TINB3S07's); a run's last failure records the turn `failed` and hands over instead of the
+// source's dead letter and in-app alert.
+//
+// One run:
+//   1. Read again: only the thread row of the event's conversation id in the run's tenant is
+//      trusted. The gates are reads only (`claim.ts`); a failed gate ends the run with nothing
+//      written and no model call.
+//   2. Debounce (`claim.ts`): `again` while more customer messages may follow.
+//   3. Claim: the lease, in one `commitChange`; a lease held answers `again` at its end.
+//   4. Context (`generate.ts`), no transaction open; read receipt and typing (`presence.ts`).
+//   5-6. The decision (`generate.ts`): without a model call after hours or with nothing to
+//      answer; else one model turn within `REPLY_MODEL_BUDGET_MS`, then the guard.
+//   7. Commit (`commit.ts`). An aborted or failed model call gives the lease back, writes nothing
+//      else and throws (the queue retries); the last attempt records `failed` and hands over.
+// Every write is `commitChange(ctx.db, …)` (and `queueOutbound(ctx.db, …)`): the runner records
+// the event done when the handler returns, so a run that answers `again` or throws is run again.
+import {
+  defineJob,
+  type JobContext,
+  type JobDef,
+  type JobResult,
+  jobByName,
+  onEvent,
+} from '@erp/jobs';
+import type { ChannelKind } from '../../channels/contract.ts';
+import { INBOX_MESSAGE_STORED } from '../../ingest.ts';
+import { type InboxRecords, inboxRecords } from '../../records.ts';
+import { readAiSettings } from '../settings.ts';
+import {
+  claimTurn,
+  debounceSeconds,
+  REPLY_LEASE_SECONDS,
+  type ReplyClaim,
+  readGate,
+  releaseLease,
+  replyHooks,
+} from './claim.ts';
+import {
+  commitTurn,
+  INBOX_REPLY_JOB,
+  mirrorAiState,
+  recordFailure,
+  repairTurnOf,
+  TurnLost,
+} from './commit.ts';
+import { decideTurn, plainDecision, readContext, type TurnDecision } from './generate.ts';
+import { presenceTarget, showPresence } from './presence.ts';
+
+export { handOver } from './commit.ts';
+export { INBOX_REPLY_JOB, REPLY_LEASE_SECONDS, replyHooks };
+
+/** The most time one model call of a turn may take; inside the run's 20 s and the 60 s lease. */
+export const REPLY_MODEL_BUDGET_MS = 15_000;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** The conversation id of the event; null for an event that is no customer message's. */
+function conversationOf(payload: unknown): string | null {
+  if (typeof payload !== 'object' || payload === null) return null;
+  const p = payload as { conversationId?: unknown; direction?: unknown };
+  if (p.direction !== undefined && p.direction !== 'in') return null;
+  return typeof p.conversationId === 'string' && UUID.test(p.conversationId)
+    ? p.conversationId
+    : null;
+}
+
+/** Registers `inbox.reply` and its event; a second call changes nothing. */
+export function replyJob(): JobDef {
+  const known = jobByName(INBOX_REPLY_JOB);
+  if (known) return known;
+  const job = defineJob({
+    name: INBOX_REPLY_JOB,
+    queue: 'interactive',
+    feature: 'inbox.ai.reply',
+    handler: (ctx) => runReply(ctx),
+  });
+  onEvent(INBOX_MESSAGE_STORED, job);
+  return job;
+}
+
+/** The handler of `inbox.reply`: one turn of one conversation, as the top of this file says. */
+export async function runReply(ctx: JobContext): Promise<JobResult> {
+  const conversationId = conversationOf(ctx.event?.payload);
+  if (!conversationId) return;
+  // 1. The gates, reads only.
+  const { settings } = await readAiSettings(ctx.db);
+  if (!settings.enabled) return;
+  const gate = await readGate(ctx.db, conversationId);
+  if (!gate) return;
+  // 2. The debounce.
+  const wait = debounceSeconds(gate, settings, replyHooks.now());
+  if (wait !== null) return { again: { afterSeconds: wait } };
+  // 3. The claim.
+  const claimed = await claimTurn(ctx, conversationId);
+  if (claimed.kind === 'held') return { again: { afterSeconds: claimed.afterSeconds } };
+  if (claimed.kind === 'gone') return;
+  const claim = claimed.claim;
+
+  let records: InboxRecords | null = null;
+  let decision: TurnDecision;
+  try {
+    records = await inboxRecords(ctx.tenantId, { requestId: ctx.idempotencyKey });
+    if (gate.botReplies >= settings.conversation.maxBotReplies) {
+      // The longest conversation the AI may hold: handed over once, without a model call.
+      decision = plainDecision('handoff', { handOver: true });
+    } else {
+      // 4. The context, with no transaction open.
+      const context = await readContext(ctx.db, records, {
+        conversationId,
+        channelKind: gate.channelKind as ChannelKind,
+        unanswered: claim.seq - gate.handledThroughSeq,
+        settings,
+      });
+      if (!context) {
+        await releaseLease(ctx, claim);
+        return;
+      }
+      const target = await presenceTarget(ctx.db, conversationId);
+      if (target) await showPresence(ctx.db, target, settings, 'on');
+      // 5-6. The decision; the model, if asked, within its budget and the run's signal.
+      const budget = replyHooks.modelBudgetMs ?? REPLY_MODEL_BUDGET_MS;
+      const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(budget)]);
+      decision = await decideTurn(ctx.tenantId, context, claim.aiMode, signal);
+      if (target && decision.outcome !== 'replied') {
+        await showPresence(ctx.db, target, settings, 'off');
+      }
+    }
+  } catch (error) {
+    await giveUp(ctx, records, claim);
+    throw error;
+  }
+
+  // 7. The commit.
+  try {
+    await commitTurn(ctx, records, claim, decision);
+  } catch (error) {
+    if (error instanceof TurnLost) {
+      // Lost the race (a member paused it, another turn answered): nothing of the turn is
+      // written; the lease is given back for the next message.
+      await releaseLease(ctx, claim);
+      if (error.reason === 'paused') await mirrorAiState(records, conversationId, 'paused');
+      return;
+    }
+    await undoQueued(ctx, conversationId, error);
+    await giveUp(ctx, records, claim);
+    throw error;
+  }
+}
+
+/** A failed run: the lease back, and on the last attempt the turn `failed` and handed over. */
+async function giveUp(
+  ctx: JobContext,
+  records: InboxRecords | null,
+  claim: ReplyClaim,
+): Promise<void> {
+  try {
+    await releaseLease(ctx, claim);
+    if (ctx.lastAttempt) await recordFailure(ctx, records, claim);
+  } catch {
+    // The lease runs out by itself; the queue's failure is what the caller sees.
+  }
+}
+
+/**
+ * `queueOutbound` failed after its step 1 (its store refused the record, and it removed the row
+ * again): the turn that named the row is undone, as the sweeper would, so the run's retry finds
+ * the conversation unanswered. A failure before step 1 wrote nothing and needs nothing.
+ */
+async function undoQueued(ctx: JobContext, conversationId: string, _error: unknown) {
+  try {
+    const rows = await ctx.db.read((tx) =>
+      tx.query<{ message_id: string }>(
+        `select a.message_id from tenant.inbox_ai_turns a
+          where a.tenant_id = $1::uuid and a.conversation_id = $2::uuid
+            and a.message_id is not null and a.outcome <> 'failed'
+            and not exists (
+              select 1 from tenant.inbox_messages m
+               where m.tenant_id = a.tenant_id and m.message_id = a.message_id)`,
+        [tx.tenantId, conversationId],
+      ),
+    );
+    for (const row of rows) await repairTurnOf(ctx, conversationId, row.message_id);
+  } catch {
+    // Left to the sweeper.
+  }
+}

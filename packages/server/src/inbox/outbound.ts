@@ -20,10 +20,21 @@
 //      `inbox.send { messageId }` and, for a member's send, the lead's `unread_count` set to 0.
 // A crash after step 1 leaves a `queued` row without a record (the sweeper of TINBS12 deletes
 // it); after step 2 a `queued` row with its record and no event (the sweeper queues it again).
+// TINB3S06: an optional last argument `{ within: { check, apply, events? } }` runs more of the
+// caller's work inside step 1's change (the reply job's checks and turn row), for drafts too;
+// without it nothing changes for the callers before it.
 // The conversation's and the lead's `last_message_*` and `last_channel` are not written here (a
 // member's store may not update system-owned fields): the send job writes them through
 // `inboxRecords`. No message text reaches an error, an audit row or an event.
-import { type Actor, commitChange, type Json, type TenantDb, ValidationError } from '@erp/db';
+import {
+  type Actor,
+  commitChange,
+  type Json,
+  type OutboxEvent,
+  type TenantDb,
+  type TenantWriteTx,
+  ValidationError,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { jobEvent } from '@erp/jobs';
 import { NotFoundError, type RecordStore, type ValuesPatch } from '@erp/records';
@@ -80,6 +91,22 @@ export interface QueuedOutbound {
   state: 'queued' | 'draft';
   /** True when `input.commandId` named an earlier message, which is answered unchanged. */
   replayed?: boolean;
+}
+
+/**
+ * More of the caller's work in step 1's transaction (TINB3S06: the reply job's turn). `check`
+ * runs in `validate`, after the input checks: it may lock rows and throws to write nothing.
+ * `apply` runs in `apply`, after the row is inserted, with its message id and state. `events`,
+ * when given, adds events to step 1's. Used for drafts too.
+ */
+export interface OutboundWithin {
+  check(tx: TenantWriteTx): Promise<void>;
+  apply(tx: TenantWriteTx, row: { messageId: string; state: 'queued' | 'draft' }): Promise<void>;
+  events?(): OutboxEvent[];
+}
+
+export interface QueueOutboundOptions {
+  within?: OutboundWithin;
 }
 
 /** Thrown inside step 1 when the command id is taken by an earlier row: nothing is written. */
@@ -153,8 +180,10 @@ export async function queueOutbound(
   actor: Actor,
   input: QueueOutboundInput,
   store: RecordStore,
+  options: QueueOutboundOptions = {},
 ): Promise<QueuedOutbound> {
   const { conversationId, author, text, draft } = checkInput(actor, input);
+  const within = options.within;
   const binding = await readBinding(db);
   if (!binding.bindings) {
     throw binding.issues.length > 0
@@ -214,7 +243,10 @@ export async function queueOutbound(
             throw new ValidationError([{ path: 'draft', code: 'too_large' }]);
           }
         }
-        if (state === 'draft') return;
+        if (state === 'draft') {
+          await within?.check(tx);
+          return;
+        }
         // One writer per channel at a time, so two sends cannot both pass the last free place.
         await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
           `inbox.outbound:${tx.tenantId}:${thread.channelId}`,
@@ -237,6 +269,7 @@ export async function queueOutbound(
             },
           ]);
         }
+        await within?.check(tx);
       },
       apply: async (tx) => {
         await tx.query(
@@ -256,10 +289,12 @@ export async function queueOutbound(
             draft === undefined ? null : JSON.stringify(draft),
           ],
         );
+        await within?.apply(tx, { messageId, state });
       },
       audit: () => ({ conversationId, channelId: thread.channelId, author, state }),
       events: () => [
         { topic: INBOX_MESSAGE_RESERVED, payload: { messageId, conversationId, state } },
+        ...(within?.events?.() ?? []),
       ],
     });
   } catch (error) {

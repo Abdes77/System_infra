@@ -16,8 +16,14 @@
 //   - `out`, `sending`, older than 15 minutes (the run that claimed it died): back to `queued`
 //     with a new `job.inbox.send` event. The per-part keys `inbox.send:<message_id>:<part>` and
 //     the stored parts of `send/job.ts` keep a part from being sent twice.
-// A `draft` row is never read nor touched: drafts wait for a member's approval (TINB3), as the
-// source's sweeper never sends a draft either. The source's lease release, held statuses and
+// A `draft` row is never sent: drafts wait for a member's approval (TINB3), as the source's
+// sweeper never sends a draft either.
+//
+// TINB3S06, the reply job's crash repair (`ai/reply/commit.ts`): when a deleted `queued` row is
+// one an AI turn names (`inbox_ai_turns.message_id`), the same change marks the turn `failed`,
+// puts its thread's `handled_through_seq` back below the turn's `seq` (when no later turn moved
+// it on) and queues `job.inbox.reply`; a `draft` row an AI turn names that has no record, older
+// than 5 minutes, is deleted and repaired the same way. Any other draft is never touched. The source's lease release, held statuses and
 // stuck-work alerts are not ported (this platform has no turn lease; held statuses are TINBS18's;
 // a failed job is in `jobs.failures`).
 //
@@ -30,6 +36,7 @@
 import type { TenantDb } from '@erp/db';
 import { type JobContext, type JobResult, jobEvent } from '@erp/jobs';
 import type { SchemaView } from '@erp/records';
+import { repairEvents, repairLostTurns } from './ai/reply/commit.ts';
 import { INBOX_MESSAGE_RELEASED, INBOX_SEND_JOB } from './outbound.ts';
 import { InboxBindingError, inboxRecords } from './records.ts';
 import { INBOX_MESSAGE_STAGED } from './stage.ts';
@@ -61,6 +68,8 @@ export interface SweepOutcome {
   queued: string[];
   deleted: string[];
   resent: string[];
+  /** The AI turns whose message was deleted: marked `failed`, their reply queued again. */
+  repaired: { conversationId: string; turnId: string }[];
 }
 
 type Slice = 'staged' | 'queued' | 'sending';
@@ -82,10 +91,16 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
   const staged = await candidates(ctx.db, 'staged');
   const queued = await queuedSlice(ctx, options);
   const sending = await candidates(ctx.db, 'sending');
-  const more = staged.more || queued.more || sending.more;
+  const drafts = await lostDrafts(ctx, options);
+  const more = staged.more || queued.more || sending.more || drafts.more;
 
   const { withRecord, without } = queued;
-  const planned = staged.rows.length + withRecord.length + without.length + sending.rows.length;
+  const planned =
+    staged.rows.length +
+    withRecord.length +
+    without.length +
+    sending.rows.length +
+    drafts.without.length;
   if (planned === 0) return more ? { again: { afterSeconds: AGAIN_AFTER_SECONDS } } : undefined;
 
   await ctx.commit({
@@ -124,11 +139,22 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
           returning message_id`,
         [tx.tenantId, sending.rows.map((r) => r.messageId), SENDING_AFTER_SECONDS],
       );
+      const draftsDeleted = await tx.query<{ message_id: string }>(
+        `delete from tenant.inbox_messages m
+          where m.tenant_id = $1::uuid and m.message_id = any($2::uuid[]) and m.direction = 'out'
+            and m.state = 'draft' and m.updated_at <= now() - make_interval(secs => $3)
+            and exists (select 1 from tenant.inbox_ai_turns a
+                         where a.tenant_id = m.tenant_id and a.message_id = m.message_id)
+          returning m.message_id`,
+        [tx.tenantId, drafts.without, QUEUED_AFTER_SECONDS],
+      );
+      const gone = [...ids(deleted), ...ids(draftsDeleted)];
       return {
         staged: ids(touched),
         queued: ids(requeued),
-        deleted: ids(deleted),
+        deleted: gone,
         resent: ids(resent),
+        repaired: await repairLostTurns(tx, gone),
       };
     },
     audit: (done) => ({
@@ -136,6 +162,7 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
       queued: done.queued,
       deleted: done.deleted,
       resent: done.resent,
+      repaired: done.repaired.map((r) => r.turnId),
     }),
     events: (done) => [
       ...done.staged.map((messageId) => ({ topic: INBOX_MESSAGE_STAGED, payload: { messageId } })),
@@ -146,6 +173,7 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
         topic: INBOX_MESSAGE_RELEASED,
         payload: { messageId },
       })),
+      ...repairEvents(done.repaired),
       {
         topic: INBOX_SWEPT,
         payload: {
@@ -185,6 +213,46 @@ async function candidates(
     rows: found.slice(0, SWEEP_BATCH).map((r) => ({ messageId: r.message_id, typeId: r.type_id })),
     more: found.length > SWEEP_BATCH,
   };
+}
+
+/**
+ * The drafts an AI turn names that are older than `QUEUED_AFTER_SECONDS` and have no message
+ * record (the reply job died between `queueOutbound`'s row and its record), at most
+ * `SWEEP_BATCH`; the records are checked through the inbox's system store. A draft no turn names
+ * is never read here.
+ */
+async function lostDrafts(
+  ctx: JobContext,
+  options: SweepOptions,
+): Promise<{ without: string[]; more: boolean }> {
+  const found = await ctx.db.read((tx) =>
+    tx.query<{ message_id: string; type_id: string }>(
+      `select m.message_id, m.type_id from tenant.inbox_messages m
+        where m.tenant_id = $1::uuid and m.state = 'draft' and m.direction = 'out'
+          and m.updated_at <= now() - make_interval(secs => $2)
+          and exists (select 1 from tenant.inbox_ai_turns a
+                       where a.tenant_id = m.tenant_id and a.message_id = m.message_id)
+        order by m.updated_at, m.message_id
+        limit $3`,
+      [tx.tenantId, QUEUED_AFTER_SECONDS, SWEEP_BATCH + 1],
+    ),
+  );
+  if (found.length === 0) return { without: [], more: false };
+  let records: Awaited<ReturnType<typeof inboxRecords>>;
+  try {
+    records = await inboxRecords(ctx.tenantId, {
+      requestId: ctx.idempotencyKey,
+      ...(options.schemaOf ? { schemaOf: options.schemaOf } : {}),
+    });
+  } catch (error) {
+    if (error instanceof InboxBindingError) return { without: [], more: false };
+    throw error;
+  }
+  const typeId = records.bindings.inbox_message.typeId;
+  const rows = found.slice(0, SWEEP_BATCH).filter((r) => r.type_id === typeId);
+  const ours = rows.map((r) => r.message_id);
+  const kept = new Set((await records.store.getMany(typeId, ours)).map((r) => r.id));
+  return { without: ours.filter((id) => !kept.has(id)), more: found.length > SWEEP_BATCH };
 }
 
 /**
