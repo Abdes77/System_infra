@@ -9,6 +9,70 @@ export {
   JudgeError,
 } from './errors.ts';
 export {
+  GENERIC_CHECKS,
+  normalize,
+  numberSetting,
+  perMessage,
+  REFUSAL_ACTION,
+  runChecks,
+  where,
+} from './grade/checks.ts';
+export {
+  type JudgeAnswer,
+  type JudgeInput,
+  judge,
+  judgeAnswerSchema,
+  judgeContext,
+  quoteFound,
+  settleAnswer,
+} from './grade/judge.ts';
+export {
+  DEFAULT_THRESHOLDS,
+  defineRubric,
+  floorOf,
+  GENERIC_RUBRIC,
+  JUDGE_PROMPT_VERSION,
+  judgeSystemPrompt,
+  MAX_SCORE,
+  MIN_SCORE,
+  type RubricInput,
+  rulesInForce,
+} from './grade/rubric.ts';
+export {
+  CAP_FAILED_CHECK,
+  CAP_INVENTED_CLAIM,
+  CAP_RULE_VIOLATION,
+  type GradeInput,
+  gradeConversation,
+} from './grade/score.ts';
+export {
+  type JudgeHints,
+  STAND_IN_JUDGE_MODEL,
+  standInJudgeModel,
+  standInVerdict,
+} from './grade/stand-in-judge.ts';
+export type {
+  CheckDefinition,
+  CheckGuarantee,
+  CheckResult,
+  Criterion,
+  CriterionId,
+  CriterionVerdict,
+  DiscardedFinding,
+  EvidenceKind,
+  GradeFailure,
+  JudgeResult,
+  Rubric,
+  RubricRule,
+  RuleInForce,
+  RuleVerdict,
+  RuleVerdictKind,
+  ScenarioGrade,
+  ScoreLevel,
+  Thresholds,
+  UnsupportedClaim,
+} from './grade/types.ts';
+export {
   type BotAction,
   type BotPort,
   type BotReply,
@@ -98,11 +162,15 @@ export {
   DEMO_PROFILE,
   DEMO_SUITE,
   demoScenario,
+  fakeJudgeModel,
   type ScriptedReply,
   type ScriptedTurn,
   scriptedBot,
   scriptedModel,
   transcriptOf,
+  type VerdictSpec,
+  verdictInput,
+  verdictResponse,
 } from './testing/index.ts';
 export type {
   Expectations,
