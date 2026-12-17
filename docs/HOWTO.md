@@ -815,6 +815,20 @@ Keep a totals statement parallel safe and its per-row work small: `totals` runs 
 6. Isolation: add the new procedure inputs to `packages/server/test/isolation-inputs/inbox.ts`, a job to `packages/server/test/isolation-jobs/inbox.ts`, attack cases to `packages/server/test/isolation/inbox.test.ts` (a webhook naming A's account lands only in A; B's secret fails), the new table (if any) to `packages/db/test/client-role.extras.json`, and the permission cases to `part-36.test.ts`. Run `pnpm kpi:k1 --gate`.
 7. Text and docs: error texts go in the catalog (`inbox/locales/en.json`); a ported file gets its `THIRD_PARTY.md` row; a live check with an account that does not exist yet goes in `docs/HUMAN_TODO.md` with its `pnpm test:live` command.
 
+## Put the route limiter in front of a new open route
+
+A route without a session that takes traffic from outside (a provider's webhook, a visitor's
+browser call) needs a limit in front of it. The listed prefixes are covered already; for a new one:
+
+1. Add a row to `OPEN_ROUTE_LIMITS` in `packages/server/src/middleware/route-limiter.ts`: `route`
+   (the Hono path), `windowSeconds` and `max`. Use 600 a minute for a provider that posts for every
+   tenant; a low limit only for a browser call made once per visit, never for polling. Set
+   `keyByHost: true` when the route names its tenant by hostname.
+2. Add a case in `packages/server/test/request-path/route-limiter.test.ts`: the limit passes, the
+   next call answers `429` with `retry-after`.
+3. Take the address from `clientIp` (`packages/server/src/middleware/client-ip.ts`), never from a
+   parser of your own.
+
 ## Add a tenant table
 
 A new table of schema `tenant` (the migration of "Add a migration", with `tenant_id` first in the
@@ -880,3 +894,31 @@ Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. Th
 - **A test under load:** `node tools/test/under-load.mjs --runs 20 --file <test file> --name '<test name>'` runs it 20 times with typecheck, lint, check and the whole vitest suite beside it; every run must pass in under 5 s.
 - **Allowed repairs** of a slow or fragile test (see "Write a test that runs beside the whole suite"): setup repeated per case that no case changes goes once per file; a walk over every tenant of the shared database is narrowed to the file's own tenants; sleeping or polling on a real timer becomes an injected clock, fake timers or waiting on the event; a whole inbox read becomes `readFakeInboxSince`; a server, `tsx` process or scratch database per case happens once per file or comes from the template. Product source only for a test's cause, behaviour-identical, and never permissions, `packages/db/src`, `packages/records/src`, sign-in or migrations.
 - **Forbidden:** fewer rounds, cases, rows, users, `numRuns` or loop bounds; a removed or weaker assertion; a skip, `only`, `todo`, `skipIf`, `fails`, retry or timeout; renaming a file to `*.slow.test.ts` or moving it out of the vitest projects; any change to the verify runner, the checks, the vitest configuration, the global setup, `package.json`, `turbo.json` or `.env.test*` without a recorded reason.
+
+
+## How a tenant allows offline use
+
+Offline use (track T21B) is data and procedures only: no page calls them until track T21C, and the settings page waits for the owner's mockups (`autobuild/UI_DEFERRED.md`). The steps, in order:
+
+1. Staff switch the feature `offline.use` on for the tenant (`docs/RUNBOOK.md`, "Offline use: switching it on for a tenant, and revoking a lost device"). It is off for everyone otherwise.
+2. An admin who holds `customize` shows the consent text (the text of the settings page, once it exists), then calls `offline.settingsSet` with `allowed: true`, the window `maxDays` (1 to 13, default 3) and, if wanted, `roleIds` (null means every member; an empty list means nobody). With no settings row, offline use is not allowed.
+3. The same admin calls `offline.workingSetSet` once per record type the devices may keep, with `typeId`, `maxRows` (1 to 2,000) and `filter`: `null` for every record the member may read, or the expression of "records the user owns" (docs/design/part-21.md 2.7; a JSON expression, never code). A filter may not name a field hidden from any reader of the type. `offline.workingSetRemove` takes a type out again.
+4. Members enrol their device through `offline.enroll` once track T21C ships the device page; `offline.policy` tells them what they may keep, and `offline.devices` lists their own devices.
+5. Admins with `manageMembers` see every device with `offline.devicesAll` and revoke one with `offline.deviceRevoke`.
+
+Turning `allowed` off through `offline.settingsSet` revokes every active device of the tenant at once (reason `settings`) and clears the consent. A support session and a preview cannot change the settings.
+## Make and rotate the region signing keys
+
+Signed messages between the control plane and the regions use Ed25519 key pairs (design part 31, 2.21; package `packages/regions`). Nothing reads the variables below yet: they are read from track TS7E on.
+
+- **Make a pair:** `pnpm regions:keygen --kid <id>` prints `private=<kid>:<base64url PKCS#8>` and `public=<kid>:<base64url SPKI>` and stores nothing. A key id is `[a-z0-9-]{1,32}`; use `cp1` for the control plane and `na1` for North America (`--kid` left out gives `key-<yyyymmdd>`).
+- **Where the values go:** the control plane's private value goes into `CONTROL_PLANE_SIGNING_KEY` (EU projects) and its public ones into `CONTROL_PLANE_PUBLIC_KEYS` (every region). Each region's private value goes into its own `REGION_SIGNING_KEY` and its public ones into `REGION_PUBLIC_KEYS` of the control plane, kept per region as design 2.29 has it (`REGION_PUBLIC_KEYS[from]`); the receiver passes `expectFrom` with that region's list. A region's public key never goes into `CONTROL_PLANE_PUBLIC_KEYS`.
+- **Format:** a public list is comma-separated and read by `loadPublicKeys`; a private key is one entry read by `loadPrivateKey`. Keep a copy in the password manager, never in a file. A malformed value fails with `RegionKeyError` naming the variable, never its value.
+- **Test vector:** `packages/regions/test/vector.json` is a test vector only; its key signs nothing outside `packages/regions/test` and is never a deployment key.
+
+Rotation, one key at a time:
+
+1. Make a pair with a new kid (`pnpm regions:keygen --kid cp2`).
+2. Add the new public key to every list that verifies it (after the old one, comma-separated), and deploy that everywhere first.
+3. Switch the private key to the new value in the signing environment variable.
+4. Remove the old public key from the lists once no message signed with it can still arrive (more than the 300 s skew).
