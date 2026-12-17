@@ -74,7 +74,11 @@ describe('the database role erp_admin in a tenant database', () => {
       expect(client, db.id).toContain('INSERT on tenant.audit_log');
       expect(client, db.id).toContain('INSERT on tenant.record_index');
       expect(of('erp_admin').sort(), db.id).toEqual(
-        [...client.filter((p) => !readOnlyForAdmin(p)), 'SELECT on tenant.audit_log'].sort(),
+        [
+          ...client.filter((p) => !readOnlyForAdmin(p)),
+          'SELECT on tenant.audit_log',
+          'SELECT on tenant.audit_log_v2',
+        ].sort(),
       );
       expect(
         of('erp_admin')
@@ -93,6 +97,17 @@ describe('the database role erp_admin in a tenant database', () => {
           .sort(),
         db.id,
       ).toEqual(['INSERT on tenant.audit_log', 'SELECT on tenant.audit_log']);
+      // T11A: the dated twin is append-only in the same way (§1.4, §1.7).
+      expect(
+        of('erp_admin')
+          .filter((p) => p.endsWith(' on tenant.audit_log_v2'))
+          .sort(),
+        db.id,
+      ).toEqual(['INSERT on tenant.audit_log_v2', 'SELECT on tenant.audit_log_v2']);
+      expect(
+        client.filter((p) => p.endsWith(' on tenant.audit_log_v2')),
+        db.id,
+      ).toEqual(['INSERT on tenant.audit_log_v2']);
     }
   });
 

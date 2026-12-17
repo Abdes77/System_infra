@@ -82,5 +82,9 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.inbox_lead_state",
   "SELECT, INSERT, UPDATE, DELETE on tenant.comments",
   "SELECT, INSERT on tenant.activity",
-  "SELECT, INSERT, UPDATE on tenant.print_outputs"
+  "SELECT, INSERT, UPDATE on tenant.print_outputs",
+  "INSERT on tenant.audit_log_v2",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.outbox_v2",
+  "USAGE on schema lifecycle",
+  "SELECT on lifecycle.settings"
 ]
