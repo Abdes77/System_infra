@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-17T13:49:15Z",
+  "runner": "01LiNewzrrdYbs51k6wyNkWr",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "T20AS01",
+    "T20AS02",
+    "T20AS03",
+    "T20AS04",
+    "T20AS05",
+    "T20AS06",
+    "T20AS07",
+    "T20AS08",
+    "T20AS09",
+    "T20AS10",
+    "T20AS11",
+    "T20AS12",
+    "T20AS13",
+    "T20AS14",
+    "T20AS15",
+    "T20AS16",
+    "T20AS17"
+  ],
+  "watchdog": null
+}
