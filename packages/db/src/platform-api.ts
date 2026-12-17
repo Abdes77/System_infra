@@ -370,6 +370,20 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async usage_add(batch: UsageItem[]) {
       await rows('select platform_api.usage_add($1::text::jsonb)', [jsonText(batch)]);
     },
+    async usage_now(tenantId) {
+      const found = await rows(
+        `select metric, latest::text as latest, latest_day::text as latest_day,
+                month_sum::text as month_sum
+           from platform_api.usage_now($1::uuid)`,
+        [tenantId],
+      );
+      return found.map((r) => ({
+        metric: r.metric as string,
+        latest: Number(r.latest),
+        latestDay: r.latest_day as string,
+        monthSum: Number(r.month_sum),
+      }));
+    },
     async funnel_track(signupId, tenantId, event: FunnelEvent) {
       const r = await first(
         'select platform_api.funnel_track($1::uuid, $2::uuid, $3::text) as recorded',

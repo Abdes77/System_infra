@@ -188,7 +188,30 @@ describe('error codes', () => {
       REFRESH_REQUIRED: 409,
       SEAT_LIMIT: 402,
       QUERY_LIMIT: 422,
+      RATE_LIMITED: 429,
+      TENANT_BUSY: 429,
+      QUOTA_EXCEEDED: 402,
     });
+  });
+
+  it('types the data of the three limit errors', () => {
+    expect(ERRORS.RATE_LIMITED.data.parse({ scope: 'user', retryAfterSeconds: 3 })).toEqual({
+      scope: 'user',
+      retryAfterSeconds: 3,
+    });
+    for (const scope of ['tenant', 'user', 'key', 'portal'])
+      expect(ERRORS.RATE_LIMITED.data.safeParse({ scope, retryAfterSeconds: 1 }).success).toBe(
+        true,
+      );
+    expect(ERRORS.RATE_LIMITED.data.safeParse({ scope: 'ip', retryAfterSeconds: 1 }).success).toBe(
+      false,
+    );
+    expect(ERRORS.TENANT_BUSY.data.parse({ retryAfterSeconds: 2 })).toEqual({
+      retryAfterSeconds: 2,
+    });
+    const quota = { key: 'records.count', used: 10, limit: 10 };
+    expect(ERRORS.QUOTA_EXCEEDED.data.parse(quota)).toEqual(quota);
+    expect(ERRORS.QUOTA_EXCEEDED.data.safeParse({ key: 'records.count' }).success).toBe(false);
   });
 
   it('carries the code, the type and the field on QUERY_LIMIT, and never a count', () => {
