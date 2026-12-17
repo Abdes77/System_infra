@@ -188,3 +188,8 @@ at `high`); "opus" a standard review (`opus` at `high`). No step is built by Fab
 
 Order: S01; S02 after S01; S03 after S02; S04 after S01; S05 after S04; S06 after S03 and S05;
 S07 after S05; S08 after S03; S09 at any time; S10 after S09; S11 after all; then S12, S13.
+
+## Note of the plan review (17 December 2026)
+
+The track waits for TVSP: no build step runs until TVSP is in main; then main is merged into this
+branch and `pnpm install` run. T19AS01 adapts the vitest projects to the merged code.

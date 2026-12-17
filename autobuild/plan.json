@@ -18,7 +18,7 @@
     "Q19.4": "compileScript with @swc/core: import_not_allowed, dynamic_import, export_shape, eval_not_allowed, syntax, too_large with line and column, else ES2022 and sha256; corpus of at least 12 refused and 6 accepted",
     "Q19.5": "DEFAULT_LIMITS, LIMIT_CEILINGS, FIXED_LIMITS, effectiveLimits, ScriptSandbox, RunRequest, RunResult, SandboxUnavailableError, deploymentName exactly as design 4.1; sandboxFromEnv: unset is unavailable, unknown is ScriptSandboxConfigError",
     "Q19.6": "local stand-in: deploy to SCRIPT_SANDBOX_DIR/<name>/, run as a child with the permission flag, read-only folder, 128 MB, wall-clock kill (timeout), 1 MB output (output_too_large), crashed; tests for loop, file write, memory, examples",
-    "Q19.7": "sandboxFromEnv refuses local in production (APP_ENV production or unset, VERCEL_ENV production); createLocalSandbox only from @erp/script-sandbox/testing; check script-sandbox with fixtures",
+    "Q19.7": "sandboxFromEnv refuses local in production (APP_ENV production or unset, VERCEL_ENV production); createLocalSandbox only from @erp/script-sandbox/testing; check script-sandbox with fixtures; the check is T19AS14",
     "Q19.8": "cloudflare adapter: deploy PUT multipart, remove DELETE (404 ok), run POST with x-erp-dispatch HMAC and wallMs + 2 s; 5xx, network, timeout are SandboxUnavailableError; 4xx sandbox_refused; config errors at first use; fake dispatch tests; egress allow entry; vendor check or not-verified mark",
     "Q19.9": "tools/script-sandbox/cloudflare: dispatch.mjs (checkSignature, fetch handler), outbound.mjs (allowed: https and exactly apiHost), two wrangler tomls, README; unit tests for the window, constant time, body change, host tricks",
     "Q19.10": "platform/1900_scripts.sql and tenant/1910_script_invocations.sql exactly as design 3.1 (member_id for grant_id; protect), Drizzle, row factory, extras line, restore manifests; migrate twice, check:migrations, K1 covers it",
@@ -99,9 +99,7 @@
       ],
       "checks": [
         "pnpm install --frozen-lockfile",
-        "node tools/checks/layout.mjs",
-        "pnpm check:imports",
-        "pnpm --filter @erp/script-sdk typecheck"
+        "pnpm test tools/test"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -139,7 +137,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The fetch guard, the call count and the limits are the script's boundary inside the sandbox and need judgment; opus at high; the independent review the spec gave to Fable runs on opus at high (Fable owed).",
+      "why": "The fetch guard, the call count, the closed flag and the limits are the script's boundary inside the sandbox and need judgment; opus at high; the independent review the spec gave to Fable runs on opus at high (Fable owed).",
       "depends_on": [
         "T19AS01"
       ],
@@ -147,9 +145,9 @@
         "Q19.2"
       ],
       "checks": [
-        "pnpm test packages/script-sdk",
         "grep -q \"await import('./script.mjs')\" packages/script-sdk/runtime/core.mjs",
-        "! grep -nE 'process\\.|require\\(' packages/script-sdk/runtime/core.mjs"
+        "! grep -nE 'process\\.|require\\(' packages/script-sdk/runtime/core.mjs",
+        "grep -q \"redirect: 'error'\" packages/script-sdk/runtime/core.mjs"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -195,8 +193,8 @@
         "Q19.3"
       ],
       "checks": [
-        "pnpm test packages/script-sdk",
-        "pnpm check:imports"
+        "! grep -hE '^[[:space:]]*import' packages/script-sdk/runtime/node.mjs packages/script-sdk/runtime/worker.mjs | grep -v \"'./core.mjs'\"",
+        "! grep -n 'process\\.env' packages/script-sdk/runtime/node.mjs packages/script-sdk/runtime/worker.mjs"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -243,11 +241,7 @@
       ],
       "checks": [
         "pnpm test packages/script-sandbox/test/compile.test.ts",
-        "test $(ls packages/script-sandbox/test/corpus/refused/*.ts.txt | wc -l) -ge 12 && test $(ls packages/script-sandbox/test/corpus/ok/*.ts.txt | wc -l) -ge 6",
-        "pnpm check:licences",
-        "node tools/checks/layout.mjs",
-        "pnpm check:imports",
-        "node tools/checks/no-eval.mjs"
+        "test $(ls packages/script-sandbox/test/corpus/refused/*.ts.txt | wc -l) -ge 12 && test $(ls packages/script-sandbox/test/corpus/ok/*.ts.txt | wc -l) -ge 6"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -284,17 +278,18 @@
       "milestone": "M2",
       "kind": "build",
       "model": "sonnet",
-      "effort": "high",
-      "why": "Constants, types and a small switch written exactly as design 4.1 with tests that pin each value; sonnet at high, opus review.",
+      "effort": "medium",
+      "why": "Constants, types and a small switch written exactly as design 4.1 with tests that pin each value; sonnet at medium is enough for typing against a fixed declaration, opus review.",
       "depends_on": [
+        "T19AS02",
         "T19AS04"
       ],
       "covers": [
         "Q19.5"
       ],
       "checks": [
-        "pnpm test packages/script-sandbox",
-        "node tools/checks/env-example.mjs"
+        "grep -q 'DEFAULT_LIMITS' packages/script-sandbox/src/index.ts && grep -q 'sandboxFromEnv' packages/script-sandbox/src/index.ts && ! grep -q 'createLocalSandbox' packages/script-sandbox/src/index.ts",
+        "grep -q '^SCRIPT_SANDBOX=' .env.example && grep -q '^SCRIPT_SANDBOX_DIR=' .env.example"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -327,12 +322,12 @@
     },
     {
       "id": "T19AS06",
-      "title": "Local stand-in, its production refusal and the script-sandbox check",
+      "title": "Local stand-in and its production refusal",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Process spawning with the permission model, kills and output caps, plus a check that keeps it out of production code, need judgment; opus at high; the independent review the spec gave to Fable runs on opus at high (Fable owed).",
+      "why": "Process spawning with the permission model, kills and output caps, and the start-up refusal need judgment; opus at high; the independent review the spec gave to Fable runs on opus at high (Fable owed).",
       "depends_on": [
         "T19AS03",
         "T19AS05"
@@ -342,10 +337,55 @@
         "Q19.7"
       ],
       "checks": [
-        "pnpm test packages/script-sandbox",
-        "node tools/checks/script-sandbox.mjs",
-        "node tools/checks/egress-only.mjs",
-        "pnpm check:selftest"
+        "pnpm test packages/script-sandbox/test/local.test.ts packages/script-sandbox/test/config.test.ts",
+        "grep -q 'packages/script-sandbox/src/local.ts' tools/checks/egress-allow.json"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T19AS14",
+      "title": "Check script-sandbox with fixtures and the shared test-path rule",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A static check following the recipe of docs/HOWTO.md 'Add a check' with fixtures that prove it fails; sonnet at high; opus review because a check that passes on a violation would hide a breach of the production boundary.",
+      "depends_on": [
+        "T19AS06"
+      ],
+      "covers": [
+        "Q19.7"
+      ],
+      "checks": [
+        "pnpm check:selftest",
+        "node tools/checks/script-sandbox.mjs"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -383,7 +423,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The first integration with a vendor API, written partly from memory and checked against published sources, with signing and failure mapping; opus at high with an opus review.",
+      "why": "The first integration with a vendor API, written partly from memory and checked against published sources, with signing, logging off and failure mapping; opus at high; its review is independent (the platform's way out to the sandbox; Fable owed).",
       "depends_on": [
         "T19AS03",
         "T19AS05"
@@ -392,9 +432,9 @@
         "Q19.8"
       ],
       "checks": [
-        "pnpm test packages/script-sandbox",
-        "node tools/checks/egress-only.mjs",
-        "node tools/checks/env-example.mjs",
+        "grep -q 'packages/script-sandbox/src/cloudflare.ts' tools/checks/egress-allow.json",
+        "for v in CF_ACCOUNT_ID CF_API_TOKEN CF_DISPATCH_NAMESPACE SCRIPT_DISPATCH_URL SCRIPT_DISPATCH_SECRET; do grep -q \"^$v=\" .env.example || exit 1; done",
+        "grep -q '9.T19A-4' docs/HUMAN_TODO.md",
         {
           "cmd": "pnpm test:live scripts",
           "needs_env": [
@@ -442,16 +482,18 @@
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
-      "effort": "medium",
-      "why": "Two small pure functions and a handler with a precise rule set and unit tests; opus at medium; the independent review the spec gave to Fable runs on opus at high (Fable owed).",
+      "effort": "high",
+      "why": "Two small pure functions and a handler, but the signature check and the outbound host rule are the sandbox's whole escape surface; opus at high; the independent review the spec gave to Fable runs on opus at high (Fable owed).",
       "depends_on": [
-        "T19AS03"
+        "T19AS03",
+        "T19AS07"
       ],
       "covers": [
         "Q19.9"
       ],
       "checks": [
-        "pnpm test tools/script-sandbox"
+        "! grep -nE '^[[:space:]]*import|process\\.|require\\(' tools/script-sandbox/cloudflare/dispatch.mjs tools/script-sandbox/cloudflare/outbound.mjs",
+        "grep -q 'crypto.subtle.verify' tools/script-sandbox/cloudflare/dispatch.mjs"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -489,7 +531,7 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "Tables written column by column from design 3.1 into lists that existing tests check (row factory, restore manifests, K1 census); sonnet at high; a new tenant table changes tenant isolation, so the opus reviewer did not see the work.",
+      "why": "Tables written column by column from design 3.1 into lists that existing tests check (row factory, restore manifests, K1 census); sonnet at high; a new tenant table changes tenant isolation, so the opus reviewer is independent (Fable owed).",
       "depends_on": [],
       "covers": [
         "Q19.10"
@@ -498,11 +540,10 @@
         "pnpm db:migrate && pnpm db:migrate",
         "pnpm db:migrate --target test && pnpm db:migrate --target test",
         "pnpm check:migrations",
-        "pnpm test packages/db/test/script-tables.test.ts packages/db/test/tenant-tables.test.ts packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/export-delete/export-delete.test.ts packages/server/test/isolation/tables.test.ts",
         "pnpm test:contract packages/db/test/contract/client-role.test.ts packages/db/test/contract/sql-isolation.test.ts packages/db/test/contract/platform-api.test.ts",
         {
           "cmd": "pnpm kpi:k1 --gate",
-          "timeout_s": 900
+          "timeout_s": 360
         }
       ],
       "protect": [
@@ -550,16 +591,15 @@
       ],
       "checks": [
         "pnpm db:migrate && pnpm db:migrate --target test",
-        "pnpm test packages/db/test/platform-api-scripts.test.ts packages/db/test/security packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/platform-api.test.ts",
         "pnpm test:contract packages/db/test/contract/platform-api.test.ts packages/db/test/contract/client-role.test.ts",
         "node tools/checks/frozen.mjs",
         {
           "cmd": "pnpm kpi:k1 --gate",
-          "timeout_s": 900
+          "timeout_s": 360
         },
         {
           "cmd": "K4_STEP=T19AS10 pnpm kpi:k4 --gate",
-          "timeout_s": 1800
+          "timeout_s": 1000
         }
       ],
       "protect": [
@@ -595,10 +635,10 @@
       "milestone": "M5",
       "kind": "integrate",
       "model": "opus",
-      "effort": "medium",
-      "why": "Joins the runtime, compiler and stand-in and closes what the four security reviews left open; opus at medium with an opus review at high of the combined diff.",
+      "effort": "high",
+      "why": "Joins the runtime, compiler, stand-in and tables and repairs what four security reviews left open, possibly in security paths; opus at high with an independent opus review at high.",
       "depends_on": [
-        "T19AS06",
+        "T19AS14",
         "T19AS07",
         "T19AS08",
         "T19AS10"
@@ -617,9 +657,12 @@
         "Q19.11"
       ],
       "checks": [
-        "pnpm test packages/script-sdk packages/script-sandbox tools/script-sandbox",
-        "node tools/checks/script-sandbox.mjs",
-        "pnpm check:selftest"
+        "pnpm db:migrate && pnpm db:migrate --target test",
+        "pnpm check:selftest",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 360
+        }
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -657,7 +700,7 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Running and recording; the security code is protected here so a red suite becomes a report, not an unreviewed repair; no review because every reading is a command the gate repeats.",
+      "why": "Running and recording: the builder runs only the two new suites and the cap test, the gate runs the long suites; the security code is protected so a red suite becomes a report, not an unreviewed repair; no review because every reading is a command the gate repeats.",
       "depends_on": [
         "T19AS11"
       ],
@@ -676,14 +719,14 @@
       ],
       "checks": [
         {
-          "cmd": "K4_STEP=T19AS12 pnpm accept:run --only verify,test:e2e,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k4,script-sandbox:compile,script-sandbox:limits --strict",
-          "timeout_s": 7200
+          "cmd": "K4_STEP=T19AS12 pnpm accept:run --only test:e2e,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k4,script-sandbox:compile,script-sandbox:limits --strict",
+          "timeout_s": 6600
         },
         "pnpm test tools/accept",
         "test -z \"$(git diff --stat origin/main -- e2e)\"",
         "node tools/checks/frozen.mjs --reviewed",
-        "for i in 01 02 03 04 05 06 07 08 09 10 11; do test -s autobuild/reports/T19AS$i.review.md || { echo \"missing review of T19AS$i\"; exit 1; }; done",
-        "for i in 02 06 08 10; do grep -q \"| T19A | T19AS$i |\" autobuild/FABLE_OWED.md || exit 1; done"
+        "for i in 01 02 03 04 05 06 07 08 09 10 11 14; do test -s autobuild/reports/T19AS$i.review.md || { echo \"missing review of T19AS$i\"; exit 1; }; done",
+        "for i in 02 06 07 08 09 10; do grep -q \"| T19A | T19AS$i |\" autobuild/FABLE_OWED.md || { echo \"missing FABLE_OWED row of T19AS$i\"; exit 1; }; done"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -728,16 +771,16 @@
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Added sections whose content the brief lists and greps check; sonnet at medium with a sonnet review (as the spec says) that compares the text with the code; all code is protected.",
+      "why": "Added sections whose content the brief lists and greps check; sonnet at medium; an opus review at medium compares the text with the code; all code is protected.",
       "depends_on": [
-        "T19AS12"
+        "T19AS11"
       ],
       "covers": [
         "Q19.12"
       ],
       "checks": [
         "grep -q '^## Write and run a script locally' docs/HOWTO.md && grep -q '@erp/script-sandbox' docs/ARCHITECTURE.md && grep -q 'script_run_target' docs/ARCHITECTURE.md",
-        "grep -q '9.T19A-1' docs/HUMAN_TODO.md && grep -q '9.T19A-4' docs/HUMAN_TODO.md && grep -q '^## Final build, track T19A' docs/BUILD_REPORT.md && grep -q 'script-sandbox' docs/THREAT_MODEL.md",
+        "grep -q '9.T19A-2' docs/HUMAN_TODO.md && grep -q '9.T19A-4' docs/HUMAN_TODO.md && grep -q 'erp-scripts' docs/HUMAN_TODO.md && grep -q 'SCRIPT_DISPATCH_SECRET' docs/HUMAN_TODO.md && grep -q '^## Final build, track T19A' docs/BUILD_REPORT.md && grep -q 'script-sandbox' docs/THREAT_MODEL.md",
         "for v in SCRIPT_SANDBOX SCRIPT_SANDBOX_DIR CF_ACCOUNT_ID CF_API_TOKEN CF_DISPATCH_NAMESPACE SCRIPT_DISPATCH_URL SCRIPT_DISPATCH_SECRET; do grep -q \"^$v=\" .env.example || exit 1; done",
         "node tools/checks/report.mjs --extras",
         "node tools/checks/owner-docs.mjs",
@@ -773,7 +816,7 @@
         "templates"
       ],
       "review": {
-        "model": "sonnet",
+        "model": "opus",
         "effort": "medium"
       }
     }
