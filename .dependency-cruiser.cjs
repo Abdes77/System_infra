@@ -23,6 +23,7 @@ const folders = [
   'packages/print',
   'packages/records',
   'packages/runtime',
+  'packages/script-sdk',
   'packages/server',
   'packages/server-admin',
   'packages/tax',
@@ -54,6 +55,7 @@ const allowed = {
   'packages/formula': [],
   'packages/i18n': [],
   'packages/money': [],
+  'packages/script-sdk': [],
   'packages/tax': [],
   'packages/ui': [T('i18n')],
   'packages/jobs': [T('db')],
@@ -160,6 +162,14 @@ for (const f of folders) {
   }
 }
 
+// `@erp/script-sdk` imports no workspace package (`allowed` above) and every folder may import it;
+// the one named rule `script-sdk-runtime-only-sandbox` below keeps all but its root types
+// (`@erp/script-sdk`, `packages/script-sdk/src/index.ts`) for `packages/script-sandbox`.
+for (const f of folders) {
+  if (f === 'packages/script-sdk') continue;
+  allowed[f] = [...(allowed[f] ?? []), T('script-sdk')];
+}
+
 const fromPattern = (f) => (f.startsWith('apps/') ? `^${esc(f)}/` : `^${esc(f)}/(?!test/)`);
 
 const forbidden = [];
@@ -254,6 +264,19 @@ forbidden.push({
   to: {
     path: '^(packages/server/src/(connectors/(secret-box|call|store)|adapters/egress)([/.]|$)|@erp/server/(connectors/(secret-box|call|store)|adapters/egress)(/|$))',
   },
+});
+
+// Only the sandbox adapters read the runtime files of the script SDK (design part 19, 4.1): nothing
+// else imports `@erp/script-sdk/runtime`, `packages/script-sdk/src/runtime.ts` or
+// `packages/script-sdk/runtime/**`; the root types are open to every folder. Holds before and after
+// `packages/script-sandbox` (T19AS04) exists; the SDK's own tests may reach its own files.
+forbidden.push({
+  name: 'script-sdk-runtime-only-sandbox',
+  comment:
+    'only packages/script-sandbox imports the runtime of @erp/script-sdk; everyone else its root types',
+  severity: 'error',
+  from: { path: '^(apps|packages|tools)/', pathNot: '^packages/(script-sdk|script-sandbox)/' },
+  to: { path: '^(@erp/script-sdk/.+|packages/script-sdk/(?!src/index\\.ts$).+)' },
 });
 
 // Blocks reach data only through the hook context.
