@@ -4798,8 +4798,8 @@ no screen.
   open prefix: the webhook prefixes 600 a minute, the widget session 20, the widget config 60).
   `createApp` mounts one limiter per row after the build check and before the open routes, so a
   flood is refused before the host stage and any database read. The address comes from `clientIp`
-  of `middleware/client-ip.ts` (`x-forwarded-for` entry `TRUSTED_PROXY_HOPS` from the right, or
-  `CLIENT_IP_HEADER`). The answer is `tooManyRequests` of `middleware/errors.ts` (the `429` of the
+  of `middleware/client-ip.ts` (`x-forwarded-for` entry `TRUSTED_PROXY_HOPS`, 1 to 5, from the
+  right, or `CLIENT_IP_HEADER`); an IPv6 address counts by its /64 prefix (`addressKey`). The answer is `tooManyRequests` of `middleware/errors.ts` (the `429` of the
   webhook route moved there). `scrubSecrets` (`adapters/scrub.ts`) got added patterns for secrets
   the platform did not yet remove from reports.
 - **Readiness rules.** `packages/server/src/health/readiness.ts`: `readinessVerdict` (pure; facts

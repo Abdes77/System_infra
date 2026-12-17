@@ -57,11 +57,60 @@ describe("the client's address behind proxies", () => {
     vi.stubEnv('TRUSTED_PROXY_HOPS', 'not a number');
     expect(at(headers)).toBe('10.0.0.1');
     // Not a whole number (docs/DECISIONS.md, TOBXS02): the default 1, never a hop further left.
-    for (const bad of ['2.5', '2abc', '0', '-2']) {
+    // Above 5 (the source's bound, docs/DECISIONS.md, TOBX closing repair): the default 1 too.
+    for (const bad of ['2.5', '2abc', '0', '-2', '6', '10', '99999999999999999999']) {
       vi.stubEnv('TRUSTED_PROXY_HOPS', bad);
       expect(at(headers)).toBe('10.0.0.1');
     }
     vi.stubEnv('CLIENT_IP_HEADER', 'cf-connecting-ip');
+    expect(at(headers)).toBe('192.0.2.44');
+  });
+
+  it('TRUSTED_PROXY_HOPS above 5 never counts an entry the client chose', () => {
+    const headers = { 'x-forwarded-for': 'spoof, 6.6.6.6, 10.0.0.1' };
+    for (const bad of ['6', '10', '99999999999999999999', ' 7 ', '05']) {
+      vi.stubEnv('TRUSTED_PROXY_HOPS', bad);
+      expect(at(headers)).toBe('10.0.0.1');
+    }
+    vi.stubEnv('TRUSTED_PROXY_HOPS', ' 2 ');
+    expect(at(headers)).toBe('6.6.6.6');
+    // Given as an option, a count outside 1 to 5 is the default as well.
+    for (const trustedHops of [6, 10, 1e20, 2.5, 0, -1, Number.NaN]) {
+      expect(at(headers, { trustedHops })).toBe('10.0.0.1');
+    }
+  });
+
+  it('more hops than entries takes the nearest entry, never the leftmost one the client wrote', () => {
+    const headers = { 'x-forwarded-for': 'spoof, 6.6.6.6, 10.0.0.1' };
+    expect(at(headers, { trustedHops: 3 })).toBe('spoof');
+    expect(at(headers, { trustedHops: 4 })).toBe('10.0.0.1');
+    expect(at(headers, { trustedHops: 5 })).toBe('10.0.0.1');
+    vi.stubEnv('TRUSTED_PROXY_HOPS', '5');
+    expect(at(headers)).toBe('10.0.0.1');
+    expect(at({ 'x-forwarded-for': '6.6.6.6, 10.0.0.1' })).toBe('10.0.0.1');
+  });
+
+  it('ignores a CLIENT_IP_HEADER that is not a header name, or is x-forwarded-for', () => {
+    const headers = {
+      'cf-connecting-ip': '192.0.2.44',
+      'x-forwarded-for': 'spoof, 10.0.0.1',
+    };
+    for (const bad of [
+      'cf connecting ip',
+      'x-forwarded-for',
+      'X-Forwarded-For',
+      'a',
+      'é-ip',
+      'x'.repeat(65),
+    ]) {
+      vi.stubEnv('CLIENT_IP_HEADER', bad);
+      // No throw from Headers.get; the x-forwarded-for rule decides.
+      expect(() => at(headers)).not.toThrow();
+      expect(at(headers)).toBe('10.0.0.1');
+      expect(at(headers, { header: bad })).toBe('10.0.0.1');
+    }
+    // A valid name in any case is read in lower case.
+    vi.stubEnv('CLIENT_IP_HEADER', ' CF-Connecting-IP ');
     expect(at(headers)).toBe('192.0.2.44');
   });
 });

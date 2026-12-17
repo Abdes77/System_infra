@@ -27,7 +27,10 @@ export interface MemoryRateLimiterOptions {
   readonly max?: number;
   /** The length of a window. Default 60 s. */
   readonly windowSeconds?: number;
-  /** Expired windows are forgotten, then the oldest keys, once this many are tracked. Default 10,000. */
+  /**
+   * Keys tracked at most. Default 10,000. When a new key finds the map full, expired windows are
+   * forgotten and then the oldest keys, down to 90% of this, so one scan serves many new keys.
+   */
   readonly maxKeys?: number;
   readonly now?: () => number;
 }
@@ -42,15 +45,23 @@ export function createMemoryRateLimiter({
   const windowMs = windowSeconds * 1000;
   const windows = new Map<string, { start: number; count: number }>();
 
+  // The map is cut to this size when a new key finds it full: a scan frees room for a tenth of
+  // `maxKeys` new keys, so a flood of fresh keys scans once per that many instead of every call.
+  const pruneTo = maxKeys - Math.max(1, Math.ceil(maxKeys / 10));
+
   function prune(current: number): void {
     for (const [key, entry] of windows) {
       if (entry.start + windowMs <= current) windows.delete(key);
     }
-    // Still too many live windows: forget the oldest (a Map keeps insertion order).
-    while (windows.size >= maxKeys) {
-      const oldest = windows.keys().next();
-      if (oldest.done === true) break;
-      windows.delete(oldest.value);
+    // Still too many live windows: forget the oldest (a Map keeps insertion order), first those
+    // still under the limit, so a flood of fresh keys does not wipe a refused key's count.
+    for (const [key, entry] of windows) {
+      if (windows.size <= pruneTo) return;
+      if (entry.count <= max) windows.delete(key);
+    }
+    for (const key of windows.keys()) {
+      if (windows.size <= pruneTo) return;
+      windows.delete(key);
     }
   }
 
@@ -74,6 +85,63 @@ export function createMemoryRateLimiter({
     },
     size: () => windows.size,
   };
+}
+
+/**
+ * The part of a client address the limiter counts: an IPv6 address by its /64 prefix (one
+ * subscriber holds the whole /64 and could take a fresh address per request), an IPv4-mapped
+ * IPv6 address as its IPv4 address, and anything else unchanged.
+ */
+export function addressKey(address: string): string {
+  let value = address.trim().toLowerCase();
+  if (value.startsWith('[') && value.endsWith(']')) value = value.slice(1, -1);
+  const zone = value.indexOf('%');
+  if (zone >= 0) value = value.slice(0, zone);
+  const groups = ipv6Groups(value);
+  if (groups === null) return address;
+  const [g0, g1, g2, g3, g4, g5, g6 = 0, g7 = 0] = groups;
+  if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0xffff) {
+    return [g6 >> 8, g6 & 0xff, g7 >> 8, g7 & 0xff].join('.');
+  }
+  return `${groups
+    .slice(0, 4)
+    .map((group) => group.toString(16))
+    .join(':')}::/64`;
+}
+
+/** The eight 16-bit groups of an IPv6 address in text form, or null when it is not one. */
+function ipv6Groups(value: string): number[] | null {
+  if (!value.includes(':') || !/^[0-9a-f:.]+$/.test(value)) return null;
+  const halves = value.split('::');
+  if (halves.length > 2) return null;
+  const groupsOf = (part: string, last: boolean): number[] | null => {
+    if (part === '') return [];
+    const out: number[] = [];
+    const parts = part.split(':');
+    for (const [index, group] of parts.entries()) {
+      if (last && index === parts.length - 1 && group.includes('.')) {
+        // A dotted IPv4 tail is two groups.
+        const octets = group.split('.');
+        if (octets.length !== 4 || !octets.every((octet) => /^\d{1,3}$/.test(octet))) return null;
+        const [a = 0, b = 0, c = 0, d = 0] = octets.map(Number);
+        if (a > 255 || b > 255 || c > 255 || d > 255) return null;
+        out.push((a << 8) | b, (c << 8) | d);
+      } else if (/^[0-9a-f]{1,4}$/.test(group)) {
+        out.push(Number.parseInt(group, 16));
+      } else {
+        return null;
+      }
+    }
+    return out;
+  };
+  if (halves.length === 1) {
+    const all = groupsOf(value, true);
+    return all !== null && all.length === 8 ? all : null;
+  }
+  const front = groupsOf(halves[0] ?? '', false);
+  const back = groupsOf(halves[1] ?? '', true);
+  if (front === null || back === null || front.length + back.length > 7) return null;
+  return [...front, ...Array.from({ length: 8 - front.length - back.length }, () => 0), ...back];
 }
 
 /** The limit of one open route prefix, per client address. */
@@ -108,7 +176,7 @@ export const OPEN_ROUTE_LIMITS: readonly OpenRouteLimit[] = [
 /**
  * The middleware of one limit, with a limiter of its own. The key is the client address and the
  * mounted route (and the hostname with `keyByHost`), never the request path: a varied path would
- * escape the count and fill the map. A request without an address is not counted (only local
+ * escape the count and fill the map. An IPv6 address counts by its /64 (`addressKey`). A request without an address is not counted (only local
  * runs and tests send none; the host always sets one), as the sign-in limiter does (F-03). The
  * key holds no body or tenant data, and nothing is logged per request.
  */
@@ -119,8 +187,9 @@ export function routeLimiter(limit: OpenRouteLimit): MiddlewareHandler<AppEnv> {
     ...(limit.maxKeys === undefined ? {} : { maxKeys: limit.maxKeys }),
   });
   return async (c, next) => {
-    const address = clientIp(c.req.raw);
-    if (address === null) return next();
+    const ip = clientIp(c.req.raw);
+    if (ip === null) return next();
+    const address = addressKey(ip);
     const key =
       limit.keyByHost === true
         ? `${address}|${hostnameOf(c.req.raw)}|${limit.route}`

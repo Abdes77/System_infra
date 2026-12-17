@@ -2782,9 +2782,9 @@ Track TOBX added a first line in front of the open routes and a readiness route:
 
 | Command | Result |
 | --- | --- |
-| `pnpm verify` (suite verify) | not measured: its entry in `docs/acceptance/suites.json` (17:36 UTC) is older than the TOBXS05 commit (18:10 UTC); the gate's `pnpm accept:run --only verify,test:e2e,check:selftest,kpi:k1 --strict` was not run after it |
-| `pnpm test:e2e` (suite test:e2e) | not measured: its entry (18:08 UTC) is older than the TOBXS05 commit |
-| `pnpm check:selftest` (suite check:selftest) | not measured: its entry (18:09 UTC) is older than the TOBXS05 commit |
+| `pnpm verify` (suite verify) | pass, exit 0, 795.5 s, 2026-12-17T17:36:13Z (TOBXS05's gate, `pnpm accept:run --only verify,test:e2e,check:selftest,kpi:k1 --strict`, committed in 6dd8651) |
+| `pnpm test:e2e` (suite test:e2e) | pass, exit 0, 1957.3 s, 2026-12-17T18:08:51Z: 184 passed, 0 failed (the same gate run) |
+| `pnpm check:selftest` (suite check:selftest) | pass, exit 0, 12.7 s, 2026-12-17T18:09:03Z (the same gate run) |
 | `pnpm kpi:k1` (suite kpi:k1) | pass, exit 0, 80.3 s, 2026-12-17T18:10:24Z: 0 leaks (1498 cases, 0 failed) |
 | TOBXS05: browser suite, no migration, frozen contracts and e2e gate (checks 1 to 3) | exit 0, outputs empty / `frozen ok: 52 frozen files match the manifest` |
 | TOBXS05: reviews of TOBXS01 to TOBXS04 applied (check 4) | exit 0 |

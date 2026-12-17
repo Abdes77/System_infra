@@ -3,6 +3,7 @@
 // (`packages/observability/src/observability.test.ts`, see THIRD_PARTY.md).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  addressKey,
   createMemoryRateLimiter,
   OPEN_ROUTE_LIMITS,
   type OpenRouteLimit,
@@ -38,11 +39,92 @@ describe('createMemoryRateLimiter', () => {
     expect(limiter.size()).toBeLessThanOrEqual(100);
   });
 
+  it('a new key on a full map scans once per tenth of maxKeys, not on every call; the bound holds', () => {
+    const limiter = createMemoryRateLimiter({
+      max: 1,
+      windowSeconds: 60,
+      maxKeys: 100,
+      now: () => 0,
+    });
+    for (let index = 0; index < 100; index += 1) limiter.hit(`ip-${index}`);
+    expect(limiter.size()).toBe(100);
+    // Each scan cuts the map to 90 keys; a scan is seen as the size falling.
+    let scans = 0;
+    let before = limiter.size();
+    for (let index = 100; index < 1100; index += 1) {
+      limiter.hit(`ip-${index}`);
+      const after = limiter.size();
+      expect(after).toBeLessThanOrEqual(100);
+      if (after < before) scans += 1;
+      before = after;
+    }
+    // 1000 new keys on a full map: one scan per 10 keys, never one per key.
+    expect(scans).toBe(100);
+    expect(limiter.size()).toBeGreaterThanOrEqual(90);
+  });
+
+  it('a flood of fresh keys does not wipe the count of a refused key', () => {
+    const limiter = createMemoryRateLimiter({
+      max: 2,
+      windowSeconds: 60,
+      maxKeys: 100,
+      now: () => 0,
+    });
+    for (let index = 0; index < 3; index += 1) limiter.hit('flooder');
+    expect(limiter.hit('flooder').allowed).toBe(false);
+    for (let index = 0; index < 1000; index += 1) limiter.hit(`fresh-${index}`);
+    expect(limiter.size()).toBeLessThanOrEqual(100);
+    expect(limiter.hit('flooder')).toMatchObject({ allowed: false, count: 5 });
+  });
+
+  it('forgets expired windows first when the map is full', () => {
+    let now = 0;
+    const limiter = createMemoryRateLimiter({
+      max: 1,
+      windowSeconds: 60,
+      maxKeys: 10,
+      now: () => now,
+    });
+    for (let index = 0; index < 10; index += 1) limiter.hit(`old-${index}`);
+    now = 60_000;
+    limiter.hit('new');
+    expect(limiter.size()).toBe(1);
+  });
+
   it('allows 120 calls a minute by default', () => {
     const limiter = createMemoryRateLimiter({ now: () => 0 });
     for (let index = 0; index < 120; index += 1) expect(limiter.hit('x').allowed).toBe(true);
     const over = limiter.hit('x');
     expect(over).toMatchObject({ allowed: false, count: 121, retryAfterSeconds: 60 });
+  });
+});
+
+describe('addressKey', () => {
+  it('keys an IPv6 address by its /64, an IPv4-mapped one by its IPv4 address', () => {
+    expect(addressKey('2001:db8:1:2:aaaa:bbbb:cccc:dddd')).toBe('2001:db8:1:2::/64');
+    expect(addressKey('2001:0DB8:0001:0002::1')).toBe('2001:db8:1:2::/64');
+    expect(addressKey('2001:db8:1:2::5%eth0')).toBe('2001:db8:1:2::/64');
+    expect(addressKey('[2001:db8:1:2::9]')).toBe('2001:db8:1:2::/64');
+    expect(addressKey('2001:db8::1')).toBe('2001:db8:0:0::/64');
+    expect(addressKey('::1')).toBe('0:0:0:0::/64');
+    expect(addressKey('2001:db8:1:3::1')).toBe('2001:db8:1:3::/64');
+    expect(addressKey('::ffff:203.0.113.7')).toBe('203.0.113.7');
+    expect(addressKey('::ffff:cb00:7107')).toBe('203.0.113.7');
+    expect(addressKey('64:ff9b::203.0.113.7')).toBe('64:ff9b:0:0::/64');
+    expect(addressKey('203.0.113.7')).toBe('203.0.113.7');
+    expect(addressKey('not an address')).toBe('not an address');
+    // Not IPv6: kept as it came.
+    for (const kept of [
+      '1:2:3',
+      '1::2::3',
+      '1:2:3:4:5:6:7:8:9',
+      '12345::1',
+      '::1.2.3.256',
+      'fe80::g',
+    ]) {
+      expect(addressKey(kept)).toBe(kept);
+    }
+    expect(addressKey('1:2:3:4:5:6:1.2.3.4')).toBe('1:2:3:4::/64');
   });
 });
 
@@ -116,6 +198,26 @@ describe('routeLimiter mounted by createApp', () => {
     expect((await send(app, '/api/inbox/hooks/c', { address: '203.0.113.1' })).status).toBe(429);
     expect((await send(app, '/api/inbox/hooks/a', { address: '203.0.113.2' })).status).toBe(204);
     expect(stub.calls()).toBe(3);
+  });
+
+  it('fresh IPv6 addresses inside one /64 share one count; another /64 counts apart', async () => {
+    const stub = stubRoute('/api/inbox/hooks');
+    const app = testApp({ routes: [stub], openRouteLimits: two('/api/inbox/hooks/*') });
+    const inOne64 = ['2001:db8:5:6::1', '2001:db8:5:6:ffff:1:2:3', '2001:db8:5:6:abcd::99'];
+    expect((await send(app, '/api/inbox/hooks/x', { address: inOne64[0] })).status).toBe(204);
+    expect((await send(app, '/api/inbox/hooks/x', { address: inOne64[1] })).status).toBe(204);
+    expect((await send(app, '/api/inbox/hooks/x', { address: inOne64[2] })).status).toBe(429);
+    expect((await send(app, '/api/inbox/hooks/x', { address: '2001:db8:5:7::1' })).status).toBe(
+      204,
+    );
+    // IPv4 is counted per address as before, and its mapped IPv6 form with it.
+    expect((await send(app, '/api/inbox/hooks/x', { address: '203.0.113.70' })).status).toBe(204);
+    expect((await send(app, '/api/inbox/hooks/x', { address: '::ffff:203.0.113.70' })).status).toBe(
+      204,
+    );
+    expect((await send(app, '/api/inbox/hooks/x', { address: '203.0.113.70' })).status).toBe(429);
+    expect((await send(app, '/api/inbox/hooks/x', { address: '203.0.113.71' })).status).toBe(204);
+    expect(stub.calls()).toBe(6);
   });
 
   it('never refuses a request without an address header', async () => {
