@@ -223,6 +223,32 @@ describe('the change feed tables, as erp_client (design 5.1)', () => {
   });
 });
 
+describe('schema feed_part and the other roles (tenancy §1.9)', () => {
+  it('no app role holds a privilege on schema feed_part or on one of its parts', async () => {
+    for (const db of DBS) {
+      const held = await conn('migrator', db).run((q) =>
+        q.query<{ role: string; what: string }>(
+          `select r.role, x.what
+             from unnest(array['erp_client', 'erp_admin', 'erp_dispatch']) as r(role)
+             cross join lateral (
+               select 'schema feed_part' as what where has_schema_privilege(r.role, 'feed_part', 'usage, create')
+               union all
+               select c.relname::text from pg_class c
+                where c.relnamespace = 'feed_part'::regnamespace and c.relkind in ('r', 'p')
+                  and has_table_privilege(r.role, c.oid,
+                        'select, insert, update, delete, truncate, references, trigger')
+               union all
+               select 'schema feed' where r.role = 'erp_dispatch'
+                  and has_schema_privilege(r.role, 'feed', 'usage, create')
+             ) x
+            order by 1, 2`,
+        ),
+      );
+      expect(held, db.id).toEqual([]);
+    }
+  });
+});
+
 describe('the parts of the ring (design 2.4)', () => {
   const PARTS = `
     select c.relname::text as name, n.nspname::text as schema, pc.relname::text as parent,
@@ -337,10 +363,15 @@ describe('the parts of the ring (design 2.4)', () => {
                  from pg_class c join pg_namespace n on n.oid = c.relnamespace
                 where n.nspname = 'feed_part' and c.relkind = 'r' order by 1`,
             );
+          // This read locks every part for the rest of the transaction: from here no other
+          // file's `feed.expire()` can empty one, so a part ahead that still holds this tenant's
+          // row is truncated by this transaction's own call (its file changes). Before it, any
+          // file may already have emptied the two slots ahead (T06A tests, rule 2).
           const before = {
             log: await slots('tenant.change_log', 16),
             ticks: await slots('feed.ticks', 4),
           };
+          const filesBefore = await files();
           await q.query('select feed.expire()');
           const first = {
             log: await slots('tenant.change_log', 16),
@@ -359,6 +390,7 @@ describe('the parts of the ring (design 2.4)', () => {
             before,
             first,
             second,
+            filesBefore,
             filesFirst,
             filesSecond,
           };
@@ -366,7 +398,33 @@ describe('the parts of the ring (design 2.4)', () => {
         true,
       );
       const ahead = (x: number, size: number) => [(x + 1) % size, (x + 2) % size];
-      expect(got.before, db.id).toEqual({ log: range(16).map(() => 1), ticks: [1, 1, 1, 1] });
+      const logAhead = ahead(got.d, 16);
+      const ticksAhead = ahead(got.h, 4);
+      // The slots that are not ahead hold the seeded row; a slot ahead holds it unless another
+      // file's expiry ran between the seeding and this transaction.
+      const notAhead = (counts: number[], aheadOf: number[]) =>
+        counts.filter((_, s) => !aheadOf.includes(s));
+      expect(notAhead(got.before.log, logAhead), db.id).toEqual(range(14).map(() => 1));
+      expect(notAhead(got.before.ticks, ticksAhead), db.id).toEqual([1, 1]);
+      expect(Math.max(...got.before.log, ...got.before.ticks), db.id).toBe(1);
+      // The first call truncated every part ahead that still held the row (its file changed),
+      // and no part that is not ahead. A part ahead without this tenant's row may hold another's.
+      const fileBefore = new Map(got.filesBefore.map((f) => [f.name, f.file]));
+      const wrong = got.filesFirst.flatMap((f) => {
+        const log = /^change_log_s(\d\d)$/.exec(f.name);
+        const s = Number(log?.[1] ?? /^ticks_s(\d)$/.exec(f.name)?.[1] ?? -1);
+        const isAhead = (log ? logAhead : ticksAhead).includes(s);
+        const held = (log ? got.before.log : got.before.ticks)[s] ?? 0;
+        const changed = f.file !== fileBefore.get(f.name);
+        if (!isAhead && changed) return [`${f.name} truncated`];
+        if (isAhead && held > 0 && !changed) return [`${f.name} not truncated`];
+        return [];
+      });
+      expect(wrong, `${db.id}: the parts the first call truncated`).toEqual([]);
+      expect(
+        got.filesBefore.map((f) => f.name),
+        db.id,
+      ).toEqual(got.filesFirst.map((f) => f.name));
       expect(got.first, db.id).toEqual({
         log: range(16).map((s) => (ahead(got.d, 16).includes(s) ? 0 : 1)),
         ticks: range(4).map((s) => (ahead(got.h, 4).includes(s) ? 0 : 1)),
