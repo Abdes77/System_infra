@@ -9,6 +9,7 @@ import { randomBytes } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { localDbEnv } from '../../../packages/db/src/env.ts';
 import { connect, defaultMigrationsDir, migrate } from '../../../packages/db/src/migrate.ts';
+import { createFromScratchTemplate } from '../../../packages/db/src/testing.ts';
 import { psql } from '../../db/lib.mjs';
 import {
   RESPLIT_TABLES,
@@ -25,10 +26,14 @@ afterAll(() => {
   for (const name of created) psql(`drop database if exists "${name}" with (force)`);
 });
 
-/** A migrated scratch database owned by erp_migrator, and the migrator's URL of it. */
+/**
+ * A migrated scratch database owned by erp_migrator, and the migrator's URL of it: a copy of the
+ * run's scratch template, else a new database migrated here.
+ */
 async function scratch(): Promise<{ name: string; url: string }> {
   const name = `erp_t02b_resplit_${randomBytes(4).toString('hex')}`;
-  psql(`create database "${name}" owner erp_migrator`);
+  const copied = createFromScratchTemplate(name, (sql) => psql(sql));
+  if (!copied) psql(`create database "${name}" owner erp_migrator`);
   created.push(name);
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(localDbEnv('test'))) {
@@ -37,7 +42,9 @@ async function scratch(): Promise<{ name: string; url: string }> {
     url.pathname = `/${name}`;
     env[key] = url.toString();
   }
-  await migrate({ env, migrationsDir: defaultMigrationsDir, log: () => {}, retryPauseMs: 50 });
+  if (!copied) {
+    await migrate({ env, migrationsDir: defaultMigrationsDir, log: () => {}, retryPauseMs: 50 });
+  }
   return { name, url: env.MIGRATOR_PLATFORM_DATABASE_URL as string };
 }
 

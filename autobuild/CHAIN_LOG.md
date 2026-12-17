@@ -167,3 +167,17 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-11T10:31Z T10A merged 42269c6 (PR 41); HUMAN_TODO 11.TDEP-1 done (test deploy from committed build)
 - 2026-12-11T13:57Z T12C merged 70afa92 (PR 42); Fable-done line; TPERF approved (P1)
 - 2026-12-11T15:52Z TNAV merged 8952e69 (PR 43); TNAV2 approved (P1)
+- 2026-12-11T16:01Z owner: postpone until Tue 15 Dec 16:00 UTC; pausing TDSN, T07D, T08E, T10B
+- 2026-12-11T16:21Z TDSN paused at TDSNS08, 7/14, head 04fbaf7d
+- 2026-12-11T16:34Z T10B paused at T10BS03 review, 3/14, head 09e564bd
+- 2026-12-11T16:53Z T08E paused at T08ES16b review, 20/24, head d7f4b4c4
+- 2026-12-11T17:20Z T07D paused after T07DS12a, 14/20, head e7b86d0a; all four paused
+- 2026-12-11T19:18Z owner: finish the workflow too: T08E resumed
+- 2026-12-11T19:47Z TINB merged 9a88351 (PR 44); rule: no inbox.* key on before TINB2
+- 2026-12-12T01:17Z TFX3 merged a2e35ac (PR 45): calendar-dependent red main repaired
+- 2026-12-12T04:20Z TNAV2 merged 7eec602 (PR 48); QDSN.8 added to TDSN for its resume
+- 2026-12-12T05:22Z TRST1 merged f810617 (PR 47); restore-manifest rule now active (CHAIN.md)
+- 2026-12-12T06:27Z T08E merged 84f7ea7 (PR 46); trigger_user finding must close before workflows.* on
+- 2026-12-12T12:39Z TPERF merged 718ef6a (PR 49); all kept tracks merged; idle until Tue 15 Dec 16:00 UTC
+- 2026-12-14T08:16Z owner: finish calculated fields: T07D resumed
+- 2026-12-14T13:29Z TVSP started early (P1 repair: main verify over limit); T07D paused until TVSP merges

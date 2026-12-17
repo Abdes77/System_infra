@@ -15,6 +15,12 @@ import { inTenant, setLimits } from '../email/tenant-support.ts';
 import { seedPlan, unique } from '../request-path/support.ts';
 import { answer, crmWorkspace, type Workspace } from './support.ts';
 
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
 interface SenderOut {
   id: string;
   address: string;
@@ -79,9 +85,10 @@ const settings = async (w: Workspace) => (await call<SettingsOut>(w, 'emailSetti
 /** Adds a domain to the workspace and checks it; it is verified when `EMAIL_FAKE_VERIFIED` lists it. */
 async function addDomain(w: Workspace, name: string, isVerified: boolean): Promise<void> {
   if (isVerified) {
-    process.env.EMAIL_FAKE_VERIFIED = [process.env.EMAIL_FAKE_VERIFIED, name]
-      .filter(Boolean)
-      .join(',');
+    vi.stubEnv(
+      'EMAIL_FAKE_VERIFIED',
+      [process.env.EMAIL_FAKE_VERIFIED, name].filter(Boolean).join(','),
+    );
   }
   expect((await call(w, 'emailDomains.add', { domain: name })).status).toBe(200);
   const checked = await call<{ status: string }>(w, 'emailDomains.check', { domain: name });
@@ -134,10 +141,10 @@ const plant = (
   );
 
 beforeAll(async () => {
-  delete process.env.RESEND_API_KEY;
-  process.env.EMAIL_FROM = 'Platform <platform@example.test>';
-  delete process.env.FALLBACK_EMAIL_DOMAIN;
-  process.env.FAKE_INBOX_DIR = await mkdtemp(join(tmpdir(), 'inbox-senders-'));
+  vi.stubEnv('RESEND_API_KEY', undefined);
+  vi.stubEnv('EMAIL_FROM', 'Platform <platform@example.test>');
+  vi.stubEnv('FALLBACK_EMAIL_DOMAIN', undefined);
+  vi.stubEnv('FAKE_INBOX_DIR', await mkdtemp(join(tmpdir(), 'inbox-senders-')));
   a = await crmWorkspace();
   b = await crmWorkspace();
   plain = await crmWorkspace(await seedPlan(['core', 'builder']));
@@ -160,8 +167,7 @@ afterAll(async () => {
     ['EMAIL_FROM', savedEnv.from],
     ['FALLBACK_EMAIL_DOMAIN', savedEnv.fallback],
   ] as const) {
-    if (value === undefined) delete process.env[name];
-    else process.env[name] = value;
+    vi.stubEnv(name, value);
   }
   await withConn('migrator', 'platform', (c) =>
     c.query('delete from platform.email_domains where tenant_id = any($1::uuid[])', [
