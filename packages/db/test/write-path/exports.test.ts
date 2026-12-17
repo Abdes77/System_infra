@@ -37,16 +37,26 @@ const ENTRY_FUNCTIONS = [
   'closeSnapshot',
   'commitChange',
   'completeCommand',
+  // TS6AS03 (part 30, 2.2): pure functions of sealed database credentials (key ring, AES-256-GCM
+  // with node:crypto, the additional data); they reach no database.
+  'credentialAad',
   'currentDbRole',
   'currentTenantStorage',
+  // TS6AS03: the strict base64 decoder of the key rings; pure.
+  'decodeBase64Strict',
   'failEvent',
   'getTenantDb',
   // T01AS06: a pure check of a name against the reserved list; it reaches no database.
   'isReservedSubdomain',
+  // TS6AS03: pure (see credentialAad).
+  'loadSecretKeys',
   'markEventDone',
   // T01AS08: a pure normalisation of a hostname (lower case, no port, no trailing dot), the one
   // `resolveTenant` uses; the session host is stored with it. It reaches no database.
   'normaliseHost',
+  // TS6AS03: pure (see credentialAad).
+  'openSecret',
+  'parseKeyRing',
   'pingDb',
   'platformApi',
   'probeIsolation',
@@ -61,6 +71,8 @@ const ENTRY_FUNCTIONS = [
   // any transaction, as `purgeTenantData`; the functions check the table and the tenant.
   'restoreStageClear',
   'restoreStagePut',
+  // TS6AS03: pure (see credentialAad).
+  'sealSecret',
   'setDbRole',
   'setTransactionLimitMs',
   'settleEvents',

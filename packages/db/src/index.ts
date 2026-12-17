@@ -30,6 +30,15 @@ export { normaliseHost, resolveTenant } from './resolve-tenant.ts';
 export { RESTORE_SWAP_SQL, restoreStageClear, restoreStagePut } from './restore.ts';
 export { assertSafeDbRole } from './role-safety.ts';
 export {
+  credentialAad,
+  decodeBase64Strict,
+  loadSecretKeys,
+  openSecret,
+  parseKeyRing,
+  type RingKey,
+  sealSecret,
+} from './seal.ts';
+export {
   closeSnapshot,
   registerSnapshotHostSuffix,
   SnapshotError,

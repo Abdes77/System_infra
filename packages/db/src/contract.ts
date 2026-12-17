@@ -617,6 +617,18 @@ export class UnsafeDbRoleError extends Error {
     this.name = 'UnsafeDbRoleError';
   }
 }
+/**
+ * A sealed credential does not open (docs/design/part-30.md 2.2): one message for every cause
+ * (wrong additional data, a changed byte, an unknown or removed key, a malformed text), and never
+ * any part of the text, the sealed value or a key.
+ */
+export class SealError extends Error {
+  readonly code = 'SEAL_FAILED';
+  constructor() {
+    super('the sealed value cannot be opened');
+    this.name = 'SealError';
+  }
+}
 
 // ---------- test helpers of @erp/db/testing (tenancy.md §9) ----------
 
