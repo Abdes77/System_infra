@@ -30,6 +30,7 @@ const expected = {
     'tax',
     'einvoice',
     'script-sdk',
+    'script-sandbox',
   ],
 };
 

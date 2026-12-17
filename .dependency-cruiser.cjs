@@ -23,6 +23,7 @@ const folders = [
   'packages/print',
   'packages/records',
   'packages/runtime',
+  'packages/script-sandbox',
   'packages/script-sdk',
   'packages/server',
   'packages/server-admin',
@@ -56,6 +57,8 @@ const allowed = {
   'packages/i18n': [],
   'packages/money': [],
   'packages/script-sdk': [],
+  // Server-only; imports the script SDK (root and /runtime, added below) and Node built-ins.
+  'packages/script-sandbox': [],
   'packages/tax': [],
   'packages/ui': [T('i18n')],
   'packages/jobs': [T('db')],
@@ -124,6 +127,7 @@ const allowed = {
     T('egress'),
     T('einvoice'),
     T('tax'),
+    T('script-sandbox'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
@@ -136,6 +140,7 @@ const allowed = {
     T('config'),
     T('api-contract'),
     T('api-contract-admin'),
+    T('script-sandbox'),
   ],
   'packages/blocks-staff': [T('blocks')],
   'packages/workflow': [],
@@ -151,7 +156,12 @@ const staff = [
   'apps/admin',
 ];
 // No app imports the worker entry, nor a server-only package (browser code).
-const serverOnly = ['apps/worker', 'packages/egress', 'packages/einvoice'];
+const serverOnly = [
+  'apps/worker',
+  'packages/egress',
+  'packages/einvoice',
+  'packages/script-sandbox',
+];
 for (const f of folders) {
   if (f === 'apps/client') {
     allowed[f] = folders
