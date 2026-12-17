@@ -21,6 +21,7 @@ import {
   recentTestCount,
   recordTest,
   removeConnection,
+  revokeTokens,
   startOAuthFlow,
   type TestOutcome,
   updateConnection,
@@ -123,7 +124,9 @@ export const connections = {
 
   remove: impl.connections.remove.handler(async ({ context, input, errors }) => {
     const t = tenantContext(context);
-    await guarded(errors, () => removeConnection(t.db, t.actor, input.id));
+    // The vendor is asked first, with no transaction open, and never decides the removal.
+    const revoke = await revokeTokens(t.db, input.id);
+    await guarded(errors, () => removeConnection(t.db, t.actor, input.id, { revoke }));
     return { ok: true as const };
   }),
 

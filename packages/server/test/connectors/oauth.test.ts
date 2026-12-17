@@ -2,7 +2,7 @@
 // end with the fake vendor of `oauth-fake.ts` behind the real gate (`setEgressForTests`) and the
 // whole client API (`testApp()`). Later steps add their `describe` blocks: the refresh before a
 // call (`connections.test` after `expires_at` was moved near) and client credentials (TOAUS06);
-// revoke comes later.
+// the revoke on removal (TOAUS08) follows the refresh blocks.
 //
 // The code flow: start as the owner on the tenant's host, play the browser with
 // `fake.issueCode(challenge)`, call the callback on the app host, follow its `302` to the finish on
@@ -16,10 +16,12 @@ import { resetLoaderCaches } from '@erp/config/server';
 import { type Actor, type JsonObject, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { EgressError } from '@erp/egress';
 import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import {
+  type ConnectorDef,
   challengeOf,
   createConnection,
   newState,
@@ -32,6 +34,7 @@ import {
   type SecretBox,
   sealSecrets,
   stateHash,
+  storeTokens,
 } from '../../src/connectors/index.ts';
 import { platformAppHost } from '../../src/domain.ts';
 import { testApp } from '../../src/testing.ts';
@@ -895,6 +898,248 @@ describe('KO1 client credentials: a token with no person', () => {
     expect(Math.abs(Date.parse(status.expiresAt ?? '') - (Date.now() + 3_600_000))).toBeLessThan(
       120_000,
     );
+  });
+});
+
+describe('revoke: removing a connection asks the vendor to forget its grant', () => {
+  const revDef = defineFakeOAuthConnector({
+    key: 'toaus08_revoke',
+    host: VENDOR_HOST,
+    flow: 'code',
+    revoke: true,
+  });
+
+  beforeAll(() => {
+    fake.stubClientEnv(revDef);
+  });
+
+  afterEach(() => {
+    setEgressForTests(fake.gate);
+  });
+
+  /** A connection of the revoking connector, signed in through the flow. */
+  async function connected(connector: ConnectorDef = revDef): Promise<string> {
+    const id = newId();
+    await createConnection(
+      ws.db,
+      actor,
+      { id, key: `r_${tag()}`, name: 'Revoking vendor', connector: connector.key, settings: {} },
+      { features: [connector.feature, 'connectors.oauth'] },
+    );
+    const started = await start(id);
+    const fin = await finishAt(await forwarded(started, codeFor(started.challenge)));
+    expect(fin.location).toBe(OK);
+    for (const t of [...fake.live.access, ...fake.live.refresh]) remember(flowSecrets, 'token', t);
+    return id;
+  }
+
+  const remove = (id: string) =>
+    answer<{ ok: boolean }>(
+      app.as(ws.members.admin.session, ws.host).call('connections.remove', { id }),
+    );
+
+  const revokeCalls = () => fake.requests.filter((r) => r.path === '/revoke');
+
+  /** The audit rows of the removal of a connection, and what is left of it. */
+  async function afterRemoval(id: string) {
+    return withConn('admin', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+      const audit = await c.query<{ detail: Record<string, unknown> }>(
+        `select detail from tenant.audit_log
+          where object_kind = 'connection' and object_id = $1 and action = 'connection.remove'`,
+        [id],
+      );
+      const outbox = await c.query<{ payload: unknown }>(
+        `select payload from tenant.outbox where topic = 'connection.remove' and payload->>'connectionId' = $1`,
+        [id],
+      );
+      const connections = await c.query(
+        'select 1 from tenant.integration_connections where id = $1::uuid',
+        [id],
+      );
+      const oauth = await c.query(
+        'select 1 from tenant.integration_oauth where connection_id = $1::uuid',
+        [id],
+      );
+      await c.query('commit');
+      return {
+        audit: audit.map((r) => r.detail),
+        outbox: outbox.map((r) => r.payload),
+        connections: connections.length,
+        oauth: oauth.length,
+      };
+    });
+  }
+
+  it('sends the refresh token with the hint and the clients proof, then removes everything', async () => {
+    const id = await connected();
+    const [refreshToken] = [...fake.live.refresh];
+    expect(refreshToken).toBeDefined();
+    const res = await remove(id);
+    expect(res).toMatchObject({ status: 200, data: { ok: true } });
+    const calls = revokeCalls();
+    expect(calls).toHaveLength(1);
+    const form = new URLSearchParams(calls[0]?.body ?? '');
+    expect(form.get('token')).toBe(refreshToken);
+    expect(form.get('token_type_hint')).toBe('refresh_token');
+    // The fake accepts only the client's own proof in the form it was set up for.
+    const basic = Buffer.from(`${fake.clientId}:${fake.clientSecret}`, 'utf8').toString('base64');
+    expect(calls[0]?.headers.authorization).toBe(`Basic ${basic}`);
+    expect(fake.live.refresh.has(refreshToken as string)).toBe(false);
+
+    const left = await afterRemoval(id);
+    expect(left).toMatchObject({ connections: 0, oauth: 0 });
+    expect(left.audit).toEqual([{ key: expect.any(String), connector: revDef.key, revoke: 'ok' }]);
+    expect(await statusOf(id).catch(() => null)).toBeNull();
+    // A second removal is NOT_FOUND and asks the vendor nothing.
+    expect((await remove(id)).status).toBe(404);
+    expect(revokeCalls()).toHaveLength(1);
+  });
+
+  it('revokes the access token when there is no refresh token', async () => {
+    const id = await connected();
+    // Rewrite the box without a refresh token through the store, as a client-credentials one holds.
+    const [access] = [...fake.live.access];
+    await storeTokens(ws.db, actor, {
+      connectionId: id,
+      flow: 'code',
+      kind: 'connect',
+      tokens: { accessToken: access as string, scopes: ['me.read'], expiresAt: null },
+    });
+    expect((await remove(id)).status).toBe(200);
+    const calls = revokeCalls();
+    expect(calls).toHaveLength(1);
+    const form = new URLSearchParams(calls[0]?.body ?? '');
+    expect(form.get('token')).toBe(access);
+    expect(form.get('token_type_hint')).toBe('access_token');
+    expect((await afterRemoval(id)).audit[0]).toMatchObject({ revoke: 'ok' });
+  });
+
+  it('removes the connection when the vendor answers 503, and the audit row names the code', async () => {
+    const id = await connected();
+    const seenRequests: string[] = [];
+    setEgressForTests({
+      check: (url, policy) => fake.gate.check(url, policy),
+      request: async (req, policy) => {
+        if (req.url.endsWith('/revoke')) {
+          seenRequests.push(req.url);
+          return {
+            status: 503,
+            headers: {},
+            body: new TextEncoder().encode('vendor-text-5d1c'),
+            address: '127.0.0.1',
+            ms: 1,
+            call: { method: 'POST', host: VENDOR_HOST, path: '/revoke' },
+          };
+        }
+        return fake.gate.request(req, policy);
+      },
+    });
+    const res = await remove(id);
+    expect(res).toMatchObject({ status: 200, data: { ok: true } });
+    expect(JSON.stringify(res.data)).not.toContain('vendor-text-5d1c');
+    expect(seenRequests).toHaveLength(1);
+    const left = await afterRemoval(id);
+    expect(left).toMatchObject({ connections: 0, oauth: 0 });
+    expect(left.audit[0]).toMatchObject({ revoke: 'http_503' });
+    expect(JSON.stringify(left)).not.toContain('vendor-text-5d1c');
+  });
+
+  it('removes the connection when the vendor does not answer (a timeout of the gate, no wait)', async () => {
+    const id = await connected();
+    setEgressForTests({
+      check: (url, policy) => fake.gate.check(url, policy),
+      request: async (req, policy) => {
+        if (req.url.endsWith('/revoke')) throw new EgressError('timeout');
+        return fake.gate.request(req, policy);
+      },
+    });
+    const res = await remove(id);
+    expect(res).toMatchObject({ status: 200, data: { ok: true } });
+    const left = await afterRemoval(id);
+    expect(left).toMatchObject({ connections: 0, oauth: 0 });
+    expect(left.audit[0]).toMatchObject({ revoke: 'timeout' });
+  });
+
+  it('removes the connection when the socket is dropped', async () => {
+    const id = await connected();
+    setEgressForTests({
+      check: (url, policy) => fake.gate.check(url, policy),
+      request: async (req, policy) => {
+        if (req.url.endsWith('/revoke')) throw new EgressError('connect_failed');
+        return fake.gate.request(req, policy);
+      },
+    });
+    expect((await remove(id)).status).toBe(200);
+    expect((await afterRemoval(id)).audit[0]).toMatchObject({ revoke: 'connect_failed' });
+  });
+
+  it('removes the connection and says oauth_not_configured without the clients secret', async () => {
+    const id = await connected();
+    const secretEnv = revDef.oauth?.clientSecretEnv ?? '';
+    const secret = process.env[secretEnv];
+    vi.stubEnv(secretEnv, '');
+    try {
+      expect((await remove(id)).status).toBe(200);
+    } finally {
+      vi.stubEnv(secretEnv, secret);
+    }
+    expect(revokeCalls()).toHaveLength(0);
+    expect((await afterRemoval(id)).audit[0]).toMatchObject({ revoke: 'oauth_not_configured' });
+  });
+
+  it('removes the connection and says secrets_unavailable for a box that does not open', async () => {
+    const id = await connected();
+    await asMigrator(
+      ws.tenantId,
+      `update tenant.integration_connections set secret_box = '{"v":1}'::jsonb where id = $1::uuid`,
+      [id],
+    );
+    expect((await remove(id)).status).toBe(200);
+    expect(revokeCalls()).toHaveLength(0);
+    expect((await afterRemoval(id)).audit[0]).toMatchObject({ revoke: 'secrets_unavailable' });
+  });
+
+  it('makes no call for a connector without revokeUrl, nor for a connection with no token', async () => {
+    const id = await connectedWithout();
+    expect((await remove(id)).status).toBe(200);
+    expect(revokeCalls()).toHaveLength(0);
+    expect((await afterRemoval(id)).audit[0]).toMatchObject({ revoke: 'none' });
+
+    const bare = newId();
+    await createConnection(
+      ws.db,
+      actor,
+      { id: bare, key: `r_${tag()}`, name: 'Never connected', connector: revDef.key, settings: {} },
+      { features: [revDef.feature, 'connectors.oauth'] },
+    );
+    expect((await remove(bare)).status).toBe(200);
+    expect(revokeCalls()).toHaveLength(0);
+    expect((await afterRemoval(bare)).audit[0]).toMatchObject({ revoke: 'none' });
+  });
+
+  /** A connection of the connector without `revokeUrl`, signed in. */
+  async function connectedWithout(): Promise<string> {
+    const id = await connectionOf();
+    const started = await start(id);
+    expect((await finishAt(await forwarded(started, codeFor(started.challenge)))).location).toBe(
+      OK,
+    );
+    for (const t of [...fake.live.access, ...fake.live.refresh]) remember(flowSecrets, 'token', t);
+    return id;
+  }
+
+  it('puts no token and no vendor text in the answer, the audit row or the outbox row', async () => {
+    const id = await connected();
+    const tokens = [...fake.live.access, ...fake.live.refresh];
+    expect(tokens.length).toBeGreaterThan(0);
+    const res = await remove(id);
+    const needles = [...flowSecrets, ...tokens.flatMap((t) => formsOf('token', t))];
+    expect(foundIn(JSON.stringify(res.data), needles)).toEqual([]);
+    const left = await afterRemoval(id);
+    expect(foundIn(JSON.stringify(left), needles)).toEqual([]);
+    expect(foundIn(await trailText(ws.tenantId), needles)).toEqual([]);
   });
 });
 

@@ -617,9 +617,16 @@ export async function updateConnection(
 
 /**
  * Deletes a connection; its call records stay. The audit row and the event name the id in the
- * lower-case form every other row of the connection has, however the caller wrote it.
+ * lower-case form every other row of the connection has, however the caller wrote it. `revoke` is
+ * the outcome of the vendor's revoke (`oauth/revoke.ts`: `ok`, `none` or a code), kept in the audit
+ * details; it never changes what is deleted.
  */
-export async function removeConnection(db: TenantDb, actor: Actor, given: string): Promise<void> {
+export async function removeConnection(
+  db: TenantDb,
+  actor: Actor,
+  given: string,
+  options: { revoke?: string } = {},
+): Promise<void> {
   if (!UUID.test(given)) throw new ConnectionNotFoundError();
   const id = given.toLowerCase();
   await commitChange(db, {
@@ -638,7 +645,11 @@ export async function removeConnection(db: TenantDb, actor: Actor, given: string
       await tx.query('delete from tenant.integration_oauth where connection_id = $1::uuid', [id]);
       return gone;
     },
-    audit: (gone) => ({ key: gone.key, connector: gone.connector }),
+    audit: (gone) => ({
+      key: gone.key,
+      connector: gone.connector,
+      ...(options.revoke !== undefined ? { revoke: options.revoke } : {}),
+    }),
     events: () => [{ topic: 'connection.remove', payload: { connectionId: id } }],
   });
 }

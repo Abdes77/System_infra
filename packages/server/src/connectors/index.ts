@@ -37,6 +37,7 @@ export {
   type RefreshResult,
   refreshConnection,
 } from './oauth/refresh.ts';
+export { type RevokeOutcome, revokeTokens } from './oauth/revoke.ts';
 export {
   oauthStateOwner,
   type StartOAuthFlowInput,
