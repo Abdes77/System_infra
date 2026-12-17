@@ -25,7 +25,7 @@ import { HOSTING_CNAME_MISSING, hostingSettingsProblem } from './adapters/hostin
 type Env = Record<string, string | undefined>;
 
 /** A domain setting as hostnames are compared with it: trimmed, lower case, no port, no trailing dot. */
-function domainOf(value: string | undefined): string {
+export function domainOf(value: string | undefined): string {
   return (value ?? '').trim().toLowerCase().replace(/:\d*$/, '').replace(/\.$/, '');
 }
 
@@ -53,7 +53,7 @@ const isUnder = (inner: string, outer: string): boolean => inner.endsWith(`.${ou
  * value with a scheme, a path, a second port, an empty label or any other character is not one;
  * no hostname of a request ever equals it or lies under it.
  */
-const HOSTNAME =
+export const HOSTNAME =
   /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
 
 const isProduction = (value: string | undefined): boolean =>
@@ -66,7 +66,7 @@ const isProduction = (value: string | undefined): boolean =>
  * the refusal off. An unset `APP_ENV` alone is not production here: suites and local entries
  * that leave it empty keep working.
  */
-function refusalApplies(): boolean {
+export function refusalApplies(): boolean {
   return isProduction(process.env.APP_ENV) || isProduction(process.env.VERCEL_ENV);
 }
 
