@@ -187,6 +187,17 @@ describe('verifyEnvelope accepts', () => {
     expect(verifyEnvelope(signed.body, header, keys, { ...opts, expectFrom: 'eu' })).toEqual(got);
   });
 
+  it('a byte view into a larger buffer, as given (only the view is signed and read)', () => {
+    const inner = Buffer.from(signed.body, 'utf8');
+    const outer = new Uint8Array(inner.length + 8);
+    outer.fill(0x20);
+    outer.set(inner, 4);
+    const view = outer.subarray(4, 4 + inner.length);
+    expect(view.byteOffset).toBe(4);
+    expect(verifyEnvelope(view, header, keys, opts)).toEqual(env);
+    expect(verifyCode(outer.subarray(3, 4 + inner.length), header)).toBe('bad_signature');
+  });
+
   it('exactly the skew, both directions, by default and for a smaller one', () => {
     expect(verifyCode(signed.body, header, { expectTo: 'na', now: later(300) })).toBe('accepted');
     expect(verifyCode(signed.body, header, { expectTo: 'na', now: later(-300) })).toBe('accepted');
