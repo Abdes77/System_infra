@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-17 23:50: T21B merged (PR #55, 7eb22a96) after two full clean-copy gates and a verify of its readings-only head (autobuild/merge-checks/T21B.md). T09D started (session_01LiNex2fcFnq5Je3BApFgHH). T19W (PR #54) and T09B (PR #56) passed their static checks; both merge main again and wait for their gate, T19W first. Decision: one gate at a time, because two clean copies would fight over ports and CPU and slow verify toward 1,000 s; tracks are told to push nothing after "ready to merge".
+
 - 2026-12-17 22:33: T21B reported ready to merge (PR #55, head 179fac5c). Static checks passed: one new migration (2100) whose three tenant tables have primary keys starting with tenant_id and use tenant_fn.protect; no SECURITY DEFINER; no contract file changed; acceptance caps unchanged. Of the two removed `expect` lines, one is a count raised from 21 to 24 `keep` tables and the other moved into a shared helper. The clean-copy gate is running (`pnpm verify` passed in 623 s; e2e running). T19W has opened PR #54 and is closing. With both finished, two places are free: T11D (session_01LiNex3VmwfrNWSxrP77spC) and T13C (session_01LiNex1Qh461Ns8HtFFoqWD) started, branches fast-forwarded to the current claude/final-build.
 
 - 2026-12-17 16:03: the old T06A session saved its work (607d7e8, `autobuild/failed/T06AS01.wip.patch`) and stopped. The new T06A session (session_01LiNex33pk38p6sd7L9yEQg) takes over, applies the patch and runs attempt 3 of T06AS01.
