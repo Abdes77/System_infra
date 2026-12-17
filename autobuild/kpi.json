@@ -96,21 +96,21 @@
     "detail": {
       "admin": {
         "bundleBytes": 17386744,
-        "msToAnswer": 811,
+        "msToAnswer": 761,
         "result": "passed",
-        "seconds": 3.8
+        "seconds": 3.6
       },
       "client": {
         "bundleBytes": 16932627,
-        "msToAnswer": 752,
+        "msToAnswer": 852,
         "result": "passed",
-        "seconds": 1.5
+        "seconds": 1.7
       },
       "portal": {
         "bundleBytes": 5107691,
-        "msToAnswer": 247,
+        "msToAnswer": 280,
         "result": "passed",
-        "seconds": 0.5
+        "seconds": 0.6
       }
     }
   }
