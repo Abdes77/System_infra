@@ -49,6 +49,10 @@ export const definers: DefinerInputs = {
       { type: 'uuid', value: () => RUN },
     ],
   },
+  // The status of the dated parts of part 11 (T11AS02a), erp_admin only, in every tenant database:
+  // no argument; it only reads the registry and the catalog. The parts themselves are made by the
+  // owner from TypeScript, with no function in the database.
+  'tenant_fn.dated_parts_status': { args: [] },
   'tenant_fn.restore_swap': {
     args: [
       { type: 'uuid', value: () => NOBODY },

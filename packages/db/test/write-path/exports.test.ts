@@ -39,6 +39,8 @@ const ENTRY_FUNCTIONS = [
   'completeCommand',
   'currentDbRole',
   'currentTenantStorage',
+  // T11AS02a (part 11, 4.1): one fixed read-only definer call on the admin pool, no transaction.
+  'datedPartsStatus',
   'failEvent',
   'getTenantDb',
   // T01AS06: a pure check of a name against the reserved list; it reaches no database.
@@ -178,6 +180,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     const opening = files.filter((f) => opensTransactions.test(source(f))).sort();
     expect(opening).toEqual(
       [
+        // T11AS02a: the status read on the admin pool, and the owner run of the dated parts (one
+        // transaction on a migrator connection; not exported from the entry).
+        'dated-parts.ts',
         'isolation-probe.ts',
         'migrate.ts',
         'online.ts',

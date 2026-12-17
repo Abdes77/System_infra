@@ -315,14 +315,16 @@ describe.each(DBS)('the dated tables in tenant database $id', ({ target }) => {
         `select parent, unit, ahead, retention, keep_days from lifecycle.dated_tables order by parent`,
       ),
     ).toEqual([
+      // `ahead` is 24 and 45 after `1123` (docs/DECISIONS.md, T11A rescue of T11AS02): the owner
+      // run makes the parts far ahead, because app processes never hold the owner's URL.
       {
         parent: 'tenant.audit_log_v2',
         unit: 'month',
-        ahead: 3,
+        ahead: 24,
         retention: 'archive',
         keep_days: null,
       },
-      { parent: 'tenant.outbox_v2', unit: 'day', ahead: 7, retention: 'outbox', keep_days: 14 },
+      { parent: 'tenant.outbox_v2', unit: 'day', ahead: 45, retention: 'outbox', keep_days: 14 },
     ]);
     // The checks of the registry refuse what 2.7 does not allow (in a transaction rolled back).
     for (const row of [

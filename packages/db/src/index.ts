@@ -14,7 +14,14 @@ export {
   sweepCommands,
 } from './command-log.ts';
 export * from './contract.ts';
-
+// The owner run of the dated parts (`maintainDatedParts`) is not exported: app processes hold no
+// migrator URL; owner code imports `./dated-parts.ts` by path (T11AS02a).
+export {
+  type DatedPartAction,
+  type DatedPartStatus,
+  type DatedPartsOptions,
+  datedPartsStatus,
+} from './dated-parts.ts';
 export { currentDbRole, setDbRole } from './db-role.ts';
 export {
   type IsolationDefect,
