@@ -30,6 +30,27 @@ export {
   type IsolationReport,
   probeIsolation,
 } from './isolation-probe.ts';
+// T11AS03 (part 11, 4.1): the one seam that knows the four log tables; the test seams of the
+// flag (`forceLogFlag`, `setLogFlagClock`) are reached through `@erp/db/testing` only.
+export {
+  AUDIT_LOG_SOURCE,
+  AUDIT_TABLES,
+  type AuditTable,
+  LOG_FLAG_CACHE_MS,
+  type LogFlag,
+  type LogTables,
+  type LogTx,
+  logTables,
+  OUTBOX_SOURCE,
+  OUTBOX_TABLES,
+  type OutboxRow,
+  type OutboxRowSet,
+  type OutboxTable,
+  outboxRow,
+  resetLogFlagCache,
+  settleOutboxRows,
+  updateOutboxRow,
+} from './logs.ts';
 export { processOutbox } from './outbox.ts';
 export { type AuthDb, authDb, pingDb, platformApi } from './platform-api.ts';
 export { isReservedSubdomain, RESERVED_SUBDOMAINS } from './reserved-subdomains.ts';

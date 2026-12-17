@@ -19,6 +19,7 @@ import { currentDbRole } from './db-role.ts';
 import { commandEnv, loadDbEnv } from './env.ts';
 import { newId } from './id.ts';
 import { LOCAL_SUPERUSER } from './local-superuser.ts';
+import { forceLogFlag, type LogFlag, setLogFlagClock } from './logs.ts';
 import { openQueue, type Queue, type QueueOverrides } from './queue.ts';
 import { configuredDomains } from './resolve-tenant.ts';
 import { tenantPool } from './tenant-db.ts';
@@ -106,6 +107,25 @@ const TEST_PLAN = 'testing';
 export function testRecordLayout(): 'legacy' | 'split' {
   return process.env.RECORDS_TEST_LAYOUT === 'legacy' ? 'legacy' : 'split';
 }
+
+/**
+ * The flag `logs` of the test databases in this run: `v2` when `LOGS_TEST_FLAG=v2` (`pnpm
+ * test:logs-v2`), else `legacy`. The global setup gives the test databases the same flag.
+ */
+export function testLogFlag(): LogFlag {
+  return process.env.LOGS_TEST_FLAG === 'v2' ? 'v2' : 'legacy';
+}
+
+/**
+ * The per-process seam of the log tables (T11AS03): every `logTables` of this process answers
+ * `flag` until `null` is given, without reading or changing any database's flag. A test file
+ * that uses it gives `null` again in an `afterEach` or `afterAll` (files share their worker).
+ */
+export function useTestLogFlag(flag: LogFlag | null): void {
+  forceLogFlag(flag);
+}
+
+export { setLogFlagClock };
 
 /**
  * Writes the tenant's records state row (`testRecordLayout()`) as the migrator, by one statement
@@ -216,7 +236,8 @@ let templateName: string | undefined;
 /**
  * The name of the scratch template of this checkout: `erp_tpl_` and 16 hex of a SHA-256 over the
  * files of `packages/db/migrations` (path and content, in path order) and the migration runner,
- * so a changed migration names a new template. The global setup builds it (fully migrated, one
+ * so a changed migration names a new template, and the run's log flag (`testLogFlag()`, T11AS03),
+ * which the template's `lifecycle.settings` holds. The global setup builds it (fully migrated, one
  * database for the platform and the tenant schemas, as `pnpm db:migrate` does when every URL
  * names one database).
  */
@@ -238,6 +259,8 @@ export function scratchTemplateName(): string {
     hash.update(readFileSync(file));
     hash.update('\0');
   }
+  // A copy writes its log rows as the shared test databases do: the flag is part of the name.
+  hash.update(`logs=${testLogFlag()}\0`);
   templateName = `${SCRATCH_TEMPLATE_PREFIX}${hash.digest('hex').slice(0, 16)}`;
   return templateName;
 }

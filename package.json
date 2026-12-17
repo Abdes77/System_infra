@@ -16,6 +16,7 @@
     "test:contract": "ERP_CONTRACT=1 vitest run",
     "test:contract:indexed": "SAMPLE_FORCE_INDEXED=1 ERP_CONTRACT=1 vitest run",
     "test:legacy": "RECORDS_TEST_LAYOUT=legacy ERP_CONTRACT=1 vitest run packages/records packages/permissions/test/contract packages/server/test/isolation packages/server/test/background/records-",
+    "test:logs-v2": "LOGS_TEST_FLAG=v2 ERP_CONTRACT=1 vitest run packages/db/test/contract/write-path.test.ts packages/db/test/logs",
     "test:collect": "node tools/test/collect.mjs",
     "db:setup": "node tools/db/setup.mjs",
     "db:migrate": "tsx packages/db/src/migrate.ts",
