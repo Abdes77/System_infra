@@ -56,6 +56,9 @@ const isUnder = (inner: string, outer: string): boolean => inner.endsWith(`.${ou
 const HOSTNAME =
   /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
 
+/** Whether a normalised value is a hostname by the rule of the domain settings (`HOSTNAME`). */
+export const isHostname = (value: string): boolean => HOSTNAME.test(value);
+
 const isProduction = (value: string | undefined): boolean =>
   (value ?? '').trim().toLowerCase() === 'production';
 
