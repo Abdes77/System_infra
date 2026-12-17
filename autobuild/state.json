@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-17T11:13:18Z",
   "runner": "01LiNex3uxz24tnDYcJnwiMn",
   "lean": false,
@@ -28,5 +28,6 @@
     "T05S15",
     "T05S16"
   ],
-  "watchdog": null
+  "watchdog": "trig_01HJx9PbJohgnTt42Pr7Xq2t",
+  "reason": "waiting for TVSP to merge into main"
 }
