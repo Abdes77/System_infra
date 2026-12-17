@@ -1,11 +1,87 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-17T11:17:18Z",
   "runner": "016VpDmnubc6Uf4fWBo5w83n",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TSCHS01",
+    "phase": "build",
+    "attempt": 1,
+    "base": "f50d615bf8eb30d9cd23b594f79b1429083f120f",
+    "issued": true,
+    "issued_at": "2026-12-17T11:17:27Z"
+  },
+  "steps": {
+    "TSCHS01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TSCHS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSCHS03a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSCHS03b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSCHS04a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSCHS04b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSCHS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSCHS06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSCHS07a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSCHS07b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSCHS08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSCHS09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSCHS10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSCHS11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSCHS12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSCHS13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSCHS14": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TSCHS01",
     "TSCHS02",
@@ -26,5 +102,6 @@
     "TSCHS14"
   ],
   "watchdog": "trig_01TdL1xizhn7SUJY7jWzue2F",
-  "runner_started_at": "2026-12-17T11:17:25Z"
+  "runner_started_at": "2026-12-17T11:17:25Z",
+  "reason": "waiting for TVSP (PR 51) to merge before the first verify gate, owner rule 3 of 15-17 December"
 }
