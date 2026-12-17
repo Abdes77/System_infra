@@ -107,3 +107,17 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TRST1 | merge-fix review | second look at the independent review of the merge review's fixes (record-layout guard and swap recheck, per-page layout recheck in the count) (done on Opus at high) | cbb05d80, 67a4ca9f |
 | TPERF | TPERFS03 | second look at the independent review (`docs/REQUIREMENTS.md` section 12) of the scoped-read change: `orgUnit` reads served through the record index (done on Opus at high; Fable second look owed) | `7f29831d`, `9eeefb1f` |
 | TPERF | TPERFS06a (review) | second look at the review of the change to the isolation test CF-9 (`packages/server/test/isolation/client-functions.test.ts`; reviewed on Opus at high) | `6f962166`, `6fc8ca9b` |
+
+## Track T06A: live updates (the change feed)
+
+Owner rule of 9 December 2026: no Fable agent until the owner says so. Each review below runs on
+Opus at high by an agent that did not see the work (the independent review of
+`docs/REQUIREMENTS.md` section 12 and of every frozen-contract change); a Fable second look is
+owed. The commits are filled in at closing. Open: 4.
+
+| Track | Step | What Fable was to do | Commits |
+| --- | --- | --- | --- |
+| T06A | T06AS01 | independent isolation review of migration `0600_change_feed.sql`: `feed.ticks` without row-level security and its grants, the grants of `tenant.change_log` and `tenant.change_feed_epoch`, the `security definer` function `feed.expire()`, and the `docs/contracts/tenancy.md` §1 change (done on Opus at high) | (filled at closing) |
+| T06A | T06AS02 | independent isolation review of the write path: `writeFeed` in `commitChange` (a change-log row holds no field value, one tick per transaction, nothing on a throw) and the tenancy §5.1 change with its contract test (done on Opus at high) | (filled at closing) |
+| T06A | T06AS04 | independent permissions review of `changes.since`: types only with `read`, ids only through `getMany` of the caller's store, subjects per user, the reset rules, and the `docs/contracts/permissions.md` §5.2 change (done on Opus at high) | (filled at closing) |
+| T06A | T06AS06 | independent permissions review of the totals memory: its key (tenant, type, query, compiled read rule with its parameters, sorted hidden fields), sharing only between equal keys, `fresh` (done on Opus at high) | (filled at closing) |
