@@ -582,6 +582,11 @@ export function guardReply(raw: string, context: GuardContext): GuardResult {
   if (failed.length > 0) return { ok: false, codes: failed };
   const repaired = repair(draft, resolved);
   if ('failed' in repaired) return { ok: false, codes: [repaired.failed] };
+  // The repairs can join what markup split ("$<b>450</b>", "unfor<b></b>tunately", an address
+  // with a tag inside it): the text that is sent passes the same checks (the source checked
+  // prices, banned phrases and quoted instructions again after taking the markup out).
+  const after = findings(repaired.draft, resolved);
+  if (after.length > 0) return { ok: false, codes: after };
   return {
     ok: true,
     reply: { kind: 'messages', ...repaired.draft },

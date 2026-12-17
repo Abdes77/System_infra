@@ -739,6 +739,25 @@ describe('the channel’s hard limit', () => {
   });
 });
 
+describe('the text that is sent', () => {
+  // Review of TINB3S05: the findings ran only on the model's raw text, so markup that split a
+  // figure, a banned phrase, an address or a number passed and was joined by the markup repair.
+  it.each([
+    ['a figure split by markup', 'A patch runs about $<b>450</b>.', {}, 'price_not_allowed'],
+    ['a figure split by an empty tag', 'A patch runs about $4<i></i>50.', {}, 'price_not_allowed'],
+    [
+      'a banned phrase split by a tag',
+      'Unfor<b></b>tunately no.',
+      { rules: { bannedPhrases: ['unfortunately'] } },
+      'banned_phrase',
+    ],
+    ['a number split by a tag', 'Call Sam at 512-555-<b></b>0199.', {}, 'private_data'],
+    ['an address split by a tag', 'Email sam@oth<b></b>er.org.', {}, 'private_data'],
+  ] as const)('fails %s once the markup is taken out', (_name, reply, options, code) => {
+    expect(run(text(reply), context(options))).toEqual({ ok: false, codes: [code] });
+  });
+});
+
 describe('private_data: no private data of another customer', () => {
   const customer = 'My number is 720-555-0142 and my email is pat@example.net.';
 
