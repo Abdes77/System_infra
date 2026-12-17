@@ -864,3 +864,18 @@ fails unless this table has a row for that KPI.
 | 2026-12-17 | T07DS14a | KD2 | 6048 records per second (20000 records, 3 save fields, 40 slices of 500 in 3.31 s) | target met |
 | 2026-12-17 | T07DS14a | KD3 | list p95 15.75 ms with 5 ready save fields, 16.34 ms without: 96.4 % (5000 records, 200 lists each) | target met |
 | 2026-12-17 | T07DS14a | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 27 ms, p95 1534 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | T07DS16 | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 42 ms, p95 2783 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | T07DS16 | KS2 | split of 2000000 records in 4.8 min; longest lock 6 ms | target met; 1001 tenants moved |
+| 2026-12-17 | T07DS16 | K3 | list p95 55.2 ms; total 701.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-17 | S066 | K5 | signup 5.93 s; provisioning 1.09 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-17 | S081 | K6 | navigation p95 78.3 ms; shell 299.18 kB gzip | target met; visited p95 78.3 ms, hovered p95 44.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | T07DS16 | KD1 | create p95 9.61 ms with 10 save fields and 10 rules, 7.80 ms without: 1.82 ms more (300 creates each) | target met |
+| 2026-12-17 | T07DS16 | KD2 | 5066 records per second (20000 records, 3 save fields, 40 slices of 500 in 3.95 s) | target met |
+| 2026-12-17 | T07DS16 | KD3 | list p95 19.74 ms with 5 ready save fields, 20.62 ms without: 95.8 % (5000 records, 200 lists each) | target met |
+| 2026-12-17 | T07DS16 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 35 ms, p95 1914 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | T07DS16 | K3 | list p95 40.1 ms; total 635.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-17 | S066 | K5 | signup 4.79 s; provisioning 1 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-17 | S081 | K6 | navigation p95 52.8 ms; shell 299.18 kB gzip | target met; visited p95 52.8 ms, hovered p95 31.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | T07DS16 | KD1 | create p95 8.81 ms with 10 save fields and 10 rules, 7.40 ms without: 1.41 ms more (300 creates each) | target met |
+| 2026-12-17 | T07DS16 | KD2 | 5622 records per second (20000 records, 3 save fields, 40 slices of 500 in 3.56 s) | target met |
+| 2026-12-17 | T07DS16 | KD3 | list p95 17.41 ms with 5 ready save fields, 17.14 ms without: 101.6 % (5000 records, 200 lists each) | target met |
