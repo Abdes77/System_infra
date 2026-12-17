@@ -657,6 +657,48 @@ describe('knowledge.extract on the source fixture pages (KK2)', () => {
     expect(await pageRow(t, page)).toEqual({ content_hash: page.contentHash, error_code: null });
   });
 
+  it('stores nothing when a newer crawl changes the page during the call', async () => {
+    const t = await knowledgeTenant('kx');
+    const site = await seedSite(t);
+    const page = pageOf(site, '/');
+    const newer = sha256('the newer text of the page');
+    const model = scripted(ANSWERS);
+    useModel({
+      ask: async (input) => {
+        // The crawl reads the page again meanwhile and records another hash.
+        await inChange(t.db, async (tx) => {
+          await tx.query(
+            `update tenant.knowledge_crawl_pages set content_hash = $4
+              where tenant_id = $1::uuid and source_id = $2::uuid and url_hash = $3`,
+            [tx.tenantId, page.sourceId, page.urlHash, newer],
+          );
+        });
+        return model.ask(input);
+      },
+    });
+    await expect(extract(t, page)).resolves.toBeUndefined();
+    expect(model.asked).toHaveLength(1);
+    expect(usage.flat().filter((u) => u.metric === 'ai_requests')).toHaveLength(1);
+    expect(await factsOf(t)).toEqual([]);
+    expect(await pageRow(t, page)).toEqual({ content_hash: newer, error_code: null });
+  });
+
+  it('makes no call for a shut tenant', async () => {
+    const t = await knowledgeTenant('kx');
+    const site = await seedSite(t);
+    extractHooks.runtime = runtimeWith({ stage: 'shut' });
+    const model = scripted(ANSWERS);
+    useModel(model);
+    const page = pageOf(site, '/');
+    await extract(t, page, { lastAttempt: true });
+    expect(model.asked).toEqual([]);
+    expect(usage).toEqual([]);
+    expect(await pageRow(t, page)).toEqual({
+      content_hash: null,
+      error_code: 'knowledge_spend_paused',
+    });
+  });
+
   it('keeps at most MAX_WEBSITE_FACTS active website facts', async () => {
     const t = await knowledgeTenant('kx');
     const site = await seedSite(t);
