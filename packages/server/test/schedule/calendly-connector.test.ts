@@ -539,6 +539,35 @@ describe('calendly connector: callConnector with source schedule', () => {
     expect(JSON.stringify(rows)).not.toContain(marker);
   });
 
+  it('a clean value is cleaned from the record of a failed answer too', async () => {
+    const id = await addConnection();
+    const marker = 'hook-id-failed-4a91d0';
+    answer = json({ message: `no subscription ${marker}` }, 404);
+    const res = await callConnector(db, actor, {
+      connectionId: id,
+      operation: 'webhook_get',
+      input: { uri: `${API}/webhook_subscriptions/${marker}` },
+      source: 'schedule',
+      features: FEATURES,
+      clean: [marker],
+    });
+    expect(res).toMatchObject({ ok: false, code: 'http_404', status: 404 });
+    // Positive control: the path really held the value.
+    expect(sent().path).toBe(`/webhook_subscriptions/${marker}`);
+    const rows = await callRows(id);
+    expect(rows).toEqual([
+      {
+        source: 'schedule',
+        method: 'GET',
+        host: CALENDLY_HOST,
+        path: '/webhook_subscriptions/[secret]',
+        status: 404,
+        error_code: 'http_404',
+      },
+    ]);
+    expect(JSON.stringify([res, rows])).not.toContain(marker);
+  });
+
   it('a clean value is cleaned from the forms the server may give it back in', async () => {
     const id = await addConnection();
     const odd = 'k/e"y é+planted-5521';
