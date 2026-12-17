@@ -58,8 +58,9 @@ describe('the platform functions, as erp_client', () => {
     expect(catalog.length).toBeGreaterThan(10);
     expect(Object.keys(platformInputs).filter((n) => !catalog.includes(n))).toEqual([]);
     // An entry that swaps no id would make no case: the function would be covered in name only.
+    // A function without arguments can take no id of B; it gets the case below instead.
     const swapless = Object.entries(platformInputs)
-      .filter(([, e]) => !e.args.some((a) => (a.swap ?? []).length > 0))
+      .filter(([, e]) => e.args.length > 0 && !e.args.some((a) => (a.swap ?? []).length > 0))
       .map(([n]) => n);
     expect(swapless, 'functions whose entry swaps no id of B').toEqual([]);
   });
@@ -71,6 +72,14 @@ describe('the platform functions, as erp_client', () => {
         expect.fail(`no isolation input for platform_api.${name}`);
       });
       continue;
+    }
+    if (entry.args.length === 0) {
+      it(`platform function ${name}: takes no argument, and its answer holds nothing of B`, async () => {
+        const answer = await callAsClient(name, [], []);
+        expect(answer.code, 'a call without arguments is answered').toBeNull();
+        expect(leaksOf(answer.rows, w.b), JSON.stringify(answer)).toEqual([]);
+        expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+      });
     }
     entry.args.forEach((arg, index) => {
       for (const kind of arg.swap ?? []) {

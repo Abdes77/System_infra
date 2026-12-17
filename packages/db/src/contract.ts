@@ -280,6 +280,30 @@ export interface PlatformApi {
   inbox_route_find(kind: string, externalId: string): Promise<InboxRouteTarget | null>;
   /** The tenant's routes, by kind and account id (the reconcile job). */
   inbox_routes_of(tenantId: string): Promise<InboxRoute[]>;
+  /** Every tenant database of the registry that is not `retired`, by id (part 30, 3.1). */
+  databases_list(): Promise<DatabaseEntry[]>;
+  /**
+   * The sealed connection URL of the calling login role for one database (the `client` row for
+   * erp_client, `admin` for erp_admin); null when that role has none there.
+   */
+  database_endpoint(databaseId: string): Promise<string | null>;
+}
+
+/** What a registry database holds: tenants of many (`shared`), one, or a restored copy. */
+export type DatabaseKind = 'shared' | 'dedicated' | 'restore';
+/** Where a registry database runs; `local` is the stand-in. */
+export type DatabaseHost = 'neon' | 'postgres' | 'local';
+/** The life of a registry database (`draining`: serves its tenants, takes no new one). */
+export type DatabaseState = 'preparing' | 'active' | 'draining' | 'disabled' | 'retired';
+/** A row of `platform.databases` as `databases_list` answers it: nothing of its credentials. */
+export interface DatabaseEntry {
+  id: string;
+  kind: DatabaseKind;
+  host: DatabaseHost;
+  region: string;
+  state: DatabaseState;
+  acceptsNew: boolean;
+  touchedAt: Date | null;
 }
 
 /** What `inbox_route_find` answers: the tenant and channel of an account id, nothing else. */
@@ -405,7 +429,10 @@ export type PlatformErrorCode =
   | 'DOMAIN_TAKEN'
   | 'DOMAIN_NOT_FOUND'
   | 'UNKNOWN_PROVIDER'
-  | 'ROUTE_TAKEN';
+  | 'ROUTE_TAKEN'
+  | 'NO_DATABASE'
+  | 'DATABASE_IN_USE'
+  | 'DATABASE_NOT_ACTIVE';
 
 // ---------- write path (tenancy.md §5) ----------
 
