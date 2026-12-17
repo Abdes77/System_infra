@@ -39,6 +39,8 @@ export {
   type LoadPrintInput,
   loadPrintCtx,
   PRINT_LIST_PAGE,
+  PrintDeadlineError,
+  type PrintEmpty,
   type PrintRenderCode,
   PrintRenderError,
   type PrintStrictCode,
