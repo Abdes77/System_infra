@@ -21,9 +21,7 @@ describe('sandboxFromEnv', () => {
     ['unset', {}],
     ['blank', { SCRIPT_SANDBOX: '' }],
     ['spaces', { SCRIPT_SANDBOX: '   ' }],
-    ['explicit', { SCRIPT_SANDBOX: ' Unavailable ' }],
   ] as const) {
-    if (label === 'explicit') continue;
     it(`gives the unavailable sandbox when ${label}`, async () => {
       const sandbox = sandboxFromEnv(env);
       expect(sandbox.kind).toBe('unavailable');

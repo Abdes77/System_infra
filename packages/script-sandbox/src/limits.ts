@@ -36,7 +36,7 @@ export function effectiveLimits(stored: Partial<ScriptLimits>): ScriptLimits {
   for (const key of MEMBERS) {
     if (!Object.hasOwn(stored, key)) continue;
     const value: unknown = stored[key];
-    if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) {
+    if (typeof value === 'number' && Number.isInteger(value) && value > 0) {
       out[key] = Math.min(value, LIMIT_CEILINGS[key]);
     }
   }

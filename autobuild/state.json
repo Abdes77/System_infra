@@ -4,17 +4,7 @@
   "started_at": "2026-12-17T11:09:44Z",
   "runner": "01LiNex3UuMZrMRpkmqw1JB8",
   "lean": true,
-  "current": {
-    "id": "T19AS05",
-    "phase": "review",
-    "attempt": 2,
-    "base": "a041f6addb5a3c6f28cc6453fd74e0140eb79e73",
-    "issued": false,
-    "issued_at": "2026-12-17T18:01:54Z",
-    "top": true,
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T19AS01": {
       "status": "done",
@@ -49,10 +39,14 @@
       "review": "applied"
     },
     "T19AS05": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
       "rescued": true,
-      "retried": true
+      "retried": true,
+      "done_at": "2026-12-17T18:52:08Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T19AS06": {
       "status": "todo",
@@ -108,13 +102,5 @@
     "T19AS13"
   ],
   "watchdog": "trig_01GtEnTZPHLCBSMaXvPEMx8q",
-  "runner_started_at": "2026-12-17T13:33:17Z",
-  "last_failure": {
-    "id": "T19AS05",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T19AS05.md) says:\nOnly blocker: `pnpm verify` stops at `pnpm lint` because of errors in files this step does not own. All the step's own work is done and passes.\n\n- `pnpm lint` (`biome check .`) fails in `packages/db/test/email-platform.test.ts`, `e2e/admin/signin.spec.ts`, `e2e/admin/templates.spec.ts`, `e2e/connections.spec.ts` and `packages/print/src/{blocks/index.ts,blocks/settings/index.ts,walk.ts}`. None of them is touched by this step, and `e2e/**` is frozen. `npx biome check packages/script-sandbox` is clean.\n- `pnpm typecheck` passed inside verify.\n- I did not run the rest of verify, because it stopped at lint.\n\nDone when:\n- `pnpm test packages/script-sandbox` passes: 3 files, 71 tests.\n- `node tools/checks/env-example.mjs` prints \"env-example ok: 120 variables declared\".\n- `packages/script-sandbox/src/index.ts` exports `DEFAULT_LIMITS` and `sandboxFromEnv`, and not `createLocalSandbox`. A test asserts the last point. `.env.example` has `SCRIPT_SANDBOX=` and `SCRIPT_SANDBOX_DIR=`.\n- Exported names against design 4.1:\n  - Limits: `ScriptLimits`, `DEFAULT_LIMITS`, `LIMIT_CEILINGS`, `FIXED_LIMITS` (all frozen) and `effectiveLimits`.\n  - Types: `CompileDiagnostic` (moved to `types.ts`), `RunReq",
-    "log": null,
-    "at": "2026-12-17T18:01:45Z"
-  }
+  "runner_started_at": "2026-12-17T13:33:17Z"
 }

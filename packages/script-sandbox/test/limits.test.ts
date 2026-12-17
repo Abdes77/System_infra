@@ -55,6 +55,10 @@ describe('effectiveLimits', () => {
       calls: 100,
     });
     expect(effectiveLimits({ cpuMs: 99_999, wallMs: 99_999, calls: 999 })).toEqual(LIMIT_CEILINGS);
+    // A whole number beyond the safe-integer range is still a whole number: clamped, not dropped.
+    expect(effectiveLimits({ cpuMs: 1e20, wallMs: 2 ** 60, calls: Number.MAX_VALUE })).toEqual(
+      LIMIT_CEILINGS,
+    );
   });
   it('drops zero, negative, fractions, strings, NaN and Infinity', () => {
     for (const bad of [0, -5, 1.5, '300', Number.NaN, Infinity, null, true]) {
