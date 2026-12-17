@@ -3,7 +3,8 @@
 // a trailing dot ignored; two labels, an unknown or reserved label, a closed tenant, a workspace
 // host and the portal domain itself are 404; the preview name counts only where the member API
 // honours it. Tenants of this file only, on the suite's tenant domain.
-import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
+import { resolveTenant } from '@erp/db';
+import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
 import { Hono } from 'hono';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { tenantDomain } from '../../src/domain.ts';
@@ -172,5 +173,64 @@ describe('resolvePortalHost', () => {
       a.tenantId,
     );
     expect(await resolvePortalHost(`${a.subdomain}.portal.${tenantDomain()}`)).toBeNull();
+  });
+});
+
+describe('test hosting (DEPLOY_MODE=test)', () => {
+  // The client project's host is one label under the shared platform domain, so its portal
+  // twin `<that label>.portal.vercel.app` maps to it: only `resolveWorkspace` keeps it from
+  // resolving, even with a `tenant_domains` row for the platform host (review of T20AS02).
+  const tag = () => crypto.randomUUID().replaceAll('-', '').slice(0, 10);
+  const APP_LABEL = `erp-pt${tag()}`;
+  const WS_LABEL = `ws-pt${tag()}`;
+  const APP = `${APP_LABEL}.vercel.app`;
+  const WS = `${WS_LABEL}.vercel.app`;
+
+  function honour(): void {
+    for (const [name, value] of Object.entries({
+      DEPLOY_MODE: 'test',
+      APP_ENV: 'staging',
+      TENANT_DOMAIN: 'vercel.app',
+      APP_DOMAIN: APP,
+      ADMIN_HOST: `erp-pa${tag()}.vercel.app`,
+      PORTAL_DOMAIN: '',
+      VERCEL_ENV: 'preview',
+    })) {
+      vi.stubEnv(name, value);
+    }
+  }
+
+  beforeAll(async () => {
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `insert into platform.tenant_domains (hostname, tenant_id, kind, status, verified_at)
+         select h, $2::uuid, 'subdomain', 'active', now() from unnest($1::text[]) h`,
+        [[APP, WS], a.tenantId],
+      ),
+    );
+  });
+
+  afterAll(async () => {
+    await withConn('migrator', 'platform', (c) =>
+      c.query('delete from platform.tenant_domains where hostname = any($1::text[])', [[APP, WS]]),
+    );
+  });
+
+  it('the portal twin of the platform host finds no tenant, by host or by preview name', async () => {
+    honour();
+    expect(portalDomain()).toBe('portal.vercel.app');
+    // The rows bite without the wrapper, and an ordinary workspace label still maps.
+    expect((await resolveTenant(APP))?.tenantId).toBe(a.tenantId);
+    expect((await resolvePortalHost(`${WS_LABEL}.portal.vercel.app`))?.tenantId).toBe(a.tenantId);
+    expect((await visit(`${WS_LABEL}.portal.vercel.app`)).status).toBe(200);
+
+    expect(await resolvePortalHost(`${APP_LABEL}.portal.vercel.app`)).toBeNull();
+    expect(
+      await resolvePortalHost(`${WS_LABEL}.portal.vercel.app`, { previewTenant: APP_LABEL }),
+    ).toBeNull();
+    expect((await visit(`${APP_LABEL.toUpperCase()}.portal.vercel.app.`)).status).toBe(404);
+    expect(
+      (await visit(`${WS_LABEL}.portal.vercel.app`, { headers: { 'x-tenant': APP_LABEL } })).status,
+    ).toBe(404);
   });
 });
