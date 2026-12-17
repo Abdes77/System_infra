@@ -113,11 +113,18 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 Owner rule of 9 December 2026: no Fable agent until the owner says so. Each review below runs on
 Opus at high by an agent that did not see the work (the independent review of
 `docs/REQUIREMENTS.md` section 12 and of every frozen-contract change); a Fable second look is
-owed. The commits are filled in at closing. Open: 4.
+owed. The commits are filled in at closing. Open: 7, and up to 2 more (T06AS09 and T06AS10b owe a
+line only when their reports carry `Fable owed:`, that is when they changed isolation or permission
+code).
 
 | Track | Step | What Fable was to do | Commits |
 | --- | --- | --- | --- |
-| T06A | T06AS01 | independent isolation review of migration `0600_change_feed.sql`: `feed.ticks` without row-level security and its grants, the grants of `tenant.change_log` and `tenant.change_feed_epoch`, the `security definer` function `feed.expire()`, and the `docs/contracts/tenancy.md` §1 change (done on Opus at high) | (filled at closing) |
+| T06A | T06AS01 | independent isolation review of migration `0600_change_feed.sql`: `feed.ticks` with its guard policies (forced row-level security, select for every app role, insert only for the tenant set with the transaction's own number) and its grants, the grants of `tenant.change_log` and `tenant.change_feed_epoch`, the `security definer` function `feed.expire()`, and the `docs/contracts/tenancy.md` §1.9 change (done on Opus at high) | (filled at closing) |
 | T06A | T06AS02 | independent isolation review of the write path: `writeFeed` in `commitChange` (a change-log row holds no field value, one tick per transaction, nothing on a throw) and the tenancy §5.1 change with its contract test (done on Opus at high) | (filled at closing) |
+| T06A | T06AS03 | independent isolation review of the reader across tenants (`readFeedHeads` over `feed.ticks`), `bumpFeedEpoch` as the migrator through `commitChange`, and the expiry job (done on Opus at high) | (filled at closing) |
 | T06A | T06AS04 | independent permissions review of `changes.since`: types only with `read`, ids only through `getMany` of the caller's store, subjects per user, the reset rules, and the `docs/contracts/permissions.md` §5.2 change (done on Opus at high) | (filled at closing) |
-| T06A | T06AS06 | independent permissions review of the totals memory: its key (tenant, type, query, compiled read rule with its parameters, sorted hidden fields), sharing only between equal keys, `fresh` (done on Opus at high) | (filled at closing) |
+| T06A | T06AS05 | independent permissions review of the lazy access path of `rpc.ts` (`access: 'lazy'`) for `changes.since`, the versions remembered per tenant and user, and the memory answer (done on Opus at high) | (filled at closing) |
+| T06A | T06AS06 | independent permissions review of the totals memory: its key (tenant, type, configuration version, everything `totalsParts` builds with every parameter, the cap, sorted hidden fields), no memory for a preview, sharing only between equal keys, `fresh` (done on Opus at high) | (filled at closing) |
+| T06A | T06AS09 | only if its `Repairs:` is not "none": independent isolation review of the hardening repairs (done on Opus at high) | (filled at closing) |
+| T06A | T06AS10b | only if it changed product code: independent review of the optimize changes to the feed's isolation and permission code (done on Opus at high) | (filled at closing) |
+| T06A | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/PLAN_REVIEW.md` |

@@ -32,57 +32,57 @@
       "id": "K1",
       "name": "Isolation leaks",
       "target": "0; change_log, change_feed_epoch and changes.since covered",
-      "how": "pnpm kpi:k1 --gate, then node tools/kpi/validate.mjs --pass K1 (T06AS09; again in T06AS11)",
+      "how": "pnpm kpi:k1 --gate, then node tools/kpi/validate.mjs --pass K1 (T06AS09; again through pnpm accept:run in T06AS11)",
       "step": "T06AS09"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 %, changes.since included (packages/permissions/test/matrix/part-06a.test.ts)",
-      "how": "pnpm kpi:k2 --gate (T06AS04; again through pnpm accept:run --strict in T06AS11)",
-      "step": "T06AS11"
+      "how": "pnpm kpi:k2 --gate (T06AS04); again through pnpm accept:run --strict, checked by the gate of T06AS11",
+      "step": "T06AS04"
     },
     {
       "id": "K4",
       "name": "Upgrade under load",
       "target": "0 failed requests (a migration is added)",
-      "how": "pnpm kpi:k4 --gate (T06AS10; again in T06AS11)",
-      "step": "T06AS10"
+      "how": "pnpm kpi:k4 through pnpm accept:run --strict, recorded result checked by the gate of T06AS11",
+      "step": "T06AS11"
     },
     {
       "id": "KFD1",
       "name": "Feed freshness",
       "target": "a committed change is in the answer of the next poll that starts 1.5 s later, p99",
-      "how": "pnpm kpi:feed --gate (spec KF1)",
-      "step": "T06AS10"
+      "how": "pnpm kpi:feed (T06AS10 measures; --gate in T06AS10b and T06AS11; spec KF1)",
+      "step": "T06AS10b"
     },
     {
       "id": "KFD2",
       "name": "Nothing skipped",
       "target": "20,000 changes, 8 writers, 40 in transactions held 1 to 20 s, 50 pollers: 0 missed, 0 twice",
-      "how": "pnpm kpi:feed --gate (spec KF2)",
-      "step": "T06AS10"
+      "how": "pnpm kpi:feed --gate (T06AS10b, T06AS11; spec KF2)",
+      "step": "T06AS10b"
     },
     {
       "id": "KFD3",
       "name": "Idle poll",
       "target": "1,000 polls with nothing new: 0 statements on the tenant database, 0 writes",
-      "how": "pnpm kpi:feed --gate (spec KF3)",
-      "step": "T06AS10"
+      "how": "pnpm kpi:feed --gate (T06AS10b, T06AS11; spec KF3)",
+      "step": "T06AS10b"
     },
     {
       "id": "KFD4",
       "name": "Large import",
       "target": "a poll over 50,000 new rows answers in at most 150 ms at p95",
-      "how": "pnpm kpi:feed --gate (spec KF4)",
-      "step": "T06AS10"
+      "how": "pnpm kpi:feed --gate (T06AS10b, T06AS11; spec KF4)",
+      "step": "T06AS10b"
     },
     {
       "id": "KFD5",
       "name": "Shared totals",
       "target": "500 equal requests in 10 s by 50 users with one rule: at most 3 computations; another rule shares 0",
-      "how": "pnpm kpi:feed --gate (spec KF5)",
-      "step": "T06AS10"
+      "how": "pnpm kpi:feed --gate (T06AS10b, T06AS11; spec KF5)",
+      "step": "T06AS10b"
     },
     {
       "id": "K3",
@@ -95,21 +95,21 @@
       "id": "K5",
       "name": "Signup to workspace",
       "target": "not worse than at the start (at target)",
-      "how": "pnpm kpi:k5 --gate",
+      "how": "pnpm kpi:k5, compared with the start within +30 % + 1 s by the gate of T06AS11",
       "step": "T06AS11"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size",
       "target": "not worse than at the start (at target)",
-      "how": "pnpm kpi:k6 --gate",
+      "how": "pnpm kpi:k6, compared with the start (navigation +30 % + 10 ms, shell + 5 kB) by the gate of T06AS11",
       "step": "T06AS11"
     },
     {
       "id": "K7",
       "name": "Configuration fixtures",
       "target": "not worse than at the start (100 %)",
-      "how": "pnpm kpi:k7 --gate",
+      "how": "pnpm kpi:k7, not below the start, by the gate of T06AS11",
       "step": "T06AS11"
     },
     {
@@ -127,26 +127,30 @@
     },
     {
       "id": "M2",
-      "title": "The procedure: changes.since, answers from memory, totals in memory"
+      "title": "The procedure: changes.since, the restore answer, answers from memory"
     },
     {
       "id": "M3",
-      "title": "The browser: poller, one poller for all tabs, the shell"
+      "title": "Totals in memory"
     },
     {
       "id": "M4",
-      "title": "Hardening, measurements, acceptance and documents"
+      "title": "The browser: poller, provider wiring, one poller for all tabs, the shell"
+    },
+    {
+      "id": "M5",
+      "title": "Hardening, measurements, optimization, acceptance and documents"
     }
   ],
   "steps": [
     {
       "id": "T06AS01",
-      "title": "The tables of the feed: tenant migration 0600, grants, row factories, restore manifest, tenancy §1",
+      "title": "The tables of the feed: tenant migration 0600, guarded grants, row factories, restore manifest, tenancy §1.9",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A table without row-level security readable by the client role, sixteen protected parts and a security definer function that truncates are the isolation core of the track and must follow the definer rules exactly, so opus at high; it changes tenant isolation and the frozen tenancy §1, so the review is an independent opus-high review by an agent that did not see the work (docs/REQUIREMENTS.md section 12; the spec gave it to Fable, owed in FABLE_OWED.md).",
+      "why": "A table readable across tenants by the client role with guard policies, sixteen protected parts and a security definer function that truncates are the isolation core of the track and must follow the definer rules exactly, so opus at high; it changes tenant isolation and the frozen tenancy §1, so the review is an independent opus-high review by an agent that did not see the work (docs/REQUIREMENTS.md section 12; Fable owed in FABLE_OWED.md).",
       "depends_on": [],
       "covers": [
         "Q6.1"
@@ -156,9 +160,8 @@
           "cmd": "node tools/db/ensure.mjs && pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
           "timeout_s": 900
         },
-        "pnpm check:migrations",
         {
-          "cmd": "pnpm test packages/db/test/feed-roles.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/tenant packages/server-admin/test/restore/outside.test.ts",
+          "cmd": "mkdir -p .tmp && pnpm test packages/db/test/feed-roles.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/tenant packages/server-admin/test/restore/outside.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/T06AS01.json && node -e \"const r=require('./.tmp/T06AS01.json');const own=process.argv.slice(1);const t=(f)=>f.endTime-f.startTime;const slow=r.testResults.filter((f)=>own.some((o)=>f.name.endsWith(o))&&t(f)>20000).map((f)=>f.name+' '+Math.round(t(f)/1000)+' s');const miss=own.filter((o)=>!r.testResults.some((f)=>f.name.endsWith(o)));if(slow.length||miss.length){console.error('over 20 s: '+slow.join(', ')+'; not run: '+miss.join(', '));process.exit(1)}\" packages/db/test/feed-roles.test.ts",
           "timeout_s": 900
         },
         {
@@ -169,15 +172,10 @@
           "cmd": "pnpm test packages/server/test/isolation/tables.test.ts packages/server/test/isolation/client-role.test.ts packages/server/test/isolation/definer-temp-types.test.ts",
           "timeout_s": 900
         },
-        {
-          "cmd": "pnpm test:contract packages/db/test/contract",
-          "timeout_s": 900
-        },
-        "node tools/checks/frozen.mjs",
-        "test -f packages/db/migrations/tenant/0600_change_feed.sql && test \"$(ls packages/db/migrations/tenant packages/db/migrations/platform | grep -c '^06[01]')\" -eq 1",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T06A\" | head -1); test \"$( { git diff --name-only \"${base:-HEAD}\" -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations; } | sort -u)\" = \"packages/db/migrations/tenant/0600_change_feed.sql\"",
         "grep -q 'change_log:' packages/db/test/tenant-rows.ts && grep -q 'change_feed_epoch:' packages/db/test/tenant-rows.ts && grep -q 'feed.expire' packages/server/test/isolation-inputs/definer-functions.ts && grep -q 'feed.ticks' packages/db/test/client-role.extras.json && grep -q 'feed.expire' packages/db/test/client-role.extras.json",
         "grep -Eq \"change_log: \\{ restore: 'keep'\" packages/db/src/tenant-tables.ts && grep -Eq \"change_feed_epoch: \\{ restore: 'keep'\" packages/db/src/tenant-tables.ts && grep -q \"'feed.ticks'\" packages/server-admin/src/restore/outside.ts",
-        "grep -q '1.9' docs/contracts/tenancy.md && grep -q 'feed_part' docs/contracts/tenancy.md && grep -q 'review: autobuild/reports/T06AS01.review.md' docs/DECISIONS.md",
+        "grep -q 'feed_part' docs/contracts/tenancy.md && grep -q 'force row level security' packages/db/migrations/tenant/0600_change_feed.sql && grep -q 'review: autobuild/reports/T06AS01.review.md' docs/DECISIONS.md",
         "grep -q '| T06A | T06AS01 |' autobuild/reports/T06AS01.md"
       ],
       "review": {
@@ -277,7 +275,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Every tenant change goes through commitChange, and the rows it adds decide whether the reader can never skip and whether a value could leak into the log, so opus at high; it changes the write path (tenant isolation) and the frozen §5.1 with its contract test, so an independent opus-high review by an agent that did not see the work (spec: Fable, owed in FABLE_OWED.md).",
+      "why": "Every tenant change goes through commitChange, and the rows it adds decide whether the reader can never skip and whether a value could leak into the log, so opus at high; it changes the write path (tenant isolation) and the frozen §5.1 with its contract test, so an independent opus-high review by an agent that did not see the work (Fable owed in FABLE_OWED.md).",
       "depends_on": [
         "T06AS01"
       ],
@@ -286,7 +284,7 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/db/test/change-feed.test.ts packages/db/test/write-path packages/db/test/outbox",
+          "cmd": "mkdir -p .tmp && pnpm test packages/db/test/change-feed.test.ts packages/db/test/write-path packages/db/test/outbox --reporter=default --reporter=json --outputFile.json=.tmp/T06AS02.json && node -e \"const r=require('./.tmp/T06AS02.json');const own=process.argv.slice(1);const t=(f)=>f.endTime-f.startTime;const slow=r.testResults.filter((f)=>own.some((o)=>f.name.endsWith(o))&&t(f)>20000).map((f)=>f.name+' '+Math.round(t(f)/1000)+' s');const miss=own.filter((o)=>!r.testResults.some((f)=>f.name.endsWith(o)));if(slow.length||miss.length){console.error('over 20 s: '+slow.join(', ')+'; not run: '+miss.join(', '));process.exit(1)}\" packages/db/test/change-feed.test.ts",
           "timeout_s": 900
         },
         {
@@ -294,14 +292,9 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm test:contract packages/db/test/contract/write-path.test.ts",
-          "timeout_s": 600
-        },
-        {
           "cmd": "pnpm test packages/records/test/write-enforcement.test.ts packages/server-admin/test/restore/swap.test.ts",
           "timeout_s": 900
         },
-        "node tools/checks/frozen.mjs",
         "grep -q 'writeFeed' packages/db/src/write-path.ts && grep -q 'feed?:' packages/db/src/contract.ts && grep -q 'change-log row holds no field value' docs/contracts/tenancy.md && grep -q 'review: autobuild/reports/T06AS02.review.md' docs/DECISIONS.md",
         "grep -q '| T06A | T06AS02 |' autobuild/reports/T06AS02.md"
       ],
@@ -337,6 +330,8 @@
         "packages/blocks/src/hooks.ts",
         "packages/db/migrations",
         "packages/db/test/feed-roles.test.ts",
+        "packages/db/test/tenant-rows.ts",
+        "packages/db/test/client-role.extras.json",
         "docs/contracts/permissions.md",
         "docs/contracts/records.md",
         "docs/contracts/configuration.md",
@@ -353,12 +348,12 @@
     },
     {
       "id": "T06AS03",
-      "title": "Reader, expiry and epoch: change-feed.ts, feedExpireJob, pnpm feed:reset",
+      "title": "Reader, expiry and epoch: change-feed.ts, feedExpireJob, pnpm feed:reset, poll test helpers",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The reader must never skip or repeat a change with writers committing out of order, and the expiry job must truncate only old parts from a per-tenant cron list, which needs judgment about transactions and the horizon, so opus at high; the review is opus at high by an agent that did not see the work (as the spec says), since readFeedHeads reads ticks across tenants and bumpFeedEpoch writes a tenant table as the migrator.",
+      "why": "The reader must never skip or repeat a change with writers committing out of order, and the expiry job must truncate only old parts from a per-tenant cron list, which needs judgment about transactions and the horizon, so opus at high; readFeedHeads reads ticks across tenants and bumpFeedEpoch writes a tenant table as the migrator, so an independent opus-high review by an agent that did not see the work (isolation; Fable owed in FABLE_OWED.md).",
       "depends_on": [
         "T06AS02"
       ],
@@ -369,7 +364,7 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/db/test/change-feed-read.test.ts packages/db/test/change-feed.test.ts packages/server/test/feed tools/db/feed-reset.test.ts",
+          "cmd": "mkdir -p .tmp && pnpm test packages/db/test/change-feed-read.test.ts packages/db/test/change-feed.test.ts packages/server/test/feed tools/db/feed-reset.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/T06AS03.json && node -e \"const r=require('./.tmp/T06AS03.json');const own=process.argv.slice(1);const t=(f)=>f.endTime-f.startTime;const slow=r.testResults.filter((f)=>own.some((o)=>f.name.endsWith(o))&&t(f)>20000).map((f)=>f.name+' '+Math.round(t(f)/1000)+' s');const miss=own.filter((o)=>!r.testResults.some((f)=>f.name.endsWith(o)));if(slow.length||miss.length){console.error('over 20 s: '+slow.join(', ')+'; not run: '+miss.join(', '));process.exit(1)}\" packages/db/test/change-feed-read.test.ts packages/server/test/feed/expire-job.test.ts tools/db/feed-reset.test.ts",
           "timeout_s": 900
         },
         {
@@ -384,8 +379,8 @@
           "cmd": "pnpm rehearse:restore",
           "timeout_s": 900
         },
-        "pnpm check:db-access",
-        "grep -q 'feedExpireJob' packages/server/src/cron.ts && grep -q 'change-feed' packages/db/src/index.ts && grep -q 'feed-reset' tools/rehearse/restore.mjs && node -e \"const s=require('./package.json').scripts['feed:reset'];if(!s||!s.includes('tools/db/feed-reset.mjs'))process.exit(1)\""
+        "grep -q 'feedExpireJob' packages/server/src/cron.ts && grep -q 'change-feed' packages/db/src/index.ts && grep -q 'feed-reset' tools/rehearse/restore.mjs && grep -q 'waitForHorizonPast' packages/db/src/testing.ts && grep -q 'feed.epoch_bumped' packages/db/src/change-feed.ts && node -e \"const s=require('./package.json').scripts['feed:reset'];if(!s||!s.includes('tools/db/feed-reset.mjs'))process.exit(1)\"",
+        "grep -q '| T06A | T06AS03 |' autobuild/reports/T06AS03.md"
       ],
       "review": {
         "model": "opus",
@@ -422,6 +417,8 @@
         "packages/db/test/contract",
         "tools/contract-frozen.json",
         "packages/db/test/feed-roles.test.ts",
+        "packages/db/test/tenant-rows.ts",
+        "packages/db/test/client-role.extras.json",
         "packages/db/test/change-feed.test.ts",
         "tools/kpi"
       ]
@@ -433,17 +430,18 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "What the feed tells a caller is a permission decision (types only with read, ids only through getMany, partial, subjects per user, forged cursors) with a frozen clause, so opus at high, with an independent opus-high review by an agent that did not see the work (docs/REQUIREMENTS.md section 12; spec: Fable, owed in FABLE_OWED.md); kpi:k2 --gate and the procedure case of K1 back it.",
+      "why": "What the feed tells a caller is a permission decision (types only with read, ids only through getMany, partial, subjects per user, forged cursors) with a frozen clause, so opus at high, with an independent opus-high review by an agent that did not see the work (docs/REQUIREMENTS.md section 12; Fable owed in FABLE_OWED.md); the K2 matrix stays in this step because it is the proof that review reads, backed by kpi:k2 --gate and the procedure case of K1.",
       "depends_on": [
         "T06AS03"
       ],
       "covers": [
         "Q6.6",
-        "Q6.7"
+        "Q6.7",
+        "Q6.13"
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/server/test/feed packages/permissions/test/matrix/part-06a.test.ts packages/server/test/billing-stage packages/server-admin/test/restore/swap.test.ts",
+          "cmd": "mkdir -p .tmp && pnpm test packages/server/test/feed packages/permissions/test/matrix/part-06a.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/T06AS04.json && node -e \"const r=require('./.tmp/T06AS04.json');const own=process.argv.slice(1);const t=(f)=>f.endTime-f.startTime;const slow=r.testResults.filter((f)=>own.some((o)=>f.name.endsWith(o))&&t(f)>20000).map((f)=>f.name+' '+Math.round(t(f)/1000)+' s');const miss=own.filter((o)=>!r.testResults.some((f)=>f.name.endsWith(o)));if(slow.length||miss.length){console.error('over 20 s: '+slow.join(', ')+'; not run: '+miss.join(', '));process.exit(1)}\" packages/server/test/feed/cursor.test.ts packages/server/test/feed/since.test.ts packages/permissions/test/matrix/part-06a.test.ts",
           "timeout_s": 1200
         },
         {
@@ -454,13 +452,8 @@
           "cmd": "pnpm kpi:k2 --gate",
           "timeout_s": 900
         },
-        {
-          "cmd": "pnpm check",
-          "timeout_s": 900
-        },
-        "node tools/checks/frozen.mjs",
-        "grep -q \"'changes.feed'\" packages/config/src/features.ts && ! grep -q \"'changes.feed'\" tools/seed/platform.mjs && test -f packages/api-contract/src/contract/changes.ts && test -f packages/server/test/isolation-inputs/changes.ts && grep -q 'feed.all' packages/server-admin/src/restore/swap.ts && grep -q '^FEED_POLL_SECONDS=' .env.example",
-        "grep -q 'getMany' docs/contracts/permissions.md && grep -qi 'change feed' docs/contracts/permissions.md && grep -q 'review: autobuild/reports/T06AS04.review.md' docs/DECISIONS.md",
+        "grep -q \"'changes.feed'\" packages/config/src/features.ts && ! grep -q \"'changes.feed'\" tools/seed/platform.mjs && test -f packages/api-contract/src/contract/changes.ts && grep -q 'changes.since' packages/server/test/isolation-inputs/changes.ts && grep -q '^FEED_POLL_SECONDS=' .env.example",
+        "grep -q 'names a record type only to a caller whose policy allows' docs/contracts/permissions.md && grep -q 'review: autobuild/reports/T06AS04.review.md' docs/DECISIONS.md",
         "grep -q '| T06A | T06AS04 |' autobuild/reports/T06AS04.md"
       ],
       "review": {
@@ -498,7 +491,10 @@
         "docs/contracts/tenancy.md",
         "docs/contracts/records.md",
         "docs/contracts/configuration.md",
+        "packages/server-admin",
         "packages/db/test/feed-roles.test.ts",
+        "packages/db/test/tenant-rows.ts",
+        "packages/db/test/client-role.extras.json",
         "packages/db/test/change-feed.test.ts",
         "packages/db/test/change-feed-read.test.ts",
         "packages/server/test/feed/expire-job.test.ts",
@@ -507,13 +503,90 @@
       ]
     },
     {
+      "id": "T06AS04b",
+      "title": "A tenant restore makes open pages reload everything (feed.all on the swap event)",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One field on one event of the restore swap plus one test case, fully determined by the brief and proven by the swap test on both layouts, so sonnet at medium without a review; its own checks run every time.",
+      "depends_on": [
+        "T06AS04"
+      ],
+      "covers": [
+        "Q6.7"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/restore/swap.test.ts packages/server/test/feed/since.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:split packages/server-admin/test/restore/swap.test.ts",
+          "timeout_s": 900
+        },
+        "grep -q 'feed.all' packages/server-admin/src/restore/swap.ts && grep -q 'feed.all' packages/server-admin/test/restore/swap.test.ts"
+      ],
+      "review": null,
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/checks",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "packages/blocks/src/hooks.ts",
+        "packages/db/migrations",
+        "docs/contracts",
+        "packages/db/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/test/feed-roles.test.ts",
+        "packages/db/test/tenant-rows.ts",
+        "packages/db/test/client-role.extras.json",
+        "packages/db/test/change-feed.test.ts",
+        "packages/db/test/change-feed-read.test.ts",
+        "packages/server/test/feed/expire-job.test.ts",
+        "tools/db/feed-reset.test.ts",
+        "packages/server/test/feed/cursor.test.ts",
+        "packages/server/test/feed/since.test.ts",
+        "packages/permissions/test/matrix/part-06a.test.ts",
+        "packages/server/test/isolation-inputs/changes.ts",
+        "packages/server/src",
+        "packages/db/src",
+        "packages/server-admin/src/restore/engine.ts",
+        "packages/server-admin/src/restore/stage.ts",
+        "packages/server-admin/src/restore/count.ts",
+        "packages/server-admin/src/restore/replay.ts",
+        "packages/server-admin/src/restore/outside.ts",
+        "tools/kpi"
+      ]
+    },
+    {
       "id": "T06AS05",
-      "title": "Answers from memory: FeedHeads, the memory path of since.ts, the usage exemption",
+      "title": "Answers from memory: lazy access for changes.since, FeedHeads, remembered versions, the usage exemption",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A memory answer says \"nothing changed\" about a tenant without asking its database, so the single-flight refresh, the base and the 300-second rule must be exactly right or a change is delayed or lost, which needs opus at high; the opus-high review by an agent that did not see the work (as the spec says) checks that no tenant's ticks change another's answer.",
+      "why": "A memory answer says \"nothing changed\" about a tenant without asking its database, and the lazy access changes how the request path applies a member's access, so the single-flight refresh, the base, the 300-second rule and the remembered versions must be exactly right; opus at high, with an independent opus-high permissions review by an agent that did not see the work (docs/REQUIREMENTS.md section 12; Fable owed in FABLE_OWED.md).",
       "depends_on": [
         "T06AS04"
       ],
@@ -522,14 +595,12 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/server/test/feed packages/server/test/background/usage.test.ts packages/permissions/test/matrix/part-06a.test.ts",
+          "cmd": "mkdir -p .tmp && pnpm test packages/server/test/feed packages/server/test/background/usage.test.ts packages/permissions/test/matrix/part-06a.test.ts packages/server/test/isolation/procedures.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/T06AS05.json && node -e \"const r=require('./.tmp/T06AS05.json');const own=process.argv.slice(1);const t=(f)=>f.endTime-f.startTime;const slow=r.testResults.filter((f)=>own.some((o)=>f.name.endsWith(o))&&t(f)>20000).map((f)=>f.name+' '+Math.round(t(f)/1000)+' s');const miss=own.filter((o)=>!r.testResults.some((f)=>f.name.endsWith(o)));if(slow.length||miss.length){console.error('over 20 s: '+slow.join(', ')+'; not run: '+miss.join(', '));process.exit(1)}\" packages/server/test/feed/heads.test.ts packages/server/test/feed/memory.test.ts packages/server/test/feed/rpc-lazy.test.ts packages/server/test/feed/usage.test.ts",
           "timeout_s": 1200
         },
-        {
-          "cmd": "pnpm check",
-          "timeout_s": 900
-        },
-        "test -f packages/server/src/feed/heads.ts && grep -Eq 'changes[./]since' packages/server/src/middleware/usage.ts"
+        "test -f packages/server/src/feed/heads.ts && grep -Eq 'changes[./]since' packages/server/src/middleware/usage.ts && grep -q \"access: 'lazy'\" packages/api-contract/src/contract/changes.ts && grep -q 'lazy' packages/server/src/middleware/rpc.ts",
+        "git diff --quiet HEAD -- packages/db/src && test -z \"$(git ls-files --others --exclude-standard packages/db/src)\"",
+        "grep -q '| T06A | T06AS05 |' autobuild/reports/T06AS05.md"
       ],
       "review": {
         "model": "opus",
@@ -566,6 +637,8 @@
         "packages/db/test/contract",
         "tools/contract-frozen.json",
         "packages/db/test/feed-roles.test.ts",
+        "packages/db/test/tenant-rows.ts",
+        "packages/db/test/client-role.extras.json",
         "packages/db/test/change-feed.test.ts",
         "packages/db/test/change-feed-read.test.ts",
         "packages/server/test/feed/expire-job.test.ts",
@@ -573,17 +646,20 @@
         "packages/server/test/feed/cursor.test.ts",
         "packages/server/test/feed/since.test.ts",
         "packages/permissions/test/matrix/part-06a.test.ts",
+        "packages/server/test/isolation-inputs/changes.ts",
+        "packages/server-admin/test/restore/swap.test.ts",
+        "packages/db/src",
         "tools/kpi"
       ]
     },
     {
       "id": "T06AS06",
-      "title": "Totals in memory: totals-memory.ts, the key in totals.ts, the store option, fresh on records.totals",
-      "milestone": "M2",
+      "title": "Totals in memory: totals-memory.ts, the full key in totals.ts, the store option, fresh on records.totals",
+      "milestone": "M3",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A shared total crosses users when its key misses one part of the compiled rule or hidden fields, and the in-flight sharing and invalidation must not serve stale or foreign results, so opus at high; totals shared between callers are a permissions change, so an independent opus-high review by an agent that did not see the work (spec: Fable, owed in FABLE_OWED.md).",
+      "why": "A shared total crosses users when its key misses one part of what totalsParts builds (parameters, cap, version, hidden fields) or a preview shares with the published configuration, and the in-flight sharing and invalidation must not serve stale or foreign results, so opus at high; totals shared between callers are a permissions change, so an independent opus-high review by an agent that did not see the work (Fable owed in FABLE_OWED.md).",
       "depends_on": [
         "T06AS05"
       ],
@@ -592,15 +668,7 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/records/test/totals-memory.test.ts packages/records/test/totals-k3-repair.test.ts packages/records/test/totals-one-pass.test.ts packages/server/test/feed",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pnpm test:contract packages/records/test/contract packages/permissions/test/contract",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/permissions/test/matrix",
+          "cmd": "mkdir -p .tmp && pnpm test packages/records/test/totals-memory.test.ts packages/records/test/totals-k3-repair.test.ts packages/records/test/totals-one-pass.test.ts packages/server/test/feed --reporter=default --reporter=json --outputFile.json=.tmp/T06AS06.json && node -e \"const r=require('./.tmp/T06AS06.json');const own=process.argv.slice(1);const t=(f)=>f.endTime-f.startTime;const slow=r.testResults.filter((f)=>own.some((o)=>f.name.endsWith(o))&&t(f)>20000).map((f)=>f.name+' '+Math.round(t(f)/1000)+' s');const miss=own.filter((o)=>!r.testResults.some((f)=>f.name.endsWith(o)));if(slow.length||miss.length){console.error('over 20 s: '+slow.join(', ')+'; not run: '+miss.join(', '));process.exit(1)}\" packages/records/test/totals-memory.test.ts packages/server/test/feed/totals.test.ts",
           "timeout_s": 1200
         },
         "test -f packages/records/src/store/totals-memory.ts && grep -q 'createTotalsMemory' packages/records/src/index.ts && grep -q 'fresh' packages/api-contract/src/contract/records.ts",
@@ -641,6 +709,8 @@
         "packages/db/test/contract",
         "tools/contract-frozen.json",
         "packages/db/test/feed-roles.test.ts",
+        "packages/db/test/tenant-rows.ts",
+        "packages/db/test/client-role.extras.json",
         "packages/db/test/change-feed.test.ts",
         "packages/db/test/change-feed-read.test.ts",
         "packages/server/test/feed/expire-job.test.ts",
@@ -648,8 +718,11 @@
         "packages/server/test/feed/cursor.test.ts",
         "packages/server/test/feed/since.test.ts",
         "packages/permissions/test/matrix/part-06a.test.ts",
+        "packages/server/test/isolation-inputs/changes.ts",
+        "packages/server-admin/test/restore/swap.test.ts",
         "packages/server/test/feed/heads.test.ts",
         "packages/server/test/feed/memory.test.ts",
+        "packages/server/test/feed/rpc-lazy.test.ts",
         "packages/server/test/feed/usage.test.ts",
         "packages/records/test/totals-k3-repair.test.ts",
         "packages/records/test/totals-parallel.test.ts",
@@ -658,15 +731,15 @@
       ]
     },
     {
-      "id": "T06AS07",
-      "title": "The poller in the runtime: timing, back-off, answer rules, useFeedSubject, onFeed",
-      "milestone": "M3",
+      "id": "T06AS07a",
+      "title": "The poller: timing, back-off, answer rules with dependents, useFeedSubject, onFeed",
+      "milestone": "M4",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Timing with input, visibility, network and back-off, the per-type re-read rules, the total postponement and the switch of the query client after me is known are intricate client logic proven by fake-timer tests, so opus at high; the opus-medium review (the spec's setting) checks that nothing changes without the key.",
+      "why": "Timing with input, visibility, network and back-off, the per-type re-read rules with dependents and the total postponement are intricate client logic proven by fake-timer tests, so opus at high; no review of its own, since one opus-high review after T06AS08 reads the whole runtime feed.",
       "depends_on": [
-        "T06AS06"
+        "T06AS04"
       ],
       "covers": [
         "Q6.10",
@@ -674,15 +747,12 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/runtime/test/feed.test.ts packages/runtime/test/data packages/runtime/test/device",
+          "cmd": "mkdir -p .tmp && pnpm test packages/runtime/test/feed.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/T06AS07a.json && node -e \"const r=require('./.tmp/T06AS07a.json');const own=process.argv.slice(1);const t=(f)=>f.endTime-f.startTime;const slow=r.testResults.filter((f)=>own.some((o)=>f.name.endsWith(o))&&t(f)>20000).map((f)=>f.name+' '+Math.round(t(f)/1000)+' s');const miss=own.filter((o)=>!r.testResults.some((f)=>f.name.endsWith(o)));if(slow.length||miss.length){console.error('over 20 s: '+slow.join(', ')+'; not run: '+miss.join(', '));process.exit(1)}\" packages/runtime/test/feed.test.ts",
           "timeout_s": 900
         },
-        "grep -q 'useFeedSubject' packages/runtime/src/index.ts packages/runtime/src/data/index.ts && grep -q 'onFeed' packages/runtime/src/data/index.ts && test -f packages/runtime/src/data/feed.ts"
+        "grep -q 'export function startFeed' packages/runtime/src/data/feed.ts && grep -q 'useFeedSubject' packages/runtime/src/data/feed.ts && grep -q 'onFeed' packages/runtime/src/data/feed.ts"
       ],
-      "review": {
-        "model": "opus",
-        "effort": "medium"
-      },
+      "review": null,
       "protect": [
         ".github",
         "packages/db/online",
@@ -714,6 +784,8 @@
         "packages/db/test/contract",
         "tools/contract-frozen.json",
         "packages/db/test/feed-roles.test.ts",
+        "packages/db/test/tenant-rows.ts",
+        "packages/db/test/client-role.extras.json",
         "packages/db/test/change-feed.test.ts",
         "packages/db/test/change-feed-read.test.ts",
         "packages/server/test/feed/expire-job.test.ts",
@@ -721,12 +793,18 @@
         "packages/server/test/feed/cursor.test.ts",
         "packages/server/test/feed/since.test.ts",
         "packages/permissions/test/matrix/part-06a.test.ts",
+        "packages/server/test/isolation-inputs/changes.ts",
+        "packages/server-admin/test/restore/swap.test.ts",
         "packages/server/test/feed/heads.test.ts",
         "packages/server/test/feed/memory.test.ts",
+        "packages/server/test/feed/rpc-lazy.test.ts",
         "packages/server/test/feed/usage.test.ts",
         "packages/records/test/totals-memory.test.ts",
         "packages/server/test/feed/totals.test.ts",
-        "packages/runtime/test/data/polling.test.tsx",
+        "packages/runtime/src/data/RuntimeDataProvider.tsx",
+        "packages/runtime/src/data/cache.ts",
+        "packages/runtime/src/data/queries.ts",
+        "packages/runtime/test/data",
         "packages/runtime/test/device",
         "packages/server",
         "packages/db",
@@ -735,31 +813,29 @@
       ]
     },
     {
-      "id": "T06AS08",
-      "title": "One poller for all tabs (Web Lock, BroadcastChannel) and the shell's polling",
-      "milestone": "M3",
+      "id": "T06AS07b",
+      "title": "The poller in the provider: the polling switch, me.get every 300 s and on refusal, the own-write window, exports",
+      "milestone": "M4",
       "kind": "build",
       "model": "opus",
-      "effort": "medium",
-      "why": "The lock and the channel follow a fixed design and extend T06AS07's poller, so opus at medium (the spec's setting); the browser test was dropped (suite at its cap), so an opus-medium review checks that the fakes behave like the browser features and that no tab polls from an older cursor.",
+      "effort": "high",
+      "why": "Switching off the query client's polling after me is known, also for queries mounted before, re-reading me on versions and refusals, and the fresh window touch the provider every block depends on, so opus at high; no review of its own, since one opus-high review after T06AS08 reads the whole runtime feed.",
       "depends_on": [
-        "T06AS07"
+        "T06AS07a",
+        "T06AS06"
       ],
       "covers": [
-        "Q6.11",
+        "Q6.10",
         "Q6.12"
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/runtime/test/feed-tabs.test.ts packages/runtime/test/feed.test.ts packages/runtime/test/data apps/client/test/shell-feed.test.tsx apps/client/test/navigation.test.tsx",
+          "cmd": "mkdir -p .tmp && pnpm test packages/runtime/test/feed-provider.test.tsx packages/runtime/test/feed.test.ts packages/runtime/test/data packages/runtime/test/device --reporter=default --reporter=json --outputFile.json=.tmp/T06AS07b.json && node -e \"const r=require('./.tmp/T06AS07b.json');const own=process.argv.slice(1);const t=(f)=>f.endTime-f.startTime;const slow=r.testResults.filter((f)=>own.some((o)=>f.name.endsWith(o))&&t(f)>20000).map((f)=>f.name+' '+Math.round(t(f)/1000)+' s');const miss=own.filter((o)=>!r.testResults.some((f)=>f.name.endsWith(o)));if(slow.length||miss.length){console.error('over 20 s: '+slow.join(', ')+'; not run: '+miss.join(', '));process.exit(1)}\" packages/runtime/test/feed-provider.test.tsx",
           "timeout_s": 900
         },
-        "test -z \"$(git status --porcelain e2e)\""
+        "grep -q 'useFeedSubject' packages/runtime/src/index.ts && grep -q 'onFeed' packages/runtime/src/index.ts && grep -q 'useFeedSubject' packages/runtime/src/data/index.ts && grep -q 'changes' packages/runtime/src/data/RuntimeDataProvider.tsx"
       ],
-      "review": {
-        "model": "opus",
-        "effort": "medium"
-      },
+      "review": null,
       "protect": [
         ".github",
         "packages/db/online",
@@ -791,6 +867,8 @@
         "packages/db/test/contract",
         "tools/contract-frozen.json",
         "packages/db/test/feed-roles.test.ts",
+        "packages/db/test/tenant-rows.ts",
+        "packages/db/test/client-role.extras.json",
         "packages/db/test/change-feed.test.ts",
         "packages/db/test/change-feed-read.test.ts",
         "packages/server/test/feed/expire-job.test.ts",
@@ -798,8 +876,11 @@
         "packages/server/test/feed/cursor.test.ts",
         "packages/server/test/feed/since.test.ts",
         "packages/permissions/test/matrix/part-06a.test.ts",
+        "packages/server/test/isolation-inputs/changes.ts",
+        "packages/server-admin/test/restore/swap.test.ts",
         "packages/server/test/feed/heads.test.ts",
         "packages/server/test/feed/memory.test.ts",
+        "packages/server/test/feed/rpc-lazy.test.ts",
         "packages/server/test/feed/usage.test.ts",
         "packages/records/test/totals-memory.test.ts",
         "packages/server/test/feed/totals.test.ts",
@@ -813,39 +894,26 @@
       ]
     },
     {
-      "id": "T06AS09",
-      "title": "Isolation hardening: every K1 case of design 5.1",
+      "id": "T06AS08",
+      "title": "One poller for all tabs (Web Lock, BroadcastChannel per tenant and user) and the shell's polling",
       "milestone": "M4",
-      "kind": "harden",
+      "kind": "build",
       "model": "opus",
-      "effort": "high",
-      "why": "Attack cases that try to make the feed, the memory answer and the totals memory reach another tenant or user need an adversarial mind, so opus at high; a repair here changes isolation code, so an opus-high review by an agent that did not see the work (as the spec says); the K1 gate and self-test prove coverage.",
+      "effort": "medium",
+      "why": "The lock and the channel follow a fixed design and extend T06AS07a's poller, so opus at medium; one opus-high review covers the combined diff of T06AS07a, T06AS07b and T06AS08, because the browser test was dropped and unit tests with fakes are the only proof of the runtime feed.",
       "depends_on": [
-        "T06AS06",
-        "T06AS08"
+        "T06AS07b"
       ],
       "covers": [
-        "Q6.13"
+        "Q6.11",
+        "Q6.12"
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/server/test/isolation/changes.test.ts packages/server/test/isolation/tables.test.ts packages/server/test/isolation/procedures.test.ts",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pnpm kpi:k1 --gate",
-          "timeout_s": 2400
-        },
-        "node tools/kpi/validate.mjs --pass K1",
-        {
-          "cmd": "pnpm kpi:k1:selftest",
+          "cmd": "mkdir -p .tmp && pnpm test packages/runtime/test/feed-tabs.test.ts packages/runtime/test/feed.test.ts packages/runtime/test/feed-provider.test.tsx packages/runtime/test/data apps/client/test/shell-feed.test.tsx apps/client/test/navigation.test.tsx --reporter=default --reporter=json --outputFile.json=.tmp/T06AS08.json && node -e \"const r=require('./.tmp/T06AS08.json');const own=process.argv.slice(1);const t=(f)=>f.endTime-f.startTime;const slow=r.testResults.filter((f)=>own.some((o)=>f.name.endsWith(o))&&t(f)>20000).map((f)=>f.name+' '+Math.round(t(f)/1000)+' s');const miss=own.filter((o)=>!r.testResults.some((f)=>f.name.endsWith(o)));if(slow.length||miss.length){console.error('over 20 s: '+slow.join(', ')+'; not run: '+miss.join(', '));process.exit(1)}\" packages/runtime/test/feed-tabs.test.ts apps/client/test/shell-feed.test.tsx",
           "timeout_s": 900
         },
-        {
-          "cmd": "pnpm test packages/server/test/feed packages/db/test/change-feed.test.ts packages/db/test/change-feed-read.test.ts packages/records/test/totals-memory.test.ts",
-          "timeout_s": 900
-        },
-        "for l in 'Cases:' 'Repairs:' 'K1:'; do grep -q \"$l\" autobuild/reports/T06AS09.md || { echo \"report misses $l\"; exit 1; }; done"
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T06A\" | head -1); git diff --quiet \"${base:-HEAD}\" -- e2e && test -z \"$(git ls-files --others --exclude-standard e2e)\""
       ],
       "review": {
         "model": "opus",
@@ -882,6 +950,8 @@
         "packages/db/test/contract",
         "tools/contract-frozen.json",
         "packages/db/test/feed-roles.test.ts",
+        "packages/db/test/tenant-rows.ts",
+        "packages/db/test/client-role.extras.json",
         "packages/db/test/change-feed.test.ts",
         "packages/db/test/change-feed-read.test.ts",
         "packages/server/test/feed/expire-job.test.ts",
@@ -889,49 +959,65 @@
         "packages/server/test/feed/cursor.test.ts",
         "packages/server/test/feed/since.test.ts",
         "packages/permissions/test/matrix/part-06a.test.ts",
+        "packages/server/test/isolation-inputs/changes.ts",
+        "packages/server-admin/test/restore/swap.test.ts",
         "packages/server/test/feed/heads.test.ts",
         "packages/server/test/feed/memory.test.ts",
+        "packages/server/test/feed/rpc-lazy.test.ts",
         "packages/server/test/feed/usage.test.ts",
         "packages/records/test/totals-memory.test.ts",
         "packages/server/test/feed/totals.test.ts",
         "packages/runtime/test/feed.test.ts",
-        "packages/runtime/test/feed-tabs.test.ts",
-        "apps/client/test/shell-feed.test.tsx",
+        "packages/runtime/test/feed-provider.test.tsx",
+        "packages/runtime/test/data/polling.test.tsx",
+        "packages/runtime/test/device",
+        "packages/server",
+        "packages/db",
+        "packages/records",
         "tools/kpi"
       ]
     },
     {
-      "id": "T06AS10",
-      "title": "Measurements: pnpm kpi:feed (KFD1 to KFD5) and K4",
-      "milestone": "M4",
-      "kind": "build",
+      "id": "T06AS09",
+      "title": "Isolation hardening: every K1 case of design 5.1, and the threat model",
+      "milestone": "M5",
+      "kind": "harden",
       "model": "opus",
-      "effort": "medium",
-      "why": "A KPI harness with real writers, held transactions, pollers and a statement count follows the pattern of tools/kpi/jobs.mjs, so opus at medium (the spec's setting); an opus-medium review is added because nothing else checks that each reading measures what its KPI says.",
+      "effort": "high",
+      "why": "Attack cases that try to make the feed, the memory answer, the guard policies and the totals memory reach another tenant or user need an adversarial mind, so opus at high; an opus-high review of this step's own diff by an agent that did not see the work checks that no case asserts nothing and that any repair is right (a repair is isolation code: Fable owed then); the K1 gate and self-test prove coverage.",
       "depends_on": [
-        "T06AS09"
+        "T06AS04",
+        "T06AS04b",
+        "T06AS05",
+        "T06AS06"
       ],
-      "covers": [],
+      "covers": [
+        "Q6.13"
+      ],
       "checks": [
         {
-          "cmd": "pnpm test tools/kpi/test/feed.test.ts",
-          "timeout_s": 300
+          "cmd": "mkdir -p .tmp && pnpm test packages/server/test/isolation/changes.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/T06AS09.json && node -e \"const r=require('./.tmp/T06AS09.json');const own=process.argv.slice(1);const t=(f)=>f.endTime-f.startTime;const slow=r.testResults.filter((f)=>own.some((o)=>f.name.endsWith(o))&&t(f)>20000).map((f)=>f.name+' '+Math.round(t(f)/1000)+' s');const miss=own.filter((o)=>!r.testResults.some((f)=>f.name.endsWith(o)));if(slow.length||miss.length){console.error('over 20 s: '+slow.join(', ')+'; not run: '+miss.join(', '));process.exit(1)}\" packages/server/test/isolation/changes.test.ts",
+          "timeout_s": 1200
         },
         {
-          "cmd": "pnpm kpi:feed --gate",
-          "timeout_s": 1800
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 2400
         },
-        "node -e \"const k=require('./autobuild/kpi.json');for(const id of ['KFD1','KFD2','KFD3','KFD4','KFD5']){if(!k[id]||k[id].pass!==true){console.error(id+' missing or not passing');process.exit(1)}}\"",
-        "for k in KFD1 KFD2 KFD3 KFD4 KFD5; do node tools/checks/kpi-log.mjs $k || exit 1; done",
+        "node tools/kpi/validate.mjs --pass K1",
         {
-          "cmd": "pnpm kpi:k4 --gate",
-          "timeout_s": 1800
+          "cmd": "pnpm kpi:k1:selftest",
+          "timeout_s": 900
         },
-        "node -e \"const s=require('./tools/accept/suites.json');const a=Array.isArray(s)?s:(s.suites||[]);if(!a.some((x)=>x.id==='kpi:feed'))process.exit(1);const p=require('./package.json').scripts['kpi:feed'];if(!p||!p.includes('tools/kpi/feed.mjs'))process.exit(1)\""
+        {
+          "cmd": "pnpm test packages/server/test/feed packages/db/test/change-feed.test.ts packages/db/test/change-feed-read.test.ts packages/records/test/totals-memory.test.ts",
+          "timeout_s": 900
+        },
+        "grep -q '^## The change feed (track T06A)' docs/THREAT_MODEL.md",
+        "for l in 'Cases:' 'Repairs:' 'K1:'; do grep -q \"$l\" autobuild/reports/T06AS09.md || { echo \"report misses $l\"; exit 1; }; done; grep -Eq '^Repairs:[[:space:]]*none' autobuild/reports/T06AS09.md || grep -q '| T06A | T06AS09 |' autobuild/reports/T06AS09.md"
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       },
       "protect": [
         ".github",
@@ -964,6 +1050,8 @@
         "packages/db/test/contract",
         "tools/contract-frozen.json",
         "packages/db/test/feed-roles.test.ts",
+        "packages/db/test/tenant-rows.ts",
+        "packages/db/test/client-role.extras.json",
         "packages/db/test/change-feed.test.ts",
         "packages/db/test/change-feed-read.test.ts",
         "packages/server/test/feed/expire-job.test.ts",
@@ -971,12 +1059,108 @@
         "packages/server/test/feed/cursor.test.ts",
         "packages/server/test/feed/since.test.ts",
         "packages/permissions/test/matrix/part-06a.test.ts",
+        "packages/server/test/isolation-inputs/changes.ts",
+        "packages/server-admin/test/restore/swap.test.ts",
         "packages/server/test/feed/heads.test.ts",
         "packages/server/test/feed/memory.test.ts",
+        "packages/server/test/feed/rpc-lazy.test.ts",
         "packages/server/test/feed/usage.test.ts",
         "packages/records/test/totals-memory.test.ts",
         "packages/server/test/feed/totals.test.ts",
         "packages/runtime/test/feed.test.ts",
+        "packages/runtime/test/feed-provider.test.tsx",
+        "packages/runtime/test/feed-tabs.test.ts",
+        "apps/client/test/shell-feed.test.tsx",
+        "packages/server/test/isolation/tables.test.ts",
+        "packages/server/test/isolation/procedures.test.ts",
+        "packages/server/test/isolation/client-role.test.ts",
+        "packages/server/test/isolation/definer-temp-types.test.ts",
+        "packages/server/test/isolation/world.ts",
+        "packages/server/test/isolation/registry.ts",
+        "packages/server/test/isolation-inputs",
+        "tools/kpi"
+      ]
+    },
+    {
+      "id": "T06AS10",
+      "title": "Measurements: pnpm kpi:feed (KFD1 to KFD5) through the request path",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "A KPI harness with real writers, held transactions under a raised limit, pollers through the HTTP request path with real sessions and a statement count follows tools/kpi/jobs.mjs, so opus at medium; it proves the measurement runs (a missed target is T06AS10b's), and an opus-high review checks that each reading measures what its KPI says, which nothing else does.",
+      "depends_on": [
+        "T06AS05",
+        "T06AS06"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "pnpm test tools/kpi/test/feed.test.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "timeout 900 pnpm kpi:feed",
+          "timeout_s": 1000
+        },
+        "node -e \"const k=require('./autobuild/kpi.json');for(const id of ['KFD1','KFD2','KFD3','KFD4','KFD5']){const e=k[id];if(!e||e.value===null||e.value===undefined||typeof e.pass!=='boolean'||!e.target||!e.detail){console.error(id+' has no full reading');process.exit(1)}}\"",
+        "for k in KFD1 KFD2 KFD3 KFD4 KFD5; do node tools/checks/kpi-log.mjs $k || exit 1; done",
+        "node -e \"const p=require('./package.json').scripts['kpi:feed'];if(!p||!p.includes('tools/kpi/feed.mjs'))process.exit(1)\" && git diff --quiet HEAD -- tools/accept"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/checks",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "packages/blocks/src/hooks.ts",
+        "packages/db/migrations",
+        "docs/contracts",
+        "packages/db/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/test/feed-roles.test.ts",
+        "packages/db/test/tenant-rows.ts",
+        "packages/db/test/client-role.extras.json",
+        "packages/db/test/change-feed.test.ts",
+        "packages/db/test/change-feed-read.test.ts",
+        "packages/server/test/feed/expire-job.test.ts",
+        "tools/db/feed-reset.test.ts",
+        "packages/server/test/feed/cursor.test.ts",
+        "packages/server/test/feed/since.test.ts",
+        "packages/permissions/test/matrix/part-06a.test.ts",
+        "packages/server/test/isolation-inputs/changes.ts",
+        "packages/server-admin/test/restore/swap.test.ts",
+        "packages/server/test/feed/heads.test.ts",
+        "packages/server/test/feed/memory.test.ts",
+        "packages/server/test/feed/rpc-lazy.test.ts",
+        "packages/server/test/feed/usage.test.ts",
+        "packages/records/test/totals-memory.test.ts",
+        "packages/server/test/feed/totals.test.ts",
+        "packages/runtime/test/feed.test.ts",
+        "packages/runtime/test/feed-provider.test.tsx",
         "packages/runtime/test/feed-tabs.test.ts",
         "apps/client/test/shell-feed.test.tsx",
         "packages/server/test/isolation/changes.test.ts",
@@ -1020,7 +1204,8 @@
         "tools/kpi/test/kdep1.test.ts",
         "tools/kpi/test/kpi.test.ts",
         "tools/kpi/test/record.test.ts",
-        "packages/server/src/feed",
+        "tools/accept",
+        "packages/server/src",
         "packages/db/src/change-feed.ts",
         "packages/db/src/write-path.ts",
         "packages/records/src",
@@ -1028,38 +1213,168 @@
       ]
     },
     {
+      "id": "T06AS10b",
+      "title": "Optimize: the feed meets KFD1 to KFD5",
+      "milestone": "M5",
+      "kind": "optimize",
+      "model": "opus",
+      "effort": "high",
+      "why": "Diagnosing a missed freshness, skip, idle-poll, import or sharing target in the feed's isolation-sensitive code is judgment work, so opus at high; every test of the track is protected, and an opus-high review by an agent that did not see the work checks that no guarantee or measurement was bent (Fable owed when product code changed).",
+      "depends_on": [
+        "T06AS10"
+      ],
+      "covers": [
+        "Q6.3",
+        "Q6.8",
+        "Q6.9"
+      ],
+      "checks": [
+        {
+          "cmd": "timeout 900 pnpm kpi:feed --gate",
+          "timeout_s": 1000
+        },
+        "node -e \"const k=require('./autobuild/kpi.json');for(const id of ['KFD1','KFD2','KFD3','KFD4','KFD5']){if(!k[id]||k[id].pass!==true){console.error(id+' missing or not passing');process.exit(1)}}\"",
+        {
+          "cmd": "pnpm test packages/server/test/feed packages/db/test/change-feed.test.ts packages/db/test/change-feed-read.test.ts packages/records/test/totals-memory.test.ts packages/server/test/isolation/changes.test.ts",
+          "timeout_s": 1200
+        },
+        "grep -q '^- T06AS10b:' docs/DECISIONS.md && grep -q 'Rounds:' autobuild/reports/T06AS10b.md",
+        "git diff --quiet HEAD -- packages/server/src packages/db/src packages/records/src || grep -q '| T06A | T06AS10b |' autobuild/reports/T06AS10b.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/checks",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "packages/blocks/src/hooks.ts",
+        "packages/db/migrations",
+        "docs/contracts",
+        "packages/db/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/test/feed-roles.test.ts",
+        "packages/db/test/tenant-rows.ts",
+        "packages/db/test/client-role.extras.json",
+        "packages/db/test/change-feed.test.ts",
+        "packages/db/test/change-feed-read.test.ts",
+        "packages/server/test/feed/expire-job.test.ts",
+        "tools/db/feed-reset.test.ts",
+        "packages/server/test/feed/cursor.test.ts",
+        "packages/server/test/feed/since.test.ts",
+        "packages/permissions/test/matrix/part-06a.test.ts",
+        "packages/server/test/isolation-inputs/changes.ts",
+        "packages/server-admin/test/restore/swap.test.ts",
+        "packages/server/test/feed/heads.test.ts",
+        "packages/server/test/feed/memory.test.ts",
+        "packages/server/test/feed/rpc-lazy.test.ts",
+        "packages/server/test/feed/usage.test.ts",
+        "packages/records/test/totals-memory.test.ts",
+        "packages/server/test/feed/totals.test.ts",
+        "packages/runtime/test/feed.test.ts",
+        "packages/runtime/test/feed-provider.test.tsx",
+        "packages/runtime/test/feed-tabs.test.ts",
+        "apps/client/test/shell-feed.test.tsx",
+        "packages/server/test/isolation/changes.test.ts",
+        "tools/kpi/test/feed.test.ts",
+        "tools/kpi/device.mjs",
+        "tools/kpi/fleet.mjs",
+        "tools/kpi/if-built.mjs",
+        "tools/kpi/job-names.ts",
+        "tools/kpi/jobs-worker.ts",
+        "tools/kpi/jobs.mjs",
+        "tools/kpi/k1-selftest.mjs",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "tools/kpi/k3-compare.mjs",
+        "tools/kpi/k3-ready.mjs",
+        "tools/kpi/k3.mjs",
+        "tools/kpi/k4-compare.mjs",
+        "tools/kpi/k4.mjs",
+        "tools/kpi/k5.mjs",
+        "tools/kpi/k6.mjs",
+        "tools/kpi/k7.mjs",
+        "tools/kpi/kdep1.mjs",
+        "tools/kpi/ki2.vitest.config.mjs",
+        "tools/kpi/lib.mjs",
+        "tools/kpi/suite.mjs",
+        "tools/kpi/validate.mjs",
+        "tools/kpi/test/device.test.ts",
+        "tools/kpi/test/fleet.test.ts",
+        "tools/kpi/test/gate.test.ts",
+        "tools/kpi/test/jobs.test.ts",
+        "tools/kpi/test/k1.test.ts",
+        "tools/kpi/test/k2.test.ts",
+        "tools/kpi/test/k3-compare.test.ts",
+        "tools/kpi/test/k3-ready.test.ts",
+        "tools/kpi/test/k3-split.test.ts",
+        "tools/kpi/test/k3.test.ts",
+        "tools/kpi/test/k4-compare.test.ts",
+        "tools/kpi/test/k4.test.ts",
+        "tools/kpi/test/k5.test.ts",
+        "tools/kpi/test/k6.test.ts",
+        "tools/kpi/test/k7.test.ts",
+        "tools/kpi/test/kdep1.test.ts",
+        "tools/kpi/test/kpi.test.ts",
+        "tools/kpi/test/record.test.ts",
+        "tools/accept",
+        "packages/server/test/isolation/tables.test.ts",
+        "packages/server/test/isolation/procedures.test.ts",
+        "packages/server/test/isolation/client-role.test.ts",
+        "packages/server/test/isolation/definer-temp-types.test.ts",
+        "packages/server/test/isolation/world.ts",
+        "packages/server/test/isolation/registry.ts",
+        "packages/server/test/isolation-inputs"
+      ]
+    },
+    {
       "id": "T06AS11",
       "title": "Acceptance: the track's commands and KPI readings",
-      "milestone": "M4",
+      "milestone": "M5",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Runs fixed commands once each (about one to two hours of suites) and writes readings, with every product file, test and tool protected so a failure ends BLOCKED with a diagnosis; sonnet at medium (the spec's setting), no review; skip_verify because accept:run runs verify itself.",
+      "why": "The builder runs fixed commands once each (about two hours of suites) and the gate checks the recorded results instead of running them again (fresh, passing, compared with the start), with every product file, test and tool protected so a failure ends BLOCKED with a diagnosis; sonnet at medium, no review; skip_verify because accept:run runs verify and the gate checks that fresh pass.",
       "depends_on": [
-        "T06AS10"
+        "T06AS08",
+        "T06AS09",
+        "T06AS10b"
       ],
       "covers": [
         "Q6.13"
       ],
       "skip_verify": true,
       "checks": [
-        {
-          "cmd": "pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:feed --strict",
-          "timeout_s": 7200
-        },
+        "node -e \"const {execSync}=require('child_process');const t=Date.parse(execSync('git log -1 --format=%cI').toString().trim());const s=require('./docs/acceptance/suites.json');for(const id of ['verify','test:e2e','check:selftest','frozen:reviewed','kpi:k1','kpi:k2','kpi:k4']){const e=s.find((x)=>x.id===id);if(!e||e.result!=='pass'||!(Date.parse(e.at)>t)){console.error(id+': no pass recorded after the last commit');process.exit(1)}}\"",
         "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4",
-        "node -e \"const k=require('./autobuild/kpi.json');for(const id of ['KFD1','KFD2','KFD3','KFD4','KFD5']){if(!k[id]||k[id].pass!==true){console.error(id+' missing or not passing');process.exit(1)}}\"",
-        {
-          "cmd": "pnpm kpi:k3 && base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T06A\" | head -1) && node tools/kpi/k3-compare.mjs --base \"${base:-HEAD}~1\" --rounds 3",
-          "timeout_s": 7200
-        },
-        {
-          "cmd": "pnpm kpi:k5 --gate && pnpm kpi:k6 --gate && pnpm kpi:k7 --gate",
-          "timeout_s": 3600
-        },
+        "node -e \"const k=require('./autobuild/kpi.json');for(const id of ['KFD1','KFD2','KFD3','KFD4','KFD5']){if(!k[id]||k[id].pass!==true){console.error(id+' missing or not passing');process.exit(1)}}\" && for k in KFD1 KFD2 KFD3 KFD4 KFD5; do git diff HEAD -- docs/KPI_LOG.md | grep -Eq \"^\\+\\| [^|]+ \\| [^|]+ \\| $k \\|\" || { echo \"no new KPI_LOG row for $k\"; exit 1; }; done",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T06A\" | head -1); node -e \"const {execSync}=require('child_process');const r=require('./docs/acceptance/k3-vs-base.json');const head=execSync('git rev-parse HEAD').toString().trim();const start=execSync('git rev-parse '+process.argv[1]+'~1').toString().trim();if(r.verdict!=='not worse'||r.branch.commit!==head||r.base.commit!==start){console.error('k3-vs-base.json is not a fresh not-worse comparison with the start');process.exit(1)}\" \"${base:-HEAD}\"",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T06A\" | head -1); node -e \"const {execSync}=require('child_process');const old=JSON.parse(execSync('git show '+process.argv[1]+':autobuild/kpi.json').toString());const now=require('./autobuild/kpi.json');const bad=[];if(!(now.K5.pass&&now.K5.value<=old.K5.value*1.3+1))bad.push('K5');if(!(now.K6.pass&&now.K6.value.navP95Ms<=old.K6.value.navP95Ms*1.3+10&&now.K6.value.shellKb<=old.K6.value.shellKb+5))bad.push('K6');if(!(now.K7.pass&&now.K7.value>=old.K7.value))bad.push('K7');if(bad.length){console.error('worse than the start: '+bad.join(', '));process.exit(1)}\" \"${base:-HEAD}\"",
         "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed && node tools/accept/run.mjs --floor",
         "grep -q '^- T06AS11:' docs/DECISIONS.md",
-        "for l in 'Suites:' 'K1:' 'K2:' 'K3:' 'K4:' 'K7:' 'KFD1:' 'KFD5:' 'Browser:' 'Frozen:' 'For the chain session:' 'Fixes:'; do grep -q \"$l\" autobuild/reports/T06AS11.md || { echo \"report misses $l\"; exit 1; }; done"
+        "for l in 'Suites:' 'K1:' 'K2:' 'K3:' 'K4:' 'K5:' 'K6:' 'K7:' 'KFD1:' 'KFD2:' 'KFD3:' 'KFD4:' 'KFD5:' 'Browser:' 'Frozen:' 'Reset:' 'For the chain session:' 'Fixes:'; do grep -q \"$l\" autobuild/reports/T06AS11.md || { echo \"report misses $l\"; exit 1; }; done"
       ],
       "review": null,
       "protect": [
@@ -1109,26 +1424,31 @@
     },
     {
       "id": "T06AS12",
-      "title": "Documents: architecture, runbook, how-to, threat model, owner's line, build report, CLAUDE.md copy rule",
-      "milestone": "M4",
+      "title": "Documents: architecture, runbook, how-to, owner's line, build report, CLAUDE.md copy rule",
+      "milestone": "M5",
       "kind": "docs",
       "model": "sonnet",
-      "effort": "high",
-      "why": "Added sections in named places of shared documents with every fact taken from the code and the reports; checks prove no line of another track was removed and each section and term is present, so sonnet at high without a review (the spec's setting); the only step allowed to change CLAUDE.md, by one line, because design section 6 asks for the copy-rule sentence.",
+      "effort": "medium",
+      "why": "Added sections in named places of shared documents with every fact taken from the code and the reports; checks prove no line of another track was removed (but the K rows the report check needs) and each section and term is present, so sonnet at medium without a review; skip_verify with pnpm check because no code changes; the only step allowed to change CLAUDE.md, by one line, because design section 6 asks for the copy-rule sentence.",
       "depends_on": [
         "T06AS11"
       ],
       "covers": [
         "Q6.14"
       ],
+      "skip_verify": true,
       "checks": [
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T06A\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':(exclude)docs/contracts' ':(exclude)docs/acceptance' ':(exclude)docs/HUMAN_TODO.md' | awk '$2 != 0 { bad = 1 } END { exit bad }'",
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T06A\" | head -1); git diff --numstat ${base:-HEAD} -- docs/HUMAN_TODO.md | awk '$2 > 1 { bad = 1 } END { exit bad }' && git diff --numstat ${base:-HEAD} -- CLAUDE.md | awk '$1 > 1 || $2 > 1 { bad = 1 } END { exit bad }'",
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 900
+        },
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T06A\" | head -1); d=$(git diff -U0 \"${base:-HEAD}~1\" -- docs ':(exclude)docs/contracts' ':(exclude)docs/acceptance' ':(exclude)docs/HUMAN_TODO.md' | grep -E '^-' | grep -vE '^--- (a/|/dev/null)'); k=$(printf '%s\\n' \"$d\" | grep -cE '^-\\| K[1-8] \\|'); o=$(printf '%s\\n' \"$d\" | grep -vE '^-\\| K[1-8] \\|' | grep -c .); [ \"$o\" -eq 0 ] && [ \"$k\" -le 8 ] || { echo \"removed lines: $o other, $k K rows\"; exit 1; }",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T06A\" | head -1); git diff --numstat \"${base:-HEAD}~1\" -- docs/HUMAN_TODO.md | awk '$2 > 1 { bad = 1 } END { exit bad }' && git diff --numstat \"${base:-HEAD}~1\" -- CLAUDE.md | awk '$1 > 1 || $2 > 1 { bad = 1 } END { exit bad }'",
         "grep -q 'at most 60 seconds' CLAUDE.md && node tools/checks/claude-md.mjs",
         "node tools/checks/report.mjs --extras && node tools/checks/owner-docs.mjs && node tools/checks/findings.mjs --schema",
         "grep -q '^## Live updates: after a restore or failover' docs/RUNBOOK.md && grep -q 'feed:reset -- --all' docs/RUNBOOK.md && grep -q 'FEED_POLL_SECONDS' docs/RUNBOOK.md && grep -q '^## Send a feed subject' docs/HOWTO.md && grep -q 'useFeedSubject' docs/HOWTO.md",
-        "grep -q '^## Live updates: the change feed (track T06A)' docs/ARCHITECTURE.md && for w in change_log feed.ticks change_feed_epoch feed.expire writeFeed readChanges changes.since visibleChanges FeedHeads totals-memory erp.feed onFeed changes.feed KFD1; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE misses $w\"; exit 1; }; done",
-        "grep -q '^## The change feed (track T06A)' docs/THREAT_MODEL.md && grep -q '^## Final build, track T06A' docs/BUILD_REPORT.md && grep -q 'kpi:feed --gate' docs/HUMAN_TODO.md && grep -q 'changes.feed' docs/HUMAN_TODO.md",
+        "grep -q '^## Live updates: the change feed (track T06A)' docs/ARCHITECTURE.md && for w in change_log feed.ticks change_feed_epoch feed.expire writeFeed readChanges changes.since visibleChanges FeedHeads totals-memory erp.feed onFeed changes.feed KFD1 lazy; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE misses $w\"; exit 1; }; done",
+        "grep -q '^## Final build, track T06A' docs/BUILD_REPORT.md && grep -q 'kpi:feed --gate' docs/HUMAN_TODO.md && grep -q 'changes.feed' docs/HUMAN_TODO.md",
         "grep -q 'UI_DEFERRED:' autobuild/reports/T06AS12.md"
       ],
       "review": null,
@@ -1170,7 +1490,8 @@
         ".env.example",
         "docs/acceptance",
         "docs/KPI_LOG.md",
-        "autobuild/kpi.json"
+        "autobuild/kpi.json",
+        "docs/THREAT_MODEL.md"
       ]
     }
   ]

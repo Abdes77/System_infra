@@ -28,6 +28,9 @@ in that design. Requirement ids are `Q6.1` to `Q6.14`; step ids `T06AS01` and so
 - `store.totals` (`packages/records/src/store/totals.ts`) computes on every call.
 - Work across tenants runs in the `jobs` list of `packages/server/src/cron.ts`, every minute.
 - If a name of T01A or T02A differs on the branch, the code on the branch is right.
+- The steps start only after track TVSP is merged into `main` and `main` is merged into this
+  branch: until then `pnpm verify` takes more than its 1,000 s limit. The orchestrator holds the
+  build before the first gate until then, and every step report states the wall time of `pnpm verify`.
 
 ## Requirements
 
