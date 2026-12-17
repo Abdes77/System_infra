@@ -8,6 +8,7 @@ export {
   type ConnectorCallResult,
   type ConnectorCallSource,
   callConnector,
+  retryAfterSeconds,
 } from './call.ts';
 export * from './registry.ts';
 export * from './secret-box.ts';

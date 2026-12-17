@@ -139,6 +139,11 @@ function echoBasic(authorization: string): TestReply {
 async function reply(path: string, req?: RecordedRequest): Promise<TestReply> {
   if (path === '/hang') return { hang: true };
   if (path === '/v1/echo-basic') return echoBasic(req?.headers.authorization ?? '');
+  const retry = /^\/v1\/retry\/(\d{3})$/.exec(path)?.[1];
+  if (retry) {
+    const after = req?.query.after;
+    return { status: Number(retry), headers: after === undefined ? {} : { 'retry-after': after } };
+  }
   const status = /^\/v1\/status\/(\d{3})$/.exec(path)?.[1];
   if (status) return { status: Number(status), body: '{"error":"no"}' };
   if (probeLocks) lockResult = await lockProbe('3s');
@@ -467,6 +472,28 @@ describe('callConnector: calls through the gate', () => {
       [503, 'http_503', '/v1/status/503'],
       [404, 'http_404', '/v1/status/404'],
     ]);
+  });
+
+  it('reads retry-after of a 429 or 5xx answer (seconds or a date, 1 s to 6 h), never of a 404', async () => {
+    const id = await httpConnection(API);
+    const retry = (status: number, after?: string) =>
+      call(id, {
+        input: {
+          method: 'GET',
+          path: `/retry/${status}`,
+          ...(after === undefined ? {} : { query: { after } }),
+        },
+      });
+    expect(await retry(429, '120')).toMatchObject({ code: 'http_429', retryAfterSeconds: 120 });
+    expect(await retry(503, '0')).toMatchObject({ code: 'http_503', retryAfterSeconds: 1 });
+    expect(await retry(500, '999999')).toMatchObject({ retryAfterSeconds: 6 * 3600 });
+    const date = await retry(429, new Date(Date.now() + 60_000).toUTCString());
+    expect(date.ok ? null : date.retryAfterSeconds).toBeGreaterThanOrEqual(58);
+    expect(date.ok ? null : date.retryAfterSeconds).toBeLessThanOrEqual(61);
+    for (const res of [await retry(429), await retry(503, 'soon'), await retry(404, '30')]) {
+      expect(res.ok).toBe(false);
+      expect(res).not.toHaveProperty('retryAfterSeconds');
+    }
   });
 
   it('marks a timeout transient (the operation policy is merged)', async () => {

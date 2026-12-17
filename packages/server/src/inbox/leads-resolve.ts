@@ -18,8 +18,11 @@
 // of one new person at the same time resolve to one lead.
 import type { TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { parsePhoneNumberFromString } from 'libphonenumber-js';
+import { normalizeEmailKey, normalizePhoneKey } from '../address-keys.ts';
 import type { ChannelKind, NormalizedInbound } from './channels/contract.ts';
+
+// The normalizers live in a neutral module (integrations use them too, design part 37 M1).
+export { normalizeEmailKey, normalizePhoneKey };
 
 export const LEAD_KEY_KINDS = ['email', 'phone'] as const;
 export type LeadKeyKind = (typeof LEAD_KEY_KINDS)[number];
@@ -60,26 +63,6 @@ export function provenKeys(kind: ChannelKind, message: NormalizedInbound): LeadK
     keys.push({ kind: 'phone', value: message.sender.phone });
   }
   return keys;
-}
-
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/** An email address trimmed and in lower case; null when it is no address. */
-export function normalizeEmailKey(value: string): string | null {
-  const address = value.trim().toLowerCase();
-  return address.length <= 254 && EMAIL.test(address) ? address : null;
-}
-
-/**
- * A phone number in E.164 (`+15125550100`); null when it is not a valid international number.
- * `00` before the country code counts as `+`; a number without a country code is no key (the
- * workspace's country is not known here, so a guess could join two people).
- */
-export function normalizePhoneKey(value: string): string | null {
-  const text = value.trim().replace(/^00/, '+');
-  if (!text.startsWith('+')) return null;
-  const parsed = parsePhoneNumberFromString(text);
-  return parsed?.isValid() ? parsed.number : null;
 }
 
 /**

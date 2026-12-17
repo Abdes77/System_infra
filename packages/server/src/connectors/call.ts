@@ -56,7 +56,15 @@ export interface ConnectorCallInput {
 
 export type ConnectorCallResult =
   | { ok: true; status: number; output: Record<string, Json>; ms: number }
-  | { ok: false; code: string; status?: number; ms: number; transient: boolean };
+  | {
+      ok: false;
+      code: string;
+      status?: number;
+      ms: number;
+      transient: boolean;
+      /** A 429 or 5xx answer's `retry-after` in seconds (`retryAfterSeconds`); absent when none. */
+      retryAfterSeconds?: number;
+    };
 
 const IDEMPOTENCY_HEADER = 'idempotency-key';
 const MAX_PATH = 500;
@@ -70,6 +78,27 @@ const SENT_CODES: ReadonlySet<string> = new Set([
 ]);
 
 const isTransientStatus = (status: number): boolean => status === 429 || status >= 500;
+
+/** The longest wait an answer's `retry-after` may ask for (six hours). */
+const MAX_RETRY_AFTER_SECONDS = 6 * 3600;
+
+/**
+ * Seconds from a `retry-after` value (seconds or an HTTP date), at least 1 and at most six
+ * hours; null when there is none or it is neither. Ported from the source's `http.ts` (owner's
+ * own code, THIRD_PARTY.md), reading a header value instead of a `Headers` object.
+ */
+export function retryAfterSeconds(value: string | undefined, now: number): number | null {
+  if (value === undefined) return null;
+  const text = value.trim();
+  if (text === '') return null;
+  const seconds = Number(text);
+  if (Number.isFinite(seconds)) {
+    return Math.min(MAX_RETRY_AFTER_SECONDS, Math.max(1, Math.ceil(seconds)));
+  }
+  const date = Date.parse(text);
+  if (Number.isNaN(date)) return null;
+  return Math.min(MAX_RETRY_AFTER_SECONDS, Math.max(1, Math.ceil((date - now) / 1000)));
+}
 
 /** Cleans every form of the values a connector names from a text; the identity when none. */
 type Clean = (text: string) => string;
@@ -436,12 +465,16 @@ export async function callConnector(
     responseBytes: received.body.byteLength,
   });
   if (code !== null) {
+    const transient = isTransientStatus(res.status);
+    // Read from the cleaned answer, only for an answer worth retrying.
+    const wait = transient ? retryAfterSeconds(res.headers['retry-after'], Date.now()) : null;
     return {
       ok: false,
       code,
       status: res.status,
       ms: res.ms,
-      transient: isTransientStatus(res.status),
+      transient,
+      ...(wait === null ? {} : { retryAfterSeconds: wait }),
     };
   }
   // What the operation read is cleaned again: a value it decoded (a JSON escape) is cleaned too.
