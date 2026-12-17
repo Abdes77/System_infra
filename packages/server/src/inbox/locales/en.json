@@ -65,6 +65,7 @@
     },
     "handoff": {
       "customerNotice": "Thanks for your patience: a member of our team is taking over and will reply here. You don't need to repeat anything."
-    }
+    },
+    "businessNameFallback": "our team"
   }
 }
