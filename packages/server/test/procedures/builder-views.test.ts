@@ -3,10 +3,13 @@
 // an id that is a view in the draft, live below, or added as one by an earlier `add` of the call.
 // Without the key the operation is VALIDATION `feature_off` at `ops.<index>` and nothing of the
 // call is applied. "Without the key" is the default test plan, which leaves `views.core` out.
+// T09BS04: the grant of a view, `config.edit.pages`, is judged before the feature: without it each
+// of the four operations on a view is FORBIDDEN at the API, the feature on or not, and an id whose
+// kind changed under the draft needs the grants of both kinds.
 import { applyDraftOps, getDraft } from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { featureIssue, VIEWS_FEATURE } from '../../src/procedures/builder.ts';
+import { featureIssue, forbiddenOp, VIEWS_FEATURE } from '../../src/procedures/builder.ts';
 import { type GrantWorkspace, grantWorkspace } from '../permissions/support.ts';
 import { DEAL, NAME } from './support.ts';
 
@@ -237,5 +240,61 @@ describe('featureIssue on documents built by hand', () => {
     // An id nobody knows asks for nothing; the store refuses it.
     expect(featureIssue(target, [update(newId())], BASE)).toBeNull();
     expect(featureIssue(target, [update(P, pageBody())], BASE)).toBeNull();
+  });
+});
+
+describe('without config.edit.pages (T09BS04)', () => {
+  /** The mover holds only `config.edit.data`; FORBIDDEN, and the draft is left as it was. */
+  const forbidden = async (g: GrantWorkspace, ops: unknown[], label: string) => {
+    const res = await on(g).apply(ops);
+    expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(403);
+    expect(res.data, label).toMatchObject({ code: 'FORBIDDEN' });
+    const after = await g.draft();
+    expect(after.rev, `${label}: nothing applied`).toBe(res.before.rev);
+    expect(after.doc, `${label}: nothing applied`).toEqual(res.before.doc);
+  };
+
+  it('refuses an add, an update, a remove and a restore of a view, with or without views.core', async () => {
+    for (const g of [keyed, off]) {
+      const w = on(g);
+      await g.discard();
+      const id = await w.plant();
+      await g.hold('config.edit.data');
+      try {
+        await forbidden(g, [addView()], 'add');
+        await forbidden(g, [{ op: 'update', id, body: viewBody('Other') }], 'update');
+        await forbidden(g, [{ op: 'remove', id }], 'remove');
+        await forbidden(g, [{ op: 'restore', id }], 'restore');
+        // A page under the id of the view touches the view.
+        await forbidden(g, [addPage(id)], 'a page under the id of a view');
+      } finally {
+        await g.hold('config.edit.pages');
+      }
+    }
+  });
+
+  it('asks for the grants of both kinds when an entry of the draft covers a view below', () => {
+    // The template holds a view W; the draft holds a field entry under the same id.
+    const W = newId();
+    const target = {
+      layers: [{ templateId: newId(), version: 1, doc: { objects: [{ id: W, kind: 'view' }] } }],
+      doc: { schemaVersion: 2, objects: [{ id: W, kind: 'field', key: 'x_w', rev: 2, body: {} }] },
+    } as never;
+    const grants = (...keys: string[]) =>
+      Object.fromEntries(
+        ['config.edit.pages', 'config.edit.data'].map((k) => [k, keys.includes(k)]),
+      ) as never;
+    for (const op of [
+      { op: 'update', id: W, body: {} },
+      { op: 'remove', id: W },
+      { op: 'restore', id: W },
+    ] as never[]) {
+      expect(forbiddenOp(target, [op], grants('config.edit.data'))).toBe(0);
+      expect(forbiddenOp(target, [op], grants('config.edit.pages'))).toBe(0);
+      expect(forbiddenOp(target, [op], grants('config.edit.data', 'config.edit.pages'))).toBeNull();
+    }
+    // And the feature: the view below is touched, so `views.core` is needed as well.
+    expect(featureIssue(target, [{ op: 'restore', id: W } as never], ['builder'])).toBe(0);
+    expect(featureIssue(target, [{ op: 'restore', id: W } as never], [VIEWS_FEATURE])).toBeNull();
   });
 });

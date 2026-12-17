@@ -1,10 +1,14 @@
 // `config.resolved` with views (T09BS02, configuration.md §5.11, design part 9, 2.35, 2.36): the
 // tenant publishes two views of the deals. With `views.core` on, each member is given the views
 // whose every part they may see, without `roles`; with the feature off (the default test plan) the
-// answer has no member `views`.
+// answer has no member `views`. T09BS04: the views are the same in every billing stage that answers
+// (`readOnlyView` of `restricted` keeps them; `shut` answers nothing).
 import type { ConfigObject } from '@erp/config';
+import { BILLING_STAGES, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { configForStage } from '../../src/procedures/config.ts';
 import { testApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import {
@@ -106,5 +110,45 @@ describe('config.resolved and views', () => {
     // The viewer holds no role the view names.
     const viewer = await resolvedFor(app, ws.members.viewer);
     expect(viewer.views?.map((v) => v.id)).toEqual([NAMES]);
+  });
+
+  it('keeps the views in every billing stage that answers (T09BS04)', async () => {
+    const DAY = 86_400_000;
+    const overdueFor = (days: number | null) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.tenant_billing (tenant_id, past_due_since, updated_at)
+           values ($1::uuid, $2, now())
+           on conflict (tenant_id) do update set past_due_since = $2, updated_at = now()`,
+          [ws.tenantId, days === null ? null : new Date(Date.now() - days * DAY)],
+        ),
+      );
+    try {
+      const baseline = await resolvedFor(testApp(), ws.members.sales);
+      expect(baseline.views?.map((v) => v.id)).toEqual([AMOUNTS, NAMES]);
+      // `configForStage` in each stage: the views as they are (restricted changes access only).
+      for (const stage of BILLING_STAGES) {
+        expect(configForStage(baseline as never, stage).views, stage).toEqual(baseline.views);
+      }
+      // Through the API: past due and read-only answer the same views; shut answers nothing.
+      for (const [days, stage] of [
+        [3, 'past_due'],
+        [15, 'restricted'],
+      ] as const) {
+        await overdueFor(days);
+        expect((await platformApi().billing_stage(ws.tenantId)).stage).toBe(stage);
+        expect((await resolvedFor(testApp(), ws.members.sales)).views, stage).toEqual(
+          baseline.views,
+        );
+      }
+      await overdueFor(31);
+      const shut = await answer(
+        testApp().as(ws.members.sales.session, ws.host).call('config.resolved'),
+      );
+      expect(shut.status).toBe(402);
+      expect(JSON.stringify(shut.data)).not.toContain(AMOUNTS);
+    } finally {
+      await overdueFor(null);
+    }
   });
 });

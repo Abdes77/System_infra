@@ -27,16 +27,35 @@ export interface ViewExpandError {
   error: 'view_unavailable' | 'too_complex';
 }
 
-/** True when the store would refuse `expr` as too large or too deep (`parseExpr`, records.md §4.8). */
-function tooComplex(expr: Expr): boolean {
+/** Why the store would refuse `expr` (`parseExpr`, records.md §4.1, §4.8), or null when it takes it. */
+function refusal(expr: Expr): ExprError['reason'] | 'invalid' | null {
   try {
     parseExpr(expr);
-    return false;
+    return null;
   } catch (error) {
-    // Only the size is judged here; any other refusal is the store's to give, as for a block's
-    // own filter.
-    return error instanceof ExprError && error.reason === 'too_complex';
+    return error instanceof ExprError ? error.reason : 'invalid';
   }
+}
+
+/**
+ * The view's filter and the block's joined by `and`, or `too_complex`. `andExpr` joins `and`
+ * lists flat; when the flat list is one the store refuses although it would take the two filters
+ * (an `and` holds at most 100 arguments, records.md §4.1), the two are joined as the two arguments
+ * of one `and` instead, so two filters the store takes never become one it refuses. Only the size
+ * is judged here: a filter the store refuses for any other reason is sent, and the store's
+ * refusal is the block's error, as for a block's own filter.
+ */
+function joined(own: Expr | undefined, block: Expr | undefined): Expr | undefined | 'too_complex' {
+  const flat = andExpr(own, block);
+  if (!flat) return flat;
+  const flatRefusal = refusal(flat);
+  if (flatRefusal === null) return flat;
+  if (flatRefusal === 'too_complex') return 'too_complex';
+  if (!own || !block) return flat;
+  const nested: Expr = { v: 1, root: { op: 'and', args: [own.root, block.root] } };
+  const nestedRefusal = refusal(nested);
+  if (nestedRefusal === null) return nested;
+  return nestedRefusal === 'too_complex' ? 'too_complex' : flat;
 }
 
 /**
@@ -67,8 +86,8 @@ export function expandView(
   const view = config.views?.find((v) => v.id === query.viewId);
   if (!view) return { error: 'view_unavailable' };
   const own = scope ? bindScope(view.filter, scope) : view.filter;
-  const filter = andExpr(own, query.filter);
-  if (filter && tooComplex(filter)) return { error: 'too_complex' };
+  const filter = joined(own, query.filter);
+  if (filter === 'too_complex') return { error: 'too_complex' };
   if (use === 'list') {
     const limit = (query as ViewRecordsQuery).limit;
     return {

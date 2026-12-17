@@ -9,7 +9,7 @@ import type {
 } from '@erp/blocks';
 import type { ResolvedView, ViewGroupBy, ViewMeasure, ViewSort } from '@erp/config';
 import type { Expr, ExprNode, Scope } from '@erp/records/expr';
-import { EXPR_MAX_NODES } from '@erp/records/expr';
+import { EXPR_MAX_NODES, parseExpr } from '@erp/records/expr';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { expandView } from '../src/index.ts';
 
@@ -176,23 +176,71 @@ describe('expandView', () => {
   });
 
   it('refuses a joined filter over the store limit as too_complex', () => {
-    // Each half fits; joined they pass EXPR_MAX_NODES (200) nodes.
+    // Each half fits (an `and` of two `and`s of 60, 123 nodes, each `and` within its 100
+    // arguments); joined flat they pass EXPR_MAX_NODES (200) nodes. (T09BS04: the halves were
+    // `and`s of 120 arguments, which the store refuses on their own, so "each half fits" was not
+    // so; the store's own check now proves it.)
     const half = (prefix: string) =>
       expr({
         op: 'and',
-        args: Array.from({ length: 120 }, (_, i) => eq(`${prefix}${i}`, 'x')),
+        args: [0, 1].map((part) => ({
+          op: 'and' as const,
+          args: Array.from({ length: 60 }, (_, i) => eq(`${prefix}${part}_${i}`, 'x')),
+        })),
       });
+    for (const prefix of ['a', 'b']) expect(() => parseExpr(half(prefix))).not.toThrow();
     const v = view({ filter: half('a') });
     expect(expandView({ views: [v] }, { viewId: 'v1' }, 'list')).toMatchObject({
       typeId: 'task',
     });
-    expect(120 * 2 + 1).toBeGreaterThan(EXPR_MAX_NODES);
+    expect(1 + 4 + 4 * 60).toBeGreaterThan(EXPR_MAX_NODES);
     expect(expandView({ views: [v] }, { viewId: 'v1', filter: half('b') }, 'list')).toEqual({
       error: 'too_complex',
     });
     expect(expandView({ views: [v] }, { viewId: 'v1', filter: half('b') }, 'totals')).toEqual({
       error: 'too_complex',
     });
+  });
+
+  it('never makes one filter the store refuses of two it takes (T09BS04)', () => {
+    // An `and` holds at most 100 arguments (records.md §4.1): two `and`s of 60, each taken by the
+    // store, joined flat would be an `and` of 120, which it refuses. They are joined as the two
+    // arguments of one `and` instead.
+    const sixty = (prefix: string) =>
+      expr({ op: 'and', args: Array.from({ length: 60 }, (_, i) => eq(`${prefix}${i}`, 'x')) });
+    const [a, b] = [sixty('a'), sixty('b')];
+    for (const part of [a, b]) expect(() => parseExpr(part)).not.toThrow();
+    const v = view({ filter: a, sort: [{ field: 'title', dir: 'asc' }] });
+    const list = expandView({ views: [v] }, { viewId: 'v1', filter: b }, 'list');
+    expect(list).toEqual({
+      typeId: 'task',
+      filter: expr({ op: 'and', args: [a.root, b.root] }),
+      sort: [{ field: 'title', dir: 'asc' }],
+    });
+    const totals = expandView({ views: [v] }, { viewId: 'v1', filter: b }, 'totals');
+    for (const out of [list, totals]) {
+      if ('error' in out) throw new Error(out.error);
+      expect(() => parseExpr(out.filter)).not.toThrow();
+    }
+    // A short list is still joined flat, and a join too deep for the store is too_complex.
+    expect(
+      expandView(
+        { views: [view({ filter: sixty('c') })] },
+        { viewId: 'v1', filter: OWN_FILTER },
+        'list',
+      ),
+    ).toMatchObject({ filter: { root: { op: 'and', args: { length: 61 } } } });
+    let deep: ExprNode = {
+      op: 'and',
+      args: Array.from({ length: 60 }, (_, i) => eq(`d${i}`, 'x')),
+    };
+    // At the store's depth limit (10): the outer `and`, seven `not`s, this `and`, its operands.
+    for (let i = 0; i < 7; i += 1) deep = { op: 'not', arg: deep };
+    deep = { op: 'and', args: [deep, ...Array.from({ length: 50 }, (_, i) => eq(`e${i}`, 'x'))] };
+    expect(() => parseExpr(expr(deep))).not.toThrow();
+    expect(
+      expandView({ views: [view({ filter: expr(deep) })] }, { viewId: 'v1', filter: b }, 'list'),
+    ).toEqual({ error: 'too_complex' });
   });
 
   it('changes none of its arguments', () => {
