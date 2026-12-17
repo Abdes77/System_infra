@@ -8,7 +8,8 @@
 // `prices` and `optOut`. Left out, as no step of TINB3 reads them (docs/DECISIONS.md, TINB3):
 // `conversation.idle_close_hours`, `hours.quiet_hours`, `quiet_hours_cover_replies`,
 // `customer_time_zone` and `handoff.on_release`. Later steps may add optional keys with defaults;
-// nothing is removed.
+// nothing is removed. TINB3S04 added the optional `playbook` section (the trade whose playbook the
+// prompt carries, and whether its price norms may be quoted).
 //
 // Every string and list is bounded, and the whole value, stored as jsonb, is at most
 // `AI_SETTINGS_MAX_BYTES` bytes of `ai::text` (the check of migration 3620).
@@ -154,6 +155,17 @@ const price = z.strictObject({
   label: text(1, 100),
   amountMinor: int(0, MAX_AMOUNT_MINOR),
   currency,
+});
+
+/**
+ * The trade playbook of the prompt (new here; the source kept the trade on the business's
+ * segment and the choice in `pricing.use_playbook_ranges`). `trade` names a built-in playbook
+ * ("roofing", "hvac", ...); empty or unknown: the general one. `usePriceNorms`: the playbook's
+ * typical price ranges may reach the customer, as general figures (off: the model never sees them).
+ */
+const playbook = z.strictObject({
+  trade: text(0, 60).default(''),
+  usePriceNorms: z.boolean().default(false),
 });
 
 const DISCLOSURE_VARIABLES = ['bot_name', 'business_name'] as const;
@@ -317,6 +329,7 @@ export const inboxAiSettingsSchema = z.strictObject({
   conversation: conversation.prefault({}),
   handoff: handoff.prefault({}),
   optOut: optOut.prefault({}),
+  playbook: playbook.prefault({}),
 });
 
 export type InboxAiSettings = z.output<typeof inboxAiSettingsSchema>;

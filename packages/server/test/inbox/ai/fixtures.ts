@@ -5,7 +5,8 @@
 // `packages/settings/src`; owner's own code). Changes: one test business (the source's roofing
 // one, "Summit Roofing Co." in Denver) kept in `InboxAiSettings.business`; the turn input is
 // `TurnInput` of `src/inbox/ai/contract.ts`; knowledge facts, playbooks and lead snapshots are
-// left out.
+// left out. TINB3S04: the test business is the prompt fingerprint's (`SAMPLE_BUSINESS` of
+// `src/inbox/ai/prompt/sample.ts`), and `sampleTurnInput` is that sample turn.
 
 import type {
   TurnHistoryItem,
@@ -13,6 +14,7 @@ import type {
   TurnLead,
   TurnTrigger,
 } from '../../../src/inbox/ai/contract.ts';
+import { SAMPLE_BUSINESS } from '../../../src/inbox/ai/prompt/sample.ts';
 import {
   type InboxAiSettings,
   type InboxAiSettingsInput,
@@ -22,11 +24,10 @@ import {
 } from '../../../src/inbox/ai/settings.ts';
 import { CHANNEL_CAPABILITIES, type ChannelKind } from '../../../src/inbox/channels/contract.ts';
 
-export const TEST_BUSINESS = {
-  name: 'Summit Roofing Co.',
-  description: 'Roof repair and replacement on the west side of the Denver metro.',
-  timeZone: 'America/Denver',
-} as const;
+export { sampleTurnInput } from '../../../src/inbox/ai/prompt/sample.ts';
+
+/** The test business: the roofing business of the prompt's fixed sample. */
+export const TEST_BUSINESS = SAMPLE_BUSINESS;
 
 /** The AI settings of the test business: the defaults, AI on, with `overrides` on top. */
 export function settingsWith(overrides: InboxAiSettingsInput = {}): InboxAiSettings {
