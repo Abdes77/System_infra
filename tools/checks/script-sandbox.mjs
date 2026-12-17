@@ -41,8 +41,11 @@ function moduleNames(text) {
     const t = toks[i];
     const prev = toks[i - 1];
     if (!t.string || prev.string) continue;
-    // Text between the keyword and the opening quote: spaces only, or spaces around one `(`.
-    const gap = text.slice(prev.at + prev.text.length, t.at - 1);
+    // Text between the keyword and the opening quote, comments out (`import(/* c */ 'x')`):
+    // spaces only, or spaces around one `(`.
+    const gap = text
+      .slice(prev.at + prev.text.length, t.at - 1)
+      .replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ' ');
     if (['from', 'import'].includes(prev.text) && /^\s*$/.test(gap))
       out.push({ at: t.at, name: t.text });
     else if (['require', 'import'].includes(prev.text) && /^\s*\(\s*$/.test(gap)) {

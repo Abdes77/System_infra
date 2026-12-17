@@ -1,1 +1,1 @@
-@erp/script-sandbox/testing
+packages/x/src/a.ts:1: imports @erp/script-sandbox/testing outside test code
