@@ -14,7 +14,7 @@ import { build } from 'esbuild';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { storeFile } from '../../src/adapters/files.ts';
 import { portalDomain } from '../../src/portal/domain.ts';
-import { dropPortalSettings } from '../../src/portal/state.ts';
+import { dropPortalSettings, portalSettingsReader } from '../../src/portal/state.ts';
 import { portalApp } from '../../src/testing.ts';
 
 afterEach(() => {
@@ -90,9 +90,10 @@ let disabled: TestTenant;
 let noRow: TestTenant;
 let closed: TestTenant;
 let cached: TestTenant;
+let racing: TestTenant;
 
 beforeAll(async () => {
-  [on, plain, shut, noFeature, disabled, noRow, closed, cached] = await Promise.all([
+  [on, plain, shut, noFeature, disabled, noRow, closed, cached, racing] = await Promise.all([
     tenant(),
     tenant(),
     tenant(),
@@ -100,6 +101,7 @@ beforeAll(async () => {
     tenant(),
     tenant(),
     tenant({ status: 'closed' }),
+    tenant(),
     tenant(),
   ]);
   for (const t of [on, plain, shut, disabled, noRow, closed, cached]) {
@@ -113,6 +115,7 @@ beforeAll(async () => {
   await writeSettings(disabled, { enabled: false });
   await writeSettings(closed, { enabled: true });
   await writeSettings(cached, { enabled: true, title: { en: 'Old' } });
+  await writeSettings(racing, { enabled: true, title: { en: 'Old' } });
   const logoFileId = await storeFile(getTenantDb(on.tenantId), actor, {
     kind: 'logo',
     contentType: 'image/png',
@@ -339,6 +342,17 @@ describe('the settings cache', () => {
     await writeSettings(cached, { enabled: false, title: { en: 'New' } });
     clock += 31_000;
     for (const a of apps) expect(await titleIn(a)).toBe(404);
+  });
+});
+
+describe('the settings cache and a drop during a read', () => {
+  it('does not keep a row whose read a drop overtook', async () => {
+    const reader = portalSettingsReader(() => 1_000);
+    const pending = reader.get(racing.tenantId);
+    dropPortalSettings(racing.tenantId);
+    expect((await pending)?.title).toEqual({ en: 'Old' });
+    await writeSettings(racing, { enabled: true, title: { en: 'New' } });
+    expect((await reader.get(racing.tenantId))?.title).toEqual({ en: 'New' });
   });
 });
 

@@ -76,8 +76,15 @@ type Cached = { row: PortalSettings | null };
  */
 const caches = new Set<WeakRef<TtlCache<Cached>>>();
 
+/**
+ * How many drops this process has made. A read that a drop overtook keeps its answer out of the
+ * cache: the row it read may be the one the write replaced.
+ */
+let drops = 0;
+
 /** Forgets the settings of `tenantId` in every app of this process (call it after a write). */
 export function dropPortalSettings(tenantId: string): void {
+  drops += 1;
   for (const ref of caches) {
     const cache = ref.deref();
     if (cache === undefined) caches.delete(ref);
@@ -93,8 +100,9 @@ export function portalSettingsReader(now?: () => number): PortalSettingsReader {
     async get(tenantId) {
       const cached = cache.get(tenantId);
       if (cached) return cached.row;
+      const seen = drops;
       const row = await readPortalSettings(getTenantDb(tenantId));
-      cache.set(tenantId, { row });
+      if (drops === seen) cache.set(tenantId, { row });
       return row;
     },
   };
