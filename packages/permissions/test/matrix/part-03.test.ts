@@ -15,7 +15,7 @@ import {
   ValidationError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { createTestTenant, purgeTenant } from '@erp/db/testing';
 import {
   applyDeleteRules,
   attachedFiles,
@@ -33,6 +33,7 @@ import {
 } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type HeldConn, heldConn } from '../../../db/test/held-conn.ts';
 import { buildAccessPolicy, type RoleDef } from '../../src/index.ts';
 import { actorOf, fieldId, OTHER, STORAGES, tableOf, USER } from '../contract/support.ts';
 import {
@@ -96,9 +97,11 @@ describe.each(STORAGES)('permission matrix of part 03 on %s storage', (storage) 
       actor: actorOf(USER),
     });
   const stored = (id: string) => sys().get(typeId, id);
+  /** The table owner's connection, kept open between the reads of the cases (`heldConn`). */
+  let owner: HeldConn;
   /** Runs `sql` as the table owner, under the tenant's row security. */
   const asOwner = <T>(sql: string, params: unknown[]): Promise<T[]> =>
-    withConn('admin', tenant.target, async (c) => {
+    owner.run(async (c) => {
       await c.query('begin');
       await c.query(`select set_config('app.tenant_id', $1, true)`, [tenant.tenantId]);
       const rows = await c.query<T & Record<string, unknown>>(sql, params);
@@ -109,6 +112,7 @@ describe.each(STORAGES)('permission matrix of part 03 on %s storage', (storage) 
   beforeAll(async () => {
     tenant = await createTestTenant();
     db = getTenantDb(tenant.tenantId);
+    owner = heldConn('admin', tenant.target);
     // `text` is unique: start its keys the way a publish does, and build them to the end.
     for (const { fieldId: field } of await reconcileFieldSettings({ db, schema: SCHEMA })) {
       for (let more = true; more; ) {
@@ -117,6 +121,7 @@ describe.each(STORAGES)('permission matrix of part 03 on %s storage', (storage) 
     }
   });
   afterAll(async () => {
+    owner?.close();
     await purgeTenant(tenant.tenantId);
   });
 
@@ -436,8 +441,10 @@ describe.each(STORAGES)(
       const store = createRecordStore({ db, schema: FILE_SCHEMA, policy, actor: actorOf(USER) });
       return { db, store, schema: FILE_SCHEMA, policy };
     };
+    /** The table owner's connection, kept open between the writes of the cases (`heldConn`). */
+    let owner: HeldConn;
     const asOwner = <T>(sql: string, params: unknown[]): Promise<T[]> =>
-      withConn('admin', tenant.target, async (c) => {
+      owner.run(async (c) => {
         await c.query('begin');
         await c.query(`select set_config('app.tenant_id', $1, true)`, [tenant.tenantId]);
         const rows = await c.query<T & Record<string, unknown>>(sql, params);
@@ -491,6 +498,7 @@ describe.each(STORAGES)(
     beforeAll(async () => {
       tenant = await createTestTenant();
       db = getTenantDb(tenant.tenantId);
+      owner = heldConn('admin', tenant.target);
       for (const { fieldId: field } of await reconcileFieldSettings({ db, schema: FILE_SCHEMA })) {
         for (let more = true; more; ) {
           ({ more } = await buildUniqueKeys(
@@ -501,6 +509,7 @@ describe.each(STORAGES)(
       }
     });
     afterAll(async () => {
+      owner?.close();
       await purgeTenant(tenant.tenantId);
     });
 

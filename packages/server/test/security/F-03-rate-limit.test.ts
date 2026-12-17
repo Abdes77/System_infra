@@ -6,22 +6,27 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SqlRunner } from '@erp/db';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInbox } from '../../src/adapters/email.ts';
 import { keyUuid } from '../../src/auth/adapter.ts';
 import { AUTH_BASE_PATH, authRouter, createAuth } from '../../src/auth/index.ts';
 import { countRequest, rateLimitStorage } from '../../src/auth/rate-limit.ts';
 import { sql, unique } from '../auth/support.ts';
 
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
 const appHost = `app.${process.env.APP_DOMAIN ?? 'erp.test'}`;
 const savedInbox = process.env.FAKE_INBOX_DIR;
 
 beforeAll(() => {
-  process.env.FAKE_INBOX_DIR = mkdtempSync(join(tmpdir(), 'erp-inbox-f03-'));
+  vi.stubEnv('FAKE_INBOX_DIR', mkdtempSync(join(tmpdir(), 'erp-inbox-f03-')));
 });
 afterAll(() => {
-  if (savedInbox === undefined) delete process.env.FAKE_INBOX_DIR;
-  else process.env.FAKE_INBOX_DIR = savedInbox;
+  vi.stubEnv('FAKE_INBOX_DIR', savedInbox);
 });
 
 /** A client address of this run (198.18.<random>.<random>), never used twice by it. */
