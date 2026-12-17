@@ -429,6 +429,17 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       expires_at: '2030-01-01T00:00:00Z',
     },
   }),
+  script_invocations: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      script_id: newId(),
+      version_id: newId(),
+      script_key: 'sync_orders',
+      number: 1,
+      trigger: 'workflow',
+    },
+  }),
   // One staged page of a restore run (part 38, migration 3810). Neither app role holds any
   // privilege on it: the client's cases answer 42501, the migrator's reach the rows.
   restore_stage: (tenantId) => ({

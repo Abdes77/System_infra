@@ -693,4 +693,55 @@ describe('tenant export and deletion', () => {
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     expect(await routesOfB()).toEqual(before);
   });
+
+  it('deletes the scripts, versions and policy of the tenant (T19AS09) and keeps those of B', async () => {
+    const { tenantId } = await seedTenant({
+      subdomain: unique('xs'),
+      plan: 'standard',
+      users: [`${unique('s')}@example.test`],
+    });
+    const seed = (owner: string, key: string) =>
+      withConn('migrator', 'platform', async (c) => {
+        const scriptId = newId();
+        await c.query(
+          `insert into platform.scripts (id, tenant_id, key, name, purpose, created_by, updated_by)
+           values ($1::uuid, $2::uuid, $3, 'Script', 'Does a thing.', $4::uuid, $4::uuid)`,
+          [scriptId, owner, key, newId()],
+        );
+        await c.query(
+          `insert into platform.script_versions
+             (id, script_id, tenant_id, number, state, source, author_id, author_name)
+           values ($1::uuid, $2::uuid, $3::uuid, 1, 'draft', 's', $4::uuid, 'Ada')`,
+          [newId(), scriptId, owner, newId()],
+        );
+        await c.query(
+          `insert into platform.script_tenant_policy (tenant_id, blocked, reason, set_by)
+           values ($1::uuid, true, 'blocked for a test', $2::uuid)`,
+          [owner, newId()],
+        );
+      });
+    const scriptRows = (owner: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query<{ r: string }>(
+          `select 'scripts:' || x::text as r from platform.scripts x where x.tenant_id = $1::uuid
+           union all
+           select 'script_versions:' || x::text from platform.script_versions x
+            where x.tenant_id = $1::uuid
+           union all
+           select 'script_tenant_policy:' || x::text from platform.script_tenant_policy x
+            where x.tenant_id = $1::uuid
+           order by 1`,
+          [owner],
+        ),
+      );
+    await seed(tenantId, 'sync_orders');
+    await seed(b.tenantId, 'sync_orders');
+    expect(await scriptRows(tenantId)).toHaveLength(3);
+    const ofB = await scriptRows(b.tenantId);
+    expect(ofB).toHaveLength(3);
+    await deleteTenant(tenantId);
+    expect(await scriptRows(tenantId)).toEqual([]);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await scriptRows(b.tenantId)).toEqual(ofB);
+  });
 });

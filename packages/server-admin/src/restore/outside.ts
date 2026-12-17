@@ -53,6 +53,11 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.email_tenant_state': { treatment: 'keep', reason: 'the platform decision on the tenant sending mail, from outside facts' },
   'platform.service_credits': { treatment: 'keep', reason: 'credits given are billing evidence' },
   'platform.inbox_routes': { treatment: 'keep', reason: 'a route maps a provider account to the tenant channel holding it; channels are kept live, so their routes stay with them' },
+  'platform.scripts': { treatment: 'keep', reason: 'staff decisions and the code they approved live outside the tenant database; restoring the tenant data must not rewind them' },
+  'platform.script_versions': { treatment: 'keep', reason: 'versions and their approvals are staff decisions kept outside the tenant database; a restore must not rewind them' },
+  'platform.script_tenant_policy': { treatment: 'keep', reason: 'a staff block on the tenant scripts is a staff decision a tenant moment does not change' },
+  'platform.script_deployments': { treatment: 'keep', reason: 'sandbox copies exist outside the database; the sweep removes them, a restore must not forget them' },
+  'platform.script_operations': { treatment: 'keep', reason: 'queued and finished script work is a record of what was done outside the tenant database' },
 };
 
 /** A table of the catalog outside schema `tenant`; `namesTenant` when it has one of the columns. */
