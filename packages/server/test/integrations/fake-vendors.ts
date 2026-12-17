@@ -9,7 +9,7 @@
 // second log. Vendor routes (`ROUTES`) come with the vendors (TINTS05 to TINTS07); a test may add
 // routes of its own vendor.
 import type { JsonObject } from '@erp/config';
-import { type Actor, commitChange, type TenantDb } from '@erp/db';
+import type { Actor, TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   createTestEgress,
@@ -19,7 +19,7 @@ import {
   type TestServer,
 } from '@erp/egress/testing';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
-import { boxOwner, getConnector, hostOf, sealSecrets } from '../../src/connectors/index.ts';
+import { createConnection, getConnector, updateConnection } from '../../src/connectors/index.ts';
 
 export type Body = Record<string, unknown>;
 
@@ -202,46 +202,33 @@ export interface NewConnection {
 }
 
 /**
- * Inserts a connection of a tenant through `commitChange`, with its box sealed for the owner the
- * store seals for (`boxOwner`), as `../connectors/call.test.ts` does. Returns its id.
+ * Adds a connection of a tenant through the connector store (`createConnection`, which validates
+ * it, seals its box and writes through `commitChange`), disabled after with `updateConnection`
+ * when asked. Returns its id.
  */
-export function addConnection(db: TenantDb, actor: Actor, input: NewConnection): Promise<string> {
-  const id = newId();
-  const settings = input.settings ?? {};
-  const secrets = input.secrets ?? {};
+export async function addConnection(
+  db: TenantDb,
+  actor: Actor,
+  input: NewConnection,
+): Promise<string> {
   const def = getConnector(input.connector);
   if (def === undefined) throw new Error(`no connector ${input.connector}`);
-  const host = hostOf(def, settings);
-  const names = Object.keys(secrets);
-  return commitChange(db, {
+  const id = newId();
+  const created = await createConnection(
+    db,
     actor,
-    action: 'connection.create',
-    object: { kind: 'connection', id },
-    authorize: async () => {},
-    validate: async () => {},
-    apply: async (tx) => {
-      const owner = boxOwner({ id, connector: input.connector, host, settings });
-      const box = names.length === 0 ? null : sealSecrets(tx.tenantId, owner, secrets);
-      await tx.query(
-        `insert into tenant.integration_connections
-           (tenant_id, id, key, name, connector, host, settings, secret_box, secret_names, status)
-         values ($1::uuid, $2::uuid, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9::text[], $10)`,
-        [
-          tx.tenantId,
-          id,
-          `c_${id.replaceAll('-', '').slice(-12)}`,
-          'Test connection',
-          input.connector,
-          host,
-          JSON.stringify(settings),
-          box === null ? null : JSON.stringify(box),
-          names,
-          input.status ?? 'active',
-        ],
-      );
-      return id;
+    {
+      id,
+      key: `c_${id.replaceAll('-', '').slice(-12)}`,
+      name: 'Test connection',
+      connector: input.connector,
+      settings: input.settings ?? {},
+      ...(input.secrets === undefined ? {} : { secrets: input.secrets }),
     },
-    audit: () => ({}),
-    events: () => [{ topic: 'connection.create', payload: { connectionId: id } }],
-  });
+    { features: [def.feature] },
+  );
+  if (input.status === 'disabled') {
+    await updateConnection(db, actor, { id, expectedVersion: created.version, status: 'disabled' });
+  }
+  return id;
 }

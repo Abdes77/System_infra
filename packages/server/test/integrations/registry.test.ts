@@ -441,6 +441,20 @@ describe('an adapter through the real gate and the fake vendors', () => {
         idempotencyKey: 'k',
       }),
     ).rejects.toMatchObject({ code: 'connection_missing', lasting: true });
+    const disabledId = await addConnection(db, actor, {
+      connector: 'regtest_vendor',
+      secrets: { token: TOKEN },
+      status: 'disabled',
+    });
+    const disabled = await adapterConnection(db, actor, {
+      connectionId: disabledId,
+      features: FEATURES,
+      source: 'integrations',
+      idempotencyKey: 'k',
+    });
+    await expect(
+      vendorAdapter.push(disabled, 'contacts', { name: 'X' }, 'k'),
+    ).rejects.toMatchObject({ code: 'connection_disabled', lasting: true });
     expect(fake.requestsTo(HOST)).toEqual([]);
   });
 
