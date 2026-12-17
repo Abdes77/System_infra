@@ -56,6 +56,11 @@ describe("the client's address behind proxies", () => {
     expect(at(headers)).toBe('6.6.6.6');
     vi.stubEnv('TRUSTED_PROXY_HOPS', 'not a number');
     expect(at(headers)).toBe('10.0.0.1');
+    // Not a whole number (docs/DECISIONS.md, TOBXS02): the default 1, never a hop further left.
+    for (const bad of ['2.5', '2abc', '0', '-2']) {
+      vi.stubEnv('TRUSTED_PROXY_HOPS', bad);
+      expect(at(headers)).toBe('10.0.0.1');
+    }
     vi.stubEnv('CLIENT_IP_HEADER', 'cf-connecting-ip');
     expect(at(headers)).toBe('192.0.2.44');
   });

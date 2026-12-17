@@ -19,7 +19,9 @@ const MAX_ADDRESS_LENGTH = 64;
  */
 function clientIpOptionsFromEnv(): ClientIpOptions {
   const header = (process.env.CLIENT_IP_HEADER ?? '').trim();
-  const hops = Number.parseInt((process.env.TRUSTED_PROXY_HOPS ?? '').trim(), 10);
+  const raw = (process.env.TRUSTED_PROXY_HOPS ?? '').trim();
+  // Digits only: `2.5` or `2abc` is not a whole number and counts as the default.
+  const hops = /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
   return {
     header: header === '' ? null : header,
     ...(Number.isInteger(hops) && hops >= 1 ? { trustedHops: hops } : {}),
