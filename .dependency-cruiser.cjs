@@ -18,6 +18,7 @@ const folders = [
   'packages/formula',
   'packages/i18n',
   'packages/jobs',
+  'packages/knowledge',
   'packages/money',
   'packages/permissions',
   'packages/print',
@@ -51,6 +52,7 @@ const allowed = {
   'packages/db': [],
   'packages/egress': [],
   'packages/einvoice': [],
+  'packages/knowledge': [],
   'packages/formula': [],
   'packages/i18n': [],
   'packages/money': [],
@@ -122,6 +124,7 @@ const allowed = {
     T('egress'),
     T('einvoice'),
     T('tax'),
+    T('knowledge'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
