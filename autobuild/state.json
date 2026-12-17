@@ -48,5 +48,5 @@
   ],
   "watchdog": "trig_018p7yanzySr3cXrMiWEHKT1",
   "runner_started_at": "2026-12-17T11:13:49Z",
-  "reason": "owner rule 3: TVSP (PR 51) not in main at the first verify gate; TOBXS01 attempt 1 built, not gated; work kept in the tree and in autobuild/failed/TOBXS01-attempt1-paused-for-TVSP.patch"
+  "reason": "owner rule 3: TVSP (PR 51) not in main at the first verify gate. TOBXS01 attempt 1 built, not gated; its work is only in autobuild/failed/TOBXS01-attempt1-paused-for-TVSP.patch. On resume: merge origin/main, git apply that patch, ab.mjs resume, then ab.mjs gate --wait 540"
 }
