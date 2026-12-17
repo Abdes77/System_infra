@@ -39,8 +39,12 @@
       "review": "applied"
     },
     "TOBXS05": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T18:10:24Z",
+      "model": "haiku",
+      "effort": "medium",
+      "review": "none"
     },
     "TOBXS06": {
       "status": "todo",
