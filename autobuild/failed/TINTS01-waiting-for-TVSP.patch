@@ -1,0 +1,753 @@
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index bb3d3c9b..884cd3a8 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -3,7 +3,7 @@
+     "value": 0,
+     "target": "0 leaks over >= 40 cases",
+     "pass": true,
+-    "detail": "1497 cases, 0 failed; tenant tables covered 65 of 65; tenant procedures covered 131 of 131; tenant jobs covered 32 of 32"
++    "detail": "1505 cases, 0 failed; tenant tables covered 67 of 67; tenant procedures covered 131 of 131; tenant jobs covered 32 of 32"
+   },
+   "K2": {
+     "value": 100,
+@@ -21,7 +21,7 @@
+     "value": 0,
+     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
+     "pass": true,
+-    "detail": "0 failed of 5105 requests (60/s over 85 s; A 471, B 4634; latency p50 17 ms, p95 152 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 1 open request(s) in 30 ms; jobs: 1531 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 190 rows, 0301_record_links 258 rows"
++    "detail": "0 failed of 5112 requests (60/s over 85 s; A 730, B 4382; latency p50 31 ms, p95 1443 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 42 open request(s) in 226 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 190 rows, 0301_record_links 258 rows"
+   },
+   "K5": {
+     "value": 3.37,
+diff --git a/autobuild/reports/TINTS01.md b/autobuild/reports/TINTS01.md
+new file mode 100644
+index 00000000..953e29f4
+--- /dev/null
++++ b/autobuild/reports/TINTS01.md
+@@ -0,0 +1,68 @@
++STATUS: DONE
++
++TINTS01 "Tables: sync rules, the delivery journal, and the call source integrations".
++
++## Done when
++
++- `pnpm verify` exits 0: last run `verify: ok`, `Test Files 884 passed | 17 skipped (901)`,
++  `Tests 32366 passed | 30 skipped`, wall time `real 17m55s` (this machine is loaded: 4 CPUs,
++  load average about 4). Two earlier full runs each failed on one unrelated test under load,
++  a different one each time, both passing when run alone three times or once:
++  `packages/server/test/connectors/call.test.ts` (lock probe got deadlock 40P01) and
++  `packages/server/test/custom-domains-safety.test.ts` (5 s timeout). The third run passed whole.
++- `pnpm db:migrate` twice: `migrate: ok, 96 file(s) applied` then `migrate: ok, 0 file(s) applied`;
++  `pnpm db:migrate --target test` twice: `ok, 96 file(s) applied` then `ok, 0 file(s) applied`;
++  `pnpm check:migrations`: `migrations ok: 96 migration files`.
++- `pnpm test packages/db/test/integration-tables.test.ts`: passes (in the run below). Every check
++  refuses a bad value (name, object pattern, events empty/unknown/`test`, mapping object/string,
++  mapping over 32,768 bytes, conditions not an object, role null; event, state, attempts < 0,
++  key/external id/error code/payload hash one over their lengths), limits and defaults are
++  accepted, the unique key refuses a repeated `(rule_id, idempotency_key)` (`23505`) but not
++  another rule or tenant, tenant B's rows are invisible to tenant A and a B row written as A is
++  refused (`42501`).
++- `pnpm test packages/db/test/integration-tables.test.ts packages/db/test/connections-tables.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/security`:
++  `Test Files 8 passed (8)`, `Tests 141 passed (141)`. New cases in connections-tables: each of
++  test, workflow, inbox, integrations accepted and `button` refused (`23514`); the constraint is
++  validated (`convalidated`) and its values equal the Drizzle check's.
++  `pnpm test:contract packages/db/test/contract/client-role.test.ts`: `Tests 26 passed (26)`.
++- `pnpm kpi:k1 --gate`: `K1: 0 leaks (1505 cases, 0 failed; tenant tables covered 67 of 67; ...)`, exit 0.
++- `K4_STEP=TINTS01 pnpm kpi:k4 --gate`: `K4: 0 failed of 5112 requests ... target met`, exit 0.
++
++## What was built
++
++- `packages/db/migrations/tenant/3750_integration_sync_rules.sql`, `3751_integration_events.sql`
++  (columns, checks and indexes as the brief lists, no foreign key, `tenant_fn.protect`),
++  `3752_connector_calls_source_integrations.sql` (check swapped to test, workflow, inbox,
++  integrations, added `not valid`, then validated).
++- Drizzle `integrationSyncRules`, `integrationEvents` and the widened `connector_calls_source_check`
++  in `packages/db/src/schema/tenant.ts`; `TENANT_TABLES` entries (`integration_sync_rules` restore,
++  `integration_events` keep); row factories; `client-role.extras.json` lines;
++  `ConnectorCallSource` gains `'integrations'` in `packages/server/src/connectors/call.ts`.
++- Tests: `packages/db/test/integration-tables.test.ts` (new), cases in `connections-tables.test.ts`.
++- `docs/DECISIONS.md`: reuse line, role_id/created_by line, call source line, count/lock line.
++
++Existing code (rule 14/15): nothing generic to search for (tenant tables only). Reuse: the
++existing `tenant.integration_connections` with its secret box and `tenant.connector_calls` are
++used; the source's connection, secret and record tables are not ported (DECISIONS line).
++
++## Deviations
++
++- `packages/db/test/tenant-tables.test.ts` (not under Owns) counts 41 restore and 22 keep tables
++  instead of 40 and 21: the two new tables need it, as earlier tracks did; not loosened.
++- 3752 drops and adds the check in one `alter table` statement inside the file's transaction
++  (the runner allows only one statement in a no-transaction file), then validates; so there is
++  no moment without a check, and the table lock lasts for the validation scan of
++  `connector_calls` (kept short by part 8's cleanup). Recorded in DECISIONS.
++- Constraint `integration_sync_rules_events_check` uses `cardinality(events) > 0` for "not empty".
++
++## Skipped
++
++None (no live check in this step).
++
++## UI deferred
++
++None (data step).
++
++## For the chain session
++
++TINB2S01's `3612_connector_calls_source_inbox.sql` must list all four values (test, workflow, inbox, integrations).
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 4c79b57d..5504d024 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -2608,3 +2608,7 @@ T02BS16: catalog key records.count.capped is "{{count}}+" (double braces as the
+ - TPERF closing: main's TRST1 made `tenants.delete` refuse a tenant with an open restore run (`CONFLICT restore_open`), but `tools/db/prune-test-tenants.mjs` called `deleteTenant` directly and would have purged such a tenant's run and staged rows. The procedure's check moved, unchanged, into the exported `hasOpenRestoreRun` of `packages/server-admin/src/procedures/delete.ts`, which both the procedure and the pruning call; pruning keeps such a tenant untouched (`onKept(id, 'restore_open')`, logged by `--all`), counts it in `left`, and deletes it on a later run once the run is ended (test in `tools/db/prune-test-tenants.test.ts`).
+ - OWNER (16 December 2026, relayed by the owner's conversation): "try to run as many things as possible in parallel." As soon as TVSP merges, every track of the 15 December scope whose needs are met is resumed or started at once (TDSN, T10B, T07D, TINB2, TINB3; part 37 modules TKNW, TSCH, TOAU, TINT, TEVL, TSET, TOBX; then TINB4, TKNW2, TSCH2, TINT2, TEVL2, TWEM as their needs merge). `max_running` raised to 14. The scope, the reuse-before-port rule and the merge protocol stay unchanged; nothing outside the 15 December list starts. If the weekly usage limit is hit, tracks pause cleanly and resume after the next reset.
+ - OWNER (17 December 2026, relayed by the owner's conversation): business features and security/operations go to a second Claude account, "chain B", on branch `claude/final-build-b`, which merges its own pull requests into main. Chain B owns T05, T06A–T06D, T08D, T09A, T09B, T09D–T09F, T10D, T13B–T13F, T19A–T19C, T19S, T19W, T20A–T20E, T21A–T21C, TF14, T11A, T11D–T11F, T12D–T12I; this chain never starts, plans or merges them (state `external`, owner `chain-b` in `autobuild/tracks.json`). Chain B cannot message this chain; coordination is through git only, and its tracks count as merged when main has them. This chain's scope is otherwise unchanged.
++- TINTS01: reuse existing tenant.integration_connections and its secret box instead of port of the source's connection, secret and record tables
++- TINTS01: `tenant.integration_sync_rules` carries `role_id` (the role a rule reads records as, TINTS08) and `created_by` (the saver the save check names, TINTS10), beyond the column list of docs/design/part-37.md section 3, which ends in "…".
++- TINTS01: the call source check lists every value known (test, workflow, inbox, integrations); TINB2's 3612 must list integrations too when it merges after TINT
++- TINTS01: `packages/db/test/tenant-tables.test.ts` counts 41 restore and 22 keep tables (was 40 and 21): the two new tables, as each earlier track that added tenant tables updated the counts. The 3752 check swap drops and adds the constraint in one `alter table` statement inside the file's transaction, so no moment exists without a check.
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index 026f11f4..82d72cf7 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -830,3 +830,4 @@ fails unless this table has a row for that KPI.
+ | 2026-12-12 | manual | K3 | list p95 31.6 ms; total 443.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+ | 2026-12-12 | manual | K3 scoped | worst list p95 143.5 ms (both scopes) | target met (list p95 + policy build at most 300 ms at every size); 2000000 records, unit field index ready; my units (orgUnits): 13 ids: list p95 46.9 ms + policy build 0.1 ms, plan walk2 210, 520611 visible; 201 ids: list p95 52 ms + policy build 0.2 ms, plan walk2 210, 520611 visible; 2000 ids: list p95 65.1 ms + policy build 1.1 ms, plan walk2 210, 520611 visible; 10000 ids: list p95 143.5 ms + policy build 4.9 ms, plan walk2 210, 520611 visible; my units and below (orgUnitsBelow): 13 ids: list p95 44.4 ms + policy build 0 ms, plan walk2 210, 520611 visible; 201 ids: list p95 44.9 ms + policy build 0.1 ms, plan walk2 210, 520611 visible; 2000 ids: list p95 62.8 ms + policy build 1 ms, plan walk2 210, 520611 visible; 10000 ids: list p95 135.6 ms + policy build 5 ms, plan walk2 210, 520611 visible |
+ | 2026-12-12 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 17 ms, p95 152 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
++| 2026-12-17 | TINTS01 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 31 ms, p95 1443 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+diff --git a/packages/db/migrations/tenant/3750_integration_sync_rules.sql b/packages/db/migrations/tenant/3750_integration_sync_rules.sql
+new file mode 100644
+index 00000000..6834cd0c
+--- /dev/null
++++ b/packages/db/migrations/tenant/3750_integration_sync_rules.sql
+@@ -0,0 +1,36 @@
++-- The sync rules of track TINT (docs/design/part-37.md section 3, autobuild/SPEC.md Q37.73): each
++-- rule pushes the records of one type to one object of a connection (`tenant.integration_connections`
++-- of part 8) when they are created or updated. `mapping` is the list of field-to-property pairs;
++-- `min_conditions` is the record store's JSON condition a record must meet. `role_id` is the role
++-- the rule reads records as (TINTS08); `created_by` names the person who saved it (TINTS10).
++create table tenant.integration_sync_rules (
++  tenant_id uuid not null,
++  id uuid not null,
++  name text not null,
++  connection_id uuid not null,
++  object text not null,
++  type_id uuid not null,
++  events text[] not null,
++  role_id uuid not null,
++  mapping jsonb not null,
++  min_conditions jsonb,
++  active boolean not null default true,
++  version int not null default 1,
++  created_by uuid,
++  created_at timestamptz not null default now(),
++  updated_at timestamptz not null default now(),
++  primary key (tenant_id, id),
++  constraint integration_sync_rules_name_length check (char_length(name) between 1 and 200),
++  constraint integration_sync_rules_object_pattern check (object ~ '^[a-z][a-z0-9_]{0,39}$'),
++  constraint integration_sync_rules_events_check
++    check (cardinality(events) > 0 and events <@ array['created', 'updated']::text[]),
++  constraint integration_sync_rules_mapping_array check (jsonb_typeof(mapping) = 'array'),
++  constraint integration_sync_rules_mapping_size check (pg_column_size(mapping) <= 32768),
++  constraint integration_sync_rules_conditions_object
++    check (min_conditions is null or jsonb_typeof(min_conditions) = 'object')
++);
++create index integration_sync_rules_type_idx on tenant.integration_sync_rules (tenant_id, type_id)
++  where active;
++create index integration_sync_rules_connection_idx on tenant.integration_sync_rules
++  (tenant_id, connection_id);
++select tenant_fn.protect('tenant.integration_sync_rules');
+diff --git a/packages/db/migrations/tenant/3751_integration_events.sql b/packages/db/migrations/tenant/3751_integration_events.sql
+new file mode 100644
+index 00000000..202b92ed
+--- /dev/null
++++ b/packages/db/migrations/tenant/3751_integration_events.sql
+@@ -0,0 +1,43 @@
++-- The delivery journal of track TINT (docs/design/part-37.md section 3, autobuild/SPEC.md Q37.75):
++-- one row per push a sync rule plans for a record (`integrations.plan`), worked by
++-- `integrations.deliver`. The idempotency key (`<event id>:<rule id>`) makes a repeated plan
++-- write nothing; `external_id` is the vendor's id of the pushed object, kept for later updates of
++-- the same record. No record value is stored here, only the hash of the last payload sent.
++create table tenant.integration_events (
++  tenant_id uuid not null,
++  id uuid not null,
++  rule_id uuid not null,
++  record_id uuid not null,
++  type_id uuid not null,
++  event text not null,
++  idempotency_key text not null,
++  state text not null default 'pending',
++  attempts int not null default 0,
++  external_id text,
++  created boolean,
++  payload_hash text,
++  error_code text,
++  next_attempt_at timestamptz not null default now(),
++  locked_until timestamptz,
++  first_attempt_at timestamptz,
++  sent_at timestamptz,
++  created_at timestamptz not null default now(),
++  updated_at timestamptz not null default now(),
++  primary key (tenant_id, id),
++  constraint integration_events_event_check check (event in ('created', 'updated', 'test')),
++  constraint integration_events_state_check
++    check (state in ('pending', 'sent', 'skipped', 'failed')),
++  constraint integration_events_attempts_min check (attempts >= 0),
++  constraint integration_events_key_length check (char_length(idempotency_key) <= 200),
++  constraint integration_events_external_id_length check (char_length(external_id) <= 200),
++  constraint integration_events_error_code_length check (char_length(error_code) <= 100),
++  constraint integration_events_payload_hash_length check (char_length(payload_hash) <= 64)
++);
++create unique index integration_events_key_idx on tenant.integration_events
++  (tenant_id, rule_id, idempotency_key);
++create index integration_events_record_idx on tenant.integration_events
++  (tenant_id, rule_id, record_id, created_at desc);
++create index integration_events_due_idx on tenant.integration_events (tenant_id, next_attempt_at)
++  where state = 'pending';
++create index integration_events_recent_idx on tenant.integration_events (tenant_id, created_at desc);
++select tenant_fn.protect('tenant.integration_events');
+diff --git a/packages/db/migrations/tenant/3752_connector_calls_source_integrations.sql b/packages/db/migrations/tenant/3752_connector_calls_source_integrations.sql
+new file mode 100644
+index 00000000..59377a86
+--- /dev/null
++++ b/packages/db/migrations/tenant/3752_connector_calls_source_integrations.sql
+@@ -0,0 +1,11 @@
++-- A call a sync rule makes is recorded with source `integrations` (autobuild/SPEC.md Q37.75). The
++-- check lists every source known: `inbox` is TINB2's (its 3612 sorts before this file on a new
++-- database, so this file keeps it). The new check is added `not valid` and then validated, as
++-- the brief asks: every old row ('test' or 'workflow') stays valid. The runner wraps the file in
++-- one transaction, so no moment exists without a check; the validation scans `connector_calls`,
++-- which the cleanup job of part 8 keeps short.
++alter table tenant.connector_calls
++  drop constraint connector_calls_source_check,
++  add constraint connector_calls_source_check
++    check (source in ('test', 'workflow', 'inbox', 'integrations')) not valid;
++alter table tenant.connector_calls validate constraint connector_calls_source_check;
+diff --git a/packages/db/src/schema/tenant.ts b/packages/db/src/schema/tenant.ts
+index dcbf8b8b..d489a1d1 100644
+--- a/packages/db/src/schema/tenant.ts
++++ b/packages/db/src/schema/tenant.ts
+@@ -407,7 +407,10 @@ export const connectorCalls = tenantSchema.table(
+   },
+   (t) => [
+     primaryKey({ columns: [t.tenantId, t.id] }),
+-    check('connector_calls_source_check', sql`${t.source} in ('test', 'workflow')`),
++    check(
++      'connector_calls_source_check',
++      sql`${t.source} in ('test', 'workflow', 'inbox', 'integrations')`,
++    ),
+     check('connector_calls_path_length', sql`char_length(${t.path}) <= 500`),
+     index('connector_calls_connection_idx').on(t.tenantId, t.connectionId, t.at.desc()),
+     index('connector_calls_at_idx').on(t.tenantId, t.at),
+@@ -415,6 +418,90 @@ export const connectorCalls = tenantSchema.table(
+   ],
+ );
+ 
++/** The sync rules of track TINT (docs/design/part-37.md section 3, 3750_integration_sync_rules). */
++export const integrationSyncRules = tenantSchema.table(
++  'integration_sync_rules',
++  {
++    tenantId: uuid('tenant_id').notNull(),
++    id: uuid('id').notNull(),
++    name: text('name').notNull(),
++    connectionId: uuid('connection_id').notNull(),
++    object: text('object').notNull(),
++    typeId: uuid('type_id').notNull(),
++    events: text('events').array().notNull(),
++    roleId: uuid('role_id').notNull(),
++    mapping: jsonb('mapping').notNull(),
++    minConditions: jsonb('min_conditions'),
++    active: boolean('active').notNull().default(true),
++    version: integer('version').notNull().default(1),
++    createdBy: uuid('created_by'),
++    createdAt: at('created_at').notNull().defaultNow(),
++    updatedAt: at('updated_at').notNull().defaultNow(),
++  },
++  (t) => [
++    primaryKey({ columns: [t.tenantId, t.id] }),
++    check('integration_sync_rules_name_length', sql`char_length(${t.name}) between 1 and 200`),
++    check('integration_sync_rules_object_pattern', sql`${t.object} ~ '^[a-z][a-z0-9_]{0,39}$'`),
++    check(
++      'integration_sync_rules_events_check',
++      sql`cardinality(${t.events}) > 0 and ${t.events} <@ array['created', 'updated']::text[]`,
++    ),
++    check('integration_sync_rules_mapping_array', sql`jsonb_typeof(${t.mapping}) = 'array'`),
++    check('integration_sync_rules_mapping_size', sql`pg_column_size(${t.mapping}) <= 32768`),
++    check(
++      'integration_sync_rules_conditions_object',
++      sql`${t.minConditions} is null or jsonb_typeof(${t.minConditions}) = 'object'`,
++    ),
++    index('integration_sync_rules_type_idx').on(t.tenantId, t.typeId).where(sql`${t.active}`),
++    index('integration_sync_rules_connection_idx').on(t.tenantId, t.connectionId),
++  ],
++);
++
++/** The delivery journal of track TINT: one row per planned push (3751_integration_events). */
++export const integrationEvents = tenantSchema.table(
++  'integration_events',
++  {
++    tenantId: uuid('tenant_id').notNull(),
++    id: uuid('id').notNull(),
++    ruleId: uuid('rule_id').notNull(),
++    recordId: uuid('record_id').notNull(),
++    typeId: uuid('type_id').notNull(),
++    event: text('event').notNull(),
++    idempotencyKey: text('idempotency_key').notNull(),
++    state: text('state').notNull().default('pending'),
++    attempts: integer('attempts').notNull().default(0),
++    externalId: text('external_id'),
++    created: boolean('created'),
++    payloadHash: text('payload_hash'),
++    errorCode: text('error_code'),
++    nextAttemptAt: at('next_attempt_at').notNull().defaultNow(),
++    lockedUntil: at('locked_until'),
++    firstAttemptAt: at('first_attempt_at'),
++    sentAt: at('sent_at'),
++    createdAt: at('created_at').notNull().defaultNow(),
++    updatedAt: at('updated_at').notNull().defaultNow(),
++  },
++  (t) => [
++    primaryKey({ columns: [t.tenantId, t.id] }),
++    check('integration_events_event_check', sql`${t.event} in ('created', 'updated', 'test')`),
++    check(
++      'integration_events_state_check',
++      sql`${t.state} in ('pending', 'sent', 'skipped', 'failed')`,
++    ),
++    check('integration_events_attempts_min', sql`${t.attempts} >= 0`),
++    check('integration_events_key_length', sql`char_length(${t.idempotencyKey}) <= 200`),
++    check('integration_events_external_id_length', sql`char_length(${t.externalId}) <= 200`),
++    check('integration_events_error_code_length', sql`char_length(${t.errorCode}) <= 100`),
++    check('integration_events_payload_hash_length', sql`char_length(${t.payloadHash}) <= 64`),
++    uniqueIndex('integration_events_key_idx').on(t.tenantId, t.ruleId, t.idempotencyKey),
++    index('integration_events_record_idx').on(t.tenantId, t.ruleId, t.recordId, t.createdAt.desc()),
++    index('integration_events_due_idx')
++      .on(t.tenantId, t.nextAttemptAt)
++      .where(sql`${t.state} = 'pending'`),
++    index('integration_events_recent_idx').on(t.tenantId, t.createdAt.desc()),
++  ],
++);
++
+ // Workflow engine (docs/design/part-08.md §3.2, migrations 0820 to 0824).
+ 
+ /** Each published body of a workflow, by hash (0820_workflow_runs). */
+diff --git a/packages/db/src/tenant-tables.ts b/packages/db/src/tenant-tables.ts
+index d5a14419..55a39bf8 100644
+--- a/packages/db/src/tenant-tables.ts
++++ b/packages/db/src/tenant-tables.ts
+@@ -59,6 +59,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
+   inbox_settings: { restore: 'restore' },
+   inbox_threads: { restore: 'restore' },
+   inbox_lead_state: { restore: 'restore' },
++  // TINT: sync rules are tenant configuration.
++  integration_sync_rules: { restore: 'restore' },
+   // T08E: a workflow's published bodies, its runs and their approvals go back with the records and
+   // the configuration they act on; schedules are armed from the configuration (`workflows.arm`
+   // arms anew a row whose job is no longer pending). Pages of at most about 10 MB: a body is at
+@@ -82,6 +84,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
+   email_settings: { restore: 'keep' },
+   integration_connections: { restore: 'keep' },
+   connector_calls: { restore: 'keep' },
++  // TINT: the delivery journal holds calls made outside, vendor ids and idempotency keys.
++  integration_events: { restore: 'keep' },
+   push_subscriptions: { restore: 'keep' },
+   device_settings: { restore: 'keep' },
+   inbox_channels: { restore: 'keep' },
+diff --git a/packages/db/test/client-role.extras.json b/packages/db/test/client-role.extras.json
+index ff3160f6..95907dc1 100644
+--- a/packages/db/test/client-role.extras.json
++++ b/packages/db/test/client-role.extras.json
+@@ -29,6 +29,8 @@
+   "SELECT, INSERT, UPDATE, DELETE on tenant.config_draft_entries",
+   "SELECT, INSERT, UPDATE, DELETE on tenant.integration_connections",
+   "SELECT, INSERT, UPDATE, DELETE on tenant.connector_calls",
++  "SELECT, INSERT, UPDATE, DELETE on tenant.integration_sync_rules",
++  "SELECT, INSERT, UPDATE, DELETE on tenant.integration_events",
+   "SELECT, INSERT, UPDATE, DELETE on tenant.workflow_definitions",
+   "SELECT, INSERT, UPDATE, DELETE on tenant.workflow_runs",
+   "SELECT, INSERT, UPDATE, DELETE on tenant.workflow_step_runs",
+diff --git a/packages/db/test/connections-tables.test.ts b/packages/db/test/connections-tables.test.ts
+index 51e71be1..6c9ac33e 100644
+--- a/packages/db/test/connections-tables.test.ts
++++ b/packages/db/test/connections-tables.test.ts
+@@ -1,9 +1,11 @@
+ // The tables of connections and their call records (docs/design/part-08.md §3.1): each check
+ // refuses a bad value, the key is unique per tenant only, and row-level security keeps one
+ // tenant's rows from another. Every transaction runs as erp_client and is rolled back.
++import { getTableConfig } from 'drizzle-orm/pg-core';
+ import { describe, expect, it } from 'vitest';
+ import type { JsonObject, SqlRunner } from '../src/contract.ts';
+ import { newId } from '../src/id.ts';
++import { connectorCalls } from '../src/schema/tenant.ts';
+ import { newTenantId, tenantDatabases } from '../src/testing.ts';
+ import { insertSql, inTenant } from './contract/support.ts';
+ import { tenantRows } from './tenant-rows.ts';
+@@ -180,6 +182,55 @@ describe('tenant.connector_calls', () => {
+   });
+ });
+ 
++// TINTS01 (3752): after every migration the call source check takes each source known, so a
++// call of a sync rule (`integrations`) and of the inbox (`inbox`, TINB2) is recorded; the Drizzle
++// description lists the same values.
++describe('the call sources of tenant.connector_calls', () => {
++  const SOURCES = ['test', 'workflow', 'inbox', 'integrations'];
++  const quoted = (text: string): string[] =>
++    [...text.matchAll(/'([a-z_]+)'/g)].map((m) => m[1] ?? '').sort();
++
++  it('takes test, workflow, inbox and integrations, and refuses button', async () => {
++    const tenant = newTenantId();
++    for (const { id, target } of tenantDatabases()) {
++      const codes = await inTenant('client', target, tenant, async (c) => {
++        const out: string[] = [];
++        for (const source of [...SOURCES, 'button']) {
++          out.push(await tryInsert(c, 'connector_calls', call(tenant, { source })));
++        }
++        return out;
++      });
++      expect(codes, id).toEqual(['accepted', 'accepted', 'accepted', 'accepted', CHECK]);
++    }
++  });
++
++  it('is validated in the database and matches the Drizzle check', async () => {
++    const check = getTableConfig(connectorCalls).checks.find(
++      (k) => k.name === 'connector_calls_source_check',
++    );
++    const chunks = (check?.value.queryChunks ?? [])
++      .map((chunk) =>
++        typeof chunk === 'object' && chunk !== null && 'value' in chunk
++          ? String((chunk as { value: unknown }).value)
++          : '',
++      )
++      .join('');
++    expect(quoted(chunks)).toEqual([...SOURCES].sort());
++    for (const { id, target } of tenantDatabases()) {
++      const [r] = await inTenant('client', target, null, (c) =>
++        c.query<{ def: string; validated: boolean }>(
++          `select pg_get_constraintdef(k.oid) as def, k.convalidated as validated
++             from pg_constraint k
++            where k.conname = 'connector_calls_source_check'
++              and k.conrelid = 'tenant.connector_calls'::regclass`,
++        ),
++      );
++      expect(r?.validated, id).toBe(true);
++      expect(quoted(r?.def ?? ''), id).toEqual([...SOURCES].sort());
++    }
++  });
++});
++
+ describe('row-level security of both tables', () => {
+   it("does not read B's rows with A's tenant set", async () => {
+     const a = newTenantId();
+diff --git a/packages/db/test/integration-tables.test.ts b/packages/db/test/integration-tables.test.ts
+new file mode 100644
+index 00000000..0545d85b
+--- /dev/null
++++ b/packages/db/test/integration-tables.test.ts
+@@ -0,0 +1,240 @@
++// The tables of track TINT (TINTS01, docs/design/part-37.md section 3, autobuild/SPEC.md Q37.73
++// and Q37.75): the sync rules of 3750 and the delivery journal of 3751, written as erp_client
++// inside a tenant context. Each check refuses a bad value, the idempotency key is unique per
++// rule, and row-level security keeps one tenant's rows from another. Every transaction is
++// rolled back.
++import { describe, expect, it } from 'vitest';
++import type { JsonObject } from '../src/contract.ts';
++import { newId } from '../src/id.ts';
++import { newTenantId, tenantDatabases } from '../src/testing.ts';
++import { countOrCode, insertSql, inTenant } from './contract/support.ts';
++import { tenantRows } from './tenant-rows.ts';
++
++const CHECK = '23514';
++const UNIQUE = '23505';
++const NOT_NULL = '23502';
++const SET = `select set_config('app.tenant_id', $1, true)`;
++const TABLES = ['integration_sync_rules', 'integration_events'];
++
++/** The factory's valid row of `table` for `tenant`, with `over` set on it. */
++const rowOf = (table: string, tenant: string, over: JsonObject = {}): JsonObject => {
++  const make = tenantRows[table];
++  if (make === undefined) throw new Error(`no row factory for ${table}`);
++  return { ...make(tenant).row, ...over };
++};
++/** Inserts one row in a savepoint: 1 when taken, else the SQLSTATE it failed with. */
++const code = (c: Parameters<typeof countOrCode>[0], table: string, row: JsonObject) => {
++  const { text, params } = insertSql(table, row);
++  return countOrCode(c, `with i as (${text} returning 1) select count(*)::int as n from i`, params);
++};
++/** A mapping of `n` pairs; distinct ids keep it from compressing well. */
++const mappingOf = (n: number): JsonObject[] =>
++  Array.from({ length: n }, () => ({ field: newId(), property: newId() }));
++
++describe('the checks of the integration tables', () => {
++  const bad: [string, string, JsonObject, string][] = [
++    ['integration_sync_rules', 'an empty name', { name: '' }, CHECK],
++    ['integration_sync_rules', 'a name of 201 characters', { name: 'n'.repeat(201) }, CHECK],
++    [
++      'integration_sync_rules',
++      'an object with an upper-case letter',
++      { object: 'Contacts' },
++      CHECK,
++    ],
++    ['integration_sync_rules', 'an object that starts with a digit', { object: '1deals' }, CHECK],
++    ['integration_sync_rules', 'an object with a hyphen', { object: 'line-items' }, CHECK],
++    [
++      'integration_sync_rules',
++      'an object of 41 characters',
++      { object: `o${'a'.repeat(40)}` },
++      CHECK,
++    ],
++    ['integration_sync_rules', 'no events', { events: [] }, CHECK],
++    ['integration_sync_rules', 'an unknown event', { events: ['created', 'deleted'] }, CHECK],
++    ['integration_sync_rules', 'the event test', { events: ['test'] }, CHECK],
++    ['integration_sync_rules', 'a mapping that is an object', { mapping: { a: 'b' } }, CHECK],
++    ['integration_sync_rules', 'a mapping that is a string', { mapping: 'email' }, CHECK],
++    ['integration_sync_rules', 'a mapping over 32,768 bytes', { mapping: mappingOf(300) }, CHECK],
++    ['integration_sync_rules', 'conditions that are an array', { min_conditions: [] }, CHECK],
++    ['integration_sync_rules', 'conditions that are a string', { min_conditions: 'x' }, CHECK],
++    ['integration_sync_rules', 'no role', { role_id: null }, NOT_NULL],
++    ['integration_events', 'an unknown event', { event: 'deleted' }, CHECK],
++    ['integration_events', 'an unknown state', { state: 'queued' }, CHECK],
++    ['integration_events', 'attempts below 0', { attempts: -1 }, CHECK],
++    ['integration_events', 'a key of 201 characters', { idempotency_key: 'k'.repeat(201) }, CHECK],
++    [
++      'integration_events',
++      'an external id of 201 characters',
++      { external_id: 'e'.repeat(201) },
++      CHECK,
++    ],
++    [
++      'integration_events',
++      'an error code of 101 characters',
++      { error_code: 'c'.repeat(101) },
++      CHECK,
++    ],
++    [
++      'integration_events',
++      'a payload hash of 65 characters',
++      { payload_hash: 'h'.repeat(65) },
++      CHECK,
++    ],
++  ];
++  it.each(bad)('%s refuses %s', async (table, _what, over, expected) => {
++    const tenant = newTenantId();
++    for (const { id, target } of tenantDatabases()) {
++      const got = await inTenant('client', target, tenant, (c) =>
++        code(c, table, rowOf(table, tenant, over)),
++      );
++      expect(got, id).toBe(expected);
++    }
++  });
++
++  it('accept every valid value at its limit', async () => {
++    const tenant = newTenantId();
++    for (const { id, target } of tenantDatabases()) {
++      const done = await inTenant('client', target, tenant, async (c) => {
++        const out: (number | string)[] = [];
++        const ok = async (table: string, over: JsonObject) =>
++          out.push(await code(c, table, rowOf(table, tenant, over)));
++        await ok('integration_sync_rules', {
++          name: 'é'.repeat(200),
++          object: `o${'a'.repeat(39)}`,
++          mapping: [],
++          min_conditions: { all: [] },
++        });
++        await ok('integration_sync_rules', { name: 'n', object: 'x', events: ['created'] });
++        await ok('integration_sync_rules', { events: ['updated'], active: false });
++        // About 28,000 bytes; 300 pairs are about 33,600 and refused above.
++        await ok('integration_sync_rules', { mapping: mappingOf(250) });
++        for (const event of ['created', 'updated', 'test']) {
++          await ok('integration_events', { event });
++        }
++        for (const state of ['pending', 'sent', 'skipped', 'failed']) {
++          await ok('integration_events', { state });
++        }
++        await ok('integration_events', {
++          idempotency_key: 'k'.repeat(200),
++          external_id: 'e'.repeat(200),
++          error_code: 'c'.repeat(100),
++          payload_hash: 'h'.repeat(64),
++          created: true,
++          attempts: 0,
++        });
++        return out;
++      });
++      expect(done, id).toEqual(done.map(() => 1));
++      expect(done.length, id).toBe(12);
++    }
++  });
++
++  it('give the defaults of the design', async () => {
++    const tenant = newTenantId();
++    for (const { id, target } of tenantDatabases()) {
++      const rows = await inTenant('client', target, tenant, async (c) => {
++        for (const t of TABLES) {
++          const { text, params } = insertSql(t, rowOf(t, tenant));
++          await c.query(text, params);
++        }
++        const one = async (text: string) => (await c.query(text))[0];
++        return {
++          rule: await one(
++            `select active, version, min_conditions, created_by, events,
++                    created_at is not null and updated_at is not null as has_times
++               from tenant.integration_sync_rules`,
++          ),
++          event: await one(
++            `select state, attempts, external_id, created, payload_hash, error_code, locked_until,
++                    first_attempt_at, sent_at, next_attempt_at is not null as has_due
++               from tenant.integration_events`,
++          ),
++        };
++      });
++      expect(rows, id).toEqual({
++        rule: {
++          active: true,
++          version: 1,
++          min_conditions: null,
++          created_by: null,
++          events: ['created', 'updated'],
++          has_times: true,
++        },
++        event: {
++          state: 'pending',
++          attempts: 0,
++          external_id: null,
++          created: null,
++          payload_hash: null,
++          error_code: null,
++          locked_until: null,
++          first_attempt_at: null,
++          sent_at: null,
++          has_due: true,
++        },
++      });
++    }
++  });
++});
++
++describe('the idempotency key of the journal', () => {
++  it('refuses a repeated (rule_id, idempotency_key) of one tenant, not of another rule or tenant', async () => {
++    const [a, b] = [newTenantId(), newTenantId()];
++    for (const { id, target } of tenantDatabases()) {
++      const rule = newId();
++      const key = `${newId()}:${rule}`;
++      const codes = await inTenant('client', target, a, async (c) => {
++        const same = { rule_id: rule, idempotency_key: key };
++        const out = [
++          await code(c, 'integration_events', rowOf('integration_events', a, same)),
++          await code(c, 'integration_events', rowOf('integration_events', a, same)),
++          await code(
++            c,
++            'integration_events',
++            rowOf('integration_events', a, { ...same, rule_id: newId() }),
++          ),
++        ];
++        await c.query(SET, [b]);
++        out.push(await code(c, 'integration_events', rowOf('integration_events', b, same)));
++        return out;
++      });
++      expect(codes, id).toEqual([1, UNIQUE, 1, 1]);
++    }
++  });
++});
++
++describe('row-level security of the integration tables', () => {
++  it("does not read B's rows with A's tenant set, and refuses a row of B written as A", async () => {
++    const a = newTenantId();
++    const b = newTenantId();
++    for (const { id, target } of tenantDatabases()) {
++      const seen = await inTenant('client', target, b, async (c) => {
++        const inserted: (number | string)[] = [];
++        for (const t of TABLES) inserted.push(await code(c, t, rowOf(t, b)));
++        const count = async (): Promise<number[]> => {
++          const out: number[] = [];
++          for (const t of TABLES) {
++            const [r] = await c.query<{ n: number }>(
++              `select count(*)::int as n from tenant.${t} where tenant_id = $1::uuid`,
++              [b],
++            );
++            out.push(Number(r?.n));
++          }
++          return out;
++        };
++        const asB = await count();
++        await c.query(SET, [a]);
++        const asA = await count();
++        const foreign: (number | string)[] = [];
++        for (const t of TABLES) foreign.push(await code(c, t, rowOf(t, b)));
++        return { inserted, asB, asA, foreign };
++      });
++      expect(seen, id).toEqual({
++        inserted: [1, 1],
++        asB: [1, 1],
++        asA: [0, 0],
++        foreign: ['42501', '42501'],
++      });
++    }
++  });
++});
+diff --git a/packages/db/test/tenant-rows.ts b/packages/db/test/tenant-rows.ts
+index ed9d5091..092c3a95 100644
+--- a/packages/db/test/tenant-rows.ts
++++ b/packages/db/test/tenant-rows.ts
+@@ -153,6 +153,30 @@ export const tenantRows: Record<string, TenantRowFactory> = {
+       duration_ms: 12,
+     },
+   }),
++  integration_sync_rules: (tenantId) => ({
++    row: {
++      tenant_id: tenantId,
++      id: newId(),
++      name: 'Push contacts',
++      connection_id: newId(),
++      object: 'contacts',
++      type_id: newId(),
++      events: ['created', 'updated'],
++      role_id: newId(),
++      mapping: [{ field: 'email', property: 'email' }],
++    },
++  }),
++  integration_events: (tenantId) => ({
++    row: {
++      tenant_id: tenantId,
++      id: newId(),
++      rule_id: newId(),
++      record_id: newId(),
++      type_id: newId(),
++      event: 'created',
++      idempotency_key: `${newId()}:${newId()}`,
++    },
++  }),
+   workflow_definitions: (tenantId) => ({
+     row: {
+       tenant_id: tenantId,
+diff --git a/packages/db/test/tenant-tables.test.ts b/packages/db/test/tenant-tables.test.ts
+index 818a78b7..dc8984d1 100644
+--- a/packages/db/test/tenant-tables.test.ts
++++ b/packages/db/test/tenant-tables.test.ts
+@@ -76,10 +76,11 @@ describe('the kinds of design part 38, 2.4', () => {
+ 
+   // The tables of the tracks merged into main before TRST1 (T02B, T07C, T10A, TINB) are classified
+   // at TRST1's merge of main (docs/DECISIONS.md, "TRST1 merge of main"); T08E's nine workflow
+-  // tables at its merge (docs/DECISIONS.md, "T08E (restore manifest)").
+-  it('has 40 restore, 21 keep, one counter, two transient and one guard', () => {
+-    expect(of('restore')).toHaveLength(40);
+-    expect(of('keep')).toHaveLength(21);
++  // tables at its merge (docs/DECISIONS.md, "T08E (restore manifest)"); TINTS01's sync rules
++  // (restore) and delivery journal (keep).
++  it('has 41 restore, 22 keep, one counter, two transient and one guard', () => {
++    expect(of('restore')).toHaveLength(41);
++    expect(of('keep')).toHaveLength(22);
+     expect(of('counter')).toEqual(['record_counters']);
+     expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);
+     expect(of('transient')).toEqual(['restore_stage', 'records_copy_dirty']);
+diff --git a/packages/server/src/connectors/call.ts b/packages/server/src/connectors/call.ts
+index 81a8b499..892b07b9 100644
+--- a/packages/server/src/connectors/call.ts
++++ b/packages/server/src/connectors/call.ts
+@@ -38,7 +38,7 @@ import { openSecrets, SecretsUnavailableError } from './secret-box.ts';
+ import { boxOwner, type ConnectionRow, readConnection } from './store.ts';
+ 
+ /** Who caused a call; later tracks widen it with an additive migration (design 10.1). */
+-export type ConnectorCallSource = 'test' | 'workflow';
++export type ConnectorCallSource = 'test' | 'workflow' | 'integrations';
+ 
+ export interface ConnectorCallInput {
+   connectionId: string;
