@@ -17,6 +17,7 @@ export {
   matchRollup,
   type RollupDefinition,
 } from './match.ts';
+export { type PlanInput, type PlanResult, planRollups, scopeFieldsOf } from './plan.ts';
 export type {
   Advice,
   Constraints,
