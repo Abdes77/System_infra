@@ -8,6 +8,9 @@ import { describe, expect, it } from 'vitest';
 import * as rollupPlan from '../../src/rollup/index.ts';
 
 const entry = fileURLToPath(new URL('../../src/rollup/index.ts', import.meta.url));
+// The metafile's input paths are relative to this folder (the repository root), whatever the
+// working directory of the test run, so the path checks below cannot pass by missing a prefix.
+const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
 const forbidden = [
   /(^|\/)packages\/db\//,
   /(^|\/)packages\/records\/src\/store\//,
@@ -20,6 +23,7 @@ describe('@erp/records/rollup-plan in the browser', () => {
     const started = Date.now();
     const result = buildSync({
       entryPoints: [entry],
+      absWorkingDir: repoRoot,
       bundle: true,
       platform: 'browser',
       format: 'esm',
