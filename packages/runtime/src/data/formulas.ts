@@ -61,9 +61,11 @@ export function createFormulasAccess({
         queryOptions({
           queryKey: plansKey(tenantId, configVersion),
           queryFn: () => formulas.plans(),
-          // The answer holds for the configuration version in the key: no polling, no refetch.
+          // The answer holds for the configuration version in the key: no polling, no refetch;
+          // a failed load is tried again at the usual period (else the plans stay away until the
+          // next configuration version).
           staleTime: Number.POSITIVE_INFINITY,
-          refetchInterval: false,
+          refetchInterval: (query) => (query.state.status === 'error' ? POLL_MS : false),
           refetchOnWindowFocus: false,
         }),
       );

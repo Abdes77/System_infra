@@ -145,6 +145,20 @@ describe('BlockRuntime.formulas', () => {
     expect(seen.other?.rules[0]?.message.en).toBe('v2');
   });
 
+  it('tries a failed load of the plans again, and stops once they are loaded', async () => {
+    const f = withFormulas();
+    f.plans.mockRejectedValueOnce(new FakeApiError('INTERNAL_SERVER_ERROR'));
+    mounted = await mountRuntime(f.api, <PlansProbe />);
+    await flush();
+    expect(f.plans).toHaveBeenCalledTimes(1);
+    expect(seen.plans).toBeNull();
+    await tick(31_000);
+    expect(f.plans).toHaveBeenCalledTimes(2);
+    expect(seen.plans?.rules[0]?.message.en).toBe('v1');
+    await tick(91_000);
+    expect(f.plans).toHaveBeenCalledTimes(2);
+  });
+
   it('answers null for a type without plans', async () => {
     const f = withFormulas();
     mounted = await mountRuntime(f.api, <PlansProbe typeId="unknown" />);
