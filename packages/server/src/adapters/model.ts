@@ -5,6 +5,8 @@
 //
 // The adapter runs ONE turn and never executes a tool: the tools are declared without an
 // `execute`, the caller (procedures/ai.ts) runs them through the record store and calls again.
+// Optional bounds (a forced tool, the output cap, a signal, a timeout, the SDK's retries) go to
+// `generateText` as given; the mock ignores them.
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { generateText, jsonSchema, type ModelMessage as SdkMessage, tool } from 'ai';
 import { z } from 'zod';
@@ -39,6 +41,16 @@ export interface AskModelInput {
   system: string;
   messages: readonly ModelMessage[];
   tools: ModelTools;
+  /** Forces the model to call this one tool (structured output); the model chooses when absent. */
+  toolChoice?: { tool: string };
+  /** The most tokens the turn may write; 1024 when absent, never more than 8192. */
+  maxOutputTokens?: number;
+  /** Cancels the turn (the caller's job or request ending). */
+  abortSignal?: AbortSignal;
+  /** Cancels the turn after this many milliseconds, besides `abortSignal`. */
+  timeoutMs?: number;
+  /** Retries of the AI SDK on a failed call; the SDK's default when absent. */
+  maxRetries?: number;
 }
 /** One model turn: a text, tool calls, or both, and the tokens it cost. */
 export interface ModelTurn {
@@ -48,6 +60,8 @@ export interface ModelTurn {
 }
 
 const MAX_OUTPUT_TOKENS = 1024;
+/** The ceiling of `maxOutputTokens`: a caller may ask for more than the default, not without end. */
+const MAX_OUTPUT_TOKENS_CAP = 8192;
 
 // ---------- mock ----------
 
@@ -175,6 +189,21 @@ function toSdkMessages(messages: readonly ModelMessage[]): SdkMessage[] {
   });
 }
 
+/** The output cap of a turn: the default when absent, at least 1, at most the ceiling. */
+function outputCap(asked: number | undefined): number {
+  if (asked === undefined || !Number.isFinite(asked)) return MAX_OUTPUT_TOKENS;
+  return Math.min(MAX_OUTPUT_TOKENS_CAP, Math.max(1, Math.floor(asked)));
+}
+
+/** The caller's signal, its timeout, or both combined; nothing when the caller gave neither. */
+function callSignal(input: AskModelInput): { abortSignal?: AbortSignal } {
+  const signals: AbortSignal[] = [];
+  if (input.abortSignal) signals.push(input.abortSignal);
+  if (input.timeoutMs !== undefined) signals.push(AbortSignal.timeout(input.timeoutMs));
+  if (signals.length === 0) return {};
+  return { abortSignal: signals.length === 1 ? signals[0] : AbortSignal.any(signals) };
+}
+
 async function liveTurn(input: AskModelInput, key: string): Promise<ModelTurn> {
   const modelId = process.env.AI_MODEL;
   if (!modelId) throw new Error('model: AI_MODEL is required when ANTHROPIC_API_KEY is set');
@@ -194,7 +223,10 @@ async function liveTurn(input: AskModelInput, key: string): Promise<ModelTurn> {
     system: input.system,
     messages: toSdkMessages(input.messages),
     tools,
-    maxOutputTokens: MAX_OUTPUT_TOKENS,
+    maxOutputTokens: outputCap(input.maxOutputTokens),
+    ...(input.toolChoice ? { toolChoice: { type: 'tool', toolName: input.toolChoice.tool } } : {}),
+    ...callSignal(input),
+    ...(input.maxRetries === undefined ? {} : { maxRetries: input.maxRetries }),
   });
   return {
     text: result.text,
