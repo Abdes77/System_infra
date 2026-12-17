@@ -12,18 +12,26 @@ exclusion constraint…"): the guard is the lock and the overlap query below, an
 writer must use it.
 
 `packages/server/src/schedule/holds.ts` is the only code that inserts a non-cancelled hold or
-moves one, used by `book.ts`, by TSCHS07b's Calendly events and by TSCHS08's sweep.
-`writeHold(tx, hold, { rules, refuseOverlap })` runs inside the caller's `commitChange` and, in
-order:
-1. locks the tenant's `tenant.schedule_settings` row with `select … for update` (the row exists
-   once the schedule is bound; the version is never bumped here);
-2. queries `tenant.schedule_holds` for any non-cancelled hold of any source (Calendly included)
-   overlapping `[starts_at − bufferBefore, ends_at + bufferAfter)` → `schedule_slot_taken` when
-   `refuseOverlap`;
-3. counts the non-cancelled holds (Calendly included) whose start falls on the same local day in
-   the settings' `timeZone` against `maxPerDay` → `schedule_day_full`;
-4. inserts the hold, or updates its times.
-Calendly calls it with `refuseOverlap: false` and no day limit: the meeting already happened at
+moves one. It is used by `book.ts`, by TSCHS07b's Calendly events and by TSCHS08's sweep.
+
+`writeHold(tx, hold, { rules, refuseOverlap, dayLimit })` runs inside the caller's
+`commitChange` (READ COMMITTED). It answers `{ written: true }` or `{ refused:
+'schedule_slot_taken' | 'schedule_day_full' }` and never throws a refusal: `bookSlot` turns a
+refusal into its error, and the sweep skips. In order, as separate statements (not one CTE):
+1. It locks the tenant's `tenant.schedule_settings` row with `select … for update`.
+   - The version is never bumped here.
+   - No row (an unbound tenant) throws `ScheduleBindingError` `schedule_not_bound`: fail closed.
+2. With `refuseOverlap`, it queries `tenant.schedule_holds` for any non-cancelled hold of any
+   source (Calendly included) whose buffered span overlaps the new buffered span. Buffers apply
+   on both sides: `existing.starts_at − before < new.ends_at + after and existing.ends_at + after
+   > new.starts_at − before`. Compute the buffered span with the same helper `@erp/scheduling`
+   uses for busy spans (export it there if it is not exported). An overlap → `schedule_slot_taken`.
+3. With `dayLimit`, it counts the non-cancelled holds (Calendly included) whose start falls on
+   the same local day in the settings' `timeZone` against `maxPerDay` → `schedule_day_full`.
+4. It inserts the hold, or, for a move (`hold` names an existing booking id), updates its times.
+   A move excludes the hold's own row from steps 2 and 3.
+
+Calendly calls it with `refuseOverlap: false, dayLimit: false`: the meeting already happened at
 Calendly. It still takes the lock.
 
 `packages/server/src/schedule/slots.ts`:
@@ -42,9 +50,14 @@ Calendly. It still takes the lock.
      (path `slotId`).
   2. The same `commandId` again answers the first booking and writes nothing. The hold is found
      by `(created_by, command_id)` with `created_by is not distinct from $1`, so the system
-     (`created_by` null) is covered.
+     (`created_by` null) is covered. For a half-done book:
+     - a `held` hold without a record is finished with the same ids;
+     - a `cancelled` hold without a record answers the original refusal again (the record
+       write was refused: the store's error for the same input; keep the code on the hold's
+       audit row if needed).
   3. The booking id is made first (`newId()`). One `commitChange` (audit `schedule.book`) calls
-     `writeHold(… state 'held', refuseOverlap: true)`.
+     `writeHold(… state 'held', refuseOverlap: true, dayLimit: true)`; a refusal becomes
+     `CONFLICT` `schedule_slot_taken` or `ValidationError` `schedule_day_full`.
   4. `store.create(typeId, { id: bookingId, values, commandId })` with status `confirmed` and
      `source`. If the store refuses (no create right, validation), the hold is set `cancelled` in
      its own change and the refusal is thrown unchanged.
@@ -61,28 +74,23 @@ wiring (`docs/DECISIONS.md`). Ported parts keep a header naming the source and g
 gets a line `TSCHS05: reuse existing <thing> instead of port` in `docs/DECISIONS.md`.
 
 Tests (`packages/server/test/schedule/`, on `support.ts`):
-- `slots.test.ts`:
-  - slots follow the settings and the time zone;
-  - a confirmed booking blocks its span and buffers, and a cancelled one does not;
-  - `days` bounds the answer.
-- `book.test.ts`:
-  - the walking skeleton;
-  - a repeated `commandId` books once, through a member's store and through
-    `scheduleRecords` (system, `created_by` null);
-  - a slot taken meanwhile gives `schedule_slot_taken`;
-  - a Calendly hold written (with `writeHold`) between `scheduleSlots` and `bookSlot` makes the
-    member's book `schedule_slot_taken`;
-  - two adjacent slots that collide only through the buffers, booked concurrently, give one
-    booking;
-  - `maxPerDay` on the local day, Calendly holds counted;
-  - a member whose role lacks create gets the store's `ForbiddenError` and leaves no
-    non-cancelled hold;
-  - cancel, then rebook;
-  - the same span booked in two tenants succeeds in both;
-  - the KS2 case, titled with `KS2`: 100 concurrent `bookSlot` calls on 10 slots of one tenant
-    (separate connections, `Promise.all`). They give exactly 10 booking records and 10
-    non-cancelled holds, no two overlapping; every other call answers `schedule_slot_taken` or
-    `schedule_slot_unavailable`.
+- `slots.test.ts`: slots follow the settings and the zone; a confirmed booking blocks its span and
+  buffers, a cancelled one does not; `days` bounds the answer.
+- `book.test.ts`: the walking skeleton; a repeated `commandId` books once (member's store, and
+  `scheduleRecords` with `created_by` null), and after a half-done book finishes a `held` hold
+  with the same ids or answers the original refusal for a `cancelled` one; a slot taken meanwhile
+  and a Calendly hold written between `scheduleSlots` and `bookSlot` both give
+  `schedule_slot_taken`; with one-sided buffers (after 15, before 0) two slots colliding only
+  through the buffer, booked concurrently, give one booking, while a slot ending where the next
+  one's buffer starts is accepted; `writeHold` on an unbound tenant gives `schedule_not_bound`; a
+  move excludes its own row and is refused onto another hold's buffered span and by `maxPerDay`;
+  `maxPerDay` on the local day, Calendly holds counted; a member without create gets the store's
+  `ForbiddenError` and leaves no non-cancelled hold; cancel, then rebook; the same span in two
+  tenants succeeds in both.
+- The KS2 case, titled `KS2`: 100 `bookSlot` calls on 10 slots of one tenant, started together
+  with `Promise.all` through `getTenantDb`'s pool (never 100 raw connections: `max_connections`
+  is 100), with buffers 0 and `maxPerDay` null: exactly 10 booking records and 10 non-cancelled
+  holds, no two overlapping; every other call `schedule_slot_taken` or `schedule_slot_unavailable`.
 
 ## Read
 
@@ -119,14 +127,9 @@ Tests (`packages/server/test/schedule/`, on `support.ts`):
 
 ## For the reviewer
 
-Check that:
-
-- every insert or move of a non-cancelled hold goes through `writeHold`, which takes the lock
-  before the overlap query in the same transaction;
-- the overlap query covers the buffers and every source;
-- a refused record write releases the hold;
-- the concurrency tests really run on separate connections at once and assert no overlap;
-- the member path uses the caller's store, never the system store.
-
-A duplicate of existing code is a MUST finding: a second slot or zone routine beside
-`@erp/scheduling`, or a second binding.
+Check that every insert or move of a non-cancelled hold goes through `writeHold`, which locks
+before its overlap query in the same transaction; that the query covers both-sided buffers and
+every source; that a refused record write releases the hold; that the concurrency tests run at
+once through the pool and assert no overlap; that the member path never uses the system store.
+A duplicate of existing code (a second slot or zone routine beside `@erp/scheduling`, a second
+binding) is a MUST finding.

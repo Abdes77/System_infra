@@ -40,6 +40,16 @@ refused in code under a row lock (TSCHS05). Do not add `create extension` anywhe
   is 43 characters of `[A-Za-z0-9_-]`; the URI is at most 500 characters; the error code at most
   64.
 
+A check keeps the union from being lost when other tracks merge. Add
+`tools/checks/connector-call-sources.mjs` (`docs/HOWTO.md` "Add a check": an entry in
+`tools/checks/index.json` and fixtures under `tools/checks/fixtures/connector-call-sources/`).
+- It fails when any migration under `packages/db/migrations/tenant/` other than
+  `0801_connector_calls.sql` names `connector_calls_source_check` but lacks one of the eight
+  values in that file's last `check (source in (…))`.
+- It passes on this branch.
+- It fails on a fixture copying a `3612` with `test`, `workflow` and `inbox` only (its
+  `expect.txt` names the missing values).
+
 Wire them in:
 
 - Drizzle descriptions in `packages/db/src/schema/tenant.ts` (as `inbox_settings`).
@@ -58,7 +68,7 @@ main has it gets a line `TSCHS03a: reuse existing <thing> instead of port` in `d
 ## Read
 
 - `docs/DECISIONS.md` lines starting `- TSCH (plan`; `autobuild/SPEC.md` Q37.32
-- `docs/HOWTO.md` "Add a migration", "Add a tenant table"
+- `docs/HOWTO.md` "Add a migration", "Add a tenant table", "Add a check"
 - `packages/db/migrations/tenant/3600_inbox_settings.sql`, `0801_connector_calls.sql`
 - `packages/db/test/inbox-tables.test.ts` lines 1–120; `packages/db/src/schema/tenant.ts` around `inbox_settings` (lines 1055–1080); `packages/db/src/tenant-tables.ts`
 
@@ -67,6 +77,7 @@ main has it gets a line `TSCHS03a: reuse existing <thing> instead of port` in `d
 - `packages/db/migrations/tenant/3720_*.sql`, `3721_*.sql`, `3723_*.sql`, `3724_*.sql`
 - `packages/db/src/schema/tenant.ts`, `packages/db/src/tenant-tables.ts` (additions)
 - `packages/db/test/tenant-rows.ts`, `client-role.extras.json` (additions), `packages/db/test/schedule-tables.test.ts` (new)
+- `tools/checks/connector-call-sources.mjs`, `tools/checks/index.json` (one entry), `tools/checks/fixtures/connector-call-sources/**` (new)
 - Measurement output as the tools write it: `autobuild/kpi.json`, `docs/acceptance/suites.json`, `docs/KPI_LOG.md`
 
 ## Do not change
@@ -87,6 +98,7 @@ main has it gets a line `TSCHS03a: reuse existing <thing> instead of port` in `d
   - the `commandId` index refuses a repeat with `created_by` null;
   - `connector_calls` accepts each of the eight source values and refuses another.
 - `pnpm test packages/db/test/tenant-tables.test.ts packages/db/test/security` passes, and `pnpm test:contract packages/db/test/contract/client-role.test.ts`
+- `node tools/checks/connector-call-sources.mjs` and `pnpm check:selftest` pass
 - `pnpm kpi:k1 --gate` passes with the three schedule tables covered, and `K4_STEP=TSCHS03a pnpm kpi:k4 --gate` passes (run both in the background)
 
 ## Out of scope

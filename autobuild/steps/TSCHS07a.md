@@ -66,7 +66,7 @@ Reuse before port (builder rule 15): anything you drop because main has it gets 
 
 ## Owns
 
-- `packages/server/src/schedule/calendly.ts`, `packages/server/test/schedule/calendly-connect.test.ts` (new)
+- `packages/server/src/schedule/calendly.ts`, `packages/server/test/schedule/calendly-connect.test.ts`, `packages/server/test/schedule/calendly-support.ts` (new)
 - `packages/server/src/domain.ts` (`tenantOrigin`), `packages/server/src/procedures/workflow-hooks.ts` (uses it)
 - `THIRD_PARTY.md` (rows), `docs/DECISIONS.md` (lines at the end)
 
@@ -77,7 +77,13 @@ Reuse before port (builder rule 15): anything you drop because main has it gets 
 ## Interfaces
 
 - Provides `connectCalendly`, `disconnectCalendly` (TSCHS09), the `tenant.schedule_calendly` row
-  (TSCHS07b, TSCHS08) and `tenantOrigin`.
+  and `tenantOrigin`.
+- Provides, exported from `schedule/calendly.ts`: `calendlyBoxOwner(…)`,
+  `openCalendlySigningKey(row)` and `calendlyCallbackUrl(tenantId, routeKey)`. TSCHS07b (the
+  route) and TSCHS08 (the re-subscribe) must use them; nobody else builds an owner tag, opens the
+  box or builds the URL.
+- Provides `packages/server/test/schedule/calendly-support.ts`: connect a tenant against the
+  gate's fake, and sign a delivery with its key. TSCHS07b and TSCHS08 import it.
 
 ## Done when
 

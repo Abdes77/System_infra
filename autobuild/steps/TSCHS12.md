@@ -15,7 +15,9 @@ Examine, in this order, each with the code path named:
    `packages/server/src/schedule/calendly.ts`, `tenant.schedule_calendly`): one tenant per route key, no take-over or release
    by another tenant, claim before the subscription, release on every failure.
 2. "Verify, then write" in `packages/server/src/routes/schedule-hooks.ts`: nothing read beyond
-   the route, the settings row and the box, nothing written, before the signature is proven;
+   the route, the `tenant.schedule_calendly` row and the box, and nothing written, before the
+   signature is proven. The route reads `tenant.schedule_settings` and the binding only after
+   the signature is proven;
    unknown key and bad signature indistinguishable; exact bytes; constant time; 180 s both sides.
 3. The signing key and the token: sealed, never in an answer, audit row, event, log line, job
    failure or call record (`ConnectorCallInput.clean` in `packages/server/src/connectors/call.ts`).

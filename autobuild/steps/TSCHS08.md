@@ -25,9 +25,10 @@ as `inbox/jobs.ts` does, and is listed in `registerServerJobs()` of
   3. A `confirmed` hold that ends in the future, whose record is gone or `cancelled`, becomes
      `cancelled` (a member cancelled or deleted the record in the generic screens).
   4. A `confirmed` future hold whose record's `starts_at` or `ends_at` changed takes the record's
-     times through `writeHold` (TSCHS05: the lock, then the overlap query, the hold itself
-     excluded). When the query finds an overlap, the move is skipped and counted; it never
-     relies on a database error, which would abort the run's transaction.
+     times through `writeHold` (TSCHS05: the lock, then the overlap query and the day count, the
+     hold itself excluded). When `writeHold` answers either refusal (`schedule_slot_taken` or
+     `schedule_day_full`), the move is skipped and counted; it never relies on a database
+     error, which would abort the run's transaction.
 - All hold changes of the run go in one `ctx.commit` (audit `schedule.holds.sweep`, counts and
   booking ids only).
 
@@ -35,7 +36,8 @@ as `inbox/jobs.ts` does, and is listed in `registerServerJobs()` of
 `automation`, feature `schedule.calendly`, `everySeconds` 86,400.
 - A tenant without a `tenant.schedule_calendly` row does nothing.
 - Otherwise it calls `webhook_get` through `callConnector` (source `schedule`, idempotency key
-  `ctx.idempotencyKey`), and handles the answer:
+  `ctx.idempotencyKey`), and handles the answer. It uses `openCalendlySigningKey` and
+  `calendlyCallbackUrl` of TSCHS07a:
   - an active subscription stores `synced_at`;
   - a `404` or a non-active state subscribes again: first `webhook_delete` of the old URI (a
     `404` is fine), then `webhook_subscribe` with the same callback URL and the sealed signing key
@@ -59,7 +61,7 @@ subscription.
     committed;
   - the batch and `again`;
   - an unbound tenant.
-- `calendly-sync.test.ts`, with the gate's fakes:
+- `calendly-sync.test.ts`, with the gate's fakes and `calendly-support.ts` (TSCHS07a):
   - active;
   - missing, then deleted and subscribed again;
   - `409` and `401` stored as refusals;

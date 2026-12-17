@@ -218,6 +218,8 @@
         "pnpm test packages/db/test/schedule-tables.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/security",
         "pnpm test:contract packages/db/test/contract/client-role.test.ts",
         "! grep -il 'create extension' packages/db/migrations/tenant/372*.sql",
+        "node tools/checks/connector-call-sources.mjs",
+        "pnpm check:selftest",
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 900

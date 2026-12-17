@@ -36,7 +36,7 @@ is the record people see.
   `task`'s. The template opens and upgrades without conflict.
 - **Q37.32 Tables.** Tenant `3720_schedule_settings.sql`, `3721_schedule_holds.sql`; platform
   `3722_schedule_hook_routes.sql` with `platform_api.schedule_route_claim/_release/_find`, as
-  design 3. Protected, Drizzle, row factories, `client-role.extras.json`.
+  design 3. Protected, Drizzle, row factories, `client-role.extras.json`. (changed by the plan review: 3723, 3724; lock and overlap query in `holds.ts`; `docs/DECISIONS.md`)
 - **Q37.33 Binding and settings.** `schedule.settings.bind` (by keys, as part 36 D2),
   `schedule.settings.get`, `.set` (`customize`): meeting hours per weekday, time zone, slot step,
   meeting length, buffers, minimum lead time, days ahead, at most per day (zod, from the source's
@@ -51,7 +51,7 @@ is the record people see.
   writes the hold (a unique range per tenant through an exclusion constraint on
   `schedule_holds (tenant_id, tstzrange(starts_at, ends_at)) where state <> 'cancelled'`), then
   creates the booking record (ids first, `commandId`); `schedule.cancel({ bookingId })`. A member
-  books through their own store rights; the AI (TSCH2) through the system store.
+  books through their own store rights; the AI (TSCH2) through the system store. (changed by the plan review: 3723, 3724; lock and overlap query in `holds.ts`; `docs/DECISIONS.md`)
 - **Q37.36 Calendly.** Connector `calendly` (fixed host `api.calendly.com`, secret personal access
   token, operations `event_types`, `scheduling_link`, `webhook_subscribe`); route
   `POST /api/schedule/hooks/calendly` (body 1 MiB, `Calendly-Webhook-Signature` HMAC proved first,

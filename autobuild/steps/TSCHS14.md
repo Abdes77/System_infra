@@ -28,6 +28,11 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4); `autobuild/SPEC.md` Q37.40
 - `docs/BUILD_REPORT.md`: "## Final build, track TSCH": what was built, what was reused instead of
   ported (the `TSCH…: reuse existing` lines of `docs/DECISIONS.md`), the KPI readings of TSCHS13,
   what is not verified (live Calendly), the reviews done on Opus with Fable owed.
+- Your report has a line under `For the chain session:`, and `docs/DECISIONS.md` a line at its
+  end: TINB2's `3612`, TINT's and T09F's re-creations of `connector_calls_source_check` must
+  carry the eight-value union (`test`, `workflow`, `datasource`, `import`, `script`, `inbox`,
+  `integrations`, `schedule`). `tools/checks/connector-call-sources.mjs` (TSCHS03a) enforces it
+  on every branch that merges `main`.
 - `THIRD_PARTY.md`: complete; one row per ported file (compare with the files whose header or
   report says "ported"), no empty cell.
 
@@ -40,7 +45,7 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4); `autobuild/SPEC.md` Q37.40
 
 ## Owns
 
-- Added lines in `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/HUMAN_TODO.md`, `docs/BUILD_REPORT.md`, `THIRD_PARTY.md`
+- Added lines in `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/HUMAN_TODO.md`, `docs/BUILD_REPORT.md`, `THIRD_PARTY.md`, `docs/DECISIONS.md` (one line at the end)
 
 ## Do not change
 

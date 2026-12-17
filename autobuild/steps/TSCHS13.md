@@ -30,7 +30,8 @@ The track meets "A track is finished when" of `autobuild/CHAIN.md` and every KPI
    for TSCHS03a, TSCHS03b, TSCHS04a, TSCHS07a, TSCHS07b, TSCHS09, TSCHS12, and
    `autobuild/FABLE_OWED.md` names each of them.
 8. Each requirement of `autobuild/SPEC.md` (Q37.30 to Q37.40): one line in the report naming the
-   test or file that proves it.
+   test or file that proves it. Q37.35 as changed by the plan review is proven by KS2, the race
+   cases of `packages/server/test/schedule/book.test.ts` and `TSCH attack 8`.
 
 Write each reading, with target and verdict, as rows of `docs/KPI_LOG.md` (added lines only). A
 missed KPI target is reported, not hidden, and does not stop the documents step. This step

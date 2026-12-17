@@ -42,6 +42,15 @@ and `isolation-inputs/types.ts`) binds each tenant's schedule and gives it a boo
 needed, a `calendly` connection against the gate's fake. The read-only stage matrix
 (`packages/server/test/billing-stage/matrix.test.ts`) calls them from these inputs.
 
+Procedure table: `packages/api-contract/test/contract.test.ts` holds the contract against the
+table of `docs/ARCHITECTURE.md` section 10 ("## 10. API contracts"). Add these rows (added lines
+only, after the `inbox.*` rows, in their format):
+- `schedule.settings` (feature `schedule.core`, grant `customize`) | `get`, `set`, `bind`
+- `schedule.calendly` (feature `schedule.calendly`, grant `customize`) | `connect`, `disconnect`
+- `schedule` (feature `schedule.core`, no grant) | `slots`, `book`, `cancel`
+- `schedule.bookings` (feature `schedule.core`, no grant) | `upcoming`
+Each row carries a short note in parentheses (track TSCH, `docs/design/part-37.md` §4).
+
 Tests `packages/server/test/procedures/schedule.test.ts` (as `procedures/inbox.test.ts`): each
 procedure's happy path through the API; feature off → `NOT_FOUND`; a member without `customize`
 → `FORBIDDEN` on the settings and Calendly procedures; a viewer cannot book or cancel; the same
@@ -57,6 +66,7 @@ Reuse before port (builder rule 15): each dropped piece gets a line `TSCHS09: re
 - `packages/server/src/procedures/inbox.ts` lines 1–140; `procedures/index.ts`
 - `packages/server/test/isolation-inputs/inbox.ts`, `types.ts`; `packages/server/test/isolation/world.ts` lines 640–720
 - `packages/server/test/procedures/inbox-admin.test.ts` lines 1–80 (test shape)
+- `packages/api-contract/test/contract.test.ts` lines 1–75; `docs/ARCHITECTURE.md` lines 1580–1595 (the `inbox.*` rows)
 - `grep -n '^export' packages/server/src/schedule/*.ts`; then `packages/server/src/schedule/calendly.ts` only for the signatures of `connectCalendly` and `disconnectCalendly`
 
 ## Owns
@@ -65,6 +75,7 @@ Reuse before port (builder rule 15): each dropped piece gets a line `TSCHS09: re
 - `packages/server/src/procedures/schedule.ts` (new), `procedures/index.ts` (one line)
 - `packages/server/test/isolation-inputs/schedule.ts` (new), `isolation-inputs/types.ts`, `packages/server/test/isolation/world.ts` (additions)
 - `packages/server/test/procedures/schedule.test.ts` (new)
+- `docs/ARCHITECTURE.md` section 10 (four added rows)
 - Measurement output as `pnpm kpi:k1` writes it (`autobuild/kpi.json`, `docs/KPI_LOG.md`)
 
 ## Do not change

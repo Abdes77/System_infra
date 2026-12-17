@@ -13,6 +13,8 @@ signature is proven. Design `docs/design/part-37.md` M2, 5; `autobuild/SPEC.md` 
    - The signature is checked with the existing `verifyWebhookSignature` of
      `packages/server/src/workflows/hook-signature.ts` (header `calendly-webhook-signature`,
      tolerance 180 s).
+   - The route opens the signing key with `openCalendlySigningKey(row)` of TSCHS07a, never on
+     its own.
    - `applyCalendlyDelivery(tenantId, delivery)` writes through `scheduleRecords(tenantId)`
      (TSCHS04a) only.
    - `invitee.created`:
@@ -49,9 +51,19 @@ signature is proven. Design `docs/design/part-37.md` M2, 5; `autobuild/SPEC.md` 
      - the same delivery twice writes once;
      - a Calendly booking over an existing member booking is still recorded;
      - cancel, an ignored event, and a tenant without the feature.
-   - It ends with the walking skeleton: connect (TSCHS07a) → a signed `invitee.created` → the
-     record through the system store, busy in `scheduleSlots` → a member's `bookSlot` there gives
-     `schedule_slot_taken` → a signed `invitee.canceled` → the slot free again.
+   - It ends with the walking skeleton:
+     1. connect, with `calendly-support.ts` of TSCHS07a;
+     2. a signed `invitee.created`;
+     3. the record is readable through the system store and the span is busy in
+        `scheduleSlots`;
+     4. booking that span's slot id gives `schedule_slot_unavailable` (`findSlot` refuses
+        first);
+     5. a slot id taken from `scheduleSlots` before the delivery and booked after it gives
+        `schedule_slot_taken`;
+     6. a signed `invitee.canceled`;
+     7. the slot is free again.
+   - Import test helpers only from `calendly-support.ts` and `calendly-fixtures.ts`, never from a
+     `.test.ts` file.
 
 Ported files keep a header naming the source and get `THIRD_PARTY.md` rows. Reuse before port
 (builder rule 15): anything you drop because main has it gets a line `TSCHS07b: reuse existing
@@ -61,7 +73,7 @@ Ported files keep a header naming the source and get `THIRD_PARTY.md` rows. Reus
 
 - `autobuild/SPEC.md` Q37.36; `docs/design/part-37.md` 5
 - `packages/server/src/routes/inbox-hooks.ts` (whole), `routes/index.ts`; `packages/server/src/workflows/hook-signature.ts`
-- `packages/server/src/schedule/{records,holds,slots,book,calendly}.ts` (TSCHS04a, TSCHS05, TSCHS07a); `packages/server/test/schedule/calendly-connect.test.ts` (the connect helpers)
+- `packages/server/src/schedule/{records,holds,slots,book,calendly}.ts` (TSCHS04a, TSCHS05, TSCHS07a); `packages/server/test/schedule/calendly-support.ts` (TSCHS07a)
 - Source: `packages/scheduling/src/calendly/webhook.ts`, `testing/fixtures.ts`, `server/calendly-hook.ts` lines 80–287 (the state changes)
 
 ## Owns
@@ -72,7 +84,7 @@ Ported files keep a header naming the source and get `THIRD_PARTY.md` rows. Reus
 
 ## Do not change
 
-- Every frozen file; `packages/server/src/workflows/**`; the tests of TSCHS04a–TSCHS07a; migrations; `e2e/**`.
+- Every frozen file; `packages/server/src/workflows/**`; the tests of TSCHS04a–TSCHS07a (`calendly-support.ts` included); migrations; `e2e/**`.
 
 ## Interfaces
 
