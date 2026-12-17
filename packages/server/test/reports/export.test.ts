@@ -13,6 +13,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { readFakePdfs } from '../../src/adapters/pdf.ts';
 import { buildPrint } from '../../src/print/build.ts';
 import { PrintRenderError } from '../../src/print/load.ts';
+import { createOutput } from '../../src/print/outputs.ts';
 import { exportReport, ReportExportError } from '../../src/reports/export.ts';
 import { accessOf, type PrintWorkspace } from '../print/support.ts';
 import {
@@ -22,6 +23,7 @@ import {
   DEAL,
   dateIn,
   exportWorkspace,
+  inChange,
   MARK,
   NAME,
   nameUser,
@@ -277,5 +279,21 @@ describe('exportReport: refusals', () => {
     expect(await codeOf(exportReport(ws.db, { outputId: newId() }))).toBe('report_output_missing');
     expect(alpha.id).toBeTruthy();
     expect(await codeOf(exportReport(ws.db, { outputId: alpha.id }))).toBe('report_output_missing');
+    // A print output of this tenant, even one naming a report page, is never built as a report.
+    const print = await inChange(ws, (tx) =>
+      createOutput(tx, {
+        userId: ws.members.admin.userId,
+        source: 'print',
+        format: 'pdf',
+        pageId: REPORTS.main,
+        typeId: DEAL,
+        recordId: alpha.id,
+        lang: 'en',
+        permVersion: 1,
+      }),
+    );
+    const before = readFakePdfs().length;
+    expect(await codeOf(exportReport(ws.db, { outputId: print.id }))).toBe('report_output_missing');
+    expect(readFakePdfs()).toHaveLength(before);
   });
 });

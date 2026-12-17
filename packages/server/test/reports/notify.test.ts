@@ -7,8 +7,9 @@
 // second run of a done row sends nothing. When `reports.export` is off, the run is skipped and
 // nothing is made.
 import { Buffer } from 'node:buffer';
+import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { jobByName } from '@erp/jobs';
+import { enqueueJob, jobByName } from '@erp/jobs';
 import { closeJobsHarness, type RanJob, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { objectStore } from '../../src/adapters/object-store.ts';
@@ -21,13 +22,15 @@ import {
   REPORTS_EXPORT_XLSX_JOB,
 } from '../../src/jobs/reports-export.ts';
 import { getKind } from '../../src/notifications/kinds.ts';
-import { type OutputRow, readOutput } from '../../src/print/outputs.ts';
+import { createOutput, type OutputRow, readOutput } from '../../src/print/outputs.ts';
 import { accessOf, inTenant, type PrintWorkspace } from '../print/support.ts';
 import {
   DEAL,
   exportWorkspace,
   fileRowOf,
   finishedAt,
+  inChange,
+  jobOf,
   MARK,
   NAME,
   notificationsOf,
@@ -343,5 +346,28 @@ describe('the jobs: failures', () => {
     await queueAgain(ws, { ...row, format: 'pdf' });
     expect(exportsOf(await run())).toEqual(['done']);
     expect(await rowOf(row.id)).toEqual(row);
+    // A queued print output and an unknown id, on both report jobs: nothing happens.
+    const print = await inChange(ws, (tx) =>
+      createOutput(tx, {
+        userId: ws.members.admin.userId,
+        source: 'print',
+        format: 'pdf',
+        pageId: row.pageId,
+        lang: 'en',
+        permVersion: 1,
+      }),
+    );
+    const unknown = newId();
+    await inChange(ws, async (tx) => {
+      for (const format of ['pdf', 'xlsx'] as const) {
+        await enqueueJob(tx, jobOf(format), { outputId: print.id });
+        await enqueueJob(tx, jobOf(format), { outputId: unknown });
+      }
+    });
+    expect(exportsOf(await run())).toEqual(['done', 'done', 'done', 'done']);
+    expect(await rowOf(print.id)).toEqual(print);
+    expect(seam.renders).toBe(0);
+    expect(await toldAbout('report.failed', print.id)).toEqual([]);
+    expect(await auditOf(print.id, 'report.export_started')).toEqual([]);
   });
 });
