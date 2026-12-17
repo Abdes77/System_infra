@@ -383,8 +383,9 @@ app). To check it: `SENTRY_DSN=<dsn> pnpm test:live sentry` (`docs/HUMAN_TODO.md
 ready, `503` when it is not. Every answer carries `cache-control: no-store`. One evaluation of the
 facts answers a whole process for 15 s (a second one never starts while one is running), so a
 monitor that polls faster sees the same answer. Anyone gets `{"status":"ready"}` or
-`{"status":"not_ready"}`; the caller who sends `Authorization: Bearer <CRON_SECRET>` also gets
-`{"status":…,"codes":[…]}`, the codes below in this order. Without the token, or with a wrong one,
+`{"status":"not_ready"}`; the caller who sends `Authorization: Bearer <CRON_SECRET>` (or the
+header `x-cron-secret`, as the cron route accepts) also gets `{"status":…,"codes":[…]}`, the codes
+below in this order. Without the token, or with a wrong one,
 no code is shown.
 
 | Code | Meaning | What to do |
