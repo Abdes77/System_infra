@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-17 22:33: T21B reported ready to merge (PR #55, head 179fac5c). Static checks passed: one new migration (2100) whose three tenant tables have primary keys starting with tenant_id and use tenant_fn.protect; no SECURITY DEFINER; no contract file changed; acceptance caps unchanged. Of the two removed `expect` lines, one is a count raised from 21 to 24 `keep` tables and the other moved into a shared helper. The clean-copy gate is running (`pnpm verify` passed in 623 s; e2e running). T19W has opened PR #54 and is closing. With both finished, two places are free: T11D (session_01LiNex3VmwfrNWSxrP77spC) and T13C (session_01LiNex1Qh461Ns8HtFFoqWD) started, branches fast-forwarded to the current claude/final-build.
+
 - 2026-12-17 16:03: the old T06A session saved its work (607d7e8, `autobuild/failed/T06AS01.wip.patch`) and stopped. The new T06A session (session_01LiNex33pk38p6sd7L9yEQg) takes over, applies the patch and runs attempt 3 of T06AS01.
 
 - 2026-12-17 16:02: T06A attempt 2 of T06AS01 timed out the same way: its own code passes, but `pnpm verify` takes 1,087 to 1,109 s on its container. Two attempts remain. Decision: move T06A to a fresh container. The old session saves its work as `autobuild/failed/T06AS01.wip.patch`, pushes, deletes its check-in and stops; a new session takes over the run (`ab.mjs takeover`), applies the patch and runs the gate.

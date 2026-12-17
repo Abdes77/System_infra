@@ -799,14 +799,15 @@
         "T11C"
       ],
       "steps_estimate": 8,
-      "state": "external",
+      "state": "running",
       "branch": "claude/final-build-t11d",
-      "session": null,
+      "session": "session_01LiNex3VmwfrNWSxrP77spC",
       "pr": null,
       "priority": 6,
       "order_before_9dec": 4,
       "prev_state": "prepared",
-      "owner": "chain-b"
+      "owner": "chain-b",
+      "started": "2026-12-17T22:33Z"
     },
     {
       "id": "T11E",
@@ -1047,14 +1048,15 @@
       "groups": "F13",
       "needs": [],
       "steps_estimate": 10,
-      "state": "external",
+      "state": "running",
       "branch": "claude/final-build-t13c",
-      "session": null,
+      "session": "session_01LiNex1Qh461Ns8HtFFoqWD",
       "pr": null,
       "priority": 4,
       "order_before_9dec": 2,
       "prev_state": "prepared",
-      "owner": "chain-b"
+      "owner": "chain-b",
+      "started": "2026-12-17T22:33Z"
     },
     {
       "id": "T13D",
@@ -1919,7 +1921,7 @@
         "T04"
       ],
       "steps_estimate": 9,
-      "state": "running",
+      "state": "ready",
       "branch": "claude/final-build-t19w",
       "session": "session_01LiNex3vzVmr3w7MDV5PY5s",
       "pr": null,
@@ -2046,7 +2048,7 @@
       "groups": "V1",
       "needs": [],
       "steps_estimate": 7,
-      "state": "running",
+      "state": "ready",
       "branch": "claude/final-build-t21b",
       "session": "session_01LiNewzFrwkzRUT4rjN6xCj",
       "pr": null,
