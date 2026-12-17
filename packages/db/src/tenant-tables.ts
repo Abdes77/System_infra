@@ -94,6 +94,10 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   workflow_hooks: { restore: 'keep' },
   workflow_hook_receipts: { restore: 'keep' },
   workflow_usage: { restore: 'keep' },
+  // T06A: the change log is evidence of what changed (and the feed's readers count on it moving
+  // only forward); a feed epoch never goes back, or a cursor of the earlier numbers would pass.
+  change_log: { restore: 'keep' },
+  change_feed_epoch: { restore: 'keep' },
   // counter: sequences of issued numbers.
   record_counters: { restore: 'counter', columns: ['next_value'] },
   // guard: a run is refused when the tenant's live rows differ from the snapshot's.

@@ -77,9 +77,17 @@ describe('the kinds of design part 38, 2.4', () => {
   // The tables of the tracks merged into main before TRST1 (T02B, T07C, T10A, TINB) are classified
   // at TRST1's merge of main (docs/DECISIONS.md, "TRST1 merge of main"); T08E's nine workflow
   // tables at its merge (docs/DECISIONS.md, "T08E (restore manifest)").
+  // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
+  const FEED_KEEP = ['change_log', 'change_feed_epoch'];
+  it('keeps the change log and the feed epoch, 23 keep in all (T06A)', () => {
+    expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
+    expect(of('keep')).toHaveLength(23);
+  });
+
   it('has 40 restore, 21 keep, one counter, two transient and one guard', () => {
     expect(of('restore')).toHaveLength(40);
-    expect(of('keep')).toHaveLength(21);
+    // T06A's two tables are counted by the case after this one.
+    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(21);
     expect(of('counter')).toEqual(['record_counters']);
     expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);
     expect(of('transient')).toEqual(['restore_stage', 'records_copy_dirty']);
