@@ -110,3 +110,7 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TVSP | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/archive/TVSP/PLAN_REVIEW.md` |
 | TVSP | TVSPS04 | review of the shared test setup (`packages/db/src/testing.ts`, `tools/db/global-setup.mjs`, `tools/db/lib.mjs`, `vitest.config.ts`): no review passed its gate (the split test run timed out), so the step is "not reviewed"; a first review is owed, then the Fable look | `git log --oneline --grep '^TVSPS04'`: 7fa01cb1, 09e06ec4 |
 | TVSP | TVSPS05a | second look at the review of the changed isolation and permission test helpers (`packages/server/test/isolation/world.ts`, `packages/server/test/permissions/support.ts`, `packages/permissions/test/matrix/part-03.test.ts`, `packages/server/test/email/tenant-support.ts`; no product code; reviewed on Opus at high, K1 and K2 pass) | 8288033f, f95aecb4 |
+| TOBX | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/archive/TOBX/PLAN_REVIEW.md` |
+| TOBX | TOBXS01 | second look at the review of the scrub patterns (done on Opus at high) | `9467e8e`, `826b93a` |
+| TOBX | TOBXS02 | second look at the independent review (section 12) of the route limiter and `clientIp`, the track session's extra review of the review commit, and the closing repair (done on Opus at high) | `autobuild/archive/TOBX/FABLE_OWED.md` |
+| TOBX | TOBXS04 | second look at the independent review (section 12) of `GET /api/health/ready` (done on Opus at high) | `1df521a`, `5e72599` |
