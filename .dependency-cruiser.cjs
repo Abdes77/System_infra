@@ -267,6 +267,18 @@ forbidden.push({
   },
 });
 
+// The portal function never loads the member path (design part 20, 4.2): nothing of
+// `packages/server/src/portal/` imports `auth/` (the sign-in library), `billing/` (it re-exports
+// the Stripe plugin) or `procedures/`; what it shares with the member API lives in `middleware/`.
+forbidden.push({
+  name: 'portal-no-member-path',
+  comment:
+    'packages/server/src/portal/ imports nothing of packages/server/src/auth, billing or procedures, so the portal function never loads the sign-in library',
+  severity: 'error',
+  from: { path: '^packages/server/src/portal/' },
+  to: { path: '^packages/server/src/(auth|billing|procedures)/' },
+});
+
 const ruleSet = {
   forbidden,
   options: {
