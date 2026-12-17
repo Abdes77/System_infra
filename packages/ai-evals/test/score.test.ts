@@ -10,6 +10,8 @@ import {
   DEFAULT_THRESHOLDS,
   DEMO_PROFILE,
   defineRubric,
+  EvalConfigError,
+  failureClass,
   GENERIC_RUBRIC,
   gradeConversation,
   type JudgeResult,
@@ -221,6 +223,17 @@ describe('gradeConversation, stand-in', () => {
     expect(() => grade(good, judged({ base: 5 }, good, true), 'live')).toThrow(
       'cannot be graded by the stand-in judge',
     );
+    // A setup mistake, classified as such: no later attempt can fix it.
+    const error = (() => {
+      try {
+        grade(good, judged({ base: 5 }, good, true), 'live');
+      } catch (caught) {
+        return caught;
+      }
+      return undefined;
+    })();
+    expect(error).toBeInstanceOf(EvalConfigError);
+    expect(failureClass(error)).toBe('config');
   });
 
   it('a verdict of the stand-in judge yields no score, end to end', async () => {

@@ -12,6 +12,7 @@
 // - `stand-in`: stand-ins did. There are no scores (a stand-in judge evaluates nothing), and the
 //   only thing that can fail a conversation is a rule the bot enforces in code (`guarantee:
 //   'code'`), because that is the only part of the bot a stand-in run really exercises.
+import { EvalConfigError } from '../errors.ts';
 import type { RunMode } from '../types.ts';
 import { floorOf } from './rubric.ts';
 import type {
@@ -42,8 +43,9 @@ export interface GradeInput {
 export function gradeConversation(input: GradeInput): ScenarioGrade {
   const { mode, checks, judge, rubric } = input;
   if (mode === 'live' && judge.standIn) {
-    // A stand-in verdict has no scores; in a live run it would pass on checks alone.
-    throw new Error('A live run cannot be graded by the stand-in judge.');
+    // A stand-in verdict has no scores; in a live run it would pass on checks alone. A setup
+    // mistake no later attempt can fix, so it is a configuration error (`failureClass` 'config').
+    throw new EvalConfigError('A live run cannot be graded by the stand-in judge.');
   }
   const judged = mode === 'live';
   const ids = rubric.criteria.map((criterion) => criterion.id);
