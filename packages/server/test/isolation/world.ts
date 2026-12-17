@@ -375,6 +375,57 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
           },
         },
       },
+      {
+        id: own.reportPageId,
+        kind: 'page',
+        key: 'x_own_report',
+        rev: 1,
+        body: {
+          title: en(`${sentinel} report`),
+          params: [],
+          vars: [
+            { name: 'from', type: 'date' },
+            { name: 'to', type: 'date' },
+          ],
+          feature: 'reports.pages',
+          root: {
+            id: newId(),
+            type: 'stack',
+            v: 1,
+            settings: {},
+            children: [
+              {
+                id: newId(),
+                type: 'report.params',
+                v: 1,
+                settings: {
+                  items: [
+                    { kind: 'period', fromVar: 'from', toVar: 'to', initial: 'last12Months' },
+                  ],
+                },
+              },
+              {
+                id: newId(),
+                type: 'report.table',
+                v: 1,
+                settings: {
+                  typeId: shared.sharedTypeId,
+                  title: en(`${sentinel} table`),
+                  range: { fieldId: 'createdAt', fromVar: 'from', toVar: 'to' },
+                  groupBy: { field: shared.nameFieldId },
+                  measures: [{ key: 'n', fn: 'count' }],
+                },
+              },
+              {
+                id: newId(),
+                type: 'report.export',
+                v: 1,
+                settings: { formats: ['pdf', 'xlsx'] },
+              },
+            ],
+          },
+        },
+      },
     ],
   };
 }
@@ -567,6 +618,7 @@ async function buildTenant(
     stepId: newId(),
     printPageId: newId(),
     printEmailPageId: newId(),
+    reportPageId: newId(),
   };
   await commitVersion(db, actor, {
     source: 'provision',
@@ -886,6 +938,37 @@ async function buildTenant(
     }),
     events: (row) => [{ topic: 'print.requested', payload: { outputId: row.id } }],
   });
+  // A report export of each format the owner asked for (part 10, T10B), `queued`: the jobs
+  // `reports.export.pdf` and `reports.export.xlsx` make them.
+  const reportOutput = async (format: 'pdf' | 'xlsx'): Promise<string> => {
+    const outputId = newId();
+    await commitChange(db, {
+      actor: { userId: user(ownerEmail), staffId: null, requestId: actor.requestId },
+      action: 'report.export_requested',
+      object: { kind: 'print_output', id: outputId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: (tx) =>
+        createOutput(tx, {
+          id: outputId,
+          userId: user(ownerEmail),
+          source: 'report',
+          format,
+          pageId: own.reportPageId,
+          lang: 'en',
+          vars: {},
+          permVersion: permissionsVersion(
+            [shared.roleId],
+            Math.max(...versions.map((v) => v.version)),
+          ),
+        }),
+      audit: (row) => ({ outputId: row.id, pageId: own.reportPageId, format }),
+      events: (row) => [{ topic: 'report.export_requested', payload: { outputId: row.id } }],
+    });
+    return outputId;
+  };
+  const reportPdfOutputId = await reportOutput('pdf');
+  const reportXlsxOutputId = await reportOutput('xlsx');
   const ids: TenantIds = {
     tenantId: seeded.tenantId,
     host: seeded.host,
@@ -946,6 +1029,9 @@ async function buildTenant(
     printPageId: own.printPageId,
     printEmailPageId: own.printEmailPageId,
     printOutputId,
+    reportPageId: own.reportPageId,
+    reportPdfOutputId,
+    reportXlsxOutputId,
   };
   const tenant: Tenant = {
     ids,
@@ -999,6 +1085,9 @@ async function buildTenant(
       ids.printPageId,
       ids.printEmailPageId,
       ids.printOutputId,
+      ids.reportPageId,
+      ids.reportPdfOutputId,
+      ids.reportXlsxOutputId,
     ],
     draftTypeId: draftType.id,
   };

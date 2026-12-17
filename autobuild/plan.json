@@ -721,8 +721,7 @@
         "packages/permissions",
         "packages/print",
         "packages/config",
-        "packages/server/test/print",
-        "packages/server/src/print/load.ts"
+        "packages/server/test/print"
       ]
     },
     {

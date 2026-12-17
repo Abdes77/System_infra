@@ -63,6 +63,7 @@ import {
   ownOutput,
   PDF_CONTENT_TYPE,
   readOutput,
+  XLSX_CONTENT_TYPE,
 } from '../print/outputs.ts';
 import { findTemplate, listTemplates } from '../print/template.ts';
 import { impl } from './base.ts';
@@ -74,8 +75,6 @@ export const PRINT_LANGUAGES: readonly string[] = ['en', 'ar-XB'];
 export const MAX_PRINT_PENDING = 10;
 /** How long a download link works: 60 seconds. */
 export const PRINT_DOWNLOAD_SECONDS = 60;
-/** The content type of a spreadsheet output (report exports). */
-const XLSX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** An IANA name: `UTC`, `Europe/Paris`, `America/Argentina/Buenos_Aires`, `Etc/GMT+1`. */
@@ -477,6 +476,9 @@ export const print = {
       const record = await readable(store, typeId, recordId);
       if (!record) throw new NotFoundError('unknown record');
       const output = await copyAllowed(ctx, own, { unattached: true });
+      // A report is about no record (design 2.21 speaks of documents): its file stays in "My
+      // files". Refused after the copy rule (a stale file keeps its answer), before any change.
+      if (output.source === 'report') throw refuse('outputId', 'report_not_attachable');
       attachableField(ctx, typeId, fieldId);
       const ref = { outputId: output.id, userId: user.id, fileId: output.fileId as string };
       const target = { typeId: record.typeId, recordId: record.id, fieldId };

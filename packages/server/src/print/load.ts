@@ -16,7 +16,8 @@
 // see as `null` in each group (that measure never reaches the store), is `null` when its
 // `groupBy` or `thenBy` is hidden or unknown, and gets labels and names for the ids of its keys.
 // Print templates never set the flag and load as before. `deadline` stops a load before the next
-// store call (`PrintDeadlineError`), and `empty` says why lists and totals came back empty.
+// store call (`PrintDeadlineError`), and `empty` says why lists and totals came back empty. The
+// people named by a report's person variables (`personVars`) are named as the others are.
 import type { ResolvedRecordType } from '@erp/config';
 import type { TenantDb } from '@erp/db';
 import { type ImageData, textDir } from '@erp/print';
@@ -137,6 +138,11 @@ export interface LoadPrintInput {
    * `PrintDeadlineError`. Absent: no deadline.
    */
   deadline?: number | undefined;
+  /**
+   * Names of page variables (`scope.vars`) that hold a person's id (a `report.params` item of
+   * kind `user`): those people are named with the others, so a parameter prints a name.
+   */
+  personVars?: readonly string[] | undefined;
 }
 
 /** Why lists and totals came back empty (`null`), and totals that were cut. */
@@ -170,6 +176,7 @@ type FValue = NonNullable<RecordResult['value']>;
 type QueryScope = Pick<Scope, 'today' | 'page' | 'vars'>;
 
 const SEP = '\u0000';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const recordKey = (typeId: string, id: string) => `${typeId}${SEP}${id}`;
 const formulaKey = (typeId: string, id: string, formula: string) =>
   `${typeId}${SEP}${id}${SEP}${formula}`;
@@ -722,6 +729,12 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
     }
   }
   for (const f of formulas.values()) idsOfValue(f.type, f.stored, labelIds, peopleIds);
+  // The people the page's person variables name (a report's `user` parameter).
+  for (const name of input.personVars ?? []) {
+    const vars = scope.vars ?? {};
+    const value = Object.hasOwn(vars, name) ? vars[name] : null;
+    if (typeof value === 'string' && UUID.test(value)) peopleIds.add(value.toLowerCase());
+  }
   // The ids in the keys of report totals grouped by a reference or a person.
   for (const need of needs) {
     if (need.source !== 'records' || need.kind !== 'totals' || !need.report) continue;

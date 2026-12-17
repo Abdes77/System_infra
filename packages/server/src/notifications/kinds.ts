@@ -185,3 +185,28 @@ export const COMMENT_ON_OWNED = defineNotificationKind({
   defaults: { inbox: true, email: 'digest', push: false },
   titleKey: 'comment.on_owned.title',
 });
+
+// The kinds of report exports (docs/design/part-10.md 2.25, 4.3 "Server"): the person who asked
+// for an export is told when the file is made or could not be made, in the change that marks the
+// output done or failed. The notification holds the output's id only and leads to "My files".
+
+/** Where a report notification leads: the person's files. */
+const outputsLink = (): string => '/outputs';
+
+/** A report export the person asked for is made. */
+export const REPORT_READY = defineNotificationKind({
+  key: 'report.ready',
+  feature: 'reports.export',
+  defaults: { inbox: true, email: 'off', push: false },
+  titleKey: 'report.ready.title',
+  link: outputsLink,
+});
+
+/** A report export the person asked for could not be made. */
+export const REPORT_FAILED = defineNotificationKind({
+  key: 'report.failed',
+  feature: 'reports.export',
+  defaults: { inbox: true, email: 'off', push: false },
+  titleKey: 'report.failed.title',
+  link: outputsLink,
+});

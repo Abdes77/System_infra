@@ -54,6 +54,7 @@ export {
   listOutputs,
   type NewOutput,
   OUTPUT_KEEP_DAYS,
+  type OutputFileKind,
   type OutputFormat,
   type OutputPosition,
   type OutputRow,
@@ -64,9 +65,11 @@ export {
   outputIn,
   PDF_CONTENT_TYPE,
   PRINT_OUTPUT_KIND,
+  REPORT_EXPORT_KIND,
   readOutput,
   type StoredOutputFile,
   storeOutputFile,
+  XLSX_CONTENT_TYPE,
 } from './outputs.ts';
 export { type RenderDocumentInput, type RenderedDocument, renderDocumentPdf } from './render.ts';
 export {

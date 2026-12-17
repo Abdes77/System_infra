@@ -68,6 +68,15 @@
       "user": "Person",
       "text": "Text",
       "number": "Number"
+    },
+    "notice": {
+      "leftOut": "{count} blocks of the page are not part of the file",
+      "firstRows": "{count} lists show their first rows only",
+      "hidden": "{count} fields you may not see are left empty",
+      "calculated": "{count} calculated columns could not be computed and are left empty",
+      "tooSlow": "{count} parts took too long to read and are left empty",
+      "refused": "{count} parts could not be read and are left empty",
+      "groupsTruncated": "{count} totals have more groups than a file holds and show the first ones"
     }
   }
 }

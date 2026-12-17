@@ -7,10 +7,11 @@
   "current": {
     "id": "T10BS04",
     "phase": "build",
-    "attempt": 1,
+    "attempt": 2,
     "base": "f11d357c704c1b31514f731ecd13e21a887ba4b6",
     "issued": false,
-    "issued_at": "2026-12-17T15:11:43Z"
+    "issued_at": "2026-12-17T16:05:40Z",
+    "idle": 0
   },
   "steps": {
     "T10BS01": {
@@ -55,7 +56,7 @@
     },
     "T10BS04": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     },
     "T10BS05": {
       "status": "todo",
@@ -108,5 +109,13 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-11T11:09:01Z",
-  "taken_over_at": "2026-12-17T15:11:58Z"
+  "taken_over_at": "2026-12-17T16:05:59Z",
+  "last_failure": {
+    "id": "T10BS04",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"B=$(git log --format='%H %s' | grep -v ' T10BS04' | head -1 | cut -d' ' -f1) && git diff --quiet \"$B\" -- packages/server/test/print packages/server/src/print/load.ts\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/T10BS04.build.1.log",
+    "at": "2026-12-17T16:05:40Z"
+  }
 }
