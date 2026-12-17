@@ -102,7 +102,7 @@ export const tenantOverrides = platformSchema.table('tenant_overrides', {
     .references(() => tenants.id),
   features: jsonb('features').notNull().default({}),
   limits: jsonb('limits').notNull().default({}),
-  graceDays: integer('grace_days').notNull().default(14),
+  graceDays: integer('grace_days'),
   graceUntil: at('grace_until'),
 });
 
