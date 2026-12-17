@@ -377,6 +377,67 @@ answered (4xx); a worker's own queue or database errors (see the worker's log li
 heartbeat, "When the scheduled job stops"); jobs that expired (see `jobs.failures` in the staff
 app). To check it: `SENTRY_DSN=<dsn> pnpm test:live sentry` (`docs/HUMAN_TODO.md` item 9.3).
 
+## Readiness: GET /api/health/ready (track TOBX)
+
+`GET /api/health/ready` answers on every hostname without a session: `200` when the deployment is
+ready, `503` when it is not. Every answer carries `cache-control: no-store`. One evaluation of the
+facts answers a whole process for 15 s (a second one never starts while one is running), so a
+monitor that polls faster sees the same answer. Anyone gets `{"status":"ready"}` or
+`{"status":"not_ready"}`; the caller who sends `Authorization: Bearer <CRON_SECRET>` also gets
+`{"status":…,"codes":[…]}`, the codes below in this order. Without the token, or with a wrong one,
+no code is shown.
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `database-unavailable` | The database did not answer the role check or `select 1` within 5 s. | Check the database host and the `CLIENT_*DATABASE_URL` settings; see "Restore a backup or a point in time" if the data is lost. |
+| `database-role-unsafe` | The client role may do more than it should (for example it is a superuser or owns tables). | Fix the connection string so the client uses the client role; `GET /api/health` names the reason. |
+| `migrations-pending` | Migration files are not applied. | Run `pnpm db:migrate` as in "Run migrations and online steps". |
+| `queue-lag` | The oldest ready job or due pointer has waited more than 600 s. | Check that the job workers run and the cron route is called; see "When the scheduled job stops" and "Run the job workers". |
+| `jobs-dead` | More than 50 jobs failed after their last attempt in the last hour. | Open the failed jobs and fix the cause; see "Failed jobs". |
+| `configuration-missing` | A setting production needs (`AUTH_SECRET`, `TENANT_SECRETS_KEYS`, `CRON_SECRET`, the job queue) is empty. | Set it in the host's environment and redeploy. The names are in the logs (`health: configuration_missing`), never in the answer. |
+
+The limits: queue lag above 600 s (the work queues of the clients and their due pointers; the
+`staff` queue is not counted); more than 50 open job failures of the last hour, `staff` not
+counted (one page of 100 failures is read). A fact that cannot be read gives no code.
+
+The client API leaves the migrations fact out: `schema_migrations` can be read only by the admin
+database role, and this track adds no grant. `migrations-pending` therefore appears only where a
+process can read it; in the client API it does not appear, so run `pnpm db:migrate` as part of
+every release.
+
+How it differs from `/api/health`: `/api/health` is liveness and the safe role (what the uptime
+monitors call); it keeps its answer. `/api/health/ready` says whether the deployment can do its
+work (queue, failed jobs, settings). When the deployment settings are unfit, every route, this one
+included, answers `503 {ok:false, reason}` first. The later uptime step (T11D) may read this
+route.
+
+## Open routes answer 429 (route limiter, track TOBX)
+
+The open routes without a session answer `429` with a `retry-after` header (seconds) when one
+address calls them too often. The limits are the rows of `OPEN_ROUTE_LIMITS` in
+`packages/server/src/middleware/route-limiter.ts`:
+
+| Route | Limit per address and minute |
+| --- | --- |
+| `/api/inbox/hooks/*`, `/api/schedule/hooks/*`, `/api/hooks/*` (webhooks) | 600 |
+| `/api/inbox/widget/session` | 20 |
+| `/api/inbox/widget/config` | 60 |
+
+Message polling of the widget is not limited here (many visitors share one address; the session
+token and the database counters bound it).
+
+The count is per process: on a serverless host each instance counts on its own. It is kept per
+address and route, and on `/api/hooks/*` also per hostname. The address is the entry of
+`x-forwarded-for` that is `TRUSTED_PROXY_HOPS` from the right (default 1), or the header named by
+`CLIENT_IP_HEADER` when the edge sets one. The provider prefixes share one count per address
+across tenants (accepted, `docs/DECISIONS.md`, track TOBX). A request without any address header
+is not counted.
+
+The database counters (the sign-in limit and the webhook endpoint's 120 calls a minute) stay the
+deployment-wide limits. To change a limit, edit `middleware/route-limiter.ts` and release; there is
+no setting for it. If a caller behind a CDN is refused although it called rarely, check
+`TRUSTED_PROXY_HOPS` first: too low a count makes all visitors share the CDN's address.
+
 ## Exchange rates: the hourly fetch and repairs
 
 The scheduled job ("When the scheduled job stops") fetches the European Central Bank's reference rates once an
