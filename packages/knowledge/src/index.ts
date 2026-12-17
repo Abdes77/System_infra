@@ -4,6 +4,17 @@
 
 export type { KnowledgeCategory } from './categories.ts';
 export { CORE_CATEGORIES, isKnowledgeCategory, KNOWLEDGE_CATEGORIES } from './categories.ts';
+export type { DropReason, ExtractedFact, PageForFacts, VerifiedFacts } from './extract.ts';
+export {
+  MAX_FACT_TITLE,
+  MAX_FACTS_PER_PAGE,
+  MAX_QUOTE,
+  MAX_WEBSITE_FACT_CONTENT,
+  MIN_QUOTE_WORDS,
+  moneyAmounts,
+  quoteIsOnPage,
+  verifyFacts,
+} from './extract.ts';
 export {
   isCrawlable,
   MAX_DEPTH,
@@ -35,4 +46,11 @@ export {
   robotsForStatus,
   robotsRules,
 } from './robots.ts';
-export { cleanLine, cleanText } from './text.ts';
+export {
+  cleanLine,
+  cleanText,
+  comparable,
+  looksLikeInstruction,
+  shortHash,
+  slug,
+} from './text.ts';
