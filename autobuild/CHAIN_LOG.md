@@ -191,3 +191,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-16 12:25 UTC: OWNER line (relayed): run as many tracks in parallel as possible after TVSP merges; max_running 14; 12 tracks to start/resume at TVSP merge.
 - 2026-12-16 12:24 UTC: TKNW2 need T13C dropped (owner's conversation): reuse existing model adapter (askModel); starts once TKNW merges.
 - 2026-12-17 10:12 UTC: TVSP opened pull request 51 (head c3918442; local verify 709 s on a fresh database); GitHub checks running.
+- 2026-12-17 10:30 UTC: OWNER line (relayed): chain B owns 41 tracks (state external, owner chain-b); none needed by this chain's scope.

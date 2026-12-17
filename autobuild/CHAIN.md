@@ -450,3 +450,12 @@ TOBX), and start TINB4, TKNW2, TSCH2, TINT2, TEVL2 and TWEM as their needs merge
 is 14. Nothing outside the 15 December scope starts. If the weekly usage limit is hit, tracks pause
 cleanly and resume after the next reset. TKNW2 no longer needs T13C (owner's conversation, 16
 December): it reuses the existing model adapter and starts once TKNW merges.
+
+## Chain B (owner, 17 December 2026)
+
+A second Claude account runs "chain B" on branch `claude/final-build-b` and merges its own pull
+requests into main. Its tracks have state `external` and `owner: "chain-b"` in `tracks.json`
+(their earlier state is kept in `prev_state`); `tracks.mjs` never shows them as startable. This
+chain never starts, plans or merges them. Chain B cannot message this chain: coordinate only
+through git. When main contains a chain B track's work, set that track to `merged` here so the
+needs of other tracks see it. None of the 15 December scope needs a chain B track.
