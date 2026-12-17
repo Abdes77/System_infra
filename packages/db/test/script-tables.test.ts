@@ -439,7 +439,7 @@ describe('the indexes and cascades of the platform script tables', () => {
     const names = await withConn('migrator', 'platform', (c) =>
       c.query<{ t: string }>(
         `select tablename::text as t from pg_tables
-          where schemaname = 'platform' and tablename like 'script\\_%' or tablename = 'scripts'
+          where schemaname = 'platform' and (tablename like 'script\\_%' or tablename = 'scripts')
           order by 1`,
       ),
     );
