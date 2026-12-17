@@ -886,6 +886,29 @@ async function buildTenant(
     }),
     events: (row) => [{ topic: 'print.requested', payload: { outputId: row.id } }],
   });
+  // A CSV import of the owner (T06CS05b), `running`, with one chunk whose cell is the sentinel.
+  const importId = newId();
+  await seedWorkflowRows(seeded.tenantId, [
+    {
+      table: 'imports',
+      values: {
+        id: importId,
+        type_id: shared.sharedTypeId,
+        mode: 'create',
+        status: 'running',
+        header: ['name'],
+        rows: 1,
+        created_by: user(ownerEmail),
+      },
+    },
+    {
+      table: 'import_chunks',
+      values: {
+        import_id: importId,
+        lines: [{ commandId: newId(), cells: [`${sentinel} import`] }],
+      },
+    },
+  ]);
   const ids: TenantIds = {
     tenantId: seeded.tenantId,
     host: seeded.host,
@@ -946,6 +969,7 @@ async function buildTenant(
     printPageId: own.printPageId,
     printEmailPageId: own.printEmailPageId,
     printOutputId,
+    importId,
   };
   const tenant: Tenant = {
     ids,
@@ -999,6 +1023,7 @@ async function buildTenant(
       ids.printPageId,
       ids.printEmailPageId,
       ids.printOutputId,
+      ids.importId,
     ],
     draftTypeId: draftType.id,
   };

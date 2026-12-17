@@ -132,6 +132,8 @@ export interface TenantIds {
   printEmailPageId: string;
   /** A `queued` print output of the owner for `recordId` from `printPageId` (`tenant.print_outputs`). */
   printOutputId: string;
+  /** A `running` CSV import of the owner into `sharedTypeId`, with one chunk (`tenant.imports`). */
+  importId: string;
 }
 export type IdKind = keyof TenantIds;
 

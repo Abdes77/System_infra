@@ -68,8 +68,11 @@ export interface AppDeps {
 
 const REQUEST_ID = /^[\w.-]{8,64}$/;
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
-/** A CSV import is the one request of up to 5 MB of text (and the JSON around it). */
-const IMPORT_PATH = '/api/rpc/records/importCsv';
+/** A CSV import is the one request of up to 5 MB of text (and the JSON around it), either form. */
+const IMPORT_PATHS: ReadonlySet<string> = new Set([
+  '/api/rpc/records/importCsv',
+  '/api/rpc/records/importStart',
+]);
 const IMPORT_BODY_BYTES = 12 * 1024 * 1024;
 /**
  * The upload of the local object store takes one attachment (routes/files-local.ts), but only
@@ -152,7 +155,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   const csvImport = limited(IMPORT_BODY_BYTES);
   const attachment = limited(MAX_ATTACHMENT_BYTES);
   app.use('/api/*', (c, next) => {
-    if (c.req.path === IMPORT_PATH) return csvImport(c, next);
+    if (IMPORT_PATHS.has(c.req.path)) return csvImport(c, next);
     if (isLocalUpload(c.req.method, c.req.path)) return attachment(c, next);
     return general(c, next);
   });
