@@ -269,6 +269,35 @@ forbidden.push({
   },
 });
 
+// The rollup module stays browser-safe (design part 32, 4.2): no `@erp/db`, no other workspace
+// package but `@erp/workflow` and `@erp/formula/eval`, nothing of the store, SQL or server half
+// of records. `src/contract.ts`, `src/expr/` and `src/model/` stay allowed (type-only `@erp/db`).
+const rollupFrom = { path: '^packages/records/src/rollup/' };
+forbidden.push({
+  name: 'records-rollup-browser',
+  comment:
+    'packages/records/src/rollup is browser code (design part 32, 4.2): no @erp/db, server package, store, SQL or formula half of records',
+  severity: 'error',
+  from: rollupFrom,
+  to: {
+    path: `^(${folders
+      .filter((f) => f !== 'packages/records')
+      .map(inFolder)
+      .join(
+        '|',
+      )}|@erp/records($|/(testing|system|formula)(/|$))|packages/records/src/(store|sql|formula)/|packages/records/src/(testing|index|index-fill|system)\\.ts$)`,
+    pathNot: `^(${inFolder('packages/workflow')}|${subpaths('packages/formula', ['eval'])})`,
+  },
+});
+// The same module imports no Node built-in (design part 32, 4.2).
+forbidden.push({
+  name: 'records-rollup-browser-core',
+  comment: 'packages/records/src/rollup is browser code (design part 32, 4.2): no Node built-in',
+  severity: 'error',
+  from: rollupFrom,
+  to: { dependencyTypes: ['core'] },
+});
+
 const ruleSet = {
   forbidden,
   options: {
