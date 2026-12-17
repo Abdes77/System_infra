@@ -7,17 +7,21 @@
 // the pages and `pages_found`; robots.txt that fails with an `EgressError`, a 5xx or a 4xx; a
 // stale crawl crawled again through the job runner; a last attempt that leaves the source
 // `failed`; a re-crawl of the unchanged site writes 0 `knowledge.page.changed` events, of a site
-// with one changed page 1.
+// with one changed page 1; the crawl and the extraction (`knowledge.extract`) end to end through
+// the job runner with a scripted model, and a re-crawl of the unchanged site makes 0 model calls.
 import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Egress, EgressPolicy } from '@erp/egress';
 import type { JobContext, JobResult } from '@erp/jobs';
 import { closeJobsHarness, runJobsUntilIdle } from '@erp/jobs/testing';
+import { moneyAmounts, quoteIsOnPage } from '@erp/knowledge';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
+import type { AskModelInput, ModelTurn } from '../../src/adapters/model.ts';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import type { CrawlJobOptions } from '../../src/knowledge/crawl-job.ts';
 import { runKnowledgeCrawl } from '../../src/knowledge/crawl-job.ts';
+import { extractHooks } from '../../src/knowledge/extract.ts';
 import {
   type CrawlPage,
   type CrawlPageStore,
@@ -49,6 +53,8 @@ async function siteFor(options: Parameters<typeof startSite>[0] = {}): Promise<F
 
 afterEach(async () => {
   setEgressForTests(null);
+  extractHooks.ask = null;
+  extractHooks.usage = null;
   for (const s of sites.splice(0)) await s.close();
 });
 
@@ -375,6 +381,128 @@ describe('knowledge.crawl on the fixture site (KK1)', () => {
     expect(changed.at(-1)?.payload.url).toBe(`https://${SITE_HOST}/faq`);
     expect(changed.at(-1)?.payload.text).toContain('gutters');
   }, 30_000);
+});
+
+describe('knowledge.crawl and knowledge.extract end to end (KK1)', () => {
+  /** The scripted model's answers by path: each quote is a sentence of the fixture page. */
+  const ANSWERS: Record<
+    string,
+    { category: string; title: string; content: string; quote: string }[]
+  > = {
+    '/': [
+      {
+        category: 'service_area',
+        title: 'Service area',
+        content: 'Roofs repaired and replaced in Lakewood.',
+        quote: 'We repair and replace roofs in Lakewood.',
+      },
+    ],
+    '/services': [
+      {
+        category: 'warranties',
+        title: 'Workmanship warranty',
+        content: 'Replacements carry a 10-year workmanship warranty.',
+        quote: 'All replacements carry a 10-year workmanship warranty.',
+      },
+      {
+        category: 'licenses',
+        title: 'Certification',
+        content: 'GAF Master Elite certified.',
+        quote: 'GAF Master Elite certified contractor',
+      },
+    ],
+    '/about': [
+      {
+        category: 'team',
+        title: 'History',
+        content: 'Family-owned since 1998.',
+        quote: 'Family-owned since 1998.',
+      },
+    ],
+    '/hours': [
+      {
+        category: 'hours',
+        title: 'Opening hours',
+        content: 'Monday to Friday, 7 to 5.',
+        quote: 'Monday to Friday, 7 to 5.',
+      },
+    ],
+  };
+
+  it('stores the checked facts of the read pages; a re-crawl of the unchanged site makes 0 model calls', async () => {
+    registerServerJobs();
+    const t = await knowledgeTenant('kc');
+    await siteFor({ hang: false });
+    const asked: string[] = [];
+    const texts = new Map<string, string>();
+    extractHooks.ask = async (input: AskModelInput): Promise<ModelTurn> => {
+      const user = input.messages.find((m) => m.role === 'user');
+      const content = user?.role === 'user' ? user.content : '';
+      const url = /<page url="([^"]*)"/.exec(content)?.[1] ?? '';
+      asked.push(url);
+      return {
+        text: '',
+        toolCalls: [
+          {
+            id: `call-${asked.length}`,
+            name: 'record_facts',
+            input: { facts: ANSWERS[new URL(url).pathname] ?? [] },
+          },
+        ],
+        tokens: 50,
+      };
+    };
+    extractHooks.usage = async () => {};
+    const source = await addSource(t.db, t.actor(), { url: SITE_URL });
+    const ran = await runJobsUntilIdle({ tenantIds: [t.tenantId] });
+    const extracts = ran.filter((r) => r.job === 'knowledge.extract');
+    expect(extracts).toHaveLength(30);
+    expect(extracts.every((r) => r.outcome === 'done')).toBe(true);
+    expect(asked).toHaveLength(30);
+    expect(new Set(asked).size).toBe(30);
+    expect(await readSource(t.db, source.id)).toMatchObject({ status: 'ready', pagesFound: 31 });
+
+    for (const e of await changedEvents(t)) texts.set(e.payload.url, e.payload.text);
+    const facts = await rows<{
+      category: string;
+      quote: string;
+      page_url: string;
+      content: string;
+      title: string;
+    }>(
+      t,
+      `select category, quote, page_url, content, title from tenant.knowledge_items
+        where tenant_id = $1::uuid and origin = 'website' order by category`,
+    );
+    expect(facts.map((f) => [f.category, f.page_url])).toEqual([
+      ['hours', `https://${SITE_HOST}/hours`],
+      ['service_area', SITE_URL],
+      ['team', `https://${SITE_HOST}/about`],
+      ['warranties', `https://${SITE_HOST}/services`],
+    ]);
+    for (const fact of facts) {
+      const text = texts.get(fact.page_url) ?? '';
+      expect(quoteIsOnPage(fact.quote, text)).toBe(true);
+      const figures = new Set(moneyAmounts(text));
+      expect(
+        moneyAmounts(`${fact.title}\n${fact.content}\n${fact.quote}`).every((a) => figures.has(a)),
+      ).toBe(true);
+    }
+    const marked = await rows<{ n: number }>(
+      t,
+      `select count(*)::int as n from tenant.knowledge_crawl_pages
+        where tenant_id = $1::uuid and state = 'read' and (content_hash is null or error_code is not null)`,
+    );
+    expect(Number(marked[0]?.n)).toBe(0);
+
+    // The site has not changed: the next crawl reads every page and asks the model nothing.
+    await requestCrawl(t.db, t.actor(), { id: source.id });
+    const again = await runJobsUntilIdle({ tenantIds: [t.tenantId] });
+    expect(again.filter((r) => r.job === 'knowledge.crawl').length).toBeGreaterThan(0);
+    expect(again.filter((r) => r.job === 'knowledge.extract')).toEqual([]);
+    expect(asked).toHaveLength(30);
+    expect(await readSource(t.db, source.id)).toMatchObject({ status: 'ready', pagesFound: 31 });
+  }, 60_000);
 });
 
 describe('crawlSlice', () => {
