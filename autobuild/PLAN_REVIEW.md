@@ -66,3 +66,13 @@ Notes: UUID masking (S03, S06, S11) and the THREAT_MODEL note on `process.getBui
 12. SHOULD S05 sonnet medium: applied.
 13. SHOULD S12 limit about 6,600 s, `max_attempts` 4: applied.
 14. SHOULD K1 360 s, K4 1,000 s at S09 and S10: applied (S11's K1 also 360 s).
+
+# Round 2
+
+1. MUST workerd has no `redirect: 'error'`: applied. S02 uses `redirect: 'manual'` and refuses any 3xx or `opaqueredirect` (302-to-second-fake test kept, plus a 3xx without `location`); S02's grep check is now `redirect: 'manual'`; S08, S11, S13 wording follows; new DECISIONS line replaces the round 1 line for core and outbound; `cloudflare.ts` keeps `'error'`.
+2. SHOULD three-dot e2e diff: applied in plan.json (S12) and the S12 brief.
+3. SHOULD the S06 FABLE_OWED row no longer names the `script-sandbox` check: applied (T19AS14 keeps its standard opus review).
+4. SHOULD SPEC note: the step outline of `autobuild/SPEC.md` now says plan.json and the briefs supersede it; plan.json's Q19.4, Q19.6, Q19.7 and Q19.11 texts state the current choices (`*.ts.txt` corpus; `core.mjs`, `node.mjs`, `script.mjs` deployed, 1.1 MB cap, name check, `limit_memory`; development/test-only rule and T19AS14; SQL method names).
+5. SHOULD S11 Owns widened to the listed files, each limited to the track's own lines: applied.
+6. SHOULD S05 owns `src/compile.ts` for the import change only: applied.
+7. SHOULD explicit vitest timeouts (`{ timeout: 20_000 }`) on child-process cases in S03, S06, S11: applied.

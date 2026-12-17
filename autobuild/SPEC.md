@@ -167,6 +167,10 @@ kind (T19C); deploying the Workers (the owner, `docs/HUMAN_TODO.md`); a type che
 
 ## Step outline
 
+`autobuild/plan.json` and `autobuild/steps/*.md` supersede this outline and the Q texts above
+where plan review rounds 1 and 2 changed them (`autobuild/PLAN_REVIEW.md`); for example step
+T19AS14 was split from T19AS06.
+
 "Fable" is the independent review of a change to tenant isolation, sign-in or permissions (`fable`
 at `high`); "opus" a standard review (`opus` at `high`). No step is built by Fable.
 
