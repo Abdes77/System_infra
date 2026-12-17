@@ -90,8 +90,12 @@
       "review": "applied"
     },
     "TDSNS11": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T18:40:01Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "none"
     },
     "TDSNS12": {
       "status": "todo",
