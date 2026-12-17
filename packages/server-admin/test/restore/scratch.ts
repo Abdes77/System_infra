@@ -5,7 +5,9 @@
 // per distinct database its connection URLs name (one under `pnpm test`; a platform and the
 // tenant databases `main` and `b` under `pnpm test:split`), each `erp_trst1_<label>_<ms>_<hex>_<n>`
 // (owner erp_migrator), created as the local superuser and migrated once with `pnpm db:migrate`
-// and the role URLs pointed at them, as `../staff-roles/scratch.ts` does for one database.
+// and the role URLs pointed at them, as `../staff-roles/scratch.ts` does for one database; one
+// database alone is a copy of the run's scratch template instead (`createFromScratchTemplate`),
+// when there is one.
 // `layout.env` holds every connection URL of the run rewritten to its scratch database (the
 // variable names are not spelled out here: `pnpm check` keeps them inside packages/db);
 // `drop()` removes the databases. `psqlRows` runs one query as the local superuser in a database,
@@ -14,6 +16,7 @@ import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createFromScratchTemplate } from '@erp/db/testing';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 
@@ -116,9 +119,15 @@ export function createScratchLayout(label: string): ScratchLayout {
     dropped.done = true;
   };
   try {
-    for (const name of databases) {
-      psql(`create database "${name}" owner erp_migrator`);
-      made.push(name);
+    // One database (the layout of `pnpm test`): a copy of the migrated template of the run.
+    const only = databases.length === 1 ? (databases[0] as string) : undefined;
+    const copied = only !== undefined && createFromScratchTemplate(only, (sql) => psql(sql));
+    if (copied) made.push(only);
+    else {
+      for (const name of databases) {
+        psql(`create database "${name}" owner erp_migrator`);
+        made.push(name);
+      }
     }
     const env: Record<string, string> = {};
     for (const [key, url] of urls) {
@@ -127,14 +136,16 @@ export function createScratchLayout(label: string): ScratchLayout {
       env[key] = copy.toString();
     }
     // Only the scratch URLs: no URL of the shared test databases reaches the migration.
-    const migrate = spawnSync('pnpm', ['db:migrate'], {
-      cwd: root,
-      env: { ...base, ...env },
-      encoding: 'utf8',
-      maxBuffer: MAX_BUFFER,
-    });
-    if (migrate.status !== 0) {
-      throw new Error(`pnpm db:migrate of ${run} failed: ${migrate.stderr || migrate.stdout}`);
+    if (!copied) {
+      const migrate = spawnSync('pnpm', ['db:migrate'], {
+        cwd: root,
+        env: { ...base, ...env },
+        encoding: 'utf8',
+        maxBuffer: MAX_BUFFER,
+      });
+      if (migrate.status !== 0) {
+        throw new Error(`pnpm db:migrate of ${run} failed: ${migrate.stderr || migrate.stdout}`);
+      }
     }
     return { databases, byOriginal, env, drop };
   } catch (error) {

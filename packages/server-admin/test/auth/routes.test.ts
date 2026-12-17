@@ -1,6 +1,6 @@
 // The staff sign-in instance is contained (R21): every route it registers is either on the
 // allow-list or explicitly blocked, and only an allowed route reaches the library.
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   createStaffAuth,
   STAFF_AUTH_ALLOWED,
@@ -8,6 +8,12 @@ import {
   staffAuthRouter,
 } from '../../src/auth/index.ts';
 import { staffAuthRequest } from '../../src/testing.ts';
+
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
 
 const allowed: readonly string[] = STAFF_AUTH_ALLOWED;
 const blocked: readonly string[] = STAFF_AUTH_BLOCKED;

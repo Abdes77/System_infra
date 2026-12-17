@@ -33,6 +33,21 @@ export interface Workspace {
   session: TestSession;
 }
 
+/**
+ * Makes sure feature keys exist in `platform.features`, as `pnpm seed:platform` does, so
+ * `overrides.setFeature` may name them. A key that no test plan holds (`workflows.core`) has a row
+ * only when some file put it there first, and no file may count on another having run before it.
+ */
+export async function ensureFeatures(...keys: string[]): Promise<void> {
+  await withConn('migrator', 'platform', async (c) => {
+    for (const key of keys) {
+      await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
+        key,
+      ]);
+    }
+  });
+}
+
 /** A tenant provisioned on the seeded CRM template, with its admin signed in. */
 export async function crmWorkspace(plan = 'standard'): Promise<Workspace> {
   await withConn('admin', 'platform', (conn) =>
