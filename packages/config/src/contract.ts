@@ -27,7 +27,10 @@ import type { ConfigLimits } from './limits.ts';
 
 /** The format every document is written in; older ones are migrated when read (§11). */
 export const CONFIG_SCHEMA_VERSION = 2;
-/** `workflow` since part 8 (§1.2, §2.10): format 2 gained the kind without a new version. */
+/**
+ * `workflow` since part 8 (§1.2, §2.10) and `view` since part 9 (§2.11): format 2 gained each kind
+ * without a new version.
+ */
 export const OBJECT_KINDS = [
   'record_type',
   'field',
@@ -36,6 +39,7 @@ export const OBJECT_KINDS = [
   'role',
   'theme',
   'workflow',
+  'view',
 ] as const;
 export type ObjectKind = (typeof OBJECT_KINDS)[number];
 
@@ -226,6 +230,55 @@ export interface ThemeBody {
  */
 export type { WorkflowBody } from '@erp/workflow';
 
+/**
+ * Part 9 (§2.11): a field a view names: the id of a field (a lower-case UUID) or the name of a
+ * system field (`SYSTEM_FIELDS` of `@erp/records/model`: `id`, `ownerId`, `createdAt`, ...), as
+ * `FieldRef` of `@erp/blocks` is.
+ */
+export type ViewFieldName = string;
+/** At most this many columns in a view. */
+export const VIEW_COLUMNS_MAX = 50;
+/** At most this many sort keys: `SORT_KEYS_MAX` of records.md (not exported by `@erp/records/model`). */
+export const VIEW_SORT_MAX = 3;
+/** At most this many measures: `MEASURES_MAX` of records.md (not exported by `@erp/records/model`). */
+export const VIEW_MEASURES_MAX = 10;
+/** The shape of `RecordSort` of `@erp/blocks` (this package may not import that one). */
+export interface ViewSort {
+  field: ViewFieldName;
+  dir: 'asc' | 'desc';
+}
+/** The periods a grouping by a date or date-time may take (`Period` of `@erp/blocks`). */
+export const VIEW_PERIODS = ['day', 'week', 'month', 'quarter', 'year'] as const;
+export type ViewPeriod = (typeof VIEW_PERIODS)[number];
+/** The shape of `RecordGroupBy` of `@erp/blocks`. */
+export interface ViewGroupBy {
+  field: ViewFieldName;
+  period?: ViewPeriod;
+}
+/** The shape of `RecordMeasure` of `@erp/blocks`. */
+export type ViewMeasure = { fn: 'count' } | { fn: 'sum' | 'avg'; field: ViewFieldName };
+/**
+ * Part 9 (§2.11, design 2.34): a saved query over one record type, the `records.list` and
+ * `records.totals` queries of `@erp/blocks` with an expression of version 1 as `filter`.
+ */
+export interface ViewBody {
+  name: LocalizedText;
+  /** The record type the view reads. */
+  typeId: string;
+  filter?: Expr;
+  /** 1 to 3 entries on different fields. */
+  sort?: ViewSort[];
+  /** 1 to 50 different fields, in the order they are shown. */
+  columns?: ViewFieldName[];
+  groupBy?: ViewGroupBy;
+  /** Only with `groupBy`. */
+  thenBy?: ViewGroupBy;
+  /** 1 to 10. */
+  measures?: ViewMeasure[];
+  /** Limited to these roles; absent: for everyone. */
+  roles?: string[];
+}
+
 export interface ObjectBodies {
   record_type: RecordTypeBody;
   field: FieldBody;
@@ -234,6 +287,7 @@ export interface ObjectBodies {
   role: RoleBody;
   theme: ThemeBody;
   workflow: WorkflowBody;
+  view: ViewBody;
 }
 export type ObjectBody = ObjectBodies[ObjectKind];
 
@@ -403,6 +457,8 @@ export const CONFIG_ISSUE_CODES = [
   'run_as_required',
   'start_missing',
   'trigger_needs_type',
+  // a live view (§4.2, part 9); `message` says which rule
+  'invalid_view',
   // a patch entry that does not apply to the object live below it (§3.2, §4.2)
   'stale_patch',
   // operations and store inputs (§6, §7, §9, §10)
@@ -420,6 +476,18 @@ export const CONFIG_ISSUE_CODES = [
   'too_many_active',
 ] as const;
 export type ConfigIssueCode = (typeof CONFIG_ISSUE_CODES)[number];
+/**
+ * The `message` of an `invalid_view` (§4.2, part 9), in the order the rules are checked: the
+ * first one found is the one reported.
+ */
+export const VIEW_ISSUE_MESSAGES = [
+  'field_of_other_type',
+  'measure_needs_number',
+  'not_groupable',
+  'not_sortable',
+  'group_without_measure',
+] as const;
+export type ViewIssueMessage = (typeof VIEW_ISSUE_MESSAGES)[number];
 /** The same shape as `ValidationIssue` of `@erp/db`; the stores pass them on in a `ValidationError`. */
 export interface ConfigIssue {
   path: string;

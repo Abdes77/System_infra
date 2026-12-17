@@ -48,6 +48,13 @@ const freshBody: Record<ObjectKind, () => unknown> = {
       ],
     };
   },
+  // Part 9: a view of the deals, sorted by name.
+  view: () => ({
+    name: { en: 'Extra' },
+    typeId: DEAL,
+    sort: [{ field: NAME, dir: 'asc' }],
+    columns: [NAME, 'createdAt'],
+  }),
 };
 /**
  * An object of each kind in the template layer under the tenant's draft. The seeded CRM template
@@ -114,6 +121,7 @@ describe('grantOfKind', () => {
     expect(grantOfKind('field')).toBe('config.edit.data');
     expect(grantOfKind('role')).toBe('config.edit.roles');
     expect(grantOfKind('workflow')).toBe('config.edit.workflows');
+    expect(grantOfKind('view')).toBe('config.edit.pages');
     for (const kind of ['', 'customize', 'toString', '__proto__', 'Workflow']) {
       expect(grantOfKind(kind), kind).toBeNull();
     }
@@ -129,6 +137,7 @@ describe('grantOfKind', () => {
       role: 'config.edit.roles',
       theme: 'config.edit.pages',
       workflow: 'config.edit.workflows',
+      view: 'config.edit.pages',
     };
     expect([...OBJECT_KINDS].sort()).toEqual(Object.keys(expected).sort());
     for (const kind of OBJECT_KINDS) {

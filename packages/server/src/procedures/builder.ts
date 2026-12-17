@@ -58,6 +58,8 @@ export function grantOfKind(kind: string): GrantKey | null {
     case 'page':
     case 'nav_item':
     case 'theme':
+    // Part 9 (configuration.md §7.3): a view is edited with the pages.
+    case 'view':
       return 'config.edit.pages';
     case 'record_type':
     case 'field':
