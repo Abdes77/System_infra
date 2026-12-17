@@ -4,16 +4,7 @@
   "started_at": "2026-12-17T11:13:43Z",
   "runner": "016VpDmn5CmzkCuBDuVCsWHx",
   "lean": true,
-  "current": {
-    "id": "TOBXS04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "5d6100d0da79206d1307b3d0c23bd1a569f5e0e4",
-    "issued": false,
-    "issued_at": "2026-12-17T16:13:04Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TOBXS01": {
       "status": "done",
@@ -40,8 +31,12 @@
       "review": "applied"
     },
     "TOBXS04": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T17:19:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TOBXS05": {
       "status": "todo",
