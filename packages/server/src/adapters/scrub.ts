@@ -17,8 +17,10 @@ const SECRET = /\b(?:(?:sk|rk)_(?:live|test)_|whsec_)[A-Za-z0-9_]+/g;
 const NANP_PHONE = /(?<![\w-])(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}(?![\w-])/g;
 const INTL_PHONE = /(?<![\w-])\+\d[\d\s.-]{7,17}\d(?![\w-])/g;
 const BEARER = /\b(bearer|basic|token)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
+// A value that an earlier pattern already turned into a marker (`token=[token]`) keeps it, so the
+// older markers come out as before.
 const KEY_VALUE =
-  /\b(api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|token|secret|password|passwd|signature)(["']?\s*[:=]\s*["']?)[^\s"'&,;]+/gi;
+  /\b(api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|token|secret|password|passwd|signature)(["']?\s*[:=]\s*["']?)(?!\[(?:email|token|secret|credentials|phone)\](?![^\s"'&,;]))[^\s"'&,;]+/gi;
 const LONG_OPAQUE = /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{24,}/g;
 const KEY_PART_LENGTH = 16;
 const HEX_ID_LENGTH = 32;

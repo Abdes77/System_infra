@@ -27,7 +27,6 @@ describe('scrubSecrets: patterns taken from the owner’s code', () => {
         'sk-ant',
         'EAAB123secret',
       ]) {
-        if (out === cleanText(text) && leak === 'EAAB123secret') continue;
         expect([leak, out.includes(leak)]).toEqual([leak, false]);
       }
       expect(out).toContain('[email]');
@@ -89,6 +88,13 @@ describe('scrubSecrets: patterns taken from the owner’s code', () => {
     );
     expect(scrubSecrets('access-token = abc&x=1')).toBe('access-token = [secret]&x=1');
     expect(scrubSecrets('signature=abcd; other=1')).toBe('signature=[secret]; other=1');
+    // A value an older pattern already replaced keeps its marker.
+    const token = 'a1b2c3d4'.repeat(8);
+    expect(scrubSecrets(`GET /x?token=${token}&a=1`)).toBe('GET /x?token=[token]&a=1');
+    expect(scrubSecrets('password: jane@example.com')).toBe('password: [email]');
+    expect(scrubSecrets('{"secret":"sk_live_abc123"}')).toBe('{"secret":"[secret]"}');
+    // A value that only starts with a marker is still replaced whole.
+    expect(scrubSecrets(`token=${token}x9`)).toBe('token=[secret]');
   });
 
   it('leaves a 32-character hex string, UUIDs, frame paths and chunk names as they are', () => {
