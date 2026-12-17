@@ -2,7 +2,7 @@
 
 Part 37 (owner, 10 December 2026, "recycle as much as possible…"). Design:
 `docs/design/part-37.md` (M7); port list and overlaps: `autobuild/designs/modules-cs.md`. Step ids
-`TOBXS01` to `TOBXS05`. No migration. Branch `claude/final-build-tobx`. Suggested priority 6.
+`TOBXS01` to `TOBXS06`. No migration. Branch `claude/final-build-tobx`. Suggested priority 6.
 
 Needs, all merged: T00, TOBS (error reports to Sentry). Port source (rule 15):
 `packages/observability/src/{limiter,readiness}.ts`, `apps/web/src/server/health/readiness.ts`
@@ -20,15 +20,20 @@ only the readiness endpoint T11D may read and a limiter for open routes; it chan
 - **Q37.140 Scrub patterns.** Every pattern of the source's `scrub.ts` that `adapters/scrub.ts`
   lacks is added with a test (for example phone numbers, bearer headers); linear-time patterns.
 - **Q37.141 Route limiter.** `packages/server/src/middleware/route-limiter.ts`: a fixed-window,
-  per-process limiter (`windowSeconds`, `max`, `maxKeys`, key by address and route), from
-  `limiter.ts`; mounted in front of the open webhook and widget routes when they exist
-  (`/api/inbox/hooks/*`, `/api/inbox/widget/*`, `/api/schedule/hooks/*`; a route that does not
-  exist yet gets it when it is built, by the line in `docs/HOWTO.md`); `429` past the limit. The
-  database counters stay the deployment-wide limit.
+  per-process limiter (`windowSeconds`, `max`, `maxKeys`, key by address and route, plus the
+  hostname on `/api/hooks/*`), from `limiter.ts`; the address from the source's `clientIp`
+  (`middleware/client-ip.ts`, trusted proxy hops). Mounted before the host stage on
+  `/api/inbox/hooks/*`, `/api/schedule/hooks/*`, `/api/hooks/*` (600 a minute),
+  `/api/inbox/widget/session` (20) and `/api/inbox/widget/config` (60), the routes that do not
+  exist yet included; message polling is not limited here. A later open route adds its row
+  (`docs/HOWTO.md`). `429` with `retry-after` past the limit. The database counters stay the
+  deployment-wide limit. (Plan review, 17 December 2026: the whole `/api/inbox/widget/*` is not
+  limited, because the widget polls.)
 - **Q37.142 Readiness.** `packages/server/src/health/readiness.ts` (pure verdict from facts:
-  database reachable, migrations applied, queue lag, dead jobs, required configuration present;
-  from the source's two `readiness.ts`) and `GET /api/health/ready` (`200` or `503` with codes
-  only, no tenant data, no secret), beside the existing `routes/health.ts`.
+  database reachable, migrations applied, queue lag, dead jobs of the last hour, required
+  configuration present; from the source's two `readiness.ts`) and `GET /api/health/ready`
+  (`200` or `503`; `{status}` to anyone, `{status, codes}` to the holder of `CRON_SECRET`; no
+  tenant data, no secret), beside the existing `routes/health.ts`.
 - **Q37.143 Proof.** The source's `observability.test.ts` cases for the ported parts pass.
 - **Q37.144 No screen, no browser test; ported, recorded.**
 
@@ -36,9 +41,9 @@ only the readiness endpoint T11D may read and a limiter for open routes; it chan
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| K1 isolation | 0 leaks (one route without tenant data) | `pnpm kpi:k1 --gate` |
-| KX1 readiness | each failing fact gives `503` with its code; all good gives `200` | `pnpm test packages/server/test/health/readiness.test.ts` |
-| Browser suite | 0 new tests | `git diff --stat origin/main -- e2e` empty |
+| K1 isolation | 0 leaks (one route without tenant data) | `pnpm kpi:k1` (the `kpi:k1` suite of `pnpm accept:run --strict`); `pnpm kpi:k1 --gate` in TOBXS04 |
+| KX1 readiness | each failing fact gives `503` with its code (codes with the `CRON_SECRET` token); all good gives `200` | `pnpm test packages/server/test/health` (`readiness.test.ts`, `ready-route.test.ts`) |
+| Browser suite | 0 new tests | with `origin/main` and its merge base present: `git diff --stat origin/main...HEAD -- e2e` and `git status --porcelain -uall -- e2e` empty |
 
 ## What changes for people using the app
 
@@ -55,6 +60,8 @@ Dashboards and alerts (T11D), a second error reporter, every screen.
 ## Decisions taken by default
 
 - The limiter's defaults: 120 requests per minute per address and route, 10,000 keys.
+- The limits per route, the readiness limits and who sees the codes: `docs/DECISIONS.md`, section
+  "Final build, track TOBX".
 
 ## Screens for later
 
@@ -62,12 +69,16 @@ None.
 
 ## Step outline
 
+`autobuild/plan.json` supersedes this outline (plan review, 17 December 2026). Models: haiku,
+sonnet, opus; no fable.
+
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TOBXS01 | Scrub patterns | build | Added patterns and tests. Proven by `pnpm test packages/server/test/adapters` | sonnet, high | opus, medium | Q37.140 |
-| TOBXS02 | Route limiter | build | `route-limiter.ts`, mounting on the open routes that exist, `docs/HOWTO.md` line; tests. Proven by the tests | opus, medium | opus, medium | Q37.141 |
-| TOBXS03 | Readiness | build | `health/readiness.ts`, the route; `readiness.test.ts` (KX1). Proven by the test, `pnpm kpi:k1 --gate` | opus, medium | opus, medium | Q37.142, Q37.143 |
-| TOBXS04 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,kpi:k1 --strict`; KX1; `e2e` untouched | opus, medium | opus, medium | all |
-| TOBXS05 | Documents | docs | `docs/RUNBOOK.md` (readiness codes), `docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, `THIRD_PARTY.md`. Proven by `pnpm verify` | sonnet, medium | opus, medium | Q37.144 |
+| TOBXS01 | Scrub patterns | build | Added patterns and `test/adapters/scrub.test.ts`. Proven by `pnpm test packages/server/test/adapters/scrub.test.ts` and the F-12 tests | sonnet, high | opus, high | Q37.140, Q37.143 |
+| TOBXS02 | Route limiter | build | `route-limiter.ts`, `client-ip.ts`, mounting in `createApp`; tests. Proven by the tests and an app-level check | opus, high | opus, high (independent) | Q37.141, Q37.143 |
+| TOBXS03 | Readiness rules | build | `health/readiness.ts` and `readiness.test.ts` (KX1 rules). Proven by the test | sonnet, medium | opus, medium | Q37.142, Q37.143 |
+| TOBXS04 | Readiness route | build | `health/facts.ts`, the route, `ready-route.test.ts`, a K1 case. Proven by the tests, `pnpm kpi:k1 --gate` | opus, high | opus, high (independent) | Q37.142 |
+| TOBXS05 | Acceptance | accept | `e2e` untouched, no migration, reviews applied, KX1, the K1 case, `pnpm accept:run --only verify,test:e2e,check:selftest,kpi:k1 --strict` | haiku, medium | none | all |
+| TOBXS06 | Documents | docs | `docs/RUNBOOK.md` (readiness codes, 429), `docs/ARCHITECTURE.md`, `docs/HOWTO.md` (limiting a new open route), `docs/BUILD_REPORT.md`, `THIRD_PARTY.md`. Proven by `pnpm verify` and section checks | sonnet, medium | opus, medium | Q37.144 |
 
 Order: as listed.
