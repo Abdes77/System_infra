@@ -131,3 +131,4 @@ code).
 | T06A | T06AS09 | only if its `Repairs:` is not "none": independent isolation review of the hardening repairs (done on Opus at high) | (filled at closing) |
 | T06A | T06AS10b | only if it changed product code: independent review of the optimize changes to the feed's isolation and permission code (done on Opus at high) | (filled at closing) |
 | T06A | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/PLAN_REVIEW.md` |
+| T06A | T06AS01 | independent isolation review of migration 0600 (feed.ticks and its guard policies, the grants, feed.expire(), tenancy §1.9) (done on Opus at high) | git log --oneline --grep '^T06AS01' (6f4db326, 482d66db) |
