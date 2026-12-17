@@ -22,9 +22,11 @@ alter table platform.tenant_billing
 --      formulas; per-tenant day counts win over the policy's, `grace_until`/`shut_until` over
 --      both); a failed payment never gives `closed`;
 --   3. a card-less trial: `trial_ends_at` is set and the tenant never had a row in
---      `auth.subscription`, whatever its status: `trialing` until the end, `restricted` until
---      `close_at` (`shut_until`, else the end plus the policy's `trial_readonly_days`), then
---      `closed`, stage `shut`;
+--      `auth.subscription`, whatever its status, except one Stripe never got a first payment for
+--      (`incomplete`, `incomplete_expired`, `paused`): `trialing` until the end, `restricted`
+--      until `close_at` (`shut_until`, else the end plus the policy's `trial_readonly_days`), then
+--      `closed`, stage `shut`. A trial that was paid and whose subscription ended is `active`;
+--      a checkout that never paid leaves the trial ending as one without payment;
 --   4. its newest live subscription is trialing: `trialing` until the subscription's trial end;
 --   5. otherwise `active`.
 -- The policy is the one named in the tenant's overrides, else its plan's, else `default`.
@@ -106,8 +108,11 @@ begin
     v_readonly := null;
   end if;
 
+  -- A subscription row ends the card-less trial's rule unless its first payment never came.
   v_ever_subscribed := exists (
-    select 1 from auth.subscription s where s.reference_id = p_tenant_id);
+    select 1 from auth.subscription s
+     where s.reference_id = p_tenant_id
+       and s.status not in ('incomplete', 'incomplete_expired', 'paused'));
   select s.status, s.trial_end
     into v_sub_status, v_sub_trial_end
     from auth.subscription s

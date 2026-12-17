@@ -338,15 +338,36 @@ const CASES: Case[] = [
     { trialEnds: -100 * DAY, pastDue: -60 * DAY },
     { state: 'shut', stage: 'shut', close: null, trial: null },
   ],
-  // Rule 3 only without any subscription row, whatever its status.
+  // Rule 3 only without any subscription row, whatever its status, except one whose first
+  // payment never came (incomplete, incomplete_expired, paused): that trial ended unpaid.
   [
     'trial, then paid (a subscription row), then cancelled: active, never closed',
     { trialEnds: -40 * DAY, offer: true, subs: [{ status: 'canceled' }] },
     { state: 'active', stage: 'ok', restricted: null, shut: null, ...NO_TRIAL },
   ],
   [
-    'trial with an incomplete subscription row: active',
-    { trialEnds: -40 * DAY, subs: [{ status: 'incomplete' }] },
+    'trial running with an incomplete checkout: still trialing',
+    { trialEnds: 3 * DAY, offer: true, subs: [{ status: 'incomplete' }] },
+    { state: 'trialing', stage: 'ok', trial: 3 * DAY, off: ['domains.custom'] },
+  ],
+  [
+    'trial ended with an incomplete checkout: restricted (the trial ended unpaid)',
+    { trialEnds: -DAY, subs: [{ status: 'incomplete' }] },
+    { state: 'restricted', stage: 'restricted', restricted: -DAY, close: 29 * DAY },
+  ],
+  [
+    'trial ended long ago with an expired checkout: closed, never active',
+    { trialEnds: -40 * DAY, subs: [{ status: 'incomplete_expired' }] },
+    { state: 'closed', stage: 'shut', close: -10 * DAY },
+  ],
+  [
+    'trial ended long ago with a paused subscription (no first payment): closed',
+    { trialEnds: -40 * DAY, subs: [{ status: 'paused' }, { status: 'incomplete' }] },
+    { state: 'closed', stage: 'shut', close: -10 * DAY },
+  ],
+  [
+    'trial ended, an expired checkout, then a paid one: active',
+    { trialEnds: -40 * DAY, subs: [{ status: 'incomplete_expired' }, { status: 'active' }] },
     { state: 'active', stage: 'ok', ...NO_TRIAL },
   ],
   [

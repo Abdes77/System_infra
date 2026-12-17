@@ -493,11 +493,17 @@ describe('platform_api (§3, R30)', () => {
       await trial(long);
       expect((await pa().billing_stage(tenantId)).stage).toBe('shut');
       expect((await pa().billing_state(tenantId)).state).toBe('closed');
-      // A subscription row, whatever its status, ends the card-less trial's rule.
       await sql(
         `insert into auth.organization (id, name, slug, created_at) values ($1::uuid, 'C', $2, now())`,
         [tenantId, `contract-${tenantId}`],
       );
+      // A checkout whose first payment never came (`incomplete_expired`) leaves the trial unpaid.
+      await sql(
+        `insert into auth.subscription (id, plan, reference_id, status) values ($1::uuid, $2, $3::uuid, 'incomplete_expired')`,
+        [uuid(), PLAN, tenantId],
+      );
+      expect((await pa().billing_state(tenantId)).state).toBe('closed');
+      // Any other subscription row (here a paid one, cancelled since) ends the card-less trial's rule.
       await sql(
         `insert into auth.subscription (id, plan, reference_id, status) values ($1::uuid, $2, $1::uuid, 'canceled')`,
         [tenantId, PLAN],
