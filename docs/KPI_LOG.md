@@ -854,3 +854,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-17 | TVSP close | KVSP2 | 905 files, 32,444 tests (30 skipped) | 2 more than TVSPS06: the pins of workersFor and lanesFor; none of the baseline lost |
 | 2026-12-17 | S081 | K6 | navigation p95 62.6 ms; shell 302.15 kB gzip | target met; visited p95 62.6 ms, hovered p95 53.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-17 | S081 | K6 | navigation p95 48.5 ms; shell 302.15 kB gzip | target met; visited p95 48.5 ms, hovered p95 46.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | S081 | K6 | navigation p95 59.4 ms; shell 302.13 kB gzip | target met; visited p95 55.1 ms, hovered p95 59.4 ms; browser test e2e/perf/navigation.spec.ts |
