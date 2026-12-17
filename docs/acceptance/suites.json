@@ -4,17 +4,17 @@
     "command": "pnpm verify",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 795.5,
-    "at": "2026-12-17T17:36:13.763Z",
-    "tail": " ✓ |browser| packages/ui/test/sample.test.ts (1 test) 3ms\npush live check skipped: no keys\n ↓ |node-isolated| packages/server/test/live/push.live.test.ts (1 test | 1 skipped)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ↓ |node-isolated| packages/server/test/print/kpi.test.ts (1 test | 1 skipped)\n ✓ |node-alone| packages/db/test/contract/sql-isolation.test.ts (5 tests) 5936ms\n   ✓ plain SQL on schema tenant (5)\n     ✓ with no tenant set, on a fresh connection, only rows of that tenant are reached (§2.4, R29) 1100ms\n     ✓ with no tenant set, on a connection that just served a tenant, only rows of that tenant are reached (§2.4, R29) 1081ms\n     ✓ with tenant A set, only rows of that tenant are reached (§2.4, R29) 1348ms\n     ✓ with a tenant without rows set, only rows of that tenant are reached (§2.4, R29) 1475ms\n\n Test Files  894 passed | 17 skipped (911)\n      Tests  32493 passed | 30 skipped (32523)\n   Start at  17:22:59\n   Duration  794.00s (tests 82%, import 16%, environment 2%)\n\nJSON report written to /home/user/System_infra/.tmp/verify/vitest.json\nverify: pnpm test ok in 795.0 s\nverify: ok in 795.2 s"
+    "seconds": 735.5,
+    "at": "2026-12-17T07:12:00.461Z",
+    "tail": " ↓ |node-isolated| packages/server/test/live/push.live.test.ts (1 test | 1 skipped)\n ↓ |node-isolated| packages/jobs/test/split.test.ts (2 tests | 2 skipped)\n ✓ |browser| apps/client/test/search.test.ts (3 tests) 4ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ↓ |node-isolated| packages/server/test/print/kpi.test.ts (1 test | 1 skipped)\n ✓ |node-alone| packages/db/test/contract/sql-isolation.test.ts (5 tests) 8442ms\n   ✓ plain SQL on schema tenant (5)\n     ✓ with no tenant set, on a fresh connection, only rows of that tenant are reached (§2.4, R29) 1907ms\n     ✓ with no tenant set, on a connection that just served a tenant, only rows of that tenant are reached (§2.4, R29) 1660ms\n     ✓ with tenant A set, only rows of that tenant are reached (§2.4, R29) 1739ms\n     ✓ with a tenant without rows set, only rows of that tenant are reached (§2.4, R29) 1653ms\n\n Test Files  888 passed | 17 skipped (905)\n      Tests  32412 passed | 30 skipped (32442)\n   Start at  06:59:47\n   Duration  732.59s (tests 81%, import 16%, environment 2%)\n\nJSON report written to /home/user/System_infra/.tmp/verify/vitest.json\nverify: pnpm test ok in 735.0 s\nverify: ok in 735.2 s"
   },
   {
     "id": "test:e2e",
     "command": "pnpm test:e2e",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 1957.3,
-    "at": "2026-12-17T18:08:51.101Z",
+    "seconds": 1966,
+    "at": "2026-12-17T17:14:33.770Z",
     "counts": {
       "passed": 184,
       "failed": 0,
@@ -22,7 +22,7 @@
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "[WebServer] stripe-mock: invoice.paid evt_mockc3e17a3007b74ff762 -> 200\n[WebServer] stripe-mock: checkout.session.completed evt_mockc567897f9645845ce8 -> 200\nK5_RESULT {\"signupMs\":2722,\"provisionMs\":580}\n  ✓  171 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (2.8s)\n  ✓  172 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (2.0s)\n  ✓  173 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (947ms)\n  ✓  174 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (571ms)\n  ✓  175 [chromium] › e2e/skeleton.spec.ts:46:1 › gallery: member signs in and the sidebar shows what the role allows (2.1s)\n  ✓  176 [chromium] › e2e/skeleton.spec.ts:81:1 › acme: sales signs in and records.list returns the ten seeded companies (973ms)\n  ✓  177 [chromium] › e2e/skeleton.spec.ts:97:1 › acme: viewer gets the deals without the amount field (981ms)\n  ✓  178 [chromium] › e2e/skeleton.spec.ts:106:1 › a signed-in globex user calling the API on acme gets 403 (773ms)\n  ✓  179 [chromium] › e2e/smoke.spec.ts:8:1 › the API answers through the client app (3ms)\n  ✓  180 [chromium] › e2e/smoke.spec.ts:13:1 › the start page loads (567ms)\n  ✓  181 [chromium] › e2e/smoke.spec.ts:19:1 › sign-in works and me.get returns the tenant (144ms)\n  ✓  182 [chromium] › e2e/smoke.spec.ts:33:1 › a record created by an earlier run is gone (182ms)\n[WebServer] fx.fetch { days: 5, inserted: 150 }\n  ✓  183 [chromium] › e2e/support.spec.ts:102:1 › staff start a support session; the browser lands with the banner, edits an item and ends it (3.7s)\n  ✓  184 [chromium] › e2e/support.spec.ts:221:1 › a user without manageMembers gets the not-found page on the staff access page (879ms)\n\n  184 passed (32.5m)"
+    "tail": "[WebServer] stripe-mock: invoice.paid evt_mockb555c670f2b6b90a39 -> 200\n[WebServer] stripe-mock: checkout.session.completed evt_mock85ef15549cb0547b3f -> 200\nK5_RESULT {\"signupMs\":2516,\"provisionMs\":518}\n  ✓  171 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (2.6s)\n  ✓  172 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (1.4s)\n  ✓  173 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (919ms)\n  ✓  174 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (579ms)\n  ✓  175 [chromium] › e2e/skeleton.spec.ts:46:1 › gallery: member signs in and the sidebar shows what the role allows (2.4s)\n  ✓  176 [chromium] › e2e/skeleton.spec.ts:81:1 › acme: sales signs in and records.list returns the ten seeded companies (942ms)\n  ✓  177 [chromium] › e2e/skeleton.spec.ts:97:1 › acme: viewer gets the deals without the amount field (947ms)\n  ✓  178 [chromium] › e2e/skeleton.spec.ts:106:1 › a signed-in globex user calling the API on acme gets 403 (812ms)\n  ✓  179 [chromium] › e2e/smoke.spec.ts:8:1 › the API answers through the client app (7ms)\n  ✓  180 [chromium] › e2e/smoke.spec.ts:13:1 › the start page loads (650ms)\n  ✓  181 [chromium] › e2e/smoke.spec.ts:19:1 › sign-in works and me.get returns the tenant (154ms)\n  ✓  182 [chromium] › e2e/smoke.spec.ts:33:1 › a record created by an earlier run is gone (209ms)\n[WebServer] fx.fetch { days: 5, inserted: 150 }\n  ✓  183 [chromium] › e2e/support.spec.ts:102:1 › staff start a support session; the browser lands with the banner, edits an item and ends it (3.6s)\n  ✓  184 [chromium] › e2e/support.spec.ts:221:1 › a user without manageMembers gets the not-found page on the staff access page (802ms)\n\n  184 passed (32.7m)"
   },
   {
     "id": "test:a11y",
@@ -63,8 +63,8 @@
     "command": "pnpm check:selftest",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 12.7,
-    "at": "2026-12-17T18:09:03.811Z",
+    "seconds": 17,
+    "at": "2026-12-17T07:55:05.282Z",
     "tail": "selftest: egress-only/global-fetch fails as expected\nselftest: egress-only/globalthis-fetch fails as expected\nselftest: egress-only/imapflow-import fails as expected\nselftest: egress-only/ky-import fails as expected\nselftest: egress-only/node-https-import fails as expected\nselftest: egress-only/seam-outside-test fails as expected\nselftest: egress-only/testing-import-in-src fails as expected\nselftest: egress-only/testing-import-in-src-test-folder fails as expected\nselftest: egress-only/undici-import fails as expected\nselftest: egress-only/websocket fails as expected\nselftest: record-tables/db-src fails as expected\nselftest: record-tables/index-v2 fails as expected\nselftest: record-tables/mixed fails as expected\nselftest: record-tables/server-src fails as expected\nselftest: record-tables/sql fails as expected\nselftest: record-tables/tools-src fails as expected\nselftest: deploy-build/startup-throw fails as expected\nselftest: deploy-build/ts-import fails as expected\nselftest: deploy-build/unresolved-erp fails as expected\nselftest ok: 157 fixtures of 28 checks"
   },
   {
@@ -81,20 +81,20 @@
     "command": "pnpm kpi:k1",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 80.3,
-    "at": "2026-12-17T18:10:24.097Z",
+    "seconds": 79.3,
+    "at": "2026-12-17T17:15:53.051Z",
     "kpi": "K1",
-    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-z0vP8c/report.json\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK1: 0 leaks (1498 cases, 0 failed; tenant tables covered 65 of 65; tenant procedures covered 131 of 131; tenant jobs covered 32 of 32)"
+    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-N9e3DG/report.json\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK1: 0 leaks (1497 cases, 0 failed; tenant tables covered 65 of 65; tenant procedures covered 131 of 131; tenant jobs covered 32 of 32)"
   },
   {
     "id": "kpi:k2",
     "command": "pnpm kpi:k2",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 38.4,
-    "at": "2026-12-12T09:15:14.743Z",
+    "seconds": 39.4,
+    "at": "2026-12-17T17:16:32.422Z",
     "kpi": "K2",
-    "tail": "\n> erp@ kpi:k2 /home/user/System_infra\n> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts packages/permissions/test/preview-matrix.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/permissions/test/matrix/part-03.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/permissions/test/matrix/part-10a.test.ts packages/permissions/test/matrix/scopes.test.ts --reporter=json --outputFile=/tmp/kpi-suite-YUQ9F7/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-YUQ9F7/report.json\nK2: 100% (12007 of 12007 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, matrix folder 4392))"
+    "tail": "\n> erp@ kpi:k2 /home/user/System_infra\n> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts packages/permissions/test/preview-matrix.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/permissions/test/matrix/part-03.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/permissions/test/matrix/part-10a.test.ts packages/permissions/test/matrix/part-36.test.ts packages/permissions/test/matrix/scopes.test.ts --reporter=json --outputFile=/tmp/kpi-suite-PO6RH3/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.4 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-PO6RH3/report.json\nK2: 100% (12134 of 12134 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, matrix folder 4519))"
   },
   {
     "id": "kpi:k3",
@@ -443,7 +443,7 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 0.2,
-    "at": "2026-12-12T09:18:12.618Z",
+    "at": "2026-12-17T17:16:32.628Z",
     "tail": "frozen ok: 52 frozen files match the manifest and are reviewed"
   },
   {
@@ -452,7 +452,7 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 0,
-    "at": "2026-12-12T09:18:12.646Z",
+    "at": "2026-12-17T17:16:32.655Z",
     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
   },
   {
@@ -626,5 +626,14 @@
     "seconds": 206.6,
     "at": "2026-12-12T00:48:44.271Z",
     "tail": "db ok\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKW3 smoke duplicates=0 doubleUpdates=0 runs=25\nKW5 extraStatements=0\nKW5 statements per save: keys on 35, 35, 35, 35, 35; keys off 35, 36, 35, 35, 35\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKW2 hits=0\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKW3 duplicates=0 doubleUpdates=0 runs=400\nKW3 seconds=85.5\nKW4 p95=2056 max=2468 n=100\n\n Test Files  6 passed (6)\n      Tests  28 passed | 1 skipped (29)\n   Start at  00:45:18\n   Duration  206.08s (tests 97%, import 3%, transform 1%)"
+  },
+  {
+    "id": "regions-messages",
+    "command": "pnpm test packages/regions",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 1.3,
+    "at": "2026-12-17T17:16:33.997Z",
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/regions\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  7 passed (7)\n      Tests  76 passed (76)\n   Start at  17:16:33\n   Duration  697ms (tests 81%, import 13%, transform 4%, worker 2%)"
   }
 ]

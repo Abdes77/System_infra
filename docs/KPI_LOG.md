@@ -852,3 +852,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-17 | TVSP close | KVSP1 | 898.3 s warm, 973.0 s cold (TURBO_FORCE=true), 903.6 s warm; 3 test workers on 4 CPUs | under the 1,000 s limit after the closing repair (one CPU left to PostgreSQL); the readings of TVSPS06 had 4 workers |
 | 2026-12-17 | TVSP close | KVSP1 | GitHub verify of the pull request: 741.7 s (typecheck 38.8, lint 4.0, check 50.1; job 50048232145, 4 vCPUs) | main's last GitHub verify 1,036 s (run 48975262326): not slower |
 | 2026-12-17 | TVSP close | KVSP2 | 905 files, 32,444 tests (30 skipped) | 2 more than TVSPS06: the pins of workersFor and lanesFor; none of the baseline lost |
+| 2026-12-17 | TS7DS03 | KRG1 | 100 % (60 of 60) | target met; every case of design part 31, 5.2 refused with its code, a rotated key list accepted, the test vector checked (autobuild/steps/ts7d-checks.mjs krg1 --seen; pnpm test packages/regions) |

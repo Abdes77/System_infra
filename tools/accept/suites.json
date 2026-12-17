@@ -473,6 +473,12 @@
       "command": "ERP_KW=1 pnpm test packages/server/test/workflows/leak.test.ts packages/server/test/workflows/exactly-once.test.ts packages/server/test/workflows/latency.test.ts packages/server/test/workflows/triggers.test.ts packages/server/test/workflows/flow.test.ts packages/server/test/procedures/workflows.test.ts",
       "step": "T08ES15",
       "timeout": 360
+    },
+    {
+      "id": "regions-messages",
+      "command": "pnpm test packages/regions",
+      "step": "TS7DS01",
+      "timeout": 20
     }
   ]
 }
