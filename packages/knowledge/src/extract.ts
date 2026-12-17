@@ -140,10 +140,23 @@ function value(written: string, scale: string | undefined): number {
 }
 
 /**
+ * The scale the first end of a range takes from the second: only when the first number is not
+ * larger than the second ("$5-7k" is 5000 to 7000; "$500-7k" is 500 to 7000, not 500,000).
+ */
+function scaleOfFirst(
+  first: string,
+  scale: string | undefined,
+  second: string,
+): string | undefined {
+  return scale !== undefined && parseNumber(first) <= parseNumber(second) ? scale : undefined;
+}
+
+/**
  * Every money amount in the text, as numbers: dollars, euros and pounds by symbol before or
  * after the amount, an upper-case ISO currency code before or after it, and "dollars", "bucks",
  * "euros". In a range whose second end carries a scale and no symbol of its own ("$5-7k"), the
- * scale belongs to both ends. Percentages, phone numbers, ZIP codes and years are not money.
+ * scale belongs to both ends when the first number is the smaller. Percentages, phone numbers,
+ * ZIP codes and years are not money.
  */
 export function moneyAmounts(text: string): number[] {
   const marked = markCodes(text);
@@ -158,8 +171,8 @@ export function moneyAmounts(text: string): number[] {
       add(value(first, firstScale));
       continue;
     }
-    const inherited = firstScale ?? (secondSymbol === undefined ? secondScale : undefined);
-    add(value(first, inherited));
+    const inherited = secondSymbol === undefined ? secondScale : undefined;
+    add(value(first, firstScale ?? scaleOfFirst(first, inherited, second)));
     add(value(second, secondScale));
   }
   for (const match of marked.matchAll(AFTER)) {
@@ -169,7 +182,7 @@ export function moneyAmounts(text: string): number[] {
       add(value(first, firstScale));
       continue;
     }
-    add(value(first, firstScale ?? secondScale));
+    add(value(first, firstScale ?? scaleOfFirst(first, secondScale, second)));
     add(value(second, secondScale));
   }
   return [...new Set(found)];
@@ -181,7 +194,8 @@ export function moneyAmounts(text: string): number[] {
 /**
  * Checks the facts a model proposed for a page and keeps the ones that stand. Every kept fact
  * has a non-empty title of at most 200 characters, a non-empty content of at most 600, and a
- * quote of at most 500 that is on the page.
+ * quote of at most 500 that is on the page; every money figure in its title, content and quote
+ * is a figure of the page.
  */
 export function verifyFacts(proposed: readonly unknown[], page: PageForFacts): VerifiedFacts {
   const pageText = [page.title ?? '', page.description ?? '', page.text].join('\n');
@@ -225,7 +239,9 @@ export function verifyFacts(proposed: readonly unknown[], page: PageForFacts): V
       drop('instruction');
       continue;
     }
-    if (moneyAmounts(`${title}\n${content}`).some((amount) => !pageMoney.has(amount))) {
+    // The quote is stored and shown with the fact: a figure in it must be on the page too (a
+    // quote matched as words can start inside a number, "200 dollars" of "1,200 dollars").
+    if (moneyAmounts(`${title}\n${content}\n${quote}`).some((amount) => !pageMoney.has(amount))) {
       drop('figure_not_on_page');
       continue;
     }

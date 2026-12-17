@@ -115,6 +115,10 @@ describe('moneyAmounts', () => {
     expect(sorted(moneyAmounts('zwischen 1.000–2.000 €'))).toEqual([1000, 2000]);
     expect(sorted(moneyAmounts('£2 million, €1.5k, $3 grand'))).toEqual([1500, 3000, 2_000_000]);
     expect(sorted(moneyAmounts('€1,000 to €2,500'))).toEqual([1000, 2500]);
+    // The scale of the second end goes to the first only when the first is the smaller.
+    expect(sorted(moneyAmounts('$500-7k'))).toEqual([500, 7000]);
+    expect(sorted(moneyAmounts('500-7k €'))).toEqual([500, 7000]);
+    expect(sorted(moneyAmounts('$500k-7m'))).toEqual([500_000, 7_000_000]);
   });
 });
 
@@ -260,6 +264,36 @@ describe('verifyFacts', () => {
       page,
     );
     expect(result).toEqual({ facts: [], dropped: { figure_not_on_page: 2 } });
+  });
+
+  it('drops a fact whose quote shows a figure the page does not have', () => {
+    const priced = {
+      title: null,
+      description: null,
+      text: 'Repairs cost 1,200 dollars per roof, and inspections are free of charge.',
+    };
+    // As words, "200 dollars per roof" is on the page (inside "1,200 dollars per roof"), but
+    // the page's price is 1,200; the quote is stored and shown, so the fact is dropped.
+    expect(quoteIsOnPage('200 dollars per roof', priced.text)).toBe(true);
+    const result = verifyFacts(
+      [
+        {
+          category: 'pricing',
+          title: 'Repairs',
+          content: 'Repairs are priced per roof.',
+          quote: '200 dollars per roof',
+        },
+        {
+          category: 'pricing',
+          title: 'Repair price',
+          content: 'Repairs are priced per roof.',
+          quote: 'Repairs cost 1,200 dollars per roof',
+        },
+      ],
+      priced,
+    );
+    expect(result.facts.map((fact) => fact.title)).toEqual(['Repair price']);
+    expect(result.dropped).toEqual({ figure_not_on_page: 1 });
   });
 
   it('keeps a price that is on the page in the same written form', () => {
