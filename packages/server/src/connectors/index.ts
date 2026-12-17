@@ -27,7 +27,7 @@ export {
   vendorErrorCode,
 } from './oauth/flow.ts';
 export { challengeOf, isVerifierShape, newVerifier } from './oauth/pkce.ts';
-export { OAUTH_CALLBACK_PATH, oauthRedirectUri } from './oauth/redirect.ts';
+export { OAUTH_CALLBACK_PATH, OAUTH_FINISH_PATH, oauthRedirectUri } from './oauth/redirect.ts';
 export {
   oauthStateOwner,
   type StartOAuthFlowInput,
