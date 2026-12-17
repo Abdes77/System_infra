@@ -221,6 +221,17 @@ describe('trials.offers.save', () => {
     expect(third.status).toBe('active');
   });
 
+  it('two plan offers for one plan saved at the same time: one is made, the other is CONFLICT', async () => {
+    const planKey = await newPlan();
+    const input = { scope: 'plan', planKey, days: 10, cardRequired: false };
+    const answers = await Promise.all([1, 2, 3].map(() => call('trials.offers.save', input)));
+    for (const res of answers) if (res.status === 200) offers.push((res.data as TrialOffer).id);
+    expect(answers.map((res) => res.status).sort()).toEqual([200, 409, 409]);
+    for (const res of answers.filter((r) => r.status === 409)) {
+      expect(res.data).toMatchObject({ data: { reason: 'plan_offer_exists' } });
+    }
+  });
+
   it('an edit cannot change the scope and never writes uses; omitted columns stay', async () => {
     const planKey = await newPlan();
     const offer = await saveOffer(

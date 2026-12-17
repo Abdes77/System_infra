@@ -156,7 +156,7 @@ export const trialsOffersSave = impl.trials.offers.save.handler(
       typeof input.validUntil === 'string' ? new Date(input.validUntil).toISOString() : null;
 
     const id = await authDb('admin').transaction(async (tx) => {
-      // The plan row serializes the offers of one plan, so the one-plan-offer check cannot race.
+      // The plan row stays `active` while the offer is saved (a retire waits for this transaction).
       const [plan] = await tx.query<{ status: string }>(
         'select status from platform.plans where key = $1 for share',
         [input.planKey],
@@ -176,6 +176,12 @@ export const trialsOffersSave = impl.trials.offers.save.handler(
       }
       const status = input.status ?? existing?.status ?? 'active';
       if (input.scope === 'plan' && status === 'active') {
+        // The plan row's share lock does not keep two saves apart; this lock does, so the second
+        // of two concurrent saves sees the first and answers CONFLICT instead of hitting the
+        // unique index `trial_offers_plan_active_key`.
+        await tx.query('select pg_advisory_xact_lock(hashtext($1))', [
+          `trial_offer_plan:${input.planKey}`,
+        ]);
         const [other] = await tx.query(
           `select 1 from platform.trial_offers
             where scope = 'plan' and plan_key = $1 and status = 'active'
