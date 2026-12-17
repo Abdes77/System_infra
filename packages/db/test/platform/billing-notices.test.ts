@@ -210,10 +210,12 @@ describe('platform_api.billing_advance (migration 0644)', () => {
         await tenant(c, { pastDue: -DAY }),
       ];
       expect(await advance(c, 0)).toEqual([]);
-      expect((await advance(c, 1)).length).toBeLessThanOrEqual(1);
+      // Three of its own differ and none can be held by another transaction: exactly one row.
+      const one = await advance(c, 1);
+      expect(one.length).toBe(1);
       const rest = only(await advance(c), ids).length;
       expect(only(await advance(c), ids)).toEqual([]);
-      expect(rest).toBeGreaterThanOrEqual(2);
+      expect(rest + only(one, ids).length).toBe(3);
     });
     for (const limit of [-1, null]) {
       const failed = await withConn('migrator', 'platform', (c) =>
@@ -350,9 +352,25 @@ describe('platform_api.billing_notices_claim and billing_notice_sent (migration 
       ];
       expect(await claim(c, 0)).toEqual([]);
       expect(await noticesOf(c, ids)).toEqual([]);
-      expect((await claim(c, 1)).length).toBeLessThanOrEqual(1);
+      expect((await claim(c, 1)).length).toBe(1);
       only(await claim(c), ids);
       expect((await noticesOf(c, ids)).length).toBe(3);
+    });
+    // The repeats count against the limit: with the oldest unsent claim of the database planted
+    // more than an hour back, a limit of 1 answers that repeat alone and claims nothing new.
+    await rolledBack(async (c) => {
+      const [old, fresh] = [await tenant(c, { pastDue: -60 }), await tenant(c, { pastDue: -60 })];
+      await c.query(
+        `insert into platform.billing_notices (tenant_id, key, kind, claimed_at)
+         values ($1::uuid, 'past_due:2000-01-01:d0', 'payment_failed', '2000-01-01T00:00:00Z')`,
+        [old],
+      );
+      expect(await claim(c, 1)).toEqual([
+        { tenant_id: old, key: 'past_due:2000-01-01:d0', kind: 'payment_failed' },
+      ]);
+      expect(await noticesOf(c, [old, fresh])).toEqual([
+        'past_due:2000-01-01:d0 payment_failed unsent 2',
+      ]);
     });
     for (const limit of [-1, null]) {
       const failed = await withConn('migrator', 'platform', (c) =>
