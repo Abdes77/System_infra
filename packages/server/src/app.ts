@@ -16,7 +16,7 @@ import {
   localObjectStore,
   MAX_ATTACHMENT_BYTES,
 } from './adapters/object-store.ts';
-import { authRouter, type ClientAuth } from './auth/index.ts';
+import { authRouter, authWorkspaceOf, type ClientAuth, createAuth } from './auth/index.ts';
 import { routeOf } from './auth/router.ts';
 import { billingChanges } from './billing/index.ts';
 import { domainSettingsResponse, settingsRefusal } from './domain.ts';
@@ -32,6 +32,7 @@ import {
   otherHostRefusal,
   servesOpenRoute,
   staffGate,
+  type WorkspaceAlias,
   type WorkspaceOption,
   workspaceAlias,
 } from './middleware/workspace.ts';
@@ -40,7 +41,11 @@ import { type RouteModule, routes } from './routes/index.ts';
 import { defaultUsageWriter, type UsageWriter } from './usage.ts';
 
 export interface AppDeps {
-  /** The sign-in instance; default: the shared one. */
+  /**
+   * The sign-in instance; default: the shared one, or with `workspace` one made for that address
+   * (`createAuth({ workspace })`). An instance made for another address, or for none while
+   * `workspace` is set, makes `createApp` throw.
+   */
   auth?: ClientAuth;
   /** The route modules; default: `routes` of `routes/index.ts`. */
   routes?: readonly RouteModule[];
@@ -107,11 +112,35 @@ function foreignOrigin(origin: string, hostname: string): boolean {
   }
 }
 
+/**
+ * The sign-in instance of an app: on the workspace's address one made for that alias (design part
+ * 19, 2.36), so sessions, codes and invitations there belong to the alias's tenant and host; else
+ * the given one or (undefined) the shared one. Throws on an instance of another address, or of an
+ * address where the app serves none or none where it serves one.
+ */
+function appAuth(
+  given: ClientAuth | undefined,
+  alias: WorkspaceAlias | null,
+): ClientAuth | undefined {
+  const made = given ? authWorkspaceOf(given) : null;
+  if (!alias) {
+    if (made) throw new Error('createApp: the sign-in instance was made for a workspace address');
+    return given;
+  }
+  if (!given) return createAuth({ workspace: alias });
+  if (!made || made.host !== alias.host || made.tenantHost !== alias.tenantHost) {
+    throw new Error('createApp: the sign-in instance was not made for this workspace address');
+  }
+  return given;
+}
+
 export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   const report = deps.reportError ?? reportError;
   const modules = deps.routes ?? routes;
   const alias = deps.workspace ? workspaceAlias(deps.workspace) : null;
+  // 4 and 5: one sign-in instance for /api/auth/*, the session stage and `ctx.auth`.
+  const auth = appAuth(deps.auth, alias);
   // One tenant-state reader for the staff gate and the oRPC stage, so one clock moves both.
   const runtime = paymentAwareReader(deps.now);
 
@@ -195,7 +224,6 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   for (const m of modules) if (m.stage === 'host') m.mount(app);
 
   // 4. sign-in: only the allow-listed paths reach the library.
-  const auth = deps.auth;
   if (alias) {
     // No Stripe event is taken on the workspace's address (the allow-list itself is frozen).
     app.all('/api/auth/*', (c, next) =>
