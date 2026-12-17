@@ -118,3 +118,7 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TVSP | TVSPS05a | second look at the review of the changed isolation and permission test helpers (`packages/server/test/isolation/world.ts`, `packages/server/test/permissions/support.ts`, `packages/permissions/test/matrix/part-03.test.ts`, `packages/server/test/email/tenant-support.ts`; no product code; reviewed on Opus at high, K1 and K2 pass) | 8288033f, f95aecb4 |
 | TS7D | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TS7D/PLAN_REVIEW.md` |
 | TS7D | TS7DS01 | independent review of design part 31, 5.2 (signed bytes, header parsing, constant-time checks, key loading) of `@erp/regions`, done on Opus at high; Fable second look owed | `git log --oneline --grep '^TS7DS01'`: 10e3f71e, 11a2745b |
+| TOBX | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/archive/TOBX/PLAN_REVIEW.md` |
+| TOBX | TOBXS01 | second look at the review of the scrub patterns (done on Opus at high) | `9467e8e`, `826b93a` |
+| TOBX | TOBXS02 | second look at the independent review (section 12) of the route limiter and `clientIp`, the track session's extra review of the review commit, and the closing repair (done on Opus at high) | `autobuild/archive/TOBX/FABLE_OWED.md` |
+| TOBX | TOBXS04 | second look at the independent review (section 12) of `GET /api/health/ready` (done on Opus at high) | `1df521a`, `5e72599` |

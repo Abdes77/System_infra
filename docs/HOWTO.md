@@ -815,6 +815,20 @@ Keep a totals statement parallel safe and its per-row work small: `totals` runs 
 6. Isolation: add the new procedure inputs to `packages/server/test/isolation-inputs/inbox.ts`, a job to `packages/server/test/isolation-jobs/inbox.ts`, attack cases to `packages/server/test/isolation/inbox.test.ts` (a webhook naming A's account lands only in A; B's secret fails), the new table (if any) to `packages/db/test/client-role.extras.json`, and the permission cases to `part-36.test.ts`. Run `pnpm kpi:k1 --gate`.
 7. Text and docs: error texts go in the catalog (`inbox/locales/en.json`); a ported file gets its `THIRD_PARTY.md` row; a live check with an account that does not exist yet goes in `docs/HUMAN_TODO.md` with its `pnpm test:live` command.
 
+## Put the route limiter in front of a new open route
+
+A route without a session that takes traffic from outside (a provider's webhook, a visitor's
+browser call) needs a limit in front of it. The listed prefixes are covered already; for a new one:
+
+1. Add a row to `OPEN_ROUTE_LIMITS` in `packages/server/src/middleware/route-limiter.ts`: `route`
+   (the Hono path), `windowSeconds` and `max`. Use 600 a minute for a provider that posts for every
+   tenant; a low limit only for a browser call made once per visit, never for polling. Set
+   `keyByHost: true` when the route names its tenant by hostname.
+2. Add a case in `packages/server/test/request-path/route-limiter.test.ts`: the limit passes, the
+   next call answers `429` with `retry-after`.
+3. Take the address from `clientIp` (`packages/server/src/middleware/client-ip.ts`), never from a
+   parser of your own.
+
 ## Add a tenant table
 
 A new table of schema `tenant` (the migration of "Add a migration", with `tenant_id` first in the

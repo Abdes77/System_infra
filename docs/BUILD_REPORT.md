@@ -2810,3 +2810,38 @@ Track TS7D added `packages/regions` (`@erp/regions`): Ed25519 signatures for the
 | regions-messages | pass |
 
 Not verified: no hosted region exists, so no signed message crossed a real network; nothing sends or receives envelopes until TS7E; the Fable look at the signing review is owed, done on Opus.
+
+## Final build, track TOBX
+
+Track TOBX added a first line in front of the open routes and a readiness route: a per-address, in-memory route limiter (`routeLimiter`, `OPEN_ROUTE_LIMITS`, `clientIp`) that answers `429` with `retry-after` on the webhook prefixes and the widget's session and config calls; the added patterns of `scrubSecrets`; and `GET /api/health/ready` with its readiness codes (database, role, migrations, queue lag, dead jobs, configuration), shown only to the holder of `CRON_SECRET`. Nothing visible in the app changed: no screen, no migration, no change under `e2e`.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TOBXS01 | Scrub patterns the platform lacks, added to adapters/scrub.ts with tests | done |
+| TOBXS02 | Route limiter: port the fixed-window limiter and clientIp, mount them in front of the open webhook and widget routes | done |
+| TOBXS03 | Readiness rules: the pure verdict from facts, its codes and the evaluation cache | done |
+| TOBXS04 | Readiness route GET /api/health/ready: facts from the database, the queue and the settings, codes for the token holder, with its K1 case | done |
+| TOBXS05 | Acceptance of track TOBX: browser suite untouched, no migration, reviews applied, KX1, K1 case, suites | done |
+| TOBXS06 | Documents: readiness codes in the runbook, architecture, HOWTO for open routes, build report, THIRD_PARTY rows | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (suite verify) | pass, exit 0, 795.5 s, 2026-12-17T17:36:13Z (TOBXS05's gate, `pnpm accept:run --only verify,test:e2e,check:selftest,kpi:k1 --strict`, committed in 6dd8651) |
+| `pnpm test:e2e` (suite test:e2e) | pass, exit 0, 1957.3 s, 2026-12-17T18:08:51Z: 184 passed, 0 failed (the same gate run) |
+| `pnpm check:selftest` (suite check:selftest) | pass, exit 0, 12.7 s, 2026-12-17T18:09:03Z (the same gate run) |
+| `pnpm kpi:k1` (suite kpi:k1) | pass, exit 0, 80.3 s, 2026-12-17T18:10:24Z: 0 leaks (1498 cases, 0 failed) |
+| TOBXS05: browser suite, no migration, frozen contracts and e2e gate (checks 1 to 3) | exit 0, outputs empty / `frozen ok: 52 frozen files match the manifest` |
+| TOBXS05: reviews of TOBXS01 to TOBXS04 applied (check 4) | exit 0 |
+| TOBXS05: readiness route by hand, all six codes (check 5) | exit 0 |
+| TOBXS05: the server test files of the track, 18 files (check 6) | exit 0: 189 tests passed |
+| TOBXS05: `pnpm test:contract packages/server/test/isolation/health-ready.test.ts` (check 7) | exit 0: 1 test passed |
+
+Isolation (K1 reading, pnpm kpi:k1): 0 leaks over 1498 cases
+
+Readiness (KX1): 37 tests passed
+
+Browser suite: git diff --stat origin/main...HEAD -- e2e is empty
+
+Not verified: a real queue lag or dead jobs on a hosted database (the facts were proven with seams and the local database only), the limiter behind the host's proxy (the real `x-forwarded-for` chain and `TRUSTED_PROXY_HOPS` of Vercel), and GitHub's checks on the pull request.
+
+Left to the chain session: the F-12 "failed cron job" case of `packages/server/test/security/F-12-scrub.test.ts` fails when that file runs alone on a database with no active tenant (it passes in the combined run); `looksLikeSecret` leaves a part readable when it is letters followed by a 32-character hex id; `basic`/`token` followed by a word of 8 or more characters becomes `[secret]` and bare 10- and 11-digit numbers become `[phone]`; `keyByHost` on `/api/hooks/*` can be dodged by changing the hostname under a wildcard tenant domain (the database counter still bounds it); 100 or more open failures in the `staff` queue can fill the one `failures.list` page and hide client failures from the dead-job count. No `FABLE_OWED` line was written by the track session.
