@@ -4,16 +4,7 @@
   "started_at": "2026-12-11T11:08:54Z",
   "runner": "016VpDmobM2i6AWTcFaR34bm",
   "lean": true,
-  "current": {
-    "id": "T10BS08",
-    "phase": "review",
-    "attempt": 2,
-    "base": "d811e63820460650c1a2807db621f2a252b2e1d2",
-    "issued": false,
-    "issued_at": "2026-12-17T21:13:23Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T10BS01": {
       "status": "done",
@@ -88,8 +79,12 @@
       "review": "applied"
     },
     "T10BS08": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-17T22:08:52Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T10BS14": {
       "status": "todo",
@@ -126,13 +121,5 @@
   ],
   "watchdog": "trig_01165y4GkJjAfg27P6YL7h5b",
   "runner_started_at": "2026-12-11T11:09:01Z",
-  "taken_over_at": "2026-12-17T18:55:45Z",
-  "last_failure": {
-    "id": "T10BS08",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"test -f packages/permissions/test/matrix/part-10b.test.ts && test -f packages/permissions/test/matrix/part-10b-oracle.ts && ! grep -q 'server/src' packages/permissions/test/matrix/part-10b-oracle.ts && grep -q unknown_field packages/permissions/test/matrix/part-10b.test.ts && grep -q 'records.totals' packages/permissions/test/matrix/part-10b.test.ts\" exited with code 1 (twice in a row). Last output:\n",
-    "log": "autobuild/logs/T10BS08.build.1.log",
-    "at": "2026-12-17T21:13:23Z"
-  }
+  "taken_over_at": "2026-12-17T18:55:45Z"
 }
