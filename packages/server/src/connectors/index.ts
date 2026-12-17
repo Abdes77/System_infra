@@ -9,6 +9,25 @@ export {
   type ConnectorCallSource,
   callConnector,
 } from './call.ts';
+export {
+  authorizeUrl,
+  DEFAULT_LIFETIME_SECONDS,
+  MAX_TOKEN_BYTES,
+  OAUTH_MAX_RESPONSE_BYTES,
+  OAUTH_TIMEOUT_MS,
+  type OAuthClient,
+  type OAuthRequest,
+  type OAuthTokens,
+  oauthClient,
+  readTokenAnswer,
+  revokeRequest,
+  type TokenAnswer,
+  type TokenGrant,
+  tokenRequest,
+  vendorErrorCode,
+} from './oauth/flow.ts';
+export { challengeOf, isVerifierShape, newVerifier } from './oauth/pkce.ts';
+export { isStateShape, newState, stateHash } from './oauth/state.ts';
 export * from './registry.ts';
 export * from './secret-box.ts';
 export {
