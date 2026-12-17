@@ -930,6 +930,72 @@ export const deviceSettings = tenantSchema.table(
   ],
 );
 
+// Offline use (part 21, migration 2100). No `offline_settings` row means "not allowed".
+/** The tenant's consent to offline use: one row. `roleIds` null: every member. */
+export const offlineSettings = tenantSchema.table(
+  'offline_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    allowed: boolean('allowed').notNull().default(false),
+    maxDays: integer('max_days').notNull().default(3),
+    roleIds: uuid('role_ids').array(),
+    consentAt: at('consent_at'),
+    consentBy: uuid('consent_by'),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check('offline_settings_max_days_check', sql`${t.maxDays} between 1 and 13`),
+    check(
+      'offline_settings_role_ids_check',
+      sql`${t.roleIds} is null or cardinality(${t.roleIds}) <= 100`,
+    ),
+  ],
+);
+
+/** The record types a device may keep: an optional filter (an expression document) and a row cap. */
+export const offlineWorkingSets = tenantSchema.table(
+  'offline_working_sets',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    filter: jsonb('filter'),
+    maxRows: integer('max_rows').notNull().default(500),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.typeId] }),
+    check('offline_working_sets_max_rows_check', sql`${t.maxRows} between 1 and 2000`),
+  ],
+);
+
+/** The devices users enrolled for offline use; a revoked device keeps its row. */
+export const offlineDevices = tenantSchema.table(
+  'offline_devices',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    userId: uuid('user_id').notNull(),
+    label: text('label').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    lastCheckAt: at('last_check_at').notNull().defaultNow(),
+    revokedAt: at('revoked_at'),
+    revokedBy: uuid('revoked_by'),
+    revokedReason: text('revoked_reason'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('offline_devices_label_check', sql`char_length(${t.label}) between 1 and 80`),
+    check(
+      'offline_devices_revoked_reason_check',
+      sql`${t.revokedReason} is null or ${t.revokedReason} in ('user', 'admin', 'settings')`,
+    ),
+    index('offline_devices_user_idx').on(t.tenantId, t.userId).where(sql`${t.revokedAt} is null`),
+  ],
+);
+
 // Notifications (part 7, migrations 0700 to 0702).
 export const notifications = tenantSchema.table(
   'notifications',

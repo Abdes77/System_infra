@@ -3,9 +3,47 @@
   "status": "running",
   "started_at": "2026-12-17T11:06:02Z",
   "runner": "01LiNewzFrwkzRUT4rjN6xCj",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "T21BS01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "6346f9dc67b0d1c2c8ad0deef1eedda682a125a3",
+    "issued": false,
+    "issued_at": "2026-12-17T13:33:07Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "T21BS01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "T21BS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21BS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21BS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21BS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21BS06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21BS07": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "T21BS01",
     "T21BS02",
