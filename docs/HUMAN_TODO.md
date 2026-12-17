@@ -620,6 +620,19 @@ Each needs an account from item 2. The commands run from a computer with the rep
    it logs in over both, sends the mailbox one message and reads it with the email poll. Skipped in the
    build because no mailbox exists.
    - Confirm: the command passes.
+9.T19A-4 (from T19AS07, track T19A) **Cloudflare vendor facts and the script sandbox's request shapes.** Re-read
+   decision 018's vendor facts (Workers for Platforms prices, CPU, memory and request limits, whether Dynamic
+   Workers left beta) and write the date you checked them in the decision record. The build verified the request
+   shapes of `packages/script-sandbox/src/cloudflare.ts` (the PUT and DELETE path under
+   `/accounts/<id>/workers/dispatch/namespaces/<namespace>/scripts/<name>`, the `metadata` part with
+   `main_module`, `compatibility_date`, `observability.enabled` false and `logpush` false, one part per module of
+   type `application/javascript+module`) against Cloudflare's own published code, the npm packages `cloudflare`
+   7.5.0 and `wrangler` 4.175.0, not against a live account and not against Cloudflare's documentation pages
+   (not reachable from the build). After items 1 to 3 of this part, set `CF_ACCOUNT_ID`, `CF_API_TOKEN`,
+   `CF_DISPATCH_NAMESPACE`, `SCRIPT_DISPATCH_URL` and `SCRIPT_DISPATCH_SECRET` on your computer and run
+   `pnpm test:live scripts`: it deploys a script that returns a constant, runs it, runs one that tries another
+   host, and removes both. Skipped in the build because no Cloudflare account exists.
+   - Confirm: the command passes, and the Workers Logs of the namespace show no console output of the scripts.
 
 9.23 (from T10AS15) **Look at the template samples.** Run `pnpm print:samples` and open
    `.tmp/print-samples/template-*.pdf` (English and Arabic): the invoice-like and the other template

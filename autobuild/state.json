@@ -4,7 +4,16 @@
   "started_at": "2026-12-17T11:09:44Z",
   "runner": "01LiNex3UuMZrMRpkmqw1JB8",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T19AS07",
+    "phase": "review",
+    "attempt": 1,
+    "base": "377bf34820504f6a880f923eeee610944c288dcb",
+    "issued": false,
+    "issued_at": "2026-12-17T20:49:54Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T19AS01": {
       "status": "done",
@@ -66,7 +75,19 @@
     },
     "T19AS07": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live scripts",
+          "missing": [
+            "CF_ACCOUNT_ID",
+            "CF_API_TOKEN",
+            "CF_DISPATCH_NAMESPACE",
+            "SCRIPT_DISPATCH_URL",
+            "SCRIPT_DISPATCH_SECRET"
+          ]
+        }
+      ]
     },
     "T19AS08": {
       "status": "todo",

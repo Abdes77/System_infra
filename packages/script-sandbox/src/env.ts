@@ -1,5 +1,6 @@
 // `sandboxFromEnv` (design part 19, 2.4 and 2.8): picks the sandbox from SCRIPT_SANDBOX.
 import { resolve } from 'node:path';
+import { createCloudflareSandbox } from './cloudflare.ts';
 import { createLocalSandbox } from './local.ts';
 import { SandboxUnavailableError, type ScriptSandbox, ScriptSandboxConfigError } from './types.ts';
 
@@ -32,9 +33,10 @@ function createLocalFromEnv(env: Env): ScriptSandbox {
   return createLocalSandbox({ dir: resolve(process.cwd(), dir) });
 }
 
-/** One entry per known kind; T19AS07 adds `cloudflare`. */
+/** One entry per known kind. `cloudflare` checks its variables at the first use, not here. */
 const FACTORIES: Record<string, (env: Env) => ScriptSandbox> = {
   local: createLocalFromEnv,
+  cloudflare: (env) => createCloudflareSandbox(env),
 };
 
 let cached: ScriptSandbox | undefined;

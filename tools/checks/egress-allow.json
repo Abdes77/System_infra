@@ -42,5 +42,9 @@
   {
     "file": "packages/script-sandbox/src/local.ts",
     "reason": "the local script sandbox (design part 19, 2.8): spawns the stand-in's Node child process with node:child_process, for development and tests only; sandboxFromEnv refuses it unless APP_ENV is development or test outside a Vercel deployment; it makes no network call of its own"
+  },
+  {
+    "file": "packages/script-sandbox/src/cloudflare.ts",
+    "reason": "Cloudflare Workers for Platforms (design part 19, 2.4 and 4.1): deploys and removes script Workers at the fixed vendor host api.cloudflare.com with the platform's own token, and posts signed runs to the operator's SCRIPT_DISPATCH_URL (environment, never a host a tenant chooses); the API base changes only through the factory's test options, never a variable; redirects are refused"
   }
 ]
