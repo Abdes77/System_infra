@@ -70,9 +70,15 @@ export const RECORD_FACTS_TOOL: ModelToolSpec = {
 /** What the answer must at least be to be read: each fact is checked later by `verifyFacts`. */
 const RecordFactsInput = z.object({ facts: z.array(z.unknown()) });
 
-/** `<` and `>` become look-alikes, so page text can neither close nor open a tag of the prompt. */
+/** A half of a surrogate pair without its other half: the API refuses a body that holds one. */
+const HALF_PAIR = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+/**
+ * `<` and `>` become look-alikes, so page text can neither close nor open a tag of the prompt;
+ * a lone half of a surrogate pair (a page title cut inside one) becomes U+FFFD.
+ */
 function neutral(value: string): string {
-  return value.replaceAll('<', '‹').replaceAll('>', '›');
+  return value.replaceAll('<', '‹').replaceAll('>', '›').replace(HALF_PAIR, '\uFFFD');
 }
 
 /** The first `max` characters, never ending inside a surrogate pair. */
@@ -100,9 +106,9 @@ export function extractionInput(input: ExtractionInput): AskModelInput {
       ? '(none yet)'
       : input.known
           .slice(0, MAX_KNOWN_SENT)
-          .map((fact) => `- ${neutral(cleanLine(`${fact.category}: ${fact.title}`)).slice(0, 160)}`)
+          .map((fact) => `- ${cut(neutral(cleanLine(`${fact.category}: ${fact.title}`)), 160)}`)
           .join('\n');
-  const url = neutral(cleanLine(input.url)).replaceAll('"', "'").slice(0, 300);
+  const url = cut(neutral(cleanLine(input.url)).replaceAll('"', "'"), 300);
   const { title, description } = input.page;
   const page = [
     `<page url="${url}">`,
