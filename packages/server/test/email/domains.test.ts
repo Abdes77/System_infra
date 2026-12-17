@@ -28,6 +28,13 @@ import {
   tenant,
 } from './tenant-support.ts';
 
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
 const actor: Actor = { userId: null, staffId: null, requestId: 'email-domains-test' };
 let seq = 0;
 /** A fresh domain name of this run. */
@@ -87,7 +94,7 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   await freshEnv();
-  delete process.env.EMAIL_FAKE_VERIFIED;
+  vi.stubEnv('EMAIL_FAKE_VERIFIED', undefined);
 });
 afterEach(() => {
   restoreEnv();
@@ -95,8 +102,7 @@ afterEach(() => {
     ['EMAIL_FAKE_VERIFIED', savedEnv.verified],
     ['FALLBACK_EMAIL_DOMAIN', savedEnv.fallback],
   ] as const) {
-    if (value === undefined) delete process.env[name];
-    else process.env[name] = value;
+    vi.stubEnv(name, value);
   }
 });
 
@@ -151,7 +157,7 @@ describe('add', () => {
     for (const name of [app, `mail.${app}`, `MAIL.${app.toUpperCase()}.`]) {
       expect(await refusal(() => addEmailDomain(a, actor, name)), name).toBe('reserved_domain');
     }
-    process.env.FALLBACK_EMAIL_DOMAIN = 'Mail.Platform-Fallback.test';
+    vi.stubEnv('FALLBACK_EMAIL_DOMAIN', 'Mail.Platform-Fallback.test');
     expect(isReservedEmailDomain('mail.platform-fallback.test')).toBe(true);
     expect(await refusal(() => addEmailDomain(a, actor, 'x.mail.platform-fallback.test'))).toBe(
       'reserved_domain',
@@ -159,7 +165,7 @@ describe('add', () => {
     // A neighbour of a reserved name is not under it.
     expect(isReservedEmailDomain('platform-fallback.test')).toBe(false);
     expect(isReservedEmailDomain(`not${app}`)).toBe(false);
-    delete process.env.FALLBACK_EMAIL_DOMAIN;
+    vi.stubEnv('FALLBACK_EMAIL_DOMAIN', undefined);
     expect(isReservedEmailDomain('x.mail.platform-fallback.test')).toBe(false);
   });
 
@@ -217,7 +223,7 @@ describe('check', () => {
     expect(early?.checkedAt).not.toBeNull();
     expect(early?.verifiedAt).toBeNull();
 
-    process.env.EMAIL_FAKE_VERIFIED = `other.example.test, ${name.toUpperCase()}`;
+    vi.stubEnv('EMAIL_FAKE_VERIFIED', `other.example.test, ${name.toUpperCase()}`);
     const done = await checkEmailDomain(a, actor, name, {
       resolveTxt: async () => [['v=DMARC1; p=quarantine']],
     });
@@ -411,8 +417,8 @@ describe('the reserved names in any spelling of the environment (T09CS13)', () =
   it('APP_DOMAIN with capitals and a port, FALLBACK_EMAIL_DOMAIN with capitals and a final dot', async () => {
     const saved = process.env.APP_DOMAIN;
     try {
-      process.env.APP_DOMAIN = ` App.Reserved-${RUN}.TEST:8443 `;
-      process.env.FALLBACK_EMAIL_DOMAIN = ` Mail.Fallback-${RUN}.Test. `;
+      vi.stubEnv('APP_DOMAIN', ` App.Reserved-${RUN}.TEST:8443 `);
+      vi.stubEnv('FALLBACK_EMAIL_DOMAIN', ` Mail.Fallback-${RUN}.Test. `);
       for (const name of [
         `app.reserved-${RUN}.test`,
         `MAIL.APP.RESERVED-${RUN}.TEST.`,
@@ -425,8 +431,7 @@ describe('the reserved names in any spelling of the environment (T09CS13)', () =
       expect(isReservedEmailDomain(`reserved-${RUN}.test`)).toBe(false);
       expect(isReservedEmailDomain(`fallback-${RUN}.test`)).toBe(false);
     } finally {
-      if (saved === undefined) delete process.env.APP_DOMAIN;
-      else process.env.APP_DOMAIN = saved;
+      vi.stubEnv('APP_DOMAIN', saved);
     }
   });
 });
@@ -435,7 +440,7 @@ describe('the domains T01A added to the platform (merge review of T09C)', () => 
   it('refuses TENANT_DOMAIN, with capitals and a port, and what lies under it', async () => {
     const saved = process.env.TENANT_DOMAIN;
     try {
-      process.env.TENANT_DOMAIN = ` Ws-${RUN}.TEST:3000 `;
+      vi.stubEnv('TENANT_DOMAIN', ` Ws-${RUN}.TEST:3000 `);
       for (const name of [
         `ws-${RUN}.test`,
         `globex.ws-${RUN}.test`,
@@ -446,8 +451,7 @@ describe('the domains T01A added to the platform (merge review of T09C)', () => 
       }
       expect(isReservedEmailDomain(`notws-${RUN}.test`)).toBe(false);
     } finally {
-      if (saved === undefined) delete process.env.TENANT_DOMAIN;
-      else process.env.TENANT_DOMAIN = saved;
+      vi.stubEnv('TENANT_DOMAIN', saved);
     }
   });
 });
