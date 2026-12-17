@@ -237,13 +237,16 @@ describe('the portal user of a code or session', () => {
   });
 });
 
+// The four tables of migration 2000 by name: later portal tables (2001 `portal_links`) have their
+// own tests.
 describe('the indexes and keys of the portal tables', () => {
   it('have the indexes of the design and primary keys starting with tenant_id', async () => {
     for (const { id, target } of tenantDatabases()) {
       const rows = await withConn('migrator', target, (c) =>
         c.query<{ name: string; def: string }>(
           `select indexname::text as name, indexdef::text as def from pg_indexes
-            where schemaname = 'tenant' and tablename like 'portal\\_%' order by 1`,
+            where schemaname = 'tenant' and tablename = any($1::text[]) order by 1`,
+          [TABLES],
         ),
       );
       const defs = Object.fromEntries(rows.map((r) => [r.name, r.def.replace(/^.* USING /, '')]));
@@ -276,8 +279,9 @@ describe('the indexes and keys of the portal tables', () => {
                   c.relforcerowsecurity as forced,
                   (select count(*)::int from pg_policy p where p.polrelid = c.oid) as policies
              from pg_class c join pg_namespace n on n.oid = c.relnamespace
-            where n.nspname = 'tenant' and c.relkind = 'r' and c.relname like 'portal\\_%'
+            where n.nspname = 'tenant' and c.relkind = 'r' and c.relname = any($1::text[])
             order by 1`,
+          [TABLES],
         ),
       );
       expect(
