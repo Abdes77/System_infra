@@ -4,7 +4,16 @@
   "started_at": "2026-12-17T11:18:14Z",
   "runner": "016VpDmnLmuDPZEVFLkCUh1H",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TINTS03",
+    "phase": "review",
+    "attempt": 2,
+    "base": "55425432c7b5383f2ec7bbfeef99cee5dc04b0e3",
+    "issued": false,
+    "issued_at": "2026-12-17T15:55:21Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TINTS01": {
       "status": "done",
@@ -24,7 +33,7 @@
     },
     "TINTS03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TINTS04": {
       "status": "todo",
@@ -93,5 +102,13 @@
     "TINTS15"
   ],
   "watchdog": "trig_01LW8S5kfYyrwtyGMM43PxwK",
-  "runner_started_at": "2026-12-17T11:18:24Z"
+  "runner_started_at": "2026-12-17T11:18:24Z",
+  "last_failure": {
+    "id": "TINTS03",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"pnpm verify\" timed out after 900s. Last output:\n…einvoice/test/xml.test.ts (84 tests) 18ms\n ✓ |browser| packages/blocks/test/calendar/definition.test.ts (10 tests) 20ms\n ✓ |browser| packages/formula/test/messages.test.ts (6 tests) 16ms\n ✓ |browser| packages/print/test/blocks/totals.test.ts (5 tests) 29ms\n ✓ |browser| packages/einvoice/test/formats.test.ts (3 tests) 29ms\n ✓ |browser| packages/tax/test/edge.node.test.ts (6 tests) 20ms\n ✓ |browser| packages/workflow/test/template.test.ts (11 tests) 24ms\n ✓ |browser| packages/print/test/blocks/index.test.ts (5 tests) 28ms\n ✓ |node-isolated| tools/credits/test/run.test.ts (10 tests) 15ms\n ✓ |browser| packages/blocks/test/board/keyboard-listen.test.ts (4 tests) 43ms\n ✓ |browser| apps/client/test/push.test.ts (22 tests) 16ms\n ✓ |browser| packages/einvoice/test/samples.test.ts (45 tests) 26ms\n ✓ |browser| packages/tax/test/vat-number.test.ts (75 tests) 28ms\n ✓ |browser| packages/builder/test/puck/convert.test.ts (48 tests) 23ms\n ✓ |browser| packages/print/test/blocks/email.test.ts (10 tests) 15ms\n ✓ |browser| packages/builder/test/forms/expr-id-lists.test.ts (11 tests) 21ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |browser| packages/print/test/blocks/text.test.ts (11 tests) 17ms\n ✓ |browser| packages/blocks/test/board/definition.test.ts (9 tests) 17ms\n ✓ |browser| packages/tax/test/imports.test.ts (8 tests) 7ms\n ✓ |browser| packages/formula/test/imports.test.ts (11 tests) 24ms\n ✓ |browser| packages/money/test/table.test.ts (119 tests) 17ms",
+    "log": "autobuild/logs/TINTS03.build.1.log",
+    "at": "2026-12-17T15:55:21Z"
+  }
 }
