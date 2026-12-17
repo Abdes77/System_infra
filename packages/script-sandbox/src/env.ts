@@ -1,4 +1,6 @@
-// `sandboxFromEnv` (design part 19, 2.4): picks the sandbox from SCRIPT_SANDBOX.
+// `sandboxFromEnv` (design part 19, 2.4 and 2.8): picks the sandbox from SCRIPT_SANDBOX.
+import { resolve } from 'node:path';
+import { createLocalSandbox } from './local.ts';
 import { SandboxUnavailableError, type ScriptSandbox, ScriptSandboxConfigError } from './types.ts';
 
 type Env = Record<string, string | undefined>;
@@ -8,8 +10,32 @@ function createUnavailableSandbox(): ScriptSandbox {
   return { kind: 'unavailable', deploy: fail, run: fail, remove: fail };
 }
 
-/** One entry per known kind; T19AS06 adds `local`, T19AS07 adds `cloudflare`. */
-const FACTORIES: Record<string, (env: Env) => ScriptSandbox> = {};
+const norm = (value: string | undefined): string => (value ?? '').trim().toLowerCase();
+
+/**
+ * The local stand-in is not a security boundary (design 2.8): it is built only when APP_ENV is
+ * `development` or `test` and VERCEL_ENV is unset, blank or `development` (the rule of
+ * STRIPE_MOCK_URL; a staging or preview deployment is refused too). Anything else throws.
+ */
+function createLocalFromEnv(env: Env): ScriptSandbox {
+  const appEnv = norm(env.APP_ENV);
+  const vercelEnv = norm(env.VERCEL_ENV);
+  if (
+    (appEnv !== 'development' && appEnv !== 'test') ||
+    (vercelEnv !== '' && vercelEnv !== 'development')
+  ) {
+    throw new ScriptSandboxConfigError(
+      'SCRIPT_SANDBOX=local is the development stand-in and runs only with APP_ENV development or test outside a Vercel deployment',
+    );
+  }
+  const dir = (env.SCRIPT_SANDBOX_DIR ?? '').trim() || '.tmp/script-sandbox';
+  return createLocalSandbox({ dir: resolve(process.cwd(), dir) });
+}
+
+/** One entry per known kind; T19AS07 adds `cloudflare`. */
+const FACTORIES: Record<string, (env: Env) => ScriptSandbox> = {
+  local: createLocalFromEnv,
+};
 
 let cached: ScriptSandbox | undefined;
 

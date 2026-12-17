@@ -1,3 +1,7 @@
+import { existsSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as api from '../src/index.ts';
 import {
@@ -6,6 +10,7 @@ import {
   ScriptSandboxConfigError,
   sandboxFromEnv,
 } from '../src/index.ts';
+import * as testing from '../src/testing.ts';
 
 const request: api.RunRequest = {
   name: 'erp-s-x',
@@ -48,6 +53,62 @@ describe('sandboxFromEnv', () => {
 
   it('exports no local sandbox', () => {
     expect('createLocalSandbox' in api).toBe(false);
+  });
+
+  it('exports the local sandbox from the testing entry only', () => {
+    expect(typeof testing.createLocalSandbox).toBe('function');
+  });
+});
+
+describe('sandboxFromEnv with SCRIPT_SANDBOX=local', () => {
+  const local = (extra: Record<string, string | undefined>) =>
+    sandboxFromEnv({ SCRIPT_SANDBOX: 'local', SCRIPT_SANDBOX_DIR: '.tmp/test-sandbox', ...extra });
+
+  for (const appEnv of ['production', ' Production ', 'staging', 'preview', undefined, '', '  ']) {
+    it(`refuses APP_ENV ${JSON.stringify(appEnv)}`, () => {
+      expect(() => local({ APP_ENV: appEnv })).toThrow(ScriptSandboxConfigError);
+    });
+  }
+
+  for (const vercelEnv of ['production', 'preview', ' Production ', 'staging']) {
+    it(`refuses APP_ENV development with VERCEL_ENV ${JSON.stringify(vercelEnv)}`, () => {
+      expect(() => local({ APP_ENV: 'development', VERCEL_ENV: vercelEnv })).toThrow(
+        ScriptSandboxConfigError,
+      );
+      expect(() => local({ APP_ENV: 'test', VERCEL_ENV: vercelEnv })).toThrow(
+        ScriptSandboxConfigError,
+      );
+    });
+  }
+
+  for (const appEnv of ['development', 'test', ' Test ']) {
+    for (const vercelEnv of [undefined, '', ' ', 'development', ' Development ']) {
+      it(`builds it for APP_ENV ${JSON.stringify(appEnv)} and VERCEL_ENV ${JSON.stringify(vercelEnv)}`, () => {
+        expect(local({ APP_ENV: appEnv, VERCEL_ENV: vercelEnv }).kind).toBe('local');
+      });
+    }
+  }
+
+  it("builds it for SCRIPT_SANDBOX='LOCAL '", () => {
+    expect(sandboxFromEnv({ SCRIPT_SANDBOX: 'LOCAL ', APP_ENV: 'development' }).kind).toBe('local');
+  });
+
+  it('keeps its deployments under SCRIPT_SANDBOX_DIR, resolved against the working directory', async () => {
+    const base = await mkdtemp(join(tmpdir(), 'script-config-'));
+    try {
+      const sandbox = sandboxFromEnv({
+        SCRIPT_SANDBOX: 'local',
+        APP_ENV: 'test',
+        SCRIPT_SANDBOX_DIR: base,
+      });
+      const name = deploymentName('0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b');
+      await sandbox.deploy(name, 'export default () => 1;\n');
+      expect(existsSync(join(base, name, 'script.mjs'))).toBe(true);
+      await sandbox.remove(name);
+      expect(existsSync(join(base, name))).toBe(false);
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
   });
 });
 
