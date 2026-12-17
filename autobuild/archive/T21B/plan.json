@@ -1,0 +1,662 @@
+{
+  "version": 1,
+  "project": "erp-final-T21B",
+  "branch": "claude/final-build-t21b",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNewzFrwkzRUT4rjN6xCj",
+  "requirements": {
+    "Q21.15": "Migration 2100_offline.sql: tenant.offline_settings, offline_working_sets, offline_devices exactly as design 3.1, protected, client grants select/insert/update (no delete), Drizzle, row factories, purge covered; db:migrate twice and the migration check pass",
+    "Q21.16": "Feature key offline.use with the description of design 4.2, in no plan",
+    "Q21.17": "offline.settingsGet/settingsSet (customize): defaults, maxDays 1..13, roleIds null or <= 100 published roles (unknown_role), consent stamp, turning off revokes every active device in the same commitChange; audit and event",
+    "Q21.18": "offline.workingSetSet/workingSetRemove (customize): published type (unknown_type), filter checked by parseExpr and against the type's schema view, maxRows 1..2000, <= 20 types, <= 5000 rows; audit",
+    "Q21.19": "offlineEligibility(ctx) from the server's own session, preview flag and role ids (not_allowed, role, support, preview); offline.policy answers it with maxDays and the working sets of readable types",
+    "Q21.20": "offline.enroll { label 1..80 }: FORBIDDEN with data.reason when not eligible, VALIDATION too_many_devices beyond 10 active, else one commitChange answering { deviceId, until, maxDays }",
+    "Q21.21": "offline.devices lists the caller's devices; offline.devicesAll (manageMembers) the tenant's, newest first, at most 500",
+    "Q21.22": "offline.deviceRevoke: own device (user) or with manageMembers any device of the tenant (admin); else NOT_FOUND writing nothing; a revoked device answers its revokedAt",
+    "Q21.23": "Read procedures carry effect read, the others change; every refusal is one of the named codes and names no other user's device or other tenant's type",
+    "Q21.24": "Isolation inputs for the nine procedures, the three tables in the isolation suite, attack cases T21B 1 to 8 pass; grant rows where a procedure-grant matrix exists",
+    "Q21.25": "Admin page /settings/offline: deferred to autobuild/UI_DEFERRED.md (owner, 9 December 2026); nothing of it is built",
+    "Q21.26": "Browser tests of the page: deferred to autobuild/UI_DEFERRED.md (owner, 9 December 2026); no browser test is added",
+    "Q21.27": "K1, K2 and K4 at target; KA, KB pass on the existing screens; K3, K5, K6, K7 not worse than at the start",
+    "Q21.28": "No job, schedule or outboxHandlers entry; the events have no handler",
+    "Q21.29": "Added lines in ARCHITECTURE, HOWTO, RUNBOOK, THREAT_MODEL and DECISIONS (one line per default decision)"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Tenant isolation leaks",
+      "target": "0; three more tenant tables and nine more tenant procedures than at the plan commit, all covered; cases T21B 1 to 8 present and passing",
+      "how": "pnpm kpi:k1 --gate in the strict acceptance run, the plan's coverage comparison with autobuild/kpi.json at the plan commit, the case-title check of T21BS04 and T21BS05",
+      "step": "T21BS06"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate (no matrix of procedure grants exists on main; the grant rows of design 5.3 are the case 'T21B grants:' of packages/server/test/isolation/offline.test.ts; recorded in docs/DECISIONS.md)",
+      "step": "T21BS06"
+    },
+    {
+      "id": "K4",
+      "name": "Failed requests during an upgrade",
+      "target": "0 of at least 5,000",
+      "how": "pnpm kpi:k4 --gate in T21BS01 (the migration under load) and in the strict acceptance run",
+      "step": "T21BS06"
+    },
+    {
+      "id": "KA",
+      "name": "Browser suite",
+      "target": "100 % pass, none skipped (existing screens; no new screen)",
+      "how": "suite test:e2e of the strict acceptance run",
+      "step": "T21BS06"
+    },
+    {
+      "id": "KB",
+      "name": "Accessibility",
+      "target": "0 serious or critical (existing screens)",
+      "how": "suite test:a11y of the strict acceptance run",
+      "step": "T21BS06"
+    },
+    {
+      "id": "K3",
+      "name": "List and total speed",
+      "target": "not worse than autobuild/kpi.json at the plan commit",
+      "how": "pnpm kpi:k3 and the comparison check of T21BS06",
+      "step": "T21BS06"
+    },
+    {
+      "id": "K5",
+      "name": "Signup time",
+      "target": "not worse than at the plan commit",
+      "how": "pnpm kpi:k5 and the comparison check of T21BS06",
+      "step": "T21BS06"
+    },
+    {
+      "id": "K6",
+      "name": "Navigation and shell size",
+      "target": "not worse than at the plan commit; shell growth at most 5 kB",
+      "how": "pnpm kpi:k6 and the comparison check of T21BS06",
+      "step": "T21BS06"
+    },
+    {
+      "id": "K7",
+      "name": "Fixtures open",
+      "target": "not worse than at the plan commit",
+      "how": "pnpm kpi:k7 and the comparison check of T21BS06",
+      "step": "T21BS06"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Tables, feature key and the nine procedures"
+    },
+    {
+      "id": "M2",
+      "title": "Attack cases, hardening, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T21BS01",
+      "title": "Tables of migration 2100, their restore kinds, and the feature key offline.use",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A migration, Drizzle definitions, row factories, client grants, restore kinds, one feature key and the test-plan exclusions, each following a named exemplar (device_settings, migration 1300, device.copy) and pinned by the brief, so sonnet at high; the independent review on opus at high (REQUIREMENTS section 12; no agent runs on Fable) reads the protect calls, the grants and the row security of three new tenant tables.",
+      "depends_on": [],
+      "covers": [
+        "Q21.15",
+        "Q21.16"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm db:migrate && pnpm db:migrate",
+          "timeout_s": 600
+        },
+        "pnpm test packages/db/test/offline-tables.test.ts packages/db/test/tenant packages/db/test/tenant-tables.test.ts packages/api-contract/test",
+        {
+          "cmd": "pnpm test:contract packages/db/test/contract/client-role.test.ts packages/db/test/contract/rls-catalog.test.ts packages/db/test/contract/sql-isolation.test.ts",
+          "timeout_s": 600
+        },
+        "f=packages/db/migrations/tenant/2100_offline.sql; test -f $f && test \"$(ls packages/db/migrations/tenant | grep -c '^21[0-9][0-9]_')\" = 1 && grep -q 'offline_devices_user_idx' $f && for t in offline_settings offline_working_sets offline_devices; do grep -q \"tenant_fn.protect('tenant.$t')\" $f && grep -q \"^  $t: {\" packages/db/src/tenant-tables.ts && grep -q \"^  $t: (\" packages/db/test/tenant-rows.ts && grep -q \"\\\"SELECT, INSERT, UPDATE on tenant.$t\\\"\" packages/db/test/client-role.extras.json && grep -q \"'$t'\" packages/db/src/schema/tenant.ts || { echo \"a piece of tenant.$t is missing\"; exit 1; }; done",
+        "grep -q \"key: 'offline.use'\" packages/config/src/features.ts && grep -q \"'offline.use'\" packages/api-contract/test/contract.test.ts",
+        "for f in packages/server/src/testing.ts packages/server/test/billing/support.ts; do grep -q \"'offline.use'\" $f || { echo \"$f does not exclude offline.use from its test plans\"; exit 1; }; done && ! grep -rn offline.use tools/seed templates",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 300
+        },
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T21B\" | head -1); node -e 'const cp=require(\"child_process\");const a=JSON.parse(cp.execSync(\"git show \"+process.argv[1]+\":autobuild/kpi.json\",{encoding:\"utf8\"})).K1.detail;const b=require(\"./autobuild/kpi.json\").K1.detail;const c=(d,w)=>{const m=String(d).match(new RegExp(w+\" covered (\\\\d+) of (\\\\d+)\"));return m?[+m[1],+m[2]]:null};const bad=[];for(const [w,k] of [[\"tenant tables\",3],[\"tenant procedures\",0]]){const x=c(a,w),y=c(b,w);if(!x||!y||y[0]!==y[1]||y[1]!==x[1]+k)bad.push(w+\": at the plan commit \"+JSON.stringify(x)+\", now \"+JSON.stringify(y)+\", expected \"+k+\" more, all covered\")}if(bad.length){console.error(\"K1 coverage: \"+bad.join(\"; \"));process.exit(1)}console.log(\"K1 coverage: \"+b)' \"${base:-HEAD}\"",
+        {
+          "cmd": "pnpm kpi:k4 --gate",
+          "timeout_s": 900
+        },
+        "grep -q '^## Final build, track T21B$' docs/DECISIONS.md && grep -q '^- T21BS01:' docs/DECISIONS.md",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T21B\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':(exclude)docs/acceptance' THIRD_PARTY.md | awk '$2 != 0 { print \"lines removed: \" $3; bad = 1 } END { exit bad }'"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages/db/migrations/platform",
+        "packages/db/migrations/tenant/0001_schemas_and_protect.sql",
+        "packages/db/migrations/tenant/0002_base_tables.sql",
+        "packages/db/migrations/tenant/0003_purge_tenant.sql",
+        "packages/db/migrations/tenant/0004_records.sql",
+        "packages/db/migrations/tenant/0005_config.sql",
+        "packages/db/migrations/tenant/0006_search_index.sql",
+        "packages/db/migrations/tenant/0090_functions_search_path_pg_temp.sql",
+        "packages/db/migrations/tenant/0095_revoke_temp_from_public.sql",
+        "packages/db/migrations/tenant/0110_launch_staff_access.sql",
+        "packages/db/migrations/tenant/0111_launch_record_index.sql",
+        "packages/db/migrations/tenant/0200_jobs_queue.sql",
+        "packages/db/migrations/tenant/0201_jobs_tables.sql",
+        "packages/db/migrations/tenant/0202_jobs_done.sql",
+        "packages/db/migrations/tenant/0250_records_storage_state.sql",
+        "packages/db/migrations/tenant/0251_records_v2.sql",
+        "packages/db/migrations/tenant/0252_record_index_v2.sql",
+        "packages/db/migrations/tenant/0253_records_storage_default.sql",
+        "packages/db/migrations/tenant/0254_record_counts.sql",
+        "packages/db/migrations/tenant/0255_records_guard_qualified_types.sql",
+        "packages/db/migrations/tenant/0300_record_versions.sql",
+        "packages/db/migrations/tenant/0301_record_links.sql",
+        "packages/db/migrations/tenant/0302_record_unique.sql",
+        "packages/db/migrations/tenant/0303_record_counters.sql",
+        "packages/db/migrations/tenant/0304_command_log.sql",
+        "packages/db/migrations/tenant/0305_file_objects.sql",
+        "packages/db/migrations/tenant/0400_config_objects.sql",
+        "packages/db/migrations/tenant/0401_config_state_storage.sql",
+        "packages/db/migrations/tenant/0700_notifications.sql",
+        "packages/db/migrations/tenant/0701_notification_settings.sql",
+        "packages/db/migrations/tenant/0702_push_subscriptions.sql",
+        "packages/db/migrations/tenant/0720_comments.sql",
+        "packages/db/migrations/tenant/0721_activity.sql",
+        "packages/db/migrations/tenant/0800_integration_connections.sql",
+        "packages/db/migrations/tenant/0801_connector_calls.sql",
+        "packages/db/migrations/tenant/0820_workflow_runs.sql",
+        "packages/db/migrations/tenant/0821_workflow_approvals.sql",
+        "packages/db/migrations/tenant/0822_workflow_schedules.sql",
+        "packages/db/migrations/tenant/0823_workflow_hooks.sql",
+        "packages/db/migrations/tenant/0824_workflow_usage.sql",
+        "packages/db/migrations/tenant/0825_workflow_usage_reserved.sql",
+        "packages/db/migrations/tenant/0911_email.sql",
+        "packages/db/migrations/tenant/1000_print_outputs.sql",
+        "packages/db/migrations/tenant/1200_org_units.sql",
+        "packages/db/migrations/tenant/1300_device_settings.sql",
+        "packages/db/migrations/tenant/3600_inbox_settings.sql",
+        "packages/db/migrations/tenant/3601_inbox_channels.sql",
+        "packages/db/migrations/tenant/3602_inbox_identities.sql",
+        "packages/db/migrations/tenant/3603_inbox_threads.sql",
+        "packages/db/migrations/tenant/3604_inbox_messages.sql",
+        "packages/db/migrations/tenant/3605_inbox_message_parts.sql",
+        "packages/db/migrations/tenant/3606_inbox_leads.sql",
+        "packages/db/migrations/tenant/3810_restore_stage.sql",
+        ".github",
+        "packages/db/online",
+        "packages/blocks",
+        "packages/i18n",
+        "apps",
+        "e2e",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T21BS02",
+      "title": "Settings and working-set procedures (four of the nine)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The consent switch that revokes every device in the same change, role and type checks against the published configuration, a working-set filter checked the way records.list resolves fields, and bounds under concurrency need judgment against design 4.2, so opus at high; the independent review on opus at high (REQUIREMENTS section 12; no agent runs on Fable) reads the grants, the preview and support refusals, the tenant-wide revocation and the shared permission-path changes: the role check extracted from members.ts and previewAsked in device/mode.ts.",
+      "depends_on": [
+        "T21BS01"
+      ],
+      "covers": [
+        "Q21.17",
+        "Q21.18",
+        "Q21.23",
+        "Q21.28"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/offline packages/server/test/device packages/records/test/expr packages/api-contract/test packages/server/test/procedures/members.test.ts packages/server/test/procedures/members-roles-limit.test.ts packages/server/test/billing-stage/matrix.test.ts",
+        "test -f packages/api-contract/src/contract/offline.ts && test -f packages/server/src/offline/settings.ts && test -f packages/server/src/procedures/offline.ts && grep -q 'offline' packages/api-contract/src/contract/index.ts && grep -q 'offline' packages/server/src/procedures/index.ts && for p in settingsGet settingsSet workingSetSet workingSetRemove; do grep -q \"'offline.$p'\" packages/server/test/isolation-inputs/offline.ts || { echo \"no isolation input for offline.$p\"; exit 1; }; done && test -f packages/records/src/store/filter-check.ts && grep -q 'filterIssue' packages/records/src/index.ts && grep -qE 'export (function|const) previewAsked' packages/server/src/device/mode.ts",
+        "grep -q 'offline.settingsGet' packages/server/test/billing-stage/matrix.test.ts",
+        "for c in unknown_role unknown_type too_many_types too_many_rows out_of_range unknown_field invalid_shape \"'settings'\" offline.settings_set offline.working_set_set offline.working_set_remove offline.settings_changed supportSession; do grep -q -- \"$c\" packages/server/test/offline/settings.test.ts || { echo \"settings.test.ts never names $c\"; exit 1; }; done",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 300
+        },
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T21B\" | head -1); node -e 'const cp=require(\"child_process\");const a=JSON.parse(cp.execSync(\"git show \"+process.argv[1]+\":autobuild/kpi.json\",{encoding:\"utf8\"})).K1.detail;const b=require(\"./autobuild/kpi.json\").K1.detail;const c=(d,w)=>{const m=String(d).match(new RegExp(w+\" covered (\\\\d+) of (\\\\d+)\"));return m?[+m[1],+m[2]]:null};const bad=[];for(const [w,k] of [[\"tenant tables\",3],[\"tenant procedures\",4]]){const x=c(a,w),y=c(b,w);if(!x||!y||y[0]!==y[1]||y[1]!==x[1]+k)bad.push(w+\": at the plan commit \"+JSON.stringify(x)+\", now \"+JSON.stringify(y)+\", expected \"+k+\" more, all covered\")}if(bad.length){console.error(\"K1 coverage: \"+bad.join(\"; \"));process.exit(1)}console.log(\"K1 coverage: \"+b)' \"${base:-HEAD}\"",
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 300
+        },
+        "! grep -rn 'offline' packages/server/src/jobs packages/server/src/cron.ts packages/server-admin/src/jobs 2>/dev/null",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T21B\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':(exclude)docs/acceptance' THIRD_PARTY.md | awk '$2 != 0 { print \"lines removed: \" $3; bad = 1 } END { exit bad }'"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages/db/migrations",
+        ".github",
+        "packages/db/online",
+        "packages/blocks",
+        "packages/i18n",
+        "apps",
+        "e2e",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/records/src/store/condition.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T21BS03",
+      "title": "Eligibility, enrolment, device lists and revocation (the other five procedures)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Eligibility computed only from the server's own session, preview flag and role ids, the ten-device bound under concurrency, a lock-exempt revocation and revocation that crosses users only with manageMembers are sign-in and permission decisions, so opus at high; the independent review on opus at high (REQUIREMENTS section 12; no agent runs on Fable) reads every cross-user and cross-tenant path and the shared changes: FORBIDDEN data in errors.ts, the move of readablePolicy and of the supportSession test helper.",
+      "depends_on": [
+        "T21BS02"
+      ],
+      "covers": [
+        "Q21.19",
+        "Q21.20",
+        "Q21.21",
+        "Q21.22",
+        "Q21.23",
+        "Q21.28"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/offline packages/server/test/device packages/api-contract/test packages/server/test/request-path packages/server/test/billing-stage/matrix.test.ts",
+        "pnpm check:contract",
+        "test -f packages/server/src/offline/eligibility.ts && test -f packages/server/src/offline/devices.ts && test -f packages/server/test/device/support.ts && grep -q 'export async function supportSession' packages/server/test/device/support.ts && grep -qE 'export (async function|function|const) offlineEligibility' packages/server/src/offline/eligibility.ts && for p in settingsGet settingsSet workingSetSet workingSetRemove policy enroll devices devicesAll deviceRevoke; do grep -q \"'offline.$p'\" packages/server/test/isolation-inputs/offline.ts || { echo \"no isolation input for offline.$p\"; exit 1; }; done && grep -q 'offlineDeviceId' packages/server/test/isolation-inputs/types.ts && grep -q 'ids.offlineDeviceId' packages/server/test/isolation/world.ts && grep -q 'forbiddenDataSchema' packages/api-contract/src/errors.ts && for p in offline.policy offline.devices offline.devicesAll; do grep -q \"$p\" packages/server/test/billing-stage/matrix.test.ts || { echo \"the stage matrix does not list $p as a read\"; exit 1; }; done",
+        "for c in not_allowed \"'role'\" \"'support'\" \"'preview'\" too_many_devices \"'user'\" \"'admin'\" offline.device_enroll offline.device_revoke offline.device_enrolled offline.device_revoked TENANT_LOCKED; do grep -q -- \"$c\" packages/server/test/offline/devices.test.ts || { echo \"devices.test.ts never names $c\"; exit 1; }; done",
+        {
+          "cmd": "pnpm test:e2e e2e/skeleton.spec.ts e2e/smoke.spec.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 300
+        },
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T21B\" | head -1); node -e 'const cp=require(\"child_process\");const a=JSON.parse(cp.execSync(\"git show \"+process.argv[1]+\":autobuild/kpi.json\",{encoding:\"utf8\"})).K1.detail;const b=require(\"./autobuild/kpi.json\").K1.detail;const c=(d,w)=>{const m=String(d).match(new RegExp(w+\" covered (\\\\d+) of (\\\\d+)\"));return m?[+m[1],+m[2]]:null};const bad=[];for(const [w,k] of [[\"tenant tables\",3],[\"tenant procedures\",9]]){const x=c(a,w),y=c(b,w);if(!x||!y||y[0]!==y[1]||y[1]!==x[1]+k)bad.push(w+\": at the plan commit \"+JSON.stringify(x)+\", now \"+JSON.stringify(y)+\", expected \"+k+\" more, all covered\")}if(bad.length){console.error(\"K1 coverage: \"+bad.join(\"; \"));process.exit(1)}console.log(\"K1 coverage: \"+b)' \"${base:-HEAD}\"",
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 300
+        },
+        "! grep -rn 'offline' packages/server/src/jobs packages/server/src/cron.ts packages/server-admin/src/jobs 2>/dev/null",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T21B\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':(exclude)docs/acceptance' THIRD_PARTY.md | awk '$2 != 0 { print \"lines removed: \" $3; bad = 1 } END { exit bad }'"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages/db/migrations",
+        ".github",
+        "packages/db/online",
+        "packages/blocks",
+        "packages/i18n",
+        "apps",
+        "e2e",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/server/test/offline/settings.test.ts",
+        "packages/records/src/store/condition.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T21BS04",
+      "title": "Attack cases T21B 1 to 8 and the grant rows of design 5.3",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "The cases, their controls and the grant table are written out case by case in the brief against code that exists, so sonnet at high; the independent review on opus at high (REQUIREMENTS section 12) checks that no case asserts nothing or mocks away what it claims to prove.",
+      "depends_on": [
+        "T21BS03"
+      ],
+      "covers": [
+        "Q21.24"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/isolation/offline.test.ts packages/server/test/offline",
+        "for n in 1 2 3 4 5 6 7 8; do grep -qE \"T21B $n:\" packages/server/test/isolation/offline.test.ts || { echo \"no case titled T21B $n:\"; exit 1; }; done && grep -qE 'T21B grants:' packages/server/test/isolation/offline.test.ts && head -30 packages/server/test/isolation/offline.test.ts | grep -q \"^import './faults.ts';\" && grep -q 'sessionModule' packages/server/test/isolation/offline.test.ts && grep -q 'handoffModule' packages/server/test/isolation/offline.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 300
+        },
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T21B\" | head -1); node -e 'const cp=require(\"child_process\");const a=JSON.parse(cp.execSync(\"git show \"+process.argv[1]+\":autobuild/kpi.json\",{encoding:\"utf8\"})).K1.detail;const b=require(\"./autobuild/kpi.json\").K1.detail;const c=(d,w)=>{const m=String(d).match(new RegExp(w+\" covered (\\\\d+) of (\\\\d+)\"));return m?[+m[1],+m[2]]:null};const bad=[];for(const [w,k] of [[\"tenant tables\",3],[\"tenant procedures\",9]]){const x=c(a,w),y=c(b,w);if(!x||!y||y[0]!==y[1]||y[1]!==x[1]+k)bad.push(w+\": at the plan commit \"+JSON.stringify(x)+\", now \"+JSON.stringify(y)+\", expected \"+k+\" more, all covered\")}if(bad.length){console.error(\"K1 coverage: \"+bad.join(\"; \"));process.exit(1)}console.log(\"K1 coverage: \"+b)' \"${base:-HEAD}\"",
+        "grep -q '^- T21BS04:.*K2' docs/DECISIONS.md",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T21B\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':(exclude)docs/acceptance' THIRD_PARTY.md | awk '$2 != 0 { print \"lines removed: \" $3; bad = 1 } END { exit bad }'"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages/db/migrations",
+        ".github",
+        "packages/db/online",
+        "packages/blocks",
+        "packages/i18n",
+        "apps",
+        "e2e",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/server/test/offline/settings.test.ts",
+        "packages/server/test/offline/devices.test.ts",
+        "packages/records/src/store/condition.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T21BS05",
+      "title": "Harden the track against design 4.2 and 5.4, and the threat model lines",
+      "milestone": "M2",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Reading the nine procedures end to end against the design and the reviewer's checklist and closing what earlier reviews left open is judgment over the whole track, so opus at high; the independent review on opus at high (REQUIREMENTS section 12; no agent runs on Fable) is the last look at isolation and permissions.",
+      "depends_on": [
+        "T21BS04"
+      ],
+      "covers": [
+        "Q21.17",
+        "Q21.18",
+        "Q21.19",
+        "Q21.20",
+        "Q21.21",
+        "Q21.22",
+        "Q21.23",
+        "Q21.24"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/offline packages/server/test/isolation/offline.test.ts packages/server/test/device",
+        "for n in 1 2 3 4 5 6 7 8; do grep -qE \"T21B $n:\" packages/server/test/isolation/offline.test.ts || { echo \"no case titled T21B $n:\"; exit 1; }; done",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 300
+        },
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T21B\" | head -1); node -e 'const cp=require(\"child_process\");const a=JSON.parse(cp.execSync(\"git show \"+process.argv[1]+\":autobuild/kpi.json\",{encoding:\"utf8\"})).K1.detail;const b=require(\"./autobuild/kpi.json\").K1.detail;const c=(d,w)=>{const m=String(d).match(new RegExp(w+\" covered (\\\\d+) of (\\\\d+)\"));return m?[+m[1],+m[2]]:null};const bad=[];for(const [w,k] of [[\"tenant tables\",3],[\"tenant procedures\",9]]){const x=c(a,w),y=c(b,w);if(!x||!y||y[0]!==y[1]||y[1]!==x[1]+k)bad.push(w+\": at the plan commit \"+JSON.stringify(x)+\", now \"+JSON.stringify(y)+\", expected \"+k+\" more, all covered\")}if(bad.length){console.error(\"K1 coverage: \"+bad.join(\"; \"));process.exit(1)}console.log(\"K1 coverage: \"+b)' \"${base:-HEAD}\"",
+        "node tools/checks/frozen.mjs --reviewed",
+        "grep -q 'offline_devices' docs/THREAT_MODEL.md && grep -qi 'consent' docs/THREAT_MODEL.md && grep -q 'offline.deviceRevoke' docs/THREAT_MODEL.md",
+        "grep -q '^- T21BS05:.*member' docs/DECISIONS.md && grep -q '^- T21BS05:.*offline.use' docs/DECISIONS.md",
+        "! grep -rn 'offline' packages/server/src/jobs packages/server/src/cron.ts packages/server-admin/src/jobs 2>/dev/null",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T21B\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':(exclude)docs/acceptance' THIRD_PARTY.md | awk '$2 != 0 { print \"lines removed: \" $3; bad = 1 } END { exit bad }'"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages/db/migrations",
+        ".github",
+        "packages/db/online",
+        "packages/blocks",
+        "packages/i18n",
+        "apps",
+        "e2e",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/server/test/offline/settings.test.ts",
+        "packages/server/test/offline/devices.test.ts",
+        "packages/server/test/isolation/offline.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T21BS06",
+      "title": "Acceptance run of track T21B",
+      "milestone": "M2",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Copies main's readings and gathers what the build settled while every product file is protected; the gate runs the strict acceptance suites (verify among them) and the comparisons, so sonnet at medium without a review.",
+      "depends_on": [
+        "T21BS05"
+      ],
+      "covers": [
+        "Q21.25",
+        "Q21.26",
+        "Q21.27"
+      ],
+      "skip_verify": true,
+      "checks": [
+        "for l in 'Before (main):' 'Attack cases:' 'Settled details:' 'Deferred screens:' 'Not verified:'; do grep -qF \"$l\" autobuild/reports/T21BS06.md || { echo \"report lacks $l\"; exit 1; }; done && awk '/^Not verified:/{s=1} s' autobuild/reports/T21BS06.md | grep -qi 'fable' && for n in 1 2 3 4 5; do awk '/^Not verified:/{s=1} s' autobuild/reports/T21BS06.md | grep -q \"T21BS0$n\" || { echo \"Not verified: does not name the owed Fable look of T21BS0$n\"; exit 1; }; done",
+        "grep -qE '^\\| T21B \\| T21BS05 \\|.*offline.settingsGet' autobuild/UI_DEFERRED.md && test ! -e apps/client/src/views/settings/offline.tsx && test ! -e e2e/offline-settings.spec.ts",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T21B\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':(exclude)docs/acceptance' THIRD_PARTY.md | awk '$2 != 0 { print \"lines removed: \" $3; bad = 1 } END { exit bad }'",
+        {
+          "cmd": "pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict",
+          "timeout_s": 7200
+        },
+        "node tools/accept/run.mjs --floor --raise",
+        "node tools/accept/run.mjs --check --extras",
+        {
+          "cmd": "pnpm kpi:k3",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k5",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k6",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k7",
+          "timeout_s": 600
+        },
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T21B\" | head -1); node -e 'const cp=require(\"child_process\");const a=JSON.parse(cp.execSync(\"git show \"+process.argv[1]+\":autobuild/kpi.json\",{encoding:\"utf8\"}));const b=require(\"./autobuild/kpi.json\");const bad=[];for(const id of [\"K3\",\"K5\",\"K6\",\"K7\"]){if(a[id]&&a[id].pass===true&&!(b[id]&&b[id].pass===true))bad.push(id+\" passed at the plan commit and does not now\")}for(const id of [\"K1\",\"K2\",\"K4\"]){if(!(b[id]&&b[id].pass===true))bad.push(id+\" does not pass\")}const s0=a.K6&&a.K6.value&&a.K6.value.shellKb,s1=b.K6&&b.K6.value&&b.K6.value.shellKb;if(!(typeof s1===\"number\"&&s1<=s0+5))bad.push(\"shell \"+s0+\" -> \"+s1+\" kB, more than 5 kB growth for a track without a screen\");if(bad.length){console.error(bad.join(\"; \"));process.exit(1)}console.log(\"K1 to K7: not worse than at the plan commit\")' \"${base:-HEAD}\"",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T21B\" | head -1); node -e 'const cp=require(\"child_process\");const a=JSON.parse(cp.execSync(\"git show \"+process.argv[1]+\":autobuild/kpi.json\",{encoding:\"utf8\"})).K1.detail;const b=require(\"./autobuild/kpi.json\").K1.detail;const c=(d,w)=>{const m=String(d).match(new RegExp(w+\" covered (\\\\d+) of (\\\\d+)\"));return m?[+m[1],+m[2]]:null};const bad=[];for(const [w,k] of [[\"tenant tables\",3],[\"tenant procedures\",9]]){const x=c(a,w),y=c(b,w);if(!x||!y||y[0]!==y[1]||y[1]!==x[1]+k)bad.push(w+\": at the plan commit \"+JSON.stringify(x)+\", now \"+JSON.stringify(y)+\", expected \"+k+\" more, all covered\")}if(bad.length){console.error(\"K1 coverage: \"+bad.join(\"; \"));process.exit(1)}console.log(\"K1 coverage: \"+b)' \"${base:-HEAD}\""
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages/db/migrations",
+        ".github",
+        "packages/db/online",
+        "packages/blocks",
+        "packages/i18n",
+        "apps",
+        "e2e",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages",
+        "tools",
+        "THIRD_PARTY.md",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".dependency-cruiser.cjs",
+        "docs/DECISIONS.md",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md",
+        "docs/THREAT_MODEL.md"
+      ],
+      "review": null
+    },
+    {
+      "id": "T21BS07",
+      "title": "Documents: offline settings and device grants as built (added lines only)",
+      "milestone": "M2",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added lines in six documents with every place and fact named in the brief; checks prove nothing was removed but verdict cells the report check demands and every name is present, and an opus review at medium compares the text with the code as built.",
+      "depends_on": [
+        "T21BS06"
+      ],
+      "covers": [
+        "Q21.29"
+      ],
+      "checks": [
+        "base=$(git log -1 --format=%H --grep='^T21BS06: '); node -e 'const cp=require(\"child_process\");const ids=require(\"./docs/acceptance/suites.json\");const list=Array.isArray(ids)?ids:(ids.suites||[]);const suite=new Set(list.map(s=>s.id));const out=cp.execSync(\"git diff -U0 \"+process.argv[1]+\" -- docs THIRD_PARTY.md\",{encoding:\"utf8\"});let file=\"\";const bad=[];for(const l of out.split(\"\\n\")){if(l.startsWith(\"+++ \")||l.startsWith(\"--- \")){if(l.startsWith(\"--- \"))file=l.slice(6);continue}if(!l.startsWith(\"-\"))continue;const m=/^-\\| ([^ |]+) \\|/.exec(l);const ok=file===\"docs/BUILD_REPORT.md\"&&m&&(/^K[0-9]+$/.test(m[1])||suite.has(m[1]));if(!ok)bad.push(file+\": \"+l.slice(0,120))}if(bad.length){console.error(\"lines removed:\\n\"+bad.join(\"\\n\"));process.exit(1)}console.log(\"no line removed but verdict rows of BUILD_REPORT\")' \"${base:-HEAD}\"",
+        "for w in tenant.offline_settings tenant.offline_working_sets tenant.offline_devices offline.settingsGet offline.settingsSet offline.workingSetSet offline.workingSetRemove offline.policy offline.enroll offline.devices offline.devicesAll offline.deviceRevoke offlineEligibility offline.use 2100_offline.sql data.reason lock-exempt; do grep -qF -- \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE lacks $w\"; exit 1; }; done",
+        "grep -q '^## How a tenant allows offline use$' docs/HOWTO.md && grep -qi '^## .*offline' docs/RUNBOOK.md && sec=$(awk 'tolower($0) ~ /^## .*offline/{s=1;next} /^## /{s=0} s' docs/RUNBOOK.md) && for w in offline.use lost 'revokes nothing' 'member' 'locked'; do printf '%s' \"$sec\" | grep -qi -- \"$w\" || { echo \"RUNBOOK offline section lacks $w\"; exit 1; }; done",
+        "grep -qi 'consent' docs/THREAT_MODEL.md && grep -q 'offline.devicesAll' docs/THREAT_MODEL.md",
+        "sec=$(awk '/^## Final build, track T21B$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md) && test \"$(printf '%s\\n' \"$sec\" | grep -c '^- T21BS07:')\" -ge 11 && for w in 'device/mode.ts' 'isolation/offline.test.ts' 'K2'; do printf '%s\\n' \"$sec\" | grep '^- T21BS07:' | grep -qF -- \"$w\" || { echo \"DECISIONS lacks a T21BS07 line naming $w\"; exit 1; }; done",
+        "grep -q '^## Final build, track T21B$' docs/BUILD_REPORT.md && for w in K1 K2 K3 K4 K5 K6 K7 'Not verified'; do awk '/^## Final build, track T21B$/{s=1;next} /^## /{s=0} s' docs/BUILD_REPORT.md | grep -qF \"$w\" || { echo \"BUILD_REPORT section lacks $w\"; exit 1; }; done",
+        "node tools/checks/report.mjs --extras"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages/db/migrations",
+        ".github",
+        "packages/db/online",
+        "packages/blocks",
+        "packages/i18n",
+        "apps",
+        "e2e",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages",
+        "tools",
+        "THIRD_PARTY.md",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".dependency-cruiser.cjs",
+        "docs/KPI_LOG.md",
+        "docs/acceptance",
+        "autobuild/kpi.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    }
+  ]
+}

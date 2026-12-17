@@ -1566,3 +1566,12 @@ Variables (`docs/ARCHITECTURE.md` section 18): `RESTORE_SOURCE` (`none`, `fake`,
 `NEON_PROJECT_ID` (and `NEON_PROJECT_ID_<DATABASE ID>` for another tenant database), `NEON_API_URL`
 (empty: Neon's own) and the secret `NEON_API_KEY`. The live check on Neon is
 `docs/HUMAN_TODO.md` item 12.TRST1-1.
+
+
+## Offline use: switching it on for a tenant, and revoking a lost device
+
+Switch it on: in the admin app, give the tenant the feature `offline.use` through a feature override ("Turn a feature on or off for one customer"); it is in no plan. Until then every `offline.*` procedure answers `NOT_FOUND`. The tenant's own admin (grant `customize`) then allows offline use and chooses the window, the roles and the working sets (`docs/HOWTO.md`, "How a tenant allows offline use"); staff do not write those rows (`erp_admin` only reads them).
+
+A lost device: its owner, or a member with `manageMembers`, calls `offline.deviceRevoke`; turning offline use off with `offline.settingsSet` revokes every device of the tenant. A revocation marks the row (`revoked_at`, `revoked_by`, `revoked_reason`) and stops new re-checks. It does not reach into the device: a lost device keeps its sealed copy until it connects again, for at most the tenant's window (`max_days`, 1 to 13). Revoking works while the workspace is locked or read-only (`offline.deviceRevoke` is lock-exempt). Device rows are never deleted by the app, so the list shows which devices held data.
+
+What does not revoke anything: switching the feature `offline.use` off for the tenant revokes nothing (the procedures answer `NOT_FOUND` and the rows stay active until track T21C's check refuses them), and removing a member leaves their device rows unrevoked. Revoke a member's devices first (`offline.devicesAll`, then `offline.deviceRevoke`), then remove the member. Likewise, to shut offline use for a tenant, have the admin turn `allowed` off before staff switch the feature off.
