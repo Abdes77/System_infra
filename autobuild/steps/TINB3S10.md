@@ -38,6 +38,15 @@ Examine, in this order, each with the code named:
 9. TINB3S09's repairs (`git log --oneline --grep '^TINB3S09'` and their diffs) and the `ai_state`
    rows of `packages/permissions/test/matrix/part-36-oracle.ts`: each repair correct and tested;
    the rows equal the conversation type's own rights under each role.
+10. The open points (a) to (e) of TINB3S09's brief: no stand-in model text ever reaches a real
+   customer; a missing or inactive tenant is refused before the model; the guard's message limit
+   agrees with the prompt; a member without the write right cannot pause the AI; the job's failure
+   clean-up touches only its own turn. Each is repaired with a test, or is an open finding with a
+   reason.
+11. A provider echo of one of our own sends that arrives before its provider id is stored is read
+   as a human reply and pauses the lead (S07 review). Check that `signals.ts` is safe for the
+   channels on main. For TINB2, which adds real channels, write a line under
+   `For the chain session:` in your report: TINB2 must add the text match for unverified echoes.
 
 Before your own reading, spot-check TINB3S09's attacks: for at least attack cases 1, 3, 4 and 6 of
 `packages/server/test/isolation/inbox.test.ts` and two cases of

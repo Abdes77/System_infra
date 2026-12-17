@@ -30,6 +30,27 @@ each one fail against a deliberately broken line where it can, then repair real 
 - `packages/permissions/test/matrix/part-36-oracle.ts` and `part-36.test.ts` gain the field
   `ai_state` of the conversation type: who may read and update it under the three CRM roles, both
   storage settings, equal to the conversation's own rights (counted by K2).
+- **Open points from earlier step reviews** (added by the orchestrator, 17 December 2026; the
+  reviews of TINB3S02, S05, S06 and S07 found them and left them for this step). Repair each one,
+  with a test that fails without the repair. A point you cannot repair here goes to
+  `docs/security/findings.json` as `"step": "open"`, as above.
+  (a) Without `ANTHROPIC_API_KEY`, `adapters/model.ts` falls back to the scripted stand-in, which
+  answers "Thank you for your message." The reply job must never send stand-in text to a real
+  customer. With no live model configured, and no test language model installed through the
+  `modelHooks.languageModel` seam, the job makes no turn and writes no reply.
+  (b) The reply job refuses a tenant that has no runtime row, or whose tenant is not active, before
+  it calls the model (S02 review).
+  (c) The guard allows 2 messages per reply by default (`GuardRules`), but the reply prompt tells
+  the model to send "a few separate messages", so a third message hands the conversation over.
+  Make the prompt and the limit agree (the prompt states the limit, or the job passes the limit
+  the prompt uses), and test that a reply within the stated limit is not handed over (S05).
+  (d) A member who can read a conversation but may not write messages still pauses the AI for a
+  moment: the pause is written before the record store refuses the message, and a crash before the
+  undo leaves the pause for up to 24 h. Check the write right before the pause is written, or
+  make the undo safe against a crash (S07 review).
+  (e) When saving the reply's record fails, the job's clean-up repairs every turn of the
+  conversation that lost its message row, not only its own. Narrow it to the run's own turn (S06
+  review).
 - Every defect found: repaired in the track's code with the test that found it. A defect you rate
   medium or higher that you cannot repair here goes to `docs/security/findings.json` as `"step":
   "open"` with a reason (`docs/HOWTO.md` "Close a security finding"), one `docs/HUMAN_TODO.md` item,
@@ -48,7 +69,7 @@ each one fail against a deliberately broken line where it can, then repair real 
 
 - `packages/server/test/inbox/ai/injection.test.ts`, `packages/server/test/inbox/ai/conversations.ts` (new)
 - `packages/server/test/isolation/inbox.test.ts`, `packages/permissions/test/matrix/part-36-oracle.ts`, `part-36.test.ts` (additions)
-- Repairs in `packages/server/src/inbox/ai/**`, `packages/server/src/inbox/handoff/**`, `packages/server/src/procedures/inbox.ts`, with a test each
+- Repairs in `packages/server/src/inbox/ai/**`, `packages/server/src/inbox/handoff/**`, `packages/server/src/procedures/inbox.ts`, with a test each; for the open points (a) to (e) also `packages/server/src/inbox/outbound.ts` and `packages/server/src/adapters/model.ts` (only what those points need)
 - `docs/security/findings.json`, `docs/security/findings.lock.json`, `docs/HUMAN_TODO.md`, `docs/BUILD_REPORT.md` (only through the findings tool), `THIRD_PARTY.md` (rows)
 
 ## Do not change
@@ -84,7 +105,7 @@ each one fail against a deliberately broken line where it can, then repair real 
 ## For the reviewer (independent: you did not see the work)
 
 This step repairs isolation and permission code. Check: each repair has a test that fails without
-it (revert the repair and see); each attack case asserts what its title says; the `ai_state` rows of
+it (revert the repair and see); each open point (a) to (e) is repaired or recorded as an open finding; each attack case asserts what its title says; the `ai_state` rows of
 `part-36-oracle.ts` equal the conversation type's own rights under each role; no earlier case was
 loosened. Do not read `autobuild/reports/TINB3S09.md` before your own findings. Then append to
 `autobuild/FABLE_OWED.md`: `| TINB3 | TINB3S09 | independent review of the hardening repairs and the
