@@ -466,7 +466,7 @@
      "cmd": "pnpm test:contract packages/db/test/contract/client-role.test.ts packages/db/test/contract/rls-catalog.test.ts",
      "timeout_s": 900
     },
-    "test -f packages/db/migrations/tenant/0621_imports.sql && test \"$(ls packages/db/migrations/platform packages/db/migrations/tenant | grep -cE '^06[23]')\" -eq 2 && ! grep -q 'import_done' packages/db/migrations/tenant/0621_imports.sql",
+    "test -f packages/db/migrations/tenant/0621_imports.sql && test \"$(ls packages/db/migrations/tenant | grep -cE '^06[23]')\" -eq 1 && ! grep -q 'import_done' packages/db/migrations/tenant/0621_imports.sql",
     "for t in imports import_chunks; do grep -q \"^  $t: { restore: 'restore'\" packages/db/src/tenant-tables.ts && grep -q \"^  $t:\" packages/db/test/tenant-rows.ts && grep -q \"on tenant.$t\\\"\" packages/db/test/client-role.extras.json || { echo \"$t is not classified restore, has no row factory or no extras line\"; exit 1; }; done",
     "grep -q '^- T06CS05a' docs/DECISIONS.md"
    ],
@@ -610,7 +610,7 @@
      "cmd": "start=$(date +%s); pnpm test packages/server/test/limits && took=$(( $(date +%s) - start )) && echo \"limits suite: ${took} s\" && test $took -le 45",
      "timeout_s": 300
     },
-    "grep -q 'recipientAccess' packages/server/src/jobs/records-import.ts && grep -q 'commandId' packages/server/src/jobs/records-import.ts && test ! -e packages/server/src/limits/import-mark.ts && for j in records.import records.import.sweep; do grep -q \"'$j'\" packages/server/test/isolation-jobs/limits.ts || { echo \"no K1 entry for $j\"; exit 1; }; done",
+    "grep -q 'recipientAccess' packages/server/src/jobs/records-import.ts && grep -q 'commitChange' packages/server/src/jobs/records-import.ts && grep -q 'commandId' packages/server/src/jobs/records-import.ts && test ! -e packages/server/src/limits/import-mark.ts && for j in records.import records.import.sweep; do grep -q \"'$j'\" packages/server/test/isolation-jobs/limits.ts || { echo \"no K1 entry for $j\"; exit 1; }; done",
     "grep -q '^- T06CS06' docs/DECISIONS.md"
    ],
    "protect": [
@@ -686,7 +686,7 @@
     },
     "node tools/checks/literal-text.mjs && node tools/checks/logical-css.mjs",
     "node -e \"const l=require('./packages/i18n/locales/en.json').limits;const q=l&&l.quota;if(!l||!l.rate||!l.rate.write||!q||!q.records||!q.records.count||!q.storage||!q.storage.bytes||!q.ai||!q.ai.tokens_month){console.error('catalog namespace limits is incomplete or not nested');process.exit(1)}if(!require('./packages/i18n/locales/ar-XB.json').limits){console.error('ar-XB.json not regenerated');process.exit(1)}\" && grep -q \"'limits'\" packages/i18n/src/init.ts",
-    "test -f packages/api-contract/src/contract/limits.ts && test -f packages/server/src/procedures/limits.ts && ! grep -Eq \"^import [^t].*from '@erp/api-contract'\" apps/client/src/api.ts && test -z \"$(git status --porcelain apps/client/src/views apps/client/src/router.tsx | grep -v 'views/root.tsx')\"",
+    "test -f packages/api-contract/src/contract/limits.ts && test -f packages/server/src/procedures/limits.ts && ! grep -Eq \"^import [^t].*from '@erp/api-contract'\" apps/client/src/api.ts && base=$(git log --reverse --format=%H --grep=\"^T06C: plan\" | head -1) && test -z \"$(git diff --name-only ${base} HEAD -- apps/client/src/views apps/client/src/router.tsx | grep -v 'views/root.tsx')\" && test -z \"$(git status --porcelain apps/client/src/views apps/client/src/router.tsx | grep -v 'views/root.tsx')\"",
     "grep -q '^- T06CS07' docs/DECISIONS.md"
    ],
    "protect": [
