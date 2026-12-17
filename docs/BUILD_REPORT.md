@@ -2766,3 +2766,26 @@ Not verified: verify on a 2-CPU machine is correct but slow (2,601.8 s with the 
 For the chain session: this track settles the FINDINGS lines of 10 December 2026 (the shared local test database accumulates closed test tenants, which slows verify; `prune-test-tenants` now deletes them, and the acceptance runs it first) and of 14 December 2026 (full verify of main and a track took about 1,311 s and two tests timed out at 5 s under that load: verify is now about 700 s, and the two tests pass within 5 s in 20 of 20 runs under full load). One local fact: the first attempt of the acceptance stopped because the local `erp_test` held three tenants with open restore runs that the prune refuses to delete; the local test database was dropped and rebuilt (`pnpm db:setup`, `pnpm db:migrate --target test`) and the three runs started clean.
 
 Owed reviews: `packages/server/test/isolation/world.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/permissions/support.ts` (TVSPS05, kept by TVSPS05a), `packages/permissions/test/matrix/part-03.test.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/email/tenant-support.ts` (TVSPS05a), `docs/DECISIONS.md` (named in TVSPS02's line; a document, no review needed)
+
+## Final build, track TS7D
+
+Track TS7D added `packages/regions` (`@erp/regions`): Ed25519 signatures for the messages between the control plane and the regions (envelope, key loading, `signEnvelope`, `verifyEnvelope`, `sendEnvelope`, `readLimited`, `MemorySeenStore`, `pnpm regions:keygen`), a committed test vector, and the documents. Nothing calls it until track TS7E, so nothing changes for people using the app.
+
+| Requirement | Result | Files | Proof | Step |
+| --- | --- | --- | --- | --- |
+| Q31.20 | package in the workspace, typed, linted; `server` and `server-admin` may import it, it imports only `@erp/db/id` | `packages/regions`, `.dependency-cruiser.cjs` | `pnpm verify` | TS7DS01 |
+| Q31.21 | `generateKeyPair`, `loadPrivateKey`, `loadPublicKeys`, `RegionKeyError`; `pnpm regions:keygen` | `packages/regions/src/keys.ts`, `packages/regions/scripts/keygen.ts` | `packages/regions/test/keys.test.ts`, `packages/regions/test/keygen.test.ts` | TS7DS01, TS7DS02 |
+| Q31.22 | `signEnvelope` and `verifyEnvelope` with the codes of design 5.2 and `wrong_sender` | `packages/regions/src/sign.ts`, `packages/regions/src/envelope.ts` | `packages/regions/test/sign.test.ts` | TS7DS01 |
+| Q31.23 | `sendEnvelope`, `readLimited`, `SeenStore`, `MemorySeenStore` | `packages/regions/src/send.ts`, `packages/regions/src/read.ts`, `packages/regions/src/seen.ts` | `packages/regions/test/send.test.ts`, `packages/regions/test/read.test.ts`, `packages/regions/test/seen.test.ts` | TS7DS02 |
+| Q31.24 | KRG1: every case of design 5.2 refused with its code, a rotated key list accepted, a fixed vector checked | `packages/regions/test/` | `pnpm test packages/regions` (suite `regions-messages`) | TS7DS03 |
+| Q31.25 | added lines in four documents | `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/THREAT_MODEL.md`, `docs/BUILD_REPORT.md` | `node autobuild/steps/ts7d-checks.mjs docs` | TS7DS04 |
+
+| Reading | Result |
+| --- | --- |
+| KRG1 (`docs/KPI_LOG.md`) | 100 % (60 of 60); every case of design part 31, 5.2 refused with its code, a rotated key list accepted, the test vector checked |
+| K1 (`autobuild/kpi.json`) | 0 leaks (1497 cases, 0 failed; tenant tables covered 65 of 65; tenant procedures covered 131 of 131; tenant jobs covered 32 of 32) |
+| K2 (`autobuild/kpi.json`) | 100 % (12134 of 12134 matrix cases pass, 0 fail) |
+| `pnpm test:e2e` | pass, 184 passed, 0 failed, 0 flaky, 0 skipped |
+| regions-messages | pass |
+
+Not verified: no hosted region exists, so no signed message crossed a real network; nothing sends or receives envelopes until TS7E; the Fable look at the signing review is owed, done on Opus.
