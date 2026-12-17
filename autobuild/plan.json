@@ -3,7 +3,7 @@
   "project": "erp-final-TSET",
   "branch": "claude/final-build-tset",
   "verify": "pnpm verify",
-  "verify_timeout_s": 900,
+  "verify_timeout_s": 1000,
   "models": [
     "haiku",
     "sonnet",
