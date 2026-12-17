@@ -12,6 +12,7 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-17 11:06: T21B planned, plan reviewed, init done; paused before its first verify gate (TVSP not in main).
 - 2026-12-17 10:37: owner: start without waiting for TVSP; each track merges main before its
   first verify gate and pauses cleanly (`ab.mjs pause`) if TVSP is still not in main, resuming
   on its hourly check-in once it merges. Owner, mid-turn: "prioritize fable parts first".
