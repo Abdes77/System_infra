@@ -15,7 +15,7 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import type { JobContext } from '@erp/jobs';
+import { type JobContext, registeredJobs } from '@erp/jobs';
 import type { RecordRow, SchemaView } from '@erp/records';
 import { testIndexTable, testRecordTable } from '@erp/records/testing';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
@@ -24,7 +24,7 @@ import { bindInbox, type InboxBindings, publishedSchema } from '../../src/inbox/
 import type { ChannelKind, NormalizedInbound } from '../../src/inbox/channels/contract.ts';
 import { sealChannelSecrets } from '../../src/inbox/channels/secrets.ts';
 import type { EmailChannelSettings } from '../../src/inbox/email/config.ts';
-import { INBOX_INGEST_JOB, INBOX_MESSAGE_STAGED } from '../../src/inbox/ingest.ts';
+import { INBOX_INGEST_JOB, INBOX_MESSAGE_STAGED, ingestHooks } from '../../src/inbox/ingest.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
 import { refusalHooks } from '../../src/inbox/refusal.ts';
 import type { StageChannel } from '../../src/inbox/stage.ts';
@@ -90,6 +90,71 @@ export async function removeKpiRows(tenantIds: readonly string[]): Promise<numbe
     await c.query(`analyze ${testIndexTable()}`);
   });
   return left;
+}
+
+/** One handler run timed by `timeJobRuns`: epoch milliseconds, like `Date.now()`. */
+export interface TimedRun {
+  job: string;
+  tenantId: string;
+  /** The message id the run's event names (`inbox.ingest`), else null. */
+  messageId: string | null;
+  start: number;
+  end: number;
+}
+
+/** The times (epoch ms) at which an ingest of a message finished its steps 2, 3 and 4. */
+export type IngestSteps = Partial<Record<2 | 3 | 4, number>>;
+
+export interface JobTimer {
+  /** Every handler run since `timeJobRuns`, in the order they ended. */
+  runs: TimedRun[];
+  /** The step times of `inbox.ingest`, by message id (the last run of each message). */
+  steps: Map<string, IngestSteps>;
+  /** Puts the handlers and the ingest's step hook back. */
+  stop(): void;
+}
+
+/**
+ * Times every job registered now (`registeredJobs()`, so call it after `registerServerJobs()`):
+ * each handler run's job, tenant, message id, start and end, and the time `inbox.ingest` ended
+ * its steps 2, 3 and 4 (`ingestHooks.afterStep`). It only measures: the handler is called with
+ * the same context and its result and error pass through unchanged. For the breakdown of a KPI
+ * (KINB1, TINB2S17): which runs a message waited for, and where its own run spent its time.
+ */
+export function timeJobRuns(): JobTimer {
+  const runs: TimedRun[] = [];
+  const steps = new Map<string, IngestSteps>();
+  const restore: (() => void)[] = [];
+  for (const def of registeredJobs()) {
+    const handler = def.handler;
+    def.handler = async (ctx) => {
+      const start = Date.now();
+      try {
+        return await handler.call(def, ctx);
+      } finally {
+        const payload = ctx.event?.payload as { messageId?: unknown } | null | undefined;
+        const messageId = typeof payload?.messageId === 'string' ? payload.messageId : null;
+        runs.push({ job: def.name, tenantId: ctx.tenantId, messageId, start, end: Date.now() });
+      }
+    };
+    restore.push(() => {
+      def.handler = handler;
+    });
+  }
+  const before = ingestHooks.afterStep;
+  ingestHooks.afterStep = (step, messageId) => {
+    const at = steps.get(messageId) ?? {};
+    if (step === 2) steps.set(messageId, { 2: Date.now() });
+    else steps.set(messageId, { ...at, [step]: Date.now() });
+  };
+  return {
+    runs,
+    steps,
+    stop() {
+      for (const undo of restore) undo();
+      ingestHooks.afterStep = before;
+    },
+  };
 }
 
 /** One write of a test, through `commitChange` (audit row and outbox event included). */
