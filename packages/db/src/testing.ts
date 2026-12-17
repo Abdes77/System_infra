@@ -1,7 +1,9 @@
 // @erp/db/testing: what tests may use to reach the local databases (docs/contracts/tenancy.md
 // §9). Nothing outside tests imports this file.
-import { randomBytes, randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { getConstructionPlans } from 'pg-boss';
 import postgres from 'postgres';
 import type {
@@ -202,6 +204,75 @@ export async function poolProbe<R extends Row = Row>(
 }
 
 export { LOCAL_SUPERUSER };
+
+// ---------- the scratch template ----------
+
+/** What the name of every scratch template starts with: `erp_tpl_<16 hex>`. */
+export const SCRATCH_TEMPLATE_PREFIX = 'erp_tpl_';
+
+const dbPackage = join(dirname(fileURLToPath(import.meta.url)), '..');
+let templateName: string | undefined;
+
+/**
+ * The name of the scratch template of this checkout: `erp_tpl_` and 16 hex of a SHA-256 over the
+ * files of `packages/db/migrations` (path and content, in path order) and the migration runner,
+ * so a changed migration names a new template. The global setup builds it (fully migrated, one
+ * database for the platform and the tenant schemas, as `pnpm db:migrate` does when every URL
+ * names one database).
+ */
+export function scratchTemplateName(): string {
+  if (templateName) return templateName;
+  const hash = createHash('sha256');
+  const files: string[] = [];
+  const walk = (dir: string): void => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, e.name);
+      if (e.isDirectory()) walk(full);
+      else if (e.isFile()) files.push(full);
+    }
+  };
+  walk(join(dbPackage, 'migrations'));
+  files.push(join(dbPackage, 'src', 'migrate.ts'));
+  for (const file of files.sort()) {
+    hash.update(`${relative(dbPackage, file).split('\\').join('/')}\0`);
+    hash.update(readFileSync(file));
+    hash.update('\0');
+  }
+  templateName = `${SCRATCH_TEMPLATE_PREFIX}${hash.digest('hex').slice(0, 16)}`;
+  return templateName;
+}
+
+const quoteIdent = (name: string): string => `"${name.replaceAll('"', '""')}"`;
+const quoteLiteral = (value: string): string => `'${value.replaceAll("'", "''")}'`;
+
+/**
+ * Creates the database `name` (owner erp_migrator) as a copy of the scratch template, with the
+ * template's database privileges (a copy does not take them over by itself): the same as creating
+ * it and running every migration, in a fraction of the time. `superuserSql` runs one SQL string
+ * as the local superuser in the database `postgres` and answers its unaligned output (the test
+ * helpers' own psql; this package starts no process). Answers false, and creates nothing, when
+ * the template (default: this checkout's) does not exist (a run without the global setup, or one
+ * whose migrations changed since); the caller then migrates.
+ */
+export function createFromScratchTemplate(
+  name: string,
+  superuserSql: (sql: string) => string,
+  template = scratchTemplateName(),
+): boolean {
+  const exists = superuserSql(
+    `select count(*) from pg_database where datname = ${quoteLiteral(template)}`,
+  ).trim();
+  if (exists !== '1') return false;
+  superuserSql(
+    `create database ${quoteIdent(name)} template ${quoteIdent(template)} owner erp_migrator`,
+  );
+  superuserSql(
+    `update pg_database set datacl =
+       (select datacl from pg_database where datname = ${quoteLiteral(template)})
+      where datname = ${quoteLiteral(name)}`,
+  );
+  return true;
+}
 
 /**
  * Environment that makes an API entry connect as the local superuser or as the table owner
