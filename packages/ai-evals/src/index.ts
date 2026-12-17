@@ -27,6 +27,50 @@ export {
   systemClock,
 } from './ports.ts';
 export {
+  buildMatrix,
+  type MatrixDecide,
+  type MatrixInput,
+  type ScenarioContext,
+  type ScenarioFilter,
+  selectScenarios,
+  zonedInstant,
+} from './scenarios/matrix.ts';
+export {
+  type Decide,
+  expectedOutcomes,
+  type Facts,
+  factsFromTruth,
+  type OracleOptions,
+} from './scenarios/oracle.ts';
+export {
+  type ConversationOptions,
+  END_ACTION,
+  HANDOFF_ACTION,
+  runConversation,
+} from './simulate/conversation.ts';
+export {
+  type ChannelStyle,
+  CUSTOMER_PROMPT_VERSION,
+  type CustomerHints,
+  type CustomerMove,
+  CustomerMoveSchema,
+  type CustomerSimulator,
+  type CustomerSimulatorOptions,
+  type CustomerTurnInput,
+  createCustomerSimulator,
+  customerHints,
+  customerMessages,
+  customerSystemPrompt,
+  LEAVE_REASONS,
+  type LeaveReason,
+  type SimulatedMove,
+} from './simulate/customer.ts';
+export {
+  STAND_IN_CUSTOMER_MODEL,
+  standInCustomerModel,
+  standInMove,
+} from './simulate/stand-in-customer.ts';
+export {
   addUsage,
   allActions,
   type BotEntry,
