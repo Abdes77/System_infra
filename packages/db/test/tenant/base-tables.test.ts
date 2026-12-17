@@ -54,12 +54,14 @@ describe('the database role erp_admin in a tenant database', () => {
 
   // The tables of the record index are derived: staff may read them, never write them
   // (docs/design/part-01.md §3.2, migration 0111). The tenant's device setting is the tenant's
-  // own choice: staff only read it (docs/design/part-13.md §3, migration 1300).
+  // own choice: staff only read it (docs/design/part-13.md §3, migration 1300). So is its sign-in
+  // policy (docs/design/part-05.md §3.4, tenant migration 0500).
   const ADMIN_READ_ONLY = [
     'record_index',
     'record_index_v2',
     'record_index_fields',
     'device_settings',
+    'signin_policy',
   ];
   const readOnlyForAdmin = (privilege: string) =>
     ADMIN_READ_ONLY.some((t) => privilege.endsWith(` on tenant.${t}`)) &&
@@ -86,6 +88,7 @@ describe('the database role erp_admin in a tenant database', () => {
         'SELECT on tenant.record_index',
         'SELECT on tenant.record_index_fields',
         'SELECT on tenant.record_index_v2',
+        'SELECT on tenant.signin_policy',
       ]);
       expect(
         of('erp_admin')

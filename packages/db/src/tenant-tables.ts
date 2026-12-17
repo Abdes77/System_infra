@@ -84,6 +84,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   connector_calls: { restore: 'keep' },
   push_subscriptions: { restore: 'keep' },
   device_settings: { restore: 'keep' },
+  // T05: the sign-in policy, a security setting a restore must never weaken.
+  signin_policy: { restore: 'keep' },
   inbox_channels: { restore: 'keep' },
   inbox_identities: { restore: 'keep' },
   inbox_identity_keys: { restore: 'keep' },
