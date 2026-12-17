@@ -106,6 +106,13 @@ const SURFACE: Record<string, Surface> = {
   billing_state: at('CF-8'),
   plans_public: at('CF-8'),
   tenant_set_plan: at('CF-8', 'recommended'),
+  // CF-8 too: the stored billing state and the notices of track T06B (migration 0644; pg_temp
+  // last): the stored state brought in line with the computed one, an ended card-less trial
+  // closed (what the rules already decide, never sooner); the due notices claimed and marked
+  // sent, which the row recommends narrowing (a caller can claim or mark a notice before the job).
+  billing_advance: at('CF-8'),
+  billing_notices_claim: at('CF-8', 'recommended'),
+  billing_notice_sent: at('CF-8', 'recommended'),
   domain_request: at('CF-8'),
   domain_activate: at('CF-8'),
   domain_check_record: at('CF-8'),

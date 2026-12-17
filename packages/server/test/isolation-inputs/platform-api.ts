@@ -18,6 +18,10 @@ const k1Email = (): string => `k1.${newId().slice(-12)}@example.test`;
  */
 export const ACROSS_TENANTS: Record<string, string> = {
   plans_public: 'the active public plans with their features and limits: plan data, no tenant',
+  billing_advance:
+    'the stored billing state of every tenant brought in line with the computed one (migration 0644): takes no id, answers tenant ids and two state names',
+  billing_notices_claim:
+    'the due billing notices of every tenant claimed once (migration 0644): takes no id, answers tenant id, notice key and kind',
 };
 
 export const functions: PlatformInputs = {
@@ -112,6 +116,19 @@ export const functions: PlatformInputs = {
   },
   // Takes no id (ACROSS_TENANTS): its own case in platform-api.test.ts.
   plans_public: { args: [] },
+  // Take no id (ACROSS_TENANTS, migration 0644): each has its own case in platform-api.test.ts,
+  // run in a transaction that is rolled back (they act on every tenant of the shared database).
+  billing_advance: { args: [{ type: 'int', value: () => 0 }] },
+  billing_notices_claim: { args: [{ type: 'int', value: () => 0 }] },
+  // A notice marked sent (migration 0644): the tenant id is the one the mail job passes with the
+  // key it claimed, as for `billing_set_past_due`; B's ids of another kind name no notice and
+  // change nothing.
+  billing_notice_sent: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'k1:notice' },
+    ],
+  },
   handoff_create: {
     args: [
       { type: 'uuid', value: (t) => t.ownerId },

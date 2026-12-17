@@ -136,6 +136,31 @@ export interface BillingState {
   /** In state `trialing` with a trial offer: the offer's limits; else null. */
   trialLimits: Record<string, number> | null;
 }
+/** A tenant whose stored billing state `platform_api.billing_advance` moved. */
+export interface BillingAdvance {
+  tenantId: string;
+  fromState: BillingStateName;
+  toState: BillingStateName;
+}
+/**
+ * The kinds of billing notice (`platform_api.billing_notices_claim`, docs/design/part-06.md
+ * 3.3): a reminder of an overdue payment, a reminder before a trial ends, and the entry into
+ * `restricted`, `shut` or `closed`.
+ */
+export const BILLING_NOTICE_KINDS = [
+  'payment_failed',
+  'trial_ending',
+  'restricted',
+  'shut',
+  'closed',
+] as const;
+export type BillingNoticeKind = (typeof BILLING_NOTICE_KINDS)[number];
+/** A claimed billing notice: its tenant, its key (unique per tenant) and its kind. */
+export interface BillingNotice {
+  tenantId: string;
+  key: string;
+  kind: BillingNoticeKind;
+}
 /** An active public plan (`platform_api.plans_public`). */
 export interface PublicPlan {
   key: string;
@@ -216,6 +241,15 @@ export interface PlatformApi {
   tenant_set_plan(tenantId: string, planKey: string): Promise<void>;
   /** The active public plans, by `sort` then key. */
   plans_public(): Promise<PublicPlan[]>;
+  /**
+   * Stores the computed billing state of at most `limit` tenants whose stored copy differs and
+   * closes a card-less trial that ended unpaid; answers what changed. `INVALID_LIMIT`.
+   */
+  billing_advance(limit: number): Promise<BillingAdvance[]>;
+  /** Claims at most `limit` due billing notices, each once (again after an hour, 3 times at most). `INVALID_LIMIT`. */
+  billing_notices_claim(limit: number): Promise<BillingNotice[]>;
+  /** Marks a claimed notice sent; a sent or unknown one stays as it is. */
+  billing_notice_sent(tenantId: string, key: string): Promise<void>;
   template_version(templateId: string, version: number): Promise<TemplateVersion | null>;
   latest_template(key: string): Promise<TemplateVersion | null>;
   signup_create(input: SignupInput): Promise<Signup>;

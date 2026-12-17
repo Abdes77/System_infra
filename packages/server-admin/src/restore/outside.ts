@@ -42,6 +42,7 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.tenants': { treatment: 'keep', reason: 'name, subdomain, status, plan, branding and database are platform decisions a tenant moment does not change' },
   'platform.tenant_domains': { treatment: 'keep', reason: 'DNS and certificates are outside facts' },
   'platform.tenant_billing': { treatment: 'keep', reason: 'billing state; Stripe is the truth for money' },
+  'platform.billing_notices': { treatment: 'keep', reason: 'records the outside world: billing reminders already claimed or mailed are never mailed again' },
   'platform.tenant_overrides': { treatment: 'keep', reason: 'staff decisions with their own audit' },
   'platform.tenant_restore_runs': { treatment: 'keep', reason: 'the restore runs themselves: the record of what was restored' },
   'platform.usage_daily': { treatment: 'keep', reason: 'the meter bills and only moves forward' },

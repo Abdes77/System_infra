@@ -22,13 +22,14 @@ const FUNCTIONS = words(`resolve_host tenant_runtime template_version latest_tem
   signup_create signup_create_staff signup_get signup_mark_paid provision_tenant
   billing_set_past_due handoff_create handoff_redeem branding_set usage_add funnel_track
   sweep_tenants job_cursor_get job_cursor_set billing_stage billing_state tenant_set_plan
-  plans_public`).sort();
+  plans_public billing_advance billing_notices_claim billing_notice_sent`).sort();
 const TABLES = words(`databases tenants tenant_domains features plans plan_features
   tenant_overrides tenant_billing signups funnel_events handoffs usage_daily templates
-  template_versions staff_audit job_cursors billing_policy trial_offers trial_uses`);
+  template_versions staff_audit job_cursors billing_policy trial_offers trial_uses
+  billing_notices`);
 // The platform rows of one tenant, `table:key` (key tenant_id when not given).
 const OWN = words(`tenants:id tenant_domains tenant_billing tenant_overrides signups
-  funnel_events handoffs usage_daily trial_uses`);
+  funnel_events handoffs usage_daily trial_uses billing_notices`);
 const CATALOG = `
   select p.proname::text as name, p.prosecdef as definer, pg_get_userbyid(p.proowner)::text as owner,
          replace(replace(array_to_string(p.proconfig, ';'), ' ', ''), '"', '') as config,
@@ -527,6 +528,15 @@ describe('platform_api (§3, R30)', () => {
       expect((await pa().tenant_runtime(tenantId))?.planKey).toBe(PLAN);
       expect(await failure(pa().tenant_set_plan(tenantId, `${PLAN}_none`))).toBe('UNKNOWN_PLAN');
       expect(await failure(pa().tenant_set_plan(uuid(), PLAN))).toBe('TENANT_NOT_FOUND');
+    });
+
+    it('billing_advance and billing_notices_claim: INVALID_LIMIT; billing_notice_sent: an unknown notice changes nothing', async () => {
+      expect(await failure(pa().billing_advance(-1))).toBe('INVALID_LIMIT');
+      expect(await failure(pa().billing_notices_claim(-1))).toBe('INVALID_LIMIT');
+      const { tenantId } = await createTestTenant({ planKey: PLAN });
+      const before = await snapshot(tenantId);
+      await pa().billing_notice_sent(tenantId, `past_due:${DAY}:d0`);
+      expect(await snapshot(tenantId)).toEqual(before);
     });
 
     it('plans_public: only active public plans, never a private one', async () => {

@@ -3,8 +3,12 @@
 // An error the function raises (`raise exception '<CODE>'`) becomes a PlatformApiError.
 import postgres from 'postgres';
 import type {
+  BillingAdvance,
+  BillingNotice,
+  BillingNoticeKind,
   BillingStage,
   BillingState,
+  BillingStateName,
   Branding,
   CustomDomain,
   DbRole,
@@ -316,6 +320,29 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
           limits: r.limits as Record<string, number>,
         }),
       );
+    },
+    async billing_advance(limit) {
+      const list = await rows('select * from platform_api.billing_advance($1::int)', [limit]);
+      return list.map(
+        (r): BillingAdvance => ({
+          tenantId: r.tenant_id as string,
+          fromState: r.from_state as BillingStateName,
+          toState: r.to_state as BillingStateName,
+        }),
+      );
+    },
+    async billing_notices_claim(limit) {
+      const list = await rows('select * from platform_api.billing_notices_claim($1::int)', [limit]);
+      return list.map(
+        (r): BillingNotice => ({
+          tenantId: r.tenant_id as string,
+          key: r.key as string,
+          kind: r.kind as BillingNoticeKind,
+        }),
+      );
+    },
+    async billing_notice_sent(tenantId, key) {
+      await rows('select platform_api.billing_notice_sent($1::uuid, $2::text)', [tenantId, key]);
     },
     async template_version(templateId, version) {
       const r = await first('select * from platform_api.template_version($1::uuid, $2::int)', [
