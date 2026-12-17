@@ -39,6 +39,13 @@ export interface AuthDeps {
    * tenant's runtime features as the rest of the server reads them (`tenant_runtime`).
    */
   tenantFeatures?(tenantId: string): Promise<readonly string[]>;
+  /**
+   * The sign-in methods this instance counts as built; default `BUILT_METHODS`
+   * (./signin-methods.ts). The router and the instance's providers pass it to
+   * `deployedMethods(env, built)`, so a test builds a method as built here, never by changing
+   * `BUILT_METHODS`.
+   */
+  builtMethods?: readonly string[];
 }
 
 export interface AuthRouter {

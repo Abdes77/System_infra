@@ -213,27 +213,9 @@ describe('the platform database, as erp_client', () => {
 });
 
 describe('the keyed sign-in functions, as erp_client (F-01)', () => {
-  // The keyed functions of migration 0501 that `AUTH_KEYS` does not name yet: the library reaches
-  // them once T05S03b adds the models `passkey` and `twoFactor` and the new `account` keys
-  // (docs/DECISIONS.md, T05S02). T05S03b empties this list: the case fails while a function is
-  // both here and in `AUTH_KEYS`, and while one is in neither.
-  const NOT_YET_KEYED = [
-    'auth_account_by_account_id',
-    'auth_account_insert',
-    'auth_account_update',
-    'auth_passkey_by_credential',
-    'auth_passkey_by_user',
-    'auth_passkey_delete',
-    'auth_passkey_get',
-    'auth_passkey_insert',
-    'auth_passkey_update',
-    'auth_two_factor_by_user',
-    'auth_two_factor_delete_by_user',
-    'auth_two_factor_increment',
-    'auth_two_factor_insert',
-    'auth_two_factor_update',
-  ];
-
+  // Since T05S03b `AUTH_KEYS` names every keyed function of migration 0501 too (the models
+  // `passkey` and `twoFactor` and the new `account` keys): the list of functions not yet keyed
+  // that T05S02 kept here is empty and gone.
   it('the functions of tenancy §1.3, of AUTH_KEYS and of the catalog are one set', () => {
     const text = readFileSync(
       new URL('../../../../docs/contracts/tenancy.md', import.meta.url),
@@ -245,8 +227,7 @@ describe('the keyed sign-in functions, as erp_client (F-01)', () => {
       ...new Set([...clause.matchAll(/platform_api\.(auth_[a-z][a-z_]*)/g)].map((m) => m[1])),
     ].sort();
     const inCatalog = functions.map((f) => f.name).sort();
-    expect(authFunctions().filter((f) => NOT_YET_KEYED.includes(f))).toEqual([]);
-    const keyed = [...authFunctions(), ...NOT_YET_KEYED].sort();
+    const keyed = authFunctions();
     expect(written).toEqual(keyed);
     expect(inCatalog).toEqual(keyed);
     expect(functions.filter((f) => !f.client).map((f) => f.name)).toEqual([]);

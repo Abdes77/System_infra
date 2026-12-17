@@ -10,6 +10,7 @@
     "./adapters": "./src/adapters/index.ts",
     "./auth/adapter": "./src/auth/adapter.ts",
     "./auth/rate-limit": "./src/auth/rate-limit.ts",
+    "./auth/two-factor": "./src/auth/two-factor.ts",
     "./emails": "./src/emails/index.ts",
     "./connectors/registry": "./src/connectors/types/index.ts",
     "./print": "./src/print/index.ts",

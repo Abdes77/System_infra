@@ -5,13 +5,21 @@
 // B's host. With workspaces under their own domain (item 1.11): A's workspace session on
 // `app.<APP_DOMAIN>`, B's address under `APP_DOMAIN`, and B's workspace address claimed by A as a
 // custom domain. Each case has a control that shows the same request works where it belongs.
+// Sign-in methods (docs/design/part-05.md 5.2, case 10): the router's host and switch conditions.
 import './faults.ts';
 import { createHash } from 'node:crypto';
 import { PlatformApiError, platformApi, resolveTenant } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { isMember } from '../../src/auth/index.ts';
+import {
+  AUTH_ALLOWED,
+  AUTH_PLATFORM_ONLY,
+  AUTH_ROUTE_METHOD,
+  type AuthRoute,
+} from '../../src/auth/allow-list.ts';
+import { authRouter, createAuth, isMember } from '../../src/auth/index.ts';
 import { requestDomain } from '../../src/custom-domains.ts';
+import { platformAppHost } from '../../src/domain.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
 import { callAs } from './api.ts';
 import { changed, createWorld, fingerprint, leaksOf, type World } from './world.ts';
@@ -369,6 +377,86 @@ describe('cross-cutting attacks', () => {
       ),
     );
     expect(ofA).toEqual([]);
+    expect(changed(start, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+  it('signin: 10. platform-only routes answer 404 on a tenant host, every new route 404 on every host while SIGNIN_METHODS is empty, a password route 404 on a tenant whose policy lacks it', async () => {
+    const start = await fingerprint(w.b);
+    const platform = platformAppHost('localhost');
+    const route = (r: AuthRoute) => {
+      const [method = 'GET', path = ''] = r.split(' ');
+      return (host: string) =>
+        new Request(`https://${host}/api/auth${path}`, {
+          method,
+          headers: { origin: `https://${host}`, cookie: w.a.owner.cookie },
+          ...(method === 'POST' ? { body: '{}' } : {}),
+        });
+    };
+    const methodOf = (r: AuthRoute) => AUTH_ROUTE_METHOD[r] ?? [];
+    const newRoutes = AUTH_ALLOWED.filter((r) => methodOf(r).some((m) => m !== 'email-code'));
+    const allMethods = ['password', 'passkey', 'google', 'microsoft', 'totp'];
+    const providers = {
+      GOOGLE_CLIENT_ID: 'k1-google',
+      GOOGLE_CLIENT_SECRET: 'k1-google-secret',
+      MICROSOFT_CLIENT_ID: 'k1-microsoft',
+      MICROSOFT_CLIENT_SECRET: 'k1-microsoft-secret',
+    };
+    const spies: { mockRestore(): void }[] = [];
+    try {
+      // Every new route, every host, while SIGNIN_METHODS is empty: 404, the library untouched.
+      vi.stubEnv('SIGNIN_METHODS', '');
+      const dormant = createAuth({ builtMethods: allMethods });
+      const dormantCalls = vi.spyOn(dormant, 'handler');
+      spies.push(dormantCalls);
+      for (const host of [w.a.ids.host, w.b.ids.host, platform]) {
+        for (const r of newRoutes) {
+          const res = await authRouter(dormant).fetch(route(r)(host));
+          expect(res.status, `${r} on ${host}`).toBe(404);
+        }
+      }
+      expect(dormantCalls).not.toHaveBeenCalled();
+
+      // Every platform-only route on a tenant host, its method built and on: 404.
+      const allOn = createAuth({
+        builtMethods: allMethods,
+        tenantFeatures: async () => ['signin.methods', 'signin.policy'],
+      });
+      const allOnCalls = vi.spyOn(allOn, 'handler');
+      spies.push(allOnCalls);
+      vi.stubEnv('SIGNIN_METHODS', allMethods.join(','));
+      for (const [name, value] of Object.entries(providers)) vi.stubEnv(name, value);
+      for (const host of [w.a.ids.host, w.b.ids.host]) {
+        for (const r of AUTH_PLATFORM_ONLY) {
+          const res = await authRouter(allOn).fetch(route(r)(host));
+          expect(res.status, `${r} on ${host}`).toBe(404);
+        }
+      }
+      expect(allOnCalls).not.toHaveBeenCalled();
+
+      // A password route on B, whose policy lacks the password (no sign-in key): 404 from the
+      // policy, for the password is built and switched on. Control: A offers it, the library
+      // answers there.
+      vi.unstubAllEnvs();
+      vi.stubEnv('SIGNIN_METHODS', 'password');
+      const password = createAuth({
+        builtMethods: ['password'],
+        tenantFeatures: async (id) => (id === w.a.ids.tenantId ? ['signin.methods'] : []),
+      });
+      const passwordCalls = vi.spyOn(password, 'handler');
+      spies.push(passwordCalls);
+      const passwordRoutes = AUTH_ALLOWED.filter((r) => methodOf(r).includes('password'));
+      expect(passwordRoutes.length).toBe(3);
+      for (const r of passwordRoutes) {
+        const res = await authRouter(password).fetch(route(r)(w.b.ids.host));
+        expect(res.status, `${r} on B`).toBe(404);
+      }
+      expect(passwordCalls).not.toHaveBeenCalled();
+      const control = await authRouter(password).fetch(route('POST /sign-in/email')(w.a.ids.host));
+      expect(control.status, 'control: the library answers on A').not.toBe(404);
+      expect(passwordCalls).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllEnvs();
+      for (const spy of spies) spy.mockRestore();
+    }
     expect(changed(start, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });
 });

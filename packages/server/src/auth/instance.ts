@@ -2,13 +2,20 @@
 // docs/ARCHITECTURE.md sections 11 and 12): Better Auth with the email-code, organization and
 // Stripe plugins on schema `auth`. Six-digit codes stored hashed, 30-day sessions, host-only cookies, ids from
 // newId(). Users cannot create organizations; the library's roles are never read by the product.
+// The plugins of every sign-in method (docs/design/part-05.md 4.2: two-factor, passkey, generic
+// OAuth for Google and Microsoft; email and password with sign-up off) are always mounted, so every
+// route the instance will serve is registered and classified (./allow-list.ts); `authRouter`
+// lets none of them through until its method is built and switched on (./router.ts). Google and
+// Microsoft are configured only when `deployedMethods()` holds them.
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { passkey } from '@better-auth/passkey';
 import { authDb, getTenantDb, normaliseHost, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setUserRoles } from '@erp/permissions/server';
 import { betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
-import { emailOTP, organization } from 'better-auth/plugins';
+import { validateToken } from 'better-auth/oauth2';
+import { emailOTP, genericOAuth, organization, twoFactor } from 'better-auth/plugins';
 import { adminAc, ownerAc } from 'better-auth/plugins/organization/access';
 import { sendEmail } from '../adapters/email.ts';
 import { scrubSecrets } from '../adapters/scrub.ts';
@@ -21,6 +28,11 @@ import { functionAdapter, sweepExpiredVerifications } from './adapter-functions.
 import { AUTH_BASE_PATH } from './allow-list.ts';
 import { type RequestActor, recordChange } from './changes.ts';
 import { limitCodeRequests, rateLimitStorage, SEND_CODE_PATH } from './rate-limit.ts';
+import { deployedMethods } from './signin-methods.ts';
+// A cycle (./signin-providers.ts reads LOCAL_ENVS of this file): both sides read the other's
+// constants only inside functions, never while the modules load.
+import { GOOGLE_PROVIDER, MICROSOFT_PROVIDER } from './signin-providers.ts';
+import { widenTwoFactorAfter } from './two-factor.ts';
 import type { AuthDeps, AuthEndpoint, ClientAuth } from './types.ts';
 
 const DAY = 24 * 60 * 60;
@@ -100,6 +112,9 @@ async function tenantOfHost(host: string): Promise<string | null> {
 /** The route a code is redeemed on (allow-listed). */
 const SIGN_IN_CODE_PATH = '/sign-in/email-otp';
 
+/** The route that sends the code a password is set with (allow-listed, method `password`). */
+const PASSWORD_CODE_PATH = '/email-otp/request-password-reset';
+
 /** The route a signed-in user accepts an invitation through (allow-listed). */
 const ACCEPT_INVITATION_PATH = '/organization/accept-invitation';
 
@@ -171,6 +186,116 @@ async function refuseForeignInvitation(
 function originOf(request: Request | undefined): string {
   if (request) return new URL(request.url).origin;
   return `${secureCookies() ? 'https' : 'http'}://${platformAppHost('localhost')}`;
+}
+
+/**
+ * The origin of the platform address with the port `APP_DOMAIN` names (a local stack sets
+ * `localhost:<port>`): the origin passkey ceremonies are bound to (design 2.11).
+ */
+export function platformOrigin(): string {
+  const port = /:(\d+)\.?$/.exec((process.env.APP_DOMAIN ?? '').trim())?.[1];
+  return `${originOf(undefined)}${port ? `:${port}` : ''}`;
+}
+
+/** The passkey relying party: the host of the platform address without its port (design 2.11). */
+export function passkeyRpId(): string {
+  return platformAppHost('localhost');
+}
+
+type Env = Record<string, string | undefined>;
+
+const setting = (env: Env, name: string): string => (env[name] ?? '').trim();
+
+/** Microsoft's own sign-in authority, unless a local environment points `MICROSOFT_AUTHORITY` elsewhere. */
+export const MICROSOFT_DEFAULT_AUTHORITY = 'https://login.microsoftonline.com';
+
+/** The claims of a Microsoft identity token that the provider reads. */
+interface MicrosoftClaims {
+  iss?: unknown;
+  tid?: unknown;
+  oid?: unknown;
+  email?: unknown;
+  email_verified?: unknown;
+  verified_primary_email?: unknown;
+  verified_secondary_email?: unknown;
+  name?: unknown;
+}
+
+/**
+ * The person a Microsoft identity token names, or null when the token is not sound: signed by a
+ * key Microsoft published, for this client, issued by `<authority>/<tid>/v2.0` of its own `tid`,
+ * with an `oid`. The address counts as verified only when the token says so (`email_verified`) or
+ * lists it in `verified_primary_email` or `verified_secondary_email` (design 2.13, rule 1).
+ */
+export async function microsoftUserInfo(
+  idToken: string | undefined,
+  options: { authority: string; clientId: string },
+): Promise<{ id: string; email?: string; emailVerified: boolean; name: string } | null> {
+  if (!idToken) return null;
+  const { authority, clientId } = options;
+  try {
+    const { payload } = await validateToken<MicrosoftClaims>(
+      idToken,
+      `${authority}/${MICROSOFT_PROVIDER.tenantId}/discovery/v2.0/keys`,
+      { audience: clientId, algorithms: ['RS256'] },
+    );
+    const tid = payload.tid;
+    if (typeof tid !== 'string' || payload.iss !== `${authority}/${tid}/v2.0`) return null;
+    if (typeof payload.oid !== 'string' || payload.oid === '') return null;
+    const email = typeof payload.email === 'string' ? payload.email : undefined;
+    const listed = (list: unknown): boolean =>
+      email !== undefined && Array.isArray(list) && list.includes(email);
+    const emailVerified =
+      payload.email_verified !== undefined
+        ? payload.email_verified === true
+        : listed(payload.verified_primary_email) || listed(payload.verified_secondary_email);
+    return {
+      id: payload.oid,
+      ...(email !== undefined ? { email } : {}),
+      emailVerified,
+      name: typeof payload.name === 'string' ? payload.name : '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The `genericOAuth` providers of design 2.13, each only when `deployed` holds it. Google from its
+ * discovery address. Microsoft is the fallback of library fact L10 (docs/research/sign-in-methods.md):
+ * the built-in provider checks neither the signature nor the issuer of the identity token in the
+ * code flow, so it is a `genericOAuth` provider with fixed addresses and our own `getUserInfo`.
+ */
+export function oauthProviders(deployed: readonly string[], env: Env = process.env) {
+  const providers: Parameters<typeof genericOAuth>[0]['config'] = [];
+  if (deployed.includes('google')) {
+    providers.push({
+      providerId: GOOGLE_PROVIDER.providerId,
+      discoveryUrl:
+        setting(env, GOOGLE_PROVIDER.discoveryEnv) || GOOGLE_PROVIDER.defaultDiscoveryUrl,
+      clientId: setting(env, GOOGLE_PROVIDER.clientIdEnv),
+      clientSecret: setting(env, GOOGLE_PROVIDER.clientSecretEnv),
+      scopes: [...GOOGLE_PROVIDER.scopes],
+      requireIdTokenVerification: GOOGLE_PROVIDER.requireIdTokenVerification,
+    });
+  }
+  if (deployed.includes('microsoft')) {
+    const authority = (
+      setting(env, MICROSOFT_PROVIDER.authorityEnv) || MICROSOFT_DEFAULT_AUTHORITY
+    ).replace(/\/+$/, '');
+    const clientId = setting(env, MICROSOFT_PROVIDER.clientIdEnv);
+    const common = `${authority}/${MICROSOFT_PROVIDER.tenantId}`;
+    providers.push({
+      providerId: MICROSOFT_PROVIDER.providerId,
+      clientId,
+      clientSecret: setting(env, MICROSOFT_PROVIDER.clientSecretEnv),
+      authorizationUrl: `${common}/oauth2/v2.0/authorize`,
+      tokenUrl: `${common}/oauth2/v2.0/token`,
+      scopes: [...MICROSOFT_PROVIDER.scope],
+      getUserInfo: (tokens) => microsoftUserInfo(tokens.idToken, { authority, clientId }),
+    });
+  }
+  return providers;
 }
 
 function build(deps: AuthDeps) {
@@ -245,6 +370,9 @@ function build(deps: AuthDeps) {
   // reached through `auth_counter_hit`.
   const limitsDb = authDb();
 
+  // The methods switched on when the instance is built: only they get their providers.
+  const deployed = deployedMethods(process.env, deps.builtMethods);
+
   const instance = betterAuth({
     appName: 'ERP',
     secret: authSecret(),
@@ -270,7 +398,21 @@ function build(deps: AuthDeps) {
           ...args.map((a) => scrubSecrets(String(a))),
         ),
     },
-    emailAndPassword: { enabled: false },
+    // Design 2.12: a password exists only for a proven address and is set only with an emailed
+    // code; nobody signs up with one. Its routes stay behind the router until `password` is built.
+    emailAndPassword: {
+      enabled: true,
+      disableSignUp: true,
+      requireEmailVerification: true,
+      minPasswordLength: 12,
+      maxPasswordLength: 128,
+      revokeSessionsOnPasswordReset: true,
+    },
+    // Design 2.13: a provider's account links to a person only by the library's own rule (the
+    // local address verified too); no provider token is ever written back on a sign-in.
+    account: { accountLinking: { enabled: true }, updateAccountOnSignIn: false },
+    // A failed Google or Microsoft sign-in lands on the platform's sign-in page.
+    onAPIError: { errorURL: `${platformOrigin()}/login` },
     // Limits per client address and path, on in every environment and counted in the database,
     // so every function instance on the host shares them (./rate-limit.ts). Answers above a
     // limit are 429.
@@ -281,6 +423,13 @@ function build(deps: AuthDeps) {
       customRules: {
         '/email-otp/send-verification-otp': { window: 600, max: 5 },
         '/sign-in/email-otp': { window: 600, max: 10 },
+        // Design 4.2: the routes of the other methods.
+        '/sign-in/email': { window: 60, max: 10 },
+        '/email-otp/request-password-reset': { window: 600, max: 5 },
+        '/email-otp/reset-password': { window: 60, max: 10 },
+        '/two-factor/*': { window: 60, max: 10 },
+        '/passkey/verify-authentication': { window: 60, max: 20 },
+        '/sign-in/social': { window: 60, max: 20 },
       },
       customStorage: rateLimitStorage('auth', limitsDb),
     },
@@ -376,8 +525,13 @@ function build(deps: AuthDeps) {
         storeOTP: 'hashed',
         disableSignUp: false,
         async sendVerificationOTP({ email, otp, type }, ctx) {
-          // Only sign-in codes are delivered: the product has no passwords and no email change.
-          if (type !== 'sign-in') return;
+          // Sign-in codes are delivered, and the codes that set a password (design 2.12) only
+          // when asked for by the password route the router lets through once `password` is on
+          // (asked for at the code route, such a code is not sent, as before). The product has no
+          // email change and no other kind of code.
+          const path = (ctx as { path?: string } | undefined)?.path;
+          const passwordCode = type === 'forget-password' && path === PASSWORD_CODE_PATH;
+          if (type !== 'sign-in' && !passwordCode) return;
           const host = hostOf(ctx as HookContext | undefined);
           const tenantId = host ? await tenantOfHost(host) : null;
           await sendCode({ email, code: otp, tenantId });
@@ -511,6 +665,19 @@ function build(deps: AuthDeps) {
         },
       }),
       billingPlugin(deps.billing),
+      // Design 2.10: the authenticator; its sign-in challenge also runs after the emailed code.
+      widenTwoFactorAfter(twoFactor({ issuer: 'ERP', allowPasswordless: true }), SIGN_IN_CODE_PATH),
+      // Design 2.11: passkeys of the platform address. `rpID` and `origin` are fixed because the
+      // instance answers any host. The column `credential_id` is mapped by the adapter
+      // (./adapter-functions.ts), which names the library's `credentialID` field.
+      passkey({
+        rpID: passkeyRpId(),
+        rpName: 'ERP',
+        origin: platformOrigin(),
+        authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+      }),
+      // Design 2.13: Google and Microsoft (see `oauthProviders`); no provider when neither is on.
+      genericOAuth({ config: oauthProviders(deployed) }),
     ],
   });
   self.instance = instance;
@@ -520,6 +687,7 @@ function build(deps: AuthDeps) {
 export type ClientAuthInstance = ReturnType<typeof build>;
 
 const instances = new WeakMap<ClientAuth, ClientAuthInstance>();
+const depsByAuth = new WeakMap<ClientAuth, AuthDeps>();
 
 /**
  * Builds the client instance. The returned object is the library's handler and endpoints, each
@@ -544,7 +712,16 @@ export function createClientAuth(deps: AuthDeps = {}): ClientAuth {
     api,
   };
   instances.set(auth, instance);
+  depsByAuth.set(auth, deps);
   return auth;
+}
+
+/**
+ * The deps a `ClientAuth` was made with (the router reads `builtMethods` and `tenantFeatures`);
+ * none for an object `createAuth` did not make.
+ */
+export function depsOf(auth: ClientAuth): AuthDeps {
+  return depsByAuth.get(auth) ?? {};
 }
 
 /** The typed library instance behind a `ClientAuth` made by `createAuth`. */

@@ -168,14 +168,15 @@ async function runtimeFeatures(tenantId: string): Promise<readonly string[]> {
 /**
  * The effective policy of a host: `null` for the platform address. The features come from
  * `deps.tenantFeatures` (default: `tenant_runtime`); the row is read through `getTenantDb` only
- * when the tenant has `signin.policy`.
+ * when the tenant has `signin.policy`. `deps.builtMethods` is the instance's built list (default
+ * `BUILT_METHODS`).
  */
 export async function policyOf(
   tenantId: string | null,
-  deps: Pick<AuthDeps, 'tenantFeatures'> = {},
+  deps: Pick<AuthDeps, 'tenantFeatures' | 'builtMethods'> = {},
   env: Record<string, string | undefined> = process.env,
 ): Promise<PolicyOf> {
-  const deployed = deployedMethods(env);
+  const deployed = deployedMethods(env, deps.builtMethods);
   if (tenantId === null) return { policy: effectivePolicy(null, null, deployed), version: 0 };
   const features = await (deps.tenantFeatures ?? runtimeFeatures)(tenantId);
   let row: SigninPolicyRow | null = null;

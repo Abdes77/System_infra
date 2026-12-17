@@ -99,6 +99,7 @@
     "@aws-sdk/client-s3": "catalog:",
     "@aws-sdk/lib-storage": "catalog:",
     "@axe-core/playwright": "catalog:",
+    "@better-auth/passkey": "catalog:",
     "@better-auth/stripe": "catalog:",
     "@biomejs/biome": "catalog:",
     "@playwright/test": "catalog:",

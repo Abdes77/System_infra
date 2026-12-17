@@ -6,7 +6,16 @@ import { createClientAuth, instanceOf, provisioning, SUPPORT_SESSION_SECONDS } f
 import { routerOver } from './router.ts';
 import type { AuthDeps, AuthRouter, AuthSession, ClientAuth } from './types.ts';
 
-export { AUTH_ALLOWED, AUTH_BASE_PATH, AUTH_BLOCKED, type AuthRoute } from './allow-list.ts';
+export {
+  AUTH_ALLOWED,
+  AUTH_BASE_PATH,
+  AUTH_BLOCKED,
+  AUTH_CALLBACK_PROVIDERS,
+  AUTH_PLATFORM_ONLY,
+  AUTH_ROUTE_METHOD,
+  type AuthRoute,
+  expandRoute,
+} from './allow-list.ts';
 export {
   createHandoffSession,
   createSupportSession,
@@ -48,7 +57,10 @@ export function createAuth(deps?: AuthDeps): ClientAuth {
   return createClientAuth(deps);
 }
 
-/** The router mounted at /api/auth: allow-listed routes reach the library, the rest get 404. */
+/**
+ * The router mounted at /api/auth: an allow-listed route reaches the library on the hosts it is
+ * allowed on, while its sign-in method is on and accepted by the host's policy; the rest get 404.
+ */
 export function authRouter(auth?: ClientAuth): AuthRouter {
   return routerOver(() => auth ?? sharedAuth());
 }
