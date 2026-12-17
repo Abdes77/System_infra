@@ -113,3 +113,4 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TINB3 | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/PLAN_REVIEW.md` |
 | TINB3 | TINB3S01 (attempt 3) | build retry the script sent to fable, run on Opus at high instead | step commits of TINB3S01 |
 | TINB3 | TINB3S01 | independent review of tables 3620 and 3621 and the AI settings schema (tenant isolation) done on Opus at high; Fable second look owed | autobuild/archive/TINB3/FABLE_OWED.md |
+| TINB3 | TINB3S02 (attempt 3) | build retry the script sent to fable, run on Opus at high instead | step commits of TINB3S02 |
