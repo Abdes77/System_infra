@@ -12,7 +12,7 @@ import { withConn } from '@erp/db/testing';
 import { testRecordTable } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type QuotaUsageCache, quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
-import { IMPORT_INLINE_MAX_ROWS } from '../../src/procedures/csv-import.ts';
+import { IMPORT_INLINE_MAX_ROWS, IMPORT_MAX_ERRORS } from '../../src/procedures/csv-import.ts';
 import { testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace, DEAL, type Member, type Workspace } from '../procedures/support.ts';
 
@@ -164,6 +164,16 @@ describe('records.importStart refuses as records.importCsv does', () => {
       { path: 'csv.header.bogus', code: 'unknown_column' },
       { path: 'csv.header.amount', code: 'unknown_column' },
     ]);
+
+    // A header of many bad columns: at most the 100 errors `importCsv` answers with.
+    const wide = `${Array.from({ length: 300 }, (_, i) => `bad${i}`).join(',')}\r\nx\r\n`;
+    const wideCsv = (await importCsv(w.members.admin, w, wide, 'create', true)).data as Report;
+    const wideStart = await start(w.members.admin, w, wide);
+    expect(wideStart.status).toBe(422);
+    expect(issues(wideStart)).toHaveLength(IMPORT_MAX_ERRORS);
+    expect(issues(wideStart)).toEqual(
+      wideCsv.errors.map((e) => ({ path: `csv.header.${e.field}`, code: e.message })),
+    );
   });
 
   it('too_many_rows above the tenant’s import.rows (default 5,000; 50 for tenant O)', async () => {

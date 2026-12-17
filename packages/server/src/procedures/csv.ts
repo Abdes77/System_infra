@@ -266,8 +266,12 @@ export const csvProcedures = {
       }
       const { columns, errors: refused } = readHeader(type, rule, header);
       if (refused.length > 0) {
+        // At most the errors `importCsv` answers with: a header of millions of bad columns must
+        // not become an answer of millions of issues.
         throw new ValidationError(
-          refused.map((e) => ({ path: `csv.header.${e.field ?? ''}`, code: e.message })),
+          refused
+            .slice(0, IMPORT_MAX_ERRORS)
+            .map((e) => ({ path: `csv.header.${e.field ?? ''}`, code: e.message })),
         );
       }
       await recordQuota(ctx, await rowsToCreate(ctx.store, type.id, input.mode, columns, body));
