@@ -13,7 +13,15 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { listPeople } from '../../src/notifications/people.ts';
 import { loadPrintCtx, PrintDeadlineError } from '../../src/print/index.ts';
 import { accessOf, type PrintWorkspace } from '../print/support.ts';
-import { AMOUNT, COMPANY, DEAL, NAME, PROBABILITY, STAGE } from '../procedures/support.ts';
+import {
+  AMOUNT,
+  COMPANY,
+  DEAL,
+  NAME,
+  objectOf,
+  PROBABILITY,
+  STAGE,
+} from '../procedures/support.ts';
 import {
   COMPANY_NAME,
   CONTACT,
@@ -279,6 +287,26 @@ describe('loadPrintCtx for reports: hidden or unknown groupings', () => {
     expect(ctx.totals(hiddenGroup)).toBeNull();
     expect(ctx.totals(unknownThen)).toBeNull();
     expect(empty.refused).toBe(2);
+  });
+
+  it('makes the need null on a type the person may not read, even when every measure is hidden', async () => {
+    // The mover's only role reads deals, contacts and companies, never leads.
+    const lead = objectOf('record_type', 'lead').id;
+    const leadName = objectOf('field', 'name', lead).id;
+    const sums = totalsNeed({
+      typeId: lead,
+      measures: [{ fn: 'sum', field: leadName }],
+      report: true,
+    });
+    const counted = totalsNeed({ typeId: lead, report: true });
+    const { ctx, calls, empty } = await loadSpied(mover, [sums, counted]);
+    expect(totalsCalls(calls)).toEqual([]);
+    expect(ctx.totals(sums)).toBeNull();
+    expect(ctx.totals(counted)).toBeNull();
+    expect(empty).toEqual({ tooSlow: 0, refused: 2, groupsTruncated: 0 });
+    // The admin, who reads leads, gets the count.
+    const shown = await load(admin, [counted]);
+    expect(shown.ctx.totals(counted)?.groups).toHaveLength(1);
   });
 
   it('accepts a system field as a grouping', async () => {

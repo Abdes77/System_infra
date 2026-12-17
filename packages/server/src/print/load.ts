@@ -475,16 +475,27 @@ function fieldTypeOf(
   return field ? { type: field.type, targetTypeId: field.targetTypeId } : undefined;
 }
 
+/** Whether the person's policy lets them read `typeId` at all (as `hiddenFor` reads it). */
+function canRead(policy: AccessPolicy, typeId: string): boolean {
+  const entry = Object.hasOwn(policy.types, typeId) ? policy.types[typeId] : policy.all;
+  return entry?.read?.allow === true;
+}
+
 /**
- * The store query of a report totals need (`report: true`): `null` when its `groupBy` or `thenBy`
- * is hidden from the person or unknown; else the measures the person may see, and for each
- * measure of the need its position among them (`-1`: hidden, printed as `null`).
+ * The store query of a report totals need (`report: true`): `null` when the person may not read
+ * its type, or its `groupBy` or `thenBy` is hidden from the person or unknown; else the measures
+ * the person may see, and for each measure of the need its position among them (`-1`: hidden,
+ * printed as `null`).
  */
 function reportMeasures(
   schema: SchemaView,
+  policy: AccessPolicy,
   isHidden: (typeId: string, fieldId: string) => boolean,
   need: PrintTotalsNeed,
 ): { measures: PrintTotalsNeed['measures']; at: number[] } | null {
+  // A type the person may not read hides every field: without this, a need whose measures all
+  // name fields would run no query and give nulls instead of being refused, as the store does.
+  if (!canRead(policy, need.typeId)) return null;
   for (const g of [need.groupBy, need.thenBy]) {
     if (g === undefined) continue;
     if (isHidden(need.typeId, g.field) || !fieldTypeOf(schema, need.typeId, g.field)) return null;
@@ -590,7 +601,7 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
       // A report need sends only the measures the person may see; a template sends them all
       // and is refused by the store when one is hidden.
       const plan = need.report
-        ? reportMeasures(schema, isHidden, need)
+        ? reportMeasures(schema, policy, isHidden, need)
         : { measures: need.measures, at: null };
       if (plan === null) {
         empty.refused += 1;
