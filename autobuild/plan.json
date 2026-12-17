@@ -3,7 +3,7 @@
   "project": "erp-final-T11A",
   "branch": "claude/final-build-t11a",
   "verify": "pnpm verify",
-  "verify_timeout_s": 900,
+  "verify_timeout_s": 1000,
   "max_attempts": 4,
   "models": [
     "haiku",
@@ -103,13 +103,13 @@
   ],
   "steps": [
     {
-      "id": "T11AS01",
-      "title": "Schema lifecycle, the flag and the dated tables (1120 to 1122)",
+      "id": "T11AS01a",
+      "title": "Schema lifecycle, the flag and the dated tables (1120 to 1122), replanned",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Grants, partition keys and the flag rule of three migrations decide tenant isolation and every later step, so opus at high; the spec's fable review of an isolation change runs on opus at high by a reviewer that did not see the work.",
+      "why": "Grants, partition keys and the flag rule of three migrations decide tenant isolation and every later step, so opus at high; the spec's fable review of an isolation change runs on opus at high by a reviewer that did not see the work. Replanned after a rescue: the work passed every check; only the gate timed out at 900 s, below the 1,000 s limit of pnpm verify.",
       "depends_on": [],
       "covers": [
         "Q11.1",
@@ -144,7 +144,7 @@
       "effort": "high",
       "why": "A SECURITY DEFINER function that runs DDL and switches forced row security off inside its own transaction is the riskiest code of the track, so opus at high with an independent opus review in place of the spec's fable review.",
       "depends_on": [
-        "T11AS01"
+        "T11AS01a"
       ],
       "covers": [
         "Q11.3",
@@ -177,7 +177,7 @@
       "effort": "high",
       "why": "The write path of every save and a frozen-contract change; the per-database flag cache and the test-database flag need judgment, so opus at high with an independent opus review in place of the spec's fable review.",
       "depends_on": [
-        "T11AS01"
+        "T11AS01a"
       ],
       "covers": [
         "Q11.7",

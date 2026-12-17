@@ -1,21 +1,15 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-17T11:08:40Z",
   "runner": "01LiNex45w24XDyDwX6oydp4",
   "lean": true,
-  "current": {
-    "id": "T11AS01",
-    "phase": "build",
-    "attempt": 1,
-    "base": "c456ed54a0efc3adf8569cf241eb99a47a5c7079",
-    "issued": true,
-    "issued_at": "2026-12-17T11:08:49Z"
-  },
+  "current": null,
   "steps": {
     "T11AS01": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 4,
+      "rescued": true
     },
     "T11AS02": {
       "status": "todo",
@@ -60,10 +54,15 @@
     "T11AS12": {
       "status": "todo",
       "attempts": 0
+    },
+    "T11AS01a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
-    "T11AS01",
+    "T11AS01a",
     "T11AS02",
     "T11AS03",
     "T11AS04",
@@ -78,5 +77,12 @@
   ],
   "watchdog": "trig_01Fbv1X3HbJEb3FXM64dCmJq",
   "runner_started_at": "2026-12-17T11:08:47Z",
-  "reason": "waiting for TVSP to merge into main"
+  "last_failure": {
+    "id": "T11AS01",
+    "phase": "build",
+    "attempt": 4,
+    "summary": "\"pnpm verify\" timed out after 900s. Last output:\n…x > chart block > renders the bar kind\nThe width(0) and height(0) of chart should be greater than 0,\n       please check the style of container, or the props width(100%) and height(100%),\n       or add a minWidth(0) or minHeight(undefined) or use aspect(undefined) to control the\n       height and width.\n\nstderr | packages/blocks/test/figures/figures.test.tsx > chart block > renders the line kind\nThe width(0) and height(0) of chart should be greater than 0,\n       please check the style of container, or the props width(100%) and height(100%),\n       or add a minWidth(0) or minHeight(undefined) or use aspect(undefined) to control the\n       height and width.\n\n ✓ |browser| packages/blocks/test/figures/figures.test.tsx (14 tests) 1060ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/signup/provision.test.ts (6 tests) 1166ms\n   ✓ provision (6)\n     ✓ lets the owner sign in by code on the workspace, as a first sign-in 427ms\n ✓ |node-isolated| packages/server-admin/test/staff-roles/matrix.test.ts (195 tests) 1032ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |browser| packages/builder/test/schema-editor/schema-editor.test.tsx (9 tests) 1088ms\n ✓ |browser| packages/blocks/test/layout/layout.test.tsx (11 tests) 1165ms\n ✓ |browser| packages/blocks/test/calendar/drop-point.test.tsx (6 tests) 799ms\n ✓ |node-isolated| packages/server/test/domains/clocks.test.ts (2 tests) 1044ms",
+    "log": "autobuild/logs/T11AS01.build.4.log",
+    "at": "2026-12-17T16:10:03Z"
+  }
 }
