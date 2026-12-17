@@ -189,6 +189,11 @@ export const FEATURES = [
     description:
       'Staff may restore this one tenant to a past moment (preview, start, the staff job, the command); off unless staff switch it on for the tenant',
   },
+  {
+    key: 'settings.module',
+    description:
+      'Module settings: read and change the typed settings modules declare, per workspace; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];
