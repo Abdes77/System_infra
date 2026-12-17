@@ -4,7 +4,16 @@
   "started_at": "2026-12-17T11:14:51Z",
   "runner": "01LiNex33pk38p6sd7L9yEQg",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T06AS03",
+    "phase": "review",
+    "attempt": 2,
+    "base": "f3e5a44d11d9f20a86a008e0f9421cd09e30b72c",
+    "issued": false,
+    "issued_at": "2026-12-17T20:25:26Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T06AS01": {
       "status": "done",
@@ -24,7 +33,7 @@
     },
     "T06AS03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T06AS04": {
       "status": "todo",
@@ -94,5 +103,13 @@
   ],
   "watchdog": "trig_0176ybY6EAgigykeTQbsaSAa",
   "runner_started_at": "2026-12-17T13:43:59Z",
-  "taken_over_at": "2026-12-17T16:03:48Z"
+  "taken_over_at": "2026-12-17T16:03:48Z",
+  "last_failure": {
+    "id": "T06AS03",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"grep -q 'feedExpireJob' packages/server/src/cron.ts && grep -q 'change-feed' packages/db/src/index.ts && grep -q 'feed-reset' tools/rehearse/restore.mjs && grep -q 'waitForHorizonPast' packages/db/src/testing.ts && grep -q 'feed.epoch_bumped' packages/db/src/change-feed.ts && node -e \"const s=require('./package.json').scripts['feed:reset'];if(!s||!s.includes('tools/db/feed-reset.mjs'))process.exit(1)\"\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/T06AS03.build.1.log",
+    "at": "2026-12-17T20:25:26Z"
+  }
 }

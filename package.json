@@ -21,6 +21,7 @@
     "db:migrate": "tsx packages/db/src/migrate.ts",
     "db:online": "tsx packages/db/src/online.ts",
     "db:storage": "tsx tools/db/storage.mjs",
+    "feed:reset": "tsx tools/db/feed-reset.mjs",
     "secrets:key": "node tools/secrets/key.mjs",
     "fx:load": "tsx tools/fx/load.ts",
     "jobs:rebuild": "tsx tools/jobs/rebuild.ts",
