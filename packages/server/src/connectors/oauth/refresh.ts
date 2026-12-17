@@ -44,6 +44,12 @@ export interface RefreshOptions {
   within: number;
   /** The tenant's feature keys that are on. */
   features: readonly string[];
+  /**
+   * The `updatedAt` of the connection row the caller already read (`callConnector`): a token
+   * stored after it (by another caller) answers `refreshed: true`, so the caller reads the new box
+   * instead of sending the one it holds, which may have run out.
+   */
+  heldSince?: Date;
 }
 
 export type RefreshResult =
@@ -69,6 +75,14 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 function fresh(status: OAuthStatus | null, within: number): boolean {
   if (status === null || !status.connected) return false;
   return status.expiresAt === null || status.expiresAt.getTime() > Date.now() + within * 1000;
+}
+
+/** A token was stored (connect or refresh) after the caller's read of the row at `since`. */
+function storedAfter(status: OAuthStatus | null, since: Date | undefined): boolean {
+  if (since === undefined || status === null) return false;
+  return [status.connectedAt, status.refreshedAt].some(
+    (at) => at !== null && at.getTime() > since.getTime(),
+  );
 }
 
 /**
@@ -136,7 +150,10 @@ export async function refreshConnection(
   // 2. The one feature rule.
   if (!oauthUsable(def, features)) return refusal('connector_off');
   // 3. A token that is still good is used, whatever the failure state: no lease, no vendor call.
-  if (fresh(status, within)) return NOT_REFRESHED;
+  //    A token another caller stored after the caller's own read is `refreshed`: read it again.
+  if (fresh(status, within)) {
+    return storedAfter(status, options.heldSince) ? REFRESHED : NOT_REFRESHED;
+  }
   // 4. A refused grant is not asked again (client credentials: not within 15 minutes).
   if (failedNow(flow, status)) return refusal('oauth_refresh_failed');
   // 5. A code-flow connection needs a sign-in first; the platform's client must be configured.

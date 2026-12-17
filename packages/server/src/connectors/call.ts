@@ -380,6 +380,8 @@ export async function callConnector(
     const fresh = await refreshConnection(db, actor, prepared.connection.id, {
       within: OAUTH_REFRESH_WITHIN_SECONDS,
       features: c.features,
+      // A token another caller stored since the read above is read again, never the old one sent.
+      heldSince: prepared.connection.updatedAt,
     });
     if (!fresh.ok) {
       return { ok: false, code: fresh.code, ms: Date.now() - started, transient: fresh.transient };

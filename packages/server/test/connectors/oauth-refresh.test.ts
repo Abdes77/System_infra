@@ -272,6 +272,38 @@ describe('refresh before the call', () => {
     expect((await oauthRow(id)).refresh_lease_id).toBeNull();
   });
 
+  it("a token another caller stored between the call's read and its refresh check is the one sent", async () => {
+    const id = await connectionOf();
+    const old = await connect(id, 30_000);
+    // Right after the call's first read (its `prepare`), another caller refreshes the connection,
+    // so the refresh check of this call finds a fresh token it has not read.
+    let raced = false;
+    const read = db.read.bind(db);
+    const spy = vi.spyOn(db, 'read').mockImplementationOnce(async (fn) => {
+      const out = await read(fn);
+      raced = true;
+      expect(await refreshConnection(db, actor, id, { within: 3_600, features: FEATURES })).toEqual(
+        { ok: true, refreshed: true },
+      );
+      return out;
+    });
+    let result: Awaited<ReturnType<typeof call>>;
+    try {
+      result = await call(id);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(raced).toBe(true);
+    expect(result).toMatchObject({ ok: true, status: 200 });
+    expect(tokenRequests()).toHaveLength(1);
+    const box = await boxOf(id);
+    expect(box.oauthAccessToken).not.toBe(old.access);
+    expect(meRequests().map((r) => r.headers.authorization)).toEqual([
+      `Bearer ${box.oauthAccessToken}`,
+    ]);
+    await currentRefresh(id);
+  });
+
   it('a refused refresh marks the connection once; the next call asks nothing; a new connect clears it', async () => {
     const id = await connectionOf();
     const old = await connect(id, 30_000);
