@@ -21,6 +21,13 @@ import {
   tenant,
 } from './tenant-support.ts';
 
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
 let a: { tenantId: string; subdomain: string };
 let b: { tenantId: string; subdomain: string };
 const savedSecret = process.env.EMAIL_WEBHOOK_SECRET;
@@ -34,12 +41,11 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   await freshEnv();
-  delete process.env.EMAIL_WEBHOOK_SECRET;
+  vi.stubEnv('EMAIL_WEBHOOK_SECRET', undefined);
 });
 afterEach(() => {
   restoreEnv();
-  if (savedSecret === undefined) delete process.env.EMAIL_WEBHOOK_SECRET;
-  else process.env.EMAIL_WEBHOOK_SECRET = savedSecret;
+  vi.stubEnv('EMAIL_WEBHOOK_SECRET', savedSecret);
 });
 
 /** A message of the tenant sent through the tenant path: its id and the provider's id. */
@@ -127,7 +133,7 @@ describe('a call that is not proven', () => {
   it('with Resend and no EMAIL_WEBHOOK_SECRET, the public test secret is refused', async () => {
     const m = await sent(a.tenantId);
     const before = await snapshot(a.tenantId);
-    process.env.RESEND_API_KEY = 're_dummy_key_for_tests';
+    vi.stubEnv('RESEND_API_KEY', 're_dummy_key_for_tests');
     const res = await postFakeEmailEvent('bounced', m.providerId);
     expect(res.status).toBe(401);
     expect(await snapshot(a.tenantId)).toEqual(before);
@@ -135,8 +141,8 @@ describe('a call that is not proven', () => {
 
   it('with Resend and EMAIL_WEBHOOK_SECRET, an event signed with it is taken', async () => {
     const m = await sent(a.tenantId);
-    process.env.RESEND_API_KEY = 're_dummy_key_for_tests';
-    process.env.EMAIL_WEBHOOK_SECRET = 'whsec_cmVzZW5kLXdlYmhvb2stc2VjcmV0LXRlc3Q=';
+    vi.stubEnv('RESEND_API_KEY', 're_dummy_key_for_tests');
+    vi.stubEnv('EMAIL_WEBHOOK_SECRET', 'whsec_cmVzZW5kLXdlYmhvb2stc2VjcmV0LXRlc3Q=');
     expect((await postFakeEmailEvent('delivered', m.providerId)).status).toBe(204);
     expect(await statusOf(a.tenantId, m.messageId)).toBe('delivered');
   });
