@@ -9,6 +9,7 @@
 //
 // Everything here is deterministic: the same input gives the same bytes, which is what the
 // prompt cache needs.
+import { currencyDigits } from '@erp/money';
 import { inboxText } from '../../text.ts';
 import type { InboxAiSettings } from '../settings.ts';
 
@@ -61,12 +62,11 @@ export function lines(...parts: readonly (string | null | undefined | false)[]):
 
 /**
  * An amount in minor units with its currency, as the prompt states it: "USD 1,200.50". The
- * currency's own number of decimals comes from `Intl`.
+ * currency's number of decimals is the platform's (`currencyDigits` of `@erp/money`), the same
+ * one the amount was stored with.
  */
 export function amountText(amountMinor: number, currency: string): string {
-  const digits =
-    new Intl.NumberFormat('en-US', { style: 'currency', currency }).resolvedOptions()
-      .maximumFractionDigits ?? 2;
+  const digits = currencyDigits(currency);
   const amount = amountMinor / 10 ** digits;
   return `${currency} ${amount.toLocaleString('en-US', {
     minimumFractionDigits: Number.isInteger(amount) ? 0 : digits,

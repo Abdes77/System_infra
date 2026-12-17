@@ -11,7 +11,12 @@ import {
 } from '../../../../src/inbox/ai/prompt/conversation.ts';
 import { replyHints } from '../../../../src/inbox/ai/prompt/hints.ts';
 import { describeSituation } from '../../../../src/inbox/ai/prompt/situation.ts';
-import { dataLine, dataText, fillTemplate } from '../../../../src/inbox/ai/prompt/text.ts';
+import {
+  amountText,
+  dataLine,
+  dataText,
+  fillTemplate,
+} from '../../../../src/inbox/ai/prompt/text.ts';
 import { settingsWith, testInput, testItem } from '../fixtures.ts';
 
 const DENVER = 'America/Denver';
@@ -237,6 +242,13 @@ describe('templates and money', () => {
     expect(fillTemplate('Keep {{unknown}} as written.', settings)).toBe(
       'Keep {{unknown}} as written.',
     );
+  });
+
+  it('states an amount in minor units with the digits of its currency', () => {
+    expect(amountText(120_050, 'USD')).toBe('USD 1,200.50');
+    expect(amountText(120_000, 'USD')).toBe('USD 1,200');
+    expect(amountText(5_000, 'JPY')).toBe('JPY 5,000');
+    expect(amountText(12_345, 'KWD')).toBe('KWD 12.345');
   });
 
   it('finds the amounts of a text and splits it into sentences', () => {

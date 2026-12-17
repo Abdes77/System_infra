@@ -46,9 +46,10 @@ const LOOKAHEAD_DAYS = 14;
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 function formatter(timeZone: string): Intl.DateTimeFormat {
-  if (!isTimeZone(timeZone)) throw new RangeError(`not a time zone: ${timeZone}`);
   let format = formatters.get(timeZone);
   if (format === undefined) {
+    // Checked once per zone: only a zone `isTimeZone` accepts is ever cached.
+    if (!isTimeZone(timeZone)) throw new RangeError(`not a time zone: ${timeZone}`);
     format = new Intl.DateTimeFormat('en-US', {
       timeZone,
       hourCycle: 'h23',
