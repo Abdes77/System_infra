@@ -106,8 +106,12 @@
       "review": "applied"
     },
     "TDSNS13": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T23:19:37Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "TDSNS14": {
       "status": "todo",

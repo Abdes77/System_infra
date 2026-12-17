@@ -880,3 +880,15 @@ Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. Th
 - **A test under load:** `node tools/test/under-load.mjs --runs 20 --file <test file> --name '<test name>'` runs it 20 times with typecheck, lint, check and the whole vitest suite beside it; every run must pass in under 5 s.
 - **Allowed repairs** of a slow or fragile test (see "Write a test that runs beside the whole suite"): setup repeated per case that no case changes goes once per file; a walk over every tenant of the shared database is narrowed to the file's own tenants; sleeping or polling on a real timer becomes an injected clock, fake timers or waiting on the event; a whole inbox read becomes `readFakeInboxSince`; a server, `tsx` process or scratch database per case happens once per file or comes from the template. Product source only for a test's cause, behaviour-identical, and never permissions, `packages/db/src`, `packages/records/src`, sign-in or migrations.
 - **Forbidden:** fewer rounds, cases, rows, users, `numRuns` or loop bounds; a removed or weaker assertion; a skip, `only`, `todo`, `skipIf`, `fails`, retry or timeout; renaming a file to `*.slow.test.ts` or moving it out of the vitest projects; any change to the verify runner, the checks, the vitest configuration, the global setup, `package.json`, `turbo.json` or `.env.test*` without a recorded reason.
+
+## How to add a design pack
+
+1. Copy `packages/config/src/design/packs/compact-dark-topbar.json` to `packages/config/src/design/packs/<key>.json`. The `key` field equals the file name (`^[a-z][a-z0-9-]{1,39}$`), `nameKey` is `common:design.packs.<key>`, and `schema` stays `1`. Give every colour token of `DESIGN_COLOR_TOKENS` in both `colors.light` and `colors.dark`. Every value must fit the closed grammar of `packages/config/src/design/grammar.ts` (colours `#hex`, `oklch(...)` or `rgb(...)`; bounded radius, spacing, fonts and shadows); no value can carry CSS of its own, and `parseDesignPack` refuses the file otherwise.
+2. Register it in `packages/config/src/design/registry.ts` (an import and an entry of `BUILT_IN_DESIGN_PACKS`).
+3. Add its name under `common:design.packs.<key>` in `packages/i18n/locales/en.json`, then run `pnpm i18n:test-language`.
+4. Copy `packages/config/test/design/compact-dark-topbar.test.ts` for the new pack: it holds the contrast pairs (text on its background, WCAG 4.5:1 or more) for both colour sets.
+5. Run `pnpm test packages/config/test/design`, then `pnpm verify`.
+
+A new token means changing, together: `DESIGN_COLOR_TOKENS`, `packages/ui/src/styles.css` (`:root`, `.dark` and `@theme inline`), `default.json` and the compile test. Shadow utilities read the run-time variables `--design-shadow-*` whole, so a shadow colour utility (`shadow-<colour>`) has no effect and is not used. A hard-coded colour in a screen folder is refused by `design-colors`; an exception needs a reason in `tools/checks/design-colors-allow.json`.
+
+Staff then choose the pack as the platform default with `design.platformSet` (permission `design.manage`); a workspace with the feature `design.packs` chooses its own with `design.settingsSet`.
