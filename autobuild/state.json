@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "finished",
   "started_at": "2026-12-15T16:53:48Z",
   "runner": "016VpDmk5CintHhsrZHPyQ2e",
   "lean": true,
@@ -74,5 +74,6 @@
     "TVSPS06"
   ],
   "watchdog": "trig_012ftsJHq2fiw1aPEatq8iMh",
-  "runner_started_at": "2026-12-15T16:53:55Z"
+  "runner_started_at": "2026-12-15T16:53:55Z",
+  "finished_at": "2026-12-17T08:38:15Z"
 }
