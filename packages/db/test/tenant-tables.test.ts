@@ -76,9 +76,10 @@ describe('the kinds of design part 38, 2.4', () => {
 
   // The tables of the tracks merged into main before TRST1 (T02B, T07C, T10A, TINB) are classified
   // at TRST1's merge of main (docs/DECISIONS.md, "TRST1 merge of main"); T08E's nine workflow
-  // tables at its merge (docs/DECISIONS.md, "T08E (restore manifest)").
-  it('has 40 restore, 21 keep, one counter, two transient and one guard', () => {
-    expect(of('restore')).toHaveLength(40);
+  // tables at its merge (docs/DECISIONS.md, "T08E (restore manifest)"); TKNWS03 adds the three
+  // knowledge tables as `restore`.
+  it('has 43 restore, 21 keep, one counter, two transient and one guard', () => {
+    expect(of('restore')).toHaveLength(43);
     expect(of('keep')).toHaveLength(21);
     expect(of('counter')).toEqual(['record_counters']);
     expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);
