@@ -484,6 +484,25 @@ const usage = {
     .output(z.object({ days: z.array(usageDaySchema) })),
 };
 
+export const limitsRowSchema = z.object({
+  tenantId: z.string(),
+  name: z.string(),
+  planKey: z.string(),
+  /** The limit key (the metric `over.<key>` without `over.`). */
+  key: z.string(),
+  /** The sum of the days in the range. */
+  over: z.number(),
+  /** `YYYY-MM-DD`: the newest day with a value. */
+  lastDay: z.string(),
+});
+
+const limits = {
+  /** Which tenants would have been limited, by key, over the last `days` days (1 to 30); most first. */
+  report: adminProcedure('usage.read')
+    .input(z.object({ days: z.number() }))
+    .output(z.object({ rows: z.array(limitsRowSchema) })),
+};
+
 const emailDomainStatus = z.enum(['pending', 'verified', 'failed']);
 
 export const emailDomainRowSchema = z.object({
@@ -935,6 +954,7 @@ export const adminContract = {
   support,
   audit,
   usage,
+  limits,
   recordStorage,
   emailOps,
   connectorTypes,

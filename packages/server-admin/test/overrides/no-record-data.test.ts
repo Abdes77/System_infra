@@ -204,6 +204,7 @@ describe('no record data in a staff answer', () => {
       'tenantRestore.cancel': { runId: newId() },
       'tenantRestore.get': { runId: newId() },
       'tenantRestore.list': { tenantId },
+      'limits.report': { days: 7 },
     };
     // A procedure added to the contract must be listed here.
     const paths = procedurePaths(adminContract).filter((p) => p !== EXPORT);
