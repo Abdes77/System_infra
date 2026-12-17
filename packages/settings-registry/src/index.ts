@@ -13,6 +13,7 @@ export {
   type SettingsRegistry,
   type StoredLayer,
 } from './define.ts';
+export { renderSettingsDocs } from './docs.ts';
 export {
   type AnyField,
   blankValue,
@@ -38,8 +39,20 @@ export {
   SettingDeclarationError,
 } from './names.ts';
 export {
+  moduleView,
+  type ResolvedModule,
+  type ResolvedSetting,
+  resolveModule,
+  resolveSetting,
+  type SettingIssue,
+  type SettingLayers,
+  type SettingViewEntry,
+  type StoredValue,
+} from './resolve.ts';
+export {
   MAX_VALUE_BYTES,
   type SettingCheck,
   type SettingProblem,
+  summarizeProblems,
   validateSetting,
 } from './validate.ts';

@@ -132,3 +132,21 @@ export const alphaModule = defineModule('alpha', [otherSetting]);
 
 /** Registered out of order on purpose: the registry sorts by module name. */
 export const registry = createRegistry([demoModule, alphaModule]);
+
+/** English text of the setting label keys above, for the docs renderer (TSETS02). */
+export const englishLabels: Readonly<Record<string, string>> = {
+  'demo:settings.reply.delay': 'Reply delay',
+  'demo:settings.reply.greeting': 'Greeting',
+  'demo:settings.reply.enabled': 'Automatic replies',
+  'demo:settings.pricing.maxDiscount': 'Largest discount',
+  'demo:settings.pricing.discountPercent': 'Discount percent',
+  'demo:settings.hours.quietFrom': 'Quiet hours start',
+  'demo:settings.reply.channels': 'Reply channels',
+  'demo:settings.reply.tone': 'Tone',
+  'demo:settings.alerts.contacts': 'Alert contacts',
+  'demo:settings.limits.daily': 'Daily limit',
+  'alpha:settings.enabled': 'Enabled',
+};
+
+export const label = (catalogKey: string): string | undefined =>
+  Object.hasOwn(englishLabels, catalogKey) ? englishLabels[catalogKey] : undefined;

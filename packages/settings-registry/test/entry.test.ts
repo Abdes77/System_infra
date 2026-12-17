@@ -109,9 +109,11 @@ describe('entry point', () => {
   it('the regex reads the re-exports of the entry', () => {
     expect(importsOf(path.join(PKG, 'src', 'index.ts')).sort()).toEqual([
       './define.ts',
+      './docs.ts',
       './fields.ts',
       './hash.ts',
       './names.ts',
+      './resolve.ts',
       './validate.ts',
     ]);
   });

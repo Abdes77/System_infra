@@ -51,3 +51,19 @@ export function validateSetting<T>(
   }
   return { ok: true, value: parsed.data };
 }
+
+function pathText(path: readonly (string | number)[]): string {
+  return path.map((part) => (typeof part === 'number' ? `#${part + 1}` : part)).join(' > ');
+}
+
+/**
+ * One line naming the first problem by its place in the value and its code, plus a count of the
+ * others: `monday > #1 > close: too_small (and 1 more)`. Never contains the value; safe to log.
+ */
+export function summarizeProblems(problems: readonly SettingProblem[]): string {
+  const first = problems[0];
+  if (first === undefined) return 'The value is not valid.';
+  const where = first.path.length === 0 ? '' : `${pathText(first.path)}: `;
+  const more = problems.length > 1 ? ` (and ${problems.length - 1} more)` : '';
+  return `${where}${first.code}${more}`;
+}
