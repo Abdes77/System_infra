@@ -42,8 +42,12 @@
       "review": "applied"
     },
     "T19WS05": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T18:29:47Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "T19WS06": {
       "status": "todo",
