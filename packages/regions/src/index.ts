@@ -11,6 +11,16 @@ export {
   type RegionPrivateKey,
   type RegionPublicKeys,
 } from './keys.ts';
+export { readLimited } from './read.ts';
+export { MemorySeenStore, type SeenStore } from './seen.ts';
+export {
+  DEFAULT_SEND_TIMEOUT_MS,
+  MAX_ANSWER_BYTES,
+  MAX_SEND_TIMEOUT_MS,
+  type SendReason,
+  type SendResult,
+  sendEnvelope,
+} from './send.ts';
 export {
   DEFAULT_MAX_BYTES,
   DEFAULT_MAX_SKEW_SECONDS,
