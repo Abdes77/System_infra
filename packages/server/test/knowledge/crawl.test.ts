@@ -10,6 +10,7 @@
 // with one changed page 1.
 import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
+import type { Egress, EgressPolicy } from '@erp/egress';
 import type { JobContext, JobResult } from '@erp/jobs';
 import { closeJobsHarness, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
@@ -17,7 +18,14 @@ import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import type { CrawlJobOptions } from '../../src/knowledge/crawl-job.ts';
 import { runKnowledgeCrawl } from '../../src/knowledge/crawl-job.ts';
-import { siteOf, sitePolicy } from '../../src/knowledge/index.ts';
+import {
+  type CrawlPage,
+  type CrawlPageStore,
+  crawlSlice,
+  type PageOutcome,
+  siteOf,
+  sitePolicy,
+} from '../../src/knowledge/index.ts';
 import { addSource, readSource, requestCrawl } from '../../src/knowledge/sources.ts';
 import {
   ALLOWED_PAGES,
@@ -367,4 +375,75 @@ describe('knowledge.crawl on the fixture site (KK1)', () => {
     expect(changed.at(-1)?.payload.url).toBe(`https://${SITE_HOST}/faq`);
     expect(changed.at(-1)?.payload.text).toContain('gutters');
   }, 30_000);
+});
+
+describe('crawlSlice', () => {
+  it('moves on when the first page of a slice cannot be read within the slice', async () => {
+    const site = siteOf(SITE_URL);
+    if (site === null) throw new Error('no site');
+    // A short call time, so the slice's time rule bites after 400 ms: a call starts only while
+    // elapsed + 100 ms + 1 s fits the 1500 ms slice.
+    const policy: EgressPolicy = { ...sitePolicy(site), timeoutMs: 100 };
+    const requested: string[] = [];
+    const gate: Egress = {
+      check: (url, p) => {
+        const host = new URL(url).hostname;
+        return p.hosts.includes(host)
+          ? { ok: true, host }
+          : { ok: false, code: 'host_not_allowed' };
+      },
+      async request(req) {
+        const url = new URL(req.url);
+        requested.push(url.pathname);
+        const call = { method: req.method, host: url.hostname, path: url.pathname };
+        if (url.pathname === '/robots.txt') {
+          return {
+            status: 404,
+            headers: {},
+            body: new Uint8Array(),
+            address: '127.0.0.1',
+            ms: 0,
+            call,
+          };
+        }
+        // Every page answers slowly with a redirect to the next one.
+        await new Promise((r) => setTimeout(r, 500));
+        return {
+          status: 301,
+          headers: { location: `${url.pathname}x` },
+          body: new Uint8Array(),
+          address: '127.0.0.1',
+          ms: 500,
+          call,
+        };
+      },
+    };
+    const recorded: { page: CrawlPage; outcome: PageOutcome }[] = [];
+    const store: CrawlPageStore = {
+      queued: async () => [],
+      fetched: async () => recorded.length,
+      known: async () => recorded.length,
+      record: async (page, outcome) => {
+        recorded.push({ page, outcome });
+        return 0;
+      },
+    };
+    const result = await crawlSlice(site, store, {
+      gate,
+      policy,
+      userAgent: 'VanyreBot/1.0',
+      limits: { sliceMs: 1500 },
+    });
+    // The second hop would start too late: the start page is failed, not left queued for ever.
+    expect(requested).toEqual(['/robots.txt', '/']);
+    expect(result).toEqual({ finished: false, fetched: 1 });
+    expect(recorded.map((r) => [r.page.url, r.outcome])).toEqual([
+      [SITE_URL, { state: 'failed', code: 'timeout' }],
+    ]);
+    // The next slice finds nothing left and ends the run.
+    expect(await crawlSlice(site, store, { gate, policy, userAgent: 'VanyreBot/1.0' })).toEqual({
+      finished: true,
+      fetched: 0,
+    });
+  });
 });

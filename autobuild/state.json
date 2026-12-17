@@ -4,16 +4,7 @@
   "started_at": "2026-12-17T11:09:47Z",
   "runner": "016VpDmma3avvqpNFZM22Zaw",
   "lean": true,
-  "current": {
-    "id": "TKNWS05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "532c8f518f15e41e275a96f90153a33589858dea",
-    "issued": false,
-    "issued_at": "2026-12-17T17:50:35Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TKNWS01": {
       "status": "done",
@@ -48,8 +39,12 @@
       "review": "applied"
     },
     "TKNWS05": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T19:00:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TKNWS06": {
       "status": "todo",

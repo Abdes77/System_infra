@@ -13,7 +13,8 @@
 // A slice ends after `slicePages` pages, before a call that could pass `sliceMs` (the gate takes
 // no abort signal, so a call starts only while elapsed + its timeout + 1 s fits), before a call
 // whose answer could pass `maxBytes`, or once the signal is aborted. A page cut off by the end of
-// a slice stays queued and is read again by the next slice.
+// a slice stays queued and is read again by the next slice, unless it was the slice's first page:
+// that one is recorded `failed` (`timeout`), so every slice moves the run on.
 // Adapted from `readRobots` and `readPage` of packages/knowledge/src/crawl/job.ts of the owner's
 // repository (THIRD_PARTY.md): the fetch is the gate, the frontier lives in the store.
 import { createHash } from 'node:crypto';
@@ -387,6 +388,8 @@ export async function crawlSlice(
   }
 
   let recorded = 0;
+  // The page under way, so a slice that cannot finish even its first page still moves on.
+  let current: CrawlPage | undefined;
   try {
     let fetched = await store.fetched();
     for (;;) {
@@ -407,6 +410,7 @@ export async function crawlSlice(
       if (recorded >= limits.slicePages || signal?.aborted) {
         return { finished: false, fetched: recorded };
       }
+      current = page;
       const outcome = await readPage(page.url, {
         gate,
         policy,
@@ -419,12 +423,21 @@ export async function crawlSlice(
         const room = Math.max(0, MAX_SOURCE_PAGES - seeded - (await store.known()));
         links = linksOf(site, page, outcome.content, limits.maxDepth).slice(0, room);
       }
+      current = undefined;
       await store.record(page, outcome, links);
       recorded++;
       fetched++;
     }
   } catch (error) {
-    if (error instanceof SliceOver) return { finished: false, fetched: recorded };
+    if (error instanceof SliceOver) {
+      // A first page that does not fit a whole slice (slow robots.txt and redirect hops) would
+      // be first again in every next slice, and the run would never end: it fails as `timeout`.
+      if (recorded === 0 && current !== undefined && !signal?.aborted) {
+        await store.record(current, { state: 'failed', code: 'timeout' }, []);
+        return { finished: false, fetched: 1 };
+      }
+      return { finished: false, fetched: recorded };
+    }
     if (error instanceof CrawlBlocked) {
       return { finished: true, fetched: recorded, blocked: error.code };
     }
