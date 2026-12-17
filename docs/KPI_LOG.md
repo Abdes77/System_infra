@@ -830,3 +830,25 @@ fails unless this table has a row for that KPI.
 | 2026-12-12 | manual | K3 | list p95 31.6 ms; total 443.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-12 | manual | K3 scoped | worst list p95 143.5 ms (both scopes) | target met (list p95 + policy build at most 300 ms at every size); 2000000 records, unit field index ready; my units (orgUnits): 13 ids: list p95 46.9 ms + policy build 0.1 ms, plan walk2 210, 520611 visible; 201 ids: list p95 52 ms + policy build 0.2 ms, plan walk2 210, 520611 visible; 2000 ids: list p95 65.1 ms + policy build 1.1 ms, plan walk2 210, 520611 visible; 10000 ids: list p95 143.5 ms + policy build 4.9 ms, plan walk2 210, 520611 visible; my units and below (orgUnitsBelow): 13 ids: list p95 44.4 ms + policy build 0 ms, plan walk2 210, 520611 visible; 201 ids: list p95 44.9 ms + policy build 0.1 ms, plan walk2 210, 520611 visible; 2000 ids: list p95 62.8 ms + policy build 1 ms, plan walk2 210, 520611 visible; 10000 ids: list p95 135.6 ms + policy build 5 ms, plan walk2 210, 520611 visible |
 | 2026-12-12 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 17 ms, p95 152 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+
+## Track TVSP
+
+`pnpm verify` wall time on 4 CPUs (KVSP1, limit 1,000 s) and the test-count baseline (KVSP2), read by TVSPS01 on a 4-CPU container (Intel Xeon 2.10 GHz, 15 GiB, PostgreSQL 16.15, Node 22.23.5); details in `autobuild/reports/TVSPS01.md`.
+
+| Date | Step | KPI | Reading | Note |
+| --- | --- | --- | --- | --- |
+| 2026-12-15 | TVSPS01 | KVSP1 | run 1: phase sum 1273.9 s (test 1094.9, check 175.1, lint 3.0, typecheck 0.7, ensure 0.2) | over the 1,000 s limit; phases one after another as tools/verify.mjs; warm turbo cache; erp_test 1,357 closed tenants, 309 MB |
+| 2026-12-15 | TVSPS01 | KVSP1 | run 2: phase sum 1262.1 s (test 1097.2, check 161.7, lint 2.6, typecheck 0.4, ensure 0.2) | over the limit; erp_test 1,057 active and 288 closed tenants, 442 MB |
+| 2026-12-15 | TVSPS01 | KVSP1 | run 3: phase sum 1234.3 s (test 1084.8, check 145.9, lint 3.0, typecheck 0.5, ensure 0.2) | over the limit; erp_test 1,028 active and 1,375 closed tenants, 542 MB |
+| 2026-12-15 | TVSPS01 | KVSP1 | whole `pnpm verify` 1114.7 s (test 976.4, check 135.0) | over the limit; erp_test 259 active and 1,605 closed tenants, 575 MB |
+| 2026-12-15 | TVSPS01 | KVSP1 | whole `pnpm verify` on a clean database 1115.7 s (test 979.3, check 133.1) | over the limit; erp_test dropped, db:setup 0.8 s, db:migrate 1.4 s first, 17 MB |
+| 2026-12-15 | TVSPS01 | KVSP2 | baseline 901 files, 32,377 tests (30 skipped) | tools/test/count-baseline.json from run 3 (commit 4dda0556); main before TVSPS01: 900 files, 32,360 tests (30 skipped); the 17 added are tools/test/count.test.ts |
+| 2026-12-17 | TVSPS06 | KVSP1 | run 1: 682.3 s, cold (TURBO_FORCE=true, licence cache deleted) | under the 1,000 s limit; TVSPS01 baseline 1,273.9 s (phase sum, run 1) and 1,114.7 s (whole verify); erp_test freshly rebuilt and pruned (0 closed tenants) |
+| 2026-12-17 | TVSPS06 | KVSP1 | run 2: 704 s, warm | under the limit; baseline 1,262.1 s |
+| 2026-12-17 | TVSPS06 | KVSP1 | run 3: 677.4 s, warm | under the limit; baseline 1,234.3 s; the three runs passed one after the other, none failed |
+| 2026-12-17 | TVSPS06 | KVSP2 | 905 files, 32,442 tests (30 skipped) from .tmp/verify of run 3 | `count.mjs --compare` exit 0: baseline 901 files, 32,377 tests (30 skipped), none lost, renamed, newly skipped or failed; 65 tests added in 9 files (tools/test: verify-runner, under-load, vitest-projects and others of the track); `pnpm test:split` failed once (7 tests, 5 s time limit, among them F-14-logo-only; 6 files) in its first accept run and passed in the second (750.4 s): flaky under 4 CPUs |
+| 2026-12-17 | TVSPS06 | KVSP3 | under-load: packages/permissions/test/service.test.ts "nor through the union of several roles": 20/20 passed, max 3302 ms, median 2321 ms | whole vitest suite, typecheck, lint and check beside it; limit 5,000 ms |
+| 2026-12-17 | TVSPS06 | KVSP3 | under-load: packages/server/test/custom-domains-safety.test.ts "email the admins of the tenant, and nobody else, once per event": 20/20 passed, max 985 ms, median 681 ms | same load; limit 5,000 ms |
+| 2026-12-17 | TVSP close | KVSP1 | 898.3 s warm, 973.0 s cold (TURBO_FORCE=true), 903.6 s warm; 3 test workers on 4 CPUs | under the 1,000 s limit after the closing repair (one CPU left to PostgreSQL); the readings of TVSPS06 had 4 workers |
+| 2026-12-17 | TVSP close | KVSP1 | GitHub verify of the pull request: 741.7 s (typecheck 38.8, lint 4.0, check 50.1; job 50048232145, 4 vCPUs) | main's last GitHub verify 1,036 s (run 48975262326): not slower |
+| 2026-12-17 | TVSP close | KVSP2 | 905 files, 32,444 tests (30 skipped) | 2 more than TVSPS06: the pins of workersFor and lanesFor; none of the baseline lost |

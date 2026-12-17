@@ -4,7 +4,7 @@
 // the fallback name is cleaned; the reply address is the message's, else the sender's, else the
 // tenant's setting.
 
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFakeInbox, sendEmail } from '../../src/adapters/index.ts';
 import {
   chooseSender,
@@ -27,6 +27,12 @@ import {
   setReplyTo,
   tenant,
 } from './tenant-support.ts';
+
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const A = '00000000-0000-7000-8000-00000000000a';
 const B = '00000000-0000-7000-8000-00000000000b';
@@ -370,8 +376,8 @@ describe('through sendEmail, per tenant', () => {
   });
 
   it('uses <subdomain>@FALLBACK_EMAIL_DOMAIN when it is set', async () => {
-    process.env.FALLBACK_EMAIL_DOMAIN = 'mail.erp.test';
-    process.env.PLATFORM_NAME = 'Ledger';
+    vi.stubEnv('FALLBACK_EMAIL_DOMAIN', 'mail.erp.test');
+    vi.stubEnv('PLATFORM_NAME', 'Ledger');
     const to = address();
     await sendEmail({
       ...content(to),
