@@ -880,3 +880,46 @@ Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. Th
 - **A test under load:** `node tools/test/under-load.mjs --runs 20 --file <test file> --name '<test name>'` runs it 20 times with typecheck, lint, check and the whole vitest suite beside it; every run must pass in under 5 s.
 - **Allowed repairs** of a slow or fragile test (see "Write a test that runs beside the whole suite"): setup repeated per case that no case changes goes once per file; a walk over every tenant of the shared database is narrowed to the file's own tenants; sleeping or polling on a real timer becomes an injected clock, fake timers or waiting on the event; a whole inbox read becomes `readFakeInboxSince`; a server, `tsx` process or scratch database per case happens once per file or comes from the template. Product source only for a test's cause, behaviour-identical, and never permissions, `packages/db/src`, `packages/records/src`, sign-in or migrations.
 - **Forbidden:** fewer rounds, cases, rows, users, `numRuns` or loop bounds; a removed or weaker assertion; a skip, `only`, `todo`, `skipIf`, `fails`, retry or timeout; renaming a file to `*.slow.test.ts` or moving it out of the vitest projects; any change to the verify runner, the checks, the vitest configuration, the global setup, `package.json`, `turbo.json` or `.env.test*` without a recorded reason.
+
+## How to add a computed field to a template
+
+1. The tenant needs the feature `records.formulas` (off, in no plan); without it a draft that adds
+   or changes one of the members below is refused with `feature_off`.
+2. In the field body of the template add the members you need (`packages/config/src/format/schema.ts`):
+   - `computed: { formula, stored? }`: the field's `type` is the result type (`text`, `number`,
+     `money`, `boolean`, `date`, `dateTime`). The mode is derived: only own fields gives `save`;
+     `NOW()`, `TODAY()`, `CURRENT_USER()` or other records gives `read`; other records with
+     `stored: true` gives `job`. `stored: true` on any other formula is `invalid_setting`.
+   - `defaultValue: { formula }`: fills a new record's field when no value is sent.
+   - `showWhen: { formula }`: a boolean; a field that is not shown keeps its value.
+   - `autoNumber: { pattern, dateFieldId?, perFieldId? }`, for example `INV-{YYYY}-{seq:5}`.
+   - On the record type body: `rules: [{ id, check, message, fieldId? }]`; `check` must be true.
+3. A rollup into a `job` field (`SUM(x_invoice_line.x_amount)`) needs the reference field on the
+   source type to be `indexed: true`, else `needs_index`.
+4. Look at the state with `formulas.status` (`filling`, `ready`, `failed`, `done`, `total`) and
+   check a single formula with `formulas.check`. The language is in `docs/FORMULAS.md`.
+
+Three traps the flow test (`packages/server/test/background/records-formula-flow.test.ts`) met:
+
+- A money comparison needs a money operand: `x_total >= MONEY(0, "EUR")`. A number never compares
+  with money (`type_mismatch`).
+- A rule over a `job` field must allow an empty value: `ISBLANK(x_total) OR x_total >= MONEY(0, "EUR")`,
+  because the value comes after the save, so a new record would be refused otherwise.
+- A rollup's type is named by its key: `SUM(x_invoice_line.x_amount)`, over an `indexed` reference.
+
+The builder forms for these members are not built yet (`autobuild/UI_DEFERRED.md`); until then they
+are edited through the configuration draft API (`builder.draftApply`, then publish).
+
+## How to read a computed value in a block
+
+1. A block reads plans and computed values only through the hooks of `@erp/blocks`.
+2. `useFormulaPlans(typeId)` returns the plans the caller may see (`computed` with each field's
+   `mode`, `defaults`, `showWhen`, `rules`) or null. Evaluate a plan in the browser with
+   `@erp/formula/eval`. A rule with `plan: null` reads something hidden: only the server can check
+   it, and its message comes with the `rule_failed` refusal.
+3. `save` fields are in the record's values; show them read-only. `read` fields and `job` fields
+   still being recalculated come from `useComputed(typeId, ids)`: `values[recordId][fieldId]` has
+   `value`, `partial` (something the user may not see was left out), `stale` (a `job` value being
+   recalculated) and `error`. It refetches while a value is `stale`.
+4. A list, sort, filter or total on a stored field that is not ready fails with `field_not_ready`;
+   show "being calculated" and ask again. A `read` field is not offered for those.

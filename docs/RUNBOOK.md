@@ -1502,3 +1502,34 @@ Variables (`docs/ARCHITECTURE.md` section 18): `RESTORE_SOURCE` (`none`, `fake`,
 `NEON_PROJECT_ID` (and `NEON_PROJECT_ID_<DATABASE ID>` for another tenant database), `NEON_API_URL`
 (empty: Neon's own) and the secret `NEON_API_KEY`. The live check on Neon is
 `docs/HUMAN_TODO.md` item 12.TRST1-1.
+
+## Formulas: a computed field is failed
+
+A computed field shows `failed`: its recalculation ended five failed runs.
+
+1. Find it: `formulas.status` (needs `config.edit.data`) lists `fieldId`, `typeId`, `state`,
+   `done`, `total` and `error`; or read the row of `tenant.computed_fields` for the tenant.
+2. Read `error`: the code of the last failed run (`recalc_failed` when none was kept). Look at
+   "Failed jobs" (`jobs.failures`) for `formula.recalc` and `formula.recompute` of the tenant.
+3. Fix the cause: a formula that cannot run on some records (check it with `formulas.check`), a
+   rollup over a reference that is not `indexed` (`needs_index`), or the data. Publish a changed
+   formula; the reconcile starts a new recalculation by itself.
+4. Without a change, call `formulas.retry { fieldId }`: the field goes back to `filling` and the
+   recalculation continues. Do not edit `tenant.computed_fields` by hand.
+
+Meanwhile users see the computed value of `save` fields (calculated from the row), the old value of
+`job` fields, and `field_not_ready` for filter, sort and totals on the field.
+
+## Formulas: a recalculation is slow
+
+A field stays `filling` for long on a large record type.
+
+1. `formulas.status` gives `done` and `total`; if `done` grows, it is working. The rate target
+   (KD2) is at least 5,000 records per second in a slice run; the job `formula.recalc` runs on the
+   `bulk` queue, so it waits behind other bulk work. Check the queue as in "Failed jobs".
+2. If `done` does not grow, check that a worker is alive and the field is not `failed`. A change of
+   the formula during a run restarts it from the start.
+3. A `job` field waits until the computed fields it reads are `ready`; look at those first.
+4. What users see meanwhile: new values at once in records they open and in lists; "field_not_ready"
+   (shown as "being calculated") for filter, sort, grouping and totals on that field; `job` values
+   with `stale: true`. Publishing and saving are not held back.
