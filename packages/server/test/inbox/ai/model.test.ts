@@ -207,6 +207,22 @@ describe('the daily limit and the usage', () => {
     ]);
     expect(written.flat().every((item) => item.tenantId === tenantId)).toBe(true);
   });
+
+  it('a model that fails after a step still writes the tokens of the steps it ran', async () => {
+    let calls = 0;
+    modelHooks.languageModel = new MockLanguageModelV4({
+      doGenerate: async () => {
+        calls += 1;
+        if (calls === 1) return toolStep('handoff_to_human', HANDOFF);
+        throw new Error('the model is down');
+      },
+    });
+    await expect(turn(newId())).rejects.toThrow('the model is down');
+    expect(calls).toBe(2);
+    expect(
+      written.map((batch) => Object.fromEntries(batch.map((item) => [item.metric, item.value]))),
+    ).toEqual([{ ai_requests: 1, ai_tokens: STEP_TOKENS }]);
+  });
 });
 
 describe('the stand-in without a key', () => {

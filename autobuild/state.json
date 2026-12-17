@@ -4,16 +4,7 @@
   "started_at": "2026-12-15T16:40:34Z",
   "runner": "016VpDmnQhJE7SsJE8fy9upU",
   "lean": true,
-  "current": {
-    "id": "TINB3S02",
-    "phase": "review",
-    "attempt": 3,
-    "base": "446835756e15698c9ec8f701938d1345f5474921",
-    "issued": false,
-    "issued_at": "2026-12-17T15:08:13Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TINB3S01": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "TINB3S02": {
-      "status": "todo",
-      "attempts": 3
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-17T15:58:19Z",
+      "model": "fable",
+      "effort": "high",
+      "review": "applied"
     },
     "TINB3S03": {
       "status": "todo",
@@ -83,13 +78,5 @@
     "TINB3S12"
   ],
   "watchdog": "trig_01QDn4EBjAWZuk7u3sbFxP76",
-  "runner_started_at": "2026-12-15T16:40:41Z",
-  "last_failure": {
-    "id": "TINB3S02",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "The agent changed files it must not touch: autobuild/state.json. They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-17T15:08:13Z"
-  }
+  "runner_started_at": "2026-12-15T16:40:41Z"
 }
