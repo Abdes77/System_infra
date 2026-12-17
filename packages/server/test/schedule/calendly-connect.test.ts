@@ -291,6 +291,22 @@ describe('calendly connect', () => {
     expect(await rowsOf(t)).toEqual([]);
   });
 
+  it("the tenant's own connection of another connector is NOT_FOUND, and nothing is claimed", async () => {
+    const t = await calendlyTenant('calk');
+    const connectionId = await addCalendlyConnection(t.db, actor);
+    await asMigrator(
+      t.tenantId,
+      `update tenant.integration_connections set connector = 'http' where id = $1::uuid`,
+      [connectionId],
+    );
+    await expect(
+      connectCalendly(t.db, actor, { connectionId, features: CALENDLY_FEATURES }),
+    ).rejects.toBeInstanceOf(ConnectionNotFoundError);
+    expect(ops()).toEqual([]);
+    expect(await routesOf(t.tenantId)).toEqual([]);
+    expect(await rowsOf(t)).toEqual([]);
+  });
+
   it('is refused with feature_off without schedule.calendly', async () => {
     const t = await calendlyTenant('calf');
     const connectionId = await addCalendlyConnection(t.db, actor);
