@@ -1,7 +1,7 @@
 // Tests of the findings tool (tools/checks/findings.mjs) on the sample root in ./samples/valid:
 // it passes as it is, and each change below makes the mode that guards it fail.
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -123,6 +123,32 @@ describe('findings --schema', () => {
       editText(r, THREAT_MODEL, (t) => t.replace('| Proof |', '| Test |')),
     );
     expect(checkSchema(noTable)).toEqual([expect.stringContaining('no table')]);
+  });
+
+  it('takes a folder that holds a test file as a proof, and a path with a note after it (T07DS15)', () => {
+    const tm = readFileSync(join(valid, THREAT_MODEL), 'utf8');
+    expect(tm).toContain('proofs/handoff.txt');
+    const folder = sample((r) => {
+      mkdirSync(join(r, 'proofs', 'suite'));
+      writeFileSync(join(r, 'proofs', 'suite', 'one.test.ts'), '');
+      editText(r, THREAT_MODEL, (t) =>
+        t.replace('proofs/handoff.txt', 'proofs/handoff.txt` (case 1), `proofs/suite'),
+      );
+    });
+    expect(checkSchema(folder)).toEqual([]);
+    // A folder without a test file, and a path that does not exist before its note, still fail.
+    const empty = sample((r) => {
+      mkdirSync(join(r, 'proofs', 'empty'));
+      writeFileSync(join(r, 'proofs', 'empty', 'notes.md'), '');
+      editText(r, THREAT_MODEL, (t) => t.replace('proofs/handoff.txt', 'proofs/empty'));
+    });
+    expect(checkSchema(empty)).toEqual([expect.stringContaining('proofs/empty')]);
+    const gone = sample((r) =>
+      editText(r, THREAT_MODEL, (t) =>
+        t.replace('proofs/handoff.txt', 'proofs/gone.txt` (cases 1 to 3'),
+      ),
+    );
+    expect(checkSchema(gone)).toEqual([expect.stringContaining('proofs/gone.txt is no test')]);
   });
 
   it('fails without the findings file', () => {

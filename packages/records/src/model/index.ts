@@ -30,6 +30,6 @@ export type {
   ValuesResult,
 } from '../contract.ts';
 export { FIELD_TYPE_KEYS, FIELD_TYPES, SYSTEM_FIELDS } from '../contract.ts';
-export { effectivePolicy } from '../formula/classify.ts';
+export { effectivePolicy, type FormulaPlace, formulaReadsHidden } from '../formula/classify.ts';
 export { schemaChangeIssues, schemaIssues } from './schema.ts';
 export { normalizeValue, validateValues } from './values.ts';

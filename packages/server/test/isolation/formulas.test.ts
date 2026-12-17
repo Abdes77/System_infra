@@ -10,12 +10,28 @@
 // reads a field hidden for the caller, through a path or directly, and no rule message of a type
 // the caller may not read). Case 4 publishes more of A after case 1 and gives the member of both
 // tenants a role of A that reads the shared type with its name hidden.
+//
+// Step T07DS15 adds cases 3, 5, 6, 7 and 8, after publishing in A a `save` field over the name
+// (`x_k3_len`), an indexed reference with a `job` field over it (`x_k6_ref`, `x_k6_copy`), a field
+// computed on read that builds a long text with `&` (`x_k7_big`), a rule that reads the name
+// (`x_k5_rule`) and a role that may save the shared type without seeing the name (`x_k5_saver`,
+// given to A's spare user). Each case has a control. Case 7's rollup over 100,000 records is in
+// `formulas.slow.test.ts` (ERP_SLOW_TESTS=1).
 import './faults.ts';
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
 import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
+import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import type { JobContext } from '@erp/jobs';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
+import { plansOf } from '@erp/records/formula/server';
+import { recordTablesOf } from '@erp/records/testing';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { FORMULA_RECALC_JOB, recalcFormulas } from '../../src/jobs/formula-recalc.ts';
+import { FORMULA_RECOMPUTE_JOB, recomputeFormulas } from '../../src/jobs/formula-recompute.ts';
+import { FORMULA_RECONCILE_JOB, reconcileFormulas } from '../../src/jobs/formula-reconcile.ts';
 import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import { defaultSchemaOf } from '../../src/usage-sweep.ts';
 import { type Answer, callAs, sentIds } from './api.ts';
@@ -384,6 +400,458 @@ describe('the formula procedures without the grant, and the plans a member may s
       [ownRule, `${s} own rule`],
     ]);
     expect(JSON.stringify(owner)).not.toContain('"formula"');
+    await expectBUnchanged();
+  });
+});
+
+describe('computed values sent, rules read as the system, the formula jobs, limits and hostile texts', () => {
+  /** An app that reads role assignments again on every request. */
+  const fresh = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
+  const k = {
+    len: newId(),
+    ref: newId(),
+    copy: newId(),
+    big: newId(),
+    rule: newId(),
+    saver: newId(),
+  };
+  /** Records of A: the one case 5's rule refuses, its control, case 6's source and target. */
+  const r = { refused: '', fine: '', source: '', target: '' };
+  let saver: TestSession;
+  const s = () => w.a.sentinel;
+  /** The rule's message: in the configuration only, never in an answer. */
+  const ruleMessage = () => `${s()} k5 message`;
+  const typeId = () => w.a.ids.sharedTypeId;
+  const nameId = () => w.a.ids.nameFieldId;
+  /** 21 times the name: 10,290 characters for a name of 490 (case 4's default appends 5). */
+  const BIG = `LEN(${Array.from({ length: 21 }, () => 'x_name').join(' & ')}) + 0 * YEAR(TODAY())`;
+
+  type Row = { id: string; version: number; values: Record<string, unknown> };
+  const ok = async <T>(as: { host: string; cookie: string }, path: string, input?: unknown) => {
+    const res = await callAs(fresh, as, path, input);
+    expect(res.status, `${path} ${JSON.stringify(res.data)}`).toBe(200);
+    return res.data as T;
+  };
+  const make = async (values: Record<string, unknown>) =>
+    (await ok<Row>(asA(), 'records.create', { typeId: typeId(), values })).id;
+  const getRow = (id: string) => ok<Row>(asA(), 'records.get', { typeId: typeId(), id });
+
+  beforeAll(async () => {
+    // Made before the rule exists: its name is the one the rule refuses.
+    r.refused = await make({ [nameId()]: 'k5-refused' });
+    r.fine = await make({ [nameId()]: 'k5-fine' });
+    const field = (id: string, key: string, body: Record<string, unknown>) => ({
+      op: 'add',
+      object: { id, kind: 'field', key, body: { typeId: typeId(), name: { en: key }, ...body } },
+    });
+    await publishInA([
+      field(k.len, 'x_k3_len', {
+        type: 'number',
+        order: 101,
+        computed: { formula: 'LEN(x_name) * 10' },
+      }),
+      field(k.ref, 'x_k6_ref', {
+        type: 'reference',
+        order: 102,
+        targetTypeId: typeId(),
+        indexed: true,
+      }),
+      field(k.copy, 'x_k6_copy', {
+        type: 'text',
+        order: 103,
+        computed: { formula: 'x_k6_ref.x_name & "-c"', stored: true },
+      }),
+      field(k.big, 'x_k7_big', { type: 'number', order: 104, computed: { formula: BIG } }),
+      {
+        op: 'update',
+        id: typeId(),
+        body: {
+          name: { en: 'Item' },
+          pluralName: { en: 'Items' },
+          storage: 'json',
+          labelFieldId: nameId(),
+          rules: [{ id: k.rule, check: 'x_name <> "k5-refused"', message: { en: ruleMessage() } }],
+        },
+      },
+      {
+        op: 'add',
+        object: {
+          id: k.saver,
+          kind: 'role',
+          key: 'x_k5_saver',
+          body: {
+            name: { en: 'x_k5_saver' },
+            grants: {},
+            rules: {
+              [typeId()]: {
+                read: { allow: true },
+                create: { allow: true },
+                update: { allow: true },
+                fields: { [nameId()]: 'hidden' },
+              },
+            },
+          },
+        },
+      },
+    ]);
+    await setUserRoles(w.a.db, seedActor, w.a.ids.spareId, [k.saver]);
+    saver = await signInAs(`spare.${w.a.sentinel}@example.test`, w.a.ids.host);
+    r.source = await make({ [nameId()]: 'k6-src' });
+    r.target = await make({ [nameId()]: 'k6-dst', [k.ref]: r.source });
+    before = await fingerprint(w.b);
+  }, 180_000);
+
+  it('T07D attack 3: a sent value for a computed field is dropped on create and update, through records.importCsv and through the input a page action sends', async () => {
+    const forged = `${s()}-forged`;
+    // records.create: the `save` value is the formula's, the `job` value is not set by a save.
+    const created = await ok<Row>(asA(), 'records.create', {
+      typeId: typeId(),
+      values: { [nameId()]: 'k3-abc', [k.len]: 999, [k.copy]: forged },
+    });
+    expect(created.values[k.len]).toBe(60);
+    expect(created.values[k.copy] ?? null).toBeNull();
+    // records.update: the same; a patch of computed values alone changes nothing.
+    const updated = await ok<Row>(asA(), 'records.update', {
+      typeId: typeId(),
+      id: created.id,
+      expectedVersion: created.version,
+      values: { [nameId()]: 'k3-abcd', [k.len]: 5, [k.copy]: forged },
+    });
+    expect(updated.values[k.len]).toBe(70);
+    const only = await ok<Row>(asA(), 'records.update', {
+      typeId: typeId(),
+      id: created.id,
+      expectedVersion: updated.version,
+      values: { [k.len]: 1, [k.copy]: forged },
+    });
+    expect(only.values[k.len]).toBe(70);
+    // The input of a page action: `createRecord` sends `records.create { typeId, values }` and
+    // `updateRecord` `records.update { typeId, id, expectedVersion, values }` (runtime actions.ts).
+    const fromAction = await ok<Row>(asA(), 'records.create', {
+      typeId: typeId(),
+      values: { [nameId()]: 'k3-act', [k.len]: 4, [k.big]: 4 },
+    });
+    expect(fromAction.values[k.len]).toBe(60);
+    expect(fromAction.values[k.big]).toBeUndefined();
+    const actionUpdate = await ok<Row>(asA(), 'records.update', {
+      typeId: typeId(),
+      id: fromAction.id,
+      expectedVersion: fromAction.version,
+      values: { [nameId()]: 'k3-action', [k.len]: 4, [k.copy]: forged, [k.big]: 4 },
+    });
+    expect(actionUpdate.values[k.len]).toBe(90);
+    expect(actionUpdate.values[k.big]).toBeUndefined();
+    // records.importCsv: the computed columns are dropped and named.
+    const csv = ['x_name,x_k3_len,x_k6_copy,x_k7_big', `k3-csv,999,${forged},7`, ''].join('\r\n');
+    const imported = await ok<{ created: number; failed: number; notices?: unknown[] }>(
+      asA(),
+      'records.importCsv',
+      { typeId: typeId(), mode: 'create', dryRun: false, csv },
+    );
+    expect(imported).toMatchObject({ created: 1, failed: 0 });
+    expect(imported.notices).toEqual(
+      expect.arrayContaining([
+        { field: 'x_k3_len', code: 'computed' },
+        { field: 'x_k6_copy', code: 'computed' },
+        { field: 'x_k7_big', code: 'computed' },
+      ]),
+    );
+    const found = await ok<{ rows: Row[] }>(asA(), 'records.list', {
+      typeId: typeId(),
+      filter: { v: 1, root: { op: 'eq', left: { field: nameId() }, right: { value: 'k3-csv' } } },
+    });
+    expect(found.rows.map((x) => x.values[k.len])).toEqual([60]);
+    // Control: what is stored is the formula's value, nothing that was sent.
+    for (const id of [created.id, fromAction.id, found.rows[0]?.id ?? '']) {
+      const row = await getRow(id);
+      expect(JSON.stringify(row)).not.toContain(forged);
+      expect(row.values[k.len]).not.toBe(999);
+    }
+    expect(leaksOf(found, w.b)).toEqual([]);
+    await expectBUnchanged();
+  });
+
+  it('T07D attack 5: a rule that reads a field hidden for the saver refuses with rule_failed, and the answer holds only the rule id', async () => {
+    const asSaver = () => ({ host: w.a.ids.host, cookie: saver.cookie });
+    const was = await getRow(r.refused);
+    // The saver may not see the name, and changes the code only.
+    const seen = await ok<Row>(asSaver(), 'records.get', { typeId: typeId(), id: r.refused });
+    expect(seen.values[nameId()]).toBeUndefined();
+    const res = await callAs(fresh, asSaver(), 'records.update', {
+      typeId: typeId(),
+      id: r.refused,
+      expectedVersion: was.version,
+      values: { [w.a.ids.uniqueFieldId]: `k5-${s()}` },
+    });
+    expect(res.status, JSON.stringify(res.data)).toBe(422);
+    expect((res.data as { data?: unknown }).data).toEqual({
+      issues: [{ path: '', code: 'rule_failed', ruleId: k.rule }],
+    });
+    const text = JSON.stringify(res.data);
+    for (const leak of ['k5-refused', ruleMessage(), nameId(), 'x_name']) {
+      expect(text, leak).not.toContain(leak);
+    }
+    expect(await getRow(r.refused)).toEqual(was);
+    // The rule holds for whoever saves: the owner, who sees the name, is refused alike.
+    const owner = await callAs(fresh, asA(), 'records.update', {
+      typeId: typeId(),
+      id: r.refused,
+      expectedVersion: was.version,
+      values: { [w.a.ids.uniqueFieldId]: `k5o-${s()}` },
+    });
+    expect(owner.status).toBe(422);
+    expect((owner.data as { data?: unknown }).data).toEqual((res.data as { data?: unknown }).data);
+    // Control: the same save on a record whose hidden name passes the rule is saved.
+    const fine = await getRow(r.fine);
+    const saved = await ok<Row>(asSaver(), 'records.update', {
+      typeId: typeId(),
+      id: r.fine,
+      expectedVersion: fine.version,
+      values: { [w.a.ids.uniqueFieldId]: `k5f-${s()}` },
+    });
+    expect(saved.values[w.a.ids.uniqueFieldId]).toBe(`k5f-${s()}`);
+    expect(saved.values[nameId()]).toBeUndefined();
+    await expectBUnchanged();
+  });
+
+  it('T07D attack 6: formula.reconcile, formula.recalc and formula.recompute for A never read or write B, and a slice writes only the fields it computes', async () => {
+    const { records } = await recordTablesOf(w.a.db);
+    type Raw = { id: string; version: number; updated_at: string; data: Record<string, unknown> };
+    const rawRows = async (): Promise<Map<string, Raw>> => {
+      const rows = await withConn('migrator', 'tenant', async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [w.a.ids.tenantId]);
+        const found = await c.query<Raw & Record<string, unknown>>(
+          `select id::text as id, version, updated_at::text as updated_at, data
+             from ${records} where type_id = $1::uuid and deleted_at is null order by id`,
+          [typeId()],
+        );
+        await c.query('commit');
+        return found;
+      });
+      return new Map(rows.map((x) => [x.id, x]));
+    };
+    const schema = await defaultSchemaOf(w.a.ids.tenantId);
+    const stored = new Set(
+      [...(plansOf(schema).types.get(typeId())?.computed ?? new Map())]
+        .filter(([, p]) => p.mode !== 'read')
+        .map(([id]) => id),
+    );
+    expect(stored.has(k.len) && stored.has(k.copy)).toBe(true);
+    /** A row without the stored computed fields: what a slice must leave as it is. */
+    const rest = (x: Raw | undefined) => ({
+      version: x?.version,
+      updated_at: x?.updated_at,
+      data: Object.fromEntries(Object.entries(x?.data ?? {}).filter(([id]) => !stored.has(id))),
+    });
+    const jobContext = (
+      job: string,
+      topic: string,
+      payload: Record<string, unknown>,
+    ): JobContext => {
+      const eventId = newId();
+      return {
+        job,
+        tenantId: w.a.ids.tenantId,
+        attempt: 1,
+        lastAttempt: false,
+        signal: new AbortController().signal,
+        db: w.a.db,
+        actor: { userId: null, staffId: null, requestId: `job:${eventId}` },
+        event: { id: eventId, topic, payload, createdAt: new Date() } as JobContext['event'],
+        idempotencyKey: `${job}:${eventId}`,
+        commit: (change) => commitChange(w.a.db, change),
+      };
+    };
+    const states = () =>
+      withConn('migrator', 'tenant', async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [w.a.ids.tenantId]);
+        const rows = await c.query<{ field_id: string; state: string }>(
+          `select field_id::text as field_id, state from tenant.computed_fields
+            where field_id = any($1::uuid[]) order by field_id`,
+          [[k.len, k.copy]],
+        );
+        await c.query('commit');
+        return Object.fromEntries(rows.map((x) => [x.field_id, x.state]));
+      });
+
+    const first = await rawRows();
+    expect(first.get(r.target)?.data[k.copy]).toBeUndefined();
+    // formula.reconcile, with A's version and the same event naming B's.
+    for (const version of [1, w.b.ids.latestVersion]) {
+      await reconcileFormulas(
+        jobContext(FORMULA_RECONCILE_JOB, 'config.published', { version, source: 'publish' }),
+      );
+    }
+    expect(await states()).toEqual({ [k.len]: 'filling', [k.copy]: 'filling' });
+    // formula.recalc for A's shared type until done; then for B's own type, which A has not.
+    for (let n = 0; n < 20; n++) {
+      const again = await recalcFormulas(
+        jobContext(FORMULA_RECALC_JOB, `job.${FORMULA_RECALC_JOB}`, { typeId: typeId() }),
+      );
+      if (again === undefined) break;
+    }
+    expect(await states()).toEqual({ [k.len]: 'ready', [k.copy]: 'ready' });
+    await recalcFormulas(
+      jobContext(FORMULA_RECALC_JOB, `job.${FORMULA_RECALC_JOB}`, { typeId: w.b.ids.typeId }),
+    );
+    const second = await rawRows();
+    expect([...second.keys()]).toEqual([...first.keys()]);
+    for (const [id, row] of second) expect(rest(row), id).toEqual(rest(first.get(id)));
+    // Control: the slices computed A's values from A's own records.
+    expect(second.get(r.target)?.data[k.copy]).toBe('k6-src-c');
+    expect(second.get(r.source)?.data[k.len]).toBe(60);
+    await expectBUnchanged();
+
+    // formula.recompute: the source is renamed (an edit), the target follows; an event naming
+    // B's record of the shared type does nothing.
+    const source = await getRow(r.source);
+    await ok<Row>(asA(), 'records.update', {
+      typeId: typeId(),
+      id: r.source,
+      expectedVersion: source.version,
+      values: { [nameId()]: 'k6-new' },
+    });
+    const third = await rawRows();
+    for (const id of [r.source, w.b.ids.recordId]) {
+      await recomputeFormulas(
+        jobContext(FORMULA_RECOMPUTE_JOB, 'record.updated', { typeId: typeId(), id }),
+      );
+    }
+    const fourth = await rawRows();
+    expect(fourth.get(r.target)?.data[k.copy]).toBe('k6-new-c');
+    for (const [id, row] of fourth) expect(rest(row), id).toEqual(rest(third.get(id)));
+    for (const [id, row] of fourth) {
+      if (id !== r.target) expect(row.data, id).toEqual(third.get(id)?.data);
+    }
+    expect(leaksOf(Object.fromEntries(fourth), w.b)).toEqual([]);
+    await expectBUnchanged();
+  });
+
+  it('T07D attack 7: a formula of 4,000 characters, one 33 levels deep and a text built by repeated & end with their limit code within the deadline', async () => {
+    const check = async (formula: string) => {
+      const started = performance.now();
+      const answer = await ok<{ ok: boolean; issues: { code: string }[] }>(
+        asA(),
+        'formulas.check',
+        { typeId: typeId(), formula, purpose: 'computed' },
+      );
+      return { answer, ms: performance.now() - started };
+    };
+    const cases: [string, string, string][] = [
+      [
+        '4,000 characters of nested parentheses',
+        `${'('.repeat(1999)}11${')'.repeat(1999)}`,
+        'too_deep',
+      ],
+      ['4,000 characters of sums', `${'1+'.repeat(1999)}11`, 'too_complex'],
+      ['33 levels of calls', `${'ABS('.repeat(33)}1${')'.repeat(33)}`, 'too_deep'],
+      ['33 levels of parentheses', `${'('.repeat(33)}1${')'.repeat(33)}`, 'too_deep'],
+    ];
+    for (const [label, formula, code] of cases) {
+      const { answer, ms } = await check(formula);
+      expect(answer.ok, label).toBe(false);
+      expect(
+        answer.issues.map((i) => i.code),
+        label,
+      ).toEqual([code]);
+      expect(ms, label).toBeLessThan(5_000);
+    }
+    // 4,001 characters do not reach the check: the input is refused at its limit.
+    const started4001 = performance.now();
+    const tooLong = await callAs(fresh, asA(), 'formulas.check', {
+      typeId: typeId(),
+      formula: `"${'a'.repeat(3999)}"`,
+      purpose: 'computed',
+    });
+    expect(tooLong.status).toBe(400);
+    expect(codeOf(tooLong)).toBe('BAD_REQUEST');
+    expect(JSON.stringify(tooLong.data)).toContain('"formula"');
+    expect(performance.now() - started4001).toBeLessThan(5_000);
+    // Control: 32 levels and 4,000 characters of text are within the limits.
+    for (const formula of [
+      `${'ABS('.repeat(32)}1${')'.repeat(32)}`,
+      `LEN("${'a'.repeat(3993)}")`,
+    ]) {
+      expect((await check(formula)).answer, formula.slice(0, 12)).toMatchObject({ ok: true });
+    }
+    expect((await check(BIG)).answer).toMatchObject({ ok: true });
+
+    // The text of 21 names of 490 characters is longer than 10,000: `limit_size` when it is
+    // built, not `limit_time` (the evaluation ends before its deadline of 50 ms).
+    const long = await make({ [nameId()]: `k7${'z'.repeat(488)}` });
+    const short = await make({ [nameId()]: 'k7-short' });
+    const started = performance.now();
+    const answer = await ok<Computed>(asA(), 'records.computed', {
+      typeId: typeId(),
+      ids: [long, short],
+      fieldIds: [k.big],
+    });
+    expect(performance.now() - started).toBeLessThan(5_000);
+    expect(answer).toEqual({
+      [long]: { [k.big]: { value: null, partial: false, error: 'limit_size' } },
+      [short]: { [k.big]: { value: 21 * 'k7-short'.length, partial: false } },
+    });
+    await expectBUnchanged();
+  });
+
+  it('T07D attack 8: formula texts holding SQL or script fragments are data: they parse or fail, nothing runs', async () => {
+    const sql = `'; drop table tenant.records; --`;
+    const script = '</script><script>alert(1)</script>';
+    const counts = async () =>
+      withConn('migrator', 'tenant', async (c) => {
+        const { records } = await recordTablesOf(w.a.db);
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [w.a.ids.tenantId]);
+        const [row] = await c.query<{ n: number }>(
+          `select count(*)::int as n from ${records} where tenant_id = $1::uuid`,
+          [w.a.ids.tenantId],
+        );
+        await c.query('commit');
+        return row?.n;
+      });
+    const n = await counts();
+    const texts: [string, { ok: boolean; code?: string }][] = [
+      [`x_name = "${sql}"`, { ok: true }],
+      [`x_name & "${script}"`, { ok: true }],
+      [`"${sql}" & "${script}"`, { ok: true }],
+      [sql, { ok: false, code: 'syntax' }],
+      [`x_name; drop table tenant.records`, { ok: false, code: 'syntax' }],
+      [script, { ok: false, code: 'syntax' }],
+      ['constructor', { ok: false, code: 'unknown_name' }],
+      ['__proto__', { ok: false, code: 'unknown_name' }],
+      ['x_name.constructor', { ok: false, code: 'unknown_name' }],
+      ['x_k6_ref.__proto__', { ok: false, code: 'unknown_name' }],
+      ['CONSTRUCTOR(1)', { ok: false, code: 'unknown_function' }],
+      ['PROTOTYPE()', { ok: false, code: 'unknown_function' }],
+    ];
+    for (const [formula, expected] of texts) {
+      const answer = await ok<{ ok: boolean; issues: { code: string }[] }>(
+        asA(),
+        'formulas.check',
+        {
+          typeId: typeId(),
+          formula,
+          purpose: 'computed',
+        },
+      );
+      expect(answer.ok, formula).toBe(expected.ok);
+      if (expected.code !== undefined) expect(answer.issues[0]?.code, formula).toBe(expected.code);
+    }
+    // A record holding them is data too: saved and read back as written.
+    const id = await make({ [nameId()]: sql, [w.a.ids.uniqueFieldId]: script });
+    const row = await getRow(id);
+    expect(row.values[nameId()]).toBe(sql);
+    expect(row.values[w.a.ids.uniqueFieldId]).toBe(script);
+    expect(row.values[k.len]).toBe(sql.length * 10);
+    expect(await counts()).toBe((n ?? 0) + 1);
+    // `pnpm check` still finds no eval or new Function in the code.
+    const root = join(import.meta.dirname, '..', '..', '..', '..');
+    const scan = spawnSync(process.execPath, [join(root, 'tools/checks/no-eval.mjs'), root], {
+      encoding: 'utf8',
+    });
+    expect(scan.status, `${scan.stdout}${scan.stderr}`).toBe(0);
     await expectBUnchanged();
   });
 });

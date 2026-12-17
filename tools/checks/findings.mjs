@@ -3,7 +3,8 @@
 //   --schema         docs/security/findings.json is valid, docs/security/findings.lock.json holds
 //                    per finding its id, step, severity and fix exactly as the findings file, and
 //                    every proof in the boundary table of docs/THREAT_MODEL.md (columns boundary,
-//                    threat, control, proof) is a test path that exists or a finding id that exists
+//                    threat, control, proof) is a test path that exists (a file, or a folder that
+//                    holds a test file) or a finding id that exists
 //   --closed <step>  every finding of the step has `closedBy` naming a test file that exists and
 //                    contains the finding's id, and nothing but `closedBy` differs from the lock;
 //                    <step> is S089, S090 or a step id of the chain (P00S10, T01S03, T02AS03,
@@ -31,7 +32,7 @@
 // "accepted by the spec: " and names the section (§); and at any severity with the exact reason
 // "needs owner-approved contract change". findings.lock.json is an array of
 // `{ id, step, severity, fix }`, one per finding.
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { finish, repoRoot } from './lib.mjs';
 
@@ -202,17 +203,30 @@ export function tablesOf(text) {
   return tables;
 }
 
-/** The items of a cell that lists proofs or tests: split on commas, semicolons and <br>. */
+/**
+ * The items of a cell that lists proofs or tests: split on commas, semicolons and <br>. An item
+ * that holds a code span is the text of its first span (`` `a.test.ts` (cases 1 to 11) `` is
+ * `a.test.ts`): a note after the path is not part of it.
+ */
 export const itemsOf = (cell) =>
   cell
     .split(/,|;|<br\s*\/?>/i)
-    .map((s) =>
-      s
+    .map((s) => {
+      const span = /`+([^`]+)`+/.exec(s);
+      return (span ? span[1] : s)
         .trim()
         .replace(/^`+|`+$/g, '')
-        .trim(),
-    )
+        .trim();
+    })
     .filter(Boolean);
+
+/** A test path that exists: a file, or a folder that holds a test file (`*.test.ts(x)`). */
+const isTestPath = (root, rel) => {
+  if (isFile(root, rel)) return true;
+  const full = join(root, rel);
+  if (!existsSync(full) || !statSync(full).isDirectory()) return false;
+  return readdirSync(full).some((name) => /\.test\.tsx?$/.test(name) && isFile(full, name));
+};
 
 function threatModelProblems(root, findings, errors) {
   if (!isFile(root, THREAT_MODEL)) {
@@ -233,7 +247,7 @@ function threatModelProblems(root, findings, errors) {
     const proofs = itemsOf(row[3] ?? '');
     if (proofs.length === 0) errors.push(`${THREAT_MODEL}: "${row[0]}" names no proof`);
     for (const proof of proofs) {
-      const ok = ID.test(proof) ? ids.has(proof) : isFile(root, proof);
+      const ok = ID.test(proof) ? ids.has(proof) : isTestPath(root, proof);
       if (!ok) {
         errors.push(
           `${THREAT_MODEL}: "${row[0]}": proof ${proof} is ${ID.test(proof) ? 'no finding' : 'no test file that exists'}`,

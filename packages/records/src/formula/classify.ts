@@ -90,19 +90,21 @@ function withAdded(list: unknown, more: Iterable<string>): string[] {
   return out;
 }
 
-/**
- * The policy as the record store applies it (permissions.md §3.10): for every type policy (the
- * entries of `types` and `all`) every computed field that reads a hidden field joins `hidden`,
- * and every computed field joins `readonly`. A new object; `policy` is not changed; applying it
- * twice gives the same result. It only ever adds to `hidden` and `readonly`, so it never widens a
- * policy. A computed field whose formula does not plan is hidden from every policy that hides
- * some field of the schema (or may not read some type of it).
- */
-export function effectivePolicy(policy: AccessPolicy, schema: SchemaView): AccessPolicy {
-  const types = schema.types;
-  const hasComputed = types.some((t) => t.fields.some((f) => f.computed !== undefined));
-  if (!hasComputed) return { ...policy, types: { ...policy.types } };
+/** What a formula that does not plan reads: unknown, so hidden from a policy that hides anything. */
+const UNPLANNED: Reads = { fields: new Set(), types: new Set(), opaque: true };
 
+/** What `effectivePolicy` and `formulaReadsHidden` know of a policy over a schema. */
+interface Visibility {
+  ownerOf: ReadonlyMap<string, string>;
+  targetOf: ReadonlyMap<string, string | undefined>;
+  entryOf: (typeId: string) => TypePolicy | undefined;
+  /** The hidden fields of a type policy, as a set that `effectivePolicy` adds to. */
+  hiddenOf: (entry: TypePolicy) => Set<string>;
+  /** Whether what a planned formula reads holds something the policy does not show. */
+  readsHidden: (reads: Reads) => boolean;
+}
+
+function visibilityOf(policy: AccessPolicy, types: SchemaView['types']): Visibility {
   const ownerOf = new Map<string, string>();
   const targetOf = new Map<string, string | undefined>();
   for (const type of types) {
@@ -142,21 +144,64 @@ export function effectivePolicy(policy: AccessPolicy, schema: SchemaView): Acces
     return !readable(entry) || hiddenOf(entry).has(fieldId);
   };
   // Whether the policy hides any field of the schema: a formula that does not plan cannot be
-  // classified, so it is hidden from such a policy.
+  // classified, so it is hidden from such a policy. Read once, before any computed field joins.
   const hidesSomething = types.some((t) => {
     const entry = entryOf(t.id);
     if (!readable(entry)) return true;
     const set = hiddenOf(entry);
     return t.fields.some((f) => set.has(f.id));
   });
-
-  const plans = plansOf(schema);
   const readsHidden = (reads: Reads): boolean => {
     if (reads.opaque) return hidesSomething;
     for (const typeId of reads.types) if (!readable(entryOf(typeId))) return true;
     for (const fieldId of reads.fields) if (hiddenAt(fieldId)) return true;
     return false;
   };
+  return { ownerOf, targetOf, entryOf, hiddenOf, readsHidden };
+}
+
+/** The formula texts of a record type besides its computed fields (`formulaReadsHidden`). */
+export type FormulaPlace = 'default' | 'showWhen' | 'rule';
+
+/**
+ * configuration.md §5.8 (step T07DS15): whether the default (`default`) or show-when condition
+ * (`showWhen`) of field `id`, or the rule `id` (`rule`), of record type `typeId` reads a field that
+ * `policy` hides or a type it may not read, by the same walk as `effectivePolicy`. Give it the
+ * effective policy, so that a computed field hidden in turn counts as hidden. A formula that does
+ * not plan is treated as `effectivePolicy` treats one: hidden from a policy that hides some field
+ * of the schema or may not read some type of it. Pure; safe for the browser (cached plans).
+ */
+export function formulaReadsHidden(
+  policy: AccessPolicy,
+  schema: SchemaView,
+): (typeId: string, place: FormulaPlace, id: string) => boolean {
+  const seen = visibilityOf(policy, schema.types);
+  const plans = plansOf(schema);
+  return (typeId, place, id) => {
+    const typePlans = plans.types.get(typeId);
+    const plan =
+      place === 'rule'
+        ? typePlans?.rules.find((r) => r.id === id)?.plan
+        : (place === 'default' ? typePlans?.defaults : typePlans?.showWhen)?.get(id);
+    return seen.readsHidden(plan === undefined ? UNPLANNED : readsOf(plan, seen.targetOf));
+  };
+}
+
+/**
+ * The policy as the record store applies it (permissions.md §3.10): for every type policy (the
+ * entries of `types` and `all`) every computed field that reads a hidden field joins `hidden`,
+ * and every computed field joins `readonly`. A new object; `policy` is not changed; applying it
+ * twice gives the same result. It only ever adds to `hidden` and `readonly`, so it never widens a
+ * policy. A computed field whose formula does not plan is hidden from every policy that hides
+ * some field of the schema (or may not read some type of it).
+ */
+export function effectivePolicy(policy: AccessPolicy, schema: SchemaView): AccessPolicy {
+  const types = schema.types;
+  const hasComputed = types.some((t) => t.fields.some((f) => f.computed !== undefined));
+  if (!hasComputed) return { ...policy, types: { ...policy.types } };
+
+  const { ownerOf, hiddenOf, entryOf, readsHidden, targetOf } = visibilityOf(policy, types);
+  const plans = plansOf(schema);
 
   // A fixpoint: a computed field over a hidden computed field (on any type) is hidden in turn.
   const added = new Map<TypePolicy, string[]>();
@@ -172,8 +217,9 @@ export function effectivePolicy(policy: AccessPolicy, schema: SchemaView): Acces
         if (field.computed === undefined || set.has(field.id)) continue;
         if (ownerOf.get(field.id) !== type.id) continue;
         const planned = typePlans?.computed.get(field.id);
-        const hide =
-          planned === undefined ? hidesSomething : readsHidden(readsOf(planned.plan, targetOf));
+        const hide = readsHidden(
+          planned === undefined ? UNPLANNED : readsOf(planned.plan, targetOf),
+        );
         if (!hide) continue;
         set.add(field.id);
         const list = added.get(entry) ?? [];
