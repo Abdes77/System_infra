@@ -13,5 +13,7 @@ export type {
   RobotsVerdict,
 } from './crawl.ts';
 export { crawlSlice, DEFAULT_CRAWL_LIMITS, readPage } from './crawl.ts';
+export type { KnowledgeFact } from './retrieve.ts';
+export { coreFacts, retrieveKnowledge } from './retrieve.ts';
 export type { Site } from './site.ts';
 export { siteOf, sitePolicy } from './site.ts';
