@@ -26,6 +26,12 @@ import {
 import { systemPolicy } from '../src/system.ts';
 import { sampleSchema } from '../src/testing.ts';
 
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
 const ACTOR: Actor = { userId: newId(), staffId: null, requestId: 'test.records-split-store' };
 const UNLIMITED: FillBudget = {
   remainingMs: () => Number.POSITIVE_INFINITY,

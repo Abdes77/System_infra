@@ -9,6 +9,14 @@ import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/d
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFakeInbox, sendEmail } from '../../src/adapters/index.ts';
 
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
 const today = () => new Date().toISOString().slice(0, 10);
 const message = (to: string) => ({
   to,
@@ -27,8 +35,8 @@ afterAll(async () => {
   await purgeTenant(t.tenantId);
 });
 beforeEach(async () => {
-  delete process.env.RESEND_API_KEY;
-  process.env.FAKE_INBOX_DIR = await mkdtemp(join(tmpdir(), 'inbox-'));
+  vi.stubEnv('RESEND_API_KEY', undefined);
+  vi.stubEnv('FAKE_INBOX_DIR', await mkdtemp(join(tmpdir(), 'inbox-')));
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -37,8 +45,7 @@ afterEach(() => {
     ['RESEND_API_KEY', saved.key],
     ['FAKE_INBOX_DIR', saved.inbox],
   ] as const) {
-    if (value === undefined) delete process.env[name];
-    else process.env[name] = value;
+    vi.stubEnv(name, value);
   }
 });
 
@@ -114,7 +121,7 @@ describe('emails_sent', () => {
   });
 
   it('a failed send throws and writes no usage', async () => {
-    process.env.RESEND_API_KEY = 're_test_key';
+    vi.stubEnv('RESEND_API_KEY', 're_test_key');
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response('no', { status: 500 })),
@@ -127,7 +134,7 @@ describe('emails_sent', () => {
   });
 
   it('sends Resend the same body as before: no tenantId in it', async () => {
-    process.env.RESEND_API_KEY = 're_test_key';
+    vi.stubEnv('RESEND_API_KEY', 're_test_key');
     const fetchSpy = vi.fn(
       async (_url: string, _init: RequestInit) => new Response('{}', { status: 200 }),
     );
