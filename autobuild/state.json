@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-17T11:19:41Z",
+  "runner": "01LiNex2SeeRDMTCN924mPou",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "T06BS01",
+    "T06BS02a",
+    "T06BS02b",
+    "T06BS03",
+    "T06BS04a",
+    "T06BS04b",
+    "T06BS05",
+    "T06BS06",
+    "T06BS07a",
+    "T06BS07b",
+    "T06BS10",
+    "T06BS08a",
+    "T06BS08b",
+    "T06BS09",
+    "T06BS11",
+    "T06BS12",
+    "T06BS13",
+    "T06BS14"
+  ],
+  "watchdog": null
+}
