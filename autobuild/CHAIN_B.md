@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-17 16:03: the old T06A session saved its work (607d7e8, `autobuild/failed/T06AS01.wip.patch`) and stopped. The new T06A session (session_01LiNex33pk38p6sd7L9yEQg) takes over, applies the patch and runs attempt 3 of T06AS01.
+
 - 2026-12-17 16:02: T06A attempt 2 of T06AS01 timed out the same way: its own code passes, but `pnpm verify` takes 1,087 to 1,109 s on its container. Two attempts remain. Decision: move T06A to a fresh container. The old session saves its work as `autobuild/failed/T06AS01.wip.patch`, pushes, deletes its check-in and stops; a new session takes over the run (`ab.mjs takeover`), applies the patch and runs the gate.
 
 - 2026-12-17 14:58: T06A paused: its first gate timed out on `pnpm verify` (1,093 s on a quiet machine, before T06A adds about 2 s). T11A also measured 1,053 s, and its attempt 2 is running. Six tracks passed their first gate (T05, T21B, T06B, T19A, T19W, T06C), so main+TVSP sits right at the 1,000 s limit and depends on the container. Decision: T06A resumes and runs attempt 2 after clearing stray processes; if it times out again it pauses with its attempts kept. The limit is not raised and no other track's tests are touched. A speed repair of main (the slowest files: index-plan 62 s, prune-test-tenants 51 s, matrix/scopes 50 s, isolation/procedures 36 s, tenant-drain 35 s) is not a chain B track; reported to the owner.
