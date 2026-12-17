@@ -917,6 +917,8 @@ are edited through the configuration draft API (`builder.draftApply`, then publi
    `mode`, `defaults`, `showWhen`, `rules`) or null. Evaluate a plan in the browser with
    `@erp/formula/eval`. A rule with `plan: null` reads something hidden: only the server can check
    it, and its message comes with the `rule_failed` refusal.
+   More precisely: the message is in the plans answer; the `rule_failed` refusal names the rule by
+   `ruleId` and carries no message or value.
 3. `save` fields are in the record's values; show them read-only. `read` fields and `job` fields
    still being recalculated come from `useComputed(typeId, ids)`: `values[recordId][fieldId]` has
    `value`, `partial` (something the user may not see was left out), `stale` (a `job` value being

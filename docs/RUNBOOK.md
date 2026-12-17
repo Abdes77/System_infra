@@ -1516,6 +1516,7 @@ A computed field shows `failed`: its recalculation ended five failed runs.
    formula; the reconcile starts a new recalculation by itself.
 4. Without a change, call `formulas.retry { fieldId }`: the field goes back to `filling` and the
    recalculation continues. Do not edit `tenant.computed_fields` by hand.
+   The retry starts the recalculation again from the first record (cursor and `done` are reset).
 
 Meanwhile users see the computed value of `save` fields (calculated from the row), the old value of
 `job` fields, and `field_not_ready` for filter, sort and totals on the field.
@@ -1527,6 +1528,8 @@ A field stays `filling` for long on a large record type.
 1. `formulas.status` gives `done` and `total`; if `done` grows, it is working. The rate target
    (KD2) is at least 5,000 records per second in a slice run; the job `formula.recalc` runs on the
    `bulk` queue, so it waits behind other bulk work. Check the queue as in "Failed jobs".
+   Correction: KD2's target is at least 1,000 records per second (`autobuild/SPEC.md`); the build
+   measured 5,066 records per second on 20,000 records.
 2. If `done` does not grow, check that a worker is alive and the field is not `failed`. A change of
    the formula during a run restarts it from the start.
 3. A `job` field waits until the computed fields it reads are `ready`; look at those first.

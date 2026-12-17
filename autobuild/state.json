@@ -4,16 +4,7 @@
   "started_at": "2026-12-10T22:36:51Z",
   "runner": "016VpDmp912vFecqKCjN7cVV",
   "lean": true,
-  "current": {
-    "id": "T07DS17",
-    "phase": "review",
-    "attempt": 1,
-    "base": "b868eb33b80ca4f700043182a6868c309abaf2cb",
-    "issued": false,
-    "issued_at": "2026-12-17T23:29:21Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T07DS01": {
       "status": "done",
@@ -162,8 +153,12 @@
       "review": "none"
     },
     "T07DS17": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T23:39:51Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "T07DS04a": {
       "status": "done",
@@ -225,13 +220,5 @@
     "T07DS17"
   ],
   "watchdog": "trig_01YQANemuMZixsBrDJNBvpjb",
-  "runner_started_at": "2026-12-10T22:36:56Z",
-  "last_failure": {
-    "id": "T07DS13",
-    "phase": "build",
-    "attempt": 3,
-    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…pe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run tools/test/sample.test.ts --reporter=json --outputFile=/tmp/kpi-suite-gB34fB/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-gB34fB/report.json\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />",
-    "log": "autobuild/logs/T07DS13.build.3.log",
-    "at": "2026-12-14T13:28:26Z"
-  }
+  "runner_started_at": "2026-12-10T22:36:56Z"
 }

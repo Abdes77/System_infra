@@ -2816,6 +2816,10 @@ Measures (readings of `autobuild/reports/T07DS16.md`; base is main without this 
 | KD2 recalculation rate | met | not applicable | 5066 records per second (20,000 records) | met |
 | KD3 list with 5 ready save fields | met | 20.62 ms p95 | 19.74 ms p95 (95.8 %) | met |
 
+The targets of KD1 to KD3 (`autobuild/SPEC.md`), for the rows above that say "met" in the target
+column: KD1 p95 at most 5 ms more than without; KD2 at least 1,000 records per second; KD3 p95 not
+worse than the same type without.
+
 Other readings: `pnpm test:e2e` 184 passed, 0 failed, 0 flaky; `pnpm test:a11y` 29 passed.
 
 Frozen files changed, each with its `- CONTRACT` line in `docs/DECISIONS.md` and review report:

@@ -4834,6 +4834,12 @@ exported from `@erp/records/formula/server`), never chosen:
 (`needs_index`). `plansOf(schema)` returns the plans, modes and dependency order, cached by schema
 object and by the hash of the formula texts.
 
+More precisely (review of T07DS17): a formula that reads a `read` field is itself `read`; a formula
+that reads other records is `read` unless it has `stored: true`. `stored: true` is also refused with
+`invalid_setting` on a formula that reads a `read` field. The second cache of `plansOf` is keyed by
+the sha256 of the whole canonical schema, since types, targets, `indexed` and `stored` change the
+plans, not by the formula texts alone.
+
 ### Tables
 
 | Table | Migration | What it holds |
@@ -4900,6 +4906,10 @@ edit: no new version, no `updated_at`, no `record.updated` event, no history row
 right. A second change during a run restarts it. `formulas.retry` puts a `failed` field back to
 `filling`.
 
+`writeComputed` is exported from `@erp/records` (the job imports `recalcComputed` and
+`failComputed` from there), not from `@erp/records/system`. `formulas.retry` restarts the field
+from the first record: it resets `cursor`, `done`, `total` and `error` (review of T07DS17).
+
 `formula.recompute` (queue `automation`, on `record.*`) recomputes the targets of `job` fields when
 a source record is saved, moved or deleted, using `tenant.formula_links` for the old target, 200
 targets per run, continuing with its own event. `RecordStore.recompute(typeId, ids)` does the same
@@ -4907,6 +4917,10 @@ at once for given ids (for invoicing). `recomputeChanged` leaves out, by `notWai
 (`packages/records/src/store/computed.ts`, T07DS12a), a `job` field that waits for a computed field
 still being recalculated, so `formula.recompute` leaves it to its own recalculation instead of
 storing a half old value.
+
+`formula.recompute` also runs on `formula.values.changed { typeId, ids }`, so a recalculated
+`save` value moves on to the `job` fields that read it (`onEvent('record.*')` and
+`onEvent('formula.values.changed')` in `packages/server/src/jobs/formula-recompute.ts`).
 
 ### Number patterns
 
