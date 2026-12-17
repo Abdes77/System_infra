@@ -117,10 +117,10 @@
       "groups": "repair: behaviour (owner, 11 December 2026)",
       "needs": [],
       "steps_estimate": 3,
-      "state": "running",
+      "state": "merged",
       "priority": 1,
       "branch": "claude/final-build-tnav2",
-      "session": null,
+      "session": "session_016VpDmmiJvkpVA2aW7iLsHt",
       "pr": null
     },
     {
@@ -130,11 +130,12 @@
       "groups": "foundation for the mockups (owner, 11 December 2026)",
       "needs": [],
       "steps_estimate": 12,
-      "state": "running",
+      "state": "paused",
       "priority": 1,
       "branch": "claude/final-build-tdsn",
       "session": "session_016VpDmoJZyfZKKA7Kx7JMrm",
-      "pr": null
+      "pr": null,
+      "paused_reason": "owner: wait for weekly reset Tue 15 Dec 16:00 UTC; paused at TDSNS08 (not started), 7 of 14 done, head 04fbaf7d; resume: ab.mjs resume, re-enable check-in trig_011MG97bH3DkkjDiQKBjHTe6. Note: TDSNS07 changed K1 test platform-api.test.ts (no-argument definer functions case), covered by independent review TDSNS10. On resume also QDSN.8 (the `/` redirect and `/p/` block loading texts left by TNAV2); replan to add a step."
     },
     {
       "id": "TPERF",
@@ -143,10 +144,23 @@
       "groups": "repair (11 December 2026)",
       "needs": [],
       "steps_estimate": 6,
-      "state": "running",
+      "state": "merged",
       "priority": 1,
       "branch": "claude/final-build-tperf",
       "session": "session_016VpDmmufJcnoXyWkjjfxAd",
+      "pr": null
+    },
+    {
+      "id": "TVSP",
+      "part": 0,
+      "name": "pnpm verify back under its limit",
+      "groups": "repair: build speed (14 December 2026)",
+      "needs": [],
+      "steps_estimate": 4,
+      "state": "running",
+      "priority": 1,
+      "branch": "claude/final-build-tvsp",
+      "session": null,
       "pr": null
     },
     {
@@ -421,12 +435,13 @@
         "T04"
       ],
       "steps_estimate": 17,
-      "state": "running",
+      "state": "paused",
       "branch": "claude/final-build-t07d",
       "session": "session_016VpDmp912vFecqKCjN7cVV",
       "pr": null,
       "priority": 2,
-      "order_before_9dec": 2
+      "order_before_9dec": 2,
+      "paused_reason": "blocked by verify time (~1,310 s > 1,000 s) at the rescue of T07DS13, 14/20, work saved; resumes after TVSP merges (merge main, then continue to the end). No limit raise (owner's conversation, 14 Dec)."
     },
     {
       "id": "T08A",
@@ -504,7 +519,7 @@
         "T08C"
       ],
       "steps_estimate": 17,
-      "state": "running",
+      "state": "merged",
       "branch": "claude/final-build-t08e",
       "session": "session_016VpDmomoKuZHwFVwQQBn6P",
       "pr": null,
@@ -659,12 +674,13 @@
         "T02B"
       ],
       "steps_estimate": 11,
-      "state": "running",
+      "state": "paused",
       "branch": "claude/final-build-t10b",
       "session": "session_016VpDmobM2i6AWTcFaR34bm",
       "pr": null,
       "priority": 2,
-      "order_before_9dec": 2
+      "order_before_9dec": 2,
+      "paused_reason": "owner: wait for weekly reset Tue 15 Dec 16:00 UTC; paused at T10BS03 (built, gate passed, review next), 3 of 14 done, head 09e564bd; resume: ab.mjs resume, enable trig_01165y4GkJjAfg27P6YL7h5b, start; apply the T10BS13/T10BS04 brief corrections in its PLAN_REVIEW.md by replan after T10BS03 review."
     },
     {
       "id": "T10C",
@@ -2316,7 +2332,7 @@
         "T12A"
       ],
       "steps_estimate": 13,
-      "state": "running",
+      "state": "merged",
       "priority": 2,
       "branch": "claude/final-build-trst1",
       "session": "session_016VpDmoqKQv6avCtepH7wfF",
@@ -2335,7 +2351,7 @@
         "T08A"
       ],
       "steps_estimate": 16,
-      "state": "running",
+      "state": "merged",
       "priority": 2,
       "branch": "claude/final-build-tinb",
       "session": "session_016VpDmk2Grp1JcSFiJThQwz",
@@ -2364,7 +2380,7 @@
       "needs": [
         "TINB"
       ],
-      "steps_estimate": 12,
+      "steps_estimate": 11,
       "state": "prepared",
       "priority": 2,
       "branch": "claude/final-build-tinb3",
@@ -2409,7 +2425,7 @@
         "TINB3",
         "T13C"
       ],
-      "steps_estimate": 10,
+      "steps_estimate": 9,
       "state": "prepared",
       "priority": 4,
       "branch": "claude/final-build-tknw2",
@@ -2494,7 +2510,7 @@
       "name": "AI evaluation toolkit",
       "groups": "part 37 recycled modules (owner, 10 December 2026)",
       "needs": [],
-      "steps_estimate": 10,
+      "steps_estimate": 7,
       "state": "prepared",
       "priority": 4,
       "branch": "claude/final-build-tevl",
@@ -2722,7 +2738,8 @@
         "TNAV",
         "TDSN",
         "TPERF",
-        "TNAV2"
+        "TNAV2",
+        "TVSP"
       ],
       "steps_estimate": 0,
       "state": "waiting",
