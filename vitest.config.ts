@@ -17,7 +17,8 @@ import type { TestSequencer, TestSpecification, Vitest } from 'vitest/node';
 // package (including ones added later) and the apps. The node side is two projects with the same
 // environment and setup: `node-isolated` takes the files that need a fresh module context
 // (`nodeIsolationReasons`), `node` the rest, which share their worker's modules (`isolate: false`:
-// a file's imports are loaded once per worker instead of once per file).
+// a file's imports are loaded once per worker instead of once per file); `node-alone` takes the
+// few files that run alone at the end of the run (`ALONE_FILES`).
 const nodePackages = [
   'db',
   'jobs',
@@ -88,10 +89,226 @@ export const MODULE_STATE_FILES: Record<string, string> = {
   // the sweep of expired verification rows runs at most once per process
   'packages/server/test/auth/adapter-functions.test.ts': 'reads module state',
 };
+/**
+ * Files that undo what they change (UNDOABLE_REASONS) but stay isolated all the same: the shared
+ * files run first, while the run starts its workers and the lane of typecheck, lint and check
+ * runs beside it, and these files have cases near their 5 s limit there (TVSPS05a).
+ */
+export const KEEP_ISOLATED_FILES: Record<string, string> = {
+  // five tsx starts of the admin entry, 4.1 to 4.4 s a case isolated (TVSPS05 runs), 4.9 to 5.3 s
+  // and four of them over 5 s among the first shared files (TVSPS05a run 1)
+  'packages/server-admin/test/gate/entry.test.ts': 'starts processes near its 5 s limit',
+  // two tsx starts of the server entry, up to 4.2 s a case isolated (TVSPS05 runs), 5.1 s among
+  // the first shared files (TVSPS05a run 2)
+  'packages/server/test/request-path/request-path.test.ts': 'starts processes near its 5 s limit',
+};
 const OWN_FILE_PATTERNS: Record<string, RegExp> = {
   'adds process listeners':
     /process\.(on|once|addListener|prependListener|setMaxListeners|removeAllListeners)\s*\(|process\.exitCode\s*=/,
 };
+
+/**
+ * The isolation reasons a test file can undo itself, by cause: the cause (searched in the test
+ * file and every local file it imports, as `ISOLATION_PATTERNS`) and the call that undoes every
+ * use of it. A reason is undone, and the file may share its worker's modules, when for every
+ * cause of the reason that the file or a helper shows, an `afterEach` or `afterAll` hook at the
+ * top level of the test file itself calls the undo (it then runs after every case of the file,
+ * whatever describe the cause is in), and no helper shows the cause at its own top level (a
+ * helper's top-level code runs once per shared worker, not once per file).
+ */
+export const UNDOABLE_REASONS: Record<string, { cause: RegExp; undo: RegExp }[]> = {
+  'stubs env or globals': [
+    { cause: /\bvi\s*\.\s*stubEnv\b/, undo: /\bvi\s*\.\s*unstubAllEnvs\s*\(\s*\)/ },
+    { cause: /\bvi\s*\.\s*stubGlobal\b/, undo: /\bvi\s*\.\s*unstubAllGlobals\s*\(\s*\)/ },
+  ],
+  'spies on shared objects': [
+    { cause: /\bvi\s*\.\s*spyOn\b/, undo: /\bvi\s*\.\s*restoreAllMocks\s*\(\s*\)/ },
+  ],
+  'fakes timers': [
+    { cause: /\bvi\s*\.\s*useFakeTimers\b/, undo: /\bvi\s*\.\s*useRealTimers\s*\(\s*\)/ },
+  ],
+};
+
+/** The code of a file at its top level: nesting depth per character, comments and strings blanked. */
+export interface TopLevel {
+  /** The depth of brackets (`(`, `[`, `{`, `${`) at each character. */
+  depth: Uint16Array;
+  /** The text with comments, string and template text and regular expressions blanked. */
+  code: string;
+  /** The `afterEach(…)` and `afterAll(…)` calls at the top level, as code. */
+  afterHooks: string[];
+}
+
+const REGEX_AFTER = new Set([...'(,=:[!&|?{};+-*%<>~^']);
+const REGEX_AFTER_WORDS = new Set([
+  'return',
+  'typeof',
+  'case',
+  'do',
+  'else',
+  'in',
+  'of',
+  'void',
+  'yield',
+  'await',
+  'delete',
+  'new',
+  'throw',
+]);
+
+/**
+ * Reads a file's structure: what is at its top level and its top-level after hooks. A small
+ * scanner of TypeScript text (comments, strings, template literals, regular expressions,
+ * brackets); null when the text does not end balanced, and the file is then taken to undo nothing.
+ */
+export function scanTopLevel(text: string): TopLevel | null {
+  const n = text.length;
+  const depth = new Uint16Array(n);
+  const code = text.split('');
+  const stack: string[] = [];
+  const afterHooks: string[] = [];
+  const blank = (from: number, to: number) => {
+    for (let k = from; k < to && k < n; k++) if (code[k] !== '\n') code[k] = ' ';
+  };
+  let hookStart = -1;
+  let prev = '';
+  let word = '';
+  let template = false;
+  let i = 0;
+  while (i < n) {
+    depth[i] = stack.length;
+    const c = text[i] as string;
+    if (template) {
+      if (c === '\\') {
+        blank(i, i + 2);
+        i += 2;
+      } else if (c === '`') {
+        template = false;
+        prev = 'a';
+        i++;
+      } else if (c === '$' && text[i + 1] === '{') {
+        stack.push('${');
+        template = false;
+        prev = '{';
+        i += 2;
+      } else {
+        blank(i, i + 1);
+        i++;
+      }
+      continue;
+    }
+    if (c === '/' && text[i + 1] === '/') {
+      const end = text.indexOf('\n', i);
+      const to = end < 0 ? n : end;
+      blank(i, to);
+      i = to;
+      continue;
+    }
+    if (c === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      if (end < 0) return null;
+      blank(i, end + 2);
+      i = end + 2;
+      continue;
+    }
+    if (c === '/' && (prev === '' || REGEX_AFTER.has(prev) || REGEX_AFTER_WORDS.has(word))) {
+      let k = i + 1;
+      let inClass = false;
+      for (; k < n; k++) {
+        const r = text[k];
+        if (r === '\\') k++;
+        else if (r === '\n') return null;
+        else if (inClass) inClass = r !== ']';
+        else if (r === '[') inClass = true;
+        else if (r === '/') break;
+      }
+      if (k >= n) return null;
+      k++;
+      while (k < n && /[a-z]/i.test(text[k] as string)) k++;
+      blank(i, k);
+      prev = 'a';
+      word = '';
+      i = k;
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      let k = i + 1;
+      for (; k < n && text[k] !== c; k++) {
+        if (text[k] === '\\') k++;
+        else if (text[k] === '\n') return null;
+      }
+      if (k >= n) return null;
+      blank(i + 1, k);
+      prev = 'a';
+      word = '';
+      i = k + 1;
+      continue;
+    }
+    if (c === '`') {
+      template = true;
+      i++;
+      continue;
+    }
+    if (/[\w$]/.test(c)) {
+      if (!/[\w$]/.test(text[i - 1] ?? '')) {
+        word = '';
+        if (stack.length === 0 && hookStart < 0 && text[i - 1] !== '.') {
+          const m = /^(afterEach|afterAll)\s*\(/.exec(text.slice(i, i + 40));
+          if (m) hookStart = i;
+        }
+      }
+      word += c;
+      prev = c;
+      i++;
+      continue;
+    }
+    if (c === '(' || c === '[' || c === '{') {
+      stack.push(c);
+    } else if (c === ')' || c === ']' || c === '}') {
+      const open = stack.pop();
+      if (open === undefined) return null;
+      if (open === '${') {
+        if (c !== '}') return null;
+        template = true;
+        i++;
+        continue;
+      }
+      if ('([{'.indexOf(open) !== ')]}'.indexOf(c)) return null;
+      if (c === ')' && stack.length === 0 && hookStart >= 0) {
+        afterHooks.push(code.slice(hookStart, i + 1).join(''));
+        hookStart = -1;
+      }
+    }
+    if (!/\s/.test(c)) {
+      prev = c;
+      word = '';
+    }
+    i++;
+  }
+  if (stack.length > 0 || template) return null;
+  return { depth, code: code.join(''), afterHooks };
+}
+
+/** The causes of UNDOABLE_REASONS a file's text shows (`<reason>#<index>`), and where. */
+function causesOf(text: string): { causes: string[]; topCauses: string[]; undoes: string[] } {
+  const scan = scanTopLevel(text);
+  const causes: string[] = [];
+  const topCauses: string[] = [];
+  const undoes: string[] = [];
+  for (const [why, list] of Object.entries(UNDOABLE_REASONS)) {
+    list.forEach(({ cause, undo }, index) => {
+      const key = `${why}#${index}`;
+      // the undo counts in the hooks of a file that does not show the cause (a helper may)
+      if (scan?.afterHooks.some((hook) => undo.test(hook))) undoes.push(key);
+      const at = [...text.matchAll(new RegExp(cause.source, 'g'))].map((m) => m.index ?? 0);
+      if (at.length === 0) return;
+      causes.push(key);
+      // a cause outside every bracket is top-level code; one whose place cannot be read counts so
+      if (!scan || at.some((p) => scan.depth[p] === 0)) topCauses.push(key);
+    });
+  }
+  return { causes, topCauses, undoes };
+}
 
 const IMPORT =
   /(?:import|export)\s[^'"]*?from\s*['"](\.[^'"]+)['"]|import\s*\(\s*['"](\.[^'"]+)['"]\s*\)|import\s+['"](\.[^'"]+)['"]/g;
@@ -110,6 +327,12 @@ function resolveLocal(from: string, spec: string): string | null {
 interface FileFacts {
   /** The reasons of ISOLATION_PATTERNS this file's own text shows. */
   shared: string[];
+  /** The causes of UNDOABLE_REASONS it shows (`<reason>#<index>`), anywhere in its text. */
+  causes: string[];
+  /** Those of them it shows at its top level (or anywhere, when its text cannot be read). */
+  topCauses: string[];
+  /** The causes its own top-level `afterEach` / `afterAll` hooks undo. */
+  undoes: string[];
   /** The reasons of OWN_FILE_PATTERNS this file's own text shows. */
   own: string[];
   /** The local files it imports (absolute), outside product code. */
@@ -121,12 +344,26 @@ const facts = new Map<string, FileFacts>();
 // time stay the same and the patterns are the ones they were found with: the configuration loads
 // in every vitest process, and reading every node test file each time costs a few hundred ms.
 const FACTS_FILE = join(root, 'node_modules', '.cache', 'erp-vitest-isolation.json');
-const FACTS_KEY = JSON.stringify(
-  [ISOLATION_PATTERNS, OWN_FILE_PATTERNS, IMPORT].map((p) =>
+const FACTS_KEY = JSON.stringify([
+  ...[ISOLATION_PATTERNS, OWN_FILE_PATTERNS, IMPORT].map((p) =>
     p instanceof RegExp ? p.source : Object.entries(p).map(([why, re]) => [why, re.source]),
   ),
-);
-type StoredFacts = { stamp: string; shared: string[]; own: string[]; imports: string[] };
+  Object.entries(UNDOABLE_REASONS).map(([why, list]) => [
+    why,
+    list.map(({ cause, undo }) => [cause.source, undo.source]),
+  ]),
+  scanTopLevel.toString(),
+  causesOf.toString(),
+]);
+type StoredFacts = {
+  stamp: string;
+  shared: string[];
+  own: string[];
+  imports: string[];
+  causes: string[];
+  topCauses: string[];
+  undoes: string[];
+};
 let stored: Record<string, StoredFacts> = {};
 try {
   const saved = JSON.parse(readFileSync(FACTS_FILE, 'utf8'));
@@ -149,13 +386,20 @@ function factsOf(abs: string): FileFacts {
     const st = statSync(abs);
     stamp = `${st.size}:${st.mtimeMs}:${st.ctimeMs}`;
   } catch {
-    f = { shared: [], own: [], imports: [] };
+    f = { shared: [], own: [], imports: [], causes: [], topCauses: [], undoes: [] };
     facts.set(abs, f);
     return f;
   }
   const saved = stored[rel];
   if (saved?.stamp === stamp) {
-    f = { shared: saved.shared, own: saved.own, imports: saved.imports.map((r) => join(root, r)) };
+    f = {
+      shared: saved.shared,
+      own: saved.own,
+      imports: saved.imports.map((r) => join(root, r)),
+      causes: saved.causes,
+      topCauses: saved.topCauses,
+      undoes: saved.undoes,
+    };
     facts.set(abs, f);
     return f;
   }
@@ -174,9 +418,22 @@ function factsOf(abs: string): FileFacts {
     }
     imports.push(target);
   }
-  f = { shared: hits(ISOLATION_PATTERNS), own: hits(OWN_FILE_PATTERNS), imports };
+  f = {
+    shared: hits(ISOLATION_PATTERNS),
+    own: hits(OWN_FILE_PATTERNS),
+    imports,
+    ...causesOf(text),
+  };
   facts.set(abs, f);
-  stored[rel] = { stamp, shared: f.shared, own: f.own, imports: imports.map(relOf) };
+  stored[rel] = {
+    stamp,
+    shared: f.shared,
+    own: f.own,
+    imports: imports.map(relOf),
+    causes: f.causes,
+    topCauses: f.topCauses,
+    undoes: f.undoes,
+  };
   storedChanged = true;
   return f;
 }
@@ -200,15 +457,32 @@ function storeFacts(): void {
  * when it may share its worker's modules with other files.
  */
 export function nodeIsolationReasons(file: string): string[] {
+  return isolationOf(file).reasons;
+}
+
+/**
+ * The reasons of UNDOABLE_REASONS a node test file (path relative to the root) shows and undoes
+ * itself; they are not among its `nodeIsolationReasons`.
+ */
+export function nodeUndoneReasons(file: string): string[] {
+  return isolationOf(file).undone;
+}
+
+function isolationOf(file: string): { reasons: string[]; undone: string[] } {
   const reasons = new Set<string>();
   if (ISOLATED_DIRS.some((dir) => file.startsWith(`${dir}/`))) {
     reasons.add('isolation or permission suite');
   }
   const state = MODULE_STATE_FILES[file];
   if (state) reasons.add(state);
+  const keep = KEEP_ISOLATED_FILES[file];
+  if (keep) reasons.add(keep);
   const start = join(root, file);
-  if (!existsSync(start)) return [...reasons].sort();
-  for (const why of factsOf(start).own) reasons.add(why);
+  if (!existsSync(start)) return { reasons: [...reasons].sort(), undone: [] };
+  const own = factsOf(start);
+  for (const why of own.own) reasons.add(why);
+  const causes = new Set<string>();
+  const helperTop = new Set<string>();
   const seen = new Set<string>();
   const stack = [start];
   while (stack.length > 0) {
@@ -217,9 +491,20 @@ export function nodeIsolationReasons(file: string): string[] {
     seen.add(abs);
     const f = factsOf(abs);
     for (const why of f.shared) reasons.add(why);
+    for (const c of f.causes) causes.add(c);
+    if (abs !== start) for (const c of f.topCauses) helperTop.add(c);
     stack.push(...f.imports);
   }
-  return [...reasons].sort();
+  const undone: string[] = [];
+  for (const [why, list] of Object.entries(UNDOABLE_REASONS)) {
+    if (!reasons.has(why)) continue;
+    const shown = list.map((_, i) => `${why}#${i}`).filter((c) => causes.has(c));
+    if (shown.length > 0 && shown.every((c) => !helperTop.has(c) && own.undoes.includes(c))) {
+      reasons.delete(why);
+      undone.push(why);
+    }
+  }
+  return { reasons: [...reasons].sort(), undone: undone.sort() };
 }
 
 /**
@@ -278,7 +563,24 @@ export function globMatches(file: string, glob: string): boolean {
   return match(file);
 }
 
-const isolatedFiles = nodeTestFiles().filter((f) => nodeIsolationReasons(f).length > 0);
+/**
+ * Node files that run alone, after every other file of the run (project `node-alone`: one worker,
+ * a fresh module context, the same environment and setup; Vitest runs such a project as a group
+ * of its own at the end). Only files that are measured to be near their 5 s limit even with
+ * nothing else running, so that the load of a full run pushes them over it.
+ */
+export const ALONE_FILES: Record<string, string> = {
+  // A fresh connection per table, role and tenant database in every test: 3.7 to 4.1 s a test
+  // alone under `pnpm test:split` (two tenant databases), 4.1 to 4.4 s a test beside the suite
+  // in `pnpm verify`; 5 s timeouts in whole `pnpm test:split` runs while other files ran beside
+  // it (TVSPS04 review, TVSPS05).
+  'packages/db/test/contract/sql-isolation.test.ts': 'near its 5 s limit when not alone',
+};
+const aloneGlobs = Object.keys(ALONE_FILES).map(literalGlob);
+
+const isolatedFiles = nodeTestFiles().filter(
+  (f) => !(f in ALONE_FILES) && nodeIsolationReasons(f).length > 0,
+);
 storeFacts();
 const isolatedGlobs = [...ISOLATED_SUITES, ...isolatedFiles.map(literalGlob)];
 
@@ -347,18 +649,19 @@ export default defineConfig({
     sequence: process.argv.some((a) => a.startsWith('--sequence.shuffle'))
       ? {}
       : { sequencer: SlowFirstSequencer },
-    // One worker per CPU (Vitest's default leaves one free): measured faster on 4 CPUs (TVSPS04).
-    // `pnpm test:split` keeps Vitest's default: every database test there works on three
-    // databases, and the contract suite that opens a connection per table and role
-    // (sql-isolation.test.ts, about 3.4 s a test alone) went past its 5 s with four workers.
-    maxWorkers: split ? Math.max(1, availableParallelism() - 1) : availableParallelism(),
+    // One worker per CPU (Vitest's default leaves one free): measured faster on 4 CPUs (TVSPS04),
+    // for `pnpm test:split` too (TVSPS05a: 758 s with four workers, against 1,038 s and two
+    // time-limit failures with three). Split kept one worker less only for the contract suite
+    // that opens a connection per table and role (sql-isolation.test.ts); it runs alone in
+    // `node-alone` now, after every other file.
+    maxWorkers: availableParallelism(),
     projects: [
       {
         test: {
           name: 'node',
           environment: 'node',
           include: nodeInclude,
-          exclude: [...exclude, ...isolatedGlobs],
+          exclude: [...exclude, ...isolatedGlobs, ...aloneGlobs],
           env,
           globalSetup,
           isolate: false,
@@ -369,9 +672,21 @@ export default defineConfig({
           name: 'node-isolated',
           environment: 'node',
           include: isolatedGlobs,
+          exclude: [...exclude, ...aloneGlobs],
+          env,
+          globalSetup,
+        },
+      },
+      {
+        test: {
+          name: 'node-alone',
+          environment: 'node',
+          include: aloneGlobs,
           exclude,
           env,
           globalSetup,
+          isolate: true,
+          maxWorkers: 1,
         },
       },
       {

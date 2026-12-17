@@ -14,6 +14,12 @@ import { psql } from '../../db/lib.mjs';
 // @ts-expect-error a plain module without types
 import { checkRestored, logRestore, main, parseStarted, timing } from '../hosted-restore.mjs';
 
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
+
 const PREFIX = 'erp_hosted_restore_';
 const name = `${PREFIX}${randomBytes(4).toString('hex')}`;
 const base = new URL(loadDbEnv('migrator', process.env).platformUrl);

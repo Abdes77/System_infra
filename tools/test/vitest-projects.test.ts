@@ -5,17 +5,23 @@
 // working directory, fake timers, spy, change module state, add process listeners, read module
 // state another file changes, or belong to the isolation and permission suites), `node` for the
 // rest, which share their worker's modules.
-import { readdirSync, readFileSync } from 'node:fs';
-import { matchesGlob } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
+import { join, matchesGlob } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
 import config, {
+  ALONE_FILES,
   globMatches,
   ISOLATION_PATTERNS,
+  KEEP_ISOLATED_FILES,
   literalGlob,
   MODULE_STATE_FILES,
   nodeIsolationReasons,
   nodeTestFiles,
+  nodeUndoneReasons,
   SlowFirstSequencer,
+  scanTopLevel,
+  UNDOABLE_REASONS,
 } from '../../vitest.config.ts';
 
 type Project = {
@@ -27,9 +33,11 @@ type Project = {
     env: Record<string, string>;
     globalSetup?: string[];
     isolate?: boolean;
+    maxWorkers?: number;
   };
 };
 const projects = (config as { test: { projects: Project[] } }).test.projects;
+const maxWorkers = (config as { test: { maxWorkers?: number } }).test.maxWorkers;
 const project = (name: string) => projects.find((p) => p.test.name === name)?.test;
 
 function projectsOf(file: string): string[] {
@@ -64,6 +72,13 @@ describe('vitest projects', () => {
     });
   }
 
+  it('runs one worker per CPU, under `pnpm test:split` too', () => {
+    // This file runs in `pnpm test` (ERP_TEST_ENV unset) and in `pnpm test:split`
+    // (ERP_TEST_ENV=split), so the case pins the worker count of both runs (TVSPS05a).
+    expect(maxWorkers).toBe(availableParallelism());
+    expect(project('node-alone')?.maxWorkers).toBe(1);
+  });
+
   it('runs tools tests in node and app tests in browser', () => {
     expect(projectsOf('tools/test/a.test.ts')).toEqual(['node']);
     expect(projectsOf('apps/client/src/a.test.tsx')).toEqual(['browser']);
@@ -83,7 +98,9 @@ describe('the node side: shared and isolated files', () => {
     const wrong: { file: string; projects: string[]; reasons: string[] }[] = [];
     for (const file of files) {
       const reasons = nodeIsolationReasons(file);
-      const want = [reasons.length > 0 ? 'node-isolated' : 'node'];
+      const want = [
+        file in ALONE_FILES ? 'node-alone' : reasons.length > 0 ? 'node-isolated' : 'node',
+      ];
       const got = projectsOf(file);
       if (JSON.stringify(got) !== JSON.stringify(want))
         wrong.push({ file, projects: got, reasons });
@@ -122,8 +139,15 @@ describe('the node side: shared and isolated files', () => {
     expect(shared.length).toBeGreaterThan(100);
     for (const file of shared) {
       const text = readFileSync(file, 'utf8');
+      const hooks = scanTopLevel(text)?.afterHooks.join('\n') ?? '';
       for (const [why, re] of Object.entries(ISOLATION_PATTERNS)) {
-        expect(re.test(text), `${file}: ${why}`).toBe(false);
+        if (!re.test(text)) continue;
+        // only a reason the file undoes itself (TVSPS05a), with each of its causes undone in a
+        // top-level after hook of the file; every other reason never in a shared file
+        expect(nodeUndoneReasons(file), `${file}: ${why}`).toContain(why);
+        for (const { cause, undo } of UNDOABLE_REASONS[why] ?? []) {
+          if (cause.test(text)) expect(undo.test(hooks), `${file}: ${why}, undone`).toBe(true);
+        }
       }
     }
   });
@@ -176,7 +200,14 @@ describe('the node side: shared and isolated files', () => {
     });
     expect(users.length).toBeGreaterThan(0);
     for (const file of users) {
-      expect(nodeIsolationReasons(file), file).toContain('stubs env or globals');
+      // isolated through it, or undoing it in a top-level after hook of its own (TVSPS05a): the
+      // helper's reason is found either way
+      const hooks = scanTopLevel(readFileSync(file, 'utf8'))?.afterHooks.join('\n') ?? '';
+      if (/vi\.unstubAllEnvs\(\)/.test(hooks)) {
+        expect(nodeUndoneReasons(file), file).toContain('stubs env or globals');
+      } else {
+        expect(nodeIsolationReasons(file), file).toContain('stubs env or globals');
+      }
     }
   });
 
@@ -186,6 +217,34 @@ describe('the node side: shared and isolated files', () => {
       expect(files, file).toContain(file);
       expect(projectsOf(file), file).toEqual(['node-isolated']);
     }
+  });
+
+  it('keeps the files named in KEEP_ISOLATED_FILES isolated, with their reason, though they undo what they change', () => {
+    expect(Object.keys(KEEP_ISOLATED_FILES)).toContain(
+      'packages/server-admin/test/gate/entry.test.ts',
+    );
+    for (const [file, why] of Object.entries(KEEP_ISOLATED_FILES)) {
+      expect(files, file).toContain(file);
+      expect(nodeIsolationReasons(file), file).toContain(why);
+      expect(projectsOf(file), file).toEqual(['node-isolated']);
+    }
+  });
+
+  it('runs the files named in ALONE_FILES in `node-alone`: one worker, isolated, same environment and setup', () => {
+    const alone = project('node-alone');
+    const shared = project('node');
+    expect(Object.keys(ALONE_FILES)).toContain('packages/db/test/contract/sql-isolation.test.ts');
+    for (const file of Object.keys(ALONE_FILES)) {
+      expect(files, file).toContain(file);
+      expect(projectsOf(file), file).toEqual(['node-alone']);
+    }
+    // a file next to it stays where it was
+    expect(projectsOf('packages/db/test/contract/zz-added-later.test.ts')).toEqual(['node']);
+    expect(alone?.maxWorkers).toBe(1);
+    expect(alone?.isolate).toBe(true);
+    expect(alone?.environment).toBe(shared?.environment);
+    expect(alone?.env).toEqual(shared?.env);
+    expect(alone?.globalSetup).toEqual(shared?.globalSetup);
   });
 
   it('gives both node projects the same environment and setup; only `node` shares modules', () => {
@@ -216,6 +275,153 @@ describe('the node side: shared and isolated files', () => {
       ['a/b[1].test.ts', 'a/b[[]1[]].test.ts'],
     ] as const) {
       expect(globMatches(file, glob), `${file} ${glob}`).toBe(matchesGlob(file, glob));
+    }
+  });
+});
+
+describe('a file that undoes what it changes', () => {
+  // Fixture files in a scratch folder under the root (as test files and helpers are found).
+  const dir = mkdtempSync(join('.tmp', 'undo-'));
+  mkdirSync(dir, { recursive: true });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const file = (name: string, text: string) => {
+    writeFileSync(join(dir, name), text);
+    return join(dir, name);
+  };
+  const head = "import { afterAll, afterEach, describe, it, vi } from 'vitest';\n";
+
+  it('reads the top level of a file: after hooks, comments, strings, templates and regular expressions', () => {
+    const text = [
+      head,
+      "const a = '}{(';",
+      'const b = "})]";',
+      ['const c = `x $', '{`$', '{"}"}`} {`;'].join(''),
+      'const d = /[/}]\\/{/g.test(a) ? 1 / 2 : 0;',
+      '// afterAll(() => vi.unstubAllEnvs()) {',
+      '/* afterEach(() => { */',
+      'afterEach(() => vi.unstubAllEnvs());',
+      "describe('x', () => {",
+      '  afterAll(() => vi.restoreAllMocks());',
+      "  it('y', () => vi.stubEnv('A', '}'));",
+      '});',
+      'afterAll(async () => { await Promise.resolve(c); vi.useRealTimers(); });',
+      'export const e = { a, b, d };',
+    ].join('\n');
+    const scan = scanTopLevel(text);
+    expect(scan).not.toBeNull();
+    expect(scan?.afterHooks.map((h) => h.replace(/\s+/g, ' '))).toEqual([
+      'afterEach(() => vi.unstubAllEnvs())',
+      'afterAll(async () => { await Promise.resolve(c); vi.useRealTimers(); })',
+    ]);
+    // the stub inside the describe is not at the top level
+    expect(scan?.depth[text.indexOf("vi.stubEnv('A'")]).toBeGreaterThan(0);
+    expect(scan?.depth[text.indexOf('export const e')]).toBe(0);
+    // text that does not end balanced is not read
+    expect(scanTopLevel(`${head}describe('x', () => {`)).toBeNull();
+    expect(scanTopLevel("const s = 'open;\n")).toBeNull();
+  });
+
+  it('shares a file only when a top-level after hook of the file undoes every cause', () => {
+    const reasonsOf = (name: string, text: string) => nodeIsolationReasons(file(name, text));
+    const stub = "describe('x', () => { it('y', () => { vi.stubEnv('A', '1'); }); });\n";
+    // undone at the top level: shared, and the reason is named as undone
+    const undone = file('env-undone.ts', `${head}afterAll(() => vi.unstubAllEnvs());\n${stub}`);
+    expect(nodeIsolationReasons(undone)).toEqual([]);
+    expect(nodeUndoneReasons(undone)).toEqual(['stubs env or globals']);
+    expect(
+      reasonsOf('env-each.ts', `${head}afterEach(() => {\n  vi.unstubAllEnvs();\n});\n${stub}`),
+    ).toEqual([]);
+    // not undone, undone only inside a describe, in a comment or a string, or by another call
+    expect(reasonsOf('env-kept.ts', `${head}${stub}`)).toEqual(['stubs env or globals']);
+    expect(
+      reasonsOf(
+        'env-nested.ts',
+        `${head}describe('x', () => { afterEach(() => vi.unstubAllEnvs()); it('y', () => { vi.stubEnv('A', '1'); }); });\n`,
+      ),
+    ).toEqual(['stubs env or globals']);
+    expect(
+      reasonsOf(
+        'env-comment.ts',
+        `${head}afterAll(() => {\n  // vi.unstubAllEnvs();\n});\n${stub}`,
+      ),
+    ).toEqual(['stubs env or globals']);
+    expect(
+      reasonsOf('env-string.ts', `${head}afterAll(() => { void 'vi.unstubAllEnvs()'; });\n${stub}`),
+    ).toEqual(['stubs env or globals']);
+    expect(
+      reasonsOf(
+        'global-wrong.ts',
+        `${head}afterAll(() => vi.unstubAllEnvs());\nit('y', () => { vi.stubEnv('A', '1'); vi.stubGlobal('fetch', null); });\n`,
+      ),
+    ).toEqual(['stubs env or globals']);
+    expect(
+      reasonsOf(
+        'global-both.ts',
+        `${head}afterAll(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });\nit('y', () => { vi.stubEnv('A', '1'); vi.stubGlobal('fetch', null); });\n`,
+      ),
+    ).toEqual([]);
+    // spies and fake timers, each with its own undo
+    const spy = "it('y', () => { vi.spyOn(console, 'warn'); });\n";
+    expect(
+      reasonsOf('spy-undone.ts', `${head}afterAll(() => vi.restoreAllMocks());\n${spy}`),
+    ).toEqual([]);
+    expect(reasonsOf('spy-kept.ts', `${head}afterAll(() => vi.unstubAllEnvs());\n${spy}`)).toEqual([
+      'spies on shared objects',
+    ]);
+    const timers = "it('y', () => { vi.useFakeTimers(); });\n";
+    expect(
+      reasonsOf('timers-undone.ts', `${head}afterEach(() => vi.useRealTimers());\n${timers}`),
+    ).toEqual([]);
+    expect(reasonsOf('timers-kept.ts', `${head}${timers}`)).toEqual(['fakes timers']);
+    // what cannot be undone this way keeps the file isolated
+    expect(
+      reasonsOf(
+        'mock-and-env.ts',
+        `${head}vi.mock('./x.ts');\nafterAll(() => vi.unstubAllEnvs());\n${stub}`,
+      ),
+    ).toEqual(['mocks modules']);
+    expect(
+      reasonsOf(
+        'env-write.ts',
+        `${head}afterAll(() => vi.unstubAllEnvs());\nprocess.env.A = '1';\n`,
+      ),
+    ).toEqual(['writes process.env']);
+  });
+
+  it('counts a helper’s cause undone only by the test file, and never one at the helper’s top level', () => {
+    file(
+      'helper-fn.ts',
+      "import { vi } from 'vitest';\nexport function use(): void {\n  vi.stubEnv('A', '1');\n}\n",
+    );
+    file(
+      'helper-top.ts',
+      "import { vi } from 'vitest';\nvi.stubEnv('A', '1');\nexport const x = 1;\n",
+    );
+    file(
+      'helper-undoes.ts',
+      "import { afterAll, vi } from 'vitest';\nafterAll(() => vi.unstubAllEnvs());\nexport function use(): void {\n  vi.stubEnv('A', '1');\n}\n",
+    );
+    const user = (name: string, helper: string, undo: boolean) =>
+      nodeIsolationReasons(
+        file(
+          name,
+          `${head}import { use } from './${helper}';\n${undo ? 'afterAll(() => vi.unstubAllEnvs());\n' : ''}it('y', () => { use(); });\n`,
+        ),
+      );
+    expect(user('uses-fn.ts', 'helper-fn.ts', true)).toEqual([]);
+    expect(user('uses-fn-kept.ts', 'helper-fn.ts', false)).toEqual(['stubs env or globals']);
+    expect(user('uses-top.ts', 'helper-top.ts', true)).toEqual(['stubs env or globals']);
+    // a helper's own hook runs only for the first file of a shared worker that imports it
+    expect(user('uses-helper-hook.ts', 'helper-undoes.ts', false)).toEqual([
+      'stubs env or globals',
+    ]);
+  });
+
+  it('moves no file of the isolation and permission suites, whatever it undoes', () => {
+    for (const f of nodeTestFiles().filter((x) =>
+      /^(packages\/server\/test\/(isolation|permissions)\/|packages\/permissions\/test\/)/.test(x),
+    )) {
+      expect(nodeIsolationReasons(f), f).toContain('isolation or permission suite');
     }
   });
 });

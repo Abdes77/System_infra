@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-15T16:53:48Z",
   "runner": "016VpDmk5CintHhsrZHPyQ2e",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TVSPS05a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "6d8b346faaad44a732e3fc1fd90f701bae05346d",
+    "issued": false,
+    "issued_at": "2026-12-16T22:43:53Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TVSPS01": {
       "status": "done",
@@ -52,7 +61,7 @@
     },
     "TVSPS05a": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescue_child": true,
       "corrected": 1
     }
@@ -74,6 +83,5 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TVSPS05.md) says:\n# TVSPS05 · The slowest test files by cause, until `pnpm verify` ends under 1,000 s\n\nBlocked on the numbers, after all 8 full verify runs the brief allows.\n\nThe last two runs of the final tree passed, at 826.6 s and 921.2 s. Both are under the gate's 1,000 s, but the second is not at most 900 s.\n\nThe two runs are the same tree. Their gap shows how much the machine's speed moved during the step:\n- The CPU time used for the same work went from 2,784 CPU-s (run 7) to 3,046 CPU-s (run 8), read from `/proc/stat`.\n- The same tree before run 7, without the `kpi.test.ts` lock (runs 5 and 6), took 915.4 and 915.3 s.\n\n`pnpm test:split` took 1,212.4 s, over its 960 s limit. It failed on the frozen `sql-isolation.test.ts`, which went past its 5 s limit; that test was not changed (see \"What is left\").\n\nThe repairs took:\n- the summed file time from 2,467.5 s (run 1, base tree) to 2,113.6 to 2,275.4 s (runs 7 and 8);\n- the eight repaired files from 385.4 s to 173.3 to 176.3 s together, measured beside the suite.\n\nThey also removed the 5 s failures that stopped runs 2, 3 and 4. Readings are from 16 December 2026, 14:24 to 19:45 UTC, on this 4-CPU container. `pnpm verify` runs its tests with four w",
     "log": null,
     "at": "2026-12-16T19:40:19Z"
-  },
-  "reason": "correcting rescue child TVSPS05a"
+  }
 }
