@@ -118,6 +118,8 @@ export const records = {
    * Creates or updates records from CSV text (at most 5,000 rows and 5 MB), each row through the
    * record store. `dryRun` validates without writing. `errors` holds the first 100 row errors:
    * `row` counts the header as row 1, `field` is a short key and `message` a reason code.
+   * `notices` (absent when empty) names by short key each column the import did not take:
+   * `computed`, the column of a computed field, whose value the store gives.
    */
   importCsv: procedure({ ...csv, effect: 'change' })
     .input(
@@ -138,6 +140,7 @@ export const records = {
         errors: z.array(
           z.object({ row: z.number().int(), field: z.string().nullable(), message: z.string() }),
         ),
+        notices: z.array(z.object({ field: z.string(), code: z.enum(['computed']) })).optional(),
       }),
     ),
   /**
