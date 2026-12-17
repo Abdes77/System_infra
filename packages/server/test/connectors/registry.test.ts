@@ -37,7 +37,7 @@ const def = (over: Partial<ConnectorDef>): ConnectorDef => ({
 
 describe('registry', () => {
   it('holds http and slack, each with a known feature key, and the three connector keys exist', () => {
-    expect(connectorTypes().map((c) => c.key)).toEqual(['http', 'slack']);
+    expect(connectorTypes().map((c) => c.key)).toEqual(['http', 'slack', 'calendly']);
     expect(getConnector('http')).toBe(http);
     expect(getConnector('slack')).toBe(slack);
     expect(getConnector('nope')).toBeUndefined();
@@ -57,7 +57,7 @@ describe('registry', () => {
     expect(() =>
       defineConnector(def({ key: 'probe3', test: { operation: 'missing', input: {} } })),
     ).toThrow(/tests a missing operation/);
-    expect(connectorTypes().map((c) => c.key)).toEqual(['http', 'slack']);
+    expect(connectorTypes().map((c) => c.key)).toEqual(['http', 'slack', 'calendly']);
   });
 
   it('labels are catalog keys of the connectors namespace present in the client catalog', () => {
@@ -139,7 +139,7 @@ describe('registry', () => {
   });
 
   it('the package export registers both connectors and holds no secret, call, store or adapter code', () => {
-    expect(published.connectorTypes().map((c) => c.key)).toEqual(['http', 'slack']);
+    expect(published.connectorTypes().map((c) => c.key)).toEqual(['http', 'slack', 'calendly']);
     expect(published.getConnector('slack')).toBe(slack);
     const pkg = JSON.parse(readFileSync('packages/server/package.json', 'utf8')) as {
       exports: Record<string, string>;

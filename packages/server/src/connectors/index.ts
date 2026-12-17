@@ -35,6 +35,7 @@ export {
   updateConnection,
 } from './store.ts';
 export { connectorText } from './text.ts';
+export { CALENDLY_HOST, CALENDLY_WEBHOOK_EVENTS, calendly } from './types/calendly.ts';
 export {
   buildUrl,
   convertOutput,
