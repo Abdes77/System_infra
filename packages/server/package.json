@@ -14,7 +14,8 @@
     "./connectors/registry": "./src/connectors/types/index.ts",
     "./print": "./src/print/index.ts",
     "./domain": "./src/domain.ts",
-    "./portal": "./src/portal/index.ts"
+    "./portal": "./src/portal/index.ts",
+    "./shutdown": "./src/shutdown.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
