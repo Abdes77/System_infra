@@ -198,3 +198,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-17 13:45 UTC: OWNER (in this session): step-gate verify_timeout_s 900 -> 1,000 for every track plan; acceptance limit stays 1,000 s. Resuming TDSN; all running tracks told.
 - 2026-12-17 13:55 UTC: OWNER (approved in this session): scope adds scaling groups. 12 of 14 places used: starting TS7D and TS9M now; TS6A, TS7A, TS9A, TS10A start as places free.
 - 2026-12-17 19:55 UTC: TS7D PR 52 ready (head 9f8a0a03, verify+e2e green); independent review OK TO MERGE, three SHOULD items added to TS7E's spec; merge request sent.
+- 2026-12-17 19:58 UTC: TS7D merged (0d894360, PR 52). Budget rule added to CHAIN.md (no suite dropped; lower measured timeouts, >=1.5x margin).
