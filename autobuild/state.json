@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-17T11:09:44Z",
+  "runner": "01LiNex3UuMZrMRpkmqw1JB8",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "T19AS01",
+    "T19AS02",
+    "T19AS03",
+    "T19AS04",
+    "T19AS05",
+    "T19AS06",
+    "T19AS14",
+    "T19AS07",
+    "T19AS08",
+    "T19AS09",
+    "T19AS10",
+    "T19AS11",
+    "T19AS12",
+    "T19AS13"
+  ],
+  "watchdog": null
+}
