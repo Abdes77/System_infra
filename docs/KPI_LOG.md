@@ -852,3 +852,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-17 | TVSP close | KVSP1 | 898.3 s warm, 973.0 s cold (TURBO_FORCE=true), 903.6 s warm; 3 test workers on 4 CPUs | under the 1,000 s limit after the closing repair (one CPU left to PostgreSQL); the readings of TVSPS06 had 4 workers |
 | 2026-12-17 | TVSP close | KVSP1 | GitHub verify of the pull request: 741.7 s (typecheck 38.8, lint 4.0, check 50.1; job 50048232145, 4 vCPUs) | main's last GitHub verify 1,036 s (run 48975262326): not slower |
 | 2026-12-17 | TVSP close | KVSP2 | 905 files, 32,444 tests (30 skipped) | 2 more than TVSPS06: the pins of workersFor and lanesFor; none of the baseline lost |
+| 2026-12-17 | S066 | K5 | signup 4.01 s; provisioning 0.66 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-17 | S081 | K6 | navigation p95 54.2 ms; shell 299.44 kB gzip | target met; visited p95 48.1 ms, hovered p95 54.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | T09BS05 | KS2 | split of 2000000 records in 3.1 min; longest lock 5 ms | target met; 1001 tenants moved |
+| 2026-12-17 | T09BS05 | K3 | list p95 56 ms; total 506.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |

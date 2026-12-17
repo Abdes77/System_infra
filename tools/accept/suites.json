@@ -130,7 +130,7 @@
       "id": "kpi:k7",
       "command": "pnpm kpi:k7",
       "step": "S029",
-      "timeout": 120,
+      "timeout": 110,
       "kpi": "K7"
     },
     {
@@ -473,6 +473,12 @@
       "command": "ERP_KW=1 pnpm test packages/server/test/workflows/leak.test.ts packages/server/test/workflows/exactly-once.test.ts packages/server/test/workflows/latency.test.ts packages/server/test/workflows/triggers.test.ts packages/server/test/workflows/flow.test.ts packages/server/test/procedures/workflows.test.ts",
       "step": "T08ES15",
       "timeout": 360
+    },
+    {
+      "id": "views-resolve",
+      "command": "pnpm test packages/config/test/views-resolve.test.ts",
+      "step": "T09BS02",
+      "timeout": 30
     }
   ]
 }
