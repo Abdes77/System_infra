@@ -212,6 +212,9 @@ export interface TextOptions {
   readonly maxLength?: number;
 }
 
+/** Half a surrogate pair: a high half without its low half after it, or a low half on its own. */
+const HALF_PAIR = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
 function text(options: TextOptions = {}): Field<string, TextDescription> {
   const format = options.format ?? 'plain';
   if (!TEXT_FORMATS.includes(format)) refuse(`Unknown text format "${String(format)}".`);
@@ -251,8 +254,9 @@ function text(options: TextOptions = {}): Field<string, TextDescription> {
         ctx.addIssue({ code: 'custom', message: 'single_line', input: value });
         return;
       }
-      // PostgreSQL cannot store U+0000 in jsonb; refuse it here instead of failing the write.
-      if (value.includes('\u0000')) {
+      // PostgreSQL cannot store U+0000 or half a surrogate pair in jsonb; refuse them here
+      // instead of failing the write with a database error (TSETS09).
+      if (value.includes('\u0000') || HALF_PAIR.test(value)) {
         ctx.addIssue({ code: 'custom', message: 'unsavable_character', input: value });
         return;
       }

@@ -196,6 +196,40 @@ describe('set, list and remove', () => {
     const list = await call('staff.settingPresets.list', { preset });
     expect((list.data as { rows: unknown[] }).rows).toEqual([]);
   });
+
+  it('F-30: remove and a list cursor refuse a module or key the table cannot hold, never a 500', async () => {
+    for (const [input, issue] of [
+      [
+        { module: 'a\u0000b', key: 'reply.limit' },
+        { path: 'module', code: 'invalid_module' },
+      ],
+      [
+        { module: MODULE, key: 'reply.\u0000' },
+        { path: 'key', code: 'invalid_key' },
+      ],
+      [
+        { module: 'Not A Module', key: 'reply.limit' },
+        { path: 'module', code: 'invalid_module' },
+      ],
+      [
+        { module: MODULE, key: '__proto__' },
+        { path: 'key', code: 'invalid_key' },
+      ],
+    ] as const) {
+      const res = await call('staff.settingPresets.remove', { preset: NAMED, ...input });
+      expect(res.status, JSON.stringify(input)).toBe(422);
+      expect(issuesOf(res.data)).toEqual([issue]);
+    }
+    for (const last of [
+      ['a\u0000b', 'reply.limit'],
+      [MODULE, 'reply\u0000'],
+    ]) {
+      const cursor = Buffer.from(JSON.stringify(last), 'utf8').toString('base64url');
+      const res = await call('staff.settingPresets.list', { preset: NAMED, cursor });
+      expect(res.status, JSON.stringify(last)).toBe(422);
+      expect(issuesOf(res.data)).toEqual([{ path: 'cursor', code: 'invalid_cursor' }]);
+    }
+  });
 });
 
 describe('set refuses before it writes', () => {

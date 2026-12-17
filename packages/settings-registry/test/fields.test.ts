@@ -49,6 +49,17 @@ describe('text', () => {
     expect(codes(tags, ['ok', '\u0000'])).toHaveLength(1);
   });
 
+  it('refuses half a surrogate pair, which a jsonb column cannot hold either (TSETS09, F-29)', () => {
+    for (const value of ['a\ud800', '\udc00b', 'x\udbffy', '\udc00\ud800']) {
+      expect(codes(f.text(), value), JSON.stringify(value)).toEqual(['custom:unsavable_character']);
+    }
+    expect(codes(f.text({ multiline: true }), 'line\n\udfff')).toEqual([
+      'custom:unsavable_character',
+    ]);
+    // A whole pair is one character and is kept.
+    expect(parse(f.text(), 'ok \ud83d\ude00')).toEqual({ ok: true, value: 'ok \ud83d\ude00' });
+  });
+
   it("treats the empty string as 'not set' when the field allows it, whatever the format", () => {
     expect(parse(f.text({ format: 'email' }), '')).toEqual({ ok: true, value: '' });
     expect(parse(f.text({ format: 'email', minLength: 1 }), '').ok).toBe(false);
@@ -193,6 +204,23 @@ describe('list, object, nullable', () => {
     expect(codes(field, { hot: 70, warm: 40, cold: 1 })).toEqual(['unrecognized_keys']);
     expect(parse(field, null).ok).toBe(false);
     expect(parse(field, [70, 40]).ok).toBe(false);
+  });
+
+  it('refuses an own __proto__ or constructor member of a parsed value and pollutes nothing (TSETS09)', () => {
+    const item = f.object({ a: { labelKey: 'test:a', field: f.number({ min: 0, max: 9 }) } });
+    const list = f.list(item, { maxItems: 3 });
+    const before = Object.keys(Object.prototype).length;
+    for (const text of [
+      '{"a":1,"__proto__":{"polluted":true}}',
+      '{"a":1,"constructor":{"prototype":{"polluted":true}}}',
+      '{"__proto__":{"a":1}}',
+    ]) {
+      // JSON.parse makes `__proto__` an own member, as a request body does.
+      expect(codes(item, JSON.parse(text)), text).toContain('unrecognized_keys');
+      expect(codes(list, [JSON.parse(text)]), text).toContain('unrecognized_keys');
+    }
+    expect(Object.prototype).not.toHaveProperty('polluted');
+    expect(Object.keys(Object.prototype).length).toBe(before);
   });
 
   it('refuses bad property names and label keys', () => {

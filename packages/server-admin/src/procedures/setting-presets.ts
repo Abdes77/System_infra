@@ -9,7 +9,7 @@
 // declaration before it is stored; the reader validates it again when it resolves.
 import { authDb } from '@erp/db';
 import { moduleSettingsRegistry } from '@erp/server';
-import { validateSetting } from '@erp/settings-registry';
+import { KEY_PATTERN, MODULE_PATTERN, validateSetting } from '@erp/settings-registry';
 import { impl } from './base.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -40,11 +40,14 @@ const cursorOf = (module: string, key: string): string =>
 function readCursor(errors: unknown, cursor: string): [string, string] {
   try {
     const parsed: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    // Only a module and key the table can hold: a cursor is the caller's text (TSETS09).
     if (
       Array.isArray(parsed) &&
       parsed.length === 2 &&
       typeof parsed[0] === 'string' &&
-      typeof parsed[1] === 'string'
+      typeof parsed[1] === 'string' &&
+      MODULE_PATTERN.test(parsed[0]) &&
+      KEY_PATTERN.test(parsed[1])
     ) {
       return [parsed[0], parsed[1]];
     }
@@ -144,6 +147,11 @@ export const settingPresetsSet = impl.staff.settingPresets.set.handler(
 export const settingPresetsRemove = impl.staff.settingPresets.remove.handler(
   async ({ input, context, errors }) => {
     checkPreset(errors, input.preset);
+    // A row of a setting no longer declared can still be removed, so the names are checked by the
+    // patterns of the table, not the registry: text the table cannot hold (a NUL character) is a
+    // refusal, never a database error (TSETS09).
+    if (!MODULE_PATTERN.test(input.module)) invalid(errors, 'module', 'invalid_module');
+    if (!KEY_PATTERN.test(input.key)) invalid(errors, 'key', 'invalid_key');
     const removed = await authDb('admin').transaction(async (tx) => {
       const gone = await tx.query(
         `delete from platform.module_setting_presets

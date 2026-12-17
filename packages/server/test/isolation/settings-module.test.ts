@@ -25,7 +25,9 @@
 //  11  staff: support lists but does not write; an invalid preset value is refused; assigning A
 //      leaves B's resolution unchanged;
 //  12  a sensitive value is in no audit row, outbox payload, log line or error text;
-//  13  in the read-only billing stage set and reset answer 402 TENANT_READ_ONLY, get answers.
+//  13  in the read-only billing stage set and reset answer 402 TENANT_READ_ONLY, get answers;
+//  14  (TSETS09, F-29) text a jsonb column cannot hold (half a surrogate pair) is a VALIDATION
+//      refusal of the tenant's set and of the staff's preset set, never a 500, nothing written.
 import './faults.ts';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -1008,5 +1010,38 @@ describe('TSET attack cases (K1, autobuild/SPEC.md Q37.125)', () => {
       await overdueFor(a.tenantId, null);
     }
     expect(await tenantState(a.tenantId)).toBe(stateA);
+  });
+
+  it('TSET attack 14 (F-29): half a surrogate pair in a text value is a VALIDATION refusal of set and of the staff preset set, never a 500, and nothing is written', async () => {
+    const stateB = await tenantState(b.tenantId);
+    const rowsBefore = await presetRows();
+    const answers: unknown[] = [];
+    const logged = await logsOf(async () => {
+      for (const [key, value] of [
+        ['reply.greeting', `\ud800-half-${RUN}`],
+        ['text.note', `low-\udc00-half-${RUN}`],
+        ['text.note', `swapped-\udc00\ud800-${RUN}`],
+        ['alerts.recipient', `\udbff-half-${RUN}@acme-roofing.test`],
+      ] as const) {
+        const tenant = await set(b, key, value, null);
+        expect(tenant.status, `${key} ${JSON.stringify(tenant.data)}`).toBe(422);
+        expect(tenant.data.code).toBe('VALIDATION');
+        expect(tenant.data.data?.issues).toEqual([{ path: 'value', code: 'custom' }]);
+        const preset = await staffCall('staff.settingPresets.set', {
+          preset: PLAN_PRESET,
+          module: M,
+          key,
+          value,
+        });
+        expect(preset.status, `${key} ${JSON.stringify(preset.data)}`).toBe(422);
+        expect(codeOf(preset.data)).toBe('VALIDATION');
+        answers.push(tenant.data, preset.data);
+      }
+    });
+    expect(await tenantState(b.tenantId)).toBe(stateB);
+    expect(await presetRows()).toBe(rowsBefore);
+    const trail = JSON.stringify({ answers, logged });
+    expect(trail).not.toContain(`half-${RUN}`);
+    expect(trail).not.toContain(`swapped-`);
   });
 });
