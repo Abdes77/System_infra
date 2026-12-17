@@ -574,6 +574,28 @@ describe('the / home redirect and the /p/ pages load their data first (QDSN.8)',
     }
   });
 
+  it('(c) a sidebar click still loading is dropped when the address changes another way meanwhile', async () => {
+    const app = await mountApp(`/p/${PAGE_A}`);
+    await pageWithData(app, PAGE_A);
+    fake.gates[READ_B] = gate();
+    const link = app.host.querySelector<HTMLAnchorElement>(
+      `[data-slot="sidebar"] a[href="/p/${PAGE_B}"]`,
+    );
+    // To the next page (its read held), then to `/` through the router before it loaded.
+    await act(async () => link?.click());
+    await settle();
+    expect(fake.counts[READ_B]).toBe(1);
+    await app.go('/');
+    await vi.waitFor(() => expect(app.now().welcome).toBe(true));
+    await act(async () => fake.gates[READ_B]?.release());
+    await settle();
+    await pause(100);
+    // The late page does not take the user away from where they went.
+    expect(window.location.pathname).toBe('/');
+    expect(app.resolved()).toBe('/');
+    expect(app.now()).toMatchObject({ pageId: null, welcome: true });
+  });
+
   it("(d) a failed read leaves that block's own error state, never a blank page", async () => {
     await restart(() => {
       fake.failures[READ_B] = 'INTERNAL_SERVER_ERROR';

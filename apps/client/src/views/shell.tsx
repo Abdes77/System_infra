@@ -85,12 +85,17 @@ export function TenantShell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useCallback(
     (to: string) =>
-      navigateWhenLoaded(registry, to, (next) => {
-        ahead.current = next;
-        router.history.push(next);
-        // The address in the browser before the page is drawn, not a moment after.
-        router.history.flush();
-      }),
+      navigateWhenLoaded(
+        registry,
+        to,
+        (next) => {
+          ahead.current = next;
+          router.history.push(next);
+          // The address in the browser before the page is drawn, not a moment after.
+          router.history.flush();
+        },
+        () => router.history.location.href,
+      ),
     [router],
   );
   // The runtime's query client, the one the page route's loader reads into (`runtimeClient`).

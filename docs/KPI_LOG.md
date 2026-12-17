@@ -857,3 +857,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-17 | S081 | K6 | navigation p95 59.4 ms; shell 302.13 kB gzip | target met; visited p95 55.1 ms, hovered p95 59.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-17 | TDSNS15 | K6 | navigation p95 56.4 ms; shell 302.74 kB gzip | target met; visited p95 56.4 ms, hovered p95 45.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-17 | S081 | K6 | navigation p95 54.4 ms; shell 302.73 kB gzip | target met; visited p95 54.4 ms, hovered p95 38.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | S081 | K6 | navigation p95 50.2 ms; shell 302.75 kB gzip | target met; visited p95 50.2 ms, hovered p95 42 ms; browser test e2e/perf/navigation.spec.ts |

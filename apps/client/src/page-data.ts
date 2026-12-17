@@ -92,15 +92,19 @@ let latestNavigation = 0;
  * loaded first (`loadRuntimePage`), then the address changes with `push`. The address and the open
  * page then change together, so the address never names a page that is not on screen yet; the
  * route's loader finds the answers in the cache and does not wait again. A newer navigation drops
- * an older one that is still loading. Never throws: a failed read is the block's own error state.
+ * an older one that is still loading, and so does any other change of the address meanwhile (back,
+ * forward, a link of the router): `where` is the address now, read again once the page loaded.
+ * Never throws: a failed read is the block's own error state.
  */
 export function navigateWhenLoaded(
   registry: BlockRegistry,
   href: string,
   push: (href: string) => void,
+  where: () => string,
 ): void {
   const mine = ++latestNavigation;
+  const from = where();
   void loadRuntimePage(registry, href).then(() => {
-    if (mine === latestNavigation) push(href);
+    if (mine === latestNavigation && where() === from) push(href);
   });
 }
