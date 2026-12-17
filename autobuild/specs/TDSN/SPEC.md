@@ -67,3 +67,7 @@ modules and without a page reload.
 10. `TDSNS10` (opus, medium): second pack `compact-dark-topbar`; switching proven in component tests.
 11. `TDSNS11` (sonnet, medium): UI_DEFERRED rows (picker screen), docs (how to add a pack, ARCHITECTURE, HOWTO).
 12. `TDSNS12` (sonnet, medium): acceptance (verify, e2e unchanged, K6, K1 for the new procedures).
+
+## Added on resume (12 December 2026, owner's conversation)
+
+- **QDSN.8** The two loading texts TNAV2 left (no auth change allowed there): the `/` home redirect and the `/p/` custom-page blocks show a loading text while their data loads. Keep the previous content (route loader after the unchanged `beforeLoad`, or the pending component after the router's delay) so neither flashes a loading text; no change to sign-in redirects, guards or contracts; component tests in TNAV2's style, no new browser tests.

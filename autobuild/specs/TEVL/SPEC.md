@@ -77,19 +77,27 @@ store, the inbox's fixtures (TEVL2), changes to T13C's runner.
 
 None.
 
+## Change of 14 December 2026 (owner: no own AI harness; rule 14 first)
+
+Before writing anything, one quick search (installed packages, then npm; builder rule 14) for an
+existing MIT/MIT-0/Apache-2.0/BSD/ISC evaluation tool for LLM features (for example a scorer and
+LLM-as-judge library, or an eval runner with baselines and reports). Use what fits for the
+runner, scoring, judge, baselines and reports (Q37.104 to Q37.107), record the licence and the
+choice in docs/DECISIONS.md and THIRD_PARTY.md, and port from the source only what no library can
+know: the scenario matrix and oracle (Q37.102), the simulated customer (Q37.103), and the ports to
+our model adapter (Q37.101). Model calls go through the AI SDK on main (`ai`), never an own loop.
+If no tool fits, say why in the decision and keep the ported design, smaller.
+
 ## Step outline
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TEVLS01 | Package and ports | build | `packages/ai-evals` skeleton, ports, stand-ins, checks updated. Proven by `pnpm check`, `pnpm test packages/ai-evals` | opus, medium | opus, medium | Q37.100, Q37.101 |
-| TEVLS02 | Scenarios | build | Ported, domain-free; tests. Proven by the tests | opus, medium | opus, medium | Q37.102 |
-| TEVLS03 | Simulation | build | Ported; tests. Proven by the tests | opus, medium | opus, medium | Q37.103 |
-| TEVLS04 | Rule checks and score | build | Ported; tests. Proven by the tests | opus, medium | opus, medium | Q37.104 |
-| TEVLS05 | Judge and rubric | build | Ported; tests. Proven by the tests | opus, high | opus, medium | Q37.104 |
-| TEVLS06 | Runner, summary, verdict, baseline | build | Ported; file results; `baseline.test.ts` (KE2). Proven by the tests | opus, high | opus, medium | Q37.105 |
-| TEVLS07 | Reports and calibration | build | Ported; tests. Proven by the tests | opus, medium | opus, medium | Q37.106, Q37.107 |
-| TEVLS08 | Review | review | An agent on `opus` at `high` that saw none of the work: no model call without the port, no secret in results, the package boundary. Proven by `node tools/checks/findings.mjs --closed TEVLS08` | opus, high | — | Q37.100 |
-| TEVLS09 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,check:selftest --strict`; KE1, KE2; `e2e` untouched | opus, medium | opus, medium | all |
-| TEVLS10 | Documents | docs | `docs/ARCHITECTURE.md`, `docs/HOWTO.md` ("Evaluate an AI feature with @erp/ai-evals"), `docs/BUILD_REPORT.md`, `THIRD_PARTY.md`. Proven by `pnpm verify` | sonnet, medium | opus, medium | Q37.108 |
+| TEVLS01 | Search, decide, package and ports | build | Rule-14 search and decision (DECISIONS, THIRD_PARTY); `packages/ai-evals` skeleton, ports to the model adapter, stand-ins, checks updated. Proven by `pnpm check`, `pnpm test packages/ai-evals` | opus, high | opus, medium | Q37.100, Q37.101 |
+| TEVLS02 | Scenarios and simulation | build | Scenario matrix, oracle (domain-free) and simulated customer ported; tests. Proven by the tests | opus, medium | opus, medium | Q37.102, Q37.103 |
+| TEVLS03 | Grading | build | Rule checks, rubric, judge and score through the chosen library (or ported if none fits); tests. Proven by the tests | opus, medium | opus, medium | Q37.104 |
+| TEVLS04 | Runs, baseline, reports | build | Runner, summary, verdict, baseline comparison, reports and calibration through the chosen library; file results; `baseline.test.ts` (KE2). Proven by the tests | opus, high | opus, medium | Q37.105, Q37.106, Q37.107 |
+| TEVLS05 | Review | review | An agent on `opus` at `high` that saw none of the work: no model call outside the adapter, no secret in results, the package boundary, the library's licence. Proven by `node tools/checks/findings.mjs --closed TEVLS05` | opus, high | — | Q37.100 |
+| TEVLS06 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,check:selftest --strict`; KE1, KE2; `e2e` untouched | opus, medium | opus, medium | all |
+| TEVLS07 | Documents | docs | `docs/ARCHITECTURE.md`, `docs/HOWTO.md` ("Evaluate an AI feature with @erp/ai-evals"), `docs/BUILD_REPORT.md`, `THIRD_PARTY.md`. Proven by `pnpm verify` | sonnet, medium | opus, medium | Q37.108 |
 
-Order: as listed; TEVLS02 to TEVLS05 may run two at a time after TEVLS01.
+Order: as listed; TEVLS02 and TEVLS03 may run at the same time after TEVLS01. Estimate 10 → 7 steps.

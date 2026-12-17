@@ -1,7 +1,7 @@
 // F-10 (docs/security/findings.json): a statement of a tenant transaction that runs longer than
 // TENANT_STATEMENT_TIMEOUT_MS is cancelled (SQLSTATE 57014); the setting ends with the
 // transaction, and the migrator role is not limited.
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Change, TestTenant } from '../../src/contract.ts';
 import { commitChange, getTenantDb } from '../../src/index.ts';
 import {
@@ -11,6 +11,12 @@ import {
   purgeTenant,
   withConn,
 } from '../../src/testing.ts';
+
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const COUNT = `select (select count(*) from tenant.audit_log where request_id = $1)::int as audit,
   (select count(*) from tenant.outbox where payload->>'request' = $1)::int as outbox,
@@ -26,11 +32,10 @@ describe('F-10: statement timeout of tenant transactions', () => {
     await purgeTenant(tenant.tenantId);
   });
   beforeEach(() => {
-    process.env.TENANT_STATEMENT_TIMEOUT_MS = '200';
+    vi.stubEnv('TENANT_STATEMENT_TIMEOUT_MS', '200');
   });
   afterEach(() => {
-    if (saved === undefined) delete process.env.TENANT_STATEMENT_TIMEOUT_MS;
-    else process.env.TENANT_STATEMENT_TIMEOUT_MS = saved;
+    vi.stubEnv('TENANT_STATEMENT_TIMEOUT_MS', saved);
   });
 
   const stored = (request: string) =>
@@ -105,7 +110,7 @@ describe('F-10: statement timeout of tenant transactions', () => {
   });
 
   it('F-10: without the variable the limit is 10 s', async () => {
-    delete process.env.TENANT_STATEMENT_TIMEOUT_MS;
+    vi.stubEnv('TENANT_STATEMENT_TIMEOUT_MS', undefined);
     const rows = await getTenantDb(tenant.tenantId).read((tx) =>
       tx.query<{ t: string }>(`show statement_timeout`),
     );

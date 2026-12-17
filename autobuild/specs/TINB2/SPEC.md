@@ -213,3 +213,15 @@ time). TINB2S06 after both. TINB2S07 after TINB2S04. TINB2S08 after TINB2S06. TI
 TINB2S01 (independent of the Meta steps). TINB2S10 after TINB2S07 and TINB2S09. TINB2S11 to
 TINB2S14 last, in that order. Independent reviews run on `opus` at `high` by an agent that did not
 see the work and add a line to `autobuild/FABLE_OWED.md`; no step runs on `fable`.
+
+## Must-close points handed over by TINB (11 December 2026, chain session)
+
+TINB (inbox core, PR 44) left these open; TINB2 closes them before any inbox channel is switched on for a tenant, each with a test, and the security ones under the independent Opus-high review:
+1. **Mailbox claimed without proof of ownership** (security): a tenant can register a mailbox/address it does not own; require proof (verification message or provider-side proof) before a route is active.
+2. **Webhook timing reveals accounts** (security): answers for known and unknown routes must not differ measurably (constant-time lookup or uniform response path).
+3. **Route lookup answers for suspended tenants** (security): suspended/closed tenants' routes are refused like unknown ones.
+4. Route-release race between overlapping reconcile runs (needs a platform migration).
+5. Poll clears the "route taken" error.
+6. No `command_id` index on the outbound lookup.
+7. The KINB1 test lets the state `again` through for main's `records.index.fill` only (60-second rule): replace with a test that waits for that job to end `done`, so no exception remains.
+8. KINB1 stored p95 rose to 4,305 ms after merging main (target 5 s; 2,305 ms before): find the cause.
