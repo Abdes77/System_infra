@@ -2647,3 +2647,6 @@ T02BS16: catalog key records.count.capped is "{{count}}+" (double braces as the 
 - TINB2S01: the two new keep tables (`inbox_widget_sessions`, `inbox_wa_templates`) raise the keep count of `packages/db/test/tenant-tables.test.ts` from 21 to 23, and `packages/db/test/inbox-tables.test.ts`, which lists every `tenant.inbox_%` table, now expects them too (held to the same `tenant_id`-first key and no foreign key); both tests are outside the step's Owns but enumerate tables, so they had to follow. Reuse existing `tenant.connector_calls` (check widened by 3612) instead of a separate inbox call table.
 
 - TINB2: verify_timeout_s 900 -> 1,000 (owner, 17 December 2026). The acceptance limit of `pnpm verify` stays 1,000 s; no test dropped, skipped or loosened.
+
+- TINB2S15a: reuse existing inbox_route_* functions, billing_stage and the reconcile instead of port (the source has no platform route table); a suspended tenant is one whose billing stage is shut.
+- TINB2S15a: `packages/db/test/inbox-tables.test.ts` lists every `platform_api.inbox\_route%` function and holds each to the definer rules; it now names `inbox_route_release_channel` too (outside the step's Owns, but it enumerates the functions, so it had to follow; nothing loosened).

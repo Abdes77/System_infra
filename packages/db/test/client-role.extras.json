@@ -13,6 +13,7 @@
   "EXECUTE on platform_api.email_tenant_pause",
   "EXECUTE on platform_api.inbox_route_claim",
   "EXECUTE on platform_api.inbox_route_release",
+  "EXECUTE on platform_api.inbox_route_release_channel",
   "EXECUTE on platform_api.inbox_route_find",
   "EXECUTE on platform_api.inbox_routes_of",
   "EXECUTE on platform_api.billing_stage",

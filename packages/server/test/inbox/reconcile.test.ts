@@ -219,6 +219,43 @@ describe('inbox.routes.reconcile', () => {
     expect(await channelState(a, aChannel.id)).toEqual({ status: 'active', last_error_code: null });
   });
 
+  it('two overlapping runs with a new claim for a new channel between them leave the new route in place (TINB2S15a)', async () => {
+    const t = await fresh();
+    const account = unique('moved-account-');
+    const goneChannel = newId();
+    await platformApi().inbox_route_claim(t.tenantId, 'test', account, goneChannel);
+    await ageRoutes(t.tenantId, ORPHAN_AFTER_SECONDS + 1);
+    const newChannel = newId();
+
+    // Run 1 reads its routes (the orphan of goneChannel among them), then, before it reads its
+    // channels, run 2 releases the orphan and `inbox.channels.create` claims the account for a
+    // new channel (it claims before it writes its row).
+    const first = reconcileContext(t);
+    let between = false;
+    first.db = new Proxy(t.db, {
+      get(target, key, receiver) {
+        if (key !== 'read') return Reflect.get(target, key, receiver);
+        return async (...args: Parameters<typeof target.read>) => {
+          if (!between) {
+            between = true;
+            await reconcile(t);
+            expect(await platformApi().inbox_route_find('test', account)).toBeNull();
+            await platformApi().inbox_route_claim(t.tenantId, 'test', account, newChannel);
+          }
+          return target.read(...args);
+        };
+      },
+    });
+    expect(await reconcileRoutes(first)).toBeUndefined();
+    expect(between).toBe(true);
+    // Run 1's release named goneChannel: the route of the new channel stays.
+    expect(await platformApi().inbox_route_find('test', account)).toEqual({
+      tenantId: t.tenantId,
+      channelId: newChannel,
+    });
+    expect(await routesOf(t.tenantId)).toEqual([`test|${account}|${newChannel}`]);
+  });
+
   it("never releases or claims another tenant's routes", async () => {
     const a = await fresh();
     const b = await fresh();

@@ -10,9 +10,12 @@
 //      route in the list, so it is not claimed again.
 //   2. A route whose channel no longer exists (no channel row of this tenant with its channel id,
 //      kind and account id) and that was claimed more than `ORPHAN_AFTER_SECONDS` ago is
-//      released with `inbox_route_release(tenantId, …)`, which releases only this tenant's own
-//      route. The age keeps a route claimed by `inbox.channels.create` before its row is written
-//      (the create claims first) from being released under it.
+//      released with `inbox_route_release_channel(tenantId, …, channel id)`, which releases only
+//      this tenant's own route and only while it still names the channel id the run read: a
+//      route claimed meanwhile for another channel (by `inbox.channels.create` after an
+//      overlapping run released the orphan) stays (TINB2S15a). The age keeps a route claimed by
+//      `inbox.channels.create` before its row is written (the create claims first) from being
+//      released under it.
 //   3. A channel that receives messages (`active` or `error`; a `paused` or `disabled` one is an
 //      administrator's state) without its route claims it with
 //      `inbox_route_claim(tenantId, kind, account id, channel id)`. `ROUTE_TAKEN` (another
@@ -90,7 +93,13 @@ export async function reconcileRoutes(ctx: JobContext): Promise<JobResult> {
   const ownAccounts = new Set(routes.map((r) => accountKey(r.kind, r.externalId)));
   const released: string[] = [];
   for (const route of orphans.slice(0, RECONCILE_BATCH)) {
-    if (await platformApi().inbox_route_release(tenantId, route.kind, route.externalId)) {
+    const gone = await platformApi().inbox_route_release_channel(
+      tenantId,
+      route.kind,
+      route.externalId,
+      route.channelId,
+    );
+    if (gone) {
       released.push(route.channelId);
       ownAccounts.delete(accountKey(route.kind, route.externalId));
     }

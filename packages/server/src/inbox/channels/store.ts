@@ -680,15 +680,12 @@ export async function removeChannel(
       { topic: 'inbox.channels.remove', payload: { channelId: id, kind: row.kind } },
     ],
   });
-  // The row is gone: its route goes, unless it names another channel by now.
-  let route: { tenantId: string; channelId: string } | null = null;
+  // The row is gone: its route goes, unless it names another channel by now. The check and the
+  // delete are one statement (`inbox_route_release_channel`), so a claim in between stays.
   try {
-    route = await platformApi().inbox_route_find(gone.kind, gone.externalId);
+    await platformApi().inbox_route_release_channel(db.tenantId, gone.kind, gone.externalId, id);
   } catch (error) {
-    console.error(`inbox: route_find_failed kind=${gone.kind} ${scrubError(error)}`);
-  }
-  if (route?.tenantId === db.tenantId && route.channelId === id) {
-    await releaseRoute(db.tenantId, gone.kind, gone.externalId);
+    console.error(`inbox: route_release_failed kind=${gone.kind} ${scrubError(error)}`);
   }
 }
 

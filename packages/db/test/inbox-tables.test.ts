@@ -445,7 +445,14 @@ describe('isolation of the inbox tables', () => {
 // ---------- platform.inbox_routes and platform_api.inbox_route_* ----------
 
 const RUN = newId().replaceAll('-', '').slice(-10);
-const NAMES = ['inbox_route_claim', 'inbox_route_find', 'inbox_route_release', 'inbox_routes_of'];
+/** The four of 3600 and `inbox_route_release_channel` of 3610 (TINB2S15a), held to the same rules. */
+const NAMES = [
+  'inbox_route_claim',
+  'inbox_route_find',
+  'inbox_route_release',
+  'inbox_route_release_channel',
+  'inbox_routes_of',
+];
 const pa = (role: DbRole = 'client') => platformApi(role);
 const sql = (text: string, params: unknown[] = [], role: DbRole = 'migrator') =>
   withConn(role, 'platform', (c) => c.query(text, params));
