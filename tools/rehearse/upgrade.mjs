@@ -86,6 +86,21 @@ import {
 } from './lib.mjs';
 import { earlierSteps, onlineProblems, REQUIRED_STEPS, readOnlineSteps } from './online.mjs';
 
+// Both log tables of a database (the flag `logs` decides which one a save writes; a fresh database
+// writes the new ones): the audit rows of the new table and the rows of the old table without a
+// twin in it, and the outbox rows of both. The tools cannot import `logs.ts` of `@erp/db`.
+const AUDIT_COLUMNS =
+  'tenant_id, id, at, actor_user_id, actor_staff_id, action, object_kind, object_id, detail, request_id';
+const OUTBOX_COLUMNS =
+  'tenant_id, id, topic, payload, created_at, available_at, attempts, processed_at';
+const AUDIT_ALL = `(select ${AUDIT_COLUMNS} from tenant.audit_log_v2
+  union all
+  select ${AUDIT_COLUMNS} from tenant.audit_log o
+   where not exists (select from tenant.audit_log_v2 t where t.tenant_id = o.tenant_id and t.id = o.id))`;
+const OUTBOX_ALL = `(select ${OUTBOX_COLUMNS} from tenant.outbox_v2
+  union all
+  select ${OUTBOX_COLUMNS} from tenant.outbox)`;
+
 export const DATABASE = 'erp_rehearsal';
 export const MIN_REQUESTS = 5000;
 export const MIN_RATE = 50;
@@ -308,7 +323,7 @@ function onlineRows() {
   const actions = Object.values(ONLINE_STEPS).map(literal).join(', ');
   return JSON.parse(
     sql(
-      `select json_build_object(${parts.join(', ')})::text from tenant.audit_log where action in (${actions})`,
+      `select json_build_object(${parts.join(', ')})::text from ${AUDIT_ALL} src where action in (${actions})`,
     ),
   );
 }
@@ -385,9 +400,9 @@ export function jobCountsSql({ since, beatB, stopA }) {
   return `with ev as (
     select o.topic, o.created_at, o.processed_at is not null as processed,
       ${done('rehearsal.probe')} as probe, ${done('rehearsal.probe.b')} as probe_b
-    from tenant.outbox o where o.topic in (${TOPIC_LIST}) and o.created_at >= ${t(since)}
+    from ${OUTBOX_ALL} o where o.topic in (${TOPIC_LIST}) and o.created_at >= ${t(since)}
   ), runs as (
-    select tenant_id, detail->>'ref' as ref from tenant.audit_log where action = 'rehearsal.probe'
+    select tenant_id, detail->>'ref' as ref from ${AUDIT_ALL} src where action = 'rehearsal.probe'
     group by tenant_id, detail->>'ref', detail->>'job' having count(*) > 1
   )
   select json_build_object(

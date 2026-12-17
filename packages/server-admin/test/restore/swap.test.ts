@@ -531,7 +531,8 @@ describe('A real run of A', () => {
       for (const [key, row] of keepBefore) {
         const table = key.split('|')[0] as string;
         if (!KEEP_TABLES.includes(table)) continue;
-        if (table === 'outbox' && ids.some((id) => key.includes(id))) continue;
+        // Events set aside got their `processed_at`, in whichever of the two outbox tables.
+        if (table.startsWith('outbox') && ids.some((id) => key.includes(id))) continue;
         expect([key, after.get(key)?.print]).toEqual([key, row.print]);
       }
       for (const table of KEEP_TABLES.filter((x) => !['audit_log', 'outbox'].includes(x))) {

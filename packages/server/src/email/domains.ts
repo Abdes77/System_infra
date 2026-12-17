@@ -14,6 +14,7 @@ import {
   type EmailDomain,
   getTenantDb,
   type Json,
+  OUTBOX_SOURCE,
   PlatformApiError,
   platformApi,
 } from '@erp/db';
@@ -333,9 +334,9 @@ export async function checkEmailDomain(
         // only), so the count reads the event each check writes in the same transaction as its
         // audit row.
         const [count] = await tx.query<{ n: number }>(
-          `select count(*)::int as n from tenant.outbox
-            where tenant_id = $1::uuid and topic = 'email_domain.verify'
-              and payload->>'domain' = $2 and created_at > now() - interval '1 hour'`,
+          `select count(*)::int as n from ${OUTBOX_SOURCE} o
+            where o.tenant_id = $1::uuid and o.topic = 'email_domain.verify'
+              and o.payload->>'domain' = $2 and o.created_at > now() - interval '1 hour'`,
           [tx.tenantId, name],
         );
         if ((count?.n ?? 0) >= CHECKS_PER_HOUR) throw new EmailDomainRefused('rate_limited');

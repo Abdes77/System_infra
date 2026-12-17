@@ -25,11 +25,14 @@
 // (or a cancelled statement) changes nothing live and keeps the stage: the run waits in
 // `needs_command` for `pnpm tenant:restore resume`, which sets no limit.
 import {
+  AUDIT_LOG_SOURCE,
   type Change,
   commitChange,
   getTenantDb,
   type Json,
   type JsonObject,
+  OUTBOX_SOURCE,
+  OUTBOX_TABLES,
   type OutboxEvent,
   RESTORE_SWAP_SQL,
   type Row,
@@ -84,9 +87,9 @@ async function appliedDetail(
   runId: string,
 ): Promise<JsonObject | null> {
   const [row] = await q(
-    `select detail from tenant.audit_log
-      where tenant_id = $1::uuid and object_kind = $2 and object_id = $3 and action = $4
-      order by at, id limit 1`,
+    `select a.detail from ${AUDIT_LOG_SOURCE} a
+      where a.tenant_id = $1::uuid and a.object_kind = $2 and a.object_id = $3 and a.action = $4
+      order by a.at, a.id limit 1`,
     [tenantId, RUN_OBJECT, runId, APPLIED_ACTION],
   );
   return row ? asObject(row.detail) : null;
@@ -199,11 +202,16 @@ interface SetAside {
 /** Step 5: the unprocessed events written after `at`, staff jobs aside, marked processed. */
 async function setAsideEvents(q: Query, tenantId: string, at: Date): Promise<SetAside> {
   const [row] = await q(
-    `with aside as (
-       update tenant.outbox set processed_at = now()
+    `with ${OUTBOX_TABLES.map(
+      (table, n) => `aside_${n} as (
+       update ${table} set processed_at = now()
         where tenant_id = $1::uuid and processed_at is null and created_at > $2::timestamptz
           and left(topic, ${STAFF_TOPIC.length}) <> '${STAFF_TOPIC}'
-       returning id, topic, created_at)
+       returning id, topic, created_at)`,
+    ).join(',\n     ')},
+     aside as (${OUTBOX_TABLES.map((_, n) => `select id, topic, created_at from aside_${n}`).join(
+       ' union all ',
+     )})
      select (select coalesce(jsonb_object_agg(s.topic, s.n), '{}'::jsonb)
                from (select topic, count(*)::int as n from aside group by topic) s) as by_topic,
             (select count(*)::int from aside) as total,
@@ -222,10 +230,11 @@ async function setAsideEvents(q: Query, tenantId: string, at: Date): Promise<Set
 /** The ids of the events a committed swap set aside (found again after a stop). */
 async function setAsideIds(q: Query, run: RestoreRun, swappedAt: string): Promise<string[]> {
   const rows = await q(
-    `select id::text as id from tenant.outbox
-      where tenant_id = $1::uuid and processed_at = $2::timestamptz
-        and created_at > $3::timestamptz and left(topic, ${STAFF_TOPIC.length}) <> '${STAFF_TOPIC}'
-      order by created_at, id limit ${OUTBOX_IDS_MAX}`,
+    `select o.id::text as id from ${OUTBOX_SOURCE} o
+      where o.tenant_id = $1::uuid and o.processed_at = $2::timestamptz
+        and o.created_at > $3::timestamptz
+        and left(o.topic, ${STAFF_TOPIC.length}) <> '${STAFF_TOPIC}'
+      order by o.created_at, o.id limit ${OUTBOX_IDS_MAX}`,
     [run.tenantId, swappedAt, run.at.toISOString()],
   );
   return rows.map((r) => String(r.id));
