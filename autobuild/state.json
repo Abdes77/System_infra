@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-17T11:08:40Z",
+  "runner": "01LiNex45w24XDyDwX6oydp4",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "T11AS01",
+    "T11AS02",
+    "T11AS03",
+    "T11AS04",
+    "T11AS05",
+    "T11AS06",
+    "T11AS07",
+    "T11AS08",
+    "T11AS09",
+    "T11AS10",
+    "T11AS11",
+    "T11AS12"
+  ],
+  "watchdog": null
+}
