@@ -6,6 +6,7 @@ import { approvals } from './approvals.ts';
 import { billing } from './billing.ts';
 import { branding } from './branding.ts';
 import { builder } from './builder.ts';
+import { changes } from './changes.ts';
 import { comments } from './comments.ts';
 import { config } from './config.ts';
 import { connections } from './connections.ts';
@@ -58,6 +59,7 @@ export const contract = {
   files,
   inbox,
   print,
+  changes,
   billing,
 };
 export type TenantContract = typeof contract;

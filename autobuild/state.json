@@ -4,7 +4,16 @@
   "started_at": "2026-12-17T11:14:51Z",
   "runner": "01LiNex33pk38p6sd7L9yEQg",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T06AS04",
+    "phase": "review",
+    "attempt": 2,
+    "base": "d8db68e67d3ede3423da5a58cfb1af0bb2919ad1",
+    "issued": false,
+    "issued_at": "2026-12-17T22:58:37Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T06AS01": {
       "status": "done",
@@ -32,7 +41,7 @@
     },
     "T06AS04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T06AS04b": {
       "status": "todo",
@@ -98,5 +107,13 @@
   ],
   "watchdog": "trig_0176ybY6EAgigykeTQbsaSAa",
   "runner_started_at": "2026-12-17T13:43:59Z",
-  "taken_over_at": "2026-12-17T16:03:48Z"
+  "taken_over_at": "2026-12-17T16:03:48Z",
+  "last_failure": {
+    "id": "T06AS04",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"pnpm verify\" exited with code 1 (twice in a row). Last output:\n…133|     try {\n    134|       await seedPlatform(sql);\n    135|       expect(await featuresOfPlan(sql, STANDARD_PLAN.key)).toEqual([..…\n       |                                                            ^\n    136|       await seedPlatform(sql, { key, name: 'No staff', features: STAND…\n    137|       for (const k of [STANDARD_PLAN.key, key]) {\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯\n\n FAIL  |node| packages/server/test/feed/since.test.ts > changes.since through the request path > is NOT_FOUND without the feature; with it, answers with me.get's versions and the changes\nAssertionError: expected 200 to be 404 // Object.is equality\n\n- Expected\n+ Received\n\n- 404\n+ 200\n\n ❯ packages/server/test/feed/since.test.ts:544:26\n    542|     async () => {\n    543|       const off = await call(testApp(), 'changes.since', { cursor: nul…\n    544|       expect(off.status).toBe(404);\n       |                          ^\n    545|       expect(off.data).toMatchObject({ code: 'NOT_FOUND' });\n    546|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯\n\n\n Test Files  2 failed | 894 passed | 17 skipped (913)\n      Tests  3 failed | 32531 passed | 30 skipped (32564)\n   Start at  22:44:58\n   Duration  817.43s (tests 81%, import 17%, environment 2%)\n\nJSON report written to /home/user/System_infra/.tmp/verify/vitest.json\n ELIFECYCLE  Test failed. See above for more details.\nverify: FAILED at \"pnpm test\"\nverify: pnpm test exited with 1 after 819.9 s\nverify: failed in 820.1 s at \"pnpm test\"\n ELIFECYCLE  Command failed with exit code 1.",
+    "log": "autobuild/logs/T06AS04.build.1.log",
+    "at": "2026-12-17T22:58:37Z"
+  }
 }

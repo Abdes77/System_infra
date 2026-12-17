@@ -167,6 +167,7 @@ describe('feature keys', () => {
       'inbox.email',
       'inbox.test',
       'tenant_restore',
+      'changes.feed',
     ]);
     for (const f of FEATURES) {
       expect(f.key).toMatch(/^[a-z][a-z0-9_.]{0,39}$/);

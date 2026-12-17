@@ -9,6 +9,7 @@ export {
   isFeatureKey,
 } from '@erp/config';
 export { ORG_UNIT_KINDS } from '@erp/permissions';
+export { FEED_CURSOR_MAX } from './contract/changes.ts';
 export {
   COMMENT_BODY_MAX,
   COMMENTS_CURSOR_MAX,

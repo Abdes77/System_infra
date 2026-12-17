@@ -3,7 +3,7 @@
   "hash": "sha256",
   "files": {
     "docs/contracts/configuration.md": "1cb9ebddb0f2ff3619dd77886e64466b66e0a0086b7a3ac78f8575aba7b98fd3",
-    "docs/contracts/permissions.md": "36d0b25781a3a8bb950668e6cf1a616bff7d6bbffd43614c01a81f7e78f1f19c",
+    "docs/contracts/permissions.md": "f68cff74f938ebe5fbfd0fe258aef4d0f04982d96cfeb494ab3ad8f1138d5135",
     "docs/contracts/records.md": "842ebbf4f9a32b82a9ec4d250c52b8923238881703f48509557bd1455a421d4e",
     "docs/contracts/tenancy.md": "b62d0d96fa291e0940008f8f2593c548f0923e6439e496bcb639c7d88e4cf309",
     "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
