@@ -4,7 +4,16 @@
   "started_at": "2026-12-11T11:08:54Z",
   "runner": "016VpDmobM2i6AWTcFaR34bm",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T10BS14",
+    "phase": "review",
+    "attempt": 2,
+    "base": "a68191e3341409801ea4463ee4d48387af785d3a",
+    "issued": false,
+    "issued_at": "2026-12-17T22:35:30Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T10BS01": {
       "status": "done",
@@ -88,7 +97,7 @@
     },
     "T10BS14": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T10BS09": {
       "status": "todo",
@@ -121,5 +130,13 @@
   ],
   "watchdog": "trig_01165y4GkJjAfg27P6YL7h5b",
   "runner_started_at": "2026-12-11T11:09:01Z",
-  "taken_over_at": "2026-12-17T18:55:45Z"
+  "taken_over_at": "2026-12-17T18:55:45Z",
+  "last_failure": {
+    "id": "T10BS14",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"rm -f .tmp/report-kpi/KB1.json; KB1_RUN=1 pnpm test packages/records/test/totals-then-by.kpi.test.ts; node -e \"const k=JSON.parse(require('fs').readFileSync('.tmp/report-kpi/KB1.json','utf8'));if(!(typeof k.value==='number'&&Array.isArray(k.runs)&&k.runs.length===10&&typeof k.pass==='boolean'&&/layout|legacy|split/.test(String(k.detail))&&/index/.test(String(k.detail)))){console.error(JSON.stringify(k));process.exit(1)}console.log('KB1',k.value,k.pass)\"\" exited with code 1 (twice in a row). Last output:\n> erp@ test /home/user/System_infra\n> vitest run packages/records/test/totals-then-by.kpi.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.3 s (closed 4, deleted 0 stale test tenants)\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  22:35:20\n   Duration  8.99s (tests 94%, import 3%, transform 2%)\n\n{\"value\":152,\"target\":\"<= 1000 ms\",\"pass\":true,\"runs\":[141,133,137,131,152,132,138,131,142,150],\"detail\":{\"storageLayout\":\"split\",\"recordTable\":\"tenant.records_v2\",\"rows\":100000,\"owners\":20,\"months\":12,\"totalsCalls\":4,\"warmups\":2,\"readCondition\":\"ownerId = user.id (every record is the caller’s)\",\"dateField\":{\"indexed\":true,\"indexState\":\"ready\"},\"ownerField\":{\"indexed\":true,\"indexState\":\"ready\"},\"liveCount\":100000}}",
+    "log": "autobuild/logs/T10BS14.build.1.log",
+    "at": "2026-12-17T22:35:29Z"
+  }
 }
