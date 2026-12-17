@@ -292,3 +292,8 @@ restore point keep their bytes (the report lists them).
 - Out of scope here: penetration testing of a deployed system (the owner decided on 7 December
   2026 that there is no paid penetration test; security review is done by independent Claude
   reviews, `docs/REQUIREMENTS.md` section 12), and the host's own protections (DDoS, TLS).
+
+
+## Offline use: the consent and the device list (track T21B)
+
+The consent (`tenant.offline_settings`) and the device list (`tenant.offline_devices`) are the tenant's own: only a member with `customize` writes the consent, never a support session or a preview, and no row means not allowed. The device list is read by its owner (`offline.devices`) or by a member with `manageMembers` (`offline.devicesAll`), never across tenants. The attack cases are in the rows "Offline consent", "Offline device list" and "Offline eligibility" above and in `packages/server/test/isolation/offline.test.ts`. Accepted until track T21C: a revocation does not reach a lost device, which keeps its sealed copy until it connects again (at most the window); removing a member and switching the feature off revoke no device; a device label may hold control or direction characters other than NUL, so the page must show it as isolated plain text.

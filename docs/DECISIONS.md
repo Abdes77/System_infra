@@ -2683,3 +2683,16 @@ T02BS16: catalog key records.count.capped is "{{count}}+" (double braces as the 
 - T21BS05: finding left open for the page (deferred): a device label may hold other control or direction characters (only NUL and half surrogate pairs are refused); the page must show it as plain text, isolated in its own direction.
 - T21BS05: finding left open for T21C: device rows outlive a member's removal: removing a member revokes none of their devices; T21C's `offline.check` answers `not_eligible` or `unknown` for them.
 - T21BS05: finding left open for T21C: switching the feature `offline.use` off for a tenant revokes nothing: the procedures answer `NOT_FOUND`, and the rows stay active until T21C's check refuses them.
+
+- T21BS07: default of the spec (design 2.4): consent is a tenant setting written by an admin with `customize` after a consent text, and no row in `tenant.offline_settings` means not allowed, so no tenant changes until an admin allows it.
+- T21BS07: default of the spec (design 2.5): the window is 1 to 13 days, default 3, so a lost device holds data for a bounded time.
+- T21BS07: default of the spec (design 2.4): `role_ids` null means every member; an empty list means nobody, so the common case needs no list.
+- T21BS07: default of the spec (design 2.4): at most 10 active devices per user, counted under a lock per tenant and user, so enrolment cannot grow without bound.
+- T21BS07: default of the spec (design 2.7): working sets are at most 20 types and 5,000 rows in all, 2,000 per type, newest change first; the page (deferred) offers two scopes, the procedure accepts any valid expression.
+- T21BS07: default of the spec (design Q21.17): turning offline use off revokes every device at once with reason `settings`, so nothing outlives an "off".
+- T21BS07: default of the spec (design 3.1): the app never deletes device rows (`erp_client` has no delete), so the tenant keeps the record of which devices held data.
+- T21BS07: default of the spec (design 4.3): `last_check_at` is written by track T21C's `offline.check` at most once a day; track T21B only sets it at enrolment.
+- T21BS07: deviation from the spec: the track touched files of T13A (`packages/server/src/device/mode.ts`, `packages/server/src/procedures/device.ts`, `packages/server/test/device/open.test.ts`) to share code with the offline procedures: `previewAsked` is split out of `deviceMode`, `readablePolicy` is exported from `procedures/device.ts`, and the supportSession helper moved to `test/device/support.ts` (with `key.test.ts` and `open.test.ts` importing it); behaviour and test meaning are unchanged.
+- T21BS07: deviation from the spec: the attack cases live in `packages/server/test/isolation/offline.test.ts`, where the other isolation cases are, not in `test/offline/`.
+- T21BS07: deviation from the spec: K2 gains no rows, because no matrix of procedure grants exists on main; the grant rows of design 5.3 are the case "T21B grants:" of the isolation test (T21BS04).
+- T21BS07: the T21BS06 report marks no detail "missing" from this file ("Missing from docs/DECISIONS.md: none"); every settled detail of T21BS01 to T21BS05 is already recorded above under its step.
