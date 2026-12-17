@@ -6,12 +6,13 @@
   "lean": true,
   "current": {
     "id": "T10BS04",
-    "phase": "build",
+    "phase": "review",
     "attempt": 2,
     "base": "f11d357c704c1b31514f731ecd13e21a887ba4b6",
     "issued": false,
-    "issued_at": "2026-12-17T16:05:40Z",
-    "idle": 0
+    "issued_at": "2026-12-17T16:06:02Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "T10BS01": {
@@ -107,7 +108,7 @@
     "T10BS10",
     "T10BS11"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01165y4GkJjAfg27P6YL7h5b",
   "runner_started_at": "2026-12-11T11:09:01Z",
   "taken_over_at": "2026-12-17T16:05:59Z",
   "last_failure": {

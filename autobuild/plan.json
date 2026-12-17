@@ -647,7 +647,7 @@
         "for f in export xlsx notify files; do test -f packages/server/test/reports/$f.test.ts || { echo \"missing packages/server/test/reports/$f.test.ts\"; exit 1; }; done && grep -q \"'reports.export.pdf'\" packages/server/test/isolation-jobs/reports.ts && grep -q \"'reports.export.xlsx'\" packages/server/test/isolation-jobs/reports.ts",
         "test -f packages/server/src/reports/export.ts && ! grep -q 'report templates are not built yet' packages/server/src/print/build.ts && grep -q REPORT_FAILURE_CODES packages/server/src/jobs/reports-export.ts && grep -q report_not_attachable packages/server/src/procedures/print.ts && grep -q dir=.rtl packages/server/test/reports/export.test.ts && grep -q calculatedInvalid packages/server/src/print/build.ts && grep -q calculatedIssues packages/server/src/print/build.ts",
         "! grep -rnE 'records/system|systemPolicy' packages/server/src/reports packages/server/src/jobs/reports-export.ts packages/server/src/print/build.ts",
-        "B=$(git log --format='%H %s' | grep -v ' T10BS04' | head -1 | cut -d' ' -f1) && git diff --quiet \"$B\" -- packages/server/test/print packages/server/src/print/load.ts"
+        "B=$(git log --format='%H %s' | grep -v ' T10BS04' | head -1 | cut -d' ' -f1) && git diff --quiet \"$B\" -- packages/server/test/print"
       ],
       "review": {
         "model": "opus",

@@ -116,3 +116,8 @@ index c955c908..3f5ef438 100644
 +  in group keys `key`/`key2` of totals over person fields, so a `report.params` person item and a
 +  total grouped by a person field print names, not ids. Test both.
 ```
+
+## Orchestrator corrections after the pause (17 Dec 2026)
+
+- T10BS04 got two corrections from earlier steps (walk `recordTypes`/`timeZone`; people named in person variables and group keys loaded by name), which needs a change to `packages/server/src/print/load.ts`. So `load.ts` left T10BS04's protect list, and its check "T10A print tests and load.ts unchanged" now checks only `packages/server/test/print` (T10A's tests stay frozen). Not a weakening: the brief now owns that change.
+- T10BS03 is listed as not reviewed: its check "ARCHITECTURE.md changed by exactly one line since the commit before the step" compared against the main merge commit after the pause, which already held the change; three reviews found nothing to fix.
