@@ -8,6 +8,7 @@ import { registerInboxJobs } from '../inbox/jobs.ts';
 import { reportError } from '../middleware/report.ts';
 import { registerWorkflowJobs } from '../workflows/index.ts';
 import { registerCommentsNotifyJob } from './comments-notify.ts';
+import { registerConnectionsOAuthRefreshJob } from './connections-oauth-refresh.ts';
 import { registerFileJobs } from './file-jobs.ts';
 import { registerInvitationEmailJob } from './invitation-email.ts';
 import { registerNotificationsCleanupJob } from './notifications-cleanup.ts';
@@ -54,5 +55,6 @@ export function registerServerJobs(): void {
   registerCommentsNotifyJob();
   registerPrintRenderJob();
   registerPrintOutputsCleanupJob();
+  registerConnectionsOAuthRefreshJob();
   registerOutboxHandlers(outboxHandlers);
 }

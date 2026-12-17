@@ -25,6 +25,9 @@
 // transaction open (design part 8, 2.17): claim, call, then store or mark failed.
 import { type Actor, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { CONNECTIONS_OAUTH_FAILED } from '../../notifications/kinds.ts';
+import { notify } from '../../notifications/notify.ts';
+import { tenantAdmins } from '../../tenant-admins.ts';
 import { type ConnectorDef, getConnector } from '../registry.ts';
 import { openSecrets, SecretsUnavailableError, sealSecrets } from '../secret-box.ts';
 import {
@@ -372,7 +375,12 @@ async function lockLeased(
  * client-credentials connection's time is set again on each refusal, `turned` stays as said), and
  * clears the lease. Only the lease holder marks: a refresher whose lease was lost (another one
  * rotated the token since) would mark a connection that works, so it gets `OAuthLeaseLostError`
- * and nothing is written. TOAUS07 adds the administrators' notification here.
+ * and nothing is written. When the failure turns (`refresh_failed_at` was null), the tenant's
+ * administrators are told in the same change (`connections.oauth.failed`, one per turn: the lease
+ * id of the refresher is in its `dedupeKey`); the subject holds the connection id and the code
+ * only. They are read before the change, and only when the state read first shows a turn (the
+ * state read inside the change decides). A refusal found by a workflow's call and one found by
+ * the schedule `connections.oauth.refresh` notify alike.
  */
 export async function markRefreshFailed(
   db: TenantDb,
@@ -387,6 +395,11 @@ export async function markRefreshFailed(
   if (!isId(leaseId)) throw new TypeError('markRefreshFailed: not a lease id');
   if (!isId(connectionId)) throw new OAuthLeaseLostError();
   const id = connectionId.toLowerCase();
+  const seen = await readOAuthStatus(db, id);
+  const admins =
+    seen !== null && seen.refreshFailedAt === null
+      ? (await tenantAdmins(db.tenantId)).map((a) => a.userId)
+      : [];
   return commitChange(db, {
     actor,
     action: 'connection.oauth.refresh_failed',
@@ -407,7 +420,16 @@ export async function markRefreshFailed(
           where connection_id = $1::uuid`,
         [id, code],
       );
-      return { turned: before.refresh_failed_at === null };
+      const turned = before.refresh_failed_at === null;
+      if (turned) {
+        await notify(tx, {
+          kind: CONNECTIONS_OAUTH_FAILED.key,
+          userIds: admins,
+          subject: { connectionId: id, code },
+          dedupeKey: `${CONNECTIONS_OAUTH_FAILED.key}:${id}:${leaseId.toLowerCase()}`,
+        });
+      }
+      return { turned };
     },
     audit: (result) => ({ code, turned: result.turned }),
     events: () => [{ topic: 'connection.oauth.refresh_failed', payload: { connectionId: id } }],
