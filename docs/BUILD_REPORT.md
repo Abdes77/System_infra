@@ -2775,7 +2775,7 @@ Track TS7D added `packages/regions` (`@erp/regions`): Ed25519 signatures for the
 | --- | --- | --- | --- | --- |
 | Q31.20 | package in the workspace, typed, linted; `server` and `server-admin` may import it, it imports only `@erp/db/id` | `packages/regions`, `.dependency-cruiser.cjs` | `pnpm verify` | TS7DS01 |
 | Q31.21 | `generateKeyPair`, `loadPrivateKey`, `loadPublicKeys`, `RegionKeyError`; `pnpm regions:keygen` | `packages/regions/src/keys.ts`, `packages/regions/scripts/keygen.ts` | `packages/regions/test/keys.test.ts`, `packages/regions/test/keygen.test.ts` | TS7DS01, TS7DS02 |
-| Q31.22 | `signEnvelope` and `verifyEnvelope` with the codes of design 5.2 and `wrong_sender` | `packages/regions/src/sign.ts`, `packages/regions/src/envelope.ts` | `packages/regions/test/sign.test.ts` | TS7DS01 |
+| Q31.22 | `signEnvelope` and `verifyEnvelope` with the codes of design 2.21 and `wrong_sender`, every case of design 5.2 refused | `packages/regions/src/sign.ts`, `packages/regions/src/envelope.ts` | `packages/regions/test/sign.test.ts` | TS7DS01 |
 | Q31.23 | `sendEnvelope`, `readLimited`, `SeenStore`, `MemorySeenStore` | `packages/regions/src/send.ts`, `packages/regions/src/read.ts`, `packages/regions/src/seen.ts` | `packages/regions/test/send.test.ts`, `packages/regions/test/read.test.ts`, `packages/regions/test/seen.test.ts` | TS7DS02 |
 | Q31.24 | KRG1: every case of design 5.2 refused with its code, a rotated key list accepted, a fixed vector checked | `packages/regions/test/` | `pnpm test packages/regions` (suite `regions-messages`) | TS7DS03 |
 | Q31.25 | added lines in four documents | `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/THREAT_MODEL.md`, `docs/BUILD_REPORT.md` | `node autobuild/steps/ts7d-checks.mjs docs` | TS7DS04 |
