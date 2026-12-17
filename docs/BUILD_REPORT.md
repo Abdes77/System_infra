@@ -2766,3 +2766,24 @@ Not verified: verify on a 2-CPU machine is correct but slow (2,601.8 s with the 
 For the chain session: this track settles the FINDINGS lines of 10 December 2026 (the shared local test database accumulates closed test tenants, which slows verify; `prune-test-tenants` now deletes them, and the acceptance runs it first) and of 14 December 2026 (full verify of main and a track took about 1,311 s and two tests timed out at 5 s under that load: verify is now about 700 s, and the two tests pass within 5 s in 20 of 20 runs under full load). One local fact: the first attempt of the acceptance stopped because the local `erp_test` held three tenants with open restore runs that the prune refuses to delete; the local test database was dropped and rebuilt (`pnpm db:setup`, `pnpm db:migrate --target test`) and the three runs started clean.
 
 Owed reviews: `packages/server/test/isolation/world.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/permissions/support.ts` (TVSPS05, kept by TVSPS05a), `packages/permissions/test/matrix/part-03.test.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/email/tenant-support.ts` (TVSPS05a), `docs/DECISIONS.md` (named in TVSPS02's line; a document, no review needed)
+
+## Final build, track TS9M
+
+Track TS9M built the pure matcher of stored totals and nothing that calls it: the entry `@erp/records/rollup-plan` (types, constants, `toConstraints`, `intersect`, `holds`, `matchRollup`, `defHash`, `scopeFieldsOf`, `planRollups`), the shapes of `figure` and `chart` blocks in `packages/server/src/totals/shapes.ts`, the browser-safe import rules and the generated KM1 comparison. No migration, table, job or screen. Track TS9B is the first to use it.
+
+| Requirement | Result | Evidence |
+| --- | --- | --- |
+| Q32.10 | Module and entry `@erp/records/rollup-plan`, browser-safe import rules | `packages/records/src/rollup/`, `.dependency-cruiser.cjs` (`records-rollup-browser`, `records-rollup-browser-core`), `autobuild/reports/TS9MS01.md`, `TS9MS05.md` |
+| Q32.11 | Exact reduction; generated comparison with `evaluate`, 0 differences | `packages/records/test/rollup/constraints.test.ts`, `generated.test.ts`; KM1 |
+| Q32.12 | `matchRollup`: five rules, alignment, advice order | `packages/records/test/rollup/match.test.ts`, `match-generated.test.ts`; `autobuild/reports/TS9MS02.md` |
+| Q32.13 | `defHash` over canonical JSON and SHA-256 | `packages/records/test/rollup/def-hash.test.ts` |
+| Q32.14 | `scopeFieldsOf` | `packages/records/test/rollup/plan.test.ts`; `autobuild/reports/TS9MS03.md` |
+| Q32.15 | `planRollups`, design 2.17 steps 1 to 7, shuffle test | `packages/records/test/rollup/plan.test.ts` |
+| Q32.16 | `defineTotalsShapes`, `totalsShapesOf` | `packages/server/test/totals/shapes.test.ts`; `autobuild/reports/TS9MS04.md` |
+| Q32.17 | Section "Stored totals: the matcher (track TS9M)" in `docs/ARCHITECTURE.md`, this section | `autobuild/reports/TS9MS07.md` |
+
+KPI readings (TS9MS09, `docs/KPI_LOG.md`, against start commit 829192a1): KM1 55,024 pairs, 0 differences (match: 1,791 plans, 42,984 pairs, 0 differences). K1 and K2 unchanged at target (97.8 s, 51.1 s). K5 signup 5.37 s, provisioning 0.81 s (start 6.76 s, 1.25 s). K6 navigation p95 51 ms, shell 298.81 kB gzip (start 49.4 ms, 298.8 kB). K7 100% (68 of 68).
+
+Not verified: nothing calls the matcher yet, so no stored answer has been compared with a live one on a real database (TS9B does it); the `totals.plan` job that expands role rules with `expandRoleVars` does not exist yet.
+
+Owed reviews: `autobuild/FABLE_OWED.md` has no row for a `TS9MS` step when this section is written; the track session lists them at closing for TS9MS01, TS9MS08 and TS9MS02 (second look at the exact reduction and `matchRollup` with `defHash`, which Fable does when the owner allows).
