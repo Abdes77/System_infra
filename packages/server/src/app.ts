@@ -17,6 +17,7 @@ import {
 import { authRouter, type ClientAuth } from './auth/index.ts';
 import { billingChanges } from './billing/index.ts';
 import { domainSettingsResponse, settingsRefusal } from './domain.ts';
+import { bindRateStore, type RateStore } from './limits/rate.ts';
 import { buildCheck } from './middleware/build-check.ts';
 import type { AppEnv, RequestContext } from './middleware/context.ts';
 import { errorResponse, fail, internalError, tooLarge } from './middleware/errors.ts';
@@ -51,6 +52,11 @@ export interface AppDeps {
   usage?: UsageWriter;
   /** The clock of the tenant-state cache. */
   now?: () => number;
+  /**
+   * The request buckets of this app (design part 6, 2.8); default the process's (`rateStore()`,
+   * replaceable with `setRateStore`).
+   */
+  rateStore?: RateStore;
 }
 
 const REQUEST_ID = /^[\w.-]{8,64}$/;
@@ -157,6 +163,15 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
 
   // 3. host.
   app.use('/api/*', hostStage());
+
+  // The app's own request buckets, when it was given some, for `chargeRate`.
+  const rate = deps.rateStore;
+  if (rate) {
+    app.use('/api/*', (c, next) => {
+      bindRateStore(c.req.raw, rate);
+      return next();
+    });
+  }
 
   // Usage (item 9): one `usage_add` call when the request ends, for requests of a tenant.
   app.use('/api/*', usageStage(deps.usage ?? defaultUsageWriter));

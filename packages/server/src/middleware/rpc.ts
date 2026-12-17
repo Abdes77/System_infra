@@ -1,8 +1,11 @@
 // Items 5 to 8 of the request path for `/api/rpc/*`, driven by each procedure's `meta`:
-// scope, session and membership, tenant state (closed, the non-payment stage), feature key, the access of the
+// on a tenant host the tenant state is read and the tenant's request bucket charged first
+// (`rate.tenant`, design part 6, 2.8), then scope, session and membership, the user's bucket
+// (`rate.user`), tenant state (closed, the non-payment stage), feature key, the access of the
 // member (configuration, policy, record store) and grant, then the
 // oRPC router with the base context. Every procedure of the contract passes through here whether
-// or not a handler exists yet, so a handler written later cannot skip a step.
+// or not a handler exists yet, so a handler written later cannot skip a step. Every answer on a
+// tenant host carries the `RateLimit-*` headers of the bucket with the least left.
 import { contract, contractToJson, type ErrorCode, type ProcedureMeta } from '@erp/api-contract';
 import { type BillingStageName, getTenantDb } from '@erp/db';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
@@ -11,6 +14,7 @@ import { RPCHandler } from '@orpc/server/fetch';
 import type { MiddlewareHandler } from 'hono';
 import type { ClientAuth } from '../auth/index.ts';
 import { holdsGrant, withAccess } from '../context.ts';
+import { chargeRate, rateLimitedResponse, setRateHeaders } from '../limits/rate.ts';
 import { usageOf } from '../usage.ts';
 import { type AppEnv, noGrants, type RequestContext, type TenantState } from './context.ts';
 import { fail } from './errors.ts';
@@ -125,6 +129,20 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
     const meta = METAS.get(procedurePath(c.req.raw));
     const host = c.get('host');
     const requestId = c.get('requestId');
+
+    // On a tenant host the tenant state is read first, and the tenant's bucket is charged for
+    // every request of the host (public procedures and unknown paths included) before the session
+    // lookup. The refusals of the state (inactive, stage, feature) still answer after the session.
+    let runtime: TenantState | null = null;
+    if (host.tenant) {
+      runtime = await deps.runtime.get(host.tenant.id);
+      const refused = await chargeRate(c, {
+        tenantId: host.tenant.id,
+        limits: runtime?.limits ?? {},
+      });
+      if (refused) return rateLimitedResponse(c, refused, requestId);
+    }
+
     // An unknown path, and a procedure on the wrong kind of host, are both "not found".
     if (!meta) return fail(c, 'NOT_FOUND');
     if ((meta.scope === 'app') !== (host.scope === 'app')) return fail(c, 'NOT_FOUND');
@@ -159,10 +177,17 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
       const outcome = await authenticate(c.req.raw, host, requestId, deps.auth);
       if (!outcome.ok) return fail(c, outcome.status);
       ctx = { ...ctx, session: outcome.session, user: outcome.user, actor: outcome.actor };
+      if (host.tenant) {
+        const refused = await chargeRate(c, {
+          tenantId: host.tenant.id,
+          limits: runtime?.limits ?? {},
+          subject: { kind: 'user', id: outcome.user.id },
+        });
+        if (refused) return rateLimitedResponse(c, refused, requestId);
+      }
     }
 
     if (host.tenant) {
-      const runtime: TenantState | null = await deps.runtime.get(host.tenant.id);
       if (runtime?.status !== 'active') return fail(c, 'NOT_FOUND');
       // The non-payment stage, never `runtime.locked` (the frozen column of `tenant_runtime`).
       const refused = stageRefusal(meta, runtime.billing.stage);
@@ -197,6 +222,8 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
   };
   return async (c, next) => {
     const response = await stage(c, next);
-    return response instanceof Response ? noStore(response) : response;
+    if (!(response instanceof Response)) return response;
+    setRateHeaders(c.req.raw, response.headers);
+    return noStore(response);
   };
 }
