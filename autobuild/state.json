@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-17T11:04:50Z",
+  "runner": "016VpDmoYUPZtG4grciuTzdK",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TSETS01",
+    "TSETS02",
+    "TSETS03",
+    "TSETS04",
+    "TSETS05",
+    "TSETS06",
+    "TSETS07",
+    "TSETS08",
+    "TSETS09",
+    "TSETS10",
+    "TSETS11"
+  ],
+  "watchdog": null
+}
