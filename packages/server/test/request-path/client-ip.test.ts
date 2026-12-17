@@ -113,4 +113,26 @@ describe("the client's address behind proxies", () => {
     vi.stubEnv('CLIENT_IP_HEADER', ' CF-Connecting-IP ');
     expect(at(headers)).toBe('192.0.2.44');
   });
+
+  it('ignores CLIENT_IP_HEADER forwarded, whose first entry the client writes as well', () => {
+    // RFC 7239: each proxy appends `for=...`; a client sends a fresh first entry per request.
+    const at1 = (spoof: string) =>
+      at({
+        forwarded: `for=${spoof}, for=198.51.100.9`,
+        'x-forwarded-for': `${spoof}, 10.0.0.1`,
+      });
+    for (const name of ['forwarded', 'Forwarded', ' FORWARDED ']) {
+      vi.stubEnv('CLIENT_IP_HEADER', name);
+      expect(at1('203.0.113.1')).toBe('10.0.0.1');
+      expect(at1('203.0.113.2')).toBe('10.0.0.1');
+      expect(
+        at({ forwarded: 'for=203.0.113.3', 'x-forwarded-for': '10.0.0.1' }, { header: name }),
+      ).toBe('10.0.0.1');
+    }
+    // A name that only contains the word is still a header of its own.
+    vi.stubEnv('CLIENT_IP_HEADER', 'x-forwarded-client');
+    expect(at({ 'x-forwarded-client': '192.0.2.8', 'x-forwarded-for': '10.0.0.1' })).toBe(
+      '192.0.2.8',
+    );
+  });
 });

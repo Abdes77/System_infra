@@ -176,9 +176,10 @@ export const OPEN_ROUTE_LIMITS: readonly OpenRouteLimit[] = [
 /**
  * The middleware of one limit, with a limiter of its own. The key is the client address and the
  * mounted route (and the hostname with `keyByHost`), never the request path: a varied path would
- * escape the count and fill the map. An IPv6 address counts by its /64 (`addressKey`). A request without an address is not counted (only local
- * runs and tests send none; the host always sets one), as the sign-in limiter does (F-03). The
- * key holds no body or tenant data, and nothing is logged per request.
+ * escape the count and fill the map. An IPv6 address counts by its /64 (`addressKey`). A request
+ * without an address is not counted (only local runs and tests send none; the host always sets
+ * one), as the sign-in limiter does (F-03). The key holds no body or tenant data, and nothing is
+ * logged per request.
  */
 export function routeLimiter(limit: OpenRouteLimit): MiddlewareHandler<AppEnv> {
   const limiter = createMemoryRateLimiter({

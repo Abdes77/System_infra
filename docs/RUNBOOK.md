@@ -432,9 +432,9 @@ address and route, and on `/api/hooks/*` also per hostname; an IPv6 address coun
 prefix. The address is the entry of `x-forwarded-for` that is `TRUSTED_PROXY_HOPS` from the right
 (a whole number from 1 to 5; anything else counts as the default 1), or the header named by
 `CLIENT_IP_HEADER` when the edge sets one (letters, digits and `-`, 2 to 64 characters, not
-`x-forwarded-for`; any other value is ignored). The provider prefixes share one count per address
-across tenants (accepted, `docs/DECISIONS.md`, track TOBX). A request without any address header
-is not counted.
+`x-forwarded-for` or `forwarded`; any other value is ignored). The provider prefixes share one
+count per address across tenants (accepted, `docs/DECISIONS.md`, track TOBX). A request without
+any address header is not counted.
 
 The database counters (the sign-in limit and the webhook endpoint's 120 calls a minute) stay the
 deployment-wide limits. To change a limit, edit `middleware/route-limiter.ts` and release; there is

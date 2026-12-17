@@ -20,6 +20,12 @@ const MAX_TRUSTED_HOPS = 5;
 const HEADER_NAME = /^[a-z0-9-]{2,64}$/;
 
 /**
+ * Headers every proxy appends to, so their first entry is whatever the client sent: never an
+ * edge header (`x-forwarded-for`, and `forwarded` of RFC 7239; docs/DECISIONS.md).
+ */
+const APPENDED_HEADERS: ReadonlySet<string> = new Set(['x-forwarded-for', 'forwarded']);
+
+/**
  * A hop count of 1 to 5, else the default 1. A larger count would point left of the entries the
  * proxies wrote, at an address the client chose (docs/DECISIONS.md, TOBX closing repair).
  */
@@ -31,17 +37,17 @@ function boundedHops(hops: number | undefined): number {
 
 /**
  * The edge header's name in lower case, or null when it is not a header name `Headers.get`
- * accepts, or is `x-forwarded-for` (whose leftmost entry the client chooses).
+ * accepts, or is `x-forwarded-for` or `forwarded` (whose leftmost entry the client chooses).
  */
 function edgeHeader(header: string | null | undefined): string | null {
   const name = (header ?? '').trim().toLowerCase();
-  return HEADER_NAME.test(name) && name !== 'x-forwarded-for' ? name : null;
+  return HEADER_NAME.test(name) && !APPENDED_HEADERS.has(name) ? name : null;
 }
 
 /**
  * `TRUSTED_PROXY_HOPS` and `CLIENT_IP_HEADER`, read per call. A hop count that is not a whole
  * number from 1 to 5 is the default (1); a header name outside `[a-z0-9-]{2,64}`, or
- * `x-forwarded-for`, is ignored.
+ * `x-forwarded-for` or `forwarded`, is ignored.
  */
 function clientIpOptionsFromEnv(): ClientIpOptions {
   const raw = (process.env.TRUSTED_PROXY_HOPS ?? '').trim();
@@ -67,7 +73,7 @@ const nonEmpty = (value: string | null | undefined): string | null => {
  * entries for the hops configured means the request did not come through the expected proxies:
  * the nearest entry (the last, written by the proxy in front of the app) is used, never one the
  * client wrote further left. The hops are 1 to 5 and the header a valid name other than
- * `x-forwarded-for`, else the default; `x-real-ip` is the last resort.
+ * `x-forwarded-for` and `forwarded`, else the default; `x-real-ip` is the last resort.
  */
 export function clientIp(
   request: Request,
