@@ -9,7 +9,7 @@ import { PlatformApiError, platformApi, processOutbox } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFakeInbox } from '../src/adapters/email.ts';
+import { readFakeInboxSince } from '../src/adapters/email.ts';
 import {
   checkDomain,
   HOSTING_CNAME_MISSING,
@@ -457,6 +457,11 @@ describe('the outbox handlers', () => {
   });
 
   it('email the admins of the tenant, and nobody else, once per event', async () => {
+    // Only the inbox files written since this test began are opened (`readFakeInboxSince`): the
+    // shared inbox holds the mail of every other test of the run, and reading all of it for each
+    // of the dozen reads below took this test past 5 s under a whole suite.
+    const since = Date.now();
+    const inbox = (to: string) => readFakeInboxSince(to, since);
     const expiring = await pending(hostOf('exp'));
     const failing = await active(hostOf('fail'));
     const dropping = await active(hostOf('drop'));
@@ -489,12 +494,12 @@ describe('the outbox handlers', () => {
       (m) => m.email,
     );
     const before = new Map<string, number>();
-    for (const to of [admin, ...others]) before.set(to, (await readFakeInbox(to)).length);
+    for (const to of [admin, ...others]) before.set(to, (await inbox(to)).length);
 
     const sentBefore = await emailsSent();
     const drained = await processOutbox({ handlers: outboxHandlers, tenantId: ws.tenantId });
     expect(drained.failed).toBe(0);
-    const mail = (await readFakeInbox(admin)).slice(before.get(admin));
+    const mail = (await inbox(admin)).slice(before.get(admin));
     // Each message is counted as `emails_sent` of this tenant (design part 11, 2.19).
     expect(await emailsSent()).toBe(sentBefore + mail.length);
     const about = (name: string) => mail.filter((m) => m.subject.includes(name));
@@ -510,11 +515,11 @@ describe('the outbox handlers', () => {
         .sort(),
     ).toEqual([`${dropping} no longer points to your workspace`, `${dropping} was disconnected`]);
     for (const to of others) {
-      expect(await readFakeInbox(to)).toHaveLength(before.get(to) as number);
+      expect(await inbox(to)).toHaveLength(before.get(to) as number);
     }
     // Processed events are not sent again.
     await processOutbox({ handlers: outboxHandlers, tenantId: ws.tenantId });
-    expect((await readFakeInbox(admin)).slice(before.get(admin))).toHaveLength(mail.length);
+    expect((await inbox(admin)).slice(before.get(admin))).toHaveLength(mail.length);
     expect(await emailsSent()).toBe(sentBefore + mail.length);
   });
 

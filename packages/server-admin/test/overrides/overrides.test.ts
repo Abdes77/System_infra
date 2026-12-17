@@ -17,6 +17,7 @@ import {
   COMPANY,
   COMPANY_FIELDS,
   crmWorkspace,
+  ensureFeatures,
   SALES_ROLE,
   staffAuditRows,
   unique,
@@ -70,6 +71,7 @@ let support: StaffTestSession;
 beforeAll(async () => {
   owner = await signInStaff('owner');
   support = await signInStaff('support');
+  await ensureFeatures('workflows.core');
 });
 
 const call = (name: string, input: unknown, as = owner) => staff.call(name, input, as.cookie);
