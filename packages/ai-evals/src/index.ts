@@ -100,6 +100,42 @@ export {
   systemClock,
 } from './ports.ts';
 export {
+  type ModelResult,
+  modelResults,
+  RUN_FILE_VERSION,
+  type RunFile,
+  type RunFileOptions,
+  type RunTranscriptsFile,
+  readRunFile,
+  readTranscriptsFile,
+  runFileSchema,
+  writeRunFiles,
+} from './run/files.ts';
+export {
+  type ErrorRow,
+  type ResultRow,
+  type RunResult,
+  rowKey,
+  type TranscriptFile,
+} from './run/rows.ts';
+export {
+  DEFAULT_CONVERSATION_CEILING_MS,
+  type ProgressEvent,
+  REPLAYED_CLASSES,
+  type RunSuiteOptions,
+  runSuite,
+} from './run/runner.ts';
+export {
+  aggregateScenarios,
+  type CriteriaOf,
+  type GroupSummary,
+  quantile,
+  type RunSummary,
+  type ScenarioAggregate,
+  type SummarizeInput,
+  summarizeRun,
+} from './run/summary.ts';
+export {
   buildMatrix,
   type MatrixDecide,
   type MatrixInput,
@@ -172,6 +208,7 @@ export {
   DEMO_SUITE,
   demoScenario,
   fakeJudgeModel,
+  rowWith,
   type ScriptedReply,
   type ScriptedTurn,
   scriptedBot,
