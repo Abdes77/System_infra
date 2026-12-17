@@ -4,7 +4,7 @@
  "branch": "claude/final-build-t06c",
  "verify": "pnpm verify",
  "verify_timeout_s": 900,
- "max_attempts": 4,
+ "max_attempts": 3,
  "models": [
   "haiku",
   "sonnet",
@@ -21,8 +21,8 @@
   "Q6.20": "For role client at most db.concurrent transactions of one tenant run at once per process; a further one waits up to 2 s then TenantBusyError (429 TENANT_BUSY); nesting takes no second place; migrator and admin exempt; a place is always given back; tenancy.md §4.1 says so",
   "Q6.21": "defineQuota, usageNow (60 s) and checkQuota with records.count, storage.bytes and ai.tokens_month; a procedure with meta.quota is refused 402 QUOTA_EXCEEDED at or above the limit; records.create, records.importStart, ai.ask and files.uploadStart carry it; check quota-sites in pnpm check with selftest fixtures",
   "Q6.22": "Job limits.measure every 900 s per active tenant ends at once without a record or storage quota, else writes today's values as the usage sweep does",
-  "Q6.23": "records.importStart, importStatus and importCancel on the tables of tenant 0621; importStart refuses more than import.rows and, in create mode, a count past the record quota; status and cancel answer NOT_FOUND to anyone but the importer; importCsv without dryRun takes at most 200 rows (in enforce; observe counts over.import.inline, T06C plan decision)",
-  "Q6.24": "Job records.import (queue bulk) writes rows through a store built for the importer's present roles; a removed importer ends it failed; 4 s per run then again; every row exactly once also after a kill (marker in tenant.import_done by the pre-commit check, only inside withImportRow); records.import.sweep deletes imports finished over 30 days ago",
+  "Q6.23": "records.importStart, importStatus and importCancel on the two tables of tenant 0621; importStart refuses more than import.rows and, in create mode, a count past the record quota; status and cancel answer NOT_FOUND to anyone but the importer; importCsv without dryRun takes at most 200 rows (in enforce; observe counts over.import.inline, T06C plan decision)",
+  "Q6.24": "Job records.import (queue bulk) writes rows through a store built for the importer's present roles; a removed importer ends it failed; 4 s per run then again; every row exactly once also after a kill (each row carries a command id; the record store's repeat-safe write, records.md §6.14); records.import.sweep deletes imports finished over 30 days ago",
   "Q6.25": "In the app: a read refused with RATE_LIMITED or TENANT_BUSY is repeated after the given seconds, twice at most; a refused write carries a text of catalog namespace limits; limits.status (grant manageMembers) gives mode, used and limit; the import dialog and /settings/usage are deferred to UI_DEFERRED.md",
   "Q6.26": "Staff limits.report (permission usage.read) lists per tenant and key how often a limit would have acted in the last 1 to 30 days; the staff route and the over.* view are deferred; staff code stays in the staff packages",
   "Q6.27": "Every K1 case and attack case of design 5.2 exists and passes; the client and staff matrices have the new procedures",
@@ -32,15 +32,15 @@
   {
    "id": "K1",
    "name": "Isolation leaks",
-   "target": "0; the three tables, four procedures and three jobs covered",
+   "target": "0; the two import tables, four procedures and three jobs covered",
    "how": "pnpm kpi:k1 --gate (T06CS09, again in acceptance)",
    "step": "T06CS11"
   },
   {
    "id": "K2",
    "name": "Permission matrix",
-   "target": "100%, the new procedures included",
-   "how": "pnpm kpi:k2 --gate",
+   "target": "100%; the new procedures proven by their own grant tests (status.test.ts, import-start.test.ts, the staff matrix and limits.test.ts), pnpm kpi:k2 (record-store matrices) as regression",
+   "how": "pnpm kpi:k2 --gate in acceptance; the procedures' tests in T06CS05b, T06CS07, T06CS08",
    "step": "T06CS11"
   },
   {
@@ -124,18 +124,22 @@
  "milestones": [
   {
    "id": "M1",
-   "title": "Limit keys, request buckets and the database cap"
+   "title": "Limit keys, request limits and the database cap"
   },
   {
    "id": "M2",
-   "title": "Quotas and imports as a bulk job"
+   "title": "Quotas and the import tables"
   },
   {
    "id": "M3",
-   "title": "Status, staff report and isolation hardening"
+   "title": "Imports as a bulk job"
   },
   {
    "id": "M4",
+   "title": "Status, staff report and isolation hardening"
+  },
+  {
+   "id": "M5",
    "title": "Measurements, acceptance and documents"
   }
  ],
@@ -145,9 +149,9 @@
    "title": "Limit keys, modes, errors and platform_api.usage_now",
    "milestone": "M1",
    "kind": "build",
-   "model": "opus",
-   "effort": "medium",
-   "why": "Mostly fixed by design 4.2 and 3.2 (ten keys, three errors, one SQL function), but it adds a definer function the client role executes and changes a frozen clause, so opus at medium; the review is the independent opus-high review of docs/REQUIREMENTS.md section 12 by an agent that did not see the work.",
+   "model": "sonnet",
+   "effort": "high",
+   "why": "The brief fixes every name, value and SQL rule (ten keys, three errors, one definer function after the HOWTO pattern, the frozen row and its test case), so sonnet at high builds it; the definer function the client role executes and the frozen-clause change get the independent opus-high review of docs/REQUIREMENTS.md section 12, stronger than the builder.",
    "depends_on": [],
    "covers": [
     "Q6.15",
@@ -168,11 +172,11 @@
      "timeout_s": 900
     },
     "node tools/checks/frozen.mjs",
-    "test -f packages/db/migrations/platform/0620_limits_usage.sql && test \"$(ls packages/db/migrations/platform packages/db/migrations/tenant | grep -c '^06')\" -eq 1",
+    "test -f packages/db/migrations/platform/0620_limits_usage.sql && test \"$(ls packages/db/migrations/platform packages/db/migrations/tenant | grep -cE '^06[23]')\" -eq 1",
     "grep -q 'usage_now' docs/contracts/tenancy.md && grep -q 'usage_now' packages/db/test/contract/platform-api.test.ts && grep -q 'EXECUTE on platform_api.usage_now' packages/db/test/client-role.extras.json && grep -q 'LIMITS_ENFORCE' .env.example",
     "grep -Eq '^- CONTRACT .*docs/contracts/tenancy.md.*review: autobuild/reports/T06CS01.review.md' docs/DECISIONS.md",
-    "grep -q '^- T06CS01' docs/DECISIONS.md",
     "for k in rate.tenant rate.user rate.key rate.portal db.concurrent records.count storage.bytes ai.tokens_month import.rows limits.enforce; do grep -q \"'$k'\" packages/config/src/fair-use.ts || { echo \"fair-use.ts misses $k\"; exit 1; }; done && for e in RATE_LIMITED TENANT_BUSY QUOTA_EXCEEDED; do grep -q \"'$e'\" packages/api-contract/src/errors.ts || { echo \"errors.ts misses $e\"; exit 1; }; done",
+    "grep -q '^- T06CS01' docs/DECISIONS.md",
     "grep -q '^## Final build, track T06C' docs/DECISIONS.md"
    ],
    "protect": [
@@ -215,12 +219,12 @@
   },
   {
    "id": "T06CS02",
-   "title": "Request limits: buckets per tenant and user, RateLimit headers",
+   "title": "Request limits: a 60-second window per tenant and user, RateLimit headers",
    "milestone": "M1",
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "Token buckets, the reordered request path and two modes need judgment and the tests pin them; opus at high, with an independent opus-high review because the session lookup moves after the tenant's bucket (sign-in path, docs/REQUIREMENTS.md section 12).",
+   "why": "A limiter that must admit at most perMinute in any window, the reordered request path and two modes need judgment and the tests pin them; opus at high, with an independent opus-high review because the session lookup moves after the tenant's charge (sign-in path, docs/REQUIREMENTS.md section 12).",
    "depends_on": [
     "T06CS01"
    ],
@@ -238,7 +242,11 @@
      "cmd": "pnpm test:contract packages/server/test/contract",
      "timeout_s": 900
     },
-    "test -f packages/server/src/limits/rate.ts && grep -q 'chargeRate' packages/server/src/middleware/rpc.ts && grep -qi 'ratelimit-remaining' packages/server/src/limits/rate.ts packages/server/src/middleware/rpc.ts",
+    {
+     "cmd": "start=$(date +%s); pnpm test packages/server/test/limits && took=$(( $(date +%s) - start )) && echo \"limits suite: ${took} s\" && test $took -le 45",
+     "timeout_s": 300
+    },
+    "test -f packages/server/src/limits/rate.ts && grep -q 'peek' packages/server/src/limits/rate.ts && grep -q 'chargeRate' packages/server/src/middleware/rpc.ts && grep -qi 'ratelimit-remaining' packages/server/src/limits/rate.ts packages/server/src/middleware/rpc.ts",
     "grep -q '^- T06CS02' docs/DECISIONS.md"
    ],
    "protect": [
@@ -285,29 +293,38 @@
   },
   {
    "id": "T06CS03",
-   "title": "The cap on database work per tenant (tenant-work.ts in inTenantTransaction)",
+   "title": "The cap on database work per tenant (tenant-work.ts in inTenantTransaction, the job runner)",
    "milestone": "M1",
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "Concurrency inside the function that sets the tenant: release on every path, nesting and waits must be right and the tests can miss a race, so opus at high; the review is the independent opus-high review of docs/REQUIREMENTS.md section 12 that the spec gave to fable (owner, 9 December 2026: fable reviews wait).",
+   "why": "Concurrency inside the function that sets the tenant: release on every path, nesting, waits before the handler and in the job runner must be right and tests can miss a race, so opus at high; the review is the independent opus-high review of docs/REQUIREMENTS.md section 12 that the spec gave to fable (owner, 9 December 2026: fable reviews wait), told to check the twelve listed cases.",
    "depends_on": [
-    "T06CS01"
+    "T06CS01",
+    "T06CS02"
    ],
    "covers": [
     "Q6.20"
    ],
    "checks": [
     {
-     "cmd": "pnpm test packages/db/test/tenant-work.test.ts packages/db/test/tx-limit.test.ts packages/db/test/write-path packages/server/test/limits packages/server/test/request-path",
+     "cmd": "pnpm test packages/db/test/tenant-work.test.ts packages/db/test/tx-limit.test.ts packages/db/test/write-path packages/jobs packages/server/test/limits packages/server/test/request-path",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/db/test/tenant-work",
      "timeout_s": 900
+    },
+    {
+     "cmd": "start=$(date +%s); pnpm test packages/server/test/limits && took=$(( $(date +%s) - start )) && echo \"limits suite: ${took} s\" && test $took -le 45",
+     "timeout_s": 300
     },
     {
      "cmd": "pnpm test:contract packages/db/test/contract",
      "timeout_s": 900
     },
     "node tools/checks/frozen.mjs",
-    "grep -q 'db.concurrent' docs/contracts/tenancy.md && grep -q 'TenantBusyError' packages/db/src/index.ts && grep -q 'setTenantWorkLimit' packages/server/src/middleware/rpc.ts",
+    "grep -q 'db.concurrent' docs/contracts/tenancy.md && grep -q 'TenantBusyError' packages/db/src/index.ts && grep -q 'setTenantWorkLimit' packages/server/src/middleware/rpc.ts && grep -q 'setTenantWorkLimit' packages/jobs/src/run.ts && grep -q 'Symbol.for' packages/db/src/tenant-work.ts",
     "grep -Eq '^- CONTRACT .*docs/contracts/tenancy.md.*review: autobuild/reports/T06CS03.review.md' docs/DECISIONS.md",
     "grep -q '^- T06CS03' docs/DECISIONS.md"
    ],
@@ -356,10 +373,11 @@
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "The quota pre-check, the 60-second cache with local additions and a new check with fixtures need judgment across the contract, the request path and the job registry; opus at high with the standard opus-high review.",
+   "why": "The quota pre-check, the 60-second cache with local additions, a new check with fixtures, the measuring job and the staff cast fix need judgment across contract, request path, jobs and staff code; opus at high, and the opus-high review stays because T06CS09 looks at its diff only for tenant and user boundaries, not for quota correctness.",
    "depends_on": [
     "T06CS01",
-    "T06CS02"
+    "T06CS02",
+    "T06CS03"
    ],
    "covers": [
     "Q6.21",
@@ -367,15 +385,19 @@
    ],
    "checks": [
     {
-     "cmd": "pnpm test packages/server/test/limits packages/server/test/usage-sweep packages/server/test/isolation/jobs.test.ts packages/server/test/billing-stage",
+     "cmd": "pnpm test packages/server/test/limits packages/server/test/usage-sweep packages/server/test/isolation/jobs.test.ts packages/server/test/billing-stage packages/server-admin/test/overrides",
      "timeout_s": 1200
+    },
+    {
+     "cmd": "start=$(date +%s); pnpm test packages/server/test/limits && took=$(( $(date +%s) - start )) && echo \"limits suite: ${took} s\" && test $took -le 45",
+     "timeout_s": 300
     },
     "node tools/checks/quota-sites.mjs",
     {
      "cmd": "pnpm check:selftest",
      "timeout_s": 300
     },
-    "grep -q '\"quota-sites\"' tools/checks/index.json && test -d tools/checks/fixtures/quota-sites && grep -q \"limits.measure\" packages/server/test/isolation-jobs/limits.ts",
+    "grep -q '\"quota-sites\"' tools/checks/index.json && test -d tools/checks/fixtures/quota-sites && grep -q \"limits.measure\" packages/server/test/isolation-jobs/limits.ts && ! grep -q '\\$3::int' packages/server-admin/src/procedures/overrides.ts",
     "grep -q '^- T06CS04' docs/DECISIONS.md"
    ],
    "protect": [
@@ -419,16 +441,14 @@
    }
   },
   {
-   "id": "T06CS05",
-   "title": "Import tables (tenant 0621) and records.importStart, importStatus, importCancel",
+   "id": "T06CS05a",
+   "title": "Import tables: tenant migration 0621 (imports, import_chunks)",
    "milestone": "M2",
    "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "Three protected tables with the restore manifest and K1 inputs, a refactor of the CSV import shared by three callers, and procedures that must refuse exactly as importCsv does: opus at high with the standard opus-high review.",
-   "depends_on": [
-    "T06CS04"
-   ],
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Two tables written exactly from design 3.2 after an existing pattern, with their manifest entries, row factories and extras; the migration check, the restore manifest test, the client-role and RLS contract tests and the generated isolation cases prove it, so sonnet at medium without a review (T06CS09 reviews its diff).",
+   "depends_on": [],
    "covers": [
     "Q6.23"
    ],
@@ -439,21 +459,16 @@
     },
     "pnpm check:migrations",
     {
-     "cmd": "pnpm test packages/db/test/tenant-tables.test.ts packages/server/test/limits packages/server/test/csv packages/server/test/billing-stage packages/server/test/isolation/tables.test.ts packages/server/test/isolation/procedures.test.ts",
-     "timeout_s": 1800
+     "cmd": "pnpm test packages/db/test/tenant-tables.test.ts packages/server/test/isolation/tables.test.ts",
+     "timeout_s": 1200
     },
     {
      "cmd": "pnpm test:contract packages/db/test/contract/client-role.test.ts packages/db/test/contract/rls-catalog.test.ts",
      "timeout_s": 900
     },
-    {
-     "cmd": "pnpm kpi:k2 --gate",
-     "timeout_s": 900
-    },
-    "test -f packages/db/migrations/tenant/0621_imports.sql && test \"$(ls packages/db/migrations/platform packages/db/migrations/tenant | grep -c '^06')\" -eq 2",
-    "for t in imports import_chunks import_done; do grep -q \"^  $t:\" packages/db/src/tenant-tables.ts && grep -q \"^  $t:\" packages/db/test/tenant-rows.ts && grep -q \"on tenant.$t\\\"\" packages/db/test/client-role.extras.json || { echo \"$t is not classified, has no row factory or no extras line\"; exit 1; }; done",
-    "grep -q 'importStart' packages/server/src/app.ts && grep -rq 'use_import_start' packages/server/src/procedures && grep -rq 'over.import.inline\\|import.inline' packages/server/src",
-    "grep -q '^- T06CS05' docs/DECISIONS.md"
+    "test -f packages/db/migrations/tenant/0621_imports.sql && test \"$(ls packages/db/migrations/platform packages/db/migrations/tenant | grep -cE '^06[23]')\" -eq 2 && ! grep -q 'import_done' packages/db/migrations/tenant/0621_imports.sql",
+    "for t in imports import_chunks; do grep -q \"^  $t: { restore: 'restore'\" packages/db/src/tenant-tables.ts && grep -q \"^  $t:\" packages/db/test/tenant-rows.ts && grep -q \"on tenant.$t\\\"\" packages/db/test/client-role.extras.json || { echo \"$t is not classified restore, has no row factory or no extras line\"; exit 1; }; done",
+    "grep -q '^- T06CS05a' docs/DECISIONS.md"
    ],
    "protect": [
     ".github",
@@ -489,6 +504,78 @@
     "tools/checks",
     "tools/kpi",
     "tools/accept/suites.json",
+    "apps",
+    "packages/server",
+    "packages/server-admin",
+    "packages/api-contract"
+   ],
+   "review": null
+  },
+  {
+   "id": "T06CS05b",
+   "title": "records.importStart, importStatus, importCancel; shared CSV rows; the import restore step",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A refactor of the CSV import shared by three callers, procedures that must refuse exactly as importCsv does and close the quota bypass, and a restore step inside the swap need judgment; opus at high with the standard opus-high review.",
+   "depends_on": [
+    "T06CS04",
+    "T06CS05a"
+   ],
+   "covers": [
+    "Q6.23"
+   ],
+   "checks": [
+    {
+     "cmd": "pnpm test packages/server/test/limits packages/server/test/csv packages/server/test/billing-stage packages/server/test/isolation/procedures.test.ts packages/api-contract/test/contract.test.ts packages/server-admin/test/restore/imports.test.ts packages/server-admin/test/restore/swap.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "start=$(date +%s); pnpm test packages/server/test/limits && took=$(( $(date +%s) - start )) && echo \"limits suite: ${took} s\" && test $took -le 45",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "pnpm test:e2e e2e/extras/csv.spec.ts",
+     "timeout_s": 600
+    },
+    "grep -q 'importStart' packages/server/src/app.ts && grep -rq 'use_import_start' packages/server/src/procedures && grep -rq 'import.inline' packages/server/src && grep -q 'importStart' docs/ARCHITECTURE.md",
+    "grep -q '^- T06CS05b' docs/DECISIONS.md"
+   ],
+   "protect": [
+    ".github",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "tools/verify.mjs",
+    "e2e",
+    "tools/e2e-gate-allow.json",
+    "tools/contract",
+    "tools/accept/run.mjs",
+    "tools/accept/test",
+    "packages/db/online",
+    "templates",
+    "packages/blocks-staff",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "packages/db/test/contract",
+    "docs/contracts",
+    "tools/contract-frozen.json",
+    "packages/db/migrations",
+    "tools/checks",
+    "tools/kpi",
+    "tools/accept/suites.json",
     "apps"
    ],
    "review": {
@@ -498,30 +585,32 @@
   },
   {
    "id": "T06CS06",
-   "title": "The job records.import, its sweep and the exactly-once marker",
-   "milestone": "M2",
+   "title": "The job records.import (rows once through commandId) and its sweep",
+   "milestone": "M3",
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "A job that writes records with another user's present rights, resumes after a kill and must write each row once is the subtlest work of the track: opus at high; the review is the independent opus-high review of docs/REQUIREMENTS.md section 12 that the spec gave to fable (owner, 9 December 2026).",
+   "why": "A job that writes records with another user's present rights, honours the billing stage, resumes after a kill and must write and count each row once is the subtlest work of the track: opus at high; the review is the independent opus-high review of docs/REQUIREMENTS.md section 12 that the spec gave to fable (owner, 9 December 2026).",
    "depends_on": [
-    "T06CS05"
+    "T06CS05b"
    ],
    "covers": [
     "Q6.24"
    ],
    "checks": [
     {
-     "cmd": "pnpm test packages/server/test/limits packages/server/test/csv packages/server/test/isolation/jobs.test.ts packages/db/test/write-path",
+     "cmd": "pnpm test packages/server/test/limits packages/server/test/csv packages/server/test/isolation/jobs.test.ts",
      "timeout_s": 1800
     },
     {
-     "cmd": "pnpm test:contract packages/db/test/contract/write-path.test.ts",
-     "timeout_s": 900
+     "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server/test/limits/import-job.slow.test.ts",
+     "timeout_s": 1200
     },
-    "node tools/checks/frozen.mjs",
-    "grep -q 'registerPreCommitCheck' packages/server/src/limits/import-mark.ts && grep -q 'recipientAccess' packages/server/src/jobs/records-import.ts && for j in records.import records.import.sweep; do grep -q \"'$j'\" packages/server/test/isolation-jobs/limits.ts || { echo \"no K1 entry for $j\"; exit 1; }; done",
-    "grep -Eq '^- CONTRACT .*docs/contracts/tenancy.md.*review: autobuild/reports/T06CS06.review.md' docs/DECISIONS.md",
+    {
+     "cmd": "start=$(date +%s); pnpm test packages/server/test/limits && took=$(( $(date +%s) - start )) && echo \"limits suite: ${took} s\" && test $took -le 45",
+     "timeout_s": 300
+    },
+    "grep -q 'recipientAccess' packages/server/src/jobs/records-import.ts && grep -q 'commandId' packages/server/src/jobs/records-import.ts && test ! -e packages/server/src/limits/import-mark.ts && for j in records.import records.import.sweep; do grep -q \"'$j'\" packages/server/test/isolation-jobs/limits.ts || { echo \"no K1 entry for $j\"; exit 1; }; done",
     "grep -q '^- T06CS06' docs/DECISIONS.md"
    ],
    "protect": [
@@ -551,12 +640,15 @@
     "packages/records/test/contract",
     "packages/server/test/contract",
     "packages/server-admin/test/contract",
+    "packages/db/test/contract",
+    "docs/contracts",
+    "tools/contract-frozen.json",
     "packages/db/migrations",
     "tools/checks",
     "tools/kpi",
     "tools/accept/suites.json",
     "apps",
-    "packages/db/test/contract"
+    "packages/db"
    ],
    "review": {
     "model": "opus",
@@ -566,11 +658,11 @@
   {
    "id": "T06CS07",
    "title": "limits.status, and refusals in the existing client code",
-   "milestone": "M3",
+   "milestone": "M4",
    "kind": "build",
    "model": "sonnet",
    "effort": "high",
-   "why": "Design 4.2 fixes the procedure and the client behaviour, and each half has an exemplar on main (a grant-checked read procedure; the TENANT_READ_ONLY event and toast), so sonnet at high; the opus-high review is stronger than the builder and checks the grant and that no new screen was built.",
+   "why": "Design 4.2 and the brief fix the procedure, the retry through the existing queryClient options and the catalog keys, and each half has an exemplar on main (a grant-checked read procedure; the TENANT_READ_ONLY event and toast), so sonnet at high; the opus-high review is stronger than the builder and checks the grant, the bundle rule and that no screen was added.",
    "depends_on": [
     "T06CS02",
     "T06CS03",
@@ -581,12 +673,20 @@
    ],
    "checks": [
     {
-     "cmd": "pnpm test packages/server/test/limits packages/server/test/billing-stage packages/server/test/isolation/procedures.test.ts apps/client/test/api-limits.test.ts packages/i18n",
+     "cmd": "pnpm test packages/server/test/limits packages/server/test/billing-stage packages/server/test/isolation/procedures.test.ts packages/api-contract/test/contract.test.ts apps/client/test/api-limits.test.ts packages/i18n",
      "timeout_s": 1200
     },
+    {
+     "cmd": "start=$(date +%s); pnpm test packages/server/test/limits && took=$(( $(date +%s) - start )) && echo \"limits suite: ${took} s\" && test $took -le 45",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "pnpm test:e2e e2e/nonpayment.spec.ts",
+     "timeout_s": 600
+    },
     "node tools/checks/literal-text.mjs && node tools/checks/logical-css.mjs",
-    "node -e \"const l=require('./packages/i18n/locales/en.json').limits;if(!l||!l.rate||!l.rate.write||!l.quota){console.error('catalog namespace limits is incomplete');process.exit(1)}\"",
-    "test -f packages/api-contract/src/contract/limits.ts && test -f packages/server/src/procedures/limits.ts && test -z \"$(git status --porcelain apps/client/src/views apps/client/src/router.tsx | grep -v 'views/root.tsx')\"",
+    "node -e \"const l=require('./packages/i18n/locales/en.json').limits;const q=l&&l.quota;if(!l||!l.rate||!l.rate.write||!q||!q.records||!q.records.count||!q.storage||!q.storage.bytes||!q.ai||!q.ai.tokens_month){console.error('catalog namespace limits is incomplete or not nested');process.exit(1)}if(!require('./packages/i18n/locales/ar-XB.json').limits){console.error('ar-XB.json not regenerated');process.exit(1)}\" && grep -q \"'limits'\" packages/i18n/src/init.ts",
+    "test -f packages/api-contract/src/contract/limits.ts && test -f packages/server/src/procedures/limits.ts && ! grep -Eq \"^import [^t].*from '@erp/api-contract'\" apps/client/src/api.ts && test -z \"$(git status --porcelain apps/client/src/views apps/client/src/router.tsx | grep -v 'views/root.tsx')\"",
     "grep -q '^- T06CS07' docs/DECISIONS.md"
    ],
    "protect": [
@@ -634,11 +734,11 @@
   {
    "id": "T06CS08",
    "title": "Staff: the limits report limits.report",
-   "milestone": "M3",
+   "milestone": "M4",
    "kind": "build",
    "model": "sonnet",
-   "effort": "high",
-   "why": "One bounded query over platform tables built like usage.daily, with the staff matrix walking the contract, so sonnet at high; the review is the independent opus-high review of docs/REQUIREMENTS.md section 12 (a staff procedure over all tenants) that the spec gave to fable (owner, 9 December 2026).",
+   "effort": "medium",
+   "why": "One bounded query over platform tables built like usage.daily, two pinned lists to extend and a matrix that walks the contract, so sonnet at medium; the review is the independent opus-high review of docs/REQUIREMENTS.md section 12 (a staff procedure over all tenants) that the spec gave to fable (owner, 9 December 2026).",
    "depends_on": [
     "T06CS01"
    ],
@@ -647,14 +747,10 @@
    ],
    "checks": [
     {
-     "cmd": "pnpm test packages/server-admin/test/limits.test.ts packages/server-admin/test/staff-roles packages/server-admin/test/coverage.test.ts packages/server-admin/test/audit-usage",
+     "cmd": "pnpm test packages/server-admin/test/limits.test.ts packages/server-admin/test/staff-roles packages/server-admin/test/coverage.test.ts packages/server-admin/test/audit-usage packages/api-contract-admin/test/contract.test.ts",
      "timeout_s": 900
     },
-    {
-     "cmd": "pnpm kpi:k2 --gate",
-     "timeout_s": 900
-    },
-    "grep -q 'limits' packages/server-admin/src/procedures/index.ts && test -f packages/server-admin/src/procedures/limits.ts",
+    "grep -q 'limits' packages/server-admin/src/procedures/index.ts && test -f packages/server-admin/src/procedures/limits.ts && grep -q \"'limits.report'\" packages/server-admin/src/audit.ts",
     "grep -q '^- T06CS08' docs/DECISIONS.md"
    ],
    "protect": [
@@ -701,11 +797,11 @@
   {
    "id": "T06CS09",
    "title": "Isolation hardening: the K1 and attack cases of design 5.2",
-   "milestone": "M3",
+   "milestone": "M4",
    "kind": "harden",
    "model": "opus",
    "effort": "high",
-   "why": "Finding what crosses a tenant or user boundary across the whole track and writing attacks that would catch it is judgment work; opus at high with an opus-high review; it also reviews the combined diff of T06CS04 to T06CS07.",
+   "why": "Finding what crosses a tenant or user boundary across the whole track and writing attacks that would catch it is judgment work; opus at high with an opus-high review; it also reviews the combined diff of T06CS04 to T06CS07 and of T06CS05a, which had no review.",
    "depends_on": [
     "T06CS03",
     "T06CS06",
@@ -775,11 +871,11 @@
   {
    "id": "T06CS10",
    "title": "Measurements: pnpm kpi:limits (KL1 to KL5)",
-   "milestone": "M4",
+   "milestone": "M5",
    "kind": "optimize",
    "model": "opus",
    "effort": "high",
-   "why": "A load and kill harness whose readings must be honest, and tuning of the limit code when a reading misses, need judgment; opus at high (spec: medium); no review because the gate of the readings, kpi:k4 and the unchanged tests of the earlier steps prove it.",
+   "why": "A load and kill harness whose readings must be honest, and at most two rounds of tuning of tenant-isolation code when a reading misses, need judgment: opus at high (spec: medium), with an opus-high review that checks the readings are taken as specified and scrutinises any change to tenant-work, tenant-db or the import job (section 12).",
    "depends_on": [
     "T06CS02",
     "T06CS03",
@@ -793,19 +889,23 @@
    ],
    "checks": [
     {
-     "cmd": "pnpm kpi:limits --gate",
+     "cmd": "pnpm kpi:limits",
      "timeout_s": 2400
     },
-    "node -e \"const k=require('./autobuild/kpi.json');const bad=['KL1','KL2','KL3','KL4','KL5'].filter(i=>!k[i]||k[i].pass!==true);if(bad.length){console.error('not passing: '+bad.join(', '));process.exit(1)}\"",
+    "node -e \"const k=require('./autobuild/kpi.json');const bad=['KL1','KL2','KL3','KL4','KL5'].filter(i=>!k[i]||typeof k[i].value!=='number'||typeof k[i].pass!=='boolean');if(bad.length){console.error('no numeric reading: '+bad.join(', '));process.exit(1)}const log=require('fs').readFileSync('docs/KPI_LOG.md','utf8');const miss=['KL1','KL2','KL3','KL4','KL5'].filter(i=>!log.includes(i));if(miss.length){console.error('no KPI_LOG row: '+miss.join(', '));process.exit(1)}\"",
     {
      "cmd": "pnpm kpi:k4 --gate",
      "timeout_s": 1800
     },
     {
-     "cmd": "pnpm test tools/kpi/test/limits.test.ts packages/server/test/limits packages/db/test/tenant-work.test.ts",
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pnpm test tools/kpi/test/limits.test.ts packages/server/test/limits packages/db/test/tenant-work.test.ts packages/server/test/isolation/limits.test.ts",
      "timeout_s": 1200
     },
-    "node -e \"const s=require('./tools/accept/suites.json');const l=(s.suites||s).find(x=>x.id==='kpi:limits');if(!l||l.step!=='T06CS10'){console.error('suite kpi:limits missing');process.exit(1)}\" && grep -q '\"kpi:limits\"' package.json",
+    "grep -q '\"kpi:limits\"' package.json && ! grep -q '\"kpi:limits\"' tools/accept/suites.json",
     "grep -q '^- T06CS10' docs/DECISIONS.md"
    ],
    "protect": [
@@ -840,20 +940,25 @@
     "tools/contract-frozen.json",
     "packages/db/migrations",
     "tools/checks",
+    "tools/accept/suites.json",
     "apps",
     "packages/server/test/limits",
-    "packages/db/test/tenant-work.test.ts"
+    "packages/db/test/tenant-work.test.ts",
+    "packages/server/test/isolation"
    ],
-   "review": null
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   }
   },
   {
    "id": "T06CS11",
    "title": "Acceptance: run the track's commands and record the readings",
-   "milestone": "M4",
+   "milestone": "M5",
    "kind": "accept",
    "model": "sonnet",
    "effort": "medium",
-   "why": "Runs fixed commands and records readings with every code, test and tool path protected, so sonnet at medium without a review; skip_verify because accept:run runs verify itself.",
+   "why": "Runs fixed commands once and records readings with every code, test and tool path protected; the gate only reads what they wrote (TPERFS06b pattern) except kpi:limits, which has no suite; sonnet at medium without a review; skip_verify because accept:run runs verify.",
    "depends_on": [
     "T06CS09",
     "T06CS10"
@@ -863,21 +968,17 @@
    ],
    "skip_verify": true,
    "checks": [
+    "code=$(git log -1 --format=%cI HEAD -- apps packages templates tools e2e package.json pnpm-lock.yaml); node -e \"const r=require('./docs/acceptance/suites.json');const d=Date.parse(process.argv[1]);const bad=[];for(const id of ['verify','test:e2e','check:selftest','frozen:reviewed','kpi:k1','kpi:k2','kpi:k4']){const e=r.find((x)=>x.id===id);if(!e||e.result!=='pass'||!(Date.parse(e.at)>d))bad.push(id+' '+JSON.stringify(e&&{result:e.result,at:e.at}))}console.log('newest code commit',process.argv[1]);if(bad.length){console.error('not recorded pass after the newest code commit: '+bad.join('; '));process.exit(1)}\" \"$code\"",
     {
-     "cmd": "pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:limits --strict",
-     "timeout_s": 7200
+     "cmd": "pnpm kpi:limits --gate",
+     "timeout_s": 2400
     },
-    "node -e \"const k=require('./autobuild/kpi.json');const bad=['K1','K2','K4','KL1','KL2','KL3','KL4','KL5'].filter(i=>!k[i]||k[i].pass!==true);if(bad.length){console.error('not passing: '+bad.join(', '));process.exit(1)}\"",
-    {
-     "cmd": "pnpm kpi:k3 && base=$(git log --reverse --format=%H --grep=\"^T06C: plan\" | head -1) && node tools/kpi/k3-compare.mjs --base \"${base:-HEAD}~1\" --rounds 3",
-     "timeout_s": 7200
-    },
-    {
-     "cmd": "pnpm kpi:k5 --gate && pnpm kpi:k6 --gate && pnpm kpi:k7 --gate",
-     "timeout_s": 3600
-    },
+    "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4 && node -e \"const k=require('./autobuild/kpi.json');const bad=['KL1','KL2','KL3','KL4','KL5'].filter(i=>!k[i]||k[i].pass!==true);if(bad.length){console.error('not passing: '+bad.join(', '));process.exit(1)}\"",
+    "base=$(git log --reverse --format=%H --grep=\"^T06C: plan\" | head -1); node -e \"const c=require('./docs/acceptance/k3-vs-base.json');const b=c.base&&c.base.commit;console.log(c.verdict,c.ratio,b);if(c.verdict!=='not worse'||!b||!process.argv[1].startsWith(b.slice(0,7))&&!b.startsWith(process.argv[1].slice(0,7)))process.exit(1)\" \"$(git rev-parse ${base:-HEAD}~1)\"",
+    "base=$(git log --reverse --format=%H --grep=\"^T06C: plan\" | head -1); git show ${base:-HEAD}~1:autobuild/kpi.json > .tmp-t06c-kpi-start.json && node -e \"const s=require('./.tmp-t06c-kpi-start.json');const n=require('./autobuild/kpi.json');const bad=[];const lower=(a,b,slack)=>a<=Math.max(b*1.05,b+slack);const v=(o,k)=>o[k]&&o[k].value;if(!(n.K5&&n.K5.pass===true&&lower(v(n,'K5'),v(s,'K5'),0.5)))bad.push('K5 '+v(n,'K5')+' vs '+v(s,'K5'));const a=v(n,'K6')||{},b=v(s,'K6')||{};if(!(n.K6&&n.K6.pass===true&&lower(a.navP95Ms,b.navP95Ms,5)&&lower(a.shellKb,b.shellKb,1)))bad.push('K6 '+JSON.stringify(a)+' vs '+JSON.stringify(b));if(!(n.K7&&n.K7.pass===true&&v(n,'K7')>=v(s,'K7')))bad.push('K7 '+v(n,'K7')+' vs '+v(s,'K7'));console.log(JSON.stringify({K5:v(n,'K5'),K6:a,K7:v(n,'K7')}));if(bad.length){console.error('worse than at the start: '+bad.join('; '));process.exit(1)}\"; rc=$?; rm -f .tmp-t06c-kpi-start.json; exit $rc",
     "node tools/checks/frozen.mjs --reviewed && node tools/accept/run.mjs --floor",
-    "for l in 'Suites:' 'K1:' 'K2:' 'K4:' 'KL1:' 'KL2:' 'KL3:' 'KL4:' 'KL5:' 'K3:' 'K5:' 'K6:' 'K7:' 'Browser:' 'Fixes:'; do grep -q \"$l\" autobuild/reports/T06CS11.md || { echo \"report misses $l\"; exit 1; }; done"
+    "for l in 'Suites:' 'K1:' 'K2:' 'K4:' 'KL1:' 'KL2:' 'KL3:' 'KL4:' 'KL5:' 'K3:' 'K5:' 'K6:' 'K7:' 'Browser:' 'Fixes:'; do grep -q \"$l\" autobuild/reports/T06CS11.md || { echo \"report misses $l\"; exit 1; }; done",
+    "grep -q '^- T06CS11' docs/DECISIONS.md"
    ],
    "protect": [
     ".github",
@@ -927,11 +1028,11 @@
   {
    "id": "T06CS12",
    "title": "Documents: architecture, runbook, how-to, HUMAN_TODO and build report",
-   "milestone": "M4",
+   "milestone": "M5",
    "kind": "docs",
    "model": "sonnet",
-   "effort": "high",
-   "why": "Added sections in named places of five shared documents with facts read from the code; the checks prove nothing of another track was removed and each section and name is there, so sonnet at high without a review (the spec's setting).",
+   "effort": "medium",
+   "why": "Added sections in named places of five shared documents with facts read from the code; the checks prove that no line was removed by the track's own commits and that each section and name is there, so sonnet at medium without a review.",
    "depends_on": [
     "T06CS11"
    ],
@@ -939,12 +1040,11 @@
     "Q6.28"
    ],
    "checks": [
-    "base=$(git log --reverse --format=%H --grep=\"^T06C: plan\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':(exclude)docs/contracts' ':(exclude)docs/acceptance' ':(exclude)docs/HUMAN_TODO.md' ':(exclude)docs/KPI_LOG.md' | awk '$2 != 0 { bad = 1 } END { exit bad }'",
-    "base=$(git log --reverse --format=%H --grep=\"^T06C: plan\" | head -1); git diff --numstat ${base:-HEAD} -- docs/HUMAN_TODO.md | awk '$2 != 0 { bad = 1 } END { exit bad }'",
+    "base=$(git log --reverse --format=%H --grep=\"^T06C: plan\" | head -1); git log --no-merges --numstat --format= ${base:-HEAD}..HEAD -- docs ':(exclude)docs/acceptance' ':(exclude)docs/KPI_LOG.md' ':(exclude)docs/contracts' | awk '$2 != 0 && $2 != \"-\" { print; bad = 1 } END { exit bad }'; git diff --numstat HEAD -- docs ':(exclude)docs/acceptance' ':(exclude)docs/KPI_LOG.md' ':(exclude)docs/contracts' | awk '$2 != 0 { print; bad = 1 } END { exit bad }'",
     "node tools/checks/report.mjs --extras && node tools/checks/owner-docs.mjs && node tools/checks/runbook.mjs",
     "grep -q '^## Tenant limits (track T06C)' docs/ARCHITECTURE.md && grep -q '^## Tenant limits' docs/RUNBOOK.md && grep -q 'LIMITS_ENFORCE' docs/RUNBOOK.md && grep -q 'limits.report' docs/RUNBOOK.md",
-    "grep -q '^## Add a fair-use limit key' docs/HOWTO.md && grep -q '^## Add a quota' docs/HOWTO.md && grep -q 'defineQuota' docs/HOWTO.md && grep -q '^## Do bulk work in slices' docs/HOWTO.md && grep -q 'withImportRow' docs/HOWTO.md",
-    "for w in fairUseOf RateStore TenantBusyError checkQuota QUOTA_SITES limits.measure records.importStart records.import withImportRow limits.status limits.report; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE misses $w\"; exit 1; }; done",
+    "grep -q '^## Add a fair-use limit key' docs/HOWTO.md && grep -q '^## Add a quota' docs/HOWTO.md && grep -q 'defineQuota' docs/HOWTO.md && grep -q '^## Do bulk work in slices' docs/HOWTO.md && grep -q 'commandId' docs/HOWTO.md",
+    "for w in fairUseOf RateStore TenantBusyError checkQuota QUOTA_SITES limits.measure records.importStart records.import commandId limits.status limits.report; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE misses $w\"; exit 1; }; done",
     "grep -q 'RateStore' docs/HUMAN_TODO.md && grep -q 'LIMITS_ENFORCE=1' docs/HUMAN_TODO.md && grep -q 'importStart' docs/HUMAN_TODO.md && grep -q '^## Final build, track T06C' docs/BUILD_REPORT.md && grep -q 'KL1' docs/BUILD_REPORT.md",
     "grep -q 'UI_DEFERRED:' autobuild/reports/T06CS12.md && for s in T06CS03 T06CS06 T06CS08; do grep -q \"FABLE_OWED:.*$s\" autobuild/reports/T06CS12.md || { echo \"no FABLE_OWED line for $s\"; exit 1; }; done",
     "grep -q '^- T06CS12' docs/DECISIONS.md"

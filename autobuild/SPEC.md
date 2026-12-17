@@ -180,9 +180,11 @@ step: the forks are decided in the design.
 | T06CS11 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:limits --strict`, then `pnpm kpi:k3`, `pnpm kpi:k5`, `pnpm kpi:k6`, `pnpm kpi:k7` compared with the start | sonnet, medium | none | all |
 | T06CS12 | Documents | docs | Added lines only: `docs/ARCHITECTURE.md` (limits, quotas, the import job), `docs/RUNBOOK.md` (reading the limits report, raising a limit, switching to `enforce`), `docs/HOWTO.md` (how to add a limit key, a quota, bulk work in slices), `docs/HUMAN_TODO.md` (design section 8, the three rows T06C), `docs/BUILD_REPORT.md` | sonnet, high | none | Q6.28 |
 
-Order and dependencies: T06CS02, T06CS03 and T06CS04 need T06CS01 and touch different files
-except `rpc.ts` (T06CS02 before T06CS04). T06CS05 needs T06CS04 (the quota at start); T06CS06
-needs T06CS05. T06CS07 needs T06CS04; T06CS08 needs T06CS01.
+Order and dependencies: T06CS02, T06CS03 and T06CS04 need T06CS01 and all three change
+`rpc.ts`, so they run in that order (T06CS03 needs T06CS02; T06CS04 needs T06CS02 and T06CS03).
+T06CS05 is split in the plan: T06CS05a (the tables) and T06CS05b (the procedures, which need
+T06CS04 for the quota at start); T06CS06 needs T06CS05b. T06CS07 needs T06CS04; T06CS08 needs
+T06CS01.
 T06CS09 and T06CS10 come after every build step.
 
 Later tracks: T09A, T20 and T06D need this track (design 10.1, 10.3, 4.4). Files where another
