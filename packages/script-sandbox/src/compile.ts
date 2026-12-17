@@ -5,15 +5,7 @@
 // type check: the sandbox, not the type checker, is the safety boundary.
 import { createHash } from 'node:crypto';
 import { parseSync, transformSync } from '@swc/core';
-
-export interface CompileDiagnostic {
-  code: string;
-  message: string;
-  /** 1-based line. */
-  line: number;
-  /** 1-based column, counted in UTF-16 code units of the line (as editors count). */
-  column: number;
-}
+import type { CompileDiagnostic } from './types.ts';
 
 export type CompileResult =
   | { ok: true; js: string; sha256: string; diagnostics: CompileDiagnostic[] }
