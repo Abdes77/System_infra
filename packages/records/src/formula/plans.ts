@@ -281,6 +281,21 @@ function canonicalJson(value: unknown): string {
   return JSON.stringify(value) ?? 'null';
 }
 
+const formulasKnown = new WeakMap<SchemaView, boolean>();
+
+/**
+ * True when some type of `schema` has a formula: a computed field, a default, a show-when
+ * condition or a rule. Cached per schema object, like `plansOf`, so a store over a schema without
+ * formulas asks this instead of `plansOf` and does no formula work at all (step T07DS14a).
+ */
+export function schemaHasFormulas(schema: SchemaView): boolean {
+  const known = formulasKnown.get(schema);
+  if (known !== undefined) return known;
+  const has = hasFormulas(schema);
+  formulasKnown.set(schema, has);
+  return has;
+}
+
 function hasFormulas(schema: SchemaView): boolean {
   return schema.types.some(
     (t) =>

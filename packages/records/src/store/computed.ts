@@ -49,7 +49,12 @@ import {
   type Values,
 } from '../contract.ts';
 import { evalOnRecords } from '../formula/load.ts';
-import { formulaHash, plansOf, type TypeFormulaPlans } from '../formula/plans.ts';
+import {
+  formulaHash,
+  plansOf,
+  schemaHasFormulas,
+  type TypeFormulaPlans,
+} from '../formula/plans.ts';
 import { rowContext } from '../formula/row.ts';
 import { currencyDigits, fromFValue } from '../formula/values.ts';
 import { systemPolicy } from '../system.ts';
@@ -64,11 +69,11 @@ import {
   typeOf,
   UUID,
 } from './get.ts';
-import { maintainIndex } from './index-entries.ts';
+import { maintainIndexMany } from './index-entries.ts';
 import type { SystemWriteContext } from './links.ts';
 import { list } from './list.ts';
 import { sameValue } from './merge.ts';
-import { syncSearchIndex } from './search.ts';
+import { syncSearchIndexMany } from './search.ts';
 import { totals } from './totals.ts';
 
 /** Where a query names a field that is not ready (records.md §2.4). */
@@ -102,8 +107,9 @@ type TenantTx = SqlRunner & { readonly tenantId: string };
  */
 const readyCache = new WeakMap<SchemaView, Set<string>>();
 
+/** The plans of one type; undefined, without asking `plansOf`, on a schema without formulas. */
 const typePlans = (schema: SchemaView, typeId: string): TypeFormulaPlans | undefined =>
-  plansOf(schema).types.get(typeId);
+  schemaHasFormulas(schema) ? plansOf(schema).types.get(typeId) : undefined;
 
 /** The stored computed fields (`save` and `job`) of a type, in the order of its plans. */
 function storedFieldsOf(schema: SchemaView, type: RecordTypeDef): string[] {
@@ -131,6 +137,7 @@ interface Pending {
 
 /** The fields among `fieldIds` (stored computed fields) whose positive answer is not cached. */
 function uncached(ctx: StoreContext, fieldIds: readonly string[]): Pending[] {
+  if (fieldIds.length === 0) return [];
   const plans = plansOf(ctx.schema);
   const known = readyCache.get(ctx.schema);
   const out: Pending[] = [];
@@ -652,49 +659,157 @@ export async function writeComputed(
     [type.id, [...new Set(wanted.map((c) => c.id))]],
   );
   const stored = new Map<string, Values>(rows.map((r) => [r.id, r.vals ?? {}]));
-  const data = type.storage === 'json' ? 'data' : 'extra';
   const copying = type.storage === 'json' && currentTenantStorage().records === 'copying';
-  const changed: string[] = [];
-  for (const change of wanted) {
-    const before = stored.get(change.id);
-    if (before === undefined) continue;
-    const patch = changedComputed(before, change.values);
-    if (Object.keys(patch).length === 0) continue;
-    const params: unknown[] = [];
-    const json: Record<string, unknown> = {};
-    const sets = computedSets(type, patch, params, json);
-    if (Object.keys(json).length > 0) {
-      params.push(JSON.stringify(json));
-      sets.push(`${data} = jsonb_strip_nulls(r.${data} || $${params.length}::jsonb)`);
+  // The changes in rounds that name each record once: a record named by several changes gets
+  // them one after another, each over the values the one before it left. Each round is one
+  // statement per shape of its patches (normally one), not one per record (step T07DS14a).
+  const changedAt = new Set<number>();
+  const touched = new Set<string>();
+  let pending = wanted.map((change, at) => ({ change, at }));
+  while (pending.length > 0) {
+    const seen = new Set<string>();
+    const round: typeof pending = [];
+    const later: typeof pending = [];
+    for (const p of pending) {
+      if (seen.has(p.change.id)) later.push(p);
+      else {
+        seen.add(p.change.id);
+        round.push(p);
+      }
     }
-    const at = params.length;
-    const [raw] = await tx.query<StoredRow & Record<string, unknown>>(
-      `update ${tableOf(type)} as r set ${sets.join(', ')}
-        where r.type_id = $${at + 1}::uuid and r.id = $${at + 2}::uuid and r.deleted_at is null
-        returning ${rowColumns(type)}`,
-      [...params, type.id, change.id],
+    pending = later;
+    const patches: { id: string; at: number; patch: Record<string, FieldValue | null> }[] = [];
+    for (const { change, at } of round) {
+      const before = stored.get(change.id);
+      if (before === undefined) continue;
+      const patch = changedComputed(before, change.values);
+      if (Object.keys(patch).length > 0) patches.push({ id: change.id, at, patch });
+    }
+    if (patches.length === 0) continue;
+    const written = await updateComputed(tx, type, patches);
+    for (const p of patches) {
+      const vals = written.get(p.id);
+      if (vals === undefined) continue;
+      stored.set(p.id, vals);
+      changedAt.add(p.at);
+      touched.add(p.id);
+    }
+  }
+  if (touched.size === 0) return [];
+  const ids = [...touched];
+  if (copying) {
+    // While the online step 0250_records_split copies the tenant, the engine copies an old row
+    // over its split row only when its version is higher; this write keeps the version, so a
+    // split row the engine copied already gets the new `data` here (same version only, the
+    // form the engine writes), or the tenant would read the older value once it is `split`.
+    // Both rows are locked: the old one above, the split one by this update.
+    await tx.query(
+      `update tenant.records_v2 as v set data = r.data
+         from tenant.records r
+        where r.tenant_id = $1::uuid and r.id = any($2::uuid[])
+          and v.tenant_id = r.tenant_id and v.id = r.id and v.version = r.version`,
+      [tx.tenantId, ids],
     );
-    if (!raw) continue;
-    if (copying) {
-      // While the online step 0250_records_split copies the tenant, the engine copies an old row
-      // over its split row only when its version is higher; this write keeps the version, so a
-      // split row the engine copied already gets the new `data` here (same version only, the
-      // form the engine writes), or the tenant would read the older value once it is `split`.
-      // Both rows are locked: the old one above, the split one by this update.
-      await tx.query(
-        `update tenant.records_v2 as v set data = r.data
-           from tenant.records r
-          where r.tenant_id = $1::uuid and r.id = $2::uuid
-            and v.tenant_id = r.tenant_id and v.id = r.id and v.version = r.version`,
-        [tx.tenantId, change.id],
+  }
+  await syncSearchIndexMany(
+    tx,
+    type,
+    ids.map((id) => ({ id, values: stored.get(id) ?? {} })),
+  );
+  await maintainIndexMany(tx, type, ids);
+  const changed: string[] = [];
+  wanted.forEach((change, at) => {
+    if (changedAt.has(at) && !changed.includes(change.id)) changed.push(change.id);
+  });
+  return changed;
+}
+
+/**
+ * Writes the computed patches of `patches` (distinct live records of `type`, read `for update` by
+ * the caller) as `writeComputed` describes: one `update` per shape of patch (the column-backed
+ * fields it sets), every record of the shape in it; the values travel as one JSON array, never as
+ * SQL. Resolves to the stored values of each row written, by id.
+ */
+async function updateComputed(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  patches: readonly { id: string; patch: Record<string, FieldValue | null> }[],
+): Promise<Map<string, Values>> {
+  const data = type.storage === 'json' ? 'data' : 'extra';
+  const fields = new Map(type.fields.map((f) => [f.id, f]));
+  const columnOf = (fieldId: string): FieldDef | undefined => {
+    const field = fields.get(fieldId);
+    if (!field) throw new Error(`type ${type.key} has no field ${fieldId}`);
+    return type.storage === 'table' && field.column !== undefined ? field : undefined;
+  };
+  // Patches by the column-backed fields they set, in a fixed order.
+  const shapes = new Map<string, { columns: FieldDef[]; rows: typeof patches }>();
+  for (const p of patches) {
+    const columns = Object.keys(p.patch)
+      .map(columnOf)
+      .filter((f): f is FieldDef => f !== undefined)
+      .sort((x, y) => (x.id < y.id ? -1 : 1));
+    const key = columns.map((f) => f.id).join(',');
+    const shape = shapes.get(key) ?? { columns, rows: [] };
+    (shape.rows as { id: string; patch: Record<string, FieldValue | null> }[]).push(p);
+    shapes.set(key, shape);
+  }
+  const out = new Map<string, Values>();
+  for (const { columns, rows } of shapes.values()) {
+    // Per column-backed field its `SET` items over the element `e.x` of the JSON array, which is
+    // `{ id, json, v: [...] }`: `v` holds the column values in the order of `sets`.
+    const sets: string[] = [];
+    const casts: string[] = [];
+    for (const field of columns) {
+      const column = field.column as string;
+      if (!SET_IDENT.test(column)) throw new Error(`field ${field.key} names no valid column`);
+      if (field.type === 'money') {
+        casts.push('bigint', 'text');
+        sets.push(`${column} = (e.x -> 'v' ->> ${casts.length - 2})::bigint`);
+        sets.push(`${column}_currency = (e.x -> 'v' ->> ${casts.length - 1})::text`);
+        continue;
+      }
+      const cast = SET_CASTS[FIELD_TYPES[field.type].kind];
+      if (cast === undefined) throw new Error(`field ${field.key} has no computed type`);
+      casts.push(cast);
+      sets.push(`${column} = (e.x -> 'v' ->> ${casts.length - 1})::${cast}`);
+    }
+    const columnIds = new Set(columns.map((f) => f.id));
+    let anyJson = false;
+    const elements = rows.map((p) => {
+      const v: unknown[] = [];
+      const json: Record<string, unknown> = {};
+      for (const field of columns) {
+        const value = Object.hasOwn(p.patch, field.id) ? p.patch[field.id] : null;
+        if (field.type === 'money') {
+          const money = value as Money | null;
+          v.push(money ? money.amount : null, money ? money.currency : null);
+        } else v.push(value);
+      }
+      for (const [fieldId, value] of Object.entries(p.patch)) {
+        if (!columnIds.has(fieldId)) json[fieldId] = value;
+      }
+      if (Object.keys(json).length > 0) anyJson = true;
+      return { id: p.id, json, v };
+    });
+    if (anyJson) {
+      // A row whose patch has no such value keeps its `data` (or `extra`) as it is.
+      sets.push(
+        `${data} = case when e.x -> 'json' = '{}'::jsonb then r.${data}
+                   else jsonb_strip_nulls(r.${data} || (e.x -> 'json')) end`,
       );
     }
-    stored.set(change.id, raw.vals ?? {});
-    await syncSearchIndex(tx, type, change.id, raw.vals ?? {});
-    await maintainIndex(tx, type, change.id);
-    if (!changed.includes(change.id)) changed.push(change.id);
+    const written = await tx.query<StoredRow & Record<string, unknown>>(
+      `update ${tableOf(type)} as r set ${sets.join(', ')}
+         from jsonb_array_elements($1::jsonb) as e(x)
+        where r.tenant_id = $3::uuid and r.type_id = $2::uuid and r.id = (e.x ->> 'id')::uuid
+          and r.deleted_at is null
+        returning ${rowColumns(type)}`,
+      [JSON.stringify(elements), type.id, tx.tenantId],
+    );
+    for (const raw of written) out.set(raw.id, raw.vals ?? {});
   }
-  return changed;
+  return out;
 }
 
 /** Thrown inside a change that finds nothing left to do: it is rolled back, nothing written. */
