@@ -114,3 +114,4 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TSET | TSETS03 | independent review of tenant.module_settings, platform.module_setting_presets and platform_api.module_setting_* (tenant isolation) done on Opus at high; Fable second look owed | autobuild/archive/TSET/FABLE_OWED.md |
 | TSET | TSETS04 | independent review of the settings store and per-request resolver (tenant data path) done on Opus at high; Fable second look owed | autobuild/archive/TSET/FABLE_OWED.md |
 | TSET | TSETS05 | independent review of settings.module.get/set/reset (permissions, grant customize) done on Opus at high; Fable second look owed | autobuild/archive/TSET/FABLE_OWED.md |
+| TSET | TSETS06 | independent review of staff.settingPresets.* (staff permissions, preset writes) done on Opus at high; Fable second look owed | autobuild/archive/TSET/FABLE_OWED.md |
