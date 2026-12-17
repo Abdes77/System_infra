@@ -18,7 +18,7 @@ const inputOf = (procedure: unknown): z.ZodType =>
 const jobFailuresInput = inputOf(adminContract.jobs.failures);
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, audit, usage, recordStorage, credits, jobs, connectorTypes, emailOps, tenantRestore, plans and billingPolicies', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, audit, usage, recordStorage, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies and trials', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'audit',
@@ -38,6 +38,7 @@ describe('staff contract', () => {
         'tenantConfig',
         'tenantRestore',
         'tenants',
+        'trials',
         'upgrades',
         'usage',
       ].sort(),
@@ -96,6 +97,22 @@ describe('staff contract', () => {
     });
     // The plan list of the admin screen stays where it is.
     expect(procedurePaths(adminContract)).toContain('tenants.plans');
+  });
+
+  it('the stage override and trial procedures carry the permissions of design part 6, 4.3', () => {
+    const json = contractToJson(adminContract);
+    const permissionOf = Object.fromEntries(
+      json.procedures
+        .filter((p) => p.path.startsWith('trials.') || p.path === 'overrides.setStage')
+        .map((p) => [p.path, (p.meta as { permission: string }).permission]),
+    );
+    expect(permissionOf).toEqual({
+      'overrides.setStage': 'billing.override',
+      'trials.offers.list': 'tenants.read',
+      'trials.offers.save': 'plans.write',
+      'trials.offers.end': 'plans.write',
+      'trials.extend': 'billing.override',
+    });
   });
 
   it('every procedure names admin.core and a permission of the seeded roles', () => {

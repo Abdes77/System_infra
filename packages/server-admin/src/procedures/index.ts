@@ -28,6 +28,7 @@ import {
   overridesSetGrace,
   overridesSetLimit,
   overridesSetPlan,
+  overridesSetStage,
 } from './overrides.ts';
 import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
 import { recordStorageTenant } from './record-storage.ts';
@@ -65,6 +66,7 @@ import {
   tenantRestoreStart,
 } from './tenant-restore.ts';
 import { tenantsClose, tenantsCreate, tenantsGet, tenantsList, tenantsPlans } from './tenants.ts';
+import { trialsExtend, trialsOffersEnd, trialsOffersList, trialsOffersSave } from './trials.ts';
 import { upgradesApply, upgradesCandidates, upgradesPlan, upgradesRollback } from './upgrades.ts';
 import { usageDaily } from './usage.ts';
 
@@ -118,6 +120,7 @@ export const implemented: Tree = {
     setFeature: overridesSetFeature,
     setLimit: overridesSetLimit,
     setGrace: overridesSetGrace,
+    setStage: overridesSetStage,
   },
   support: { start: supportStart },
   audit: { list: auditList },
@@ -162,6 +165,10 @@ export const implemented: Tree = {
     setLimit: plansSetLimit,
   },
   billingPolicies: { list: billingPoliciesList, save: billingPoliciesSave },
+  trials: {
+    offers: { list: trialsOffersList, save: trialsOffersSave, end: trialsOffersEnd },
+    extend: trialsExtend,
+  },
 };
 
 type Implementer = {

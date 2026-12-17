@@ -400,6 +400,18 @@ export const overridesSchema = z.object({
     restrictedAt: z.string().nullable(),
     /** When the workspace shuts; null while nothing is overdue. */
     shutAt: z.string().nullable(),
+    /** The state of `platform_api.billing_state` (docs/design/part-06.md 2.13); `state` above keeps its five values. */
+    billingState: z.enum(['trialing', 'active', 'past_due', 'restricted', 'shut', 'closed']),
+    /** The end of a trial (a card-less trial's, or a trialing subscription's); null otherwise. */
+    trialEndsAt: z.string().nullable(),
+    /** The billing policy named in the tenant's overrides; null: the plan's (else `default`). */
+    policy: z.string().nullable(),
+    /** The policy the tenant follows: its override, else its plan's, else `default`. */
+    effectivePolicy: z.string(),
+    /** Who set the overrides last, when and why (`overrides.setStage`, `trials.extend`); null: never. */
+    override: z
+      .object({ reason: z.string().nullable(), by: z.string().nullable(), at: z.string() })
+      .nullable(),
   }),
 });
 export type Overrides = z.infer<typeof overridesSchema>;
@@ -433,6 +445,26 @@ const overrides = {
       }),
     )
     .output(opaque),
+  /**
+   * The stage rules of a tenant with a reason (docs/design/part-06.md 4.3): `policy` a key of
+   * `platform.billing_policy` or null (the plan's); `graceDays` and `shutDays` 0 to 3650 or null
+   * (the policy's); `graceUntil` and `shutUntil` an ISO time in the future, or null to clear it.
+   * `reason` (1 to 500 characters) is required with an `until`. An omitted field stays as it is.
+   * Answers with what `get` answers after the change.
+   */
+  setStage: adminProcedure('billing.override')
+    .input(
+      z.object({
+        tenantId: z.string(),
+        policy: z.string().nullable().optional(),
+        graceDays: z.number().int().nullable().optional(),
+        shutDays: z.number().int().nullable().optional(),
+        graceUntil: z.string().nullable().optional(),
+        shutUntil: z.string().nullable().optional(),
+        reason: z.string().optional(),
+      }),
+    )
+    .output(overridesSchema),
 };
 
 const support = {
@@ -1040,6 +1072,80 @@ const billingPolicies = {
     .output(billingPolicySchema),
 };
 
+/** Who a trial offer is for: a code, one address, or everyone who signs up for the plan. */
+export const trialOfferScopeSchema = z.enum(['campaign', 'plan', 'prospect']);
+export const trialOfferStatusSchema = z.enum(['active', 'ended']);
+
+/** A trial offer as staff manage it (`platform.trial_offers`, docs/design/part-06.md 3.3). */
+export const trialOfferSchema = z.object({
+  id: z.string(),
+  scope: trialOfferScopeSchema,
+  /** Scope `campaign` only. */
+  code: z.string().nullable(),
+  planKey: z.string(),
+  /** Scope `prospect` only, lower case. */
+  email: z.string().nullable(),
+  days: z.number().int(),
+  cardRequired: z.boolean(),
+  /** Feature keys that are off during the trial. */
+  featuresOff: z.array(z.string()),
+  /** Limits that apply during the trial, by key. */
+  limits: z.record(z.string(), z.number()),
+  maxUses: z.number().int().nullable(),
+  /** Written by signups only. */
+  uses: z.number().int(),
+  validUntil: z.string().nullable(),
+  status: trialOfferStatusSchema,
+  createdBy: z.string(),
+  createdAt: z.string(),
+});
+export type TrialOffer = z.infer<typeof trialOfferSchema>;
+
+export const trialOfferSaveInputSchema = z.object({
+  /** Absent: a new offer; present: the offer to edit (its scope cannot change). */
+  id: z.string().optional(),
+  scope: trialOfferScopeSchema,
+  code: z.string().nullable().optional(),
+  planKey: z.string(),
+  email: z.string().nullable().optional(),
+  days: z.number().int(),
+  cardRequired: z.boolean(),
+  /** Omitted: the column's default for a new offer, unchanged for an edit. */
+  featuresOff: z.array(z.string()).optional(),
+  limits: z.record(z.string(), z.number().int()).optional(),
+  maxUses: z.number().int().nullable().optional(),
+  validUntil: z.string().nullable().optional(),
+  /** Omitted: `active` for a new offer, unchanged for an edit. */
+  status: trialOfferStatusSchema.optional(),
+});
+export type TrialOfferSaveInput = z.infer<typeof trialOfferSaveInputSchema>;
+
+/** Trial offers and the extension of a card-less trial (Q6.34, Q6.35). */
+const trials = {
+  offers: {
+    /** Every offer, newest first; each filter is optional. */
+    list: adminProcedure('tenants.read')
+      .input(
+        z.object({
+          scope: trialOfferScopeSchema.optional(),
+          status: trialOfferStatusSchema.optional(),
+          planKey: z.string().optional(),
+        }),
+      )
+      .output(z.object({ offers: z.array(trialOfferSchema) })),
+    /** Creates an offer or edits one; at most one active `plan` offer per plan (`CONFLICT`). */
+    save: adminProcedure('plans.write').input(trialOfferSaveInputSchema).output(trialOfferSchema),
+    /** Ends the offer; ending an ended offer changes nothing. */
+    end: adminProcedure('plans.write')
+      .input(z.object({ id: z.string() }))
+      .output(trialOfferSchema),
+  },
+  /** Sets the end of a card-less trial that is running or just ended; `reason` is required. */
+  extend: adminProcedure('billing.override')
+    .input(z.object({ tenantId: z.string(), until: z.string(), reason: z.string() }))
+    .output(overridesSchema),
+};
+
 export const adminContract = {
   staff,
   staffRoles,
@@ -1060,5 +1166,6 @@ export const adminContract = {
   tenantRestore,
   plans,
   billingPolicies,
+  trials,
 };
 export type AdminContract = typeof adminContract;

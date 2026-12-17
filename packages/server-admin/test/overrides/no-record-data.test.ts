@@ -174,6 +174,8 @@ describe('no record data in a staff answer', () => {
       'overrides.setFeature': { tenantId, key: 'builder', enabled: null },
       'overrides.setLimit': { tenantId, key: 'projects', value: null },
       'overrides.setGrace': { tenantId, graceDays: 14 },
+      // Refused without a write: no stage field, a reason that is missing, an id that is no id.
+      'overrides.setStage': { tenantId },
       'audit.list': { tenantId },
       'connectorTypes.list': undefined,
       'recordStorage.tenant': { tenantId },
@@ -221,6 +223,15 @@ describe('no record data in a staff answer', () => {
       },
       'plans.setFeature': { key: 'nr-no-such-plan', feature: 'core', on: true },
       'plans.setLimit': { key: 'nr-no-such-plan', limitKey: 'projects', value: 1 },
+      'trials.offers.list': {},
+      'trials.offers.save': {
+        scope: 'campaign',
+        planKey: 'standard',
+        days: 14,
+        cardRequired: false,
+      },
+      'trials.offers.end': { id: 'not an id' },
+      'trials.extend': { tenantId, until: '2020-01-01T00:00:00Z', reason: 'sentinel test' },
       'billingPolicies.list': undefined,
       'billingPolicies.save': {
         key: 'nr-no-such-policy',
@@ -284,6 +295,22 @@ describe('no record data in a staff answer', () => {
     expect(refusal('plans.setLimit')).toMatchObject({
       status: 422,
       data: issue('key', 'unknown_plan'),
+    });
+    expect(refusal('overrides.setStage')).toMatchObject({
+      status: 422,
+      data: issue('policy', 'required'),
+    });
+    expect(refusal('trials.offers.save')).toMatchObject({
+      status: 422,
+      data: issue('code', 'required'),
+    });
+    expect(refusal('trials.offers.end')).toMatchObject({
+      status: 422,
+      data: issue('id', 'invalid_id'),
+    });
+    expect(refusal('trials.extend')).toMatchObject({
+      status: 422,
+      data: issue('until', 'not_future'),
     });
     expect(refusal('billingPolicies.save')).toMatchObject({
       status: 422,
