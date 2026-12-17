@@ -11,8 +11,11 @@ function cell(text: string): string {
 }
 
 function code(text: string): string {
-  // A value with a backtick needs a longer fence.
-  return text.includes('`') ? `\`\` ${text} \`\`` : `\`${text}\``;
+  // A value with backticks needs a fence longer than its longest run of them (CommonMark).
+  if (!text.includes('`')) return `\`${text}\``;
+  const longest = Math.max(...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(longest + 1);
+  return `${fence} ${text} ${fence}`;
 }
 
 function compareKeys(a: SettingDeclaration, b: SettingDeclaration): number {

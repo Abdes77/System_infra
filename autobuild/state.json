@@ -4,16 +4,7 @@
   "started_at": "2026-12-17T11:04:50Z",
   "runner": "016VpDmoYUPZtG4grciuTzdK",
   "lean": true,
-  "current": {
-    "id": "TSETS02",
-    "phase": "review",
-    "attempt": 2,
-    "base": "f9bef6c2ad6ce1ff49fbbde9ed1c285ef6d860e8",
-    "issued": false,
-    "issued_at": "2026-12-17T13:59:58Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TSETS01": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "TSETS02": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-17T14:57:42Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TSETS03": {
       "status": "todo",
@@ -78,13 +73,5 @@
     "TSETS11"
   ],
   "watchdog": "trig_01Uqa5a7ejDTh3L3xnsVop2x",
-  "runner_started_at": "2026-12-17T11:04:55Z",
-  "last_failure": {
-    "id": "TSETS02",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/plan.json. They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-17T13:59:58Z"
-  }
+  "runner_started_at": "2026-12-17T11:04:55Z"
 }

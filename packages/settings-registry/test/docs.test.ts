@@ -3,7 +3,14 @@
 // comparison is the `settings-docs` check of TSETS07).
 
 import { describe, expect, it } from 'vitest';
-import { createRegistry, defineModule, describeField, renderSettingsDocs } from '../src/index.ts';
+import {
+  createRegistry,
+  defineModule,
+  defineSetting,
+  describeField,
+  f,
+  renderSettingsDocs,
+} from '../src/index.ts';
 import { demoModule, label, registry } from './fixtures.ts';
 
 describe('renderSettingsDocs', () => {
@@ -79,5 +86,25 @@ describe('renderSettingsDocs', () => {
       key === 'alpha:settings.enabled' ? 'A | B\nC' : 'x',
     );
     expect(out).toContain('| A \\| B<br>C |');
+  });
+
+  it('fences a default with backticks by a run longer than any inside it', () => {
+    const quoted = (fallback: string) =>
+      renderSettingsDocs(
+        createRegistry([
+          defineModule('zz', [
+            defineSetting({
+              module: 'zz',
+              key: 'quote',
+              field: f.text({ maxLength: 50 }),
+              default: fallback,
+              labelKey: 'zz:settings.quote',
+            }),
+          ]),
+        ]),
+        () => 'Quote',
+      );
+    expect(quoted('a`b')).toContain('| `` "a`b" `` |');
+    expect(quoted('a``b')).toContain('| ``` "a``b" ``` |');
   });
 });

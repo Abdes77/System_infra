@@ -196,7 +196,7 @@ export function resolveModule(mod: ModuleSettings, layers: SettingLayers): Resol
   return Object.freeze({
     module: mod.module,
     settings: Object.freeze(settings),
-    issues: Object.freeze(issues.map((issue) => Object.freeze(issue))),
+    issues: deepFreeze(issues),
     hash: hashValue(values),
   });
 }

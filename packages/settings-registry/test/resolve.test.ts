@@ -76,6 +76,21 @@ describe('defaults', () => {
     }).toThrow(TypeError);
     expect(contacts.default).toEqual([]);
   });
+
+  it('the issues are frozen down to their problems, and the stored rows are left as given', () => {
+    const stored = [{ name: 'Ann', email: 'ann@example.com' }];
+    const resolved = resolveModule(demoModule, {
+      tenant: [row('alerts.contacts', stored), row('reply.delay', 'x')],
+    });
+    const issue = resolved.issues[0];
+    expect(issue?.problems).toEqual([{ path: [], code: 'invalid_type' }]);
+    expect(Object.isFrozen(issue)).toBe(true);
+    expect(Object.isFrozen(issue?.problems)).toBe(true);
+    expect(Object.isFrozen(issue?.problems[0])).toBe(true);
+    expect(Object.isFrozen(issue?.problems[0]?.path)).toBe(true);
+    expect(Object.isFrozen(stored)).toBe(false);
+    expect(Object.isFrozen(stored[0])).toBe(false);
+  });
 });
 
 describe('precedence', () => {
