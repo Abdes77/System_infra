@@ -6,6 +6,7 @@
 // with a path and a code (nothing written) or `FORBIDDEN`; every write is one `commitChange` with
 // one audit row and one event; turning offline use off revokes every active device of the tenant,
 // and of no other tenant, in the change that writes the audit row.
+import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { PREVIEW_HEADER } from '../../src/context.ts';
@@ -38,6 +39,8 @@ let a: Workspace;
 let b: Workspace;
 /** A tenant with the feature and no row: the two first writes, then the bounds. */
 let fresh: Workspace;
+/** A tenant with the feature and a role whose read of companies names a role variable. */
+let scoped: Workspace;
 
 interface Settings {
   allowed: boolean;
@@ -60,6 +63,38 @@ const nameIs = (value: string) => ({
   root: { op: 'eq', left: { field: NAME }, right: { value } },
 });
 const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
+const nameOf = (field: string, value: string) => ({
+  v: 1,
+  root: { op: 'eq', left: { field }, right: { value } },
+});
+
+/**
+ * A role that reads the companies of colleagues only (a condition with a role variable) and never
+ * sees their name: a member holding it lists companies with `name` hidden.
+ */
+const COLLEAGUES_ROLE = '0190f300-0000-7000-8000-000000002101';
+const colleaguesRole = {
+  id: COLLEAGUES_ROLE,
+  kind: 'role',
+  key: 'x_colleagues',
+  rev: 1,
+  body: {
+    name: { en: 'Colleagues' },
+    grants: {},
+    rules: {
+      [COMPANY]: {
+        read: {
+          allow: true,
+          when: {
+            v: 1,
+            root: { op: 'in', left: { field: 'ownerId' }, right: [{ var: 'user.colleagues' }] },
+          },
+        },
+        fields: { [COMPANY_NAME]: 'hidden' },
+      },
+    },
+  },
+} as ConfigObject;
 
 const settingsRows = (tenantId: string) =>
   tenantRows(
@@ -110,9 +145,15 @@ async function refusedWith(
 }
 
 beforeAll(async () => {
-  [a, b, fresh] = await Promise.all([crmWorkspace(), crmWorkspace(), crmWorkspace()]);
+  [a, b, fresh, scoped] = await Promise.all([
+    crmWorkspace(),
+    crmWorkspace(),
+    crmWorkspace(),
+    crmWorkspace('standard', [colleaguesRole]),
+  ]);
   await grantOffline(a.tenantId);
   await grantOffline(fresh.tenantId);
+  await grantOffline(scoped.tenantId);
 }, 180_000);
 
 describe('offline settings', () => {
@@ -370,6 +411,24 @@ describe('offline working sets', () => {
     expect((await call(a, 'offline.workingSetSet', { typeId: DEAL, maxRows: 10 })).status).toBe(
       400,
     );
+  });
+
+  it('counts a field hidden by a role whose read condition names a role variable', async () => {
+    // `records.list` refuses this filter to a member of `x_colleagues` (the name is hidden from
+    // them), whatever units and groups they belong to; so the working set refuses it too.
+    await refusedWith(
+      scoped,
+      'offline.workingSetSet',
+      { typeId: COMPANY, filter: nameOf(COMPANY_NAME, 'Acme'), maxRows: 10 },
+      [{ path: 'filter', code: 'unknown_field' }],
+    );
+    // A field that role sees stays accepted.
+    const mine = await call(scoped, 'offline.workingSetSet', {
+      typeId: COMPANY,
+      filter: MINE,
+      maxRows: 10,
+    });
+    expect(mine.status, JSON.stringify(mine.data)).toBe(200);
   });
 
   it('stores, replaces and removes a working set with one audit row and one event each', async () => {
