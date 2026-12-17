@@ -4,8 +4,76 @@
   "started_at": "2026-12-17T11:14:51Z",
   "runner": "01LiNex3gugHKn5LsbTYKCLc",
   "lean": false,
-  "current": null,
-  "steps": {},
+  "current": {
+    "id": "T06AS01",
+    "phase": "build",
+    "attempt": 1,
+    "base": "b0056b5ba38251f1fa0e09781bafd4c5b4ae164f",
+    "issued": true,
+    "issued_at": "2026-12-17T13:43:55Z"
+  },
+  "steps": {
+    "T06AS01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "T06AS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T06AS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T06AS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T06AS04b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T06AS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T06AS06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T06AS07a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T06AS07b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T06AS08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T06AS09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T06AS10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T06AS10b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T06AS11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T06AS12": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "T06AS01",
     "T06AS02",
@@ -23,5 +91,6 @@
     "T06AS11",
     "T06AS12"
   ],
-  "watchdog": "trig_01QwFCbBUzB84UYBcR2sRA3m"
+  "watchdog": "trig_01QwFCbBUzB84UYBcR2sRA3m",
+  "runner_started_at": "2026-12-17T13:43:59Z"
 }
