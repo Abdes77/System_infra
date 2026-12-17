@@ -174,6 +174,64 @@ describe('compileScript in detail', () => {
     ]);
   });
 
+  it('refuses a script nested too deeply before swc parses it (swc would end the process)', () => {
+    const levels = 6_000;
+    const shapes = {
+      brackets: `export default () => ${'('.repeat(levels)}1${')'.repeat(levels)};\n`,
+      objects: `export default () => (${'{a:'.repeat(levels)}1${'}'.repeat(levels)});\n`,
+      arrows: `export default () => ${'a=>'.repeat(levels)}1;\n`,
+      conditions: `export default () => { ${'if(a)'.repeat(levels)}1; };\n`,
+      elseChain: `export default () => { ${'if(a)1;else '.repeat(levels)}1; };\n`,
+      comparisons: `export default () => a${'<a'.repeat(levels)};\n`,
+      typeArguments: `type X = ${'A<1,'.repeat(levels)}1${'>'.repeat(levels)};\nexport default () => 1;\n`,
+      templates: `export default () => ${'`${'.repeat(levels)}1${'}`'.repeat(levels)};\n`,
+      unary: `export default () => ${'!'.repeat(40_000)}1;\n`,
+      sum: `export default () => a${'+a'.repeat(45_000)};\n`,
+      ternaryOfFunctions: `export default () => ${'a?function(){}:'.repeat(levels)}1;\n`,
+      // A `/` read as a division where it starts a regular expression would let `\}` close a
+      // block; one read as a regular expression where it divides would hide the brackets.
+      regexAfterBlock: `export default () => {${'{a:{}\n/\\}/;'.repeat(levels)}};\n`,
+      divisionAfterClass: `export default () => (class {} / ${'('.repeat(levels)}1/1);\n`,
+    };
+    for (const [shape, source] of Object.entries(shapes)) {
+      expect(Buffer.byteLength(source), shape).toBeLessThanOrEqual(102_400);
+      const result = compileScript(source);
+      expect(result.ok, shape).toBe(false);
+      expect(
+        result.diagnostics.map((d) => d.code),
+        shape,
+      ).toContain('too_large');
+    }
+    const brackets = compileScript(shapes.brackets);
+    expect(brackets.diagnostics).toEqual([
+      { code: 'too_large', message: expect.stringContaining('nests'), line: 1, column: 22 + 498 },
+    ]);
+  });
+
+  it('accepts ordinary nesting, long flat lists and long sums', () => {
+    const deep = `export default () => ${'['.repeat(200)}1${']'.repeat(200)};\n`;
+    expect(compileScript(deep).ok).toBe(true);
+    const rows = Array.from(
+      { length: 1_500 },
+      (_, i) => `  { n: ${i}, ok: ${i} < 10 ? 'a' : 'b' },`,
+    );
+    const list = `const rows = [\n${rows.join('\n')}\n];\nexport default () => rows;\n`;
+    expect(compileScript(list).ok).toBe(true);
+    const sum = `export default (a: number) => a${' + a'.repeat(5_000)};\n`;
+    expect(compileScript(sum).ok).toBe(true);
+    // Statements without semicolons, regular expressions after blocks and conditions, and a
+    // U+2028 inside a string (allowed since ES2019) in a script long enough to be scanned.
+    const lines = Array.from(
+      { length: 600 },
+      (_, i) =>
+        `  if (x === ${i}) { y = ${i} }\n  else y = /[(]\\}/.test(String(x)) ? 1 : 0\n  const s${i} = 'a\u2028b'`,
+    );
+    const asi = `export default (x: number) => {\n  let y = 0\n${lines.join('\n')}\n  return y\n}\n`;
+    expect(Buffer.byteLength(asi)).toBeGreaterThan(2_000);
+    const result = compileScript(asi);
+    expect(result.diagnostics).toEqual([]);
+  });
+
   it('removes the type-only import of the SDK and writes ES2022', () => {
     const source = `import type { ScriptContext } from '${SDK}';\nexport default async (ctx: ScriptContext) => ctx?.input ?? null;\n`;
     const result = compileScript(source);
