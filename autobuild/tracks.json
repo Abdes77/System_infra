@@ -2086,9 +2086,9 @@
       "groups": "S9",
       "needs": [],
       "steps_estimate": 7,
-      "state": "prepared",
+      "state": "running",
       "branch": "claude/final-build-ts9m",
-      "session": null,
+      "session": "session_016VpDmm52aRYEgBBeq4JAes",
       "pr": null,
       "priority": 6,
       "order_before_9dec": 4
@@ -2283,9 +2283,9 @@
       "groups": "S7, North American part",
       "needs": [],
       "steps_estimate": 4,
-      "state": "prepared",
+      "state": "running",
       "branch": "claude/final-build-ts7d",
-      "session": null,
+      "session": "session_016VpDmjrJ5wSi95Cr1tNJnL",
       "pr": null,
       "priority": 6,
       "order_before_9dec": 4
