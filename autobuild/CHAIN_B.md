@@ -12,6 +12,19 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-17 10:37: owner: start without waiting for TVSP; each track merges main before its
+  first verify gate and pauses cleanly (`ab.mjs pause`) if TVSP is still not in main, resuming
+  on its hourly check-in once it merges. Owner, mid-turn: "prioritize fable parts first".
+  Decision: read as "start first the startable tracks whose specs carry the most work meant for
+  Fable" (sign-in, isolation, permission reviews: count of "fable" in each SPEC.md); the
+  no-Fable rule still holds, so that work runs on opus/high and goes to FABLE_OWED.md.
+  Started (opus, high, branch claude/final-build-<id>): T05 (session_01LiNex3uxz24tnDYcJnwiMn),
+  T20A (session_01LiNewzrrdYbs51k6wyNkWr), T21B (session_01LiNewzFrwkzRUT4rjN6xCj),
+  T06B (session_01LiNex2SeeRDMTCN924mPou), T19A (session_01LiNex3UuMZrMRpkmqw1JB8),
+  T06A (session_01LiNex3gugHKn5LsbTYKCLc), T11A (session_01LiNex45w24XDyDwX6oydp4),
+  T19W (session_01LiNex3vzVmr3w7MDV5PY5s), T06C (session_01LiNewzQBWYZr8iQJPdef4J),
+  T09B (session_01LiNex19D8qaxZKrtZ6LqYw). Next when a place frees: T13C, T09D, T21A (their
+  branches already exist at the claude/final-build head; deleting them was refused), T11D, T08D.
 - 2026-12-17: chain B started. main (718ef6ae) does not yet contain the merge of
   claude/final-build-tvsp, so no track starts (every gate would exceed the 1,000 s verify
   limit). Hourly scheduled check-in created (trig_01XDC1zjQtXPj197xDb5jXK4, minute 32). Decision: tracks run on `opus` at `high` (owner
