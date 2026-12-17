@@ -227,6 +227,32 @@ audit log (the functions refuse those); a snapshot lives for the length of a run
 when a run dies; bytes of files in the object store are not restored and files uploaded after the
 restore point keep their bytes (the report lists them).
 
+## Signed messages between the control plane and the regions (track TS7D)
+
+Added by track TS7D (decision 004, design `docs/design/part-31.md`, 2.21, 5.2). What is new: the package `packages/regions`, which signs and verifies the messages the control plane sends to a region and a region sends back. Signatures are Ed25519: the control plane holds the private key and each region only public keys, so a region that is broken into cannot forge an order to another region. Nothing calls the package until TS7E, which builds the routes and the table of seen ids. Actor: someone who can reach a receiving route, read or change traffic, or has broken into one region.
+
+| Boundary | Threat | Control | Proof |
+| --- | --- | --- | --- |
+| Signature on every message | a forged order from someone without a key | `verifyEnvelope` checks the signature with `crypto.verify` over `erp-region-v1\n` plus the exact body before it trusts anything in the body; a missing or unparsable header gives `malformed`, an unknown key id `unknown_key`, a wrong signature (or a key id that names another key) `bad_signature` | `packages/regions/test/sign.test.ts`, `packages/regions/test/vector.json` |
+| Signed bytes | one changed byte in the body or the signature | the signature covers the exact bytes received; any change gives `bad_signature` (or `malformed` for a header that does not parse); two signatures in one header are `malformed` | `packages/regions/test/sign.test.ts`, `packages/regions/test/vector.test.ts` |
+| Replay | an old valid order sent again (a replay of a signed message) | the package gives `SeenStore` and `MemorySeenStore` (atomic per id); the receiver's table is TS7E's; the time window below limits how long an id must be kept | `packages/regions/test/seen.test.ts` |
+| Recipient | an order signed for region A sent to region B | `to` is inside the signed body; `to !== expectTo` gives `wrong_recipient` | `packages/regions/test/sign.test.ts` |
+| Sender | a message that claims another sender | the receiver passes `expectFrom` with the list that verified the message; `from !== expectFrom` gives `wrong_sender` (checked only when `expectFrom` is passed: a receiver duty below) | `packages/regions/test/sign.test.ts` |
+| Age | an old order kept and sent later | `issuedAt` is inside the signed body; more than `maxSkewSeconds` (300 s) from now, in either direction, gives `stale` | `packages/regions/test/sign.test.ts` |
+| Size | a huge body that exhausts memory or time | `too_large` is decided on the size before anything is parsed (1 MiB by default); `readLimited` stops reading at `maxBytes + 1` bytes; `sendEnvelope` refuses to send a larger body (`too_large`) and reads at most 1 MiB plus one byte of an answer, a larger answer ending as `too_large` | `packages/regions/test/sign.test.ts`, `packages/regions/test/read.test.ts`, `packages/regions/test/send.test.ts` |
+| Keys | a leaked key, or a key that must change | key ids in the header (`kid`), several public keys in a list, so a new key is added before the old one is removed (rotation in `docs/HOWTO.md`); an unknown kid gives `unknown_key`; keys load only as Ed25519 | `packages/regions/test/keys.test.ts`, `packages/regions/test/sign.test.ts` |
+| Errors, logs and results | a key, a body or a header value in an error, a log line or a send result | a `RegionKeyError` names the variable and the rule, never the value; a `RegionMessageError` carries only its code; a send result holds no URL, query or key and nothing is logged; `pnpm regions:keygen` prints no part of the key on stderr and writes no file | `packages/regions/test/keys.test.ts`, `packages/regions/test/sign.test.ts`, `packages/regions/test/send.test.ts`, `packages/regions/test/keygen.test.ts` |
+| Where the call goes | an order posted to a host a tenant chose, or a redirect that sends the signed body elsewhere | the URL comes from the operator's environment (TS7E); only https (http for a loopback host), no user or password; redirects are not followed | `packages/regions/test/send.test.ts` |
+
+What the package cannot enforce, so the receiver (TS7E's routes) must keep:
+
+- the route "reads at most `maxBytes + 1` bytes" of the request (`readLimited`) before `verifyEnvelope`;
+- it checks `envelope.from` against the list that verified it (`expectFrom`), and never puts a region's public key into `CONTROL_PLANE_PUBLIC_KEYS`;
+- a `SeenStore` keeps ids "at least `2 × maxSkewSeconds`" (600 s by default);
+- the id is recorded "in the same transaction" that applies the envelope, so a failed apply can be sent again and an applied one cannot be applied twice.
+
+Residual risks, accepted: a stolen control plane private key signs any order until it is rotated (rotation in `docs/HOWTO.md`); a region's key wrongly placed in `CONTROL_PLANE_PUBLIC_KEYS` would let that region order other regions; until TS7E builds the receivers, nothing sends or receives these messages.
+
 ## What is accepted
 
 - F-01: the owner decided on 7 December 2026 to fix it before launch, changing the frozen
