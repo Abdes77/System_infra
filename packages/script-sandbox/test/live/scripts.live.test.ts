@@ -61,6 +61,7 @@ describe.skipIf(!ready)('live Cloudflare script sandbox', () => {
     expect(sandbox.kind).toBe('cloudflare');
     const constant = deploymentName(randomUUID());
     const other = deploymentName(randomUUID());
+    let checked = false;
     try {
       await sandbox.deploy(constant, compiled(CONSTANT));
       const first = await sandbox.run(request(constant));
@@ -71,9 +72,13 @@ describe.skipIf(!ready)('live Cloudflare script sandbox', () => {
       const second = await sandbox.run(request(other));
       expect(second.status, JSON.stringify(second)).toBe('ok');
       expect(second.output).toEqual({ reached: false });
+      checked = true;
     } finally {
-      await sandbox.remove(constant);
-      await sandbox.remove(other);
+      // Both removals are tried even when one fails, so no Worker is left in the namespace; a
+      // failed removal fails the check only when nothing failed before it.
+      const removed = await Promise.allSettled([sandbox.remove(constant), sandbox.remove(other)]);
+      const failed = removed.find((r) => r.status === 'rejected');
+      if (checked) expect(failed, 'both scripts are removed').toBeUndefined();
     }
   }, 120_000);
 });
