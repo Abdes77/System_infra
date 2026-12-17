@@ -416,6 +416,29 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   inbox_lead_state: (tenantId) => ({
     row: { tenant_id: tenantId, lead_id: newId(), type_id: newId() },
   }),
+  // Meta and widget channels (TINB2, migrations 3610 and 3611).
+  inbox_widget_sessions: (tenantId) => {
+    const id = newId();
+    return {
+      row: {
+        tenant_id: tenantId,
+        id,
+        channel_id: newId(),
+        visitor_id: `visitor-${id}`,
+        origin: 'https://shop.example.test',
+        expires_at: '2030-01-01T00:00:00Z',
+      },
+    };
+  },
+  inbox_wa_templates: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      channel_id: newId(),
+      name: `order_update_${newId().replaceAll('-', '')}`,
+      language: 'en_US',
+      status: 'approved',
+    },
+  }),
   print_outputs: (tenantId) => ({
     row: {
       tenant_id: tenantId,

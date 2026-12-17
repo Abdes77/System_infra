@@ -23,6 +23,8 @@ const TABLES = [
   'inbox_identity_keys',
   'inbox_lead_state',
 ];
+/** The inbox tables of later tracks (TINB2S01, migrations 3610 and 3611), held to the same keys. */
+const LATER_TABLES = ['inbox_widget_sessions', 'inbox_wa_templates'];
 
 /** The factory's valid row of `table` for `tenant`, with `over` set on it. */
 const rowOf = (table: string, tenant: string, over: JsonObject = {}): JsonObject => {
@@ -381,7 +383,7 @@ describe('the unique indexes of the inbox tables', () => {
       expect(
         keys.map((k) => k.table),
         id,
-      ).toEqual([...TABLES].sort());
+      ).toEqual([...TABLES, ...LATER_TABLES].sort());
       for (const k of keys) {
         expect({ key: k.key, fks: k.fks }, `${id}: ${k.table}`).toEqual({
           key: 'tenant_id',

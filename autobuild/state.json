@@ -3,9 +3,102 @@
   "status": "running",
   "started_at": "2026-12-15T16:47:52Z",
   "runner": "016VpDmneYyxFyhp4iuMspVL",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TINB2S01",
+    "phase": "review",
+    "attempt": 4,
+    "base": "7ad437f083f1af3b766af30018f3e97f47d7b880",
+    "issued": false,
+    "issued_at": "2026-12-17T13:55:04Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TINB2S01": {
+      "status": "todo",
+      "attempts": 4,
+      "flaky_checks": [
+        "K4_STEP=TINB2S01 pnpm kpi:k4 --gate"
+      ]
+    },
+    "TINB2S15a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB2S15b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB2S16": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB2S17": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB2S02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB2S03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB2S04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB2S05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB2S06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB2S07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB2S08a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB2S08b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB2S09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB2S18": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB2S10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB2S11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB2S12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB2S13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB2S14": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TINB2S01",
     "TINB2S15a",
@@ -29,5 +122,13 @@
     "TINB2S14"
   ],
   "watchdog": "trig_01Tc4C16toQr6oN8T4FjDCLB",
-  "runner_started_at": "2026-12-15T16:48:02Z"
+  "runner_started_at": "2026-12-15T16:48:02Z",
+  "last_failure": {
+    "id": "TINB2S01",
+    "phase": "build",
+    "attempt": 3,
+    "summary": "The agent changed files it must not touch: autobuild/plan.json. They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-17T13:55:04Z"
+  }
 }
