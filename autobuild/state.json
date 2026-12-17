@@ -4,16 +4,7 @@
   "started_at": "2026-12-17T11:02:16Z",
   "runner": "016VpDmo4xBKBTBDsTxVCpHR",
   "lean": true,
-  "current": {
-    "id": "TEVLS03b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "fa205b9397e39231d46af256c6f9b637d236c345",
-    "issued": false,
-    "issued_at": "2026-12-17T19:17:40Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TEVLS01": {
       "status": "done",
@@ -48,8 +39,12 @@
       "review": "applied"
     },
     "TEVLS03b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T20:43:39Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TEVLS04": {
       "status": "todo",

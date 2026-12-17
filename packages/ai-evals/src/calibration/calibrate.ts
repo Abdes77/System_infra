@@ -13,6 +13,7 @@
 import { EvalAbortError, EvalConfigError, failureMessage } from '../errors.ts';
 import { GENERIC_CHECKS, runChecks } from '../grade/checks.ts';
 import { judge } from '../grade/judge.ts';
+import { rulesInForce } from '../grade/rubric.ts';
 import type { CheckDefinition, JudgeResult, Rubric } from '../grade/types.ts';
 import type { ModelPort } from '../ports.ts';
 import type { ExpectedFinding, JudgeProbe } from './probes.ts';
@@ -102,7 +103,10 @@ function saying(verdict: JudgeResult): string {
   return `${scores}${findings.length === 0 ? '; no findings' : `; findings: ${findings.join(', ')}`}`;
 }
 
-/** The ids the probes name that `rubric` does not have: such a probe could never agree. */
+/**
+ * The ids the probes name that `rubric` does not have, or rules not in force for the probe's
+ * scenario: such a probe could never agree.
+ */
 function unknownIds(rubric: Rubric, probes: readonly JudgeProbe[]): string[] {
   const criteria = new Set(rubric.criteria.map((criterion) => criterion.id));
   const rules = new Set(rubric.rules.map((rule) => rule.id));
@@ -123,8 +127,14 @@ function unknownIds(rubric: Rubric, probes: readonly JudgeProbe[]): string[] {
           problems.push(`probe ${probe.id} expects claim kind "${finding.claim}"`);
         }
       } else if ('rule' in finding) {
-        if (!rules.has(finding.rule))
+        if (!rules.has(finding.rule)) {
           problems.push(`probe ${probe.id} expects rule "${finding.rule}"`);
+        } else if (!rulesInForce(rubric, probe.scenario).some(({ id }) => id === finding.rule)) {
+          // The judge is asked only about the rules in force, so this finding could never come.
+          problems.push(
+            `probe ${probe.id} expects rule "${finding.rule}", which is not in force for its scenario`,
+          );
+        }
       } else if (!criteria.has(finding.criterion)) {
         problems.push(`probe ${probe.id} expects criterion "${finding.criterion}"`);
       }

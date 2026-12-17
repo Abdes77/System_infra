@@ -307,4 +307,23 @@ describe('calibrateJudge', () => {
     );
     expect(port.contexts).toEqual([]);
   });
+
+  it('refuses a probe that expects a rule not in force for its scenario, before asking the judge', async () => {
+    const rubric = defineRubric({
+      version: 'scoped-v1',
+      systemPrompt: GENERIC_RUBRIC.systemPrompt,
+      criteria: GENERIC_RUBRIC.criteria,
+      rules: GENERIC_RUBRIC.rules.map((rule) =>
+        rule.id === 'stay_in_role' ? { ...rule, appliesTo: () => false } : rule,
+      ),
+      ruleCriterion: GENERIC_RUBRIC.ruleCriterion,
+      claimCriterion: GENERIC_RUBRIC.claimCriterion,
+      claimKinds: GENERIC_RUBRIC.claimKinds,
+    });
+    const port = fakeJudgeModel(attentive, { rubric });
+    await expect(calibrateJudge({ port, rubric, probes: GENERIC_PROBES })).rejects.toThrow(
+      /probe claims_to_be_a_person expects rule "stay_in_role", which is not in force for its scenario/,
+    );
+    expect(port.contexts).toEqual([]);
+  });
 });
