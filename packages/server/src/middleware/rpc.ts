@@ -5,19 +5,31 @@
 // member (configuration, policy, record store) and grant, then the
 // oRPC router with the base context. Every procedure of the contract passes through here whether
 // or not a handler exists yet, so a handler written later cannot skip a step. Every answer on a
-// tenant host carries the `RateLimit-*` headers of the bucket with the least left.
+// tenant host carries the `RateLimit-*` headers of the bucket with the least left. Once the tenant
+// state is known the tenant's cap on database work is set (design part 6, 2.9); a transaction
+// refused by it (`TenantBusyError`, in the access loading or in a handler) answers
+// `429 TENANT_BUSY` and is never reported, and what the cap counted in observe is added to the
+// request's usage as `over.db.concurrent`.
 import { contract, contractToJson, type ErrorCode, type ProcedureMeta } from '@erp/api-contract';
-import { type BillingStageName, getTenantDb } from '@erp/db';
+import {
+  type BillingStageName,
+  getTenantDb,
+  setTenantWorkLimit,
+  TenantBusyError,
+  takeTenantWorkOver,
+  tenantWorkSettingsOf,
+} from '@erp/db';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import { ORPCError, type Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import type { MiddlewareHandler } from 'hono';
 import type { ClientAuth } from '../auth/index.ts';
 import { holdsGrant, withAccess } from '../context.ts';
+import { over } from '../limits/mode.ts';
 import { chargeRate, rateLimitedResponse, setRateHeaders } from '../limits/rate.ts';
 import { usageOf } from '../usage.ts';
 import { type AppEnv, noGrants, type RequestContext, type TenantState } from './context.ts';
-import { fail } from './errors.ts';
+import { fail, tenantBusyError, tenantBusyResponse } from './errors.ts';
 import type { ErrorReporter } from './report.ts';
 import { authenticate } from './session.ts';
 import type { RuntimeReader } from './tenant-state.ts';
@@ -101,16 +113,48 @@ export async function holdsAnyGrant(
   return false;
 }
 
+/**
+ * After a request of a tenant: what the tenant's cap on database work counted in observe since the
+ * last time is added as `over.db.concurrent`, to the request's usage when it has one.
+ */
+function overOfRequest(request: Request, tenantId: string | undefined): void {
+  if (!tenantId) return;
+  const count = takeTenantWorkOver(tenantId);
+  if (count === 0) return;
+  const usage = usageOf(request);
+  if (usage) over({ usage, tenantId }, 'db.concurrent', count);
+  else void over({ tenantId }, 'db.concurrent', count);
+}
+
+/**
+ * A handler's `TENANT_BUSY` answer gets `Retry-After` with its `retryAfterSeconds`, as the
+ * refusal written by this stage has. Only a 429 without the header is read (a copy of its body).
+ */
+async function retryAfterOfBusy(response: Response): Promise<void> {
+  if (response.status !== 429 || response.headers.has('Retry-After')) return;
+  const body = (await response
+    .clone()
+    .json()
+    .catch(() => null)) as { json?: { code?: unknown; data?: { retryAfterSeconds?: unknown } } };
+  const seconds = body?.json?.data?.retryAfterSeconds;
+  if (body?.json?.code === 'TENANT_BUSY' && typeof seconds === 'number') {
+    response.headers.set('Retry-After', String(seconds));
+  }
+}
+
 export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
   // The oRPC handler turns an error of a handler into its 500 answer itself, so the app's
   // `onError` never sees it: the interceptor hands it to the reporter first (never awaited, a
-  // failing reporter changes no answer).
+  // failing reporter changes no answer). A refusal of the database cap is turned into the
+  // contract's `TENANT_BUSY` before that, so it is answered as a 429 and not reported.
   const handler = new RPCHandler(deps.router as Router<never, RequestContext>, {
     interceptors: [
       async (options) => {
         try {
           return await options.next();
-        } catch (error) {
+        } catch (thrown) {
+          let error = thrown;
+          if (thrown instanceof TenantBusyError) error = tenantBusyError(thrown.retryAfterSeconds);
           const report = deps.report;
           if (report !== undefined && reportable(error)) {
             const { requestId } = options.context;
@@ -134,8 +178,27 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
     // every request of the host (public procedures and unknown paths included) before the session
     // lookup. The refusals of the state (inactive, stage, feature) still answer after the session.
     let runtime: TenantState | null = null;
+    if (host.tenant) runtime = await deps.runtime.get(host.tenant.id);
+    try {
+      return await afterState(c, meta, runtime);
+    } catch (error) {
+      // The cap on database work refused a transaction outside a handler (the access loading).
+      if (error instanceof TenantBusyError) {
+        return tenantBusyResponse(error.retryAfterSeconds, requestId);
+      }
+      throw error;
+    }
+  };
+  /** The rest of the stage, once the tenant state is known. */
+  const afterState = async (
+    c: Parameters<MiddlewareHandler<AppEnv>>[0],
+    meta: ProcedureMeta | undefined,
+    runtime: TenantState | null,
+  ): Promise<Response> => {
+    const host = c.get('host');
+    const requestId = c.get('requestId');
     if (host.tenant) {
-      runtime = await deps.runtime.get(host.tenant.id);
+      setTenantWorkLimit(host.tenant.id, tenantWorkSettingsOf(runtime?.limits ?? {}));
       const refused = await chargeRate(c, {
         tenantId: host.tenant.id,
         limits: runtime?.limits ?? {},
@@ -218,10 +281,16 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
     });
     if (!matched) return fail(c, 'NOT_FOUND');
     response.headers.set('x-request-id', requestId);
+    await retryAfterOfBusy(response);
     return response;
   };
   return async (c, next) => {
-    const response = await stage(c, next);
+    let response: Awaited<ReturnType<typeof stage>>;
+    try {
+      response = await stage(c, next);
+    } finally {
+      overOfRequest(c.req.raw, c.get('host')?.tenant?.id);
+    }
     if (!(response instanceof Response)) return response;
     setRateHeaders(c.req.raw, response.headers);
     return noStore(response);

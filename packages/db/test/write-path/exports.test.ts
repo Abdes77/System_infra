@@ -62,6 +62,10 @@ const ENTRY_FUNCTIONS = [
   'restoreStageClear',
   'restoreStagePut',
   'setDbRole',
+  // T06CS03 (part 6, 2.9): the cap on database work per tenant. The setter of a tenant's cap and
+  // the two readers of its counters change numbers in memory only; the pure helper reads limits.
+  // None opens a transaction or reaches a pool.
+  'setTenantWorkLimit',
   'setTransactionLimitMs',
   'settleEvents',
   // TRST1S03 (part 38, 4.3): read-only handles on a snapshot copy (`begin read only` on a pool of
@@ -69,9 +73,12 @@ const ENTRY_FUNCTIONS = [
   'snapshotPlatformDb',
   'snapshotTenantDb',
   'sweepCommands',
+  'takeTenantWorkOver',
   // TRST1S02 (part 38, 2.4): a pure comparison of catalog table names with the restore manifest;
   // it reaches no database.
   'tenantTableIssues',
+  'tenantWorkInUse',
+  'tenantWorkSettingsOf',
   'writeEvent',
   'writePointer',
 ];

@@ -32,23 +32,28 @@ export interface OverOutside {
 }
 
 /**
- * A limit would have acted (`key` is the limit key, e.g. `rate.user`). Inside a request pass its
+ * A limit would have acted (`key` is the limit key, e.g. `rate.user`), `value` times (default 1;
+ * the database cap adds what it counted since the last time at once). Inside a request pass its
  * `UsageCounters`: the metric is written with the request's own `usage_add`. Outside one pass only
  * the tenant: one `usage_add` item for today is written here, and a failed write is logged and
  * swallowed, like `writeUsage` does. The log line holds the tenant id and the key only.
  */
-export function over(where: OverInRequest, key: string): void;
-export function over(where: OverOutside, key: string): Promise<void>;
-export function over(where: OverInRequest | OverOutside, key: string): void | Promise<void> {
+export function over(where: OverInRequest, key: string, value?: number): void;
+export function over(where: OverOutside, key: string, value?: number): Promise<void>;
+export function over(
+  where: OverInRequest | OverOutside,
+  key: string,
+  value = 1,
+): void | Promise<void> {
   const metric = `over.${key}`;
   console.log(JSON.stringify({ msg: 'limit.over', tenantId: where.tenantId, key }));
   if ('usage' in where) {
-    where.usage.add(metric);
+    where.usage.add(metric, value);
     return;
   }
   const day = (where.at ?? new Date()).toISOString().slice(0, 10);
   const write = where.write ?? defaultUsageWriter;
-  const item = { tenantId: where.tenantId, day, metric, value: 1 };
+  const item = { tenantId: where.tenantId, day, metric, value };
   return Promise.resolve()
     .then(() => write([item]))
     .catch((error: unknown) => {

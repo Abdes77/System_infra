@@ -4,6 +4,7 @@
 //   4 /api/auth/* (allow-list)             5 session + membership   6 tenant state (closed, locked)
 //   7 the oRPC router, feature keys and grants per procedure `meta`
 //   9 usage: one usage_add call when a request of a tenant ends (after the host stage)
+import { TenantBusyError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import type { Router } from '@orpc/server';
@@ -20,7 +21,13 @@ import { domainSettingsResponse, settingsRefusal } from './domain.ts';
 import { bindRateStore, type RateStore } from './limits/rate.ts';
 import { buildCheck } from './middleware/build-check.ts';
 import type { AppEnv, RequestContext } from './middleware/context.ts';
-import { errorResponse, fail, internalError, tooLarge } from './middleware/errors.ts';
+import {
+  errorResponse,
+  fail,
+  internalError,
+  tenantBusyResponse,
+  tooLarge,
+} from './middleware/errors.ts';
 import { hostnameOf, hostStage } from './middleware/host.ts';
 import { type ErrorReporter, reportError } from './middleware/report.ts';
 import { RPC_PREFIX, rpcStage } from './middleware/rpc.ts';
@@ -151,6 +158,11 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   });
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? newId();
+    // The cap on database work refused a transaction of a route outside `/api/rpc` (design part
+    // 6, 2.9): an answer, not a failure.
+    if (error instanceof TenantBusyError) {
+      return tenantBusyResponse(error.retryAfterSeconds, requestId);
+    }
     Promise.resolve(report(error, { requestId })).catch(() => {});
     return internalError(requestId);
   });

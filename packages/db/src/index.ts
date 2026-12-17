@@ -52,6 +52,16 @@ export {
   tenantTableIssues,
 } from './tenant-tables.ts';
 export {
+  setTenantWorkLimit,
+  TENANT_WORK_DEFAULT,
+  TENANT_WORK_WAIT_MS,
+  TenantBusyError,
+  type TenantWorkSettings,
+  takeTenantWorkOver,
+  tenantWorkInUse,
+  tenantWorkSettingsOf,
+} from './tenant-work.ts';
+export {
   commitChange,
   type EventDoneOptions,
   failEvent,
