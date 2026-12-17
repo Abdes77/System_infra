@@ -644,17 +644,25 @@ export class SlowFirstSequencer implements TestSequencer {
   }
 }
 
+/**
+ * The test workers for a machine of `cpus` CPUs: one per CPU but one, which PostgreSQL (on the
+ * same machine in `pnpm verify` and in CI) and Vitest's own process keep; at least one. With one
+ * worker per CPU, GitHub's 4-vCPU runner failed a 5 s and a 10 s limit, and two CPUs ran a 5 s
+ * case at 4.4 s (docs/DECISIONS.md, "TVSP close").
+ */
+export function workersFor(cpus: number): number {
+  return Math.max(1, Math.floor(cpus) - 1);
+}
+
 export default defineConfig({
   test: {
     sequence: process.argv.some((a) => a.startsWith('--sequence.shuffle'))
       ? {}
       : { sequencer: SlowFirstSequencer },
-    // One worker per CPU (Vitest's default leaves one free): measured faster on 4 CPUs (TVSPS04),
-    // for `pnpm test:split` too (TVSPS05a: 758 s with four workers, against 1,038 s and two
-    // time-limit failures with three). Split kept one worker less only for the contract suite
-    // that opens a connection per table and role (sql-isolation.test.ts); it runs alone in
-    // `node-alone` now, after every other file.
-    maxWorkers: availableParallelism(),
+    // One CPU is left to PostgreSQL, which runs on the same machine in verify and in CI
+    // (`workersFor`; docs/DECISIONS.md, "TVSP close"). One worker per CPU passed here but failed
+    // on GitHub's 4-vCPU runner (5 s and 10 s limits).
+    maxWorkers: workersFor(availableParallelism()),
     projects: [
       {
         test: {

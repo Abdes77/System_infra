@@ -22,6 +22,7 @@ import config, {
   SlowFirstSequencer,
   scanTopLevel,
   UNDOABLE_REASONS,
+  workersFor,
 } from '../../vitest.config.ts';
 
 type Project = {
@@ -72,11 +73,19 @@ describe('vitest projects', () => {
     });
   }
 
-  it('runs one worker per CPU, under `pnpm test:split` too', () => {
+  it('runs one worker per CPU but one, under `pnpm test:split` too', () => {
     // This file runs in `pnpm test` (ERP_TEST_ENV unset) and in `pnpm test:split`
-    // (ERP_TEST_ENV=split), so the case pins the worker count of both runs (TVSPS05a).
-    expect(maxWorkers).toBe(availableParallelism());
+    // (ERP_TEST_ENV=split), so the case pins the worker count of both runs (TVSP close).
+    expect(maxWorkers).toBe(workersFor(availableParallelism()));
     expect(project('node-alone')?.maxWorkers).toBe(1);
+  });
+
+  it('leaves one CPU to PostgreSQL: one worker on one or two CPUs, three on four', () => {
+    expect(workersFor(1)).toBe(1);
+    expect(workersFor(2)).toBe(1);
+    expect(workersFor(3)).toBe(2);
+    expect(workersFor(4)).toBe(3);
+    expect(workersFor(8)).toBe(7);
   });
 
   it('runs tools tests in node and app tests in browser', () => {

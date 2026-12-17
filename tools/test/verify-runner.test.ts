@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { alive, main, PHASE_NAMES, parseArgs, plan } from '../verify-run.mjs';
+import { alive, lanesFor, main, PHASE_NAMES, parseArgs, plan } from '../verify-run.mjs';
 
 const root = join(import.meta.dirname, '..', '..');
 const node = process.execPath;
@@ -187,6 +187,24 @@ describe('the verify runner', () => {
       expect(ran('check')).toBe(false);
     },
   );
+
+  it('lanes by CPUs: the tests beside one lane from three CPUs, every phase in turn below', () => {
+    const inTurn = [['typecheck', 'lint', 'check', 'test']];
+    const beside = [['typecheck', 'lint', 'check'], ['test']];
+    expect(lanesFor(1)).toEqual(inTurn);
+    expect(lanesFor(2)).toEqual(inTurn);
+    expect(lanesFor(3)).toEqual(beside);
+    expect(lanesFor(4)).toEqual(beside);
+    expect(lanesFor(16)).toEqual(beside);
+    for (const cpus of [2, 4]) {
+      const planned = plan(passing(), lanesFor(cpus), null);
+      expect(planned.lanes.flat().map((p: Phase) => p.label)).toEqual(
+        ['typecheck', 'lint', 'check', 'test'].map((n) => `fake ${n}`),
+      );
+    }
+    const text = readFileSync(join(root, 'tools/verify.mjs'), 'utf8');
+    expect(text).toContain('const LANES = lanesFor(availableParallelism());');
+  });
 
   it('--only runs ensure and that phase alone, through the same lines', LONG, async () => {
     for (const only of ['lint', '--only=test']) {

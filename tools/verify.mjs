@@ -1,15 +1,17 @@
 // pnpm verify: the one gate. Plain Node, no dependencies, so it runs before packages exist.
-// Runs `node tools/db/ensure.mjs` alone, then typecheck, lint, check and the tests without one
-// waiting for another (the arrangement in LANES, chosen by measurement: docs/DECISIONS.md,
-// TVSPS03); a failing phase stops the others and verify exits non-zero. The runner is
+// Runs `node tools/db/ensure.mjs` alone, then typecheck, lint, check and the tests in the lanes
+// `lanesFor` gives this machine's CPUs (chosen by measurement: docs/DECISIONS.md, TVSPS03 and
+// "TVSP close"): from three CPUs the tests beside one lane of typecheck, lint and check, on two
+// or fewer all in turn; a failing phase stops the others and verify exits non-zero. The runner is
 // tools/verify-run.mjs. `node tools/verify.mjs --only <phase>` runs ensure and that one phase.
 // The test phase writes vitest's JSON report to .tmp/verify/vitest.json; .tmp/verify/ is
 // emptied when verify starts.
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { main, parseArgs } from './verify-run.mjs';
+import { lanesFor, main, parseArgs } from './verify-run.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const reportDir = join(root, '.tmp', 'verify');
@@ -37,8 +39,9 @@ const phases = {
   },
 };
 
-// The tests beside one lane that runs typecheck, lint and check in turn.
-const LANES = [['typecheck', 'lint', 'check'], ['test']];
+// The tests beside one lane that runs typecheck, lint and check in turn; on two CPUs or fewer
+// every phase in turn.
+const LANES = lanesFor(availableParallelism());
 
 const argv = process.argv.slice(2);
 const args = parseArgs(argv);
