@@ -341,7 +341,9 @@ describe('planRollups steps 2 and 4: scope dims', () => {
 
   it('two groups that end with one hash give one definition', () => {
     // [d1,d2,d3] with the own-records roles ends as [d1,d2,d3,ownerId], the definition the second
-    // shape asks for: one definition that counts both shapes and ranks before the third.
+    // shape asks for: one definition that counts both shapes and ranks before the third. Here the
+    // second shape already joins the first group in step 3; two separate groups of one type and
+    // date field cannot end equal (docs/DECISIONS.md, TS9MS03), so the step-5 merge is a guard.
     const p = plan({
       shapes: [
         shape(T1, D(T1, 1, 2, 3)),
