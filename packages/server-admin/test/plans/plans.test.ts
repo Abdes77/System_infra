@@ -202,12 +202,17 @@ describe('plans.setFeature and plans.setLimit', () => {
     ]);
   });
 
-  it('refuses admin.core, an unknown feature and an unknown plan with VALIDATION', async () => {
+  it('refuses admin.core, an unknown feature, giving staff and an unknown plan with VALIDATION', async () => {
     const plan = await newPlan();
     for (const feature of ['admin.core', 'no.such_feature']) {
       const res = await call('plans.setFeature', { key: plan.key, feature, on: true });
       expect(issuesOf(res)).toEqual([{ path: 'feature', code: 'unknown_feature' }]);
     }
+    // The owner's workspace entitlement is given by an override only; taking it away is allowed.
+    const staffOn = await call('plans.setFeature', { key: plan.key, feature: 'staff', on: true });
+    expect(issuesOf(staffOn)).toEqual([{ path: 'feature', code: 'override_only' }]);
+    const staffOff = await call('plans.setFeature', { key: plan.key, feature: 'staff', on: false });
+    expect(staffOff.status, JSON.stringify(staffOff.data)).toBe(200);
     const unknown = await call('plans.setFeature', {
       key: testKey('t6p'),
       feature: 'core',
@@ -219,7 +224,7 @@ describe('plans.setFeature and plans.setLimit', () => {
 
   it('writes the platform.features row of a FEATURES key the seed has not written yet', async () => {
     const plan = await newPlan();
-    const feature = FEATURES.findLast((f) => f.key !== 'admin.core');
+    const feature = FEATURES.findLast((f) => f.key !== 'admin.core' && f.key !== 'staff');
     if (!feature) throw new Error('FEATURES is empty');
     // In a transaction that is rolled back, so no other test sees the key missing.
     const seen = await withConn('migrator', 'platform', async (c) => {

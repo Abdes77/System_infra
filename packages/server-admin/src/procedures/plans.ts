@@ -18,6 +18,11 @@ import { LIMIT_KEY } from './limit-key.ts';
 export const PLAN_KEY = /^[a-z][a-z0-9_-]{0,39}$/;
 /** The feature of the staff API; no plan has it. */
 const STAFF_FEATURE = 'admin.core';
+/**
+ * The entitlement of the platform owner's own workspace: switched on by an override only, never
+ * given to a plan (its description in FEATURES, docs/DECISIONS.md "OWNER: `staff` entitlement").
+ */
+const OVERRIDE_ONLY_FEATURE = 'staff';
 /** A language tag of a description: `en`, `nl`, `pt-BR`. */
 const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[A-Za-z0-9]{1,8}){0,3}$/;
 const NAME_MAX = 200;
@@ -248,6 +253,9 @@ export const plansSetFeature = impl.plans.setFeature.handler(async ({ input, con
   refuse(errors, [
     ...(PLAN_KEY.test(input.key) ? [] : [{ path: 'key', code: 'invalid_key' }]),
     ...(feature ? [] : [{ path: 'feature', code: 'unknown_feature' }]),
+    ...(input.on && input.feature === OVERRIDE_ONLY_FEATURE
+      ? [{ path: 'feature', code: 'override_only' }]
+      : []),
   ]);
   const info = feature as FeatureInfo;
   return changingPlan(context, errors, input.key, (tx) =>
