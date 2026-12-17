@@ -19,6 +19,7 @@ export {
   zipCodeOf,
 } from './rules.ts';
 export {
+  bufferedSpan,
   findSlot,
   freeSlots,
   lastBookableDate,

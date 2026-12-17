@@ -1,6 +1,8 @@
 // Ported from https://github.com/Abdes77/customer-support, branch claude/autobuild,
 // commit 5e75fe36b576617e6b0c1c77781239d5c18196c1, packages/scheduling/src/availability/slots.ts.
-// Changes: imports only; the zone arithmetic of time.ts is now `@erp/formula/dates`.
+// Changes: imports only; the zone arithmetic of time.ts is now `@erp/formula/dates`; the span
+// widened by the buffers is the exported `bufferedSpan` (TSCHS05: the server's busy spans and the
+// overlap query of its holds use the same helper).
 
 import { type Interval, overlaps } from './busy.ts';
 import type { Preference, SlotMoment } from './preference.ts';
@@ -73,12 +75,24 @@ export function searchWindow(rules: SlotRules, timeZone: string, now: Date): Int
   };
 }
 
-function free(search: SlotSearch, start: Date, end: Date): boolean {
-  const { rules } = search;
-  return !overlaps(search.busy, {
+/**
+ * A meeting's span widened by the buffers: `bufferBeforeMinutes` before its start and
+ * `bufferAfterMinutes` after its end. A candidate slot is free when its buffered span overlaps no
+ * busy span; the business's own bookings are busy with their buffered spans.
+ */
+export function bufferedSpan(
+  rules: Pick<SlotRules, 'bufferBeforeMinutes' | 'bufferAfterMinutes'>,
+  start: Date,
+  end: Date,
+): Interval {
+  return {
     start: start.getTime() - rules.bufferBeforeMinutes * MINUTE_MS,
     end: end.getTime() + rules.bufferAfterMinutes * MINUTE_MS,
-  });
+  };
+}
+
+function free(search: SlotSearch, start: Date, end: Date): boolean {
+  return !overlaps(search.busy, bufferedSpan(search.rules, start, end));
 }
 
 /** Every free slot, in time order. */

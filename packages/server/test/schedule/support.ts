@@ -5,11 +5,18 @@ import { join } from 'node:path';
 import type { ConfigDoc, Pin } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
 import { getTenantDb, type TenantDb } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import type { SchemaView } from '@erp/records';
+import { createRecordStore, type RecordStore, type SchemaView } from '@erp/records';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import { publishedSchema } from '../../src/binding/by-keys.ts';
 import { bindSchedule, type ScheduleBindings } from '../../src/schedule/binding.ts';
+import {
+  readScheduleSettings,
+  type ScheduleRulesInput,
+  type ScheduleSettings,
+  setScheduleSettings,
+} from '../../src/schedule/settings.ts';
 import { seedTenant } from '../../src/testing.ts';
 import { grantFeatures, inChange, unique } from '../inbox/support.ts';
 
@@ -78,4 +85,98 @@ export function asMigrator<T>(
     await c.query('commit');
     return rows;
   });
+}
+
+// ---------- slots and booking (step TSCHS05) ----------
+
+const WORKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'] as const;
+
+/**
+ * Meeting rules for the slot and booking tests: Monday to Friday `open` to `close` in `timeZone`
+ * (default America/New_York), 30-minute meetings every 30 minutes, no buffers, no lead time, a
+ * week ahead, no day limit; `over` overrides any key.
+ */
+export function testRules(
+  over: ScheduleRulesInput = {},
+  { open = '09:00', close = '12:00' }: { open?: string; close?: string } = {},
+): ScheduleRulesInput {
+  const day = (name: string) => (WORKDAYS.includes(name as never) ? [{ open, close }] : []);
+  return {
+    timeZone: 'America/New_York',
+    weekly: {
+      monday: day('monday'),
+      tuesday: day('tuesday'),
+      wednesday: day('wednesday'),
+      thursday: day('thursday'),
+      friday: day('friday'),
+      saturday: [],
+      sunday: [],
+    },
+    meetingMinutes: 30,
+    slotStepMinutes: 30,
+    bufferBeforeMinutes: 0,
+    bufferAfterMinutes: 0,
+    minLeadHours: 0,
+    maxDaysAhead: 7,
+    maxPerDay: null,
+    ...over,
+  };
+}
+
+/** Saves `rules` as the tenant's meeting rules (at its current version); answers the settings. */
+export async function setRules(t: ScheduleTenant, rules: ScheduleRulesInput) {
+  const { version } = await readScheduleSettings(t.db);
+  return setScheduleSettings(t.db, actor, rules, version) as Promise<ScheduleSettings>;
+}
+
+export interface Member {
+  store: RecordStore;
+  actor: { userId: string; staffId: null; requestId: string };
+}
+
+/**
+ * A member's own store on the booking type: read and update allowed, create only with `create`
+ * (default true), delete never. Not the system store.
+ */
+export function memberOf(t: ScheduleTenant, { create = true } = {}): Member {
+  const member = { userId: newId(), staffId: null, requestId: 'schedule-member' };
+  const rule = (allow: boolean) => ({ allow });
+  const store = createRecordStore({
+    db: t.db,
+    schema: t.schema,
+    policy: {
+      types: {
+        [BOOKING]: {
+          read: rule(true),
+          create: rule(create),
+          update: rule(true),
+          delete: rule(false),
+          hidden: [],
+          readonly: [],
+        },
+      },
+    },
+    actor: member,
+  });
+  return { store, actor: member };
+}
+
+export interface HoldRowOfTest {
+  booking_id: string;
+  starts_at: Date;
+  ends_at: Date;
+  state: string;
+  source: string;
+  command_id: string | null;
+  created_by: string | null;
+}
+
+/** The tenant's holds, by start, as the migrator reads them. */
+export function holdsOf(tenantId: string): Promise<HoldRowOfTest[]> {
+  return asMigrator<HoldRowOfTest>(
+    tenantId,
+    `select booking_id, starts_at, ends_at, state, source, command_id, created_by
+       from tenant.schedule_holds where tenant_id = $1::uuid order by starts_at, booking_id`,
+    [tenantId],
+  );
 }
