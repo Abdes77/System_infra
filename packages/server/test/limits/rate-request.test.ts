@@ -8,7 +8,7 @@ import { withConn } from '@erp/db/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { memoryRateStore, rateKey } from '../../src/limits/rate.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
-import { APP_HOST, unique } from '../request-path/support.ts';
+import { APP_HOST, lockTenant, unique } from '../request-path/support.ts';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -69,7 +69,8 @@ describe('request limits on /api/rpc (T06CS02)', () => {
     expect(ok.status).toBe(200);
     expect(rateHeaders(ok)).toEqual({ limit: '5', remaining: '4', reset: '0' });
 
-    // A refusal after the session (an unknown procedure) is charged and carries them too.
+    // A refusal (an unknown procedure, answered before the session) is charged to the tenant
+    // bucket and carries its headers too.
     const missing = await app.fetch(post(tenant.host, 'nothing/here', session.cookie));
     expect(missing.status).toBe(404);
     expect(rateHeaders(missing)).toEqual({ limit: '6000', remaining: '5998', reset: '0' });
@@ -83,6 +84,19 @@ describe('request limits on /api/rpc (T06CS02)', () => {
       remaining: 4,
       resetSeconds: 0,
     });
+  });
+
+  it('a refusal after the session (a locked tenant) is charged to the user and carries the headers', async () => {
+    const { tenant, people } = await tenantWith({ 'rate.user': 5 });
+    const store = memoryRateStore({ now: clock().now });
+    const app = testApp({ rateStore: store });
+    const session = await signInAs(people[0] as string, tenant.host);
+    await lockTenant(tenant.tenantId);
+    // `records.list` is not lockExempt: the stage refuses it after the session and the user charge.
+    const locked = await app.fetch(post(tenant.host, 'records/list', session.cookie));
+    expect(locked.status).toBe(402);
+    expect(rateHeaders(locked)).toEqual({ limit: '5', remaining: '4', reset: '0' });
+    expect(store.peek(rateKey(tenant.tenantId), 6000).remaining).toBe(5999);
   });
 
   it('enforce: an empty user bucket answers 429 with its scope, the wait and Retry-After', async () => {
