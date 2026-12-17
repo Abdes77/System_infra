@@ -860,3 +860,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-17 | T07DS14a | KD2 | 5837 records per second (20000 records, 3 save fields, 40 slices of 500 in 3.43 s) | target met |
 | 2026-12-17 | T07DS14a | KD3 | list p95 16.64 ms with 5 ready save fields, 16.21 ms without: 102.6 % (5000 records, 200 lists each) | target met |
 | 2026-12-17 | T07DS14a | K4 | 0 failed of 5102; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 27 ms, p95 1184 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | T07DS14a | KD1 | create p95 8.62 ms with 10 save fields and 10 rules, 6.53 ms without: 2.09 ms more (300 creates each) | target met |
+| 2026-12-17 | T07DS14a | KD2 | 6048 records per second (20000 records, 3 save fields, 40 slices of 500 in 3.31 s) | target met |
+| 2026-12-17 | T07DS14a | KD3 | list p95 15.75 ms with 5 ready save fields, 16.34 ms without: 96.4 % (5000 records, 200 lists each) | target met |
+| 2026-12-17 | T07DS14a | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 27 ms, p95 1534 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
