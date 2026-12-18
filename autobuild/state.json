@@ -112,8 +112,12 @@
       "review": "applied"
     },
     "T20AS13": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T03:41:35Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "T20AS14": {
       "status": "todo",

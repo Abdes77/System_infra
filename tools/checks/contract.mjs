@@ -1,6 +1,6 @@
 // The API keeps working for clients built in the last 30 days (docs/ARCHITECTURE.md section 10).
-// Every export `contracts/<YYYY-MM-DD>-<buildId>[-admin].json` (pnpm contract:export) whose date
-// is within 30 days is compared with the current contract (tenant, or staff for `-admin`). It
+// Every export `contracts/<YYYY-MM-DD>-<buildId>[-admin|-portal].json` (pnpm contract:export) whose date
+// is within 30 days is compared with the current contract (tenant, staff for `-admin`, portal for `-portal`). It
 // fails on:
 //   - a procedure that is gone
 //   - an output field that is gone, or whose type changed (the new type must be one the old
@@ -11,8 +11,8 @@
 //     appeared where any value was accepted)
 // Optional additions pass. With no export in range it passes and says so.
 // The current contracts are loaded from the source (through tsx). A root without
-// `packages/api-contract` (a selftest fixture) gives them in `current/contract.json` and
-// `current/contract-admin.json`, and the date of "today" in `today.txt`; `--today=YYYY-MM-DD`
+// `packages/api-contract` (a selftest fixture) gives them in `current/contract.json`,
+// `current/contract-admin.json` and (optional) `current/contract-portal.json`, and the date of "today" in `today.txt`; `--today=YYYY-MM-DD`
 // does the same on the command line.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -204,11 +204,14 @@ const dir = join(root, 'contracts');
 const exportsInRange = [];
 if (existsSync(dir)) {
   for (const name of readdirSync(dir).sort()) {
-    const m = /^(\d{4}-\d{2}-\d{2})-(.+?)(-admin)?\.json$/.exec(name);
+    const m = /^(\d{4}-\d{2}-\d{2})-(.+?)(-admin|-portal)?\.json$/.exec(name);
     if (!m) continue;
     const age = (day(today) - day(m[1])) / 86_400_000;
     if (Number.isNaN(age) || age > WINDOW_DAYS) continue;
-    exportsInRange.push({ name, admin: Boolean(m[3]) });
+    exportsInRange.push({
+      name,
+      kind: m[3] === '-admin' ? 'admin' : m[3] === '-portal' ? 'portal' : 'tenant',
+    });
   }
 }
 
@@ -223,14 +226,24 @@ if (exportsInRange.length === 0) {
   const fixtureDir = join(root, 'current');
   if (existsSync(fixtureDir)) {
     const read = (n) => JSON.parse(readFileSync(join(fixtureDir, n), 'utf8'));
-    current = { tenant: read('contract.json'), admin: read('contract-admin.json') };
+    current = {
+      tenant: read('contract.json'),
+      admin: read('contract-admin.json'),
+      portal: existsSync(join(fixtureDir, 'contract-portal.json'))
+        ? read('contract-portal.json')
+        : { format: 1, procedures: [] },
+    };
   } else {
     current = await currentContracts(root);
   }
   const byPath = (json) => new Map(json.procedures.map((p) => [p.path, p]));
-  const now = { tenant: byPath(current.tenant), admin: byPath(current.admin) };
+  const now = {
+    tenant: byPath(current.tenant),
+    admin: byPath(current.admin),
+    portal: byPath(current.portal),
+  };
   let compared = 0;
-  for (const { name, admin } of exportsInRange) {
+  for (const { name, kind } of exportsInRange) {
     let old;
     try {
       old = JSON.parse(readFileSync(join(dir, name), 'utf8'));
@@ -242,7 +255,7 @@ if (exportsInRange.length === 0) {
       errors.push(`contracts/${name}: has no procedures list`);
       continue;
     }
-    const table = admin ? now.admin : now.tenant;
+    const table = now[kind];
     for (const before of old.procedures) {
       compared++;
       const after = table.get(before.path);

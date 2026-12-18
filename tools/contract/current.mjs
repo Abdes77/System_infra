@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { tsImport } from 'tsx/esm/api';
 
-/** `{ tenant, admin }`: the ContractJson of the tenant contract and of the staff contract. */
+/** `{ tenant, admin, portal }`: the ContractJson of the tenant, staff and portal contracts. */
 export async function currentContracts(root) {
   const load = (rel) => tsImport(pathToFileURL(join(root, rel)).href, import.meta.url);
   const tenant = await load('packages/api-contract/src/index.ts');
@@ -12,5 +12,6 @@ export async function currentContracts(root) {
   return {
     tenant: tenant.contractToJson(tenant.contract),
     admin: admin.contractToJson(admin.adminContract),
+    portal: tenant.contractToJson(tenant.portalContract),
   };
 }
