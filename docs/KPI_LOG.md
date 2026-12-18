@@ -1011,3 +1011,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | manual | K3 | list p95 45.9 ms; total 565.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-18 | S081 | K6 | navigation p95 86.2 ms; shell 300.23 kB gzip | target met; visited p95 86.2 ms, hovered p95 48.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | manual | K3 | list p95 47.3 ms; total 567.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | S081 | K6 | navigation p95 99.9 ms; shell 300.29 kB gzip | target met; visited p95 99.9 ms, hovered p95 51.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | manual | K3 | list p95 60.2 ms; total 780.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | S081 | K6 | navigation p95 71.8 ms; shell 300.3 kB gzip | target met; visited p95 71.8 ms, hovered p95 39.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | manual | K3 | list p95 61.8 ms; total 691.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
