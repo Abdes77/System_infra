@@ -858,3 +858,9 @@ fails unless this table has a row for that KPI.
 | 2026-12-17 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 326.6 s) |
 | 2026-12-17 | T02AS18 | KJ2 | p95 2.81 s | target met; pnpm kpi:jobs (whole run 326.6 s) |
 | 2026-12-17 | T02AS18 | KJ3 | p95 1.48 s | target met; pnpm kpi:jobs (whole run 326.6 s) |
+| 2026-12-18 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 315.5 s) |
+| 2026-12-18 | T02AS18 | KJ2 | p95 2.53 s | target met; pnpm kpi:jobs (whole run 315.5 s) |
+| 2026-12-18 | T02AS18 | KJ3 | p95 1.31 s | target met; pnpm kpi:jobs (whole run 315.5 s) |
+| 2026-12-18 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 331.2 s) |
+| 2026-12-18 | T02AS18 | KJ2 | p95 2.16 s | target met; pnpm kpi:jobs (whole run 331.2 s) |
+| 2026-12-18 | T02AS18 | KJ3 | p95 1.28 s | target met; pnpm kpi:jobs (whole run 331.2 s) |
