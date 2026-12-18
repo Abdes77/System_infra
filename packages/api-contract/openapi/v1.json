@@ -4272,6 +4272,27 @@
                     },
                     "type": "object"
                   },
+                  "thenBy": {
+                    "properties": {
+                      "field": {
+                        "type": "string"
+                      },
+                      "period": {
+                        "enum": [
+                          "day",
+                          "week",
+                          "month",
+                          "quarter",
+                          "year"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "field"
+                    ],
+                    "type": "object"
+                  },
                   "typeId": {
                     "type": "string"
                   }
@@ -4299,6 +4320,22 @@
                       "items": {
                         "properties": {
                           "key": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "key2": {
                             "anyOf": [
                               {
                                 "type": "string"
