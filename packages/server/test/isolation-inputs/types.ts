@@ -130,7 +130,7 @@ export interface TenantIds {
   printPageId: string;
   /** An e-mail template of this tenant alone: a page whose root is `email.document` over `sharedTypeId`; its title carries the sentinel. */
   printEmailPageId: string;
-  /** The `version` of the tenant's `portal_settings` row (an enabled row whose title carries the sentinel; version 1 as seeded). */
+  /** The `version` of the tenant's `portal_settings` row (an enabled row whose title carries the sentinel; version 1 as seeded; the `portalSettings.set` entry reads it again before its call). */
   portalSettingsVersion: number;
   /** A `queued` print output of the owner for `recordId` from `printPageId` (`tenant.print_outputs`). */
   printOutputId: string;

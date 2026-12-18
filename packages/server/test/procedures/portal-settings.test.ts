@@ -284,6 +284,7 @@ describe('switching off', () => {
     const sub = ws.host.split('.')[0] as string;
     const portal = portalApp().as(null, portalHostFor(sub));
     expect((await set({ enabled: true })).status).toBe(200);
+    await seedSessions();
     expect((await portal.get('/api/portal/bootstrap')).status).toBe(200);
     expect(await count('portal_sessions')).toBeGreaterThan(0);
     expect(await count('portal_codes')).toBeGreaterThan(0);
