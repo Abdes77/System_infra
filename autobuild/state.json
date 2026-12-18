@@ -4,16 +4,7 @@
   "started_at": "2026-12-17T11:18:14Z",
   "runner": "016VpDmnLmuDPZEVFLkCUh1H",
   "lean": true,
-  "current": {
-    "id": "TINTS05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "c93b17062da35648d11a1cf1d19f109994676a52",
-    "issued": false,
-    "issued_at": "2026-12-18T10:51:49Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TINTS01": {
       "status": "done",
@@ -48,7 +39,7 @@
       "review": "applied"
     },
     "TINTS05": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "skipped_checks": [
         {
@@ -57,7 +48,11 @@
             "LIVE_HUBSPOT_TOKEN"
           ]
         }
-      ]
+      ],
+      "done_at": "2026-12-18T11:50:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TINTS06": {
       "status": "todo",

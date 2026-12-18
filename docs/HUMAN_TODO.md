@@ -633,9 +633,9 @@ Each needs an account from item 2. The commands run from a computer with the rep
    `crm.objects.deals.write`. Set `LIVE_HUBSPOT_TOKEN` to the app's token, then run
    `pnpm test:live integrations-hubspot`: it reads the account, then creates or updates the contact
    `erp-live-check+test@example.com` and reads it back. Skipped in the build because no account exists.
-   The contact and account endpoints (`/crm/v3/objects/contacts`, its `/search`,
-   `/account-info/v3/details`) come from the owner's Customer-Support code (read from HubSpot's
-   documentation in November 2026); the deal endpoints (`/crm/v3/objects/deals`, its `/search`) follow
+   The contact and account endpoints come from the owner's Customer-Support code: the create and
+   update (`/crm/v3/objects/contacts`) read from HubSpot's documentation on 2026-11-12, the search
+   (`/crm/v3/objects/contacts/search`) and `/account-info/v3/details` written there from memory; the deal endpoints (`/crm/v3/objects/deals`, its `/search`) follow
    the same CRM v3 pattern. None was checked against HubSpot's documentation in the build (only the
    npm registry and GitHub are reachable there); compare them when you set this up.
    - Confirm: the command passes and the contact shows in the test account with the first name

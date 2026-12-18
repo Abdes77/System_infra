@@ -7,8 +7,9 @@
 // Ported from the owner's repository (https://github.com/Abdes77/customer-support branch
 // claude/autobuild, `packages/integrations/src/connectors/hubspot.ts`, owner's own code, see
 // THIRD_PARTY.md): the endpoints, the search body (one `EQ` filter, limit 1) and the
-// `{ properties }` body of a write, read there from HubSpot's developer documentation in November
-// 2026 and not checked again here. Not ported: OAuth and token refresh (track TOAU), notes,
+// `{ properties }` body of a write. The source read the contact create and update from HubSpot's
+// developer documentation on 2026-11-12 and wrote the search and account-info endpoints from
+// memory; none was checked again here. Not ported: OAuth and token refresh (track TOAU), notes,
 // record links and the zod credential and config schemas (a connection's settings and sealed
 // secrets hold them). Deals are new code: the source has none.
 

@@ -150,8 +150,10 @@ async function pushContact(
     if (text === '') throw error;
     const search = CONTACT_OPS.search('email', text);
     const hit = idsOf(outputOf(await conn.call(search.operation, search.input)))[0];
-    // No hit: the 409 stays the failure; a second contact is never created.
-    if (hit === undefined) throw error;
+    // No hit: HubSpot has the contact but its search has not indexed it yet (the reason the first
+    // search missed). The 409 stays the failure, passing so a later attempt finds the contact by
+    // its first search; a second contact is never created.
+    if (hit === undefined) throw new IntegrationError(error.code, { lasting: false });
     const update = CONTACT_OPS.update(hit, payload);
     outputOf(await conn.call(update.operation, update.input));
     return { externalId: hit, created: false };

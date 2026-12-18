@@ -329,17 +329,26 @@ describe('HubSpot', () => {
     expect(fake.objects(H, 'contacts').size).toBe(1);
     await expectNoToken(result);
 
-    // When the search after the 409 still finds nothing, the 409 stays the failure.
+    // When the search after the 409 still finds nothing (HubSpot's index still lags), the 409
+    // stays the failure, passing: the next attempt finds the contact and updates it.
     fake.reset();
-    seedContact({ email: 'pat.lee@example.com' });
+    const lagging = seedContact({ email: 'pat.lee@example.com' });
     missNextSearch('contacts');
     missNextSearch('contacts');
     const error = await pushError('contacts', { email: 'pat.lee@example.com' });
-    expect(error).toMatchObject({ code: 'http_409', lasting: true });
+    expect(error).toMatchObject({ code: 'http_409', lasting: false, retryAfterSeconds: null });
     expect(sent()).toEqual([
       ['POST', '/crm/v3/objects/contacts/search'],
       ['POST', '/crm/v3/objects/contacts'],
       ['POST', '/crm/v3/objects/contacts/search'],
+    ]);
+    expect(fake.objects(H, 'contacts').size).toBe(1);
+    fake.server.requests.length = 0;
+    const retried = await push('contacts', { email: 'pat.lee@example.com' });
+    expect(retried).toEqual({ externalId: lagging, created: false });
+    expect(sent()).toEqual([
+      ['POST', '/crm/v3/objects/contacts/search'],
+      ['PATCH', `/crm/v3/objects/contacts/${lagging}`],
     ]);
     expect(fake.objects(H, 'contacts').size).toBe(1);
     // A 409 that answers an update is no "already exists": it is not searched for.
