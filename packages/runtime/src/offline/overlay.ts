@@ -9,9 +9,10 @@
 // the optimistic cache agree. None of the functions changes its input; each answers the input
 // itself when the view changes nothing in it.
 import type { RecordsQuery } from '@erp/blocks';
-import { ExprError, evaluate, type Scope } from '@erp/records/expr';
+import type { Scope } from '@erp/records/expr';
 import type { RecordRow, RecordTypeDef, Values, ValuesPatch } from '@erp/records/model';
 import { applyPatch, type ListData, placeRow } from '../data/optimistic.ts';
+import { filterHolds } from './local.ts';
 import type { QueueItem } from './types.ts';
 
 /** The pending changes of one record type. */
@@ -107,17 +108,6 @@ export function overlayRecord(
   return { ...base, values: applyPatch(base.values, patch) };
 }
 
-/** True when the list's filter holds for the row; an `ExprError` counts as not holding. */
-function passes(query: RecordsQuery, row: RecordRow, scope: Scope, type: RecordTypeDef): boolean {
-  if (!query.filter) return true;
-  try {
-    return evaluate(query.filter, { type, row }, scope);
-  } catch (error) {
-    if (error instanceof ExprError) return false;
-    throw error;
-  }
-}
-
 /**
  * The pages of a list as the user sees them: removed rows leave every page, patched rows show
  * their patch (they keep their place), and each created row not already listed enters where the
@@ -160,7 +150,7 @@ export function overlayList(
 
   let next: ListData = changed ? { ...data, pages } : data;
   for (const [id, row] of changes.created) {
-    if (listed.has(id) || !passes(query, row, scope, type)) continue;
+    if (listed.has(id) || !filterHolds(query.filter, row, scope, type)) continue;
     const placed = placeRow(next, row, query.sort);
     if (placed) next = placed;
   }

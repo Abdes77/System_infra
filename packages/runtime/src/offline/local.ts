@@ -118,6 +118,26 @@ export function compareRows(
 }
 
 /**
+ * True when `filter` holds for the row (no filter: always); an `ExprError` counts as not holding,
+ * any other error is thrown. The one place the engine evaluates a list's filter on a row (the
+ * overlay uses it too).
+ */
+export function filterHolds(
+  filter: RecordsQuery['filter'],
+  row: RecordRow,
+  scope: Scope,
+  type: RecordTypeDef,
+): boolean {
+  if (!filter) return true;
+  try {
+    return evaluate(filter, { type, row }, scope);
+  } catch (e) {
+    if (e instanceof ExprError) return false;
+    throw e;
+  }
+}
+
+/**
  * `records.list` answered from stored rows: the rows of `query.typeId` that pass the filter (an
  * `ExprError` counts as not passing), in the order of `compareRows`, cut to `query.limit` (50
  * when absent). One page: `nextCursor` is `null`.
@@ -128,17 +148,8 @@ export function answerList(
   scope: Scope,
   type: RecordTypeDef,
 ): ListPage {
-  const { filter } = query;
-  const passes = (row: RecordRow): boolean => {
-    if (row.typeId !== query.typeId) return false;
-    if (!filter) return true;
-    try {
-      return evaluate(filter, { type, row }, scope);
-    } catch (e) {
-      if (e instanceof ExprError) return false;
-      throw e;
-    }
-  };
+  const passes = (row: RecordRow): boolean =>
+    row.typeId === query.typeId && filterHolds(query.filter, row, scope, type);
   const sorted = rows.filter(passes).sort(compareRows(query.sort ?? [], type));
   return { rows: sorted.slice(0, query.limit ?? LIST_LIMIT_DEFAULT), nextCursor: null };
 }

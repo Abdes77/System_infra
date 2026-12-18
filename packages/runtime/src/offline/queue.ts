@@ -6,13 +6,20 @@
 // chain, reads `storage.load()` at the start of its turn (another tab of the same profile may
 // have written), decides on those items, makes exactly one `storage.write`, and updates the
 // in-memory copy only after that write resolved, then tells the `subscribe` listeners. A rejected
-// write leaves the queue as it was; a refused call (a `TypeError`) writes nothing.
+// write leaves the queue as it was; a refused call (a `TypeError`) writes nothing. A turn that
+// needs no write still takes what it read as its memory, so another tab's write is seen by the next
+// operation of any kind (T21AS08).
+//
+// One profile (design 2.16, 2.17; T21AS08): the queue reads only the items of its own `tenantId`
+// and `userId`. Items of another profile in the same storage are never shown, counted, sent,
+// written or removed; they stay where they are for their own profile's queue.
 //
 // Old items (design 2.11, Q21.5) are derived, never timed: whatever is read is first passed
 // through `derive`, which shows a `pending` or `held` item made more than 13 days ago as `old`
 // and holds the later items of its record; a write that touches such an item stores it that way.
 import type { Values, ValuesPatch } from '@erp/records/model';
 import { applyPatch } from '../data/optimistic.ts';
+import { retryDelay, WAIT_MS } from './backoff.ts';
 import { QueueFullError, QueueRecordGoneError } from './errors.ts';
 import { queueItemBytes } from './memory-storage.ts';
 import { type PendingView, pendingView } from './overlay.ts';
@@ -93,10 +100,6 @@ export interface OfflineQueue {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** Back-off of the 1st, 2nd, 3rd, 4th and every later attempt (design 2.12). */
-const BACKOFF_MS = [5_000, 15_000, 30_000, 60_000, 120_000] as const;
-/** Pause after a `wait` answer (design 2.12). */
-const WAIT_MS = 60_000;
 const DEPENDS_ON_REFUSED = 'depends_on_refused';
 
 /** States after which a later change of the record waits as `held` (design 2.11). */
@@ -117,6 +120,7 @@ export async function createOfflineQueue(options: OfflineQueueOptions): Promise<
   const { storage, profile, newId, now } = options;
   const random = options.random ?? Math.random;
   const listeners = new Set<() => void>();
+  const { tenantId, userId } = profile;
   let cache: QueueItem[] = await restart();
   let chain: Promise<unknown> = Promise.resolve();
 
@@ -126,7 +130,7 @@ export async function createOfflineQueue(options: OfflineQueueOptions): Promise<
    * resend safe. One write for all of them; `reload()` never does this (another tab's send).
    */
   async function restart(): Promise<QueueItem[]> {
-    const loaded = sortBySeq(await storage.load());
+    const loaded = await read();
     const put = loaded
       .filter((i) => i.state === 'sending')
       .map((i): QueueItem => ({ ...i, state: 'pending', attempts: i.attempts + 1 }));
@@ -145,9 +149,25 @@ export async function createOfflineQueue(options: OfflineQueueOptions): Promise<
     return run;
   }
 
+  /** The storage as it is now: this profile's items only, in `seq` order. */
+  async function read(): Promise<QueueItem[]> {
+    const stored = await storage.load();
+    return sortBySeq(stored.filter((i) => i.tenantId === tenantId && i.userId === userId));
+  }
+
   /** The storage as it is now, with old items derived. */
   async function load(): Promise<QueueItem[]> {
-    return derive(sortBySeq(await storage.load()), now());
+    return derive(await read(), now());
+  }
+
+  /**
+   * A turn that wrote nothing takes what it read as its memory (another tab may have written);
+   * the listeners hear of it only when `items()` changes.
+   */
+  function adopt(loaded: QueueItem[]): void {
+    const before = JSON.stringify(derive(cache, now()));
+    cache = loaded;
+    if (JSON.stringify(derive(cache, now())) !== before) notify();
   }
 
   /** The one write of a turn; memory and listeners only after it resolved. */
@@ -157,8 +177,11 @@ export async function createOfflineQueue(options: OfflineQueueOptions): Promise<
     notify();
   }
 
-  /** Writes the items of `after` that differ from `loaded` and removes those it lacks. */
-  async function commitDiff(loaded: readonly QueueItem[], after: readonly QueueItem[]) {
+  /**
+   * Writes the items of `after` that differ from `loaded` and removes those it lacks; with
+   * nothing to write, adopts `loaded`.
+   */
+  async function commitDiff(loaded: QueueItem[], after: readonly QueueItem[]) {
     const before = new Map(loaded.map((i) => [i.seq, i]));
     const kept = new Set(after.map((i) => i.seq));
     const put = after.filter((i) => {
@@ -166,7 +189,10 @@ export async function createOfflineQueue(options: OfflineQueueOptions): Promise<
       return !was || JSON.stringify(was) !== JSON.stringify(i);
     });
     const remove = loaded.filter((i) => !kept.has(i.seq)).map((i) => i.seq);
-    if (put.length === 0 && remove.length === 0) return;
+    if (put.length === 0 && remove.length === 0) {
+      adopt(loaded);
+      return;
+    }
     await commit(loaded, put, remove);
   }
 
@@ -279,7 +305,11 @@ export async function createOfflineQueue(options: OfflineQueueOptions): Promise<
     return turn(async () => {
       const loaded = await load();
       const item = loaded.find((i) => i.seq === seq);
-      if (item?.state !== 'pending') return null;
+      if (item?.state !== 'pending') {
+        // Another tab sent, settled or removed it: memory follows, so `next` moves on.
+        adopt(loaded);
+        return null;
+      }
       const sending: QueueItem = { ...item, state: 'sending' };
       await commit(loaded, [sending], []);
       return structuredClone(sending);
@@ -296,13 +326,11 @@ export async function createOfflineQueue(options: OfflineQueueOptions): Promise<
         return applied(items, item, outcome.row?.version ?? null);
       case 'retry': {
         const attempts = item.attempts + 1;
-        const delay = BACKOFF_MS[Math.min(attempts, BACKOFF_MS.length) - 1] as number;
-        const jitter = 0.9 + 0.2 * random();
         return replaceOne(items, {
           ...item,
           state: 'pending',
           attempts,
-          nextAttemptAt: at$(Math.round(delay * jitter)),
+          nextAttemptAt: at$(retryDelay(attempts, random)),
           problem: null,
         });
       }
@@ -414,9 +442,7 @@ export async function createOfflineQueue(options: OfflineQueueOptions): Promise<
     enqueue: (change) => turn(() => enqueueTurn(change)),
     reload: () =>
       turn(async () => {
-        const before = JSON.stringify(cache);
-        cache = sortBySeq(await storage.load());
-        if (JSON.stringify(cache) !== before) notify();
+        adopt(await read());
       }),
     next: (at, opts) => {
       const items = derive(cache, at);

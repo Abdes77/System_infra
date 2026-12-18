@@ -5,14 +5,14 @@ import { endedWithoutAnswer, toDataError } from '../data/errors.ts';
 import type { QueueItem, QueueProblem, SendOutcome } from './types.ts';
 
 /** Codes of a server that did not answer properly; the send is repeated. */
-const RETRY_CODES = new Set([
+const RETRY_CODES: ReadonlySet<string> = new Set([
   'INTERNAL_SERVER_ERROR',
   'BAD_GATEWAY',
   'SERVICE_UNAVAILABLE',
   'GATEWAY_TIMEOUT',
 ]);
 /** Codes that say "not now"; the item stays `pending` and is tried again later. */
-const WAIT_CODES = new Set([
+const WAIT_CODES: ReadonlySet<string> = new Set([
   'TOO_MANY_REQUESTS',
   'RATE_LIMITED',
   'QUOTA_EXCEEDED',
