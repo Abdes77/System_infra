@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-17T11:18:14Z",
   "runner": "016VpDmnLmuDPZEVFLkCUh1H",
   "lean": true,
-  "current": {
-    "id": "TINTS03",
-    "phase": "review",
-    "attempt": 2,
-    "base": "55425432c7b5383f2ec7bbfeef99cee5dc04b0e3",
-    "issued": true,
-    "issued_at": "2026-12-17T17:35:12Z",
-    "idle": 0,
-    "review_try": 3,
-    "built": "c178cf487dba9c0c9deff37d696e958e747d95d6"
-  },
+  "current": null,
   "steps": {
     "TINTS01": {
       "status": "done",
@@ -33,8 +23,12 @@
       "review": "applied"
     },
     "TINTS03": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-18T10:00:56Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TINTS04": {
       "status": "todo",
@@ -103,16 +97,5 @@
     "TINTS15"
   ],
   "watchdog": "trig_01LW8S5kfYyrwtyGMM43PxwK",
-  "runner_started_at": "2026-12-17T11:18:24Z",
-  "last_failure": {
-    "id": "TINTS03",
-    "phase": "review",
-    "attempt": 2,
-    "review_try": 2,
-    "summary": "\"pnpm verify\" timed out after 900s. Last output:\n…ages/blocks/test/print/detail.test.ts (4 tests) 30ms\n ✓ |browser| packages/formula/test/decimal.test.ts (23 tests) 26ms\n ✓ |browser| packages/money/test/currencies.test.ts (7 tests) 25ms\n ✓ |browser| packages/blocks/test/form/definition.test.ts (8 tests) 30ms\n ✓ |browser| packages/blocks/test/board/keyboard-listen.test.ts (4 tests) 19ms\n ✓ |node-isolated| packages/permissions/test/contract/policy.test.ts (19 tests) 27ms\n ✓ |browser| packages/blocks/test/contract/hooks.test.tsx (6 tests) 29ms\n ✓ |browser| packages/print/test/walk.test.ts (37 tests) 26ms\n ✓ |browser| packages/blocks/test/calendar/definition.test.ts (10 tests) 27ms\n ✓ |browser| packages/print/test/format.test.ts (38 tests) 26ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |browser| packages/einvoice/test/formats.test.ts (3 tests) 17ms\n ✓ |node-isolated| tools/credits/test/run.test.ts (10 tests) 18ms\n ✓ |browser| apps/admin/src/routes/credits/queries.test.ts (5 tests) 19ms\n ✓ |node-isolated| packages/server/test/notifications/people.test.ts (14 tests) 25ms\n ✓ |browser| packages/einvoice/test/xml.test.ts (84 tests) 17ms\n ✓ |node-isolated| packages/server-admin/test/export-delete/object-order.test.ts (5 tests) 23ms\n ✓ |browser| packages/print/test/blocks/labels.test.ts (16 tests) 28ms\n ✓ |browser| packages/einvoice/test/samples.test.ts (45 tests) 19ms\n ✓ |browser| packages/workflow/test/template.test.ts (11 tests) 21ms\n ✓ |browser| apps/client/test/push.test.ts (22 tests) 19ms",
-    "log": "autobuild/logs/TINTS03.review.2.r2.log",
-    "no_report": false,
-    "at": "2026-12-17T17:35:12Z"
-  },
-  "reason": "pnpm verify takes 900-975 s here; plan verify_timeout_s is still 900 and the owner's 1,000 s cannot be applied mid-step from this session"
+  "runner_started_at": "2026-12-17T11:18:24Z"
 }

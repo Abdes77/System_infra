@@ -370,9 +370,23 @@ export function applyMapping(
         : valueAt(row.values, entry.source);
     const value = transformValue(raw, transformOf(entry, kind), entry.country);
     if (value === null) continue;
-    fields[entry.target] = typeof value === 'string' ? value.slice(0, MAX_FIELD_LENGTH) : value;
+    // Defined, not assigned: a target `__proto__` (the target pattern allows it) is a field too.
+    Object.defineProperty(fields, entry.target, {
+      value: typeof value === 'string' ? capText(value) : value,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
   }
   return { fields, skipped };
+}
+
+/** `text` cut at `MAX_FIELD_LENGTH` UTF-16 units, never in the middle of a surrogate pair. */
+function capText(text: string): string {
+  if (text.length <= MAX_FIELD_LENGTH) return text;
+  const cut = text.slice(0, MAX_FIELD_LENGTH);
+  const last = cut.charCodeAt(cut.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
 }
 
 /** The sha256 of a payload (64 hex characters, the journal's `payload_hash`). */

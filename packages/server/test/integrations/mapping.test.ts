@@ -369,6 +369,26 @@ describe('applyMapping', () => {
     const long = 'x'.repeat(MAX_FIELD_LENGTH + 500);
     const out = apply({ [F.note]: long }, [{ source: F.note, target: 'a' }]);
     expect((out.a as string).length).toBe(MAX_FIELD_LENGTH);
+    // a character of two UTF-16 units across the limit is left out whole, never cut in half
+    const emoji = `${'x'.repeat(MAX_FIELD_LENGTH - 1)}\u{1F600}y`;
+    const cut = apply({ [F.note]: emoji }, [{ source: F.note, target: 'a' }]).a as string;
+    expect(cut).toBe('x'.repeat(MAX_FIELD_LENGTH - 1));
+    const fits = `${'x'.repeat(MAX_FIELD_LENGTH - 2)}\u{1F600}y`;
+    expect(apply({ [F.note]: fits }, [{ source: F.note, target: 'a' }]).a).toBe(
+      `${'x'.repeat(MAX_FIELD_LENGTH - 2)}\u{1F600}`,
+    );
+  });
+
+  it('sends a target named like an Object.prototype member as an own field', () => {
+    const out = apply({ [F.name]: 'Mary', [F.note]: 'second' }, [
+      { source: F.name, target: '__proto__' },
+      { source: F.note, target: '__proto__' },
+      { source: F.name, target: 'constructor' },
+    ]);
+    expect(Object.hasOwn(out, '__proto__')).toBe(true);
+    expect(Object.getPrototypeOf(out)).toBe(Object.prototype);
+    expect(Object.keys(out)).toEqual(['__proto__', 'constructor']);
+    expect(JSON.stringify(out)).toBe('{"__proto__":"Mary","constructor":"Mary"}');
   });
 
   it('phone_e164: with +, without + and a country, without both, invalid', () => {
