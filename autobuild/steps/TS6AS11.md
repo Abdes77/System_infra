@@ -34,6 +34,16 @@ what the reviews of TS6AS01 to TS6AS10 left open; `docs/THREAT_MODEL.md` gains t
    key lost or leaked, a credential in a log), each with its control, the residual risk and the
    test that proves it.
 
+## Notes from the TS6AS09 integration
+
+- The opened-credential cache in packages/db/src/registry.ts is keyed by a SHA-256 digest of
+  `DATABASE_SECRET_KEYS` too, so a cached credential survives only within one key ring.
+- `purgeTenantData(tenantId, env?)` now takes an optional `env`.
+- Loops that still walk only the environment's databases (found in TS6AS09): `probeIsolation`'s
+  default list (its one caller passes the registry list), `snapshot.ts`, `records-split.ts` and
+  `queue.ts`. Include them in the route walk: for each, either move it to `tenantDatabaseIds` or
+  confirm the DECISIONS line that defers it (TS6C/TS6E), and say which in the report.
+
 ## Read
 
 - docs/design/part-30.md 2.2 to 2.6, 5.1

@@ -53,6 +53,11 @@ wrote is rewritten (autobuild/CHAIN.md, rule 4).
   or a suite row) when TS6AS12's reading changed that verdict: change that cell only, and add one
   line to docs/DECISIONS.md naming the row (docs/DECISIONS.md, TS6A plan, review round 1).
 
+## Notes from the TS6AS09 integration
+
+- Section 4 text: the credential cache key includes a digest of `DATABASE_SECRET_KEYS` (never the
+  text), and `purgeTenantData(tenantId, env?)` takes an optional environment.
+
 ## Read
 
 - autobuild/SPEC.md Q30.13; docs/design/part-30.md sections 2.1 to 2.8, 2.11, 8, 11
