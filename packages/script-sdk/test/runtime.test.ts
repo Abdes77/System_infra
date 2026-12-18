@@ -268,6 +268,47 @@ describe('the fetch guard', () => {
     }
   });
 
+  it('keeps a live run guarded when an earlier, overlapping run ends under it', async () => {
+    // worker.mjs lets a run start once the run before it is past its wall clock (T19AS11), so the
+    // earlier run may still end while the later one is live: its restore must not hand the later
+    // run's script the unguarded fetch or the real console.
+    other.route('/x', { json: { leaked: true } });
+    const original = globalThis.fetch;
+    const originalLog = console.log;
+    try {
+      let releaseA!: () => void;
+      const gateA = new Promise<void>((resolve) => {
+        releaseA = resolve;
+      });
+      let releaseB!: () => void;
+      const gateB = new Promise<void>((resolve) => {
+        releaseB = resolve;
+      });
+      const a = run(async () => {
+        await gateA;
+        return 'a';
+      });
+      const b = run(async () => {
+        await gateB;
+        console.log('b after a');
+        return outcome(() => fetch(`${other.baseUrl}/x`));
+      });
+      releaseA();
+      expect(await a).toMatchObject({ status: 'ok', output: 'a', logs: [] });
+      releaseB();
+      expect(await b).toMatchObject({
+        status: 'ok',
+        output: 'ScriptBlockedError',
+        logs: ['b after a'],
+        calls: 0,
+      });
+      expect(other.requests).toHaveLength(0);
+    } finally {
+      globalThis.fetch = original;
+      console.log = originalLog;
+    }
+  });
+
   it('exports its error classes', () => {
     expect(new ScriptBlockedError('x').name).toBe('ScriptBlockedError');
     expect(new ScriptLimitError('calls')).toMatchObject({

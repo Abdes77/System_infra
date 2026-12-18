@@ -473,11 +473,12 @@ export async function runOnce(request, opts) {
   const log = createLog();
   const previousFetch = globalThis.fetch;
   const realConsole = CONSOLE_METHODS.map((name) => console[name]);
+  const guard = createGuard(nativeFetch, originOf(req.apiBase), maxCalls, state);
+  const capture = (...values) => log.write(values);
   let answer;
   try {
-    const guard = createGuard(nativeFetch, originOf(req.apiBase), maxCalls, state);
     globalThis.fetch = guard;
-    for (const name of CONSOLE_METHODS) console[name] = (...values) => log.write(values);
+    for (const name of CONSOLE_METHODS) console[name] = capture;
     const ctx = createCtx(req, guard, log);
     try {
       const mod = opts?.load ? await opts.load() : await import('./script.mjs');
@@ -499,9 +500,13 @@ export async function runOnce(request, opts) {
     }
   } finally {
     state.closed = true;
-    globalThis.fetch = previousFetch;
+    // Put back only what is still this run's own: when a later run started while this one was
+    // live (worker.mjs lets one start once this run is past its wall clock), the globals hold that
+    // run's guard and capture, and handing its script the unguarded fetch or the real console
+    // here would undo its fetch guard and its log capture.
+    if (globalThis.fetch === guard) globalThis.fetch = previousFetch;
     CONSOLE_METHODS.forEach((name, i) => {
-      console[name] = realConsole[i];
+      if (console[name] === capture) console[name] = realConsole[i];
     });
   }
   const logs = [];
