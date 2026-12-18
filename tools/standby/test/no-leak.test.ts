@@ -76,6 +76,15 @@ const refused: [string, Record<string, string | undefined>][] = [
       STANDBY_URLS: `platform=${url('m', 1, 'erp_platform')},main=${url('m', 2, 'st')},b=${url('m', 2, 'sb')}`,
     },
   ],
+  [
+    'a malformed platform URL',
+    { MIGRATOR_PLATFORM_DATABASE_URL: `postgres://u:${ENCODED}@[bad/x` },
+  ],
+  [
+    'a platform URL of another kind',
+    { MIGRATOR_PLATFORM_DATABASE_URL: `mysql://u:${ENCODED}@h/x` },
+  ],
+  ['a tenant database named platform', { TENANT_DATABASE_URL_PLATFORM: url('m', 1, 'erp_p') }],
   ['no database environment', { MIGRATOR_PLATFORM_DATABASE_URL: undefined }],
   ['a bad lag limit', { STANDBY_LAG_LIMIT_SECONDS: `x${MARKER}` }],
   ['a bad sequence margin', { STANDBY_SEQUENCE_MARGIN: ENCODED }],

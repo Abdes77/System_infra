@@ -253,6 +253,35 @@ describe('loadStandbyConfig', () => {
     expect(e.message).toContain('gives the pair name "-x"');
   });
 
+  it('counts every local host as one, and refuses a malformed platform URL cleanly', () => {
+    const maps = {
+      STANDBY_URLS: map({ main: standby('erp') }),
+      STANDBY_REPLICATOR_URLS: map({ main: replicator('erp') }),
+    };
+    const local = loadStandbyConfig({
+      MIGRATOR_PLATFORM_DATABASE_URL: url('erp_migrator', 5432, 'erp', 'localhost'),
+      MIGRATOR_TENANT_DATABASE_URL: url('erp_migrator', 5432, 'erp', '127.0.0.1'),
+      ...maps,
+    });
+    expect(local.pairs.map((p) => p.name)).toEqual(['main']);
+    for (const bad of ['not a url', 'mysql://u:p@h/erp']) {
+      const e = refusal({ ...oneDb, MIGRATOR_PLATFORM_DATABASE_URL: bad, ...maps });
+      expect(e.message).toContain('the primary "platform" is not a valid database URL');
+    }
+  });
+
+  it('refuses a tenant database whose id gives the pair name "platform"', () => {
+    for (const layout of [oneDb, split]) {
+      const e = refusal({
+        ...layout,
+        MIGRATOR_TENANT_DATABASE_URL_PLATFORM: url('erp_migrator', 1, 'erp_tenant_p'),
+        STANDBY_URLS: map({ platform: standby('sp'), main: standby('st') }),
+        STANDBY_REPLICATOR_URLS: map({ platform: replicator('sp'), main: replicator('st') }),
+      });
+      expect(e.message).toContain('TENANT_DATABASE_URL_PLATFORM gives the pair name "platform"');
+    }
+  });
+
   it('reads the two limits as positive integers', () => {
     const config = loadStandbyConfig({
       STANDBY_LAG_LIMIT_SECONDS: ' 30 ',

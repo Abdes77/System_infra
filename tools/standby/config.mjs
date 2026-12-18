@@ -12,7 +12,8 @@
 // standby and a replicator URL and every name has a primary, because the standbys are migrated as
 // one environment that mirrors the primaries' (`standbyEnv`).
 import { DbEnvError, loadDbEnv } from '../../packages/db/src/env.ts';
-import { assertDirectUrl, databaseName } from '../../packages/db/src/migrate.ts';
+import { assertDirectUrl } from '../../packages/db/src/migrate.ts';
+import { placeOf } from '../backup/restore.mjs';
 import { BackupError, parseDatabases } from '../backup/run.mjs';
 import { StandbyConfigError, standbyCleaner } from './secrets.mjs';
 
@@ -57,10 +58,15 @@ function readMap(env, label) {
   return new Map(entries.map((e) => [e.name, e.url]));
 }
 
-/** Refuses a pooler or malformed URL; `what` names the variable and the entry. */
+/**
+ * Refuses a pooler or malformed URL; `what` names the variable and the entry. A URL that passes has
+ * a place (`placeOf` of the restore: host, port and database, every local host as `localhost`), so
+ * two URLs that name one database compare equal however they write it.
+ */
 function direct(url, what) {
   try {
     assertDirectUrl(url);
+    if (placeOf(url) === null) throw new Error('not a postgres:// URL');
   } catch (e) {
     const why = e instanceof Error && e.name === 'PoolerUrlError' ? 'a pooler' : 'not a valid';
     throw new StandbyConfigError(
@@ -68,12 +74,6 @@ function direct(url, what) {
         '(replication, advisory locks and per-file transactions do not pass a pooler)',
     );
   }
-}
-
-/** Host, port and database of a URL: two URLs that agree here name one database. */
-function placeOf(url) {
-  const u = new URL(url);
-  return `${u.hostname.toLowerCase()}:${u.port || '5432'}/${databaseName(url)}`;
 }
 
 /** The primaries of the migrator's environment by pair name: `platform`, `main`, the others. */
@@ -99,8 +99,19 @@ function primariesOf(env) {
   const { platformUrl, tenantUrls } = db;
   add('main', tenantUrls.main, 'TENANT_DATABASE_URL');
   for (const [id, url] of Object.entries(tenantUrls)) {
-    if (id !== 'main') add(id.replaceAll('_', '-'), url, `TENANT_DATABASE_URL_${id.toUpperCase()}`);
+    if (id === 'main') continue;
+    const name = id.replaceAll('_', '-');
+    const variable = `TENANT_DATABASE_URL_${id.toUpperCase()}`;
+    // `platform` names the platform database's pair (standbyEnv); a tenant database of that name
+    // would replace it or be left without a standby.
+    if (name === 'platform') {
+      throw new StandbyConfigError(
+        `the tenant database of ${variable} gives the pair name "platform", which is the platform database's`,
+      );
+    }
+    add(name, url, variable);
   }
+  direct(platformUrl, 'the primary "platform"');
   const shared = placeOf(platformUrl) === placeOf(tenantUrls.main);
   if (!shared) add('platform', platformUrl, 'PLATFORM_DATABASE_URL');
   // Two pairs on one primary database would publish and copy it twice.
