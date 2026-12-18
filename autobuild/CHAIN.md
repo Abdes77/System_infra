@@ -474,10 +474,3 @@ TS9B, TS9C, TS10A, TS10S and TS10B, started as needs are met and places free (`m
 Accounting (parts 14–18), the chain B tracks and TCH stay out. Tracks that need a chain B track
 (T06A, T11A, T11F) wait until main has it. Order among the startable scaling tracks: TS7D, TS9M,
 TS6A, TS7A, TS9A, TS10A.
-
-## Room in the acceptance time budget (merge session, 17 December 2026)
-
-No acceptance suite is ever dropped, and the caps (core 12,600 s, extras 16,200 s) are never
-raised. A track that needs room for a new suite lowers the timeouts of suites that run far under
-theirs: run each such suite, keep every new timeout at least 1.5 times its measured wall time, put
-the measurements in the step report and a DECISIONS line, and never change `minPassed`.
