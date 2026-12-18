@@ -4,8 +4,9 @@
 // - `GET /api/connections/oauth/callback` (`OAUTH_CALLBACK_PATH`): the vendor's one redirect URL,
 //   on the app host. It peeks the state (nothing consumed) and sends the browser to the finish on
 //   that state's tenant host; any other request is `400 {"code":"oauth_state_invalid"}`.
-// - `GET /api/connections/oauth/finish` (`OAUTH_FINISH_PATH`): only on a workspace host, never on
-//   the app host even under a preview tenant (else `404`). The starter's session finishes the
+// - `GET /api/connections/oauth/finish` (`OAUTH_FINISH_PATH`): only on a workspace's own host
+//   (its hostname alone names the tenant), never on the app host even under a preview tenant (else
+//   `404`). The starter's session finishes the
 //   flow; the browser goes back to `/settings/connections?oauth=ok` or
 //   `?oauth=failed&code=<code>` on this host.
 //
@@ -21,7 +22,7 @@ import {
   readOAuthQuery,
 } from '../connectors/oauth/callback.ts';
 import { OAUTH_CALLBACK_PATH, OAUTH_FINISH_PATH } from '../connectors/oauth/redirect.ts';
-import { platformAppHost } from '../domain.ts';
+import { platformAppHost, resolveWorkspace } from '../domain.ts';
 import { fail, internalError } from '../middleware/errors.ts';
 import type { RouteModule } from './types.ts';
 
@@ -77,11 +78,17 @@ export const oauthCallbackRoute: RouteModule = {
     app.get(OAUTH_FINISH_PATH, async (c) => {
       const host = c.get('host');
       // Only a workspace's own host: never the app host, not even when a preview tenant (outside
-      // production, tenancy.md §4.2) makes it answer for a workspace (F-29).
+      // production, tenancy.md §4.2) makes it answer for a workspace (F-29); and never a host that
+      // answers for this tenant only through a preview tenant (the app host with a trailing dot,
+      // another workspace's host), so the hostname alone must name the tenant.
       if (host.tenant === null || host.hostname === platformAppHost()) {
         return privately(fail(c, 'NOT_FOUND'));
       }
       try {
+        const own = await resolveWorkspace(host.hostname);
+        if (own === null || own.tenantId !== host.tenant.id) {
+          return privately(fail(c, 'NOT_FOUND'));
+        }
         const query = readOAuthQuery(c.req.url);
         if (query === null) return invalidState();
         const outcome = await finishOAuthFlow({

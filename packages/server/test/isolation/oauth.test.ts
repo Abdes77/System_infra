@@ -1210,3 +1210,31 @@ it('TOAU attack 21: F-29, the finish never runs on the app host, not even under 
   expect((await finishAt(location, A.owner)).location).toBe(OK);
   expect(await connectAudits(A, id)).toBe(1);
 });
+
+it('TOAU attack 22: F-29, the finish never runs where only a preview tenant names the workspace', async () => {
+  // A preview tenant (`?__tenant=` or `x-tenant`, outside production, tenancy.md §4.2) replaces
+  // the hostname: the app host with a trailing dot or B's host would answer for A. The finish runs
+  // only where the hostname alone names A, so each answers 404 and takes nothing.
+  const id = await newConnection(A);
+  const s = await start(A, id, A.owner);
+  const location = await forward(s, fake.issueCode(s.challenge), A);
+  const mark = fake.requests.length;
+  const url = new URL(location);
+  const subdomain = w.a.ids.subdomain;
+  const tries: Hop[] = [
+    await get(`${appHost}.`, `${url.pathname}${url.search}&__tenant=${subdomain}`, A.owner),
+    await get(`${appHost}.`, `${url.pathname}${url.search}`, A.owner, { 'x-tenant': subdomain }),
+    await get(B.host, `${url.pathname}${url.search}&__tenant=${subdomain}`, A.owner),
+    await get(B.host, `${url.pathname}${url.search}`, A.owner, { 'x-tenant': subdomain }),
+  ];
+  for (const hop of tries) {
+    expect(hop.status, hop.body).toBe(404);
+    expect(hop.location).toBeNull();
+  }
+  expect(tokenRequests(mark)).toHaveLength(0);
+  expect(await oauthRowText(A, id)).toBe('');
+  expect(await stateLeft(A, s.state)).toBe(true);
+  // A's own host still finishes it.
+  expect((await finishAt(location, A.owner)).location).toBe(OK);
+  expect(await connectAudits(A, id)).toBe(1);
+});
