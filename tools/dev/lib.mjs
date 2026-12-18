@@ -10,7 +10,7 @@ export const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 /**
  * client app, admin app, client API, admin API, the Stripe stand-in (tools/stripe-mock), the PDF
- * renderer stand-in (tools/print/renderer.mjs)
+ * renderer stand-in (tools/print/renderer.mjs), the identity provider stand-in (tools/idp-mock)
  */
 export const PORTS = {
   clientApp: 3000,
@@ -19,6 +19,7 @@ export const PORTS = {
   adminApi: 3101,
   stripeMock: 12111,
   pdfRenderer: 3120,
+  idpMock: 12112,
 };
 
 /**
