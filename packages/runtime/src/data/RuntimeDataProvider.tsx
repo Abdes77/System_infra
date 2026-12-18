@@ -4,7 +4,8 @@
 // `removeRecord`) with an optimistic cache update; with `people.list` in its client also the
 // people lookup (`usePeople`, `useNames`); with `comments` in its client and the feature
 // `records.comments` also a record's timeline (`timeline.ts`); with `print.*` the printing of
-// `print.ts`. A read that names a view (`viewId`) is expanded by `views.ts` to the view's
+// `print.ts`; with `formulas.plans` and `records.computed` the plans and computed values of
+// `formulas.ts`. A read that names a view (`viewId`) is expanded by `views.ts` to the view's
 // ordinary query first (docs/design/part-09.md 2.35). Everything lives in memory; a `device` boot
 // (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is
 // handed every new `me` answer (design 2.9: the feature gone, a support session, new versions).
@@ -57,6 +58,7 @@ import {
 import type { DeviceBoot } from '../device/boot.ts';
 import { clearClient, createRuntimeQueryClient, POLL_MS, registerRuntimeClient } from './cache.ts';
 import { errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
+import { createFormulasAccess, type FormulasApi } from './formulas.ts';
 import { labelsKey, ME_KEY, peopleNamesKey, peopleSearchKey, personKey, typeKey } from './keys.ts';
 import {
   applyPatch,
@@ -98,6 +100,11 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me' | 'reco
   >;
   /** Print templates and files (`print.*`); a client without it offers no printing. */
   print?: PrintApi;
+  /**
+   * The published formula plans (`formulas.plans`, feature `core`); with it and `records.computed`
+   * the runtime offers `formulas`, a client without it offers none.
+   */
+  formulas?: Pick<ContractRouterClient<TenantContract>['formulas'], 'plans'>;
 };
 
 /** What the page runtime (S049) adds: the actions and the page scope. */
@@ -782,6 +789,23 @@ function MeGate({
         : undefined,
     [hasTimeline, comments, client, tenantId, userId, userName],
   );
+  // Plans and computed values exist when the client can call `formulas.plans` and
+  // `records.computed`; `formulas.plans` is feature `core`, so the feature `records.formulas` is
+  // not asked. The memo hangs on `api` (an oRPC client answers each property read with a new proxy).
+  const hasFormulas = api.formulas?.plans !== undefined && api.records.computed !== undefined;
+  const configVersion = me.data?.configVersion;
+  const formulasAccess = useMemo<BlockRuntime['formulas'] | undefined>(
+    () =>
+      hasFormulas && api.formulas && tenantId && configVersion !== undefined
+        ? createFormulasAccess({
+            formulas: api.formulas as FormulasApi,
+            records: api.records,
+            tenantId,
+            configVersion,
+          })
+        : undefined,
+    [hasFormulas, api, tenantId, configVersion],
+  );
   const runtime = useMemo<BlockRuntime | null>(
     () =>
       features
@@ -792,6 +816,7 @@ function MeGate({
             ...(hasPeopleList ? { people: peopleLookup } : {}),
             ...(timeline ? { timeline } : {}),
             ...(printer ? { print: printer } : {}),
+            ...(formulasAccess ? { formulas: formulasAccess } : {}),
             ...(hasChat
               ? {
                   useAsk() {
@@ -827,7 +852,18 @@ function MeGate({
             },
           }
         : null,
-    [features, views, extension, csv, hasChat, asker, hasPeopleList, timeline, printer],
+    [
+      features,
+      views,
+      extension,
+      csv,
+      hasChat,
+      asker,
+      hasPeopleList,
+      timeline,
+      printer,
+      formulasAccess,
+    ],
   );
 
   if (!data || !runtime) return <>{fallback}</>;

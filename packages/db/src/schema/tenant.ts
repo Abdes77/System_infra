@@ -855,6 +855,26 @@ export const recordCounters = tenantSchema.table(
   ],
 );
 
+/**
+ * The next number of an auto-number field with a pattern, per scope `<period>|<per>` (part 7,
+ * migration 0742; docs/design/part-07.md 2.27, 3.3).
+ */
+export const recordCounterScopes = tenantSchema.table(
+  'record_counter_scopes',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fieldId: uuid('field_id').notNull(),
+    scope: text('scope').notNull(),
+    typeId: uuid('type_id').notNull(),
+    nextValue: bigint('next_value', { mode: 'number' }).notNull().default(1),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.fieldId, t.scope] }),
+    check('record_counter_scopes_scope_max', sql`char_length(${t.scope}) <= 120`),
+    check('record_counter_scopes_next_min', sql`${t.nextValue} >= 1`),
+  ],
+);
+
 /** Commands already carried out, so a repeated command is answered and not run again. */
 export const commandLog = tenantSchema.table(
   'command_log',
@@ -1421,6 +1441,44 @@ export const activity = tenantSchema.table(
     check('activity_data_size', sql`octet_length(${t.data}::text) <= 2000`),
     check('activity_data_object', sql`jsonb_typeof(${t.data}) = 'object'`),
     index('activity_record_idx').on(t.tenantId, t.typeId, t.recordId, t.at.desc(), t.id),
+  ],
+);
+
+// The state of a stored computed field (part 7, migration 0740; docs/design/part-07.md 3.3).
+export const computedFields = tenantSchema.table(
+  'computed_fields',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fieldId: uuid('field_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    formulaHash: text('formula_hash').notNull(),
+    state: text('state').notNull(),
+    cursor: uuid('cursor'),
+    done: bigint('done', { mode: 'number' }).notNull().default(0),
+    total: bigint('total', { mode: 'number' }),
+    error: text('error'),
+    startedAt: at('started_at').notNull().defaultNow(),
+    finishedAt: at('finished_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.fieldId] }),
+    check('computed_fields_state_check', sql`${t.state} in ('filling', 'ready', 'failed')`),
+  ],
+);
+
+// The record each source row of a stored rollup last counted for (part 7, migration 0741;
+// docs/design/part-07.md 3.3).
+export const formulaLinks = tenantSchema.table(
+  'formula_links',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fieldId: uuid('field_id').notNull(),
+    sourceRecordId: uuid('source_record_id').notNull(),
+    targetRecordId: uuid('target_record_id').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.fieldId, t.sourceRecordId] }),
+    index('formula_links_target_idx').on(t.tenantId, t.fieldId, t.targetRecordId),
   ],
 );
 

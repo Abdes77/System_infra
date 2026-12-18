@@ -986,3 +986,48 @@ Rotation, one key at a time:
 6. Never put a secret in a setting: a setting is plain data that staff presets and the settings procedures return. Secrets stay in the sealed secrets of their own module.
 7. Run `pnpm settings:docs` and commit `docs/SETTINGS.md`. `pnpm check` (`settings-docs`) fails with "docs/SETTINGS.md is stale" when the file differs from what the declarations generate, and the module refuses to load (`SettingDeclarationError`) when a declaration is broken: a default that is not valid, a label that is not a catalog key, `tenantEditable` without the `tenant` scope, a key declared twice.
 8. A new module also needs a feature key if it has a screen or procedure (new keys start off); the three `settings.module.*` procedures work for any registered module.
+
+## How to add a computed field to a template
+
+1. The tenant needs the feature `records.formulas` (off, in no plan); without it a draft that adds
+   or changes one of the members below is refused with `feature_off`.
+2. In the field body of the template add the members you need (`packages/config/src/format/schema.ts`):
+   - `computed: { formula, stored? }`: the field's `type` is the result type (`text`, `number`,
+     `money`, `boolean`, `date`, `dateTime`). The mode is derived: only own fields gives `save`;
+     `NOW()`, `TODAY()`, `CURRENT_USER()` or other records gives `read`; other records with
+     `stored: true` gives `job`. `stored: true` on any other formula is `invalid_setting`.
+   - `defaultValue: { formula }`: fills a new record's field when no value is sent.
+   - `showWhen: { formula }`: a boolean; a field that is not shown keeps its value.
+   - `autoNumber: { pattern, dateFieldId?, perFieldId? }`, for example `INV-{YYYY}-{seq:5}`.
+   - On the record type body: `rules: [{ id, check, message, fieldId? }]`; `check` must be true.
+3. A rollup into a `job` field (`SUM(x_invoice_line.x_amount)`) needs the reference field on the
+   source type to be `indexed: true`, else `needs_index`.
+4. Look at the state with `formulas.status` (`filling`, `ready`, `failed`, `done`, `total`) and
+   check a single formula with `formulas.check`. The language is in `docs/FORMULAS.md`.
+
+Three traps the flow test (`packages/server/test/background/records-formula-flow.test.ts`) met:
+
+- A money comparison needs a money operand: `x_total >= MONEY(0, "EUR")`. A number never compares
+  with money (`type_mismatch`).
+- A rule over a `job` field must allow an empty value: `ISBLANK(x_total) OR x_total >= MONEY(0, "EUR")`,
+  because the value comes after the save, so a new record would be refused otherwise.
+- A rollup's type is named by its key: `SUM(x_invoice_line.x_amount)`, over an `indexed` reference.
+
+The builder forms for these members are not built yet (`autobuild/UI_DEFERRED.md`); until then they
+are edited through the configuration draft API (`builder.draftApply`, then publish).
+
+## How to read a computed value in a block
+
+1. A block reads plans and computed values only through the hooks of `@erp/blocks`.
+2. `useFormulaPlans(typeId)` returns the plans the caller may see (`computed` with each field's
+   `mode`, `defaults`, `showWhen`, `rules`) or null. Evaluate a plan in the browser with
+   `@erp/formula/eval`. A rule with `plan: null` reads something hidden: only the server can check
+   it, and its message comes with the `rule_failed` refusal.
+   More precisely: the message is in the plans answer; the `rule_failed` refusal names the rule by
+   `ruleId` and carries no message or value.
+3. `save` fields are in the record's values; show them read-only. `read` fields and `job` fields
+   still being recalculated come from `useComputed(typeId, ids)`: `values[recordId][fieldId]` has
+   `value`, `partial` (something the user may not see was left out), `stale` (a `job` value being
+   recalculated) and `error`. It refetches while a value is `stale`.
+4. A list, sort, filter or total on a stored field that is not ready fails with `field_not_ready`;
+   show "being calculated" and ask again. A `read` field is not offered for those.
