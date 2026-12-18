@@ -257,6 +257,11 @@ export const FEATURES = [
     description:
       'The API reference page and, with T09A, API keys, the public API under /api/v1 and the apiKeys.* procedures; off unless granted',
   },
+  {
+    key: 'changes.feed',
+    description:
+      'The change feed: a signed-in member asks what changed since their cursor and learns only what their own rights let them see, instead of re-reading every list; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

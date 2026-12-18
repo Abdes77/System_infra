@@ -53,6 +53,10 @@ export const definers: DefinerInputs = {
   // no argument; it only reads the registry and the catalog. The parts themselves are made by the
   // owner from TypeScript, with no function in the database.
   'tenant_fn.dated_parts_status': { args: [] },
+  // The change feed's expiry (T06A, migration 0600), erp_client and erp_admin: no arguments. It
+  // empties only the parts of the two days and hours ahead; every session of the case is rolled
+  // back.
+  'feed.expire': { args: [] },
   'tenant_fn.restore_swap': {
     args: [
       { type: 'uuid', value: () => NOBODY },

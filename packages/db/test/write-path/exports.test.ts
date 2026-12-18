@@ -34,6 +34,8 @@ const opensTransactions = /\.begin\(|\.unsafe\(|\bpostgres\(|\.reserve\(/;
 const ENTRY_FUNCTIONS = [
   'assertSafeDbRole',
   'authDb',
+  // T06AS03 (part 6, 2.2): raises a tenant's feed epoch through one commitChange as the migrator.
+  'bumpFeedEpoch',
   // The repeat-safe helper (T03S05): two add fixed statements to a given transaction, the sweep
   // writes only through commitChange.
   'claimCommand',
@@ -49,6 +51,8 @@ const ENTRY_FUNCTIONS = [
   'datedPartsReport',
   // T11AS02a (part 11, 4.1): one fixed read-only definer call on the admin pool, no transaction.
   'datedPartsStatus',
+  // T06AS03 (part 6, 2.4): one fixed call of `feed.expire()` on a tenant database's client pool.
+  'expireFeed',
   'failEvent',
   'getTenantDb',
   // T01AS06: a pure check of a name against the reserved list; it reaches no database.
@@ -67,6 +71,10 @@ const ENTRY_FUNCTIONS = [
   'probeIsolation',
   'processOutbox',
   'purgeTenantData',
+  // T06AS03 (part 6, 2.2, 2.3): the feed's reader runs in the caller's read transaction; the
+  // heads are two fixed reads of `feed.ticks` (no tenant data) on the client pool.
+  'readChanges',
+  'readFeedHeads',
   'recordEventDone',
   'registerPreCommitCheck',
   // TRST1S03: adds a host suffix the snapshot host rule accepts; it reaches no database.
@@ -91,6 +99,8 @@ const ENTRY_FUNCTIONS = [
   // T11AS08 (design 2.8): fixed deletes (or, with `look`, counts) of the given transaction's
   // tenant on the old outbox and jobs_done; opens nothing.
   'sweepOldLogs',
+  // T06AS03: the ids of the configured tenant databases; it reaches no database.
+  'tenantDatabaseIds',
   // TRST1S02 (part 38, 2.4): a pure comparison of catalog table names with the restore manifest;
   // it reaches no database.
   'tenantTableIssues',
@@ -229,6 +239,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     const opening = files.filter((f) => opensTransactions.test(source(f))).sort();
     expect(opening).toEqual(
       [
+        // T06AS03: the feed's heads (two reads of `feed.ticks`) and `feed.expire()`, outside
+        // any transaction on the client pool of one tenant database.
+        'change-feed.ts',
         // T11AS02a: the status read on the admin pool, and the owner run of the dated parts (one
         // transaction on a migrator connection; not exported from the entry).
         'dated-parts.ts',

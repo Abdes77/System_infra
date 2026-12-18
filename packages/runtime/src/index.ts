@@ -9,6 +9,8 @@ export {
   runAction,
 } from './actions.ts';
 export * from './data/index.ts';
+// Named here as well: the change feed's listeners for other parts (docs/design/part-06.md 4.1).
+export { onFeed, useFeedSubject } from './data/index.ts';
 export * from './device/index.ts';
 export {
   loadPage,

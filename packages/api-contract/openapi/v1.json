@@ -4124,6 +4124,9 @@
                     ],
                     "type": "object"
                   },
+                  "fresh": {
+                    "type": "boolean"
+                  },
                   "groupBy": {
                     "properties": {
                       "field": {

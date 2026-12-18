@@ -494,6 +494,13 @@ export interface OutboxEvent {
   payload: Json;
   /** When the event is due; now when absent. Also the `run_at` of its pointer (§5.2). */
   availableAt?: Date;
+  /**
+   * A row of the change feed for a subject (tenancy §5.1): `subject` matches
+   * `^[a-z][a-z0-9_.]{0,39}$`; with `userId` (a UUID) the row is for that user only, else for
+   * every member. Written by `commitChange` only; anything else makes the change fail with
+   * `InvalidChangeError`.
+   */
+  feed?: { subject: string; userId?: string };
 }
 /** A pointer in `jobs.due` for an existing outbox row of the transaction's tenant (§5.1). */
 export interface DuePointer {

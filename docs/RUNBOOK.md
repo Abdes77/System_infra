@@ -1595,6 +1595,23 @@ Variables (`docs/ARCHITECTURE.md` section 18): `RESTORE_SOURCE` (`none`, `fake`,
 (empty: Neon's own) and the secret `NEON_API_KEY`. The live check on Neon is
 `docs/HUMAN_TODO.md` item 12.TRST1-1.
 
+## Live updates: after a restore or failover
+
+The change feed (`changes.feed`, `docs/ARCHITECTURE.md` "Live updates: the change feed") hands out
+cursors that name a database and an epoch per tenant. After a restore or a failover the database
+may be at an earlier point than the browsers' cursors.
+
+After every restore or failover run `pnpm feed:reset -- --all`.
+
+It raises `tenant.change_feed_epoch` of every tenant (`--target <name>` picks another database) as
+the migrator through `commitChange`, so every cursor in a browser is refused with `reset: true` at
+its next poll and the page re-reads what is on screen. It is safe to run again. `pnpm
+rehearse:restore` runs it on the copy and checks that every epoch is above the source's.
+
+`FEED_POLL_SECONDS` (environment of the API, default 15, never below 15) lengthens the poll period
+of the browsers that are active, for everyone, without a release. Set it when the polling load
+needs to go down; idle tabs already poll every 60 s.
+
 ## Inbox AI: the daily limit
 
 Every AI turn of the inbox counts one request on the same counter as `ai.ask` (`ai-requests:<tenant id>:<UTC day>`). The limit is `limits.aiRequests` of the tenant's plan, default 200 a day. Past it the model is not asked, the turn is recorded as `limit` in `tenant.inbox_ai_turns`, the conversation is handed over to people, and the notification `inbox.handoff` with reason `ai_limit` goes out once a UTC day (key `inbox.handoff:ai_limit:<day>`).
@@ -1612,6 +1629,7 @@ Use this when a customer wrote and the AI did not answer, though the channel is 
 3. Read the turn rows: `select seq, outcome, guard_codes, created_at from tenant.inbox_ai_turns where conversation_id = ... order by created_at desc`. `failed` and `handoff` with a guard code tell why nothing was sent; `limit` points to "Inbox AI: the daily limit".
 4. If the hold is wrong, a member with the update right calls `inbox.conversations.release` for the conversation: it lifts the hold and starts a turn where a customer message is unanswered.
 5. Check the channel's `ai_mode` and the tenant's AI settings (`inbox.ai.settings.get`, `enabled`).
+
 ## Connections: an OAuth refresh failed
 
 When a vendor refuses to renew a connection's access, the tenant's administrators get the notification `connections.oauth.failed` once (in the inbox and by email), with a link to `/settings/connections`.
