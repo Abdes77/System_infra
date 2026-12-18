@@ -11,6 +11,7 @@
 import type { Actor } from '@erp/db';
 import { ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import { createRecordStore, type RecordStore } from '@erp/records';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SCHEDULE_HOOK_MAX_BYTES, scheduleHookClock } from '../../src/routes/schedule-hooks.ts';
@@ -488,6 +489,19 @@ describe('a proven delivery', () => {
     expect(await expectUnauthorized(await post(n, d.body))).toEqual(bad);
     expect(await snapshot(n.t)).toEqual(before);
     expect(await holdsOfInvitee(n.t, d.uri)).toEqual([]);
+  }, 60_000);
+
+  it('a tenant that is not active: 401 for a proven delivery, nothing written', async () => {
+    const c = await linked('calhc');
+    const before = await snapshot(c.t);
+    const d = delivery({ start: '2031-03-05T14:00:00.000000Z', end: '2031-03-05T14:30:00Z' });
+    const bad = await expectUnauthorized(await post(c, d.body, { signWith: null }));
+    await withConn('migrator', 'platform', (conn) =>
+      conn.query("update platform.tenants set status = 'closed' where id = $1", [c.t.tenantId]),
+    );
+    expect(await expectUnauthorized(await post(c, d.body))).toEqual(bad);
+    expect(await snapshot(c.t)).toEqual(before);
+    expect(await holdsOfInvitee(c.t, d.uri)).toEqual([]);
   }, 60_000);
 });
 
