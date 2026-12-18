@@ -2767,3 +2767,24 @@ Not verified: verify on a 2-CPU machine is correct but slow (2,601.8 s with the 
 For the chain session: this track settles the FINDINGS lines of 10 December 2026 (the shared local test database accumulates closed test tenants, which slows verify; `prune-test-tenants` now deletes them, and the acceptance runs it first) and of 14 December 2026 (full verify of main and a track took about 1,311 s and two tests timed out at 5 s under that load: verify is now about 700 s, and the two tests pass within 5 s in 20 of 20 runs under full load). One local fact: the first attempt of the acceptance stopped because the local `erp_test` held three tenants with open restore runs that the prune refuses to delete; the local test database was dropped and rebuilt (`pnpm db:setup`, `pnpm db:migrate --target test`) and the three runs started clean.
 
 Owed reviews: `packages/server/test/isolation/world.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/permissions/support.ts` (TVSPS05, kept by TVSPS05a), `packages/permissions/test/matrix/part-03.test.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/email/tenant-support.ts` (TVSPS05a), `docs/DECISIONS.md` (named in TVSPS02's line; a document, no review needed)
+
+## Final build, track TEVL
+
+Track TEVL builds `@erp/ai-evals`, a pure package that evaluates a conversational bot: the ports (`ModelPort`, `BotPort`, `Clock`), the scenario matrix and oracle, the simulated customer, checks, the model judge and rubric, grading, the runner with replays, summary and verdict, result files, baseline comparison with `pnpm ai-evals compare`, Markdown and HTML reports, judge calibration and the stand-ins for tests. The live model is the platform adapter `askModel`, which TEVLS01b extended with structured output. No screen and no browser test were added.
+
+Readings of TEVLS06 (`autobuild/reports/TEVLS06.md`, all in `docs/KPI_LOG.md`):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| verify | pass, 818.6 s | exit 0 | pass |
+| test:e2e | 184 passed, 0 failed, 0 flaky, 2045.5 s; `git diff --stat` of `e2e` empty | no new test | pass |
+| check:selftest | pass, 22.2 s | exit 0 | pass |
+| KE1 | 20 scenarios in 50 ms; `pnpm test packages/ai-evals` 6 s, 186 tests | at most 30 s | pass |
+| KE2 | 16 tests; equal run exit 0, worse run exit 1 | equal passes, worse exits 1 | pass |
+| KEB | 0 new browser tests | 0 | pass |
+
+Rule 14: the evaluation libraries on npm (`autoevals`, `vitest-evals`, `evalite`) were checked and none fits a pure package with an injected model port, stand-ins and no network, so the owner's own evaluation code was ported, made domain-free. Model calls, retries and structured output come from the AI SDK through the existing `askModel`, not from a harness of the package's own.
+
+Not verified: a live run against a real model (no key; TEVL2 adds `--live`).
+
+Reviews: every review of the track ran on Opus (TEVLS01, 01b, 02, 03, 03b, 04, 04b, 04c, 05; `autobuild/reports/TEVLS*.review.md`), none on Fable, and nothing is owed.
