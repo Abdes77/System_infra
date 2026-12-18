@@ -916,3 +916,13 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | T06BS12 | KB2 | 100 % (382 of 382 cases pass) | target met; pnpm kpi:billing (whole run 187.6 s) |
 | 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 187.6 s) |
 | 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.09 s (signup.start, code, signup.verify, hand-off), provisioning 0.06 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-18 | S083 | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 30 ms, p95 917 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | T06BS12 | KB1 | 30.63 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 177.6 s) |
+| 2026-12-18 | T06BS12 | KB2 | 100 % (382 of 382 cases pass) | target met; pnpm kpi:billing (whole run 177.6 s) |
+| 2026-12-18 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 177.6 s) |
+| 2026-12-18 | T06BS12 | KB-trial | card-less trial signup 0.1 s (signup.start, code, signup.verify, hand-off), provisioning 0.07 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-18 | T06BS13 | KS2 | split of 2000000 records in 3.9 min; longest lock 5 ms | target met; 1001 tenants moved |
+| 2026-12-18 | T06BS13 | K3 | list p95 33.7 ms; total 495.7 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | T06BS13 | K3 vs base | branch median total 456 ms, base 447.1 ms (ratio 1.02); list p95 median 32.8 ms | not worse than e995c934; 3 rounds each; absolute 1000 ms met |
+| 2026-12-18 | S066 | K5 | signup 3.7 s; provisioning 0.64 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 48.5 ms; shell 298.89 kB gzip | target met; visited p95 48.5 ms, hovered p95 31.4 ms; browser test e2e/perf/navigation.spec.ts |
