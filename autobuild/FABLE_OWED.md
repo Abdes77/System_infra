@@ -108,15 +108,15 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TPERF | TPERFS03 | second look at the independent review (`docs/REQUIREMENTS.md` section 12) of the scoped-read change: `orgUnit` reads served through the record index (done on Opus at high; Fable second look owed) | `7f29831d`, `9eeefb1f` |
 | TPERF | TPERFS06a (review) | second look at the review of the change to the isolation test CF-9 (`packages/server/test/isolation/client-functions.test.ts`; reviewed on Opus at high) | `6f962166`, `6fc8ca9b` |
 | T11A | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/T11A/PLAN_REVIEW.md` |
-| T11A | T11AS01 | independent review (isolation: schema, flag, dated tables) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/` |
-| T11A | T11AS02 | independent review (isolation: owner function with security off inside it) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/` |
-| T11A | T11AS03 | independent review (isolation: the write path) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/` |
-| T11A | T11AS04 | independent review (isolation: readers of both tables, jobs.retry, audit.list) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/` |
-| T11A | T11AS05 | independent review (isolation: remaining readers) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/` |
-| T11A | T11AS07 | independent review (isolation: the migrator copies and deletes) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/` |
+| T11A | T11AS01 | independent review (isolation: schema, flag, dated tables) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/`, commits `a1ed19b9`, `b737169d` |
+| T11A | T11AS02 | independent review (isolation: owner function with security off inside it) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/`, commits `72e5c619`, `656bd1bb` |
+| T11A | T11AS03 | independent review (isolation: the write path) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/`, commits `9e9bedeb`, `c3032b5e` |
+| T11A | T11AS04 | independent review (isolation: readers of both tables, jobs.retry, audit.list) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/`, commits `509314f4`, `2c837a75` |
+| T11A | T11AS05 | independent review (isolation: remaining readers) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/`, commits `a411bf0b`, `5e071e85` |
+| T11A | T11AS07 | independent review (isolation: the migrator copies and deletes) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/`, commits `596e4c84`, `4c0354c3` |
 | TVSP | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/archive/TVSP/PLAN_REVIEW.md` |
 | TVSP | TVSPS04 | review of the shared test setup (`packages/db/src/testing.ts`, `tools/db/global-setup.mjs`, `tools/db/lib.mjs`, `vitest.config.ts`): no review passed its gate (the split test run timed out), so the step is "not reviewed"; a first review is owed, then the Fable look | `git log --oneline --grep '^TVSPS04'`: 7fa01cb1, 09e06ec4 |
 | TVSP | TVSPS05a | second look at the review of the changed isolation and permission test helpers (`packages/server/test/isolation/world.ts`, `packages/server/test/permissions/support.ts`, `packages/permissions/test/matrix/part-03.test.ts`, `packages/server/test/email/tenant-support.ts`; no product code; reviewed on Opus at high, K1 and K2 pass) | 8288033f, f95aecb4 |
-| T11A | T11AS01 attempt 3 | build retry the ladder gave to Fable, run on Opus at high | `autobuild/archive/T11A/reports/T11AS01.md` |
-| T11A | T11AS01 attempt 4 | build retry the ladder gave to Fable, run on Opus at high | `autobuild/archive/T11A/reports/T11AS01.md` |
-| T11A | T11AS10 attempt 3 | build retry the ladder gave to Fable, run on Opus at high | `autobuild/archive/T11A/reports/T11AS10.md` |
+| T11A | T11AS01 attempt 3 | build retry the ladder gave to Fable, run on Opus at high | `autobuild/archive/T11A/reports/T11AS01.md`, commits `a1ed19b9` |
+| T11A | T11AS01 attempt 4 | build retry the ladder gave to Fable, run on Opus at high | `autobuild/archive/T11A/reports/T11AS01.md`, commits `a1ed19b9` |
+| T11A | T11AS10 attempt 3 | build retry the ladder gave to Fable, run on Opus at high | `autobuild/archive/T11A/reports/T11AS10.md`, commits `2a8175d0`, `5110084e` |

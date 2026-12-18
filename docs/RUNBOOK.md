@@ -1524,3 +1524,83 @@ For each: run the owner run with the direct `erp_migrator` URLs,
 schedule stopped. A `drops_late` that stays after the run means a day still holds a row to
 deliver: see "Failed jobs". An error of the look itself is reported as
 `admin cron: lifecycle.parts failed` and retried the next hour.
+
+## Dated logs: the switch after a release and the daily parts (track T11A)
+
+Since track T11A the audit log and the outbox are written to two new tables cut into parts by time
+(`tenant.audit_log_v2`, `tenant.outbox_v2`; `docs/ARCHITECTURE.md`, "Dated audit log and outbox (track
+T11A)"). The old tables stay. A database that held audit rows when the release was migrated keeps
+writing the old tables (`lifecycle.settings` key `logs` is `legacy`) until you run the switch;
+a new database starts on `v2`. People notice nothing: no write pause, no waiting screen.
+
+**Switch, once, after the release that brings the dated tables** (the steps of "Move the records to the
+split tables after a release" apply the same way):
+
+1. `pnpm db:migrate` with the direct `erp_migrator` URLs (at every release; it also makes the parts).
+2. Deploy the new build, then wait until the old build (the API and the job workers) has stopped.
+3. Run `pnpm db:online` once with the same variables. Its step `1150_logs_switch` sets the flag to `v2`,
+   waits 75 seconds (so that no process still writes the old tables), then copies the audit rows of
+   every active tenant to `audit_log_v2` and deletes the old rows that have an identical twin. It can
+   be stopped and run again at any point; a second run on a finished database changes nothing. Log
+   lines: `logs.switch {"tenantId","databaseId","copied","deleted","mismatched","left"}` per tenant
+   that had old rows, `logs.switch.parts` when a part was `skipped`, and `logs.switch.done` at the end.
+4. Confirm with `pnpm db:logs status` (same variables; `--tenant <uuid>` shows one tenant). Per
+   database it prints `database <id>: logs v2 since <time>`; per tenant with switch rows or old rows
+   `tenant <id> (<status>): copied <n>, deleted <n>, mismatched <n>, old rows <n>`; then
+   `database <id>: <n> tenant(s) shown, <m> with nothing to switch`. It must print `v2` for every
+   database and `mismatched 0`. Old rows may remain only for closed tenants (they are not walked;
+   their rows are still read, and leave with the tenant's deletion).
+
+`pnpm db:logs switch` runs the same engine on demand, without the online step's saved state; use it
+to run the switch again after a stop or on one more database, then check `pnpm db:logs status`.
+
+**What the numbers mean.** `copied` and `deleted` are equal when all went well. `mismatched` counts old
+rows whose twin in `audit_log_v2` has a different value: nothing is deleted for them and an
+investigation is needed (compare the two rows by id; a tool or a person wrote the old row after the
+copy). `left` (in the `logs.switch` line) are old rows still without a twin after three rounds,
+copied by the next run; nothing is lost, readers read both tables. `old rows` in `status` that
+does not go to 0 for an active tenant: run `pnpm db:logs switch` again.
+
+**The owner run of the parts, `pnpm db:parts`.** Parts are made and dropped only with the migrator's
+direct URL, never by the app. The run happens at every `pnpm db:migrate` and in the switch; the daily
+schedule of `docs/HUMAN_TODO.md` section 6 runs
+
+`MIGRATOR_PLATFORM_DATABASE_URL=<direct erp_migrator URL> MIGRATOR_TENANT_DATABASE_URL=<direct erp_migrator URL> pnpm db:parts`
+
+(plus `MIGRATOR_TENANT_DATABASE_URL_<ID>` for each further tenant database; `--target <t>` for a local
+target; `--from YYYY-MM-DD` also makes the months back to that day, for a database that was restored
+from older data). It prints one line per action, `database <id>: <action> <part> (<detail>)`, or
+`database <id>: nothing to do`, and exits 1 when any database failed (the others are still done).
+Parts are made 24 months ahead for the audit log and 45 days for the outbox, so a gap of a few weeks
+between runs does no harm; a save beyond the last part still succeeds and lands in the default part.
+
+| Action | Meaning | What to do |
+| --- | --- | --- |
+| `created` | a new part was attached | nothing |
+| `moved` | rows that had landed in the default part (overflow) were moved into the new part | nothing; this clears an `overflow` warning |
+| `dropped` | an outbox day over 14 days old with no row left to deliver was dropped | nothing |
+| `kept` | an outbox day over 14 days old still holds a row that is not delivered (`processed_at` empty, fewer than 10 attempts) | nothing to do for the run; the day stays until the row is delivered or fails. Find the job in Operations ("Failed jobs"); a `kept` day that stays for weeks is a stuck event |
+| `skipped` | a lock was not granted within 500 ms (people were writing), or another run holds the advisory lock | run `pnpm db:parts` again; the next run retries it by itself |
+| `waited` | this run waited for another one | nothing |
+
+A refusal ends the run with an error and changes nothing: `owner_required` (the URL is not the
+migrator's, or it is a pooler or superuser URL: use the direct `erp_migrator` URL), `part_name_taken`
+(a table of the part's name exists in `tenant_time` and is not a part of the parent: investigate before
+touching it), `dated_table_invalid` (a registry row names a table that is not partitioned by range of
+`id`), `invalid_from` (a bad `--from`).
+
+**The hourly warnings** of the admin cron route (`lifecycle.parts` in the error reports) are
+explained in "Dated parts: the hourly warnings" above. In short: `horizon_short` means the owner run has not
+run for weeks (run `pnpm db:parts` and repair the daily schedule); `overflow` means a default part holds
+rows (run `pnpm db:parts`; the run moves them: a `moved` line); `drops_late` means an outbox day that
+ended over 16 days ago is still there (run `pnpm db:parts`; if it stays, the day is `kept` because an
+event is not delivered). A warning that returns after a successful `pnpm db:parts` on the same
+database id is real: check that the schedule uses that database's variables (`_<ID>`).
+
+**The daily sweep** (job `lifecycle.sweep`, shown in Operations like any job) deletes delivered or failed
+rows of the old outbox over 14 days old and `jobs_done` rows over 15 days old, per tenant, in batches. It
+needs nothing from you; a failed run is retried the next day and shows in "Failed jobs".
+
+**Look at the flag by hand** (read only, as `erp_admin` or `erp_migrator`):
+`select value, updated_at from lifecycle.settings where key = 'logs'`. Put a database back on the old
+tables only with the owner's decision: the readers read both tables, so rows of both stay visible.

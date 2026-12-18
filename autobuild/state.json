@@ -92,8 +92,12 @@
       "review": "none"
     },
     "T11AS12": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T17:40:59Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     },
     "T11AS01a": {
       "status": "done",
