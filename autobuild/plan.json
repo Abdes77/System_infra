@@ -788,13 +788,13 @@
       }
     },
     {
-      "id": "T05S07",
-      "title": "Password: set only by emailed code, equal answers, limits, first notice email",
+      "id": "T05S07a",
+      "title": "Password: set only by emailed code, equal answers, limits, first notice email; dormancy tests no longer pin BUILT_METHODS",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Account enumeration and a password set without proof of the address are the classic takeovers; making three answers indistinguishable and the limits exact needs judgment, so opus at high, with an independent opus-high review (Fable owed).",
+      "why": "Account enumeration and a password set without proof of the address are the classic takeovers; making three answers indistinguishable and the limits exact needs judgment, so opus at high, with an independent opus-high review (Fable owed); it also rewrites 11 dormancy assertions (one in a frozen contract test) that pinned BUILT_METHODS to [], which needs the same judgment to keep every guarantee.",
       "depends_on": [
         "T05S04i"
       ],
@@ -807,6 +807,16 @@
           "cmd": "pnpm test packages/server/test/auth/signin-password.test.ts packages/server/test/auth/signin-takeover.test.ts packages/server/test/auth/census.test.ts packages/server/test/auth/emails.test.ts",
           "timeout_s": 1200
         },
+        {
+          "cmd": "pnpm test packages/server/test/auth/signin-methods.test.ts packages/server/test/auth/signin-routes.test.ts packages/server/test/auth/signin-policy.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/server/test/contract/auth-routes.test.ts",
+          "timeout_s": 900
+        },
+        "if grep -rnE \"expect\\(BUILT_METHODS\\)\\.toEqual\" packages/server/test; then echo \"a test still pins BUILT_METHODS to a fixed list (T05S07a)\"; exit 1; fi",
+        "grep -q '^- CONTRACT .*packages/server/test/contract/auth-routes.test.ts.*T05S07a.review.md' docs/DECISIONS.md || { echo 'docs/DECISIONS.md: no CONTRACT line for auth-routes.test.ts naming autobuild/reports/T05S07a.review.md'; exit 1; }",
         "n=$(grep -c \"takeover: password: \" packages/server/test/auth/signin-takeover.test.ts); [ \"$n\" -ge 6 ] || { echo \"packages/server/test/auth/signin-takeover.test.ts: $n takeover: password: rows, design 5.4 has 6\"; exit 1; }",
         "pnpm exec tsx -e \"import('./packages/server/src/auth/signin-methods.ts').then((m) => { if (!m.BUILT_METHODS.includes('password')) { console.error('BUILT_METHODS lacks password'); process.exit(1); } })\"",
         {
@@ -845,13 +855,13 @@
         "packages/records/test/contract",
         "packages/server-admin/test/contract",
         "packages/db/test/contract",
-        "packages/server/test/contract",
-        "tools/contract-frozen.json",
+        "packages/server/test/contract/auth-hooks.test.ts",
+        "packages/server/test/contract/session-handoff.test.ts",
+        "packages/server/test/contract/session-tenant.test.ts",
+        "packages/server/test/contract/support.ts",
         "packages/server/test/auth/signin-library-facts.test.ts",
         "packages/db/test/signin-functions.test.ts",
-        "packages/server/test/auth/signin-policy.test.ts",
         "packages/server/test/auth/signin-existing-sessions.test.ts",
-        "packages/server/test/auth/signin-routes.test.ts",
         "packages/server/test/auth/signin-session.test.ts",
         "packages/server/test/auth/signin-handoff.test.ts",
         "packages/db/migrations/platform/0500_signin_tables.sql",
@@ -877,7 +887,7 @@
       "effort": "high",
       "why": "The step cookie carries the first factor between two requests and the challenge counts must be exact; a gap is a bypass of the second factor, so opus at high, with an independent opus-high review (Fable owed).",
       "depends_on": [
-        "T05S07",
+        "T05S07a",
         "T05S05"
       ],
       "covers": [
@@ -930,6 +940,7 @@
         "packages/db/test/signin-functions.test.ts",
         "packages/server/test/auth/signin-policy.test.ts",
         "packages/server/test/auth/signin-existing-sessions.test.ts",
+        "packages/server/test/auth/signin-methods.test.ts",
         "packages/server/test/auth/signin-routes.test.ts",
         "packages/server/test/auth/signin-session.test.ts",
         "packages/server/test/auth/signin-handoff.test.ts",
@@ -1015,6 +1026,7 @@
         "packages/db/test/signin-functions.test.ts",
         "packages/server/test/auth/signin-policy.test.ts",
         "packages/server/test/auth/signin-existing-sessions.test.ts",
+        "packages/server/test/auth/signin-methods.test.ts",
         "packages/server/test/auth/signin-routes.test.ts",
         "packages/server/test/auth/signin-session.test.ts",
         "packages/server/test/auth/signin-handoff.test.ts",
@@ -1095,6 +1107,7 @@
         "packages/db/test/signin-functions.test.ts",
         "packages/server/test/auth/signin-policy.test.ts",
         "packages/server/test/auth/signin-existing-sessions.test.ts",
+        "packages/server/test/auth/signin-methods.test.ts",
         "packages/server/test/auth/signin-routes.test.ts",
         "packages/server/test/auth/signin-session.test.ts",
         "packages/server/test/auth/signin-handoff.test.ts",
@@ -1122,7 +1135,7 @@
       "why": "The staff router gate must stop an unmarked session before the library, and removing a person's authenticator is a recovery path that must not become a takeover, so opus at high, with an independent opus-high review (Fable owed).",
       "depends_on": [
         "T05S02",
-        "T05S07"
+        "T05S07a"
       ],
       "covers": [
         "Q5.23",
@@ -1178,6 +1191,7 @@
         "packages/db/test/signin-functions.test.ts",
         "packages/server/test/auth/signin-policy.test.ts",
         "packages/server/test/auth/signin-existing-sessions.test.ts",
+        "packages/server/test/auth/signin-methods.test.ts",
         "packages/server/test/auth/signin-routes.test.ts",
         "packages/server/test/auth/signin-session.test.ts",
         "packages/server/test/auth/signin-handoff.test.ts",
@@ -1258,6 +1272,7 @@
         "packages/db/test/signin-functions.test.ts",
         "packages/server/test/auth/signin-policy.test.ts",
         "packages/server/test/auth/signin-existing-sessions.test.ts",
+        "packages/server/test/auth/signin-methods.test.ts",
         "packages/server/test/auth/signin-routes.test.ts",
         "packages/server/test/auth/signin-session.test.ts",
         "packages/server/test/auth/signin-handoff.test.ts",
@@ -1424,6 +1439,7 @@
         "packages/db/test/signin-functions.test.ts",
         "packages/server/test/auth/signin-policy.test.ts",
         "packages/server/test/auth/signin-existing-sessions.test.ts",
+        "packages/server/test/auth/signin-methods.test.ts",
         "packages/server/test/auth/signin-routes.test.ts",
         "packages/server/test/auth/signin-session.test.ts",
         "packages/server/test/auth/signin-handoff.test.ts",
@@ -1453,7 +1469,7 @@
       "depends_on": [
         "T05S05",
         "T05S06",
-        "T05S07",
+        "T05S07a",
         "T05S08a",
         "T05S08b",
         "T05S09",
@@ -1592,6 +1608,7 @@
         "packages/db/migrations/tenant/0500_signin_policy.sql",
         "packages/server/test/auth/signin-library-facts.test.ts",
         "packages/server/test/auth/signin-existing-sessions.test.ts",
+        "packages/server/test/auth/signin-methods.test.ts",
         "packages/server/test/auth/signin-routes.test.ts",
         "packages/server/test/auth/signin-session.test.ts",
         "packages/server/test/auth/signin-handoff.test.ts"
