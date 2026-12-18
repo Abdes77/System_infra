@@ -111,8 +111,14 @@
       "review": "applied"
     },
     "T06AS11": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "done_at": "2026-12-18T13:43:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "T06AS12": {
       "status": "todo",

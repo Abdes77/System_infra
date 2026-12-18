@@ -897,3 +897,14 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | T06AS10 | KFD3 | 0 tenant statements and writes over 1,000 idle polls | target met; pnpm kpi:feed (whole run 417.9 s) |
 | 2026-12-18 | T06AS10 | KFD4 | p95 35.3 ms over 50,000 new rows | target met; pnpm kpi:feed (whole run 417.9 s) |
 | 2026-12-18 | T06AS10 | KFD5 | 1 computations for 500 equal requests | target met; pnpm kpi:feed (whole run 417.9 s) |
+| 2026-12-18 | S083 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 41 ms, p95 2283 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | T06AS10 | KFD1 | p99 1.06 s from commit to the poll that named the change | target met; pnpm kpi:feed (whole run 425.6 s) |
+| 2026-12-18 | T06AS10 | KFD2 | 0 missed or delivered twice | target met; pnpm kpi:feed (whole run 425.6 s) |
+| 2026-12-18 | T06AS10 | KFD3 | 0 tenant statements and writes over 1,000 idle polls | target met; pnpm kpi:feed (whole run 425.6 s) |
+| 2026-12-18 | T06AS10 | KFD4 | p95 44.5 ms over 50,000 new rows | target met; pnpm kpi:feed (whole run 425.6 s) |
+| 2026-12-18 | T06AS10 | KFD5 | 1 computations for 500 equal requests | target met; pnpm kpi:feed (whole run 425.6 s) |
+| 2026-12-18 | T06AS11 | KS2 | split of 2000000 records in 3.7 min; longest lock 6 ms | target met; 1001 tenants moved |
+| 2026-12-18 | T06AS11 | K3 | list p95 54.9 ms; total 638.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | T06AS11 | K3 vs base | branch median total 577.8 ms, base 629.7 ms (ratio 0.918); list p95 median 57.8 ms | not worse than 33cecdbc; 3 rounds each; absolute 1000 ms met |
+| 2026-12-18 | S066 | K5 | signup 5.32 s; provisioning 1.21 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 49.6 ms; shell 301.99 kB gzip | target met; visited p95 49.6 ms, hovered p95 38.4 ms; browser test e2e/perf/navigation.spec.ts |
