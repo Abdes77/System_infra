@@ -140,6 +140,32 @@ describe('POST /v1/subscriptions/:id', () => {
     expect(invoice.amount_due).toBe(1000); // (5000 - 3000) / 2
   });
 
+  it('a credit of an at-once decrease is a balance that pays the next at-once increase', async () => {
+    const { sub } = await subscribe(3);
+    const item = itemOf(sub);
+    const at = midpoint(sub);
+    const change = (quantity: number) =>
+      stripe.subscriptions.update(sub.id, {
+        items: [{ id: item.id, price: item.price.id, quantity }],
+        proration_behavior: 'always_invoice',
+        proration_date: at,
+      });
+    // 3 -> 2 at half the period: -2250 unused + 1500 remaining = -750, a credit.
+    const down = await change(2);
+    const credit = mock.state.invoices.get(down.latest_invoice as string);
+    expect(credit).toMatchObject({ total: -750, amount_due: 0, ending_balance: -750 });
+    expect(
+      (await stripe.customers.retrieve(sub.customer as string)) as Stripe.Customer,
+    ).toMatchObject({ balance: -750 });
+    // 2 -> 5: -1500 unused + 3750 remaining = 2250, of which the balance pays 750.
+    const up = await change(5);
+    const charge = mock.state.invoices.get(up.latest_invoice as string);
+    expect(charge).toMatchObject({ total: 2250, amount_due: 1500, amount_paid: 1500 });
+    expect(
+      (await stripe.customers.retrieve(sub.customer as string)) as Stripe.Customer,
+    ).toMatchObject({ balance: 0 });
+  });
+
   it('refuses what Stripe refuses', async () => {
     const { sub } = await subscribe(1);
     const item = itemOf(sub);
@@ -227,6 +253,8 @@ describe('trials', () => {
     const before = sent.length;
     const { sub, session } = await subscribe(3, 14);
     expect(session.amount_total).toBe(0);
+    // Stripe's status of a session whose payment waits for the trial's end.
+    expect(session.payment_status).toBe('no_payment_required');
     expect(sub.status).toBe('trialing');
     expect(sub.trial_start).toEqual(expect.any(Number));
     expect(sub.trial_end).toBe((sub.trial_start as number) + 14 * DAY);
@@ -238,6 +266,7 @@ describe('trials', () => {
       'invoice.paid',
       'checkout.session.completed',
     ]);
+    expect((await subscribe(1)).session.payment_status).toBe('paid');
     const error = await refusal(
       stripe.checkout.sessions.create({
         mode: 'subscription',

@@ -16,7 +16,7 @@
 //          the remaining time of the new one, from `proration_date` (default now; it must lie in
 //          the current period) to the period's end. `always_invoice`: one invoice for the net at
 //          once (with any pending prorations), kept in `state.invoices`, sent as invoice.paid (a
-//          negative net is a credit on the customer balance); `create_prorations` (the default):
+//          negative net is a credit on the customer balance, a credit balance pays a positive one); `create_prorations` (the default):
 //          the lines wait in `state.pending` for the next invoice; `none`: no proration. A
 //          `trialing` subscription is not prorated. A canceled one answers 400.
 //   DELETE /v1/subscriptions/:id   status `canceled`, `canceled_at`, `ended_at`, sends
@@ -28,7 +28,7 @@
 //          invoice (at the period's end): pending prorations, these prorations, the new period.
 //   A Checkout session with `subscription_data[trial_period_days]` (1 to 730) makes a `trialing`
 //   subscription with `trial_start`/`trial_end` (the period ends at the trial end) and a zero
-//   first invoice; the session's total is then 0.
+//   first invoice; the session's total is then 0 and its `payment_status` `no_payment_required`.
 // Invoices and credit balance (the service credits of T11C):
 //   GET  /v1/invoices?customer=&status=&created[gte]=&created[lt]=&limit=&starting_after=
 //        newest first, `limit` 10 (at most 100), `has_more`; an unknown `customer` answers 404
@@ -464,7 +464,9 @@ export async function startStripeMock(options = {}) {
     if (!preview) {
       state.invoices.set(id, invoice);
       sub.latest_invoice = id;
+      // A credit balance pays a positive total first, as Stripe applies it at finalization.
       if (total < 0) creditCustomer(sub.customer, total, invoice);
+      else useBalance(invoice);
     }
     return invoice;
   }
@@ -937,7 +939,8 @@ export async function startStripeMock(options = {}) {
     const invoice = invoiceFor(sub, 'invoice.paid', trialDays ? 0 : undefined);
     Object.assign(session, {
       status: 'complete',
-      payment_status: 'paid',
+      // Stripe's answer for a session whose payment is delayed to the trial's end.
+      payment_status: trialDays ? 'no_payment_required' : 'paid',
       customer: customer.id,
       subscription: subId,
       invoice: invoice.id,
