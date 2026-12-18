@@ -59,6 +59,7 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   inbox_settings: { restore: 'restore' },
   inbox_threads: { restore: 'restore' },
   inbox_lead_state: { restore: 'restore' },
+  module_settings: { restore: 'restore' },
   // T08E: a workflow's published bodies, its runs and their approvals go back with the records and
   // the configuration they act on; schedules are armed from the configuration (`workflows.arm`
   // arms anew a row whose job is no longer pending). Pages of at most about 10 MB: a body is at

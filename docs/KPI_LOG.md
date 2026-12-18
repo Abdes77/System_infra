@@ -852,6 +852,25 @@ fails unless this table has a row for that KPI.
 | 2026-12-17 | TVSP close | KVSP1 | 898.3 s warm, 973.0 s cold (TURBO_FORCE=true), 903.6 s warm; 3 test workers on 4 CPUs | under the 1,000 s limit after the closing repair (one CPU left to PostgreSQL); the readings of TVSPS06 had 4 workers |
 | 2026-12-17 | TVSP close | KVSP1 | GitHub verify of the pull request: 741.7 s (typecheck 38.8, lint 4.0, check 50.1; job 50048232145, 4 vCPUs) | main's last GitHub verify 1,036 s (run 48975262326): not slower |
 | 2026-12-17 | TVSP close | KVSP2 | 905 files, 32,444 tests (30 skipped) | 2 more than TVSPS06: the pins of workersFor and lanesFor; none of the baseline lost |
+| 2026-12-17 | S066 | K5 | signup 5.37 s; provisioning 0.81 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-17 | S081 | K6 | navigation p95 51 ms; shell 298.81 kB gzip | target met; visited p95 51 ms, hovered p95 37.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | TS9M | - | track TS9M acceptance, readings against start commit 829192a1 | rows below |
+| 2026-12-17 | TS9MS09 | KM1 | 55024 pairs, 0 differences | track TS9M; KM1 coverage: 65 cells, min 46 true and 262 false per cell, 1822 boundary hits; MATCH: 1791 plans, 42984 pairs, 0 differences |
+| 2026-12-17 | TS9MS09 | K1 | unchanged at target (accept kpi:k1 pass, 97.8 s; validate ok) | no data path changed |
+| 2026-12-17 | TS9MS09 | K2 | unchanged at target (accept kpi:k2 pass, 51.1 s; validate ok) | no data path changed |
+| 2026-12-17 | TS9MS09 | K5 | signup 5.37 s; provisioning 0.81 s | start commit 829192a1: 6.76 s, 1.25 s; not worse |
+| 2026-12-17 | TS9MS09 | K6 | navigation p95 51 ms; shell 298.81 kB gzip | start commit 829192a1: 49.4 ms, 298.8 kB; not worse (within 25 % + 5 ms and 0.5 kB) |
+| 2026-12-17 | TS9MS09 | K7 | 100% (68 of 68 fixture cases) | start commit 829192a1: 100% (68 of 68); not worse |
+| 2026-12-17 | S066 | K5 | signup 5.08 s; provisioning 1 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-17 | S081 | K6 | navigation p95 51.9 ms; shell 298.81 kB gzip | target met; visited p95 51.9 ms, hovered p95 44 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | S066 | K5 | signup 4.01 s; provisioning 0.66 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-17 | S081 | K6 | navigation p95 54.2 ms; shell 299.44 kB gzip | target met; visited p95 48.1 ms, hovered p95 54.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | T09BS05 | KS2 | split of 2000000 records in 3.1 min; longest lock 5 ms | target met; 1001 tenants moved |
+| 2026-12-17 | T09BS05 | K3 | list p95 56 ms; total 506.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-17 | TS7DS03 | KRG1 | 100 % (60 of 60) | target met; every case of design part 31, 5.2 refused with its code, a rotated key list accepted, the test vector checked (autobuild/steps/ts7d-checks.mjs krg1 --seen; pnpm test packages/regions) |
+| 2026-12-17 | S081 | K6 | navigation p95 43.8 ms; shell 299.44 kB gzip | target met; visited p95 43.8 ms, hovered p95 32.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | manual | K3 | list p95 38.6 ms; total 482.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-17 | S066 | K5 | signup 4.52 s; provisioning 0.76 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-17 | S083 | K4 | 0 failed of 5106; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 16 ms, p95 193 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
 | 2026-12-17 | S083 | K4 | 0 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 17 ms, p95 200 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-17 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 27 ms, p95 349 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
@@ -863,6 +882,47 @@ fails unless this table has a row for that KPI.
 | 2026-12-17 | TS7DS03 | KRG1 | 100 % (60 of 60) | target met; every case of design part 31, 5.2 refused with its code, a rotated key list accepted, the test vector checked (autobuild/steps/ts7d-checks.mjs krg1 --seen; pnpm test packages/regions) |
 | 2026-12-17 | S083 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 14 ms, p95 184 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-17 | S083 | K4 | 0 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 16 ms, p95 305 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S066 | K5 | signup 4.78 s; provisioning 0.87 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 48.5 ms; shell 298.89 kB gzip | target met; visited p95 48.5 ms, hovered p95 33.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S066 | K5 | signup 5.12 s; provisioning 1.06 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 42.4 ms; shell 298.89 kB gzip | target met; visited p95 42.4 ms, hovered p95 41.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S066 | K5 | signup 4.82 s; provisioning 0.76 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 51.8 ms; shell 299.52 kB gzip | target met; visited p95 51.8 ms, hovered p95 49 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | TSETS03 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 25 ms, p95 829 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | TSETS03 | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 28 ms, p95 838 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | TSETS10 | K4 | 1 failed of 5102; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 26 ms, p95 693 ms; queue empty after 2 s | target missed; pnpm rehearse:upgrade |
+| 2026-12-17 | TSETS10 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 26 ms, p95 573 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | TSETS10 | KS2 | split of 2000000 records in 3.2 min; longest lock 6 ms | target met; 1001 tenants moved |
+| 2026-12-17 | TSETS10 | K3 | list p95 34.3 ms; total 518.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-17 | TSETS10 | K5 | signup 6 s; provisioning 0.88 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-17 | TSETS10 | K6 | navigation p95 42.8 ms; shell 298.84 kB gzip | target met; visited p95 42.8 ms, hovered p95 34.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | TSETS10 | K1 | 0 leaks (1540 cases, 0 failed; tenant tables covered 66 of 66; tenant procedures covered 134 of 134; tenant jobs covered 32 of 32) | target met; tenant.module_settings and settings.module.get, .set, .reset in packages/server/test/isolation/settings-module.test.ts; the platform table and the two platform_api.module_setting_* functions by client-functions.test.ts and TSET attack 2; pnpm accept:run --only kpi:k1 --strict |
+| 2026-12-17 | TSETS10 | K2 | 100 % (12134 of 12134 matrix cases pass, 0 fail) | target met; frozen matrix 737, preview matrix 5890, workflow principal matrix 988, matrix folder 4519 |
+| 2026-12-17 | TSETS10 | K4 | first run missed (1 config request answered 502 by the rehearsal proxy, ECONNRESET on build B); second run 0 failed of 5110 | target met on the rerun with 3790_module_settings and 3791_module_setting_presets in the upgrade; the one failure was a config read, not a settings-module path; both readings above |
+| 2026-12-17 | TSETS10 | K3 vs main | list p95 34.3 ms, total 518.3 ms; main's last reading on this machine (12 December) 31.6 ms, 443.8 ms | target met; index ready 3 of 3 fields; the track changes no record list or grouping code; main was not measured again in this run, so the 12 December reading is the comparison |
+| 2026-12-17 | TSETS10 | K7 | 100 % (68 of 68 fixture cases open, 0 fail) | target met; not worse than main |
+| 2026-12-17 | TSETS10 | KT1 | KT1 median 0.395 ms (200 settings, one tenant, after the first read, median of 20) | target met (at most 5 ms); KT1=1 pnpm test packages/server/test/settings-module/resolver.test.ts; ported tests: 10 files, 190 tests pass |
+| 2026-12-17 | TSETS10 | Browser suite | 0 new tests: git diff --stat origin/main...HEAD -- e2e and git status --porcelain e2e print nothing | target met; the 2,100 s cap untouched; pnpm test:e2e left to the closing (CHAIN step 6c) |
+| 2026-12-18 | S083 | K4 | 0 failed of 5102; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 27 ms, p95 676 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | TSET close | K1 | 0 leaks (1593 cases, 0 failed; tenant tables covered 69 of 69; tenant procedures covered 143 of 143; tenant jobs covered 32 of 32) | target met after the merge of main (T21B, TS7D, TOBX); pnpm kpi:k1 --gate |
+| 2026-12-18 | TSET close | K2 | 100 % (12134 of 12134 matrix cases pass, 0 fail) | target met after the merge of main; pnpm kpi:k2 --gate |
+| 2026-12-18 | TSET close | KT1 | KT1 median 0.622 ms (200 settings, one tenant, after the first read, median of 20) | target met (at most 5 ms); KT1=1 pnpm test packages/server/test/settings-module/resolver.test.ts; ported tests 10 files, 190 tests pass |
+| 2026-12-18 | TSET close | Browser suite | 184 passed, 0 failed in 33.2 min (2,001 s); git diff --stat origin/main...HEAD -- e2e prints nothing | target met; pnpm test:e2e after the merge of main |
+| 2026-12-18 | S083 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 25 ms, p95 765 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | TSET close (round 2) | K1 | 0 leaks (1601 cases, 0 failed; tenant tables covered 69 of 69; tenant procedures covered 143 of 143; tenant jobs covered 32 of 32) | target met after the merge of main c6e12610 (T19W); pnpm kpi:k1 --gate |
+| 2026-12-18 | TSET close (round 2) | K2 | 100 % (12134 of 12134 matrix cases pass, 0 fail) | target met after the merge of main c6e12610; pnpm kpi:k2 --gate |
+| 2026-12-18 | TSET close (round 2) | KT1 | KT1 median 0.628 ms (200 settings, one tenant, after the first read, median of 20) | target met (at most 5 ms); KT1=1 pnpm test packages/server/test/settings-module/resolver.test.ts; ported tests 10 files, 190 tests pass |
+| 2026-12-18 | TSET close (round 2) | Browser suite | 184 passed, 0 failed in 33.2 min (1,997 s); git diff --stat origin/main...HEAD -- e2e prints nothing | target met; pnpm test:e2e after the merge of main c6e12610 |
+| 2026-12-18 | S083 | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 46 ms, p95 2332 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | TSET close (round 3) | K1 | 0 leaks (1601 cases, 0 failed; tenant tables covered 69 of 69; tenant procedures covered 143 of 143; tenant jobs covered 32 of 32) | target met after the merge of main d7e5fb28 (T09B); pnpm kpi:k1 --gate |
+| 2026-12-18 | TSET close (round 3) | K2 | 100 % (12299 of 12299 matrix cases pass, 0 fail; views resolve 165 from T09B) | target met after the merge of main d7e5fb28; pnpm kpi:k2 --gate |
+| 2026-12-18 | TSET close (round 3) | KT1 | KT1 median 0.760 ms (200 settings, one tenant, after the first read, median of 20) | target met (at most 5 ms); KT1=1 pnpm test packages/server/test/settings-module/resolver.test.ts; ported tests 10 files, 190 tests pass |
+| 2026-12-18 | TSET close (round 3) | Browser suite | 184 passed, 0 failed in 34.0 min (2,047 s); git diff --stat origin/main...HEAD -- e2e prints nothing | target met; pnpm test:e2e after the merge of main d7e5fb28 |
+| 2026-12-18 | S083 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 36 ms, p95 2247 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | TSET close (round 4) | K1 | 0 leaks (1601 cases, 0 failed; tenant tables covered 69 of 69; tenant procedures covered 143 of 143; tenant jobs covered 32 of 32) | target met after the merge of main 7b85c570 (TS9M); pnpm kpi:k1 --gate |
+| 2026-12-18 | TSET close (round 4) | K2 | 100 % (12299 of 12299 matrix cases pass, 0 fail) | target met after the merge of main 7b85c570; pnpm kpi:k2 --gate |
+| 2026-12-18 | TSET close (round 4) | KT1 | KT1 median 0.604 ms (200 settings, one tenant, after the first read, median of 20) | target met (at most 5 ms); KT1=1 pnpm test packages/server/test/settings-module/resolver.test.ts; ported tests 10 files, 190 tests pass |
+| 2026-12-18 | TSET close (round 4) | Browser suite | 184 passed, 0 failed in 33.1 min (1,994 s); git diff --stat origin/main...HEAD -- e2e prints nothing | target met; pnpm test:e2e after the merge of main 7b85c570 |
 | 2026-12-18 | T09DS05 | K6 | navigation p95 45.7 ms; shell 298.94 kB gzip | target met; visited p95 45.7 ms, hovered p95 42 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | T09DS05 | KS2 | split of 2000000 records in 4.4 min; longest lock 7 ms | target met; 1001 tenants moved |
 | 2026-12-18 | T09DS05 | K3 | list p95 60.3 ms; total 650.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |

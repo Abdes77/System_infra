@@ -116,10 +116,28 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TVSP | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/archive/TVSP/PLAN_REVIEW.md` |
 | TVSP | TVSPS04 | review of the shared test setup (`packages/db/src/testing.ts`, `tools/db/global-setup.mjs`, `tools/db/lib.mjs`, `vitest.config.ts`): no review passed its gate (the split test run timed out), so the step is "not reviewed"; a first review is owed, then the Fable look | `git log --oneline --grep '^TVSPS04'`: 7fa01cb1, 09e06ec4 |
 | TVSP | TVSPS05a | second look at the review of the changed isolation and permission test helpers (`packages/server/test/isolation/world.ts`, `packages/server/test/permissions/support.ts`, `packages/permissions/test/matrix/part-03.test.ts`, `packages/server/test/email/tenant-support.ts`; no product code; reviewed on Opus at high, K1 and K2 pass) | 8288033f, f95aecb4 |
+| TS9M | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/archive/TS9M/PLAN_REVIEW.md` |
+| TS9M | TS9MS08 | second look at the exact reduction (`toConstraints`, `intersect`, `holds`, TS9MS01) and its generated proof (TS9MS08); section-12 review done on Opus at high (commits 76c0926d, 7a0dc991, e5f8baee) | `autobuild/archive/TS9M/FABLE_OWED.md` |
+| TS9M | TS9MS02 | second look at `matchRollup` (who gets an answer from stored totals) and `defHash`; section-12 review done on Opus at high (commits e186181d, bd83f6da) | `autobuild/archive/TS9M/FABLE_OWED.md` |
+| TS9M | TS9MS02 | build attempt 3, which the retry ladder sent to Fable, ran on Opus at high | `autobuild/archive/TS9M/FABLE_OWED.md` |
+| T09B | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/archive/T09B/PLAN_REVIEW.md` |
+| T09B | T09BS02 | second look at the keep rule of views in `resolveConfig` and the `views.core` feature rule of `draftApply` (review done on Opus at high) | `autobuild/archive/T09B/FABLE_OWED.md` |
+| T09B | T09BS04 | second look at every path by which a view reaches a user or a draft, and the view expansion (review done on Opus at high) | `autobuild/archive/T09B/FABLE_OWED.md` |
+| T19W | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/T19W/PLAN_REVIEW.md` |
+| T19W | T19WS01 | second look at the independent review of the host alias (`createApp` option `workspace`, only its host, only a tenant with `staff`), done on Opus at high | `autobuild/archive/T19W/FABLE_OWED.md` |
+| T19W | T19WS02 | second look at the independent review of sessions on the workspace host (foreign sessions and hand-offs refused), done on Opus at high | `autobuild/archive/T19W/FABLE_OWED.md` |
+| T19W | T19WS03 | whole-track second look (host alias, sessions, K1 case 11, the `workspace-host` self-test fault), done on Opus at high | `autobuild/archive/T19W/FABLE_OWED.md` |
 | TS7D | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TS7D/PLAN_REVIEW.md` |
 | TS7D | TS7DS01 | independent review of design part 31, 5.2 (signed bytes, header parsing, constant-time checks, key loading) of `@erp/regions`, done on Opus at high; Fable second look owed | `git log --oneline --grep '^TS7DS01'`: 10e3f71e, 11a2745b |
 | TOBX | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/archive/TOBX/PLAN_REVIEW.md` |
 | TOBX | TOBXS01 | second look at the review of the scrub patterns (done on Opus at high) | `9467e8e`, `826b93a` |
 | TOBX | TOBXS02 | second look at the independent review (section 12) of the route limiter and `clientIp`, the track session's extra review of the review commit, and the closing repair (done on Opus at high) | `autobuild/archive/TOBX/FABLE_OWED.md` |
 | TOBX | TOBXS04 | second look at the independent review (section 12) of `GET /api/health/ready` (done on Opus at high) | `1df521a`, `5e72599` |
+| TSET | plan review | completeness and architecture critic of the plan ran on Opus at high instead of Fable | `autobuild/archive/TSET/PLAN_REVIEW.md` |
+| TSET | TSETS03 | independent review of tenant.module_settings, platform.module_setting_presets and platform_api.module_setting_* (tenant isolation) done on Opus at high; Fable second look owed | autobuild/archive/TSET/FABLE_OWED.md |
+| TSET | TSETS04 | independent review of the settings store and per-request resolver (tenant data path) done on Opus at high; Fable second look owed | autobuild/archive/TSET/FABLE_OWED.md |
+| TSET | TSETS05 | independent review of settings.module.get/set/reset (permissions, grant customize) done on Opus at high; Fable second look owed | autobuild/archive/TSET/FABLE_OWED.md |
+| TSET | TSETS06 | independent review of staff.settingPresets.* (staff permissions, preset writes) done on Opus at high; Fable second look owed | autobuild/archive/TSET/FABLE_OWED.md |
+| TSET | TSETS08 | hardening pass (13 attack cases, repairs) reviewed inside the independent whole-track review TSETS09 on Opus at high; Fable second look owed | autobuild/archive/TSET/FABLE_OWED.md |
+| TSET | TSETS09 | independent whole-track review (isolation and permissions of the settings registry) done on Opus at high; Fable second look owed | autobuild/archive/TSET/FABLE_OWED.md |
 | T09D | plan review | completeness and architecture critic of the plan (run on Opus at high; no Fable in chain B) | `autobuild/archive/T09D/PLAN_REVIEW.md` |

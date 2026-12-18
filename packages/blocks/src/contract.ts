@@ -48,6 +48,28 @@ export interface TotalsQuery {
 }
 
 /**
+ * A saved view of the configuration (`ResolvedView` of `@erp/config`) by its id. A block that
+ * names one reads through it: the runtime turns the view into the ordinary `records.list` or
+ * `records.totals` query, with the block's own filter joined by `and` (docs/design/part-09.md
+ * 2.35), so the view runs with the viewer's permissions through the same store.
+ */
+export interface ViewRef {
+  viewId: string;
+}
+/** The records of a view: its filter, sort and type, with the block's own filter and page size. */
+export type ViewRecordsQuery = ViewRef & {
+  /** Joined to the view's filter by `and`; already bound to the page scope by the block. */
+  filter?: Expr;
+  /** Rows per page; the store's default when absent. */
+  limit?: number;
+};
+/** The totals of a view: its filter, grouping and measures, with the block's own filter. */
+export type ViewTotalsQuery = ViewRef & {
+  /** Joined to the view's filter by `and`; already bound to the page scope by the block. */
+  filter?: Expr;
+};
+
+/**
  * What a block declares it reads, computed from its settings and the page scope. Every need
  * names `source: 'records'`: block data comes from the record store and nowhere else.
  */

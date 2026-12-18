@@ -33,6 +33,9 @@ catalogs:
     '@hono/node-server':
       specifier: 2.1.11
       version: 2.1.11
+    '@noble/hashes':
+      specifier: 2.4.0
+      version: 2.4.0
     '@orpc/client':
       specifier: 1.17.3
       version: 1.17.3
@@ -852,6 +855,12 @@ importers:
       '@erp/formula':
         specifier: workspace:*
         version: link:../formula
+      '@erp/workflow':
+        specifier: workspace:*
+        version: link:../workflow
+      '@noble/hashes':
+        specifier: 'catalog:'
+        version: 2.4.0
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -972,6 +981,9 @@ importers:
       '@erp/records':
         specifier: workspace:*
         version: link:../records
+      '@erp/settings-registry':
+        specifier: workspace:*
+        version: link:../settings-registry
       '@erp/workflow':
         specifier: workspace:*
         version: link:../workflow
@@ -1069,6 +1081,9 @@ importers:
       '@erp/server':
         specifier: workspace:*
         version: link:../server
+      '@erp/settings-registry':
+        specifier: workspace:*
+        version: link:../settings-registry
       '@orpc/contract':
         specifier: 'catalog:'
         version: 1.17.3(@opentelemetry/api@1.10.0)
@@ -1085,6 +1100,28 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
+
+  packages/settings-registry:
+    dependencies:
+      '@erp/money':
+        specifier: workspace:*
+        version: link:../money
+      '@erp/workflow':
+        specifier: workspace:*
+        version: link:../workflow
+      '@noble/hashes':
+        specifier: 'catalog:'
+        version: 2.4.0
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/tax:
     devDependencies:
