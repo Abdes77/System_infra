@@ -40,6 +40,7 @@ app.get('*', (c) => {
     hostname: host.hostname,
     tenantId: host.tenant?.id,
     subdomain: host.tenant?.subdomain,
+    workspace: host.workspace,
   });
 });
 
@@ -58,15 +59,18 @@ async function visit(
 }
 
 describe('portalHostStage', () => {
-  it('a portal host answers its tenant, with the label as the subdomain', async () => {
+  it('a portal host answers its tenant, with the label as the subdomain, never as the staff workspace host', async () => {
     for (const t of [a, b]) {
       const { status, body } = await visit(portalHost(t));
       expect(status).toBe(200);
+      // `workspace` is false: a portal host is never the staff workspace's alias (main's
+      // `HostInfo.workspace`, T20A merge of main), so no workspace-only rule applies to it.
       expect(body).toEqual({
         scope: 'tenant',
         hostname: portalHost(t),
         tenantId: t.tenantId,
         subdomain: t.subdomain,
+        workspace: false,
       });
     }
   });
