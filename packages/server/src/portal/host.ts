@@ -49,7 +49,7 @@ export function portalHostStage(): MiddlewareHandler<AppEnv> {
       region: ref.region,
       branding: ref.branding,
     };
-    c.set('host', { hostname, scope: 'tenant', tenant });
+    c.set('host', { hostname, scope: 'tenant', tenant, workspace: false });
     return next();
   };
 }

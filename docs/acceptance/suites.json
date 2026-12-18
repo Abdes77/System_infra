@@ -651,16 +651,16 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 11.6,
-    "at": "2026-12-18T12:39:12.024Z",
-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server/test/portal/signin.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 2.0 s (closed 32, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  34 passed (34)\n   Start at  12:39:01\n   Duration  10.51s (tests 69%, import 19%, transform 12%)"
+    "at": "2026-12-18T15:22:52.316Z",
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server/test/portal/signin.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.8 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  34 passed (34)\n   Start at  15:22:41\n   Duration  10.62s (tests 68%, import 19%, transform 13%)"
   },
   {
     "id": "portal:containment",
     "command": "pnpm test packages/server/test/portal/containment.test.ts",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 8.1,
-    "at": "2026-12-18T12:39:20.122Z",
-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server/test/portal/containment.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 2.0 s (closed 5, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  15 passed (15)\n   Start at  12:39:12\n   Duration  7.10s (tests 43%, import 37%, transform 20%)"
+    "seconds": 7.8,
+    "at": "2026-12-18T15:23:00.123Z",
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server/test/portal/containment.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.7 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  15 passed (15)\n   Start at  15:22:53\n   Duration  7.00s (tests 44%, import 32%, transform 24%)"
   }
 ]
