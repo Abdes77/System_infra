@@ -259,9 +259,18 @@ async function measureKfd1(ws: Workspace, store: RecordStore) {
       const start = Date.now();
       // Stops once a poll started 1.5 s after the last commit and every change was named (or
       // 15 s after the last commit).
+      // A poll that started 1.5 s or more after the last commit must be among them, or the last
+      // change has no next poll (a slow poll may jump past the window).
       const after = start - lastCommit;
       const named = firstSeen.size >= commits.length;
-      if (!writing && after > KFD1_AFTER_MS + 2 * KFD1_POLL_MS && (named || after > 15_000)) break;
+      const nextTaken = (pollStarts.at(-1) ?? 0) >= lastCommit + KFD1_AFTER_MS;
+      if (
+        !writing &&
+        nextTaken &&
+        after > KFD1_AFTER_MS + 2 * KFD1_POLL_MS &&
+        (named || after > 15_000)
+      )
+        break;
       pollStarts.push(start);
       const answer = await poll(ws, poller, cursor);
       if (answer.reset || answer.all) {
@@ -307,6 +316,8 @@ async function measureKfd5(ws: Workspace) {
   const inner = createTotalsMemory();
   const keys = { one: new Set<string>(), other: new Set<string>() };
   const computed = { one: 0, other: 0 };
+  /** The requests that reached the memory: one each, or a total was computed past the counter. */
+  const asked = { one: 0, other: 0 };
   /** The keys the other user's requests asked for. */
   const otherAsked: string[] = [];
   const memory: TotalsMemory = {
@@ -316,6 +327,7 @@ async function measureKfd5(ws: Workspace) {
       const group = requestUser.getStore()?.group;
       if (!group) throw new Error('KFD5: a totals request outside a measured request');
       keys[group].add(key);
+      asked[group] += 1;
       if (group === 'other') otherAsked.push(key);
       return inner.run(key, head, () => {
         computed[group] += 1;
@@ -363,8 +375,14 @@ async function measureKfd5(ws: Workspace) {
     spanMs: last - first,
     errors,
     computations: computed.one,
+    memoryRuns: asked.one,
     keys: keys.one.size,
-    other: { requests: otherRequests, computations: computed.other, shared },
+    other: {
+      requests: otherRequests,
+      computations: computed.other,
+      memoryRuns: asked.other,
+      shared,
+    },
   };
 }
 

@@ -247,7 +247,8 @@ const kfd5 = (extra = {}) => ({
   spanMs: 9500,
   errors: 0,
   computations: 1,
-  other: { requests: 10, computations: 1, shared: 0 },
+  memoryRuns: KFD5_REQUESTS,
+  other: { requests: 10, computations: 1, memoryRuns: 10, shared: 0 },
   ...extra,
 });
 
@@ -260,7 +261,7 @@ describe('KFD5 shared totals', () => {
 
   it('fails with 4 computations, or one answer shared with the other rule', () => {
     expect(kfd5Reading(kfd5({ computations: 4 })).pass).toBe(false);
-    const other = { requests: 10, computations: 0, shared: 1 };
+    const other = { requests: 10, computations: 0, memoryRuns: 10, shared: 1 };
     expect(kfd5Reading(kfd5({ other })).pass).toBe(false);
   });
 
@@ -269,8 +270,19 @@ describe('KFD5 shared totals', () => {
     expect(() => kfd5Reading(kfd5({ users: 49 }))).toThrow(/fewer than 50/);
     expect(() => kfd5Reading(kfd5({ spanMs: 10_001 }))).toThrow(/not 10 s/);
     expect(() => kfd5Reading(kfd5({ errors: 1 }))).toThrow(/failed/);
-    const other = { requests: 0, computations: 0, shared: 0 };
+    const other = { requests: 0, computations: 0, memoryRuns: 0, shared: 0 };
     expect(() => kfd5Reading(kfd5({ other }))).toThrow(/another rule/);
+  });
+
+  it('throws when a request computed its total past the memory (0 computations is no pass)', () => {
+    expect(() => kfd5Reading(kfd5({ computations: 0, memoryRuns: 0 }))).toThrow(
+      /reached the totals memory/,
+    );
+    expect(() => kfd5Reading(kfd5({ memoryRuns: KFD5_REQUESTS - 1 }))).toThrow(
+      /reached the totals memory/,
+    );
+    const other = { requests: 10, computations: 0, memoryRuns: 9, shared: 0 };
+    expect(() => kfd5Reading(kfd5({ other }))).toThrow(/reached the totals memory/);
   });
 });
 

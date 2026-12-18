@@ -253,11 +253,14 @@ export function kfd4Reading({ rows, timesMs, allAnswers }) {
 }
 
 /**
- * KFD5. `computations`: totals computed for the users of one rule; `other`: the requests of the
- * user of another rule, how many of them were answered under a key of the first rule (`shared`)
- * and how often that user's totals were computed. Throws when the run is smaller than stated.
+ * KFD5. `computations`: totals computed for the users of one rule; `memoryRuns`: their requests
+ * that reached the totals memory; `other`: the requests of the user of another rule, how many of
+ * them were answered under a key of the first rule (`shared`), how often that user's totals were
+ * computed and how many reached the memory. Throws when the run is smaller than stated or a
+ * request did not reach the memory (its total computed where the counter does not see it, so 0
+ * computations would read as a pass).
  */
-export function kfd5Reading({ requests, users, spanMs, errors, computations, other }) {
+export function kfd5Reading({ requests, users, spanMs, errors, computations, memoryRuns, other }) {
   if (requests < KFD5_REQUESTS) {
     throw new Error(`KFD5 made ${requests} requests, fewer than ${KFD5_REQUESTS}`);
   }
@@ -266,6 +269,12 @@ export function kfd5Reading({ requests, users, spanMs, errors, computations, oth
     throw new Error(`KFD5 sent its requests over ${spanMs} ms, not 10 s`);
   if (errors > 0) throw new Error(`KFD5: ${errors} requests failed`);
   if (!(other.requests > 0)) throw new Error('KFD5: the user of another rule made no request');
+  if (memoryRuns !== requests || other.memoryRuns !== other.requests) {
+    throw new Error(
+      `KFD5: ${memoryRuns} of ${requests} and ${other.memoryRuns} of ${other.requests} requests ` +
+        'reached the totals memory: the computations are not counted',
+    );
+  }
   const pass = computations <= KFD5_MAX_COMPUTATIONS && other.shared === 0;
   const detail =
     `${computations} computations for ${requests} equal records.totals requests sent over ` +
