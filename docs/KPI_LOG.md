@@ -868,3 +868,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | TDSNS14a | K6 | navigation p95 98.4 ms; shell 302.45 kB gzip | target met; visited p95 74.1 ms, hovered p95 98.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | TDSNS14a | K6 | navigation p95 85.6 ms; shell 302.45 kB gzip | target met; visited p95 67.7 ms, hovered p95 85.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | TDSNS14a | K6 | navigation p95 61.2 ms; shell 302.45 kB gzip | target met; visited p95 61.2 ms, hovered p95 55.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 51.5 ms; shell 302.45 kB gzip | target met; visited p95 51.5 ms, hovered p95 37.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 45.8 ms; shell 302.45 kB gzip | target met; visited p95 45.8 ms, hovered p95 45 ms; browser test e2e/perf/navigation.spec.ts |

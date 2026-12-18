@@ -1,17 +1,18 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-11T10:33:43Z",
   "runner": "016VpDmmVVFCQm8fLGDx3LCA",
   "lean": true,
   "current": {
     "id": "TDSNS14a",
-    "phase": "build",
+    "phase": "review",
     "attempt": 2,
     "base": "ede43a23a053887eb0b76c1a1ec5e256e15172a4",
     "issued": false,
-    "issued_at": "2026-12-18T04:52:46Z",
-    "idle": 0
+    "issued_at": "2026-12-18T05:28:34Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TDSNS01": {
@@ -164,7 +165,7 @@
     "TDSNS14a",
     "TDSNS14b"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01VSLTQCyEP8s3zDhDM3NDDa",
   "runner_started_at": "2026-12-11T10:33:54Z",
   "taken_over_at": "2026-12-18T05:15:16Z",
   "last_failure": {
@@ -174,6 +175,5 @@
     "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…s_sent 1 to its tenant 1861ms\n ✓ |node-isolated| packages/server/test/files/scan-job.test.ts (10 tests) 2430ms\n   ✓ files.scan run by the queue (1)\n     ✓ settles clean and infected files and continues pending ones with again 869ms\n ✓ |node-isolated| packages/jobs/test/report.test.ts (15 tests) 1893ms\n   ✓ reports of failed jobs (5)\n     ✓ (b) one report per job name and code within the window 311ms\n     ✓ (c) a throwing and a rejecting reporter change nothing about the run 360ms\n   ✓ throttle and settle (2)\n     ✓ (f) settleReports resolves after its bound when a report never settles, and never rejects 305ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/record-jobs/fields-reconcile.test.ts (6 tests) 2538ms\n   ✓ records.fields.reconcile run by the queue (3)\n     ✓ a publish that marks a field unique leads to building and then active 1002ms\n     ✓ a publish that removes unique ends the enforcement and deletes the keys 304ms\n     ✓ a publish that marks a field with duplicates ends failed, with the keys deleted 548ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nstdout | packages/server/test/email/pause.test.ts > the pause > a paused tenant's external mail is paused while member mail is sent\nemail: paused tenant=01a2877e-cfc0-756b-990b-59f0f8138dc7 message=01a2877e-d3d1-73dd-b1a9-5f51bd77b1d7",
     "log": "autobuild/logs/TDSNS14a.build.1.log",
     "at": "2026-12-18T04:52:46Z"
-  },
-  "reason": "chain: pnpm verify over the 1,000 s gate limit on this container; measuring per-phase times"
+  }
 }
