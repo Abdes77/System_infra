@@ -33,6 +33,23 @@ export interface TenantReadTx extends SqlRunner {
   readonly tenantId: string;
   /** The tenant's storage state, read once at the start of the transaction. */
   readonly storage: TenantStorage;
+  /**
+   * Where a read of a handle made with `{ copy: 'reporting' }` ran: on the reporting copy or on
+   * the database itself (§4.1). Absent on every other handle.
+   */
+  readonly source?: 'reporting' | 'main';
+  /**
+   * Up to when the data of such a read reaches: the copy's state (`reportingState`), or the time
+   * the transaction began on the database itself. Absent on every other handle.
+   */
+  readonly asOf?: Date;
+}
+/**
+ * Options of `getTenantDb` (§4.1). `copy: 'reporting'` makes the reads of role `client` run on the
+ * tenant database's reporting copy when one is configured and usable; such a handle never writes.
+ */
+export interface TenantDbOptions {
+  copy?: 'reporting';
 }
 export interface TenantWriteTx extends SqlRunner {
   readonly tenantId: string;

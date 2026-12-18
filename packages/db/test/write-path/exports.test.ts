@@ -56,6 +56,9 @@ const ENTRY_FUNCTIONS = [
   'registerPreCommitCheck',
   // TRST1S03: adds a host suffix the snapshot host rule accepts; it reaches no database.
   'registerSnapshotHostSuffix',
+  // TS9AS01 (part 32, 2.13): the state of a tenant database's reporting copy; fixed statements
+  // outside any transaction, no tenant set, through the pools of tenant-db.ts; it writes nothing.
+  'reportingState',
   'resolveTenant',
   // TRST1S01 (part 38): one fixed owner-function call each on the tenant's admin pool, outside
   // any transaction, as `purgeTenantData`; the functions check the table and the tenant.
