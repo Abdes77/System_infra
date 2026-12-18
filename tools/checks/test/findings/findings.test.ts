@@ -1,7 +1,7 @@
 // Tests of the findings tool (tools/checks/findings.mjs) on the sample root in ./samples/valid:
 // it passes as it is, and each change below makes the mode that guards it fail.
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -123,6 +123,51 @@ describe('findings --schema', () => {
       editText(r, THREAT_MODEL, (t) => t.replace('| Proof |', '| Test |')),
     );
     expect(checkSchema(noTable)).toEqual([expect.stringContaining('no table')]);
+  });
+
+  it('refuses a folder as a proof, even one that holds test files, and a path with a note or a second path after it', () => {
+    const tm = readFileSync(join(valid, THREAT_MODEL), 'utf8');
+    expect(tm).toContain('proofs/handoff.txt');
+    // A folder that holds a test file is no proof: a proof names one test file.
+    const folder = sample((r) => {
+      mkdirSync(join(r, 'proofs', 'suite'));
+      writeFileSync(join(r, 'proofs', 'suite', 'one.test.ts'), '');
+      editText(r, THREAT_MODEL, (t) =>
+        t.replace('proofs/handoff.txt', 'proofs/handoff.txt`, `proofs/suite'),
+      );
+    });
+    expect(checkSchema(folder)).toEqual([
+      expect.stringContaining('proof proofs/suite is no test file that exists'),
+    ]);
+    // Control: the test file in that folder, named, is a proof.
+    const file = sample((r) => {
+      mkdirSync(join(r, 'proofs', 'suite'));
+      writeFileSync(join(r, 'proofs', 'suite', 'one.test.ts'), '');
+      editText(r, THREAT_MODEL, (t) =>
+        t.replace('proofs/handoff.txt', 'proofs/handoff.txt`, `proofs/suite/one.test.ts'),
+      );
+    });
+    expect(checkSchema(file)).toEqual([]);
+    // A folder without a test file fails as well.
+    const empty = sample((r) => {
+      mkdirSync(join(r, 'proofs', 'empty'));
+      writeFileSync(join(r, 'proofs', 'empty', 'notes.md'), '');
+      editText(r, THREAT_MODEL, (t) => t.replace('proofs/handoff.txt', 'proofs/empty'));
+    });
+    expect(checkSchema(empty)).toEqual([expect.stringContaining('proofs/empty')]);
+    // A note after the path, or a second path in the same item, is not read past: the item fails.
+    const noted = sample((r) =>
+      editText(r, THREAT_MODEL, (t) =>
+        t.replace('proofs/handoff.txt', 'proofs/handoff.txt` (cases 1 to 3'),
+      ),
+    );
+    expect(checkSchema(noted)).toEqual([expect.stringContaining('(cases 1 to 3')]);
+    const second = sample((r) =>
+      editText(r, THREAT_MODEL, (t) =>
+        t.replace('proofs/handoff.txt', 'proofs/handoff.txt` `proofs/gone.txt'),
+      ),
+    );
+    expect(checkSchema(second)).toEqual([expect.stringContaining('proofs/gone.txt')]);
   });
 
   it('fails without the findings file', () => {

@@ -1,0 +1,14 @@
+diff --git a/package.json b/package.json
+index 2990e8d539a70b205724802059164fd6cec8bba1..50e7e3a73e0234456dad35a02f90a29b2d75e3e4 100644
+--- a/package.json
++++ b/package.json
+@@ -15,7 +15,8 @@
+   "exports": {
+     ".": {
+       "import": "./lib/src/api.js",
+-      "types": "./lib/src/api.d.ts"
++      "types": "./lib/src/api.d.ts",
++      "default": "./lib/src/api.js"
+     }
+   },
+   "files": [

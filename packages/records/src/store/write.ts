@@ -39,6 +39,16 @@ import {
 import { afterRemove, afterSave, type WriteChanges } from './after-write.ts';
 import { withCommand } from './commands.ts';
 import {
+  applyDefaults,
+  changedComputed,
+  checkRules,
+  computeStored,
+  dropComputed,
+  hasRules,
+  hasStored,
+  txTime,
+} from './computed.ts';
+import {
   get,
   type ReadAccess,
   readAccessOrNull,
@@ -124,6 +134,16 @@ function splitValues(type: RecordTypeDef, values: ValuesPatch, split: boolean) {
 }
 
 const asJson = (changes: Changes): Json => changes as unknown as Json;
+
+/** The stored values `stored` with `patch` over them: a `null` removes the value. */
+function storedOf(stored: Values, patch: ValuesPatch): Values {
+  const out: Values = { ...stored };
+  for (const [field, value] of Object.entries(patch)) {
+    if (value === null || value === undefined) Reflect.deleteProperty(out, field);
+    else out[field] = value;
+  }
+  return out;
+}
 
 /**
  * The answer to a create or update sent again (records.md §6.14): the record as `get` finds it
@@ -230,9 +250,17 @@ export async function create(
         if (taken.length > 0) issues.push({ path: 'id', code: 'id_taken' });
       }
       // A sent number is dropped, like a locked value; the store gives it in `apply` (design D11).
-      const sent = dropNumbered(
+      // So is a sent computed value: the store computes it in `apply` (design part-07 4.7).
+      // Then the defaults fill the fields without a sent value, a locked one too: the value is
+      // the configuration's, never the caller's (design part-07 4.7; permissions.md §4.1).
+      const sent = applyDefaults(
+        ctx,
         type,
-        dropLocked(input.values ?? {}, (access as WriteAccess).locked),
+        dropComputed(
+          type,
+          dropNumbered(type, dropLocked(input.values ?? {}, (access as WriteAccess).locked)),
+        ),
+        { id },
       );
       const result = validateValues(withoutNumberedRequired(type), sent, 'create');
       issues.push(...result.issues);
@@ -253,6 +281,31 @@ export async function create(
       );
       // The next number of every numbered field, from its counter row in this transaction.
       values = await assignNumbers(tx, type, values);
+      // The row as it is inserted (validated values and numbers): the `save` fields are computed
+      // on it, then the rules hold on it with those values, before anything is written.
+      const stored = hasStored(ctx.schema, type);
+      const ruled = hasRules(ctx.schema, type);
+      if (stored || ruled) {
+        const at = await txTime(tx);
+        const newRow = (v: ValuesPatch): RecordRow => ({
+          id,
+          typeId: type.id,
+          ownerId: ctx.actor.userId,
+          createdAt: at,
+          createdBy: ctx.actor.userId,
+          updatedAt: at,
+          updatedBy: ctx.actor.userId,
+          version: 1,
+          values: storedOf({}, v),
+        });
+        if (stored) {
+          const computed = computeStored(ctx, type, newRow(values));
+          const given = Object.entries(computed).filter(([, v]) => v !== null);
+          values = { ...values, ...Object.fromEntries(given) };
+        }
+        // A rule that does not hold refuses the create; nothing is written (design 2.24, 4.7).
+        if (ruled) await checkRules(ctx, tx, type, newRow(values));
+      }
       const { cols, json, long, jsonColumn } = splitValues(
         type,
         values,
@@ -426,7 +479,10 @@ export async function update(
     authorize: (tx) => step.authorize(tx),
     validate: async (tx) => {
       const issues = expectedVersionIssues(input.expectedVersion);
-      const sent = dropNumbered(type, dropLocked(input.values ?? {}, step.locked()));
+      const sent = dropComputed(
+        type,
+        dropNumbered(type, dropLocked(input.values ?? {}, step.locked())),
+      );
       const result = validateValues(type, sent, 'update');
       if (issues.length + result.issues.length > 0) {
         throw new ValidationError([...issues, ...result.issues]);
@@ -447,9 +503,31 @@ export async function update(
       // The stored row was found through the read rule, so the caller may read it (§4.4).
       if ('stale' in plan) throw new ConflictError(step.row(before));
       if ('clash' in plan) throw new ConflictError(step.row(before), undefined, plan.clash);
+      // The `save` fields, computed on the row as it is written: the stored row with the patch
+      // over it (after a merge, the merged row). Only changed values are written.
+      let patch: ValuesPatch = plan.apply;
+      const ruled = hasRules(ctx.schema, type);
+      if (hasStored(ctx.schema, type) || ruled) {
+        const stored: Values = before.vals ?? {};
+        const at = await txTime(tx);
+        const merged = (p: ValuesPatch): RecordRow => ({
+          ...toRow(type, before, { values: (v) => v }),
+          updatedAt: at,
+          updatedBy: ctx.actor.userId,
+          version: cur + 1,
+          values: storedOf(stored, p),
+        });
+        if (hasStored(ctx.schema, type)) {
+          const computed = computeStored(ctx, type, merged(plan.apply));
+          patch = { ...plan.apply, ...changedComputed(stored, computed) };
+        }
+        // The rules hold on the merged row with its computed values, a stored value the patch
+        // did not send included; one that does not refuses the update, the row unchanged.
+        if (ruled) await checkRules(ctx, tx, type, merged(patch));
+      }
       const { cols, json, long, cleared, jsonColumn } = splitValues(
         type,
-        plan.apply,
+        patch,
         tx.storage.records === 'split',
       );
       const params: unknown[] = [ctx.actor.userId];
@@ -482,7 +560,7 @@ export async function update(
       const raw = await step.write(tx, cur, sets, params);
       const old: Values = before.vals ?? {};
       const changes: Changes = {};
-      for (const [field, value] of Object.entries(plan.apply)) {
+      for (const [field, value] of Object.entries(patch)) {
         const was = old[field] ?? null;
         if (!sameValue(was, value)) changes[field] = [was, value];
       }
