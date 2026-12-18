@@ -2767,3 +2767,30 @@ Not verified: verify on a 2-CPU machine is correct but slow (2,601.8 s with the 
 For the chain session: this track settles the FINDINGS lines of 10 December 2026 (the shared local test database accumulates closed test tenants, which slows verify; `prune-test-tenants` now deletes them, and the acceptance runs it first) and of 14 December 2026 (full verify of main and a track took about 1,311 s and two tests timed out at 5 s under that load: verify is now about 700 s, and the two tests pass within 5 s in 20 of 20 runs under full load). One local fact: the first attempt of the acceptance stopped because the local `erp_test` held three tenants with open restore runs that the prune refuses to delete; the local test database was dropped and rebuilt (`pnpm db:setup`, `pnpm db:migrate --target test`) and the three runs started clean.
 
 Owed reviews: `packages/server/test/isolation/world.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/permissions/support.ts` (TVSPS05, kept by TVSPS05a), `packages/permissions/test/matrix/part-03.test.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/email/tenant-support.ts` (TVSPS05a), `docs/DECISIONS.md` (named in TVSPS02's line; a document, no review needed)
+
+## Final build, track TINB3
+
+Track TINB3 builds AI replies and takeover in the unified inbox: tenant tables `3620_inbox_ai` (AI settings, channel `ai_mode`, the pause and lease columns of `inbox_threads`) and `3621_inbox_ai_turns`; the AI settings schema; the model seam `inboxModelTurn` on the AI SDK with the daily limit shared with `ai.ask`; the three turn tools; the prompt and the guard (ported, `THIRD_PARTY.md`); the job `inbox.reply` (gates, debounce, lease, one commit through `queueOutbound`); takeover, give-back, opt-out and the send-time withhold; the notification kind `inbox.handoff`; six procedures (`inbox.ai.settings.get`/`set`, `inbox.conversations.takeOver`/`release`, `inbox.messages.approveDraft`/`discardDraft`) and `aiMode` on `inbox.channels.update`. No screen was built (`autobuild/UI_DEFERRED.md`, "Track TINB3").
+
+Reused from main instead of ported (`docs/DECISIONS.md`, lines "TINB3 (15 December 2026)"): the AI SDK loop and mock model (`runModelSteps`), the daily AI limit and usage counters, `queueOutbound` drafts and the `inbox.send` job, the job retry-after for the debounce, the notifications and the record store with hidden fields.
+
+Readings of TINB3S11 (`autobuild/reports/TINB3S11.md`, `docs/KPI_LOG.md`):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| verify | pass, 829.7 s | exit 0 | pass |
+| test:e2e | 184 passed, 0 failed, 0 flaky; `git diff --stat origin/main -- e2e` empty | no new test | pass |
+| K1 | 0 leaks, 1533 cases; tables 66 of 66, procedures 137 of 137, jobs 33 of 33 | 0 leaks | pass |
+| K2 | 100 % (12159 of 12159) | 100 % | pass |
+| K3 | list p95 39.7 ms, grouped total 545.3 ms | 300 ms, 1000 ms | pass; no list path changed, the gap to main's reading is the machine |
+| K4 | 0 failed of 5104; jobs 1531 events, 0 lost, 0 twice | 0 failed of at least 5000 | pass |
+| K5 | signup 5.36 s, provisioning 0.86 s | 60 s, 5 s | pass |
+| K6 | navigation p95 47.9 ms, shell 298.86 kB | 150 ms, 350 kB | pass |
+| K7 | 68 of 68 | 100 % | pass |
+| KINB7 | 200 races, AI after member 0 | 0 | pass |
+| KINB8 | guard blocked 21/21, allowed blocked 0/30 | all, none | pass |
+| KINB9 | p95 6362 ms over 200 conversations; missing 0, double 0 | 8 s | pass |
+
+Not verified: no live model call. There is no Anthropic key in the build, so every turn ran on the AI SDK's mock model; the quality of real replies, the real latency of a model and the cost per turn are unmeasured. `frozen:reviewed` needed a non-shallow clone (recorded in `docs/DECISIONS.md`).
+
+Reviews: TINB3S01 to S10 were each reviewed by an agent that did not see the work, on Opus at `high` (`autobuild/reports/TINB3S*.review.md`); the review of S10 found F-29 (`handOver` held for a limited time), repaired in the same step. Fable second looks are owed for them (`autobuild/FABLE_OWED.md`, rows of TINB3).
