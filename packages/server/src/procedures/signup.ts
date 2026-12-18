@@ -1,9 +1,9 @@
 // `signup` on `app.<domain>` (docs/ARCHITECTURE.md section 12): `start` validates the company
-// name and the subdomain, creates the signup, records the funnel event `signup_started` and
-// returns the Checkout URL; `status` follows the signup until its workspace exists and then
-// offers the hand-off into it. Both are for the signed-in user, who becomes the owner; another
-// user's signup is "not found".
-import { isReservedSubdomain, PlatformApiError, platformApi } from '@erp/db';
+// name and the subdomain, creates the signup, records the funnel event `signup_started`, gives it
+// the trial offer it is entitled to (docs/design/part-06.md 4.3) and returns the Checkout URL;
+// `status` follows the signup until its workspace exists and then offers the hand-off into it.
+// Both are for the signed-in user, who becomes the owner; another user's signup is "not found".
+import { isReservedSubdomain, type PlatformApi, PlatformApiError, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { isMember } from '../auth/index.ts';
 import { BillingError, createCheckout, PLAN_KEY } from '../billing/index.ts';
@@ -77,6 +77,30 @@ async function ready(
   return isMember(found.tenantId, found.userId, context.auth);
 }
 
+/**
+ * The trial with card a new signup gets, stored on it: `trial_offer_resolve` always runs (a plan
+ * offer and a prospect offer apply without a code), then `signup_set_offer` checks it again. Null:
+ * no trial, and the signup goes on exactly as one without offer. An offer without card is the
+ * card-less trial of step T06BS07b (a code step, no Checkout); until it exists such an offer is
+ * treated as no offer. An offer that stopped being valid in between is no offer either.
+ */
+async function cardTrial(
+  platform: PlatformApi,
+  signup: { id: string; planKey: string },
+  code: string | null,
+  email: string,
+): Promise<{ days: number } | null> {
+  const offer = await platform.trial_offer_resolve(signup.planKey, code, email);
+  if (!offer?.cardRequired) return null;
+  try {
+    await platform.signup_set_offer(signup.id, offer.id);
+  } catch (error) {
+    if (error instanceof PlatformApiError && error.code === 'OFFER_NOT_VALID') return null;
+    throw error;
+  }
+  return { days: offer.days };
+}
+
 /** The answer while the workspace is not ready; a provisioned tenant without its owner is `paid`. */
 const waiting = (status: 'started' | 'paid' | 'provisioned') => ({
   status: status === 'started' ? ('started' as const) : ('paid' as const),
@@ -112,6 +136,7 @@ export const signup = {
       throw error;
     }
     await platform.funnel_track(created.id, null, 'signup_started');
+    const trial = await cardTrial(platform, created, input.offer || null, user.email);
 
     const app = origin(context, context.host);
     try {
@@ -120,8 +145,15 @@ export const signup = {
         seats,
         successUrl: `${app}/signup/done?signupId=${created.id}`,
         cancelUrl: `${app}/signup?cancelled=1`,
+        ...(trial ? { trialDays: trial.days } : {}),
       });
-      return { signupId: created.id, checkoutUrl: checkout.url };
+      if (!trial) return { signupId: created.id, checkoutUrl: checkout.url };
+      return {
+        signupId: created.id,
+        checkoutUrl: checkout.url,
+        trial: { days: trial.days, cardRequired: true },
+        verify: false,
+      };
     } catch (error) {
       if (error instanceof BillingError) {
         throw errors.VALIDATION({ data: { issues: [{ path: 'planKey', code: error.reason }] } });

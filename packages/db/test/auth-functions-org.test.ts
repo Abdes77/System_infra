@@ -843,7 +843,7 @@ describe('the keyed functions of the tenant sign-in tables (F-01, part 1b)', () 
 
     it('auth_subscription_save accepts only the columns of the upsert and needs a Stripe subscription id', async () => {
       const org = await insertOrg('save-cols');
-      for (const column of ['trial_end', 'stripe_schedule_id', 'tenant_id', 'user_id']) {
+      for (const column of ['stripe_schedule_id', 'tenant_id', 'user_id']) {
         const row = saveRow(org, `sub_af_cols_${column}_${RUN}`, {
           [column]: column === 'trial_end' ? at(0) : newId(),
         });

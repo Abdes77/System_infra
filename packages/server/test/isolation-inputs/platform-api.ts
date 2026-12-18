@@ -91,6 +91,30 @@ export const functions: PlatformInputs = {
   signup_mark_paid: {
     args: [{ type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: FOREIGN }],
   },
+  // The trial offer of a signup (migration 0642): plan, code and address name no tenant; the
+  // address swapped for B's owner's (or B's ids of another kind) answers at most an offer's id,
+  // days and card rule, no tenant, signup or user of B. It changes nothing.
+  trial_offer_resolve: {
+    args: [
+      { type: 'text', value: () => 'isolation' },
+      { type: 'text', value: () => null },
+      {
+        type: 'text',
+        value: (t) => t.ownerEmail,
+        id: 'ownerEmail',
+        swap: ['ownerEmail', ...FOREIGN],
+      },
+    ],
+  },
+  // The offer stored on a started signup (migration 0642): B's own signup, or B's ids of another
+  // kind, with an id that is no offer is refused (`OFFER_NOT_VALID`, `SIGNUP_NOT_FOUND`) and
+  // changes nothing; the client app passes the signup it just created for its own user.
+  signup_set_offer: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+      { type: 'uuid', value: () => newId() },
+    ],
+  },
   provision_tenant: {
     args: [
       { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: FOREIGN },

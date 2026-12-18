@@ -17,9 +17,21 @@ export const signup = {
         seats: z.number().int().optional(),
         /** The plan; the default plan when absent. */
         planKey: z.string().optional(),
+        /** A campaign code (`?offer=` of the link); trimmed and lower-cased. */
+        offer: z.string().trim().toLowerCase().max(40).optional(),
       }),
     )
-    .output(z.object({ signupId: z.string(), checkoutUrl: z.string() })),
+    .output(
+      z.object({
+        signupId: z.string(),
+        /** Where the browser goes next; always set while only trials with card exist. */
+        checkoutUrl: z.string().optional(),
+        /** The trial the signup got: a plan, prospect or campaign offer. Absent: no trial. */
+        trial: z.object({ days: z.number().int(), cardRequired: z.boolean() }).optional(),
+        /** Whether a six-digit code must be checked next (a card-less trial). */
+        verify: z.boolean().optional(),
+      }),
+    ),
   status: procedure({ feature: 'core', scope: 'app', effect: 'read' })
     .input(z.object({ signupId: z.string() }))
     .output(

@@ -22,7 +22,8 @@ const FUNCTIONS = words(`resolve_host tenant_runtime template_version latest_tem
   signup_create signup_create_staff signup_get signup_mark_paid provision_tenant
   billing_set_past_due handoff_create handoff_redeem branding_set usage_add funnel_track
   sweep_tenants job_cursor_get job_cursor_set billing_stage billing_state tenant_set_plan
-  plans_public billing_advance billing_notices_claim billing_notice_sent`).sort();
+  plans_public billing_advance billing_notices_claim billing_notice_sent trial_offer_resolve
+  signup_set_offer`).sort();
 const TABLES = words(`databases tenants tenant_domains features plans plan_features
   tenant_overrides tenant_billing signups funnel_events handoffs usage_daily templates
   template_versions staff_audit job_cursors billing_policy trial_offers trial_uses
@@ -374,6 +375,41 @@ describe('platform_api (§3, R30)', () => {
       const [domains, funnel] = [row.domains, row.funnel].map((t) => JSON.parse(String(t)));
       expect({ ...row, domains, funnel }).toEqual({ ...tenant, ...rest, ...links });
       expect(await pa().signup_get(s.id)).toEqual({ ...s, status: 'provisioned', tenantId });
+    });
+
+    it('provisions a paid signup with a card offer: trial offer on the billing row, one trial_uses row, uses + 1, once', async () => {
+      const offer = uuid();
+      const code = `c-${RUN}-card`;
+      await sql(
+        `insert into platform.trial_offers (id, scope, code, plan_key, days, card_required, created_by)
+         values ($1::uuid, 'campaign', $2, $3, 14, true, $4::uuid)`,
+        [offer, code, PLAN, uuid()],
+      );
+      const started = await pa().signup_create(input());
+      expect(await pa().trial_offer_resolve(PLAN, code.toUpperCase(), started.email)).toEqual({
+        id: offer,
+        days: 14,
+        cardRequired: true,
+      });
+      expect(await pa().signup_set_offer(started.id, offer)).toEqual(started);
+      await pa().signup_mark_paid(started.id);
+      const [tenantId, owner] = [uuid(), uuid()];
+      const host = `${started.subdomain}.${DOMAIN}`;
+      expect(await pa().provision_tenant(started.id, tenantId, owner, host)).toBe(tenantId);
+      const read = async () =>
+        (
+          await sql(
+            `select (select trial_offer_id::text from platform.tenant_billing where tenant_id = $1::uuid) as offer,
+                  (select uses from platform.trial_offers where id = $2::uuid) as uses,
+                  (select json_agg(json_build_array(offer_id, email_hash, ip_hash, card_required))
+                     from platform.trial_uses where tenant_id = $1::uuid)::text as used`,
+            [tenantId, offer],
+          )
+        ).map((r) => ({ ...r, used: JSON.parse(String(r.used)) }));
+      const want = [{ offer, uses: 1, used: [[offer, sha256(started.email), null, true]] }];
+      expect(await read()).toEqual(want);
+      expect(await pa().provision_tenant(started.id, uuid(), uuid(), host)).toBe(tenantId);
+      expect(await read()).toEqual(want);
     });
 
     it('is idempotent per signup: again it returns the tenant id and changes nothing', async () => {
@@ -771,6 +807,8 @@ describe('platform_api (§3, R30)', () => {
       ['signup_get', (a) => pa().signup_get(a.signup.id)],
       ['signup_mark_paid', (a) => pa().signup_mark_paid(a.signup.id)],
       ['provision_tenant', (a) => pa().provision_tenant(a.signup.id, uuid(), uuid(), a.host)],
+      ['trial_offer_resolve', (a) => pa().trial_offer_resolve(PLAN, null, a.signup.email)],
+      ['signup_set_offer', (a) => failure(pa().signup_set_offer(a.signup.id, uuid()))],
       ['billing_set_past_due', (a) => pa().billing_set_past_due(a.tenantId, ago(1))],
       ['billing_state', (a) => pa().billing_state(a.tenantId)],
       ['billing_stage', (a) => pa().billing_stage(a.tenantId)],

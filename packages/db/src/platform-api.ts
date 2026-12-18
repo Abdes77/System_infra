@@ -34,6 +34,7 @@ import type {
   TemplateVersion,
   TenantRef,
   TenantRuntime,
+  TrialOfferMatch,
   UsageItem,
 } from './contract.ts';
 import { PlatformApiError } from './contract.ts';
@@ -62,6 +63,8 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'DOMAIN_NOT_FOUND',
   'UNKNOWN_PROVIDER',
   'ROUTE_TAKEN',
+  'SIGNUP_NOT_STARTED',
+  'OFFER_NOT_VALID',
 ]);
 
 type Sql = ReturnType<typeof postgres>;
@@ -375,6 +378,26 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     },
     async signup_mark_paid(id) {
       const r = await first('select * from platform_api.signup_mark_paid($1::uuid)', [id]);
+      return signupOf(r as Row);
+    },
+    async trial_offer_resolve(planKey, code, email) {
+      const r = await first(
+        'select * from platform_api.trial_offer_resolve($1::text, $2::text, $3::text)',
+        [planKey, code, email],
+      );
+      if (!r) return null;
+      const offer: TrialOfferMatch = {
+        id: r.id as string,
+        days: r.days as number,
+        cardRequired: r.card_required as boolean,
+      };
+      return offer;
+    },
+    async signup_set_offer(signupId, offerId) {
+      const r = await first('select * from platform_api.signup_set_offer($1::uuid, $2::uuid)', [
+        signupId,
+        offerId,
+      ]);
       return signupOf(r as Row);
     },
     async provision_tenant(signupId, tenantId, ownerUserId, hostname) {

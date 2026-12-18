@@ -97,6 +97,10 @@ const SURFACE: Record<string, Surface> = {
   signup_get: at('CF-7'),
   signup_mark_paid: at('CF-7', 'recommended'),
   provision_tenant: at('CF-7', 'recommended'),
+  // CF-7 too: the trial offers of track T06B (migration 0642; pg_temp last): the offer a plan,
+  // code and address get; an offer stored on a started signup after it is checked again.
+  trial_offer_resolve: at('CF-7'),
+  signup_set_offer: at('CF-7', 'recommended'),
   // CF-8: domains, usage, funnel, job cursors, templates, the staff name of a hand-off, the stage,
   // and the reference rates (public data of no tenant, track T14P; migration 1499 puts pg_temp last).
   billing_stage: at('CF-8'),
@@ -889,6 +893,20 @@ describe('the chain, as erp_client, from no id at all', () => {
         ],
       );
       expect(created[0]?.status).toBe('started');
+      // The trial offers (migration 0642): resolved for any plan and address; an id that is no
+      // offer is refused, so the signup keeps no offer.
+      expect(
+        (
+          await q(callText('trial_offer_resolve', ['text', 'text', 'text']), [
+            'isolation',
+            null,
+            w.b.ids.ownerEmail,
+          ])
+        ).code,
+      ).toBeNull();
+      expect(
+        (await q(callText('signup_set_offer', ['uuid', 'uuid']), [signupId, newId()])).code,
+      ).toBe('P0001');
       const [paid] = await rowsOf(q, 'signup_mark_paid', ['uuid'], [signupId]);
       expect(paid?.status).toBe('paid');
     });

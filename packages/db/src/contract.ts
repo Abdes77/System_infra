@@ -197,6 +197,14 @@ export interface Signup extends SignupInput {
   tenantId: string | null;
   createdAt: Date;
 }
+/** The trial offer a signup gets (`platform_api.trial_offer_resolve`, docs/design/part-06.md 3.3). */
+export interface TrialOfferMatch {
+  id: string;
+  /** The trial's length in days (1 to 90). */
+  days: number;
+  /** True: a Stripe subscription with a trial period; false: a card-less trial (T06BS07b). */
+  cardRequired: boolean;
+}
 export interface HandoffTicket {
   id: string;
   /** Shown once; only its SHA-256 is stored. */
@@ -257,6 +265,21 @@ export interface PlatformApi {
   signup_create_staff(input: SignupInput): Promise<Signup>;
   signup_get(id: string): Promise<Signup | null>;
   signup_mark_paid(id: string): Promise<Signup>;
+  /**
+   * The first active offer with uses left for the plan: the campaign of `code` (null skips it),
+   * the prospect offer of `email`, the plan's offer. Null: no trial.
+   */
+  trial_offer_resolve(
+    planKey: string,
+    code: string | null,
+    email: string,
+  ): Promise<TrialOfferMatch | null>;
+  /**
+   * Stores the offer on a started signup after checking it again (active, in time, uses left,
+   * the signup's plan and, for a prospect offer, its address). `SIGNUP_NOT_FOUND`,
+   * `SIGNUP_NOT_STARTED`, `OFFER_NOT_VALID`.
+   */
+  signup_set_offer(signupId: string, offerId: string): Promise<Signup>;
   provision_tenant(
     signupId: string,
     tenantId: string,
@@ -504,7 +527,9 @@ export type PlatformErrorCode =
   | 'DOMAIN_TAKEN'
   | 'DOMAIN_NOT_FOUND'
   | 'UNKNOWN_PROVIDER'
-  | 'ROUTE_TAKEN';
+  | 'ROUTE_TAKEN'
+  | 'SIGNUP_NOT_STARTED'
+  | 'OFFER_NOT_VALID';
 
 // ---------- write path (tenancy.md §5) ----------
 

@@ -88,5 +88,7 @@
   "EXECUTE on platform_api.plans_public",
   "EXECUTE on platform_api.billing_advance",
   "EXECUTE on platform_api.billing_notices_claim",
-  "EXECUTE on platform_api.billing_notice_sent"
+  "EXECUTE on platform_api.billing_notice_sent",
+  "EXECUTE on platform_api.trial_offer_resolve",
+  "EXECUTE on platform_api.signup_set_offer"
 ]

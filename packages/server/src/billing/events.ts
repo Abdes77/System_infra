@@ -46,7 +46,7 @@ const dateOf = (seconds: number | null | undefined): Date | null =>
 const signupOf = (metadata: Stripe.Metadata | null | undefined): string | null =>
   metadata?.signupId ?? null;
 
-/** What a Stripe subscription says about the tenant's row: status, seats, period. */
+/** What a Stripe subscription says about the tenant's row: status, seats, period, trial. */
 export function subscriptionFields(sub: Stripe.Subscription): SubscriptionFields {
   const item = sub.items.data[0];
   return {
@@ -56,6 +56,9 @@ export function subscriptionFields(sub: Stripe.Subscription): SubscriptionFields
     seats: item?.quantity ?? 1,
     periodStart: dateOf(item?.current_period_start),
     periodEnd: dateOf(item?.current_period_end),
+    // A trial with card (design 2.15): `billing_state` reads `trial_end` (its rule 4).
+    trialStart: dateOf(sub.trial_start),
+    trialEnd: dateOf(sub.trial_end),
     cancelAtPeriodEnd: sub.cancel_at_period_end,
     canceledAt: dateOf(sub.canceled_at),
     endedAt: dateOf(sub.ended_at),
