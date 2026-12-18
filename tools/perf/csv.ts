@@ -51,11 +51,20 @@ export function ratioPercent(main: number, reporting: number): number {
   return Math.round(((reporting - main) / main) * 100);
 }
 
+/**
+ * Whether the copy's median is more than 20 % above the database's, on the exact medians (the
+ * whole percent of `ratioPercent` would let 20.4 % pass).
+ */
+export function overLimit(main: number, reporting: number): boolean {
+  ratioPercent(main, reporting);
+  return (reporting - main) * 100 > LIMIT_PERCENT * main;
+}
+
 /** The KPI_LOG.md row of the reading. */
 export function kr2Row(date: string, tag: string, main: Reading, reporting: Reading): string {
   const pct = ratioPercent(main.p50, reporting.p50);
   const signed = `${pct > 0 ? '+' : ''}${pct}`;
-  const verdict = pct <= LIMIT_PERCENT ? 'met' : 'over 20 %';
+  const verdict = overLimit(main.p50, reporting.p50) ? 'over 20 %' : 'met';
   return `| ${date} | ${tag} | KR2 | main p50 ${main.p50} ms; reporting p50 ${reporting.p50} ms; ${signed} % | recorded; target at most 20 % slower: ${verdict} |`;
 }
 
@@ -74,10 +83,18 @@ export function differs(main: Exported, reporting: Exported): string | null {
 
 /**
  * The reason a run is not proven: the stand-in's backend must have changed state after the export
- * began (`copy`), and no such backend may have changed during an export without the copy.
+ * began (`copy`), and no such backend may have changed during an export without the copy. A read
+ * that fell back to the database itself (`fellBack`: a `reporting.fallback` line during the
+ * export) is not proven either: the copy's state check alone also changes the backend's state.
  */
-export function copyProof(copy: boolean, changedAt: number | null, began: number): string | null {
+export function copyProof(
+  copy: boolean,
+  changedAt: number | null,
+  began: number,
+  fellBack = false,
+): string | null {
   const ran = changedAt !== null && changedAt > began;
+  if (copy && fellBack) return 'an export with the copy fell back to the database itself';
   if (copy && !ran) return 'an export with the copy did not run on the copy';
   if (!copy && ran) return 'an export without the copy ran on the copy';
   return null;
@@ -145,19 +162,31 @@ export async function main(): Promise<void> {
       await c.query('commit');
     });
 
-    const standIn = `perf_csv_${newId().slice(0, 8)}`;
+    // The random end of the id: its start is the time, the same for runs a minute apart.
+    const standIn = `perf_csv_${newId().replaceAll('-', '').slice(-12)}`;
     const reportingEnv = reportingStandInEnv('main', standIn);
-    const run = async (copy: boolean): Promise<{ ms: number; out: Exported; began: number }> => {
+    const run = async (
+      copy: boolean,
+    ): Promise<{ ms: number; out: Exported; began: number; fellBack: boolean }> => {
       const saved = Object.fromEntries(Object.keys(reportingEnv).map((k) => [k, process.env[k]]));
       if (copy) Object.assign(process.env, reportingEnv);
+      // A read of the copy that runs on the database itself writes `reporting.fallback` (the first
+      // one of the process always: its limit is per 10 s, and the run stops at the first one).
+      let fellBack = false;
+      const warn = console.warn;
+      console.warn = (...args: unknown[]) => {
+        if (String(args[0]).startsWith('reporting.fallback')) fellBack = true;
+        warn(...args);
+      };
       const began = Date.now();
       const start = performance.now();
       try {
         const res = await answer<Exported>(viewer.call('records.exportCsv', { typeId: DEAL }));
         const ms = performance.now() - start;
         if (res.status !== 200) throw new Error(`the export answered ${res.status}`);
-        return { ms, out: res.data, began };
+        return { ms, out: res.data, began, fellBack };
       } finally {
+        console.warn = warn;
         for (const [k, v] of Object.entries(saved)) {
           if (v === undefined) delete process.env[k];
           else process.env[k] = v;
@@ -166,7 +195,8 @@ export async function main(): Promise<void> {
     };
     const checked = async (copy: boolean): Promise<{ ms: number; out: Exported }> => {
       const r = await run(copy);
-      const why = notMeasured(r.out) ?? copyProof(copy, await changedAtOf(standIn), r.began);
+      const why =
+        notMeasured(r.out) ?? copyProof(copy, await changedAtOf(standIn), r.began, r.fellBack);
       if (why) throw new Error(why);
       return r;
     };
@@ -201,7 +231,7 @@ export async function main(): Promise<void> {
         reporting,
       ),
     );
-    if (ratio > LIMIT_PERCENT) {
+    if (overLimit(main.p50, reporting.p50)) {
       console.error(`kr2: the copy is ${ratio} % slower, over ${LIMIT_PERCENT} %`);
       process.exitCode = 1;
     }

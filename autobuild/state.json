@@ -4,16 +4,7 @@
   "started_at": "2026-12-18T06:34:57Z",
   "runner": "016VpDmk2rLkBb6BY7pTjP86",
   "lean": true,
-  "current": {
-    "id": "TS9AS06",
-    "phase": "review",
-    "attempt": 1,
-    "base": "d4f955134637530a979957b9cfd7813cdf9bb0ac",
-    "issued": false,
-    "issued_at": "2026-12-18T15:52:10Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS9AS01": {
       "status": "done",
@@ -56,8 +47,12 @@
       "review": "applied"
     },
     "TS9AS06": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T17:18:37Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TS9AS07": {
       "status": "todo",

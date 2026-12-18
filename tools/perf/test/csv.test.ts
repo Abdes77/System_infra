@@ -1,6 +1,6 @@
 // KR2 (TS9AS06): the ratio, the log row and the "not measured" rules of `pnpm perf:csv`.
 import { describe, expect, it } from 'vitest';
-import { copyProof, differs, kr2Row, notMeasured, ratioPercent } from '../csv.ts';
+import { copyProof, differs, kr2Row, notMeasured, overLimit, ratioPercent } from '../csv.ts';
 
 describe('ratioPercent', () => {
   it('is the change of the copy against the database, in whole percent', () => {
@@ -26,6 +26,13 @@ describe('kr2Row', () => {
     expect(kr2Row('d', 't', r(100), r(121))).toContain('over 20 %');
     expect(kr2Row('d', 't', r(100), r(120))).toContain(': met');
   });
+  it('judges the exact medians, not the rounded percent', () => {
+    expect(overLimit(100, 120)).toBe(false);
+    expect(overLimit(100, 120.4)).toBe(true);
+    expect(kr2Row('d', 't', r(100), r(120.4))).toContain(
+      '+20 % | recorded; target at most 20 % slower: over 20 %',
+    );
+  });
   it('writes a minus sign for a faster copy', () => {
     expect(kr2Row('d', 't', r(100), r(90))).toContain('; -10 % |');
   });
@@ -50,5 +57,9 @@ describe('not measured', () => {
     expect(copyProof(false, null, 1000)).toBeNull();
     expect(copyProof(false, 500, 1000)).toBeNull();
     expect(copyProof(false, 2000, 1000)).toMatch(/ran on the copy/);
+  });
+  it('does not take a fallback to the database itself as a run on the copy', () => {
+    expect(copyProof(true, 2000, 1000, true)).toMatch(/fell back/);
+    expect(copyProof(true, 2000, 1000, false)).toBeNull();
   });
 });

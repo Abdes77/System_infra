@@ -926,3 +926,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | S081 | K6 | navigation p95 75.1 ms; shell 299.57 kB gzip | target met; visited p95 75.1 ms, hovered p95 42.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | TS9AS06 | KR2 | main p50 8570 ms; reporting p50 8704.5 ms; +2 % | recorded; target at most 20 % slower: met |
 | 2026-12-18 | TS9AS06 | KR2 | main p50 10089.8 ms; reporting p50 9527.8 ms; -6 % | recorded; target at most 20 % slower: met |
+| 2026-12-18 | TS9AS06 | KR2 | main p50 9146.3 ms; reporting p50 8815.4 ms; -4 % | recorded; target at most 20 % slower: met |
+| 2026-12-18 | TS9AS06 | KR2 | main p50 8875.3 ms; reporting p50 8519.2 ms; -4 % | recorded; target at most 20 % slower: met |
