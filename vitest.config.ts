@@ -28,6 +28,7 @@ const nodePackages = [
   'api-contract*',
   'server*',
   'egress',
+  'knowledge',
 ];
 const testFile = '**/*.test.{ts,tsx}';
 

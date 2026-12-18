@@ -60,6 +60,11 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   inbox_threads: { restore: 'restore' },
   inbox_lead_state: { restore: 'restore' },
   module_settings: { restore: 'restore' },
+  // TKNW: the knowledge sources and facts are the tenant's configuration and data; the crawl's
+  // frontier is derived from them (a restored page with a stale hash is only read again).
+  knowledge_sources: { restore: 'restore' },
+  knowledge_items: { restore: 'restore' },
+  knowledge_crawl_pages: { restore: 'restore' },
   // T08E: a workflow's published bodies, its runs and their approvals go back with the records and
   // the configuration they act on; schedules are armed from the configuration (`workflows.arm`
   // arms anew a row whose job is no longer pending). Pages of at most about 10 MB: a body is at
