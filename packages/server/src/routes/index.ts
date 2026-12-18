@@ -9,6 +9,7 @@ import { healthRoute, readinessRouteWith } from './health.ts';
 import { hooksRoute } from './hooks.ts';
 import { inboxHooksRoute } from './inbox-hooks.ts';
 import { manifestRoute } from './manifest.ts';
+import { oauthCallbackRoute } from './oauth-callback.ts';
 import { openapiRoute } from './openapi.ts';
 import type { RouteModule } from './types.ts';
 
@@ -26,5 +27,6 @@ export const routes: readonly RouteModule[] = [
   hooksRoute,
   inboxHooksRoute(),
   manifestRoute,
+  oauthCallbackRoute,
   openapiRoute,
 ];

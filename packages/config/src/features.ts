@@ -209,6 +209,11 @@ export const FEATURES = [
       'Module settings: read and change the typed settings modules declare, per workspace; off unless granted',
   },
   {
+    key: 'connectors.oauth',
+    description:
+      'OAuth 2 sign-in of connections to outside systems (authorization code with PKCE, client credentials, refresh); off unless granted',
+  },
+  {
     key: 'api.keys',
     description:
       'The API reference page and, with T09A, API keys, the public API under /api/v1 and the apiKeys.* procedures; off unless granted',
