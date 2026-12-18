@@ -107,7 +107,15 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TRST1 | merge-fix review | second look at the independent review of the merge review's fixes (record-layout guard and swap recheck, per-page layout recheck in the count) (done on Opus at high) | cbb05d80, 67a4ca9f |
 | TPERF | TPERFS03 | second look at the independent review (`docs/REQUIREMENTS.md` section 12) of the scoped-read change: `orgUnit` reads served through the record index (done on Opus at high; Fable second look owed) | `7f29831d`, `9eeefb1f` |
 | TPERF | TPERFS06a (review) | second look at the review of the change to the isolation test CF-9 (`packages/server/test/isolation/client-functions.test.ts`; reviewed on Opus at high) | `6f962166`, `6fc8ca9b` |
-| T20A | plan review | completeness and architecture critic of the plan (run on Opus at high; chain B runs without Fable) | `autobuild/PLAN_REVIEW.md` on `claude/final-build-t20a` |
+| T20A | plan review | completeness and architecture critic of the plan (run on Opus at high; chain B runs without Fable) | `autobuild/archive/T20A/PLAN_REVIEW.md` |
 | TVSP | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/archive/TVSP/PLAN_REVIEW.md` |
 | TVSP | TVSPS04 | review of the shared test setup (`packages/db/src/testing.ts`, `tools/db/global-setup.mjs`, `tools/db/lib.mjs`, `vitest.config.ts`): no review passed its gate (the split test run timed out), so the step is "not reviewed"; a first review is owed, then the Fable look | `git log --oneline --grep '^TVSPS04'`: 7fa01cb1, 09e06ec4 |
 | TVSP | TVSPS05a | second look at the review of the changed isolation and permission test helpers (`packages/server/test/isolation/world.ts`, `packages/server/test/permissions/support.ts`, `packages/permissions/test/matrix/part-03.test.ts`, `packages/server/test/email/tenant-support.ts`; no product code; reviewed on Opus at high, K1 and K2 pass) | 8288033f, f95aecb4 |
+| T20A | T20AS02 | second look at the independent isolation review of the portal host mapping (done on Opus at high) | `autobuild/archive/T20A/reports/T20AS02.review.md` |
+| T20A | T20AS08 | second look at the independent sign-in review of the portal code start (done on Opus at high) | `autobuild/archive/T20A/reports/T20AS08.review.md` |
+| T20A | T20AS09 | second look at the independent sign-in review of code verify and portal sessions (done on Opus at high) | `autobuild/archive/T20A/reports/T20AS09.review.md` |
+| T20A | T20AS10 | second look at the independent review of the portal session access, the containment cases and tenancy §6.4, §7.4, §9 (done on Opus at high) | `autobuild/archive/T20A/reports/T20AS10.review.md` |
+| T20A | T20AS11 | second look at the independent review of the portal settings procedures (done on Opus at high) | `autobuild/archive/T20A/reports/T20AS11.review.md` |
+| T20A | T20AS12 | second look at the independent review of the portal user procedures (done on Opus at high) | `autobuild/archive/T20A/reports/T20AS12.review.md` |
+| T20A | T20AS14 | second look at the independent isolation review of the portal suite and K1 coverage (done on Opus at high) | `autobuild/archive/T20A/reports/T20AS14.review.md` |
+| T20A | T20AS15 | the end-to-end Fable review of the portal sign-in and session flow (done on Opus at high) | `autobuild/archive/T20A/reports/T20AS15.review.md` |
