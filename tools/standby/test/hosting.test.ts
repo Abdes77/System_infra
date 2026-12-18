@@ -412,6 +412,23 @@ describe('the driver vercel against the stand-in', () => {
     assertNoValue(r.text, 'the output');
   });
 
+  it('fetches a production commit the checkout lacks without making the clone shallow', async () => {
+    const api = await fake({ placeIn: () => ['fra1'] });
+    const cwd = folder();
+    stagesDone(cwd);
+    const root = folder();
+    const cmd = runner((c) => (c.args.includes('cat-file') ? 1 : 0));
+    const r = await run(RESUME, { cwd, root, hosting: { vercelBaseUrl: api.url, run: cmd.run } });
+    expect(r.code, r.text).toBe(0);
+    const fetches = cmd.ran
+      .filter((c) => c.args.includes('fetch'))
+      .map((c) => [c.command, ...c.args].join(' '));
+    expect(fetches).toEqual([
+      `git -C ${root} fetch origin ${FAKE_COMMIT}`,
+      `git -C ${root} fetch origin ${FAKE_COMMIT}`,
+    ]);
+  });
+
   it('a failing command of the fallback stops the stage; a deployment without a commit is refused', async () => {
     const api = await fake({ placeIn: () => ['fra1'] });
     const cwd = folder();
@@ -503,6 +520,18 @@ describe('the refusal before stage 1', () => {
       }
     });
   }
+
+  it('refuses a malformed STANDBY_AFTER_SWITCH before stage 1', async () => {
+    const cwd = folder();
+    const r = await run(['--disaster', '--confirm', NAMES.join(',')], {
+      cwd,
+      env: env({ STANDBY_AFTER_SWITCH: 'jobs:rebuild,$(true)' }),
+    });
+    expect(r.code).toBe(1);
+    expect(r.text).toMatch(/standby:switch refused: .*not a package script name/);
+    expect(r.called).toEqual([]);
+    expect(existsSync(join(cwd, DEFAULT_STATE_FILE))).toBe(false);
+  });
 
   it('the command line refuses --driver local: it has no caller to pass the function', () => {
     let out = '';

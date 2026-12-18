@@ -400,7 +400,9 @@ export function vercelDriver(options = {}) {
     let added = false;
     try {
       if ((await run('git', ['-C', root, 'cat-file', '-e', `${commit}^{commit}`], { env })) !== 0) {
-        await step('git', ['-C', root, 'fetch', '--depth', '1', 'origin', commit]);
+        // No `--depth`: in a full clone it would mark the commit shallow and cut the operator's
+        // history there; a shallow clone stays as shallow as it was.
+        await step('git', ['-C', root, 'fetch', 'origin', commit]);
       }
       await step('git', ['-C', root, 'worktree', 'add', '--detach', checkout, commit]);
       added = true;

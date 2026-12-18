@@ -50,7 +50,7 @@ import { pathToFileURL } from 'node:url';
 import { unsafeRoleReason } from '../../packages/db/src/role-safety.ts';
 import { root as repoRoot } from '../db/lib.mjs';
 import { logRow, stepTag } from '../kpi/k3.mjs';
-import { afterStage } from './after-switch.mjs';
+import { afterStage, parseAfterSwitch } from './after-switch.mjs';
 import { loadStandbyConfig, requireSource } from './config.mjs';
 import {
   DEFAULT_HOSTING_WAITS,
@@ -877,6 +877,9 @@ export async function runSwitch(options = {}) {
       Array.isArray(targets) && targets.length === 0
         ? undefined
         : prepareHosting(targets, env, { driver: args.driver, local: hostingOptions.local });
+    // The after-commands are read now too: a malformed STANDBY_AFTER_SWITCH is refused before
+    // stage 1, not found after the hosting already points at the standby.
+    if (hosting) parseAfterSwitch(env.STANDBY_AFTER_SWITCH);
     const resumeAt = state ? nextStage(state) : undefined;
     for (const line of planLines({
       mode,
