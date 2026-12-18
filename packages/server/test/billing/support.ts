@@ -34,7 +34,7 @@ export async function ensureStandardPlan(): Promise<void> {
       `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict do nothing`,
     );
     // A helper plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), this one does not; nor does it have `org.units`, which no plan has.
-    // A feature added later starts off: no plan has it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `device.copy`, `offline.use`, the three `notifications.*` keys, the two `print.*` keys `inbox.*`, `schedule.*`, `access.rules`, `views.core`, `settings.module` and the two `reports.*` keys are granted by override; `changes.feed` of part 6 too).
+    // A feature added later starts off: no plan has it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `device.copy`, `offline.use`, the three `notifications.*` keys, the two `print.*` keys `inbox.*`, `schedule.*`, `access.rules`, `views.core`, `settings.module`, the two `reports.*` keys and `api.keys` are granted by override; `changes.feed` of part 6 too).
     for (const key of FEATURE_KEYS.filter(
       (k) =>
         k !== 'admin.core' &&
@@ -66,6 +66,7 @@ export async function ensureStandardPlan(): Promise<void> {
         k !== 'records.formulas' &&
         !k.startsWith('print.') &&
         !k.startsWith('inbox.') &&
+        k !== 'api.keys' &&
         k !== 'tenant_restore' &&
         k !== 'views.core' &&
         k !== 'settings.module' &&

@@ -220,3 +220,4 @@ code).
 | T06A | T06AS09 | only if its `Repairs:` is not "none": independent isolation review of the hardening repairs (done on Opus at high) | not owed: T06AS09 made no repair (Repairs: none, tests and THREAT_MODEL only) |
 | T06A | T06AS10b | only if it changed product code: independent review of the optimize changes to the feed's isolation and permission code (done on Opus at high) | not owed: T06AS10b changed no product code (all KFD readings met on the first run) |
 | T06A | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/PLAN_REVIEW.md` |
+| T09D | plan review | completeness and architecture critic of the plan (run on Opus at high; no Fable in chain B) | `autobuild/archive/T09D/PLAN_REVIEW.md` |

@@ -14,7 +14,9 @@ catalog:
   "@noble/hashes": 2.4.0
   "@orpc/client": 1.17.3
   "@orpc/contract": 1.17.3
+  "@orpc/openapi": 1.17.3
   "@orpc/server": 1.17.3
+  "@orpc/zod": 1.17.3
   "@playwright/test": 1.65.2
   "@puckeditor/core": 0.24.2
   "@react-pdf/renderer": 4.9.2

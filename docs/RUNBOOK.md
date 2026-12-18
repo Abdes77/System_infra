@@ -208,6 +208,9 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
 6. Part 4 (track T04): its release sets `MIN_CLIENT_BUILD` to its own build id once, so every
    open page loads the build that knows the action `openModal` (one refresh prompt for
    everyone; `docs/HUMAN_TODO.md` item 5.T04-1).
+7. After a release, run `pnpm contract:export` on main and commit the three files
+   (`contracts/<date>-<build id>.json`, `-admin.json`, `-public.json`). `pnpm check:contract` keeps
+   public procedures for 365 days from that export.
 
 ## Extend a tenant's grace period
 
