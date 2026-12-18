@@ -10,6 +10,18 @@ import { STAFF_PERMISSIONS } from './roles.ts';
 const tenantId = z.object({ tenantId: z.string() });
 const opaque = z.record(z.string(), z.unknown());
 
+// The health of a tenant (the fleet section at the end of this file explains the figures).
+export const healthStateSchema = z.enum(['ok', 'watch', 'bad']);
+export type HealthStateValue = z.infer<typeof healthStateSchema>;
+
+/** Why a tenant is not `ok`; `near_limit` names its metric, its value and its limit. */
+export const healthReasonSchema = z.object({
+  code: z.enum(['errors_high', 'jobs_failing', 'near_limit', 'inactive', 'unreadable']),
+  metric: z.string().optional(),
+  value: z.number().optional(),
+  limit: z.number().optional(),
+});
+
 export const tenantSummarySchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -22,6 +34,14 @@ export const tenantSummarySchema = z.object({
   databaseId: z.string().optional(),
   /** `YYYY-MM-DD`: the latest day with `api_calls`; absent when there is none. */
   lastActiveDay: z.string().optional(),
+  /**
+   * The tenant's health snapshot (`tenants.list` sets it; codes and numbers only); `null` when it
+   * has none yet.
+   */
+  health: z
+    .object({ state: healthStateSchema, reasons: z.array(healthReasonSchema) })
+    .nullable()
+    .optional(),
 });
 
 /** What the tenant page shows: the summary plus plan, hostnames, billing state, members and template. */
@@ -101,6 +121,8 @@ const tenants = {
         planKey: z.string().optional(),
         region: z.string().optional(),
         databaseId: z.string().optional(),
+        /** Active tenants whose health snapshot has this state (a closed tenant's never counts). */
+        health: healthStateSchema.optional(),
         sort: z.enum(['created_desc', 'name_asc']).optional(),
       }),
     )
@@ -928,17 +950,6 @@ const tenantRestore = {
 // support); `alerts.manage` acknowledges an alert and runs the isolation check now. Health holds
 // numbers, codes and dates; an alert's `title` and `body` come from the server's catalog, filled
 // with its parameters (ids, days, counts, codes), never a value of tenant data.
-export const healthStateSchema = z.enum(['ok', 'watch', 'bad']);
-export type HealthStateValue = z.infer<typeof healthStateSchema>;
-
-/** Why a tenant is not `ok`; `near_limit` names its metric, its value and its limit. */
-export const healthReasonSchema = z.object({
-  code: z.enum(['errors_high', 'jobs_failing', 'near_limit', 'inactive', 'unreadable']),
-  metric: z.string().optional(),
-  value: z.number().optional(),
-  limit: z.number().optional(),
-});
-
 /** One tenant's health snapshot (the row of `platform.tenant_health`), refreshed every 15 minutes. */
 export const tenantHealthSchema = z.object({
   tenantId: z.string(),
