@@ -25,8 +25,18 @@ export async function writeReports(
     );
   }
   const day =
-    typeof options.date === 'string' ? options.date : options.date.toISOString().slice(0, 10);
-  if (!DAY.test(day) || Number.isNaN(Date.parse(`${day}T00:00:00Z`))) {
+    typeof options.date === 'string'
+      ? options.date
+      : Number.isNaN(options.date.getTime())
+        ? ''
+        : options.date.toISOString().slice(0, 10);
+  // A real calendar day: `Date.parse` alone takes "2026-02-30" and rolls it over.
+  const parsed = Date.parse(`${day}T00:00:00Z`);
+  if (
+    !DAY.test(day) ||
+    Number.isNaN(parsed) ||
+    new Date(parsed).toISOString().slice(0, 10) !== day
+  ) {
     throw new EvalConfigError(`The run's date must be YYYY-MM-DD; got "${String(options.date)}".`);
   }
   const base = join(dir, `${day}-${options.task}`);

@@ -96,7 +96,14 @@ const failing = rowWith('demo.hurried', {
     },
   ],
 });
-const rows = [rowWith('demo.ready'), failing];
+const rows = [
+  rowWith('demo.ready'),
+  failing,
+  {
+    ...rowWith('demo.quiet', { scores: { [firstCriterion]: null } }),
+    judge: { ...rowWith('demo.quiet').judge, summary: `Fine ${ATTACK}` },
+  },
+];
 
 const PHYSICAL =
   /(margin|padding|border)-(left|right)|text-align:\s*(left|right)|(^|[\s;{])(left|right)\s*:/;
@@ -107,8 +114,9 @@ describe('renderReport', () => {
     expect(html).not.toContain('<script>');
     expect(html).not.toContain('<img src=x');
     expect(html).toContain('&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;');
-    // The customer line, the bot line, an action, a harness note and a failure.
-    expect(html.split('&lt;script&gt;').length - 1).toBeGreaterThanOrEqual(5);
+    // The customer line, the bot line, an action, a harness note, a failure and the judge's summary.
+    expect(html.split('&lt;script&gt;').length - 1).toBeGreaterThanOrEqual(6);
+    expect(html).toContain('Fine &lt;script&gt;');
   });
 
   it('has no script, no http URL and no physical direction', () => {
@@ -134,7 +142,7 @@ describe('renderReport', () => {
     ].map((heading) => html.indexOf(heading));
     expect(order.every((index) => index > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(html).toContain('1 of 2');
+    expect(html).toContain('2 of 3');
     expect(html).toContain(GENERIC_RUBRIC.criteria[0]?.title ?? '?');
     // A failing conversation comes first and is opened; a passing one is closed.
     const first = html.indexOf('id="c-demo-hurried-1"');
@@ -155,6 +163,8 @@ describe('renderReport', () => {
     expect(html).toContain("Judge's reason");
     expect(html).toContain('Reason.');
     expect(html).toContain('Bot did: capture: need =');
+    // A criterion the judge did not score says so.
+    expect(html).toContain('n/a');
     expect(html).toContain('<h3>Checks</h3>');
   });
 
@@ -174,6 +184,10 @@ describe('renderReport', () => {
     expect(html).toContain('INCOMPLETE');
     expect(html).toContain('Not played or judged');
     expect(html).toContain('The model answered 529.');
+    // The scenario that has no row still has its line in the scenario table.
+    const table = html.slice(html.indexOf('Scores by scenario'), html.indexOf('What failed'));
+    expect(table).toContain('demo.slow');
+    expect(table).toContain('no result');
   });
 
   it('shows the comparison with the baseline when there is one', () => {
@@ -217,6 +231,8 @@ describe('renderReport', () => {
     );
     expect(html).not.toMatch(/<\/span>pass</);
     expect(html).not.toMatch(/\d\.\d\d \/ 5/);
+    expect(html).toContain('Conversations without a broken rule');
+    expect(html).not.toContain('class="cell-good"');
   });
 });
 
@@ -224,9 +240,12 @@ describe('renderSummaryMarkdown', () => {
   it('is the verdict, the numbers and the failures in a few lines', () => {
     const markdown = renderSummaryMarkdown(input('live', rows));
     expect(markdown).toContain('## Evaluation: FAILED');
-    expect(markdown).toContain('| Scenarios passed | 1 of 2 |');
-    expect(markdown).toContain('| Mean overall score |');
-    expect(markdown).toContain(`| ${GENERIC_RUBRIC.criteria[0]?.title} |`);
+    expect(markdown).toContain('| Scenarios passed | 2 of 3 |');
+    expect(markdown).toMatch(/\| Mean overall score \| \d\.\d\d/);
+    // No baseline: the criterion line says so with a dash.
+    expect(markdown).toMatch(
+      new RegExp(`\\| ${GENERIC_RUBRIC.criteria[0]?.title} \\| \\d\\.\\d\\d \\| – \\|`),
+    );
     expect(markdown).toContain('- `demo.hurried`: Stated without support');
   });
 
@@ -257,12 +276,23 @@ describe('writeReports', () => {
       await expect(
         writeReports(dir, input('live', rows), { task: 'chat', date: '12/11/2026' }),
       ).rejects.toThrow(/YYYY-MM-DD/);
+      await expect(
+        writeReports(dir, input('live', rows), { task: 'chat', date: '2026-02-30' }),
+      ).rejects.toThrow(/YYYY-MM-DD/);
+      await expect(
+        writeReports(dir, input('live', rows), { task: 'chat', date: new Date('not a date') }),
+      ).rejects.toThrow(/YYYY-MM-DD/);
+      const fromTime = await writeReports(join(dir, 'time'), input('live', rows), {
+        task: 'chat',
+        date: new Date('2026-11-12T23:30:00Z'),
+      });
+      expect(fromTime.htmlFile).toBe(join(dir, 'time', '2026-11-12-chat.html'));
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
   });
 
   it('keeps aggregateScenarios usable on the same rows', () => {
-    expect(aggregateScenarios(rows, GENERIC_RUBRIC)).toHaveLength(2);
+    expect(aggregateScenarios(rows, GENERIC_RUBRIC)).toHaveLength(3);
   });
 });

@@ -237,6 +237,15 @@ function scenariosBlock(input: ReportInput): string {
       overalls.length === 0 ? null : overalls.reduce((a, b) => a + b, 0) / overalls.length;
     return `<tr class="cell-${kind === 'neutral' ? 'none' : kind}"><td><a href="#${anchor(first)}">${esc(id)}</a></td><td>${esc(first.suite)}</td><td>${esc(first.persona)}</td><td>${esc(first.profile)}</td><td>${esc(first.channel)}</td><td class="num">${live ? score(mean) : '–'}</td><td>${status(kind, label)}</td></tr>`;
   });
+  // A scenario that was not played or judged at all still has its line, as in the source's grid.
+  const missing = [...new Set(result.errors.map((error) => error.scenarioId))].filter(
+    (id) => !byScenario.has(id),
+  );
+  for (const id of missing) {
+    body.push(
+      `<tr class="cell-none" title="Not played or judged"><td>${esc(id)}</td><td>–</td><td>–</td><td>–</td><td>–</td><td class="num">–</td><td>${status('warning', 'no result')}</td></tr>`,
+    );
+  }
   const groups = (title: string, entries: RunResultGroups): string =>
     Object.keys(entries).length === 0
       ? ''
