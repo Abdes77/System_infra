@@ -12,6 +12,25 @@ export {
   updateCursor,
 } from './cursors.ts';
 export {
+  HEALTH_EVERY_SECONDS,
+  HEALTH_PAGE_SIZE,
+  HEALTH_READ_CONCURRENCY,
+  type HealthDeps,
+  healthPart,
+  readTenantHealth,
+  refreshHealthPage,
+  type TenantHealth,
+} from './health.ts';
+export {
+  HEALTH_RULES,
+  type HealthFacts,
+  type HealthReason,
+  type HealthReasonCode,
+  type HealthState,
+  healthOf,
+  worseState,
+} from './rules.ts';
+export {
   CREDITS_MIN_LEFT_MS,
   creditsPart,
   dayOf,

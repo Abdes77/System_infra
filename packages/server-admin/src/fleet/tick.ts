@@ -8,14 +8,15 @@
 // A part that throws is reported by a code and the tick goes on with the next part.
 //
 // This file holds the frame and the parts `credits` (the daily call of `runMonthlyCredits`) and
-// `sweep` (the daily delete of `isolation_checks` rows older than 90 days). The parts `isolation`,
-// `rules` and `health` are added by their own steps.
+// `sweep` (the daily delete of `isolation_checks` rows older than 90 days). `health` lives in
+// `health.ts` (T11DS02); the parts `isolation` and `rules` are added by their own steps.
 import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { reportableError, throttledReport, type WorkerHandle } from '@erp/jobs';
 import { reportError } from '@erp/server';
 import { runMonthlyCredits } from '../credits/run.ts';
 import { type CursorDbOption, claimSlot, readCursor, updateCursor } from './cursors.ts';
+import { healthPart } from './health.ts';
 
 export type FleetPartName = 'isolation' | 'rules' | 'credits' | 'health' | 'sweep';
 
@@ -229,7 +230,7 @@ export function sweepPart(deps: CursorDbOption = {}): FleetPart {
 
 /** The parts of a product tick, in their order. */
 export function defaultFleetParts(): FleetPart[] {
-  return [creditsPart(), sweepPart()];
+  return [creditsPart(), healthPart(), sweepPart()];
 }
 
 const reportFleetError = (error: unknown, info: { requestId: string }) =>
