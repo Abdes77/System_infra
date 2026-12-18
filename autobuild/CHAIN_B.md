@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-18 09:13: T09D gate (main 18577652 + bb9c94b5): every command exit 0 (e2e 2,081 s with 184 passed; frozen and e2e-gate reviewed), but pnpm verify took 1,020 s, over the 1,000 s limit. Decision: no merge on a verify over 1,000 s, because merging would in effect raise the limit. Main has also moved (6f44455e). Timing main alone on the same machine; T09D merges main and trims its own tests if they cost more than ~30 s. If main alone is already near or over 1,000 s, a verify-speed repair of main is needed before any chain B merge; reported to the owner.
+
 - 2026-12-18 07:33: T19A (14/14) and T09D (6/6) finished their steps and are closing, which frees two places. Started T21A (session_01LiNewz3fEXLSJVcNYBTDut) and T08D (session_01LiNewysvqpXLL4idgaVkmx); these were the only chain B tracks whose needs are all in main. Decision: T08D (workflow editor) builds only the parts with no screen; its screens go to UI_DEFERRED. T06C had no commit for 3 h but its session is connected and running, so it was left alone.
 
 - 2026-12-18 04:47: the old T11D session saved its work (9ad4d961) and stopped; its check-in trig_01YMnhTJnjdDyrdWUhrXTCnV is disabled (deleting it was blocked). New T11D session session_01LiNex2P3rGQzS3cQtQrC8t takes over and runs T11DS04 attempt 2.
