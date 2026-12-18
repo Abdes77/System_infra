@@ -213,3 +213,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-18 06:22 UTC: started TS9A (place freed by TSET). All startable scaling tracks now running.
 - 2026-12-18 06:35 UTC: T07D repair independently reviewed: OK TO MERGE. Waiting for T07D's new head after its main merge.
 - 2026-12-18 06:50 UTC: TOAU PR 60 independent review OK TO MERGE; S1 (refresh token loss) and S2 (connectors.core on refresh) sent to TOAU with its main merge.
+- 2026-12-18 07:42 UTC: TEVL merged (18577652, PR 61). constructor own-key fix added to TEVL2's spec. Local verify now ~998 s: owner's conversation asks for a TVSP2 (verify speed).
