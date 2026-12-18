@@ -451,6 +451,14 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   inbox_lead_state: (tenantId) => ({
     row: { tenant_id: tenantId, lead_id: newId(), type_id: newId() },
   }),
+  module_settings: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      module: 'test',
+      key: `test.k${newId().replaceAll('-', '').slice(-12)}`,
+      value: { n: 1 },
+    },
+  }),
   print_outputs: (tenantId) => ({
     row: {
       tenant_id: tenantId,

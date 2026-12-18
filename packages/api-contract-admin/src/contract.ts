@@ -64,9 +64,61 @@ export const staffMeSchema = z.object({
   permissions: z.array(z.string()),
 });
 
+/** One value of a module setting in a preset (`platform.module_setting_presets`). */
+export const settingPresetRowSchema = z.object({
+  preset: z.string(),
+  module: z.string(),
+  key: z.string(),
+  value: z.unknown(),
+  updatedAt: z.string(),
+  /** The staff id that wrote the value; null for a row written outside the staff API. */
+  updatedBy: z.string().nullable(),
+});
+export type SettingPresetRow = z.infer<typeof settingPresetRowSchema>;
+
+const settingPresetKey = z.object({ preset: z.string(), module: z.string(), key: z.string() });
+
+/**
+ * Presets of module settings (autobuild/SPEC.md Q37.121, Q37.123): a plan's preset
+ * (`plan:<plan key>`, for every tenant on that plan) or a named one (`[a-z][a-z0-9_-]{0,39}`) that
+ * `assign` gives one tenant instead of its plan's. Tenants only read the result.
+ */
+const settingPresets = {
+  /** The rows of one preset by module and key, one page at a time, and every preset name in use. */
+  list: adminProcedure('tenants.read')
+    .input(
+      z.object({
+        preset: z.string().min(1),
+        cursor: z.string().optional(),
+        limit: z.number().int().min(1).max(200).default(100),
+      }),
+    )
+    .output(
+      z.object({
+        rows: z.array(settingPresetRowSchema),
+        nextCursor: z.string().nullable(),
+        /** Every preset name that has a row, at most 500. */
+        presets: z.array(z.string()),
+      }),
+    ),
+  /** Sets one value of a preset, validated against the setting's declaration. */
+  set: adminProcedure('plans.write')
+    .input(settingPresetKey.extend({ value: z.unknown() }))
+    .output(settingPresetKey),
+  /** Removes one value of a preset; `removed` is false when there was none. */
+  remove: adminProcedure('plans.write')
+    .input(settingPresetKey)
+    .output(z.object({ removed: z.boolean() })),
+  /** Gives one tenant a named preset instead of its plan's; null returns it to its plan's. */
+  assign: adminProcedure('plans.write')
+    .input(z.object({ tenantId: z.string(), preset: z.string().nullable() }))
+    .output(z.object({ tenantId: z.string(), preset: z.string().nullable() })),
+};
+
 const staff = {
   /** Who the staff session is; both roles hold its permission. */
   me: adminProcedure('tenants.read').output(staffMeSchema),
+  settingPresets,
 };
 
 /** One approved kind of outside system, read from the code registry (no tenant data). */

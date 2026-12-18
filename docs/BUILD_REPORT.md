@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 28 findings, 22 closed by a test, 5 accepted, 1 open (F-18).
+- Security: 30 findings, 24 closed by a test, 5 accepted, 1 open (F-18).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -334,6 +334,8 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-26 | low | Concurrent jobs could pass the per-tenant limits of runs, connector calls and emails | closed by T08ES15 (`packages/server/test/workflows/limits-concurrent.test.ts`) |
 | F-27 | low | A read-only preview could decide approvals, retry and cancel runs | closed by T08ES15 (`packages/server/test/workflows/preview-guard.test.ts`) |
 | F-28 | medium | A runAs trigger workflow's placeholder could draw the label of a record its publisher cannot read | closed by T08ES15 (`packages/server/test/workflows/trigger-reads.test.ts`) |
+| F-29 | low | A text setting value holding half a surrogate pair passed validation and failed the database write with a 500 (tenant set and staff preset set) | closed by TSETS09 (`packages/server/test/isolation/settings-module.test.ts`) |
+| F-30 | low | staff.settingPresets.remove and the cursor of staff.settingPresets.list passed text the table cannot hold (a NUL character) to the database: a 500 | closed by TSETS09 (`packages/server-admin/test/settings-presets/setting-presets.test.ts`) |
 
 ## Skipped live checks
 
@@ -2898,6 +2900,27 @@ Verify: `pnpm verify` exit 0, 789.1 s, 898 files passed (17 skipped), 32,528 tes
 Not verified: no workspace deployment exists, so the alias was proven only through `createApp` in tests; no browser test of it exists (it waits with the screens); GitHub's checks of the pull request.
 
 For the chain session: Fable owed (rows written into `autobuild/FABLE_OWED.md`, each done on Opus at high): T19WS01 (second look at the review of the host alias), T19WS02 (sessions on the workspace host, foreign sessions and hand-offs refused), T19WS03 (the whole track: host alias, sessions, K1 case 11). Left for later: the residual risks of the `Workspace alias (track T19W)` row of `docs/THREAT_MODEL.md`: (a) a session issued on the workspace host is accepted on the tenant's own host by the frozen §6.2 rule (host-only cookie, so only a stolen cookie could be carried); (b) the connector egress guard refuses only hosts that resolve to a tenant, so in the client deployment `WORKSPACE_HOST` is not refused as a connector target (give the guard the alias); (c) in production the workspace host is same-site with `app.` and `admin.` and the session cookies are not `__Host-` cookies; (d) the DNS of `WORKSPACE_HOST` is the owner's; (e) what the reviews accepted (the gate and the rpc stage share one tenant-state reader, proven by reading; the K1 fault `workspace-host` reads through the shared instance). Also left: everything in `autobuild/UI_DEFERRED.md` for T19W (above), and the owner's hosting project `workspace` with its variables and domain (no `docs/HUMAN_TODO.md` line yet, as nothing reads `WORKSPACE_HOST` or `WORKSPACE_TENANT_HOST` before `apps/workspace`). Track TF14 names T19W in its needs; the `staffws` namespace waits with the screens.
+
+## Final build, track TSET
+
+Track TSET builds the module settings registry: the package `@erp/settings-registry` (field builders, declarations, validation, resolution over the layers default, preset and tenant, the value hash, generated documentation), the tenant table `tenant.module_settings` (migration 3790) and the platform table `platform.module_setting_presets` with the column `tenant_overrides.setting_preset` and two `platform_api.module_setting_*` functions (migration 3791), the store and the per-request reader in `packages/server/src/settings-module/`, the three tenant procedures `settings.module.get`, `set` and `reset`, the four staff procedures `staff.settingPresets.*`, the `settings-docs` check with `pnpm settings:docs`, and an isolation suite with fourteen attack cases. The feature key `settings.module` is off for every tenant, no module declares a setting yet and no screen was built (rows in `autobuild/UI_DEFERRED.md`). Design: `docs/ARCHITECTURE.md`, "Module settings registry (track TSET)"; declaring a setting: `docs/HOWTO.md`.
+
+Readings of TSETS10 (`autobuild/reports/TSETS10.md`, in `docs/KPI_LOG.md`):
+
+| Measure | Reading | Target | Verdict |
+| K1 | 0 leaks, 1540 cases; tenant tables 66 of 66, procedures 134 of 134, jobs 32 of 32 | 0 leaks | pass |
+| K2 | 100 % (12134 of 12134) | 100 % | pass |
+| K3 | list p95 34.3 ms, grouped total 518.3 ms (main, 12 December: 31.6 ms and 443.8 ms; main not measured again) | not worse than main in kind | within target |
+| K4 | rerun: 0 failed of 5110 requests, 1534 job events, 0 lost, 0 twice. The first run missed with 1 failed of 5102: one `ECONNRESET` of the proxy on a config read, unrelated to this track; recorded in `docs/KPI_LOG.md` | 0 failed of at least 5000 | pass on the rerun |
+| K5 | signup 6 s, provisioning 0.88 s | 60 s, 5 s | pass |
+| K6 | navigation p95 42.8 ms, shell 298.84 kB gzip | 150 ms, 350 kB | pass |
+| K7 | 100 % (68 of 68) | 100 % | pass |
+| KT1 reader | median 0.395 ms (resolver of a cached reader) | at most 5 ms | pass |
+| test:e2e | not run in the track; `git diff --stat origin/main...HEAD -- e2e` empty | no new test | pass |
+
+Not verified: no live check is outstanding (no account is involved). `pnpm test:e2e` was left to the closing step of the track (`autobuild/CHAIN.md` step 6c). K3 was not measured on main again in this run. Nothing declares a setting yet, so the registry is proven by fixtures and the attack suite, not by a real module. Two findings, F-29 and F-30 (both low), were closed in TSETS09.
+
+Reviews: the security-relevant steps TSETS03, 04, 05, 06 and 09 were reviewed by an agent that did not see the work, on Opus (`autobuild/reports/TSETS*.review.md`; TSETS08 is reviewed inside TSETS09). Fable second looks are owed for TSETS03, 04, 05, 06, 08 and 09 (`autobuild/FABLE_OWED.md`).
 
 ## Final build, track T07D
 
