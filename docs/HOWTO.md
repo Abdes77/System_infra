@@ -982,6 +982,29 @@ Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. Th
 - **Allowed repairs** of a slow or fragile test (see "Write a test that runs beside the whole suite"): setup repeated per case that no case changes goes once per file; a walk over every tenant of the shared database is narrowed to the file's own tenants; sleeping or polling on a real timer becomes an injected clock, fake timers or waiting on the event; a whole inbox read becomes `readFakeInboxSince`; a server, `tsx` process or scratch database per case happens once per file or comes from the template. Product source only for a test's cause, behaviour-identical, and never permissions, `packages/db/src`, `packages/records/src`, sign-in or migrations.
 - **Forbidden:** fewer rounds, cases, rows, users, `numRuns` or loop bounds; a removed or weaker assertion; a skip, `only`, `todo`, `skipIf`, `fails`, retry or timeout; renaming a file to `*.slow.test.ts` or moving it out of the vitest projects; any change to the verify runner, the checks, the vitest configuration, the global setup, `package.json`, `turbo.json` or `.env.test*` without a recorded reason.
 
+## Write and run a script locally
+
+A staff script is a TypeScript module whose default export is `async (ctx) => output`; it imports nothing but
+`import type { ... } from '@erp/script-sdk'`. Examples that are type-checked: `packages/script-sdk/examples/`
+(`summarise.ts`, `create-record.ts`, `call-connector.ts`, `rows.ts`).
+
+1. Set `SCRIPT_SANDBOX=local`, `APP_ENV=development` and, if you want another folder than `.tmp/script-sandbox`,
+   `SCRIPT_SANDBOX_DIR`. The stand-in is not a security boundary (a script can reach any host, for example through
+   `process.getBuiltinModule`) and `sandboxFromEnv()` throws `ScriptSandboxConfigError` when `APP_ENV` is not
+   `development` or `test` or `VERCEL_ENV` is a deployment: it never runs in production.
+2. Compile: `const out = compileScript(source)` (from `@erp/script-sandbox`). It returns diagnostics or the compiled
+   JavaScript. The codes a script is refused with: `import_not_allowed`, `dynamic_import`, `export_shape`,
+   `eval_not_allowed`, `too_large` and `syntax`; each has a line and a column (UTF-16 units).
+3. Deploy and run with the stand-in: `const sandbox = sandboxFromEnv()` (or `createLocalSandbox({ dir })` from
+   `@erp/script-sandbox/testing`, in tests only), `await sandbox.deploy(deploymentName(versionId), js)`, then
+   `await sandbox.run({ name, input, token, apiBase, limits: effectiveLimits({}), run })`. The answer has `status`
+   (`ok`, `error`, `timeout`, `limit`), `output`, `logs`, `calls` and `wallMs`. `packages/script-sandbox/test/examples.test.ts`
+   does all of this with a fake platform API (`packages/script-sdk/test/fake-api.ts`); copy from it.
+4. Remove with `sandbox.remove(name)`. Without `SCRIPT_SANDBOX` every run fails with `sandbox_unavailable`.
+
+The hosted sandbox (`SCRIPT_SANDBOX=cloudflare`) is set up by the owner: `docs/HUMAN_TODO.md`, items 2.T19A-1,
+5.T19A-3 and 9.T19A-2.
+
 ## Send a feed subject
 
 A subject tells open browsers that something other than a record changed (for example a
