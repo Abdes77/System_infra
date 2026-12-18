@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 31 findings, 25 closed by a test, 5 accepted, 1 open (F-18).
+- Security: 32 findings, 26 closed by a test, 5 accepted, 1 open (F-18).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -337,6 +337,7 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-29 | low | A text setting value holding half a surrogate pair passed validation and failed the database write with a 500 (tenant set and staff preset set) | closed by TSETS09 (`packages/server/test/isolation/settings-module.test.ts`) |
 | F-30 | low | staff.settingPresets.remove and the cursor of staff.settingPresets.list passed text the table cannot hold (a NUL character) to the database: a 500 | closed by TSETS09 (`packages/server-admin/test/settings-presets/setting-presets.test.ts`) |
 | F-31 | low | Evaluation run files read every secret of the environment, and the report files kept a key a bot wrote | closed by TEVLS05 (`packages/ai-evals/test/files.test.ts`) |
+| F-32 | low | The OAuth finish could run on the app host when a preview tenant made it answer for a workspace | closed by TOAUS10 (`packages/server/test/isolation/oauth.test.ts`) |
 
 ## Skipped live checks
 
@@ -2832,6 +2833,29 @@ Repairs: none
 Finding: K3's list p95 and grouped total are slower than at the start of the track, as every timing of the sessions was (the list path is untouched by the track); both stay far inside their targets. The first acceptance attempt (T10BS10) read navigation p95 at 57.7 ms against a bound of 49 ms taken from an early reading and ended BLOCKED; it found no cause in the track's code (shell 299.06 kB, unchanged), and the bound was corrected by the orchestrator (T10BS10a).
 
 Not verified: the screens (none built: `autobuild/UI_DEFERRED.md`, rows T10B); the real renderer (Gotenberg; reports were exported only with the fake renderer and the local stand-in); how a report PDF looks and Arabic joined by the real renderer (the owner, `docs/HUMAN_TODO.md`); GitHub's checks `verify` and `e2e` (none ran on this branch); the Fable second looks owed for the track (`autobuild/FABLE_OWED.md`, rows T10B, commits filled at closing).
+
+## Final build, track TOAU
+
+Track TOAU builds OAuth 2 sign-in for connectors: the `oauth` member of `ConnectorDef` (code flow with PKCE and client credentials), the tenant table `tenant.integration_oauth` (migration 3740) and the platform table `platform.oauth_states` with `oauth_state_put`, `oauth_state_peek` and `oauth_state_take` (3741), the two routes (callback on the app host, finish on the tenant host), the refresh before a call and the job `connections.oauth.refresh`, revoke on remove, the notification `connections.oauth.failed`, the procedures `connections.oauth.start` and `.status`, and the fake vendor for tests. The feature key `connectors.oauth` is off. No screen was built (row in `autobuild/UI_DEFERRED.md`). Design: `docs/ARCHITECTURE.md`, "OAuth connections (track TOAU)"; adding a connector: `docs/HOWTO.md`; operations: `docs/RUNBOOK.md`.
+
+Readings of TOAUS11 (`autobuild/reports/TOAUS11.md`, rows in `docs/KPI_LOG.md`):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| verify | pass, 784 s | exit 0 | pass |
+| test:e2e | 184 passed, 0 failed, 0 flaky, 1977.8 s; no change in `e2e` | no new test | pass |
+| K1 | 0 leaks, 1545 cases; tenant tables 66 of 66, procedures 133 of 133, jobs 33 of 33 | 0 leaks | pass |
+| K2 | 100 % (12134 of 12134) | 100 % | pass |
+| K3 | list p95 35.7 ms, grouped total 592.5 ms (main 38.6 / 482.6) | 300 / 1,000 ms | pass on target; total above main's recorded reading, run spread, no record-store code touched |
+| K4 | 0 failed of 5107; 1532 job events, 0 lost, 0 twice | 0 failed of at least 5000 | pass |
+| K5 | signup 4.59 s, provisioning 0.85 s | 60 s, 5 s | pass |
+| K6 | navigation p95 41.1 ms, shell 298.86 kB | not worse than main | pass |
+| K7 | 100 % (68 of 68) | 100 % | pass |
+| KO1 | 57 tests passed (code flow, refresh, revoke, client credentials, forged and reused states refused) | all pass | pass |
+
+Not verified: no real vendor. Only the fake vendor (`packages/server/test/connectors/oauth-fake.ts`) was used, so no real authorize page, token endpoint or revoke endpoint was tried; each vendor's track (TSCH2, TINT2) adds its own app and live check.
+
+Reviews: the security-relevant steps TOAUS01 to 08 and TOAUS10 were reviewed by an agent that did not see the work, on Opus (`autobuild/reports/TOAUS*.review.md`); TOAUS09 is reviewed by TOAUS10. Fable second looks are owed for all nine (`autobuild/FABLE_OWED.md`). The one finding, F-32 (low; F-29 at the time of the review, renumbered when main brought TSET's F-29 and F-30 and TEVL's F-31), was closed in its review.
 
 ## Final build, track TEVL
 

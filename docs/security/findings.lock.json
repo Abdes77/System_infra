@@ -184,5 +184,11 @@
     "step": "TEVLS05",
     "severity": "low",
     "fix": "Closed in the independent review TEVLS05: `writeRunFiles` no longer reads `process.env` (the package reads no environment variable, design M1/M4); it and `writeReports` replace each secret the caller names (`redact`, a live run passes its model key) and every value shaped like a well-known key or bearer token (`hideSecrets`, packages/ai-evals/src/redact.ts) by `[redacted]`, so the Markdown and HTML reports no longer keep a key a bot or the judge wrote while the JSON files hid it."
+  },
+  {
+    "id": "F-32",
+    "step": "TOAUS10",
+    "severity": "low",
+    "fix": "Closed in the independent review of track TOAU (TOAUS10): the finish route answers 404 and takes nothing on the platform app host (`platformAppHost()`), not only when the host has no tenant, so a preview tenant (`?__tenant=` or `x-tenant`, outside production, tenancy.md §4.2) no longer lets the app host finish a flow. The callback never forwarded there; the flow stayed bound to the starter's session, so nothing could be finished by another person. A host that answers for the workspace only through a preview tenant (the app host with a trailing dot, another workspace's host) is refused the same way: the finish runs only where `resolveWorkspace` of the hostname alone names the tenant (review of TOAUS10)."
   }
 ]

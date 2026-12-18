@@ -380,7 +380,8 @@ A connector is one file in `packages/server/src/connectors/types/` that calls `d
 1. Write the file: a `key`, a `feature`, `settings` and `secrets` (names and label keys), the
    operations with `build` (returns method, URL and body; secrets only as `{{secret:<name>}}`),
    `output`, and `test`. The host is fixed by the connector or by a setting that `policyFor` turns
-   into the exact host list; no host comes from a record or an input. OAuth is not supported.
+   into the exact host list; no host comes from a record or an input. A connector that signs in with OAuth 2 also
+   follows "Add a connector with OAuth" below.
 2. Add one line for it to `packages/server/src/connectors/types/index.ts`.
 3. Add its feature key in `packages/config/src/features.ts` (it starts off; see "Add a feature key").
 4. Add its texts to `packages/server/src/connectors/locales/en.json` in namespace `connectors`
@@ -388,6 +389,46 @@ A connector is one file in `packages/server/src/connectors/types/` that calls `d
 5. Test it against `startTestServer` of `@erp/server/testing` with the gate's test egress, as
    `packages/server/test/connectors/` does: one case for each operation, a refusal case, and a
    check that no secret appears in the answer. Then run `pnpm verify`.
+
+## Add a connector with OAuth
+
+A connector signs in with OAuth 2 when its `defineConnector` call has an `oauth` member
+(`ConnectorOAuth` in `packages/server/src/connectors/registry.ts`). Do the steps of "Add a connector",
+then these.
+
+1. Add `oauth` with these fields:
+   - `flow`: `'code'` (authorization code with PKCE S256, a person signs in) or `'client_credentials'`
+     (no person, no browser).
+   - `authorizeUrl`: where the browser goes; only for `code`.
+   - `tokenUrl`: the vendor's token endpoint.
+   - `scopes`: a list of scope tokens, sent joined by one space.
+   - `clientIdEnv`, `clientSecretEnv`: the names of the environment variables of the platform's app at
+     the vendor, `OAUTH_<VENDOR>_CLIENT_ID` and `OAUTH_<VENDOR>_CLIENT_SECRET`.
+   - `extraParams`: more parameters of the authorize URL (never one the flow sets itself).
+   - `revokeUrl`: the RFC 7009 revocation endpoint, when the vendor has one; it is called when the
+     connection is removed.
+   - `clientAuth`: how the client proves itself at the token and revoke URLs, `'basic'` (default) or
+     `'body'`.
+2. The fixed-host rule: an OAuth connector needs `hosts.fixed` (not `fromSetting`), and
+   `authorizeUrl`, `tokenUrl` and `revokeUrl` must be `https` on one of those hosts, with no port,
+   user info or fragment (`defineConnector` throws otherwise); the gate sends every call, so no
+   host comes from a record or input.
+3. The names `oauthAccessToken`, `oauthRefreshToken`, `oauthClientBasic` and `oauthClientSecret`
+   (`OAUTH_SECRET_NAMES`) are reserved: the platform writes them into the connection's secret box;
+   the connector declares none of them. An operation sends the token as
+   `Bearer {{secret:oauthAccessToken}}` (an `Authorization` header); the platform refreshes the token
+   before the call when it runs out within 60 seconds.
+4. Environment: set `OAUTH_<VENDOR>_CLIENT_ID` and `OAUTH_<VENDOR>_CLIENT_SECRET` in the host's
+   environment. Their names are in `.env.example`; the values never go into the repository.
+5. Register one redirect URL at the vendor: `https://<platformAppHost()>/api/connections/oauth/callback`
+   (in production `app.<APP_DOMAIN>`). It is the same for every tenant and every connector.
+6. A connector with `oauth` is usable only when `connectors.oauth` and its own feature are on
+   (`oauthUsable`); both start off. Its sign-in and token refresh also need `connectors.core`
+   (`oauthFlowUsable`). Client-credentials connectors use the platform's app. A connector
+   whose vendor account is chosen by a tenant setting needs its own review.
+7. Test it with the fake vendor of `packages/server/test/connectors/oauth-fake.ts`:
+   `defineFakeOAuthConnector` gives a connector on a fake authorize, token, revoke and API server
+   behind the gate's test egress. See `oauth.test.ts` in the same folder for the flow, refresh and revoke.
 
 ## Call an outside system
 

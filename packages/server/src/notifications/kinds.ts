@@ -145,6 +145,22 @@ export const INBOX_CHANNEL_ERROR = defineNotificationKind({
 });
 
 /**
+ * An outside service refused to renew a connection's access (autobuild/SPEC.md Q37.64): raised by
+ * `markRefreshFailed` (`connectors/oauth/store.ts`) in the change that marks the refusal, for the
+ * tenant's administrators, only when the connection turns from working to refused, so a refusal
+ * found by a workflow's call and one found by the schedule `connections.oauth.refresh` notify
+ * alike. The subject holds the connection id and the failure code only.
+ */
+export const CONNECTIONS_OAUTH_FAILED = defineNotificationKind({
+  key: 'connections.oauth.failed',
+  feature: 'connectors.oauth',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'connections.oauth.failed.title',
+  bodyKey: 'connections.oauth.failed.body',
+  link: () => '/settings/connections',
+});
+
+/**
  * A customer wrote in a conversation (docs/design/part-36.md D14; QINB.16): raised by the ingest
  * (`inbox/ingest.ts`) in the change that stores the message, for the conversation's assignee (else
  * its lead's), only when that member may read the conversation now; one per conversation and hour
