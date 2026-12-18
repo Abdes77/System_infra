@@ -900,3 +900,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | S081 | K6 | navigation p95 42.4 ms; shell 298.89 kB gzip | target met; visited p95 42.4 ms, hovered p95 41.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | S066 | K5 | signup 4.82 s; provisioning 0.76 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-18 | S081 | K6 | navigation p95 51.8 ms; shell 299.52 kB gzip | target met; visited p95 51.8 ms, hovered p95 49 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 48.8 ms; shell 299.77 kB gzip | target met; visited p95 48.8 ms, hovered p95 36.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 50.2 ms; shell 299.78 kB gzip | target met; visited p95 50.2 ms, hovered p95 45.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | manual | K3 | list p95 71.4 ms; total 772.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | manual | K3 | list p95 52 ms; total 618.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | manual | K3 | list p95 60.6 ms; total 889.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
