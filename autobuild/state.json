@@ -7,10 +7,10 @@
   "current": {
     "id": "T10BS11",
     "phase": "build",
-    "attempt": 2,
+    "attempt": 3,
     "base": "5d105f0d7333829f1c28b7631b053cc6d1b02472",
     "issued": false,
-    "issued_at": "2026-12-18T04:31:49Z",
+    "issued_at": "2026-12-18T04:34:01Z",
     "idle": 0
   },
   "steps": {
@@ -117,7 +117,7 @@
     },
     "T10BS11": {
       "status": "todo",
-      "attempts": 2
+      "attempts": 3
     },
     "T10BS10a": {
       "status": "done",
@@ -147,13 +147,13 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-11T11:09:01Z",
-  "taken_over_at": "2026-12-18T04:31:58Z",
+  "taken_over_at": "2026-12-18T04:34:14Z",
   "last_failure": {
     "id": "T10BS11",
     "phase": "build",
-    "attempt": 1,
-    "summary": "\"B=$(git log --format='%H %s' | grep -v ' T10BS11' | head -1 | cut -d' ' -f1) && node -e \"const {execSync}=require('child_process');const s=require('./package.json').scripts;const d=execSync('git diff '+process.env.B+' -U0 -- docs',{encoding:'utf8'});const bad=new Set();for(const l of d.split('\\n')){if(!l.startsWith('+')||l.startsWith('+++'))continue;for(const m of l.matchAll(/\\x60pnpm ([a-z][a-z0-9:-]*)/g)){if(!(m[1] in s)&&!['install','exec','dlx','run','test'].includes(m[1]))bad.add(m[1])}}if(bad.size){console.error('no such script: '+[...bad].join(', '));process.exit(1)}\"\" exited with code 1 (twice in a row). Last output:\nfatal: bad revision 'undefined'\nnode:child_process:991\n    throw err;\n    ^\n\nError: Command failed: git diff undefined -U0 -- docs\nfatal: bad revision 'undefined'\n\n    at genericNodeError (node:internal/errors:983:15)\n    at wrappedFn (node:internal/errors:537:14)\n    at checkExecSyncError (node:child_process:916:11)\n    at execSync (node:child_process:988:15)\n    at [eval]:1:93\n    at runScriptInThisContext (node:internal/vm:209:10)\n    at node:internal/process/execution:446:12\n    at [eval]-wrapper:6:24\n    at runScriptInContext (node:internal/process/execution:444:60)\n    at evalFunction (node:internal/process/execution:279:30) {\n  status: 128,\n  signal: null,\n  output: [ null, '', \"fatal: bad revision 'undefined'\\n\" ],\n  pid: 15985,\n  stdout: '',\n  stderr: \"fatal: bad revision 'undefined'\\n\"\n}\n\nNode.js v22.23.5",
-    "log": "autobuild/logs/T10BS11.build.1.log",
-    "at": "2026-12-18T04:31:49Z"
+    "attempt": 2,
+    "summary": "\"B=$(git log --format='%H %s' | grep -v ' T10BS11' | head -1 | cut -d' ' -f1) && for w in thenBy rangeFilter planCalculated exportReport reports.export.xlsx report_export report_not_attachable useReports records.exported UI_DEFERRED.md; do git diff \"$B\" -- docs/ARCHITECTURE.md | grep '^+' | grep -qF -- \"$w\" || { echo \"ARCHITECTURE lines lack $w\"; exit 1; }; done\" exited with code 1 (twice in a row). Last output:\nARCHITECTURE lines lack thenBy",
+    "log": "autobuild/logs/T10BS11.build.2.log",
+    "at": "2026-12-18T04:34:01Z"
   }
 }
