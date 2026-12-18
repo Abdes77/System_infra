@@ -924,3 +924,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | TSET close (round 4) | KT1 | KT1 median 0.604 ms (200 settings, one tenant, after the first read, median of 20) | target met (at most 5 ms); KT1=1 pnpm test packages/server/test/settings-module/resolver.test.ts; ported tests 10 files, 190 tests pass |
 | 2026-12-18 | TSET close (round 4) | Browser suite | 184 passed, 0 failed in 33.1 min (1,994 s); git diff --stat origin/main...HEAD -- e2e prints nothing | target met; pnpm test:e2e after the merge of main 7b85c570 |
 | 2026-12-18 | S081 | K6 | navigation p95 75.1 ms; shell 299.57 kB gzip | target met; visited p95 75.1 ms, hovered p95 42.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TS9AS06 | KR2 | main p50 8570 ms; reporting p50 8704.5 ms; +2 % | recorded; target at most 20 % slower: met |
+| 2026-12-18 | TS9AS06 | KR2 | main p50 10089.8 ms; reporting p50 9527.8 ms; -6 % | recorded; target at most 20 % slower: met |

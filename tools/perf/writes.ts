@@ -194,7 +194,7 @@ export function writesEnv(
 }
 
 /** Replaces the process environment with `writesEnv` of .env.test, before any connection. */
-function useTestDatabases(): void {
+export function useTestDatabases(): void {
   const envFile = join(repoRoot, '.env.test');
   if (!existsSync(envFile)) throw new Error('.env.test is missing: run on the test databases only');
   const next = writesEnv(process.env, parseEnv(readFileSync(envFile, 'utf8')));

@@ -70,6 +70,7 @@
     "email:orphans": "tsx tools/email/orphans.mjs",
     "staff:owner": "tsx tools/staff/owner.mjs",
     "perf:writes": "tsx tools/perf/writes.ts",
+    "perf:csv": "tsx --tsconfig tsconfig.base.json tools/perf/csv.ts",
     "perf:seed": "tsx tools/perf/seed.ts",
     "perf:fleet-seed": "tsx tools/perf/fleet-seed.ts",
     "rehearse:upgrade": "node tools/rehearse/upgrade.mjs",
