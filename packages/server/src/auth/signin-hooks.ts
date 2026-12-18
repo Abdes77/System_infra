@@ -15,29 +15,56 @@
 // `databaseHooks.session.create.after` reads the policy's `version` again and deletes the session
 // when it changed since the before hook read it (the race with a policy change).
 //
+// The second factor (design 2.10, T05S08a): after a challenge the methods are the first factor of
+// the step cookie (./signin-step.ts, checked to be this person's) plus `totp` or `backup-code`; a
+// missing or foreign step means "sign in again". Where the library replaces the request's session
+// (the first enrolment code, removing the authenticator) the new row keeps the old one's sign-in
+// time, tenant, host and limits, never its hand-off or support mark.
+//
 // The request hooks of design 4.3 (`hooks.before` and `hooks.after` of ./instance.ts):
 // `guardBodies` refuses bodies the product never sends; `passwordRules` checks a new password
-// before the library spends the emailed code on it; `sendSecurityNotice` tells the person after
-// a password was set. The password limit is `limitPasswordTries` of ./rate-limit.ts. None of them
-// logs anything of the body.
-import { normaliseHost } from '@erp/db';
+// before the library spends the emailed code on it; `guardSecondFactor` keeps support sessions and
+// sessions of another address away from the authenticator and asks a fresh sign-in to change it;
+// `sendSecurityNotice` tells the person after a password was set; `secondFactorAfter` writes and
+// clears the step cookie, ends the person's weak sessions at enrolment and sends the authenticator
+// notices. The password limit is `limitPasswordTries` of ./rate-limit.ts. None of them logs
+// anything of the body.
+import { normaliseHost, platformApi } from '@erp/db';
+import { ORPCError } from '@orpc/server';
 import { APIError } from 'better-auth/api';
 import { scrubError } from '../adapters/scrub.ts';
 import { resolveWorkspace } from '../domain.ts';
 import { limitsFor, policyOf } from './signin-policy.ts';
 import {
+  assertFreshSignIn,
+  BACKUP_CODES_ROUTE,
   CHALLENGE_ROUTES,
+  CHALLENGE_VERIFY_ROUTES,
+  DISABLE_ROUTE,
+  ENABLE_ROUTE,
   firstFactorOf,
+  firstFactorOfRoute,
   hasSecondFactor,
   methodsOfRoute,
   NULL_IDLE_SECONDS,
   NULL_METHODS,
   REMEMBER_HEADER,
+  REPLACE_ROUTES,
   readSessionSignin,
   type SessionRowLike,
   SUPPORT_METHOD,
+  VERIFY_BACKUP_CODE_ROUTE,
   VERIFY_TOTP_ROUTE,
 } from './signin-session.ts';
+import {
+  type CookieWriter,
+  clearStep,
+  hasStepCookie,
+  readStep,
+  type SigninStep,
+  stepIsFor,
+  writeStep,
+} from './signin-step.ts';
 import type { AuthDeps, SecurityNotice } from './types.ts';
 
 /** The context the library passes to its hooks, as far as these hooks read it. */
@@ -76,7 +103,10 @@ export async function tenantOfHost(host: string): Promise<string | null> {
 }
 
 /** The value of a request header in the hook's context. */
-function headerOf(ctx: SessionHookContext | null | undefined, name: string): string | null {
+function headerOf(
+  ctx: { request?: Request | undefined; headers?: Headers | undefined } | null | undefined,
+  name: string,
+): string | null {
   return ctx?.request?.headers.get(name) ?? ctx?.headers?.get(name) ?? null;
 }
 
@@ -91,6 +121,15 @@ interface Given extends SessionRowLike {
   host?: string | null;
   handoffId?: string | null;
 }
+
+/** The session a request already has, as the library hands it to the hook. */
+interface OldSession extends SessionRowLike {
+  tenantId?: string | null;
+  host?: string | null;
+}
+
+/** The step-up of design 2.7 for the routes that change the authenticator (15 minutes). */
+export const SECOND_FACTOR_FRESH_SECONDS = 15 * 60;
 
 /** What the before hook read of a session it let through, for the after hook (by token). */
 interface Seen {
@@ -126,14 +165,26 @@ export function sessionCreateHooks(
     const now = new Date();
     // 1. §6.1: a request's own host always wins; only server code without a request (the
     // hand-off, ./handoff.ts) gives the tenant and host itself; a server call gives none: null.
+    // Where the library replaces the request's own session, the new row stays bound to the
+    // tenant and host of the old one, whatever host the request came to.
+    const route = ctx?.path;
+    const old = (ctx?.context?.session?.session ?? null) as OldSession | null;
+    const replacing =
+      old !== null && route !== undefined && REPLACE_ROUTES.includes(route) ? old : null;
     const requestHost = hostOf(ctx);
-    const tenantId = requestHost ? await tenantOfHost(requestHost) : (given.tenantId ?? null);
-    const named = requestHost ?? given.host ?? null;
-    const host = named ? normaliseHost(named) || null : null;
+    let tenantId: string | null;
+    let host: string | null;
+    if (replacing) {
+      tenantId = replacing.tenantId ?? null;
+      host = replacing.host ?? null;
+    } else {
+      tenantId = requestHost ? await tenantOfHost(requestHost) : (given.tenantId ?? null);
+      const named = requestHost ?? given.host ?? null;
+      host = named ? normaliseHost(named) || null : null;
+    }
     const base = { ...session, tenantId, host };
 
     // A server call is one without a route: the library's endpoints all have a path.
-    const route = ctx?.path;
     if (route === undefined) {
       if (given.supportStaffId) {
         // A support session: outside the policy, its one-hour end kept as the caller gave it.
@@ -150,14 +201,33 @@ export function sessionCreateHooks(
         };
       }
     }
+    // A support session never changes the person's authenticator (`guardSecondFactor` refuses it
+    // before the library; this is the second layer).
+    if (replacing?.supportStaffId) {
+      throw refuse('support_not_allowed', 'a support session cannot change the authenticator');
+    }
 
-    // 2. The methods.
-    const old = ctx?.context?.session?.session ?? null;
+    // The person, with whether they have an authenticator and their address.
+    const user = (await (await adapter(ctx)).findUserById(given.userId)) as {
+      email?: string | null;
+      twoFactorEnabled?: boolean | null;
+    } | null;
+
+    // 2. The methods. After a challenge, the first factor comes from the step cookie, and only
+    // when it was written for this person's address.
+    let step: SigninStep | null = null;
+    if (route !== undefined && old === null && CHALLENGE_VERIFY_ROUTES.includes(route)) {
+      const read = readStep(headerOf(ctx, 'cookie'), now);
+      step = read && stepIsFor(read, user?.email) ? read : null;
+    }
     let methods: string[] | null;
     if (route === undefined) {
       methods = given.methods ? [...given.methods] : null;
     } else {
-      methods = methodsOfRoute(route, ctx?.params, old);
+      methods = methodsOfRoute(route, ctx?.params, old, step);
+      if (methods === null && old === null && CHALLENGE_VERIFY_ROUTES.includes(route)) {
+        throw refuse('sign_in_again', 'the first step of this sign-in is missing: sign in again');
+      }
       if (methods === null) {
         throw refuse('method_not_allowed', 'this route does not create a session');
       }
@@ -168,9 +238,6 @@ export function sessionCreateHooks(
     // 3. Rule R-A. On the routes the two-factor challenge follows, the library creates the
     // first factor's row and the challenge deletes it in the same request (library fact L4): it
     // is let through, and `getSession` treats it as absent should it remain (the second layer).
-    const user = (await (await adapter(ctx)).findUserById(given.userId)) as {
-      twoFactorEnabled?: boolean | null;
-    } | null;
     if (user?.twoFactorEnabled === true && !hasSecondFactor(effective)) {
       if (route === undefined || !CHALLENGE_ROUTES.includes(route)) {
         throw refuse(
@@ -205,20 +272,24 @@ export function sessionCreateHooks(
       };
     }
 
-    // Enrolment inside a session keeps the old session's sign-in time, choice and limits; it
-    // extends nothing.
-    if (route === VERIFY_TOTP_ROUTE && old) {
-      const kept = readSessionSignin(old);
+    // Where the library replaces the request's session (enrolment, removing the authenticator)
+    // the new row keeps the old one's sign-in time, choice and limits; it extends nothing. The
+    // hand-off and support marks the library copies from the old row are not carried over: the
+    // hand-off opened its one session already. The first enrolment code clears `pending`.
+    if (replacing) {
+      const kept = readSessionSignin(replacing);
       return {
         data: {
           ...base,
+          handoffId: null,
+          supportStaffId: null,
           methods,
           authenticatedAt: kept.authenticatedAt,
           remember: kept.remember,
           idleSeconds: kept.idleSeconds,
           absoluteExpiresAt: kept.absoluteExpiresAt,
-          pending: null,
-          expiresAt: new Date(old.expiresAt),
+          pending: route === VERIFY_TOTP_ROUTE ? null : kept.pending,
+          expiresAt: new Date(replacing.expiresAt),
         },
       };
     }
@@ -226,8 +297,11 @@ export function sessionCreateHooks(
     // 5. `pending` (R-B: T05S08b), the sign-in time, the choice and the limits.
     const authenticatedAt =
       route === undefined && given.authenticatedAt ? new Date(given.authenticatedAt) : now;
+    // After a challenge the choice of the first step (the step cookie) counts too.
     const wantsRemember =
-      route === undefined ? given.remember === true : headerOf(ctx, REMEMBER_HEADER) === '1';
+      route === undefined
+        ? given.remember === true
+        : headerOf(ctx, REMEMBER_HEADER) === '1' || step?.remember === true;
     const limits = limitsFor(policy, wantsRemember, authenticatedAt, now);
     return {
       data: {
@@ -280,13 +354,97 @@ const bodyOf = (ctx: RequestHookContext): Record<string, unknown> =>
 
 /**
  * Design 4.3: `/sign-in/email` with a `callbackURL` is refused (400 `callback_not_allowed`).
- * The page never sends one; the library would mail a link to it.
+ * The page never sends one; the library would mail a link to it. `trustDevice` on the two-factor
+ * routes is refused (400 `TRUST_DEVICE_NOT_ALLOWED`, as on the staff instance): a trusted device
+ * would skip the authenticator at the next sign-in (design 2.10).
  */
 export function guardBodies(ctx: RequestHookContext): void {
   if (ctx.path === PASSWORD_SIGN_IN_ROUTE && Object.hasOwn(bodyOf(ctx), 'callbackURL')) {
     throw new APIError('BAD_REQUEST', {
       code: 'callback_not_allowed',
       message: 'a password sign-in takes no callbackURL',
+    });
+  }
+  if (ctx.path?.startsWith('/two-factor/') && bodyOf(ctx).trustDevice) {
+    throw new APIError('BAD_REQUEST', {
+      code: 'TRUST_DEVICE_NOT_ALLOWED',
+      message: 'devices are never trusted',
+    });
+  }
+}
+
+/** The routes of the authenticator that work inside the request's own session. */
+const SESSION_TWO_FACTOR_ROUTES: readonly string[] = [
+  ENABLE_ROUTE,
+  DISABLE_ROUTE,
+  BACKUP_CODES_ROUTE,
+  VERIFY_TOTP_ROUTE,
+  VERIFY_BACKUP_CODE_ROUTE,
+];
+/** The routes that change the authenticator: a sign-in no older than 15 minutes (design 4.3). */
+const FRESH_TWO_FACTOR_ROUTES: readonly string[] = [
+  ENABLE_ROUTE,
+  DISABLE_ROUTE,
+  BACKUP_CODES_ROUTE,
+];
+
+/** What `guardSecondFactor` reads of the library's endpoint context. */
+export interface SessionLookupContext extends RequestHookContext {
+  getSignedCookie(name: string, secret: string): Promise<string | null | false | undefined>;
+  context?: RequestHookContext['context'] & {
+    secret?: string;
+    authCookies?: { sessionToken: { name: string } };
+    internalAdapter?: {
+      findSession(token: string): Promise<{ session: OldSession & { id: string } } | null>;
+    };
+  };
+}
+
+/** The unexpired session row of the request's own session cookie, or null. */
+async function cookieSession(ctx: SessionLookupContext): Promise<OldSession | null> {
+  const library = ctx.context;
+  if (!library?.authCookies || !library.secret || !library.internalAdapter) return null;
+  const token = await ctx.getSignedCookie(library.authCookies.sessionToken.name, library.secret);
+  if (!token) return null;
+  const found = await library.internalAdapter.findSession(token);
+  if (!found || !(new Date(found.session.expiresAt).getTime() > Date.now())) return null;
+  return found.session;
+}
+
+/**
+ * Before the library, on the routes of the authenticator that work inside the request's session
+ * (a request without a session is left to the library: 401, or the challenge's own check):
+ *
+ * - a support session is refused (403 `support_not_allowed`): staff acting as the person never
+ *   add, remove or confirm the person's authenticator;
+ * - a session issued for another address is refused (401), as an invitation is: the replaced
+ *   session would otherwise be bound to this host's tenant;
+ * - `/two-factor/enable`, `/two-factor/disable` and `/two-factor/generate-backup-codes` need a
+ *   sign-in no older than 15 minutes (`assertFreshSignIn`, 403 `SIGNIN_REQUIRED`).
+ *
+ * These are checked before the library changes anything, so a refusal never leaves an
+ * authenticator half enabled.
+ */
+export async function guardSecondFactor(ctx: SessionLookupContext): Promise<void> {
+  if (ctx.path === undefined || !SESSION_TWO_FACTOR_ROUTES.includes(ctx.path)) return;
+  const session = await cookieSession(ctx);
+  if (!session) return;
+  if (session.supportStaffId) {
+    throw refuse('support_not_allowed', 'a support session cannot change the authenticator');
+  }
+  const host = hostOf(ctx);
+  if (host !== null && (session.tenantId ?? null) !== (await tenantOfHost(host))) {
+    throw new APIError('UNAUTHORIZED', { message: 'the session was issued for another address' });
+  }
+  if (!FRESH_TWO_FACTOR_ROUTES.includes(ctx.path)) return;
+  try {
+    assertFreshSignIn(readSessionSignin(session), SECOND_FACTOR_FRESH_SECONDS);
+  } catch (error) {
+    if (!(error instanceof ORPCError)) throw error;
+    throw new APIError('FORBIDDEN', {
+      code: 'SIGNIN_REQUIRED',
+      message: error.message,
+      reason: 'fresh',
     });
   }
 }
@@ -349,5 +507,96 @@ export async function sendSecurityNotice(
     await send({ email: email.trim().toLowerCase(), notice: 'password-set', tenantId });
   } catch (error) {
     console.error(`[auth] security notice password-set not sent: ${scrubError(error)}`);
+  }
+}
+
+/** What `secondFactorAfter` reads of the library's endpoint context. */
+export interface SecondFactorHookContext extends RequestHookContext, CookieWriter {
+  context?: RequestHookContext['context'] & {
+    /** The session the request came with (set by the library's session checks). */
+    session?: { session?: { token?: string } | null; user?: { email?: string } } | null;
+    /** The session the route created, null when none (or when the challenge took it back). */
+    newSession?: {
+      session: { token: string; userId: string };
+      user: { email?: string; twoFactorEnabled?: boolean | null };
+    } | null;
+  };
+}
+
+/** True when the library answered with its two-factor challenge (library fact L4). */
+const isChallenge = (returned: unknown): boolean =>
+  returned !== null &&
+  typeof returned === 'object' &&
+  !(returned instanceof Error) &&
+  (returned as { twoFactorRedirect?: unknown }).twoFactorRedirect === true;
+
+const succeeded = (returned: unknown): boolean =>
+  returned !== undefined && returned !== null && !(returned instanceof Error);
+
+/**
+ * The after hook of the second factor (design 4.3). It must run after the two-factor plugin's own
+ * after hook, which turns a first factor's session into the challenge (./instance.ts registers it
+ * as the last plugin):
+ *
+ * - the challenge answer of `/sign-in/email-otp` or `/sign-in/email` gets the step cookie (the
+ *   route's first factor, the `x-erp-remember` choice, the address of the body); any answer that
+ *   created a session expires a step cookie the request carried;
+ * - after the first correct enrolment code (`/two-factor/verify-totp` inside a session, the
+ *   person's authenticator now on): `signin_sessions_end_weak` ends the person's other sessions
+ *   without a second factor, and the person is told "authenticator added";
+ * - after `/two-factor/disable`: "authenticator removed".
+ *
+ * A failed notice is logged without the address and undoes nothing.
+ */
+export async function secondFactorAfter(
+  ctx: SecondFactorHookContext,
+  send: (message: {
+    email: string;
+    notice: SecurityNotice;
+    tenantId: string | null;
+  }) => Promise<void>,
+): Promise<void> {
+  const returned = ctx.context?.returned;
+  const created = ctx.context?.newSession ?? null;
+  const first = firstFactorOfRoute(ctx.path);
+  if (ctx.path !== undefined && CHALLENGE_ROUTES.includes(ctx.path) && isChallenge(returned)) {
+    const { email } = bodyOf(ctx);
+    if (first && typeof email === 'string') {
+      writeStep(ctx, {
+        method: first,
+        remember: headerOf(ctx, REMEMBER_HEADER) === '1',
+        email,
+      });
+    }
+    return;
+  }
+  if (created && hasStepCookie(headerOf(ctx, 'cookie'))) clearStep(ctx);
+  if (!succeeded(returned)) return;
+
+  const notify = async (email: string | undefined, notice: SecurityNotice): Promise<void> => {
+    if (typeof email !== 'string' || email === '') return;
+    const host = hostOf(ctx);
+    try {
+      const tenantId = host ? await tenantOfHost(host) : null;
+      await send({ email: email.trim().toLowerCase(), notice, tenantId });
+    } catch (error) {
+      console.error(`[auth] security notice ${notice} not sent: ${scrubError(error)}`);
+    }
+  };
+
+  const before = ctx.context?.session ?? null;
+  if (
+    ctx.path === VERIFY_TOTP_ROUTE &&
+    before?.session &&
+    created &&
+    created.user.twoFactorEnabled === true
+  ) {
+    // Design 2.10, second layer: the person's sessions without a second factor end now.
+    await platformApi().signin_sessions_end_weak(created.session.userId, created.session.token);
+    await notify(created.user.email ?? before.user?.email, 'authenticator-added');
+    return;
+  }
+  if (ctx.path === DISABLE_ROUTE) {
+    await notify(created?.user.email ?? before?.user?.email, 'authenticator-removed');
   }
 }

@@ -32,6 +32,23 @@ export const CHALLENGE_ROUTES: readonly string[] = ['/sign-in/email-otp', '/sign
 /** The route of the authenticator code: enrolment inside a session, else the challenge. */
 export const VERIFY_TOTP_ROUTE = '/two-factor/verify-totp';
 export const VERIFY_BACKUP_CODE_ROUTE = '/two-factor/verify-backup-code';
+/** The routes that end a two-factor challenge with a session (design 4.2). */
+export const CHALLENGE_VERIFY_ROUTES: readonly string[] = [
+  VERIFY_TOTP_ROUTE,
+  VERIFY_BACKUP_CODE_ROUTE,
+];
+/** The routes that change the authenticator inside a session. */
+export const ENABLE_ROUTE = '/two-factor/enable';
+export const DISABLE_ROUTE = '/two-factor/disable';
+export const BACKUP_CODES_ROUTE = '/two-factor/generate-backup-codes';
+/**
+ * The routes where the library replaces the request's session with a new one (its
+ * `replaceSession`): the first enrolment code, removing the authenticator, and enabling where
+ * it replaces the session. The new row keeps the old one's sign-in time, tenant and limits.
+ */
+export const REPLACE_ROUTES: readonly string[] = [VERIFY_TOTP_ROUTE, DISABLE_ROUTE, ENABLE_ROUTE];
+/** The factors of the authenticator: removing it takes both out of a session's methods. */
+const AUTHENTICATOR_METHODS: readonly string[] = ['totp', 'backup-code'];
 
 /** The first factor each route creates a session with (design 4.2, "What a new session gets"). */
 const ROUTE_FIRST_FACTOR: Readonly<Record<string, string>> = {
@@ -39,6 +56,17 @@ const ROUTE_FIRST_FACTOR: Readonly<Record<string, string>> = {
   '/sign-in/email': 'password',
   '/passkey/verify-authentication': 'passkey',
 };
+
+/** The first factor a route signs in with, or null for a route that is no first factor. */
+export const firstFactorOfRoute = (path: string | undefined): string | null =>
+  path !== undefined && Object.hasOwn(ROUTE_FIRST_FACTOR, path)
+    ? (ROUTE_FIRST_FACTOR[path] as string)
+    : null;
+
+/** The first factors the two-factor challenge may follow (the first factors of CHALLENGE_ROUTES). */
+export const CHALLENGE_FIRST_FACTORS: readonly string[] = CHALLENGE_ROUTES.map(
+  (route) => ROUTE_FIRST_FACTOR[route] as string,
+);
 
 /** The library's callback route (`/callback/:id`); the provider is its parameter (fact L14). */
 const CALLBACK_ROUTE = '/callback/:id';
@@ -99,19 +127,25 @@ export function firstFactorOf(methods: readonly string[]): string | null {
 
 /**
  * The methods a session created by the library's route `path` gets, from the route and never
- * from input; `old` is the session the request already has. Null when the route creates no
- * session this rule knows: the hook then refuses it.
+ * from input; `old` is the session the request already has, `step` the first step of the sign-in
+ * (the `erp.signin_step` cookie of ./signin-step.ts, already checked to be this person's). Null
+ * when the route creates no session this rule knows: the hook then refuses it.
  *
  * - `/sign-in/email-otp`, `/sign-in/email`, `/passkey/verify-authentication`: their first factor.
  * - `/callback/:id`: the provider of `params.id` (`google` or `microsoft`).
  * - `/two-factor/verify-totp` inside a session (enrolment): the old session's methods plus `totp`.
- * - The two-factor routes after a challenge need the first factor of the step cookie
- *   (`signin-step.ts`, step T05S08a): until it exists they get null.
+ * - `/two-factor/verify-totp`, `/two-factor/verify-backup-code` after a challenge: the first
+ *   factor of `step` (`email-code` or `password`, the only ones a challenge follows) plus `totp`
+ *   or `backup-code`; null without a step.
+ * - `/two-factor/disable` inside a session: the old session's methods without `totp` and
+ *   `backup-code` (the authenticator is gone).
+ * - `/two-factor/enable` inside a session: the old session's methods.
  */
 export function methodsOfRoute(
   path: string | undefined,
   params: Record<string, string | undefined> | undefined,
   old: SessionRowLike | null | undefined,
+  step?: { method: string } | null,
 ): string[] | null {
   if (path === undefined) return null;
   const first = ROUTE_FIRST_FACTOR[path];
@@ -120,9 +154,16 @@ export function methodsOfRoute(
     const provider = params?.id;
     return provider && CALLBACK_PROVIDERS.includes(provider) ? [provider] : null;
   }
-  if (path === VERIFY_TOTP_ROUTE && old) {
-    const methods = readSessionSignin(old).methods.filter((m) => m !== 'totp');
-    return [...methods, 'totp'];
+  if (old) {
+    const methods = readSessionSignin(old).methods;
+    if (path === VERIFY_TOTP_ROUTE) return [...methods.filter((m) => m !== 'totp'), 'totp'];
+    if (path === DISABLE_ROUTE) return methods.filter((m) => !AUTHENTICATOR_METHODS.includes(m));
+    if (path === ENABLE_ROUTE) return methods;
+    return null;
+  }
+  if (CHALLENGE_VERIFY_ROUTES.includes(path)) {
+    if (!step || !CHALLENGE_FIRST_FACTORS.includes(step.method)) return null;
+    return [step.method, path === VERIFY_TOTP_ROUTE ? 'totp' : 'backup-code'];
   }
   return null;
 }

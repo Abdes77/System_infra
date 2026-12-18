@@ -1,13 +1,16 @@
 // The takeover matrix (docs/design/part-05.md 5.4): each row is an attempt to take over or tell
 // apart a person's sign-in, and must end with no session row and no session cookie. One literal
-// title per row, on its own line: `takeover: <group>: <row>`. The groups `second-factor`,
-// `passkey`, `google` and `microsoft` add their rows here in their steps; `staff` lives in
+// title per row, on its own line: `takeover: <group>: <row>`. The groups `password` (T05S07a) and
+// `second-factor` (T05S08a) are here; `passkey`, `google` and `microsoft` add their rows here in
+// their steps; `staff` lives in
 // packages/server-admin/test/auth/passkey.test.ts. Every method counts as built only through the
 // instance's seam (`createAuth({ builtMethods })`) and is switched on with `SIGNIN_METHODS`.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authRouter, createAuth, findOrCreateUser } from '../../src/auth/index.ts';
 import { instanceOf } from '../../src/auth/instance.ts';
+import { STEP_COOKIE } from '../../src/auth/signin-step.ts';
 import { platformAppHost } from '../../src/domain.ts';
+import { Jar, secondFactorSetup, totpCodes } from './second-factor-support.ts';
 import { cookieOf, post, sql, unique } from './support.ts';
 
 const appHost = () => platformAppHost('localhost');
@@ -237,5 +240,169 @@ describe('password', () => {
     expect(cookieOf(change)).not.toMatch(/session_token=[^;]/);
     expect(await sessionRowsOf(email)).toEqual(before);
     expect((await signIn(email, 'the attacker password')).status).toBe(401);
+  });
+});
+
+describe('second-factor', () => {
+  /** What every row asserts besides `expectNoSession`: no trusted device was remembered. */
+  const noTrustCookie = (...answers: Response[]) => {
+    for (const res of answers) {
+      expect(res.headers.getSetCookie().some((c) => /trust_device=[^;]/.test(c))).toBe(false);
+    }
+  };
+  const authenticatorOf = async (userId: string) =>
+    (
+      await sql(
+        `select failed_verification_count::int as failed, locked_until
+           from auth.two_factor where user_id = $1::uuid`,
+        [userId],
+      )
+    )[0] as { failed: number; locked_until: Date | null };
+
+  it('takeover: second-factor: 5 wrong codes end the challenge', async () => {
+    const s = secondFactorSetup();
+    const { email, userId, secret, backupCodes } = await s.enrolledPerson('tk-sf-five');
+    const jar = new Jar();
+    const challenged = await s.signInByCode(jar, email);
+    expect(await challenged.clone().json()).toMatchObject({ twoFactorRedirect: true });
+    const { right, wrong } = await totpCodes(secret);
+    const answers: Response[] = [challenged];
+    for (let i = 0; i < 5; i += 1) {
+      const res = await s.send(jar, '/two-factor/verify-totp', { code: wrong });
+      expect(res.status).toBe(401);
+      answers.push(res);
+    }
+    // The sixth, even right (an authenticator code or a backup code), is refused: sign in again.
+    const sixth = await s.send(jar, '/two-factor/verify-totp', { code: right });
+    expect(sixth.status).toBe(400);
+    expect(await sixth.clone().json()).toMatchObject({
+      code: 'TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE',
+    });
+    const backup = await s.send(jar, '/two-factor/verify-backup-code', { code: backupCodes[0] });
+    expect(backup.status).toBe(401);
+    expect((await authenticatorOf(userId)).failed).toBe(5);
+    await expectNoSession(email, ...answers, sixth, backup);
+  });
+
+  it('takeover: second-factor: 10 wrong codes lock 15 minutes', async () => {
+    const s = secondFactorSetup();
+    const { email, userId, secret, backupCodes } = await s.enrolledPerson('tk-sf-ten');
+    const { wrong } = await totpCodes(secret);
+    const answers: Response[] = [];
+    for (let round = 0; round < 2; round += 1) {
+      const jar = new Jar();
+      expect(await (await s.signInByCode(jar, email)).clone().json()).toMatchObject({
+        twoFactorRedirect: true,
+      });
+      for (let i = 0; i < 5; i += 1) {
+        const res = await s.send(jar, '/two-factor/verify-totp', { code: wrong });
+        expect(res.status).toBe(401);
+        answers.push(res);
+      }
+    }
+    const counted = await authenticatorOf(userId);
+    expect(counted.failed).toBe(10);
+    const ahead = (counted.locked_until?.getTime() ?? 0) - Date.now();
+    expect(ahead).toBeGreaterThan(14 * 60 * 1000);
+    expect(ahead).toBeLessThanOrEqual(15 * 60 * 1000);
+    // A new challenge with the right code, or a backup code: locked.
+    const jar = new Jar();
+    expect((await s.signInByCode(jar, email)).status).toBe(200);
+    const locked = await s.send(jar, '/two-factor/verify-totp', {
+      code: (await totpCodes(secret)).right,
+    });
+    expect(locked.status).toBe(429);
+    expect(await locked.clone().json()).toMatchObject({ code: 'ACCOUNT_TEMPORARILY_LOCKED' });
+    const lockedBackup = await s.send(jar, '/two-factor/verify-backup-code', {
+      code: backupCodes[0],
+    });
+    expect(lockedBackup.status).toBe(429);
+    await expectNoSession(email, ...answers, locked, lockedBackup);
+  });
+
+  it('takeover: second-factor: a backup code works once', async () => {
+    const s = secondFactorSetup();
+    const { email, userId, backupCodes } = await s.enrolledPerson('tk-sf-backup');
+    const code = backupCodes[0] as string;
+    const first = new Jar();
+    await s.signInByCode(first, email);
+    const used = await s.send(first, '/two-factor/verify-backup-code', { code });
+    expect(used.status).toBe(200);
+    expect((await s.sessionOf(first))?.methods).toEqual(['email-code', 'backup-code']);
+    await sql('delete from auth.session where user_id = $1::uuid', [userId]);
+
+    const second = new Jar();
+    await s.signInByCode(second, email);
+    const again = await s.send(second, '/two-factor/verify-backup-code', { code });
+    expect(again.status).toBe(401);
+    expect(await again.clone().json()).toMatchObject({ code: 'INVALID_BACKUP_CODE' });
+    await expectNoSession(email, again);
+  });
+
+  it('takeover: second-factor: trustDevice refused', async () => {
+    const s = secondFactorSetup();
+    const { email, secret, backupCodes } = await s.enrolledPerson('tk-sf-trust');
+    const jar = new Jar();
+    await s.signInByCode(jar, email);
+    const answers: Response[] = [];
+    for (const [path, code] of [
+      ['/two-factor/verify-totp', (await totpCodes(secret)).right],
+      ['/two-factor/verify-backup-code', backupCodes[0]],
+    ] as const) {
+      const res = await s.send(jar, path, { code, trustDevice: true });
+      expect(res.status, path).toBe(400);
+      expect(await res.clone().json()).toMatchObject({ code: 'TRUST_DEVICE_NOT_ALLOWED' });
+      answers.push(res);
+    }
+    // Before the library: no code was spent, no device remembered.
+    noTrustCookie(...answers);
+    expect(jar.find('trust_device')).toBeUndefined();
+    await expectNoSession(email, ...answers);
+  });
+
+  it('takeover: second-factor: second step without or with a foreign step cookie', async () => {
+    const s = secondFactorSetup();
+    const victim = await s.enrolledPerson('tk-sf-step-a');
+    const other = await s.enrolledPerson('tk-sf-step-b');
+    const answers: Response[] = [];
+
+    // Without the step cookie (the challenge cookie alone): sign in again.
+    const bare = new Jar();
+    await s.signInByCode(bare, victim.email);
+    expect(bare.cookies.has(STEP_COOKIE)).toBe(true);
+    bare.cookies.delete(STEP_COOKIE);
+    const without = await s.send(bare, '/two-factor/verify-totp', {
+      code: (await totpCodes(victim.secret)).right,
+    });
+    expect(without.status).toBe(403);
+    expect(await without.clone().json()).toMatchObject({ code: 'sign_in_again' });
+    answers.push(without);
+
+    // With another person's step cookie (their own first step): sign in again.
+    const foreign = new Jar();
+    await s.signInByCode(foreign, victim.email);
+    const theirs = new Jar();
+    await s.signInByCode(theirs, other.email);
+    foreign.cookies.set(STEP_COOKIE, theirs.cookies.get(STEP_COOKIE) as string);
+    const swapped = await s.send(foreign, '/two-factor/verify-backup-code', {
+      code: victim.backupCodes[0],
+    });
+    expect(swapped.status).toBe(403);
+    expect(await swapped.clone().json()).toMatchObject({ code: 'sign_in_again' });
+    answers.push(swapped);
+
+    // With an altered one: sign in again.
+    const altered = new Jar();
+    await s.signInByCode(altered, victim.email);
+    const value = altered.cookies.get(STEP_COOKIE) as string;
+    altered.cookies.set(STEP_COOKIE, `${value.slice(0, -2)}${value.endsWith('AA') ? 'BB' : 'AA'}`);
+    const forged = await s.send(altered, '/two-factor/verify-totp', {
+      code: (await totpCodes(victim.secret)).right,
+    });
+    expect(forged.status).toBe(403);
+    answers.push(forged);
+
+    await expectNoSession(victim.email, ...answers);
+    await expectNoSession(other.email);
   });
 });

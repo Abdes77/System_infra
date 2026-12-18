@@ -8,13 +8,14 @@
 // OAuth for Google and Microsoft; email and password with sign-up off) are always mounted, so every
 // route the instance will serve is registered and classified (./allow-list.ts); `authRouter`
 // lets none of them through until its method is built and switched on (./router.ts). Google and
-// Microsoft are configured only when `deployedMethods()` holds them.
+// Microsoft are configured only when `deployedMethods()` holds them. The second factor's own step
+// cookie, enrolment and notices live in ./signin-hooks.ts and ./signin-step.ts.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { passkey } from '@better-auth/passkey';
 import { authDb, getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setUserRoles } from '@erp/permissions/server';
-import { betterAuth } from 'better-auth';
+import { type BetterAuthPlugin, betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { validateToken } from 'better-auth/oauth2';
 import { emailOTP, genericOAuth, organization, twoFactor } from 'better-auth/plugins';
@@ -39,11 +40,15 @@ import {
 } from './rate-limit.ts';
 import {
   guardBodies,
+  guardSecondFactor,
   hostOf,
   PASSWORD_LENGTH,
   PASSWORD_RESET_ROUTE,
   passwordRules,
+  type SecondFactorHookContext,
   type SessionAdapter,
+  type SessionLookupContext,
+  secondFactorAfter,
   sendSecurityNotice,
   sessionCreateHooks,
   tenantOfHost,
@@ -318,6 +323,27 @@ export function oauthProviders(deployed: readonly string[], env: Env = process.e
   return providers;
 }
 
+/**
+ * The after hook of the second factor (./signin-hooks.ts, `secondFactorAfter`) as a plugin: the
+ * instance's own after hook runs before every plugin's, so only a plugin listed after the
+ * two-factor plugin sees the challenge that plugin answers with.
+ */
+function secondFactorPlugin(sendNotice: NonNullable<AuthDeps['sendNotice']>) {
+  return {
+    id: 'erp-second-factor',
+    hooks: {
+      after: [
+        {
+          matcher: () => true,
+          handler: createAuthMiddleware(async (ctx) => {
+            await secondFactorAfter(ctx as unknown as SecondFactorHookContext, sendNotice);
+          }),
+        },
+      ],
+    },
+  } satisfies BetterAuthPlugin;
+}
+
 function build(deps: AuthDeps) {
   const self: {
     instance?: {
@@ -533,6 +559,7 @@ function build(deps: AuthDeps) {
       before: createAuthMiddleware(async (ctx) => {
         guardBodies(ctx);
         passwordRules(ctx);
+        await guardSecondFactor(ctx as unknown as SessionLookupContext);
         await limitCodeRequests(ctx, limitsDb, 'auth');
         await limitPasswordTries(ctx, limitsDb, 'auth');
         if (CODE_ROUTES.includes(ctx.path)) await sweepExpiredVerifications(limitsDb);
@@ -737,6 +764,9 @@ function build(deps: AuthDeps) {
       }),
       // Design 2.13: Google and Microsoft (see `oauthProviders`); no provider when neither is on.
       genericOAuth({ config: oauthProviders(deployed) }),
+      // Design 2.10 and 4.3: the step cookie, the end of weak sessions at enrolment and the
+      // authenticator notices. Last, so its after hook sees the two-factor plugin's challenge.
+      secondFactorPlugin(sendNotice),
     ],
   });
   self.instance = instance;
