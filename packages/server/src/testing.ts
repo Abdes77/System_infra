@@ -4,7 +4,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { FEATURE_KEYS } from '@erp/config';
 import { type DbTarget, getTenantDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, withConn } from '@erp/db/testing';
+import { createTestTenant, grantTenantFeature, withConn } from '@erp/db/testing';
 import { readFakeInboxSince } from './adapters/email.ts';
 import { type ProviderEventStatus, signFakeEvent } from './adapters/email-provider.ts';
 import { type AppDeps, createApp } from './app.ts';
@@ -442,18 +442,7 @@ export async function seedPortalUser(
   input: SeedPortalUserInput,
 ): Promise<{ portalUserId: string }> {
   const { tenantId } = input;
-  await withConn('migrator', 'platform', async (c) => {
-    await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
-      'portal',
-    ]);
-    await c.query(
-      `insert into platform.tenant_overrides (tenant_id, features) values ($1::uuid, $2::jsonb)
-       on conflict (tenant_id) do update
-         set features = platform.tenant_overrides.features || $2::jsonb
-         where (platform.tenant_overrides.features ->> 'portal') is distinct from 'true'`,
-      [tenantId, JSON.stringify({ portal: true })],
-    );
-  });
+  await grantTenantFeature(tenantId, 'portal');
   const portalUserId = newId();
   await withConn('migrator', await targetOf(tenantId), async (c) => {
     await c.query('begin');
