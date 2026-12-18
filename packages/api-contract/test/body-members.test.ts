@@ -172,6 +172,7 @@ const FULL = {
         delete: { allow: false },
         fields: { [FIELD]: 'readonly' },
         tags: { financial: 'hidden' },
+        actions: { export: { allow: false } },
       },
     },
     homePageId: PAGE,

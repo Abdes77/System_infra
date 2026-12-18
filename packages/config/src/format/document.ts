@@ -166,7 +166,10 @@ function roleConditionOk(when: unknown): boolean {
 
 function roleConditions(body: Record<string, unknown>, add: Add): void {
   for (const rule of Object.values(body.rules as Record<string, Record<string, unknown>>)) {
-    for (const part of Object.values(rule)) {
+    // The four actions, and the named actions of design part 12, 2.14, are rules alike.
+    const parts: unknown[] = Object.values(rule);
+    if (isPlain(rule.actions)) parts.push(...Object.values(rule.actions));
+    for (const part of parts) {
       if (
         isPlain(part) &&
         'allow' in part &&

@@ -539,3 +539,46 @@ describe("the tag rules of a role in a patch (`tagRules` one unit, a type rule's
     });
   });
 });
+
+// ---------- named actions are one unit of a type rule (T12DS03a; docs/design/part-12.md 2.14) ----------
+
+describe('the named actions of a type rule in a patch (`/rules/<type>/actions` one unit)', () => {
+  const TICKET = id('3101');
+  const actions = { export: { allow: false } } as const;
+
+  it('an update of a template role stores the map as one unit; materialized and live it is kept', () => {
+    const [plain, withPatches] = targets();
+    const from = bodyOf('3502') as Record<string, unknown> & {
+      rules: Record<string, Record<string, unknown>>;
+    };
+    const mine = structuredClone(from);
+    (mine.rules[TICKET] as Record<string, unknown>).actions = { ...actions };
+    const ops = [op('update', '3502', mine)];
+    const stored = applyOps(withPatches, ops);
+    const entry = entryOf(stored, '3502') as unknown as PatchEntry;
+    expect(entry.patch).toEqual({ set: { [`/rules/${TICKET}/actions`]: actions } });
+    expect(materialize(withPatches.layers, stored)).toEqual(applyOps(plain, ops));
+    const stack = { layers: withPatches.layers, doc: stored };
+    expect(stackIssues(stack)).toEqual([]);
+    expect(live(stack, '3502')?.body).toEqual(mine);
+    const back = applyOps({ ...withPatches, doc: stored }, [op('update', '3502', from)]);
+    expect(entryOf(back, '3502')).toBeUndefined();
+  });
+
+  it("a template upgrade that changes the rule's actions keeps the tenant's named actions", () => {
+    const from = bodyOf('3502') as Record<string, unknown> & {
+      rules: Record<string, Record<string, unknown>>;
+    };
+    const mine = structuredClone(from);
+    (mine.rules[TICKET] as Record<string, unknown>).actions = { ...actions };
+    const patch = diffBody('role', from as never, mine as never);
+    const theirs = structuredClone(from);
+    (theirs.rules[TICKET] as Record<string, unknown>).delete = { allow: true };
+    const kept = rebasePatch('role', from as never, theirs as never, patch as never);
+    expect(kept.patch).toEqual(patch);
+    expect(applyPatch('role', theirs as never, kept.patch).body).toEqual({
+      ...theirs,
+      rules: { [TICKET]: { ...theirs.rules[TICKET], actions } },
+    });
+  });
+});

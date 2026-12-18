@@ -414,10 +414,14 @@ export function roleVarsUsed(stack: ConfigStack): boolean {
     if (typeof rules !== 'object' || rules === null) return false;
     return Object.values(rules).some((rule: unknown) => {
       if (typeof rule !== 'object' || rule === null) return false;
-      return RULE_ACTIONS.some((action) => {
-        const r: unknown = Object.hasOwn(rule, action)
-          ? (rule as Record<string, unknown>)[action]
-          : undefined;
+      const fields = rule as Record<string, unknown>;
+      const named: unknown = Object.hasOwn(fields, 'actions') ? fields.actions : undefined;
+      const candidates: unknown[] = RULE_ACTIONS.map((action) =>
+        Object.hasOwn(fields, action) ? fields[action] : undefined,
+      );
+      // Named actions (design part 12, 2.14) carry conditions as the four do.
+      if (typeof named === 'object' && named !== null) candidates.push(...Object.values(named));
+      return candidates.some((r) => {
         if (typeof r !== 'object' || r === null) return false;
         const { allow, when } = r as { allow?: unknown; when?: unknown };
         return allow === true && usesRoleVars(when);

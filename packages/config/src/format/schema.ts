@@ -3,7 +3,13 @@
 // `settings`: it is opaque (§2.6). Conditions (`when`, `visibleWhen`) are only required to be
 // objects here; `parseExpr` judges them in `document.ts`.
 
-import { GRANT_KEYS, VIA_BRANCHES_MAX } from '@erp/permissions';
+import {
+  GRANT_KEYS,
+  NAMED_ACTION_PATTERN,
+  NAMED_ACTIONS_MAX,
+  RULE_ACTIONS,
+  VIA_BRANCHES_MAX,
+} from '@erp/permissions';
 import { FIELD_TAGS_MAX, FIELD_TYPE_KEYS, SYSTEM_FIELDS, TAG_PATTERN } from '@erp/records/model';
 import { workflowBodySchema } from '@erp/workflow';
 import { z } from 'zod';
@@ -260,6 +266,17 @@ const accessRule = z.strictObject({
 const tagRuleMap = z
   .record(z.string().regex(TAG_PATTERN), z.enum(['hidden', 'readonly']))
   .refine((m) => Object.keys(m).length <= TAG_RULES_MAX);
+/**
+ * Named actions (design part 12, 2.14): at most `NAMED_ACTIONS_MAX` keys matching
+ * `NAMED_ACTION_PATTERN`, none of the four `RULE_ACTIONS`, each an access rule as the four.
+ */
+const namedActions = z
+  .record(z.string().regex(NAMED_ACTION_PATTERN), accessRule)
+  .refine(
+    (m) =>
+      Object.keys(m).length <= NAMED_ACTIONS_MAX &&
+      Object.keys(m).every((k) => !(RULE_ACTIONS as readonly string[]).includes(k)),
+  );
 const typeRule = z.strictObject({
   read: accessRule.optional(),
   create: accessRule.optional(),
@@ -267,6 +284,7 @@ const typeRule = z.strictObject({
   delete: accessRule.optional(),
   fields: z.record(idSchema, z.enum(['hidden', 'readonly'])).optional(),
   tags: tagRuleMap.optional(),
+  actions: namedActions.optional(),
 });
 export const roleBodySchema = z.strictObject({
   name: localizedTextSchema,

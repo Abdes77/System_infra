@@ -427,12 +427,17 @@ function conditionRules(live: LiveObject[], schema: SchemaView, issues: IssueLis
     for (const [typeId, rule] of Object.entries(o.body.rules)) {
       const type = types.get(typeId);
       if (!type) continue;
-      for (const action of RULE_ACTIONS) {
-        const when = rule[action]?.when;
+      // The four actions and the named actions (design part 12, 2.14) are rules alike.
+      const rules = [
+        ...RULE_ACTIONS.map((action) => rule[action]),
+        ...Object.values(rule.actions ?? {}),
+      ];
+      for (const r of rules) {
+        const when = r?.when;
         if (when && conditionRefused(() => parseRoleCondition(when), type)) {
           issues.add(`objects.${o.id}`, 'invalid_condition');
         }
-        for (const { field } of rule[action]?.via ?? []) {
+        for (const { field } of r?.via ?? []) {
           const def = type.fields.find((f) => f.id === field);
           if (!def) continue;
           const target = def.targetTypeId;

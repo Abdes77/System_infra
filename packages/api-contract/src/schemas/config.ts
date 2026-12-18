@@ -99,6 +99,8 @@ export const typeRuleSchema = z.object({
   fields: z.record(z.string(), z.enum(['hidden', 'readonly'])).optional(),
   // Part 12 (configuration.md §2.8): the tag rules of the type, judged by `@erp/config`.
   tags: z.record(z.string(), z.enum(['hidden', 'readonly'])).optional(),
+  // Part 12 (configuration.md §2.8): the named actions of the type, judged by `@erp/config`.
+  actions: z.record(z.string(), roleAccessRuleSchema).optional(),
 });
 export const roleRulesSchema = z.record(z.string(), typeRuleSchema);
 

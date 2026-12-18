@@ -59,9 +59,9 @@ function allowing(when: Expr | undefined, from: TypeRule[RuleAction]): ActionRul
 }
 
 /**
- * What is left of a type rule: only allowed actions (with their condition and links), its fields
- * and its tag rules (`tags`, design part 12, 2.12), which the editor has no control for and keeps
- * as they are: dropping one would widen the role.
+ * What is left of a type rule: only allowed actions (with their condition and links), its fields,
+ * its tag rules (`tags`, design part 12, 2.12) and its named actions (`actions`, 2.14). The editor
+ * has no control for the last two and keeps them as they are: dropping one would widen the role.
  */
 function tidy(rule: TypeRule): TypeRule | undefined {
   const out: TypeRule = {};
@@ -71,6 +71,9 @@ function tidy(rule: TypeRule): TypeRule | undefined {
   }
   if (rule.fields && Object.keys(rule.fields).length > 0) out.fields = rule.fields;
   if (rule.tags !== undefined) out.tags = rule.tags;
+  // Named actions (design part 12, 2.14): no control either; an `export: { allow: false }` dropped
+  // would widen the role, so the whole map is kept as it is.
+  if (rule.actions !== undefined) out.actions = rule.actions;
   return Object.keys(out).length > 0 ? out : undefined;
 }
 

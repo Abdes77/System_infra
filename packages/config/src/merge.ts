@@ -182,7 +182,7 @@ const MEMBERS: Record<ObjectKind, Record<string, Member>> = {
     feature: 'whole',
   },
   // Part 12, 2.12: a role's `tagRules` are one unit; a type rule's `tags` are one unit of the rule
-  // (`/rules/<typeId>/tags`).
+  // (`/rules/<typeId>/tags`), and so are its named actions (2.14, `/rules/<typeId>/actions`).
   role: {
     name: 'text',
     grants: 'grants',
@@ -223,7 +223,7 @@ const MEMBERS: Record<ObjectKind, Record<string, Member>> = {
 };
 const COLOR_KEYS: readonly string[] = ['primary', 'accent'];
 /** The members of a type rule that are one unit each (`/rules/<typeId>/<member>`). */
-const RULE_UNITS: readonly string[] = [...RULE_ACTIONS, 'tags'];
+const RULE_UNITS: readonly string[] = [...RULE_ACTIONS, 'tags', 'actions'];
 const GRANTS: readonly string[] = GRANT_KEYS;
 
 const memberOf = (kind: ObjectKind, member: string): Member | undefined => {
