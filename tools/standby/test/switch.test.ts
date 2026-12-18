@@ -127,6 +127,7 @@ describe('standby:switch without --confirm', () => {
     ['--confirm of one pair of two', ['--planned', '--confirm', 'main']],
     ['--confirm of another pair', ['--disaster', '--names', 'main', '--confirm', 'platform']],
     ['--confirm of more pairs', ['--disaster', '--names', 'main', '--confirm', 'main,platform']],
+    ['--confirm of one pair repeated', ['--planned', '--confirm', 'main,main']],
   ] as const) {
     it(`with ${label} prints the plan, opens no connection and writes nothing`, async () => {
       const cwd = folder();
@@ -496,6 +497,12 @@ describe('the state file and --resume', () => {
         JSON.stringify({ ...base, stages: [{ id: 'fence' }, { id: 'fence' }] }),
         /out of order or twice/,
       ],
+      // A stage that did not finish is never passed over, the fence least of all.
+      [
+        JSON.stringify({ ...base, stages: [{ id: 'preflight' }, { id: 'detach' }] }),
+        /skips the stage "fence"/,
+      ],
+      [JSON.stringify({ ...base, stages: [{ id: 'fence' }] }), /skips the stage "preflight"/],
     ] as const) {
       writeFileSync(file, text);
       expect(() => readState(file, 'disaster')).toThrow(why);

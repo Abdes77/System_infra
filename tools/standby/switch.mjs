@@ -96,7 +96,12 @@ export const SWITCH_USAGE =
 
 const iso = (d) => (d instanceof Date && !Number.isNaN(d.getTime()) ? d.toISOString() : null);
 const seconds = (ms) => Math.round(ms / 100) / 10;
-const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+// The same names, each counted once: `--confirm main,main` does not confirm `platform,main`.
+const sameSet = (a, b) => {
+  const x = new Set(a);
+  const y = new Set(b);
+  return x.size === y.size && [...x].every((n) => y.has(n));
+};
 const splitNames = (value) =>
   String(value)
     .split(',')
@@ -153,8 +158,9 @@ export function newState(mode, names, now = new Date()) {
 }
 
 /**
- * The state of `path`, checked: its kind, version and mode, its names a list, its stages known
- * stages of the mode in their order, each once. Throws a StandbyError naming what is wrong.
+ * The state of `path`, checked: its kind, version and mode, its names a list, its stages the first
+ * stages of the mode in their order, each once and none skipped (a resume never runs past a
+ * stage, such as the fence, that did not finish). Throws a StandbyError naming what is wrong.
  */
 export function readState(path, mode) {
   const refuse = (why) => new StandbyError('STATE', `the state file ${path} ${why}`);
@@ -185,6 +191,9 @@ export function readState(path, mode) {
     if (at <= last) throw refuse('records its stages out of order or twice');
     last = at;
   }
+  state.stages.forEach((stage, i) => {
+    if (stage.id !== ids[i]) throw refuse(`skips the stage "${ids[i]}"`);
+  });
   if (typeof state.dataUpTo !== 'object' || state.dataUpTo === null) state.dataUpTo = {};
   return state;
 }
