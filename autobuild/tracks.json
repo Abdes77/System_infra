@@ -550,7 +550,7 @@
       "groups": "F6",
       "needs": [],
       "steps_estimate": 6,
-      "state": "closing",
+      "state": "ready",
       "branch": "claude/final-build-t09d",
       "session": "session_01LiNex2fcFnq5Je3BApFgHH",
       "pr": null,
@@ -803,7 +803,7 @@
         "T11C"
       ],
       "steps_estimate": 8,
-      "state": "running",
+      "state": "ready",
       "branch": "claude/final-build-t11d",
       "session": "session_01LiNex2P3rGQzS3cQtQrC8t",
       "pr": null,
@@ -906,14 +906,15 @@
         "T12C"
       ],
       "steps_estimate": 13,
-      "state": "external",
+      "state": "running",
       "branch": "claude/final-build-t12d",
-      "session": null,
+      "session": "session_01LiNewzFh32VVS1m3hGSGRa",
       "pr": null,
       "priority": 2,
       "order_before_9dec": 2,
       "prev_state": "prepared",
-      "owner": "chain-b"
+      "owner": "chain-b",
+      "started": "2026-12-18T14:33Z"
     },
     {
       "id": "T12E",
@@ -1839,7 +1840,7 @@
       "groups": "F18",
       "needs": [],
       "steps_estimate": 13,
-      "state": "closing",
+      "state": "ready",
       "branch": "claude/final-build-t19a",
       "session": "session_01LiNex3UuMZrMRpkmqw1JB8",
       "pr": null,
