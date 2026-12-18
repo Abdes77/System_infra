@@ -10,6 +10,18 @@ import { STAFF_PERMISSIONS } from './roles.ts';
 const tenantId = z.object({ tenantId: z.string() });
 const opaque = z.record(z.string(), z.unknown());
 
+// The health of a tenant (the fleet section at the end of this file explains the figures).
+export const healthStateSchema = z.enum(['ok', 'watch', 'bad']);
+export type HealthStateValue = z.infer<typeof healthStateSchema>;
+
+/** Why a tenant is not `ok`; `near_limit` names its metric, its value and its limit. */
+export const healthReasonSchema = z.object({
+  code: z.enum(['errors_high', 'jobs_failing', 'near_limit', 'inactive', 'unreadable']),
+  metric: z.string().optional(),
+  value: z.number().optional(),
+  limit: z.number().optional(),
+});
+
 export const tenantSummarySchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -22,6 +34,14 @@ export const tenantSummarySchema = z.object({
   databaseId: z.string().optional(),
   /** `YYYY-MM-DD`: the latest day with `api_calls`; absent when there is none. */
   lastActiveDay: z.string().optional(),
+  /**
+   * The tenant's health snapshot (`tenants.list` sets it; codes and numbers only); `null` when it
+   * has none yet.
+   */
+  health: z
+    .object({ state: healthStateSchema, reasons: z.array(healthReasonSchema) })
+    .nullable()
+    .optional(),
 });
 
 /** What the tenant page shows: the summary plus plan, hostnames, billing state, members and template. */
@@ -153,6 +173,8 @@ const tenants = {
         planKey: z.string().optional(),
         region: z.string().optional(),
         databaseId: z.string().optional(),
+        /** Active tenants whose health snapshot has this state (a closed tenant's never counts). */
+        health: healthStateSchema.optional(),
         sort: z.enum(['created_desc', 'name_asc']).optional(),
       }),
     )
@@ -994,6 +1016,148 @@ const tenantRestore = {
     ),
 };
 
+// The fleet for staff (docs/design/part-11.md 4.4, track T11D): the figures of every active tenant,
+// one tenant's health, the alerts and the isolation checks. `fleet.read` reads them (owner,
+// support); `alerts.manage` acknowledges an alert and runs the isolation check now. Health holds
+// numbers, codes and dates; an alert's `title` and `body` come from the server's catalog, filled
+// with its parameters (ids, days, counts, codes), never a value of tenant data.
+/** One tenant's health snapshot (the row of `platform.tenant_health`), refreshed every 15 minutes. */
+export const tenantHealthSchema = z.object({
+  tenantId: z.string(),
+  /** ISO time of the snapshot. */
+  refreshedAt: z.string(),
+  state: healthStateSchema,
+  reasons: z.array(healthReasonSchema),
+  /** `YYYY-MM-DD`: the latest day with `api_calls`. */
+  lastActiveDay: z.string().nullable(),
+  apiCalls7d: z.number(),
+  apiErrors7d: z.number(),
+  emails30d: z.number(),
+  aiTokens30d: z.number(),
+  records: z.number().nullable(),
+  seats: z.number().nullable(),
+  storageBytes: z.number().nullable(),
+  openJobFailures: z.number(),
+  configVersion: z.number().nullable(),
+  pins: z.array(z.object({ templateId: z.string(), key: z.string(), version: z.number().int() })),
+});
+export type TenantHealthSnapshot = z.infer<typeof tenantHealthSchema>;
+
+export const alertSeveritySchema = z.enum(['info', 'warning', 'critical']);
+
+/** One alert (a row of `platform.alerts`) with its text resolved from the catalog. */
+export const alertSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  rule: z.string(),
+  severity: alertSeveritySchema,
+  code: z.string(),
+  subjectKind: z.enum(['platform', 'database', 'tenant', 'rollout', 'operation']),
+  subjectId: z.string().nullable(),
+  /** Ids, days, months, times, counts and codes: what the rule declared, never free text. */
+  params: z.record(z.string(), z.union([z.number(), z.string()])),
+  firstSeenAt: z.string(),
+  lastSeenAt: z.string(),
+  resolvedAt: z.string().nullable(),
+  acknowledgedAt: z.string().nullable(),
+  acknowledgedBy: z.string().nullable(),
+  notifiedAt: z.string().nullable(),
+  title: z.string(),
+  body: z.string(),
+});
+export type AlertEntry = z.infer<typeof alertSchema>;
+
+/** One database of an isolation check: what the probe found, or the code of its error. */
+export const isolationCheckDatabaseSchema = z.object({
+  id: z.string(),
+  relations: z.number(),
+  defects: z.array(
+    z.object({
+      code: z.string(),
+      relation: z.string().optional(),
+      role: z.string().optional(),
+      detail: z.string(),
+    }),
+  ),
+  error: z.string().optional(),
+});
+
+/** One run of the isolation check (a row of `platform.isolation_checks`). */
+export const isolationCheckSchema = z.object({
+  id: z.string(),
+  checkedAt: z.string(),
+  ok: z.boolean(),
+  durationMs: z.number(),
+  databases: z.array(isolationCheckDatabaseSchema),
+});
+export type IsolationCheckEntry = z.infer<typeof isolationCheckSchema>;
+
+export const fleetOverviewSchema = z.object({
+  /** Active tenants by the state of their snapshot; `unknown` for those without one. */
+  states: z.object({
+    ok: z.number(),
+    watch: z.number(),
+    bad: z.number(),
+    unknown: z.number(),
+  }),
+  /** ISO time of the oldest snapshot of an active tenant; null when there is none. */
+  oldestRefresh: z.string().nullable(),
+  openAlerts: z.object({ critical: z.number(), warning: z.number(), info: z.number() }),
+  lastIsolationCheck: z.object({ checkedAt: z.string(), ok: z.boolean() }).nullable(),
+});
+export type FleetOverview = z.infer<typeof fleetOverviewSchema>;
+
+/** A page size of the fleet lists: 1 to 100, default 50. */
+const fleetPageLimit = z.number().int().min(1).max(100).optional();
+
+const fleet = {
+  /** The figures of the fleet: health states, the oldest snapshot, open alerts, the last check. */
+  overview: adminProcedure('fleet.read').output(fleetOverviewSchema),
+  /** One tenant's snapshot and its daily metrics of the last `days` (30 or 90, default 30) days. */
+  health: adminProcedure('fleet.read')
+    .input(
+      z.object({ tenantId: z.string(), days: z.union([z.literal(30), z.literal(90)]).optional() }),
+    )
+    .output(
+      z.object({
+        snapshot: tenantHealthSchema.nullable(),
+        /** One entry per day with usage, oldest first. */
+        series: z.array(z.object({ day: z.string(), metrics: z.record(z.string(), z.number()) })),
+      }),
+    ),
+};
+
+const alerts = {
+  /**
+   * Critical, warning, info, then the latest seen first; `state` default `open`; `tenantId` the
+   * alerts about that tenant; `cursor` the `nextCursor` of the page before.
+   */
+  list: adminProcedure('fleet.read')
+    .input(
+      z.object({
+        state: z.enum(['open', 'resolved', 'all']).optional(),
+        severity: alertSeveritySchema.optional(),
+        tenantId: z.string().optional(),
+        cursor: z.string().optional(),
+        limit: fleetPageLimit,
+      }),
+    )
+    .output(z.object({ items: z.array(alertSchema), nextCursor: z.string().nullable() })),
+  /** Acknowledges an open alert; an acknowledged one is returned unchanged, a resolved one is `CONFLICT`. */
+  acknowledge: adminProcedure('alerts.manage')
+    .input(z.object({ id: z.string() }))
+    .output(alertSchema),
+};
+
+const isolation = {
+  /** The runs of the isolation check, newest first. */
+  checks: adminProcedure('fleet.read')
+    .input(z.object({ cursor: z.string().optional(), limit: fleetPageLimit }))
+    .output(z.object({ items: z.array(isolationCheckSchema), nextCursor: z.string().nullable() })),
+  /** Runs the isolation check now; `CONFLICT` `isolation_running` while another one runs. */
+  run: adminProcedure('alerts.manage').output(isolationCheckSchema),
+};
+
 // The platform's default design pack (QDSN.3, QDSN.6; track TDSNS): the pack every workspace
 // shows unless it has its own choice and the feature `design.packs`. Every role that can open the
 // admin app reads it; `design.manage` changes it.
@@ -1032,6 +1196,9 @@ export const adminContract = {
   jobs,
   credits,
   tenantRestore,
+  fleet,
+  alerts,
+  isolation,
   design,
 };
 export type AdminContract = typeof adminContract;

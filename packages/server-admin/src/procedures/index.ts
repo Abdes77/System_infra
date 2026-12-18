@@ -21,6 +21,14 @@ import { tenantsDelete } from './delete.ts';
 import { designPlatformGet, designPlatformSet } from './design.ts';
 import { emailOpsDomains, emailOpsPause, emailOpsPaused, emailOpsResume } from './email.ts';
 import { tenantsExport } from './export.ts';
+import {
+  alertsAcknowledge,
+  alertsList,
+  fleetHealth,
+  fleetOverview,
+  isolationChecks,
+  isolationRun,
+} from './fleet.ts';
 import { jobsDiscard, jobsFailures, jobsOverview, jobsRetry } from './jobs.ts';
 import { limitsReport } from './limits.ts';
 import {
@@ -169,6 +177,9 @@ export const implemented: Tree = {
     get: tenantRestoreGet,
     list: tenantRestoreList,
   },
+  fleet: { overview: fleetOverview, health: fleetHealth },
+  alerts: { list: alertsList, acknowledge: alertsAcknowledge },
+  isolation: { checks: isolationChecks, run: isolationRun },
   design: { platformGet: designPlatformGet, platformSet: designPlatformSet },
 };
 

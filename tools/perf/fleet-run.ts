@@ -1,7 +1,8 @@
 // The KF1 timing harness (docs/design/part-11.md section 9): times `tenants.list` of the staff
 // API on database `erp_perf` through `createAdminApp` in-process, with a fixed staff session of
 // role `owner`: the first page (no input), a search that matches a few dozen tenants at 5,000,
-// and page 2 of a filtered list (`status: 'active'` and a `planKey`, by page 1's `nextCursor`).
+// page 2 of a filtered list (`status: 'active'` and a `planKey`, by page 1's `nextCursor`) and
+// page 2 of the list filtered by health (`health: 'watch'`, by page 1's `nextCursor`).
 // With `--explain` it also reads the plan of the first page of each sort and names the index
 // it uses. Prints one line `KF1_RESULT {json}` with what it saw; tools/kpi/fleet.mjs judges it
 // (a short page, a wrong total and a plan that sorts every tenant are refused there). Run by
@@ -18,6 +19,7 @@ const RUNS = 60;
 /** Two adjacent words of the fleet's word list: about one fleet tenant in 144 has both. */
 const SEARCH = 'Copper Garden';
 const FILTER = { status: 'active', planKey: 'fleet-pro' } as const;
+const HEALTH_FILTER = { health: 'watch' } as const;
 
 interface Page {
   tenants: unknown[];
@@ -92,13 +94,18 @@ async function main(): Promise<void> {
     );
     const first = await time({});
     const search = { ...(await time({ search: SEARCH })), search: SEARCH };
-    const page1 = await list(FILTER);
-    const next = page1.nextCursor
-      ? {
-          ...(await time({ ...FILTER, cursor: page1.nextCursor })),
-          page1Rows: page1.tenants.length,
-        }
-      : { p95Ms: null, runs: 0, rows: 0, total: page1.total, page1Rows: page1.tenants.length };
+    /** Page 2 of a filtered list, by page 1's `nextCursor`; untimed when there is no page 2. */
+    const secondPage = async (filter: Record<string, unknown>) => {
+      const page1 = await list(filter);
+      return page1.nextCursor
+        ? {
+            ...(await time({ ...filter, cursor: page1.nextCursor })),
+            page1Rows: page1.tenants.length,
+          }
+        : { p95Ms: null, runs: 0, rows: 0, total: page1.total, page1Rows: page1.tenants.length };
+    };
+    const next = await secondPage(FILTER);
+    const health = { ...(await secondPage(HEALTH_FILTER)), health: HEALTH_FILTER.health };
 
     let plans: Record<string, { indexes: string[]; sortedRows: number }> | undefined;
     if (process.argv.includes('--explain')) {
@@ -124,7 +131,7 @@ async function main(): Promise<void> {
       level,
       tenants: count?.n ?? 0,
       pageSize: PAGE_SIZE,
-      queries: { first, search, next },
+      queries: { first, search, next, health },
       ...(plans ? { plans } : {}),
     };
     console.log(`KF1_RESULT ${JSON.stringify(result)}`);

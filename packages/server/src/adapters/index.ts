@@ -11,6 +11,7 @@ export {
   type EmailResult,
   EmailSendError,
   readFakeInbox,
+  readFakeInboxSince,
   type SendEmailOptions,
   type StoredEmail,
   sendEmail,
