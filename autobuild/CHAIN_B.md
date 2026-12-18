@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-18 13:35: T08D gate on e93fa277: verify failed once only on request-path.test.ts "superuser refuses to start" (5 s timeout, outside T08D; file alone 25/25), re-run verify passed 1,267 s; main then moved to 3ef3e066 (TSCH #69), so the old run was stopped. Chain B merged main into T08D itself (UI_DEFERRED.md, KPI_LOG.md: both sides kept; pnpm check ok) at 2eef9dcd and restarted the gate. T19A and T09D asked to merge TSCH (4 and 6 conflicting files).
+
 - 2026-12-18 12:13: T09D re-run gate passed on main fbd81254 (verify 1,176 s, e2e 2,124 s, frozen/e2e-gate ok), but main moved to e93fa277 (TDSN #65) before the merge; back to a). TDSN conflicts with T09D (10 files), T19A (4) and T08D (3); all three were asked to merge main now, in parallel.
 
 - 2026-12-18 11:33: T09D gate: verify failed only on tools/db/prune-test-tenants.test.ts (d), the known flake on main (file passes alone 40/40); re-running verify+e2e once in the same clean copy (owner rule). T08D reported ready (PR #67); queued after T09D and T19A. Started T10D (session_01LiNex3aH4TZbjoyyhLcBrw): free place, needs T10A T10C T07C T07D all in main; T11F still waits on T11A and T11D.
