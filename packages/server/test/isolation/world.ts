@@ -17,7 +17,10 @@
 // own (a button on the shared type, run as the person who clicks, one `notify` step) and, written
 // with the row factories of packages/db/test/tenant-rows.ts, its definition row, a run with one
 // queued step run, an open approval of that run with the owner as its assignee, an incoming-call
-// hook and a schedule row of the workflow (T08ES03). Each tenant has a customer portal: an enabled
+// hook and a schedule row of the workflow (T08ES03). Each tenant's schedule is bound to the CRM
+// booking type (the shared role reads and writes bookings), has meeting rules with a slot every 30
+// minutes, one meeting its owner booked through `schedule.book`, and a `calendly` connection with
+// its token sealed, not linked (TSCHS09). Each tenant has a customer portal: an enabled
 // settings row, an invited portal user, and an active one signed in on the tenant's portal host
 // (`portalHostFor`) the way a person signs in, by an emailed code (T20AS11, T20AS12, T20AS14).
 import { createHash } from 'node:crypto';
@@ -58,6 +61,8 @@ import { commitNotify } from '../../src/notifications/notify.ts';
 import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
 import { portalHostFor } from '../../src/portal/domain.ts';
 import { createOutput } from '../../src/print/outputs.ts';
+import { bindSchedule } from '../../src/schedule/binding.ts';
+import { readScheduleSettings, setScheduleSettings } from '../../src/schedule/settings.ts';
 import {
   portalSignIn,
   seedTenant,
@@ -66,7 +71,10 @@ import {
   type TestSession,
 } from '../../src/testing.ts';
 import { definitionHash } from '../../src/workflows/runs.ts';
+import { defineFakeOAuthConnector } from '../connectors/oauth-fake.ts';
+import { SCHEDULE_WORLD_RULES } from '../isolation-inputs/schedule.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
+import { addCalendlyConnection } from '../schedule/calendly-support.ts';
 
 export const APP_DOMAIN = process.env.APP_DOMAIN ?? 'erp.test';
 export const APP_HOST = `app.${APP_DOMAIN}`;
@@ -82,6 +90,8 @@ const INBOX_TYPE_IDS = [
   '0190f200-0000-7000-8000-000000036002',
   '0190f200-0000-7000-8000-000000036003',
 ];
+/** The schedule's booking type of the CRM template (docs/design/part-37.md, TSCHS02). */
+const SCHEDULE_BOOKING_TYPE_ID = '0190f200-0000-7000-8000-000000037201';
 
 export interface Tenant {
   ids: TenantIds;
@@ -284,6 +294,7 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
             [shared.sharedTypeId]: rule,
             [own.typeId as string]: rule,
             ...Object.fromEntries(INBOX_TYPE_IDS.map((id) => [id, rule])),
+            [SCHEDULE_BOOKING_TYPE_ID]: rule,
           },
         },
       },
@@ -692,6 +703,19 @@ async function buildTenant(
     },
     { features: FEATURE_KEYS },
   );
+  // A connection of the fake code-flow connector `oauth_probe` (`connections.oauth.*`), no secret.
+  const oauthConnection = await createConnection(
+    db,
+    actor,
+    {
+      id: newId(),
+      key: `o_${sentinel}`,
+      name: `${sentinel} oauth connection`,
+      connector: OAUTH_PROBE.key,
+      settings: {},
+    },
+    { features: FEATURE_KEYS },
+  );
   // The inbox bound to the published types, and a test channel made the way
   // `inbox.channels.create` makes it (its route claimed, its signing secret sealed).
   await bindInbox(db, actor, await publishedSchema(seeded.tenantId));
@@ -703,6 +727,7 @@ async function buildTenant(
     secrets: { secret: `${sentinel}-signing-secret` },
   });
   const inbox = await seedInbox(db, seeded.tenantId, sentinel, inboxChannel.id);
+  const schedule = await seedSchedule(db, as, sentinel);
   const subscriptionId = newId();
   const memberRowId = await withConn('migrator', 'platform', async (c) => {
     await c.query(
@@ -732,6 +757,26 @@ async function buildTenant(
       `insert into platform.inbox_routes (kind, external_id, tenant_id, channel_id)
        values ('test', $1, $2::uuid, $3::uuid)`,
       [`k1-route-${seeded.tenantId}`, seeded.tenantId, recordId],
+    );
+    // An OAuth flow in progress of the tenant (TOAUS01): a state stored under the SHA-256 of
+    // `k1-state-<tenant id>`, so the swapped calls of `oauth_state_put` meet it (never
+    // overwritten); its verifier box carries the sentinel, so a peek or take of it would leak.
+    await c.query(
+      `insert into platform.oauth_states (state_hash, tenant_id, connection_id, code_verifier_box)
+       values ($1, $2::uuid, $3::uuid, $4::jsonb)`,
+      [
+        createHash('sha256').update(`k1-state-${seeded.tenantId}`).digest('hex'),
+        seeded.tenantId,
+        recordId,
+        JSON.stringify({ v: 1, data: `${sentinel} verifier` }),
+      ],
+    );
+    // The Calendly route of the tenant (TSCHS03b): a key named after the tenant id, held by a
+    // connection with the id of its record.
+    await c.query(
+      `insert into platform.schedule_hook_routes (kind, external_id, tenant_id, connection_id)
+       values ('test', $1, $2::uuid, $3::uuid)`,
+      [`k1-sroute-${seeded.tenantId}`, seeded.tenantId, recordId],
     );
     return String(row?.id);
   });
@@ -940,6 +985,37 @@ async function buildTenant(
     }),
     events: (row) => [{ topic: 'print.requested', payload: { outputId: row.id } }],
   });
+  // Offline use allowed for every member (part 21) and one active device of the owner, its label
+  // the sentinel's, written as `offline.settingsSet` and `offline.enroll` write them.
+  const offlineDeviceId = newId();
+  await commitChange(db, {
+    actor: { userId: user(ownerEmail), staffId: null, requestId: actor.requestId },
+    action: 'offline.device_enroll',
+    object: { kind: 'offline_device', id: offlineDeviceId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await tx.query(
+        `insert into tenant.offline_settings
+           (tenant_id, allowed, max_days, role_ids, consent_at, consent_by, updated_by)
+         values ($1::uuid, true, 3, null, now(), $2::uuid, $2::uuid)`,
+        [tx.tenantId, user(ownerEmail)],
+      );
+      await tx.query(
+        `insert into tenant.offline_devices (tenant_id, id, user_id, label)
+         values ($1::uuid, $2::uuid, $3::uuid, $4)`,
+        [tx.tenantId, offlineDeviceId, user(ownerEmail), `${sentinel} device`],
+      );
+      return { deviceId: offlineDeviceId, label: `${sentinel} device` };
+    },
+    audit: (result) => result,
+    events: (result) => [
+      {
+        topic: 'offline.device_enrolled',
+        payload: { deviceId: result.deviceId, userId: user(ownerEmail) },
+      },
+    ],
+  });
   const ids: TenantIds = {
     tenantId: seeded.tenantId,
     host: seeded.host,
@@ -973,6 +1049,7 @@ async function buildTenant(
     staleFileId,
     staffAccessId,
     connectionId: connection.id,
+    oauthConnectionId: oauthConnection.id,
     inboxChannelId: inboxChannel.id,
     inboxChannelVersion: inboxChannel.version,
     inboxLeadId: inbox.leadId,
@@ -1000,6 +1077,11 @@ async function buildTenant(
     printPageId: own.printPageId,
     printEmailPageId: own.printEmailPageId,
     printOutputId,
+    offlineDeviceId,
+    scheduleBookingId: schedule.bookingId,
+    scheduleSlotId: schedule.slotId,
+    scheduleSettingsVersion: 0,
+    scheduleCalendlyConnectionId: schedule.calendlyConnectionId,
     portalSettingsVersion: 1,
     portalUserId,
     portalUserVersion: 1,
@@ -1038,6 +1120,7 @@ async function buildTenant(
       ids.staleFileId,
       ids.staffAccessId,
       ids.connectionId,
+      ids.oauthConnectionId,
       ids.inboxChannelId,
       ids.inboxLeadId,
       ids.inboxConversationId,
@@ -1058,6 +1141,9 @@ async function buildTenant(
       ids.printPageId,
       ids.printEmailPageId,
       ids.printOutputId,
+      ids.offlineDeviceId,
+      ids.scheduleBookingId,
+      ids.scheduleCalendlyConnectionId,
       ids.portalUserId,
       ids.portalActiveUserId,
       // The token of the portal session: an answer to A that holds B's shows it.
@@ -1068,6 +1154,43 @@ async function buildTenant(
   };
   await refresh(tenant);
   return { tenant, draftTypeId: draftType.id, dualId: user(plan.dualEmail) };
+}
+
+/**
+ * The schedule of a tenant (TSCHS09): bound to the CRM booking type, `SCHEDULE_WORLD_RULES` saved,
+ * one meeting booked by the owner through `schedule.slots` and `schedule.book` (its title and
+ * customer carry the sentinel), and a `calendly` connection with the test token sealed in its box,
+ * not linked (the valid calls of `schedule.calendly.*` link it against the fake of Calendly).
+ * Answers the booking, a second free slot and the connection.
+ */
+async function seedSchedule(
+  db: TenantDb,
+  as: ReturnType<TestApp['as']>,
+  sentinel: string,
+): Promise<{ bookingId: string; slotId: string; calendlyConnectionId: string }> {
+  await bindSchedule(db, actor, await publishedSchema(db.tenantId));
+  const { version } = await readScheduleSettings(db);
+  await setScheduleSettings(db, actor, SCHEDULE_WORLD_RULES, version);
+  const offered = await as.call('schedule.slots', { days: 3 });
+  const slots = (offered.data as { slots?: { id: string }[] }).slots ?? [];
+  const [first, second] = slots;
+  if (offered.status !== 200 || !first || !second) {
+    throw new Error(`world: schedule.slots answered ${offered.status} with ${slots.length} slots`);
+  }
+  const booked = await as.call('schedule.book', {
+    slotId: first.id,
+    title: `${sentinel} meeting`,
+    customer: { name: `${sentinel} customer`, email: `meeting@${sentinel}.example.test` },
+    notes: `${sentinel} notes`,
+    commandId: newId(),
+  });
+  if (booked.status !== 200) {
+    throw new Error(
+      `world: schedule.book answered ${booked.status} ${JSON.stringify(booked.data)}`,
+    );
+  }
+  const calendlyConnectionId = await addCalendlyConnection(db, actor);
+  return { bookingId: (booked.data as { id: string }).id, slotId: second.id, calendlyConnectionId };
 }
 
 /**
@@ -1175,7 +1298,8 @@ async function seedInbox(
 
 /**
  * Reads the live values of a tenant again: draft rev, newest version, the versions of the
- * record, the inbox channel, the inbox conversation, the org unit and the group.
+ * record, the inbox channel, the inbox conversation, the schedule settings, the org unit and the
+ * group.
  */
 export async function refresh(t: Tenant): Promise<void> {
   const draft = await getDraft(t.db);
@@ -1198,6 +1322,10 @@ export async function refresh(t: Tenant): Promise<void> {
     const conversations = await c.query(`select version from ${records} where id = $1::uuid`, [
       t.ids.inboxConversationId,
     ]);
+    const schedule = await c.query(
+      'select version from tenant.schedule_settings where tenant_id = $1::uuid',
+      [t.ids.tenantId],
+    );
     await c.query('commit');
     if (!rows[0]) return [];
     return [
@@ -1205,6 +1333,7 @@ export async function refresh(t: Tenant): Promise<void> {
         ...rows[0],
         channelVersion: channels[0]?.version,
         conversationVersion: conversations[0]?.version,
+        scheduleVersion: schedule[0]?.version,
       },
     ];
   });
@@ -1216,10 +1345,28 @@ export async function refresh(t: Tenant): Promise<void> {
   t.ids.recordVersion = Number(row.version);
   t.ids.inboxChannelVersion = Number(row.channelVersion ?? 1);
   t.ids.inboxConversationVersion = Number(row.conversationVersion ?? 1);
+  t.ids.scheduleSettingsVersion = Number(row.scheduleVersion ?? 0);
   const unit = (await listOrgUnits(t.db)).find((u) => u.id === t.ids.orgUnitId);
   const group = (await listGroups(t.db)).find((g) => g.id === t.ids.groupId);
   t.ids.orgUnitVersion = unit?.version ?? 1;
   t.ids.groupVersion = group?.version ?? 1;
+}
+
+/**
+ * The fake code-flow connector of the suite (`connections.oauth.*`) and its client id and secret,
+ * so `connections.oauth.start` of A's own connection answers its URL.
+ */
+const OAUTH_PROBE = defineFakeOAuthConnector({
+  key: 'oauth_probe',
+  host: 'oauth-probe.example.test',
+  flow: 'code',
+});
+function configureOAuth(): void {
+  const oauth = OAUTH_PROBE.oauth;
+  if (oauth === undefined) throw new Error('the connector oauth_probe has no oauth');
+  // The variables the connector names (`OAUTH_FAKE_OAUTH_PROBE_*`), test values only.
+  process.env[oauth.clientIdEnv] = 'k1-oauth-probe-client';
+  process.env[oauth.clientSecretEnv] = 'k1-oauth-probe-secret';
 }
 
 /**
@@ -1238,6 +1385,7 @@ function configurePush(): void {
 /** Builds the world: A with one published version, B with three, both with an open draft. */
 export async function createWorld(app: TestApp): Promise<World> {
   configurePush();
+  configureOAuth();
   await ensurePlan();
   const run = hex(10);
   const shared = {
@@ -1358,6 +1506,11 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
       'platform.email_tenant_state x where x.tenant_id = $1::uuid',
     ],
     'platform.inbox_routes': ['x::text', 'platform.inbox_routes x where x.tenant_id = $1::uuid'],
+    'platform.oauth_states': ['x::text', 'platform.oauth_states x where x.tenant_id = $1::uuid'],
+    'platform.schedule_hook_routes': [
+      'x::text',
+      'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',
+    ],
   };
   // One statement for all entries, each with its own parameters: an entry's `$1` and `$2` are
   // renumbered to its place in the list.

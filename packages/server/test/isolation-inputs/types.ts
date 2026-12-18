@@ -72,6 +72,11 @@ export interface TenantIds {
   staffAccessId: string;
   /** An `http` connection of this tenant alone, with a secret (`connections.*`). */
   connectionId: string;
+  /**
+   * A connection of this tenant alone of the fake code-flow connector `oauth_probe`
+   * (`defineFakeOAuthConnector`, host `oauth-probe.example.test`; `connections.oauth.*`).
+   */
+  oauthConnectionId: string;
   /** A test channel of this tenant alone (`inbox.channels.*`), its route claimed, its secret sealed. */
   inboxChannelId: string;
   /** Read again before every call: the `version` of `inboxChannelId`. */
@@ -145,6 +150,22 @@ export interface TenantIds {
   portalActiveUserId: string;
   /** A `queued` print output of the owner for `recordId` from `printPageId` (`tenant.print_outputs`). */
   printOutputId: string;
+  /**
+   * An active offline device of the owner (`tenant.offline_devices`, part 21); its label carries
+   * the sentinel. The tenant allows offline use (`tenant.offline_settings`).
+   */
+  offlineDeviceId: string;
+  /**
+   * A booking of the tenant's schedule (TSCHS09): the owner booked it through `schedule.book` when
+   * the world was built (a record of the CRM booking type and its `confirmed` hold).
+   */
+  scheduleBookingId: string;
+  /** A slot id `schedule.book` takes: one `schedule.slots` offered; `prepare` takes a fresh one. */
+  scheduleSlotId: string;
+  /** Read again before every call: the `version` of the tenant's schedule settings. */
+  scheduleSettingsVersion: number;
+  /** A `calendly` connection of this tenant alone, its token sealed; no link made with it. */
+  scheduleCalendlyConnectionId: string;
 }
 export type IdKind = keyof TenantIds;
 

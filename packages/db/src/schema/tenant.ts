@@ -386,6 +386,41 @@ export const integrationConnections = tenantSchema.table(
   ],
 );
 
+/**
+ * The metadata of one connection's OAuth tokens (track TOAU, 3740_integration_oauth); the tokens
+ * are in the connection's secret box. `connectedAt` is set only by the token store.
+ */
+export const integrationOauth = tenantSchema.table(
+  'integration_oauth',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    connectionId: uuid('connection_id').notNull(),
+    flow: text('flow').notNull(),
+    expiresAt: at('expires_at'),
+    scopes: text('scopes').array().notNull().default(sql`'{}'::text[]`),
+    connectedAt: at('connected_at'),
+    connectedBy: uuid('connected_by'),
+    refreshedAt: at('refreshed_at'),
+    refreshFailedAt: at('refresh_failed_at'),
+    refreshFailedCode: text('refresh_failed_code'),
+    refreshLeaseId: uuid('refresh_lease_id'),
+    refreshLeaseUntil: at('refresh_lease_until'),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.connectionId] }),
+    check('integration_oauth_flow_check', sql`${t.flow} in ('code', 'client_credentials')`),
+    check('integration_oauth_scopes_count', sql`cardinality(${t.scopes}) <= 100`),
+    check(
+      'integration_oauth_failed_code_pattern',
+      sql`${t.refreshFailedCode} is null or ${t.refreshFailedCode} ~ '^[a-z0-9_]{1,60}$'`,
+    ),
+    check('integration_oauth_version_min', sql`${t.version} >= 1`),
+    index('integration_oauth_expiry_idx').on(t.tenantId, t.expiresAt),
+  ],
+);
+
 /** One row per call a connection made (docs/design/part-08.md §3.1, 0801_connector_calls). */
 export const connectorCalls = tenantSchema.table(
   'connector_calls',
@@ -408,7 +443,11 @@ export const connectorCalls = tenantSchema.table(
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
-    check('connector_calls_source_check', sql`${t.source} in ('test', 'workflow')`),
+    // Re-created by tenant migration 3723 with the union of every planned source (TSCH).
+    check(
+      'connector_calls_source_check',
+      sql`${t.source} in ('test', 'workflow', 'datasource', 'import', 'script', 'inbox', 'integrations', 'schedule')`,
+    ),
     check('connector_calls_path_length', sql`char_length(${t.path}) <= 500`),
     index('connector_calls_connection_idx').on(t.tenantId, t.connectionId, t.at.desc()),
     index('connector_calls_at_idx').on(t.tenantId, t.at),
@@ -856,6 +895,26 @@ export const recordCounters = tenantSchema.table(
   ],
 );
 
+/**
+ * The next number of an auto-number field with a pattern, per scope `<period>|<per>` (part 7,
+ * migration 0742; docs/design/part-07.md 2.27, 3.3).
+ */
+export const recordCounterScopes = tenantSchema.table(
+  'record_counter_scopes',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fieldId: uuid('field_id').notNull(),
+    scope: text('scope').notNull(),
+    typeId: uuid('type_id').notNull(),
+    nextValue: bigint('next_value', { mode: 'number' }).notNull().default(1),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.fieldId, t.scope] }),
+    check('record_counter_scopes_scope_max', sql`char_length(${t.scope}) <= 120`),
+    check('record_counter_scopes_next_min', sql`${t.nextValue} >= 1`),
+  ],
+);
+
 /** Commands already carried out, so a repeated command is answered and not run again. */
 export const commandLog = tenantSchema.table(
   'command_log',
@@ -928,6 +987,90 @@ export const deviceSettings = tenantSchema.table(
   (t) => [
     primaryKey({ columns: [t.tenantId] }),
     check('device_settings_mode_check', sql`${t.mode} in ('device', 'memory')`),
+  ],
+);
+
+/**
+ * The workspace's own design pack (migration 0060, QDSN.3): a pack key or null (a reset); no
+ * row, null or an unknown key means the platform default. `updatedBy` is null for the system.
+ */
+export const designSettings = tenantSchema.table(
+  'design_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    pack: text('pack'),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check('design_settings_pack_check', sql`${t.pack} ~ '^[a-z][a-z0-9-]{1,39}$'`),
+  ],
+);
+
+// Offline use (part 21, migration 2100). No `offline_settings` row means "not allowed".
+/** The tenant's consent to offline use: one row. `roleIds` null: every member. */
+export const offlineSettings = tenantSchema.table(
+  'offline_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    allowed: boolean('allowed').notNull().default(false),
+    maxDays: integer('max_days').notNull().default(3),
+    roleIds: uuid('role_ids').array(),
+    consentAt: at('consent_at'),
+    consentBy: uuid('consent_by'),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check('offline_settings_max_days_check', sql`${t.maxDays} between 1 and 13`),
+    check(
+      'offline_settings_role_ids_check',
+      sql`${t.roleIds} is null or cardinality(${t.roleIds}) <= 100`,
+    ),
+  ],
+);
+
+/** The record types a device may keep: an optional filter (an expression document) and a row cap. */
+export const offlineWorkingSets = tenantSchema.table(
+  'offline_working_sets',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    filter: jsonb('filter'),
+    maxRows: integer('max_rows').notNull().default(500),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.typeId] }),
+    check('offline_working_sets_max_rows_check', sql`${t.maxRows} between 1 and 2000`),
+  ],
+);
+
+/** The devices users enrolled for offline use; a revoked device keeps its row. */
+export const offlineDevices = tenantSchema.table(
+  'offline_devices',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    userId: uuid('user_id').notNull(),
+    label: text('label').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    lastCheckAt: at('last_check_at').notNull().defaultNow(),
+    revokedAt: at('revoked_at'),
+    revokedBy: uuid('revoked_by'),
+    revokedReason: text('revoked_reason'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('offline_devices_label_check', sql`char_length(${t.label}) between 1 and 80`),
+    check(
+      'offline_devices_revoked_reason_check',
+      sql`${t.revokedReason} is null or ${t.revokedReason} in ('user', 'admin', 'settings')`,
+    ),
+    index('offline_devices_user_idx').on(t.tenantId, t.userId).where(sql`${t.revokedAt} is null`),
   ],
 );
 
@@ -1281,6 +1424,124 @@ export const inboxLeadState = tenantSchema.table(
   ],
 );
 
+// Module settings (track TSET, docs/design/part-37.md section 3; migration 3790).
+
+/**
+ * The tenant's own value of one declared setting. A reset keeps the row as a tombstone (`value`
+ * null, `clearedAt` set, `version` bumped) so versions keep counting.
+ */
+export const moduleSettings = tenantSchema.table(
+  'module_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    module: text('module').notNull(),
+    key: text('key').notNull(),
+    value: jsonb('value'),
+    clearedAt: at('cleared_at'),
+    version: integer('version').notNull().default(1),
+    updatedBy: uuid('updated_by'),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.module, t.key] }),
+    check('module_settings_tombstone', sql`(${t.value} is null) = (${t.clearedAt} is not null)`),
+    check('module_settings_module_check', sql`${t.module} ~ '^[a-z][a-z0-9_]{0,39}$'`),
+    check(
+      'module_settings_key_check',
+      sql`char_length(${t.key}) <= 64 and ${t.key} ~ '^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)*$'`,
+    ),
+    check('module_settings_version_check', sql`${t.version} >= 1`),
+    check('module_settings_value_size', sql`octet_length(${t.value}::text) <= 32768`),
+  ],
+);
+
+// Meeting scheduling (track TSCH, docs/design/part-37.md M3 and 3; migrations 3720, 3721, 3724).
+
+/** The tenant's schedule settings, one row: the bound booking type and the meeting rules. */
+export const scheduleSettings = tenantSchema.table(
+  'schedule_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    bindings: jsonb('bindings').notNull().default({}),
+    rules: jsonb('rules').notNull().default({}),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check('schedule_settings_bindings_object', sql`jsonb_typeof(${t.bindings}) = 'object'`),
+    check('schedule_settings_bindings_size', sql`octet_length(${t.bindings}::text) <= 8192`),
+    check('schedule_settings_rules_object', sql`jsonb_typeof(${t.rules}) = 'object'`),
+    check('schedule_settings_rules_size', sql`octet_length(${t.rules}::text) <= 16384`),
+  ],
+);
+
+/**
+ * The hold of a booking record on its span of time. Overlaps are refused in code under the lock
+ * of the settings row, not by a constraint. `schedule_holds_command_idx` is `nulls not distinct`
+ * in the migration (Drizzle's index builder has no such option), so a system write without
+ * `createdBy` is found once by its `commandId` too.
+ */
+export const scheduleHolds = tenantSchema.table(
+  'schedule_holds',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    bookingId: uuid('booking_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    startsAt: at('starts_at').notNull(),
+    endsAt: at('ends_at').notNull(),
+    state: text('state').notNull(),
+    source: text('source').notNull(),
+    externalId: text('external_id'),
+    calendarEventId: text('calendar_event_id'),
+    commandId: uuid('command_id'),
+    createdBy: uuid('created_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.bookingId] }),
+    check('schedule_holds_span_check', sql`${t.endsAt} > ${t.startsAt}`),
+    check('schedule_holds_state_check', sql`${t.state} in ('held', 'confirmed', 'cancelled')`),
+    check('schedule_holds_source_check', sql`${t.source} in ('manual', 'ai', 'calendly')`),
+    check('schedule_holds_external_id_len', sql`char_length(${t.externalId}) <= 500`),
+    check('schedule_holds_calendar_event_id_len', sql`char_length(${t.calendarEventId}) <= 500`),
+    uniqueIndex('schedule_holds_external_idx')
+      .on(t.tenantId, t.externalId)
+      .where(sql`${t.externalId} is not null`),
+    uniqueIndex('schedule_holds_command_idx')
+      .on(t.tenantId, t.createdBy, t.commandId)
+      .where(sql`${t.commandId} is not null`),
+    index('schedule_holds_span_idx')
+      .on(t.tenantId, t.startsAt, t.endsAt)
+      .where(sql`${t.state} <> 'cancelled'`),
+    index('schedule_holds_state_idx').on(t.tenantId, t.state, t.createdAt),
+  ],
+);
+
+/** The tenant's Calendly link, one row: connection, webhook route key, sealed signing key. */
+export const scheduleCalendly = tenantSchema.table(
+  'schedule_calendly',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    connectionId: uuid('connection_id').notNull(),
+    routeKey: text('route_key').notNull(),
+    subscriptionUri: text('subscription_uri'),
+    signingBox: jsonb('signing_box').notNull(),
+    syncedAt: at('synced_at'),
+    errorCode: text('error_code'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check('schedule_calendly_route_key_check', sql`${t.routeKey} ~ '^[A-Za-z0-9_-]{43}$'`),
+    check('schedule_calendly_subscription_uri_len', sql`char_length(${t.subscriptionUri}) <= 500`),
+    check('schedule_calendly_error_code_len', sql`char_length(${t.errorCode}) <= 64`),
+  ],
+);
+
 // Customer portal (track T20A, docs/design/part-20.md 3.1; migration 2000). Constraint names are
 // PostgreSQL's defaults for the unnamed checks and foreign keys of the migration.
 
@@ -1434,6 +1695,44 @@ export const activity = tenantSchema.table(
     check('activity_data_size', sql`octet_length(${t.data}::text) <= 2000`),
     check('activity_data_object', sql`jsonb_typeof(${t.data}) = 'object'`),
     index('activity_record_idx').on(t.tenantId, t.typeId, t.recordId, t.at.desc(), t.id),
+  ],
+);
+
+// The state of a stored computed field (part 7, migration 0740; docs/design/part-07.md 3.3).
+export const computedFields = tenantSchema.table(
+  'computed_fields',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fieldId: uuid('field_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    formulaHash: text('formula_hash').notNull(),
+    state: text('state').notNull(),
+    cursor: uuid('cursor'),
+    done: bigint('done', { mode: 'number' }).notNull().default(0),
+    total: bigint('total', { mode: 'number' }),
+    error: text('error'),
+    startedAt: at('started_at').notNull().defaultNow(),
+    finishedAt: at('finished_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.fieldId] }),
+    check('computed_fields_state_check', sql`${t.state} in ('filling', 'ready', 'failed')`),
+  ],
+);
+
+// The record each source row of a stored rollup last counted for (part 7, migration 0741;
+// docs/design/part-07.md 3.3).
+export const formulaLinks = tenantSchema.table(
+  'formula_links',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fieldId: uuid('field_id').notNull(),
+    sourceRecordId: uuid('source_record_id').notNull(),
+    targetRecordId: uuid('target_record_id').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.fieldId, t.sourceRecordId] }),
+    index('formula_links_target_idx').on(t.tenantId, t.fieldId, t.targetRecordId),
   ],
 );
 

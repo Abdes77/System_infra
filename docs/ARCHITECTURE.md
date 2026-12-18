@@ -26,6 +26,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `apps/client` | tenant single-page app, its API entry (`server/index.ts`), service worker | static files + one Node function |
 | `apps/admin` | staff single-page app and its API entry | static files + one Node function |
 | `packages/jobs` | the job registry, queueing, dispatcher, runner, schedules, rebuild, drain pass and worker loop (track T02A, section 20) | server |
+| `packages/regions` | signed messages between the control plane and the regions (track TS7D, design part 31, 2.21): `signEnvelope` and `verifyEnvelope` (with `expectFrom`), `sendEnvelope`, `readLimited`, `MemorySeenStore`, `generateKeyPair`, `loadPrivateKey`, `loadPublicKeys`, `pnpm regions:keygen`; `tenantId` is null for a region-wide message | server (nothing imports it until TS7E) |
 | `apps/worker` | the client job worker, `pnpm worker`; the staff worker is `apps/admin/server/worker.ts` (track T02A, section 20.7) | a long-running Node process |
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
 
@@ -53,9 +54,12 @@ server        -> db, records, permissions, config, api-contract, workflow, print
               + tax (T15T), einvoice (T15X)
 api-contract-admin -> api-contract, config
 server-admin  -> server, db, records, permissions, config, api-contract, api-contract-admin
+settings-registry -> money, workflow (only /canonical)   (track TSET; server, server-admin and the apps import it)
 blocks-staff  -> blocks
 jobs          -> db                (track T02A, section 20; `server` and `server-admin` also import it)
+regions       -> db (/id only)   (track TS7D; server and server-admin may import it)
 apps/worker   -> db, jobs, server  (track T02A, section 20; no app imports it)
+ai-evals      -> print (/html only)  (track TEVL; server-only like `egress`; no package imports it yet)
 apps/client   -> everything except blocks-staff, api-contract-admin, server-admin, apps/admin
 apps/admin    -> everything
 ```
@@ -101,6 +105,20 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/einvoice` imports nothing and has no dependency; only `server` may import it; it is server-only,
   so, like `egress`, `apps/client` and `apps/admin` may not (`serverOnly` in `.dependency-cruiser.cjs`,
   track T15X); no package imports it yet (track T15S is the first).
+- `packages/ai-evals` is the AI evaluation toolkit: it imports only `@erp/print/html` (for escaping in its
+  HTML report) and the `ai` and `zod` packages, and no other workspace package, no database and no
+  network; it is server-only like `egress` (`serverOnly` in `.dependency-cruiser.cjs`, track TEVL).
+- `packages/records` may import `packages/workflow` (its canonical JSON, for `defHash`, track TS9M), so
+  `packages/workflow` must stay free of workspace imports. `packages/records/src/rollup/` imports no
+  server code and no Node built-in (rules `records-rollup-browser` and `records-rollup-browser-core`
+  in `.dependency-cruiser.cjs`).
+- `packages/regions` (track TS7D) imports only `@erp/db/id` and `node:crypto`; `server` and `server-admin` may import it; it is server-only (`serverOnly`),
+  like `egress` and `einvoice`, so `apps/client` and `apps/admin` may not; `src/send.ts` is in tools/checks/egress-allow.json
+  (`.dependency-cruiser.cjs`, track TS7D); no package imports it yet (track TS7E is the first).
+- `packages/settings-registry` imports only `@erp/money` and the `canonical` subpath of `@erp/workflow`
+  (plus `zod` and `@noble/hashes`); it is browser-safe (no database, network or `node:` module), and
+  `server`, `server-admin`, `apps/client` and `apps/admin` may import it (`.dependency-cruiser.cjs`,
+  `packages/settings-registry/test/entry.test.ts`, track TSET).
 
 ## 3. Databases, schemas and roles
 
@@ -325,6 +343,9 @@ a migration.
 | `outbox` | `id`, `topic`, `payload jsonb`, `created_at`, `available_at`, `attempts`, `processed_at` |
 | `files` | `id`, `kind`, `content_type`, `size`, `bytes bytea` (at most 524288 bytes, a check constraint), `created_at` |
 | `device_settings` | `mode` (`device` or `memory`, a check constraint), `updated_at`, `updated_by`; one row per tenant, no row means `device`; the tenant's own switch of the device copy, written by `device.settingsSet` through `commitChange` (migration 1300, track T13A) |
+| `offline_settings` | `allowed bool` (default false), `max_days int` (default 3, check 1 to 13), `role_ids uuid[]` (null means every member; check at most 100 ids), `consent_at`, `consent_by`, `updated_at`, `updated_by`; one row per tenant (primary key `tenant_id`), no row means not allowed; written by `offline.settingsSet`; `erp_client` has no delete, `erp_admin` reads only; restore kind `keep`; migration `2100_offline.sql`, track T21B (written `tenant.offline_settings` in SQL) |
+| `offline_working_sets` | `type_id`, `filter jsonb` (an expression document, or null; the JSON value `false` marks a removed set, since `erp_client` has no delete), `max_rows int` (default 500, check 1 to 2000), `updated_at`, `updated_by` (primary key `tenant_id`, `type_id`); the record types a device may keep, written by `offline.workingSetSet` and `offline.workingSetRemove`; no delete for `erp_client`, staff read only, restore kind `keep`; migration `2100_offline.sql`, track T21B (`tenant.offline_working_sets`) |
+| `offline_devices` | `id`, `user_id`, `label text` (check 1 to 80 characters), `created_at`, `last_check_at`, `revoked_at`, `revoked_by`, `revoked_reason` (check null or `user`, `admin`, `settings`); a partial index on active devices per user; a revoked device keeps its row, nothing deletes it (no delete for `erp_client`, staff read only); written by `offline.enroll` and `offline.deviceRevoke`; restore kind `keep`; migration `2100_offline.sql`, track T21B (`tenant.offline_devices`) |
 
 `tenant_fn.purge_tenant(tenant_id)` deletes every row of one tenant; only `erp_admin` may run it.
 It is `SECURITY DEFINER`, sets the tenant for its own transaction (the forced policy binds the
@@ -599,6 +620,7 @@ because `branding.get` carries none). Anything else under `/api` is `404`. Stati
 start page are served by the host; `index.html` is never cached.
 (Part 4 added the host-stage route `GET /api/manifest.webmanifest`, the file kind `app_icon`
 and the cache of resolved configurations: section "Part 4 (track T04): one app per role".)
+(Track T19W added the option `workspace` of `createApp`: section "Staff workspace host (track T19W)".)
 
 The outbox job (`outboxJob` in `packages/server/src/cron.ts`, repair of T01AS15) takes batches
 of 50 (`OUTBOX_BATCH`) per workspace, batch after batch, while a batch comes back full and the
@@ -1401,6 +1423,33 @@ The grant `config.edit.workflows` opens draft operations on workflows (`grantOfK
 
 `packages/config/package.json` has `"sideEffects": false`. The client shell must not hold the formula parser: a static import of it from `@erp/config` raised the shell from 278.16 kB to 317.94 kB gzip. With the flag the bundler drops `workflow-check.ts` from the shell, because nothing the first load imports calls it, and `tools/bundle/report.mjs` refuses a shell that holds the parser (`parserInShell`). Nothing changes on a screen in this track: the editor is track T08D and the engine track T08E.
 
+### The workflow editor's logic (track T08D)
+
+Track T08D built, in chain B (18 December 2026), only the logic under the deferred workflow editor; its screens wait for the owner's mockups (`autobuild/UI_DEFERRED.md`, old T08DS01 to old T08DS09; builder rule 16). No screen, page, block visual, catalog text, browser test, API procedure, table, migration or feature key was added. Everything below is pure, proven by unit tests, and reuses what `@erp/workflow` (T08B) and the builder already had.
+
+The model of a workflow is on the subpath `@erp/workflow/editor` (`packages/workflow/src/editor/index.ts`, entry `./editor` in `packages/workflow/package.json`), not in the stable entry: the public names of `@erp/workflow` are stable from T08B (design part 8, section 10.2; the list of 4.2a), pinned by `packages/workflow/test/exports.test.ts`, so the editor model may grow without touching that contract. The subpath holds explicit named exports only, never `export *`. All of `packages/workflow/src/` is browser code; the dependency-cruiser rule `workflow-browser-core` refuses a Node built-in there.
+
+The lane model (`src/editor/tree.ts`): `workflowTreeLanes(body)` draws the top lane from `start` and, under each branching step, one headed lane per outcome of `outcomesOf` (`then`/`else`, `approved`/`rejected`), each a chain of `next`. A lane member is `WorkflowTreeLaneMember` (`start` or an outcome other than `next`). A branching step has no `next`, so it is always the last card of its lane, and a lane ending in one is not `open`. The edits `workflowTreeInsert` (at a `WorkflowTreePosition`), `workflowTreeMove` (up or down within its lane) and `workflowTreeRemove` (a step with its lanes, returning the removed ids depth first), with the preview `workflowTreeRemoval` (the ids a removal would take, for the count the confirmation shows), keep one promise: an edit of a body whose `treeIssues` is `[]` returns a body whose `treeIssues` is `[]`, or it is refused and changes nothing. They are correct by construction and do not check their own result; 20 chains of 50 seeded random edits (`test/editor/tree-random.test.ts`) check them against `treeIssues`. An input that is not a tree (a failed `workflowBodySchema` parse or any tree code of `bodyIssues`) is refused as `not_a_tree`; other issues of the input (a name, an empty formula of a fresh step) do not stop an edit. The refusal codes are `not_a_tree`, `unknown_step`, `unknown_lane`, `bad_position`, `lane_closed`, `too_many_steps`, `duplicate_step`, `invalid_step`, `name_taken`, `unknown_name`, `name_in_use` (with the `steps` that use the name), `at_edge` and `branch_last`. A branching step inserted mid-lane adopts the rest of the lane under its first outcome; a move never passes a branching step.
+
+Starting points and starters (`src/editor/starters.ts`): `workflowStarterBody(kind, input)` gives the body of one of the five `WORKFLOW_STARTER_KINDS` (record created, a field changes, schedule, button, outside call): its trigger, `enabled: false`, no steps and no `start`, or `null` when an input is missing or the body would not pass `workflowBodySchema` and `treeIssues`. A schedule starts daily at 08:00 in the given time zone. `workflowStarterStep(type, input)` gives the fresh step "Add step" inserts for every type of `stepTypes()`, without links or `saveAs`. Names and texts always come from the caller. `workflowDuplicateBody(body, newId, name?)` (`src/editor/duplicate.ts`) copies a body with a fresh id from the injected id function for every step, links and `start` remapped, the tree kept and the copy disabled. `workflowScheduleNextRuns(trigger, after, count = 5)` (`src/editor/schedule.ts`) is `nextRunAt` applied repeatedly, with no second schedule calculation. `workflowStepTypesOffered(features)` and `workflowStarterKindsOffered(features)` (`src/editor/offers.ts`) read the tenant's feature keys through `workflowFeatureUnits`; nothing is offered without `workflows.core`.
+
+The builder's side is `packages/builder/src/workflow-editor/` (plain `.ts`, no React, no catalog text):
+
+- `ops.ts`: the draft operations of kind `workflow`, `workflowAddOps`, `workflowUpdateOps`, `workflowRemoveOps` and `workflowDuplicateOps` (a copy through `workflowDuplicateBody`), sent through `DraftStore.applyOps` and `DraftSource.apply` (`builder.draftApply`) with the draft's `rev` as `expectedRev`. The key rule: `workflowKey` slugs the English name (`workflow` when there is none) with the tenant prefix, made free among `workflowTakenKeys` (keys are unique per kind), and falls back to `<prefix>workflow_<last 8 hex of the id>` when the key would not fit `KEY_PATTERN`, as `roleKey` does.
+- `list.ts`: `workflowObjectsOf` (the live workflows by key, then id) and `workflowListRows` (id, key, name, enabled, the trigger's key facts `WorkflowTriggerFacts`, step count, issue count and codes).
+- `button.ts`: `workflowButtonChoices(objects, blockTypeId)`, the button workflows a block can run (no type, or the block's type), each with `takesRecord`; `workflowRunAction(choice, recordId?)` builds the existing `runWorkflow` action of `packages/runtime/src/actions.ts` and leaves out the record operand for a workflow without a type, which `workflows.start` would refuse.
+- `issues.ts`: `workflowDraftIssuesById` groups draft issues by live workflow, and `workflowIssuePlaces` places a body's issues at the workflow, its trigger or a step. `workflowValidationIssues(error)` reads the issues of a `VALIDATION` error from `source.publish`, and `workflowPublishRefusals(issues, objects)` reads them into `WorkflowRefusals`: per workflow the code, the missing rights of `run_as_exceeds` as `WorkflowMissingRight` data, the body paths of `invalid_formula` and `missing_ref`, an `unreadable` flag, and `tooManyActive` for `too_many_active` at `objects`. The refusals are read from the `message` JSON that `packages/server/src/workflows/publish-check.ts` writes; the builder mirrors its shapes (and `CoverIssue` of `@erp/permissions`) as local types, and `packages/server/test/workflows/publish-refusal-reader.test.ts` feeds the reader the real check.
+
+The draft issues of a workflow are only at `objects.<id>` (the draft check and the publish check write there; a publish refusal is exactly `objects.<id>`, a draft issue may be below it). The place of a step inside the body comes from the issue's body path (`steps.<step id>…`, `trigger…`), never from a second path scheme.
+
+### Views in the configuration (track T09B)
+
+A view is a configuration object: a saved filter, sort, set of columns, grouping and measures over one record type. `OBJECT_KINDS` of `@erp/config` ends with `'view'` after `'workflow'`; its body is `ViewBody` (`name`, `typeId`, and optional `filter`, `sort`, `columns`, `groupBy`, `thenBy`, `measures`, `roles`), checked by `viewObjectBodySchema`. The references of a view (`typeId`, every field in its filter, sort, columns, grouping and measures) are listed by `refsOf` and `viewFieldRefs`, so an unknown or removed reference is refused like any other. The issue code `invalid_view` has five messages (`VIEW_ISSUE_MESSAGES`, checked in this order, the first kept per path): `field_of_other_type`, `measure_needs_number`, `not_groupable`, `not_sortable`, `group_without_measure`. The draft grant for the kind is `config.edit.pages` (`grantOfKind('view')`); a view is a feature of its own: the key `views.core` (starts off), and `featureIssue` of `builder.draftApply` refuses an add, update, remove or restore of a view for a tenant without it, through the same `touches(op, kind)` rule as theme and workflow.
+
+The result carries `ResolvedConfig.views?: ResolvedView[]` (the body without `roles`, with `id` and `key`), by key then id, absent when none is kept and when `views.core` is off. The keep rule (configuration.md section 5.11): a view is kept for a user when its record type is kept for them, every field it names is one of that type's visible `fields` (or a system field), and its `roles`, when given, meet a role the user holds. A view that names a field hidden from the user is dropped whole, so it cannot tell them the field exists.
+
+In the runtime, `expandView` (`packages/runtime/src/data/views.ts`, pure) turns a view and a block's query into the ordinary `records.list` or `records.totals` query: the view's `typeId`, `sort`, `groupBy` and `measures`, with the view's filter and the block's own filter joined by `and` (the block's filter is already bound to the page scope by `bindScope`). `useView(viewId)` of `@erp/blocks` gives the resolved view or null. `useRecords` and `useTotals` accept `ViewRecordsQuery` and `ViewTotalsQuery` (`{ viewId, filter?, limit? }`); a `viewId` that is not in the resolved configuration answers the error `NOT_FOUND` with reason `view_unavailable`, never a fallback query. The server gains no path: the expanded query runs through `records.list` and `records.totals` with the viewer's permissions and the same hidden-field rules.
+
 ## 9. Blocks and runtime
 
 ```ts
@@ -1555,6 +1604,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `records` (feature `records.history`) | `history` (`typeId`, `id`, `cursor?`, `limit?`; the versions of a readable record newest first, each cut to the fields the user may see now, records.md §6.13) |
 | `records` (feature `builder`, grant `customize`) | `uniqueStatus` (`typeId`; for each field of the type that the published configuration marks `unique`: `state` `none`/`building`/`active`/`failed`, `duplicates`, `sample` cut to the record ids the caller may read through `store.getMany`) |
 | `records` (feature `builder`, grant `customize`) | `uniqueRecheck` (`fieldId`; resets the state row to `building` and queues `records.unique.build` in one `commitChange`, event `records.unique.recheck`; `VALIDATION` path `fieldId` for a field that is not unique) |
+| `records` | `computed` (`typeId`, `ids` at most 200, `fieldIds?`; the `read` fields, and unready `job` fields with `stale`, of the records the caller may read, under the caller's permissions, with `partial`) |
 | `ai` (feature `ai.chat`) | `ask` |
 | `domains` (feature `domains.custom`, grant `customize`) | `list`, `request`, `verify`, `remove` |
 | `files` (feature `files.attachments`) | `uploadStart`, `uploadComplete`, `pending`, `info`, `download` (track T03, design part 3 §4.4: `uploadStart` checks name, type and size, writes a `tenant.file_objects` row `uploading` and answers a 10-minute upload link signed for exactly that file, size, type and hash; `uploadComplete`, only the uploader's unfinished upload, reads size and first 4,096 bytes from the object store outside any transaction, then sets `scanning` and queues `files.scan`, or sets `failed` and removes the object; `pending` lists the caller's unattached files of up to 20 ids; T03S17: `info` and `download` read the record through the caller's store and serve only ids found in the value of an `attachment` field the caller sees, `NOT_FOUND` otherwise; `download` signs a 60-second link only for a `clean` file, inline only for PNG, JPEG, GIF, WebP and PDF, and answers `CONFLICT` `file_not_ready` or `file_blocked` otherwise) |
@@ -1565,6 +1615,11 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `emailSuppressions` (feature `email.domains`, grant `customize`) | `check`, `remove` |
 | `device` (feature `device.copy`) | `open` (the one request of a warm start: this session's device key and store id, and the check of the browser's sealed index through `getMany` of the caller's own store; `me` as `me.get`; mode `memory` gives no key; docs/design/part-13.md §2.5, §4.1) |
 | `device` (feature `device.copy`, grant `customize`) | `settingsGet`, `settingsSet` (the tenant's own switch of the device copy, `{ mode: 'device' \| 'memory' }`; docs/design/part-13.md §4.1) |
+| `design` (feature `design.packs`, grant `customize`) | `settingsGet`, `settingsSet` (the workspace's own design pack, `{ pack: string \| null }` with `null` following the platform default; both answer `{ pack, effective, platform, packs }`; an unknown key is `VALIDATION` `unknown_pack`; QDSN.3, QDSN.6, TDSNS08) |
+| `offline` (feature `offline.use`, grant `customize`) | `settingsGet`, `settingsSet`, `workingSetSet`, `workingSetRemove` (the tenant's consent, window, roles and working sets; docs/design/part-21.md 4.2) |
+| `offline` (feature `offline.use`, grant `manageMembers`) | `devicesAll` (every enrolled device of the tenant with its user, active first, at most 500) |
+| `offline` (feature `offline.use`) | `policy`, `enroll`, `devices` (eligibility and the working sets the caller may read; enrolment, `FORBIDDEN` with `data.reason` when not eligible; the caller's own devices) |
+| `offline` (feature `offline.use`, lock-exempt) | `deviceRevoke` (the caller's own device, or any device of the tenant with `manageMembers`; else `NOT_FOUND`) |
 | `members` (grant `manageMembers`) | `list`, `invite`, `revokeInvitation`, `remove`, `setRoles` |
 | `staffAccess` (grant `manageMembers`) | `list` (each support sign-in of staff into the workspace, newest first: `id`, `staffName`, `userId`, `userName`, `startedAt`, `expiresAt`; `cursor?`, `limit?` 1 to 100, default 50; rows of `tenant.staff_access`, written before the support session exists) |
 | `org` (feature `org.units`) | `unitsList`, `groupsList` (any member; `memberIds` only for `manageMembers`) |
@@ -1578,7 +1633,10 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `comments` (feature `records.comments`) | `list`, `create`, `edit`, `remove` (only when the record store's `get` answers the record for the caller, else `NOT_FOUND`; `edit` by the author, `remove` by the author or grant `customize`; a support session writes nothing) |
 | `billing` (lock-exempt) | `status`, `portal` |
 | `connections` (feature `connectors.core`, grant `config.edit.workflows`) | `types`, `list`, `create`, `update`, `remove`, `test`, `calls` |
+| `connections` (feature `connectors.oauth`, grant `config.edit.workflows`) | `oauth.start`, `oauth.status` (track TOAU, TOAUS04: `oauth.start` takes `connectionId` and answers `{ url }`, the vendor's authorize URL with PKCE S256 and a one-time state whose SHA-256 alone is stored in `platform.oauth_states` with the verifier, the starter and the request's host sealed for that hash; `NOT_FOUND` for no connection of the tenant, `VALIDATION` at `connectionId`: `oauth_off`, `oauth_flow`, `connector_off` (also `connectors.core` or the connector's own key off), `connection_disabled`, `oauth_not_configured`, `secrets_unavailable`, `oauth_state_limit`; `oauth.status` answers `oauth`, `flow`, `connected`, `expiresAt`, `scopes`, `connectedAt`, `refreshedAt`, `refreshFailedAt`, `refreshFailedCode`, never a token) |
 | `workflows` (feature `workflows.core`, grant `config.edit.workflows`) | `check` (`id`, `body`; `{ issues, features }`) |
+| `formulas` (feature `records.formulas`, grant `config.edit.data`) | `check`, `functions`, `status`, `retry` (`check` against the caller's draft; `functions` needs no grant) |
+| `formulas` | `plans` (the published plans whose every input the caller may see) |
 | `print` (feature `print.templates`) | `templates`, `preview`, `render` (track T10A, design part 10, 4.2: templates are pages of the caller's resolved configuration whose root is `print.document`, any other page and a record the caller's store does not return are `NOT_FOUND`; `preview` builds in the request with the request's own access, `render` is refused under an honoured preview header with `print_preview` and without renderer or file storage with `print_unavailable`, allows 10 queued or running files per person, and queues the job `print.render` that makes the PDF as the person) |
 | `print` (feature `print.emails`) | `emailPreview` (track T10A, design part 10, 4.2: the subject, HTML and text of an e-mail template, a page whose root is `email.document`, built in the request with the request's own access and the preview header as `preview`; a hidden field is blank in all three, a page that is no e-mail template, one the caller's configuration does not hold and a record the caller's store does not return are `NOT_FOUND`; writes and sends nothing) |
 | `print` (feature `core`) | `outputGet`, `outputList`, `outputDownload` (the caller's own files only; `outputDownload` follows the copy rule of permissions.md §5.2: `print_not_ready` until done or after it expired, `print_stale` when the caller's `permissionsVersion` changed or their store no longer returns the record, else a 60-second download link) |
@@ -1589,6 +1647,11 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `inbox.conversations` (feature `inbox.core`, no grant) | `list`, `get`, `setStatus`, `assign` (TINBS17, design part 36 §5: records only through the caller's `ctx.store`, each row with its thread's `channelKind` and `state` for the ids the store returned; a conversation the caller may not read is `NOT_FOUND`, a write without the update right `FORBIDDEN`, a stale `expectedVersion` `CONFLICT`) |
 | `inbox.messages` (feature `inbox.core`, no grant) | `list`, `send`, `retry` (TINBS17: `list` answers one readable conversation's messages, newest first, with each message's delivery state; `send` takes `leadId`, optional `conversationId` or `channel`, `text`, `commandId` and replies in the conversation of the lead's latest inbound message, or the lead's on `channel`, `inbox_no_channel` otherwise, recorded with the member's own store through `queueOutbound`, the same `commandId` answering the first message; `retry` queues a readable `failed` outbound message again, `inbox_not_failed` otherwise) |
 | `inbox.leads` (feature `inbox.core`, no grant) | `list`, `timeline`, `markRead` (TINBS17, design part 36 §13 L4, `packages/server/src/inbox/leads.ts`: `list` answers readable leads by `last_message_at` desc, at most 50, filters `channel`, `assignee`, `unreadOnly` (a keyset page over `inbox_lead_state` re-checked by `getMany`), with `unreadCount` and `lastInboundAt` for the returned ids; `timeline` answers one readable lead's messages across its readable conversations, `sent_at` desc, at most 100, its filter built from the conversation ids the store returned; `markRead` needs the read right on the lead and sets unread to 0 with `last_read_at`, `last_read_by`) |
+| `settings.module` (feature `settings.module`, grant `customize`) | `get`, `set`, `reset` (track TSET, design part 37 §4: `get` answers a module's settings in declaration order with `value`, `source` (`default`, `preset` or `tenant`), `inherited`, the tenant's own row and `tenantVersion`, the module's `hash` and the skipped stored values as `issues` without values; `set` and `reset` change only a `tenantEditable` setting through the store of `packages/server/src/settings-module`, naming `expectedVersion`; `NOT_FOUND` for an unknown module or key, `FORBIDDEN` for a setting a tenant may not change, `VALIDATION` per problem at `value.<path>`, `CONFLICT` for a stale version) |
+| `schedule.settings` (feature `schedule.core`, grant `customize`) | `get`, `set`, `bind` (track TSCH, `docs/design/part-37.md` §4: `get` answers `{ rules, version, binding: { bound, issues }, calendly: { connected, connectionId, syncedAt, errorCode } }`, never a route key, URI or key; `set` takes `{ rules, expectedVersion }` and answers as `get`, `CONFLICT` reason `schedule_settings_version` on a stale version; `bind` stores the ids of the published type `schedule_booking` and answers `{ binding }`, or `VALIDATION` with one issue per key) |
+| `schedule.calendly` (feature `schedule.calendly`, grant `customize`) | `connect`, `disconnect` (track TSCH, `docs/design/part-37.md` §4: `connect` takes a `calendly` connection of the tenant (`NOT_FOUND` otherwise), claims the route, seals the signing key and subscribes, `CONFLICT` `schedule_calendly_connected` when linked; `disconnect` deletes the subscription, releases the route and removes the link; both answer `{ connected, connectionId, syncedAt, errorCode }`; a failed Calendly call is `VALIDATION` `schedule_calendly_call_failed`) |
+| `schedule` (feature `schedule.core`, no grant) | `slots`, `book`, `cancel` (track TSCH, `docs/design/part-37.md` §4: through the caller's `ctx.store` only, source `manual`; `slots` takes `from?`, `days?` (1 to 31) and answers `{ timeZone, slots }`; `book` takes `slotId`, `title`, `customer`, `location?`, `notes?`, `commandId` and answers the booking row, the same `commandId` booking once, `CONFLICT` `schedule_slot_taken`, `VALIDATION` `schedule_slot_unavailable` or `schedule_day_full`; `cancel` takes `bookingId`, `commandId?`, a booking the caller may not read `NOT_FOUND`; unbound `VALIDATION` `schedule_not_bound` or `schedule_binding_stale`, path `schedule`) |
+| `schedule.bookings` (feature `schedule.core`, no grant) | `upcoming` (track TSCH, `docs/design/part-37.md` §4: `limit?` 1 to 100, default 20; `{ rows }`, the held and confirmed bookings the caller may read from now on, by start) |
 | `workflows` (feature `workflows.core`, grant `config.edit.workflows`) | `list`, `runs`, `runGet`, `cancel`, `retry` |
 | `workflows` (feature `workflows.core`, any member) | `start` (`workflowId`, `recordId?`, `commandId`; `{ runId }`) |
 | `approvals` (feature `workflows.approvals`, any member) | `list`, `get`, `decide` |
@@ -1631,6 +1694,35 @@ as `me.get`); `device.settingsGet` and `device.settingsSet` (grant `customize`, 
 change, event `device.settings_changed`) read and set the tenant's mode. Every answer below
 `/api/rpc/` carries `cache-control: no-store` (the first middleware of `app.ts`, refusals and
 500s included), so nothing on the path is cached.
+
+Offline procedures (feature `offline.use`, track T21B; `packages/api-contract/src/contract/offline.ts`):
+nine procedures over `tenant.offline_settings`, `tenant.offline_working_sets` and
+`tenant.offline_devices`. `offline.settingsGet`, `offline.settingsSet`, `offline.workingSetSet`
+and `offline.workingSetRemove` need the grant `customize`: they read and change the tenant's consent,
+window (`maxDays` 1 to 13), roles and working sets (at most 20 types, 2,000 rows per type and 5,000
+in all). The three writes answer `FORBIDDEN` in a support session and in a preview, before any input
+is read; a value out of range is `VALIDATION` `out_of_range`; setting `allowed` to false revokes every
+active device of the tenant (reason `settings`). `offline.policy` (any member) answers the caller's
+eligibility and the working sets of the types the caller may read, with filters that still check
+against the type as the caller sees it. `offline.enroll` (any eligible member) adds a device (label
+1 to 80 characters, at most ten active devices per user, else `VALIDATION` `too_many_devices`) and
+answers `FORBIDDEN` when not eligible. `offline.devices` lists the caller's own devices;
+`offline.devicesAll` (grant `manageMembers`) lists the tenant's; both list active devices first, then
+newest, at most 500. `offline.deviceRevoke` revokes the caller's own device (reason `user`) or, with
+`manageMembers`, any device of the tenant (reason `admin`); any other id is `NOT_FOUND` and writes
+nothing. `offline.deviceRevoke` is lock-exempt: a lost device can be revoked while the workspace is
+shut or read-only; the settings writes are not. Refusal codes: `FORBIDDEN` (no grant, support session,
+preview, not eligible), `NOT_FOUND` (feature off, or a device that is not the caller's to revoke),
+`VALIDATION` (`out_of_range`, `unknown_type`, `unknown_role`, `unknown_field`, `invalid_shape`,
+`invalid`, `too_long`, `too_many_devices`). `FORBIDDEN` may carry `data.reason` (`forbiddenDataSchema`,
+`{ reason: string }`); only `offline.enroll` fills it, with the reason `offline.policy` answers.
+`offlineEligibility` (`packages/server/src/offline/`) decides eligibility from the server's own
+state only, in this order: `support` (a support session), `preview` (any preview header value),
+`not_allowed` (no settings row, or `allowed` false), `role` (the caller holds none of `role_ids`);
+`offline.enroll` checks it again inside its transaction. Feature `offline.use` is off and in no plan.
+Nothing in the app calls these procedures until track T21C; no job and no `outboxHandlers` entry is
+added, the events (`offline.settings_changed`, `offline.device_enrolled`, `offline.device_revoked`) have no handler. Migration:
+`packages/db/migrations/tenant/2100_offline.sql`.
 
 ## 11. Sign-in, sessions, hand-off
 
@@ -1693,6 +1785,7 @@ change, event `device.settings_changed`) read and set the tenant's mode. Every a
   is no session. The event emails the tenant's admins (§5), and members holding `manageMembers`
   read the list at `/settings/staff-access` (`staffAccess.list`, §10). A support session must name
   its hand-off, which opens one session only (§3, T01AS23).
+- Sessions on the staff workspace host (track T19W): a session issued there records the workspace host in `auth.session.host` and is accepted only there; see section "Staff workspace host (track T19W)".
 
 ## 12. Billing, plans, usage, funnel
 
@@ -3459,6 +3552,23 @@ existing records without a value, oldest first, one system write each (history `
 `number`). Code: `store/numbering.ts`. Tests: `packages/records/test/numbering/`,
 `packages/server/test/record-jobs/number-fill.test.ts`.
 
+### 24.7a Number patterns (track T07D, step T07DS11)
+
+`autoNumber` may also have `pattern` (literal `A-Za-z0-9 /_.-` and the tokens `{YYYY}`, `{YY}`,
+`{MM}`, `{seq}` or `{seq:1..12}`, exactly one `seq`, at most 60 characters; `parsePattern` in the
+browser-safe `packages/records/src/model/pattern.ts`), `dateFieldId` (a `date` field of the type)
+and `perFieldId` (a `choice` or `reference` field of the type); never `pattern` with `prefix` or
+`digits`. `schemaIssues` reports those cases as `invalid_setting` at
+`types.<t>.fields.<f>.autoNumber`. `nextPatternNumber(tx, field, { typeId, values, createdAt? })`
+(`store/numbering.ts`) takes the number inside the save: the date is the `dateFieldId` value or the
+creation day in UTC, the scope `<period>|<per>` (period `YYYY-MM` with `{MM}`, `YYYY` with `{YYYY}`
+or `{YY}`, else empty; per the option id or record id, else empty), the counter the same upsert as
+T03's on `tenant.record_counter_scopes` (migration `0742`, primary key `(tenant_id, field_id,
+scope)`), locked until the save ends, so a refused or rolled-back save takes no number and two
+saves never share one. `assignNumbers` and the fill use it for a field with a pattern; a field
+without one keeps `record_counters`. Tests: `packages/records/test/store/numbers.test.ts`,
+`packages/db/test/formula-tables.test.ts`.
+
 ### 24.8 The field types and options
 
 `FIELD_TYPES` (`packages/records/src/contract.ts`) has two more types, `multiReference` (an array of
@@ -4789,6 +4899,444 @@ This section supersedes the "about three minutes" row of `pnpm verify` in the co
 - **`tools/test/count.mjs`.** The test-count guard: `--write`, `--show`, `--compare <baseline> <reports>` (every baseline test present by file and full name, none newly skipped or failed; the added tests are listed), `--moves`, `--slowest <n>`. The baseline is `tools/test/count-baseline.json`; tests in `tools/test/count.test.ts`.
 - **`tools/test/under-load.mjs`.** Runs one named test again and again while typecheck, lint, check and the whole vitest suite run beside it, and counts a run only when the test passes in under 5,000 ms (KVSP3); tests in `tools/test/under-load.test.ts`.
 - **The licence check's engine.** `tools/checks/licences.mjs` reads every installed package from one `pnpm ls -r --depth Infinity --parseable` pass and follows `dependencies`, optional dependencies and peers from each workspace project (the proof is in `docs/DECISIONS.md`, TVSPS03); results are cached in `node_modules/.cache/erp-licences`.
+
+## OAuth connections (track TOAU)
+
+A connector with an `oauth` member (`ConnectorDef.oauth`, `packages/server/src/connectors/registry.ts`) lets a tenant connect a connection to a vendor with OAuth 2. The code is in `packages/server/src/connectors/oauth/`. Everything is behind the feature `connectors.oauth` (off) and the connector's own feature; the sign-in and the token refresh also need `connectors.core` (`oauthFlowUsable`). No screen was built.
+
+### The flow, end to end
+
+1. Start: `connections.oauth.start` makes a one-time state and a PKCE verifier (S256), stores the state hash and the sealed verifier through `platform_api.oauth_state_put` (10 minutes), and answers the vendor's authorize URL. The redirect URL is always `https://<platformAppHost()>/api/connections/oauth/callback`, built from the environment only.
+2. The vendor sends the browser to the callback on the app host. The route reads the state with `oauth_state_peek` (nothing consumed) and forwards the browser to `/api/connections/oauth/finish` on the tenant's own host. A bad or unknown state answers `400` with `{"code":"oauth_state_invalid"}`.
+3. Finish, on the tenant host under the starter's session: `oauth_state_take` consumes the state once (only for the session's tenant, user and connection), the code is exchanged at the vendor's token URL through the egress gate, and the tokens are stored. The browser returns to `/settings/connections?oauth=ok` or `?oauth=failed&code=<code>`.
+4. Tokens live in the connection's secret box (`oauthAccessToken`, `oauthRefreshToken`), sealed as the other secrets. They are never in a record, an audit row, the outbox, a log, an answer, a job payload or a notification; `tenant.integration_oauth` holds only expiry, scopes, times, the last failure code and the lease. Only the refresh and revoke code opens them (`openTokens` is not exported).
+5. Refresh: `callConnector` refreshes a token that runs out within 60 seconds before the call; the job `connections.oauth.refresh` refreshes every token that runs out within the hour. Client-credentials connections get their token the same way, with no person. Start, finish, refresh, the job and every `callConnector` of an OAuth connector apply one feature rule, `oauthFlowUsable` (`registry.ts`): `connectors.core`, `connectors.oauth` and the connector's own feature; with `connectors.core` off nothing is refreshed and the vendor is not called (chain review S2). Revoke on `connections.remove` needs only the procedure's own `connectors.core`: it is not gated on `connectors.oauth`, so a tenant that lost that feature can still end its grants at the vendor.
+6. Revoke: removing the connection calls the connector's `revokeUrl` (RFC 7009) when it has one, then deletes the tokens with the connection.
+
+### Tables
+
+- `tenant.integration_oauth` (migration 3740): one row per connection (tenant id first, `tenant_fn.protect`), no token.
+- `platform.oauth_states` (migration 3741): the state hash, tenant, user, connection and the sealed verifier. Reached only through the definer functions `platform_api.oauth_state_put`, `oauth_state_peek` and `oauth_state_take`, granted by name to `erp_client` and `erp_admin`. Deleting a tenant removes its rows.
+- What `platform.oauth_states` holds, exactly: the state hash (never the state), tenant id, connection id and one sealed box (`code_verifier_box`) with the verifier, the starter's user id and the start host; the user is not a column of its own. A row lives 10 minutes; a tenant holds at most 20 live rows (`OAUTH_STATE_LIMIT`). `erp_client` holds no privilege on the table itself; `erp_admin` also has the table verbs, which the tenant deletion uses.
+
+### The lease
+
+One refresh at a time per connection: `claimRefreshLease` takes a lease (60 seconds) in its own `commitChange` (audit `connection.oauth.lease`), the vendor is called with no transaction open, and `storeTokens` writes only while the row still holds the lease (`OAuthLeaseLostError` otherwise; only the lease id is compared, not its time). Right before the vendor call, `ensureRefreshLease` makes sure the lease still runs at least `REFRESH_CALL_LEASE_SECONDS` (the 10-second token-call timeout plus 40 seconds to store the answer), renewing it when less is left (audit `connection.oauth.lease_renew`) and calling nothing when the lease was lost, so no other caller can claim it while the call runs and a refresh token the vendor rotates is always stored (chain review S1). A caller that finds the lease taken waits for the holder's token, so a rotated refresh token is never spent twice. A refused code-flow grant is not retried until a new sign-in; a client-credentials one at most every 15 minutes.
+
+### Procedures
+
+| Procedure | Feature | Grant | Effect | Input -> output |
+| --- | --- | --- | --- | --- |
+| `connections.oauth.start` | `connectors.oauth` | `config.edit.workflows` | change | `{ connectionId }` -> `{ url }`; `VALIDATION` at `connectionId`: `oauth_off`, `oauth_flow`, `connector_off`, `connection_disabled`, `oauth_not_configured`, `secrets_unavailable`, `oauth_state_limit` |
+| `connections.oauth.status` | `connectors.oauth` | `config.edit.workflows` | read | `{ connectionId }` -> `{ oauth, flow, connected, expiresAt, scopes, connectedAt, refreshedAt, refreshFailedAt, refreshFailedCode }` (never a token) |
+
+Both answer `NOT_FOUND` when the tenant has no connection with that id.
+
+### Routes, job, notification
+
+- Routes (`routes/oauth-callback.ts`): `GET /api/connections/oauth/callback` on the app host and `GET /api/connections/oauth/finish` on a tenant's own host. Neither logs its query string.
+- Job `connections.oauth.refresh` (`jobs/connections-oauth-refresh.ts`): schedule every 1800 seconds, at most 20 connections a run, 15 seconds, `again` after 60 seconds when some are left.
+- Notification kind `connections.oauth.failed` (feature `connectors.oauth`): the tenant's administrators are told once when a connection turns from working to refused; the subject holds the connection id and the failure code only.
+
+### Interfaces for later tracks
+
+TSCH2 and TINT2 rely on these exports of `packages/server/src/connectors/index.ts`: `ConnectorDef.oauth` (type `ConnectorOAuth`), `oauthUsable`, `startOAuthFlow`, `readOAuthStatus` and `refreshConnection`. The fake vendor for tests is `packages/server/test/connectors/oauth-fake.ts` (`defineFakeOAuthConnector`). Writing a connector: `docs/HOWTO.md`, "Add a connector with OAuth"; operations: `docs/RUNBOOK.md`.
+
+## AI evaluation toolkit (track TEVL)
+
+`packages/ai-evals` (`@erp/ai-evals`, exports `.` and `./testing`) evaluates a conversational bot with simulated customers and a model judge. It is pure (design part 37 M1, M4, M5): no database, no network, no environment variable and no `@erp/server`; the only workspace package it imports is `@erp/print/html` (escaping in the HTML report), and `ai` is used only to classify AI SDK errors. It holds no model adapter: the model is injected.
+
+**Ports** (`src/ports.ts`). `ModelPort { label: string; turn(input: ModelPortInput): Promise<ModelPortTurn> }` is the model the simulated customer and the judge ask; the input has `system`, `messages`, `tools` and the optional `output` (a Zod schema), `maxOutputTokens`, `hints` (stand-ins only) and `signal`; the turn has `text`, `toolCalls`, `tokens` and the optional `object`, `usage`, `model`. `BotPort { label: string; reply(input: BotReplyInput): Promise<BotReply> }` is the bot under test; the input has `scenario`, `conversation`, `now` and `signal`, the reply `text`, `actions`, and the optional `facts`, `outcome`, `tokens`, `model`. `Clock { now(): Date }` with `systemClock` and `fixedClock(start, stepMs)`. The live model port is the platform adapter `askModel` of `packages/server/src/adapters/model.ts`, bound as `{ label: 'askModel', turn: askModel }`; TEVLS01b gave `AskModelInput` and `ModelTurn` the optional structured output (AI SDK `Output.object`), `maxOutputTokens` and `signal`, and retries are the AI SDK's `maxRetries` inside `askModel`, so the package needs no adapter and no retry code of its own. The bot port of a feature lives in a server test folder, since the package cannot import the server.
+
+**Data flow.** A scenario matrix (`buildMatrix`: suites x personas x profiles x channels, with the oracle's expected outcomes from the feature's own `decide` rule) goes to `runSuite`, which plays each scenario as a conversation (`runConversation`, the simulated customer from `createCustomerSimulator`, conversation time kept by the scenario), runs the checks (`runChecks`, `GENERIC_CHECKS` or the feature's), asks the judge (`judge`, structured answer, quotes verified against the transcript), grades (`gradeConversation`: scores per criterion, caps for failed checks, rule violations and unsupported claims), summarises (`summarizeRun`, `aggregateScenarios`) and decides the verdict (`decideVerdict`). `writeRunFiles` and `writeReports` write the files and the Markdown and static HTML reports to a folder the caller names. A conversation that fails with class `serving` or `judge` is replayed from its first turn (`retries`, default 1); other failures become error rows.
+
+**Result files and baseline.** `<dir>/<date>-<task>.json` carries the fields shared with T13C's `docs/ai-eval/<date>-<task>.json` (`results`, plus summary, scenario aggregates, errors, verdict) and `<date>-<task>.transcripts.json` the conversations; `RUN_FILE_VERSION` versions the shape. Values shaped like a well-known key and the secrets the caller passes in `redact` are replaced by `[redacted]`. A baseline (`saveBaseline`, `loadBaseline`, `BASELINE_VERSION`) can only come from a live and complete run; a stand-in run has no scores and is refused. `compareBaseline` finds an overall drop beyond `maxOverallDrop` (0.25), a criterion drop beyond `maxCriterionDrop` (0.4) and newly failing scenarios (`DEFAULT_THRESHOLDS`). Verdict exit codes: 0 passed, 1 failed, 3 incomplete (conversations that could not be played or judged); `pnpm ai-evals compare <run.json> <baseline.json>` (`src/cli.ts`) returns the verdict's code, and 2 for a usage or file error.
+
+**Boundary.** `.dependency-cruiser.cjs` allows `ai-evals -> print (html)` and lists it in `serverOnly`; `tools/checks/layout.mjs` knows the folder; `test/imports.test.ts` fails on any import of `@erp/server` or `@erp/db`, any environment read and any network use in `src`.
+
+**Tests.** Stand-ins only (`@erp/ai-evals/testing`: `scriptedBot`, `scriptedModel`, `standInCustomerModel`, `standInJudgeModel`, `fakeJudgeModel`, `DEMO_*`), no model and no key: `pnpm test packages/ai-evals`. KE1: the 20-scenario stand-in run in `test/suite.test.ts` finishes within 30 s (measured 50 ms). KE2: `test/baseline.test.ts`, an equal run exits 0 and a run worse beyond tolerance exits 1. `test/howto-example.test.ts` proves the example in `docs/HOWTO.md`.
+
+**What TEVL2 adds.** The inbox fixtures, the inbox checks and rubric, and the `--live` run against a real model.
+
+**How to use it.** `docs/HOWTO.md`, "Evaluate an AI feature with @erp/ai-evals", is the recipe: a `BotPort` in a server test folder, the matrix from the feature's own `decide` rule, checks and a rubric, a stand-in run in a test, then a live run with `{ label: 'askModel', turn: askModel }` (`askModel(input: AskModelInput): Promise<ModelTurn>` fits `ModelPort.turn`), a baseline from a passing live run and `pnpm ai-evals compare`.
+## Stored totals: the matcher (track TS9M)
+
+Used from track TS9B on: nothing calls it before. Track TS9M delivers only the pure code that decides
+when stored totals may answer (docs/design/part-32.md, 2.4 to 2.17); no table, job or procedure.
+
+- **Entry.** `@erp/records/rollup-plan` (`packages/records/src/rollup/index.ts`) is browser-safe: the
+  rules `records-rollup-browser` (no `@erp/db`, no server package, no store, SQL or formula half of
+  records; only `@erp/workflow` and `@erp/formula/eval` are allowed) and `records-rollup-browser-core`
+  (no Node built-in), and the test `packages/records/test/rollup/browser-bundle.test.ts`.
+- **What it reduces.** `toConstraints` reduces `and` (any depth), `eq`, `in`, an `or` of sets on one
+  field, and `gte`, `gt`, `lt`, `lte` on `date`, `dateTime` and `number` fields, to a set or a range per
+  field. Everything else is not reducible (`null`): `not`, `ne`, `contains`, `startsWith`, `empty`,
+  `hasAny`, `hasAll`, a field against a field, an `or` over two fields, money fields, and a variable
+  whose value is missing or does not fit the field's class (a null-valued variable included).
+- **Why a stored answer is exact.** Each accepted node means "the stored value is in this set" or "lies
+  in this range", and the same `fieldSql` builds the stored and the live values. KM1 tests
+  `toConstraints` and `holds` against `evaluate` on generated expressions and records; TS9B compares a
+  stored answer with the live one.
+- **The five rules of `matchRollup`.** (1) Every set of the intersection of read and filter is on a
+  dimension; (2) every range is on the date field and aligned to buckets (dates through
+  `@erp/formula/eval`; `date` takes any range, `dateTime` only `gte` and `lt` at whole UTC hours); the
+  buckets never include records without a date; `empty` is true when the intersection can match no
+  record, and the answer is then zero totals; (3) group keys are dimensions or the date field with a
+  period; (4) measured fields are stored ones; (5) the rollup is live, its `defHash` matches and it is
+  fresh. A refusal gives one advice in the order `preparing`, `behind`, `scope`, `filter`, `group`,
+  `measure`, `none`.
+- **`defHash`.** SHA-256 (`@noble/hashes`) of the canonical JSON of `@erp/workflow`; it changes with a
+  field's type, a removed field or the type's storage, not with choice options or labels.
+- **What is stored.** `scopeFieldsOf` and `planRollups` only choose what is stored; they cannot widen a
+  scope. Role rules arrive expanded with placeholder attributes (`expandRoleVars`); one that cannot be
+  reduced is `'unmappable'`.
+- **Shapes of blocks.** `defineTotalsShapes` and `totalsShapesOf` in
+  `packages/server/src/totals/shapes.ts` tell the planner what each `figure` and `chart` block asks for.
+## Route limiter and readiness (track TOBX)
+
+Track TOBX puts a first line in front of the open routes and adds a readiness route. No migration,
+no screen.
+
+- **Route limiter.** `packages/server/src/middleware/route-limiter.ts` holds `routeLimiter` (a
+  fixed-window counter in the process's memory, bounded keys) and `OPEN_ROUTE_LIMITS` (one row per
+  open prefix: the webhook prefixes 600 a minute, the widget session 20, the widget config 60).
+  `createApp` mounts one limiter per row after the build check and before the open routes, so a
+  flood is refused before the host stage and any database read. The address comes from `clientIp`
+  of `middleware/client-ip.ts` (`x-forwarded-for` entry `TRUSTED_PROXY_HOPS`, 1 to 5, from the
+  right, or `CLIENT_IP_HEADER`); an IPv6 address counts by its /64 prefix (`addressKey`). The answer is `tooManyRequests` of `middleware/errors.ts` (the `429` of the
+  webhook route moved there). `scrubSecrets` (`adapters/scrub.ts`) got added patterns for secrets
+  the platform did not yet remove from reports.
+- **Readiness rules.** `packages/server/src/health/readiness.ts`: `readinessVerdict` (pure; facts
+  in, `{ready, codes}` out, codes in the order of `READINESS_CODES`) and `createReadinessCache`
+  (one evaluation per process for 15 s, none started while one is pending).
+- **Facts.** `packages/server/src/health/facts.ts` gathers them from existing code: `pingDb` and
+  `assertSafeDbRole` for the database, `queue.stats()` for the lag, `failures.list` of the queue for
+  the dead jobs of the last hour (the `staff` queue left out), the production predicate of
+  `domain.ts` for the missing settings. Each database read has a 5 s deadline, and the databases are
+  read in parallel. The migrations fact is left null in the client API.
+- **Route.** `GET /api/health/ready` (`routes/health.ts`): `200` or `503`, `no-store`; `{status}`
+  for anyone, `{status, codes}` for the holder of `CRON_SECRET`. Operation: `docs/RUNBOOK.md`.
+
+## Staff workspace host (track T19W)
+
+`createApp` takes the option `workspace: { host, tenantHost }` (`AppDeps.workspace`, type `WorkspaceOption`
+in `packages/server/src/middleware/workspace.ts`). Only the future workspace deployment sets it, from
+`WORKSPACE_HOST` and `WORKSPACE_TENANT_HOST`. No code reads those two variables yet: `apps/workspace`
+is deferred, the client and admin deployments never set the option, and `.env.example` has no line for them.
+Unset, nothing changes. `workspaceAlias` normalises both names and throws for a blank or non-hostname value,
+equal names, or a platform address as `host`.
+
+The rule (tenancy contract §4.4):
+- Any other hostname answers `404` on every path, before the `open` routes (`otherHostRefusal`).
+- `host` is resolved with `resolveWorkspace(tenantHost)`; there is no preview tenant, and a name that is
+  itself a tenant's address answers `404`. `HostInfo.workspace` is `true`.
+- Of the `open` routes only `/api/health` is mounted; no Stripe webhook is taken.
+- The staff gate (`staffGate`) runs after the host stage and before usage: `404` unless the tenant is
+  active and its features hold `staff`. It reads the 30 s runtime cache shared with `rpcStage`.
+- No hand-off is redeemed on the workspace host.
+- With track TOBX: `/api/health/ready` is an `open` route, so it is not served on the workspace host
+  (`404`). The open-route limiters run after the other-host refusal (another hostname is never counted)
+  and before the host stage and the staff gate.
+
+Sessions: `AuthDeps.workspace` makes the sign-in instance of the workspace app, one instance per app
+(`createApp` throws for an instance made for another address). On the workspace host the session's
+`tenant_id` is that of `tenantHost` and its `host` is the workspace host (`AuthSession.host`, tenancy §6.1).
+A session issued on any other host answers `401` on `/api/rpc/*` and `get-session` shows none (§7). Email
+code is the only sign-in method there.
+
+The K1 self-test fault `workspace-host` (`tools/kpi/k1-selftest.mjs`) removes the host comparison and must
+be caught. Tests: `packages/server/test/workspace/host.test.ts`, `packages/server/test/workspace/session.test.ts`
+and `packages/server/test/isolation/workspace.test.ts`.
+
+Deferred (`autobuild/UI_DEFERRED.md`): the client app entry, the workspace blocks, `apps/workspace` and the
+bundle boundary.
+
+## Module settings registry (track TSET)
+
+A module declares its settings once, as code; the platform validates them, resolves the value in force for a tenant, stores the tenant's own values, lets staff keep presets, and generates the documentation. Built by track TSET (`autobuild/SPEC.md` Q37.120 to Q37.126, design `docs/design/part-37.md`). No screen exists yet (`autobuild/UI_DEFERRED.md`). No module declares a setting yet: `MODULE_SETTINGS` is empty and `docs/SETTINGS.md` says so.
+
+### The package `@erp/settings-registry`
+
+Pure code (`zod`, `@noble/hashes`, `@erp/money`, `@erp/workflow/canonical`; no database, no `node:` module; `test/entry.test.ts` reads the import graph). Exports of `packages/settings-registry/src/index.ts`:
+
+- Declaring: `defineSetting(spec)` (module, key, catalog `labelKey` and `helpKey`, a field from `f`, a default that must be valid, `scopes` of `preset` and `tenant`, `tenantEditable`, `sensitive`), `defineModule(module, settings)`, `createRegistry(modules)`; the field builders `f.text`, `f.number`, `f.boolean`, `f.choice`, `f.list`, `f.object`, `f.money`, `f.duration`, `f.time`, `f.nullable`; `describeField`, `blankValue`, `walkField`, the name patterns `MODULE_PATTERN`, `KEY_PATTERN`, `LABEL_KEY_PATTERN` and `SettingDeclarationError`. A broken declaration throws when the module loads.
+- Checking: `validateSetting(declaration, value)` returns a tidied value or problems that carry a path and a zod code, never text for a person; `summarizeProblems`; `MAX_VALUE_BYTES` (16,384 bytes of canonical JSON).
+- Resolving: `resolveSetting`, `resolveModule` and `moduleView` take the stored layers and give the value in force, its source, the inherited value and the issues (a stored row that was skipped: `unknown_key`, `scope_not_allowed`, `invalid_value`; never carrying the value). `hashValue` (sha-256 of the canonical JSON) changes exactly when a value in force changes.
+- Documenting: `renderSettingsDocs(registry)` renders `docs/SETTINGS.md`.
+
+### Layers
+
+The value in force is the first of: the tenant's own value (only for a `tenantEditable` setting), the preset, the declared default. A value replaces the whole value below it. The preset is `plan:<planKey>` (the plan from the tenant runtime) unless staff assigned the tenant a named preset (`platform.tenant_overrides.setting_preset`, assigned by `staff.settingPresets.assign`), which then takes the plan preset's place. A stored value that no longer validates is skipped with an issue and the layer below applies.
+
+### Tables and platform functions
+
+| Object | Migration | Content |
+| --- | --- | --- |
+| `tenant.module_settings` | tenant `3790_module_settings` | One row per tenant, module and key: `value` jsonb, `version`, `updated_by`, `updated_at`. A reset keeps a tombstone row (`value` null, `cleared_at` set, version bumped), so versions keep counting. Primary key starts with `tenant_id`; `tenant_fn.protect`. |
+| `platform.module_setting_presets` | platform `3791_module_setting_presets` | One row per preset, module and key. `erp_client` has no privilege on it. |
+| `platform.tenant_overrides.setting_preset` | platform `3791` | The named preset staff assigned; null means the plan's. |
+| `platform_api.module_setting_presets_of(preset)` | platform `3791` | The rows of one preset (module, key, value) and nothing else. |
+| `platform_api.module_setting_preset_name(tenant_id)` | platform `3791` | The assigned preset name or null; no other column of the overrides row. |
+
+### Server: `packages/server/src/settings-module/`
+
+- `registry.ts`: `registerModuleSettings`, `moduleSettingsRegistry` (registers every entry of `modules.ts` when it loads; a module twice is refused). `modules.ts`: `MODULE_SETTINGS`, the one list a module adds itself to; it imports only the registry package and the modules' declaration files. The test seam `unregisterModuleSettings` is exported only from `packages/server/src/testing.ts`.
+- `store.ts`: `readTenantValues`, `setTenantValue`, `resetTenantValue`, all through `commitChange` (audit `settings.module.set` or `.reset`, object `<module>.<key>`, detail `{ module, key, version, before, after }`; for a `sensitive` setting only `changed: true`). The first value is an insert that must not conflict; later writes are versioned (`expectedVersion`); a lost race or stale version is `SettingConflictError`; a setting that is not `tenantEditable` is `SettingNotEditableError`; an unknown module or key is `SettingNotFoundError`.
+- `resolver.ts`: `createModuleSettingsReader({ db, planKey })` reads the preset name once, the preset rows once and each module's tenant rows once, and resolves over them; `moduleSettingsFor(ctx)` is the reader cached per request context and refuses a context whose `db` changed. `presetNameOf`. A live tenant row of a setting that is not `tenantEditable` is skipped with `scope_not_allowed`.
+
+### Procedures
+
+| Procedure | Feature | Grant or staff permission | Input | Output |
+| --- | --- | --- | --- | --- |
+| `settings.module.get` | `settings.module` | `customize` | `{ module }` | `{ module, hash, settings[], issues[] }`; each setting has `key`, `labelKey`, `helpKey`, `field`, `default`, `scopes`, `tenantEditable`, `value`, `source`, `inherited`, `tenant`, `tenantVersion` |
+| `settings.module.set` | `settings.module` | `customize` | `{ module, key, value, expectedVersion \| null }` | `{ version, changed }` |
+| `settings.module.reset` | `settings.module` | `customize` | `{ module, key, expectedVersion }` | `{ removed }` |
+| `staff.settingPresets.list` | staff | `tenants.read` | `{ preset, cursor?, limit? }` | `{ rows[], nextCursor, presets[] }` |
+| `staff.settingPresets.set` | staff | `plans.write` | `{ preset, module, key, value }` | `{ preset, module, key }` |
+| `staff.settingPresets.remove` | staff | `plans.write` | `{ preset, module, key }` | `{ removed }` |
+| `staff.settingPresets.assign` | staff | `plans.write` | `{ tenantId, preset \| null }` | `{ tenantId, preset }` |
+
+`settings.module` starts off for every tenant. The tenant always comes from the request. A `plan:` preset cannot be assigned. Staff writes are validated against the declaration and audited in the staff audit.
+
+### Documentation and checks
+
+`pnpm settings:docs` (`tools/settings/docs.mjs`) writes `docs/SETTINGS.md` from `MODULE_SETTINGS`; the check `settings-docs` of `pnpm check` fails when the file differs. K1 covers `tenant.module_settings` and the three tenant procedures (`packages/server/test/isolation/settings-module.test.ts`); the platform table and the two functions are proven by `client-functions.test.ts` and the TSET attack cases.
+
+### Not on the registry yet
+
+The inbox's settings (`tenant.inbox_settings` and the channel `settings` as `jsonb`) are not moved onto the registry; design part 37 M6 has each module declare its own settings when its track is next changed. Nothing is converted and existing tenants get an empty table.
+
+## Computed fields, validation rules and number patterns (track T07D)
+
+Track T07D added computed fields, defaults, show-when conditions, record rules and number patterns
+behind the feature `records.formulas` (off, in no plan), on the formula language of track T07B
+(`docs/FORMULAS.md`). Facts here are from the code and the reports of T07DS01 to T07DS16. The
+screens (form, list, editor, builder forms) are deferred by owner rule 16
+(`autobuild/UI_DEFERRED.md`); everything below is data, store, jobs, procedures and the runtime
+hooks.
+
+### Modes
+
+A computed field is a field with `computed: { formula, stored? }`, not a new field type; its `type`
+is the result type. The mode is derived by `formulaMode` (`packages/records/src/formula/plans.ts`,
+exported from `@erp/records/formula/server`), never chosen:
+
+| Mode | When | Where the value lives |
+| --- | --- | --- |
+| `save` | reads only fields of its own record, nothing volatile | in the record, written by the store in every create and update |
+| `read` | reads something volatile (`NOW()`, `TODAY()`, `CURRENT_USER()`) or other records | nowhere; computed when read, under the reader's permissions, with `partial` |
+| `job` | reads other records, nothing volatile, and `stored: true` | in the record, written by the job `formula.recompute` as the system |
+
+`stored: true` on a formula that reads only its own record, or on a volatile one, is refused with
+`invalid_setting`. A rollup in a `job` field needs an `indexed` reference on the source type
+(`needs_index`). `plansOf(schema)` returns the plans, modes and dependency order, cached by schema
+object and by the hash of the formula texts.
+
+More precisely (review of T07DS17): a formula that reads a `read` field is itself `read`; a formula
+that reads other records is `read` unless it has `stored: true`. `stored: true` is also refused with
+`invalid_setting` on a formula that reads a `read` field. The second cache of `plansOf` is keyed by
+the sha256 of the whole canonical schema, since types, targets, `indexed` and `stored` change the
+plans, not by the formula texts alone.
+
+### Tables
+
+| Table | Migration | What it holds |
+| --- | --- | --- |
+| `tenant.computed_fields` | `0740_computed_fields.sql` | one row per stored field (`save` or `job`): `type_id`, `formula_hash`, `state` (`filling`, `ready`, `failed`), `cursor`, `done`, `total`, `error`, `started_at`, `finished_at` |
+| `tenant.formula_links` | `0741_formula_links.sql` | which target record a source row last counted for, per `job` field, so that a moved line recomputes both invoices |
+| `tenant.record_counter_scopes` | `0742_record_counter_scopes.sql` | `next_value` of a number pattern per field and scope (at most 120 characters) |
+
+All three start their primary key with `tenant_id` and are protected with `tenant_fn.protect`. Their
+restore classes in `packages/db/src/tenant-tables.ts` (TRST1): `computed_fields` and
+`formula_links` are `restore`; `record_counter_scopes` is `counter` with the column `next_value`,
+as `record_counters` is, so a restored tenant never hands out a number again.
+
+### Readiness, the overlay and `field_not_ready`
+
+A stored field is ready when its `computed_fields` row has the hash of its current formula and the
+state `ready` (`fieldReady`, `readinessOf`; a positive answer is cached by hash). While it is
+`filling` or `failed`: `get`, `getMany` and `list` replace the stored value of a `save` field by
+the value computed from the row (`overlayFilling`); a `job` field shows its old value; a filter,
+sort, grouping or total on the field throws `FieldNotReadyError`, which the server maps to
+`VALIDATION` with `{ path: 'filter' | 'sort' | 'groupBy' | 'measures', code: 'field_not_ready' }`.
+A `read` field is `unknown_field` for those. Publishing never waits.
+
+### Order inside `create` and `update`
+
+`packages/records/src/store/write.ts` calls `computed.ts` and `numbering.ts` at these points:
+
+- `create`: authorize, claim the command, `dropLocked`, `dropComputed` (and `dropNumbered`),
+  `applyDefaults`, `validateValues`, the number (`nextPatternNumber` when the field has a pattern,
+  T03's counter otherwise), `computeStored`, `checkRules`, write, the sync steps, version row.
+- `update`: authorize, claim, `dropLocked`, `dropComputed`, `validateValues`, merge,
+  `computeStored` on the merged row, `checkRules`, write, the rest.
+
+`applyDefaults` runs on create only, for fields without a sent value, also for fields the creator
+may not write; an error gives no default. `computeStored` evaluates `save` fields in dependency
+order; `currency_mix` refuses the save, other value errors give an empty value. `checkRules`
+evaluates every rule as the system (`computed.ts` is on the list of files that may import
+`systemPolicy`); a result other than true refuses with `{ path, code: 'rule_failed', ruleId }`, an
+error with `rule_error`; the refusal carries no message or value. A refused save takes no number.
+Fields hidden from the saver (T07D review repair, `hiddenFieldsOf` over the store's effective
+policy): `currency_mix` of a `save` field the saver may not see gives an empty value, as in a
+system write, so no `currency_mix` refusal depends on a hidden value; a rule whose `fieldId` is
+hidden refuses with `path: ''`.
+
+### Hidden is inherited: `effectivePolicy`
+
+`effectivePolicy(policy, schema)` (`packages/records/src/formula/classify.ts`, exported from
+`@erp/records/model`) hides, for a role, every computed field that reads a hidden field directly,
+through another computed field or through a relation whose target field is hidden or whose target
+type the role may not read, and makes every computed field read-only. It is applied in
+`createRecordStore`, in the request context (`packages/server/src/context.ts`), in the workflow
+publish check (`workflows/publish-check.ts`) and in `resolveConfig` (T07DS15, configuration.md
+§5.5 and §5.8), so `config.resolved` no longer lists a computed field over a hidden input. There
+`formulaReadsHidden` (same file) also leaves out defaults, show-when conditions and rules that read
+a hidden field or an unreadable type, and removes the `fieldId` of a kept rule whose field is
+hidden. A `job` value is computed as the system; row conditions on source records are not inherited.
+
+### Recalculation
+
+`formula.reconcile` (queue `automation`, on `config.published`) compares every stored formula
+with `computed_fields`: a new or changed hash sets `filling` and queues `formula.recalc { typeId }`;
+a field that lost its formula loses its row. `formula.recalc` (queue `bulk`) does one slice per run
+(500 records for `save` fields, 100 for `job` fields) in `id` order with `writeComputed`
+(`@erp/records/system`), then `ready`, or `failed` after five failed runs. Recalculation is not an
+edit: no new version, no `updated_at`, no `record.updated` event, no history row; each slice is one
+`commitChange` with the audit action `formula.recalculated` and the event `formula.values.changed`,
+`formula.recalculated` or `formula.recalc.progress`. It keeps the record index and the search index
+right. A second change during a run restarts it. `formulas.retry` puts a `failed` field back to
+`filling`.
+
+`writeComputed` is exported from `@erp/records` (the job imports `recalcComputed` and
+`failComputed` from there), not from `@erp/records/system`. `formulas.retry` restarts the field
+from the first record: it resets `cursor`, `done`, `total` and `error` (review of T07DS17).
+
+`formula.recompute` (queue `automation`, on `record.*`) recomputes the targets of `job` fields when
+a source record is saved, moved or deleted, using `tenant.formula_links` for the old target, 200
+targets per run, continuing with its own event. `RecordStore.recompute(typeId, ids)` does the same
+at once for given ids (for invoicing). `recomputeChanged` leaves out, by `notWaiting`
+(`packages/records/src/store/computed.ts`, T07DS12a), a `job` field that waits for a computed field
+still being recalculated, so `formula.recompute` leaves it to its own recalculation instead of
+storing a half old value.
+
+`formula.recompute` also runs on `formula.values.changed { typeId, ids }`, so a recalculated
+`save` value moves on to the `job` fields that read it (`onEvent('record.*')` and
+`onEvent('formula.values.changed')` in `packages/server/src/jobs/formula-recompute.ts`).
+
+### Number patterns
+
+`autoNumber` gains `pattern`, `dateFieldId` and `perFieldId`. `parsePattern`
+(`packages/records/src/model/pattern.ts`) accepts literal characters `[A-Za-z0-9 /_.-]` and the
+tokens `{YYYY}`, `{YY}`, `{MM}`, `{seq}` and `{seq:1..12}` (exactly one `seq`, at most 60
+characters). `nextPatternNumber` (`packages/records/src/store/numbering.ts`) takes the next value
+of the scope `<period>|<per>` in `tenant.record_counter_scopes` in the create's own transaction;
+`dropNumbered` removes a sent number. A field without a pattern keeps T03's counter.
+
+### Procedures and the runtime
+
+| Procedure | Feature | Grant | Does |
+| --- | --- | --- | --- |
+| `formulas.check` | `records.formulas` | `config.edit.data` | checks a formula against the caller's draft; returns `ok`, `resultType`, `mode`, `issues`, and `expr` for purpose `showWhen` |
+| `formulas.functions` | `records.formulas` | none | the function list |
+| `formulas.plans` | `core` | none | plans the caller may see in full; a rule over something hidden comes with `plan: null` and its message |
+| `formulas.status` | `records.formulas` | `config.edit.data` | `computed_fields` states with `done`, `total`, `error` |
+| `formulas.retry` | `records.formulas` | `config.edit.data` | restarts a `failed` field |
+| `records.computed` | `core` | the read grant of the type | `read` fields (and `job` fields still `stale`) of at most 200 ids, with `partial` |
+
+`BlockRuntime.formulas` (`packages/blocks/src/hooks.ts`) has `usePlans(typeId)` and
+`useComputed(typeId, ids)`; the hooks are `useFormulaPlans` and `useComputed`. Plans are loaded
+once per `configVersion` and evaluated in the browser with `@erp/formula/eval`.
+
+### Frozen clauses changed
+
+records.md §3.1, §3.2, §3.5, §2.4, §6.8, §6.9, §6.15 (new), §1.9 (new); configuration.md §2.2,
+§2.3, §3.6, §4.2, §5.5, §5.8; permissions.md §3.10, §4.1, §4.2, §6.1, §6.2; the files
+`system-importers.allow.json` and `system-importers.test.ts`. Each has its `- CONTRACT` line in
+`docs/DECISIONS.md` and its review report.
+
+## Scheduling (track TSCH)
+
+Meeting scheduling: free slots from meeting rules, bookings as records, and Calendly deliveries as bookings. Built by track TSCH (`autobuild/SPEC.md` Q37.30 to Q37.40, design `docs/design/part-37.md`). No screen: it is data, API procedures and jobs (`autobuild/UI_DEFERRED.md`). The feature keys are `schedule.core` and `schedule.calendly`; both start off.
+
+### The package `@erp/scheduling`
+
+`packages/scheduling` is pure: no database, no network, no tenant; rules, busy spans and the clock are arguments. It builds on the zone-safe date helpers of `@erp/formula/dates` (`fromLocal`, `localParts`, `addDays`, `weekday`, `isTimeZone`; reuse, not a port of the source's `zonedInstant`). Its interface (`packages/scheduling/src/index.ts`): `freeSlots(search)` (the free slots of a window), `findSlot(search, start)` (the one slot that starts at an instant, or null), `searchWindow`, `bufferedSpan`, `slotRules`, `hoursOn`, `busyIntervals`, `parsePreference`. A slot id is `slotIdOf(start)`: the start instant in UTC to the minute, `2026-12-21T09:30Z`; `parseSlotId` reads it (the prefixes `slot-`, `slot_`, `slot:` are also accepted) and answers null for anything else. In the hour repeated when clocks fall back a slot is the earlier instant. The engine and its cases are ported from the owner's repository (rows in `THIRD_PARTY.md`).
+
+### The booking record type and the binding
+
+A booking is an ordinary record of the type `schedule_booking` of the CRM template (`templates/crm/objects/schedule_booking.json`; field ids `0190f200-0000-7000-8000-0000003721NN`, NN 01 to 11; status `held`, `confirmed`, `cancelled`; source `manual`, `ai`, `calendly`). It is read and written through the record store with the caller's rights. `packages/server/src/schedule/binding.ts` binds the schedule to the published type by keys with `packages/server/src/binding/by-keys.ts`, the generic part moved out of the inbox (`inbox/binding.ts` and `inbox/records.ts` delegate to it, their exports unchanged), so the inbox and the schedule share one implementation. An unbound tenant gets `schedule_not_bound`; a stored binding that no longer fits the published types gets `schedule_binding_stale`.
+
+### Tables
+
+| Migration | Table | Restore kind | Holds |
+| --- | --- | --- | --- |
+| tenant `3720_schedule_settings` | `tenant.schedule_settings` | `restore` | meeting rules, the binding, `version` (the administrator's save counter; the booking lock on this row never bumps it) |
+| tenant `3721_schedule_holds` | `tenant.schedule_holds` | `restore` | one hold per booking record on its span of time: state `held`, `confirmed`, `cancelled`; source; `external_id` (the Calendly invitee URI); `command_id` |
+| platform `3722_schedule_hook_routes` | `platform.schedule_hook_routes` | platform table | the route key of each Calendly link, kind `calendly`, claimed by one tenant (`platform_api.schedule_route_claim`, `_release`, `_find`) |
+| tenant `3723_schedule_connector_calls_source` | `tenant.connector_calls` | (existing table) | re-creates `connector_calls_source_check` with the eight sources `test`, `workflow`, `datasource`, `import`, `script`, `inbox`, `integrations`, `schedule` |
+| tenant `3724_schedule_calendly` | `tenant.schedule_calendly` | `keep` | the connection id, route key, subscription URI, sealed signing key, `synced_at`, `error_code` |
+
+`schedule_holds` is restored with the records it belongs to; `schedule_calendly` is kept because it holds a sealed key and a live route that a rewind would break. `platform.schedule_hook_routes` is its own table, not `platform.inbox_routes`, because `inbox.routes.reconcile` would release a route that has no inbox channel.
+
+### The booking flow (`schedule/book.ts`, `schedule/holds.ts`)
+
+`bookSlot` reads the busy spans through the caller's store, finds the slot with `findSlot`, then in one `commitChange` calls `writeHold`, which (1) locks the tenant's `tenant.schedule_settings` row `for update`, (2) refuses with `schedule_slot_taken` when any other live hold of any source has a buffered span that overlaps, (3) refuses with `schedule_day_full` when the local day already has `maxPerDay` holds, (4) inserts the hold or moves the hold of that booking. Then the booking record is written with the caller's store (ids first, `commandId`), the hold becomes `confirmed`, and when the record write is refused by the store the hold is released (`cancelled`). A crash between the hold and the record leaves a `held` hold that the sweep settles. Every writer takes the same lock first, so concurrent books of one tenant run their check and write one after the other (KS2: 100 concurrent books of 10 slots give 10 bookings, 0 overlaps).
+
+There is no exclusion constraint and no `btree_gist`: the overlap is on buffered spans (buffers before and after, and a day count), which a constraint over the stored span cannot express, and an extension in the shared schema is a risk the plan review declined (`docs/DECISIONS.md`, "TSCH (plan, review round 1; changes Q37.35)"). The same `commandId` again answers the first booking. `cancelBooking` sets the record's status `cancelled` and then the hold `cancelled`.
+
+### The system store of the schedule
+
+`packages/server/src/schedule/records.ts` (`scheduleRecords(tenantId)`) opens the record store as the system principal, restricted to the bound booking type (`ScheduleTypeNotBoundError` for any other type id). It is the schedule's one importer of `@erp/records/system` (`docs/contracts/permissions.md` section 6.1). The sweep, the Calendly deliveries and the AI tools of TSCH2 use it; a member's procedures use the caller's own store.
+
+### Calendly
+
+The connector `calendly` (one `defineConnector` file; operations `current_user`, `event_types`, `scheduling_link`, `webhook_subscribe`, `webhook_get`, `webhook_delete`) runs through the connector registry, `callConnector` and the outgoing-call gate (source `schedule`). `schedule.calendly.connect` takes a connection of that connector and: makes a route key (32 random bytes, base64url) and claims it in `platform.schedule_hook_routes`; makes a signing key (`generateSigningSecret`) and seals it with the secret box; subscribes at Calendly with the callback URL `https://<subdomain>.<tenant domain>/api/schedule/hooks/calendly/<key>` (`tenantOrigin`, `packages/server/src/domain.ts`); then writes `tenant.schedule_calendly`. `schedule.calendly.disconnect` deletes the subscription, releases the route and removes the row.
+
+The route `POST /api/schedule/hooks/calendly/<key>` (`packages/server/src/routes/schedule-hooks.ts`) is open on any host. It reads the exact body (at most 1 MiB), finds the tenant only from the route key, checks the header `Calendly-Webhook-Signature` (`t=<seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">`, 180 seconds either side, constant time, through `verifyWebhookSignature`) before it writes anything, and answers `401` alike for an unknown key, a bad signature, an inactive tenant or a feature that is off. `invitee.created` writes a `confirmed` hold and a booking record (source `calendly`); `invitee.canceled` cancels them; the answer is `204`.
+
+### Jobs
+
+| Job | Queue and feature | Runs on | What it does |
+| --- | --- | --- | --- |
+| `schedule.holds.sweep` | automation, `schedule.core` | schedule, 600 s | holds against records: a `held` hold older than 10 minutes without a record is deleted; a `held` hold with a live record becomes `confirmed`; a `confirmed` hold whose record is cancelled is cancelled; one whose record's times changed takes them through `writeHold` |
+| `schedule.calendly.sync` | automation, `schedule.calendly` | schedule, daily | asks Calendly for the subscription (`webhook_get`); makes a missing or disabled one again; stores `synced_at`, or `error_code` for a refusal; a transient failure is retried |
+
+Both are in `packages/server/test/isolation-jobs/schedule.ts` and counted by K1 (34 of 34 jobs).
+
+### The nine procedures
+
+| Procedure | Feature | Grant | Effect | Input to output |
+| --- | --- | --- | --- | --- |
+| `schedule.settings.get` | `schedule.core` | `customize` | read | none to `{ rules, version, binding, calendly }` |
+| `schedule.settings.set` | `schedule.core` | `customize` | change | `{ rules, expectedVersion }` to the same settings; `CONFLICT` `schedule_settings_version` |
+| `schedule.settings.bind` | `schedule.core` | `customize` | change | none to `{ binding: { bound, issues } }`; `VALIDATION` `schedule_type_missing`, `schedule_field_missing`, `schedule_field_type` |
+| `schedule.calendly.connect` | `schedule.calendly` | `customize` | change | `{ connectionId }` to `{ connected, connectionId, syncedAt, errorCode }` |
+| `schedule.calendly.disconnect` | `schedule.calendly` | `customize` | change | none to the same link |
+| `schedule.slots` | `schedule.core` | none (record rights) | read | `{ from?, days? }` to `{ timeZone, slots: [{ id, startsAt, endsAt }] }` |
+| `schedule.book` | `schedule.core` | none (create right on bookings) | change | `{ slotId, title, customer, location?, notes?, commandId }` to the booking row |
+| `schedule.cancel` | `schedule.core` | none (update right) | change | `{ bookingId, commandId? }` to the booking row |
+| `schedule.bookings.upcoming` | `schedule.core` | none (read right) | read | `{ limit? }` to `{ rows }` |
+
+No answer holds a route key, a subscription URI, a signing key or a token.
+
+### What TSCH2 relies on
+
+`bookSlot`, `cancelBooking`, `upcomingBookings` and `scheduleSlots` (`packages/server/src/schedule/`), called with `scheduleRecords(tenantId)` as the store and `source: 'ai'`; `@erp/scheduling` for offers (`pickOffers`, `parsePreference`); the booking type and its binding; and the refusal codes in `docs/HOWTO.md`, "Book from code". The source's reminders, conversation and lead changes are not built here.
+
+## Design packs (track TDSN)
+
+- **A pack is data.** `packages/config/src/design/packs/*.json` (today `default.json` and `compact-dark-topbar.json`), schema `1`: `key` (equal to the file name, `^[a-z][a-z0-9-]{1,39}$`), `nameKey` (`common:design.packs.<key>`), `appearance` (`light` or `dark`), `colors.light` and `colors.dark` (each holds all 33 tokens of `DESIGN_COLOR_TOKENS`), `radius`, `spacing`, `fonts` (`sans`, `mono`), `shadows` (`xs`, `sm`, `md`, `lg`), `layout` (`sidebar` or `topbar`) and the optional `components.sidebar` (`sidebar`, `floating` or `inset`). Every value must match a closed grammar (`design/grammar.ts`, hand-written and zod-free): a colour is `#rgb`, `#rrggbb`, `#rrggbbaa`, `oklch(...)` or `rgb(...)`; a radius, spacing, font list and shadow list have bounded forms. No value can carry `url(`, `;`, `{`, `}`, `var(`, `expression(`, `@import` or a named colour, so a pack cannot put CSS of its own in the page. `parseDesignPack` answers the issue codes `unknown_key`, `bad_color`, `missing_token`, `unknown_variant`, `bad_value`, `bad_version` and `missing_key`. The registry (`registry.ts`) imports the files statically and deep-freezes them; no pack is loaded from data at run time.
+- **Two entries of `@erp/config`.** `@erp/config/design` is the browser entry (types, grammar, registry, `designVariables`, `appliedDesign`; no zod). `@erp/config/design/schema` holds the zod schema and `parseDesignPack` (tests and server code).
+- **What is applied.** `designVariables(pack, mode)` writes only the variables that differ from the `default` pack in the same mode, so `packages/ui/src/styles.css` stays the source of today's look and pack `default` in light mode sets nothing. `appliedDesign(pack, mode?)` returns `AppliedDesign` (`key`, `mode`, `variables`, `layout`, `sidebarVariant`); the mode defaults to the pack's `appearance`.
+- **`@erp/ui`.** `@erp/ui` may not import `@erp/config`, so `packages/ui/src/theme/design.ts` mirrors `AppliedDesign` (with its `mode`). `ThemeProvider` takes `design`: it sets `data-design` on the root, the variables, the class `dark` and `colorScheme` for mode `dark`, and the branding colours go on top (a branding `primary` wins over the pack's `--primary`). A switch is applied in place, with no remount; unmount removes what the provider set. `useDesign()` returns the current design. `AppShell` takes `layout` (`sidebar` or `topbar`, which draws a top bar with the navigation and no sidebar) and `sidebarVariant`; absent props take `useDesign()`.
+- **Tokens and shadows.** All colours are the 33 tokens (`:root`, `.dark` and `@theme inline` of `packages/ui/src/styles.css`); components use token classes, not colours. The shadow utilities read the run-time variables `--design-shadow-xs` to `--design-shadow-lg` whole, so a shadow colour utility (`shadow-<colour>`) or opacity modifier has no effect and is not used (`apps/client/test/design-tokens.test.ts` fails if one appears). The check `design-colors` (`tools/checks/design-colors.mjs`) fails a hex colour, colour function, Tailwind palette class or arbitrary colour in the screen folders; the exceptions are in `tools/checks/design-colors-allow.json`, each with a reason.
+- **The selection.** `platform.design_settings` holds the platform default, set by staff and read through `platform_api.design_default()` (no argument; callable by `erp_client`; pinned under CF-8 in the isolation tests). `tenant.design_settings` holds a workspace's own choice (tenant table, `tenant_fn.protect`). `designOf(tenant, runtime?)` in `packages/server/src/design.ts` answers the pack key: the tenant's own choice only while the tenant has the feature `design.packs` (off by default), else the platform default, else `default`; a key the registry does not know is never answered. Each side is read on its own, with no SQL joining the schemas. Procedures: `design.settingsGet` and `design.settingsSet` (tenant, feature `design.packs`, grant `customize`; `settingsSet` is one `commitChange`, action `design.settings_set`, outbox event `design.settings_changed`), and `design.platformGet` (`tenants.read`) and `design.platformSet` (staff permission `design.manage`, held by `owner`; one `authDb('admin')` transaction with its `platform.staff_audit` row). An unknown key answers `VALIDATION` with `unknown_pack`.
+- **How each app reads it.** `/api/branding/colors` of a workspace host answers `{ colors, design }` (`design` from `designOf`). `GET /api/design/default` exists on the client app host (route module of stage `open`) and on the admin host (`packages/server-admin/src/app.ts`; 503 `database-unavailable` when the database cannot be read); both answer `{ design }`, need no session and send `cache-control: no-cache`. The client app waits for its first answer (3 s limit, a failure gives `default`) before it draws; query `['branding', 'design-default']`; a workspace waits for its branding, and invalidating `['branding']` reads the choice again. The admin app draws at once with `default` and applies the platform pack in place when the answer arrives. Both pass `appliedDesign(...)` to `ThemeProvider` and `layout` and `sidebarVariant` from `useDesign()` to the shell.
+- **Test helper.** `withPlatformDesignPack(pack, fn)` (`packages/server/src/testing.ts`) sets the platform row under an advisory lock, restores what it found when `fn` returns or throws, and is reentrant; every test that writes or relies on the platform default runs inside it.
+- **Not built.** No screen chooses a pack: the pickers wait for the owner's mockups (`autobuild/UI_DEFERRED.md`).
+
+**The `/` and `/p/<pageId>` loaders (QDSN.8, TDSNS15).** `/` and `/p/<pageId>` keep the previous content while their data loads. `indexRoute` (the home redirect) and `pageRoute` in `apps/client/src/router.tsx` have loaders that run after the unchanged sign-in guards (`authRoute.beforeLoad`) and before the shell shows the new page. The page loader (`loadPage` of the runtime) waits for the blocks' code and for the declared reads of the page that have no answer yet in the runtime's query client; a read already cached is not waited for, and a stale one is refreshed in the background. A page that does not open (hidden or unknown) reads nothing and shows `PageNotFound`. The route reaches the runtime's own client through `apps/client/src/page-data.ts`: `runtimeClient(me)` returns the one client of the signed-in tenant and user, `TenantShell` hands it to `AppRuntime` and holds it while mounted. The open page follows the route that finished loading (`shownHref` in `views/shell.tsx`), and the runtime's own navigations (sidebar links, actions, drawers) load the next page first (`navigateWhenLoaded`) and change the address and the page together; a newer navigation, or one the address left meanwhile, drops an older one. `/p/` has no `loaderDeps`: a change of query string on the same page does not wait for data. Cold start: a first load of `/p/<id>` (or `/` with a home page) draws the page with its data at first paint. Warm start (T13A, TDSNS14a): a start from the device copy waits for no read on its first `/p/` load, before a shell holds the runtime's client (`loadRuntimePage` returns at once when `deviceBootFor(me)` gives a boot); `RuntimeDataProvider` then hydrates the rows `device.open` confirmed in its first render, or the blocks show their own loading state, and every later navigation waits as above (`apps/client/test/page-data-warm-start.test.tsx`). A failed read shows the block's own error text, never the app error view, and a block whose read is still loading shows its own loading text. The test is `apps/client/test/page-data-pages.test.tsx` (with `packages/runtime/test/nav/load-page.test.tsx`). It closes the rows track TNAV2 wrote about `/` and `/p/`.
 
 ## Portals: sign-in and address (track T20A)
 

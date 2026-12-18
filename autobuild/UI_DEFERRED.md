@@ -237,3 +237,53 @@ The rows of "Screens for later" in `autobuild/SPEC.md` of track TINB, as they st
 | TINB | TINBS11 | Inbox page (owner, 10 December 2026): leads, not conversations, newest message first; each lead with the icons of every platform it used, the latest message, the unread count; filters by channel, assignee, unread; paging | `inbox.leads.list` |
 | TINB | TINBS11 | Lead view: the lead's conversations on all platforms as one timeline (each message with its platform icon, direction, author, delivery state); a reply box that answers on the latest platform or a chosen one; mark read; status and assignee of each conversation; "Retry" on a failed message | `inbox.leads.timeline`, `inbox.leads.markRead`, `inbox.messages.send`, `.retry`, `inbox.conversations.setStatus`, `.assign` |
 | TINB | TINBS11 | Test channel console: send a message as a customer and see the answer | `inbox.test.receive`, `inbox.messages.list` |
+
+### Track TOAU (OAuth connections), added by TOAUS12
+
+The row of "Screens for later" in `autobuild/SPEC.md` of track TOAU (owner rule of 9 December 2026, builder rule 16). The procedures it calls are built and tested.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TOAU | TOAUS04 | On a connection: "Connect with <vendor>", status, expiry, reconnect after a failure | connections.oauth.start, connections.oauth.status |
+
+### Track TSET (module settings registry), added by TSETS07
+
+The rows of "Screens for later" in `autobuild/SPEC.md` of track TSET, as they stand there (owner rule of 9 December 2026, builder rule 16). The procedures they call are built and tested.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TSET | TSETS07 | A generic settings form per module drawn from the declarations (kind, limits, options, units), showing which layer each value comes from (default, preset, workspace), the inherited value, with save (version check) and reset | `settings.module.get`, `settings.module.set`, `settings.module.reset` |
+| TSET | TSETS07 | Staff: presets per plan and named presets, per module, with the values validated against the declarations; give one workspace a named preset | `staff.settingPresets.list`, `.set`, `.remove`, `.assign` |
+
+### T08D: the logic each deferred screen draws (chain B, 18 December 2026)
+
+Track T08D built in chain B the pure logic under its deferred screens (`docs/ARCHITECTURE.md`,
+"The workflow editor's logic (track T08D)"). The screens of the rows above, written here as old
+step ids, will draw these modules. `@erp/workflow/editor` is `packages/workflow/src/editor/`; the
+builder's modules are `packages/builder/src/workflow-editor/`.
+
+| Screen (old id) | Module(s) | Exported functions it calls |
+| --- | --- | --- |
+| old T08DS01 (section "Workflows": list, new, duplicate, remove) | builder `list.ts`, `ops.ts`, `issues.ts`; `@erp/workflow/editor` `starters.ts`, `offers.ts`, `duplicate.ts` | `workflowListRows`, `workflowObjectsOf`, `workflowDraftIssuesById`, `workflowStarterKindsOffered`, `workflowStarterBody`, `workflowAddOps`, `workflowTakenKeys`, `workflowKey`, `workflowDuplicateOps` (through `workflowDuplicateBody`), `workflowRemoveOps`, sent with `DraftStore.applyOps` (`builder.draftApply` with the draft's `rev`) |
+| old T08DS02 (trigger forms, next five run times, run-as picker) | `@erp/workflow/editor` `schedule.ts`; builder `ops.ts`, `issues.ts` | `workflowScheduleNextRuns`, `workflowUpdateOps`, `workflowIssuePlaces` (trigger issues); the forms themselves have no pure model of this run |
+| old T08DS03 (step tree) | `@erp/workflow/editor` `tree.ts`, `offers.ts`, `starters.ts`; builder `ops.ts` | `workflowTreeLanes`, `workflowTreeInsert`, `workflowTreeMove`, `workflowTreeRemoval`, `workflowTreeRemove`, `workflowStepTypesOffered`, `workflowStarterStep`, `workflowUpdateOps` |
+| old T08DS04 (`FormulaInput`, `TemplateInput`, `AuthorTextInput`) | what exists: `@erp/workflow` (`parseTemplate`), the procedure `workflows.check`; builder `issues.ts` | `parseTemplate`, `workflows.check`, `workflowIssuePlaces`; no pure model was built for these inputs in this run |
+| old T08DS05 to old T08DS07 (step forms, `RecipientsPicker`, `ConnectionPicker`) | what exists: `@erp/workflow/editor` `starters.ts` (step starters), `@erp/workflow` (`parseTemplate`), the procedure `workflows.check`; builder `issues.ts`, `ops.ts` | `workflowStarterStep`, `parseTemplate`, `workflows.check`, `workflowIssuePlaces`, `workflowUpdateOps`; no pure model was built for the step forms in this run |
+| old T08DS08 ("Run a workflow" action, draft issues, refused publish) | builder `button.ts`, `issues.ts` | `workflowButtonChoices`, `workflowRunAction`, `workflowDraftIssuesById`, `workflowIssuePlaces`, `workflowValidationIssues`, `workflowPublishRefusals` (after `source.publish` refuses) |
+| old T08DS09 (browser and accessibility suites) | all of the above | the functions of old T08DS01 to old T08DS08; the unit tests of `packages/workflow/test/editor/` and `packages/builder/test/workflow-editor/` already prove the logic |
+### Track TSCH (scheduling), added by TSCHS10
+
+The rows of "Screens for later" in `autobuild/SPEC.md` of track TSCH (owner rule of 9 December 2026, builder rule 16). The procedures they call are built and tested.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TSCH | TSCHS10 | Scheduling settings: meeting hours by weekday, zone, lengths, buffers, limits; Calendly connection | `schedule.settings.get`, `schedule.settings.set`, `schedule.settings.bind`, `schedule.calendly.connect`, `schedule.calendly.disconnect`, `connections.*` |
+| TSCH | TSCHS10 | Book a meeting: free slots by day, pick one, customer details | `schedule.slots`, `schedule.book` |
+| TSCH | TSCHS10 | Upcoming bookings with cancel | `schedule.bookings.upcoming`, `schedule.cancel` |
+
+Design packs (track TDSN, 11 December 2026):
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TDSN | TDSNS09 | Admin app: a Design page for staff holding design.manage that lists the built-in packs by their catalog names with a preview of their colours, shows and sets the platform default, and applies it live. | design.platformGet, design.platformSet |
+| TDSN | TDSNS08 | Client app: Settings, Design, for members with customize in a workspace with design.packs: choose a pack or "the platform default", optionally its light or dark mode; the app switches live by refetching `['branding']`. | design.settingsGet, design.settingsSet |

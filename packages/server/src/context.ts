@@ -25,6 +25,7 @@ import {
 } from '@erp/permissions';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import { createRecordStore, type RecordStore } from '@erp/records';
+import { effectivePolicy } from '@erp/records/model';
 import { noGrants, type RequestContext } from './middleware/context.ts';
 
 /** The request header that asks for the answer to come from the open draft (§8). */
@@ -217,19 +218,22 @@ export async function accessFor(
     access = emptyAccess(base.user, features);
     grants = noGrants();
   }
+  // The policy as the store applies it (permissions.md §3.10): the CSV export and `device.open`
+  // read `policy` directly, so they see the same hidden and read-only computed fields.
+  const policy = effectivePolicy(access.policy, access.schema);
   // The creator's primary unit when the attributes were read; absent otherwise, and the store
   // reads it itself, only for a create that needs it (`orgUnitDefault`).
   const store = createRecordStore({
     db,
     schema: access.schema,
-    policy: access.policy,
+    policy,
     actor,
     ...(access.attributes ? { actorOrgUnitId: access.attributes.primaryOrgUnit } : {}),
   });
   return {
     config: access.config,
     schema: access.schema,
-    policy: access.policy,
+    policy,
     store,
     configVersion,
     grants,

@@ -34,6 +34,7 @@
     "@erp/permissions": "workspace:*",
     "@erp/print": "workspace:*",
     "@erp/records": "workspace:*",
+    "@erp/scheduling": "workspace:*",
     "@erp/workflow": "workspace:*",
     "file-type": "catalog:",
     "@orpc/server": "catalog:",
@@ -50,7 +51,8 @@
     "imapflow": "catalog:",
     "nodemailer": "catalog:",
     "postal-mime": "catalog:",
-    "libphonenumber-js": "catalog:"
+    "libphonenumber-js": "catalog:",
+    "@erp/settings-registry": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "catalog:",
