@@ -129,6 +129,8 @@ describe('the gate', () => {
       'credits.setSchedule',
       'credits.setUptime',
       'credits.waive',
+      'design.platformGet',
+      'design.platformSet',
       'emailOps.domains',
       'emailOps.pause',
       'emailOps.paused',

@@ -25,6 +25,8 @@ export {
   mergeUnitSchema,
   type Overrides,
   overridesSchema,
+  type PlatformDesign,
+  platformDesignSchema,
   type RecordStorageTenant,
   type RestoreRunDetail,
   recordStorageTenantSchema,

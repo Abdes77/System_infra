@@ -9,6 +9,7 @@ import { builder } from './builder.ts';
 import { comments } from './comments.ts';
 import { config } from './config.ts';
 import { connections } from './connections.ts';
+import { design } from './design.ts';
 import { device } from './device.ts';
 import { domains } from './domains.ts';
 import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions } from './email.ts';
@@ -59,6 +60,7 @@ export const contract = {
   workflowHooks,
   approvals,
   device,
+  design,
   offline,
   files,
   inbox,

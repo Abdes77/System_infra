@@ -1,6 +1,10 @@
 /* Tailwind preset both apps import: `@import "@erp/ui/styles.css";` in the app's stylesheet.
    Colours are CSS variables; ThemeProvider overrides --primary and --accent from branding.
-   Layout uses start and end only, so setting dir="rtl" mirrors the whole interface. */
+   Layout uses start and end only, so setting dir="rtl" mirrors the whole interface.
+   The values below are the design pack `default` (packages/config/src/design/packs/default.json);
+   packages/config/test/design/default-pack.test.ts keeps the two equal. A pack changes the look by
+   setting these variables on the root element: colours, --radius, --spacing, --font-sans,
+   --font-mono and --design-shadow-xs ... -lg. */
 @import "tailwindcss";
 @import "tw-animate-css";
 
@@ -25,9 +29,16 @@
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(1 0 0);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
+  --overlay: oklch(0 0 0 / 50%);
+  --chart-1: #2563eb;
+  --chart-2: #16a34a;
+  --chart-3: #f59e0b;
+  --chart-4: #dc2626;
+  --chart-5: #7c3aed;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -36,6 +47,11 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+  /* Tailwind's shadows, read at run time by the shadow utilities (see @theme inline). */
+  --design-shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --design-shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --design-shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --design-shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
 }
 
 .dark {
@@ -54,9 +70,16 @@
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: oklch(1 0 0);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
+  --overlay: oklch(0 0 0 / 50%);
+  --chart-1: #2563eb;
+  --chart-2: #16a34a;
+  --chart-3: #f59e0b;
+  --chart-4: #dc2626;
+  --chart-5: #7c3aed;
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: oklch(0.488 0.243 264.376);
@@ -87,9 +110,16 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-overlay: var(--overlay);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -98,6 +128,13 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  /* The shadow utilities read the pack's shadow variables instead of inlining Tailwind's values;
+     the bare `shadow` has Tailwind's `shadow-sm` value, so it reads --design-shadow-sm. */
+  --shadow-xs: var(--design-shadow-xs);
+  --shadow-sm: var(--design-shadow-sm);
+  --shadow: var(--design-shadow-sm);
+  --shadow-md: var(--design-shadow-md);
+  --shadow-lg: var(--design-shadow-lg);
 }
 
 @layer base {
