@@ -309,12 +309,56 @@
   },
   {
     "id": "F-29",
+    "title": "A text setting value holding half a surrogate pair passed validation and failed the database write with a 500 (tenant set and staff preset set)",
+    "severity": "low",
+    "boundary": "Module settings: tenant values and staff presets (part 37, TSET)",
+    "where": "packages/settings-registry/src/fields.ts (f.text), reached from packages/server/src/settings-module/store.ts (setTenantValue) and packages/server-admin/src/procedures/setting-presets.ts (staff.settingPresets.set)",
+    "fix": "Closed in the independent whole-track review TSETS09: the text field refuses half a surrogate pair (a high half without its low half, or a low half alone) with the issue code `custom` and token `unsavable_character`, as it already refused U+0000, so `validateSetting` refuses what `jsonb` cannot hold; `settings.module.set` and `staff.settingPresets.set` answer 422 VALIDATION with path `value` and write nothing, where the database refused the write before (an INTERNAL 500 whose PostgreSQL error context quoted the start of the value).",
+    "test": "packages/server/test/isolation/settings-module.test.ts (TSET attack 14 (F-29): half a surrogate pair in a text value is a VALIDATION refusal of set and of the staff preset set, never a 500, nothing written, no value in an answer or a log line); packages/settings-registry/test/fields.test.ts (the text rule)",
+    "step": "TSETS09",
+    "closedBy": "packages/server/test/isolation/settings-module.test.ts"
+  },
+  {
+    "id": "F-30",
+    "title": "staff.settingPresets.remove and the cursor of staff.settingPresets.list passed text the table cannot hold (a NUL character) to the database: a 500",
+    "severity": "low",
+    "boundary": "Module settings: tenant values and staff presets (part 37, TSET)",
+    "where": "packages/server-admin/src/procedures/setting-presets.ts (settingPresetsRemove, readCursor)",
+    "fix": "Closed in the independent whole-track review TSETS09: remove checks the module and key against the patterns of the table (`MODULE_PATTERN`, `KEY_PATTERN` of @erp/settings-registry; not the registry, so a row of a setting no longer declared can still be removed) and answers 422 VALIDATION `invalid_module` or `invalid_key`; a list cursor whose module or key does not match those patterns is `invalid_cursor`.",
+    "test": "packages/server-admin/test/settings-presets/setting-presets.test.ts (F-30: remove and a list cursor refuse a module or key the table cannot hold, never a 500)",
+    "step": "TSETS09",
+    "closedBy": "packages/server-admin/test/settings-presets/setting-presets.test.ts"
+  },
+  {
+    "id": "F-31",
+    "title": "Evaluation run files read every secret of the environment, and the report files kept a key a bot wrote",
+    "severity": "low",
+    "boundary": "Development tools: AI evaluation results written to disk (part 37, @erp/ai-evals)",
+    "where": "packages/ai-evals/src/run/files.ts (writeRunFiles), packages/ai-evals/src/report/write.ts (writeReports), packages/ai-evals/src/redact.ts",
+    "fix": "Closed in the independent review TEVLS05: `writeRunFiles` no longer reads `process.env` (the package reads no environment variable, design M1/M4); it and `writeReports` replace each secret the caller names (`redact`, a live run passes its model key) and every value shaped like a well-known key or bearer token (`hideSecrets`, packages/ai-evals/src/redact.ts) by `[redacted]`, so the Markdown and HTML reports no longer keep a key a bot or the judge wrote while the JSON files hid it.",
+    "test": "packages/ai-evals/test/files.test.ts (F-31: a key-shaped value and a caller-named secret a bot said are absent from both run files), packages/ai-evals/test/report.test.ts (F-31: absent from the Markdown and HTML reports), packages/ai-evals/test/imports.test.ts (F-31: no process.env, fetch or model call in src)",
+    "step": "TEVLS05",
+    "closedBy": "packages/ai-evals/test/files.test.ts"
+  },
+  {
+    "id": "F-32",
+    "title": "The OAuth finish could run on the app host when a preview tenant made it answer for a workspace",
+    "severity": "low",
+    "boundary": "OAuth callback and finish (track TOAU)",
+    "where": "packages/server/src/routes/oauth-callback.ts (the finish route)",
+    "fix": "Closed in the independent review of track TOAU (TOAUS10): the finish route answers 404 and takes nothing on the platform app host (`platformAppHost()`), not only when the host has no tenant, so a preview tenant (`?__tenant=` or `x-tenant`, outside production, tenancy.md §4.2) no longer lets the app host finish a flow. The callback never forwarded there; the flow stayed bound to the starter's session, so nothing could be finished by another person. A host that answers for the workspace only through a preview tenant (the app host with a trailing dot, another workspace's host) is refused the same way: the finish runs only where `resolveWorkspace` of the hostname alone names the tenant (review of TOAUS10).",
+    "test": "packages/server/test/isolation/oauth.test.ts (TOAU attack 21, F-32: the finish on the app host with `__tenant`, with `x-tenant` and without either answers 404, calls no vendor, stores nothing and leaves the state; A's own host then finishes it; TOAU attack 22: the same on the app host with a trailing dot and on B's host under A's preview tenant)",
+    "step": "TOAUS10",
+    "closedBy": "packages/server/test/isolation/oauth.test.ts"
+  },
+  {
+    "id": "F-33",
     "title": "The holds sweep could delete the hold of a booking being made, leaving its time free",
     "severity": "low",
     "boundary": "Meeting scheduling: the slot race (part 37)",
     "where": "packages/server/src/schedule/sweep.ts (sweepHolds, rule 1), packages/server/src/schedule/book.ts (replay)",
     "fix": "Closed in the independent whole-track review of TSCH (TSCHS12): a `held` hold's age is counted from its `updated_at`, the moment it became `held`, in the read and in the re-checked delete of `schedule.holds.sweep` (rule 1); a confirmed hold keeps its `created_at`. A refused `schedule.book` sent again more than 10 minutes later moves its old hold back to `held` through `writeHold` (which sets `updated_at`), so the sweep no longer deletes the hold of a booking whose record is being written, and the record is never left without the hold that keeps its time. A half-done `schedule.book` (its hold still `held`, no record) sent again likewise takes its hold again through `writeHold` before its record is written (review of TSCHS12).",
-    "test": "packages/server/test/schedule/sweep.test.ts (F-29: a refused book sent again after 20 minutes, the sweep run between the hold and the record, keeps one confirmed hold of the booking; a half-done book sent again after 20 minutes, the same; a hold made an hour ago and held again a minute ago is not deleted)",
+    "test": "packages/server/test/schedule/sweep.test.ts (F-33: a refused book sent again after 20 minutes, the sweep run between the hold and the record, keeps one confirmed hold of the booking; a half-done book sent again after 20 minutes, the same; a hold made an hour ago and held again a minute ago is not deleted)",
     "step": "TSCHS12",
     "closedBy": "packages/server/test/schedule/sweep.test.ts"
   }

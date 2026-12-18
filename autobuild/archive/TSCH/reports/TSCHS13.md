@@ -4,7 +4,7 @@ STATUS: DONE
 - Accept command of item 1 (`K4_STEP=TSCHS13 pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,egress:attacks,connectors:leak,kpi:k1,kpi:k2,kpi:k4 --strict`) exited 0: all ten suites pass (verify 756.5 s, test:e2e 1999.2 s with 184 passed 0 failed 0 flaky, check:selftest, frozen:reviewed, e2e-gate:reviewed, egress:attacks, connectors:leak, kpi:k1, kpi:k2, kpi:k4).
 - KS1 `pnpm test packages/scheduling`: 2 files, 29 tests passed. KS2 `pnpm test packages/server/test/schedule/book.test.ts`: 13 passed (case `KS2`: 10 bookings, 0 overlaps).
 - `git diff --stat origin/main...HEAD -- e2e` and `-- apps packages/blocks packages/blocks-staff packages/ui packages/builder`: both print nothing (only a "multiple merge bases" warning).
-- `node tools/checks/frozen.mjs --reviewed` passes (suite frozen:reviewed pass); `node tools/checks/findings.mjs --schema` exits 0. The only finding naming TSCH is F-29, low, closed by the TSCHS12 review; none open at high.
+- `node tools/checks/frozen.mjs --reviewed` passes (suite frozen:reviewed pass); `node tools/checks/findings.mjs --schema` exits 0. The only finding naming TSCH is F-33, low, closed by the TSCHS12 review; none open at high.
 - Reviews exist and are non-empty for TSCHS03a, 03b, 04a, 07a, 07b, 09, 12 (about 4 kB each); `autobuild/FABLE_OWED.md` names all seven.
 
 ## Readings (also rows of docs/KPI_LOG.md)

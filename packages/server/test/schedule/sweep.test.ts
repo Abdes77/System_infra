@@ -401,11 +401,11 @@ describe('schedule.holds.sweep: the batch and the tenant', () => {
 });
 
 describe('schedule.holds.sweep: a book in progress (step TSCHS12)', () => {
-  // F-29: a refused book sent again more than 10 minutes later moves its old hold back to
+  // F-33: a refused book sent again more than 10 minutes later moves its old hold back to
   // `held` through `writeHold`. The sweep counted a `held` hold's age from `created_at`, so a run
   // between that hold and the booking record deleted the hold of a booking being made: the record
   // was written and the time it books was free for anyone else.
-  it('F-29: a refused book sent again after 10 minutes keeps its hold when the sweep runs before its record', async () => {
+  it('F-33: a refused book sent again after 10 minutes keeps its hold when the sweep runs before its record', async () => {
     const t = await fresh();
     const sys = await scheduleRecords(t.tenantId);
     const settings = await readScheduleSettings(t.db);
@@ -464,7 +464,7 @@ describe('schedule.holds.sweep: a book in progress (step TSCHS12)', () => {
     expect(holds.map((h) => [h.booking_id, h.state])).toEqual([[record.id, 'confirmed']]);
   });
 
-  it('F-29: a half-done book sent again after 10 minutes keeps its hold when the sweep runs before its record', async () => {
+  it('F-33: a half-done book sent again after 10 minutes keeps its hold when the sweep runs before its record', async () => {
     // The review of TSCHS12: the same race through the other replay. A book that stopped after
     // its hold (a crash, not a refusal) leaves the hold `held`; the same command sent later
     // finishes it with the same ids, and must take the hold again first, or the sweep deletes it
@@ -524,7 +524,7 @@ describe('schedule.holds.sweep: a book in progress (step TSCHS12)', () => {
     expect(holds.map((h) => [h.booking_id, h.state])).toEqual([[record.id, 'confirmed']]);
   });
 
-  it('F-29: a held hold that became held again less than 10 minutes ago is not deleted, however old it is', async () => {
+  it('F-33: a held hold that became held again less than 10 minutes ago is not deleted, however old it is', async () => {
     const t = await fresh();
     const id = await addHold(t, { state: 'held', startsAt: at(2), ageSeconds: 3600 });
     await asMigrator(

@@ -207,7 +207,7 @@ async function hold(
 /**
  * The same command again: the first booking, written nothing. A `held` hold without its record
  * (a book that stopped half way) is taken again under the lock (`writeHold`, which moves its
- * `updated_at`, so the sweep does not take it for abandoned while its record is written; F-29,
+ * `updated_at`, so the sweep does not take it for abandoned while its record is written; F-33,
  * review of TSCHS12) and finished with the same ids. A `cancelled` hold whose record
  * is readable is the first booking, cancelled since. A `cancelled` hold without a record was
  * refused by the store: the same command runs again on the same ids (the hold taken again under

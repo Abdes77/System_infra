@@ -9,7 +9,7 @@ Reviewer: Opus at high, a fresh agent that saw none of the work. The Fable secon
 - `pnpm verify`: exit 0. Log tail: `Test Files 906 passed | 18 skipped (924)`, `Tests 32754 passed | 31 skipped`, `verify: ok in 604.3 s`. The first run failed `pnpm lint` on the import order of my new test. I fixed it with `biome check --write` and ran verify again in full; that second run is the one quoted.
 - `node tools/checks/findings.mjs --closed TSCHS12`: `findings ok: every finding of TSCHS12 is closed by its test`.
 - `--schema`: `findings ok: docs/security/findings.json, docs/security/findings.lock.json and docs/THREAT_MODEL.md agree`.
-- `--report`: `findings ok: docs/BUILD_REPORT.md tells what docs/security/findings.json says`. This ran after `--report --write`, which rewrote the Security line to 29 findings, 23 closed, and added the F-29 row.
+- `--report`: `findings ok: docs/BUILD_REPORT.md tells what docs/security/findings.json says`. This ran after `--report --write`, which rewrote the Security line to 29 findings, 23 closed, and added the F-33 row.
 - `pnpm test packages/server/test/isolation/schedule.test.ts packages/server/test/schedule packages/permissions/test/matrix/part-37.test.ts`: `Test Files 12 passed (12)`, `Tests 184 passed (184)`.
 - `pnpm kpi:k1 --gate` (run in the background): `K1: 0 leaks (1573 cases, 0 failed; tenant tables covered 68 of 68; tenant procedures covered 140 of 140; tenant jobs covered 34 of 34)`, exit 0.
 
@@ -61,12 +61,12 @@ For each case I broke the line it guards, ran the case, then put the file back f
    - The other writers only change state: `setHoldState` (to cancelled, or held to confirmed) and the sweep's confirm, cancel and delete. The sweep takes the same lock first. There is no other writer.
    - A store refusal releases the hold.
    - The command index is `nulls not distinct`, and `holdOfCommand` uses `is not distinct from`, so the system books once.
-   - **Defect F-29 (low), repaired here:** a refused book sent again after more than 10 minutes moves its old hold back to `held`. The sweep aged `held` holds from `created_at`, so a sweep run between that hold and the record deleted the hold of a booking being made. The record was written without a hold, and its time was free again.
+   - **Defect F-33 (low), repaired here:** a refused book sent again after more than 10 minutes moves its old hold back to `held`. The sweep aged `held` holds from `created_at`, so a sweep run between that hold and the record deleted the hold of a booking being made. The record was written without a hold, and its time was free again.
 6. **Procedures**:
    - The member procedures (`slots`, `book`, `cancel`, `bookings.upcoming`) use only `t.store`; `cancel` first checks the booking is readable.
    - The contract matches the code: the admin procedures need `schedule.core` and `customize`, `calendly.*` need `schedule.calendly` and `customize`, and the member procedures need `schedule.core` with no grant.
    - No defect.
-7. **Jobs**: Both jobs use only `ctx.tenantId` and `ctx.db`, and every statement filters on `tenant_id`. Rule 3 cancels a confirmed hold only when its record is cancelled, or missing and older than 10 minutes. The one way the sweep removed a live booking's hold was F-29, now repaired.
+7. **Jobs**: Both jobs use only `ctx.tenantId` and `ctx.db`, and every statement filters on `tenant_id`. Rule 3 cancels a confirmed hold only when its record is cancelled, or missing and older than 10 minutes. The one way the sweep removed a live booking's hold was F-33, now repaired.
 8. **Role rights**: For admin, sales and viewer, the rules on `schedule_booking` (id `...037201`) are exactly equal to those on `task` (`...000104`), including sales' `when` `ownerId = user.id` on update and delete. No `fields` map on the booking for any role. The diff under `templates/` touches only `roles.json` and `schedule_booking.json`, which holds the record type and its 11 fields: no page, navigation or layout. No defect.
 9. **Reuse**: No duplicate implementation; I record no MUST.
    - `packages/scheduling/src/time.ts` is built on `@erp/formula/dates` (`fromLocal`, `localParts`, `addDays`, `weekday`, `isTimeZone`).
@@ -78,11 +78,11 @@ For each case I broke the line it guards, ran the case, then put the file back f
 ## Repair
 
 - **Fix:** `packages/server/src/schedule/sweep.ts`. A `held` hold's age is now counted from `updated_at`, the moment it became `held` (insert or `writeHold` move), both in the read and in the re-checked `delete`. Confirmed holds keep `created_at`, because the sweep's own recheck mark moves their `updated_at`.
-- **Tests** (`packages/server/test/schedule/sweep.test.ts`, two cases named `F-29: ...`). Both fail with the TSCHS11 `sweep.ts` and pass with the fix:
+- **Tests** (`packages/server/test/schedule/sweep.test.ts`, two cases named `F-33: ...`). Both fail with the TSCHS11 `sweep.ts` and pass with the fix:
   - A book refused by the store, then sent again 20 minutes later, with the sweep run inside the store's `create`: one confirmed hold of the booking is left. Before the fix: `expected [] to deeply equal [[id,'confirmed']]`.
   - A hold made an hour ago but held again a minute ago is not deleted. Before the fix: `expected undefined to be 'held'`.
 - **Records:**
-  - `docs/security/findings.json` F-29: low, `step` TSCHS12, `closedBy` the test file.
+  - `docs/security/findings.json` F-33: low, `step` TSCHS12, `closedBy` the test file.
   - `findings.lock.json`: the same step.
   - `docs/BUILD_REPORT.md`: rewritten by `--report --write` only.
   - `docs/DECISIONS.md`: one line.

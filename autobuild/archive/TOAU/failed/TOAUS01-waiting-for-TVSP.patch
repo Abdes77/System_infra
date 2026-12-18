@@ -1,0 +1,1224 @@
+diff --git a/autobuild/reports/TOAUS01.md b/autobuild/reports/TOAUS01.md
+new file mode 100644
+index 00000000..a7731e66
+--- /dev/null
++++ b/autobuild/reports/TOAUS01.md
+@@ -0,0 +1,112 @@
++STATUS: DONE
++
++# TOAUS01 · Tables: tenant 3740 `integration_oauth`, platform 3741 `oauth_states` with `oauth_state_put`, `oauth_state_peek`, `oauth_state_take`
++
++## Done when
++
++- `pnpm verify` exits 0: ran it in full (background, about 25 minutes on this machine).
++  Output ends `Test Files  884 passed | 17 skipped (901)`, `Tests  32373 passed | 30 skipped`,
++  `verify: ok`, exit 0.
++- `pnpm db:migrate && pnpm db:migrate` and the same with `--target test`: the first run applied
++  `tenant/3740_integration_oauth.sql` and the rest (`migrate: ok, 95 file(s) applied`); the second
++  run printed `migrate: ok, 0 file(s) applied`, for both targets. `pnpm check:migrations` printed
++  `migrations ok: 95 migration files`.
++- `pnpm test packages/db/test/oauth-tables.test.ts`: `Tests  25 passed (25)`. It covers: each
++  check refuses a bad value (unknown and empty flow; failed code with capitals, a dash, empty, 61
++  characters; 101 scopes; version 0; a state hash that is empty, 63 or 65 digits, upper case or not
++  hex; a box that is an array, a string, a number, JSON null or 2,049 bytes; SQL null is 23502); a
++  valid value at each limit passes (100 scopes, a 60-character code, a 2,048-byte box); a null
++  `connected_at` is accepted and is the default (a new row is not connected); a second row of one
++  connection in one tenant is refused, not in another; the primary key is `(tenant_id,
++  connection_id)`, no foreign key, the `(tenant_id, expires_at)` index, row security forced; tenant
++  B neither sees nor writes A's row; the three functions are definer with
++  `search_path=pg_catalog, platform, pg_temp`, owned by erp_migrator, granted to erp_client and
++  erp_admin and not to PUBLIC; erp_client gets 42501 on the table for every verb; put for an
++  unknown or closed tenant raises `TENANT_NOT_FOUND`; a 21st live state raises
++  `OAUTH_STATE_LIMIT`, other tenants are not counted, and an expired state no longer counts; put
++  removes only its own tenant's rows older than 10 minutes; a repeated hash raises 23505 for the
++  same and for another tenant (never overwritten); peek answers a fresh row (tenant, connection,
++  box), nothing for an 11- or 10-minute-old or unknown one, and leaves the row; peek and take
++  answer nothing once the tenant is closed (status set as the migrator) and take consumes it all
++  the same; take returns a fresh row once, then nothing; a row set back 11 minutes (as the
++  migrator, no sleep) is deleted and not returned; two takes at once (one held open in a
++  transaction, then six in parallel): exactly one row.
++- `pnpm test packages/db/test/security packages/db/test/tenant-tables.test.ts
++  packages/server/test/isolation/client-functions.test.ts
++  packages/server/test/isolation/platform-api.test.ts
++  packages/server-admin/test/restore/outside.test.ts
++  packages/server-admin/test/export-delete/export-delete.test.ts`: all passed (run as two
++  commands: the isolation pair `Tests  370 passed (370)`; the rest with oauth-tables and
++  isolation/tables `Test Files 10 passed`, after the keep-count fix below).
++- `pnpm test:contract packages/db/test/contract/client-role.test.ts
++  packages/db/test/contract/platform-api.test.ts`: `Test Files  2 passed (2)`,
++  `Tests  1018 passed (1018)`.
++- `pnpm test packages/server/test/isolation/tables.test.ts`: passed, in the same run as the
++  narrow set above. I did not run `pnpm kpi:k1 --gate` or `pnpm kpi:k4 --gate`; the gate runs them.
++- The two DECISIONS lines exist at the end of `docs/DECISIONS.md` (the handoffs pattern reuse
++  and the secret box reuse), plus one line about the K1 registry entries.
++
++## What was built
++
++- `packages/db/migrations/tenant/3740_integration_oauth.sql`: the table as the brief describes it.
++  Its checks are named `integration_oauth_*`. It has the index `integration_oauth_expiry_idx` and
++  is protected with `tenant_fn.protect`.
++- `packages/db/migrations/platform/3741_oauth_states.sql`: the table, its two checks, the index
++  `oauth_states_tenant_idx (tenant_id, created_at)`, and three definer functions. All three have
++  pg_temp last, every type schema-qualified and no backslash, and each is revoked from public and
++  granted by name to erp_client and erp_admin.
++  - `put` locks an active tenant (`for no key update`), deletes the tenant's rows older than 10
++    minutes, counts what is left, inserts, and raises `TENANT_NOT_FOUND` or `OAUTH_STATE_LIMIT`
++    where the brief says.
++  - `take` is one `delete ... returning` joined to the active tenants and filtered to rows less
++    than 10 minutes old.
++  - `peek` is a `stable` select with the same join and filter.
++- Wiring:
++  - Drizzle: `integrationOauth` and `oauthStates`.
++  - `platformApi().oauth_state_put/peek/take` and the `OAuthState` type in
++    `packages/db/src/contract.ts`. `OAUTH_STATE_LIMIT` is added to `PlatformErrorCode` and to the
++    known codes.
++  - The row factory, the four client-role extras lines, `integration_oauth: keep` and the
++    `platform.oauth_states` entry in `RESTORE_OUTSIDE`.
++  - The tenant deletion deletes the tenant's states, with a case in export-delete.test.ts.
++  - Three K1 registry entries and three `SURFACE` entries under CF-8.
++  - The CF-8 row of `docs/THREAT_MODEL.md` has words added only.
++
++## Deviations
++
++- `packages/server/test/isolation/world.ts` is not in Owns, but I changed it as needed to wire the
++  work in, as TINB did for routes:
++  - The world plants each tenant's OAuth state, with the sentinel in its box.
++  - The B fingerprint now covers `platform.oauth_states`.
++- K1 registry: the suite requires the swapped id to appear in the argument text, and a 64-hex
++  state hash cannot carry a uuid. So:
++  - `oauth_state_put` swaps only the tenant id and passes A's stored hash. A call with B's tenant
++    id meets A's stored state (23505), so B gets no row and loses none.
++  - `oauth_state_peek` and `oauth_state_take` get `k1-state-<swapped id>`. This is A's guess from
++    B's ids and is not a stored hash, so they must answer and consume nothing.
++  - A real state's hash comes from 32 random bytes that only the browser of the flow holds. The
++    case "B's state is never overwritten through another tenant id" is in oauth-tables.test.ts.
++  - Recorded in DECISIONS.
++- `packages/db/test/tenant-tables.test.ts`: the pinned count of `keep` tables went from 21 to 22.
++  The old number was not wrong; the manifest changed because this step adds the `keep` table it
++  requires. I also added an explicit assertion that `integration_oauth` is `keep`. Nothing was
++  loosened.
++- `packages/db/src/contract.ts` (outside Owns): the `PlatformApi` typing and the new error code
++  live there.
++- The functions do not check that `connection_id` names a connection of the tenant. They cannot:
++  the connection is in the tenant database. TOAUS04 must check it before `put`.
++
++## Skipped
++
++- None. No live account is needed.
++
++## Rule 14 / 15
++
++- No search. This is platform-specific machinery (tenant table, definer functions, isolation),
++  which rule 14 excludes.
++- Nothing was ported. I reused the hashed one-time token pattern of `platform.handoffs` and the
++  connection secret box, as the two DECISIONS lines say. No `THIRD_PARTY.md` rows.
++
++## UI deferred
++
++- None: this step has no screen.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 4c79b57d..8d04737a 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -2608,3 +2608,6 @@ T02BS16: catalog key records.count.capped is "{{count}}+" (double braces as the
+ - TPERF closing: main's TRST1 made `tenants.delete` refuse a tenant with an open restore run (`CONFLICT restore_open`), but `tools/db/prune-test-tenants.mjs` called `deleteTenant` directly and would have purged such a tenant's run and staged rows. The procedure's check moved, unchanged, into the exported `hasOpenRestoreRun` of `packages/server-admin/src/procedures/delete.ts`, which both the procedure and the pruning call; pruning keeps such a tenant untouched (`onKept(id, 'restore_open')`, logged by `--all`), counts it in `left`, and deletes it on a later run once the run is ended (test in `tools/db/prune-test-tenants.test.ts`).
+ - OWNER (16 December 2026, relayed by the owner's conversation): "try to run as many things as possible in parallel." As soon as TVSP merges, every track of the 15 December scope whose needs are met is resumed or started at once (TDSN, T10B, T07D, TINB2, TINB3; part 37 modules TKNW, TSCH, TOAU, TINT, TEVL, TSET, TOBX; then TINB4, TKNW2, TSCH2, TINT2, TEVL2, TWEM as their needs merge). `max_running` raised to 14. The scope, the reuse-before-port rule and the merge protocol stay unchanged; nothing outside the 15 December list starts. If the weekly usage limit is hit, tracks pause cleanly and resume after the next reset.
+ - OWNER (17 December 2026, relayed by the owner's conversation): business features and security/operations go to a second Claude account, "chain B", on branch `claude/final-build-b`, which merges its own pull requests into main. Chain B owns T05, T06A–T06D, T08D, T09A, T09B, T09D–T09F, T10D, T13B–T13F, T19A–T19C, T19S, T19W, T20A–T20E, T21A–T21C, TF14, T11A, T11D–T11F, T12D–T12I; this chain never starts, plans or merges them (state `external`, owner `chain-b` in `autobuild/tracks.json`). Chain B cannot message this chain; coordination is through git only, and its tracks count as merged when main has them. This chain's scope is otherwise unchanged.
++- TOAUS01: reuse existing hashed one-time token pattern of platform.handoffs (packages/db/migrations/platform/0003_platform_api.sql handoff_redeem; sha256 in packages/server/src/routes/handoff.ts) instead of port of packages/channels/email/src/server/oauth-state.ts; a table of its own because a hand-off holds a user and a session and no verifier box
++- TOAUS01: reuse existing secret box (packages/server/src/connectors/secret-box.ts sealSecrets) for the code verifier column instead of port of the source's state encryption
++- TOAUS01: the K1 registry entries of `oauth_state_peek` and `oauth_state_take` swap the id inside the text `k1-state-<id>`, which is no stored hash: the suite needs the swapped id in the argument, and a state hash (64 hex digits) cannot carry one; a real state's hash comes from 32 random bytes only the flow's browser holds and no id of B derives it. `oauth_state_put` swaps the tenant id with A's stored hash, so the call meets A's state (23505) and B gets no row. The world (packages/server/test/isolation/world.ts) plants each tenant's state and fingerprints `platform.oauth_states`; the own-hash cases are in packages/db/test/oauth-tables.test.ts.
+diff --git a/docs/THREAT_MODEL.md b/docs/THREAT_MODEL.md
+index b5902692..99fdde2c 100644
+--- a/docs/THREAT_MODEL.md
++++ b/docs/THREAT_MODEL.md
+@@ -193,7 +193,7 @@ is named after its row.
+ | CF-5 (T01AS23) | a session for a user id the chain gave: `auth_session_insert` with no hand-off, or `handoff_create` for that user and tenant, `handoff_redeem` of the token's SHA-256, and the session the redeem route would write | admitted: the sign-in library creates sessions after it checked a code the database cannot see, and `handoff_create` follows a membership check of the server; a session still meets the session-tenant rule and the membership check of each request (tenancy.md §6) | an attacker can act through the API as any known member of any tenant; given the context above this adds actions with effects outside the tenant database (emails, billing portal, AI spend) rather than data access. Recommended for later: the capability key of CF-3 on `auth_session_insert` and `handoff_create` | `client-functions.test.ts` ("CF-5 admitted" case) |
+ | CF-6 (T01AS23) | a forged support session: a session naming any staff member (`support_staff_id`, the marker every change of it is audited with) for any user, or a session linked to a hand-off it did not come from, or a second session from one hand-off | repaired: migration `0122` makes `auth_session_insert` refuse `support_staff_id` without `handoff_id` (`AUTH_HANDOFF_REQUIRED`) and accept a `handoff_id` only for a hand-off redeemed less than two minutes ago, of the same user and tenant, naming the same staff member (none for `self`) (`AUTH_HANDOFF_MISMATCH`); migration `0123` (review of T01AS23) makes the hand-off record the session it opened (`platform.handoffs.session_id`, set by the statement that checks it), so it opens one session ever: `0122` alone looked only for a session that still named the hand-off, and SQL run as `erp_client` could end the real support session (`auth_session_delete_by_user`, CF-4) inside the two minutes and insert its own with any expiry, or insert a second one from a transaction with an older snapshot. The redeem route writes exactly that row once, so no allowed route changes | a support session needs a redeemed support hand-off, which needs the staff member's token. One race stays: the redeem route writes the tenant's `staff_access` row (hand-off id, staff member and user, readable by SQL run as `erp_client` in the tenant database) just before it inserts the session; SQL that polls that table could insert the one session first, in those milliseconds, and the real sign-in then fails. Recommended for later: the insert presents the hand-off's token hash, which only the redeemer holds (not built: it changes the row the library adapter writes). The `self` hand-offs of CF-5 stay possible | `client-functions.test.ts` ("CF-6 narrowed" cases, the ended session and the older snapshot among them), `packages/server/test/support/support-signin.test.ts`, `packages/server/test/security/F-05-support-billing-portal.test.ts` |
+ | CF-7 (T01AS23) | billing and signup state of any tenant: `billing_set_past_due` starts or clears the non-payment clock, `billing_event_once` marks a Stripe event as seen, `signup_create` and `signup_mark_paid` make a paid signup without a payment, `provision_tenant` provisions it | admitted: the Stripe webhook and the signup flow of the client instance call them after the signature check, which the database cannot see | a free workspace, a lock avoided or forced, a webhook event suppressed. Recommended for later: these functions move to a separate role used only by the webhook handler, or take the capability key of CF-3 | `client-functions.test.ts` ("CF-7 recommended" case) |
+-| CF-8 (T01AS23) | the rest of the surface: custom domains (`domain_request`, `domain_activate`, `domain_check_record`, `domain_deactivate`, `domain_due`, `domain_list`; reaching only the named tenant's rows, the deactivation ending that tenant's sessions on that host), `usage_add`, `funnel_track`, `job_cursor_get` and `job_cursor_set`, the published templates, `billing_stage`, `handoff_staff` (the staff display name of a hand-off id, which the sessions of CF-3 show), and the reference rates `fx_rates_put` and `fx_rates_on` (public data of no tenant; a stored day and currency is never changed; `pg_temp` last since migration 1499), and tenant mail (track T09C: `email_domain_add`, `email_domain_set`, `email_domain_remove`, `email_domains_of`, `email_domains_due`, `email_send_note`, `email_send_find`, `email_tenant_info`, `email_tenant_pause`; `pg_temp` last since migration 0914), and the inbox routes (track TINB: `inbox_route_claim`, `inbox_route_release`, `inbox_route_find`, `inbox_routes_of`; `pg_temp` last since migration 3600) | admitted: each is a call of an allowed route or job, keyed by tenant (tenancy.md §3); the reference rates belong to no tenant; `email_send_find` is keyed by the provider's message id instead, which the events route looks up only after the event's signature was checked; `inbox_route_claim`, `inbox_route_release` and `inbox_routes_of` are keyed by the tenant id the server passes (tenancy.md §3), a claim never takes an account id another tenant or channel holds (`ROUTE_TAKEN`) and a release deletes only the named tenant's own row; `inbox_route_find` is keyed by the provider's account id instead, read from an unproven webhook body only to find the route and the secret (the signature is checked with that secret before anything is written), like `email_send_find`, and answers only the tenant and channel id | a tenant's custom domain removed or a name held, usage and funnel counts falsified, a job cursor moved, a support staff member's display name read, a tenant's sending domain removed or held or its external mail paused, a tenant's name, subdomain and mail pause read (`email_tenant_info`), the tenant and message of a known provider message id read (`email_send_find`), a free provider account id claimed for a tenant or a tenant's own route released (its webhooks then find no tenant), the tenant and channel id of a known account id read (`inbox_route_find`), a tenant's account ids listed (`inbox_routes_of`) | `client-functions.test.ts` ("CF-8 admitted" case), `packages/server/test/isolation/platform-api.test.ts`, `packages/db/test/domain-safety.test.ts`, `packages/db/test/inbox-tables.test.ts` |
++| CF-8 (T01AS23) | the rest of the surface: custom domains (`domain_request`, `domain_activate`, `domain_check_record`, `domain_deactivate`, `domain_due`, `domain_list`; reaching only the named tenant's rows, the deactivation ending that tenant's sessions on that host), `usage_add`, `funnel_track`, `job_cursor_get` and `job_cursor_set`, the published templates, `billing_stage`, `handoff_staff` (the staff display name of a hand-off id, which the sessions of CF-3 show), and the reference rates `fx_rates_put` and `fx_rates_on` (public data of no tenant; a stored day and currency is never changed; `pg_temp` last since migration 1499), and tenant mail (track T09C: `email_domain_add`, `email_domain_set`, `email_domain_remove`, `email_domains_of`, `email_domains_due`, `email_send_note`, `email_send_find`, `email_tenant_info`, `email_tenant_pause`; `pg_temp` last since migration 0914), and the inbox routes (track TINB: `inbox_route_claim`, `inbox_route_release`, `inbox_route_find`, `inbox_routes_of`; `pg_temp` last since migration 3600), and the OAuth states (track TOAU: `oauth_state_put`, `oauth_state_peek`, `oauth_state_take`; `pg_temp` last since migration 3741) | admitted: each is a call of an allowed route or job, keyed by tenant (tenancy.md §3); the reference rates belong to no tenant; `email_send_find` is keyed by the provider's message id instead, which the events route looks up only after the event's signature was checked; `inbox_route_claim`, `inbox_route_release` and `inbox_routes_of` are keyed by the tenant id the server passes (tenancy.md §3), a claim never takes an account id another tenant or channel holds (`ROUTE_TAKEN`) and a release deletes only the named tenant's own row; `inbox_route_find` is keyed by the provider's account id instead, read from an unproven webhook body only to find the route and the secret (the signature is checked with that secret before anything is written), like `email_send_find`, and answers only the tenant and channel id; `oauth_state_put` is keyed by the tenant id the server passes (tenancy.md §3) and touches only that tenant's rows; `oauth_state_take` and `oauth_state_peek` are keyed by the SHA-256 of a state that only the browser of the flow holds (a 32-byte random value) and answer nothing for an unknown or expired hash or a tenant that is not active; a row `take` answers is gone; `peek` answers the row without consuming it; the box opens only for its own hash (and tenant) | a tenant's custom domain removed or a name held, usage and funnel counts falsified, a job cursor moved, a support staff member's display name read, a tenant's sending domain removed or held or its external mail paused, a tenant's name, subdomain and mail pause read (`email_tenant_info`), the tenant and message of a known provider message id read (`email_send_find`), a free provider account id claimed for a tenant or a tenant's own route released (its webhooks then find no tenant), the tenant and channel id of a known account id read (`inbox_route_find`), a tenant's account ids listed (`inbox_routes_of`), an OAuth state stored for a tenant (at most 20 live, ten minutes each), the tenant, connection id and sealed verifier of a state whose hash is known read (`oauth_state_peek`) or that state used up (`oauth_state_take`) | `client-functions.test.ts` ("CF-8 admitted" case), `packages/server/test/isolation/platform-api.test.ts`, `packages/db/test/domain-safety.test.ts`, `packages/db/test/inbox-tables.test.ts`, `packages/db/test/oauth-tables.test.ts` |
+ | CF-9 (T01AS23) | what must stay closed: a table of `auth`, `platform` or `staff`; `branding_set`, `signup_create_staff`, `tenant_fn.purge_tenant`; another role; a new function; a session token by guess; a hand-off by anything but its token's hash | grants of tenancy.md §1 (42501 for each); keyed functions return no token; `handoff_redeem` takes the hash only | none known | `client-functions.test.ts` ("CF-9" cases), `packages/db/test/contract/client-role.test.ts` |
+ 
+ ## Restoring one tenant (track TRST1)
+diff --git a/packages/db/migrations/platform/3741_oauth_states.sql b/packages/db/migrations/platform/3741_oauth_states.sql
+new file mode 100644
+index 00000000..ee5884ff
+--- /dev/null
++++ b/packages/db/migrations/platform/3741_oauth_states.sql
+@@ -0,0 +1,118 @@
++-- OAuth flows in progress (track TOAU, docs/design/part-37.md section 3, autobuild/SPEC.md Q37.61):
++-- the vendor's callback reaches the app host and names no tenant until its state is found, so the
++-- one-time states live here, in the platform database. Only the SHA-256 (hex) of a state is
++-- stored, never the state; the PKCE code verifier only sealed (the connection secret box of
++-- packages/server/src/connectors/secret-box.ts), never in clear. A row lives 10 minutes.
++-- erp_client holds no privilege on the table and reaches it only through the three functions
++-- below (docs/HOWTO.md, "How to add a definer function": pg_temp last, every type
++-- schema-qualified, granted by name); erp_admin gets the table verbs through the default
++-- privileges of 0001 (the tenant deletion removes the tenant's rows).
++create table platform.oauth_states (
++  state_hash text primary key,
++  tenant_id uuid not null references platform.tenants (id),
++  connection_id uuid not null,
++  code_verifier_box jsonb not null,
++  created_at timestamptz not null default now(),
++  constraint oauth_states_hash_check check (state_hash ~ '^[0-9a-f]{64}$'),
++  constraint oauth_states_box_check check (
++    jsonb_typeof(code_verifier_box) = 'object' and octet_length(code_verifier_box::text) <= 2048
++  )
++);
++create index oauth_states_tenant_idx on platform.oauth_states (tenant_id, created_at);
++
++-- Stores a new state of the tenant's connection. An unknown or closed tenant: `TENANT_NOT_FOUND`
++-- (the tenant row is locked against its deletion, as `inbox_route_claim` does). The tenant's rows
++-- older than 10 minutes go first; then `OAUTH_STATE_LIMIT` when the tenant holds 20 live rows
++-- already. A hash that is stored already raises the unique violation: a state is never
++-- overwritten. Trusts the caller with the tenant id (docs/contracts/tenancy.md §3) and touches
++-- only that tenant's rows.
++create function platform_api.oauth_state_put(
++  p_state_hash pg_catalog.text,
++  p_tenant_id pg_catalog.uuid,
++  p_connection_id pg_catalog.uuid,
++  p_verifier_box pg_catalog.jsonb
++)
++returns pg_catalog.void
++language plpgsql
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++declare
++  v_live pg_catalog.int4;
++begin
++  perform 1 from platform.tenants t
++    where t.id = p_tenant_id and t.status = 'active'
++      for no key update;
++  if not found then
++    raise exception 'TENANT_NOT_FOUND';
++  end if;
++  delete from platform.oauth_states s
++   where s.tenant_id = p_tenant_id
++     and s.created_at <= pg_catalog.now() - '10 minutes'::pg_catalog.interval;
++  select pg_catalog.count(*)::pg_catalog.int4 into v_live
++    from platform.oauth_states s
++   where s.tenant_id = p_tenant_id;
++  if v_live >= 20 then
++    raise exception 'OAUTH_STATE_LIMIT';
++  end if;
++  insert into platform.oauth_states (state_hash, tenant_id, connection_id, code_verifier_box)
++  values (p_state_hash, p_tenant_id, p_connection_id, p_verifier_box);
++end
++$fn$;
++
++-- The row of a state, consumed: deleted in one statement, so of two takes of one hash at once
++-- exactly one gets it. Answered only when it is less than 10 minutes old and its tenant is active;
++-- an expired row is deleted all the same and nothing is answered; an unknown hash answers nothing.
++create function platform_api.oauth_state_take(p_state_hash pg_catalog.text)
++returns table (
++  tenant_id pg_catalog.uuid,
++  connection_id pg_catalog.uuid,
++  code_verifier_box pg_catalog.jsonb
++)
++language sql
++volatile
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++  with taken as (
++    delete from platform.oauth_states s
++     where s.state_hash = p_state_hash
++    returning s.tenant_id, s.connection_id, s.code_verifier_box, s.created_at
++  )
++  select k.tenant_id, k.connection_id, k.code_verifier_box
++    from taken k
++    join platform.tenants t on t.id = k.tenant_id and t.status = 'active'
++   where k.created_at > pg_catalog.now() - '10 minutes'::pg_catalog.interval
++$fn$;
++
++-- The row of a state, not consumed (no delete, no update): the callback and the finish open the
++-- verifier box with it before `oauth_state_take`. Answered only when it is less than 10 minutes
++-- old and its tenant is active; otherwise nothing.
++create function platform_api.oauth_state_peek(p_state_hash pg_catalog.text)
++returns table (
++  tenant_id pg_catalog.uuid,
++  connection_id pg_catalog.uuid,
++  code_verifier_box pg_catalog.jsonb
++)
++language sql
++stable
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++  select s.tenant_id, s.connection_id, s.code_verifier_box
++    from platform.oauth_states s
++    join platform.tenants t on t.id = s.tenant_id and t.status = 'active'
++   where s.state_hash = p_state_hash
++     and s.created_at > pg_catalog.now() - '10 minutes'::pg_catalog.interval
++$fn$;
++
++revoke all on function platform_api.oauth_state_put(
++  pg_catalog.text, pg_catalog.uuid, pg_catalog.uuid, pg_catalog.jsonb
++) from public;
++revoke all on function platform_api.oauth_state_take(pg_catalog.text) from public;
++revoke all on function platform_api.oauth_state_peek(pg_catalog.text) from public;
++grant execute on function platform_api.oauth_state_put(
++  pg_catalog.text, pg_catalog.uuid, pg_catalog.uuid, pg_catalog.jsonb
++) to erp_client, erp_admin;
++grant execute on function platform_api.oauth_state_take(pg_catalog.text) to erp_client, erp_admin;
++grant execute on function platform_api.oauth_state_peek(pg_catalog.text) to erp_client, erp_admin;
+diff --git a/packages/db/migrations/tenant/3740_integration_oauth.sql b/packages/db/migrations/tenant/3740_integration_oauth.sql
+new file mode 100644
+index 00000000..abe6ca52
+--- /dev/null
++++ b/packages/db/migrations/tenant/3740_integration_oauth.sql
+@@ -0,0 +1,32 @@
++-- OAuth connections (track TOAU, docs/design/part-37.md section 3, autobuild/SPEC.md Q37.61): the
++-- metadata of one connection's OAuth tokens. The tokens themselves are never here: they are sealed
++-- into the connection's own secret box (`tenant.integration_connections.secret_box`) under the
++-- names `oauthAccessToken` and `oauthRefreshToken`. `connected_at` has no default: only the token
++-- store sets it, so a row that holds only a refresh lease never reads as connected. The refresh
++-- lease (`refresh_lease_id`, `refresh_lease_until`) lets one refresh run at a time per connection.
++-- No foreign key (part 37 section 3): the connection is named by id, as `connector_calls` does.
++create table tenant.integration_oauth (
++  tenant_id uuid not null,
++  connection_id uuid not null,
++  flow text not null,
++  expires_at timestamptz,
++  scopes text[] not null default '{}',
++  connected_at timestamptz,
++  connected_by uuid,
++  refreshed_at timestamptz,
++  refresh_failed_at timestamptz,
++  refresh_failed_code text,
++  refresh_lease_id uuid,
++  refresh_lease_until timestamptz,
++  version int not null default 1,
++  updated_at timestamptz not null default now(),
++  primary key (tenant_id, connection_id),
++  constraint integration_oauth_flow_check check (flow in ('code', 'client_credentials')),
++  constraint integration_oauth_scopes_count check (cardinality(scopes) <= 100),
++  constraint integration_oauth_failed_code_pattern
++    check (refresh_failed_code is null or refresh_failed_code ~ '^[a-z0-9_]{1,60}$'),
++  constraint integration_oauth_version_min check (version >= 1)
++);
++-- The refresh schedule: the tenant's tokens that expire soonest.
++create index integration_oauth_expiry_idx on tenant.integration_oauth (tenant_id, expires_at);
++select tenant_fn.protect('tenant.integration_oauth');
+diff --git a/packages/db/src/contract.ts b/packages/db/src/contract.ts
+index 83ac7fea..15a1806f 100644
+--- a/packages/db/src/contract.ts
++++ b/packages/db/src/contract.ts
+@@ -280,6 +280,35 @@ export interface PlatformApi {
+   inbox_route_find(kind: string, externalId: string): Promise<InboxRouteTarget | null>;
+   /** The tenant's routes, by kind and account id (the reconcile job). */
+   inbox_routes_of(tenantId: string): Promise<InboxRoute[]>;
++  /**
++   * Stores a new OAuth state of the tenant's connection: its SHA-256 (hex) and the sealed PKCE
++   * verifier. Removes the tenant's states older than 10 minutes first. `TENANT_NOT_FOUND` for an
++   * unknown or closed tenant, `OAUTH_STATE_LIMIT` when it holds 20 live states; a stored hash is
++   * never overwritten (the unique violation, 23505).
++   */
++  oauth_state_put(
++    stateHash: string,
++    tenantId: string,
++    connectionId: string,
++    box: JsonObject,
++  ): Promise<void>;
++  /**
++   * The state of that hash when it is less than 10 minutes old and its tenant active, else null.
++   * Consumes nothing.
++   */
++  oauth_state_peek(stateHash: string): Promise<OAuthState | null>;
++  /**
++   * Deletes the state of that hash and answers it when it was less than 10 minutes old and its
++   * tenant active, else null (an expired state is deleted all the same). Answers a state once.
++   */
++  oauth_state_take(stateHash: string): Promise<OAuthState | null>;
++}
++
++/** What `oauth_state_peek` and `oauth_state_take` answer: the verifier stays sealed. */
++export interface OAuthState {
++  tenantId: string;
++  connectionId: string;
++  codeVerifierBox: JsonObject;
+ }
+ 
+ /** What `inbox_route_find` answers: the tenant and channel of an account id, nothing else. */
+@@ -405,7 +434,8 @@ export type PlatformErrorCode =
+   | 'DOMAIN_TAKEN'
+   | 'DOMAIN_NOT_FOUND'
+   | 'UNKNOWN_PROVIDER'
+-  | 'ROUTE_TAKEN';
++  | 'ROUTE_TAKEN'
++  | 'OAUTH_STATE_LIMIT';
+ 
+ // ---------- write path (tenancy.md §5) ----------
+ 
+diff --git a/packages/db/src/platform-api.ts b/packages/db/src/platform-api.ts
+index 7ccd85ec..6995ee27 100644
+--- a/packages/db/src/platform-api.ts
++++ b/packages/db/src/platform-api.ts
+@@ -18,7 +18,9 @@ import type {
+   HandoffStaff,
+   HandoffTicket,
+   Json,
++  JsonObject,
+   ListedDomain,
++  OAuthState,
+   PlatformApi,
+   PlatformErrorCode,
+   Row,
+@@ -56,6 +58,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
+   'DOMAIN_NOT_FOUND',
+   'UNKNOWN_PROVIDER',
+   'ROUTE_TAKEN',
++  'OAUTH_STATE_LIMIT',
+ ]);
+ 
+ type Sql = ReturnType<typeof postgres>;
+@@ -160,6 +163,13 @@ const domainOf = (r: Row): CustomDomain => ({
+   verifiedAt: r.verified_at as Date | null,
+ });
+ 
++/** A row of `oauth_state_peek` or `oauth_state_take`. */
++const oauthStateOf = (r: Row): OAuthState => ({
++  tenantId: r.tenant_id as string,
++  connectionId: r.connection_id as string,
++  codeVerifierBox: r.code_verifier_box as JsonObject,
++});
++
+ const emailDomainOf = (r: Row): EmailDomain => ({
+   domain: r.domain as string,
+   tenantId: r.tenant_id as string,
+@@ -493,6 +503,20 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
+         createdAt: r.created_at as Date,
+       }));
+     },
++    async oauth_state_put(stateHash, tenantId, connectionId, box) {
++      await rows(
++        'select platform_api.oauth_state_put($1::text, $2::uuid, $3::uuid, $4::text::jsonb)',
++        [stateHash, tenantId, connectionId, jsonText(box)],
++      );
++    },
++    async oauth_state_peek(stateHash) {
++      const r = await first('select * from platform_api.oauth_state_peek($1::text)', [stateHash]);
++      return r ? oauthStateOf(r) : null;
++    },
++    async oauth_state_take(stateHash) {
++      const r = await first('select * from platform_api.oauth_state_take($1::text)', [stateHash]);
++      return r ? oauthStateOf(r) : null;
++    },
+     async email_send_find(providerId) {
+       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);
+       if (!r) return null;
+diff --git a/packages/db/src/schema/platform.ts b/packages/db/src/schema/platform.ts
+index efdc69f9..36c939a9 100644
+--- a/packages/db/src/schema/platform.ts
++++ b/packages/db/src/schema/platform.ts
+@@ -240,3 +240,29 @@ export const inboxRoutes = platformSchema.table(
+     index('inbox_routes_tenant_idx').on(t.tenantId),
+   ],
+ );
++
++/**
++ * OAuth flows in progress (track TOAU, migration 3741): the SHA-256 of a one-time state and the
++ * sealed PKCE verifier, ten minutes long; reached by erp_client only through
++ * `platform_api.oauth_state_*`.
++ */
++export const oauthStates = platformSchema.table(
++  'oauth_states',
++  {
++    stateHash: text('state_hash').primaryKey(),
++    tenantId: uuid('tenant_id')
++      .notNull()
++      .references(() => tenants.id),
++    connectionId: uuid('connection_id').notNull(),
++    codeVerifierBox: jsonb('code_verifier_box').notNull(),
++    createdAt: at('created_at').notNull().defaultNow(),
++  },
++  (t) => [
++    check('oauth_states_hash_check', sql`${t.stateHash} ~ '^[0-9a-f]{64}$'`),
++    check(
++      'oauth_states_box_check',
++      sql`jsonb_typeof(${t.codeVerifierBox}) = 'object' and octet_length(${t.codeVerifierBox}::text) <= 2048`,
++    ),
++    index('oauth_states_tenant_idx').on(t.tenantId, t.createdAt),
++  ],
++);
+diff --git a/packages/db/src/schema/tenant.ts b/packages/db/src/schema/tenant.ts
+index dcbf8b8b..7f816123 100644
+--- a/packages/db/src/schema/tenant.ts
++++ b/packages/db/src/schema/tenant.ts
+@@ -385,6 +385,41 @@ export const integrationConnections = tenantSchema.table(
+   ],
+ );
+ 
++/**
++ * The metadata of one connection's OAuth tokens (track TOAU, 3740_integration_oauth); the tokens
++ * are in the connection's secret box. `connectedAt` is set only by the token store.
++ */
++export const integrationOauth = tenantSchema.table(
++  'integration_oauth',
++  {
++    tenantId: uuid('tenant_id').notNull(),
++    connectionId: uuid('connection_id').notNull(),
++    flow: text('flow').notNull(),
++    expiresAt: at('expires_at'),
++    scopes: text('scopes').array().notNull().default(sql`'{}'::text[]`),
++    connectedAt: at('connected_at'),
++    connectedBy: uuid('connected_by'),
++    refreshedAt: at('refreshed_at'),
++    refreshFailedAt: at('refresh_failed_at'),
++    refreshFailedCode: text('refresh_failed_code'),
++    refreshLeaseId: uuid('refresh_lease_id'),
++    refreshLeaseUntil: at('refresh_lease_until'),
++    version: integer('version').notNull().default(1),
++    updatedAt: at('updated_at').notNull().defaultNow(),
++  },
++  (t) => [
++    primaryKey({ columns: [t.tenantId, t.connectionId] }),
++    check('integration_oauth_flow_check', sql`${t.flow} in ('code', 'client_credentials')`),
++    check('integration_oauth_scopes_count', sql`cardinality(${t.scopes}) <= 100`),
++    check(
++      'integration_oauth_failed_code_pattern',
++      sql`${t.refreshFailedCode} is null or ${t.refreshFailedCode} ~ '^[a-z0-9_]{1,60}$'`,
++    ),
++    check('integration_oauth_version_min', sql`${t.version} >= 1`),
++    index('integration_oauth_expiry_idx').on(t.tenantId, t.expiresAt),
++  ],
++);
++
+ /** One row per call a connection made (docs/design/part-08.md §3.1, 0801_connector_calls). */
+ export const connectorCalls = tenantSchema.table(
+   'connector_calls',
+diff --git a/packages/db/src/tenant-tables.ts b/packages/db/src/tenant-tables.ts
+index d5a14419..a2c2dc40 100644
+--- a/packages/db/src/tenant-tables.ts
++++ b/packages/db/src/tenant-tables.ts
+@@ -81,6 +81,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
+   email_senders: { restore: 'keep' },
+   email_settings: { restore: 'keep' },
+   integration_connections: { restore: 'keep' },
++  // TOAU: the OAuth token metadata of a connection, kept with the tokens in its secret box.
++  integration_oauth: { restore: 'keep' },
+   connector_calls: { restore: 'keep' },
+   push_subscriptions: { restore: 'keep' },
+   device_settings: { restore: 'keep' },
+diff --git a/packages/db/test/client-role.extras.json b/packages/db/test/client-role.extras.json
+index ff3160f6..a0f41042 100644
+--- a/packages/db/test/client-role.extras.json
++++ b/packages/db/test/client-role.extras.json
+@@ -15,6 +15,9 @@
+   "EXECUTE on platform_api.inbox_route_release",
+   "EXECUTE on platform_api.inbox_route_find",
+   "EXECUTE on platform_api.inbox_routes_of",
++  "EXECUTE on platform_api.oauth_state_put",
++  "EXECUTE on platform_api.oauth_state_peek",
++  "EXECUTE on platform_api.oauth_state_take",
+   "EXECUTE on platform_api.billing_stage",
+   "SELECT, INSERT, UPDATE, DELETE on tenant.search_index",
+   "EXECUTE on platform_api.handoff_staff",
+@@ -28,6 +31,7 @@
+   "SELECT, INSERT on tenant.config_object_revs",
+   "SELECT, INSERT, UPDATE, DELETE on tenant.config_draft_entries",
+   "SELECT, INSERT, UPDATE, DELETE on tenant.integration_connections",
++  "SELECT, INSERT, UPDATE, DELETE on tenant.integration_oauth",
+   "SELECT, INSERT, UPDATE, DELETE on tenant.connector_calls",
+   "SELECT, INSERT, UPDATE, DELETE on tenant.workflow_definitions",
+   "SELECT, INSERT, UPDATE, DELETE on tenant.workflow_runs",
+diff --git a/packages/db/test/oauth-tables.test.ts b/packages/db/test/oauth-tables.test.ts
+new file mode 100644
+index 00000000..b46d8323
+--- /dev/null
++++ b/packages/db/test/oauth-tables.test.ts
+@@ -0,0 +1,468 @@
++// The tables of OAuth connections (TOAUS01, docs/design/part-37.md section 3, autobuild/SPEC.md
++// Q37.61): the tenant table `integration_oauth` of migration 3740, written as erp_client inside a
++// tenant context, and `platform.oauth_states` with its three functions of platform migration 3741,
++// called as erp_client. Each check refuses a bad value; a state is stored only for an active
++// tenant, at most 20 live at once; peek answers a fresh state without consuming it; take answers
++// it once, never when it is older than 10 minutes or its tenant is not active.
++import { createHash, randomBytes } from 'node:crypto';
++import { describe, expect, it } from 'vitest';
++import { type DbRole, type JsonObject, PlatformApiError } from '../src/contract.ts';
++import { newId } from '../src/id.ts';
++import { platformApi } from '../src/platform-api.ts';
++import { createTestTenant, newTenantId, tenantDatabases, withConn } from '../src/testing.ts';
++import { countOrCode, insertSql, inTenant } from './contract/support.ts';
++import { tenantRows } from './tenant-rows.ts';
++
++const CHECK = '23514';
++const UNIQUE = '23505';
++
++/** The factory's valid row of `integration_oauth` for `tenant`, with `over` set on it. */
++const rowOf = (tenant: string, over: JsonObject = {}): JsonObject => {
++  const make = tenantRows.integration_oauth;
++  if (make === undefined) throw new Error('no row factory for integration_oauth');
++  return { ...make(tenant).row, ...over };
++};
++const code = (c: Parameters<typeof countOrCode>[0], row: JsonObject) => {
++  const { text, params } = insertSql('integration_oauth', row);
++  return countOrCode(c, `with i as (${text} returning 1) select count(*)::int as n from i`, params);
++};
++
++describe('the table integration_oauth', () => {
++  const scopes = (n: number): string[] => Array.from({ length: n }, (_, i) => `scope.${i}`);
++  const bad: [string, JsonObject][] = [
++    ['an unknown flow', { flow: 'implicit' }],
++    ['an empty flow', { flow: '' }],
++    ['a failed code with capitals', { refresh_failed_code: 'Invalid_grant' }],
++    ['a failed code with a dash', { refresh_failed_code: 'invalid-grant' }],
++    ['an empty failed code', { refresh_failed_code: '' }],
++    ['a failed code of 61 characters', { refresh_failed_code: 'c'.repeat(61) }],
++    ['101 scopes', { scopes: scopes(101) }],
++    ['version 0', { version: 0 }],
++  ];
++  it.each(bad)('refuses %s', async (_what, over) => {
++    const tenant = newTenantId();
++    for (const { id, target } of tenantDatabases()) {
++      const got = await inTenant('client', target, tenant, (c) => code(c, rowOf(tenant, over)));
++      expect(got, id).toBe(CHECK);
++    }
++  });
++
++  it('accepts every valid value at its limit, and a null connected_at', async () => {
++    const tenant = newTenantId();
++    for (const { id, target } of tenantDatabases()) {
++      const done = await inTenant('client', target, tenant, async (c) => {
++        const out: (number | string)[] = [];
++        const ok = async (over: JsonObject) => out.push(await code(c, rowOf(tenant, over)));
++        await ok({ flow: 'code', connected_at: null, connected_by: null, expires_at: null });
++        await ok({ flow: 'client_credentials', scopes: scopes(100) });
++        await ok({
++          refresh_failed_code: 'c'.repeat(60),
++          refresh_failed_at: new Date().toISOString(),
++        });
++        await ok({ refresh_failed_code: 'invalid_grant_2' });
++        await ok({ refresh_lease_id: newId(), refresh_lease_until: new Date().toISOString() });
++        await ok({ version: 1 });
++        return out;
++      });
++      expect(done, id).toEqual([1, 1, 1, 1, 1, 1]);
++    }
++  });
++
++  it('gives the defaults of the design: a new row is not connected', async () => {
++    const tenant = newTenantId();
++    for (const { id, target } of tenantDatabases()) {
++      const row = await inTenant('client', target, tenant, async (c) => {
++        const { text, params } = insertSql('integration_oauth', rowOf(tenant));
++        await c.query(text, params);
++        return (
++          await c.query(
++            `select scopes, version, connected_at, connected_by, expires_at, refreshed_at,
++                    refresh_failed_at, refresh_failed_code, refresh_lease_id, refresh_lease_until,
++                    updated_at is not null as stamped
++               from tenant.integration_oauth`,
++          )
++        )[0];
++      });
++      expect(row, id).toEqual({
++        scopes: [],
++        version: 1,
++        connected_at: null,
++        connected_by: null,
++        expires_at: null,
++        refreshed_at: null,
++        refresh_failed_at: null,
++        refresh_failed_code: null,
++        refresh_lease_id: null,
++        refresh_lease_until: null,
++        stamped: true,
++      });
++    }
++  });
++
++  it('refuses a second row of one connection in one tenant, not in another', async () => {
++    const [a, b] = [newTenantId(), newTenantId()];
++    const connection = newId();
++    for (const { id, target } of tenantDatabases()) {
++      const first = await inTenant('client', target, a, async (c) => [
++        await code(c, rowOf(a, { connection_id: connection })),
++        await code(c, rowOf(a, { connection_id: connection })),
++      ]);
++      expect(first, id).toEqual([1, UNIQUE]);
++      const other = await inTenant('client', target, b, (c) =>
++        code(c, rowOf(b, { connection_id: connection })),
++      );
++      expect(other, id).toBe(1);
++    }
++  });
++
++  it('has its primary key on tenant_id first, no foreign key, the expiry index and protection', async () => {
++    for (const { id, target } of tenantDatabases()) {
++      const [row] = await withConn('migrator', target, (c) =>
++        c.query(
++          `select (select array_agg(a.attname::text order by k.n) from pg_index i
++                     cross join lateral unnest(i.indkey) with ordinality k(attnum, n)
++                     join pg_attribute a on a.attrelid = c.oid and a.attnum = k.attnum
++                    where i.indrelid = c.oid and i.indisprimary) as key,
++                  (select count(*)::int from pg_constraint o
++                    where o.conrelid = c.oid and o.contype = 'f') as fks,
++                  (select indexdef::text from pg_indexes
++                    where schemaname = 'tenant' and indexname = 'integration_oauth_expiry_idx')
++                    as expiry,
++                  c.relrowsecurity as rls, c.relforcerowsecurity as forced
++             from pg_class c join pg_namespace n on n.oid = c.relnamespace
++            where n.nspname = 'tenant' and c.relname = 'integration_oauth'`,
++        ),
++      );
++      expect(
++        {
++          ...row,
++          expiry: String(row?.expiry).replace(/^.* USING /, ''),
++        },
++        id,
++      ).toEqual({
++        key: ['tenant_id', 'connection_id'],
++        fks: 0,
++        expiry: 'btree (tenant_id, expires_at)',
++        rls: true,
++        forced: true,
++      });
++    }
++  });
++
++  it('a row written in tenant A is invisible in the context of tenant B; B cannot write A’s id', async () => {
++    const [a, b] = [newTenantId(), newTenantId()];
++    for (const { id, target } of tenantDatabases()) {
++      const count = (tenant: string) =>
++        inTenant('client', target, tenant, async (c) =>
++          Number((await c.query('select count(*)::int as n from tenant.integration_oauth'))[0]?.n),
++        );
++      await inTenant(
++        'client',
++        target,
++        a,
++        async (c) => {
++          const { text, params } = insertSql('integration_oauth', rowOf(a));
++          await c.query(text, params);
++        },
++        true,
++      );
++      try {
++        expect(await count(a), id).toBe(1);
++        expect(await count(b), id).toBe(0);
++        expect(await inTenant('client', target, b, (c) => code(c, rowOf(a))), id).toBe('42501');
++      } finally {
++        await inTenant(
++          'migrator',
++          target,
++          a,
++          async (c) => {
++            await c.query('select tenant_fn.purge_tenant($1::uuid)', [a]);
++          },
++          true,
++        );
++      }
++    }
++  });
++});
++
++// ---------- platform.oauth_states and platform_api.oauth_state_* ----------
++
++const NAMES = ['oauth_state_peek', 'oauth_state_put', 'oauth_state_take'];
++const pa = (role: DbRole = 'client') => platformApi(role);
++const sql = (text: string, params: unknown[] = [], role: DbRole = 'migrator') =>
++  withConn(role, 'platform', (c) => c.query(text, params));
++/** The PlatformApiError code a call fails with, the SQLSTATE of another error, or 'resolved'. */
++const failure = (p: Promise<unknown>): Promise<string> =>
++  p.then(
++    () => 'resolved',
++    (e: unknown) =>
++      e instanceof PlatformApiError ? e.code : String((e as { code?: unknown }).code ?? e),
++  );
++/** The SHA-256 (hex) of a fresh 32-byte state, as the start of a flow makes it. */
++const stateHash = (): string => createHash('sha256').update(randomBytes(32)).digest('hex');
++/** A sealed box as the secret box makes it (the content is opaque to the database). */
++const box = (): JsonObject => ({ v: 1, iv: randomBytes(12).toString('base64'), data: newId() });
++/** Every state row of one tenant, as text, to prove what changed. */
++const statesOf = async (tenantId: string): Promise<string[]> =>
++  (
++    await sql(
++      'select x::text as r from platform.oauth_states x where x.tenant_id = $1::uuid order by 1',
++      [tenantId],
++    )
++  ).map((r) => String(r.r));
++const hashesOf = async (tenantId: string): Promise<string[]> =>
++  (
++    await sql(
++      'select state_hash from platform.oauth_states where tenant_id = $1::uuid order by 1',
++      [tenantId],
++    )
++  ).map((r) => String(r.state_hash));
++/** Sets the row back in time, as the migrator: no sleep. */
++const age = (hash: string, minutes: number) =>
++  sql(
++    `update platform.oauth_states set created_at = now() - $2::int * '1 minute'::interval
++      where state_hash = $1`,
++    [hash, minutes],
++  );
++
++describe('the OAuth state functions, as erp_client', () => {
++  it('are security definer with pg_temp last, granted to erp_client and erp_admin by name only', async () => {
++    const rows = await sql(
++      `select p.proname::text as name, p.prosecdef as definer,
++              pg_get_userbyid(p.proowner)::text as owner,
++              array_to_string(p.proconfig, ';') as config,
++              has_function_privilege('erp_client', p.oid, 'EXECUTE') as client,
++              has_function_privilege('erp_admin', p.oid, 'EXECUTE') as admin,
++              coalesce((select bool_or(a.grantee = 0) from aclexplode(p.proacl) a), false)
++                as public
++         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
++        where n.nspname = 'platform_api' and p.proname like 'oauth\\_state%' order by 1`,
++    );
++    expect(rows.map((r) => r.name)).toEqual(NAMES);
++    for (const r of rows) {
++      expect(r, String(r.name)).toMatchObject({
++        definer: true,
++        owner: 'erp_migrator',
++        config: 'search_path=pg_catalog, platform, pg_temp',
++        client: true,
++        admin: true,
++        public: false,
++      });
++    }
++  });
++
++  it('erp_client gets 42501 on platform.oauth_states for every verb', async () => {
++    const t = await createTestTenant();
++    for (const text of [
++      'select 1 from platform.oauth_states',
++      `insert into platform.oauth_states (state_hash, tenant_id, connection_id, code_verifier_box)
++       values ('${stateHash()}', '${t.tenantId}', '${newId()}', '{}')`,
++      'update platform.oauth_states set connection_id = connection_id',
++      'delete from platform.oauth_states',
++    ]) {
++      expect(await failure(sql(text, [], 'client')), text).toBe('42501');
++    }
++  });
++
++  it('the table has the index of the design and no column for a state or verifier in clear', async () => {
++    const [index] = await sql(
++      `select indexdef::text as def from pg_indexes
++        where schemaname = 'platform' and indexname = 'oauth_states_tenant_idx'`,
++    );
++    expect(String(index?.def).replace(/^.* USING /, '')).toBe('btree (tenant_id, created_at)');
++    const columns = await sql(
++      `select column_name::text as name, data_type::text as type from information_schema.columns
++        where table_schema = 'platform' and table_name = 'oauth_states' order by ordinal_position`,
++    );
++    expect(columns).toEqual([
++      { name: 'state_hash', type: 'text' },
++      { name: 'tenant_id', type: 'uuid' },
++      { name: 'connection_id', type: 'uuid' },
++      { name: 'code_verifier_box', type: 'jsonb' },
++      { name: 'created_at', type: 'timestamp with time zone' },
++    ]);
++  });
++
++  it('put stores a state; peek answers it and leaves it; take answers it once, then nothing', async () => {
++    const t = await createTestTenant();
++    const [hash, connection, sealed] = [stateHash(), newId(), box()];
++    await pa().oauth_state_put(hash, t.tenantId, connection, sealed);
++    const stored = await statesOf(t.tenantId);
++    expect(stored).toHaveLength(1);
++    const want = { tenantId: t.tenantId, connectionId: connection, codeVerifierBox: sealed };
++
++    expect(await pa().oauth_state_peek(hash)).toEqual(want);
++    expect(await pa().oauth_state_peek(hash)).toEqual(want);
++    expect(await statesOf(t.tenantId), 'peek consumes nothing').toEqual(stored);
++    expect(await pa().oauth_state_peek(stateHash()), 'an unknown hash').toBeNull();
++    expect(await pa().oauth_state_take(stateHash()), 'an unknown hash').toBeNull();
++    expect(await statesOf(t.tenantId)).toEqual(stored);
++
++    expect(await pa().oauth_state_take(hash)).toEqual(want);
++    expect(await statesOf(t.tenantId), 'the taken row is gone').toEqual([]);
++    expect(await pa().oauth_state_take(hash)).toBeNull();
++    expect(await pa().oauth_state_peek(hash)).toBeNull();
++  });
++
++  it('a stored hash is never overwritten: a repeated put raises the unique violation', async () => {
++    const [a, b] = [await createTestTenant(), await createTestTenant()];
++    const hash = stateHash();
++    await pa().oauth_state_put(hash, a.tenantId, newId(), box());
++    const held = await statesOf(a.tenantId);
++    expect(await failure(pa().oauth_state_put(hash, a.tenantId, newId(), box()))).toBe(UNIQUE);
++    expect(await failure(pa().oauth_state_put(hash, b.tenantId, newId(), box()))).toBe(UNIQUE);
++    expect(await statesOf(a.tenantId)).toEqual(held);
++    expect(await statesOf(b.tenantId)).toEqual([]);
++  });
++
++  it('TENANT_NOT_FOUND for an unknown or closed tenant', async () => {
++    expect(await failure(pa().oauth_state_put(stateHash(), newTenantId(), newId(), box()))).toBe(
++      'TENANT_NOT_FOUND',
++    );
++    const closed = await createTestTenant({ status: 'closed' });
++    expect(await failure(pa().oauth_state_put(stateHash(), closed.tenantId, newId(), box()))).toBe(
++      'TENANT_NOT_FOUND',
++    );
++    expect(await statesOf(closed.tenantId)).toEqual([]);
++  });
++
++  it('the checks refuse a hash that is not 64 lower-case hex and a box that is not a small object', async () => {
++    const t = await createTestTenant();
++    const hash = stateHash();
++    for (const bad of ['', hash.slice(1), `${hash}0`, hash.toUpperCase(), `${hash.slice(1)}g`]) {
++      expect(await failure(pa().oauth_state_put(bad, t.tenantId, newId(), box())), bad).toBe(CHECK);
++    }
++    const call = (value: unknown) =>
++      failure(
++        sql(
++          'select platform_api.oauth_state_put($1, $2::uuid, $3::uuid, $4::text::jsonb)',
++          [stateHash(), t.tenantId, newId(), JSON.stringify(value)],
++          'client',
++        ),
++      );
++    // A JSON null is a jsonb value that is not an object; an SQL null is refused by `not null`.
++    for (const bad of [[], 'sealed', 1, null, { text: 'x'.repeat(2048 - 11) }]) {
++      expect(await call(bad), JSON.stringify(bad).slice(0, 20)).toBe(CHECK);
++    }
++    expect(
++      await failure(
++        sql(
++          'select platform_api.oauth_state_put($1, $2::uuid, $3::uuid, null::jsonb)',
++          [stateHash(), t.tenantId, newId()],
++          'client',
++        ),
++      ),
++    ).toBe('23502');
++    expect(await statesOf(t.tenantId)).toEqual([]);
++    // `{"text": "..."}` is 12 bytes besides the text: 2,048 bytes in all is the limit.
++    expect(await call({ text: 'x'.repeat(2048 - 12) })).toBe('resolved');
++    expect(await statesOf(t.tenantId)).toHaveLength(1);
++  });
++
++  it('a 21st live state of a tenant raises OAUTH_STATE_LIMIT; other tenants are not counted', async () => {
++    const [a, b] = [await createTestTenant(), await createTestTenant()];
++    for (let i = 0; i < 20; i += 1)
++      await pa().oauth_state_put(stateHash(), a.tenantId, newId(), box());
++    const held = await statesOf(a.tenantId);
++    expect(held).toHaveLength(20);
++    expect(await failure(pa().oauth_state_put(stateHash(), a.tenantId, newId(), box()))).toBe(
++      'OAUTH_STATE_LIMIT',
++    );
++    expect(await statesOf(a.tenantId)).toEqual(held);
++    await pa().oauth_state_put(stateHash(), b.tenantId, newId(), box());
++    expect(await statesOf(b.tenantId)).toHaveLength(1);
++    // An expired state no longer counts: the next put removes it and stores the new one.
++    const [old] = await hashesOf(a.tenantId);
++    await age(String(old), 11);
++    const fresh = stateHash();
++    await pa().oauth_state_put(fresh, a.tenantId, newId(), box());
++    const now = await hashesOf(a.tenantId);
++    expect(now).toHaveLength(20);
++    expect(now).not.toContain(old);
++    expect(now).toContain(fresh);
++  });
++
++  it('put removes only its own tenant’s states older than 10 minutes', async () => {
++    const [a, b] = [await createTestTenant(), await createTestTenant()];
++    const [oldA, liveA, oldB] = [stateHash(), stateHash(), stateHash()];
++    await pa().oauth_state_put(oldA, a.tenantId, newId(), box());
++    await pa().oauth_state_put(liveA, a.tenantId, newId(), box());
++    await pa().oauth_state_put(oldB, b.tenantId, newId(), box());
++    await age(oldA, 11);
++    await age(liveA, 9);
++    await age(oldB, 11);
++    const beforeB = await statesOf(b.tenantId);
++    const next = stateHash();
++    await pa().oauth_state_put(next, a.tenantId, newId(), box());
++    expect(await hashesOf(a.tenantId)).toEqual([liveA, next].sort());
++    expect(await statesOf(b.tenantId), 'B’s expired row stays until B puts').toEqual(beforeB);
++  });
++
++  it('a state made 11 minutes ago: peek answers nothing; take deletes it and answers nothing', async () => {
++    const t = await createTestTenant();
++    const [hash, edge] = [stateHash(), stateHash()];
++    await pa().oauth_state_put(hash, t.tenantId, newId(), box());
++    await pa().oauth_state_put(edge, t.tenantId, newId(), box());
++    await age(hash, 11);
++    await age(edge, 10);
++    expect(await pa().oauth_state_peek(hash)).toBeNull();
++    expect(await pa().oauth_state_peek(edge), 'exactly 10 minutes is expired').toBeNull();
++    expect(await hashesOf(t.tenantId), 'peek deletes nothing').toEqual([hash, edge].sort());
++    expect(await pa().oauth_state_take(hash)).toBeNull();
++    expect(await hashesOf(t.tenantId), 'the expired row is deleted all the same').toEqual([edge]);
++    expect(await pa().oauth_state_take(edge)).toBeNull();
++    expect(await hashesOf(t.tenantId)).toEqual([]);
++    // Nine minutes old is still live.
++    const live = stateHash();
++    await pa().oauth_state_put(live, t.tenantId, newId(), box());
++    await age(live, 9);
++    expect((await pa().oauth_state_peek(live))?.tenantId).toBe(t.tenantId);
++    expect((await pa().oauth_state_take(live))?.tenantId).toBe(t.tenantId);
++  });
++
++  it('peek and take answer nothing once the tenant is not active', async () => {
++    const t = await createTestTenant();
++    const [hash, connection, sealed] = [stateHash(), newId(), box()];
++    await pa().oauth_state_put(hash, t.tenantId, connection, sealed);
++    await sql(`update platform.tenants set status = 'closed' where id = $1::uuid`, [t.tenantId]);
++    expect(await pa().oauth_state_peek(hash)).toBeNull();
++    expect(await hashesOf(t.tenantId)).toEqual([hash]);
++    expect(await pa().oauth_state_take(hash)).toBeNull();
++    expect(await hashesOf(t.tenantId), 'take consumed it all the same').toEqual([]);
++    // Active again, the state stays used.
++    await sql(`update platform.tenants set status = 'active' where id = $1::uuid`, [t.tenantId]);
++    expect(await pa().oauth_state_take(hash)).toBeNull();
++  });
++
++  it('two takes of one hash at once: exactly one gets the row', async () => {
++    const t = await createTestTenant();
++    const hash = stateHash();
++    await pa().oauth_state_put(hash, t.tenantId, newId(), box());
++    let second: Promise<unknown> | undefined;
++    const first = await withConn('client', 'platform', async (c) => {
++      await c.query('begin');
++      const rows = await c.query('select * from platform_api.oauth_state_take($1)', [hash]);
++      second = pa().oauth_state_take(hash);
++      // Long enough for the second call to reach the database before the first commits.
++      await new Promise((done) => setTimeout(done, 300));
++      await c.query('commit');
++      return rows;
++    });
++    expect(first).toHaveLength(1);
++    expect(first[0]?.tenant_id).toBe(t.tenantId);
++    expect(await second).toBeNull();
++
++    // And many at once from separate connections: one row in all.
++    const again = stateHash();
++    await pa().oauth_state_put(again, t.tenantId, newId(), box());
++    const answers = await Promise.all(
++      Array.from({ length: 6 }, () =>
++        withConn('client', 'platform', (c) =>
++          c.query('select * from platform_api.oauth_state_take($1)', [again]),
++        ),
++      ),
++    );
++    expect(answers.flat()).toHaveLength(1);
++    expect(await hashesOf(t.tenantId)).toEqual([]);
++  });
++});
+diff --git a/packages/db/test/tenant-rows.ts b/packages/db/test/tenant-rows.ts
+index ed9d5091..26490bc2 100644
+--- a/packages/db/test/tenant-rows.ts
++++ b/packages/db/test/tenant-rows.ts
+@@ -141,6 +141,9 @@ export const tenantRows: Record<string, TenantRowFactory> = {
+       host: 'api.example.com',
+     },
+   }),
++  integration_oauth: (tenantId) => ({
++    row: { tenant_id: tenantId, connection_id: newId(), flow: 'code' },
++  }),
+   connector_calls: (tenantId) => ({
+     row: {
+       tenant_id: tenantId,
+diff --git a/packages/db/test/tenant-tables.test.ts b/packages/db/test/tenant-tables.test.ts
+index 818a78b7..24b6936f 100644
+--- a/packages/db/test/tenant-tables.test.ts
++++ b/packages/db/test/tenant-tables.test.ts
+@@ -76,10 +76,12 @@ describe('the kinds of design part 38, 2.4', () => {
+ 
+   // The tables of the tracks merged into main before TRST1 (T02B, T07C, T10A, TINB) are classified
+   // at TRST1's merge of main (docs/DECISIONS.md, "TRST1 merge of main"); T08E's nine workflow
+-  // tables at its merge (docs/DECISIONS.md, "T08E (restore manifest)").
+-  it('has 40 restore, 21 keep, one counter, two transient and one guard', () => {
++  // tables at its merge (docs/DECISIONS.md, "T08E (restore manifest)"). TOAUS01 adds the keep
++  // table `integration_oauth` (OAuth token metadata, kept with the tokens of its connection).
++  it('has 40 restore, 22 keep, one counter, two transient and one guard', () => {
+     expect(of('restore')).toHaveLength(40);
+-    expect(of('keep')).toHaveLength(21);
++    expect(of('keep')).toHaveLength(22);
++    expect(TENANT_TABLES.integration_oauth?.restore).toBe('keep');
+     expect(of('counter')).toEqual(['record_counters']);
+     expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);
+     expect(of('transient')).toEqual(['restore_stage', 'records_copy_dirty']);
+diff --git a/packages/server-admin/src/procedures/delete.ts b/packages/server-admin/src/procedures/delete.ts
+index d8b40ea7..2b4f5f1a 100644
+--- a/packages/server-admin/src/procedures/delete.ts
++++ b/packages/server-admin/src/procedures/delete.ts
+@@ -58,6 +58,8 @@ export async function deleteTenant(
+     ]);
+     // Inbox routes (TINBS01): they reference platform.tenants without a cascade.
+     await tx.query('delete from platform.inbox_routes where tenant_id = $1::uuid', [tenantId]);
++    // OAuth states (TOAUS01): they reference platform.tenants without a cascade.
++    await tx.query('delete from platform.oauth_states where tenant_id = $1::uuid', [tenantId]);
+     // Restore runs (part 38): the procedure refuses while one is open; one statement, so a real
+     // run and its dry run go together.
+     await tx.query('delete from platform.tenant_restore_runs where tenant_id = $1::uuid', [
+diff --git a/packages/server-admin/src/restore/outside.ts b/packages/server-admin/src/restore/outside.ts
+index 6da2d041..1bfa9607 100644
+--- a/packages/server-admin/src/restore/outside.ts
++++ b/packages/server-admin/src/restore/outside.ts
+@@ -53,6 +53,7 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
+   'platform.email_tenant_state': { treatment: 'keep', reason: 'the platform decision on the tenant sending mail, from outside facts' },
+   'platform.service_credits': { treatment: 'keep', reason: 'credits given are billing evidence' },
+   'platform.inbox_routes': { treatment: 'keep', reason: 'a route maps a provider account to the tenant channel holding it; channels are kept live, so their routes stay with them' },
++  'platform.oauth_states': { treatment: 'keep', reason: 'one-time states of OAuth flows in progress, ten minutes long; a restore must never bring a used state back' },
+ };
+ 
+ /** A table of the catalog outside schema `tenant`; `namesTenant` when it has one of the columns. */
+diff --git a/packages/server-admin/test/export-delete/export-delete.test.ts b/packages/server-admin/test/export-delete/export-delete.test.ts
+index 4eb490a9..b09fc471 100644
+--- a/packages/server-admin/test/export-delete/export-delete.test.ts
++++ b/packages/server-admin/test/export-delete/export-delete.test.ts
+@@ -1,6 +1,7 @@
+ // Tenant export and deletion (S075, T03S20): the archive of one tenant holds every row of it, the
+ // bytes of its stored files, and nothing of another; deleting a closed tenant leaves no row and no
+ // object of it, and nothing of another changed, its email rows of the platform (T09CS01) included.
++import { createHash } from 'node:crypto';
+ import { existsSync, mkdtempSync } from 'node:fs';
+ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
+@@ -687,4 +688,38 @@ describe('tenant export and deletion', () => {
+     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+     expect(await routesOfB()).toEqual(before);
+   });
++
++  it('deletes the OAuth states of the tenant (TOAUS01) and keeps those of B', async () => {
++    const subdomain = unique('xo');
++    const { tenantId } = await seedTenant({
++      subdomain,
++      plan: 'standard',
++      users: [`${unique('o')}@example.test`],
++    });
++    const state = (owner: string, label: string) =>
++      withConn('migrator', 'platform', (c) =>
++        c.query(
++          `insert into platform.oauth_states (state_hash, tenant_id, connection_id, code_verifier_box)
++           values ($1, $2::uuid, $3::uuid, '{"v": 1}'::jsonb)`,
++          [createHash('sha256').update(`${label}-${newId()}`).digest('hex'), owner, newId()],
++        ),
++      );
++    await state(tenantId, 'a1');
++    await state(tenantId, 'a2');
++    await state(b.tenantId, 'b');
++    const statesOfB = () =>
++      withConn('migrator', 'platform', (c) =>
++        c.query('select x::text as r from platform.oauth_states x where x.tenant_id = $1::uuid', [
++          b.tenantId,
++        ]),
++      );
++    const before = await statesOfB();
++    expect(before).toHaveLength(1);
++    await deleteTenant(tenantId);
++    expect(await platformCount('platform.oauth_states where tenant_id = $1::uuid', tenantId)).toBe(
++      0,
++    );
++    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
++    expect(await statesOfB()).toEqual(before);
++  });
+ });
+diff --git a/packages/server/test/isolation-inputs/platform-api.ts b/packages/server/test/isolation-inputs/platform-api.ts
+index d79091ae..33d65c8d 100644
+--- a/packages/server/test/isolation-inputs/platform-api.ts
++++ b/packages/server/test/isolation-inputs/platform-api.ts
+@@ -1,6 +1,7 @@
+ // Isolation inputs of the functions of schema `platform_api` that `erp_client` may execute
+ // (tenancy.md §3). Each argument that carries an id is swapped for ids of tenant B, among them
+ // its member, invitation and subscription ids, which name no tenant, signup or host anywhere.
++import { createHash } from 'node:crypto';
+ import { newId } from '@erp/db/id';
+ import type { IdKind, PlatformInputs } from './types.ts';
+ 
+@@ -10,6 +11,8 @@ const FOREIGN: IdKind[] = ['memberRowId', 'invitationId', 'subscriptionId'];
+ const HOUR = 3_600_000;
+ const later = (ms: number): string => new Date(Date.now() + ms).toISOString();
+ const k1Email = (): string => `k1.${newId().slice(-12)}@example.test`;
++/** The SHA-256 (hex) of a text, as OAuth states are stored. */
++const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
+ 
+ export const functions: PlatformInputs = {
+   resolve_host: {
+@@ -713,6 +716,44 @@ export const functions: PlatformInputs = {
+     ],
+     trusted: ['tenantId'],
+   },
++  // OAuth states (TOAUS01). The world stores for each tenant a state under the SHA-256 of
++  // `k1-state-<tenant id>`, its verifier box carrying the sentinel. `oauth_state_put` is keyed by
++  // the tenant id the server passes (tenancy.md §3): with B's tenant id and A's stored hash the
++  // insert meets A's stored state and is refused (23505), so B gets no row and nothing of B's is
++  // removed; an id of B that names no tenant is TENANT_NOT_FOUND. A state's hash cannot carry an
++  // id (64 hex digits): a real one is the SHA-256 of 32 random bytes only the flow's browser holds,
++  // which no id of B derives. So `oauth_state_peek` and `oauth_state_take` get A's guess built
++  // from the swapped id (`k1-state-<id>`, not a stored hash) and must neither answer nor consume
++  // anything of B. The own-hash cases (once only, ten minutes, active tenant, a stored hash never
++  // overwritten by another tenant) are packages/db/test/oauth-tables.test.ts.
++  oauth_state_put: {
++    args: [
++      { type: 'text', value: (t) => sha256(`k1-state-${t.tenantId}`) },
++      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
++      { type: 'uuid', value: (t) => t.recordId },
++      { type: 'jsonb', value: () => ({ v: 1, data: 'k1 verifier' }) },
++    ],
++  },
++  oauth_state_peek: {
++    args: [
++      {
++        type: 'text',
++        value: (t) => `k1-state-${t.tenantId}`,
++        id: 'tenantId',
++        swap: ['tenantId', ...FOREIGN],
++      },
++    ],
++  },
++  oauth_state_take: {
++    args: [
++      {
++        type: 'text',
++        value: (t) => `k1-state-${t.tenantId}`,
++        id: 'tenantId',
++        swap: ['tenantId', ...FOREIGN],
++      },
++    ],
++  },
+   // The reference rates take no tenant id and store public data only. A's tenant id rides in the
+   // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,
+   // fx_rates_on: UNKNOWN_PROVIDER), so each swap proves a call carrying B's id changes and
+diff --git a/packages/server/test/isolation/client-functions.test.ts b/packages/server/test/isolation/client-functions.test.ts
+index 6f2d32f8..2536db67 100644
+--- a/packages/server/test/isolation/client-functions.test.ts
++++ b/packages/server/test/isolation/client-functions.test.ts
+@@ -132,6 +132,11 @@ const SURFACE: Record<string, Surface> = {
+   inbox_route_release: at('CF-8'),
+   inbox_route_find: at('CF-8'),
+   inbox_routes_of: at('CF-8'),
++  // CF-8 too: the OAuth states of track TOAU (migration 3741; pg_temp last): stored by the tenant
++  // id the server passes, peeked and taken by the SHA-256 of a state only the flow's browser holds.
++  oauth_state_put: at('CF-8'),
++  oauth_state_peek: at('CF-8'),
++  oauth_state_take: at('CF-8'),
+ };
+ 
+ /** The functions of `platform_api` and `platform`: settings, owner, body and who may run them. */
+diff --git a/packages/server/test/isolation/world.ts b/packages/server/test/isolation/world.ts
+index 4056e9bd..59485b13 100644
+--- a/packages/server/test/isolation/world.ts
++++ b/packages/server/test/isolation/world.ts
+@@ -718,6 +718,19 @@ async function buildTenant(
+        values ('test', $1, $2::uuid, $3::uuid)`,
+       [`k1-route-${seeded.tenantId}`, seeded.tenantId, recordId],
+     );
++    // An OAuth flow in progress of the tenant (TOAUS01): a state stored under the SHA-256 of
++    // `k1-state-<tenant id>`, so the swapped calls of `oauth_state_put` meet it (never
++    // overwritten); its verifier box carries the sentinel, so a peek or take of it would leak.
++    await c.query(
++      `insert into platform.oauth_states (state_hash, tenant_id, connection_id, code_verifier_box)
++       values ($1, $2::uuid, $3::uuid, $4::jsonb)`,
++      [
++        createHash('sha256').update(`k1-state-${seeded.tenantId}`).digest('hex'),
++        seeded.tenantId,
++        recordId,
++        JSON.stringify({ v: 1, data: `${sentinel} verifier` }),
++      ],
++    );
+     return String(row?.id);
+   });
+   // The keys of the sign-in functions (migration 0100): a session token of the owner on the
+@@ -1274,6 +1287,7 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
+       'platform.email_tenant_state x where x.tenant_id = $1::uuid',
+     ],
+     'platform.inbox_routes': ['x::text', 'platform.inbox_routes x where x.tenant_id = $1::uuid'],
++    'platform.oauth_states': ['x::text', 'platform.oauth_states x where x.tenant_id = $1::uuid'],
+   };
+   await withConn('migrator', 'platform', async (c) => {
+     for (const [name, [expr, from, key]] of Object.entries(platform)) {

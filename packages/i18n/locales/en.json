@@ -1554,7 +1554,8 @@
         "page": "Page",
         "role": "Role",
         "theme": "Theme",
-        "workflow": "Workflow"
+        "workflow": "Workflow",
+        "view": "View"
       },
       "reason": {
         "overridden": "the tenant's own version stays",

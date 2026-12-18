@@ -14,4 +14,4 @@ agent reads the step's brief (`steps/<id>.md`), the diff of the step's commits a
 | TSCHS07a | Independent review of Calendly connect and disconnect (route claim, sealed signing key, subscription) | ac409d6f, 56a61ac0 | open |
 | TSCHS07b | Independent review of the Calendly webhook route (signature first, one tenant per route key) and the events | de022326, bddc3a63 | open |
 | TSCHS09 | Independent review of the nine `schedule.*` procedures (grants, features, store rights) | 999a9f13, 689f2090 | open |
-| TSCHS12 | Independent whole-track review (route, signature, system store, slot race, role rights; F-29) | 7fffbe0e, f7bf773b | open |
+| TSCHS12 | Independent whole-track review (route, signature, system store, slot race, role rights; F-33) | 7fffbe0e, f7bf773b | open |

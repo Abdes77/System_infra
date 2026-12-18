@@ -842,7 +842,7 @@ describe('the schedule across tenants (design part 37, 5; Q37.39)', () => {
 
   // Guards: `schedule/records.ts` `restrictStore(inner, SCHEDULE_TYPE_KEYS.map((key) =>
   // bindings[key].typeId), (typeId) => new ScheduleTypeNotBoundError(typeId))`, which is
-  // `binding/by-keys.ts` `only(typeId)` in each of the nine methods.
+  // `binding/by-keys.ts` `only(typeId)` in each of the eleven methods.
   it("TSCH attack 11: the schedule's system store of A refuses every other type id and every type of B, for each method", async () => {
     const { a, b } = w;
     const [beforeA, beforeB] = [await fingerprint(a), await fingerprint(b)];
@@ -876,6 +876,8 @@ describe('the schedule across tenants (design part 37, 5; Q37.39)', () => {
         store.update(typeId, recordOf(typeId), { expectedVersion: 1, values: name(typeId) }),
       remove: (typeId) => store.remove(typeId, recordOf(typeId), { expectedVersion: 1 }),
       history: (typeId) => store.history(typeId, recordOf(typeId)),
+      computed: (typeId) => store.computed(typeId, [recordOf(typeId)]),
+      recompute: (typeId) => store.recompute(typeId, [recordOf(typeId)]),
     };
     // Every method the store has is tried.
     expect(Object.keys(store).sort()).toEqual(Object.keys(methods).sort());
