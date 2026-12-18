@@ -59,6 +59,7 @@ blocks-staff  -> blocks
 jobs          -> db                (track T02A, section 20; `server` and `server-admin` also import it)
 regions       -> db (/id only)   (track TS7D; server and server-admin may import it)
 apps/worker   -> db, jobs, server  (track T02A, section 20; no app imports it)
+ai-evals      -> print (/html only)  (track TEVL; server-only like `egress`; no package imports it yet)
 apps/client   -> everything except blocks-staff, api-contract-admin, server-admin, apps/admin
 apps/admin    -> everything
 ```
@@ -104,6 +105,9 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/einvoice` imports nothing and has no dependency; only `server` may import it; it is server-only,
   so, like `egress`, `apps/client` and `apps/admin` may not (`serverOnly` in `.dependency-cruiser.cjs`,
   track T15X); no package imports it yet (track T15S is the first).
+- `packages/ai-evals` is the AI evaluation toolkit: it imports only `@erp/print/html` (for escaping in its
+  HTML report) and the `ai` and `zod` packages, and no other workspace package, no database and no
+  network; it is server-only like `egress` (`serverOnly` in `.dependency-cruiser.cjs`, track TEVL).
 - `packages/records` may import `packages/workflow` (its canonical JSON, for `defHash`, track TS9M), so
   `packages/workflow` must stay free of workspace imports. `packages/records/src/rollup/` imports no
   server code and no Node built-in (rules `records-rollup-browser` and `records-rollup-browser-core`
@@ -4863,6 +4867,23 @@ This section supersedes the "about three minutes" row of `pnpm verify` in the co
 - **`tools/test/under-load.mjs`.** Runs one named test again and again while typecheck, lint, check and the whole vitest suite run beside it, and counts a run only when the test passes in under 5,000 ms (KVSP3); tests in `tools/test/under-load.test.ts`.
 - **The licence check's engine.** `tools/checks/licences.mjs` reads every installed package from one `pnpm ls -r --depth Infinity --parseable` pass and follows `dependencies`, optional dependencies and peers from each workspace project (the proof is in `docs/DECISIONS.md`, TVSPS03); results are cached in `node_modules/.cache/erp-licences`.
 
+## AI evaluation toolkit (track TEVL)
+
+`packages/ai-evals` (`@erp/ai-evals`, exports `.` and `./testing`) evaluates a conversational bot with simulated customers and a model judge. It is pure (design part 37 M1, M4, M5): no database, no network, no environment variable and no `@erp/server`; the only workspace package it imports is `@erp/print/html` (escaping in the HTML report), and `ai` is used only to classify AI SDK errors. It holds no model adapter: the model is injected.
+
+**Ports** (`src/ports.ts`). `ModelPort { label: string; turn(input: ModelPortInput): Promise<ModelPortTurn> }` is the model the simulated customer and the judge ask; the input has `system`, `messages`, `tools` and the optional `output` (a Zod schema), `maxOutputTokens`, `hints` (stand-ins only) and `signal`; the turn has `text`, `toolCalls`, `tokens` and the optional `object`, `usage`, `model`. `BotPort { label: string; reply(input: BotReplyInput): Promise<BotReply> }` is the bot under test; the input has `scenario`, `conversation`, `now` and `signal`, the reply `text`, `actions`, and the optional `facts`, `outcome`, `tokens`, `model`. `Clock { now(): Date }` with `systemClock` and `fixedClock(start, stepMs)`. The live model port is the platform adapter `askModel` of `packages/server/src/adapters/model.ts`, bound as `{ label: 'askModel', turn: askModel }`; TEVLS01b gave `AskModelInput` and `ModelTurn` the optional structured output (AI SDK `Output.object`), `maxOutputTokens` and `signal`, and retries are the AI SDK's `maxRetries` inside `askModel`, so the package needs no adapter and no retry code of its own. The bot port of a feature lives in a server test folder, since the package cannot import the server.
+
+**Data flow.** A scenario matrix (`buildMatrix`: suites x personas x profiles x channels, with the oracle's expected outcomes from the feature's own `decide` rule) goes to `runSuite`, which plays each scenario as a conversation (`runConversation`, the simulated customer from `createCustomerSimulator`, conversation time kept by the scenario), runs the checks (`runChecks`, `GENERIC_CHECKS` or the feature's), asks the judge (`judge`, structured answer, quotes verified against the transcript), grades (`gradeConversation`: scores per criterion, caps for failed checks, rule violations and unsupported claims), summarises (`summarizeRun`, `aggregateScenarios`) and decides the verdict (`decideVerdict`). `writeRunFiles` and `writeReports` write the files and the Markdown and static HTML reports to a folder the caller names. A conversation that fails with class `serving` or `judge` is replayed from its first turn (`retries`, default 1); other failures become error rows.
+
+**Result files and baseline.** `<dir>/<date>-<task>.json` carries the fields shared with T13C's `docs/ai-eval/<date>-<task>.json` (`results`, plus summary, scenario aggregates, errors, verdict) and `<date>-<task>.transcripts.json` the conversations; `RUN_FILE_VERSION` versions the shape. Values shaped like a well-known key and the secrets the caller passes in `redact` are replaced by `[redacted]`. A baseline (`saveBaseline`, `loadBaseline`, `BASELINE_VERSION`) can only come from a live and complete run; a stand-in run has no scores and is refused. `compareBaseline` finds an overall drop beyond `maxOverallDrop` (0.25), a criterion drop beyond `maxCriterionDrop` (0.4) and newly failing scenarios (`DEFAULT_THRESHOLDS`). Verdict exit codes: 0 passed, 1 failed, 3 incomplete (conversations that could not be played or judged); `pnpm ai-evals compare <run.json> <baseline.json>` (`src/cli.ts`) returns the verdict's code, and 2 for a usage or file error.
+
+**Boundary.** `.dependency-cruiser.cjs` allows `ai-evals -> print (html)` and lists it in `serverOnly`; `tools/checks/layout.mjs` knows the folder; `test/imports.test.ts` fails on any import of `@erp/server` or `@erp/db`, any environment read and any network use in `src`.
+
+**Tests.** Stand-ins only (`@erp/ai-evals/testing`: `scriptedBot`, `scriptedModel`, `standInCustomerModel`, `standInJudgeModel`, `fakeJudgeModel`, `DEMO_*`), no model and no key: `pnpm test packages/ai-evals`. KE1: the 20-scenario stand-in run in `test/suite.test.ts` finishes within 30 s (measured 50 ms). KE2: `test/baseline.test.ts`, an equal run exits 0 and a run worse beyond tolerance exits 1. `test/howto-example.test.ts` proves the example in `docs/HOWTO.md`.
+
+**What TEVL2 adds.** The inbox fixtures, the inbox checks and rubric, and the `--live` run against a real model.
+
+**How to use it.** `docs/HOWTO.md`, "Evaluate an AI feature with @erp/ai-evals", is the recipe: a `BotPort` in a server test folder, the matrix from the feature's own `decide` rule, checks and a rubric, a stand-in run in a test, then a live run with `{ label: 'askModel', turn: askModel }` (`askModel(input: AskModelInput): Promise<ModelTurn>` fits `ModelPort.turn`), a baseline from a passing live run and `pnpm ai-evals compare`.
 ## Stored totals: the matcher (track TS9M)
 
 Used from track TS9B on: nothing calls it before. Track TS9M delivers only the pure code that decides
