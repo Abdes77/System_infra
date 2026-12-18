@@ -247,6 +247,11 @@ export const FEATURES = [
     key: 'knowledge.crawl',
     description: "Reading the workspace's own website into knowledge facts; off unless granted",
   },
+  {
+    key: 'inbox.ai.reply',
+    description:
+      'AI replies in the inbox: the AI answers or drafts replies on the channels set to it, within the AI settings; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

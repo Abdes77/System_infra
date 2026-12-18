@@ -22,6 +22,8 @@ const TABLES = [
   'inbox_message_parts',
   'inbox_identity_keys',
   'inbox_lead_state',
+  // TINB3's table of AI turns (migration 3621): also keyed by tenant, without a foreign key.
+  'inbox_ai_turns',
 ];
 
 /** The factory's valid row of `table` for `tenant`, with `over` set on it. */
