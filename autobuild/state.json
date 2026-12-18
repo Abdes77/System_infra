@@ -4,16 +4,7 @@
   "started_at": "2026-12-17T11:13:18Z",
   "runner": "01LiNex3uxz24tnDYcJnwiMn",
   "lean": true,
-  "current": {
-    "id": "T05S04i",
-    "phase": "review",
-    "attempt": 3,
-    "base": "af7ddc84382579b92604c44351c5a33acdff5475",
-    "issued": false,
-    "issued_at": "2026-12-17T23:23:25Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T05S01": {
       "status": "done",
@@ -56,8 +47,12 @@
       "review": "applied"
     },
     "T05S04i": {
-      "status": "todo",
-      "attempts": 3
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-18T00:25:07Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T05S05": {
       "status": "todo",
@@ -139,13 +134,5 @@
     "T05S16"
   ],
   "watchdog": "trig_01HJx9PbJohgnTt42Pr7Xq2t",
-  "runner_started_at": "2026-12-17T13:33:08Z",
-  "last_failure": {
-    "id": "T05S04i",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "\"grep -q '^Plan changes needed:' autobuild/reports/T05S04i.md\" exited with code 1 (twice in a row). Last output:\n",
-    "log": "autobuild/logs/T05S04i.build.2.log",
-    "at": "2026-12-17T23:23:25Z"
-  }
+  "runner_started_at": "2026-12-17T13:33:08Z"
 }
