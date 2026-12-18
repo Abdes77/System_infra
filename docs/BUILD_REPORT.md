@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 30 findings, 24 closed by a test, 5 accepted, 1 open (F-18).
+- Security: 31 findings, 25 closed by a test, 5 accepted, 1 open (F-18).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -336,6 +336,7 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-28 | medium | A runAs trigger workflow's placeholder could draw the label of a record its publisher cannot read | closed by T08ES15 (`packages/server/test/workflows/trigger-reads.test.ts`) |
 | F-29 | low | A text setting value holding half a surrogate pair passed validation and failed the database write with a 500 (tenant set and staff preset set) | closed by TSETS09 (`packages/server/test/isolation/settings-module.test.ts`) |
 | F-30 | low | staff.settingPresets.remove and the cursor of staff.settingPresets.list passed text the table cannot hold (a NUL character) to the database: a 500 | closed by TSETS09 (`packages/server-admin/test/settings-presets/setting-presets.test.ts`) |
+| F-31 | low | Evaluation run files read every secret of the environment, and the report files kept a key a bot wrote | closed by TEVLS05 (`packages/ai-evals/test/files.test.ts`) |
 
 ## Skipped live checks
 
@@ -2831,6 +2832,29 @@ Repairs: none
 Finding: K3's list p95 and grouped total are slower than at the start of the track, as every timing of the sessions was (the list path is untouched by the track); both stay far inside their targets. The first acceptance attempt (T10BS10) read navigation p95 at 57.7 ms against a bound of 49 ms taken from an early reading and ended BLOCKED; it found no cause in the track's code (shell 299.06 kB, unchanged), and the bound was corrected by the orchestrator (T10BS10a).
 
 Not verified: the screens (none built: `autobuild/UI_DEFERRED.md`, rows T10B); the real renderer (Gotenberg; reports were exported only with the fake renderer and the local stand-in); how a report PDF looks and Arabic joined by the real renderer (the owner, `docs/HUMAN_TODO.md`); GitHub's checks `verify` and `e2e` (none ran on this branch); the Fable second looks owed for the track (`autobuild/FABLE_OWED.md`, rows T10B, commits filled at closing).
+
+## Final build, track TEVL
+
+Track TEVL builds `@erp/ai-evals`, a pure package that evaluates a conversational bot: the ports (`ModelPort`, `BotPort`, `Clock`), the scenario matrix and oracle, the simulated customer, checks, the model judge and rubric, grading, the runner with replays, summary and verdict, result files, baseline comparison with `pnpm ai-evals compare`, Markdown and HTML reports, judge calibration and the stand-ins for tests. The live model is the platform adapter `askModel`, which TEVLS01b extended with structured output. No screen and no browser test were added.
+
+Readings of TEVLS06 (`autobuild/reports/TEVLS06.md`, all in `docs/KPI_LOG.md`):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| verify | pass, 818.6 s | exit 0 | pass |
+| test:e2e | 184 passed, 0 failed, 0 flaky, 2045.5 s; `git diff --stat` of `e2e` empty | no new test | pass |
+| check:selftest | pass, 22.2 s | exit 0 | pass |
+| KE1 | 20 scenarios in 50 ms; `pnpm test packages/ai-evals` 6 s, 186 tests | at most 30 s | pass |
+| KE2 | 16 tests; equal run exit 0, worse run exit 1 | equal passes, worse exits 1 | pass |
+| KEB | 0 new browser tests | 0 | pass |
+
+Rule 14: the evaluation libraries on npm (`autoevals`, `vitest-evals`, `evalite`) were checked and none fits a pure package with an injected model port, stand-ins and no network, so the owner's own evaluation code was ported, made domain-free. Model calls, retries and structured output come from the AI SDK through the existing `askModel`, not from a harness of the package's own.
+
+Not verified: a live run against a real model (no key; TEVL2 adds `--live`).
+
+Reviews: every review of the track ran on Opus (TEVLS01, 01b, 02, 03, 03b, 04, 04b, 04c, 05; `autobuild/reports/TEVLS*.review.md`), none on Fable, and nothing is owed.
+The reviews of TEVLS06 and TEVLS07 also ran on Opus (`autobuild/reports/TEVLS06.review.md`, `TEVLS07.review.md`).
+
 ## Final build, track TS9M
 
 Track TS9M built the pure matcher of stored totals and nothing that calls it: the entry `@erp/records/rollup-plan` (types, constants, `toConstraints`, `intersect`, `holds`, `matchRollup`, `defHash`, `scopeFieldsOf`, `planRollups`), the shapes of `figure` and `chart` blocks in `packages/server/src/totals/shapes.ts`, the browser-safe import rules and the generated KM1 comparison. No migration, table, job or screen. Track TS9B is the first to use it.

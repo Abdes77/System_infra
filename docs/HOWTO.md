@@ -919,6 +919,49 @@ Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. Th
 - **Allowed repairs** of a slow or fragile test (see "Write a test that runs beside the whole suite"): setup repeated per case that no case changes goes once per file; a walk over every tenant of the shared database is narrowed to the file's own tenants; sleeping or polling on a real timer becomes an injected clock, fake timers or waiting on the event; a whole inbox read becomes `readFakeInboxSince`; a server, `tsx` process or scratch database per case happens once per file or comes from the template. Product source only for a test's cause, behaviour-identical, and never permissions, `packages/db/src`, `packages/records/src`, sign-in or migrations.
 - **Forbidden:** fewer rounds, cases, rows, users, `numRuns` or loop bounds; a removed or weaker assertion; a skip, `only`, `todo`, `skipIf`, `fails`, retry or timeout; renaming a file to `*.slow.test.ts` or moving it out of the vitest projects; any change to the verify runner, the checks, the vitest configuration, the global setup, `package.json`, `turbo.json` or `.env.test*` without a recorded reason.
 
+## Evaluate an AI feature with @erp/ai-evals
+
+1. Bot: write a `BotPort` (`{ label, reply({ scenario, conversation, now }) }` returning `{ text, actions, facts?, outcome? }`) that calls the feature. It lives in a server test folder (for example `packages/server/test/<feature>/eval/`), because `@erp/ai-evals` cannot import the server.
+2. World: describe `Suite`s (what the bot serves), `Persona`s (what the customer knows, wants and does) and `Profile`s (the tenant's settings). `DEMO_SUITE`, `DEMO_PERSONA` and `DEMO_PROFILE` from `@erp/ai-evals/testing` are a small world to start from.
+3. Matrix: `buildMatrix({ suites, personas, profiles, channels, date, defaultStart, decide })`; `decide` is the feature's own rule, so each scenario expects an outcome. Never copy the rule: call the code the feature uses.
+4. Grading: choose checks (`GENERIC_CHECKS` or your own `CheckDefinition`s) and a rubric (`GENERIC_RUBRIC` or `defineRubric({ version, criteria, rules })`). Run `calibrateJudge` with probes to prove the judge catches known faults.
+   `defineRubric` also needs `systemPrompt`, the judge's instructions; optional are `thresholds` (default `DEFAULT_THRESHOLDS`), `ruleCriterion`, `claimCriterion` and `claimKinds`.
+5. Run with stand-ins in a test (no key, no network); the example below is proven by `packages/ai-evals/test/howto-example.test.ts`:
+
+```ts
+const scenarios = buildMatrix({
+  suites: [DEMO_SUITE],
+  personas: [DEMO_PERSONA],
+  profiles: [DEMO_PROFILE],
+  channels: ['chat'],
+  date: '2026-11-03',
+  defaultStart: '10:15',
+});
+const bot = scriptedBot(Array.from({ length: 20 }, () => 'Thank you, we will confirm soon.'));
+const result = await runSuite({
+  scenarios,
+  bot,
+  customer: standInCustomerModel(),
+  judge: standInJudgeModel(),
+  rubric: GENERIC_RUBRIC,
+  mode: 'stand-in',
+  clock: fixedClock('2026-11-03T08:00:00Z', 10),
+});
+const verdict = decideVerdict({
+  mode: result.mode,
+  summary: result.summary,
+  scenarios: aggregateScenarios(result.rows, GENERIC_RUBRIC),
+  comparison: null,
+  baselineStatus: 'skipped',
+});
+const when = { task: 'chat', date: '2026-11-03' };
+await writeRunFiles(dir, result, { ...when, verdict });
+await writeReports(dir, { result, comparison: null, verdict, rubric: GENERIC_RUBRIC }, when);
+```
+
+6. Live, outside CI: run `runSuite` with `judge` and `customer` set to `{ label: 'askModel', turn: askModel }` (from `packages/server/src/adapters/model.ts`), `mode: 'live'` and your real bot, with `ANTHROPIC_API_KEY` and `AI_MODEL` set. Pass the key in `redact` to `writeRunFiles` and `writeReports`.
+7. Files and reports: `writeRunFiles` and `writeReports` write `<date>-<task>.json`, the transcripts file and the Markdown and HTML reports to a folder you name.
+8. Baseline: from a passing, complete live run call `saveBaseline(file, baselineFrom({ result, rubric, now }), rubric)`; stand-in runs cannot be saved. Compare a later run with `pnpm ai-evals compare <run.json> <baseline.json>`; exit 0 passed, 1 worse than the tolerance, 3 incomplete, 2 usage or file error.
 
 ## How a tenant allows offline use
 
