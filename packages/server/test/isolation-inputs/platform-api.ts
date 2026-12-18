@@ -635,6 +635,26 @@ export const functions: PlatformInputs = {
       },
     ],
   },
+  // The attach of a paid Checkout session (migration 0645): the same row as
+  // `auth_subscription_save`, saved only while the tenant it names has no other current
+  // subscription; an organization that is one of B's ids of another kind is no tenant of B.
+  billing_subscription_attach: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => ({
+          id: newId(),
+          plan: 'k1',
+          reference_id: t.tenantId,
+          stripe_subscription_id: `k1-sub-${newId()}`,
+          status: 'active',
+          seats: 1,
+        }),
+        id: 'tenantId',
+        swap: FOREIGN,
+      },
+    ],
+  },
   auth_subscription_seats: {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },

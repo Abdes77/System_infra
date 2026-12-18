@@ -77,6 +77,9 @@ const SURFACE: Record<string, Surface> = {
   auth_user_insert: at('CF-4', 'recommended'),
   auth_user_update: at('CF-4', 'recommended'),
   auth_subscription_save: at('CF-4', 'recommended'),
+  // CF-4 too: the attach of a paid Checkout session of track T06B (migration 0645; pg_temp last):
+  // the row of `auth_subscription_save`, saved only while the tenant has no other current one.
+  billing_subscription_attach: at('CF-4', 'recommended'),
   auth_session_update: at('CF-4'),
   auth_session_delete: at('CF-4'),
   auth_session_delete_by_user: at('CF-4', 'recommended'),
@@ -594,6 +597,40 @@ describe('the chain, as erp_client, from no id at all', () => {
         [w.b.ids.tenantId, JSON.stringify({ name: 'cf renamed' })],
       );
       expect(org?.name).toBe('cf renamed');
+    });
+  });
+
+  it('CF-4 recommended: billing_subscription_attach keeps no second current subscription for B, and updates the one it has (rolled back)', async () => {
+    await rolledBack(async (q) => {
+      const row = (sub: string, status: string) =>
+        JSON.stringify({
+          id: newId(),
+          plan: 'k1',
+          reference_id: w.b.ids.tenantId,
+          stripe_subscription_id: sub,
+          status,
+          seats: 999,
+        });
+      const sub = `cf-sub-${newId()}`;
+      // B has a current subscription (the world's): another one is not attached.
+      expect(
+        await rowsOf(q, 'billing_subscription_attach', ['jsonb'], [row(sub, 'active')]),
+      ).toEqual([]);
+      // The same row through `auth_subscription_save` is still written (CF-4's residual), and once
+      // it is B's, an attach of that subscription updates it as the save would.
+      const [saved] = await rowsOf(q, 'auth_subscription_save', ['jsonb'], [row(sub, 'active')]);
+      expect(saved?.reference_id).toBe(w.b.ids.tenantId);
+      const [again] = await rowsOf(
+        q,
+        'billing_subscription_attach',
+        ['jsonb'],
+        [row(sub, 'past_due')],
+      );
+      expect([again?.reference_id, again?.stripe_subscription_id, again?.status]).toEqual([
+        w.b.ids.tenantId,
+        sub,
+        'past_due',
+      ]);
     });
   });
 

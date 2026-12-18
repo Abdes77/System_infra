@@ -23,7 +23,7 @@ const FUNCTIONS = words(`resolve_host tenant_runtime template_version latest_tem
   billing_set_past_due handoff_create handoff_redeem branding_set usage_add funnel_track
   sweep_tenants job_cursor_get job_cursor_set billing_stage billing_state tenant_set_plan
   plans_public billing_advance billing_notices_claim billing_notice_sent trial_offer_resolve
-  signup_set_offer signup_mark_trial`).sort();
+  signup_set_offer signup_mark_trial billing_subscription_attach`).sort();
 const TABLES = words(`databases tenants tenant_domains features plans plan_features
   tenant_overrides tenant_billing signups funnel_events handoffs usage_daily templates
   template_versions staff_audit job_cursors billing_policy trial_offers trial_uses
@@ -621,6 +621,40 @@ describe('platform_api (§3, R30)', () => {
       const before = await snapshot(tenantId);
       await pa().billing_notice_sent(tenantId, `past_due:${DAY}:d0`);
       expect(await snapshot(tenantId)).toEqual(before);
+    });
+
+    it('billing_subscription_attach: the first current subscription of a tenant is saved, another is not, the same one again is', async () => {
+      const { tenantId } = await createTestTenant({ planKey: PLAN });
+      await sql(
+        `insert into auth.organization (id, name, slug, created_at)
+         values ($1::uuid, 'Contract', $2, now())`,
+        [tenantId, `ct-${tenantId}`],
+      );
+      const attach = (sub: string, status: string) =>
+        sql(
+          'select r from platform_api.billing_subscription_attach($1::jsonb) as r',
+          [
+            JSON.stringify({
+              id: uuid(),
+              plan: PLAN,
+              reference_id: tenantId,
+              stripe_subscription_id: sub,
+              status,
+              seats: 1,
+            }),
+          ],
+          'client',
+        );
+      const [first, second] = [`sub_ct_${uuid()}`, `sub_ct_${uuid()}`];
+      expect(await attach(first, 'active')).toHaveLength(1);
+      expect(await attach(second, 'active')).toEqual([]);
+      const [again] = await attach(first, 'past_due');
+      expect(again?.r).toMatchObject({ stripe_subscription_id: first, status: 'past_due' });
+      const rows = await sql(
+        'select stripe_subscription_id as s from auth.subscription where reference_id = $1::uuid',
+        [tenantId],
+      );
+      expect(rows).toEqual([{ s: first }]);
     });
 
     it('plans_public: only active public plans, never a private one', async () => {

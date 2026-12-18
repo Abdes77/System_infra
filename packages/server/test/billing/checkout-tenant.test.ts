@@ -331,6 +331,38 @@ describe('what a paid session attaches', () => {
   });
 });
 
+describe('two paid sessions of one tenant', () => {
+  it('delivered at once: exactly one current subscription is kept', async () => {
+    const t = await trialTenant(rig, offerId, 3);
+    const owner = await signInAs(t.ownerEmail, t.host);
+    // Two sessions made before either was paid (`billing.checkout` refuses only a current
+    // subscription), both paid while the webhooks are held, then both delivered at the same time.
+    const urls: string[] = [];
+    for (let i = 0; i < 2; i += 1) {
+      const res = await client(owner, t.host).call('billing.checkout', {
+        planKey: plans.paid,
+        seats: 1,
+      });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      urls.push((res.data as { url: string }).url);
+    }
+    const paid = await rig.hold(async () => [await pay(urls[0] ?? ''), await pay(urls[1] ?? '')]);
+    const sessions = await Promise.all(
+      urls.map((url) => rig.stripe.checkout.sessions.retrieve(sessionIdOf(url))),
+    );
+    const answers = await Promise.all(
+      sessions.map((s) => rig.post(sessionEvent('checkout.session.completed', s))),
+    );
+    expect(answers.map((r) => r.status)).toEqual([200, 200]);
+    const rows = await subscriptionsOf(t.tenantId);
+    expect(rows).toHaveLength(1);
+    expect(paid).toContain(rows[0]?.stripe_subscription_id);
+    expect(rows[0]).toMatchObject({ status: 'active' });
+    expect(await stateOf(t.tenantId)).toBe('active');
+    expect(rig.paid).toEqual([]);
+  });
+});
+
 describe('the end of the paid subscription', () => {
   it('trial → paid → cancelled at Stripe: never closed, and billing_advance does not close it', async () => {
     const res = await fetch(`${rig.mock.url}/mock/subscriptions/${endedSubscription}/cancel`, {

@@ -22,6 +22,7 @@ import type Stripe from 'stripe';
 import { noteBillingChange } from './grace.ts';
 import { onPaid as defaultOnPaid } from './hooks.ts';
 import {
+  attachSubscription,
   customerOfTenant,
   findSubscription,
   organizationExists,
@@ -143,19 +144,23 @@ async function followPlan(
   );
 }
 
-/** Keeps a Stripe subscription as the tenant's, once its organization exists. */
+/**
+ * Keeps a Stripe subscription as the tenant's, once its organization exists. `save` writes the row:
+ * `saveSubscription`, or `attachSubscription` for the attach of a paid Checkout session.
+ */
 async function keepSubscription(
   api: PlatformApi,
   deps: BillingDeps,
   tenantId: string,
   sub: Stripe.Subscription,
+  save: typeof saveSubscription = saveSubscription,
 ): Promise<boolean> {
   if (!(await organizationExists(tenantId, deps.db))) return false;
   const signup = signupOf(sub.metadata);
   const planKey = (signup && (await api.signup_get(signup))?.planKey) || DEFAULT_PLAN;
   // The seat limit comes from the subscription: the request path reads it afresh, and the plan's
   // features with it.
-  if (!(await saveSubscription(tenantId, planKey, subscriptionFields(sub), deps.db))) return false;
+  if (!(await save(tenantId, planKey, subscriptionFields(sub), deps.db))) return false;
   await followPlan(api, tenantId, sub);
   noteBillingChange();
   return true;
@@ -175,7 +180,9 @@ function ignored(sessionId: string, reason: string): false {
  * organization; the subscription retrieved from Stripe names the same tenant and no signup; it
  * is no other tenant's row, nor of a customer another tenant holds, nor of another customer than
  * the tenant's own; and the tenant has no other current subscription (active, trialing or past
- * due). Anything else is logged and ignored. Then the subscription is kept (`keepSubscription`),
+ * due), checked again with the save as one step per tenant (`attachSubscription`), so of two
+ * sessions of one tenant completing at once only one is kept. Anything else is logged and ignored.
+ * Then the subscription is kept (`keepSubscription`),
  * the tenant's plan follows the price's lookup key and the request path reads the change. The
  * trial's `trial_ends_at` stays as history: with a row in `auth.subscription` `billing_state` no
  * longer applies the card-less trial's rule, so the tenant is `active`, and stays so when that
@@ -212,7 +219,12 @@ export async function attachTenantCheckout(
     const own = await customerOfTenant(tenantId, deps.db);
     if (own && own !== customerId) return ignored(session.id, "not the tenant's customer");
   }
-  return keepSubscription(api, deps, tenantId, sub);
+  // The check above and the save as one step under a lock on the tenant (migration 0645): another
+  // session of the tenant attached a moment ago is seen here, and this one is not kept.
+  if (!(await keepSubscription(api, deps, tenantId, sub, attachSubscription))) {
+    return ignored(session.id, 'the tenant has another current subscription');
+  }
+  return true;
 }
 
 async function checkoutCompleted(

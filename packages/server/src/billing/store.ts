@@ -76,22 +76,9 @@ export async function organizationExists(tenantId: string, given?: AuthDb): Prom
   return rows.length > 0;
 }
 
-/**
- * Writes a Stripe subscription onto the tenant's row: inserted the first time (plan `planKey`),
- * updated after (status, seats, period and trial; never the plan, which follows
- * `platform.tenants.plan_key`). A row that already belongs to another tenant is left alone. Also gives the
- * organization its Stripe customer id when it has none. Returns false when nothing was written.
- * One call of `auth_subscription_save`, which does both in one statement's transaction.
- */
-export async function saveSubscription(
-  tenantId: string,
-  planKey: string,
-  fields: SubscriptionFields,
-  given?: AuthDb,
-): Promise<boolean> {
-  recordAuthCall('subscription', 'saveSubscription', 'stripe_subscription_id');
-  // Sent as the object: the driver serializes a `jsonb` parameter itself.
-  const row = {
+/** The `auth_subscription_save` row of a Stripe subscription for the tenant (`jsonb`, snake case). */
+function subscriptionRow(tenantId: string, planKey: string, fields: SubscriptionFields) {
+  return {
     id: newId(),
     plan: planKey,
     reference_id: tenantId,
@@ -108,9 +95,47 @@ export async function saveSubscription(
     ended_at: iso(fields.endedAt),
     billing_interval: fields.billingInterval,
   };
+}
+
+/**
+ * Writes a Stripe subscription onto the tenant's row: inserted the first time (plan `planKey`),
+ * updated after (status, seats, period and trial; never the plan, which follows
+ * `platform.tenants.plan_key`). A row that already belongs to another tenant is left alone. Also gives the
+ * organization its Stripe customer id when it has none. Returns false when nothing was written.
+ * One call of `auth_subscription_save`, which does both in one statement's transaction.
+ */
+export async function saveSubscription(
+  tenantId: string,
+  planKey: string,
+  fields: SubscriptionFields,
+  given?: AuthDb,
+): Promise<boolean> {
+  recordAuthCall('subscription', 'saveSubscription', 'stripe_subscription_id');
+  // Sent as the object: the driver serializes a `jsonb` parameter itself.
   const rows = await db(given).query(
     'select r from platform_api.auth_subscription_save($1::jsonb) as r',
-    [row],
+    [subscriptionRow(tenantId, planKey, fields)],
+  );
+  return rows.length > 0;
+}
+
+/**
+ * As `saveSubscription`, for the attach of a paid Checkout session of an existing tenant: the
+ * check "the tenant has no other current subscription" and the save are one step under a lock on
+ * the tenant (`platform_api.billing_subscription_attach`, migration 0645), so of two sessions of
+ * one tenant completing at once only one is kept. Saved when the row of this subscription exists
+ * already or the tenant has no current subscription; returns false when nothing was written.
+ */
+export async function attachSubscription(
+  tenantId: string,
+  planKey: string,
+  fields: SubscriptionFields,
+  given?: AuthDb,
+): Promise<boolean> {
+  recordAuthCall('subscription', 'attachSubscription', 'stripe_subscription_id');
+  const rows = await db(given).query(
+    'select r from platform_api.billing_subscription_attach($1::jsonb) as r',
+    [subscriptionRow(tenantId, planKey, fields)],
   );
   return rows.length > 0;
 }
