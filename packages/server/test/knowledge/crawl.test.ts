@@ -575,9 +575,9 @@ describe('crawlSlice', () => {
     });
   });
 
-  // F-34 (TKNWS11): a call the gate ended after reading part of the answer (timeout, connection
+  // F-35 (TKNWS11): a call the gate ended after reading part of the answer (timeout, connection
   // lost mid-body) counted no bytes, so a slice of such calls could read past its `maxBytes`.
-  it('F-34: counts the whole answer limit for a call cut off mid-answer, so a slice keeps its bytes', async () => {
+  it('F-35: counts the whole answer limit for a call cut off mid-answer, so a slice keeps its bytes', async () => {
     const site = siteOf(SITE_URL);
     if (site === null) throw new Error('no site');
     const policy = sitePolicy(site);

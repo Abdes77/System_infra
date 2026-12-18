@@ -53,7 +53,7 @@ TKNWS12 · Acceptance (attempt 2). Attempt 1 failed only on `frozen:reviewed`. I
 
 4. **`node tools/checks/frozen.mjs --reviewed` exits 0.** Output: `frozen ok: 52 frozen files match the manifest and are reviewed`.
    - `node tools/checks/findings.mjs --schema` exits 0: `findings ok: docs/security/findings.json, docs/security/findings.lock.json and docs/THREAT_MODEL.md agree`.
-   - The track has two findings, F-33 (low) and F-34 (low). Both are closed by their tests. No finding of the track is open at high.
+   - The track has two findings, F-34 (low) and F-35 (low). Both are closed by their tests. No finding of the track is open at high.
    - `pnpm check` passes, including the frozen, e2e-gate and findings checks.
 
    **Every review report and `FABLE_OWED.md` row of item 6 exists.**

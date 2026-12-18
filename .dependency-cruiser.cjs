@@ -26,6 +26,7 @@ const folders = [
   'packages/records',
   'packages/regions',
   'packages/runtime',
+  'packages/scheduling',
   'packages/server',
   'packages/server-admin',
   'packages/settings-registry',
@@ -62,6 +63,7 @@ const allowed = {
   'packages/i18n': [],
   'packages/money': [],
   'packages/tax': [],
+  'packages/scheduling': [T('formula', { subs: ['dates'] })],
   'packages/ui': [T('i18n')],
   'packages/jobs': [T('db')],
   // `packages/workflow` (its `canonicalJson`, for the rollup definition hash) must stay free of
@@ -141,6 +143,7 @@ const allowed = {
     T('settings-registry'),
     T('tax'),
     T('regions'),
+    T('scheduling'),
     T('knowledge'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],

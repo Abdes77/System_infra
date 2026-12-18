@@ -26,6 +26,7 @@ import { people } from './people.ts';
 import { print } from './print.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
+import { schedule } from './schedule.ts';
 import { settings } from './settings.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
@@ -65,6 +66,7 @@ export const contract = {
   offline,
   files,
   inbox,
+  schedule,
   knowledge,
   print,
   settings,

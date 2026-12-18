@@ -463,6 +463,27 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       value: { n: 1 },
     },
   }),
+  // Meeting scheduling (TSCH, migrations 3720, 3721 and 3724).
+  schedule_settings: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  schedule_holds: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      booking_id: newId(),
+      type_id: newId(),
+      starts_at: '2030-01-07T09:00:00Z',
+      ends_at: '2030-01-07T09:30:00Z',
+      state: 'held',
+      source: 'manual',
+    },
+  }),
+  schedule_calendly: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      connection_id: newId(),
+      route_key: 'k'.repeat(43),
+      signing_box: { v: 1 },
+    },
+  }),
   // Knowledge base (TKNW, migrations 3700 to 3702).
   knowledge_sources: (tenantId) => {
     const id = newId();

@@ -153,6 +153,17 @@ export interface TenantIds {
    * the sentinel. The tenant allows offline use (`tenant.offline_settings`).
    */
   offlineDeviceId: string;
+  /**
+   * A booking of the tenant's schedule (TSCHS09): the owner booked it through `schedule.book` when
+   * the world was built (a record of the CRM booking type and its `confirmed` hold).
+   */
+  scheduleBookingId: string;
+  /** A slot id `schedule.book` takes: one `schedule.slots` offered; `prepare` takes a fresh one. */
+  scheduleSlotId: string;
+  /** Read again before every call: the `version` of the tenant's schedule settings. */
+  scheduleSettingsVersion: number;
+  /** A `calendly` connection of this tenant alone, its token sealed; no link made with it. */
+  scheduleCalendlyConnectionId: string;
 }
 export type IdKind = keyof TenantIds;
 

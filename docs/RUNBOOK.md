@@ -1621,6 +1621,28 @@ A field stays `filling` for long on a large record type.
    (shown as "being calculated") for filter, sort, grouping and totals on that field; `job` values
    with `stale: true`. Publishing and saving are not held back.
 
+## Scheduling: Calendly not delivering
+
+Bookings made at Calendly do not arrive. Read `tenant.schedule_calendly` for the tenant (or `schedule.settings.get`, which answers `calendly.syncedAt` and `calendly.errorCode`):
+
+1. No row: the tenant is not connected (`schedule.calendly.connect` with a `calendly` connection, feature `schedule.calendly`).
+2. `error_code` set: the daily job `schedule.calendly.sync` found a refusal that trying again cannot change (`http_401` or `http_403`: the token is revoked or lacks rights; `409`; a secret box that does not open). Fix the connection's token, then run the sync again or disconnect and connect.
+   The codes stored are exactly: `http_<status>` of the call (`http_401`, `http_403`, `http_409`, ...), `secrets_unavailable` (the secret box does not open) or `invalid_answer` (Calendly's answer lacked the user or the subscription URI).
+3. `synced_at` old and no `error_code`: the job is not running; check the job `schedule.calendly.sync` and its retries (a timeout, `429` or `5xx` is retried by the queue).
+4. Disconnect and connect again: `schedule.calendly.disconnect` deletes the subscription and releases the route; a transient Calendly failure answers `schedule_calendly_call_failed` and changes nothing, so repeat it. Then `schedule.calendly.connect` makes a new route key and signing key.
+5. `schedule_calendly_connected` on connect means the row still exists: disconnect first. A route key that `platform.schedule_hook_routes` holds for another tenant is refused at the claim; the key is random, so repeat the connect, and report it if it repeats. A delivery for a released route answers `401`.
+
+The live check against Calendly is `pnpm test:live schedule-calendly` (`docs/HUMAN_TODO.md`, 12.TSCHS06-1).
+
+## Scheduling: a slot stays taken
+
+A time is taken by a live hold in `tenant.schedule_holds` (state `held` or `confirmed`) whose buffered span overlaps it. When no booking shows for it:
+
+1. Find the hold by `booking_id` (and `external_id` for Calendly). Read its record through the record store, by that id.
+2. A `held` hold without a record is a crashed book: `schedule.holds.sweep` (every 600 seconds) deletes it after 10 minutes. A `confirmed` hold whose record is `cancelled` is cancelled by the sweep; one whose record has moved takes the record's times.
+3. If the sweep does not settle it, check the job ran (`schedule.holds.sweep` for the tenant; at most 500 holds a run, oldest first) and that the booking type is bound (`schedule_not_bound` makes the sweep skip the tenant).
+4. A booking the member cancelled is cancelled by `schedule.cancel`, which also gives the time back; a record cancelled by another path is given back by the next sweep.
+
 ## Knowledge: a website crawl that fails
 
 Read the source: `knowledge.sources.list` gives `status`, `lastErrorCode`, `lastCrawlAt` and `pagesFound`; the table `tenant.knowledge_crawl_pages` (through the tenant's own connection) gives each page's `state` (`queued`, `read`, `unchanged`, `disallowed`, `off_site`, `failed`) and `error_code`. Crawl codes are on the source; page codes are on the page rows. The audit actions `knowledge.crawl.start`, `.page`, `.fail`, `.finish` and `knowledge.extract.mark` show what the job did.

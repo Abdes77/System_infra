@@ -351,7 +351,7 @@ export function storeWebsiteFacts(
               continue;
             }
             // `edited_by is null` again in the update: a person's edit or archive that committed
-            // after the read above is re-checked on the row's newest version and kept (F-33).
+            // after the read above is re-checked on the row's newest version and kept (F-34).
             const updated = await tx.query<{ id: string }>(
               `update tenant.knowledge_items
                   set title = $3, content = $4, quote = $5, page_url = $6, updated_by = $7::uuid,
