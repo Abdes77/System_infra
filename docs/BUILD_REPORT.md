@@ -2768,3 +2768,25 @@ Not verified: verify on a 2-CPU machine is correct but slow (2,601.8 s with the 
 For the chain session: this track settles the FINDINGS lines of 10 December 2026 (the shared local test database accumulates closed test tenants, which slows verify; `prune-test-tenants` now deletes them, and the acceptance runs it first) and of 14 December 2026 (full verify of main and a track took about 1,311 s and two tests timed out at 5 s under that load: verify is now about 700 s, and the two tests pass within 5 s in 20 of 20 runs under full load). One local fact: the first attempt of the acceptance stopped because the local `erp_test` held three tenants with open restore runs that the prune refuses to delete; the local test database was dropped and rebuilt (`pnpm db:setup`, `pnpm db:migrate --target test`) and the three runs started clean.
 
 Owed reviews: `packages/server/test/isolation/world.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/permissions/support.ts` (TVSPS05, kept by TVSPS05a), `packages/permissions/test/matrix/part-03.test.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/email/tenant-support.ts` (TVSPS05a), `docs/DECISIONS.md` (named in TVSPS02's line; a document, no review needed)
+
+## Final build, track TSET
+
+Track TSET builds the module settings registry: the package `@erp/settings-registry` (field builders, declarations, validation, resolution over the layers default, preset and tenant, the value hash, generated documentation), the tenant table `tenant.module_settings` (migration 3790) and the platform table `platform.module_setting_presets` with the column `tenant_overrides.setting_preset` and two `platform_api.module_setting_*` functions (migration 3791), the store and the per-request reader in `packages/server/src/settings-module/`, the three tenant procedures `settings.module.get`, `set` and `reset`, the four staff procedures `staff.settingPresets.*`, the `settings-docs` check with `pnpm settings:docs`, and an isolation suite with fourteen attack cases. The feature key `settings.module` is off for every tenant, no module declares a setting yet and no screen was built (rows in `autobuild/UI_DEFERRED.md`). Design: `docs/ARCHITECTURE.md`, "Module settings registry (track TSET)"; declaring a setting: `docs/HOWTO.md`.
+
+Readings of TSETS10 (`autobuild/reports/TSETS10.md`, in `docs/KPI_LOG.md`):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks, 1540 cases; tenant tables 66 of 66, procedures 134 of 134, jobs 32 of 32 | 0 leaks | pass |
+| K2 | 100 % (12134 of 12134) | 100 % | pass |
+| K3 | list p95 34.3 ms, grouped total 518.3 ms (main, 12 December: 31.6 ms and 443.8 ms; main not measured again) | not worse than main in kind | within target |
+| K4 | rerun: 0 failed of 5110 requests, 1534 job events, 0 lost, 0 twice. The first run missed with 1 failed of 5102: one `ECONNRESET` of the proxy on a config read, unrelated to this track; recorded in `docs/KPI_LOG.md` | 0 failed of at least 5000 | pass on the rerun |
+| K5 | signup 6 s, provisioning 0.88 s | 60 s, 5 s | pass |
+| K6 | navigation p95 42.8 ms, shell 298.84 kB gzip | 150 ms, 350 kB | pass |
+| K7 | 100 % (68 of 68) | 100 % | pass |
+| KT1 reader | median 0.395 ms (resolver of a cached reader) | at most 5 ms | pass |
+| test:e2e | not run in the track; `git diff --stat origin/main...HEAD -- e2e` empty | no new test | pass |
+
+Not verified: no live check is outstanding (no account is involved). `pnpm test:e2e` was left to the closing step of the track (`autobuild/CHAIN.md` step 6c). K3 was not measured on main again in this run. Nothing declares a setting yet, so the registry is proven by fixtures and the attack suite, not by a real module. Two findings, F-29 and F-30 (both low), were closed in TSETS09.
+
+Reviews: the security-relevant steps TSETS03, 04, 05, 06 and 09 were reviewed by an agent that did not see the work, on Opus (`autobuild/reports/TSETS*.review.md`; TSETS08 is reviewed inside TSETS09). Fable second looks are owed for TSETS03, 04, 05, 06, 08 and 09 (`autobuild/FABLE_OWED.md`).
