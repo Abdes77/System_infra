@@ -38,6 +38,13 @@ export interface ProcedureMeta {
    * means "any of them"; an empty list refuses everyone.
    */
   grant?: GrantKey | readonly GrantKey[];
+  /**
+   * Callable with an API key under `/api/v1` (T09A). The rule, enforced by the check `public-api`:
+   * a public procedure fails when `scope !== 'tenant'`, when `grant !== undefined` (an empty list
+   * too), or when `lockExempt === true`. Once exported, a public procedure is kept for 365 days
+   * (`pnpm check:contract`).
+   */
+  publicApi?: true;
 }
 
 /** The start of every procedure: its meta and the error codes of `errors.ts`. */

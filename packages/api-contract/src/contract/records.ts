@@ -21,18 +21,18 @@ const history = { feature: 'records.history', scope: 'tenant' } as const;
 const customize = { feature: 'builder', scope: 'tenant', grant: 'customize' } as const;
 
 export const records = {
-  list: procedure({ ...tenant, effect: 'read' })
+  list: procedure({ ...tenant, effect: 'read', publicApi: true })
     .input(listQuerySchema)
     .output(listResultSchema),
   /** `null` when no readable record of the type has the id. */
-  get: procedure({ ...tenant, effect: 'read' })
+  get: procedure({ ...tenant, effect: 'read', publicApi: true })
     .input(z.object({ typeId: z.string(), id: z.string() }))
     .output(recordRowSchema.nullable()),
-  totals: procedure({ ...tenant, effect: 'read' })
+  totals: procedure({ ...tenant, effect: 'read', publicApi: true })
     .input(totalsQuerySchema)
     .output(totalsResultSchema),
   /** Record id to label, for the ids of existing records. */
-  labels: procedure({ ...tenant, effect: 'read' })
+  labels: procedure({ ...tenant, effect: 'read', publicApi: true })
     .input(z.object({ typeId: z.string(), ids: z.array(z.string()) }))
     .output(z.record(z.string(), z.string())),
   /**
@@ -69,7 +69,7 @@ export const records = {
    * `commandId` (on `create`, `update`, `remove`): a UUID the client makes per user action; the
    * same one sent again writes nothing and answers as the first call would now (records.md §6.14).
    */
-  create: procedure({ ...tenant, effect: 'change' })
+  create: procedure({ ...tenant, effect: 'change', publicApi: true })
     .input(
       z.object({
         typeId: z.string(),
@@ -79,7 +79,7 @@ export const records = {
       }),
     )
     .output(recordRowSchema),
-  update: procedure({ ...tenant, effect: 'change' })
+  update: procedure({ ...tenant, effect: 'change', publicApi: true })
     .input(
       z.object({
         typeId: z.string(),
@@ -91,7 +91,7 @@ export const records = {
     )
     .output(recordRowSchema),
   /** Soft delete. */
-  remove: procedure({ ...tenant, effect: 'change' })
+  remove: procedure({ ...tenant, effect: 'change', publicApi: true })
     .input(
       z.object({
         typeId: z.string(),
@@ -150,7 +150,7 @@ export const records = {
    * and a record that matches only through a hidden field is left out. At most 50 rows; `limit`
    * defaults to 50.
    */
-  search: procedure({ ...search, effect: 'read' })
+  search: procedure({ ...search, effect: 'read', publicApi: true })
     .input(
       z.object({
         query: z.string().max(200),

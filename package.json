@@ -97,7 +97,8 @@
     "test:pwa": "playwright test --config playwright.pwa.config.ts --trace off",
     "test:perf": "playwright test --config playwright.perf.config.ts --trace off",
     "preview:client": "node tools/build/preview-client.mjs",
-    "bundle:report": "node tools/bundle/report.mjs"
+    "bundle:report": "node tools/bundle/report.mjs",
+    "api:openapi": "node tools/api/openapi.mjs"
   },
   "devDependencies": {
     "@aws-sdk/client-s3": "catalog:",
@@ -105,6 +106,8 @@
     "@axe-core/playwright": "catalog:",
     "@better-auth/stripe": "catalog:",
     "@biomejs/biome": "catalog:",
+    "@orpc/openapi": "catalog:",
+    "@orpc/zod": "catalog:",
     "@playwright/test": "catalog:",
     "@swc/core": "catalog:",
     "@types/node": "catalog:",
