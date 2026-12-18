@@ -75,6 +75,9 @@
 //                                   `retried` or `discarded`, only from `open`; true when it changed.
 //   failures.deleteOlderThan(days)  deletes rows failed more than `days` days ago; resolves to the
 //                                   number deleted.
+//   failures.openCounts(tenantIds?) one grouped count of the `open` rows (of those tenants, when
+//                                   named): `{ total, byTenant }` (a row without a tenant counts in
+//                                   `total` only).
 //   stats()                         the output of `jobs.overview` (design section 4): the workers seen
 //                                   in the last 24 hours, the waiting and active jobs of the six
 //                                   queues (counted from the queue's own job table, so the numbers
@@ -500,6 +503,13 @@ export interface QueueFailures {
   list(options?: ListFailuresOptions): Promise<FailurePage>;
   resolve(id: string, state: 'retried' | 'discarded', staffId: string): Promise<boolean>;
   deleteOlderThan(days: number): Promise<number>;
+  /**
+   * The open failures, counted by tenant in one grouped query (the fleet's health pass, T11DS02);
+   * `tenantIds` limits the count to those tenants. Counts only, never a row.
+   */
+  openCounts(
+    tenantIds?: readonly string[],
+  ): Promise<{ total: number; byTenant: Map<string, number> }>;
 }
 
 /** The numbers of `stats()`: the output of `jobs.overview` (design section 4). */
@@ -1309,6 +1319,29 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
           [days],
         );
         return Number((rows[0] as { n: number } | undefined)?.n ?? 0);
+      },
+
+      async openCounts(tenantIds) {
+        if (tenantIds !== undefined) {
+          if (!Array.isArray(tenantIds) || !tenantIds.every(isUuid)) {
+            throw new TypeError('failures.openCounts: tenantIds are UUIDs');
+          }
+          if (tenantIds.length === 0) return { total: 0, byTenant: new Map() };
+        }
+        const { rows } = await db.executeSql(
+          `select tenant_id::text as tenant_id, count(*)::int as n from jobs.failures
+            where state = 'open' and ($1::uuid[] is null or tenant_id = any($1::uuid[]))
+            group by tenant_id`,
+          [tenantIds === undefined ? null : [...tenantIds]],
+        );
+        const byTenant = new Map<string, number>();
+        let total = 0;
+        for (const r of rows as { tenant_id: string | null; n: number }[]) {
+          const n = Number(r.n);
+          total += n;
+          if (r.tenant_id !== null) byTenant.set(r.tenant_id, n);
+        }
+        return { total, byTenant };
       },
     },
 

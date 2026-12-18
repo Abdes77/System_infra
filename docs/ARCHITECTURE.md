@@ -45,7 +45,7 @@ workflow      -> (none)
 records       -> db
 permissions   -> records (only /expr and /model), db (only from permissions/server)
 config        -> records (/expr, /model, /formula), permissions, db (only from config/server), workflow, formula (index, parse, check)
-print         -> records (/expr, /model), config
+print         -> records (/expr, /model), config, formula (/parse, /check, /eval)
 api-contract  -> records (/expr, /model), permissions, config
 blocks        -> ui, i18n, records (/expr, /model), config, db (/id only), print
 runtime       -> blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), print
@@ -487,6 +487,20 @@ Tenants never read `platform.fx_rates`. Track T14E reads rates only through `fx_
 tenants' own rates are tenant data.
 
 `pingDb` (`packages/db/src/platform-api.ts`) now waits for the cancel of a timed-out ping before it gives the connection back, so a late cancel cannot stop an unrelated query on the shared pool (track TFX1).
+
+**Fleet tables (track T11D).** Migration `platform/1110_fleet_health.sql` adds three platform
+tables (the staff database; no tenant data, no `tenant_id` column to protect): `platform.tenant_health`
+(one row per tenant, primary key `tenant_id` with `on delete cascade`: `refreshed_at`, `state` in
+`ok|watch|bad`, `reasons` jsonb, `last_active_day`, the counts of 7 and 30 days, `records`, `seats`,
+`storage_bytes`, `open_job_failures`, `config_version`, `pins`; index `(state, tenant_id)`; the
+restore keeps it, `RESTORE_OUTSIDE`), `platform.alerts` (`id`, `key`, `rule`, `severity`, `code`,
+`subject_kind`, `subject_id`, `params`, `first_seen_at`, `last_seen_at`, `resolved_at`,
+`acknowledged_at`, `acknowledged_by`, `notified_at`; the partial unique index `alerts_open_key_idx`
+on `key where resolved_at is null` lets one open alert exist per key) and `platform.isolation_checks`
+(`id`, `checked_at`, `ok`, `duration_ms`, `databases` jsonb; rows older than 90 days are deleted by
+the daily sweep). Migration `platform/1205_fleet_staff_permissions.sql` adds the staff permissions
+`fleet.read` and `alerts.manage` to the `owner` and `support` rows of `staff.roles` (idempotent,
+bumps `version`). Details in the section "The fleet tick, health and alerts (track T11D)" at the end.
 
 ## 4. Tenant context and request path
 
@@ -1423,6 +1437,25 @@ The grant `config.edit.workflows` opens draft operations on workflows (`grantOfK
 
 `packages/config/package.json` has `"sideEffects": false`. The client shell must not hold the formula parser: a static import of it from `@erp/config` raised the shell from 278.16 kB to 317.94 kB gzip. With the flag the bundler drops `workflow-check.ts` from the shell, because nothing the first load imports calls it, and `tools/bundle/report.mjs` refuses a shell that holds the parser (`parserInShell`). Nothing changes on a screen in this track: the editor is track T08D and the engine track T08E.
 
+### The workflow editor's logic (track T08D)
+
+Track T08D built, in chain B (18 December 2026), only the logic under the deferred workflow editor; its screens wait for the owner's mockups (`autobuild/UI_DEFERRED.md`, old T08DS01 to old T08DS09; builder rule 16). No screen, page, block visual, catalog text, browser test, API procedure, table, migration or feature key was added. Everything below is pure, proven by unit tests, and reuses what `@erp/workflow` (T08B) and the builder already had.
+
+The model of a workflow is on the subpath `@erp/workflow/editor` (`packages/workflow/src/editor/index.ts`, entry `./editor` in `packages/workflow/package.json`), not in the stable entry: the public names of `@erp/workflow` are stable from T08B (design part 8, section 10.2; the list of 4.2a), pinned by `packages/workflow/test/exports.test.ts`, so the editor model may grow without touching that contract. The subpath holds explicit named exports only, never `export *`. All of `packages/workflow/src/` is browser code; the dependency-cruiser rule `workflow-browser-core` refuses a Node built-in there.
+
+The lane model (`src/editor/tree.ts`): `workflowTreeLanes(body)` draws the top lane from `start` and, under each branching step, one headed lane per outcome of `outcomesOf` (`then`/`else`, `approved`/`rejected`), each a chain of `next`. A lane member is `WorkflowTreeLaneMember` (`start` or an outcome other than `next`). A branching step has no `next`, so it is always the last card of its lane, and a lane ending in one is not `open`. The edits `workflowTreeInsert` (at a `WorkflowTreePosition`), `workflowTreeMove` (up or down within its lane) and `workflowTreeRemove` (a step with its lanes, returning the removed ids depth first), with the preview `workflowTreeRemoval` (the ids a removal would take, for the count the confirmation shows), keep one promise: an edit of a body whose `treeIssues` is `[]` returns a body whose `treeIssues` is `[]`, or it is refused and changes nothing. They are correct by construction and do not check their own result; 20 chains of 50 seeded random edits (`test/editor/tree-random.test.ts`) check them against `treeIssues`. An input that is not a tree (a failed `workflowBodySchema` parse or any tree code of `bodyIssues`) is refused as `not_a_tree`; other issues of the input (a name, an empty formula of a fresh step) do not stop an edit. The refusal codes are `not_a_tree`, `unknown_step`, `unknown_lane`, `bad_position`, `lane_closed`, `too_many_steps`, `duplicate_step`, `invalid_step`, `name_taken`, `unknown_name`, `name_in_use` (with the `steps` that use the name), `at_edge` and `branch_last`. A branching step inserted mid-lane adopts the rest of the lane under its first outcome; a move never passes a branching step.
+
+Starting points and starters (`src/editor/starters.ts`): `workflowStarterBody(kind, input)` gives the body of one of the five `WORKFLOW_STARTER_KINDS` (record created, a field changes, schedule, button, outside call): its trigger, `enabled: false`, no steps and no `start`, or `null` when an input is missing or the body would not pass `workflowBodySchema` and `treeIssues`. A schedule starts daily at 08:00 in the given time zone. `workflowStarterStep(type, input)` gives the fresh step "Add step" inserts for every type of `stepTypes()`, without links or `saveAs`. Names and texts always come from the caller. `workflowDuplicateBody(body, newId, name?)` (`src/editor/duplicate.ts`) copies a body with a fresh id from the injected id function for every step, links and `start` remapped, the tree kept and the copy disabled. `workflowScheduleNextRuns(trigger, after, count = 5)` (`src/editor/schedule.ts`) is `nextRunAt` applied repeatedly, with no second schedule calculation. `workflowStepTypesOffered(features)` and `workflowStarterKindsOffered(features)` (`src/editor/offers.ts`) read the tenant's feature keys through `workflowFeatureUnits`; nothing is offered without `workflows.core`.
+
+The builder's side is `packages/builder/src/workflow-editor/` (plain `.ts`, no React, no catalog text):
+
+- `ops.ts`: the draft operations of kind `workflow`, `workflowAddOps`, `workflowUpdateOps`, `workflowRemoveOps` and `workflowDuplicateOps` (a copy through `workflowDuplicateBody`), sent through `DraftStore.applyOps` and `DraftSource.apply` (`builder.draftApply`) with the draft's `rev` as `expectedRev`. The key rule: `workflowKey` slugs the English name (`workflow` when there is none) with the tenant prefix, made free among `workflowTakenKeys` (keys are unique per kind), and falls back to `<prefix>workflow_<last 8 hex of the id>` when the key would not fit `KEY_PATTERN`, as `roleKey` does.
+- `list.ts`: `workflowObjectsOf` (the live workflows by key, then id) and `workflowListRows` (id, key, name, enabled, the trigger's key facts `WorkflowTriggerFacts`, step count, issue count and codes).
+- `button.ts`: `workflowButtonChoices(objects, blockTypeId)`, the button workflows a block can run (no type, or the block's type), each with `takesRecord`; `workflowRunAction(choice, recordId?)` builds the existing `runWorkflow` action of `packages/runtime/src/actions.ts` and leaves out the record operand for a workflow without a type, which `workflows.start` would refuse.
+- `issues.ts`: `workflowDraftIssuesById` groups draft issues by live workflow, and `workflowIssuePlaces` places a body's issues at the workflow, its trigger or a step. `workflowValidationIssues(error)` reads the issues of a `VALIDATION` error from `source.publish`, and `workflowPublishRefusals(issues, objects)` reads them into `WorkflowRefusals`: per workflow the code, the missing rights of `run_as_exceeds` as `WorkflowMissingRight` data, the body paths of `invalid_formula` and `missing_ref`, an `unreadable` flag, and `tooManyActive` for `too_many_active` at `objects`. The refusals are read from the `message` JSON that `packages/server/src/workflows/publish-check.ts` writes; the builder mirrors its shapes (and `CoverIssue` of `@erp/permissions`) as local types, and `packages/server/test/workflows/publish-refusal-reader.test.ts` feeds the reader the real check.
+
+The draft issues of a workflow are only at `objects.<id>` (the draft check and the publish check write there; a publish refusal is exactly `objects.<id>`, a draft issue may be below it). The place of a step inside the body comes from the issue's body path (`steps.<step id>…`, `trigger…`), never from a second path scheme.
+
 ### Views in the configuration (track T09B)
 
 A view is a configuration object: a saved filter, sort, set of columns, grouping and measures over one record type. `OBJECT_KINDS` of `@erp/config` ends with `'view'` after `'workflow'`; its body is `ViewBody` (`name`, `typeId`, and optional `filter`, `sort`, `columns`, `groupBy`, `thenBy`, `measures`, `roles`), checked by `viewObjectBodySchema`. The references of a view (`typeId`, every field in its filter, sort, columns, grouping and measures) are listed by `refsOf` and `viewFieldRefs`, so an unknown or removed reference is refused like any other. The issue code `invalid_view` has five messages (`VIEW_ISSUE_MESSAGES`, checked in this order, the first kept per path): `field_of_other_type`, `measure_needs_number`, `not_groupable`, `not_sortable`, `group_without_measure`. The draft grant for the kind is `config.edit.pages` (`grantOfKind('view')`); a view is a feature of its own: the key `views.core` (starts off), and `featureIssue` of `builder.draftApply` refuses an add, update, remove or restore of a view for a tenant without it, through the same `touches(op, kind)` rule as theme and workflow.
@@ -1622,6 +1655,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `print` (feature `print.emails`) | `emailPreview` (track T10A, design part 10, 4.2: the subject, HTML and text of an e-mail template, a page whose root is `email.document`, built in the request with the request's own access and the preview header as `preview`; a hidden field is blank in all three, a page that is no e-mail template, one the caller's configuration does not hold and a record the caller's store does not return are `NOT_FOUND`; writes and sends nothing) |
 | `print` (feature `core`) | `outputGet`, `outputList`, `outputDownload` (the caller's own files only; `outputDownload` follows the copy rule of permissions.md §5.2: `print_not_ready` until done or after it expired, `print_stale` when the caller's `permissionsVersion` changed or their store no longer returns the record, else a 60-second download link) |
 | `print` (feature `files.attachments`) | `outputAttach` (track T10A, design part 10, 2.21: one of the caller's own `done`, unexpired, unattached outputs that passes the copy rule of `outputDownload`, else `NOT_FOUND`, `print_not_ready` or `print_stale`; the field must be an `attachment` field of the type the caller sees and may write, else `unknown_field`, `not_attachment` or `read_only`; three steps: one `commitChange` makes the file kind `attachment` with `created_at` now, then the caller's `store.update` adds its id to the field (T03's claim, refused as `records.update` refuses), then one `commitChange` sets the output's `attached_at` with audit and event `print.attached`; any failure after the first step puts the kind back to `print_output` unless a record claimed the file, and the daily `print.outputs.cleanup` repairs a crash between the steps; answers `{ row }` as `records.update`) |
+| `reports` (feature `reports.export`) | `export` (track T10B, design part 10, 2.6, 2.25 to 2.27 and 4.3: the page comes only from the caller's resolved configuration and must hold a `report.*` block, else `NOT_FOUND`, as is every page while the tenant lacks `reports.pages`; `vars` hold only names the page declares, each a value of the declared type or null (`vars.<name>` `invalid`), at most 2,000 bytes (`vars` `too_large`), and are only compared by the blocks' own filters; refused as `print.render` is with `print_preview`, `print_unavailable` and `too_many`, the limit of 10 counting prints and exports together; one `commitChange` writes the output row (source `report`), the audit `report.export_requested` `{ outputId, pageId, format }` and the job `reports.export.pdf` or `reports.export.xlsx`, which makes the file as the person) |
 | `inbox.settings` (feature `inbox.core`, grant `customize`) | `get`, `bind` (track TINB, design part 36 §5: `get` answers `{ bound, bindings, issues }`; `bind` stores the ids of the published types `inbox_conversation`, `inbox_message`, `lead` or answers `VALIDATION` with one issue per key) |
 | `inbox.channels` (feature `inbox.core`, grant `customize`) | `list`, `create`, `update`, `remove`, `test` (the handler also needs the kind's own key, `inbox.email` or `inbox.test`, else `VALIDATION` `feature_off`; `create` needs a binding (`inbox_not_bound`), claims the route of the account in `platform.inbox_routes` before the row is written and releases it when the write fails (`inbox_route_taken` when held); `remove` releases it after the row is gone; secrets are sealed in the row's box and only `secretNames` are answered or audited; `test` at most 10 per channel per hour, `rate_limited`) |
 | `inbox.test` (feature `inbox.test`, grant `customize`) | `receive` (`channelId`, `from`, `text`; stages an inbound message on a test channel with `stageInbound`; `{ messageId }`) |
@@ -2164,6 +2198,21 @@ event of the same topic that no handler takes; the staff audit log gets the proc
 `via: command`). Every outcome leaves both, a failure included. `tools/tenant-restore/cli.ts` prints
 codes and totals only.
 
+**Fleet, alerts and isolation procedures (track T11D).** Six staff procedures, defined in
+`packages/api-contract-admin/src/contract.ts` and implemented in
+`packages/server-admin/src/procedures/fleet.ts`: `fleet.overview`, `fleet.health` (`{ tenantId,
+days? }`), `alerts.list` and `isolation.checks` need `fleet.read`; `alerts.acknowledge` and
+`isolation.run` need `alerts.manage`. Both permissions are held by `owner` and `support` (migration
+`1205`, `STAFF_ROLES.support`). The four reads are in `READ_ONLY_PROCEDURES`. The two writes leave
+one audit row each (`alerts.acknowledge` target `alert:<id>`, `isolation.run` target
+`isolation_check:<id>`); a malformed id or cursor answers `VALIDATION` before any lookup. No
+procedure returns record data. `tenants.list` gets the optional input `health: 'ok'|'watch'|'bad'`
+(it narrows to active tenants whose snapshot has that state; `total`, the cursor and the paging
+keep their meaning) and each summary gets the optional field `health: { state, reasons } | null`
+(null without a snapshot; a closed tenant is never in a `health` filter result). `isolation.run`
+calls `runIsolationCheck` and answers `isolation_running` while another check holds the lease. The
+screens that call these are deferred (`autobuild/UI_DEFERRED.md`).
+
 ## 14. Client platform
 
 - **Installable app.** (Since part 4 the server answers the manifest per hostname and the build
@@ -2558,6 +2607,15 @@ Track T02A (section 20.13): K1 also counts the registered jobs and fails while o
 
 Track T02B (section "Record storage and large lists", sub-section 16): K3 is read in the split layout and is "not measured" without a ready record index; KS1 `pnpm rehearse:split`, KS2 from `pnpm kpi:k3`, KS3 `records:slow`, KS4 `pnpm perf:writes`. The suite `test:legacy` runs the record store, the permission contract and the isolation suite in the old layout.
 
+Track T11D (section "The fleet tick, health and alerts"): KF1 (`pnpm kpi:fleet`) now also times the
+health query, page 2 of `tenants.list` with `health: 'watch'` (p95 of at least 40 runs, counted in
+the KF1 value), and KF2 is measured after it at 5,000 tenants: the fleet tick (`runFleetTick` with
+the real parts, an 8,000 ms budget, one minute between ticks, prefix `kf2`) must refresh the
+snapshot of every active tenant within 10 ticks and no tick may pass its budget
+(`tools/perf/fleet-tick-run.ts`; `KF2_STEP` labels the KPI_LOG row; `--gate` exits 1 on a miss).
+The K2 matrix covers `fleet.read` and `alerts.manage` for the six procedures (owner, support, no
+session), K1 has six `fleet:` cases (`packages/server/test/isolation/fleet.test.ts`).
+
 ## 18. Environment variables
 
 `.env.example` is complete: each variable has a line saying which hosting project needs it
@@ -2583,6 +2641,11 @@ Track TRST1 (section 13, "Restore one tenant"): `RESTORE_SOURCE` (admin and the 
 project of the platform and `main` tenant databases; `NEON_PROJECT_ID_<DATABASE ID>` for another
 tenant database), `NEON_API_URL` (empty: `https://console.neon.tech/api/v2`) and the secret
 `NEON_API_KEY` (the platform's Neon API key; it also runs `pnpm test:live restore-neon`).
+
+Track T11D (section "The fleet tick, health and alerts"): `ALERT_EMAILS` (admin project, and the
+staff worker's environment: comma-separated staff addresses that get the email of a warning or
+critical alert; empty means alerts are only shown in the app) and `FLEET_TICKS` (admin only; the
+staff worker runs fleet ticks unless it is `off`, read once at start; `.env.e2e` sets `off`).
 
 ## Outgoing calls and connectors (track T08A)
 
@@ -4245,6 +4308,24 @@ Track T10A builds on `packages/print` (track T10P) and adds the server half (`pa
 - **Blocks and text.** `BlockRuntime.print` (a `PrintRuntime`) and the hook `usePrint()` of `@erp/blocks` give a block the templates, the preview and the PDF request. Paper texts are in `packages/server/src/print/locales/` (English; `ar` falls back to it); screen texts are in the `print` namespace of the catalog.
 - **Screens.** The screens of this track (the print block screens, the progress dialog, "My files", the builder starters and the document preview) are deferred to the owner's mockups: `autobuild/UI_DEFERRED.md`, rows T10A.
 
+### Report pages and exports (track T10B)
+
+Track T10B adds report pages and their exports to `packages/print` and the server (design part 10, 2.22 to 2.27 and 4.3). It builds only data, logic, procedures and jobs: the screens are deferred to the owner's mockups (`autobuild/UI_DEFERRED.md`, rows T10B), and `reports.pages` and `reports.export` are off for every plan.
+
+- **A report is a page.** A report is a page of the caller's resolved configuration with at least one `report.*` block; there is no report object kind. Its parameters are the page variables (design 2.5, correcting decision 022): a period is two `date` variables, a choice or a person is one. Blocks read the variables through the page scope.
+- **The seven definitions.** `@erp/print/report` (`packages/print/src/report/`, settings half in `settings/`, entry `@erp/print/report/settings`) defines `report.params`, `report.table`, `report.pivot`, `report.chart`, `report.compare`, `report.list` and `report.export` (`reportDefs`, `registerReportBlocks`). Each is a print definition plus `sheet`, which gives the cells of its spreadsheet (`buildReportSheets`). The feature key is `reports.pages`; `report.export` has `reports.export`. The block `report.table` is the exemplar (its header comment is the pattern).
+- **Ranges.** `rangeFilter` (`range.ts`) turns the setting `range` (a date or date-time field and two page variables, both days inclusive) into two conditions with literal values: `gte` the first day and `lt` the day after the last. `blockFilter` builds the block's filter as a top-level `and` with the block's own filter first and the two range conditions last, the date-range shape that TS9 relies on (design 10.2). `comparisonRange` gives the range of the earlier period for `report.compare` (`null` unless both dates are real and in order). A variable that is no real `YYYY-MM-DD` date adds no condition; a date-time field gets stored instants (midnight in the person's time zone, in UTC).
+- **Calculated columns.** `planCalculated` (`calc.ts`) plans the formulas of a `report.table` over the measures of one row and `evalCalculated` evaluates them. `calc.ts` is the only file of the report entry that loads the formula parser and checker, so the dependency line is `print -> formula` (`/parse`, `/check`, `/eval`). A column with an issue prints empty and is counted (`calculatedInvalid`, paper text `reports:calculatedInvalid`).
+- **Two-level totals.** `store.totals` takes `thenBy` (a second grouping; without `groupBy` it is refused with `{ path: 'thenBy', code: 'needs_groupBy' }`); a group then carries `key2` (`docs/contracts/records.md` §6.7). The guard watches a total with `thenBy` as it watches one with `groupBy` (`totalsNeedsGuard`, §6.13). The API (`records.totals`), the blocks contract and the runtime pass `thenBy` through.
+- **The loader's report flag.** A totals need with `report: true` (`packages/server/src/print/load.ts`) asks the store for the exact count (`exactCount`), gives a measure over a field the person may not read as `null` in its column (an empty column with a notice; a need whose every measure is hidden still lists the groups with `null` values), names the keys (`key` and `key2`: references, people, periods) with labels, stops at the deadline of the export (`PrintDeadlineError`, never swallowed) and counts why a need came back empty (`empty` counters: `refused`, and the others). A need whose `groupBy` or `thenBy` is hidden or unknown, or on a type the person may not read, is `null`. Print templates never set the flag and load as before.
+- **Exports.** `exportReport` (`packages/server/src/reports/export.ts`) makes the file of one report output as the person who asked: the output row is read in the job's tenant (`source = 'report'`), the access is `printAccess` (a person who is no longer a member gives `print_member_missing`), and the page is built by `buildPrint`'s root `report`; a PDF goes through `renderPdf` after every read has ended, a spreadsheet through `buildXlsx`. The export has 15 seconds from its start (`REPORT_EXPORT_MS`); a passed deadline and a document or workbook over the limits of `@erp/print` (`PrintLimitError`: `PRINT_LIMITS`, such as 1,000 rows in one table of a PDF, 20 sheets, 100,000 rows in a sheet) give `report_too_large`. The caps cut the file instead of failing it: 1,000 groups in a total (more is `truncated`), 50 columns in a pivot (`maxColumns`, the rest add up in "Other") and 50 categories in a chart, 1,000 rows of a list in a PDF and 10,000 in a spreadsheet (the file says "first n rows"). The tenant must still have `reports.pages` (`report_feature_off`).
+- **Jobs.** `reports.export.pdf` (queue `pdf`) and `reports.export.xlsx` (queue `bulk`) (`packages/server/src/jobs/reports-export.ts`, feature `reports.export`, payload `{ outputId }`) claim the row, call `exportReport`, store the object as a `file_objects` row of kind `report_export`, mark the output `done` and write the audit `report.exported` and the event in one change. `renderer_failed`, `renderer_timeout` and unexpected errors are tried again (the last attempt fails the row, `print_failed` when no code is known); `report_too_large`, `report_feature_off`, `renderer_refused`, `renderer_missing`, a missing member, page or object store fail the row at once (`REPORT_FAIL_AT_ONCE`). The notification kinds `report.ready` and `report.failed` (feature `reports.export`, inbox on, e-mail and push off, link to the person's files) are sent in the change that finishes or fails the row, to the person only.
+- **Outputs.** A report output is a row of `tenant.print_outputs` with `source = 'report'`. It is kept for the person alone and downloaded under the copy rule of `docs/contracts/permissions.md` §5.2. It is not attachable: `print.outputAttach` refuses it with `{ path: 'outputId', code: 'report_not_attachable' }`. `print.outputs.cleanup` removes report outputs as it removes print outputs (seven days, failed rows, `print_timeout` after an hour).
+- **Procedure.** `reports.export` (`packages/api-contract/src/contract/reports.ts`, feature `reports.export`, effect `change`) takes `pageId`, `vars`, `format` (`pdf` or `xlsx`), `lang`, `timeZone` and `commandId`, and answers `{ outputId }`. It shares the limit of 10 queued or running files per person with `print.render` (`refuseTooMany`), is refused under the builder's preview header (`print_preview`) and without a store or renderer (`print_unavailable`), and a repeated `commandId` answers the first output.
+- **Audit of the CSV export.** `records.exportCsv` now writes the audit and event `records.exported` `{ typeId, rows, truncated }` in its own change before it answers (design 2.27; the MVP wrote nothing).
+- **Screens.** `BlockRuntime.reports` and `useReports()` (`packages/blocks/src/hooks.ts`) give a block `exportPage({ format })` for the current page and its variables (absent without the feature `reports.export`). The screen blocks over the definitions, the parameter bar, the starter "New report page" and the builder preview of calculated-column issues are not built (owner rule 16): they are listed in `autobuild/UI_DEFERRED.md`.
+- **Tests.** `packages/print/test/report/` (definitions, ranges, calculated columns, sheets, labels, right-to-left), `packages/server/test/reports/` (export, jobs, spreadsheets, permissions, `kpi.test.ts` for KB2), `packages/records/test/totals-then-by.kpi.test.ts` (KB1), `packages/permissions/test/matrix/part-10b.test.ts` (K2) and `packages/server/test/isolation/reports.test.ts` (K1).
+
 ## K3 repair (track TK3)
 
 TK3S01 measured the K3 grouped-total miss as noise: unchanged code ran the two totals
@@ -5030,6 +5111,105 @@ and `packages/server/test/isolation/workspace.test.ts`.
 Deferred (`autobuild/UI_DEFERRED.md`): the client app entry, the workspace blocks, `apps/workspace` and the
 bundle boundary.
 
+## The fleet tick, health and alerts (track T11D)
+
+Track T11D (`docs/design/part-11.md` sections 2.9, 2.20 to 2.22) adds the platform-level work of
+part 11: a snapshot of each tenant's health, alerts raised by rules, an email for the serious ones
+and an hourly isolation check. It all lives in `packages/server-admin/src/fleet/` and touches no
+tenant record.
+
+**The tick.** `runFleetTick(options)` (`fleet/tick.ts`) runs its parts in this order: `isolation`,
+`rules`, `credits`, `health`, `sweep` (`defaultFleetParts()`). `budgetMs` is the whole budget; no
+unit of work (a part, a page, a rule) starts with less than `FLEET_STOP_MARGIN_MS` (2 s) left, and
+a part checks the time it needs before it claims its slot, so a claimed slot is never skipped. A
+part that throws is reported by a code only and the tick goes on. The answer is `{ parts,
+stoppedEarly, elapsedMs, errors }`. Two callers: the admin cron route runs one after the queue
+drain with `min(20 s − elapsed, FLEET_CRON_BUDGET_MS = 12 s)` (also without the dispatch URL; the
+route answers `{ drain, fleet }`, the seam is `AdminDeps.fleetTick`), and the staff worker runs one
+every 30 seconds (`startFleetTicks`, `FLEET_WORKER_EVERY_MS`) with a budget of 20 s
+(`FLEET_WORKER_BUDGET_MS`), never two at once in a process, unless `FLEET_TICKS=off`. The worker
+stops its ticks before its jobs.
+
+**Cursors and claims.** Every unit of work is claimed on `platform.job_cursors` with one statement
+(`fleet/cursors.ts`: `claimSlot`, `claimPage`, `takeLease`, `releaseLease`): a compare-and-set
+(`update … where cursor is not distinct from <value read>` or `insert … on conflict do nothing`),
+so two processes never take the same slot or page; an unreadable cursor starts afresh. The names
+are `<prefix>.<part>` (default prefix `fleet`): `fleet.isolation`, `fleet.isolation.running` (the
+lease), `fleet.rule.<code>`, `fleet.credits`, `fleet.health`, `fleet.sweep`. A part that leaves
+work because the budget ran short reports `detail.stopped = 'budget'`.
+
+**Health.** `healthPart` refreshes every 15 minutes (`HEALTH_EVERY_SECONDS`) in pages of 100
+tenants (`HEALTH_PAGE_SIZE`), 8 reads at once, as `refreshHealthPage`: only active tenants, only
+reads (usage days, the open job failures through `QueueFailures.openCounts`, the published
+configuration version and pins, the plan limits). A tenant that cannot be read gets `watch` with
+the reason `unreadable`, and the others are still written. `healthOf(facts)` (`fleet/rules.ts`,
+`HEALTH_RULES`) gives the state: `errors_high` when the 7-day errors reach both a count and a
+share of the calls (watch from 10 errors and 0.5 %, bad from 50 and 2 %); `jobs_failing` (watch
+from 1 open failure, bad from 10); `near_limit` (watch, one per metric at 90 % or more of the
+limit); `inactive` (watch, no call for 14 days, counted from the creation day when there was
+none); `unreadable`. The state is the worst of the reasons. `readTenantHealth` reads one snapshot.
+
+**The alert engine** (`fleet/alerts.ts`). `defineAlertRule({ code, severity, subjectKind,
+everySeconds, params, evaluate })` declares a rule; `evaluate` returns the conditions that are true
+now, each with a `key`, a `subjectId` and `params`. `evaluateRules` opens new alerts, updates
+`last_seen_at` of the open ones and resolves the rule's open alerts whose key was not returned
+(an evaluator that throws resolves nothing). `raiseAlert` is one `insert … on conflict (key) where
+resolved_at is null do update` (the partial unique index decides between evaluators), and
+`resolveAlert`, `acknowledgeAlert`, `getAlert` and `listAlerts` complete it. Params are numbers,
+codes from a closed list, ids and dates only (`fitsParamKind`: `uuid`, `day`, `month`, `time`,
+`count`, `number`, `databaseId`, or a list of codes); anything else throws a `TypeError` and writes
+nothing, so an alert never holds tenant data or free text. The `rules` part (`rulesPart`)
+evaluates each rule of `FLEET_RULES` once per its interval, claiming the interval on a cursor.
+
+**The five rules** (`fleet/alert-rules.ts`): `tenant_bad` (warning, tenant, every 15 minutes: an
+active tenant's snapshot is `bad`; key `tenant_bad:<tenantId>`), `worker_down` (critical, database,
+every minute: a worker of kind `worker` or `staff` of a database reported in the last 24 hours and
+not in the last 5 minutes; key `worker_down:<databaseId>:<kind>`), `jobs_failing` (warning,
+platform, every 5 minutes: 20 or more open failures across all tenant databases; key
+`jobs_failing`), `isolation_defect` (critical, database, every 5 minutes: the newest isolation
+check of a database holds a defect or an error; key `isolation_defect:<databaseId>`) and
+`credits_pending` (info, platform, hourly: a month's credits computed and still not applied 6 days
+after the month ended; key `credits_pending:<month>`).
+
+**Alert text.** The title and body are not stored: `alertText(code, params)` fills them on the
+server from `packages/server-admin/src/fleet/locales/en.json` (`alerts.<code>.title|body`, the
+health reasons under `reasons.<code>`, the email lines under `email`) through `catalogText`
+(`packages/server/src/emails/text.ts`, the generic lookup of which `emailText` is a wrapper); an
+unknown code gets the generic text naming the code. Design 10 told part 19 to use
+`admin:alerts.<code>.title|body` of the admin catalog; that is not done, because the email and the
+procedures are on the server and the catalog of the admin app is built for screens (the reason is
+in `docs/DECISIONS.md`, T11D plan).
+
+**The email.** After the alert row is committed, a new `warning` or `critical` alert is sent once
+to each address of `ALERT_EMAILS` (comma-separated, each checked with `plausibleAddress`), through
+`sendEmail` as a platform message (no tenant, so no `emails_sent` row), key `alert:<id>:<index>`;
+`notified_at` is set when all were sent, and a failed send is retried by the next evaluation. `info`
+alerts send nothing. The link is `/alerts?id=<id>` (`alertLink`), a screen that is deferred. Without
+`ALERT_EMAILS` the alerts are only shown in the app and `notified_at` stays null.
+
+**The hourly isolation check** (`fleet/isolation.ts`). `isolationPart` runs once per hour (cursor
+`fleet.isolation`): with at least `ISOLATION_MIN_LEFT_MS` (6 s) of the budget left, and before it
+claims the hour, it runs `runIsolationCheck`: the lease `<prefix>.isolation.running` (15 minutes;
+a second check throws `IsolationRunningError`), then `probeIsolation` of `@erp/db` as `erp_admin`
+over each database of `platform.databases` (one call per database, so a failing database gets its
+own `error` code while the others are checked), one `platform.isolation_checks` row, and
+`isolation_defect` evaluated at once for those databases. The probe only reads and sets no role
+setting or tenant on a pooled connection. `isolation.run` runs the same check on request.
+
+**The daily calls.** `creditsPart` calls `runMonthlyCredits` once a day (UTC day), carrying its
+`resume` across ticks until it answers `done`, with a lease inside the `fleet.credits` cursor so two
+processes never run the day at once; this replaces the old statement that no cron calls the credits
+run (track T11C: the run is now called by this tick, `pnpm credits:run` stays for a manual run).
+`sweepPart` deletes `isolation_checks` rows older than 90 days once a day.
+
+**What the screens will call (deferred).** `fleet.overview`, `fleet.health`, `alerts.list`,
+`alerts.acknowledge`, `isolation.checks`, `isolation.run` and `tenants.list` with `health`; the
+screens are listed in `autobuild/UI_DEFERRED.md`.
+
+**Tests and numbers.** K1 has the six `fleet:` cases, K2 the staff rows of the six procedures; KF1
+(search 16.3 ms p95 at 5,000 tenants, target 200 ms) and KF2 (4,500 of 4,500 active tenants
+refreshed in 2 ticks, slowest tick 6,180.9 ms of its 8,000 ms budget); see
+`docs/BUILD_REPORT.md`, "Final build, track T11D".
 ## Module settings registry (track TSET)
 
 A module declares its settings once, as code; the platform validates them, resolves the value in force for a tenant, stores the tenant's own values, lets staff keep presets, and generates the documentation. Built by track TSET (`autobuild/SPEC.md` Q37.120 to Q37.126, design `docs/design/part-37.md`). No screen exists yet (`autobuild/UI_DEFERRED.md`). No module declares a setting yet: `MODULE_SETTINGS` is empty and `docs/SETTINGS.md` says so.
