@@ -210,3 +210,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-18 05:16 UTC: TDSN moved to a fresh container (session_016VpDmmVVFCQm8fLGDx3LCA): old container's verify 1,283 s on a clean DB. Continues at TDSNS14a attempt 2.
 - 2026-12-18 06:15 UTC: TSET PR 59 ready (head b56381db, green); independent review OK TO MERGE; merge request sent.
 - 2026-12-18 06:20 UTC: TSET merged (83b8b561, PR 59). findings.mjs --schema failure on main (T21B, chain B) routed by the owner's conversation to chain B; not repaired here.
+- 2026-12-18 06:22 UTC: started TS9A (place freed by TSET). All startable scaling tracks now running.
