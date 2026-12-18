@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-18T08:04:36Z",
+  "runner": "01LiNewz3fEXLSJVcNYBTDut",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "T21AS01",
+    "T21AS02",
+    "T21AS03",
+    "T21AS04",
+    "T21AS05",
+    "T21AS06a",
+    "T21AS06b",
+    "T21AS07",
+    "T21AS08",
+    "T21AS09",
+    "T21AS10"
+  ],
+  "watchdog": null
+}
