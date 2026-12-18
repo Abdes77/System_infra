@@ -32,4 +32,5 @@ export * from './layout/app-shell';
 export * from './layout/auth-layout';
 export * from './layout/in-app-link';
 export { cn } from './lib/utils';
+export * from './theme/design';
 export * from './theme/theme-provider';
