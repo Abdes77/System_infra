@@ -4,16 +4,7 @@
   "started_at": "2026-12-17T11:08:40Z",
   "runner": "01LiNex45w24XDyDwX6oydp4",
   "lean": true,
-  "current": {
-    "id": "T11AS09",
-    "phase": "review",
-    "attempt": 1,
-    "base": "da85d5face99a786fcde62933fc657edf7bd8ffe",
-    "issued": false,
-    "issued_at": "2026-12-18T04:18:14Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T11AS01": {
       "status": "todo",
@@ -77,8 +68,12 @@
       "review": "applied"
     },
     "T11AS09": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T08:01:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "dropped"
     },
     "T11AS10": {
       "status": "todo",
@@ -126,13 +121,5 @@
     "T11AS12"
   ],
   "watchdog": "trig_01Fbv1X3HbJEb3FXM64dCmJq",
-  "runner_started_at": "2026-12-17T11:08:47Z",
-  "last_failure": {
-    "id": "T11AS02",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T11AS02.md) says:\n# T11AS02: the owner function that creates, repairs and drops parts (1123), maintainDatedParts and pnpm db:parts\n\n## What blocks the step\n\nDesign 2.5 and this brief need `create table <part> (like <parent> including defaults including constraints)` inside the SECURITY DEFINER function `tenant_fn.dated_parts_maintain`, because the function runs for `erp_admin`, which cannot run DDL. Rule 2i of `packages/db/test/security/definer-rules.ts` says \"no statement that defines a type-bearing object\". It refuses every `create table` in a definer body, dynamic SQL included. `pnpm verify` runs that rule through `packages/db/test/security/definer-functions.test.ts`, which now fails with exactly one finding:\n\n```\nrule 2i: \"create table\" inside a string literal in tenant_fn.dated_parts_maintain(timestamp with time zone)\n```\n\nEvery other rule (1, 2a to 2h, 2j) passes on both new functions.\n\nI tried to add a narrow exception to rule 2i in `definer-rules.ts`. The permission system refused it as a change to a security check. Following rule 12, I did not try another route: no helper function outside the rule's scope, and no rewording of the SQL to slip past the regex. The owner has to decide one of th",
-    "log": null,
-    "at": "2026-12-17T18:19:30Z"
-  }
+  "runner_started_at": "2026-12-17T11:08:47Z"
 }
