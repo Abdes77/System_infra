@@ -90,8 +90,12 @@
       "review": "applied"
     },
     "TINB3S11": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T06:51:38Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "none"
     },
     "TINB3S12": {
       "status": "todo",
