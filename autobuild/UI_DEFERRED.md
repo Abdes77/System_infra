@@ -240,7 +240,7 @@ The rows of "Screens for later" in `autobuild/SPEC.md` of track TINB, as they st
 
 ### Track TINB3 (AI replies and takeover), added by TINB3S12
 
-The rows of "Screens for later" in `autobuild/SPEC.md` of track TINB3, as they stand there (owner rule of 9 December 2026, builder rule 16), and the one `UI_DEFERRED:` line of a step report (TINB3S04). The procedures they call are built and tested.
+The rows of "Screens for later" in `autobuild/SPEC.md` of track TINB3, as they stand there (owner rule of 9 December 2026, builder rule 16), and the `UI_DEFERRED:` lines of the step reports (TINB3S08's two lines are the two spec rows; TINB3S04 adds one). The procedures they call are built and tested.
 
 | Track | Step | What the screen must do | API procedures |
 | --- | --- | --- | --- |

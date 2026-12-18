@@ -4,16 +4,7 @@
   "started_at": "2026-12-15T16:40:34Z",
   "runner": "016VpDmjsqMwdUSDXVF3FMCR",
   "lean": true,
-  "current": {
-    "id": "TINB3S12",
-    "phase": "review",
-    "attempt": 3,
-    "base": "133c0d55d02cbfa0ef19d814ac7910b8dec362ba",
-    "issued": false,
-    "issued_at": "2026-12-18T07:59:42Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TINB3S01": {
       "status": "done",
@@ -107,8 +98,12 @@
       "review": "none"
     },
     "TINB3S12": {
-      "status": "todo",
-      "attempts": 3
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-18T09:33:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -127,13 +122,5 @@
   ],
   "watchdog": "trig_01GvwHMnRvSK7u66Zv4EzxLQ",
   "runner_started_at": "2026-12-15T16:40:41Z",
-  "last_failure": {
-    "id": "TINB3S12",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n… 24ms\n ✓ |browser| packages/print/test/blocks/email.test.ts (10 tests) 24ms\n ✓ |browser| packages/print/test/blocks/labels.test.ts (16 tests) 31ms\n ✓ |node-isolated| packages/permissions/test/read-only.test.ts (5 tests) 24ms\n ✓ |browser| packages/blocks/test/board/definition.test.ts (9 tests) 34ms\n ✓ |browser| packages/print/test/blocks/index.test.ts (5 tests) 22ms\n ✓ |browser| apps/client/test/push.test.ts (22 tests) 23ms\n ✓ |node-isolated| tools/kpi/test/k3-split.test.ts (11 tests) 27ms\n ✓ |browser| packages/workflow/test/template.test.ts (11 tests) 34ms\n ✓ |browser| packages/formula/test/imports.test.ts (11 tests) 21ms\n ✓ |browser| apps/admin/test/staff-catalog.test.ts (34 tests) 8ms\n ✓ |browser| packages/einvoice/test/golden.test.ts (7 tests) 24ms\n ✓ |node-isolated| tools/credits/test/run.test.ts (10 tests) 22ms\n ✓ |node-isolated| packages/jobs/test/registry.test.ts (26 tests) 19ms\n ✓ |browser| packages/einvoice/test/participant.test.ts (40 tests) 13ms\n ✓ |browser| packages/money/test/table.test.ts (119 tests) 19ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |browser| packages/print/test/blocks/columns.test.ts (4 tests) 9ms\n ✓ |node-isolated| packages/server/test/jobs/registry.test.ts (6 tests) 11ms\n ✓ |browser| packages/builder/test/forms/expr-id-lists.test.ts (11 tests) 15ms\n ✓ |node-isolated| packages/server/test/connectors/registry.test.ts (6 tests) 10ms\n ✓ |node-isolated| packages/permissions/test/grants.test.ts (13 tests) 16ms",
-    "log": "autobuild/logs/TINB3S12.build.2.log",
-    "at": "2026-12-18T07:44:27Z"
-  },
   "taken_over_at": "2026-12-18T07:45:23Z"
 }

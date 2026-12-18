@@ -2774,6 +2774,8 @@ Track TINB3 builds AI replies and takeover in the unified inbox: tenant tables `
 
 Reused from main instead of ported (`docs/DECISIONS.md`, lines "TINB3 (15 December 2026)"): the AI SDK loop and mock model (`runModelSteps`), the daily AI limit and usage counters, `queueOutbound` drafts and the `inbox.send` job, the job retry-after for the debounce, the notifications and the record store with hidden fields.
 
+Also reused from main (review of TINB3S12, from the same `docs/DECISIONS.md` lines): the lead timeline (`leadTimeline`) and the inbox's system store, the notifications' `notify` and `recipientAccess`, the channel adapters' typing and read receipts, the opt-out column `opted_out_at` and the time-zone helper of `@erp/money`.
+
 Readings of TINB3S11 (`autobuild/reports/TINB3S11.md`, `docs/KPI_LOG.md`):
 
 | Measure | Reading | Target | Verdict |
@@ -2794,3 +2796,5 @@ Readings of TINB3S11 (`autobuild/reports/TINB3S11.md`, `docs/KPI_LOG.md`):
 Not verified: no live model call. There is no Anthropic key in the build, so every turn ran on the AI SDK's mock model; the quality of real replies, the real latency of a model and the cost per turn are unmeasured. `frozen:reviewed` needed a non-shallow clone (recorded in `docs/DECISIONS.md`).
 
 Reviews: TINB3S01 to S10 were each reviewed by an agent that did not see the work, on Opus at `high` (`autobuild/reports/TINB3S*.review.md`); the review of S10 found F-29 (`handOver` held for a limited time), repaired in the same step. Fable second looks are owed for them (`autobuild/FABLE_OWED.md`, rows of TINB3).
+
+More precisely (review of TINB3S12): TINB3S10 is the independent whole-track review; F-29 is medium (a failed turn's handover turned a member's hold into the AI's own, so an AI message queued before the takeover was sent), recorded in `docs/security/findings.json` and closed by `packages/server/test/inbox/ai/takeover.test.ts`. The Fable second looks owed are for the reviews of tenant isolation and permissions (TINB3S01 and S06 to S10) and for the plan review and the build retries of S01 and S02 run on Opus instead (`autobuild/FABLE_OWED.md`, rows of TINB3).
