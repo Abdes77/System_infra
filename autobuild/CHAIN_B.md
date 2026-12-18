@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-18 04:46: T11D paused at T11DS04 (attempt 1 of 4): verify timed out at the 1,000 s gate with its own code green (32,729 passed, test phase 1,038 s; the track's 12 new files take 3.5 s). Decision: move it to a fresh container as with T06A (save the work as a patch; a new session takes over). Note: verify on main+tracks is creeping up (gates 792–943 s on several branches), so a verify-speed repair of main will soon be needed. It is not a chain B track; reported to the owner.
+
 - 2026-12-18 02:24: T09B merged (PR #56, d7e5fb28), clean-copy gate all pass (autobuild/merge-checks/T09B.md). No place is free: T09D already took T09B's place at 23:38, so ten tracks are running. T21A's branch was fast-forwarded and it starts at the next free place.
 
 - 2026-12-18 01:56: T09B (PR #56, 8bf710d5): GitHub verify red on one case outside the track, packages/records/test/scope-index-review/implies.test.ts "over 4,000 generated rules" (5.1 s against its 5 s case limit on the 4-vCPU runner; the load case recorded at TVSP close). Decision: chain B's gate is the clean-copy run its instructions name, so GitHub's result is information. T09B pushes nothing and does not touch the case (chain rule 7). If the clean copy fails on it too, the case goes to the owner as a repair for main.
