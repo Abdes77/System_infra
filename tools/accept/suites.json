@@ -64,7 +64,7 @@
       "id": "rehearse:recovery",
       "command": "pnpm rehearse:recovery",
       "step": "T01CS04",
-      "timeout": 150
+      "timeout": 60
     },
     {
       "id": "staff-roles",
@@ -442,7 +442,7 @@
       "id": "billing-stage:matrix",
       "command": "pnpm test packages/server/test/billing-stage/matrix.test.ts",
       "step": "T01AS05",
-      "timeout": 150
+      "timeout": 60
     },
     {
       "id": "workflow-format",
@@ -473,6 +473,18 @@
       "command": "ERP_KW=1 pnpm test packages/server/test/workflows/leak.test.ts packages/server/test/workflows/exactly-once.test.ts packages/server/test/workflows/latency.test.ts packages/server/test/workflows/triggers.test.ts packages/server/test/workflows/flow.test.ts packages/server/test/procedures/workflows.test.ts",
       "step": "T08ES15",
       "timeout": 360
+    },
+    {
+      "id": "portal:signin",
+      "command": "pnpm test packages/server/test/portal/signin.test.ts",
+      "step": "T20AS09",
+      "timeout": 60
+    },
+    {
+      "id": "portal:containment",
+      "command": "pnpm test packages/server/test/portal/containment.test.ts",
+      "step": "T20AS10",
+      "timeout": 60
     }
   ]
 }
