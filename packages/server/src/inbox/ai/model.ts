@@ -11,14 +11,21 @@
 //
 // The turn goes to the tenant's route (`routeOf` of the runtime's features, as `ai.ask` and the
 // knowledge extraction do; T13C's third closing merge): a tenant with `ai.route_eu` is served on
-// the eu route or not at all, never on the default route.
+// the eu route or not at all, never on the default route. The reply job passes the route it read
+// from the runtime row it checked readiness with (read now, not from the 30 s cache), so the
+// check and the turn cannot see two different routes (inbox route review).
 //
 // `inboxModelTurn` is never called inside a transaction: a model call takes seconds and holds no
 // lock. The caller (the reply job) reads what it needs, commits, calls the model, then writes the
 // outcome in a new transaction.
 
 import type { ToolSet } from 'ai';
-import { type ModelStepsResult, runModelSteps, type StepsMessage } from '../../adapters/model.ts';
+import {
+  type AiRoute,
+  type ModelStepsResult,
+  runModelSteps,
+  type StepsMessage,
+} from '../../adapters/model.ts';
 import { routeOf } from '../../ai/route.ts';
 import { countDaily, DEFAULT_DAILY_REQUESTS } from '../../ai-limit.ts';
 import { type RuntimeReader, runtimeReader } from '../../middleware/tenant-state.ts';
@@ -65,6 +72,11 @@ export interface InboxModelTurnInput {
   /** The turn's tools (`turnTools`), each with its `execute`. */
   tools: ToolSet;
   signal?: AbortSignal;
+  /**
+   * The tenant's route as the caller read it from the tenant's runtime row; `routeOf` of the
+   * runtime reader's features when absent.
+   */
+  route?: AiRoute;
 }
 
 /** The tenant's daily AI allowance and its route, from the platform runtime. */
@@ -79,7 +91,9 @@ async function tenantAi(tenantId: string) {
 /** One AI turn of the inbox: counted, limited, at most `INBOX_MAX_STEPS` steps. */
 export async function inboxModelTurn(input: InboxModelTurnInput): Promise<ModelStepsResult> {
   const at = inboxModelHooks.now();
-  const { limit, route } = await tenantAi(input.tenantId);
+  const tenant = await tenantAi(input.tenantId);
+  const { limit } = tenant;
+  const route = input.route ?? tenant.route;
   if (!(await countDaily(input.tenantId, limit, at))) {
     throw new InboxAiLimitError(input.tenantId, limit);
   }

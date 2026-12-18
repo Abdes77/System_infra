@@ -34,7 +34,8 @@
 // stand-in text never reaches a customer; a failed `queueOutbound` repairs only the run's own turn.
 // T13C's third closing merge: the real model is the one of the tenant's route (`routeOf` of its
 // features): a tenant with `ai.route_eu` and no eu route configured gets no turn, never one on the
-// default route.
+// default route. The turn runs on the route of that same row (passed to `decideTurn`), never on one
+// read again from the runtime reader's cache (inbox route review).
 import { platformApi, type TenantRuntime } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
@@ -122,8 +123,10 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
     await answerOptOut(ctx, conversationId, optOut);
     return;
   }
-  // No real model: no turn at all (the stand-in's text is never sent to a customer).
-  if (!stepsModelReady(routeOf(runtime.features))) return;
+  // No real model: no turn at all (the stand-in's text is never sent to a customer). The turn
+  // runs on this same route, read from this row, not from the runtime reader's 30 s cache.
+  const route = routeOf(runtime.features);
+  if (!stepsModelReady(route)) return;
   const gate = await readGate(ctx.db, conversationId);
   if (!gate) return;
   // 2. The debounce.
@@ -159,7 +162,7 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       // 5-6. The decision; the model, if asked, within its budget and the run's signal.
       const budget = replyHooks.modelBudgetMs ?? REPLY_MODEL_BUDGET_MS;
       const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(budget)]);
-      decision = await decideTurn(ctx.tenantId, context, claim.aiMode, signal);
+      decision = await decideTurn(ctx.tenantId, context, claim.aiMode, signal, route);
       if (target && decision.outcome !== 'replied') {
         await showPresence(ctx.db, target, settings, 'off');
       }

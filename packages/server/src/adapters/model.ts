@@ -32,11 +32,12 @@
 // AI SDK `generateText` call with tools that carry their own `execute` and `stopWhen:
 // stepCountIs(maxSteps)`, so the SDK runs the steps, the tool calls and the retries; the last
 // step may not call a tool, so a turn always ends with text. Its model is `modelHooks.languageModel`
-// when a test set it, the Anthropic model of `AI_MODEL` with a key, and otherwise a stand-in built
-// with the SDK's `MockLanguageModelV4` that answers the text of the fixtures above. It takes the
-// same optional bounds as `askModel` (the output cap, signals, a timeout, the SDK's retries), and
-// the same `route`: on `eu` its model is the eu route's Bedrock model (`bedrockModel`, the same
-// settings and checks as an `askModel` turn), never the default route's (third closing merge).
+// when a test set it, the Anthropic model of `AI_MODEL` with a key, and with no AI setting at all a
+// stand-in built with the SDK's `MockLanguageModelV4` that answers the text of the fixtures above
+// (a live default turn without a key is `route`, as `askModel`'s). It takes the same optional
+// bounds as `askModel` (the output cap, signals, a timeout, the SDK's retries), and the same
+// `route`: on `eu` its model is the eu route's Bedrock model (`bedrockModel`, the same settings
+// and checks as an `askModel` turn), never the default route's (third closing merge).
 import { createAnthropic } from '@ai-sdk/anthropic';
 import {
   APICallError,
@@ -915,15 +916,23 @@ export function stepsModelReady(route: AiRoute = 'default'): boolean {
 }
 
 /**
- * The model of a `runModelSteps` turn: the test's, else the route's. An eu turn in live mode takes
- * the eu route's Bedrock model or throws `route`; it never uses `ANTHROPIC_API_KEY`.
+ * The model of a `runModelSteps` turn: the test's, else the route's. As `askModel`, the stand-in
+ * answers only when no AI setting is set at all; in live mode an eu turn takes the eu route's
+ * Bedrock model or throws `route` (it never uses `ANTHROPIC_API_KEY`), and a default turn without
+ * `ANTHROPIC_API_KEY` throws `route` rather than answer with the stand-in (inbox route review).
  */
 async function stepsModel(route: AiRoute): Promise<LanguageModel> {
   if (modelHooks.languageModel) return modelHooks.languageModel;
-  if (route === 'eu') return liveMode() ? bedrockModel('primary') : standInModel();
+  if (!liveMode()) return standInModel();
+  if (route === 'eu') return bedrockModel('primary');
   const key = process.env.ANTHROPIC_API_KEY;
-  if (key) return anthropicModel(key);
-  return standInModel();
+  if (!key) {
+    throw new ModelUnavailableError(
+      'route',
+      'model: ANTHROPIC_API_KEY is not set for the default route',
+    );
+  }
+  return anthropicModel(key);
 }
 
 const modelIdOf = (model: LanguageModel): string =>

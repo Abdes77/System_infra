@@ -14,6 +14,7 @@ import type { JobContext } from '@erp/jobs';
 import type { ModelMessage } from 'ai';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  LAST_STEP_NOTE,
   ModelUnavailableError,
   modelHooks,
   runModelSteps,
@@ -112,6 +113,41 @@ function stubFetch(text: string): Seen[] {
   return seen;
 }
 
+/** A Messages API reply as Bedrock's invoke returns it. */
+const messagesReply = (content: unknown[], stop: string): Response =>
+  new Response(
+    JSON.stringify({
+      id: 'msg_route',
+      type: 'message',
+      role: 'assistant',
+      model: EU_MODEL,
+      content,
+      stop_reason: stop,
+      stop_sequence: null,
+      usage: { input_tokens: 30, output_tokens: 12 },
+    }),
+    { status: 200, headers: { 'content-type': 'application/json' } },
+  );
+
+/** Answers the requests in order with `replies`; returns the requests seen with their bodies. */
+function stubFetchSequence(replies: (() => Response)[]): (Seen & { body: string })[] {
+  const seen: (Seen & { body: string })[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: unknown, init?: { headers?: HeadersInit; body?: unknown }) => {
+      seen.push({
+        url: String(url),
+        headers: Object.fromEntries(new Headers(init?.headers ?? {}).entries()),
+        body: typeof init?.body === 'string' ? init.body : '',
+      });
+      const reply = replies[seen.length - 1];
+      if (!reply) throw new Error('unexpected request');
+      return reply();
+    }),
+  );
+  return seen;
+}
+
 const messages: ModelMessage[] = [{ role: 'user', content: 'When can you look at my roof?' }];
 
 beforeEach(() => {
@@ -173,6 +209,73 @@ describe('runModelSteps on the eu route', () => {
     expect(stepsModelReady('eu')).toBe(false);
     configure();
     expect(stepsModelReady('eu')).toBe(true);
+  });
+
+  it('keeps every step on Bedrock: a retried call, a tool step and the last no-tool step', async () => {
+    configure();
+    const seen = stubFetchSequence([
+      // A failed call the SDK retries.
+      () =>
+        new Response(
+          JSON.stringify({ type: 'error', error: { type: 'api_error', message: 'x' } }),
+          {
+            status: 500,
+            headers: { 'content-type': 'application/json' },
+          },
+        ),
+      // The first step calls a tool.
+      () =>
+        messagesReply(
+          [
+            {
+              type: 'tool_use',
+              id: 'toolu_1',
+              name: 'handoff_to_human',
+              input: { reason: 'Asked for the owner.', urgency: 'normal' },
+            },
+          ],
+          'tool_use',
+        ),
+      // The last step, which may not call a tool.
+      () => messagesReply([{ type: 'text', text: 'A person will call you.' }], 'end_turn'),
+    ]);
+    const actions: Parameters<typeof turnTools>[0] = [];
+    const result = await runModelSteps({
+      system: 'You answer.',
+      messages,
+      tools: turnTools(actions),
+      maxSteps: 2,
+      maxRetries: 1,
+      route: 'eu',
+    });
+    expect(seen).toHaveLength(3);
+    for (const request of seen) {
+      expect(request.url).toBe(`${BEDROCK}/model/${EU_MODEL}/invoke`);
+      expect(request.headers.authorization).toContain('Credential=AKIDTESTEU/');
+    }
+    expect(seen[2]?.body).toContain(LAST_STEP_NOTE);
+    expect(actions.map((a) => a.type)).toEqual(['handoff_to_human']);
+    expect(result).toMatchObject({ text: 'A person will call you.', steps: 2, modelId: EU_MODEL });
+  }, 30_000);
+
+  it('a default-route turn with only the eu route configured is refused, never the stand-in', async () => {
+    vi.stubEnv('AI_BEDROCK_REGION', 'eu-central-1');
+    vi.stubEnv('AI_BEDROCK_MODEL', EU_MODEL);
+    vi.stubEnv('AI_BEDROCK_ACCESS_KEY_ID', 'AKIDTESTEU');
+    vi.stubEnv('AI_BEDROCK_SECRET_ACCESS_KEY', 'secret-test');
+    const seen = stubFetch('never');
+    setMockFixtures([{ match: 'roof', steps: [{ text: 'We come on Monday.' }] }]);
+    expect(stepsModelReady('default')).toBe(false);
+    expect(stepsModelReady('eu')).toBe(true);
+    const error = await runModelSteps({
+      system: 'You answer.',
+      messages,
+      tools: turnTools([]),
+      maxSteps: INBOX_MAX_STEPS,
+    }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ModelUnavailableError);
+    expect((error as ModelUnavailableError).reason).toBe('route');
+    expect(seen).toHaveLength(0);
   });
 
   it('answers with the stand-in offline, without any request', async () => {
@@ -339,6 +442,22 @@ describe('the reply job on the eu route', () => {
     const conversationId = await inbound(w, testMessage({ text: 'Can you come on Monday?' }));
     configure();
     const seen = stubFetch('Yes, Monday morning works for us.');
+    await runReply(replyContext(w.t, conversationId));
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((s) => s.url.startsWith(`${BEDROCK}/`))).toBe(true);
+    expect((await turnsOf(w.t, conversationId)).map((r) => r.outcome)).toEqual(['replied']);
+  }, 60_000);
+
+  it('runs the turn on the route of the row it checked, not on a stale cached one', async () => {
+    const w = await world(['ai.route_eu']);
+    const conversationId = await inbound(w, testMessage({ text: 'Can you come on Tuesday?' }));
+    configure();
+    // The runtime reader's cache still holds the features from before `ai.route_eu` was granted.
+    inboxModelHooks.runtime = {
+      get: async () =>
+        ({ limits: {}, features: ['inbox.core', 'inbox.ai.reply'] }) as unknown as TenantState,
+    };
+    const seen = stubFetch('Yes, Tuesday works for us.');
     await runReply(replyContext(w.t, conversationId));
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every((s) => s.url.startsWith(`${BEDROCK}/`))).toBe(true);
