@@ -1117,6 +1117,109 @@
         "autobuild/FABLE_OWED.md"
       ],
       "review": null
+    },
+    {
+      "id": "TDSNS14c",
+      "title": "Acceptance of track TDSN on a full clone (replaces TDSNS14b, blocked on the shallow checkout): verify, the browser suite unchanged and green, K1, K2, K6, K4, the design KPIs and QDSN.8, the documents, the build report section",
+      "milestone": "M6",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Writes the build report section and runs the short acceptance commands, repairs nothing (code and documents protected) and reports BLOCKED on any failure, so sonnet at medium as the outline says, without a review; the gate's ordered checks, cheap first and the full browser suite last, are the measurement, and the duplicated K1, K2 and K6 runs (a few minutes each) are accepted so the report can quote readings. It replaces TDSNS14, blocked on the T13A warm-start spec, which TDSNS14a repaired: the brief and every check and limit are TDSNS14's, with the report-text check also requiring exactly one TDSN section and the word TDSNS14a. TDSNS14c repeats TDSNS14b unchanged after it was blocked only because the checkout was shallow (frozen.mjs --reviewed could not find old merge commits); the track session fetched the full history, and a first check now requires a full clone.",
+      "depends_on": [
+        "TDSNS01",
+        "TDSNS02",
+        "TDSNS03",
+        "TDSNS04",
+        "TDSNS05",
+        "TDSNS06",
+        "TDSNS07",
+        "TDSNS08",
+        "TDSNS09",
+        "TDSNS10",
+        "TDSNS11",
+        "TDSNS12",
+        "TDSNS13",
+        "TDSNS15",
+        "TDSNS14a"
+      ],
+      "covers": [
+        "QDSN.4",
+        "QDSN.5",
+        "QDSN.6",
+        "QDSN.8"
+      ],
+      "checks": [
+        "test \"$(git rev-parse --is-shallow-repository)\" = false || { echo 'the checkout is shallow: frozen.mjs --reviewed cannot find the merge commits of old CONTRACT lines'; exit 1; }",
+        "grep -q '^- TDSNS14c' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no - TDSNS14c: line'; exit 1; }",
+        "test \"$(grep -cxF '## Final build, track TDSN' docs/BUILD_REPORT.md)\" = 1 || { echo 'docs/BUILD_REPORT.md: not exactly one ## Final build, track TDSN section'; exit 1; }; test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track TDSN' && for w in 'TDSNS01' 'TDSNS10' 'TDSNS12' 'TDSNS15' 'QDSN.8' 'KDSN4' 'design.packs' 'design.manage' 'compact-dark-topbar' 'design-colors' 'KDSN1' 'KDSN2' 'K1' 'K2' 'K4' 'K6' 'Not verified' 'Left to the chain session' 'TDSNS14a' 'TDSNS14c'; do awk '/^## Final build, track TDSN$/{s=1} s' docs/BUILD_REPORT.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/BUILD_REPORT.md: missing $w\"; exit 1; }; done",
+        "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
+        "first=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TDSN' | head -1); first=${first:-HEAD}; m=$(git log --merges --first-parent --format=%H -n 1 $first..HEAD); base=${m:-$first}; test -z \"$(git status --porcelain -- e2e playwright.config.ts playwright.perf.config.ts playwright.pwa.config.ts tools/accept/suites.json)\" && git diff --quiet $base -- e2e playwright.config.ts playwright.perf.config.ts playwright.pwa.config.ts tools/accept/suites.json || { echo 'the browser suite changed during track TDSN'; exit 1; }",
+        "test \"$(grep -cxF '## Design packs (track TDSN)' docs/ARCHITECTURE.md)\" = 1 && test \"$(grep -cxF '## How to add a design pack' docs/HOWTO.md)\" = 1 && for w in 'packages/config/src/design/packs' '@erp/config/design' 'AppliedDesign' 'data-design' 'design.packs' 'design.manage' 'design.settingsSet' 'design.platformSet' 'platform_api.design_default' 'tenant.design_settings' '/api/design/default' 'design-colors' 'designOf' 'withPlatformDesignPack' 'QDSN.8' 'page-data-pages.test.tsx'; do awk '/^## Design packs \\(track TDSN\\)$/{s=1;print;next} /^## /{s=0} s' docs/ARCHITECTURE.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/ARCHITECTURE.md TDSN section: missing $w\"; exit 1; }; done && for w in 'packages/config/src/design/packs' 'registry.ts' 'common:design.packs' 'pnpm i18n:test-language' 'pnpm test packages/config/test/design' 'DESIGN_COLOR_TOKENS' 'styles.css' 'design-shadow' 'design-colors-allow.json' 'design.platformSet' 'design.settingsSet'; do awk '/^## How to add a design pack$/{s=1;print;next} /^## /{s=0} s' docs/HOWTO.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/HOWTO.md design pack section: missing $w\"; exit 1; }; done",
+        "grep -qF 'Design packs (track TDSN' autobuild/UI_DEFERRED.md && grep -F '| TDSN | TDSNS09 |' autobuild/UI_DEFERRED.md | grep -qF 'design.platformSet' && grep -F '| TDSN | TDSNS08 |' autobuild/UI_DEFERRED.md | grep -qF 'design.settingsSet' && grep -qF '| TDSN | TDSNS10 |' autobuild/FABLE_OWED.md && grep -qF '| TDSN | TDSNS10 (review) |' autobuild/FABLE_OWED.md && test \"$(grep -c '^- TDSNS13' docs/DECISIONS.md)\" -ge 1",
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/config/test/design packages/ui/test apps/client/test/design-tokens.test.ts apps/client/test/design-swaps.test.ts apps/client/test/design-switch.test.tsx apps/admin/test/design-switch.test.tsx apps/client/test/page-data-pages.test.tsx",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 220
+        },
+        {
+          "cmd": "mkdir -p .tmp; first=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TDSN' | head -1); first=${first:-HEAD}; m=$(git log --merges --first-parent --format=%H -n 1 $first..HEAD); base=${m:-$first}; git show $base:autobuild/kpi.json > .tmp/tdsn-kpi-main.json && pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k6 --gate && node -e \"const a=require('./.tmp/tdsn-kpi-main.json').K6.value, b=require('./autobuild/kpi.json').K6.value; console.log('K6 main ' + JSON.stringify(a) + ' now ' + JSON.stringify(b)); if (!(b.shellKb <= a.shellKb + 5)) { console.error('client shell grew by more than 5 kB gzip over main'); process.exit(1); } if (!(b.navP95Ms <= a.navP95Ms + 15)) { console.error('navigation p95 more than 15 ms over main'); process.exit(1); }\"",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k4 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:pwa",
+          "timeout_s": 420
+        },
+        {
+          "cmd": "mkdir -p .tmp; pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e > .tmp/tdsn-e2e-gate.log 2>&1; echo \"exit=$?\" >> .tmp/tdsn-e2e-gate.log; min=$(node -e 'console.log(require(\"./tools/accept/suites.json\").suites.find((s)=>s.id===\"test:e2e\").minPassed)'); tail -n 15 .tmp/tdsn-e2e-gate.log; grep -qx 'exit=0' .tmp/tdsn-e2e-gate.log && test \"$(sed -n 's/^ *\\([0-9][0-9]*\\) passed.*/\\1/p' .tmp/tdsn-e2e-gate.log | tail -n 1)\" -ge \"$min\" && ! grep -Eq '^ *[0-9]+ (failed|flaky|skipped|did not run)' .tmp/tdsn-e2e-gate.log && d=$(grep -Eo '[0-9]+ passed \\([0-9.]+[smh]\\)' .tmp/tdsn-e2e-gate.log | tail -n 1 | sed -E 's/.*\\(([0-9.]+)([smh])\\)/\\1 \\2/'); test -n \"$d\" && echo \"$d\" | awk '{ m = ($2 == \"h\") ? $1 * 60 : ($2 == \"s\") ? $1 / 60 : $1; if (m > 35.0) { print \"browser suite took \" m \" minutes (cap 35.0)\"; exit 1 } }'",
+          "timeout_s": 2250
+        }
+      ],
+      "protect": [
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-frozen.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/accept",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages",
+        "apps",
+        "tools",
+        "templates",
+        "docs/security",
+        "docs/acceptance",
+        "CLAUDE.md",
+        "docs/README.md",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "docs/HUMAN_TODO.md",
+        "docs/RUNBOOK.md",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/FABLE_OWED.md"
+      ],
+      "review": null
     }
   ]
 }
