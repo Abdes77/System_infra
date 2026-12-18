@@ -9,7 +9,12 @@ import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { testRecordTable } from '@erp/records/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type AskModelInput, type MockFixture, setMockFixtures } from '../../src/adapters/model.ts';
+import {
+  type AskModelInput,
+  type MockFixture,
+  ModelUnavailableError,
+  setMockFixtures,
+} from '../../src/adapters/model.ts';
 import {
   countDaily,
   DEFAULT_DAILY_REQUESTS,
@@ -309,6 +314,39 @@ describe('the limits', () => {
     expect(metric('ai_requests')).toBe(1);
     expect(metric('ai_tokens')).toBeGreaterThan(0);
     expect(metric('api_calls')).toBe(1);
+    // Two turns, counted per turn: the total is input plus output, and the task's own total.
+    expect(turns).toHaveBeenCalledTimes(2);
+    expect(metric('ai_input_tokens')).toBeGreaterThan(0);
+    expect(metric('ai_output_tokens')).toBeGreaterThan(0);
+    expect(metric('ai_tokens')).toBe(metric('ai_input_tokens') + metric('ai_output_tokens'));
+    expect(metric('ai_tokens.chat')).toBe(metric('ai_tokens'));
+    // The stand-in has no cache: those metrics are not added at all.
+    expect(mine.some((u) => u.metric === 'ai_cache_read_tokens')).toBe(false);
+    expect(mine.some((u) => u.metric === 'ai_cache_write_tokens')).toBe(false);
+  });
+
+  it('keeps the tokens of the turns made when the model fails after one turn', async () => {
+    const real = turns.getMockImplementation();
+    if (!real) throw new Error('test: the model spy has no implementation');
+    turns.mockImplementation(async (input) => {
+      if (turns.mock.calls.length >= 2) throw new ModelUnavailableError('provider');
+      return real(input);
+    });
+    try {
+      const res = await ask(ws.members.admin, 'How many deals do we have?');
+      expect(res.status).toBe(503);
+    } finally {
+      turns.mockImplementation(real);
+    }
+    const metric = (name: string) =>
+      usage
+        .filter((u) => u.tenantId === ws.tenantId && u.metric === name)
+        .reduce((n, u) => n + u.value, 0);
+    expect(turns).toHaveBeenCalledTimes(2);
+    expect(metric('ai_requests')).toBe(1);
+    expect(metric('ai_tokens')).toBeGreaterThan(0);
+    expect(metric('ai_tokens')).toBe(metric('ai_input_tokens') + metric('ai_output_tokens'));
+    expect(metric('ai_tokens.chat')).toBe(metric('ai_tokens'));
   });
 
   it('refuses the call past limits.aiRequests with a clear error and does not ask the model', async () => {
