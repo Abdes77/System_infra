@@ -104,11 +104,17 @@
     },
     "T10BS10": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "T10BS11": {
       "status": "todo",
       "attempts": 0
+    },
+    "T10BS10a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -124,10 +130,18 @@
     "T10BS08",
     "T10BS14",
     "T10BS09",
-    "T10BS10",
+    "T10BS10a",
     "T10BS11"
   ],
   "watchdog": "trig_01165y4GkJjAfg27P6YL7h5b",
   "runner_started_at": "2026-12-11T11:09:01Z",
-  "taken_over_at": "2026-12-17T18:55:45Z"
+  "taken_over_at": "2026-12-17T18:55:45Z",
+  "last_failure": {
+    "id": "T10BS10",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T10BS10.md) says:\n# T10BS10: Acceptance of track T10B\n\nEvery acceptance command ran to its end and exited 0. Every suite is `pass`.\n\nOne \"Done when\" item does not hold: \"K6 within its bounds\". The bound is navigation p95 at most 49 ms (the plan check is `navP95Ms>49`). Three K6 runs in this session gave 63.9 ms, 51 ms and 57.7 ms. The last one, 57.7 ms, is what `autobuild/kpi.json` now holds.\n\nThe shell is 299.06 kB gzip. That is the same as at the start, and inside the plan's moved bound of 299.3 kB.\n\nThe cause is not in this track's code:\n\n- **No web or client code changed since the start reading.** That reading was 48.3 ms, taken by T10BS06. `git diff --stat 3b596c7b HEAD` (T10BS06's review commit to HEAD, tests, docs and autobuild excluded) shows only these changes:\n  - `.env.example`\n  - the two locale files, which gained the `reports` catalog\n  - one namespace name in `packages/i18n/src/init.ts`; every namespace is loaded once at start, not on navigation\n  - `packages/server/src/print/load.ts`, which only report and print loads use\n- **The shell bundle is byte-for-byte the same size**: 299.06 kB.\n- **Every timing reading in this session is slower than at the start**, including readings for cod",
+    "log": null,
+    "at": "2026-12-18T02:17:06Z"
+  }
 }
