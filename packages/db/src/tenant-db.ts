@@ -557,7 +557,7 @@ async function transactionOn<T>(
   attempt: { started: boolean },
   databaseId: string,
   tenantId: string,
-  { role }: TenantContext,
+  { role, env }: TenantContext,
   mode: 'read only' | 'read write',
   fn: (tx: TenantWriteTx) => Promise<T>,
   entered: Entered,
@@ -680,6 +680,10 @@ async function transactionOn<T>(
             } catch (failure) {
               const refusal = hostingRefusal(failure, tenantId, databaseId);
               if (!refusal) throw failure;
+              // A wrong URL for this id (TS6AS11): the cached credential is dropped, so the next
+              // transaction reads it again and a corrected registry row takes effect at once
+              // rather than after the cache's 5 minutes. This transaction is never retried.
+              if (refusal instanceof DatabaseMismatchError) forgetCredential(databaseId, role, env);
               entered.refusal = refusal;
               throw refusal;
             }

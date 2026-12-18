@@ -163,7 +163,8 @@ const openedKey = (databaseId: string, role: DbRole, env?: Env): string =>
 /**
  * The opened credential of `role` for `databaseId`, or null when the role has none there. Only
  * the role's own row is ever read (`database_endpoint` answers the calling login role's) and it
- * opens only with the additional data of that row. A value that does not open throws `SealError`.
+ * opens only with the additional data of that row. A value that does not open throws `SealError`;
+ * a malformed key ring throws `DbEnvError` before the platform is asked.
  */
 function credentialOf(databaseId: string, role: DbRole, env?: Env): Promise<string | null> {
   const { platformUrl } = envOf(role, env);
@@ -173,13 +174,12 @@ function credentialOf(databaseId: string, role: DbRole, env?: Env): Promise<stri
     CREDENTIAL_TTL_MS,
     () =>
       scrubbing(platformUrl, async () => {
+        // The key ring first (TS6AS11): a malformed DATABASE_SECRET_KEYS is the one error of the
+        // lookup, naming the variable and the entry, before any platform call.
+        const keys = loadSecretKeys(env ?? process.env);
         const sealed = await platformApi(role, env).database_endpoint(databaseId);
         if (sealed === null) return null;
-        return openSecret(
-          sealed,
-          credentialAad(databaseId, role),
-          loadSecretKeys(env ?? process.env),
-        );
+        return openSecret(sealed, credentialAad(databaseId, role), keys);
       }),
     // A database without a credential of the role is asked again next time, not remembered.
     (url) => url !== null,

@@ -292,6 +292,15 @@ describe('a tenant database reached only through sealed credentials (target mult
     expect(report.ok).toBe(true);
   });
 
+  it('5a. probeIsolation without a list probes every database the role reaches: main and b (TS6AS11)', async () => {
+    const report = await probeIsolation({ env });
+    expect(report.databases.map((d) => [d.id, d.defects])).toEqual([
+      ['b', []],
+      ['main', []],
+    ]);
+    expect(report.ok).toBe(true);
+  });
+
   it('6. purgeTenantData as admin empties the rows of the tenant on b and leaves its hosting row', async () => {
     await purgeTenantData(tenantId(), env);
     const onB = await rowsOf('b');
