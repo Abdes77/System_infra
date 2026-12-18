@@ -932,3 +932,39 @@ Rotation, one key at a time:
 2. Add the new public key to every list that verifies it (after the old one, comma-separated), and deploy that everywhere first.
 3. Switch the private key to the new value in the signing environment variable.
 4. Remove the old public key from the lists once no message signed with it can still arrive (more than the 300 s skew).
+
+## Add an alert rule
+
+A rule (track T11D; `docs/ARCHITECTURE.md`, "The fleet tick, health and alerts") says which
+conditions are true now; the engine opens, updates and resolves alerts and emails the serious ones.
+Put the rule in `packages/server-admin/src/fleet/alert-rules.ts` (or a file of your track next to it).
+
+1. Declare it with `defineAlertRule({ code, severity, subjectKind, everySeconds, params, evaluate })`.
+   The `code` starts with the subject of your work group and is one word in lower case with
+   underscores; `severity` is `info` (shown only), `warning` or `critical` (both are emailed to
+   `ALERT_EMAILS`); `subjectKind` is `platform`, `database`, `tenant`, `rollout` or `operation`;
+   `everySeconds` is the interval of one evaluation (the part claims each interval once, however many
+   processes tick).
+2. `evaluate(ctx)` returns the conditions that are true now: `{ key, subjectId, params }`. The `key`
+   identifies the thing (`<code>` alone for the platform, `<code>:<id>` otherwise): one open alert
+   exists per key. Every param is declared in `params` with a kind, and only these are allowed:
+   numbers (`count`, `number`), `day`, `month`, `time`, ids (`uuid`, `databaseId`) and codes from a
+   closed list (an array of strings). Never put a name, an address, a message, a subdomain or any
+   record value in a param or a key: `raiseAlert` throws a `TypeError` and writes nothing. Read only
+   what the platform may read (platform tables, queue counts, snapshots), never tenant records.
+3. Add the texts to `packages/server-admin/src/fleet/locales/en.json` under `alerts.<code>.title` and
+   `alerts.<code>.body`; use `{{name}}` only for params the rule declares. The text is never stored
+   with the alert: `alertText` fills it when it is read or mailed, and an unknown code gets a generic
+   text.
+4. Add the rule to the list of the `rules` part (`FLEET_RULES`, evaluated in that order). The part
+   runs each rule once per interval and only when the tick's budget has the margin left.
+5. Tests, in `packages/server-admin/test/fleet/`: use a rule code and a cursor prefix of your test
+   file only, and your own tenants (`tenantIds`) and databases, so parallel files do not meet. Plant
+   rows, run `evaluateRules` (or `rulesPart` with its deps `queueOf`, `databaseIds`, `workerIds`,
+   `alert.env` for `ALERT_EMAILS`), and check: the condition at the threshold and none below it; the
+   key and params; the text has no unfilled placeholder; one email per address for `warning` and
+   `critical` and none for `info`; and that the alert resolves when the condition goes away. Delete
+   what the test wrote.
+6. An alert is resolved when its rule no longer returns the key (or the rule's interval passes with no
+   condition); a rule that throws resolves nothing. If a condition needs a screen, name it in the
+   step report for `autobuild/UI_DEFERRED.md`.
