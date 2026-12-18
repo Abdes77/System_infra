@@ -9,6 +9,7 @@
 import { commitChange, getTenantDb, type Json, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import type { JobContext } from '@erp/jobs';
 import { closeJobsHarness, type RanJob, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -34,6 +35,7 @@ import { registerServerJobs } from '../../src/index.ts';
 import {
   CONNECTIONS_OAUTH_REFRESH_JOB,
   OAUTH_REFRESH_SLICE,
+  refreshOAuthConnections,
 } from '../../src/jobs/connections-oauth-refresh.ts';
 import { CONNECTIONS_OAUTH_FAILED } from '../../src/notifications/kinds.ts';
 import { grantFeatures } from '../inbox/support.ts';
@@ -301,6 +303,37 @@ describe('which rows are refreshed', () => {
       expect(tokenRequests()).toHaveLength(0);
       expect(fake.live.refresh.has(old.refresh)).toBe(true);
       expect(await oauthRow(id)).toMatchObject({ refresh_lease_id: null, refreshed_at: null });
+      // The job's own rule, not only the refresh's: no connector is usable, so the run reads no
+      // due row and opens no connection at all.
+      const reads = vi.fn();
+      const db = new Proxy(ws.db, {
+        get(target, key, receiver) {
+          if (key === 'read') {
+            return (...args: Parameters<typeof target.read>) => {
+              reads();
+              return target.read(...args);
+            };
+          }
+          const value = Reflect.get(target, key, receiver);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
+      const ctx = {
+        job: CONNECTIONS_OAUTH_REFRESH_JOB,
+        tenantId: ws.tenantId,
+        attempt: 1,
+        lastAttempt: false,
+        signal: new AbortController().signal,
+        db,
+        actor: systemActor,
+        idempotencyKey: `${CONNECTIONS_OAUTH_REFRESH_JOB}:${ws.tenantId}:core-off`,
+        commit: () => {
+          throw new Error('not used');
+        },
+      } as unknown as JobContext;
+      expect(await refreshOAuthConnections(ctx)).toBeUndefined();
+      expect(reads).not.toHaveBeenCalled();
+      expect(tokenRequests()).toHaveLength(0);
     } finally {
       await setFeature('connectors.core', true);
     }

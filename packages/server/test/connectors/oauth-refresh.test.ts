@@ -706,6 +706,24 @@ describe('the feature rule and the states that ask nothing', () => {
     await currentRefresh(id);
   });
 
+  it('a token that needs no refresh is not sent either while connectors.core is off', async () => {
+    const id = await connectionOf();
+    await connect(id, 600_000);
+    const records = await callRecords(id);
+    expect(await call(id, NO_CORE)).toMatchObject({
+      ok: false,
+      code: 'connector_off',
+      transient: false,
+    });
+    expect(tokenRequests()).toHaveLength(0);
+    expect(meRequests()).toHaveLength(0);
+    expect(await callRecords(id)).toBe(records);
+    // With connectors.core on: called with the stored token, no refresh.
+    expect(await call(id)).toMatchObject({ ok: true, status: 200 });
+    expect(tokenRequests()).toHaveLength(0);
+    expect(meRequests()).toHaveLength(1);
+  });
+
   it('a failed connection whose token is valid 10 more minutes calls with no /token request', async () => {
     const id = await connectionOf();
     const old = await connect(id, 600_000);

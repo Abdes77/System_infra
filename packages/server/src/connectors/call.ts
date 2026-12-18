@@ -9,8 +9,9 @@
 // `cleanSecrets` (the password of a `basic` header a server decodes and echoes) are cleaned here,
 // from the answer's headers and body before the operation reads it, from what it read, and from
 // the call record, with the gate's own placeholder (T08ES08).
-// An OAuth connector (TOAUS06) needs `connectors.oauth` besides its own feature; its token is
-// refreshed before the call when it runs out within 60 seconds (`oauth/refresh.ts`). Of the
+// An OAuth connector (TOAUS06) needs `connectors.core` and `connectors.oauth` besides its own
+// feature (`oauthFlowUsable`, the rule of its sign-in and refresh too); its token is refreshed
+// before the call when it runs out within 60 seconds (`oauth/refresh.ts`). Of the
 // platform's OAuth names only the access token is handed to the gate; the refresh token is cleaned
 // from the answer and the record like the values a connector names.
 import { randomUUID } from 'node:crypto';
@@ -38,6 +39,7 @@ import {
   getConnector,
   hostOf,
   OAUTH_SECRET_NAMES,
+  oauthFlowUsable,
   oauthUsable,
   policyFor,
 } from './registry.ts';
@@ -309,8 +311,13 @@ async function prepare(
   if (connection === null) return { refusal: 'connection_missing' };
   if (connection.status === 'disabled') return { refusal: 'connection_disabled' };
   const def = getConnector(connection.connector);
-  // The one feature rule: its own feature, and `connectors.oauth` for an OAuth connector.
-  if (def === undefined || !oauthUsable(def, c.features)) return { refusal: 'connector_off' };
+  // The one feature rule: its own feature; for an OAuth connector also `connectors.oauth` and
+  // `connectors.core` (`oauthFlowUsable`; checked here too, so no call of an OAuth connector
+  // depends on the order of the refresh's own checks).
+  const usable =
+    def !== undefined &&
+    (def.oauth === undefined ? oauthUsable(def, c.features) : oauthFlowUsable(def, c.features));
+  if (!usable) return { refusal: 'connector_off' };
   const op = def.operations.find((o) => o.key === c.operation);
   if (op === undefined) return { refusal: 'invalid_input' };
   return { connection, def, op };

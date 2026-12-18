@@ -153,3 +153,4 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TSET | TSETS06 | independent review of staff.settingPresets.* (staff permissions, preset writes) done on Opus at high; Fable second look owed | autobuild/archive/TSET/FABLE_OWED.md |
 | TSET | TSETS08 | hardening pass (13 attack cases, repairs) reviewed inside the independent whole-track review TSETS09 on Opus at high; Fable second look owed | autobuild/archive/TSET/FABLE_OWED.md |
 | TSET | TSETS09 | independent whole-track review (isolation and permissions of the settings registry) done on Opus at high; Fable second look owed | autobuild/archive/TSET/FABLE_OWED.md |
+| TOAU | closing S1/S2 fix (6b0bd4f7) | independent security review of the refresh-lease and connectors.core repair (run on Opus at high; Fable reviews wait for the owner) | `autobuild/merge-checks/TOAU-S1S2.review.md` |
