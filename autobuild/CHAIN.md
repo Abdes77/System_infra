@@ -488,3 +488,8 @@ Tracks do not pause, and the chain session does not move them to new containers,
 things. Flaky tests outside the track, timings near a limit and minor review notes go to
 autobuild/FINDINGS.md and the step report, and the track goes on; a gate that timed out is simply
 run again. Limits are unchanged.
+
+## Finding ids (chain, 18 December 2026)
+
+A track takes finding ids at its last merge of main: the next free id after what main then has,
+with a DECISIONS line if it renumbers. Ids are never reserved across tracks.
