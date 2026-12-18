@@ -48,6 +48,8 @@ describe('log-tables check', () => {
     put('tools/rehearse/x.ts', q);
     put('packages/server/test/a.ts', q);
     put('packages/server/src/x.test.ts', q);
+    put('packages/server/test/src/helper.ts', q);
+    put('tools/checks/fixtures/x/packages/demo/test/a.ts', q);
     const r = run();
     expect(r.stderr).toBe('');
     expect(r.stdout).toMatch(/^log-tables ok: \d+ files/);
@@ -74,6 +76,8 @@ describe('log-tables check', () => {
       'packages/db/lib/x.ts',
       'tools/kpix/x.ts',
       'packages/server/src/testing.ts',
+      'packages/server/src/inbox/channels/test/adapter.ts',
+      'apps/web/src/e2e/x.ts',
     ];
     for (const rel of misses) put(rel, q);
     const r = run();

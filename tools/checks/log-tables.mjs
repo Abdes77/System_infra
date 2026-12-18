@@ -23,7 +23,9 @@ const skipDirs = new Set([
 const codeExtensions = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.mts', '.cts'];
 
 // The places allowed to name a log table: @erp/db (its helpers, migrations and online steps), the
-// tools that measure or rehearse, the checks with their fixtures, and every test.
+// tools that measure or rehearse, the checks with their fixtures, and every test. A folder named
+// `test`, `tests`, `e2e` or `__tests__` counts as tests only outside a `src` folder: product code
+// such as the test channel of the inbox (`packages/server/src/inbox/channels/test/`) is checked.
 export function allowed(rel) {
   if (rel.startsWith('packages/db/src/')) return true;
   if (rel.startsWith('packages/db/migrations/')) return true;
@@ -33,7 +35,9 @@ export function allowed(rel) {
   if (rel.startsWith('tools/kpi/')) return true;
   if (rel.startsWith('tools/checks/')) return true;
   const segments = rel.split('/');
-  if (segments.some((s) => ['test', 'tests', 'e2e', '__tests__'].includes(s))) return true;
+  const firstSrc = segments.indexOf('src');
+  const dirs = firstSrc === -1 ? segments.slice(0, -1) : segments.slice(0, firstSrc);
+  if (dirs.some((s) => ['test', 'tests', 'e2e', '__tests__'].includes(s))) return true;
   const name = segments[segments.length - 1];
   return /\.(test|spec)\./.test(name);
 }
