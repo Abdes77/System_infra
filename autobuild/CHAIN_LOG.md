@@ -220,3 +220,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-18 09:15 UTC: OWNER (in this session): stop pausing for small things; leave them as FINDINGS notes and keep going. All tracks told; TINT resumed.
 - 2026-12-18 09:38 UTC: started TVSP2 (owner approved the session in this chat).
 - 2026-12-18 10:15 UTC: TOAU merged (fbd81254, PR 60). TOAUS09 constraint added to TINT2's spec. TVSP2 already running (owner approved in this session).
+- 2026-12-18 11:50 UTC: TDSN merged (e93fa277, PR 65).
