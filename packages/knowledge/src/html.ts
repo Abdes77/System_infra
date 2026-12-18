@@ -73,14 +73,19 @@ const MAX_LINKS = 400;
 
 /** A zero as CSS writes it: `0`, `00`, `0.0`, `.0`. */
 const ZERO = String.raw`(?:0+(?:\.0*)?|\.0+)`;
+/** A number below zero: CSS clamps a negative `opacity` to zero. */
+const NEGATIVE = String.raw`-(?:\d+(?:\.\d*)?|\.\d+)`;
 /**
  * `opacity` and `font-size` of zero, as whole declarations of a style without white space: with
  * or without a unit and `!important` (`opacity:0!important`, `opacity:0.0`, `font-size:0px`), but
- * not a value that merely starts with a zero (`font-size:0.9em`, `opacity:0.5`).
+ * not a value that merely starts with a zero (`font-size:0.9em`, `opacity:0.5`); a negative
+ * `opacity` too.
  */
-const ZERO_OPACITY = new RegExp(String.raw`(?:^|;)opacity:${ZERO}%?(?:!important)?(?:;|$)`);
+const ZERO_OPACITY = new RegExp(
+  String.raw`(?:^|;)opacity:(?:\+?${ZERO}|${NEGATIVE})%?(?:!important)?(?:;|$)`,
+);
 const ZERO_FONT_SIZE = new RegExp(
-  String.raw`(?:^|;)font-size:${ZERO}(?:[a-z]+|%)?(?:!important)?(?:;|$)`,
+  String.raw`(?:^|;)font-size:\+?${ZERO}(?:[a-z]+|%)?(?:!important)?(?:;|$)`,
 );
 
 function isHidden(attributes: Readonly<Record<string, string>>): boolean {

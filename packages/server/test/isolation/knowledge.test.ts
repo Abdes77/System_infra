@@ -136,6 +136,7 @@ const HIDDEN_FORMS = [
   `<div style="opacity: 0 !important">${HIDDEN_SENTENCE} ten.</div>`,
   `<div style="color: red; opacity: 0.0">${HIDDEN_SENTENCE} eleven.</div>`,
   `<span style="font-size: 0px !important">${HIDDEN_SENTENCE} twelve.</span>`,
+  `<p style="opacity: -1">${HIDDEN_SENTENCE} thirteen.</p>`,
 ];
 const PRICE_SENTENCE = 'A roof inspection costs $120 and includes a written report.';
 
@@ -1059,20 +1060,41 @@ describe('K1 knowledge: attacks of tenant A', () => {
     }
     expect(await snapshot()).toEqual(before);
 
+    // D holds a source of its own (written before the feature was taken away), so a crawl of it
+    // is refused by the missing feature, not by an unknown id.
+    const dSourceId = newId();
+    const dHost = `k1dold${run}.example.com`;
+    await withConn('migrator', 'tenant', async (conn) => {
+      await conn.query('begin');
+      await conn.query(`select set_config('app.tenant_id', $1, true)`, [d.tenantId]);
+      await conn.query(
+        `insert into tenant.knowledge_sources (tenant_id, id, url, host, status)
+         values ($1::uuid, $2::uuid, $3, $4, 'ready')`,
+        [d.tenantId, dSourceId, `https://${dHost}/`, dHost],
+      );
+      await conn.query('commit');
+    });
+    const dState = () =>
+      rowsIn(
+        d.tenantId,
+        `select (select string_agg(id::text || ':' || status || ':' || version, ',')
+                   from tenant.knowledge_sources where tenant_id = $1::uuid) as sources,
+                (select count(*)::int from tenant.outbox
+                  where tenant_id = $1::uuid and topic = 'job.knowledge.crawl') as jobs`,
+      );
+    const dBefore = await dState();
+    expect(dBefore).toEqual([{ sources: `${dSourceId}:ready:1`, jobs: 0 }]);
     const dAdmin = d.members.admin.session;
     for (const [procedure, input] of [
       ['knowledge.sources.add', { url: `https://k1d${run}.example.com/` }],
+      ['knowledge.sources.crawl', { id: dSourceId }],
       ['knowledge.sources.crawl', { id: sourceId }],
       ['knowledge.sources.list', undefined],
     ] as const) {
       const res = await call(dAdmin, d.host, procedure, input);
       expect(res.status, procedure).toBe(404);
     }
-    const dSources = await rowsIn(
-      d.tenantId,
-      'select id from tenant.knowledge_sources where tenant_id = $1::uuid',
-    );
-    expect(dSources).toEqual([]);
+    expect(await dState()).toEqual(dBefore);
     // The tenant's facts stay its own to read.
     expect((await call(dAdmin, d.host, 'knowledge.items.list', {})).status).toBe(200);
   });
