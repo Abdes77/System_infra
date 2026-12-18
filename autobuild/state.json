@@ -90,8 +90,12 @@
       "review": "none"
     },
     "T21AS10": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T21:39:38Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "T21AS03a": {
       "status": "done",

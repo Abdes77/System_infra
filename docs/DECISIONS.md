@@ -3022,3 +3022,14 @@ TSETS06: `staff.settingPresets.assign` accepts a named preset that has no rows y
 - T21AS08: No module-level mutable state in `src/offline`: `OFFLINE_QUEUE_TEXT` and the back-off steps are frozen, and the code sets are typed read-only. Two queues, replayers or connections share nothing but what they are given. `harden.test.ts` scans the sources (no `let` or `var` at module level, no system clock, no storage, network, React, query client, API or catalog) and runs two profiles side by side.
 - T21AS08: The public names are pinned by `packages/runtime/test/offline/exports.test.ts`: the value exports of design 4.1, plus `REPLAY_TIMEOUT_MS` and the four `CONNECTION_*` constants (T21AS05), and no other value. An `OfflineQueue` has exactly `items`, `subscribe`, `enqueue`, `next`, `markSending`, `settle`, `resolveConflict`, `discard`, `retry`, `pending`, `counts` and `reload`.
 - T21AS08 (review): A refused queue call (`TypeError`, `QueueRecordGoneError`, `QueueFullError`) still writes nothing, but its turn takes what it read as its memory, like a turn that needs no write; the listeners hear of it only when `items()` changes. Before, memory stayed stale after a refusal caused by another tab's write (for example "send again" of an item that tab had already sent again).
+- T21AS10: Default of the spec, design 2.11: a new change is merged into an unsent command of the same record; never into one sent without an answer.
+- T21AS10: Default of the spec, design 2.11: one command at a time, in order; a later command of a record waits for the earlier one's result and takes its version.
+- T21AS10: Default of the spec, design 2.11: a command older than 13 days is not sent by itself; the user sends it again or discards it.
+- T21AS10: Default of the spec, design 2.12: back-off 5, 15, 30, 60, 120 seconds and a 20-second time-out for each send.
+- T21AS10: Default of the spec, design 2.12: a resolved conflict is sent as a new command; "send again" keeps the command id (an old item gets a new one).
+- T21AS10: Default of the spec, Q21.9: pending changes stay visible, laid over the server's answers, while they wait for the user's decision.
+- T21AS10: Default of the spec, design 4.1: the reference-model test uses its own seeded generator (mulberry32, `model/prng.ts`), no new dependency.
+- T21AS10: (T21AS09 settled detail) the namespace `offlineQueue` is in `packages/i18n/locales/en.json` and the generated `packages/i18n/locales/ar-XB.json`.
+- T21AS10: (T21AS09 settled detail) `packages/runtime/src/index.ts` got one line, `export * from './offline/index.ts'`.
+- T21AS10: (T21AS09 settled detail) an update or create naming an earlier queued create waits for it: `next` skips it until that create is gone.
+- T21AS10: (T21AS09 settled detail) `markSending` answers the item it marked, or `null` when another tab already did or the item is gone.
