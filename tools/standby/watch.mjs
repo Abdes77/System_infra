@@ -137,6 +137,9 @@ export async function standbyWatch(config, options = {}) {
         method: 'GET',
         signal: AbortSignal.timeout(heartbeatTimeoutMs),
       });
+      // The answer's body is not read; cancelling it frees the connection at once, which a loop
+      // that runs for weeks needs (an unread body holds its socket until garbage collection).
+      await res.body?.cancel().catch(() => {});
       if (!res.ok) return { heartbeat: 'failed', heartbeatError: `answered ${res.status}` };
       return { heartbeat: 'sent' };
     } catch (e) {

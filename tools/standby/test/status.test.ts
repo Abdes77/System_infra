@@ -376,6 +376,29 @@ describe('standbyWatch timing (injected clock)', () => {
     }
   });
 
+  it('cancels the body of every heartbeat answer, so the long-running loop holds no socket', async () => {
+    for (const status of [200, 503]) {
+      const clock = fakeClock(Number.POSITIVE_INFINITY, new AbortController());
+      const r = recorder();
+      r.use(clock);
+      let cancelled = 0;
+      const fetchOf = (async () =>
+        new Response(
+          new ReadableStream({
+            pull: () => new Promise<void>(() => {}),
+            cancel: () => {
+              cancelled += 1;
+            },
+          }),
+          { status },
+        )) as typeof fetch;
+      expect(
+        await standbyWatch(config(), { ...r.options, fetch: fetchOf, clock, once: true }),
+      ).toBe(status === 200 ? 0 : 1);
+      expect(cancelled, String(status)).toBe(1);
+    }
+  });
+
   it('--once without a heartbeat URL is healthy without a request', async () => {
     const clock = fakeClock(Number.POSITIVE_INFINITY, new AbortController());
     const r = recorder();
