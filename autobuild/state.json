@@ -1,18 +1,10 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-11T10:33:43Z",
   "runner": "016VpDmoJZyfZKKA7Kx7JMrm",
   "lean": true,
-  "current": {
-    "id": "TDSNS14",
-    "phase": "build",
-    "attempt": 3,
-    "base": "1dcf7f9c47267f495dfc3f47f559afb123fd66f7",
-    "issued": true,
-    "issued_at": "2026-12-18T02:38:11Z",
-    "idle": 0
-  },
+  "current": null,
   "steps": {
     "TDSNS01": {
       "status": "done",
@@ -123,7 +115,8 @@
     },
     "TDSNS14": {
       "status": "todo",
-      "attempts": 3
+      "attempts": 3,
+      "rescued": true
     },
     "TDSNS15": {
       "status": "done",
@@ -131,7 +124,18 @@
       "done_at": "2026-12-17T22:39:13Z",
       "model": "opus",
       "effort": "high",
-      "review": "applied"
+      "review": "applied",
+      "rescue_child": true
+    },
+    "TDSNS14a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "TDSNS14b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -147,8 +151,10 @@
     "TDSNS10",
     "TDSNS11",
     "TDSNS12",
+    "TDSNS15",
     "TDSNS13",
-    "TDSNS14"
+    "TDSNS14a",
+    "TDSNS14b"
   ],
   "watchdog": "trig_011MG97bH3DkkjDiQKBjHTe6",
   "runner_started_at": "2026-12-11T10:33:54Z",
@@ -156,10 +162,9 @@
   "last_failure": {
     "id": "TDSNS14",
     "phase": "build",
-    "attempt": 2,
-    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…ents, 122981 texts checked, 3116 blank\n\n ✓ |browser| packages/einvoice/test/fuzz.test.ts (4 tests) 4035ms\n   ✓ toUbl fuzz: escaping (4)\n     ✓ seed 20261209: 2400 documents with random texts read back unchanged 2523ms\n     ✓ refuses each character XML 1.0 forbids in each member it writes, naming the code point 1500ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/records/test/scope-index-review/agreement.test.ts (6 tests) 4571ms\n   ✓ review of scoped reads on json storage (3)\n     ✓ item 2: repeated, foreign and empty id lists agree with the scan; null and capital ids never compile 1016ms\n     ✓ item 3: wrong entries in the index never add a row, and every index read is bound 631ms\n     ✓ item 4: a write committed between the probe and the page statement 584ms\n   ✓ review of scoped reads on table storage (3)\n     ✓ item 2: repeated, foreign and empty id lists agree with the scan; null and capital ids never compile 443ms\n     ✓ item 4: a write committed between the probe and the page statement 306ms\n ✓ |node-isolated| packages/server/test/workflows/retention.test.ts (10 tests) 4371ms\n   ✓ workflows.cleanup: the ages of design 2.43 (5)\n     ✓ one run deletes every row just past its age and keeps every row just inside it 394ms\n   ✓ workflows.cleanup: slices (1)\n     ✓ 2,500 old step runs take three runs, the first two answering again 355ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />",
-    "log": "autobuild/logs/TDSNS14.build.2.log",
-    "at": "2026-12-18T02:38:11Z"
-  },
-  "reason": "chain: pnpm verify ~1,040 s on this container exceeds the 1,000 s gate limit (TDSNS14 attempts 1-2)"
+    "attempt": 3,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TDSNS14.md) says:\nTrack TDSN's acceptance is measured and written down. It is blocked on two things in protected code or on this machine, which I cannot repair: (1) the three T13A warm-start browser tests fail, and (2) `pnpm verify` exits 0 but takes longer than the gate's 1,000 s limit on this 4-CPU container.\n\n## Blocker 1: `e2e/device/warm-start.spec.ts` fails 3 of 3\n\nAs the track session asked, I ran the one spec before any long command (attempt 3):\n\nCommand: `pnpm test:e2e e2e/device/warm-start.spec.ts` (log `.tmp/tdsns14-warm-start.log`; server stopped by Playwright, no process left)\n\n```\n  1) [chromium] › e2e/device/warm-start.spec.ts:59:1 › T13A start: a reload shows the stored rows before me.get and config.resolved are asked\n    Error: expect(locator).toContainText(expected) failed\n    Locator: getByRole('main').locator('[data-slot=\"list-block\"]').locator('tbody tr').first()\n    Expected substring: \"Company 1\"\n    Timeout: 5000ms\n    Error: element(s) not found\n      106 |     await page.reload();\n    > 107 |     await expect(list(page).locator('tbody tr').first()).toContainText(name as string);\n  2) [chromium] › e2e/device/warm-start.spec.ts:127:1 › T13A start: a row changed on the server ",
+    "log": null,
+    "at": "2026-12-18T02:46:25Z"
+  }
 }
