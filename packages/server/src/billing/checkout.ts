@@ -1,14 +1,23 @@
 // createCheckout and createPortalLink: the Stripe pages a user is sent to (docs/ARCHITECTURE.md
 // section 12). A signup pays through a Checkout session for its plan's per-seat price, quantity
-// = seats, card required, no trial; the session names the signup (`client_reference_id` and the
-// metadata of the session and its subscription), which is how the paid webhook finds it.
+// = seats, card required, a trial only when `trialDays` is given; the session names the signup
+// (`client_reference_id` and the metadata of the session and its subscription), which is how the
+// paid webhook finds it.
 import { platformApi } from '@erp/db';
 import type Stripe from 'stripe';
 import { customerOfTenant } from './store.ts';
 import { stripeClient } from './stripe.ts';
 import type { BillingDeps } from './types.ts';
 
-export type BillingRefusal = 'signup_not_found' | 'invalid_seats' | 'no_price' | 'no_customer';
+export type BillingRefusal =
+  | 'signup_not_found'
+  | 'invalid_seats'
+  | 'invalid_trial'
+  | 'no_price'
+  | 'no_customer';
+
+/** Stripe's bounds of `subscription_data[trial_period_days]`. */
+export const TRIAL_DAYS_MAX = 730;
 
 export class BillingError extends Error {
   constructor(readonly reason: BillingRefusal) {
@@ -22,6 +31,11 @@ export interface CheckoutInput {
   seats: number;
   successUrl: string;
   cancelUrl: string;
+  /**
+   * A trial with card: Stripe makes the subscription `trialing` for this many days (1 to 730)
+   * and charges at its end. Omitted, the session has no trial.
+   */
+  trialDays?: number;
 }
 
 export interface CheckoutParamsInput extends CheckoutInput {
@@ -35,7 +49,8 @@ export interface CheckoutParamsInput extends CheckoutInput {
  * The Checkout session of a signup: a subscription of `seats` units of the per-seat price.
  * Stripe always calculates tax (the company sells from Sweden, so VAT is due from the first sale;
  * there is no switch), collects a tax id if the buyer has one, and always collects the billing
- * address. With a `customer` the session carries it in place of `customer_email` (Stripe refuses
+ * address. With `trialDays` the subscription starts with that trial (Stripe charges at its end).
+ * With a `customer` the session carries it in place of `customer_email` (Stripe refuses
  * both) and lets Checkout save the address and name on the customer, which Stripe needs for the
  * tax calculation (`customer_update` is allowed only together with `customer`).
  */
@@ -54,7 +69,10 @@ export function checkoutParams(input: CheckoutParamsInput): Stripe.Checkout.Sess
     success_url: input.successUrl,
     cancel_url: input.cancelUrl,
     metadata: { signupId: input.signupId },
-    subscription_data: { metadata: { signupId: input.signupId } },
+    subscription_data: {
+      metadata: { signupId: input.signupId },
+      ...(input.trialDays === undefined ? {} : { trial_period_days: input.trialDays }),
+    },
   };
 }
 
@@ -83,6 +101,10 @@ export async function createCheckout(
   deps: BillingDeps = {},
 ): Promise<{ id: string; url: string }> {
   if (!Number.isInteger(input.seats) || input.seats < 1) throw new BillingError('invalid_seats');
+  const days = input.trialDays;
+  if (days !== undefined && (!Number.isInteger(days) || days < 1 || days > TRIAL_DAYS_MAX)) {
+    throw new BillingError('invalid_trial');
+  }
   const signup = await (deps.platform ?? platformApi()).signup_get(input.signupId);
   if (!signup) throw new BillingError('signup_not_found');
   const stripe = deps.stripe ?? stripeClient();

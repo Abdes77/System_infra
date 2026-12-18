@@ -13,6 +13,7 @@ export {
   createCheckout,
   createPortalLink,
   priceOf,
+  TRIAL_DAYS_MAX,
 } from './checkout.ts';
 export { HANDLED_EVENTS, onBillingEvent, subscriptionFields } from './events.ts';
 export {
@@ -37,11 +38,20 @@ export {
 } from './state.ts';
 export { customerOfTenant, subscriptionSeats } from './store.ts';
 export {
+  type CancelOutcome,
+  type ChangePreview,
+  type ChangePreviewInput,
+  cancelSubscription,
   createStripeClient,
+  type Money,
+  type ProrationBehavior,
+  previewChange,
   STRIPE_MOCK_URL,
   STRIPE_MOCK_WEBHOOK_SECRET,
+  type SubscriptionChange,
   stripeClient,
   stripeWebhookSecret,
+  updateSubscription,
   usesStripeMock,
 } from './stripe.ts';
 export type { BillingDeps } from './types.ts';
