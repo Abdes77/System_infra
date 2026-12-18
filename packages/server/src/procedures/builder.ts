@@ -11,11 +11,15 @@
 import { isDeepStrictEqual } from 'node:util';
 import {
   accessRuleUnits,
+  applyPatch,
+  CONFIG_SCHEMA_VERSION,
   ConfigConflictError,
   type ConfigDoc,
   ConfigFormatError,
   configLimitsOf,
   type DraftOp,
+  isPatchEntry,
+  type ObjectKind,
   parseConfigDoc,
   roleAppUnits,
 } from '@erp/config';
@@ -58,6 +62,8 @@ export function grantOfKind(kind: string): GrantKey | null {
     case 'page':
     case 'nav_item':
     case 'theme':
+    // Part 9 (configuration.md §7.3): a view is edited with the pages.
+    case 'view':
       return 'config.edit.pages';
     case 'record_type':
     case 'field':
@@ -138,6 +144,13 @@ export const ROLE_APPS_FEATURE = 'builder.role_apps';
 export const THEME_FEATURE = 'builder.theme';
 /** The feature a tenant needs to touch a `workflow` object at all (design part 8, 2.29). */
 export const WORKFLOWS_FEATURE = 'workflows.core';
+/** The feature a tenant needs to touch a `view` object (design part 9, 4.5). */
+export const VIEWS_FEATURE = 'views.core';
+/**
+ * The feature a tenant needs to add or change a formula member: `computed`, `defaultValue`,
+ * `showWhen` and the number pattern of a field, the `rules` of a record type (design part 7, 4.6).
+ */
+export const FORMULAS_FEATURE = 'records.formulas';
 /**
  * The feature a tenant needs to write role variables, link rules and `orgUnit` fields (design
  * part 12, 4.1).
@@ -146,9 +159,93 @@ export const ACCESS_RULES_FEATURE = 'access.rules';
 
 type Before = { kind: string; body: unknown };
 
+const isRecord = (x: unknown): x is Record<string, unknown> =>
+  typeof x === 'object' && x !== null && !Array.isArray(x);
+/** The own member `name` of `x`, or undefined. */
+const memberOf = (x: unknown, name: string): unknown =>
+  isRecord(x) && Object.hasOwn(x, name) ? x[name] : undefined;
+const FIELD_FORMULA_MEMBERS = ['computed', 'defaultValue', 'showWhen'] as const;
+const NUMBER_PATTERN_MEMBERS = ['pattern', 'dateFieldId', 'perFieldId'] as const;
+
+/**
+ * Whether the body `to` of an object of `kind` holds a formula member that the body `from` does
+ * not hold as it is (design part 7, 4.6): a field's `computed`, `defaultValue` or `showWhen`, or
+ * the `pattern`, `dateFieldId` or `perFieldId` of its `autoNumber`, or a rule of a record type that
+ * is not one of the rules of `from` (each rule whole). A member `to` lacks, or holds as `from`
+ * does, is no change: removing never needs the feature.
+ */
+export function addsFormula(kind: string, from: unknown, to: unknown): boolean {
+  const differs = (a: unknown, b: unknown): boolean => b !== undefined && !isDeepStrictEqual(a, b);
+  if (kind === 'field') {
+    if (FIELD_FORMULA_MEMBERS.some((m) => differs(memberOf(from, m), memberOf(to, m)))) {
+      return true;
+    }
+    const was = memberOf(from, 'autoNumber');
+    const now = memberOf(to, 'autoNumber');
+    return NUMBER_PATTERN_MEMBERS.some((m) => differs(memberOf(was, m), memberOf(now, m)));
+  }
+  if (kind === 'record_type') {
+    const now = memberOf(to, 'rules');
+    if (now === undefined) return false;
+    const was = memberOf(from, 'rules');
+    const old = Array.isArray(was) ? was : [];
+    // Not a list (refused by the store as a shape): judged as a change all the same.
+    if (!Array.isArray(now)) return !isDeepStrictEqual(was, now);
+    return now.some((rule) => !old.some((o) => isDeepStrictEqual(o, rule)));
+  }
+  return false;
+}
+
+/**
+ * The objects live in `docs`, lowest first, as the store lays them (configuration.md §3.2): a
+ * later entry wins, a tombstone removes, and a patch entry is applied to the object below it of
+ * its kind; one that does not apply (a unit skipped, a body that fails the format of its kind)
+ * leaves the object below live, unpatched. Never throws: the store judges malformed entries.
+ */
+function liveObjects(docs: readonly unknown[]): Map<string, Before> {
+  const live = new Map<string, Before>();
+  for (const doc of docs) {
+    for (const o of objectsOf(doc)) {
+      if (typeof o.id !== 'string') continue;
+      if (o.removed === true) {
+        live.delete(o.id);
+      } else if (isPatchEntry(o)) {
+        const below = live.get(o.id);
+        if (below === undefined || below.kind !== o.kind) continue;
+        const made = patchedBody(o.kind, below.body, o);
+        if (made !== undefined) live.set(o.id, { kind: o.kind, body: made });
+      } else if (typeof o.kind === 'string') {
+        live.set(o.id, { kind: o.kind, body: o.body });
+      }
+    }
+  }
+  return live;
+}
+
+/** The body a patch entry makes of `body`, or undefined when it does not apply (§3.2). */
+function patchedBody(
+  kind: ObjectKind,
+  body: unknown,
+  entry: { id: string; key: string; rev: number; base: unknown; patch: unknown },
+): unknown {
+  try {
+    const made = applyPatch(kind, body as never, entry.patch as never);
+    if (made.skipped.length > 0) return undefined;
+    const { id, key, rev, base } = entry;
+    parseConfigDoc({
+      schemaVersion: CONFIG_SCHEMA_VERSION,
+      objects: [{ id, kind, key, rev, base, body: made.body }],
+    });
+    return made.body;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * The index of the first operation the tenant's features do not allow, or null (design part 4,
- * 4.5, and part 8, 2.29). Three rules, each operation judged by all of them in turn:
+ * 4.5, part 8, 2.29, part 9, 4.5, and part 7, 4.6). Six rules, each operation judged by all of
+ * them in turn:
  *
  * Without `builder.theme` an operation may not touch a `theme` object. The kind is read as
  * `forbiddenOp` reads it, never from what the request states about an existing id: an `add`
@@ -174,6 +271,20 @@ type Before = { kind: string; body: unknown };
  * workflow. A `remove` needs `workflows.core` only. Every key is read from the body the operation
  * writes or shows, never from what an earlier operation of the call wrote, so a key cannot be
  * avoided by splitting a change over two operations.
+ *
+ * Without `views.core` (design part 9, 4.5) an operation may not touch a `view` object. The kind
+ * is read exactly as for themes and workflows: an `add` touches a view when it adds one, or when
+ * its id is a view in the draft, live below or added as one by an earlier `add` of the call; an
+ * `update`, `remove` or `restore` when its id is one of those.
+ *
+ * Without `records.formulas` an `add` or `update` may not write a formula member (`addsFormula`)
+ * that its object did not hold before the call: the object live in the draft over the layers
+ * below, a patch entry applied as the store applies it. As for `builder.role_apps`, every
+ * operation is compared with that state before the call, never with what an earlier operation of
+ * the call wrote; an `add`, and an `update` of an id an earlier `add` of the call added, are
+ * compared with nothing. A `restore` needs the key when the body it shows again (the one live in
+ * the layers below) holds a formula member the object did not hold before the call. A `remove`
+ * never needs it, nor does removing a member. Publishing and evaluation never look at the key.
  *
  * Without `access.rules` (design part 12, 4.1) an operation may not give its object other
  * `accessRuleUnits` than the object had before the call: a role's action rules that name a role
@@ -220,20 +331,16 @@ export function featureIssue(
   }
   /** The kinds of the ids an `add` of this call added. */
   const added = new Map<string, string>();
-  const isTheme = (kind: string | undefined): boolean => kind === 'theme';
-  const touchesTheme = (op: DraftOp): boolean => {
+  /**
+   * Whether an operation touches an object of `kind`: an `add` of one, or an id that is one in
+   * the draft, live below, or added as one by an earlier `add` of the call.
+   */
+  const touches = (op: DraftOp, kind: string): boolean => {
     const id = op.op === 'add' ? op.object.id : op.id;
-    if (op.op === 'add' && isTheme(op.object.kind)) return true;
-    return isTheme(entryKinds.get(id)) || isTheme(belowKinds.get(id)) || isTheme(added.get(id));
+    if (op.op === 'add' && op.object.kind === kind) return true;
+    return entryKinds.get(id) === kind || belowKinds.get(id) === kind || added.get(id) === kind;
   };
   const isWorkflow = (kind: string | undefined): boolean => kind === 'workflow';
-  const touchesWorkflow = (op: DraftOp): boolean => {
-    const id = op.op === 'add' ? op.object.id : op.id;
-    if (op.op === 'add' && isWorkflow(op.object.kind)) return true;
-    return (
-      isWorkflow(entryKinds.get(id)) || isWorkflow(belowKinds.get(id)) || isWorkflow(added.get(id))
-    );
-  };
   /** Whether the features hold every key the workflow operation needs. */
   const workflowAllowed = (op: DraftOp): boolean => {
     if (!on(WORKFLOWS_FEATURE)) return false;
@@ -248,9 +355,31 @@ export function featureIssue(
   const changes = (kind: string, from: unknown, to: unknown): boolean =>
     (!roleApps && !isDeepStrictEqual(roleAppUnits(kind, from), roleAppUnits(kind, to))) ||
     (!accessRules && !isDeepStrictEqual(accessRuleUnits(kind, from), accessRuleUnits(kind, to)));
+  const formulas = on(FORMULAS_FEATURE);
+  // The formula rule reads the objects as the store lays them, patch entries applied.
+  const liveBefore = formulas
+    ? null
+    : liveObjects([...target.layers.map((l) => l.doc), target.doc]);
+  const liveBelow = formulas ? null : liveObjects(target.layers.map((l) => l.doc));
+  /** Whether the operation writes or shows a formula member its object did not hold before the call. */
+  const formulaOff = (op: DraftOp): boolean => {
+    if (liveBefore === null || liveBelow === null) return false;
+    if (op.op === 'add') return addsFormula(op.object.kind, undefined, op.object.body);
+    if (op.op === 'remove') return false;
+    const fresh = added.get(op.id);
+    const was = fresh === undefined ? liveBefore.get(op.id) : undefined;
+    if (op.op === 'update') {
+      const kind = fresh ?? was?.kind ?? entryKinds.get(op.id) ?? belowKinds.get(op.id);
+      return kind !== undefined && addsFormula(kind, was?.body, op.body);
+    }
+    const shown = liveBelow.get(op.id);
+    return shown !== undefined && addsFormula(shown.kind, was?.body, shown.body);
+  };
   for (const [index, op] of ops.entries()) {
-    if (!themes && touchesTheme(op)) return index;
-    if (touchesWorkflow(op) && !workflowAllowed(op)) return index;
+    if (!themes && touches(op, 'theme')) return index;
+    if (touches(op, 'workflow') && !workflowAllowed(op)) return index;
+    if (!on(VIEWS_FEATURE) && touches(op, 'view')) return index;
+    if (formulaOff(op)) return index;
     if (op.op === 'add') {
       if (changes(op.object.kind, undefined, op.object.body)) return index;
       added.set(op.object.id, op.object.kind);

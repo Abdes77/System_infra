@@ -1,0 +1,187 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-11T10:33:43Z",
+  "runner": "016VpDmmVVFCQm8fLGDx3LCA",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TDSNS01": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-11T11:43:16Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TDSNS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T12:45:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TDSNS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T13:45:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TDSNS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T14:42:40Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TDSNS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T15:11:33Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TDSNS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T15:39:58Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TDSNS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T16:21:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TDSNS08": {
+      "status": "done",
+      "attempts": 4,
+      "done_at": "2026-12-17T15:01:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TDSNS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T16:14:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TDSNS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T17:54:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TDSNS11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T18:40:01Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TDSNS12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T20:14:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TDSNS13": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T23:19:37Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TDSNS14": {
+      "status": "todo",
+      "attempts": 3,
+      "rescued": true
+    },
+    "TDSNS15": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T22:39:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "rescue_child": true
+    },
+    "TDSNS14a": {
+      "status": "done",
+      "attempts": 2,
+      "rescue_child": true,
+      "done_at": "2026-12-18T06:53:09Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TDSNS14b": {
+      "status": "blocked",
+      "attempts": 1,
+      "rescue_child": true,
+      "partial_work": "autobuild/failed/TDSNS14b.patch",
+      "reason": "its builder reported BLOCKED again after a rescue. One check of the step fails here for a reason outside the step: `node tools/checks/frozen.mjs --reviewed` (check 2). Everything else I ran passes.",
+      "blocked_at": "2026-12-18T07:29:06Z"
+    },
+    "TDSNS14c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T08:47:33Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    }
+  },
+  "known": [
+    "TDSNS01",
+    "TDSNS02",
+    "TDSNS03",
+    "TDSNS04",
+    "TDSNS05",
+    "TDSNS06",
+    "TDSNS07",
+    "TDSNS08",
+    "TDSNS09",
+    "TDSNS10",
+    "TDSNS11",
+    "TDSNS12",
+    "TDSNS15",
+    "TDSNS13",
+    "TDSNS14a",
+    "TDSNS14b",
+    "TDSNS14c"
+  ],
+  "watchdog": "trig_01VSLTQCyEP8s3zDhDM3NDDa",
+  "runner_started_at": "2026-12-11T10:33:54Z",
+  "taken_over_at": "2026-12-18T05:15:16Z",
+  "last_failure": {
+    "id": "TDSNS14b",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TDSNS14b.md) says:\nOne check of the step fails here for a reason outside the step: `node tools/checks/frozen.mjs --reviewed` (check 2). Everything else I ran passes.\n\nOutput of `node tools/checks/frozen.mjs --reviewed`:\n```\nfrozen check failed:\n  docs/DECISIONS.md line 1281: no merge commit holds docs/contracts/tenancy.md at cfde13c4... and accef570...\n  docs/DECISIONS.md line 1442: no merge commit holds docs/contracts/tenancy.md at f947b8f7... and 86d42bb6...\n  docs/DECISIONS.md line 1646: no merge commit holds docs/contracts/permissions.md at 27df9f57... and 67bbd584...\n```\nCause: the checkout is shallow (`git rev-parse --is-shallow-repository` prints `true`, `git cat-file -t 27df9f57...` fails: object missing), so the merge commits named by old CONTRACT lines of `docs/DECISIONS.md` (not written by this step) cannot be found. `node tools/checks/frozen.mjs` without `--reviewed` prints `frozen ok: 52 frozen files match the manifest`; `node tools/checks/e2e-gate.mjs --reviewed` prints `e2e-gate ok: 0 recorded exceptions are reviewed`. I cannot repair history or the protected check. It should pass on a full clone; the track session decides.\n\n## Done when\n- `pnpm verify`: first run FAILED after 841.0 s ",
+    "log": null,
+    "at": "2026-12-18T07:29:06Z"
+  },
+  "finished_at": "2026-12-18T08:47:38Z"
+}

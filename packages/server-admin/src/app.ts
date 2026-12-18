@@ -3,6 +3,7 @@
 //     for production (`staffSettingsRefusal`, QDEP.2 and item 1.11) every route answers 503 and
 //     nothing else runs
 //   2 health (the domain settings, the database role is safe)
+//   2a the platform's default design pack at /api/design/default, no session (the sign-in page)
 //   2b the scheduled call /api/internal/cron: opened by CRON_SECRET only, never by a session; it
 //      drains queue `staff` as `erp_admin` while no staff worker is alive (design 2.7)
 //   3 staff sign-in at /api/auth (auth/, allow-listed routes only)
@@ -52,6 +53,7 @@ import {
 } from './gate.ts';
 import { registerStaffJobs } from './jobs/index.ts';
 import type { AdminContext } from './procedures/base.ts';
+import { storedPlatformPack } from './procedures/design.ts';
 import { exportResponse } from './procedures/export.ts';
 import { procedures } from './procedures/index.ts';
 import { tableRolePermissions } from './staff-roles.ts';
@@ -250,6 +252,20 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
       return c.json({ ok: false, reason: 'database-unavailable' }, 503);
     }
     return c.json(cached.outcome, 200);
+  });
+
+  // 2a. the platform's default design pack (QDSN.3), before any session, so the staff sign-in
+  // page can show it: a pack key only, never cached by the browser. The same settings refusal as
+  // /api/health; a stored key the registry does not know is answered as `default`.
+  app.get('/api/design/default', async (c) => {
+    const refused = staffSettingsRefusal();
+    if (refused !== null) return c.json({ ok: false, reason: refused.reason }, 503);
+    c.header('cache-control', 'no-cache');
+    try {
+      return c.json({ design: await storedPlatformPack() }, 200);
+    } catch {
+      return c.json({ ok: false, reason: 'database-unavailable' }, 503);
+    }
   });
 
   // 2b. the scheduled call: the secret opens it, nothing else does. It reads no cookie and no

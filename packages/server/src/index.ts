@@ -12,6 +12,12 @@ export {
 export { createStripeClient, customerOfTenant, stripeClient } from './billing/index.ts';
 export { brandingOf, type TenantBranding } from './branding.ts';
 export {
+  DESIGN_PACKS_FEATURE,
+  designOf,
+  platformDesignPack,
+  tenantDesignPack,
+} from './design.ts';
+export {
   adminHost,
   appDomain,
   DEPLOY_MODE_INVALID,
@@ -58,6 +64,16 @@ export {
 } from './routes/cron.ts';
 export type { RouteModule } from './routes/index.ts';
 export { routes } from './routes/index.ts';
+export {
+  createModuleSettingsReader,
+  type ModuleSettingsReader,
+  moduleSettingsFor,
+  moduleSettingsRegistry,
+  registerModuleSettings,
+  SettingConflictError,
+  SettingNotEditableError,
+  SettingNotFoundError,
+} from './settings-module/index.ts';
 export {
   DEFAULT_WORKFLOW_LIMITS,
   WORKFLOW_LIMIT_KEYS,

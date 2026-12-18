@@ -3,7 +3,7 @@
 // Staff for staff holding `staff.manage`), the user menu with sign-out, and the content area. Staff
 // roles are rows that staff edit, so a role may hold neither `jobs.read` nor `credits.read`.
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
-import { AppShell } from '@erp/ui';
+import { AppShell, useDesign } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useRouter, useRouterState } from '@tanstack/react-router';
 import { meQuery, signOut } from '../api';
@@ -11,6 +11,8 @@ import { meQuery, signOut } from '../api';
 export function StaffShell() {
   const { t, i18n } = useTranslation('admin');
   const router = useRouter();
+  // The layout of the design pack `Root` applies (the platform default); a new pack changes it in place.
+  const { layout, sidebarVariant } = useDesign();
   const me = useQuery(meQuery());
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   if (!me.data) return null;
@@ -19,6 +21,8 @@ export function StaffShell() {
   return (
     <AppShell
       lang={i18n.language}
+      layout={layout}
+      sidebarVariant={sidebarVariant}
       toggleLabel={t('shell.toggleSidebar')}
       sidebarTitle={t('common:sidebarTitle')}
       sidebarDescription={t('common:sidebarDescription')}

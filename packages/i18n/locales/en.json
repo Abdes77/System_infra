@@ -14,7 +14,13 @@
     "breadcrumb": "Breadcrumb",
     "more": "More",
     "commandTitle": "Command palette",
-    "commandDescription": "Search for a command to run."
+    "commandDescription": "Search for a command to run.",
+    "design": {
+      "packs": {
+        "default": "Standard",
+        "compact-dark-topbar": "Compact dark, top bar"
+      }
+    }
   },
   "auth": {
     "signIn": "Sign in",
@@ -1554,7 +1560,8 @@
         "page": "Page",
         "role": "Role",
         "theme": "Theme",
-        "workflow": "Workflow"
+        "workflow": "Workflow",
+        "view": "View"
       },
       "reason": {
         "overridden": "the tenant's own version stays",
@@ -1860,6 +1867,10 @@
         "label": "Manage service credits",
         "description": "Set the availability and the credit schedule, and compute, apply, hold or waive service credits."
       },
+      "design.manage": {
+        "label": "Choose the default design",
+        "description": "Choose the design pack every workspace shows unless it has chosen its own."
+      },
       "tenants.restore": {
         "label": "Restore tenants",
         "description": "Preview, start and cancel the restore of one tenant to a past moment, once its tenant_restore feature is on."
@@ -2066,6 +2077,45 @@
         "post_message": {
           "label": "Post a message",
           "text": "Message"
+        }
+      }
+    },
+    "calendly": {
+      "name": "Calendly",
+      "secrets": {
+        "token": "Personal access token"
+      },
+      "operations": {
+        "current_user": {
+          "label": "Read the connected user"
+        },
+        "event_types": {
+          "label": "List event types"
+        },
+        "scheduling_link": {
+          "label": "Make a one-time booking link"
+        },
+        "webhook_subscribe": {
+          "label": "Subscribe to booking events"
+        },
+        "webhook_get": {
+          "label": "Read a subscription"
+        },
+        "webhook_delete": {
+          "label": "Delete a subscription"
+        },
+        "fields": {
+          "userUri": "User address",
+          "organizationUri": "Organization address",
+          "eventTypeUri": "Event type address",
+          "schedulingUrl": "Scheduling page",
+          "timezone": "Time zone",
+          "bookingUrl": "Booking link",
+          "url": "Callback URL",
+          "signingKey": "Signing key",
+          "uri": "Subscription address",
+          "state": "State",
+          "callbackUrl": "Callback URL"
         }
       }
     },

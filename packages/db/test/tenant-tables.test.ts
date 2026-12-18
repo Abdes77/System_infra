@@ -76,20 +76,29 @@ describe('the kinds of design part 38, 2.4', () => {
 
   // The tables of the tracks merged into main before TRST1 (T02B, T07C, T10A, TINB) are classified
   // at TRST1's merge of main (docs/DECISIONS.md, "TRST1 merge of main"); T08E's nine workflow
-  // tables at its merge (docs/DECISIONS.md, "T08E (restore manifest)").
+  // tables at its merge (docs/DECISIONS.md, "T08E (restore manifest)"); T07D's three formula
+  // tables at its merge (docs/DECISIONS.md, "Track T07D: merge of main"). T21BS01 adds the three
+  // offline tables, all `keep`; TSET's `module_settings` (tenant configuration, `restore`) by
+  // TSETS03. TOAUS01 adds the keep table `integration_oauth` (OAuth token metadata, kept with the
+  // tokens of its connection); TDSN's `design_settings` at its merge (docs/DECISIONS.md, "TDSN
+  // merge of main (restore manifest)"). TSCH's three schedule tables by TSCHS03a (docs/DECISIONS.md,
+  // "TSCHS03a (restore manifest)").
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
-  it('keeps the change log and the feed epoch, 23 keep in all (T06A)', () => {
+  it('keeps the change log and the feed epoch, 29 keep in all (T06A)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(23);
+    expect(of('keep')).toHaveLength(29);
   });
 
-  it('has 40 restore, 21 keep, one counter, two transient and one guard', () => {
-    expect(of('restore')).toHaveLength(40);
-    // T06A's two tables are counted by the case after this one.
-    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(21);
-    expect(of('counter')).toEqual(['record_counters']);
+  it('has 45 restore, 27 keep, two counters, two transient and one guard', () => {
+    expect(of('restore')).toHaveLength(45);
+    // T06A's two tables are counted by the case before this one.
+    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(27);
+    expect(TENANT_TABLES.integration_oauth?.restore).toBe('keep');
+    expect(TENANT_TABLES.design_settings?.restore).toBe('keep');
+    expect(of('counter')).toEqual(['record_counters', 'record_counter_scopes']);
     expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);
+    expect(TENANT_TABLES.record_counter_scopes?.columns).toEqual(['next_value']);
     expect(of('transient')).toEqual(['restore_stage', 'records_copy_dirty']);
     expect(of('guard')).toEqual(['storage_state']);
     expect(TENANT_TABLES.files?.pageRows).toBe(20);
@@ -119,5 +128,18 @@ describe('the kinds of design part 38, 2.4', () => {
         (t) => TENANT_TABLES[t]?.restore,
       ),
     ).toEqual(['keep', 'keep', 'keep']);
+    // The state of the stored computed fields and the rollup links go back with the records and
+    // the configuration they are derived from.
+    expect(['computed_fields', 'formula_links'].map((t) => TENANT_TABLES[t]?.restore)).toEqual([
+      'restore',
+      'restore',
+    ]);
+    // The schedule's rules and binding and the holds of the booking records go back with the
+    // records; the live Calendly route and its sealed signing key are never rewound.
+    expect(
+      ['schedule_settings', 'schedule_holds', 'schedule_calendly'].map(
+        (t) => TENANT_TABLES[t]?.restore,
+      ),
+    ).toEqual(['restore', 'restore', 'keep']);
   });
 });

@@ -4,7 +4,9 @@
 // `removeRecord`) with an optimistic cache update; with `people.list` in its client also the
 // people lookup (`usePeople`, `useNames`); with `comments` in its client and the feature
 // `records.comments` also a record's timeline (`timeline.ts`); with `print.*` the printing of
-// `print.ts`. Everything lives in memory; a `device` boot
+// `print.ts`; with `formulas.plans` and `records.computed` the plans and computed values of
+// `formulas.ts`. A read that names a view (`viewId`) is expanded by `views.ts` to the view's
+// ordinary query first (docs/design/part-09.md 2.35). Everything lives in memory; a `device` boot
 // (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is
 // handed every new `me` answer (design 2.9: the feature gone, a support session, new versions).
 // With the feature `changes.feed` and `changes` in its client the runtime follows the change feed
@@ -30,8 +32,12 @@ import {
   type TimelineState,
   type TotalsQuery,
   type TotalsState,
+  type ViewRecordsQuery,
+  type ViewTotalsQuery,
 } from '@erp/blocks';
+import type { ResolvedView } from '@erp/config';
 import { newId } from '@erp/db/id';
+import type { Scope } from '@erp/records/expr';
 import type { RecordRow, Values, ValuesPatch } from '@erp/records/model';
 import type { ContractRouterClient } from '@orpc/contract';
 import {
@@ -65,6 +71,7 @@ import {
 } from './cache.ts';
 import { errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
 import { startFeed } from './feed.ts';
+import { createFormulasAccess, type FormulasApi } from './formulas.ts';
 import { labelsKey, ME_KEY, peopleNamesKey, peopleSearchKey, personKey, typeKey } from './keys.ts';
 import {
   applyPatch,
@@ -86,6 +93,7 @@ import {
   timelineOptions,
   timelineState,
 } from './timeline.ts';
+import { expandView, type ViewExpandError } from './views.ts';
 
 /** The part of the tenant API the data layer calls. */
 export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me' | 'records'> & {
@@ -110,6 +118,11 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me' | 'reco
    * polling. A client without it polls as before.
    */
   changes?: Pick<ContractRouterClient<TenantContract>['changes'], 'since'>;
+  /**
+   * The published formula plans (`formulas.plans`, feature `core`); with it and `records.computed`
+   * the runtime offers `formulas`, a client without it offers none.
+   */
+  formulas?: Pick<ContractRouterClient<TenantContract>['formulas'], 'plans'>;
 };
 
 /** The feature key of the change feed. */
@@ -122,6 +135,11 @@ export interface RuntimeExtension {
   usePageScope?(): PageScope;
   /** The chat's question runner; the data layer's own (from `ai.ask`) is used when absent. */
   useAsk?(): AskRunner;
+  /**
+   * The scope of the open page, or null outside one; a view's filter is bound to it before the
+   * query (its `page.` and `vars.` variables). Called in the block's render; it never throws.
+   */
+  useScope?(): Scope | null;
 }
 
 export interface RecordChanges {
@@ -154,6 +172,11 @@ export interface RuntimeDataProviderProps {
    * configuration); the change feed re-reads them with it. Without it only the named type is.
    */
   dependentsOf?: (typeId: string) => readonly string[];
+  /**
+   * The views of the configuration (`ResolvedConfig.views`): a read with a `viewId` reads only a
+   * view listed here; without them every view read is `view_unavailable`.
+   */
+  views?: readonly ResolvedView[];
 }
 
 interface DataContext {
@@ -183,12 +206,78 @@ const mapStatus = (s: 'pending' | 'success' | 'error') => s;
 
 // ---------- reads ----------
 
-function useRecordsImpl(query: RecordsQuery): RecordsState {
+/** The error a block sees for a view query that was not expanded; nothing was called. */
+function viewError(failure: ViewExpandError['error']): RuntimeDataError {
+  return failure === 'view_unavailable'
+    ? new RuntimeDataError(
+        'NOT_FOUND',
+        'The view is not in the configuration of this user',
+        undefined,
+        {
+          reason: 'view_unavailable',
+        },
+      )
+    : new RuntimeDataError(
+        'VALIDATION',
+        "The view's filter joined with the block's filter is too large or too deep",
+        undefined,
+        { reason: 'too_complex' },
+      );
+}
+
+/**
+ * A read as the API gets it: a query with a `typeId` as it is, one with a `viewId` expanded by
+ * `expandView` (or its error). The same answer while the query, the views and the scope are the
+ * same, so a block's effects do not run again on every render.
+ */
+function useExpanded<Q extends RecordsQuery | TotalsQuery>(
+  query: Q | ViewRecordsQuery | ViewTotalsQuery,
+  use: 'list' | 'totals',
+  views: readonly ResolvedView[] | undefined,
+  scope: Scope | null,
+): { query: Q; error: null } | { query: null; error: RuntimeDataError } {
+  const signature = JSON.stringify(query);
+  const isView = 'viewId' in query;
+  return useMemo(() => {
+    if (!('viewId' in query)) return { query, error: null };
+    const expanded =
+      use === 'list'
+        ? expandView({ views }, query, 'list', scope ?? undefined)
+        : expandView({ views }, query, 'totals', scope ?? undefined);
+    if ('error' in expanded) return { query: null, error: viewError(expanded.error) };
+    return { query: expanded as Q, error: null };
+  }, [signature, use, isView ? views : null, isView ? scope : null]);
+}
+
+/** The query a disabled read is keyed by: an empty type id names no record type. */
+const NO_LIST: RecordsQuery = { typeId: '' };
+const NO_TOTALS: TotalsQuery = { typeId: '', measures: [] };
+const noop = () => {};
+
+function useRecordsImpl(
+  query: RecordsQuery | ViewRecordsQuery,
+  views?: readonly ResolvedView[],
+  scope: Scope | null = null,
+): RecordsState {
   const { api, tenantId } = useData();
-  const q = useInfiniteQuery(listOptions(api, tenantId, query));
+  const read = useExpanded<RecordsQuery>(query, 'list', views, scope);
+  const q = useInfiniteQuery({
+    ...listOptions(api, tenantId, read.query ?? NO_LIST),
+    enabled: read.error === null,
+  });
   const data = q.data as ListData | undefined;
   const rows = useMemo(() => data?.pages.flatMap((p) => p.rows) ?? [], [data]);
   const { fetchNextPage, refetch, hasNextPage, isFetchingNextPage } = q;
+  if (read.error) {
+    return {
+      status: 'error',
+      rows: [],
+      error: read.error,
+      hasMore: false,
+      loadMore: noop,
+      refetch: noop,
+    };
+  }
   return {
     status: mapStatus(q.status),
     rows,
@@ -215,9 +304,18 @@ function useRecordImpl(typeId: string, id: string | null): RecordState {
   };
 }
 
-function useTotalsImpl(query: TotalsQuery): TotalsState {
+function useTotalsImpl(
+  query: TotalsQuery | ViewTotalsQuery,
+  views?: readonly ResolvedView[],
+  scope: Scope | null = null,
+): TotalsState {
   const { api, tenantId } = useData();
-  const q = useQuery(totalsOptions(api, tenantId, query));
+  const read = useExpanded<TotalsQuery>(query, 'totals', views, scope);
+  const q = useQuery({
+    ...totalsOptions(api, tenantId, read.query ?? NO_TOTALS),
+    enabled: read.error === null,
+  });
+  if (read.error) return { status: 'error', groups: [], truncated: false, error: read.error };
   return {
     status: mapStatus(q.status),
     groups: q.data?.groups ?? [],
@@ -556,6 +654,7 @@ export function RuntimeDataProvider({
   queryClient,
   device,
   dependentsOf,
+  views,
 }: RuntimeDataProviderProps) {
   const [owned] = useState(() => {
     const client = queryClient ?? createRuntimeQueryClient();
@@ -578,6 +677,7 @@ export function RuntimeDataProvider({
         extension={extension}
         device={device}
         dependentsOf={dependentsOf}
+        views={views}
       >
         {children}
       </MeGate>
@@ -592,6 +692,7 @@ function MeGate({
   extension,
   device,
   dependentsOf,
+  views,
 }: {
   api: RuntimeApi;
   children: ReactNode;
@@ -599,6 +700,7 @@ function MeGate({
   extension: RuntimeExtension | undefined;
   device: DeviceBoot | undefined;
   dependentsOf: ((typeId: string) => readonly string[]) | undefined;
+  views: readonly ResolvedView[] | undefined;
 }) {
   const client = useQueryClient();
   const me = useQuery({
@@ -780,15 +882,34 @@ function MeGate({
         : undefined,
     [hasTimeline, comments, client, tenantId, userId, userName],
   );
+  // Plans and computed values exist when the client can call `formulas.plans` and
+  // `records.computed`; `formulas.plans` is feature `core`, so the feature `records.formulas` is
+  // not asked. The memo hangs on `api` (an oRPC client answers each property read with a new proxy).
+  const hasFormulas = api.formulas?.plans !== undefined && api.records.computed !== undefined;
+  const configVersion = me.data?.configVersion;
+  const formulasAccess = useMemo<BlockRuntime['formulas'] | undefined>(
+    () =>
+      hasFormulas && api.formulas && tenantId && configVersion !== undefined
+        ? createFormulasAccess({
+            formulas: api.formulas as FormulasApi,
+            records: api.records,
+            tenantId,
+            configVersion,
+          })
+        : undefined,
+    [hasFormulas, api, tenantId, configVersion],
+  );
   const runtime = useMemo<BlockRuntime | null>(
     () =>
       features
         ? {
             features,
+            ...(views ? { views } : {}),
             ...(csv ? { csv } : {}),
             ...(hasPeopleList ? { people: peopleLookup } : {}),
             ...(timeline ? { timeline } : {}),
             ...(printer ? { print: printer } : {}),
+            ...(formulasAccess ? { formulas: formulasAccess } : {}),
             ...(hasChat
               ? {
                   useAsk() {
@@ -798,9 +919,17 @@ function MeGate({
                   },
                 }
               : {}),
-            useRecords: useRecordsImpl,
+            // The page scope is read here, in the block's render inside the open page, so a
+            // view's filter is bound to the page the block is on.
+            useRecords(query) {
+              const scope = extension?.useScope ? extension.useScope() : null;
+              return useRecordsImpl(query, views, scope);
+            },
             useRecord: useRecordImpl,
-            useTotals: useTotalsImpl,
+            useTotals(query) {
+              const scope = extension?.useScope ? extension.useScope() : null;
+              return useTotalsImpl(query, views, scope);
+            },
             useLabels: useLabelsImpl,
             useAction() {
               const changes = useRecordChanges();
@@ -816,7 +945,18 @@ function MeGate({
             },
           }
         : null,
-    [features, extension, csv, hasChat, asker, hasPeopleList, timeline, printer],
+    [
+      features,
+      views,
+      extension,
+      csv,
+      hasChat,
+      asker,
+      hasPeopleList,
+      timeline,
+      printer,
+      formulasAccess,
+    ],
   );
 
   if (!data || !runtime) return <>{fallback}</>;

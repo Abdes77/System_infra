@@ -10,19 +10,24 @@ import { changes } from './changes.ts';
 import { comments } from './comments.ts';
 import { config } from './config.ts';
 import { connections } from './connections.ts';
+import { design } from './design.ts';
 import { device } from './device.ts';
 import { domains } from './domains.ts';
 import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions } from './email.ts';
 import { files } from './files.ts';
+import { formulas } from './formulas.ts';
 import { inbox } from './inbox.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
 import { notifications } from './notifications.ts';
+import { offline } from './offline.ts';
 import { org } from './org.ts';
 import { people } from './people.ts';
 import { print } from './print.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
+import { schedule } from './schedule.ts';
+import { settings } from './settings.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
@@ -53,12 +58,17 @@ export const contract = {
   staffAccess,
   connections,
   workflows,
+  formulas,
   workflowHooks,
   approvals,
   device,
+  design,
+  offline,
   files,
   inbox,
+  schedule,
   print,
+  settings,
   changes,
   billing,
 };

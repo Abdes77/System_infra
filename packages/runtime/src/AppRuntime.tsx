@@ -69,7 +69,10 @@ function useBrowserLocation(): [string, (href: string) => void] {
   return [href, navigate];
 }
 
-/** Blocks reach the open page's actions and scope through these (`useAction`, `usePageScope`). */
+/**
+ * Blocks reach the open page's actions and scope through these (`useAction`, `usePageScope`;
+ * `useScope` binds a view's filter to the open page).
+ */
 const extension: RuntimeExtension = {
   useAction(changes) {
     const page = useContext(PageCtx);
@@ -88,6 +91,10 @@ const extension: RuntimeExtension = {
     const page = useContext(PageCtx);
     if (!page) throw new Error('usePageScope must be used inside an open page');
     return page.pageScope;
+  },
+  useScope() {
+    // Outside a page (a block of the builder's tray, the runtime's own parts) there is no scope.
+    return useContext(PageCtx)?.pageScope.scope ?? null;
   },
 };
 
@@ -134,6 +141,7 @@ export function AppRuntime({
         fallback={fallback}
         extension={extension}
         dependentsOf={dependentsOf}
+        {...(config.views ? { views: config.views } : {})}
         {...(queryClient ? { queryClient } : {})}
         {...(device ? { device } : {})}
       >
