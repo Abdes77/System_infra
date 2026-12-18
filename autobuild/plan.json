@@ -828,6 +828,144 @@
         "model": "opus",
         "effort": "high"
       }
+    },
+    {
+      "id": "TKNWS12b",
+      "title": "Acceptance (replaces TKNWS12; diff checks against the merge base)",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Replaces TKNWS12, blocked only by two checks that compared with a moving origin/main; the same acceptance with those checks against the merge base. Runs every measurement and reports, repairing nothing of the track's code (protected); sonnet at medium with an opus review at high that checks every reading.",
+      "depends_on": [
+        "TKNWS11"
+      ],
+      "covers": [
+        "Q37.1",
+        "Q37.2",
+        "Q37.3",
+        "Q37.4",
+        "Q37.5",
+        "Q37.6",
+        "Q37.7",
+        "Q37.8",
+        "Q37.9",
+        "Q37.10"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,egress:attacks,kpi:k1,kpi:k2,kpi:k4 --strict",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
+          "timeout_s": 3600
+        },
+        "pnpm test packages/server/test/knowledge/crawl.test.ts packages/server/test/knowledge/extract.test.ts",
+        "KNOWLEDGE_KPI=1 pnpm test packages/server/test/knowledge/retrieve.test.ts",
+        "test -z \"$(git diff --stat $(git merge-base HEAD origin/main) -- e2e)\"",
+        "test -z \"$(git diff --stat $(git merge-base HEAD origin/main) -- e2e apps packages/blocks packages/blocks-staff packages/ui packages/builder)\"",
+        "node tools/checks/frozen.mjs --reviewed",
+        "for i in 03 05 09 10 11; do test -s autobuild/reports/TKNWS$i.review.md || { echo \"missing review report of TKNWS$i\"; exit 1; }; done",
+        "for r in 'TKNWS03 |' 'TKNWS05 |' 'TKNWS09 |' 'TKNWS11 |' 'TKNWS11 (review) |'; do grep -qF \"| TKNW | $r\" autobuild/FABLE_OWED.md || { echo \"missing FABLE_OWED row $r\"; exit 1; }; done"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/knowledge",
+        "packages/egress",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "packages/server/src/knowledge",
+        "packages/server/src/procedures/knowledge.ts",
+        "packages/api-contract/src/contract/knowledge.ts",
+        "packages/server/src/adapters/model.ts",
+        "packages/server/test/isolation/knowledge.test.ts",
+        "packages/db/migrations"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TKNWS13b",
+      "title": "Documents, screens for later, port record (replaces TKNWS13)",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added lines in shared documents from code that exists, the screen rows and a check of the THIRD_PARTY rows; sonnet at medium with an opus review at high.",
+      "depends_on": [
+        "TKNWS12b"
+      ],
+      "covers": [
+        "Q37.10"
+      ],
+      "checks": [
+        "grep -q '^## Read a tenant.s website into facts' docs/HOWTO.md && grep -q '^## Use the knowledge base from a module' docs/HOWTO.md",
+        "grep -q '^## Final build, track TKNW' docs/BUILD_REPORT.md && grep -q 'retrieveKnowledge' docs/ARCHITECTURE.md",
+        "test $(grep -c '| TKNW | TKNWS13b |' autobuild/UI_DEFERRED.md) -ge 3 && grep -q 'knowledge.search' autobuild/UI_DEFERRED.md",
+        "node tools/checks/report.mjs --extras",
+        "node tools/checks/owner-docs.mjs",
+        "pnpm check:licences",
+        "for f in items sources crawl model extract retrieve; do grep -q \"packages/server/src/knowledge/$f.ts\" THIRD_PARTY.md || { echo \"no THIRD_PARTY row for $f.ts\"; exit 1; }; done",
+        "test $(grep -c 'Abdes77/customer-support.*packages/knowledge' THIRD_PARTY.md) -ge 6",
+        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/HOWTO.md docs/RUNBOOK.md docs/HUMAN_TODO.md docs/BUILD_REPORT.md | awk '$2 != 0 {bad=1} END {exit bad}'"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages",
+        "apps",
+        "tools",
+        "templates"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
     }
   ]
 }
