@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-18 18:12: T09D gate on 1159e0a3 failed with 17 tests in tenant-table and isolation files: the local databases still held T06C's tables (imports, import_chunks), which chain B had migrated while checking T06C's merge. Not T09D's code. Chain B dropped every local erp database and gate.sh now drops them before db:setup on every run; T09D gate restarted. Earlier gates (T08D, T11D) ran before that migration and are not affected; the T06C gate expected those tables. T19A (f6eb92af) and T20A (986e491b) ready on 1159e0a3.
+
 - 2026-12-18 17:45: T09D (98941a91), T19A (dc06258d), T20A (82040533) re-merged 51dc3a2d; T09D gate started but main moved again to 1159e0a3 (TKNW #66) four minutes in, so it was stopped. All of T09D, T19A, T20A, T06A, T06C asked to merge 1159e0a3; the first one ready on the newest main is gated first (T06A first if tied, owner rule). Finding for the owner: chain A merges into main about every 1 to 2 h and each chain B gate takes about 1 h (verify about 1,280 s plus e2e about 2,100 s), so gates are often outdated before they finish; every merge of main costs each waiting branch a new conflict round.
 
 - 2026-12-18 17:20: T06C gate passed on 888028c9 / main ed02d800 (verify re-run 1,280 s after one request-path start timeout outside the track, seen on main too; e2e 2,093 s) but main moved to 51dc3a2d (T10B #62) first; back to a). T06A (PR #72) and T20A (PR #73) reported ready. All five ready branches conflict with 51dc3a2d (T06C 8 files incl. code, T06A 11, T20A 11, T19A 3, T09D 7); all asked to merge main now. Queue: T06C, T06A, T20A, T19A, T09D.
