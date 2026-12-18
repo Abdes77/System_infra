@@ -82,14 +82,16 @@ describe('the kinds of design part 38, 2.4', () => {
   // TSETS03. TOAUS01 adds the keep table `integration_oauth` (OAuth token metadata, kept with the
   // tokens of its connection); TDSN's `design_settings` at its merge (docs/DECISIONS.md, "TDSN
   // merge of main (restore manifest)"). TSCH's three schedule tables by TSCHS03a (docs/DECISIONS.md,
-  // "TSCHS03a (restore manifest)"); TKNWS03 adds the three knowledge tables as `restore`. T06C adds
-  // the two `restore` tables of CSV import jobs, `imports` and `import_chunks` (merged at "T06C
-  // merge of main", again at "T06C second merge of main" and at "T06C merge of main (TKNW)").
-  it('has 50 restore, 27 keep, two counters, two transient and one guard', () => {
+  // "TSCHS03a (restore manifest)"); TKNWS03 adds the three knowledge tables as `restore`; TINB3's
+  // `inbox_ai_turns` (model calls already made) is `keep`. T06C adds the two `restore` tables of
+  // CSV import jobs, `imports` and `import_chunks` (merged at "T06C merge of main", again at "T06C
+  // second merge of main", at "T06C merge of main (TKNW)" and at "T06C merge of main (TINB3)").
+  it('has 50 restore, 28 keep, two counters, two transient and one guard', () => {
     expect(of('restore')).toHaveLength(50);
-    expect(of('keep')).toHaveLength(27);
+    expect(of('keep')).toHaveLength(28);
     expect(TENANT_TABLES.integration_oauth?.restore).toBe('keep');
     expect(TENANT_TABLES.design_settings?.restore).toBe('keep');
+    expect(TENANT_TABLES.inbox_ai_turns?.restore).toBe('keep');
     expect(TENANT_TABLES.imports?.restore).toBe('restore');
     expect(TENANT_TABLES.import_chunks?.restore).toBe('restore');
     expect(of('counter')).toEqual(['record_counters', 'record_counter_scopes']);
