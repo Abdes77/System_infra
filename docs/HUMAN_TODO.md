@@ -378,6 +378,10 @@ explains each one in one line. Make each secret fresh, for example with
    `files_not_configured`.
    - Confirm: after the redeploy, `pnpm test:live files` (item 9.T03-1) passes with the same variables set in your shell.
 
+5.TKNW-1 (from TKNWS13b, track TKNW) **Crawler information page (optional).** Set `KNOWLEDGE_CRAWL_INFO_URL` in the
+   worker's environment to a public page that describes the crawler (who runs it, how to ask for exclusion). When
+   set, the crawler's user agent is `VanyreBot/1.0 (+<url>)`. The crawl works without it.
+
 ## 6. First migration, seed and first deployment
 
 6.1 (from S085, Claude Code) **First migration**, before the first deploy, from a computer with this
