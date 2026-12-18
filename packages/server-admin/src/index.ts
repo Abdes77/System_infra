@@ -1,4 +1,4 @@
-export { type AdminDeps, createAdminApp, HEALTH_TTL_MS } from './app.ts';
+export { type AdminDeps, createAdminApp, fleetCronBudgetMs, HEALTH_TTL_MS } from './app.ts';
 export {
   changesSomething,
   READ_ONLY_PROCEDURES,
@@ -27,6 +27,27 @@ export {
   pendingCreditMonths,
   runMonthlyCredits,
 } from './credits/index.ts';
+export {
+  claimPage,
+  claimSlot,
+  creditsPart,
+  defaultFleetParts,
+  FLEET_CRON_BUDGET_MS,
+  FLEET_STOP_MARGIN_MS,
+  FLEET_WORKER_BUDGET_MS,
+  FLEET_WORKER_EVERY_MS,
+  type FleetContext,
+  type FleetPart,
+  type FleetPartName,
+  type FleetPartReport,
+  type FleetTickOptions,
+  type FleetTickSummary,
+  releaseLease,
+  runFleetTick,
+  startFleetTicks,
+  sweepPart,
+  takeLease,
+} from './fleet/index.ts';
 export {
   type AdminEnv,
   gateStage,
