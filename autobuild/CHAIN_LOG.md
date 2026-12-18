@@ -219,3 +219,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-18 08:45 UTC: T07D merged (6f44455e, PR 58). config.resolved hidden-field-id leak assigned to TS10A as MUST; 40P01 lock-probe flake in FINDINGS. Chain B's T10D, TF14, T12D now have T07D in main.
 - 2026-12-18 09:15 UTC: OWNER (in this session): stop pausing for small things; leave them as FINDINGS notes and keep going. All tracks told; TINT resumed.
 - 2026-12-18 09:38 UTC: started TVSP2 (owner approved the session in this chat).
+- 2026-12-18 10:15 UTC: TOAU merged (fbd81254, PR 60). TOAUS09 constraint added to TINT2's spec. TVSP2 already running (owner approved in this session).

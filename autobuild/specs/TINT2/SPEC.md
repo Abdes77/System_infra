@@ -64,3 +64,8 @@ None beyond TINT's and TOAU's (the connection page offers "Connect with Jobber")
 | TINT2S07 | Documents | docs | `docs/HOWTO.md`, `docs/HUMAN_TODO.md` (OAuth apps, sandboxes, live checks), `.env.example`, `docs/BUILD_REPORT.md`, `THIRD_PARTY.md`. Proven by `pnpm verify` | sonnet, medium | opus, medium | Q37.93 |
 
 Order: TINT2S01 and TINT2S02 (may run at the same time), then in the order listed.
+
+## From TOAU's close (18 December 2026)
+
+Review the constraint on shared client credentials recorded in docs/DECISIONS.md (TOAUS09) before
+building on TOAU's OAuth flow, and state in this track's plan how it is kept or changed.
