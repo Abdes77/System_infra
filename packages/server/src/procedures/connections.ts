@@ -2,7 +2,9 @@
 // request path has checked the feature `connectors.core` and the grant `config.edit.workflows`
 // (which `customize` implies) before a handler runs. Changes go through the store
 // (../connectors/store.ts) and `commitChange`; a test call goes through `callConnector`, which
-// calls the gate with no transaction open. No answer holds a secret value.
+// calls the gate with no transaction open. No answer holds a secret value. `oauth.*` needs the
+// feature `connectors.oauth` and the same grant; `oauth.start` answers only the vendor's URL
+// (../connectors/oauth/start.ts) and `oauth.status` never a token.
 import {
   ConnectionConflictError,
   ConnectionInputError,
@@ -15,9 +17,12 @@ import {
   listConnections,
   MAX_TESTS_PER_HOUR,
   readConnection,
+  readOAuthStatus,
   recentTestCount,
   recordTest,
   removeConnection,
+  revokeTokens,
+  startOAuthFlow,
   type TestOutcome,
   updateConnection,
 } from '../connectors/index.ts';
@@ -119,7 +124,9 @@ export const connections = {
 
   remove: impl.connections.remove.handler(async ({ context, input, errors }) => {
     const t = tenantContext(context);
-    await guarded(errors, () => removeConnection(t.db, t.actor, input.id));
+    // The vendor is asked first, with no transaction open, and never decides the removal.
+    const revoke = await revokeTokens(t.db, input.id);
+    await guarded(errors, () => removeConnection(t.db, t.actor, input.id, { revoke }));
     return { ok: true as const };
   }),
 
@@ -172,4 +179,40 @@ export const connections = {
       return page;
     });
   }),
+
+  oauth: {
+    start: impl.connections.oauth.start.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, () =>
+        startOAuthFlow(t.db, t.actor, {
+          userId: t.user.id,
+          connectionId: input.connectionId,
+          host: t.tenant.host,
+          features: t.features,
+        }),
+      );
+    }),
+
+    status: impl.connections.oauth.status.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        const connection = await readConnection(t.db, input.connectionId);
+        if (connection === null) throw new ConnectionNotFoundError();
+        const flow = getConnector(connection.connector)?.oauth?.flow ?? null;
+        const status = await readOAuthStatus(t.db, connection.id);
+        const iso = (at: Date | null | undefined) => (at ? at.toISOString() : null);
+        return {
+          oauth: flow !== null,
+          flow,
+          connected: status?.connected ?? false,
+          expiresAt: iso(status?.expiresAt),
+          scopes: status === null ? [] : [...status.scopes],
+          connectedAt: iso(status?.connectedAt),
+          refreshedAt: iso(status?.refreshedAt),
+          refreshFailedAt: iso(status?.refreshFailedAt),
+          refreshFailedCode: status?.refreshFailedCode ?? null,
+        };
+      });
+    }),
+  },
 };

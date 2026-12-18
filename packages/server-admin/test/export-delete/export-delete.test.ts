@@ -1,6 +1,7 @@
 // Tenant export and deletion (S075, T03S20): the archive of one tenant holds every row of it, the
 // bytes of its stored files, and nothing of another; deleting a closed tenant leaves no row and no
 // object of it, and nothing of another changed, its email rows of the platform (T09CS01) included.
+import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -692,5 +693,39 @@ describe('tenant export and deletion', () => {
     );
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     expect(await routesOfB()).toEqual(before);
+  });
+
+  it('deletes the OAuth states of the tenant (TOAUS01) and keeps those of B', async () => {
+    const subdomain = unique('xo');
+    const { tenantId } = await seedTenant({
+      subdomain,
+      plan: 'standard',
+      users: [`${unique('o')}@example.test`],
+    });
+    const state = (owner: string, label: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.oauth_states (state_hash, tenant_id, connection_id, code_verifier_box)
+           values ($1, $2::uuid, $3::uuid, '{"v": 1}'::jsonb)`,
+          [createHash('sha256').update(`${label}-${newId()}`).digest('hex'), owner, newId()],
+        ),
+      );
+    await state(tenantId, 'a1');
+    await state(tenantId, 'a2');
+    await state(b.tenantId, 'b');
+    const statesOfB = () =>
+      withConn('migrator', 'platform', (c) =>
+        c.query('select x::text as r from platform.oauth_states x where x.tenant_id = $1::uuid', [
+          b.tenantId,
+        ]),
+      );
+    const before = await statesOfB();
+    expect(before).toHaveLength(1);
+    await deleteTenant(tenantId);
+    expect(await platformCount('platform.oauth_states where tenant_id = $1::uuid', tenantId)).toBe(
+      0,
+    );
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await statesOfB()).toEqual(before);
   });
 });
