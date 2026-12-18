@@ -84,5 +84,8 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.inbox_lead_state",
   "SELECT, INSERT, UPDATE, DELETE on tenant.comments",
   "SELECT, INSERT on tenant.activity",
-  "SELECT, INSERT, UPDATE on tenant.print_outputs"
+  "SELECT, INSERT, UPDATE on tenant.print_outputs",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.record_type_placements",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.record_type_columns",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.record_type_move_dirty"
 ]
