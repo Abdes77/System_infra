@@ -80,11 +80,13 @@ describe('the kinds of design part 38, 2.4', () => {
   // tables at its merge (docs/DECISIONS.md, "Track T07D: merge of main"). T21BS01 adds the three
   // offline tables, all `keep`; TSET's `module_settings` (tenant configuration, `restore`) by
   // TSETS03. TOAUS01 adds the keep table `integration_oauth` (OAuth token metadata, kept with the
-  // tokens of its connection); TKNWS03 adds the three knowledge tables as `restore`.
-  it('has 46 restore, 25 keep, two counters, two transient and one guard', () => {
+  // tokens of its connection); TDSN's `design_settings` at its merge (docs/DECISIONS.md, "TDSN
+  // merge of main (restore manifest)"); TKNWS03 adds the three knowledge tables as `restore`.
+  it('has 46 restore, 26 keep, two counters, two transient and one guard', () => {
     expect(of('restore')).toHaveLength(46);
-    expect(of('keep')).toHaveLength(25);
+    expect(of('keep')).toHaveLength(26);
     expect(TENANT_TABLES.integration_oauth?.restore).toBe('keep');
+    expect(TENANT_TABLES.design_settings?.restore).toBe('keep');
     expect(of('counter')).toEqual(['record_counters', 'record_counter_scopes']);
     expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);
     expect(TENANT_TABLES.record_counter_scopes?.columns).toEqual(['next_value']);

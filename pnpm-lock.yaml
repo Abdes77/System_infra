@@ -439,6 +439,9 @@ importers:
       '@erp/builder':
         specifier: workspace:*
         version: link:../../packages/builder
+      '@erp/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@erp/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -1230,6 +1233,9 @@ importers:
         specifier: 'catalog:'
         version: 1.4.0
     devDependencies:
+      '@erp/config':
+        specifier: workspace:*
+        version: link:../config
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.3

@@ -3,6 +3,9 @@
 // history entry, so the back button does not return to `/`. It can not loop: it fires only on `/`,
 // and the page it goes to is a `/p/<id>` route, which never renders `Home`; a home page that fails
 // to load shows the page route's own error.
+// The route's loader (`indexRoute` in `router.tsx`) makes the same redirect first, from the
+// configuration the sign-in check cached, so `/` draws nothing on its way (QDSN.8); this effect
+// stays the fallback for a configuration that was not cached yet.
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useEffect } from 'react';
