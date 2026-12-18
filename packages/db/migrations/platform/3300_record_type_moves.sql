@@ -149,7 +149,7 @@ begin
       begin
         perform (v_value #>> '{}')::pg_catalog.timestamptz;
       exception when invalid_text_representation or datetime_field_overflow
-                     or invalid_datetime_format then
+                     or invalid_datetime_format or invalid_time_zone_displacement_value then
         raise exception 'INVALID_BATCH';
       end;
     end loop;

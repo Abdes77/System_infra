@@ -249,6 +249,10 @@ describe('record_type_move_report', () => {
         valid(),
         { typeId: newId(), state: 'moved', movedAt: '2026-12-01T10:00:00' },
       ],
+      'a zone offset out of range': [
+        valid(),
+        { typeId: newId(), state: 'moved', movedAt: '2026-12-01T10:00:00+99:00' },
+      ],
       'an impossible time': [
         valid(),
         { typeId: newId(), state: 'moved', movedAt: '2026-02-30T10:00:00Z' },
