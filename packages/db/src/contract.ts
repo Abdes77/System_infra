@@ -305,7 +305,6 @@ export interface PlatformApi {
   module_setting_preset_name(tenantId: string): Promise<string | null>;
 }
 
-
 /** A connection a script version may use, by key, with its host as of activation. */
 export interface ScriptConnection {
   key: string;
