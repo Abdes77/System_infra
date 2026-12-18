@@ -409,7 +409,8 @@ then these.
 5. Register one redirect URL at the vendor: `https://<platformAppHost()>/api/connections/oauth/callback`
    (in production `app.<APP_DOMAIN>`). It is the same for every tenant and every connector.
 6. A connector with `oauth` is usable only when `connectors.oauth` and its own feature are on
-   (`oauthUsable`); both start off. Client-credentials connectors use the platform's app. A connector
+   (`oauthUsable`); both start off. Its sign-in and token refresh also need `connectors.core`
+   (`oauthFlowUsable`). Client-credentials connectors use the platform's app. A connector
    whose vendor account is chosen by a tenant setting needs its own review.
 7. Test it with the fake vendor of `packages/server/test/connectors/oauth-fake.ts`:
    `defineFakeOAuthConnector` gives a connector on a fake authorize, token, revoke and API server

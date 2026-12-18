@@ -25,7 +25,7 @@ import type { HostInfo } from '../../middleware/context.ts';
 import { stageRefusal } from '../../middleware/rpc.ts';
 import { authenticate } from '../../middleware/session.ts';
 import { runtimeReader } from '../../middleware/tenant-state.ts';
-import { getConnector, OAUTH_FEATURE, oauthUsable } from '../registry.ts';
+import { getConnector, oauthFeaturesOn, oauthFlowUsable } from '../registry.ts';
 import { openSecrets, type SecretBox, SecretsUnavailableError } from '../secret-box.ts';
 import { ConnectionInputError, ConnectionNotFoundError, readConnection } from '../store.ts';
 import { oauthClient, readTokenAnswer, tokenRequest, vendorErrorCode } from './flow.ts';
@@ -35,8 +35,6 @@ import { oauthStateOwner } from './start.ts';
 import { isStateShape, stateHash } from './state.ts';
 import { storeTokens } from './store.ts';
 
-/** The feature every connector call needs, as `startOAuthFlow` checks it. */
-const CORE_FEATURE = 'connectors.core';
 /** The grant of `connections.*`, read from the published configuration. */
 const GRANT = 'config.edit.workflows';
 /** The page the finish sends the browser back to, on the tenant's host. */
@@ -183,11 +181,9 @@ async function finisherOf(
   const db = getTenantDb(tenantId);
   const connection = await readConnection(db, connectionId);
   const def = connection === null ? undefined : getConnector(connection.connector);
-  if (
-    !features.includes(CORE_FEATURE) ||
-    !features.includes(OAUTH_FEATURE) ||
-    (def !== undefined && !oauthUsable(def, features))
-  ) {
+  // The one rule of the start and the refresh too (`oauthFlowUsable`); a connection that is gone
+  // is answered below, after the same two features.
+  if (def === undefined ? !oauthFeaturesOn(features) : !oauthFlowUsable(def, features)) {
     return { ok: false, code: 'connector_off' };
   }
   // The member's own grants in the published configuration, never a preview's.

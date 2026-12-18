@@ -1,19 +1,20 @@
 // The job `connections.oauth.refresh` (autobuild/SPEC.md Q37.64; design part 37 section 3): every
-// 30 minutes, for every tenant with `connectors.oauth`, it keeps the OAuth tokens of the tenant's
-// connections fresh even when no workflow calls them. `callConnector` refreshes only a token it is
-// about to use (within 60 seconds of its end); this run refreshes every token that runs out within
-// the hour.
+// 30 minutes, for every tenant with `connectors.oauth` (and `connectors.core`), it keeps the OAuth
+// tokens of the tenant's connections fresh even when no workflow calls them. `callConnector`
+// refreshes only a token it is about to use (within 60 seconds of its end); this run refreshes
+// every token that runs out within the hour.
 //
 // Which connections: the run's own tenant only (`ctx.db`), active, of a connector that is usable
-// with the tenant's features (`oauthUsable`) and whose platform client is configured, whose OAuth
-// row (`tenant.integration_oauth`) expires within the next hour, oldest expiry first; plus the
-// connections of a client-credentials connector whose box holds no `oauthAccessToken` (no row, or
-// a row made by a lease alone). Skipped: a code-flow row with `refresh_failed_at` set (it waits for
-// a new sign-in), a token stored less than 5 minutes ago (a one-hour token is always "within the
-// hour"; without this an `again` would refresh what the run just refreshed), a client-credentials
-// row refused less than 15 minutes ago (the rule of `connectors/oauth/refresh.ts`) and a row whose
-// refresh lease another caller holds now. At most
-// 20 connections per run, and the run stops when its signal aborts or 15 seconds have passed; when
+// with the tenant's features (`oauthFlowUsable`: `connectors.core`, `connectors.oauth` and the
+// connector's own, the rule of the sign-in too; none while `connectors.core` is off) and whose
+// platform client is configured, whose OAuth row (`tenant.integration_oauth`) expires within the
+// next hour, oldest expiry first; plus the connections of a client-credentials connector whose box
+// holds no `oauthAccessToken` (no row, or a row made by a lease alone). Skipped: a code-flow row
+// with `refresh_failed_at` set (it waits for a new sign-in), a token stored less than 5 minutes ago
+// (a one-hour token is always "within the hour"; without this an `again` would refresh what the run
+// just refreshed), a client-credentials row refused less than 15 minutes ago (the rule of
+// `connectors/oauth/refresh.ts`) and a row whose refresh lease another caller holds now. At most 20
+// connections per run, and the run stops when its signal aborts or 15 seconds have passed; when
 // rows are left it returns `again` after 60 seconds, provided the run refreshed or marked at least
 // one connection (a slice that only failed for a passing reason waits for the next tick).
 //
@@ -27,7 +28,8 @@
 // error's class only (`withholdJobMessage` keeps the queue's copy empty too).
 //
 // Expected audit volume, per connection and day: one lease claim (`connection.oauth.lease`) and
-// one `connection.oauth.refresh` row per token lifetime, about 48 rows a day for one-hour tokens;
+// one `connection.oauth.refresh` row per token lifetime, about 48 rows a day for one-hour tokens
+// (plus a rare `connection.oauth.lease_renew` when the claim ran short before the vendor call);
 // none for a connection that is not due (the due rows are read, never written).
 import { platformApi } from '@erp/db';
 import { defineJob, defineSchedule, type JobContext, type JobResult, jobByName } from '@erp/jobs';
@@ -37,7 +39,7 @@ import {
   type RefreshResult,
   refreshConnection,
 } from '../connectors/oauth/refresh.ts';
-import { connectorTypes, oauthUsable } from '../connectors/registry.ts';
+import { connectorTypes, oauthFlowUsable } from '../connectors/registry.ts';
 
 export const CONNECTIONS_OAUTH_REFRESH_JOB = 'connections.oauth.refresh';
 /** The schedule's period. */
@@ -104,7 +106,7 @@ export async function refreshOAuthConnections(ctx: JobContext): Promise<JobResul
   const runtime = await platformApi().tenant_runtime(ctx.tenantId);
   const features = runtime?.features ?? [];
   const usable = connectorTypes().filter(
-    (def) => def.oauth !== undefined && oauthUsable(def, features) && oauthClient(def) !== null,
+    (def) => def.oauth !== undefined && oauthFlowUsable(def, features) && oauthClient(def) !== null,
   );
   if (usable.length === 0) return;
   const due = await dueConnections(

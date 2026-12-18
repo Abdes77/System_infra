@@ -52,8 +52,8 @@ const ccDef = defineFakeOAuthConnector({
 const ownDef: ConnectorDef =
   getConnector('toaus07_own') ??
   defineConnector({ ...codeDef, key: 'toaus07_own', feature: 'connectors.http' });
-const FEATURES = ['connectors.oauth'];
-const OWN_FEATURES = ['connectors.http', 'connectors.oauth'];
+const FEATURES = ['connectors.core', 'connectors.oauth'];
+const OWN_FEATURES = ['connectors.core', 'connectors.http', 'connectors.oauth'];
 const TOPIC = `job.${CONNECTIONS_OAUTH_REFRESH_JOB}`;
 const MINUTE = 60_000;
 
@@ -156,6 +156,17 @@ const oauthRow = async (id: string) =>
     await asMigrator('select * from tenant.integration_oauth where connection_id = $1::uuid', [id])
   )[0];
 
+/** Turns one feature of the tenant on or off through its override. */
+const setFeature = (key: string, on: boolean) =>
+  withConn('migrator', 'platform', (c) =>
+    c.query(
+      `update platform.tenant_overrides
+          set features = features || jsonb_build_object($2::text, $3::boolean)
+        where tenant_id = $1::uuid`,
+      [ws.tenantId, key, on],
+    ),
+  );
+
 /** The run's event: what a schedule's tick queues. */
 const queueRun = () =>
   commitChange(getTenantDb(ws.tenantId), {
@@ -200,7 +211,7 @@ beforeAll(async () => {
   setEgressForTests(fake.gate);
   registerServerJobs();
   ws = await crmWorkspace();
-  await grantFeatures(ws.tenantId, ['connectors.oauth', 'notifications.inbox']);
+  await grantFeatures(ws.tenantId, ['connectors.core', 'connectors.oauth', 'notifications.inbox']);
   // Two administrators (the admin role holds `manageMembers`); the sales member is none.
   await setUserRoles(ws.db, systemActor, ws.mover.userId, [ROLE_IDS.admin]);
 }, 120_000);
@@ -278,6 +289,23 @@ describe('which rows are refreshed', () => {
     await grantFeatures(ws.tenantId, ['connectors.http']);
     await run();
     expect(grants()).toEqual(['refresh_token']);
+  });
+
+  it('refreshes nothing while connectors.core is off, and does once it is on', async () => {
+    const id = await connectionOf();
+    const old = await connect(id, 40 * MINUTE);
+    await connectionOf(ccDef);
+    await setFeature('connectors.core', false);
+    try {
+      expect((await run()).map((r) => r.outcome)).toEqual(['done']);
+      expect(tokenRequests()).toHaveLength(0);
+      expect(fake.live.refresh.has(old.refresh)).toBe(true);
+      expect(await oauthRow(id)).toMatchObject({ refresh_lease_id: null, refreshed_at: null });
+    } finally {
+      await setFeature('connectors.core', true);
+    }
+    await run();
+    expect(grants().sort()).toEqual(['client_credentials', 'refresh_token']);
   });
 
   it('gets a client-credentials connection with no token its first one, once', async () => {

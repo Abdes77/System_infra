@@ -10,7 +10,7 @@
 // appear in no answer, audit row, event or error. The redirect URI comes from the environment
 // (`oauthRedirectUri`), never from the request.
 import { type Actor, commitChange, PlatformApiError, platformApi, type TenantDb } from '@erp/db';
-import { getConnector, oauthUsable } from '../registry.ts';
+import { getConnector, oauthFlowUsable } from '../registry.ts';
 import { SecretsUnavailableError, sealSecrets } from '../secret-box.ts';
 import {
   ConnectionInputError,
@@ -22,9 +22,6 @@ import { authorizeUrl, oauthClient } from './flow.ts';
 import { challengeOf, newVerifier } from './pkce.ts';
 import { oauthRedirectUri } from './redirect.ts';
 import { newState, stateHash } from './state.ts';
-
-/** The feature the procedures of `connections.*` need, which every connector call needs too. */
-const CORE_FEATURE = 'connectors.core';
 
 export interface StartOAuthFlowInput {
   /** The person who starts the flow; the finish must come from their session. */
@@ -70,8 +67,9 @@ export async function startOAuthFlow(
   const def = getConnector(connection.connector);
   if (def?.oauth === undefined) return refuse('oauth_off');
   if (def.oauth.flow !== 'code') return refuse('oauth_flow');
-  // The same rule as the finish: `connectors.core`, `connectors.oauth` and the connector's own.
-  if (!features.includes(CORE_FEATURE) || !oauthUsable(def, features)) {
+  // The one rule of the finish and the refresh too (`oauthFlowUsable`): `connectors.core`,
+  // `connectors.oauth` and the connector's own.
+  if (!oauthFlowUsable(def, features)) {
     return refuse('connector_off');
   }
   if (connection.status !== 'active') return refuse('connection_disabled');

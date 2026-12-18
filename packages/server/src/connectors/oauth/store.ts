@@ -10,8 +10,9 @@
 // event, an error or a log.
 //
 // One lock order everywhere: the `integration_connections` row first, then the `integration_oauth`
-// row (`storeTokens`, `claimRefreshLease` with its `for key share`, `markRefreshFailed`,
-// `releaseRefreshLease`, and `updateConnection` and `removeConnection` in `../store.ts`).
+// row (`storeTokens`, `claimRefreshLease` with its `for key share`, `ensureRefreshLease`,
+// `markRefreshFailed`, `releaseRefreshLease`, and `updateConnection` and `removeConnection` in
+// `../store.ts`).
 //
 // A token write does not raise the connection's version, so an administrator's
 // `connections.update` from the settings page gets no spurious `CONFLICT` from an hourly refresh.
@@ -46,8 +47,12 @@ const CODE = /^[a-z0-9_]{1,60}$/;
 const CONTROL = /\p{Cc}/u;
 /** The table's own limit of `scopes`. */
 const MAX_SCOPES = 100;
-/** The default length of a refresh lease, in seconds. */
-export const REFRESH_LEASE_SECONDS = 30;
+/**
+ * The default length of a refresh lease, in seconds: longer than the least that must be left when
+ * the vendor is called (`REFRESH_CALL_LEASE_SECONDS` of `refresh.ts`, the call's timeout and a
+ * margin to store the answer), so a claim normally covers the call without a renewal.
+ */
+export const REFRESH_LEASE_SECONDS = 60;
 
 /** The refresh lease named is no longer this caller's: nothing was written. */
 export class OAuthLeaseLostError extends Error {
@@ -205,7 +210,9 @@ export async function storeTokens(
         [id],
       );
       // 2. A refresher writes only while the row holds its lease: a stale one never writes old
-      //    tokens back.
+      //    tokens back. Only the lease id is compared, never the lease's time: a lease that ran
+      //    out and that no one claimed since is still this caller's, so an answer whose refresh
+      //    token the vendor rotated is stored however long the call took (chain review S1).
       if (leaseId !== undefined && oauth?.refresh_lease_id !== leaseId.toLowerCase()) {
         throw new OAuthLeaseLostError();
       }
@@ -470,6 +477,64 @@ export async function releaseRefreshLease(
   }).catch((error: unknown) => {
     if (error instanceof OAuthLeaseLostError) return false;
     throw error;
+  });
+}
+
+/**
+ * Makes sure the refresh lease the caller holds runs at least `atLeast` more seconds before it
+ * spends a refresh token at the vendor (chain review S1). One read when enough is left (no write);
+ * otherwise, in its own `commitChange` and only while the row still holds `leaseId` (the rows
+ * locked in the one order), the lease is renewed to run `seconds` from now. A lease that ran out
+ * but that no one claimed since is renewed too: the claim and the renewal both lock the OAuth row,
+ * so only one of them can hold it. Throws `OAuthLeaseLostError` (nothing written) when the row no
+ * longer holds `leaseId`: that caller must not call the vendor.
+ */
+export async function ensureRefreshLease(
+  db: TenantDb,
+  actor: Actor,
+  connectionId: string,
+  leaseId: string,
+  atLeast: number,
+  seconds: number = REFRESH_LEASE_SECONDS,
+): Promise<void> {
+  if (!isId(leaseId)) throw new TypeError('ensureRefreshLease: not a lease id');
+  if (!Number.isInteger(seconds) || seconds < 1 || seconds > 3600) {
+    throw new TypeError('ensureRefreshLease: the lease is 1 to 3600 seconds');
+  }
+  if (!Number.isFinite(atLeast) || atLeast < 0 || atLeast > seconds) {
+    throw new TypeError('ensureRefreshLease: atLeast is 0 to the length of the lease');
+  }
+  if (!isId(connectionId)) throw new OAuthLeaseLostError();
+  const id = connectionId.toLowerCase();
+  const lease = leaseId.toLowerCase();
+  const [row] = await db.read((tx) =>
+    tx.query<{ refresh_lease_id: string | null; left: number | null }>(
+      `select refresh_lease_id::text,
+              extract(epoch from refresh_lease_until - now())::float8 as left
+         from tenant.integration_oauth
+        where connection_id = $1::uuid`,
+      [id],
+    ),
+  );
+  if (row === undefined || row.refresh_lease_id !== lease) throw new OAuthLeaseLostError();
+  if (row.left !== null && Number(row.left) >= atLeast) return;
+  await commitChange(db, {
+    actor,
+    action: 'connection.oauth.lease_renew',
+    object: { kind: 'connection', id },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await lockLeased(tx, id, lease);
+      await tx.query(
+        `update tenant.integration_oauth
+            set refresh_lease_until = now() + make_interval(secs => $2::int)
+          where connection_id = $1::uuid`,
+        [id, seconds],
+      );
+    },
+    audit: () => ({ seconds }),
+    events: () => [{ topic: 'connection.oauth.lease_renewed', payload: { connectionId: id } }],
   });
 }
 

@@ -7,7 +7,11 @@
 // transaction, then the vendor is called with no transaction open, then the tokens are stored or
 // the failure marked by the lease holder only). A caller that finds the lease taken waits for the
 // holder's token instead of calling the vendor itself, so a refresh token the vendor rotates is
-// never spent twice. A refused grant is not hammered: a code-flow connection is not refreshed again
+// never spent twice. Right before the vendor is called the holder makes sure its lease still runs
+// the call's whole timeout and a margin to store the answer (`ensureRefreshLease`, renewed when
+// less is left; no call when the lease was lost), so no other caller can claim the lease, and spend
+// the same refresh token, while the call runs, and the rotated token the vendor answers is stored
+// (chain review S1). A refused grant is not hammered: a code-flow connection is not refreshed again
 // until a new sign-in (`storeTokens` of kind `connect`), a client-credentials one at most every 15
 // minutes. A still-valid token is used whatever the failure state.
 //
@@ -16,12 +20,19 @@
 import type { Actor, TenantDb } from '@erp/db';
 import { EgressError, type EgressResponse } from '@erp/egress';
 import { egress } from '../../adapters/egress.ts';
-import { getConnector, oauthUsable } from '../registry.ts';
+import { getConnector, oauthFlowUsable } from '../registry.ts';
 import { SecretsUnavailableError } from '../secret-box.ts';
 import { ConnectionNotFoundError, readConnection } from '../store.ts';
-import { oauthClient, readTokenAnswer, type TokenGrant, tokenRequest } from './flow.ts';
+import {
+  OAUTH_TIMEOUT_MS,
+  oauthClient,
+  readTokenAnswer,
+  type TokenGrant,
+  tokenRequest,
+} from './flow.ts';
 import {
   claimRefreshLease,
+  ensureRefreshLease,
   markRefreshFailed,
   OAuthLeaseLostError,
   type OAuthStatus,
@@ -38,6 +49,11 @@ export const CLIENT_CREDENTIALS_RETRY_MS = 15 * 60_000;
 export const REFRESH_WAIT_MS = 5_000;
 /** How often that caller reads the lease again. */
 export const REFRESH_POLL_MS = 250;
+/** What the lease must run beyond the vendor call's timeout: reading and storing the answer. */
+export const REFRESH_CALL_MARGIN_SECONDS = 40;
+/** The least time the lease must still run when the vendor is called (renewed when less). */
+export const REFRESH_CALL_LEASE_SECONDS =
+  Math.ceil(OAUTH_TIMEOUT_MS / 1000) + REFRESH_CALL_MARGIN_SECONDS;
 
 export interface RefreshOptions {
   /** A token that runs out within this many seconds is refreshed. */
@@ -147,8 +163,9 @@ export async function refreshConnection(
   const granted = def.oauth.scopes;
   const id = connection.id;
   const status = await readOAuthStatus(db, id);
-  // 2. The one feature rule.
-  if (!oauthUsable(def, features)) return refusal('connector_off');
+  // 2. The one feature rule of OAuth (start, finish, refresh and its schedule): `connectors.core`,
+  //    `connectors.oauth` and the connector's own.
+  if (!oauthFlowUsable(def, features)) return refusal('connector_off');
   // 3. A token that is still good is used, whatever the failure state: no lease, no vendor call.
   //    A token another caller stored after the caller's own read is `refreshed`: read it again.
   if (fresh(status, within)) {
@@ -194,8 +211,10 @@ export async function refreshConnection(
       grant = { type: 'refresh_token', refreshToken };
     }
 
-    // 8. The vendor, through the gate, no transaction open.
+    // 8. The vendor, through the gate, no transaction open; first the lease is made to outlive
+    //    the call and the store of its answer (`OAuthLeaseLostError` when it was lost: no call).
     const { request, secrets, policy } = tokenRequest(def, client, grant);
+    await ensureRefreshLease(db, actor, id, leaseId, REFRESH_CALL_LEASE_SECONDS);
     let res: EgressResponse;
     try {
       res = await egress().request({ ...request, secrets }, policy);

@@ -90,6 +90,8 @@ export const OAUTH_SECRET_NAMES: readonly string[] = [
 
 /** The feature key every OAuth connector needs besides its own. */
 export const OAUTH_FEATURE = 'connectors.oauth' satisfies FeatureKey;
+/** The feature key of connections as such (the settings page and its procedures). */
+export const CONNECTORS_CORE_FEATURE = 'connectors.core' satisfies FeatureKey;
 
 export interface ConnectorDef {
   key: string;
@@ -259,11 +261,25 @@ function checkOAuth(def: ConnectorDef): void {
 /**
  * Whether a connector may be used with the tenant's features that are on: its own feature, and
  * for an OAuth connector also `connectors.oauth`. (`connectors.core` stays the procedures' own
- * feature check.)
+ * feature check; the OAuth sign-in and token refresh add it through `oauthFlowUsable`.)
  */
 export function oauthUsable(def: ConnectorDef, features: readonly string[]): boolean {
   if (!features.includes(def.feature)) return false;
   return def.oauth === undefined || features.includes(OAUTH_FEATURE);
+}
+
+/** `connectors.core` and `connectors.oauth` are both on: the features of any OAuth work. */
+export function oauthFeaturesOn(features: readonly string[]): boolean {
+  return features.includes(CONNECTORS_CORE_FEATURE) && features.includes(OAUTH_FEATURE);
+}
+
+/**
+ * The one feature rule of a connection's OAuth tokens, wherever they are got or renewed: the
+ * start and the finish of the sign-in, the refresh before a call and the refresh schedule.
+ * `connectors.core`, `connectors.oauth` and the connector's own feature must all be on.
+ */
+export function oauthFlowUsable(def: ConnectorDef, features: readonly string[]): boolean {
+  return oauthFeaturesOn(features) && oauthUsable(def, features);
 }
 
 /** The registered connectors, in registration order. */

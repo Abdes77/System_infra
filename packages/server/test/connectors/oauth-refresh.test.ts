@@ -24,10 +24,12 @@ import {
   type ConnectorDef,
   callConnector,
   challengeOf,
+  claimRefreshLease,
   createConnection,
   defineConnector,
   getConnector,
   newVerifier,
+  OAUTH_TIMEOUT_MS,
   oauthClient,
   openSecrets,
   readConnection,
@@ -51,8 +53,15 @@ const ccDef = defineFakeOAuthConnector({
 const ownDef: ConnectorDef =
   getConnector('toaus06_own') ??
   defineConnector({ ...codeDef, key: 'toaus06_own', feature: 'connectors.http' });
-const FEATURES = ['connectors.oauth'];
-const OWN_FEATURES = ['connectors.http', 'connectors.oauth'];
+const FEATURES = ['connectors.core', 'connectors.oauth'];
+const OWN_FEATURES = ['connectors.core', 'connectors.http', 'connectors.oauth'];
+/** The features of FEATURES with `connectors.core` off. */
+const NO_CORE = ['connectors.oauth'];
+/**
+ * What the refresh lease must still run when the vendor is called (chain review S1): the call's
+ * whole timeout and then 30 seconds for the answer to be stored.
+ */
+const CALL_BUDGET_SECONDS = OAUTH_TIMEOUT_MS / 1000 + 30;
 
 const tag = () => newId().replaceAll('-', '').slice(-10);
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -107,6 +116,34 @@ async function oauthRow(id: string): Promise<Record<string, unknown>> {
   const [row] = await oauthRows(id);
   if (row === undefined) throw new Error('no OAuth row');
   return row;
+}
+
+/** The seconds the connection's refresh lease still runs, as the database sees it now. */
+async function leaseLeft(id: string): Promise<number> {
+  const [row] = await asMigrator(
+    `select extract(epoch from refresh_lease_until - now())::float8 as left
+       from tenant.integration_oauth where connection_id = $1::uuid`,
+    [id],
+  );
+  return Number(row?.left);
+}
+
+/**
+ * Runs `change` once, right after the first read of `db` that finds a refresh lease held on the
+ * connection: after the claim, before the vendor is called. Gives back the restore function.
+ */
+function afterClaim(id: string, change: () => Promise<unknown>): () => void {
+  let done = false;
+  const read = db.read.bind(db);
+  const spy = vi.spyOn(db, 'read').mockImplementation(async (fn) => {
+    const out = await read(fn);
+    if (!done && (await oauthRows(id))[0]?.refresh_lease_id != null) {
+      done = true;
+      await change();
+    }
+    return out;
+  });
+  return () => spy.mockRestore();
 }
 
 async function callRecords(id: string): Promise<number> {
@@ -462,6 +499,92 @@ describe('refresh before the call', () => {
     });
   });
 
+  it('a vendor call that takes its whole timeout and 30 s more still stores the rotated refresh token; no other caller can claim meanwhile', async () => {
+    const id = await connectionOf();
+    const old = await connect(id, 30_000);
+    let second: string | null | undefined;
+    // While the vendor answers, the call and the store use up the whole budget (the lease is moved
+    // back by it), and another caller (the schedule) tries to claim the lease.
+    hook = async (req) => {
+      if (pathOf(req.url) === '/token') {
+        await asMigrator(
+          `update tenant.integration_oauth
+              set refresh_lease_until = refresh_lease_until - make_interval(secs => $2::int)
+            where connection_id = $1::uuid`,
+          [id, CALL_BUDGET_SECONDS],
+        );
+        second = await claimRefreshLease(db, actor, id, codeDef);
+      }
+      return null;
+    };
+    const result = await call(id);
+    expect(second).toBeNull();
+    expect(result).toMatchObject({ ok: true, status: 200 });
+    expect(tokenRequests()).toHaveLength(1);
+    const rotated = await currentRefresh(id);
+    expect(rotated).not.toBe(old.refresh);
+    expect(fake.live.refresh.has(rotated as string)).toBe(true);
+    expect(fake.live.refresh.has(old.refresh)).toBe(false);
+    expect(await oauthRow(id)).toMatchObject({ refresh_lease_id: null });
+  });
+
+  it('a lease that runs short before the vendor call is renewed first: the vendor is called with the whole budget left', async () => {
+    const id = await connectionOf();
+    const old = await connect(id, 30_000);
+    let left = Number.NaN;
+    hook = async (req) => {
+      if (pathOf(req.url) === '/token') left = await leaseLeft(id);
+      return null;
+    };
+    // After the claim, the time spent before the call leaves the lease 5 seconds.
+    const restore = afterClaim(id, () =>
+      asMigrator(
+        `update tenant.integration_oauth set refresh_lease_until = now() + interval '5 seconds'
+          where connection_id = $1::uuid`,
+        [id],
+      ),
+    );
+    let result: Awaited<ReturnType<typeof call>>;
+    try {
+      result = await call(id);
+    } finally {
+      restore();
+    }
+    expect(left).toBeGreaterThanOrEqual(CALL_BUDGET_SECONDS);
+    expect(result).toMatchObject({ ok: true, status: 200 });
+    expect(tokenRequests()).toHaveLength(1);
+    expect(await currentRefresh(id)).not.toBe(old.refresh);
+    expect(await oauthRow(id)).toMatchObject({ refresh_lease_id: null });
+  });
+
+  it('a lease another caller took over before the vendor call spends nothing: no /token request, the refresh token stays alive', async () => {
+    const id = await connectionOf();
+    const old = await connect(id, 30_000);
+    const stranger = newId();
+    const restore = afterClaim(id, () =>
+      asMigrator(
+        `update tenant.integration_oauth
+            set refresh_lease_id = $2::uuid, refresh_lease_until = now() + interval '60 seconds'
+          where connection_id = $1::uuid`,
+        [id, stranger],
+      ),
+    );
+    let result: Awaited<ReturnType<typeof call>>;
+    try {
+      result = await call(id);
+    } finally {
+      restore();
+    }
+    expect(result).toMatchObject({ ok: false, code: 'oauth_refresh_busy', transient: true });
+    expect(tokenRequests()).toHaveLength(0);
+    expect(fake.live.refresh.has(old.refresh)).toBe(true);
+    expect(await boxOf(id)).toMatchObject({
+      oauthAccessToken: old.access,
+      oauthRefreshToken: old.refresh,
+    });
+    expect(await oauthRow(id)).toMatchObject({ refresh_lease_id: stranger, refreshed_at: null });
+  });
+
   it('a thrown error after the claim leaves the lease released and nothing marked', async () => {
     const id = await connectionOf();
     await connect(id, 30_000);
@@ -556,6 +679,31 @@ describe('the feature rule and the states that ask nothing', () => {
     expect(await call(own, OWN_FEATURES)).toMatchObject({ ok: true, status: 200 });
     expect(tokenRequests()).toHaveLength(1);
     await currentRefresh(own);
+  });
+
+  it('refreshes nothing while connectors.core is off: connector_off, no /token request', async () => {
+    const id = await connectionOf();
+    const old = await connect(id, 30_000);
+    expect(await call(id, NO_CORE)).toMatchObject({ ok: false, code: 'connector_off' });
+    expect(await refreshConnection(db, actor, id, { within: 60, features: NO_CORE })).toEqual({
+      ok: false,
+      code: 'connector_off',
+      transient: false,
+    });
+    const own = await connectionOf(ownDef);
+    await connect(own, 30_000);
+    expect(await call(own, ['connectors.http', 'connectors.oauth'])).toMatchObject({
+      ok: false,
+      code: 'connector_off',
+    });
+    expect(tokenRequests()).toHaveLength(0);
+    expect(meRequests()).toHaveLength(0);
+    expect(fake.live.refresh.has(old.refresh)).toBe(true);
+    expect((await oauthRows(id))[0]).toMatchObject({ refresh_lease_id: null, refreshed_at: null });
+    // With connectors.core on again: refreshed and called.
+    expect(await call(id)).toMatchObject({ ok: true, status: 200 });
+    expect(tokenRequests()).toHaveLength(1);
+    await currentRefresh(id);
   });
 
   it('a failed connection whose token is valid 10 more minutes calls with no /token request', async () => {

@@ -31,6 +31,8 @@ export { challengeOf, isVerifierShape, newVerifier } from './oauth/pkce.ts';
 export { OAUTH_CALLBACK_PATH, OAUTH_FINISH_PATH, oauthRedirectUri } from './oauth/redirect.ts';
 export {
   CLIENT_CREDENTIALS_RETRY_MS,
+  REFRESH_CALL_LEASE_SECONDS,
+  REFRESH_CALL_MARGIN_SECONDS,
   REFRESH_POLL_MS,
   REFRESH_WAIT_MS,
   type RefreshOptions,
@@ -47,6 +49,7 @@ export { isStateShape, newState, stateHash } from './oauth/state.ts';
 // `openTokens` is not exported: only the refresh and revoke code of `oauth/` opens the tokens.
 export {
   claimRefreshLease,
+  ensureRefreshLease,
   markRefreshFailed,
   OAuthLeaseLostError,
   type OAuthStatus,

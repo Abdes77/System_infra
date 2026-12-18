@@ -18,6 +18,7 @@ import {
   claimRefreshLease,
   createConnection,
   defineConnector,
+  ensureRefreshLease,
   getConnector,
   MAX_TOKEN_BYTES,
   markRefreshFailed,
@@ -574,6 +575,62 @@ describe('the refresh lease', () => {
     });
     expect((await readOAuthStatus(db, id))?.connected).toBe(true);
     expect(openTokens(await rowOf(id), cc)).toEqual({ accessToken: tokens.accessToken });
+  });
+
+  it('ensureRefreshLease: no write while enough is left, renews a short or run-out lease, refuses a lost one', async () => {
+    const id = await ccConnection();
+    const left = async () =>
+      Number(
+        (
+          await asMigrator(
+            `select extract(epoch from refresh_lease_until - now())::float8 as left
+               from tenant.integration_oauth where connection_id = $1::uuid`,
+            [id],
+          )
+        )[0]?.left,
+      );
+    const moveTo = (seconds: number) =>
+      asMigrator(
+        `update tenant.integration_oauth
+            set refresh_lease_until = now() + make_interval(secs => $2::int)
+          where connection_id = $1::uuid`,
+        [id, seconds],
+      );
+    const lease = (await claimRefreshLease(db, actor, id, cc)) as string;
+    expect(await left()).toBeGreaterThan(50);
+    // Enough left: one read, nothing written.
+    let before = await auditCount(id);
+    await ensureRefreshLease(db, actor, id, lease, 50);
+    expect(await auditCount(id)).toBe(before);
+    // Five seconds left: renewed to the whole lease.
+    await moveTo(5);
+    await ensureRefreshLease(db, actor, id, lease, 50);
+    expect(await left()).toBeGreaterThan(55);
+    // Run out, and no one claimed it since: still this caller's, renewed; the tokens are stored.
+    await moveTo(-5);
+    await ensureRefreshLease(db, actor, id, lease, 50);
+    expect(await left()).toBeGreaterThan(55);
+    await moveTo(-5);
+    await storeTokens(db, actor, {
+      connectionId: id,
+      flow: 'client_credentials',
+      tokens: tokensOf(),
+      kind: 'connect',
+      leaseId: lease,
+    });
+    expect((await readOAuthStatus(db, id))?.connected).toBe(true);
+    // Run out and claimed by another caller: lost, nothing written.
+    const mine = (await claimRefreshLease(db, actor, id, cc)) as string;
+    await moveTo(-5);
+    const theirs = await claimRefreshLease(db, actor, id, cc);
+    expect(theirs).not.toBeNull();
+    before = await auditCount(id);
+    expect(await failure(ensureRefreshLease(db, actor, id, mine, 50))).toBeInstanceOf(
+      OAuthLeaseLostError,
+    );
+    expect(await auditCount(id)).toBe(before);
+    expect((await oauthRows(id))[0]).toMatchObject({ refresh_lease_id: theirs });
+    expect(await releaseRefreshLease(db, actor, id, theirs as string)).toBe(true);
   });
 
   it('turns a connection failed once: turned is true for the first failure only, and a success clears it', async () => {
