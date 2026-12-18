@@ -930,3 +930,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | T09DS05 | K6 | navigation p95 55.2 ms; shell 298.95 kB gzip | target met; visited p95 55.2 ms, hovered p95 45.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | T09DS05 | K3 | list p95 45.4 ms; total 551.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-18 | T09DS05 | K5 | signup 4.97 s; provisioning 1.05 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 64.7 ms; shell 299.63 kB gzip | target met; visited p95 64.7 ms, hovered p95 45 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | T09D close | K1 | 0 leaks (1601 cases, 0 failed; tenant tables covered 69 of 69; tenant procedures covered 143 of 143; tenant jobs covered 32 of 32) | target met after the merge of main 83b8b561 (TSET); pnpm accept:run --only kpi:k1,kpi:k2,kpi:k6 --strict |
+| 2026-12-18 | T09D close | K2 | 100 % (12299 of 12299 matrix cases pass, 0 fail) | target met after the merge of main 83b8b561 |
+| 2026-12-18 | T09D close | K6 | navigation p95 64.7 ms; shell 299.63 kB gzip | target met after the merge of main 83b8b561; the row above (step S081) is the same run, written by the KPI tool |
+| 2026-12-18 | T09D close | Browser suite | 184 passed, 0 failed in 33.2 min (2,002 s); git diff --stat origin/main...HEAD -- e2e prints nothing | target met; pnpm test:e2e after the merge of main 83b8b561 |
