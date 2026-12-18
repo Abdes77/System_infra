@@ -7,8 +7,8 @@
 // have written), decides on those items, makes exactly one `storage.write`, and updates the
 // in-memory copy only after that write resolved, then tells the `subscribe` listeners. A rejected
 // write leaves the queue as it was; a refused call (a `TypeError`) writes nothing. A turn that
-// needs no write still takes what it read as its memory, so another tab's write is seen by the next
-// operation of any kind (T21AS08).
+// needs no write, or that refuses the call, still takes what it read as its memory, so another
+// tab's write is seen by the next operation of any kind (T21AS08).
 //
 // One profile (design 2.16, 2.17; T21AS08): the queue reads only the items of its own `tenantId`
 // and `userId`. Items of another profile in the same storage are never shown, counted, sent,
@@ -212,19 +212,48 @@ export async function createOfflineQueue(options: OfflineQueueOptions): Promise<
   ) {
     return turn(async () => {
       const loaded = await load();
-      const { items, answer } = change(
-        loaded.map((i) => structuredClone(i)),
-        now(),
-      );
-      await commitDiff(loaded, normalize(items));
-      return answer;
+      let decided: { items: QueueItem[]; answer: T };
+      try {
+        decided = change(
+          loaded.map((i) => structuredClone(i)),
+          now(),
+        );
+      } catch (error) {
+        // A refused call writes nothing, but memory still follows what it read (T21AS08 review).
+        adopt(loaded);
+        throw error;
+      }
+      await commitDiff(loaded, normalize(decided.items));
+      return decided.answer;
     });
   }
 
   async function enqueueTurn(change: QueueChange): Promise<QueueItem | null> {
     const loaded = await load();
-    const plan = decide(loaded, change);
+    let plan: Plan;
+    try {
+      plan = decide(loaded, change);
+      await checkLimits(loaded, plan);
+    } catch (error) {
+      // Refused (`TypeError`, `QueueRecordGoneError`, `QueueFullError`): nothing is written, but
+      // memory follows what it read, as after a turn that needs no write (T21AS08 review).
+      adopt(loaded);
+      throw error;
+    }
 
+    let put = plan.put;
+    let answer = plan.answer;
+    if (plan.fresh) {
+      const item: QueueItem = { seq: await storage.nextSeq(), ...plan.fresh };
+      put = [...put, item];
+      answer = item;
+    }
+    await commit(loaded, put, plan.remove);
+    return answer ? structuredClone(answer) : null;
+  }
+
+  /** Throws `QueueFullError` when the plan would pass the item or the byte limit (design 2.11). */
+  async function checkLimits(loaded: readonly QueueItem[], plan: Plan): Promise<void> {
     if (plan.fresh) {
       if (loaded.length >= QUEUE_MAX_ITEMS) throw new QueueFullError(loaded.length);
     }
@@ -239,16 +268,6 @@ export async function createOfflineQueue(options: OfflineQueueOptions): Promise<
         throw new QueueFullError(loaded.length);
       }
     }
-
-    let put = plan.put;
-    let answer = plan.answer;
-    if (plan.fresh) {
-      const item: QueueItem = { seq: await storage.nextSeq(), ...plan.fresh };
-      put = [...put, item];
-      answer = item;
-    }
-    await commit(loaded, put, plan.remove);
-    return answer ? structuredClone(answer) : null;
   }
 
   /** What the change does to the queue as it was just read (design 2.11). */

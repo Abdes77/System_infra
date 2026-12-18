@@ -12,6 +12,7 @@ import {
   type OfflineQueue,
   QUEUE_SEND_AFTER_DAYS,
   type QueueItem,
+  QueueRecordGoneError,
   type QueueStorage,
 } from '../../src/index.ts';
 
@@ -296,6 +297,32 @@ describe('another tab’s write is seen at the next operation (storage first)', 
     expect(mine.heard()).toBe(1);
     await mine.queue.reload();
     expect(mine.heard()).toBe(1);
+  });
+
+  it('a refused call: memory still follows the storage it read (T21AS08 review)', async () => {
+    const { storage, state } = failing([
+      item(1, { state: 'refused', problem: { code: 'FORBIDDEN', message: 'm' } }),
+    ]);
+    const mine = await open(storage);
+    const theirs = await open(storage);
+    // Another tab sends the refused item again and then removes a record.
+    await theirs.queue.retry(1);
+    await theirs.queue.enqueue({ kind: 'remove', typeId: 'deal', recordId: 'g', base: 2 });
+    expect(mine.queue.items().map((i) => i.state)).toEqual(['refused']);
+    const writes = state.writes;
+    await expect(mine.queue.retry(1)).rejects.toThrow(TypeError);
+    expect(mine.queue.items().map((i) => [i.recordId, i.state])).toEqual([
+      ['r', 'pending'],
+      ['g', 'pending'],
+    ]);
+    expect(mine.heard()).toBe(1);
+    await theirs.queue.discard(1);
+    await expect(
+      mine.queue.enqueue({ kind: 'update', typeId: 'deal', recordId: 'g', base: 2, values: {} }),
+    ).rejects.toThrow(QueueRecordGoneError);
+    expect(mine.queue.items().map((i) => i.recordId)).toEqual(['g']);
+    expect(mine.heard()).toBe(2);
+    expect(state.writes).toBe(writes + 1);
   });
 
   it('markSending of an item another tab marked: null, and next() moves past it', async () => {
