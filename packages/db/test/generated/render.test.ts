@@ -526,6 +526,17 @@ describe('checkRenderedSql', () => {
     ['a quoted escape', `alter table ${t} add column "a""b" text;\n`],
     ['an empty statement', `;\n`],
     ['a select of anything else', `select pg_sleep(10);\n`],
+    // Review TS10AS05: a replayed `create` without its protect would leave a tenant table
+    // without row security.
+    [
+      'a create table without its protect',
+      create.replace(`select tenant_fn.protect('tenant.${TABLE}');\n`, ''),
+    ],
+    ['a protect without a create', `select tenant_fn.protect('tenant.${TABLE}');\n`],
+    [
+      'a protect before the create',
+      `select tenant_fn.protect('tenant.${TABLE}');\n${create.replace(`select tenant_fn.protect('tenant.${TABLE}');\n`, '')}`,
+    ],
   ];
   it.each(bad)('refuses %s', (_, sql) => {
     expect(() => checkRenderedSql(sql)).toThrow(GeneratedPlanError);

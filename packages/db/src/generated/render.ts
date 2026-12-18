@@ -461,7 +461,7 @@ class Statement {
   private k = 0;
   constructor(
     private readonly tokens: Token[],
-    private readonly state: { table: string | null; created: boolean },
+    private readonly state: { table: string | null; created: boolean; protected: boolean },
   ) {}
   private peek(offset = 0): Token | undefined {
     return this.tokens[this.k + offset];
@@ -678,6 +678,9 @@ class Statement {
     if (!target.startsWith('tenant.') || !TABLE.test(target.slice(7))) sqlRefused('protect');
     this.sameTable(target.slice(7));
     this.punct(')');
+    // Only the table this SQL created is protected here (once): an existing one already is.
+    if (!this.state.created || this.state.protected) sqlRefused('protect outside its create');
+    this.state.protected = true;
   }
   private comment(): void {
     this.word('comment', 'on');
@@ -706,7 +709,8 @@ class Statement {
  * generated table: `create table`, `alter table … add column`, `alter table … add constraint`,
  * `create index`, `select tenant_fn.protect`, `comment on table`. Identifiers are double-quoted
  * and match the table, object, field or base patterns (at most 63 characters); the only comment
- * is the no-transaction first line, and a migration with it holds one concurrent index.
+ * is the no-transaction first line, and a migration with it holds one concurrent index. A
+ * `create table` must be followed by the `tenant_fn.protect` of that table.
  */
 export function checkRenderedSql(sql: string): void {
   if (typeof sql !== 'string') sqlRefused('not a string');
@@ -720,9 +724,12 @@ export function checkRenderedSql(sql: string): void {
   if ((statements.pop() as Token[]).length > 0) sqlRefused('statement without a semicolon');
   if (statements.length === 0) sqlRefused('no statement');
   if (noTransaction && statements.length !== 1) sqlRefused('no-transaction holds one statement');
-  const state = { table: null as string | null, created: false };
+  const state = { table: null as string | null, created: false, protected: false };
   for (const statement of statements) {
     if (statement.length === 0) sqlRefused('empty statement');
     new Statement(statement, state).parse(noTransaction);
   }
+  // A table created in schema `tenant` is protected in the same transaction (CLAUDE.md, Data), so
+  // a replayed ledger row can never leave a generated table without row security.
+  if (state.created && !state.protected) sqlRefused('created table without tenant_fn.protect');
 }
