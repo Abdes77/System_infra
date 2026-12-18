@@ -7,8 +7,10 @@
 // THIRD_PARTY.md): the session request gains the start form (`name`, `email`, `phone`), a message
 // is text up to 2,000 characters or a started upload (`fileId`), and a listed message carries only
 // its body, its author kind and its time. The source's config, pre-chat, photo and realtime shapes
-// are not ported (no screen, no realtime; uploads are TINB2S18's).
+// are not ported (no screen, no realtime). TINB2S18 adds the upload start (`WidgetUploadStartBody`)
+// in place of the source's multipart photo: the signed direct upload of `files.uploadStart`.
 import { z } from 'zod';
+import { MAX_ATTACHMENT_BYTES } from '../../files/detect.ts';
 import { Uuid } from '../channels/contract.ts';
 import { WIDGET_TOKEN_MAX_LENGTH } from './token.ts';
 
@@ -86,6 +88,43 @@ export const WidgetMessageBody = z
   .strict()
   .refine((body) => (body.text !== undefined && body.text.length > 0) || body.fileId !== undefined);
 export type WidgetMessageBody = z.infer<typeof WidgetMessageBody>;
+
+/**
+ * `POST /api/inbox/widget/messages` with `{ uploadStart }`: a file the visitor is about to upload
+ * through a signed link (TINB2S18). The name, type and size are judged as `files.uploadStart`
+ * judges them (`checkUploadStart` of `files/complete.ts`); `sha256` is the hex SHA-256 of the
+ * bytes, which the link then takes exactly.
+ */
+export const WidgetUploadStartBody = z
+  .object({
+    uploadStart: z
+      .object({
+        name: z.string().min(1).max(1024),
+        size: z.number().int().min(1).max(MAX_ATTACHMENT_BYTES),
+        type: z.string().min(1).max(255),
+        sha256: z.string().regex(/^[0-9a-fA-F]{64}$/),
+      })
+      .strict(),
+  })
+  .strict();
+export type WidgetUploadStartBody = z.infer<typeof WidgetUploadStartBody>;
+
+/** What `POST /api/inbox/widget/messages` takes: a started upload, or a message. */
+export const WidgetPostRequest = z.union([WidgetUploadStartBody, WidgetMessageBody]);
+export type WidgetPostRequest = z.infer<typeof WidgetPostRequest>;
+
+/** The answer of a started upload: send `upload.method` to `upload.url` with `upload.headers`. */
+export const WidgetUploadAnswer = z.object({
+  fileId: Uuid,
+  upload: z.object({
+    url: z.string(),
+    method: z.literal('PUT'),
+    headers: z.record(z.string(), z.string()),
+  }),
+  /** When the link stops working. */
+  expiresAt: z.string(),
+});
+export type WidgetUploadAnswer = z.infer<typeof WidgetUploadAnswer>;
 
 /** The answer of a posted message: the id of its message record. */
 export const WidgetPostAnswer = z.object({ messageId: Uuid });

@@ -1,7 +1,8 @@
 // The website chat's service (docs/design/part-36.md 4.3, 13 L2 and L6; autobuild/SPEC.md QINB.30,
-// QINB.35): a visitor starts (or resumes) a session, posts messages and reads their conversation.
-// No HTTP here: the open routes of TINB2S18 are a thin layer over these three calls, and answer
-// every refusal with the one refusal of `inbox/refusal.ts`.
+// QINB.31, QINB.35): a visitor starts (or resumes) a session, posts messages and files and reads
+// their conversation. No HTTP here: the open routes of TINB2S18 (`routes/inbox-widget.ts`) are a
+// thin layer over `startSession`, `post` and `listMessages`, and answer every refusal with the one
+// refusal of `inbox/refusal.ts`.
 //
 // Every call is tied to one tenant and one widget channel, and the tenant id never comes from the
 // request:
@@ -32,9 +33,22 @@
 // the route claim, the secret from the channel's box, the counters of `countRequest`, the message
 // through `stageInbound` and the history through `inboxRecords`, all reused (docs/DECISIONS.md,
 // TINB2S09).
+//
+// A visitor's file (TINB2S18) takes the signed direct upload of `files.uploadStart` and
+// `files.uploadComplete`, not the source's multipart photo: `{ uploadStart }` is judged by
+// `checkUploadStart`, writes a `tenant.file_objects` row `uploading` with `uploaded_by` null and
+// lists its id in the session's `pending_files` (at most 3) in one `commitChange`, and answers the
+// object store's signed link; no byte passes through the API. Sending the `fileId` runs
+// `completeUpload` (size, hash and first bytes, then `scanning` with `files.scan` queued in one
+// change, or `failed` with the bytes removed) only for a file of the session's `pending_files`, and
+// stages the message with the file as a `storage` attachment, which `inbox.media.fetch` attaches.
+// An upload start counts as a message for the per-session limit.
 import { randomBytes } from 'node:crypto';
 import { type Actor, commitChange, getTenantDb, platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { type ObjectStore, objectStore } from '../../adapters/object-store.ts';
+import { checkUploadStart, completeUpload } from '../../files/complete.ts';
+import { UPLOAD_LINK_SECONDS } from '../../procedures/files.ts';
 import type { InboundAttachment, NormalizedInbound } from '../channels/contract.ts';
 import { type ChannelRow, readChannel } from '../channels/store.ts';
 import { InboxBindingError, inboxRecords } from '../records.ts';
@@ -59,8 +73,11 @@ import {
   type WidgetMessagesAnswer,
   type WidgetOutcome,
   type WidgetPostAnswer,
+  WidgetPostRequest,
   type WidgetSessionAnswer,
   WidgetSessionBody,
+  type WidgetUploadAnswer,
+  type WidgetUploadStartBody,
 } from './contract.ts';
 import { countWidgetMessage, countWidgetSession } from './limits.ts';
 import { isOriginAllowed, normalizeOrigin } from './origins.ts';
@@ -72,6 +89,9 @@ import {
   WIDGET_TOKEN_TTL_SECONDS,
   type WidgetTokenClaims,
 } from './token.ts';
+
+/** The most started uploads one session holds (`pending_files`, TINB2S01). */
+export const WIDGET_MAX_PENDING_FILES = 3;
 
 /** The features a tenant needs for its widget channels to take visitors. */
 export const WIDGET_FEATURES = ['inbox.core', 'inbox.widget'] as const;
@@ -97,6 +117,13 @@ export interface PostMessageInput {
   fileId?: unknown;
 }
 
+/** `post`: the token, the request's `Origin` and the body as sent (a message or an upload start). */
+export interface PostInput {
+  token: unknown;
+  origin: string | null;
+  body: unknown;
+}
+
 /** `listMessages`: the token, the request's `Origin` and the cursor of the answer before. */
 export interface ListMessagesInput {
   token: unknown;
@@ -107,12 +134,16 @@ export interface ListMessagesInput {
 export interface WidgetService {
   startSession(input: StartSessionInput): Promise<WidgetOutcome<WidgetSessionAnswer>>;
   postMessage(input: PostMessageInput): Promise<WidgetOutcome<WidgetPostAnswer>>;
+  /** `POST /api/inbox/widget/messages`: an upload start or a message (with a started upload). */
+  post(input: PostInput): Promise<WidgetOutcome<WidgetPostAnswer | WidgetUploadAnswer>>;
   listMessages(input: ListMessagesInput): Promise<WidgetOutcome<WidgetMessagesAnswer>>;
 }
 
 export interface WidgetServiceOptions {
   /** The clock of tokens and session expiry; default the real time. */
   now?: () => Date;
+  /** The object store of uploads; default the active one (`objectStore`). */
+  store?: () => ObjectStore | null;
 }
 
 const REFUSED = { ok: false, code: WIDGET_REFUSED } as const;
@@ -141,6 +172,7 @@ type SessionRow = {
   profile: Record<string, unknown> | null;
   expires_at: Date;
   revoked_at: Date | null;
+  pending_files: string[];
 };
 
 interface Authed extends FoundChannel {
@@ -184,6 +216,7 @@ function compare(a: Position, b: Position): number {
 /** The website chat's service. */
 export function createWidgetService(options: WidgetServiceOptions = {}): WidgetService {
   const clock = options.now ?? (() => new Date());
+  const storeOf = options.store ?? objectStore;
 
   /** The widget channel `channelId` of `tenantId`, when both may take visitors; else null. */
   async function loadChannel(tenantId: string, channelId: string): Promise<FoundChannel | null> {
@@ -238,7 +271,8 @@ export function createWidgetService(options: WidgetServiceOptions = {}): WidgetS
   async function readSession(db: TenantDb, sessionId: string): Promise<SessionRow | null> {
     const [row] = await db.read((tx) =>
       tx.query<SessionRow>(
-        `select id::text, channel_id::text, visitor_id, origin, profile, expires_at, revoked_at
+        `select id::text, channel_id::text, visitor_id, origin, profile, expires_at, revoked_at,
+                pending_files::text[] as pending_files
            from tenant.inbox_widget_sessions where tenant_id = $1::uuid and id = $2::uuid`,
         [tx.tenantId, sessionId],
       ),
@@ -468,22 +502,163 @@ export function createWidgetService(options: WidgetServiceOptions = {}): WidgetS
     };
   }
 
+  /**
+   * Completes the session's started upload `fileId` when it is still `uploading`: the checks of
+   * `files.uploadComplete`, in a change that also requires the session to be live and to hold the
+   * file; bytes that are not what was announced make it `failed`, removed from `pending_files`.
+   * True when the file is (or already was) past its upload.
+   */
+  async function completeSessionUpload(auth: Authed, fileId: string, now: Date): Promise<boolean> {
+    const [file] = await auth.db.read((tx) =>
+      tx.query<{ id: string; size: string | number; content_type: string; sha256: string | null }>(
+        `select id::text as id, size, content_type, sha256 from tenant.file_objects
+          where tenant_id = $1::uuid and id = $2::uuid and kind = 'attachment'
+            and uploaded_by is null and status = 'uploading' and deleted_at is null`,
+        [tx.tenantId, fileId],
+      ),
+    );
+    // Not unfinished: `attachmentOf` decides whether it can be sent.
+    if (!file) return true;
+    const store = storeOf();
+    if (store === null) return false;
+    const sessionId = auth.session.id;
+    const completed = await completeUpload(auth.db, actorOf('inbox.widget.upload'), store, file, {
+      uploadedBy: null,
+      guard: async (tx) => {
+        const held = await tx.query(
+          `select id from tenant.inbox_widget_sessions
+              where tenant_id = $1::uuid and id = $2::uuid and revoked_at is null
+                and expires_at > $3::timestamptz and $4::uuid = any(pending_files)`,
+          [tx.tenantId, sessionId, now, fileId],
+        );
+        return held.length > 0;
+      },
+      onFailed: async (tx) => {
+        await tx.query(
+          `update tenant.inbox_widget_sessions
+                set pending_files = array_remove(pending_files, $3::uuid)
+              where tenant_id = $1::uuid and id = $2::uuid`,
+          [tx.tenantId, sessionId, fileId],
+        );
+      },
+    });
+    return completed.ok;
+  }
+
+  /** Starts the upload of a file for the session: the row, the session's hold, the signed link. */
+  async function startUpload(
+    auth: Authed,
+    upload: WidgetUploadStartBody['uploadStart'],
+    now: Date,
+  ): Promise<WidgetOutcome<WidgetUploadAnswer>> {
+    const decision = await countWidgetMessage(auth.tenantId, auth.session.id);
+    if (!decision.allowed) return limited(decision.retryAfter);
+    const checked = checkUploadStart({
+      name: upload.name,
+      contentType: upload.type,
+      size: upload.size,
+    });
+    const store = storeOf();
+    if ('refused' in checked || store === null) return REFUSED;
+    const { name, contentType } = checked;
+    const sha256 = upload.sha256.toLowerCase();
+    const sessionId = auth.session.id;
+    const fileId = newId();
+    try {
+      await commitChange(auth.db, {
+        actor: actorOf('inbox.widget.upload'),
+        action: 'inbox.widget.upload.start',
+        object: { kind: 'file', id: fileId },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: async (tx) => {
+          // The live session holds at most `WIDGET_MAX_PENDING_FILES` started uploads.
+          const held = await tx.query(
+            `update tenant.inbox_widget_sessions
+                set pending_files = array_append(pending_files, $3::uuid),
+                    last_seen_at = $4::timestamptz
+              where tenant_id = $1::uuid and id = $2::uuid and revoked_at is null
+                and expires_at > $4::timestamptz and cardinality(pending_files) < $5
+              returning id`,
+            [tx.tenantId, sessionId, fileId, now, WIDGET_MAX_PENDING_FILES],
+          );
+          if (held.length === 0) throw new Unchanged();
+          // The announced hash is kept to be compared with what the store holds on sending.
+          await tx.query(
+            `insert into tenant.file_objects
+               (tenant_id, id, kind, name, content_type, size, sha256, status, uploaded_by)
+             values ($1::uuid, $2::uuid, 'attachment', $3, $4, $5::bigint, $6, 'uploading',
+                     null)`,
+            [tx.tenantId, fileId, name, contentType, upload.size, sha256],
+          );
+        },
+        audit: () => ({
+          fileId,
+          channelId: auth.channel.id,
+          sessionId,
+          size: upload.size,
+          contentType,
+        }),
+        events: () => [{ topic: 'files.upload.started', payload: { fileId } }],
+      });
+    } catch (error) {
+      if (error instanceof Unchanged) return REFUSED;
+      throw error;
+    }
+    const signed = await store.signUpload({
+      tenantId: auth.tenantId,
+      fileId,
+      contentType,
+      size: upload.size,
+      sha256,
+      expiresInS: UPLOAD_LINK_SECONDS,
+    });
+    return ok({
+      fileId,
+      upload: { url: signed.url, method: signed.method, headers: signed.headers },
+      expiresAt: signed.expiresAt,
+    });
+  }
+
   async function postMessage(input: PostMessageInput): Promise<WidgetOutcome<WidgetPostAnswer>> {
     const now = clock();
     const auth = await authed(input.token, input.origin, now);
     const body = WidgetMessageBody.safeParse(definedOf({ text: input.text, fileId: input.fileId }));
     if (auth === null || !body.success) return REFUSED;
+    return sendMessage(auth, body.data, now);
+  }
+
+  async function post(
+    input: PostInput,
+  ): Promise<WidgetOutcome<WidgetPostAnswer | WidgetUploadAnswer>> {
+    const now = clock();
+    const auth = await authed(input.token, input.origin, now);
+    const body = WidgetPostRequest.safeParse(input.body);
+    if (auth === null || !body.success) return REFUSED;
+    if ('uploadStart' in body.data) return startUpload(auth, body.data.uploadStart, now);
+    return sendMessage(auth, body.data, now);
+  }
+
+  /** Stages the visitor's message (text, a started upload, or both) after the limit. */
+  async function sendMessage(
+    auth: Authed,
+    data: WidgetMessageBody,
+    now: Date,
+  ): Promise<WidgetOutcome<WidgetPostAnswer>> {
     const decision = await countWidgetMessage(auth.tenantId, auth.session.id);
     if (!decision.allowed) return limited(decision.retryAfter);
 
-    const fileId = body.data.fileId ?? null;
+    const fileId = data.fileId ?? null;
     const attachments: InboundAttachment[] = [];
     if (fileId !== null) {
+      // Only a file this session started; another session's or tenant's id is refused.
+      if (!auth.session.pending_files.includes(fileId)) return REFUSED;
+      if (!(await completeSessionUpload(auth, fileId, now))) return REFUSED;
       const attachment = await attachmentOf(auth.db, fileId);
       if (attachment === null) return REFUSED;
       attachments.push(attachment);
     }
-    const text = body.data.text && body.data.text.length > 0 ? body.data.text : null;
+    const text = data.text && data.text.length > 0 ? data.text : null;
     const profile = profileOf(auth.session);
     const message: NormalizedInbound = {
       channel: 'widget',
@@ -639,7 +814,7 @@ export function createWidgetService(options: WidgetServiceOptions = {}): WidgetS
     return ok({ items, cursor: cursor === null ? '' : encodeCursor(cursor) });
   }
 
-  return { startSession, postMessage, listMessages };
+  return { startSession, postMessage, post, listMessages };
 }
 
 /** The client address as kept for its hash: trimmed, at most 64 characters, or null. */

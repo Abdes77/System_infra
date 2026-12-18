@@ -76,6 +76,55 @@ describe('F-08: calls started from another hostname are refused', () => {
     expect(res.status).toBe(200);
   });
 
+  it('F-08: only POST /api/inbox/widget/session and /api/inbox/widget/messages, exactly, skip the guard; every other /api/* call still refuses a foreign origin', async () => {
+    const before = await counts();
+    const send = (method: string, path: string) =>
+      app.fetch(
+        new Request(`https://${ws.host}${path}`, {
+          method,
+          headers: {
+            'content-type': 'application/json',
+            cookie: ws.members.admin.session.cookie,
+            origin: sibling(),
+          },
+          body: '{}',
+        }),
+      );
+    const guarded: [string, string][] = [
+      ['POST', '/api/inbox/widget/sessionx'],
+      ['POST', '/api/inbox/widget/session/'],
+      ['POST', '/api/inbox/widget/sessions'],
+      ['POST', '/api/inbox/widget/messages/x'],
+      ['POST', '/api/inbox/widget/messagesx'],
+      ['POST', '/api/inbox/widget'],
+      ['POST', '/api/inbox/widget/'],
+      ['POST', '/api/inbox/widget/session/../../hooks/meta'],
+      ['PUT', '/api/inbox/widget/session'],
+      ['PUT', '/api/inbox/widget/messages'],
+      ['PATCH', '/api/inbox/widget/messages'],
+      ['DELETE', '/api/inbox/widget/messages'],
+      ['POST', '/api/inbox/hooks/meta'],
+      ['POST', '/api/inbox/hooks/test'],
+      ['POST', '/api/rpc/records/create'],
+      ['POST', '/api/rpc/inbox/widget/session'],
+      ['POST', '/api/files/local/upload/token'],
+      ['POST', '/api/hooks/0b6c1e9e-0000-4000-8000-000000000000'],
+      ['POST', '/api/auth/sign-out'],
+    ];
+    for (const [method, path] of guarded) {
+      const res = await send(method, path);
+      expect([method, path, res.status]).toEqual([method, path, 403]);
+      expect(((await res.json()) as { json: { code: string } }).json.code).toBe('FORBIDDEN');
+    }
+    // The two exempt calls reach their routes, which refuse an unknown key or token themselves.
+    for (const path of ['/api/inbox/widget/session', '/api/inbox/widget/messages']) {
+      const res = await send('POST', path);
+      expect([path, res.status]).toEqual([path, 401]);
+      expect(res.headers.get('access-control-allow-origin')).toBeNull();
+    }
+    expect(await counts()).toEqual(before);
+  });
+
   it('F-08: the test client, which sends its own origin, still works', async () => {
     const res = await answer(app.as(ws.members.admin.session, ws.host).call('me.get'));
     expect(res.status).toBe(200);

@@ -26,6 +26,7 @@ import { RPC_PREFIX, rpcStage } from './middleware/rpc.ts';
 import { type RuntimeReader, runtimeReader } from './middleware/tenant-state.ts';
 import { usageStage } from './middleware/usage.ts';
 import { procedures } from './procedures/index.ts';
+import { INBOX_WIDGET_MESSAGES_PATH, INBOX_WIDGET_SESSION_PATH } from './routes/inbox-widget.ts';
 import { type RouteModule, routes } from './routes/index.ts';
 import { defaultUsageWriter, type UsageWriter } from './usage.ts';
 
@@ -69,6 +70,16 @@ const isLocalUpload = (method: string, path: string): boolean =>
   /^[^/]+$/.test(path.slice(LOCAL_UPLOAD_PATH.length)) &&
   localObjectStore() !== null;
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+/**
+ * The only calls exempt from the own-host origin guard (F-08), as exact method and path: the
+ * website chat's two POST routes (TINB2S18), which a tenant's own website calls from its origin
+ * and which check that origin against the channel's allowed origins instead. They read no cookie
+ * and act only for the bearer token or public key the request carries. No prefix matches.
+ */
+const ORIGIN_CHECKED_ROUTES: ReadonlySet<string> = new Set([
+  `POST ${INBOX_WIDGET_SESSION_PATH}`,
+  `POST ${INBOX_WIDGET_MESSAGES_PATH}`,
+]);
 
 /** Headers every answer of the API carries unless a handler set them (F-07). */
 const SECURITY_HEADERS: readonly (readonly [string, string])[] = [
@@ -120,12 +131,14 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
     return next();
   });
   // State-changing calls started from another hostname are refused before anything runs (F-08);
-  // a request without `origin` (Stripe, cron, tests) passes. Ports are ignored.
+  // a request without `origin` (Stripe, cron, tests) passes. Ports are ignored. Only the exact
+  // calls of `ORIGIN_CHECKED_ROUTES` are exempt: they check the origin themselves.
   app.use('/api/*', async (c, next) => {
     const origin = c.req.header('origin');
     if (
       origin !== undefined &&
       !SAFE_METHODS.has(c.req.method) &&
+      !ORIGIN_CHECKED_ROUTES.has(`${c.req.method} ${c.req.path}`) &&
       foreignOrigin(origin, hostnameOf(c.req.raw))
     ) {
       return errorResponse('FORBIDDEN', undefined, c.get('requestId'));
