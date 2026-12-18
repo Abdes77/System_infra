@@ -221,6 +221,11 @@ are **done by Claude at go-live with the stored key**, not by you, except where 
    switch `files.attachments` on before this is done (item 12.T03-2).
    - Confirm: `pnpm test:live files` (item 9.T03-1) shows the EICAR test file blocked.
 
+2.T05-1 (from T05S16, track T05) **Google sign-in.** In Google Cloud: a project, the OAuth consent screen (external, the platform's name and logo, the authorised domain `vanyretechnologies.com`), an OAuth client of type web application with the redirect address `https://app.vanyretechnologies.com/api/auth/callback/google`. Publish the consent screen. Result: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (item 5.T05-1). The provider id of the built code is `google` (library fact L9 held, `docs/research/sign-in-methods.md`), so the address above is the right one.
+   - Confirm: item 9.T05-1 passes.
+2.T05-2 (from T05S16, track T05) **Microsoft sign-in.** In Microsoft Entra: an app registration for accounts in any organisational directory and personal Microsoft accounts; redirect address (web) `https://app.vanyretechnologies.com/api/auth/callback/microsoft`; under token configuration add the optional ID-token claims `email`, `verified_primary_email` and `verified_secondary_email`; a client secret (note its end date and renew it before); publisher verification. Result: `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` (item 5.T05-1).
+   - Confirm: item 9.T05-2 passes.
+
 ## 3. Database roles and the direct URL for migrations
 
 (from S085) In the Neon project (item 2.2), Roles:
@@ -377,6 +382,9 @@ explains each one in one line. Make each secret fresh, for example with
    are for the local stand-in only. Without a bucket the app runs as before and attachments answer
    `files_not_configured`.
    - Confirm: after the redeploy, `pnpm test:live files` (item 9.T03-1) passes with the same variables set in your shell.
+
+5.T05-1 (from T05S16, track T05) **Variables of the sign-in methods**, in the client project: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (item 2.T05-1), `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` (item 2.T05-2) and `SIGNIN_METHODS` (item 12.T05-1). Never set `GOOGLE_OIDC_DISCOVERY_URL` or `MICROSOFT_AUTHORITY` on a hosted project: they are for the local stand-in `tools/idp-mock` only, and the API refuses to start with them outside a local environment. Without `SIGNIN_METHODS` the sign-in stays as before (emailed code only).
+   - Confirm: after the redeploy, `/api/health` answers 200 and `GET /api/signin/options` on the platform address lists the methods you named.
 
 ## 6. First migration, seed and first deployment
 
@@ -711,6 +719,11 @@ runs no online steps.
    are tested.
    - Confirm: you know these screens come after your mockups.
 
+11.T05-1 (from T05S16, track T05) **Changing `AUTH_SECRET` signs everyone out and makes every authenticator unusable.** The authenticator secrets are encrypted with it. Change it only if it leaked, and announce it first (`docs/RUNBOOK.md`, "Switch sign-in methods on, and what a secret or domain change breaks").
+   - Confirm: you know this before touching the variable.
+11.T05-2 (from T05S16, track T05) **Changing `APP_DOMAIN` makes every passkey unusable.** A passkey is bound to `app.<APP_DOMAIN>`. People then sign in with the emailed code or a password and add a passkey again.
+   - Confirm: you know this before changing the domain.
+
 ## 12. Before the first paying customer
 
 12.1 **Owner: the live secret key, only when the first real customer is to pay** (the Stripe
@@ -874,3 +887,6 @@ runs no online steps.
    The timeline block and its composer are not built yet (`autobuild/UI_DEFERRED.md`), so until then
    comments are reachable over the API only.
    - Confirm: a customer with the key calls `comments.list` on a record they can open and gets an answer; one without it gets `NOT_FOUND`.
+
+12.T05-1 (from T05S16, track T05) **Switch the sign-in methods on.** Set `SIGNIN_METHODS=password,passkey,totp,google,microsoft` in the client project (item 5.T05-1), redeploy, then give tenant number one the feature keys `signin.methods` and `signin.policy` in the admin app, try every method (item 9.T05-1, 9.T05-2, and a passkey on a phone and a laptop), then add the keys to the plans that should have them. New keys start off. Never remove `totp` from `SIGNIN_METHODS` afterwards once anyone has enrolled (`docs/RUNBOOK.md`).
+   - Confirm: you signed in with each method on tenant number one; the sign-in screens themselves wait for your mockups (`autobuild/UI_DEFERRED.md`, track T05 rows), so use the API routes until then.

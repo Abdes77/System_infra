@@ -880,3 +880,45 @@ Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. Th
 - **A test under load:** `node tools/test/under-load.mjs --runs 20 --file <test file> --name '<test name>'` runs it 20 times with typecheck, lint, check and the whole vitest suite beside it; every run must pass in under 5 s.
 - **Allowed repairs** of a slow or fragile test (see "Write a test that runs beside the whole suite"): setup repeated per case that no case changes goes once per file; a walk over every tenant of the shared database is narrowed to the file's own tenants; sleeping or polling on a real timer becomes an injected clock, fake timers or waiting on the event; a whole inbox read becomes `readFakeInboxSince`; a server, `tsx` process or scratch database per case happens once per file or comes from the template. Product source only for a test's cause, behaviour-identical, and never permissions, `packages/db/src`, `packages/records/src`, sign-in or migrations.
 - **Forbidden:** fewer rounds, cases, rows, users, `numRuns` or loop bounds; a removed or weaker assertion; a skip, `only`, `todo`, `skipIf`, `fails`, retry or timeout; renaming a file to `*.slow.test.ts` or moving it out of the vitest projects; any change to the verify runner, the checks, the vitest configuration, the global setup, `package.json`, `turbo.json` or `.env.test*` without a recorded reason.
+
+## Add a sign-in route
+
+A route of the library under `/api/auth` is reachable only when it is named in every place below
+(`packages/server/src/auth/`). Method of the route: `password`, `totp`, `passkey`, `google` or
+`microsoft`.
+
+1. `allow-list.ts`: add `'<METHOD> <path>'` to `AUTH_ALLOWED` (or to `AUTH_BLOCKED` when it must
+   stay closed; the frozen test fails on a library route in neither). A provider's callback is also
+   named in `AUTH_CALLBACK_PROVIDERS`.
+2. `allow-list.ts`: add the route to `AUTH_ROUTE_METHOD` with the method names it belongs to, so the
+   router opens it only when the deployment (`SIGNIN_METHODS`) and, on a workspace host, the policy
+   accept that method. A route not listed is always open.
+3. `allow-list.ts`: add it to `AUTH_PLATFORM_ONLY` when it must work on the platform address only
+   (the passkey, social and callback routes are, and `/two-factor/disable` and `generate-backup-codes`).
+4. The session hook's route table, `signin-session.ts`: `ROUTE_FIRST_FACTOR` and `methodsOfRoute`
+   for a route that creates a session, `CALLBACK_PROVIDERS` for a provider callback,
+   `CHALLENGE_ROUTES`, `CHALLENGE_VERIFY_ROUTES` and `REPLACE_ROUTES` for the routes of the
+   second-factor challenge and for those where the library replaces the session. In
+   `signin-hooks.ts`: `SESSION_GATED_ROUTES`, `PENDING_ROUTES` (routes that work inside a session)
+   and `SOCIAL_START_FIELDS`. A provider also goes into `handoff.ts` `FOUNDER_PROOF_METHODS` if a
+   founder may carry it.
+5. `signin-methods.ts`: a new method name goes into `BUILT_METHODS` (and `SWITCHABLE_METHODS`); a
+   name missing there is dropped with a warning whatever `SIGNIN_METHODS` says.
+6. The change touches the frozen `packages/server/test/contract/auth-routes.test.ts` and
+   `docs/contracts/tenancy.md` section 7.1: run `pnpm contract:record`, write the record line in
+   `docs/DECISIONS.md` (clause, reason, review) and have the step independently reviewed
+   (see "How to change a frozen contract"). Add the route to `signin-routes.test.ts`, which runs
+   every route against the three conditions and every host kind, and to the takeover and
+   attack cases of `docs/design/part-05.md` section 5 that it opens.
+
+## Require a fresh sign-in
+
+For an action that must follow a recent proof of identity (changing the tenant's sign-in policy,
+registering a passkey), call `assertFreshSignIn(session, seconds)` from
+`packages/server/src/auth/signin-session.ts` with the request's session (it needs
+`authenticatedAt`). The standard window is `SIGNIN_FRESH_SECONDS` (900 seconds). When the sign-in
+is older, it throws `SIGNIN_REQUIRED` with `data: { reason: 'fresh' }` (status 403); the client
+sends the person to `/login?next=<path>` and the action is tried again after the new sign-in.
+A procedure that needs this names no new feature key by itself, but add a case to its test: one
+call with a session whose `authenticatedAt` is older than the window gets `SIGNIN_REQUIRED`, one
+with a fresh session succeeds. Never compute the age from request input.

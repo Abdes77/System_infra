@@ -211,3 +211,28 @@ Against the table of design 3.2 (for T05S02 and the census of T05S03b):
   `ctx.params.id`.
 - The two-factor plugin brings its own rate rule for `/two-factor/*` (3 requests in 10 s),
   read in its source, not measured here (the scratch instances run without rate limits).
+
+## E1
+
+Question Q5.26, E1, the F11 half of the vendor check: do passkeys, Google and Microsoft sign-in work
+through the library (`better-auth` 1.7.29 with `@better-auth/passkey` 1.7.29) on the platform's
+function adapter, or is a separate vendor needed? Answer: through the library, with one fallback.
+
+- Passkeys: facts L1, L2, L3, L14 and L16 hold. The origin and relying-party id checks refuse another
+  origin although every host is allowed, user verification is enforced, and the session hook sees the
+  route. No fallback.
+- Google: L9, L11 and L12 hold; `genericOAuth` with id `google` and a discovery address runs the
+  flow, refuses a wrong signature, issuer, audience, nonce or expiry, creates nothing for an
+  unverified address, and works with no provider token stored. No fallback; the redirect address is
+  `.../api/auth/callback/google`.
+- Microsoft: L10 failed. The built-in provider only decodes the identity token in the code flow, so
+  a token signed by an unpublished key, or with an issuer naming another tenant than its `tid`,
+  signed in. Fallback taken: a `genericOAuth` provider `microsoft` with fixed addresses under
+  `MICROSOFT_AUTHORITY` and our own `getUserInfo` (jose `jwtVerify`, audience, issuer
+  `<authority>/<tid>/v2.0`); it refuses the wrong issuer and the foreign signature. The redirect
+  address is `.../api/auth/callback/microsoft`.
+- Other facts all hold (L3 to L8, L11 to L16 as listed above), so no vendor was needed for the
+  second factor, the password, the session limits or the adapter calls.
+- The live checks against the real Google and Microsoft are not run (no accounts): `docs/HUMAN_TODO.md`
+  items 9.T05-1 and 9.T05-2; passkeys on real devices are item 12.T05-1.
+- The SSO and SCIM half of E1 stays with T12.

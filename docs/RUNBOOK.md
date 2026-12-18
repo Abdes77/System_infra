@@ -1509,3 +1509,36 @@ A passkey is bound to the platform address `app.<APP_DOMAIN>` (its relying party
 2.11 of `docs/design/part-05.md`). Changing `APP_DOMAIN` makes every passkey unusable: people
 then sign in with the emailed code (or a password) and add a passkey again on the account page.
 Announce such a change before making it.
+
+## Switch sign-in methods on, and what a secret or domain change breaks
+
+Passkeys and the platform domain: see "Passkeys and the platform domain (track T05)" above.
+
+- **Switch on.** Set `SIGNIN_METHODS` in the client project, for example
+  `password,passkey,totp,google,microsoft` (Google and Microsoft also need their client id and
+  secret, `docs/HUMAN_TODO.md` item 5.T05-1), and redeploy. Unset or empty keeps the emailed code
+  only. Then give each workspace the two feature keys `signin.methods` (accept the deployed methods)
+  and `signin.policy` (the workspace's own policy) in the admin app, tenant number one first. Both
+  keys start off.
+- **Switching a method off** (removing it from `SIGNIN_METHODS`) ends no session row: a session
+  proven only by that method answers 401 at its next request, and works again if the method is
+  switched back on within the session's own limits.
+- **Never remove `totp` from `SIGNIN_METHODS` once anyone has enrolled an authenticator**, and going
+  back to dormant (an empty `SIGNIN_METHODS`) counts as removing it. The authenticator routes then
+  answer 404 while the rule that a person with an authenticator needs the second factor still holds,
+  so that person can sign in only with a passkey. The API logs a warning at start when
+  `SIGNIN_METHODS` is set without `totp`.
+- **`AUTH_SECRET` changed:** everyone is signed out and every authenticator becomes unusable (its
+  secret is encrypted with it); people need a staff removal (below) and enrol again. Change it only
+  if it leaked, and announce it.
+- **`APP_DOMAIN` changed:** every passkey becomes unusable (it is bound to `app.<APP_DOMAIN>`);
+  people sign in with the emailed code or a password and add a passkey again.
+- **A browser cookie from before the release** (30 days) is not set again now that renewal is off
+  and ends 30 days after the library last set it; the session rows are kept. Say so if someone
+  asks why they were asked to sign in after a month.
+- **A person lost their authenticator and backup codes.** Staff with `tenants.write` (the `owner`
+  role) call the admin procedure `signin.authenticatorRemove` with `tenantId` (a workspace the
+  person belongs to) and `userId`. It deletes the authenticator, ends all the person's sessions on every
+  host, writes the audit row and emails the person a notice. A workspace admin cannot do this. The
+  person signs in with the emailed code and may enrol again. The admin screen for this is deferred
+  (`autobuild/UI_DEFERRED.md`).
