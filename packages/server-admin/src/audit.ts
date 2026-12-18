@@ -16,6 +16,7 @@ import { newId } from '@erp/db/id';
  */
 export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'staff.me',
+  'staff.settingPresets.list',
   'staffRoles.list',
   'staffUsers.list',
   'tenants.list',
@@ -136,15 +137,32 @@ function summarizeValue(value: unknown): unknown {
   return null;
 }
 
+/** What stands in an audit row for an input field of `REDACTED_INPUT`. */
+export const REDACTED = '[redacted]';
+
+/**
+ * Top-level input fields an audit row records as set (`"[redacted]"`) but never with their value,
+ * per procedure: a preset value of module settings may hold anything a setting declares.
+ */
+export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
+  'staff.settingPresets.set': ['value'],
+};
+
 /**
  * The input as the audit row keeps it: top-level fields, long texts cut, long or nested lists and
- * objects replaced by their size. Record data never travels in a staff procedure's input.
+ * objects replaced by their size, and the fields `REDACTED_INPUT` names for `procedure` replaced
+ * by `"[redacted]"`. Record data never travels in a staff procedure's input.
  */
-export function summarizeInput(input: unknown): Record<string, unknown> | null {
+export function summarizeInput(input: unknown, procedure?: string): Record<string, unknown> | null {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) return null;
+  const redacted =
+    procedure !== undefined && Object.hasOwn(REDACTED_INPUT, procedure)
+      ? (REDACTED_INPUT[procedure] ?? [])
+      : [];
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
-    if (value !== undefined) out[key] = summarizeValue(value);
+    if (redacted.includes(key)) out[key] = REDACTED;
+    else if (value !== undefined) out[key] = summarizeValue(value);
   }
   return out;
 }
@@ -206,7 +224,7 @@ export function staffAuditScope(
           staffId: base.staffId,
           procedure: base.procedure,
           target,
-          input: summarizeInput(base.input),
+          input: summarizeInput(base.input, base.procedure),
           requestId: base.requestId,
           ...(detail ? { detail } : {}),
         },
