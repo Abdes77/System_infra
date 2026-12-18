@@ -438,6 +438,28 @@ describe('the totals memory through record stores', () => {
     expect(await computations(() => b.totals(COUNT))).toBe(0);
   });
 
+  it('gives a rule that names now an own entry per moment, shared only at an equal moment', async () => {
+    const memory = freshMemory();
+    const BEFORE_NOW = when({ op: 'lte', left: { field: 'createdAt' }, right: { var: 'now' } });
+    const at = (userId: string, iso: string): RecordStore =>
+      createRecordStore({
+        db: counted(getTenantDb(tenant.tenantId)),
+        schema: sampleSchema(),
+        policy: policyOf({ read: BEFORE_NOW }),
+        actor: { userId, staffId: null, requestId: 'test.totals-memory' },
+        now: () => new Date(iso),
+        totals: { memory, head: () => head, version: 1 },
+      });
+    const t1 = '2100-01-01T00:00:00.000Z';
+    const t2 = '2100-01-01T00:00:00.001Z';
+    expect(await computations(() => at(USER_A, t1).totals(COUNT))).toBe(1);
+    // Another user at the same moment: the same rule and parameters, one shared entry.
+    expect(await computations(() => at(USER_B, t1).totals(COUNT))).toBe(0);
+    // Another moment: another parameter, another entry.
+    expect(await computations(() => at(USER_A, t2).totals(COUNT))).toBe(1);
+    expect(memory.size).toBe(2);
+  });
+
   it('does not share a capped and an exact count', async () => {
     const memory = freshMemory();
     const a = storeOf(tenant, USER_A, policyOf(), memory);

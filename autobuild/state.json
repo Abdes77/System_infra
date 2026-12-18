@@ -4,16 +4,7 @@
   "started_at": "2026-12-17T11:14:51Z",
   "runner": "01LiNex33pk38p6sd7L9yEQg",
   "lean": true,
-  "current": {
-    "id": "T06AS06",
-    "phase": "review",
-    "attempt": 2,
-    "base": "c0582f9d038b485eba42d4c0219d3142250c35f6",
-    "issued": false,
-    "issued_at": "2026-12-18T03:00:56Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T06AS01": {
       "status": "done",
@@ -64,8 +55,12 @@
       "review": "applied"
     },
     "T06AS06": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-18T04:12:45Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T06AS07a": {
       "status": "todo",
@@ -119,13 +114,5 @@
   ],
   "watchdog": "trig_0176ybY6EAgigykeTQbsaSAa",
   "runner_started_at": "2026-12-17T13:43:59Z",
-  "taken_over_at": "2026-12-17T16:03:48Z",
-  "last_failure": {
-    "id": "T06AS06",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: .github (protected for this step: make the code satisfy these files instead of changing them); packages/db/online (protected for this step: make the code satisfy these files instead of changing them); CLAUDE.md (protected for this step: make the code satisfy these files instead of changing them); docs/REQUIREMENTS.md (protected for this step: make the code satisfy these files instead of changing them); docs/OPEN_QUESTIONS.md (protected for this step: make the code satisfy these files instead of changing them); docs/README.md (protected for this step: make the code satisfy these files instead of changing them); docs/plan (protected for this step: make the code satisfy these files instead of changing them); docs/design (protected for this step: make the code satisfy these files instead of changing them); autobuild/archive (protected for this step: make the code satisfy these files instead of changing them); autobuild/specs (protected for this step: make the code satisfy these files instead of changing them); packages/blocks/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/config/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/permissions/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server-admin/test/contract (protected for this step: make the code satisfy these files instead of changing them); vitest.config.ts (protected for this step: make the code satisfy these files instead of changing them); playwright.config.ts (protected for this step: make the code satisfy these files instead of changing them); tools/verify.mjs (protected for this step: make the code satisfy these files instead of changing them); tools/checks (protected for this step: make the code satisfy these files instead of changing them); tools/accept/run.mjs (protected for this step: make the code satisfy these files instead of changing them); tools/accept/test (protected for this step: make the code satisfy these files instead of changing them); tools/contract (protected for this step: make the code satisfy these files instead of changing them); e2e (protected for this step: make the code satisfy these files instead of changing them); packages/blocks/src/hooks.ts (protected for this step: make the code satisfy these files instead of changing them); tools/verify-run.mjs (protected for this step: make the code satisfy these files instead of changing them); tools/test (protected for this step: make the code satisfy these files instead of changing them); tools/db/global-setup.mjs (protected for this step: make the code satisfy these files instead of changing them); tools/db/global-setup.test.ts (protected for this step: make the code satisfy these files instead of changing them); tools/db/prune-test-tenants.mjs (protected for this step: make the code satisfy these files instead of changing them); tools/db/prune-test-tenants.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/held-conn.ts (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/held-conn.test.ts (protected for this step: make the code satisfy these files instead of changing them); .env.test (protected for this step: make the code satisfy these files instead of changing them); .env.test.split (protected for this step: make the code satisfy these files instead of changing them); turbo.json (protected for this step: make the code satisfy these files instead of changing them); packages/db/migrations (protected for this step: make the code satisfy these files instead of changing them); docs/contracts (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/contract (protected for this step: make the code satisfy these files instead of changing them); tools/contract-frozen.json (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/feed-roles.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/tenant-rows.ts (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/client-role.extras.json (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/change-feed.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/change-feed-read.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/feed/expire-job.test.ts (protected for this step: make the code satisfy these files instead of changing them); tools/db/feed-reset.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/feed/cursor.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/feed/since.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/permissions/test/matrix/part-06a.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/isolation-inputs/changes.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server-admin/test/restore/swap.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/feed/heads.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/feed/memory.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/feed/rpc-lazy.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/feed/usage.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/totals-k3-repair.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/totals-parallel.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/totals-one-pass.test.ts (protected for this step: make the code satisfy these files instead of changing them); tools/kpi (protected for this step: make the code satisfy these files instead of changing them). They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-18T03:00:56Z"
-  }
+  "taken_over_at": "2026-12-17T16:03:48Z"
 }
