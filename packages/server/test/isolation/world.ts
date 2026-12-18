@@ -719,6 +719,13 @@ async function buildTenant(
        values ('test', $1, $2::uuid, $3::uuid)`,
       [`k1-route-${seeded.tenantId}`, seeded.tenantId, recordId],
     );
+    // A type move of the tenant's own type (TS10AS02), with a staff request; never ddl_pending.
+    await c.query(
+      `insert into platform.record_type_moves
+         (tenant_id, type_id, state, live_count, requested_at, requested_by)
+       values ($1::uuid, $2::uuid, 'flagged', 30000, now(), $3::uuid)`,
+      [seeded.tenantId, own.typeId, recordId],
+    );
     return String(row?.id);
   });
   // The keys of the sign-in functions (migration 0100): a session token of the owner on the
@@ -1294,6 +1301,10 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
       'platform.email_tenant_state x where x.tenant_id = $1::uuid',
     ],
     'platform.inbox_routes': ['x::text', 'platform.inbox_routes x where x.tenant_id = $1::uuid'],
+    'platform.record_type_moves': [
+      'x::text',
+      'platform.record_type_moves x where x.tenant_id = $1::uuid',
+    ],
   };
   // One statement for all entries, each with its own parameters: an entry's `$1` and `$2` are
   // renumbered to its place in the list.

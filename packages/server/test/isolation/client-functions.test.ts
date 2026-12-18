@@ -132,6 +132,10 @@ const SURFACE: Record<string, Surface> = {
   inbox_route_release: at('CF-8'),
   inbox_route_find: at('CF-8'),
   inbox_routes_of: at('CF-8'),
+  // CF-8 too: the type moves of track TS10A (migration 3300; pg_temp last), reported and read by
+  // the tenant id the server passes; the report never writes a staff request or confirmation.
+  record_type_move_report: at('CF-8'),
+  record_type_moves_for: at('CF-8'),
 };
 
 /** The functions of `platform_api` and `platform`: settings, owner, body and who may run them. */
