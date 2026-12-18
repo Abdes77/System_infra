@@ -6,7 +6,6 @@
 // pass ("drain mode", docs/design/part-02.md section 2.7): when the dispatch URL is set and no
 // `worker` heartbeat is younger than 30 seconds. With a live worker the drain does not touch the
 // queue. The sweep gets what is left of the 20 seconds.
-import { timingSafeEqual } from 'node:crypto';
 import { platformApi } from '@erp/db';
 import { dispatchConfigured } from '@erp/db/queue';
 import {
@@ -21,7 +20,10 @@ import { type Budget, type CronJob, jobs as defaultJobs } from '../cron.ts';
 import { registerServerJobs } from '../jobs/index.ts';
 import { errorResponse } from '../middleware/errors.ts';
 import { type ErrorReporter, reportError } from '../middleware/report.ts';
+import { givenSecret, secretMatches } from './cron-secret.ts';
 import type { RouteModule } from './types.ts';
+
+export { givenSecret, secretMatches };
 
 export const CRON_BUDGET_MS = 20_000;
 export const CRON_CURSOR = 'cron.sweep';
@@ -71,26 +73,6 @@ const CODE = /^[A-Za-z0-9_.-]{1,64}$/;
 function codeOf(error: unknown): string {
   const code = (error as { code?: unknown } | null | undefined)?.code;
   return typeof code === 'string' && CODE.test(code) ? code : 'error';
-}
-
-/** The secret from `x-cron-secret`, or from the host's own `Authorization: Bearer <secret>`. */
-export function givenSecret(header: (name: string) => string | undefined): string | undefined {
-  const direct = header('x-cron-secret');
-  if (direct !== undefined) return direct;
-  const bearer = /^Bearer (.+)$/.exec(header('authorization') ?? '');
-  return bearer?.[1];
-}
-
-/**
- * True when `given` equals CRON_SECRET (constant-time compare). An unset or empty CRON_SECRET
- * refuses everyone.
- */
-export function secretMatches(given: string | undefined): boolean {
-  const secret = process.env.CRON_SECRET ?? '';
-  if (secret === '' || given === undefined) return false;
-  const a = Buffer.from(given);
-  const b = Buffer.from(secret);
-  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 export function cronRoute(options: CronRouteOptions = {}): RouteModule {
