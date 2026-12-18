@@ -4,7 +4,15 @@
   "started_at": "2026-12-11T11:08:54Z",
   "runner": "016VpDmobM2i6AWTcFaR34bm",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T10BS11",
+    "phase": "build",
+    "attempt": 2,
+    "base": "5d105f0d7333829f1c28b7631b053cc6d1b02472",
+    "issued": false,
+    "issued_at": "2026-12-18T04:31:49Z",
+    "idle": 0
+  },
   "steps": {
     "T10BS01": {
       "status": "done",
@@ -109,7 +117,7 @@
     },
     "T10BS11": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T10BS10a": {
       "status": "done",
@@ -137,15 +145,15 @@
     "T10BS10a",
     "T10BS11"
   ],
-  "watchdog": "trig_01165y4GkJjAfg27P6YL7h5b",
+  "watchdog": null,
   "runner_started_at": "2026-12-11T11:09:01Z",
-  "taken_over_at": "2026-12-17T18:55:45Z",
+  "taken_over_at": "2026-12-18T04:31:58Z",
   "last_failure": {
-    "id": "T10BS10",
+    "id": "T10BS11",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T10BS10.md) says:\n# T10BS10: Acceptance of track T10B\n\nEvery acceptance command ran to its end and exited 0. Every suite is `pass`.\n\nOne \"Done when\" item does not hold: \"K6 within its bounds\". The bound is navigation p95 at most 49 ms (the plan check is `navP95Ms>49`). Three K6 runs in this session gave 63.9 ms, 51 ms and 57.7 ms. The last one, 57.7 ms, is what `autobuild/kpi.json` now holds.\n\nThe shell is 299.06 kB gzip. That is the same as at the start, and inside the plan's moved bound of 299.3 kB.\n\nThe cause is not in this track's code:\n\n- **No web or client code changed since the start reading.** That reading was 48.3 ms, taken by T10BS06. `git diff --stat 3b596c7b HEAD` (T10BS06's review commit to HEAD, tests, docs and autobuild excluded) shows only these changes:\n  - `.env.example`\n  - the two locale files, which gained the `reports` catalog\n  - one namespace name in `packages/i18n/src/init.ts`; every namespace is loaded once at start, not on navigation\n  - `packages/server/src/print/load.ts`, which only report and print loads use\n- **The shell bundle is byte-for-byte the same size**: 299.06 kB.\n- **Every timing reading in this session is slower than at the start**, including readings for cod",
-    "log": null,
-    "at": "2026-12-18T02:17:06Z"
+    "summary": "\"B=$(git log --format='%H %s' | grep -v ' T10BS11' | head -1 | cut -d' ' -f1) && node -e \"const {execSync}=require('child_process');const s=require('./package.json').scripts;const d=execSync('git diff '+process.env.B+' -U0 -- docs',{encoding:'utf8'});const bad=new Set();for(const l of d.split('\\n')){if(!l.startsWith('+')||l.startsWith('+++'))continue;for(const m of l.matchAll(/\\x60pnpm ([a-z][a-z0-9:-]*)/g)){if(!(m[1] in s)&&!['install','exec','dlx','run','test'].includes(m[1]))bad.add(m[1])}}if(bad.size){console.error('no such script: '+[...bad].join(', '));process.exit(1)}\"\" exited with code 1 (twice in a row). Last output:\nfatal: bad revision 'undefined'\nnode:child_process:991\n    throw err;\n    ^\n\nError: Command failed: git diff undefined -U0 -- docs\nfatal: bad revision 'undefined'\n\n    at genericNodeError (node:internal/errors:983:15)\n    at wrappedFn (node:internal/errors:537:14)\n    at checkExecSyncError (node:child_process:916:11)\n    at execSync (node:child_process:988:15)\n    at [eval]:1:93\n    at runScriptInThisContext (node:internal/vm:209:10)\n    at node:internal/process/execution:446:12\n    at [eval]-wrapper:6:24\n    at runScriptInContext (node:internal/process/execution:444:60)\n    at evalFunction (node:internal/process/execution:279:30) {\n  status: 128,\n  signal: null,\n  output: [ null, '', \"fatal: bad revision 'undefined'\\n\" ],\n  pid: 15985,\n  stdout: '',\n  stderr: \"fatal: bad revision 'undefined'\\n\"\n}\n\nNode.js v22.23.5",
+    "log": "autobuild/logs/T10BS11.build.1.log",
+    "at": "2026-12-18T04:31:49Z"
   }
 }

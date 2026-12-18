@@ -772,6 +772,31 @@ Use this when someone says a PDF "never came", a file is missing from their list
 
 **When the renderer is down.** People see a failed file with `renderer_failed` or `renderer_timeout`; when no renderer address is configured at all (or no file store), `print.render` is refused with `print_unavailable` and no row is made; the preview in the page keeps working because it is built in the request without the renderer. Nothing is lost: bring the renderer back (see "Run the PDF renderer"; locally `pnpm print:renderer`) and ask again. Rows that stayed `queued` are failed after an hour by the cleanup.
 
+## Report exports: failures and report_too_large
+
+Use this when someone says a report's PDF or spreadsheet "never came", says "too large", or the notification `report.failed` appears (track T10B; `docs/ARCHITECTURE.md`, "Report pages and exports").
+
+**Where things are.** A report export is one row of `tenant.print_outputs` of the tenant's database with `source = 'report'` (state `queued`, `running`, `done`, `failed` or `expired`; format `pdf` or `xlsx`), and its bytes are an object-store file with a `tenant.file_objects` row of kind `report_export`. The two jobs are `reports.export.pdf` (queue `pdf`) and `reports.export.xlsx` (queue `bulk`). Files are kept seven days and cleaned up by the daily job `print.outputs.cleanup`, as print outputs are ("Print outputs, their cleanup and renderer failures"). Rows hold no record data, only ids, codes and catalog keys. To see them (as the migrator, in the tenant's database): `select id, state, format, error, created_at, finished_at from tenant.print_outputs where tenant_id = '<tenant id>' and source = 'report' order by created_at desc limit 20;`
+
+**What `failed` codes mean** (column `error`):
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `report_too_large` | the export passed its 15 seconds, or went over a limit: 1,000 groups in a total, 50 pivot columns, 1,000 rows of a list in a PDF, 10,000 in a spreadsheet, more than 20 sheets or a document over the limits of the print engine | the person narrows the period, uses fewer blocks on the page, or takes the list as a spreadsheet; for raw data the CSV export of a list (`records.exportCsv`) has no such limit on blocks. The row is failed at once; trying again gives the same answer |
+| `renderer_failed`, `renderer_timeout` | the renderer answered 5xx, broke or was too slow, on every attempt (PDF only) | see "Run the PDF renderer"; the person asks again |
+| `renderer_missing`, `renderer_refused` | no renderer address, or it refused the document | see "Run the PDF renderer" |
+| `print_template_missing`, `print_member_missing` | the page is gone or is no longer a report, or the person is no longer a member | nothing to repair; the person asks again from a page they can open |
+| `print_unavailable` | no object store (or no renderer for a PDF) in this environment | set the file store (`FILES_S3_BUCKET`, `docs/HUMAN_TODO.md` item 9.T03-1); the procedure `reports.export` refuses the request with this code before a row is made |
+| `report_feature_off` | the tenant's plan lacks `reports.pages` | give the tenant the feature in the admin app (plans, or an override) |
+| `print_timeout` | the row stayed `queued` or `running` for an hour: no worker ran the job, or `reports.export` is off for the tenant (the queue skips the job) | check that `pnpm worker` runs and the feature is on |
+| `print_failed` | the job failed on its last attempt with an error of no known kind | look at the worker's log for the job `reports.export.pdf` or `reports.export.xlsx` |
+
+A person who cannot see a field gets an empty column and a notice on the file, not a failure; that is by design and needs no repair.
+
+**Seeing the jobs.** In the staff app, Operations lists the queues and failed jobs (`jobs.failures`, the code only); a worker must be alive (`pnpm worker`). A row `queued` for long with a worker running usually means the feature `reports.export` is off for that tenant. The person is told by the notification `report.failed` (title only, link to their files) and finds the row in their files with its state.
+
+**What a person can do.** Narrow the period, put fewer blocks on the page, ask for the spreadsheet instead of the PDF (it holds ten times as many list rows), or take the raw rows with the CSV export of the list. No operator action changes the limits.
+
 ## Service credits each month
 
 Use this when a month's availability fell below 99.9 % and customers are owed a credit (track
