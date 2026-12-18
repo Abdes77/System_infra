@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-15T16:40:34Z",
-  "runner": "016VpDmnQhJE7SsJE8fy9upU",
+  "runner": "016VpDmjsqMwdUSDXVF3FMCR",
   "lean": true,
   "current": {
     "id": "TINB3S12",
     "phase": "build",
     "attempt": 3,
     "base": "133c0d55d02cbfa0ef19d814ac7910b8dec362ba",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-18T07:44:27Z",
     "idle": 0
   },
@@ -124,7 +124,7 @@
     "TINB3S11",
     "TINB3S12"
   ],
-  "watchdog": "trig_01QDn4EBjAWZuk7u3sbFxP76",
+  "watchdog": null,
   "runner_started_at": "2026-12-15T16:40:41Z",
   "last_failure": {
     "id": "TINB3S12",
@@ -134,5 +134,6 @@
     "log": "autobuild/logs/TINB3S12.build.2.log",
     "at": "2026-12-18T07:44:27Z"
   },
-  "reason": "verify over the 1,000 s gate on a docs-only step (machine speed)"
+  "reason": "verify over the 1,000 s gate on a docs-only step (machine speed)",
+  "taken_over_at": "2026-12-18T07:45:23Z"
 }
