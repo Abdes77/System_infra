@@ -88,9 +88,13 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   email_senders: { restore: 'keep' },
   email_settings: { restore: 'keep' },
   integration_connections: { restore: 'keep' },
+  // TOAU: the OAuth token metadata of a connection, kept with the tokens in its secret box.
+  integration_oauth: { restore: 'keep' },
   connector_calls: { restore: 'keep' },
   push_subscriptions: { restore: 'keep' },
   device_settings: { restore: 'keep' },
+  // TDSN: the workspace's chosen design pack (appearance setting), kept like the device settings.
+  design_settings: { restore: 'keep' },
   offline_settings: { restore: 'keep' },
   offline_working_sets: { restore: 'keep' },
   offline_devices: { restore: 'keep' },

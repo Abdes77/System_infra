@@ -10,6 +10,13 @@ export {
 } from './actions.ts';
 export * from './data/index.ts';
 export * from './device/index.ts';
+export {
+  loadPage,
+  type PageSource,
+  PREFETCH_STALE_MS,
+  type PrefetchMe,
+  prefetchPage,
+} from './nav/prefetch.ts';
 export { RuntimeShell, type RuntimeShellProps } from './nav/RuntimeShell.tsx';
 export { OWN_PAGE_SUFFIX, toNavItems } from './nav/toNav.ts';
 export { WARM_IDLE_FALLBACK_MS, WARM_SETTLE_MS, warmApp } from './nav/warm.ts';

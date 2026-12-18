@@ -1584,6 +1584,17 @@ Use this when a customer wrote and the AI did not answer, though the channel is 
 3. Read the turn rows: `select seq, outcome, guard_codes, created_at from tenant.inbox_ai_turns where conversation_id = ... order by created_at desc`. `failed` and `handoff` with a guard code tell why nothing was sent; `limit` points to "Inbox AI: the daily limit".
 4. If the hold is wrong, a member with the update right calls `inbox.conversations.release` for the conversation: it lifts the hold and starts a turn where a customer message is unanswered.
 5. Check the channel's `ai_mode` and the tenant's AI settings (`inbox.ai.settings.get`, `enabled`).
+## Connections: an OAuth refresh failed
+
+When a vendor refuses to renew a connection's access, the tenant's administrators get the notification `connections.oauth.failed` once (in the inbox and by email), with a link to `/settings/connections`.
+
+1. Read the state with `connections.oauth.status` for the connection id: `connected`, `expiresAt`, `refreshFailedAt` and `refreshFailedCode` (the vendor's error code, never a token).
+2. A code-flow connection is not refreshed again until someone signs in again: call `connections.oauth.start` for the connection and open the `url` it answers; the finish clears the failure. A client-credentials connection is tried again by itself at most every 15 minutes.
+3. A failure that repeats for every tenant usually means the platform's app at the vendor: check that `OAUTH_<VENDOR>_CLIENT_ID` and `OAUTH_<VENDOR>_CLIENT_SECRET` (the names are in `.env.example`) are set and still valid, and that the redirect URL `https://app.<APP_DOMAIN>/api/connections/oauth/callback` is registered at the vendor.
+4. The schedule `connections.oauth.refresh` runs every 30 minutes and refreshes every token that runs out within the hour; its runs are in the job queue.
+
+Deleting a tenant removes its `platform.oauth_states` rows.
+
 
 ## Offline use: switching it on for a tenant, and revoking a lost device
 

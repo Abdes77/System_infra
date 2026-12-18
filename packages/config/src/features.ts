@@ -166,6 +166,11 @@ export const FEATURES = [
       "Email from the workspace's own domain: sending domains, senders, email settings, the email log and suppressions; off unless granted",
   },
   {
+    key: 'design.packs',
+    description:
+      'A workspace chooses its own design pack instead of the platform default; off unless granted',
+  },
+  {
     key: 'print.templates',
     description:
       "Print templates, their preview, PDFs made on the server and the person's files; off unless granted",
@@ -207,6 +212,11 @@ export const FEATURES = [
     key: 'settings.module',
     description:
       'Module settings: read and change the typed settings modules declare, per workspace; off unless granted',
+  },
+  {
+    key: 'connectors.oauth',
+    description:
+      'OAuth 2 sign-in of connections to outside systems (authorization code with PKCE, client credentials, refresh); off unless granted',
   },
   {
     key: 'inbox.ai.reply',

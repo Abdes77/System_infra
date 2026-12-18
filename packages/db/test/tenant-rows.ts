@@ -141,6 +141,9 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       host: 'api.example.com',
     },
   }),
+  integration_oauth: (tenantId) => ({
+    row: { tenant_id: tenantId, connection_id: newId(), flow: 'code' },
+  }),
   connector_calls: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -357,6 +360,7 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   device_settings: (tenantId) => ({ row: { tenant_id: tenantId, mode: 'memory' } }),
+  design_settings: (tenantId) => ({ row: { tenant_id: tenantId, pack: 'compact-dark-topbar' } }),
   computed_fields: (tenantId) => ({
     row: {
       tenant_id: tenantId,

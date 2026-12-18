@@ -129,7 +129,7 @@ describe('the classification of the contract', () => {
       records.search config.resolved builder.draftGet builder.versions members.list domains.list
       branding.get signup.status tenants.mine me.get billing.status staffAccess.list
       org.unitsList org.groupsList org.membershipGet connections.types connections.list
-      connections.calls emailDomains.list emailSenders.list emailSettings.get emailLog.list
+      connections.calls connections.oauth.status emailDomains.list emailSenders.list emailSettings.get emailLog.list
       emailSuppressions.check device.open device.settingsGet offline.settingsGet people.list notifications.list
       notifications.prefsGet notifications.defaultsGet workflows.check records.history
       records.uniqueStatus files.pending files.info files.download approvals.list
@@ -139,7 +139,7 @@ describe('the classification of the contract', () => {
       inbox.channels.list inbox.conversations.list inbox.conversations.get inbox.messages.list
       inbox.leads.list inbox.leads.timeline inbox.ai.settings.get records.computed formulas.check
       formulas.functions formulas.plans formulas.status offline.policy offline.devices
-      offline.devicesAll settings.module.get`.split(/\s+/);
+      offline.devicesAll settings.module.get design.settingsGet`.split(/\s+/);
     for (const name of reads) expect(effectOf[name], name).toBe('read');
     expect(effectOf['ai.ask']).toBe('spend');
     for (const p of all) {
