@@ -13,9 +13,11 @@ const SEQUENCES = 2000;
 
 /**
  * Each event kind happens at least this often in the 2,000 sequences: about half of what seeds 0
- * to 1,999 give (lost 1200, timeouts 969, restarts 1248, old 1287, conflicts 1565, nofields 558,
+ * to 1,999 give (lost 888, timeouts 969, restarts 1248, old 1287, conflicts 1565, nofields 105,
  * referenced 267, refs 526, verifies 53, refusals 1482), so a generator that stops reaching one
- * fails here.
+ * fails here. `lost` counts only answers lost after the server wrote (or answered a repeat), and
+ * `nofields` only an update's conflict without `fields` (a gap without history): a remove's
+ * conflict never has `fields` and once made up most of that count (T21AS07 review).
  */
 const MINIMUM = {
   lost: 600,
@@ -23,7 +25,7 @@ const MINIMUM = {
   restarts: 600,
   old: 600,
   conflicts: 750,
-  nofields: 250,
+  nofields: 50,
   referenced: 120,
   refs: 250,
   verifies: 25,

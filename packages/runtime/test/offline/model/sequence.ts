@@ -330,7 +330,9 @@ export async function runSequence(seed: number, counts: Counts): Promise<string 
       return;
     }
     if (mode === 'lost') {
-      counts.lost += 1;
+      // Counted when the server wrote or answered the write (a repeat): the case the queue must
+      // not apply twice nor lose. A lost refusal is sent again too, but is not counted.
+      if ('row' in answer) counts.lost += 1;
       answer = { error: new TypeError('Failed to fetch') };
     }
     log(
@@ -375,7 +377,9 @@ export async function runSequence(seed: number, counts: Counts): Promise<string 
     }
     if (outcome.kind === 'conflict') {
       counts.conflicts += 1;
-      if (!outcome.problem.fields) counts.nofields += 1;
+      // A conflict without `fields` on an update: a gap without history (§6.9). A remove's
+      // conflict never has `fields`, so it is not counted here.
+      if (item.kind === 'update' && !outcome.problem.fields) counts.nofields += 1;
       const current = outcome.problem.current;
       if (current && device.has(item.recordId)) device.set(item.recordId, current.version);
     }
