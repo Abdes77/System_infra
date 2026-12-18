@@ -212,3 +212,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-18 06:20 UTC: TSET merged (83b8b561, PR 59). findings.mjs --schema failure on main (T21B, chain B) routed by the owner's conversation to chain B; not repaired here.
 - 2026-12-18 06:22 UTC: started TS9A (place freed by TSET). All startable scaling tracks now running.
 - 2026-12-18 06:35 UTC: T07D repair independently reviewed: OK TO MERGE. Waiting for T07D's new head after its main merge.
+- 2026-12-18 06:50 UTC: TOAU PR 60 independent review OK TO MERGE; S1 (refresh token loss) and S2 (connectors.core on refresh) sent to TOAU with its main merge.
