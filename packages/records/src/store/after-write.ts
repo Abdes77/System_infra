@@ -46,7 +46,13 @@ export async function afterSave(
   await syncLinks(tx, type, id, changes);
   if (newRowAllowed) await newRowAllowed();
   await syncUniqueKeys(tx, type, id, changes);
-  await claimFiles(tx, type, id, { userId: version.actorUserId ?? null }, changes);
+  await claimFiles(
+    tx,
+    type,
+    id,
+    { userId: version.actorUserId ?? null, staffId: version.actorStaffId ?? null },
+    changes,
+  );
   await writeVersion(tx, version);
 }
 

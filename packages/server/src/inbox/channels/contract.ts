@@ -40,12 +40,12 @@ export const AttachmentSource = z.discriminatedUnion('type', [
   z.object({ type: z.literal('provider_media'), mediaId: z.string().min(1) }),
   /** Short-lived provider URL (Messenger, Instagram). Fetch through the SSRF-safe fetcher. */
   z.object({ type: z.literal('url'), url: z.url() }),
-  /** Already in our private storage (widget uploads, IMAP attachments saved at ingest). */
-  z.object({
-    type: z.literal('storage'),
-    bucket: z.string().min(1),
-    path: z.string().min(1),
-  }),
+  /**
+   * Already in our private storage (widget uploads, email attachments saved at ingest): the
+   * `tenant.file_objects` row the system-file writer made. The object store keys bytes by tenant
+   * and file id, so no bucket or path is ever named.
+   */
+  z.object({ type: z.literal('storage'), fileId: Uuid }),
 ]);
 export type AttachmentSource = z.infer<typeof AttachmentSource>;
 
