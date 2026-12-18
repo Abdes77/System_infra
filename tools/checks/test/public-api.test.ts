@@ -129,6 +129,41 @@ describe('public-api check', () => {
     ]);
   });
 
+  it('fails a document of 300,000 bytes or more', () => {
+    const big = { ...good, 'x-padding': 'x'.repeat(300_000) };
+    put('current/openapi.json', big);
+    put(DOCUMENT, big);
+    const lines = errorLines(run(root).stderr);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(
+      /^packages\/api-contract\/openapi\/v1\.json is \d+ bytes \(limit 300000\)/,
+    );
+  });
+
+  it('fails a /records/list filter that reaches no $ref', () => {
+    put('current/contract.json', {
+      ...contract,
+      procedures: [{ ...contract.procedures[0], path: 'records.list' }],
+    });
+    const body = (filter: unknown) => ({
+      requestBody: {
+        content: { 'application/json': { schema: { type: 'object', properties: { filter } } } },
+      },
+    });
+    const inlined = doc({ '/records/list': { post: body({ type: 'object' }) } });
+    put('current/openapi.json', inlined);
+    put(DOCUMENT, inlined);
+    expect(errorLines(run(root).stderr)).toEqual([
+      '/records/list: the filter of the request body reaches no $ref; pass the recursive filter schema as a common schema in tools/api/openapi.mjs',
+    ]);
+    const referenced = doc({
+      '/records/list': { post: body({ $ref: '#/components/schemas/ExprNode' }) },
+    });
+    put('current/openapi.json', referenced);
+    put(DOCUMENT, referenced);
+    expect(run(root).status).toBe(0);
+  });
+
   it('passes the repository and fails it with a changed copy of v1.json', () => {
     const ok = run();
     expect(ok.status, ok.stderr).toBe(0);

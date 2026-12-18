@@ -52,6 +52,7 @@ for (const p of publicProcedures) {
 // ---------- the document rules ----------
 
 const HTTP_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
+const MAX_BYTES = 300_000;
 const REPAIR = `run \`pnpm api:openapi\`, then commit \`${DOCUMENT_PATH}\``;
 const documentFile = documentArg ? resolve(documentArg) : join(root, DOCUMENT_PATH);
 const runDocumentRules = !fixture || documentArg !== undefined || existsSync(documentFile);
@@ -62,8 +63,15 @@ if (runDocumentRules) {
   if (!existsSync(documentFile)) {
     errors.push(`${DOCUMENT_PATH} is missing; ${REPAIR}`);
   } else {
+    const raw = readFileSync(documentFile, 'utf8');
+    // The document stays small enough to serve and read (docs/design/part-09.md 4.1).
+    if (Buffer.byteLength(raw) >= MAX_BYTES) {
+      errors.push(
+        `${DOCUMENT_PATH} is ${Buffer.byteLength(raw)} bytes (limit ${MAX_BYTES}); make repeated schemas named components in tools/api/openapi.mjs`,
+      );
+    }
     try {
-      committed = JSON.parse(readFileSync(documentFile, 'utf8'));
+      committed = JSON.parse(raw);
     } catch (e) {
       errors.push(`${DOCUMENT_PATH} is not JSON (${e.message}); ${REPAIR}`);
     }
@@ -94,6 +102,13 @@ if (runDocumentRules) {
     }
     for (const path of [...want].sort()) {
       if (!(path in paths)) errors.push(`${path}: public procedure missing from the document`);
+    }
+    // The recursive filter is a named component reached by `$ref`, never inlined.
+    const list = paths['/records/list']?.post?.requestBody?.content?.['application/json']?.schema;
+    if (list && !JSON.stringify(list.properties?.filter ?? {}).includes('"$ref"')) {
+      errors.push(
+        '/records/list: the filter of the request body reaches no $ref; pass the recursive filter schema as a common schema in tools/api/openapi.mjs',
+      );
     }
     documentNote = `, ${Object.keys(paths).length} paths in ${DOCUMENT_PATH}`;
   }
