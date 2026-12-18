@@ -1613,6 +1613,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `comments` (feature `records.comments`) | `list`, `create`, `edit`, `remove` (only when the record store's `get` answers the record for the caller, else `NOT_FOUND`; `edit` by the author, `remove` by the author or grant `customize`; a support session writes nothing) |
 | `billing` (lock-exempt) | `status`, `portal` |
 | `connections` (feature `connectors.core`, grant `config.edit.workflows`) | `types`, `list`, `create`, `update`, `remove`, `test`, `calls` |
+| `connections` (feature `connectors.oauth`, grant `config.edit.workflows`) | `oauth.start`, `oauth.status` (track TOAU, TOAUS04: `oauth.start` takes `connectionId` and answers `{ url }`, the vendor's authorize URL with PKCE S256 and a one-time state whose SHA-256 alone is stored in `platform.oauth_states` with the verifier, the starter and the request's host sealed for that hash; `NOT_FOUND` for no connection of the tenant, `VALIDATION` at `connectionId`: `oauth_off`, `oauth_flow`, `connector_off` (also `connectors.core` or the connector's own key off), `connection_disabled`, `oauth_not_configured`, `secrets_unavailable`, `oauth_state_limit`; `oauth.status` answers `oauth`, `flow`, `connected`, `expiresAt`, `scopes`, `connectedAt`, `refreshedAt`, `refreshFailedAt`, `refreshFailedCode`, never a token) |
 | `workflows` (feature `workflows.core`, grant `config.edit.workflows`) | `check` (`id`, `body`; `{ issues, features }`) |
 | `formulas` (feature `records.formulas`, grant `config.edit.data`) | `check`, `functions`, `status`, `retry` (`check` against the caller's draft; `functions` needs no grant) |
 | `formulas` | `plans` (the published plans whose every input the caller may see) |
@@ -4872,6 +4873,48 @@ This section supersedes the "about three minutes" row of `pnpm verify` in the co
 - **`tools/test/count.mjs`.** The test-count guard: `--write`, `--show`, `--compare <baseline> <reports>` (every baseline test present by file and full name, none newly skipped or failed; the added tests are listed), `--moves`, `--slowest <n>`. The baseline is `tools/test/count-baseline.json`; tests in `tools/test/count.test.ts`.
 - **`tools/test/under-load.mjs`.** Runs one named test again and again while typecheck, lint, check and the whole vitest suite run beside it, and counts a run only when the test passes in under 5,000 ms (KVSP3); tests in `tools/test/under-load.test.ts`.
 - **The licence check's engine.** `tools/checks/licences.mjs` reads every installed package from one `pnpm ls -r --depth Infinity --parseable` pass and follows `dependencies`, optional dependencies and peers from each workspace project (the proof is in `docs/DECISIONS.md`, TVSPS03); results are cached in `node_modules/.cache/erp-licences`.
+
+## OAuth connections (track TOAU)
+
+A connector with an `oauth` member (`ConnectorDef.oauth`, `packages/server/src/connectors/registry.ts`) lets a tenant connect a connection to a vendor with OAuth 2. The code is in `packages/server/src/connectors/oauth/`. Everything is behind the feature `connectors.oauth` (off) and the connector's own feature; the sign-in and the token refresh also need `connectors.core` (`oauthFlowUsable`). No screen was built.
+
+### The flow, end to end
+
+1. Start: `connections.oauth.start` makes a one-time state and a PKCE verifier (S256), stores the state hash and the sealed verifier through `platform_api.oauth_state_put` (10 minutes), and answers the vendor's authorize URL. The redirect URL is always `https://<platformAppHost()>/api/connections/oauth/callback`, built from the environment only.
+2. The vendor sends the browser to the callback on the app host. The route reads the state with `oauth_state_peek` (nothing consumed) and forwards the browser to `/api/connections/oauth/finish` on the tenant's own host. A bad or unknown state answers `400` with `{"code":"oauth_state_invalid"}`.
+3. Finish, on the tenant host under the starter's session: `oauth_state_take` consumes the state once (only for the session's tenant, user and connection), the code is exchanged at the vendor's token URL through the egress gate, and the tokens are stored. The browser returns to `/settings/connections?oauth=ok` or `?oauth=failed&code=<code>`.
+4. Tokens live in the connection's secret box (`oauthAccessToken`, `oauthRefreshToken`), sealed as the other secrets. They are never in a record, an audit row, the outbox, a log, an answer, a job payload or a notification; `tenant.integration_oauth` holds only expiry, scopes, times, the last failure code and the lease. Only the refresh and revoke code opens them (`openTokens` is not exported).
+5. Refresh: `callConnector` refreshes a token that runs out within 60 seconds before the call; the job `connections.oauth.refresh` refreshes every token that runs out within the hour. Client-credentials connections get their token the same way, with no person. Start, finish, refresh, the job and every `callConnector` of an OAuth connector apply one feature rule, `oauthFlowUsable` (`registry.ts`): `connectors.core`, `connectors.oauth` and the connector's own feature; with `connectors.core` off nothing is refreshed and the vendor is not called (chain review S2). Revoke on `connections.remove` needs only the procedure's own `connectors.core`: it is not gated on `connectors.oauth`, so a tenant that lost that feature can still end its grants at the vendor.
+6. Revoke: removing the connection calls the connector's `revokeUrl` (RFC 7009) when it has one, then deletes the tokens with the connection.
+
+### Tables
+
+- `tenant.integration_oauth` (migration 3740): one row per connection (tenant id first, `tenant_fn.protect`), no token.
+- `platform.oauth_states` (migration 3741): the state hash, tenant, user, connection and the sealed verifier. Reached only through the definer functions `platform_api.oauth_state_put`, `oauth_state_peek` and `oauth_state_take`, granted by name to `erp_client` and `erp_admin`. Deleting a tenant removes its rows.
+- What `platform.oauth_states` holds, exactly: the state hash (never the state), tenant id, connection id and one sealed box (`code_verifier_box`) with the verifier, the starter's user id and the start host; the user is not a column of its own. A row lives 10 minutes; a tenant holds at most 20 live rows (`OAUTH_STATE_LIMIT`). `erp_client` holds no privilege on the table itself; `erp_admin` also has the table verbs, which the tenant deletion uses.
+
+### The lease
+
+One refresh at a time per connection: `claimRefreshLease` takes a lease (60 seconds) in its own `commitChange` (audit `connection.oauth.lease`), the vendor is called with no transaction open, and `storeTokens` writes only while the row still holds the lease (`OAuthLeaseLostError` otherwise; only the lease id is compared, not its time). Right before the vendor call, `ensureRefreshLease` makes sure the lease still runs at least `REFRESH_CALL_LEASE_SECONDS` (the 10-second token-call timeout plus 40 seconds to store the answer), renewing it when less is left (audit `connection.oauth.lease_renew`) and calling nothing when the lease was lost, so no other caller can claim it while the call runs and a refresh token the vendor rotates is always stored (chain review S1). A caller that finds the lease taken waits for the holder's token, so a rotated refresh token is never spent twice. A refused code-flow grant is not retried until a new sign-in; a client-credentials one at most every 15 minutes.
+
+### Procedures
+
+| Procedure | Feature | Grant | Effect | Input -> output |
+| --- | --- | --- | --- | --- |
+| `connections.oauth.start` | `connectors.oauth` | `config.edit.workflows` | change | `{ connectionId }` -> `{ url }`; `VALIDATION` at `connectionId`: `oauth_off`, `oauth_flow`, `connector_off`, `connection_disabled`, `oauth_not_configured`, `secrets_unavailable`, `oauth_state_limit` |
+| `connections.oauth.status` | `connectors.oauth` | `config.edit.workflows` | read | `{ connectionId }` -> `{ oauth, flow, connected, expiresAt, scopes, connectedAt, refreshedAt, refreshFailedAt, refreshFailedCode }` (never a token) |
+
+Both answer `NOT_FOUND` when the tenant has no connection with that id.
+
+### Routes, job, notification
+
+- Routes (`routes/oauth-callback.ts`): `GET /api/connections/oauth/callback` on the app host and `GET /api/connections/oauth/finish` on a tenant's own host. Neither logs its query string.
+- Job `connections.oauth.refresh` (`jobs/connections-oauth-refresh.ts`): schedule every 1800 seconds, at most 20 connections a run, 15 seconds, `again` after 60 seconds when some are left.
+- Notification kind `connections.oauth.failed` (feature `connectors.oauth`): the tenant's administrators are told once when a connection turns from working to refused; the subject holds the connection id and the failure code only.
+
+### Interfaces for later tracks
+
+TSCH2 and TINT2 rely on these exports of `packages/server/src/connectors/index.ts`: `ConnectorDef.oauth` (type `ConnectorOAuth`), `oauthUsable`, `startOAuthFlow`, `readOAuthStatus` and `refreshConnection`. The fake vendor for tests is `packages/server/test/connectors/oauth-fake.ts` (`defineFakeOAuthConnector`). Writing a connector: `docs/HOWTO.md`, "Add a connector with OAuth"; operations: `docs/RUNBOOK.md`.
 
 ## AI evaluation toolkit (track TEVL)
 

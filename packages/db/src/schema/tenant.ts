@@ -385,6 +385,41 @@ export const integrationConnections = tenantSchema.table(
   ],
 );
 
+/**
+ * The metadata of one connection's OAuth tokens (track TOAU, 3740_integration_oauth); the tokens
+ * are in the connection's secret box. `connectedAt` is set only by the token store.
+ */
+export const integrationOauth = tenantSchema.table(
+  'integration_oauth',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    connectionId: uuid('connection_id').notNull(),
+    flow: text('flow').notNull(),
+    expiresAt: at('expires_at'),
+    scopes: text('scopes').array().notNull().default(sql`'{}'::text[]`),
+    connectedAt: at('connected_at'),
+    connectedBy: uuid('connected_by'),
+    refreshedAt: at('refreshed_at'),
+    refreshFailedAt: at('refresh_failed_at'),
+    refreshFailedCode: text('refresh_failed_code'),
+    refreshLeaseId: uuid('refresh_lease_id'),
+    refreshLeaseUntil: at('refresh_lease_until'),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.connectionId] }),
+    check('integration_oauth_flow_check', sql`${t.flow} in ('code', 'client_credentials')`),
+    check('integration_oauth_scopes_count', sql`cardinality(${t.scopes}) <= 100`),
+    check(
+      'integration_oauth_failed_code_pattern',
+      sql`${t.refreshFailedCode} is null or ${t.refreshFailedCode} ~ '^[a-z0-9_]{1,60}$'`,
+    ),
+    check('integration_oauth_version_min', sql`${t.version} >= 1`),
+    index('integration_oauth_expiry_idx').on(t.tenantId, t.expiresAt),
+  ],
+);
+
 /** One row per call a connection made (docs/design/part-08.md §3.1, 0801_connector_calls). */
 export const connectorCalls = tenantSchema.table(
   'connector_calls',

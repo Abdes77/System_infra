@@ -8,6 +8,7 @@ import { registerInboxJobs } from '../inbox/jobs.ts';
 import { reportError } from '../middleware/report.ts';
 import { registerWorkflowJobs } from '../workflows/index.ts';
 import { registerCommentsNotifyJob } from './comments-notify.ts';
+import { registerConnectionsOAuthRefreshJob } from './connections-oauth-refresh.ts';
 import { registerFileJobs } from './file-jobs.ts';
 import { registerFormulaRecalcJob } from './formula-recalc.ts';
 import { registerFormulaRecomputeJob } from './formula-recompute.ts';
@@ -60,5 +61,6 @@ export function registerServerJobs(): void {
   registerFormulaRecomputeJob();
   registerPrintRenderJob();
   registerPrintOutputsCleanupJob();
+  registerConnectionsOAuthRefreshJob();
   registerOutboxHandlers(outboxHandlers);
 }
