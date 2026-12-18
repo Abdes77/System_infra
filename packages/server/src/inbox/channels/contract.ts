@@ -578,6 +578,14 @@ export interface ChannelAdapter {
   /** Marks a customer message as read, where the channel has read receipts. */
   markRead?(channel: ChannelContext, parts: SendParts, externalMessageId: string): Promise<void>;
 
+  /**
+   * The person's name at the provider, for a new identity whose messages carry none (Messenger
+   * and Instagram send only an id). Null when the provider gives none or refuses. The ingest
+   * calls it at most once per new identity of a channel with a connection, with no transaction
+   * open; a failure leaves the name empty and never stops the ingest (TINB2S05).
+   */
+  profileName?(channel: ChannelContext, identityExternalId: string): Promise<string | null>;
+
   /** Downloads an inbound attachment that is not yet in our storage. */
   fetchAttachment?(
     channel: ChannelContext,

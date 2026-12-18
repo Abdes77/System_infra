@@ -291,7 +291,7 @@ export async function runSend(ctx: JobContext, options: SendOptions = {}): Promi
 }
 
 /** The tenant's feature keys that are on now (`callConnector` refuses a connector that is off). */
-async function tenantFeatures(tenantId: string): Promise<readonly string[]> {
+export async function tenantFeatures(tenantId: string): Promise<readonly string[]> {
   const runtime = await platformApi().tenant_runtime(tenantId);
   return runtime?.features ?? [];
 }

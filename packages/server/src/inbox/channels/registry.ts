@@ -2,6 +2,7 @@
 // module; the ingest and send code look an adapter up by the channel's kind.
 
 import { emailAdapter } from '../email/adapter.ts';
+import { instagramAdapter, messengerAdapter } from '../messenger/adapter.ts';
 import { inboxText } from '../text.ts';
 import { whatsappAdapter } from '../whatsapp/adapter.ts';
 import type { ChannelAdapter, ChannelKind } from './contract.ts';
@@ -35,3 +36,5 @@ export function resetChannelRegistryForTests(): void {
 registerChannel(emailAdapter);
 registerChannel(testChannelAdapter);
 registerChannel(whatsappAdapter);
+registerChannel(messengerAdapter);
+registerChannel(instagramAdapter);

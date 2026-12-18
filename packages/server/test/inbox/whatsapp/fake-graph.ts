@@ -20,7 +20,12 @@ import {
   type TestServer,
 } from '@erp/egress/testing';
 import type { ConnectorCallResult } from '../../../src/connectors/call.ts';
-import { policyFor, WHATSAPP_MEDIA_HOST, whatsappCloud } from '../../../src/connectors/index.ts';
+import {
+  type ConnectorDef,
+  policyFor,
+  WHATSAPP_MEDIA_HOST,
+  whatsappCloud,
+} from '../../../src/connectors/index.ts';
 import {
   type ConnectorTransport,
   connectorTransportFrom,
@@ -242,23 +247,25 @@ export async function startFakeGraph(): Promise<FakeGraphServer> {
 }
 
 /**
- * A transport that runs the `whatsapp_cloud` connector's operations through `gate` with
- * `settings` and `secrets`, answering as `callConnector` does (`http_<status>` and the detail the
- * operation reads for an error answer, the gate's code when no answer came), without a database.
+ * A transport that runs the operations of `connector` (default `whatsapp_cloud`; the Messenger and
+ * Instagram tests pass `meta_messaging`, TINB2S05) through `gate` with `settings` and `secrets`,
+ * answering as `callConnector` does (`http_<status>` and the detail the operation reads for an
+ * error answer, the gate's code when no answer came), without a database.
  */
 export function graphTransport(
   gate: Egress,
   settings: JsonObject,
   secrets: Record<string, string>,
+  connector: ConnectorDef = whatsappCloud,
 ): ConnectorTransport {
   return connectorTransportFrom(
     '11111111-1111-4111-8111-111111111111',
     async (key, input, idem) => {
-      const op = whatsappCloud.operations.find((o) => o.key === key);
+      const op = connector.operations.find((o) => o.key === key);
       if (op === undefined)
         return { ok: false, code: 'unknown_operation', ms: 0, transient: false };
       const { policy: extra, ...req } = op.build({ host: GRAPH_HOST, settings }, input);
-      const derived = whatsappCloud.deriveSecrets?.(secrets) ?? {};
+      const derived = connector.deriveSecrets?.(secrets) ?? {};
       let res: Awaited<ReturnType<Egress['request']>>;
       try {
         res = await gate.request(
@@ -267,7 +274,7 @@ export function graphTransport(
             headers: { ...(req.headers ?? {}), 'idempotency-key': idem },
             secrets: { ...secrets, ...derived },
           },
-          { ...policyFor(whatsappCloud, settings), ...extra },
+          { ...policyFor(connector, settings), ...extra },
         );
       } catch (error) {
         const code = (error as { code?: string }).code ?? 'egress_failed';

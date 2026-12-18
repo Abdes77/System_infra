@@ -10,7 +10,10 @@
 // The order; every step can run again without harm, so a run cut off anywhere is finished by a
 // retry of the same event:
 //   1. Read the staged row again. The event names only its message id; nothing else of it is
-//      trusted. A row that is not `staged` any more is done.
+//      trusted. A row that is not `staged` any more is done. A message without a name from a
+//      new identity of a channel with a connection gets the person's name from the adapter's
+//      `profileName` (Messenger, Instagram; TINB2S05): one call, no transaction open, and a
+//      failure only leaves the name empty.
 //   2. Assign ids, in one `commitChange(ctx.db, …)` that first takes the advisory locks of the
 //      identity's proven keys, of the identity and of the email thread, then re-reads: the
 //      identity (found or written), its lead (`resolveLead`: an id and the command id of the
@@ -59,7 +62,15 @@ import { INBOX_MESSAGE_RECEIVED } from '../notifications/kinds.ts';
 import { notify } from '../notifications/notify.ts';
 import { recipientAccess } from '../notifications/recipient.ts';
 import type { InboxBindings } from './binding.ts';
-import { CHANNEL_KINDS, type ChannelKind, NormalizedInbound } from './channels/contract.ts';
+import { connectorTransport } from './channels/connector-transport.ts';
+import {
+  CHANNEL_KINDS,
+  type ChannelAdapter,
+  type ChannelContext,
+  type ChannelKind,
+  NormalizedInbound,
+} from './channels/contract.ts';
+import { channelAdapter } from './channels/registry.ts';
 import {
   type LeadKey,
   leadLockKeys,
@@ -68,6 +79,7 @@ import {
   resolveLead,
 } from './leads-resolve.ts';
 import { inboxRecords } from './records.ts';
+import { tenantFeatures } from './send/job.ts';
 import { INBOX_MESSAGE_STAGED } from './stage.ts';
 import { inboxText } from './text.ts';
 
@@ -179,13 +191,14 @@ async function ingestOnce(
   if (!channel) return skip(ctx, messageId, 'inbox_channel_gone');
   const parsed = NormalizedInbound.safeParse(row.payload);
   if (!parsed.success) return skip(ctx, messageId, 'inbox_payload_invalid');
-  const message = parsed.data;
   // A stale or missing binding throws here (`inbox_binding_stale`, `inbox_not_bound`): the row
   // stays `staged`.
   const { store, bindings } = await inboxRecords(ctx.tenantId, {
     requestId: ctx.idempotencyKey,
     ...(options.schemaOf ? { schemaOf: options.schemaOf } : {}),
   });
+  // A new identity's name from the provider, before step 2 and with no transaction open.
+  const message = await withProfileName(ctx, channel, parsed.data);
   const keys = normalizeLeadKeys(channel.kind, provenKeys(channel.kind, message));
   const at = messageTime(message.sentAt, row.receivedAt);
 
@@ -317,18 +330,93 @@ async function readStaged(db: TenantDb, messageId: string): Promise<StagedRow | 
   };
 }
 
-async function readChannel(
-  db: TenantDb,
-  channelId: string,
-): Promise<{ id: string; kind: ChannelKind } | null> {
+/** The channel of a staged message, as the ingest reads it. */
+interface IngestChannel {
+  id: string;
+  kind: ChannelKind;
+  externalId: string;
+  /** The connection the channel calls its provider through; null for one without. */
+  connectionId: string | null;
+  settings: unknown;
+}
+
+async function readChannel(db: TenantDb, channelId: string): Promise<IngestChannel | null> {
   const [row] = await db.read((tx) =>
-    tx.query<{ kind: string }>(
-      'select kind from tenant.inbox_channels where tenant_id = $1::uuid and id = $2::uuid',
+    tx.query<{
+      kind: string;
+      external_id: string;
+      connection_id: string | null;
+      settings: unknown;
+    }>(
+      `select kind, external_id, connection_id, settings from tenant.inbox_channels
+        where tenant_id = $1::uuid and id = $2::uuid`,
       [tx.tenantId, channelId],
     ),
   );
   if (!row || !(CHANNEL_KINDS as readonly string[]).includes(row.kind)) return null;
-  return { id: channelId, kind: row.kind as ChannelKind };
+  return {
+    id: channelId,
+    kind: row.kind as ChannelKind,
+    externalId: row.external_id,
+    connectionId: row.connection_id,
+    settings: row.settings,
+  };
+}
+
+/** The registered adapter of `kind` when it can name a person; null otherwise. */
+function profileAdapter(kind: ChannelKind): Required<Pick<ChannelAdapter, 'profileName'>> | null {
+  let adapter: ChannelAdapter;
+  try {
+    adapter = channelAdapter(kind);
+  } catch {
+    return null;
+  }
+  const profileName = adapter.profileName?.bind(adapter);
+  return profileName ? { profileName } : null;
+}
+
+/**
+ * The message with the person's name at the provider (the adapter's `profileName`, QINB.35;
+ * TINB2S05), for a message without a name from a new identity of a channel with a connection.
+ * Runs before step 2 with no transaction open: one read, then at most one call through the
+ * channel's connection. A failure, a refusal or no name leaves the message as it was: the name
+ * stays empty, nothing is retried and the ingest goes on.
+ */
+async function withProfileName(
+  ctx: JobContext,
+  channel: IngestChannel,
+  message: NormalizedInbound,
+): Promise<NormalizedInbound> {
+  if (message.sender.displayName !== null || channel.connectionId === null) return message;
+  const adapter = profileAdapter(channel.kind);
+  if (adapter === null) return message;
+  const [known] = await ctx.db.read((tx) =>
+    tx.query(
+      `select 1 from tenant.inbox_identities
+        where tenant_id = $1::uuid and channel_id = $2::uuid and external_id = $3`,
+      [tx.tenantId, channel.id, message.sender.externalId],
+    ),
+  );
+  if (known) return message;
+  let name: string | null;
+  try {
+    const context: ChannelContext = {
+      channelId: channel.id,
+      tenantId: ctx.tenantId,
+      kind: channel.kind,
+      externalId: channel.externalId,
+      credentials: connectorTransport(ctx.db, ctx.actor, {
+        connectionId: channel.connectionId,
+        features: await tenantFeatures(ctx.tenantId),
+      }),
+      settings: channel.settings,
+    };
+    name = await adapter.profileName(context, message.sender.externalId);
+  } catch {
+    return message;
+  }
+  if (name === null || name.trim().length === 0) return message;
+  return { ...message, sender: { ...message.sender, displayName: name } };
 }
 
 /** The message's time: when the customer sent it, never later than when it was received. */

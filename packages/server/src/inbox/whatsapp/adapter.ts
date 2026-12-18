@@ -72,15 +72,17 @@ function failure(
  * a lasting one (an expired or revoked token among them). No answer: the gate's or the
  * connector's own code, passing when the connector says the call may succeed later (a timeout, a
  * refused connection), lasting for a refusal (the connection gone, disabled or off). The message
- * is catalog text only: never Meta's text, a token or a customer's words.
+ * is catalog text only: never Meta's text, a token or a customer's words: the texts under
+ * `catalog` (the Messenger and Instagram adapter passes its own, TINB2S05).
  */
-export function connectorSendFailure(result: FailedCall): SendFailure {
+export function connectorSendFailure(
+  result: FailedCall,
+  catalog = 'whatsapp.failure',
+): SendFailure {
   if (result.status === undefined) {
     return {
       code: result.code,
-      message: inboxText(
-        result.transient ? 'whatsapp.failure.passing' : 'whatsapp.failure.no_answer',
-      ),
+      message: inboxText(result.transient ? `${catalog}.passing` : `${catalog}.no_answer`),
       retryable: result.transient,
       retryAfterSeconds: null,
       windowClosed: false,
@@ -95,7 +97,7 @@ export function connectorSendFailure(result: FailedCall): SendFailure {
   });
   return {
     code: graphCode !== null ? `meta_${graphCode}` : `meta_http_${result.status}`,
-    message: inboxText(`whatsapp.failure.${graphFailureKind(classification)}`),
+    message: inboxText(`${catalog}.${graphFailureKind(classification)}`),
     retryable: classification.retryable,
     retryAfterSeconds: classification.retryAfterSeconds,
     windowClosed: classification.windowClosed,

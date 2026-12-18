@@ -95,5 +95,18 @@
       "lasting": "WhatsApp refused the message.",
       "no_answer": "The message could not be sent through the number's connection."
     }
+  },
+  "messenger": {
+    "failure": {
+      "missing_credentials": "The Page has no connection to send through.",
+      "media_unavailable": "Files cannot be sent on Messenger or Instagram yet.",
+      "unsupported_message": "Messenger and Instagram can send text only: no templates or emails.",
+      "no_message_id": "Meta took the message but named no message id.",
+      "connection_revoked": "Meta refused the Page's token: connect the Page again.",
+      "window_closed": "The customer's messaging window has closed: only a person's reply within seven days may be sent.",
+      "passing": "Meta could not take the message now; it is tried again.",
+      "lasting": "Meta refused the message.",
+      "no_answer": "The message could not be sent through the Page's connection."
+    }
   }
 }
