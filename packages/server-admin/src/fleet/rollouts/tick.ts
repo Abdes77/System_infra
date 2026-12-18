@@ -3,11 +3,12 @@
 // the fleet tick (at most ROLLOUT_CRON_BUDGET_MS) and the staff worker one every 30 seconds
 // (`startFleetTicks` with ROLLOUT_WORKER_EVERY_MS and ROLLOUT_WORKER_BUDGET_MS).
 //
-// Order of a tick: the rule slot (the alert `rollout_paused`, T11ES02 adds it at the marked place);
-// then each rollout with work, oldest `created_at` first, while at least ROLLOUT_MIN_LEFT_MS of the
-// budget is left: the rollout is leased in one statement (`lease_until`, the holder in `cursor`), its
-// units run (planning pages here; T11ES02 adds the `running` units: recheck, apply batches, wave end
-// and gate), and the lease is released by its holder only. A lease another process holds is skipped,
+// Order of a tick: the rule slot (the alert `rollout_paused`, evaluated once a minute: the slot is
+// claimed, then `evaluateRules`); then each rollout with work, oldest `created_at` first, while at
+// least ROLLOUT_MIN_LEFT_MS of the budget is left: the rollout is leased in one statement
+// (`lease_until`, the holder in `cursor`), its units run (planning pages; for a `running` rollout
+// the recheck, apply batches, wave end and gate of `waves.ts`; for a `paused` or `cancelled` one
+// with an `applying` target the recheck only), and the lease is released by its holder only. A lease another process holds is skipped,
 // never waited for; a lease past its time is taken over, and the old holder can then write nothing
 // (every write of a unit checks the holder). A unit that throws is reported by a code, its lease is
 // released and the tick goes on with the next rollout. No session advisory lock is taken and no
@@ -16,8 +17,15 @@ import { authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { reportableError, throttledReport } from '@erp/jobs';
 import { reportError } from '@erp/server';
+import type { applyUpgrade } from '../../config/upgrade.ts';
+import { ruleSlot } from '../alert-rules.ts';
+import { type AlertDeps, evaluateRules } from '../alerts.ts';
+import { claimSlot } from '../cursors.ts';
 import { FLEET_STOP_MARGIN_MS, fleetErrorCode } from '../tick.ts';
+import { ROLLOUT_PAUSED_RULE } from './alert.ts';
+import type { GateDeps } from './gate.ts';
 import { type GateReason, planRolloutPage, type RolloutState } from './plan.ts';
+import { applyRunningRollout, recheckStoppedRollout } from './waves.ts';
 
 /** The most the admin cron route gives the rollout tick. */
 export const ROLLOUT_CRON_BUDGET_MS = 8_000;
@@ -28,16 +36,27 @@ export const ROLLOUT_MIN_LEFT_MS = 5_000;
 /** A lease lasts the tick's budget and this much more, so a tick never outlives its own lease. */
 export const ROLLOUT_LEASE_EXTRA_MS = 60_000;
 
+/** Seams of the tick; the product passes none. */
+export interface RolloutTickDeps {
+  /** The gate's queue of a tenant database (`GateDeps.queueOf`; null: `job_failures` unchecked). */
+  queueOf?: GateDeps['queueOf'];
+  /** Default `applyUpgrade`; tests only. */
+  apply?: typeof applyUpgrade;
+  /** The alert evaluation's mail seams (`ALERT_EMAILS`, the sender). */
+  alert?: AlertDeps;
+}
+
 export interface RolloutTickOptions {
   budgetMs: number;
   /** Default `new Date()`; every "is it due" and lease decision uses it. */
   now?: Date;
   /** Milliseconds for the budget; default `performance.now`. */
   clock?: () => number;
-  /** Default `rollouts`: the cursor of the rule slot (T11ES02). */
+  /** Default `rollouts`: the cursor of the rule slot (`<prefix>.rule.rollout_paused`). */
   cursorPrefix?: string;
-  /** Seam: only these rollouts (tests, the KF3 harness). */
+  /** Seam: only these rollouts (tests, the KF3 harness); also restricts the alert evaluation. */
   rolloutIds?: readonly string[];
+  deps?: RolloutTickDeps;
 }
 
 /** What a tick did to one rollout; counts of this tick only. */
@@ -68,6 +87,7 @@ export interface RolloutTickContext {
   /** This tick's lease holder (one `newId()` per tick). */
   holder: string;
   cursorPrefix: string;
+  deps: RolloutTickDeps;
 }
 
 /** A rollout as the lease statement returns it. */
@@ -188,25 +208,53 @@ const planningUnit: RolloutUnit = async (rollout, ctx, report) => {
   }
 };
 
-/**
- * The units by the state a rollout is leased in. T11ES02 adds `running` (recheck, apply batches,
- * wave end and gate) and the recheck of `paused`/`cancelled` rollouts with an `applying` target
- * (and widens `ROLLOUTS_SQL` for them).
- */
+/** The context `waves.ts` works in: the tick's, with ROLLOUT_MIN_LEFT_MS. */
+const waveContext = (ctx: RolloutTickContext) => ({
+  now: ctx.now,
+  holder: ctx.holder,
+  left: ctx.left,
+  minLeftMs: ROLLOUT_MIN_LEFT_MS,
+  deps: {
+    ...(ctx.deps.apply ? { apply: ctx.deps.apply } : {}),
+    ...(ctx.deps.queueOf !== undefined ? { queueOf: ctx.deps.queueOf } : {}),
+  },
+});
+
+/** Applying (contract section 4): the recheck, apply batches, wave ends and gates. */
+const runningUnit: RolloutUnit = (rollout, ctx, report) =>
+  applyRunningRollout(rollout.id, waveContext(ctx), report);
+
+/** A paused or cancelled rollout with an `applying` target: the recheck only. */
+const recheckUnit: RolloutUnit = (rollout, ctx, report) =>
+  recheckStoppedRollout(rollout.id, waveContext(ctx), report);
+
+/** The units by the state a rollout is leased in. */
 const UNITS: Partial<Record<RolloutState, { name: string; run: RolloutUnit }>> = {
   planning: { name: 'plan', run: planningUnit },
+  running: { name: 'apply', run: runningUnit },
+  paused: { name: 'recheck', run: recheckUnit },
+  cancelled: { name: 'recheck', run: recheckUnit },
 };
 
 const TICK_STATES = Object.keys(UNITS) as RolloutState[];
+/** The states with work of their own; `paused` and `cancelled` have work only while applying. */
+const WORK_STATES: RolloutState[] = ['planning', 'running'];
+const RECHECK_STATES: RolloutState[] = ['paused', 'cancelled'];
 
-/** The rollouts with work, oldest first; the lease decides again for each. */
+/**
+ * The rollouts with work, oldest first: `planning` and `running` ones, and `paused` or
+ * `cancelled` ones with an `applying` target (the recheck); the lease decides again for each.
+ */
 const ROLLOUTS_SQL = `
-select id::text as id
-  from platform.rollouts
- where state = any($1::text[])
-   and ($2::uuid[] is null or id = any($2::uuid[]))
-   and (lease_until is null or lease_until < $3::timestamptz)
- order by created_at, id`;
+select r.id::text as id
+  from platform.rollouts r
+ where (r.state = any($1::text[])
+        or (r.state = any($4::text[])
+            and exists (select 1 from platform.rollout_targets t
+                         where t.rollout_id = r.id and t.state = 'applying')))
+   and ($2::uuid[] is null or r.id = any($2::uuid[]))
+   and (r.lease_until is null or r.lease_until < $3::timestamptz)
+ order by r.created_at, r.id`;
 
 const reportRolloutError = (error: unknown, info: { requestId: string }) =>
   Promise.resolve(reportError(error, info)).then(() => undefined);
@@ -236,6 +284,7 @@ export async function runRolloutTick(options: RolloutTickOptions): Promise<Rollo
     left: () => budget - (clock() - started),
     holder: newId(),
     cursorPrefix: options.cursorPrefix ?? 'rollouts',
+    deps: options.deps ?? {},
   };
   const summary: RolloutTickSummary = {
     rollouts: {},
@@ -248,14 +297,30 @@ export async function runRolloutTick(options: RolloutTickOptions): Promise<Rollo
     return summary;
   };
 
-  // The rule slot (the alert `rollout_paused`, contract section 4): T11ES02 adds it here.
+  // The rule slot (contract section 4): `rollout_paused` once per interval of the rule, by the one
+  // tick that claims the slot; restricted to `rolloutIds` when given.
+  try {
+    const rule = ROLLOUT_PAUSED_RULE;
+    const slot = ruleSlot(ctx.now, rule.everySeconds);
+    if (await claimSlot(`${ctx.cursorPrefix}.rule.${rule.code}`, slot)) {
+      await evaluateRules({
+        rules: [rule],
+        now: ctx.now,
+        ...(options.rolloutIds !== undefined ? { rolloutIds: options.rolloutIds } : {}),
+        ...(ctx.deps.alert ? { deps: ctx.deps.alert } : {}),
+      });
+    }
+  } catch (error) {
+    noteError(summary, 'rules', error);
+  }
 
   let ids: string[];
   try {
     const rows = await db().query<{ id: string }>(ROLLOUTS_SQL, [
-      TICK_STATES,
+      WORK_STATES,
       options.rolloutIds ? [...options.rolloutIds] : null,
       ctx.now.toISOString(),
+      RECHECK_STATES,
     ]);
     ids = rows.map((r) => r.id);
   } catch (error) {

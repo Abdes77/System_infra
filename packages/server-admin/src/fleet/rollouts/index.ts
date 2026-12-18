@@ -1,7 +1,16 @@
 // Rollouts in waves (track T11E, docs/design/part-11.md 2.23): creating and planning
-// (autobuild/steps/T11E-contract.md sections 2 and 3), the gate and the alert `rollout_paused`
-// (section 4) and the rollout tick (section 5).
+// (autobuild/steps/T11E-contract.md sections 2 and 3), the gate and the alert `rollout_paused`,
+// applying wave by wave and staff control (section 4) and the rollout tick (section 5).
 export { ROLLOUT_PAUSED_RULE } from './alert.ts';
+export {
+  cancelRollout,
+  pauseRollout,
+  ROLLOUT_PAUSE_REASON_MAX,
+  type RolloutControlOptions,
+  resumeRollout,
+  STAFF_PAUSE_REASON,
+  startRollout,
+} from './control.ts';
 export {
   GATE_REASONS,
   type GateDeps,
@@ -44,9 +53,20 @@ export {
   ROLLOUT_WORKER_BUDGET_MS,
   ROLLOUT_WORKER_EVERY_MS,
   type RolloutTickContext,
+  type RolloutTickDeps,
   type RolloutTickOptions,
   type RolloutTickReport,
   type RolloutTickSummary,
   releaseRollout,
   runRolloutTick,
 } from './tick.ts';
+export {
+  applyRunningRollout,
+  ROLLOUT_ERROR_MESSAGE_MAX,
+  recheckApplying,
+  recheckStoppedRollout,
+  upgradeWrittenOf,
+  type WaveContext,
+  type WaveDeps,
+  type WaveReport,
+} from './waves.ts';

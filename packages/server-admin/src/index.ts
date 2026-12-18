@@ -120,19 +120,24 @@ export {
 } from './fleet/isolation.ts';
 export {
   type CreateRolloutInput,
+  cancelRollout,
   createRollout,
   type GateReason,
   OPEN_ROLLOUT_STATES,
   type PlanRolloutPageOptions,
   type PlanRolloutPageResult,
+  pauseRollout,
   planRolloutPage,
   ROLLOUT_CONCURRENCY,
   ROLLOUT_PLAN_PAGE,
   type Rollout,
+  type RolloutControlOptions,
   type RolloutCursor,
   RolloutNotFoundError,
   type RolloutSelector,
   type RolloutState,
+  resumeRollout,
+  startRollout,
   type TargetState,
 } from './fleet/rollouts/index.ts';
 export {
@@ -144,6 +149,7 @@ export {
   ROLLOUT_WORKER_BUDGET_MS,
   ROLLOUT_WORKER_EVERY_MS,
   type RolloutTickContext,
+  type RolloutTickDeps,
   type RolloutTickOptions,
   type RolloutTickReport,
   type RolloutTickSummary,

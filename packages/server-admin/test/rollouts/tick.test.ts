@@ -17,6 +17,7 @@ import {
   publishTemplateVersion,
   saveTemplateDraft,
 } from '../../src/config/template-store.ts';
+import { readCursor } from '../../src/fleet/cursors.ts';
 import {
   createRollout,
   leaseRollout,
@@ -421,6 +422,46 @@ describe('the staff worker loops', () => {
     const alone = { id: 'w-alone', stop: vi.fn(async () => {}) };
     await withFleetTicks(alone, []).stop();
     expect(alone.stop).toHaveBeenCalledTimes(1);
+  });
+});
+
+// T11ES02: the rule slot of the tick (contract sections 4 and 5).
+describe('the rule slot', () => {
+  it('evaluates rollout_paused once a minute, for the given rollouts only', async () => {
+    const id = await create();
+    const key = `rollout_paused:${id}`;
+    const open = () =>
+      platform('select 1 from platform.alerts where key = $1 and resolved_at is null', [key]);
+    // A minute after every other tick of this file.
+    const minute = new Date('2026-12-18T11:00:00.000Z');
+    const at = (seconds: number) => new Date(minute.getTime() + seconds * 1000);
+    const deps = { alert: { env: {} } };
+    try {
+      await platform(
+        `update platform.rollouts set state = 'paused', pause_reason = 'errors', current_wave = 1
+          where id = $1::uuid`,
+        [id],
+      );
+      // Paused without an applying target: no unit runs, the rule does.
+      const first = await tick(id, { now: minute, deps });
+      expect(first).toMatchObject({ rollouts: {}, errors: [] });
+      expect(await open()).toHaveLength(1);
+      expect(await readCursor(`${PREFIX}.rule.rollout_paused`)).toEqual({
+        slot: minute.toISOString(),
+      });
+      await cancel(id);
+      // The same minute: the slot is taken, the alert stays as it was.
+      await tick(id, { now: at(30), deps });
+      expect(await open()).toHaveLength(1);
+      // The next minute: evaluated again, the cancelled rollout's alert resolves.
+      await tick(id, { now: at(60), deps });
+      expect(await open()).toHaveLength(0);
+      expect(await readCursor(`${PREFIX}.rule.rollout_paused`)).toEqual({
+        slot: at(60).toISOString(),
+      });
+    } finally {
+      await platform('delete from platform.alerts where key = $1', [key]);
+    }
   });
 });
 
