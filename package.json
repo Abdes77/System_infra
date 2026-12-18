@@ -77,6 +77,7 @@
     "backup:verify": "node tools/backup/verify.mjs",
     "backup:live": "node tools/backup/live.mjs",
     "standby:check": "tsx tools/standby/roles.mjs",
+    "standby:cleanup": "tsx tools/standby/cleanup.mjs",
     "standby:init": "tsx tools/standby/setup.mjs",
     "standby:migrate": "tsx tools/standby/migrate.mjs",
     "standby:resume": "tsx tools/standby/watch.mjs resume",

@@ -24,7 +24,11 @@
 //   open        on each standby as erp_migrator, in one transaction: no subscription left (and, when
 //               planned, the old primary still fenced), `grant connect … to public`,
 //               `standby.state.role = 'primary'`, and the check of `assertSafeDbRole` for erp_client
-//               and erp_admin (`unsafeRoleReason`); an unsafe role rolls the opening back.
+//               and erp_admin (`unsafeRoleReason`); an unsafe role rolls the opening back. Planned:
+//               then the old primary is cleaned up at once (`cleanOldPrimary`, design 2.9: fenced,
+//               publication and slot dropped, role `standby`), recorded as `oldPrimary` in this
+//               stage's result; a cleanup that fails is recorded `failed` and named in the report
+//               (the switch goes on: the old primary is fenced already), `standby:cleanup` repeats it.
 //   report      per pair the mode, `dataUpTo`, the fence, each stage's time and the total; in disaster
 //               mode the warning "Lost data" of 2.7. `--log` appends a KSB2 (disaster) or KSB3
 //               (planned) row to docs/KPI_LOG.md.
@@ -67,7 +71,14 @@ import { checkPairRoles, closeDb, connectDb, StandbyRoleError } from './roles.mj
 import { cleanError, StandbyError, standbyCleaner } from './secrets.mjs';
 import { APPLICATION_ROLES, FENCE_ALLOWED, selectPairs } from './setup.mjs';
 import { parseStandbyArgs, standbyStatus } from './status.mjs';
-import { assertSameDatabase, quoteIdent, subscriptionExists, subscriptionName } from './sync.mjs';
+import {
+  assertSameDatabase,
+  PUBLICATION,
+  publicationExists,
+  quoteIdent,
+  subscriptionExists,
+  subscriptionName,
+} from './sync.mjs';
 
 export const DEFAULT_STATE_FILE = 'standby-switch.json';
 /** The state file's format; a file of another kind or version is refused by `--resume`. */
@@ -92,6 +103,7 @@ export const DEFAULT_WAITS = Object.freeze({
   fenceMs: 10_000,
   terminateMs: 10_000,
   finalBeatMs: 120_000,
+  slotMs: 30_000,
 });
 /** KSB2: a disaster switch's scripted stages take at most this long (design section 9). */
 export const DISASTER_TARGET_SECONDS = 300;
@@ -481,6 +493,180 @@ async function fence(pair, ctx) {
   }
 }
 
+// ---------- the cleanup of an old primary (design 2.9) ----------
+
+/** The `CONNECT` grants of the database of `sql`, as one comparable text. */
+async function connectAcl(sql) {
+  const [row] = await sql`
+    select coalesce(pg_catalog.string_agg(x::pg_catalog.text, ',' order by x::pg_catalog.text), '') as acl
+      from pg_catalog.pg_database d
+      cross join lateral pg_catalog.unnest(d.datacl) x
+     where d.datname = pg_catalog.current_database()`;
+  return row?.acl ?? '';
+}
+
+const changedAt = (row) => {
+  const at = row?.changedAt;
+  return at instanceof Date && !Number.isNaN(at.getTime()) ? at.getTime() : null;
+};
+
+/**
+ * Whether the database whose `standby.state` is `own` may be cleaned up as the old primary of the
+ * pair `name`, while `other` is the state of the pair's standby in the same environment: `'clean'`,
+ * or a StandbyError naming why nothing may change. Pure. The pair's standby must have been opened
+ * as this pair's primary (no switch, no old primary); the database itself must be this pair's
+ * `primary` that became one before the standby did (a database that became the primary later is the
+ * live one: the variables were swapped too early), or already this pair's `standby` (cleaned
+ * before: the cleanup is repeated and changes nothing that is in place).
+ */
+export function cleanupDecision(name, own, other) {
+  const refuse = (message) => new StandbyError('GUARD', `${message}; nothing was changed`);
+  const roleOf = (row) => `${row?.role ?? 'none'}${row?.pair ? ` of "${row.pair}"` : ''}`;
+  if (other?.role !== 'primary' || other.pair !== name) {
+    return refuse(
+      `the standby of "${name}" has not been opened as the primary of this pair (standby.state.role is ` +
+        `${roleOf(other)}): without a switch there is no old primary to clean up`,
+    );
+  }
+  if (!own || own.pair !== name || !['primary', 'standby'].includes(own.role)) {
+    return refuse(
+      `the primary of "${name}" is not this pair's old primary (standby.state.role is ${roleOf(own)})`,
+    );
+  }
+  if (own.role === 'primary') {
+    const mine = changedAt(own);
+    const theirs = changedAt(other);
+    if (mine === null || theirs === null || mine >= theirs) {
+      return refuse(
+        `the primary of "${name}" became this pair's primary after its standby did, so it is the live ` +
+          'primary; run the cleanup before the variables are swapped, with the old primary as the primary',
+      );
+    }
+  }
+  return 'clean';
+}
+
+/**
+ * Drops the slot `erp_standby_<name>` of the database of `replicator` (erp_replicator, which has
+ * REPLICATION) when it is there, waiting at most `timeoutMs` for a sender to let go of it; only that
+ * slot, and only in this database. `'dropped'` or `'none'`.
+ */
+async function dropOldSlot(replicator, name, label, timeoutMs) {
+  const slot = subscriptionName(name);
+  let dropped = false;
+  try {
+    await waitFor(
+      async () => {
+        const rows = await replicator`
+          select active from pg_catalog.pg_replication_slots
+           where slot_name = ${slot} and database = pg_catalog.current_database()`;
+        if (rows.length === 0) return true;
+        if (rows[0].active) return false;
+        await replicator`select pg_catalog.pg_drop_replication_slot(${slot})`;
+        dropped = true;
+        return true;
+      },
+      { timeoutMs, intervalMs: 200, label: `the slot ${slot} of ${label} to be free` },
+    );
+  } catch (e) {
+    throw new StandbyError(
+      'SLOT',
+      `${e instanceof Error ? e.message : String(e)}; the rest of the cleanup is done, run it again`,
+    );
+  }
+  return dropped ? 'dropped' : 'none';
+}
+
+/**
+ * The cleanup of the old primary of the pair `name` (design 2.9): `url` reaches it as erp_migrator,
+ * `replicatorUrl` as erp_replicator (STANDBY_SOURCE_URLS: the slot needs REPLICATION), `standbyUrl`
+ * the pair's standby as erp_migrator (only read). After `cleanupDecision` allows it, in one
+ * transaction on the old primary that re-reads its role: the fence of stage `fence`
+ * (`fenceDatabase`), the publication `erp_standby` dropped, `standby.state.role = 'standby'` (fenced
+ * and to be rebuilt as a standby: `standby:init --rebuild` accepts it). Then the backends of the
+ * application roles ended (`endApplicationBackends`) and the slot `erp_standby_<name>` dropped. Returns
+ * `{ result: 'cleaned' | 'unchanged', fence: 'fenced' | 'already', ended, publication:
+ * 'dropped' | 'none', slot: 'dropped' | 'none', role: 'standby', was }`. `ctx`: `connect`, `waits`
+ * (`terminateMs`, `slotMs`). Repeat-safe.
+ */
+export async function cleanOldPrimary({ name, url, replicatorUrl, standbyUrl }, ctx) {
+  const label = `the old primary of "${name}"`;
+  const waits = { ...DEFAULT_WAITS, ...ctx.waits };
+  const old = ctx.connect(url, APP);
+  const replicator = ctx.connect(replicatorUrl, APP);
+  const standby = ctx.connect(standbyUrl, APP);
+  try {
+    try {
+      await assertSameDatabase(name, old, replicator);
+    } catch (e) {
+      if (!(e instanceof StandbyError)) throw e;
+      throw new StandbyError(
+        'GUARD',
+        `the primary URL and the STANDBY_SOURCE_URLS entry of "${name}" do not reach the same database; nothing was changed`,
+      );
+    }
+    const read = (sql) =>
+      sql`select role, pair, changed_at as "changedAt" from standby.state where id = 1`;
+    const [[own], [other]] = await Promise.all([read(old), read(standby)]);
+    const decision = cleanupDecision(name, own, other);
+    if (decision instanceof Error) throw decision;
+    const done = await old.begin(async (tx) => {
+      const [state] = await tx`select role, pair from standby.state where id = 1 for update`;
+      if (!state || state.role !== own.role || state.pair !== name) {
+        throw new StandbyError(
+          'GUARD',
+          `the role of ${label} changed while the cleanup ran; nothing was changed`,
+        );
+      }
+      const before = await connectAcl(tx);
+      await fenceDatabase(tx, label);
+      const after = await connectAcl(tx);
+      const published = await publicationExists(tx);
+      if (published) await tx.unsafe(`drop publication ${quoteIdent(PUBLICATION)}`);
+      await tx`
+        update standby.state set role = 'standby', pair = ${name}, changed_at = now()
+         where id = 1 and role <> 'standby'`;
+      return {
+        fence: before === after ? 'already' : 'fenced',
+        publication: published ? 'dropped' : 'none',
+      };
+    });
+    const ended = await endApplicationBackends(old, label, waits.terminateMs);
+    const slot = await dropOldSlot(replicator, name, label, waits.slotMs);
+    const changed =
+      done.fence === 'fenced' ||
+      done.publication === 'dropped' ||
+      slot === 'dropped' ||
+      ended > 0 ||
+      own.role !== 'standby';
+    return {
+      result: changed ? 'cleaned' : 'unchanged',
+      fence: done.fence,
+      ended,
+      publication: done.publication,
+      slot,
+      role: 'standby',
+      was: own.role,
+    };
+  } finally {
+    await Promise.all([closeDb(old), closeDb(replicator), closeDb(standby)]);
+  }
+}
+
+/** One line of the outcome of `cleanOldPrimary`. */
+export function describeCleanup(name, r) {
+  if (r.result === 'failed')
+    return `the cleanup of the old primary of "${name}" failed (${r.reason})`;
+  if (r.result === 'unchanged') {
+    return `the old primary of "${name}" was cleaned up already (fenced, no publication, no slot ${subscriptionName(name)}, role standby); nothing changed`;
+  }
+  return (
+    `the old primary of "${name}" was cleaned up: fence ${r.fence === 'fenced' ? 'set' : 'in place'}, ` +
+    `${r.ended} connection(s) ended, publication ${r.publication === 'dropped' ? 'dropped' : 'none'}, ` +
+    `slot ${subscriptionName(name)} ${r.slot === 'dropped' ? 'dropped' : 'none'}, role standby (was ${r.was})`
+  );
+}
+
 /** Stage `final-beat` of one pair (planned): one beat after the fence, waited for. */
 async function finalBeat(pair, ctx) {
   const started = Date.now();
@@ -650,10 +836,28 @@ async function open(pair, ctx) {
         }
       }
     });
-    return { result: 'opened', checked: OPEN_CHECKED_ROLES.map(([role]) => role) };
   } finally {
     await closeDb(standby);
   }
+  const out = { result: 'opened', checked: OPEN_CHECKED_ROLES.map(([role]) => role) };
+  if (ctx.mode === 'planned') {
+    // Design 2.9: a planned switch cleans its old primary at once. The standby is open now and the
+    // old primary fenced (checked above), so a failure here is recorded and reported, not fatal.
+    try {
+      out.oldPrimary = await cleanOldPrimary(
+        {
+          name: pair.name,
+          url: pair.primaryUrl,
+          replicatorUrl: requireSource(pair),
+          standbyUrl: pair.standbyUrl,
+        },
+        ctx,
+      );
+    } catch (e) {
+      out.oldPrimary = { result: 'failed', reason: cleanError(e, ctx.clean).message };
+    }
+  }
+  return out;
 }
 
 /** The stage functions, by id; `runSwitch({ stageFns })` replaces any of them (tests). */
@@ -684,7 +888,10 @@ export function planLines({ mode, names, statePath, sequenceMargin, resumeAt, dr
     'final-beat': `one beat after the fence reaches each standby (at most ${DEFAULT_WAITS.finalBeatMs / 1000} s)`,
     detach: 'each standby drops its subscription; the slot stays on the old primary',
     sequences: `each sequence moves past its column's maximum plus ${sequenceMargin} (unowned: its value plus ${UNOWNED_SEQUENCE_STEP})`,
-    open: 'each standby accepts the application roles and becomes the primary; erp_client and erp_admin pass the role safety check',
+    open:
+      mode === 'planned'
+        ? 'each standby accepts the application roles and becomes the primary; erp_client and erp_admin pass the role safety check; each old primary is cleaned up (publication and slot dropped, role standby)'
+        : 'each standby accepts the application roles and becomes the primary; erp_client and erp_admin pass the role safety check',
     hosting:
       targets.length > 0
         ? `${targets.map((t) => `${t.name} (${t.driver})`).join(', ')} get the new database settings and a redeploy in ${hosting.region ?? 'the region next to the standby'}`
@@ -756,9 +963,17 @@ export function reportOf(state) {
   for (const [target, r] of Object.entries(hosting?.result ?? {})) {
     lines.push(`  hosting ${target}: ${describe('hosting', r)}`);
   }
+  const opened = state.stages.find((s) => s.id === 'open');
   for (const name of state.names) {
+    const cleaned = opened?.result?.[name]?.oldPrimary;
+    if (cleaned && cleaned.result !== 'failed') {
+      lines.push(`  ${describeCleanup(name, cleaned)}.`);
+      continue;
+    }
+    if (cleaned) lines.push(`  ${describeCleanup(name, cleaned)}.`);
     lines.push(
-      `  The replication slot ${subscriptionName(name)} stays on the old primary of "${name}" until it is cleaned up.`,
+      `  The replication slot ${subscriptionName(name)} stays on the old primary of "${name}" until it is cleaned up: ` +
+        `pnpm standby:cleanup --old-primary ${name}${state.mode === 'disaster' ? ' once it is back' : ''}, before the variables are swapped.`,
     );
   }
   return { lines, totalSeconds, pauseSeconds, unfenced };
@@ -802,6 +1017,10 @@ function describe(id, r) {
   }
   if (id === 'health') return `answered 200 after ${r.afterSeconds} s`;
   if (id === 'after') return r.result === 'ran' ? `ran in ${r.seconds} s` : `skipped (${r.reason})`;
+  if (id === 'open' && r.oldPrimary) {
+    const o = r.oldPrimary;
+    return `${r.result ?? 'done'}; old primary ${o.result === 'failed' ? `cleanup failed (${o.reason})` : o.result}`;
+  }
   return r.result ?? 'done';
 }
 

@@ -7,13 +7,14 @@
 // TS7AS04 standby:migrate, TS7AS05 standby:status, standby:watch and standby:resume, TS7AS06
 // standby:switch (its plan, refusals, stops, report and state file), TS7AS07 its hosting stages (the
 // Vercel driver's errors against the stand-in, its command-line fallback, the drivers manual and
-// local, the refusal of a missing SWITCH_ value).
+// local, the refusal of a missing SWITCH_ value), TS7AS09 standby:cleanup.
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import postgres from 'postgres';
 import { afterAll, describe, expect, it } from 'vitest';
+import { runCleanup, standbyCleanup } from '../cleanup.mjs';
 import { loadStandbyConfig } from '../config.mjs';
 import { readTargets } from '../hosting.mjs';
 import { standbyMigrate } from '../migrate.mjs';
@@ -622,5 +623,49 @@ describe('no secret in the output or the state file of the hosting stages of sta
     expect(missing.code).toBe(1);
     expect(missing.lines.join('\n')).toMatch(/not set: SWITCH_ADMIN_TENANT_DATABASE_URL/);
     for (const line of missing.lines) assertClean(line, line);
+  });
+});
+
+// TS7AS09: standby:cleanup with the marker in every URL; each database address is refused.
+describe('no secret in the output of standby:cleanup (KSB5)', () => {
+  for (const [label, argv, exit] of [
+    ['an old primary that is not reachable', ['--old-primary', 'main'], 1],
+    ['a pair without a source', ['--old-primary', 'b'], 1],
+    ['a name that is not a pair', ['--old-primary', 'zz'], 1],
+    ['the marker as a name (it holds a comma)', [`--old-primary=${MARKER}`], 2],
+    ['the marker without its comma as a name', [`--old-primary=Mk${hex}`], 1],
+    ['a bad option', ['--old-primary', 'main', `--x=${MARKER}`], 2],
+    ['no value', ['--old-primary'], 2],
+  ] as const) {
+    it(`standby:cleanup with ${label} prints clean lines and exits ${exit}`, async () => {
+      const lines: string[] = [];
+      expect(
+        await runCleanup({ argv: [...argv], env: env(), log: (l: string) => lines.push(l) }),
+      ).toBe(exit);
+      expect(lines.length).toBeGreaterThan(0);
+      for (const line of lines) assertClean(line, line);
+    });
+  }
+
+  it('standbyCleanup throws a clean StandbyError for an unreachable database', async () => {
+    const e = env();
+    const config = loadStandbyConfig(e);
+    const main = config.pairs.find((p) => p.name === 'main');
+    let caught: unknown;
+    try {
+      await standbyCleanup({
+        name: 'main',
+        url: String(main?.primaryUrl),
+        replicatorUrl: String(main?.sourceUrl),
+        standbyUrl: String(main?.standbyUrl),
+        clean: standbyCleaner(e),
+        log: () => {},
+      });
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(StandbyError);
+    assertClean((caught as Error).message, 'the message');
+    assertClean(String((caught as Error).stack), 'the stack');
   });
 });
