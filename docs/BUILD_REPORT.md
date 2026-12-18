@@ -2785,7 +2785,7 @@ Track T10B adds report pages and their exports: the seven report definitions of 
 | T10BS08 | Permission matrix of part 10B: what report totals, lists and exports show, on both storages | done |
 | T10BS14 | KPI harnesses KB1 and KB2: a pivot's totals over 100,000 records, a 10,000-row spreadsheet export | done |
 | T10BS09 | Hardening: the review list of design 5 over the whole track, attack case 3, the threat-model row, and the KPIs tuned on a miss | done |
-| T10BS10 | Acceptance of track T10B: the suites, K1 to K7, KB1, KB2 and the GitHub job | replaced by T10BS10a (ended BLOCKED on a wrong K6 bound; docs/DECISIONS.md, orchestrator rescue) |
+| T10BS10 | Acceptance of track T10B: the suites, K1 to K7, KB1, KB2 and the GitHub job | todo, rescued (state.json): replaced by T10BS10a (ended BLOCKED on a wrong K6 bound; docs/DECISIONS.md, orchestrator rescue) |
 | T10BS10a | Acceptance of track T10B: the suites, K1 to K7, KB1, KB2 and the GitHub job | done |
 | T10BS11 | Documents: what track T10B built, the decisions of design 11, the screens for later | this step (todo in state.json while this section was written) |
 
