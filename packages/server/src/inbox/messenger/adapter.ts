@@ -221,7 +221,11 @@ export function createMetaMessagingAdapter(
         `inbox.profile:${identityExternalId}`,
       );
       if (!result.ok) return null;
-      const name = (text(result.output.name) ?? text(result.output.username) ?? '').trim();
+      // The name, else the username (Instagram): the first that is not blank.
+      const name =
+        [text(result.output.name), text(result.output.username)]
+          .map((value) => value?.trim() ?? '')
+          .find((value) => value.length > 0) ?? '';
       return name.length > 0 ? name.slice(0, MAX_PROFILE_NAME) : null;
     },
   };

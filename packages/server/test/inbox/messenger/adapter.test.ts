@@ -696,6 +696,9 @@ describe('sending', () => {
     expect(await instagram.profileName?.(channel('instagram'), FIXTURE_IGSID)).toBe('Sheena');
     graph.profiles.set(FIXTURE_IGSID, { username: 'sheena.roofs' });
     expect(await instagram.profileName?.(channel('instagram'), FIXTURE_IGSID)).toBe('sheena.roofs');
+    // A blank name does not hide the username.
+    graph.profiles.set(FIXTURE_IGSID, { name: '  ', username: 'sheena.roofs' });
+    expect(await instagram.profileName?.(channel('instagram'), FIXTURE_IGSID)).toBe('sheena.roofs');
     graph.failNext(/^\/\d+$/, { code: 100, subcode: 2018218 });
     expect(await messenger.profileName?.(channel(), FIXTURE_PSID)).toBeNull();
     // Unknown to the Graph, or a channel without a transport: no name, no call.
