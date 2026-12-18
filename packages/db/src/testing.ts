@@ -439,6 +439,15 @@ export interface ScratchQueue {
   queue: Queue;
   schema: string;
   drop(): Promise<void>;
+  /**
+   * Moves the start of the active job `id` back by `seconds`, and the monitor claim of its queue
+   * with it, as if that much time had passed since it was fetched: pg-boss expires a job once
+   * `started_on + expire_seconds` is before its `job_now()`, in a supervise pass that claims the
+   * queue at most once per monitor interval (`monitor_claim_on`). A test of an expiry uses it
+   * instead of waiting for the expiry on the wall clock. Throws unless exactly one active job of
+   * this schema moved.
+   */
+  age(id: string, seconds: number): Promise<void>;
 }
 
 /** The prefix of scratch queue schemas; `tools/db/global-setup.mjs` drops old ones. */
@@ -502,6 +511,27 @@ export async function scratchQueue(options: ScratchQueueOptions = {}): Promise<S
     async drop() {
       await queue.close({ timeoutMs: 1000 });
       await dropSchema();
+    },
+    async age(id, seconds) {
+      await withConn('dispatch', target, async (c) => {
+        await c.query('begin');
+        const moved = await c.query<{ name: string }>(
+          `update ${schema}.job set started_on = started_on - make_interval(secs => $2)
+            where id = $1::uuid and state = 'active' returning name`,
+          [id, seconds],
+        );
+        if (moved.length !== 1) {
+          throw new Error(`scratchQueue.age: no active job ${id} in ${schema}`);
+        }
+        await c.query(
+          `update ${schema}.queue
+              set monitor_claim_on = monitor_claim_on - make_interval(secs => $2),
+                  monitor_on = monitor_on - make_interval(secs => $2)
+            where name = $1`,
+          [moved[0]?.name, seconds],
+        );
+        await c.query('commit');
+      });
     },
   };
 }

@@ -299,8 +299,9 @@ describe('consumeDead', () => {
     for (let run = 1; run <= ATTEMPTS; run++) {
       const [fetched] = await fetchWithin('bulk');
       expect([fetched?.id, fetched?.attempt]).toEqual([id, run]);
-      // Abandoned: no runner answers. After the expiry the supervise pass fails it.
-      await sleep(2_500);
+      // Abandoned: no runner answers. After the expiry the supervise pass fails it (the job's
+      // start moved back 2.5 s, past the scratch expiry of 2 s, instead of waiting for it).
+      await scratch.age(id, 2.5);
       await queue.supervise();
     }
     expect(await queue.fetch('bulk')).toEqual([]);

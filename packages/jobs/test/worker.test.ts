@@ -295,8 +295,11 @@ describe('startWorker', () => {
     process.kill(pid as number, 'SIGKILL');
     expect(await child.exited).toEqual({ code: null, signal: 'SIGKILL' });
     expect(alive(pid as number)).toBe(false);
-    expect((await queueJob('interactive', ref)).map((j) => j.state)).toEqual(['active']);
+    const killed = await queueJob('interactive', ref);
+    expect(killed.map((j) => j.state)).toEqual(['active']);
 
+    // The expiry passes: the job's start moves back EXPIRE_SECONDS + 1 s (instead of waiting).
+    await scratch.age(killed[0]?.id as string, EXPIRE_SECONDS + 1);
     await start({ queues: ['interactive'] });
     const [job] = await until(
       'the job is finished',
