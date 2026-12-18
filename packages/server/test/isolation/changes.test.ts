@@ -648,9 +648,11 @@ describe('changes.since from memory', () => {
       c.state.clock += FEED_HEADS_MS;
       expect(await poll(c.app, A, admin, memoryAnswer.cursor)).toEqual(memoryAnswer);
 
-      // A's head is below A's cursor (A wrote before it); A's next write is at or above it.
+      // A's head is a tick of A below A's cursor (A wrote before it: the deals of `beforeAll` and
+      // of the cases above, read by the heads' first read); A's next write is at or above it.
       const headBefore = c.heads.headOf(A.tenantId);
-      expect(headBefore === null || headBefore < at).toBe(true);
+      expect(headBefore).not.toBeNull();
+      expect((headBefore ?? at) < at).toBe(true);
       const id = await createDeal(app, A, A.members.sales, 'k1 after the cursor');
       const aTick = await settled(A);
       expect(aTick >= at).toBe(true);
