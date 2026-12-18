@@ -53,5 +53,6 @@ export {
   STOPPED_FOR_BUDGET,
   startFleetTicks,
   sweepPart,
+  type TickLoop,
   withFleetTicks,
 } from './tick.ts';

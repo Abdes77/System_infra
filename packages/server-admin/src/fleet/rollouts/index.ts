@@ -1,5 +1,5 @@
 // Rollouts in waves (track T11E, docs/design/part-11.md 2.23): creating and planning
-// (autobuild/steps/T11E-contract.md sections 2 and 3).
+// (autobuild/steps/T11E-contract.md sections 2 and 3) and the rollout tick (section 5).
 export {
   type CreateRolloutInput,
   createRollout,
@@ -26,3 +26,18 @@ export {
   rolloutOf,
   type TargetState,
 } from './plan.ts';
+export {
+  type LeasedRollout,
+  leaseRollout,
+  ROLLOUT_CRON_BUDGET_MS,
+  ROLLOUT_LEASE_EXTRA_MS,
+  ROLLOUT_MIN_LEFT_MS,
+  ROLLOUT_WORKER_BUDGET_MS,
+  ROLLOUT_WORKER_EVERY_MS,
+  type RolloutTickContext,
+  type RolloutTickOptions,
+  type RolloutTickReport,
+  type RolloutTickSummary,
+  releaseRollout,
+  runRolloutTick,
+} from './tick.ts';
