@@ -70,7 +70,8 @@ select tenant_fn.protect('tenant.record_type_move_dirty');
 -- The placement's transitions (design 2.10). Insert: an app role only a `flagged` row without a
 -- table; the migrator any row. Update: a change of `state` must be one of the table; three of them
 -- and any change of `table_name` or `table_created_at` only by the migrator; an update that keeps
--- the state is no transition. Every update sets `rev = old.rev + 1` and `updated_at`. Delete: an
+-- the state is no transition; a change of `type_id` only by the migrator. Every update sets
+-- `rev = old.rev + 1` and `updated_at`. Delete: an
 -- app role only in `flagged`, `cancelled`, `reverted`; the migrator any.
 create function tenant_fn.record_type_placements_transition() returns trigger
 language plpgsql
@@ -138,6 +139,13 @@ begin
     raise exception 'RECORD_TYPE_MIGRATOR_ONLY'
       using detail = 'placement: table_name and table_created_at are set by the migrator';
   end if;
+  -- A new type id is a delete and an insert in one: for an app role it would carry the state and
+  -- the table of one type over to another (a forged `moved` placement). A new tenant id is left
+  -- to the row policy.
+  if not v_migrator and new.type_id is distinct from old.type_id then
+    raise exception 'RECORD_TYPE_MIGRATOR_ONLY'
+      using detail = 'placement: type_id is set by the migrator';
+  end if;
   new.rev := old.rev + 1;
   new.updated_at := pg_catalog.now();
   return new;
@@ -152,8 +160,8 @@ create trigger record_type_placements_transition
 -- index is `none` or `requested` with no attempts; the migrator any row. Update: `requested ->
 -- added` and `requested -> live` only by the migrator, `added -> filling` and `filling -> live` by
 -- any role, nothing else; the index `none <-> requested` and `failed -> requested` by any role,
--- `-> ready` and `-> failed` only by the migrator, nothing else; a change of `index_attempts` only
--- by the migrator. Every update sets `updated_at`. Delete: an app role only a `requested` row;
+-- `-> ready` and `-> failed` only by the migrator, nothing else; a change of `index_attempts`, of
+-- `type_id` or of `field_id` only by the migrator. Every update sets `updated_at`. Delete: an app role only a `requested` row;
 -- the migrator any.
 create function tenant_fn.record_type_columns_transition() returns trigger
 language plpgsql
@@ -218,6 +226,13 @@ begin
   if not v_migrator and new.index_attempts is distinct from old.index_attempts then
     raise exception 'RECORD_TYPE_MIGRATOR_ONLY'
       using detail = 'index: index_attempts is set by the migrator';
+  end if;
+  -- As for the placement: a new type or field id would carry an `added` or `live` column, or a
+  -- `ready` index, over to another field. A new tenant id is left to the row policy.
+  if not v_migrator and (new.type_id is distinct from old.type_id
+                         or new.field_id is distinct from old.field_id) then
+    raise exception 'RECORD_TYPE_MIGRATOR_ONLY'
+      using detail = 'column: type_id and field_id are set by the migrator';
   end if;
   new.updated_at := pg_catalog.now();
   return new;

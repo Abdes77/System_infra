@@ -325,6 +325,25 @@ describe('tenant.record_type_placements (design 2.10)', () => {
     expect(found).toEqual([]);
   });
 
+  it('a change of type_id is the migrator’s alone (it would carry a state and a table to another type)', async () => {
+    const found: string[] = [];
+    for (const role of ROLES) {
+      await inTx(role, async (c) => {
+        for (const state of PLACEMENT_STATES) {
+          const got = await attempt(
+            c,
+            `update tenant.record_type_placements set type_id = $3::uuid
+              where tenant_id = $1::uuid and type_id = $2::uuid`,
+            [tenant, placementOf[state], newId()],
+          );
+          const want = role === 'migrator' ? OK : MIGRATOR_ONLY;
+          if (got !== want) found.push(`${role} ${state} type_id: ${got}, want ${want}`);
+        }
+      });
+    }
+    expect(found).toEqual([]);
+  });
+
   it('an app role deletes only flagged, cancelled and reverted placements; the migrator any', async () => {
     const found: string[] = [];
     for (const role of ROLES) {
@@ -465,6 +484,28 @@ describe('tenant.record_type_columns (design 2.11)', () => {
             () => placementRev(c, parentType),
           );
           if (got !== bumped()) found.push(`${role} keep ${state}: ${got}`);
+        }
+      });
+    }
+    expect(found).toEqual([]);
+  });
+
+  it('a change of type_id or field_id is the migrator’s alone (it would carry a column to another field)', async () => {
+    const found: string[] = [];
+    for (const role of ROLES) {
+      await inTx(role, async (c) => {
+        for (const state of COLUMN_STATES) {
+          for (const column of ['type_id', 'field_id'] as const) {
+            const got = await attempt(
+              c,
+              `update tenant.record_type_columns set ${column} = $4::uuid
+                where tenant_id = $1::uuid and type_id = $2::uuid and field_id = $3::uuid`,
+              [tenant, parentType, columnOf[state], newId()],
+              () => placementRev(c, parentType),
+            );
+            const want = role === 'migrator' ? bumped() : MIGRATOR_ONLY;
+            if (got !== want) found.push(`${role} ${state} ${column}: ${got}, want ${want}`);
+          }
         }
       });
     }
