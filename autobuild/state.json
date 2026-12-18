@@ -4,16 +4,7 @@
   "started_at": "2026-12-17T11:18:14Z",
   "runner": "016VpDmnLmuDPZEVFLkCUh1H",
   "lean": true,
-  "current": {
-    "id": "TINTS07",
-    "phase": "review",
-    "attempt": 1,
-    "base": "200e0104b88d7b2b905ece524f1f01fd330ce2bf",
-    "issued": false,
-    "issued_at": "2026-12-18T12:48:43Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TINTS01": {
       "status": "done",
@@ -81,7 +72,7 @@
       "review": "applied"
     },
     "TINTS07": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "skipped_checks": [
         {
@@ -90,7 +81,11 @@
             "LIVE_HOUSECALL_PRO_API_KEY"
           ]
         }
-      ]
+      ],
+      "done_at": "2026-12-18T13:54:07Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TINTS08": {
       "status": "todo",

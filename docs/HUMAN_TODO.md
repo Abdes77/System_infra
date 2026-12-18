@@ -669,7 +669,7 @@ Each needs an account from item 2. The commands run from a computer with the rep
    from the owner's Customer-Support code, which read Housecall Pro's OpenAPI file in November 2026; none
    was checked here (only the npm registry and GitHub are reachable in the build). Also compare that a
    lead of the list answer holds `created_at` (the recovery of a lost push uses it; a lead without it is
-   adopted as the customer's newest open lead). Compare them when you set this up.
+   never adopted, so a lost lead create would be made again). Compare them when you set this up.
    - Confirm: the command passes and the customer shows in Housecall Pro with the first name
      "Live check".
 

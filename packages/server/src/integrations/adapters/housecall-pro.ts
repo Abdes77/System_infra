@@ -178,25 +178,23 @@ const hasText = (payload: PushPayload, name: string): boolean => {
 const identifies = (payload: PushPayload): boolean =>
   ['email', 'mobile_number', 'home_number', 'work_number'].some((name) => hasText(payload, name));
 
-/** The id of the newest open lead of a search made inside the window; null when there is none. */
+/**
+ * The id of the newest open lead of a search made inside the window; null when there is none. A
+ * lead whose answer names no time cannot be placed in the window and is never adopted: it may be
+ * one a person made long before (the read keeps no lead source to tell them apart).
+ */
 function lostLeadOf(output: Record<string, unknown>, now: number): string | null {
   const list = Array.isArray(output.leads) ? output.leads : [];
-  let best: { id: string; at: number | null } | null = null;
+  let best: { id: string; at: number } | null = null;
   for (const item of list) {
     if (item === null || typeof item !== 'object') continue;
     const lead = item as Record<string, unknown>;
-    if (typeof lead.id !== 'string') continue;
-    const at = typeof lead.at === 'number' ? lead.at : null;
-    // Newest first as asked; with times given, the greatest one wins whatever the order.
-    if (best === null || (at !== null && (best.at === null || at > best.at))) {
-      best = { id: lead.id, at };
-    }
+    if (typeof lead.id !== 'string' || typeof lead.at !== 'number') continue;
+    if (now - lead.at > HOUSECALL_RECOVERY_WINDOW_MS) continue;
+    // Newest first as asked; the greatest time wins whatever the order.
+    if (best === null || lead.at > best.at) best = { id: lead.id, at: lead.at };
   }
-  if (best === null) return null;
-  // A lead whose time the answer does not name cannot be placed in time: it is the newest open
-  // lead of the customer, as the source adopted it.
-  if (best.at !== null && now - best.at > HOUSECALL_RECOVERY_WINDOW_MS) return null;
-  return best.id;
+  return best === null ? null : best.id;
 }
 
 async function pushLead(

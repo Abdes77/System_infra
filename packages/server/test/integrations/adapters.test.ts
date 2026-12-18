@@ -2035,6 +2035,15 @@ describe('Housecall Pro', () => {
     const fresh = await push('leads', leadPayload(), undefined, true);
     expect(fresh.created).toBe(true);
     expect(fake.objects(H, 'leads').size).toBe(3);
+    // A lead whose answer names no time cannot be placed in the window: not adopted.
+    fake.reset();
+    const undated = seedCustomer({ email: 'pat.lee@example.com' });
+    const dateless = seedLead(undated, { created_at: undefined });
+    const notAdopted = await push('leads', leadPayload(), undefined, true);
+    expect(notAdopted.created).toBe(true);
+    expect(notAdopted.externalId).not.toBe(dateless);
+    expect(fake.requestsTo(H, /^\/leads$/).map((r) => r.method)).toEqual(['GET', 'POST']);
+    expect(fake.objects(H, 'leads').size).toBe(2);
     // A lead of another customer is never adopted.
     fake.reset();
     seedLead('cus_someone_else');
@@ -2042,7 +2051,7 @@ describe('Housecall Pro', () => {
     expect(alone.created).toBe(true);
     // A customer this attempt just created had no lead before: no search.
     expect(fake.requestsTo(H, /^\/leads$/).map((r) => r.method)).toEqual(['POST']);
-    await expectNoKey([lost, recovered, adopted, fresh, alone]);
+    await expectNoKey([lost, recovered, adopted, fresh, notAdopted, alone]);
   });
 
   it('Housecall Pro: a first push for a customer with an open lead creates its own', async () => {
