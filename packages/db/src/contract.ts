@@ -293,6 +293,17 @@ export interface PlatformApi {
    * requests of this tenant's types (by type id).
    */
   record_type_moves_for(tenantId: string): Promise<RecordTypeMovesFor>;
+  /**
+   * Every setting of one preset (`plan:<plan key>` or a named preset), ordered by module and key;
+   * an unknown preset has none. Presets are platform data of no tenant (track TSET).
+   */
+  module_setting_presets_of(preset: string): Promise<ModuleSettingPresetRow[]>;
+  /**
+   * The named preset staff assigned to the tenant (`tenant_overrides.setting_preset`); null when
+   * none, or for an unknown tenant. A plan's preset is never assigned: the caller builds
+   * `plan:<plan key>` from the tenant runtime.
+   */
+  module_setting_preset_name(tenantId: string): Promise<string | null>;
 }
 
 /** The states of a type move (docs/design/part-33.md 2.7). */
@@ -360,6 +371,13 @@ export interface RecordTypeMovesFor {
   /** Rows of the tenants on the same database in a state that can hold a generated table. */
   tablesInDatabase: number;
   items: RecordTypeMoveRequests[];
+}
+
+/** One setting of a preset (`platform.module_setting_presets`), as `module_setting_presets_of` answers it. */
+export interface ModuleSettingPresetRow {
+  module: string;
+  key: string;
+  value: Json;
 }
 
 /** What `inbox_route_find` answers: the tenant and channel of an account id, nothing else. */
@@ -616,6 +634,9 @@ export interface ValidationIssue {
   path: string;
   code: string;
   message?: string;
+  /** The rule of a record type that refused the save (`rule_failed`, `rule_error`; design
+   * part-07 2.24): the client shows the configuration's message of that rule. */
+  ruleId?: string;
 }
 export class ValidationError extends Error {
   readonly code = 'VALIDATION';

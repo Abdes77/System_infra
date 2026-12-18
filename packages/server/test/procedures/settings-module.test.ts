@@ -1,0 +1,366 @@
+// `settings.module.get`, `.set` and `.reset` against the test app (step TSETS05; autobuild/SPEC.md
+// Q37.123, Q37.125; design part 37 section 4): the feature key off answers NOT_FOUND like an
+// unknown path, a member without `customize` FORBIDDEN, `get` shows each setting's value with its
+// source (default, preset, tenant) and an invalid stored row as an issue without its value, `set`
+// then `get` shows the tenant value and version, a setting a tenant may not change is refused,
+// an invalid value is refused with one issue per problem at `value.<path>`, a stale version is a
+// CONFLICT, `reset` returns to the inherited value, and the audit rows and events of a sensitive
+// setting hold no value.
+import { contract } from '@erp/api-contract';
+import { KEY_PATTERN, MAX_VALUE_BYTES, MODULE_PATTERN } from '@erp/settings-registry';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { z } from 'zod';
+import { registerModuleSettings } from '../../src/settings-module/index.ts';
+import { type TestSession, testApp, unregisterModuleSettings } from '../../src/testing.ts';
+import { grantFeatures } from '../inbox/support.ts';
+import {
+  assignPreset,
+  auditOf,
+  dropPresets,
+  eventsOf,
+  fixtureModule,
+  insertRaw,
+  moduleName,
+  putPreset,
+  RUN,
+  storedRow,
+} from '../settings-module/fixtures.ts';
+import { answer, crmWorkspace, type Workspace } from './support.ts';
+
+interface Issue {
+  path: string;
+  code: string;
+}
+interface Entry {
+  key: string;
+  labelKey: string;
+  helpKey: string | null;
+  field: Record<string, unknown>;
+  default: unknown;
+  scopes: string[];
+  tenantEditable: boolean;
+  value: unknown;
+  source: 'default' | 'preset' | 'tenant';
+  inherited: { value: unknown; source: 'default' | 'preset' };
+  tenant: { value: unknown; version: number | null; valid: boolean } | null;
+  tenantVersion: number | null;
+}
+interface View {
+  module: string;
+  hash: string;
+  settings: Entry[];
+  issues: { layer: string; key: string; reason: string; codes: string[] }[];
+}
+interface Refusal {
+  code?: string;
+  data?: { issues?: Issue[]; reason?: string };
+}
+
+const app = testApp();
+/** `settings.module` granted, a named preset of its own assigned. */
+let ws: Workspace;
+/** No `settings.module`. */
+let plain: Workspace;
+/** The module `get` is shown on; nothing writes it through the API. */
+const shown = moduleName('tsets05_view');
+/** The module the writes go to. */
+const written = moduleName('tsets05_write');
+const preset = `tsets05_${RUN}`;
+
+const call = <T = unknown>(path: string, input?: unknown, w: Workspace = ws, as?: TestSession) =>
+  answer<T>(app.as(as ?? w.members.admin.session, w.host).call(path, input));
+const get = (module: string, w: Workspace = ws) => call<View>('settings.module.get', { module }, w);
+const set = (key: string, value: unknown, expectedVersion: number | null, module = written) =>
+  call<{ version: number; changed: boolean } & Refusal>('settings.module.set', {
+    module,
+    key,
+    value,
+    expectedVersion,
+  });
+const reset = (key: string, expectedVersion: number, module = written) =>
+  call<{ removed: boolean } & Refusal>('settings.module.reset', { module, key, expectedVersion });
+const entryOf = (view: View, key: string): Entry => {
+  const entry = view.settings.find((s) => s.key === key);
+  if (!entry) throw new Error(`no setting ${key}`);
+  return entry;
+};
+
+beforeAll(async () => {
+  registerModuleSettings(fixtureModule(shown));
+  registerModuleSettings(fixtureModule(written));
+  [ws, plain] = await Promise.all([crmWorkspace(), crmWorkspace()]);
+  // The runtime of a tenant is cached by the request path: the key is set before any call.
+  await grantFeatures(ws.tenantId, ['settings.module']);
+  await assignPreset(ws.tenantId, preset);
+  await putPreset(preset, shown, { 'reply.tone': 'formal', 'plan.quota': 250 });
+  await putPreset(preset, written, { 'reply.tone': 'formal' });
+}, 180_000);
+
+afterAll(async () => {
+  await assignPreset(ws.tenantId, null);
+  await dropPresets([shown, written]);
+  unregisterModuleSettings(shown);
+  unregisterModuleSettings(written);
+});
+
+describe('who may call settings.module.*', () => {
+  const calls: [string, Record<string, unknown>][] = [
+    ['settings.module.get', { module: written }],
+    [
+      'settings.module.set',
+      { module: written, key: 'reply.greeting', value: 'Hi', expectedVersion: null },
+    ],
+    ['settings.module.reset', { module: written, key: 'reply.greeting', expectedVersion: 1 }],
+  ];
+
+  it('answers NOT_FOUND to a tenant without the feature settings.module, like an unknown path', async () => {
+    for (const [path, input] of calls) {
+      const res = await call(path, input, plain);
+      expect(res.status, path).toBe(404);
+    }
+    expect(await storedRow(plain.tenantId, written, 'reply.greeting')).toBeUndefined();
+  });
+
+  it('answers FORBIDDEN to a member without the grant customize, and writes nothing', async () => {
+    for (const [path, input] of calls) {
+      const res = await call(path, input, ws, ws.members.sales.session);
+      expect(res.status, path).toBe(403);
+    }
+    expect(await storedRow(ws.tenantId, written, 'reply.greeting')).toBeUndefined();
+  });
+
+  it('answers NOT_FOUND for an unknown module or key, and 400 for a malformed name', async () => {
+    const unknown = `tsets05_none_${RUN}`;
+    expect((await get(unknown)).status).toBe(404);
+    expect((await set('reply.greeting', 'Hi', null, unknown)).status).toBe(404);
+    expect((await reset('reply.greeting', 1, unknown)).status).toBe(404);
+    expect((await set('reply.nothing', 'Hi', null)).status).toBe(404);
+    expect((await reset('reply.nothing', 1)).status).toBe(404);
+    expect((await call('settings.module.get', { module: 'Not A Module' })).status).toBe(400);
+    expect((await set('Bad Key', 'Hi', null)).status).toBe(400);
+  });
+});
+
+describe('settings.module.get', () => {
+  it('shows each setting in declaration order with its default, preset and tenant source, and an invalid stored row as an issue', async () => {
+    await insertRaw(ws.tenantId, shown, [
+      { key: 'reply.limit', value: 42 },
+      { key: 'reply.ratio', value: 'not a number' },
+    ]);
+    const res = await get(shown);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const view = res.data;
+    expect(view.module).toBe(shown);
+    expect(view.hash).toMatch(/\S/);
+    expect(view.settings.map((s) => s.key)).toEqual(
+      fixtureModule(shown).settings.map((s) => s.key),
+    );
+
+    expect(entryOf(view, 'reply.greeting')).toEqual({
+      key: 'reply.greeting',
+      labelKey: 'tset:settings.greeting',
+      helpKey: null,
+      field: expect.objectContaining({ kind: 'text' }),
+      default: 'Hello',
+      scopes: ['preset', 'tenant'],
+      tenantEditable: true,
+      value: 'Hello',
+      source: 'default',
+      inherited: { value: 'Hello', source: 'default' },
+      tenant: null,
+      tenantVersion: null,
+    });
+    expect(entryOf(view, 'reply.tone')).toMatchObject({
+      value: 'formal',
+      source: 'preset',
+      inherited: { value: 'formal', source: 'preset' },
+      tenant: null,
+    });
+    expect(entryOf(view, 'reply.tone').field).toMatchObject({ kind: 'choice' });
+    expect(entryOf(view, 'plan.quota')).toMatchObject({
+      value: 250,
+      source: 'preset',
+      scopes: ['preset'],
+      tenantEditable: false,
+    });
+    expect(entryOf(view, 'reply.limit')).toMatchObject({
+      value: 42,
+      source: 'tenant',
+      inherited: { value: 10, source: 'default' },
+      tenant: { value: 42, version: 1, valid: true },
+      tenantVersion: 1,
+    });
+    // The invalid row is shown as stored (so it can be fixed or reset); the default applies.
+    expect(entryOf(view, 'reply.ratio')).toMatchObject({
+      value: 0.5,
+      source: 'default',
+      tenant: { value: 'not a number', version: 1, valid: false },
+      tenantVersion: 1,
+    });
+    expect(view.issues).toEqual([
+      { layer: 'tenant', key: 'reply.ratio', reason: 'invalid_value', codes: ['invalid_type'] },
+    ]);
+    expect(JSON.stringify(view.issues)).not.toContain('not a number');
+  });
+});
+
+describe('settings.module.set and .reset', () => {
+  it('sets a value, then get shows it with its version; the same value again changes nothing', async () => {
+    const first = await set('reply.greeting', '  Welcome  ', null);
+    expect(first.status, JSON.stringify(first.data)).toBe(200);
+    expect(first.data).toEqual({ version: 1, changed: true });
+    const view = (await get(written)).data;
+    expect(entryOf(view, 'reply.greeting')).toMatchObject({
+      value: 'Welcome',
+      source: 'tenant',
+      inherited: { value: 'Hello', source: 'default' },
+      tenant: { value: 'Welcome', version: 1, valid: true },
+      tenantVersion: 1,
+    });
+    const again = await set('reply.greeting', 'Welcome', 1);
+    expect(again.data).toEqual({ version: 1, changed: false });
+    const next = await set('reply.greeting', 'Good day', 1);
+    expect(next.data).toEqual({ version: 2, changed: true });
+    expect(entryOf((await get(written)).data, 'reply.greeting').tenantVersion).toBe(2);
+  });
+
+  it('refuses a setting a tenant may not change with a plain FORBIDDEN, and writes nothing', async () => {
+    for (const key of ['plan.quota', 'plan.style']) {
+      const value = key === 'plan.quota' ? 5 : 'rich';
+      const setRes = await set(key, value, null);
+      expect(setRes.status, key).toBe(403);
+      expect(setRes.data.code).toBe('FORBIDDEN');
+      expect(setRes.data.data).toBeUndefined();
+      const resetRes = await reset(key, 1);
+      expect(resetRes.status, key).toBe(403);
+      expect(resetRes.data.code).toBe('FORBIDDEN');
+      expect(resetRes.data.data).toBeUndefined();
+      expect(await storedRow(ws.tenantId, written, key)).toBeUndefined();
+    }
+  });
+
+  it('refuses an invalid value with one VALIDATION issue per problem at value.<path>', async () => {
+    const window = await set('reply.window', { open: '25:00', close: 3 }, null);
+    expect(window.status, JSON.stringify(window.data)).toBe(422);
+    expect(window.data.code).toBe('VALIDATION');
+    const paths = (window.data.data?.issues ?? []).map((i) => i.path).sort();
+    expect(paths).toEqual(['value.close', 'value.open']);
+
+    const limit = await set('reply.limit', 'many', null);
+    expect(limit.status).toBe(422);
+    expect(limit.data.data?.issues).toEqual([{ path: 'value', code: 'invalid_type' }]);
+    expect(await storedRow(ws.tenantId, written, 'reply.window')).toBeUndefined();
+    expect(await storedRow(ws.tenantId, written, 'reply.limit')).toBeUndefined();
+
+    // Over the size limit: refused by the contract before the store.
+    const huge = await set('reply.greeting', 'x'.repeat(20_000), 2);
+    expect(huge.status).toBe(400);
+  });
+
+  it('answers CONFLICT to a stale version and to "no row yet" when a row exists', async () => {
+    await set('reply.limit', 7, null);
+    const stale = await set('reply.limit', 8, null);
+    expect(stale.status).toBe(409);
+    expect(stale.data.code).toBe('CONFLICT');
+    expect(stale.data.data?.reason).toBe('version');
+    const wrong = await set('reply.limit', 8, 5);
+    expect(wrong.status).toBe(409);
+    const staleReset = await reset('reply.limit', 5);
+    expect(staleReset.status).toBe(409);
+    expect((await storedRow(ws.tenantId, written, 'reply.limit'))?.value).toBe(7);
+  });
+
+  it('resets a value to what applies without it: the preset, and the tombstone version counts on', async () => {
+    const changed = await set('reply.tone', 'direct', null);
+    expect(changed.data).toEqual({ version: 1, changed: true });
+    expect(entryOf((await get(written)).data, 'reply.tone')).toMatchObject({
+      value: 'direct',
+      source: 'tenant',
+    });
+    const removed = await reset('reply.tone', 1);
+    expect(removed.status, JSON.stringify(removed.data)).toBe(200);
+    expect(removed.data).toEqual({ removed: true });
+    expect(entryOf((await get(written)).data, 'reply.tone')).toMatchObject({
+      value: 'formal',
+      source: 'preset',
+      inherited: { value: 'formal', source: 'preset' },
+      tenant: null,
+      tenantVersion: 2,
+    });
+    expect((await reset('reply.tone', 2)).data).toEqual({ removed: false });
+    // An old version cannot write after the reset.
+    expect((await set('reply.tone', 'friendly', 1)).status).toBe(409);
+    expect((await set('reply.tone', 'friendly', 2)).data).toEqual({ version: 3, changed: true });
+  });
+
+  it('writes an audit row and an event for each change, with no value of a sensitive setting anywhere', async () => {
+    const secret = `boss-${RUN}@acme-roofing.test`;
+    const other = `chief-${RUN}@acme-roofing.test`;
+    const first = await set('alerts.recipient', secret, null);
+    expect(first.data).toEqual({ version: 1, changed: true });
+    expect(JSON.stringify(first.data)).not.toContain(secret);
+    const invalid = await set('alerts.recipient', `not-an-email-${RUN}`, 1);
+    expect(invalid.status).toBe(422);
+    expect(JSON.stringify(invalid.data)).not.toContain(`not-an-email-${RUN}`);
+    expect((await set('alerts.recipient', other, 1)).data).toEqual({ version: 2, changed: true });
+    expect((await reset('alerts.recipient', 2)).data).toEqual({ removed: true });
+
+    const audit = await auditOf(ws.tenantId, written, 'alerts.recipient');
+    expect(audit.map((a) => a.action)).toEqual([
+      'settings.module.set',
+      'settings.module.set',
+      'settings.module.reset',
+    ]);
+    for (const row of audit) {
+      expect(row.object_kind).toBe('module_setting');
+      expect(row.actor_user_id).toBe(ws.members.admin.userId);
+      expect(row.detail).toMatchObject({ module: written, key: 'alerts.recipient', changed: true });
+    }
+    const events = (await eventsOf(ws.tenantId, written)).filter(
+      (e) => e.payload.key === 'alerts.recipient',
+    );
+    expect(events.map((e) => e.payload)).toEqual([
+      { module: written, key: 'alerts.recipient', version: 1 },
+      { module: written, key: 'alerts.recipient', version: 2 },
+      { module: written, key: 'alerts.recipient', version: 3 },
+    ]);
+    const trail = JSON.stringify({ audit, events });
+    expect(trail).not.toContain(secret);
+    expect(trail).not.toContain(other);
+
+    // A setting that is not sensitive keeps its before and after in the audit row.
+    const greeting = await auditOf(ws.tenantId, written, 'reply.greeting');
+    expect(greeting[0]?.detail).toMatchObject({ before: null, after: 'Welcome', version: 1 });
+  });
+});
+
+describe('the bounds of the contract and of the registry', () => {
+  // The contract cannot import @erp/settings-registry: its copies of the name patterns and the
+  // size limit must accept exactly what the registry and the store accept.
+  it('accept the same module names, keys and value sizes', () => {
+    const set = contract.settings.module.set['~orpc'].inputSchema as z.ZodType;
+    const valid = (module: string, key: string, value: unknown) =>
+      set.safeParse({ module, key, value, expectedVersion: null }).success;
+    const modules = ['a', 'a'.repeat(40), 'a'.repeat(41), 'mod_1', '1mod', 'Mod', 'a-b', 'a.b', ''];
+    for (const module of modules) {
+      expect(valid(module, 'k', 1), module).toBe(MODULE_PATTERN.test(module));
+    }
+    const keys = [
+      'k',
+      'a.b_c.d1',
+      'k'.repeat(64),
+      'k'.repeat(65),
+      'a..b',
+      '.a',
+      'a.',
+      'A',
+      'a.1b',
+      '',
+    ];
+    for (const key of keys) expect(valid('m', key, 1), key).toBe(KEY_PATTERN.test(key));
+    // `"` and `"` around the text: the JSON of a string of n ASCII characters is n + 2 bytes.
+    expect(valid('m', 'k', 'x'.repeat(MAX_VALUE_BYTES - 2))).toBe(true);
+    expect(valid('m', 'k', 'x'.repeat(MAX_VALUE_BYTES - 1))).toBe(false);
+    expect(valid('m', 'k', undefined)).toBe(false);
+  });
+});

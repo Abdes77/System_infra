@@ -17,7 +17,8 @@ import { type Bound, checkExpr, isMoney, type Plan, type TypeOf } from './check.
 
 type Value = Literal | string[] | null;
 
-function typeOfRecord(type: RecordTypeDef): TypeOf {
+/** The field types of one record type, system fields included. */
+function typeOfType(type: RecordTypeDef): TypeOf {
   return (ref) => {
     if (Object.hasOwn(SYSTEM_FIELDS, ref)) return SYSTEM_FIELDS[ref as SystemFieldName].type;
     const field = type.fields.find((f) => f.id === ref);
@@ -26,7 +27,11 @@ function typeOfRecord(type: RecordTypeDef): TypeOf {
   };
 }
 
-function fieldValue(record: ExprRecord, ref: string, type: FieldTypeKey): Value {
+export function typeOfRecord(record: ExprRecord): TypeOf {
+  return typeOfType(record.type);
+}
+
+export function fieldValue(record: ExprRecord, ref: string, type: FieldTypeKey): Value {
   const raw: unknown = Object.hasOwn(SYSTEM_FIELDS, ref)
     ? (record.row as Record<string, unknown>)[ref]
     : record.row.values[ref];
@@ -48,7 +53,7 @@ function fieldValue(record: ExprRecord, ref: string, type: FieldTypeKey): Value 
   }
 }
 
-function equal(cls: FieldClass, a: Literal, b: Literal): boolean {
+export function equal(cls: FieldClass, a: Literal, b: Literal): boolean {
   if (cls === 'money') {
     const x = a as Money;
     const y = b as Money;
@@ -59,7 +64,7 @@ function equal(cls: FieldClass, a: Literal, b: Literal): boolean {
 }
 
 /** Negative, zero or positive; null when the values cannot be ordered (money of two currencies). */
-function order(cls: FieldClass, a: Literal, b: Literal): number | null {
+export function order(cls: FieldClass, a: Literal, b: Literal): number | null {
   if (cls === 'money') {
     const x = a as Money;
     const y = b as Money;
@@ -129,7 +134,7 @@ export function evaluator(
   type: RecordTypeDef | null,
   scope: Scope,
 ): (record: ExprRecord | null) => boolean {
-  const plan = checkExpr(expr, type ? typeOfRecord(type) : null, scope);
+  const plan = checkExpr(expr, type ? typeOfType(type) : null, scope);
   return (record) =>
     run(plan, (b) => {
       if (b.kind === 'const') return b.value;

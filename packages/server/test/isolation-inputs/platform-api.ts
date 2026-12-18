@@ -735,6 +735,27 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // Module settings (TSETS03). A preset is platform data of no tenant, read by name: the named
+  // preset `k1-<tenant id>` (a valid preset name) carries A's id, and with B's id in its place the
+  // call answers only the rows of the preset so named, none of B's. The tenant's assigned preset
+  // name is read by the tenant id the server passes (tenancy.md §3): B's id gives B's name, never
+  // A's; an id of B that names no tenant gives null.
+  module_setting_presets_of: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  module_setting_preset_name: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the
   // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,
   // fx_rates_on: UNKNOWN_PROVIDER), so each swap proves a call carrying B's id changes and
