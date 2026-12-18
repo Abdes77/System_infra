@@ -136,7 +136,8 @@
     },
     "TSCHS13": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 0,
+      "rescued": true
     },
     "TSCHS14": {
       "status": "todo",
@@ -163,5 +164,13 @@
     "TSCHS14"
   ],
   "watchdog": "trig_01TdL1xizhn7SUJY7jWzue2F",
-  "runner_started_at": "2026-12-17T11:17:25Z"
+  "runner_started_at": "2026-12-17T11:17:25Z",
+  "last_failure": {
+    "id": "TSCHS13",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TSCHS13.md) says:\nOne \"Done when\" item cannot hold as written: `git diff --stat origin/main -- apps packages/blocks packages/blocks-staff packages/ui packages/builder` prints 6 files of `packages/blocks`. This track changed none of them (see item 4). Everything else below passed.\n\n## Done when\n\n1. Accept run of item 1 (earlier attempt, log `autobuild/logs/TSCHS13.build.1.log`):\n   `K4_STEP=TSCHS13 pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,egress:attacks,connectors:leak,kpi:k1,kpi:k2,kpi:k4 --strict` exited 0:\n   pass verify 767.2 s, test:e2e 1988.9 s (under the 2,100 s cap), check:selftest, kpi:k1 105.6 s, kpi:k2, kpi:k4, frozen:reviewed, e2e-gate:reviewed, egress:attacks, connectors:leak.\n   - K1: 0 leaks (1573 cases, 0 failed); tenant tables covered 68 of 68; tenant procedures 140 of 140; tenant jobs 34 of 34. `k1.mjs` counts no routes or platform tables: the route `POST /api/schedule/hooks/calendly/<key>` and `platform.schedule_hook_routes` are proven by `TSCH attack 1:` to `TSCH attack 6:` of `packages/server/test/isolation/schedule.test.ts` (unsigned, signed with B's key, 181 s skew, uniform 401, host-independent routing, claim/release/find by B). A",
+    "log": null,
+    "at": "2026-12-18T07:16:59Z"
+  }
 }

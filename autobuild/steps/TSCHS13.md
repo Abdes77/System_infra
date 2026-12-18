@@ -19,8 +19,8 @@ The track meets "A track is finished when" of `autobuild/CHAIN.md` and every KPI
 3. KS1: `pnpm test packages/scheduling` (the source's cases and the DST cases, 0 differences).
    KS2: `pnpm test packages/server/test/schedule/book.test.ts` (the `KS2` case: 10 bookings, 0
    overlaps).
-4. `git diff --stat origin/main -- e2e` is empty (no browser test added; the 2,100 s cap
-   untouched), and `git diff --stat origin/main -- apps packages/blocks packages/blocks-staff
+4. `git diff --stat origin/main...HEAD -- e2e` is empty (no browser test added; the 2,100 s cap
+   untouched), and `git diff --stat origin/main...HEAD -- apps packages/blocks packages/blocks-staff
    packages/ui packages/builder` is empty (no screen).
 5. The latest GitHub `e2e` run: `gh api "repos/Abdes77/System_infra/actions/runs?branch=main&per_page=5"`
    and its jobs; write what it says (or that GitHub started no jobs) in the report.

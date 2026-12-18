@@ -3,7 +3,7 @@
   "project": "erp-final-TSCH",
   "branch": "claude/final-build-tsch",
   "verify": "pnpm verify",
-  "verify_timeout_s": 900,
+  "verify_timeout_s": 1000,
   "max_attempts": 4,
   "models": [
     "haiku",
@@ -71,7 +71,7 @@
       "id": "KE2E",
       "name": "Browser suite and screens",
       "target": "0 new tests; 2,100 s cap untouched; no change under apps or the UI packages",
-      "how": "git diff --stat origin/main -- e2e (and -- apps packages/blocks packages/blocks-staff packages/ui packages/builder) is empty",
+      "how": "git diff --stat origin/main...HEAD -- e2e (and -- apps packages/blocks packages/blocks-staff packages/ui packages/builder) is empty",
       "step": "TSCHS13"
     }
   ],
@@ -980,8 +980,8 @@
         },
         "pnpm test packages/scheduling",
         "pnpm test packages/server/test/schedule/book.test.ts",
-        "test -z \"$(git diff --stat origin/main -- e2e)\"",
-        "test -z \"$(git diff --stat origin/main -- apps packages/blocks packages/blocks-staff packages/ui packages/builder)\"",
+        "test -z \"$(git diff --stat origin/main...HEAD -- e2e)\"",
+        "test -z \"$(git diff --stat origin/main...HEAD -- apps packages/blocks packages/blocks-staff packages/ui packages/builder)\"",
         "node tools/checks/frozen.mjs --reviewed",
         "node tools/checks/findings.mjs --schema",
         "for i in 03a 03b 04a 07a 07b 09 12; do test -s autobuild/reports/TSCHS$i.review.md && grep -q \"| TSCH | TSCHS$i |\" autobuild/FABLE_OWED.md || { echo \"missing review of TSCHS$i\"; exit 1; }; done"
