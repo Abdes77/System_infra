@@ -90,6 +90,33 @@ export function useFeedSubject(
   }, [subject]);
 }
 
+/** What `dependentsFromTypes` needs of a record type of the configuration. */
+export interface FeedTypeShape {
+  id: string;
+  fields: readonly { targetTypeId?: string | undefined }[];
+}
+
+/**
+ * The dependents of each type from the configuration the runtime holds: the types with a
+ * `reference` or `multiReference` field whose target is the type (their data on screen shows its
+ * labels). The configuration has no formula or rollup fields, so nothing else depends on a type.
+ */
+export function dependentsFromTypes(
+  types: readonly FeedTypeShape[],
+): (typeId: string) => readonly string[] {
+  const dependents = new Map<string, string[]>();
+  for (const type of types) {
+    for (const field of type.fields) {
+      const target = field.targetTypeId;
+      if (target === undefined || target === type.id) continue;
+      const list = dependents.get(target) ?? [];
+      if (!list.includes(type.id)) list.push(type.id);
+      dependents.set(target, list);
+    }
+  }
+  return (typeId) => dependents.get(typeId) ?? [];
+}
+
 // ---------------------------------------------------------------------------------------------
 // The answer handler.
 

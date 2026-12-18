@@ -7,6 +7,8 @@
 // `print.ts`. Everything lives in memory; a `device` boot
 // (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is
 // handed every new `me` answer (design 2.9: the feature gone, a support session, new versions).
+// With the feature `changes.feed` and `changes` in its client the runtime follows the change feed
+// (`feed.ts`, docs/design/part-06.md 2.7, 4.1) instead of re-reading every query every 30 s.
 
 import type { TenantContract } from '@erp/api-contract';
 import {
@@ -50,8 +52,19 @@ import {
   useState,
 } from 'react';
 import type { DeviceBoot } from '../device/boot.ts';
-import { clearClient, createRuntimeQueryClient, POLL_MS, registerRuntimeClient } from './cache.ts';
+import {
+  clearClient,
+  createRuntimeQueryClient,
+  FEED_ME_POLL_MS,
+  feedPolling,
+  gateFeedPolling,
+  markFresh,
+  POLL_MS,
+  registerRuntimeClient,
+  setFeedPolling,
+} from './cache.ts';
 import { errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
+import { startFeed } from './feed.ts';
 import { labelsKey, ME_KEY, peopleNamesKey, peopleSearchKey, personKey, typeKey } from './keys.ts';
 import {
   applyPatch,
@@ -92,7 +105,15 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me' | 'reco
   >;
   /** Print templates and files (`print.*`); a client without it offers no printing. */
   print?: PrintApi;
+  /**
+   * The change feed (`changes.since`); with the feature `changes.feed` it replaces the 30-second
+   * polling. A client without it polls as before.
+   */
+  changes?: Pick<ContractRouterClient<TenantContract>['changes'], 'since'>;
 };
+
+/** The feature key of the change feed. */
+const FEED_FEATURE = 'changes.feed';
 
 /** What the page runtime (S049) adds: the actions and the page scope. */
 export interface RuntimeExtension {
@@ -128,6 +149,11 @@ export interface RuntimeDataProviderProps {
    * the client before the first render, and it follows the client from mount to unmount.
    */
   device?: DeviceBoot;
+  /**
+   * The types whose data on screen shows data of `typeId` (`dependentsFromTypes` of the
+   * configuration); the change feed re-reads them with it. Without it only the named type is.
+   */
+  dependentsOf?: (typeId: string) => readonly string[];
 }
 
 interface DataContext {
@@ -288,8 +314,10 @@ function useNamesImpl(ids: readonly string[]): Record<string, string> {
     },
     enabled: missing.length > 0,
     // An answered call is not repeated (its ids are known from then on); a failed one is, so
-    // that one lost request does not leave the names out until the page is opened again.
-    refetchInterval: (query) => (query.state.status === 'error' ? POLL_MS : false),
+    // that one lost request does not leave the names out until the page is opened again: every
+    // 30 s, or every 300 s while the change feed runs.
+    refetchInterval: (query) =>
+      query.state.status === 'error' ? (feedPolling(client) ? FEED_ME_POLL_MS : POLL_MS) : false,
     refetchOnWindowFocus: false,
     // A remembered name leaves the cache after a few minutes and is asked again: until the
     // answer is here the names of the last answer stay (never those of another tenant).
@@ -383,8 +411,11 @@ export function useRecordChanges(): RecordChanges {
   const { api, tenantId, userId } = useData();
   const client = useQueryClient();
 
-  const settle = (typeId: string) =>
+  // The type's totals are asked fresh for 5 seconds from here (`markFresh`), then re-read.
+  const settle = (typeId: string) => {
+    markFresh(client, tenantId, typeId);
     void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
+  };
   const begin = async (typeId: string): Promise<MutationContext> => {
     await client.cancelQueries({ queryKey: typeKey(tenantId, typeId) });
     return { snapshot: snapshotType(client, tenantId, typeId) };
@@ -514,7 +545,8 @@ function notProvided(what: string): never {
 /**
  * Supplies `BlockRuntimeContext`. It reads `me.get` first (every 30 s, and on focus): the tenant
  * and user it names key the cache, the feature keys it lists go to the blocks, and a new tenant or
- * `permissionsVersion` empties the cache.
+ * `permissionsVersion` empties the cache. With the change feed `me.get` is read every 300 s, when
+ * an answer of the feed carries other versions, and at once when a poll is refused.
  */
 export function RuntimeDataProvider({
   api,
@@ -523,9 +555,12 @@ export function RuntimeDataProvider({
   extension,
   queryClient,
   device,
+  dependentsOf,
 }: RuntimeDataProviderProps) {
   const [owned] = useState(() => {
     const client = queryClient ?? createRuntimeQueryClient();
+    // Before anything is mounted, so every query follows the feed's polling switch.
+    gateFeedPolling(client);
     // Before the first render, so the first page is drawn from the confirmed copy.
     device?.hydrate(client);
     return client;
@@ -537,7 +572,13 @@ export function RuntimeDataProvider({
   useEffect(() => device?.attach(owned), [device, owned]);
   return (
     <QueryClientProvider client={owned}>
-      <MeGate api={api} fallback={fallback} extension={extension} device={device}>
+      <MeGate
+        api={api}
+        fallback={fallback}
+        extension={extension}
+        device={device}
+        dependentsOf={dependentsOf}
+      >
         {children}
       </MeGate>
     </QueryClientProvider>
@@ -550,19 +591,66 @@ function MeGate({
   fallback,
   extension,
   device,
+  dependentsOf,
 }: {
   api: RuntimeApi;
   children: ReactNode;
   fallback: ReactNode;
   extension: RuntimeExtension | undefined;
   device: DeviceBoot | undefined;
+  dependentsOf: ((typeId: string) => readonly string[]) | undefined;
 }) {
   const client = useQueryClient();
   const me = useQuery({
     queryKey: ME_KEY,
     queryFn: () => api.me.get(),
-    refetchInterval: POLL_MS,
+    // Features, the billing stage and the tenant's status follow `me.get`: every 300 s while the
+    // feed runs (and on its versions and refusals), else every 30 s.
+    refetchInterval: () => (feedPolling(client) ? FEED_ME_POLL_MS : POLL_MS),
   });
+
+  // The change feed: for a tenant with the feature, when the client can call `changes.since`.
+  const meTenant = me.data?.tenant.id;
+  const hasFeedKey = me.data?.features.includes(FEED_FEATURE) ?? false;
+  const feedRuns = hasFeedKey && api.changes !== undefined && meTenant !== undefined;
+  const meKnown = me.data !== undefined;
+  // The polling switch: off while the feed runs, back as it was when it stops or on unmount.
+  useEffect(() => {
+    if (!meKnown) return;
+    return setFeedPolling(client, feedRuns);
+  }, [client, meKnown, feedRuns]);
+  const held = useRef<{ permissionsVersion: number; configVersion: number } | null>(null);
+  held.current = me.data
+    ? { permissionsVersion: me.data.permissionsVersion, configVersion: me.data.configVersion }
+    : null;
+  const dependents = useRef(dependentsOf);
+  dependents.current = dependentsOf;
+  const hasDependents = dependentsOf !== undefined;
+  useEffect(() => {
+    const changes = api.changes;
+    if (!feedRuns || meTenant === undefined || !changes) return;
+    const rereadMe = (): void => {
+      void client.refetchQueries({ queryKey: ME_KEY, exact: true }, { cancelRefetch: false });
+    };
+    return startFeed({
+      api: { changes },
+      client,
+      tenantId: meTenant,
+      onVersions(permissionsVersion, configVersion) {
+        const now = held.current;
+        if (
+          now &&
+          (now.permissionsVersion !== permissionsVersion || now.configVersion !== configVersion)
+        ) {
+          rereadMe();
+        }
+      },
+      // A refused poll (key taken away, session ended): `me.get` at once, so the feed stops
+      // within one poll when the key is gone.
+      onRefused: rereadMe,
+      ...(hasDependents ? { dependentsOf: (typeId) => dependents.current?.(typeId) ?? [] } : {}),
+    });
+  }, [api, client, feedRuns, meTenant, hasDependents]);
 
   const tenantId = me.data?.tenant.id;
   const permissionsVersion = me.data?.permissionsVersion;
@@ -620,6 +708,7 @@ function MeGate({
                 throw toDataError(error);
               } finally {
                 if (!request.dryRun && tenantId) {
+                  markFresh(client, tenantId, request.typeId);
                   void client.invalidateQueries({ queryKey: typeKey(tenantId, request.typeId) });
                 }
               }

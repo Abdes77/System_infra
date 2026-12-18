@@ -71,8 +71,12 @@
       "review": "none"
     },
     "T06AS07b": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T05:25:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "T06AS08": {
       "status": "todo",
