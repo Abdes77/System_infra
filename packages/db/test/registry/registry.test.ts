@@ -14,6 +14,7 @@ import * as entry from '../../src/index.ts';
 import { LOCAL_SUPERUSER } from '../../src/local-superuser.ts';
 import {
   CREDENTIAL_TTL_MS,
+  cachedDatabaseUrl,
   databaseUrl,
   forgetCredential,
   listDatabases,
@@ -314,6 +315,22 @@ describe('caches', () => {
     expect(await databaseUrl(S, 'client', env)).toBe(first);
     now = start + CREDENTIAL_TTL_MS;
     expect(await databaseUrl(S, 'client', env)).toBe(second);
+  });
+
+  it('answers an opened credential only under the key ring that opened it (TS6AS09)', async () => {
+    const url = await databaseUrl(S, 'client', env);
+    expect(cachedDatabaseUrl(S, 'client', env)).toEqual({ url, fromCredential: true });
+    const noKeys: Env = { ...env };
+    delete noKeys.DATABASE_SECRET_KEYS;
+    const otherRing: Env = { ...env, DATABASE_SECRET_KEYS: `k2:${keyText()}` };
+    for (const other of [noKeys, otherRing]) {
+      expect(cachedDatabaseUrl(S, 'client', other)).toBeUndefined();
+      expect(await rejection(databaseUrl(S, 'client', other))).toBeInstanceOf(SealError);
+    }
+    // The ring that opened it is still answered from the cache, not from the row written since.
+    await insertCredential(S, 'client');
+    expect(await databaseUrl(S, 'client', env)).toBe(url);
+    expect(cachedDatabaseUrl(S, 'client', env)).toEqual({ url, fromCredential: true });
   });
 
   it('asks again for a database without a credential (a missing one is not remembered)', async () => {

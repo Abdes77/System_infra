@@ -6,9 +6,12 @@
 // platform database (tenancy.md §1.8): for it the registry is its environment only.
 //
 // Two caches, keyed by the platform URL and the role (and the database id): the list of
-// `databases_list` for 60 seconds, an opened credential for 5 minutes. No URL and no password
+// `databases_list` for 60 seconds, an opened credential for 5 minutes. An opened credential is also
+// keyed by the key ring that opened it (TS6AS09): a lookup under another DATABASE_SECRET_KEYS, or
+// none, opens the sealed value itself and so fails when its key is not in that ring. No URL and no password
 // leaves this file but the return value of `databaseUrl`: errors are scrubbed, the one log line
 // names ids and the role only.
+import { createHash } from 'node:crypto';
 import type { DatabaseEntry, DatabaseKind, DatabaseState, DbRole } from './contract.ts';
 import { UnknownDatabaseError } from './contract.ts';
 import { currentDbRole } from './db-role.ts';
@@ -136,6 +139,27 @@ export function knownDatabaseKind(
 const credentialKey = (platformUrl: string, databaseId: string, role: DbRole): string =>
   `${platformUrl}\0${databaseId}\0${role}`;
 
+/** The last key ring text seen and its digest, so a lookup hashes only when the text changed. */
+let lastRing: { text: string; digest: string } | undefined;
+
+/**
+ * A digest of the DATABASE_SECRET_KEYS text a lookup reads (`env`, else the process environment),
+ * part of the key of an opened credential: a credential opened under one key ring is never
+ * answered from the cache to a lookup under another ring or none (TS6AS09). Only the digest is
+ * part of the key, never the key text.
+ */
+function ringDigest(env?: Env): string {
+  const text = (env ?? process.env).DATABASE_SECRET_KEYS ?? '';
+  if (lastRing?.text !== text) {
+    lastRing = { text, digest: createHash('sha256').update(text).digest('base64url') };
+  }
+  return lastRing.digest;
+}
+
+/** The key of an opened credential: the platform URL, the database id, the role and the ring. */
+const openedKey = (databaseId: string, role: DbRole, env?: Env): string =>
+  `${credentialKey(envOf(role, env).platformUrl, databaseId, role)}\0${ringDigest(env)}`;
+
 /**
  * The opened credential of `role` for `databaseId`, or null when the role has none there. Only
  * the role's own row is ever read (`database_endpoint` answers the calling login role's) and it
@@ -145,7 +169,7 @@ function credentialOf(databaseId: string, role: DbRole, env?: Env): Promise<stri
   const { platformUrl } = envOf(role, env);
   return cached(
     credentials,
-    credentialKey(platformUrl, databaseId, role),
+    openedKey(databaseId, role, env),
     CREDENTIAL_TTL_MS,
     () =>
       scrubbing(platformUrl, async () => {
@@ -168,7 +192,7 @@ function credentialOf(databaseId: string, role: DbRole, env?: Env): Promise<stri
  */
 export function forgetCredential(databaseId: string, role: DbRole, env?: Env): void {
   if (role === 'dispatch') return;
-  credentials.delete(credentialKey(envOf(role, env).platformUrl, databaseId, role));
+  credentials.delete(openedKey(databaseId, role, env));
 }
 
 /** The URL the environment of `role` names for `databaseId`, else undefined. */
@@ -190,7 +214,7 @@ export function cachedDatabaseUrl(
   const own = environmentUrl(databaseId, role, env);
   if (own !== undefined) return { url: own, fromCredential: false };
   if (role === 'dispatch' || databaseId === '') return undefined;
-  const hit = credentials.get(credentialKey(envOf(role, env).platformUrl, databaseId, role));
+  const hit = credentials.get(openedKey(databaseId, role, env));
   const url = hit && hit.expiresAt > clock() ? hit.settled?.value : undefined;
   return typeof url === 'string' ? { url, fromCredential: true } : undefined;
 }

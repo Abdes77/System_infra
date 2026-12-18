@@ -4,7 +4,16 @@
   "started_at": "2026-12-17T20:41:11Z",
   "runner": "016VpDmmYUaty63GoAJrArpd",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS6AS09",
+    "phase": "review",
+    "attempt": 2,
+    "base": "2ea4fe13044b26898ee9e56dbe5609722e267a22",
+    "issued": false,
+    "issued_at": "2026-12-18T11:02:20Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS6AS01": {
       "status": "done",
@@ -88,7 +97,10 @@
     },
     "TS6AS09": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:split packages/db/test packages/server/test/isolation"
+      ]
     },
     "TS6AS10": {
       "status": "todo",
@@ -136,11 +148,11 @@
   "watchdog": "trig_01GEmooSeNtKv1ofAj7M6RpH",
   "runner_started_at": "2026-12-17T20:41:17Z",
   "last_failure": {
-    "id": "TS6AS07",
+    "id": "TS6AS09",
     "phase": "build",
-    "attempt": 2,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS6AS07.md) says:\nAll of TS6AS07 is built and its own tests pass. One protected test is now wrong and I may not edit it, so `pnpm verify` and the narrow `pnpm test ...` run cannot be green.\n\nThe blocker: `packages/api-contract/test/contract.test.ts` line 180-191 (\"maps each code to its HTTP status\") compares `ERROR_STATUS` with `toEqual` against the ten old codes. The brief requires `TENANT_MOVING` in `ERROR_CODES` and `ERRORS` with status 503, and `ERROR_STATUS` is derived from them (`Object.fromEntries(ERROR_CODES.map(...))`). So the test fails with `+ \"TENANT_MOVING\": 503`. The fix is one line in that test, after `QUERY_LIMIT: 422,`: `TENANT_MOVING: 503,`. The file is not under `test/contract`, but the gate protects `packages/api-contract/test` for this step, and my first attempt's edit there was undone. I did not special-case `ERROR_STATUS` to hide the code, since that would weaken the contract.\n\nDone when:\n- `pnpm test packages/server/test/request-path packages/server-admin/test/hosting-refusal.test.ts packages/api-contract packages/blocks/test/chat packages/runtime/test`: 43 of 44 files pass (513 of 514 tests). The only failure is the test above.\n- `pnpm verify`: not run to the end, because it",
-    "log": null,
-    "at": "2026-12-18T08:36:40Z"
+    "attempt": 1,
+    "summary": "\"grep -q '^Plan changes needed:' autobuild/reports/TS6AS09.md\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/TS6AS09.build.1.log",
+    "at": "2026-12-18T11:02:20Z"
   }
 }
