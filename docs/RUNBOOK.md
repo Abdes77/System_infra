@@ -555,6 +555,24 @@ its own, so one refusal does not stop the others. To undo, open Upgrades, choose
 and Rollback: the newest upgrade is undone by a new version holding the pins and document from
 before, so history is kept. Rehearse with `pnpm rehearse:upgrade`.
 
+## Apply the CRM upgrade of track T10D
+
+Track T10D added the record types `quote`, `quote_line` and `interaction` and a quote print template to
+the template `crm`.
+
+1. On deploy, `pnpm seed:templates` publishes the new `crm` version. New customers get it at once.
+2. In the staff app open Upgrades and plan for the customers on the older version. The change list
+   shows the three record types with their fields and the quote print template added, and the roles
+   `admin`, `sales` and `viewer` changed. There is no conflict with a customer's own changes; this is
+   proved by `packages/server-admin/test/crm-upgrade.test.ts`. Then apply.
+3. The stored totals of existing records fill in the background; watch them with `formulas.status`.
+4. To undo, roll back as in "Upgrade a customer to a new template version, and roll it back".
+
+The quote print template is reachable only through the print procedures (`print.preview`,
+`print.render`) until the deferred quote page and `print.button` (T10AS11, `autobuild/UI_DEFERRED.md`)
+exist. Giving a customer the feature `print.templates` does not yet give its people a quote PDF in the
+app.
+
 ## Export and delete a tenant from the admin app
 
 The steps are in "Export one tenant" and "Delete one tenant" above; both are done in the staff

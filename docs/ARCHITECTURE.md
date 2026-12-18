@@ -5228,3 +5228,72 @@ records.md §3.1, §3.2, §3.5, §2.4, §6.8, §6.9, §6.15 (new), §1.9 (new); 
 §2.3, §3.6, §4.2, §5.5, §5.8; permissions.md §3.10, §4.1, §4.2, §6.1, §6.2; the files
 `system-importers.allow.json` and `system-importers.test.ts`. Each has its `- CONTRACT` line in
 `docs/DECISIONS.md` and its review report.
+
+## CRM depth: quotes and interactions (track T10D)
+
+Track T10D added three record types, their role rules and one print template to the CRM template
+(`templates/crm`). It added no page, navigation entry, button or screen. The quotes, lines and
+interactions are data: they are reached through the `records.*` procedures, search across types,
+CSV export and the AI tools. The quote print template is reached only through `print.preview` and
+`print.render`, for a tenant with the feature `print.templates`. Facts here are from the code and the
+reports of T10DS01 to T10DS06.
+
+### Record types
+
+| Type | Id | Fields (in `order`, ids `0190f200-0000-7000-8000-…`) |
+| --- | --- | --- |
+| `quote` | `…000000000106` | `number` `…11601` (text, label field, number pattern), `deal` `…11602`, `company` `…11603`, `contact` `…11604` (references, `indexed`), `status` `…11605` (choice: draft, sent, accepted, declined, expired), `issued_on` `…11606` and `valid_until` `…11607` (dates), `notes` `…11608` (long text), `total` `…11609` (money, computed) |
+| `quote_line` | `…000000000107` | `quote` `…11701` (required, `indexed` reference to `quote`, `onDelete: 'cascade'`), `position` `…11702`, `product` `…11703` (required, label field), `description` `…11704`, `quantity` `…11705` (required), `unit_price` `…11706` (money, required), `discount_pct` `…11707`, `amount` `…11708` (money, computed) |
+| `interaction` | `…000000000108` | `kind` `…11801` (call, meeting, email), `subject` `…11802` (required, label field), `happened_at` `…11803` (required) and `ends_at` `…11804` (date and time), `direction` `…11805` (inbound, outbound), `body` `…11806`, `company` `…11807`, `contact` `…11808`, `deal` `…11809` (indexed references) |
+
+All three use `json` storage. Computed fields and defaults use the formula language of track T07D:
+
+- `quote_line.amount` is computed in mode `save` (it reads only its own record):
+  `ROUND(quantity * unit_price * (1 - IFBLANK(discount_pct, 0) / 100))`. It is written by the store in
+  every create and update.
+- `quote.total` is a stored rollup, mode `job`: `SUM(quote_line.amount)` with `stored: true`. It reads
+  the lines through the `indexed` reference `quote_line.quote`, and the jobs `formula.recalc` and
+  `formula.recompute` keep it up to date. For existing records it fills in the background
+  (`formulas.status`).
+- `quote.number` has the number pattern `Q-{YYYY}-{seq:4}`.
+- Defaults: `issued_on` is `TODAY()` and `valid_until` is `ADDMONTHS(TODAY(), 1)`. `status` has no default.
+- Deleting a quote deletes its lines (`onDelete: 'cascade'`).
+
+No formula text was changed to plan: every formula of the template plans (KD1, proved by
+`packages/server/test/crm-template.test.ts`).
+
+### Role rules
+
+In `templates/crm/objects/roles.json`, each role (`admin`, `sales`, `viewer`) has on the three types the
+same `read`, `create`, `update` and `delete` rules as on `deal` (`sales` keeps its `ownerId = user.id`
+conditions). `viewer` has a field rule hiding `quote.total`, `quote_line.unit_price` and
+`quote_line.amount`, as it hides the deal's `amount`. `interaction` has no field rule. A role with no
+rule on the types (`limited`) gets nothing. The proof is `packages/server/test/crm-template.test.ts`: it
+runs seven operations per role on `deal` and on each new type through the record store and requires
+the same answers. `packages/server/test/crm-template-reach.test.ts` checks the hidden money in
+`records.get`, `records.list`, `records.totals`, search, CSV export, `print.preview` and the AI tools,
+and `packages/server-admin/test/crm-upgrade.test.ts` checks it in the loaded configuration.
+
+### The quote print template
+
+`templates/crm/objects/print_templates.json` holds one page, `quote_print`
+(`…000000003018`, feature `print.templates`, roles admin, sales and viewer). Its root is
+`print.document` (A4, for the type `quote`, parameter `id`). Its blocks are `print.image` (the
+logo), `print.text` (the title), two `print.fields` (the company's name and address, reached through
+the reference `company`; then number, issue date, valid-until date and status), `print.lines` (the
+`quote_line` rows through `quote_line.quote`: product, description, quantity, unit price, discount,
+amount), `print.totals` (the quote's `total`) and `print.pageNumber`. It is reached only through
+the procedures `print.preview` and `print.render`; no screen or button calls them for a quote.
+Because the print build reads as the person, `viewer` gets the document without the unit prices,
+amounts or total, and `limited` gets `print_template_missing` (404 `NOT_FOUND` through
+`print.preview`). The proof is `packages/server/test/print/crm-quote.test.ts` (with the fake PDF
+renderer).
+
+### What did not change
+
+No file under `packages/*/src` or `apps/` changed. There is no migration, no new feature key and no
+tenant table. The screens of the track are not built (owner rule 16): the timeline of related
+records, the quote pages, the logging buttons, the calendar page and the browser proof are the five
+T10D rows of `autobuild/UI_DEFERRED.md`. An upgrade of an existing customer is proved by
+`packages/server-admin/test/crm-upgrade.test.ts`; `pnpm seed` adds demo quotes, lines and
+interactions (`tools/seed/crm-seed.test.ts`).

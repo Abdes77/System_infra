@@ -38,6 +38,19 @@ Use this when a background job or a part of the server needs a PDF or an e-mail 
 3. Run `pnpm seed` and `pnpm test`. Publish the template as a new version in the admin app;
    customers move to it through Upgrades. CRM code lives only under `templates/crm`.
 
+Also, when the type holds money or other data a role must not see:
+
+- Copy the role rules of the closest existing type for every role, and prove the answers in
+  `packages/server/test/crm-template.test.ts`.
+- A computed rollup needs its reference `indexed`, or the formula is refused (`needs_index`).
+- A print template for a CRM type is a page with root `print.document`, `feature: 'print.templates'`
+  and the three CRM roles, in `templates/crm/objects/print_templates.json`. It is validated by
+  `packages/config/test/templates/templates.test.ts`.
+- Write an upgrade test of your own, like `packages/server-admin/test/crm-upgrade.test.ts` or
+  `packages/config/test/templates/crm-inbox-upgrade.test.ts`, with its own list of removed objects.
+- Related records in the timeline (block `timeline` version 2, design 4.5) are not built yet
+  (`autobuild/UI_DEFERRED.md`), so no recipe for them exists.
+
 ## Add a feature key
 
 Add `{ key, description }` to `FEATURES` in `packages/config/src/features.ts`, then name the key
