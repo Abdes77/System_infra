@@ -10,6 +10,7 @@
   "no-eval",
   "staff-jobs",
   "logical-css",
+  "design-colors",
   "literal-text",
   "no-crm-code",
   "claude-md",
@@ -25,8 +26,10 @@
   "findings --report",
   "notify-only",
   "egress-only",
+  "settings-docs",
   "record-tables",
   "deploy-build",
+  "connector-call-sources",
   "ai-tasks",
   "selftest"
 ]

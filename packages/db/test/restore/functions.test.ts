@@ -125,7 +125,10 @@ async function fingerprint(target: DbTarget, tenant: string): Promise<Record<str
 }
 
 /** Drops the `xmin` of a fingerprint: what a row holds, not which version of it. */
-const contentOf = (rows: string[]): string[] => rows.map((r) => r.replace(/\|[^|]*\|/, '|')).sort();
+// The xmin is the second-to-last part: a key may hold `|` itself (a scope of
+// `tenant.record_counter_scopes`, `2026|`), the md5 never does.
+const contentOf = (rows: string[]): string[] =>
+  rows.map((r) => r.replace(/\|[^|]*(\|[^|]*)$/, '$1')).sort();
 
 /** Seeds one row of every factory of tenant-rows.ts for the tenant, committed. */
 async function seed(target: DbTarget, tenant: string): Promise<void> {

@@ -15,6 +15,7 @@
 // nothing (`deploy-mode-invalid`), and while `DEPLOY_MODE` is set at all the platform's own hosts
 // never resolve to a workspace (`resolveWorkspace`). With `DEPLOY_MODE` unset nothing changes.
 import {
+  platformApi,
   RESERVED_SUBDOMAINS,
   type ResolveTenantOptions,
   resolveTenant,
@@ -46,6 +47,17 @@ export function tenantDomain(fallback = ''): string {
   return domain === '' ? appDomain(fallback) : domain;
 }
 
+/**
+ * The origin of a tenant's own endpoints, `https://<subdomain>.<tenantDomain()>`: the host the
+ * open routes (workflow hooks, Calendly deliveries) resolve the tenant from. The subdomain is the
+ * tenant's registered one (`email_tenant_info` of the platform), never a request's host, which
+ * may be a custom domain.
+ */
+export async function tenantOrigin(tenantId: string): Promise<string> {
+  const { subdomain } = await platformApi().email_tenant_info(tenantId);
+  return `https://${subdomain}.${tenantDomain()}`;
+}
+
 /** Whether `inner` is a name under `outer` (`a.b.c` is under `b.c`). */
 const isUnder = (inner: string, outer: string): boolean => inner.endsWith(`.${outer}`);
 
@@ -56,6 +68,9 @@ const isUnder = (inner: string, outer: string): boolean => inner.endsWith(`.${ou
  */
 const HOSTNAME =
   /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
+
+/** Whether a normalised value is a hostname by the rule of the domain settings (`HOSTNAME`). */
+export const isHostname = (value: string): boolean => HOSTNAME.test(value);
 
 const isProduction = (value: string | undefined): boolean =>
   (value ?? '').trim().toLowerCase() === 'production';

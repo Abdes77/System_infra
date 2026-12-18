@@ -1,6 +1,9 @@
-// The model adapter (step S096; extended in place by T13CS01): the scripted mock without a key, and
-// the real path against a stand-in for the Anthropic HTTP API (no network): the request it sends
-// (model, output limit, effort, prompt caching) and the turn it reads back (usage, model, stop).
+// The model adapter (step S096; extended in place by T13CS01 and TEVLS01b): the scripted mock
+// without a key, and the real path against a stand-in for the Anthropic HTTP API (no network): the
+// request it sends (model, output limit, effort, prompt caching) and the turn it reads back (usage,
+// model, stop, the structured answer).
+
+import { NoObjectGeneratedError } from 'ai';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
@@ -618,5 +621,213 @@ describe('provider failures (T13CS02)', () => {
     const bug = await failure();
     expect(bug).not.toBeInstanceOf(ModelUnavailableError);
     expect(bug).toBeInstanceOf(TypeError);
+  });
+});
+
+describe('structured output, limits and usage (TEVLS01b)', () => {
+  const answerSchema = z.object({ score: z.number(), reason: z.string() });
+  const anthropicReply = (content: unknown[]): Response =>
+    new Response(
+      JSON.stringify({
+        id: 'msg_2',
+        type: 'message',
+        role: 'assistant',
+        model: 'model-under-test',
+        content,
+        stop_reason: 'end_turn',
+        stop_sequence: null,
+        usage: { input_tokens: 21, output_tokens: 9 },
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    );
+
+  it('mock: returns the fixture object, usage and the model "mock"', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', '');
+    setMockFixtures([{ match: 'judge', steps: [{ object: { score: 4, reason: 'ok' } }] }]);
+    const turn = await askModel({
+      system: 's',
+      messages: [{ role: 'user', content: 'Judge this' }],
+      tools: {},
+      output: answerSchema,
+    });
+    expect(turn.object).toEqual({ score: 4, reason: 'ok' });
+    expect(turn.model).toBe('mock');
+    expect(turn.usage?.input).toBeGreaterThan(0);
+    expect((turn.usage?.input ?? 0) + (turn.usage?.output ?? 0)).toBe(turn.tokens);
+    const without = await askModel({
+      system: 's',
+      messages: [{ role: 'user', content: 'Judge this' }],
+      tools: {},
+    });
+    expect(without).not.toHaveProperty('object');
+  });
+
+  it('live: output returns the parsed object, usage and model; limit and signal reach the request', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-test');
+    vi.stubEnv('AI_MODEL', 'model-under-test');
+    const requests: { body: Record<string, unknown>; signal?: AbortSignal | null }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: unknown, init?: { body?: string; signal?: AbortSignal | null }) => {
+        requests.push({ body: JSON.parse(init?.body ?? '{}'), signal: init?.signal });
+        return anthropicReply([{ type: 'text', text: '{"score":5,"reason":"clear"}' }]);
+      }),
+    );
+    const controller = new AbortController();
+    const turn = await askModel({
+      system: 'judge',
+      messages: [{ role: 'user', content: 'Rate it' }],
+      tools: {},
+      output: answerSchema,
+      maxOutputTokens: 77,
+      signal: controller.signal,
+    });
+    expect(turn.object).toEqual({ score: 5, reason: 'clear' });
+    expect(turn.usage).toEqual({ input: 21, output: 9, cacheRead: 0, cacheWrite: 0 });
+    expect(turn.model).toBe('model-under-test');
+    expect(requests[0]?.body.max_tokens).toBe(77);
+    expect(requests[0]?.signal).toBeInstanceOf(AbortSignal);
+    // The request's signal follows the caller's: aborting the caller's controller aborts it.
+    expect(requests[0]?.signal?.aborted).toBe(false);
+    controller.abort();
+    expect(requests[0]?.signal?.aborted).toBe(true);
+  });
+
+  it('live: with output and tools, a turn that calls a tool returns its tool calls and no object', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-test');
+    vi.stubEnv('AI_MODEL', 'model-under-test');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        const reply = anthropicReply([
+          { type: 'tool_use', id: 'toolu_9', name: 'lookup', input: { key: 'a' } },
+        ]);
+        const body = (await reply.json()) as Record<string, unknown>;
+        return new Response(JSON.stringify({ ...body, stop_reason: 'tool_use' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }),
+    );
+    const turn = await askModel({
+      system: 'judge',
+      messages: [{ role: 'user', content: 'Rate it' }],
+      tools: {
+        lookup: { description: 'Looks up a key.', inputSchema: z.object({ key: z.string() }) },
+      },
+      output: answerSchema,
+    });
+    expect(turn.toolCalls).toEqual([{ id: 'toolu_9', name: 'lookup', input: { key: 'a' } }]);
+    expect(turn).not.toHaveProperty('object');
+    expect(turn.usage).toEqual({ input: 21, output: 9, cacheRead: 0, cacheWrite: 0 });
+  });
+
+  it('live: a reply that does not match the schema rejects with NoObjectGeneratedError', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-test');
+    vi.stubEnv('AI_MODEL', 'model-under-test');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => anthropicReply([{ type: 'text', text: '{"score":"high"}' }])),
+    );
+    const failure = await askModel({
+      system: 'judge',
+      messages: [{ role: 'user', content: 'Rate it' }],
+      tools: {},
+      output: answerSchema,
+    }).catch((e: unknown) => e);
+    expect(NoObjectGeneratedError.isInstance(failure)).toBe(true);
+  });
+
+  it('live: without maxOutputTokens the default limit of 1024 is sent', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-test');
+    vi.stubEnv('AI_MODEL', 'model-under-test');
+    const bodies: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: unknown, init?: { body?: string }) => {
+        bodies.push(JSON.parse(init?.body ?? '{}'));
+        return anthropicReply([{ type: 'text', text: 'hi' }]);
+      }),
+    );
+    const turn = await askModel({
+      system: 's',
+      messages: [{ role: 'user', content: 'Hi' }],
+      tools: {},
+    });
+    expect(bodies[0]?.max_tokens).toBe(1024);
+    expect(turn).not.toHaveProperty('object');
+  });
+});
+
+describe('structured output with tasks, routes and the refusal fallback (merge of T13C and TEVLS01b)', () => {
+  const scoreSchema = z.object({ score: z.number() });
+
+  it('live: a structured turn the model declines is asked of the fallback, which gives the object', async () => {
+    live();
+    vi.stubEnv('AI_FALLBACK_MODEL', 'fallback-model');
+    const bodies: Record<string, unknown>[] = [];
+    stubQueue(bodies, [
+      reply('refusal', undefined, { input_tokens: 30, output_tokens: 0 }),
+      reply('end_turn', '{"score":4}', { input_tokens: 40, output_tokens: 5 }),
+    ]);
+    const turn = await askModel({
+      task: 'chat',
+      system: 'judge',
+      messages: [{ role: 'user', content: 'Rate it' }],
+      tools: {},
+      output: scoreSchema,
+    });
+    expect(bodies.map((b) => b.model)).toEqual(['model-under-test', 'fallback-model']);
+    expect(turn).toMatchObject({ stop: 'end', model: 'fallback-model', object: { score: 4 } });
+    expect(turn.usage).toEqual({ input: 70, output: 5, cacheRead: 0, cacheWrite: 0 });
+  });
+
+  it('live: a declined structured turn without a fallback has stop refusal and no object', async () => {
+    live();
+    stubQueue([], [reply('refusal')]);
+    const turn = await askModel({
+      task: 'chat',
+      system: 'judge',
+      messages: [{ role: 'user', content: 'Rate it' }],
+      tools: {},
+      output: scoreSchema,
+    });
+    expect(turn.stop).toBe('refusal');
+    expect(turn).not.toHaveProperty('object');
+  });
+
+  it('live: a turn without a task runs on AI_MODEL at effort high with 1,024 tokens; AI_TASK_OVERRIDES does not reach it', async () => {
+    live();
+    vi.stubEnv('AI_TASK_OVERRIDES', '{"chat":{"effort":"low","maxOutputTokens":10,"model":"x"}}');
+    const bodies: Record<string, unknown>[] = [];
+    stubAnthropic(bodies, { stop: 'end_turn', content: [{ type: 'text', text: 'ok' }] });
+    const turn = await askModel({ system: 's', messages: [{ role: 'user', content: 'Hi' }], tools: {} });
+    expect(bodies[0]).toMatchObject({
+      model: 'model-under-test',
+      max_tokens: 1024,
+      output_config: { effort: 'high' },
+    });
+    expect(turn).toMatchObject({ model: 'model-under-test', stop: 'end', text: 'ok' });
+  });
+
+  it('stand-in: a refusal step gives no object; the eu route answers the object as mock-eu', async () => {
+    standIn();
+    setMockFixtures([
+      { match: 'decline', steps: [{ refusal: true, object: { score: 1 } }] },
+      { match: 'rate', steps: [{ object: { score: 2 } }] },
+    ]);
+    const input = (content: string) => ({
+      task: 'chat' as const,
+      system: 's',
+      messages: [{ role: 'user' as const, content }],
+      tools: {},
+      output: scoreSchema,
+    });
+    const declined = await askModel(input('Decline this'));
+    expect(declined.stop).toBe('refusal');
+    expect(declined).not.toHaveProperty('object');
+    const eu = await askModel({ ...input('Rate this'), route: 'eu' });
+    expect(eu).toMatchObject({ model: 'mock-eu', stop: 'end', object: { score: 2 } });
+    expect(eu.usage.output).toBeGreaterThan(0);
   });
 });

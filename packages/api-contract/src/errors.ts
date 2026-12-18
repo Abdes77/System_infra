@@ -22,6 +22,12 @@ export const ERROR_CODES = [
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
+/**
+ * `FORBIDDEN`: optional; a refusal that says why carries `reason` (`offline.enroll` gives the
+ * reason of `offline.policy`: `not_allowed`, `role`, `support`, `preview`). A bare `FORBIDDEN` (the
+ * request path's grant check, every other handler) has no data.
+ */
+export const forbiddenDataSchema = z.object({ reason: z.string() }).optional();
 /** `VALIDATION`: what was refused; the issues of a `ValidationError` or `ConfigFormatError`. */
 export const validationDataSchema = z.object({ issues: z.array(issueSchema) });
 /**
@@ -62,7 +68,7 @@ export const aiUnavailableDataSchema = z.object({ reason: z.enum(['route', 'prov
 
 export const ERRORS = {
   UNAUTHENTICATED: { status: 401, message: 'Sign-in required' },
-  FORBIDDEN: { status: 403, message: 'Not allowed' },
+  FORBIDDEN: { status: 403, message: 'Not allowed', data: forbiddenDataSchema },
   NOT_FOUND: { status: 404, message: 'Not found' },
   VALIDATION: { status: 422, message: 'Invalid input', data: validationDataSchema },
   CONFLICT: { status: 409, message: 'Changed by someone else', data: conflictDataSchema },
@@ -85,6 +91,7 @@ export const ERROR_STATUS: Readonly<Record<ErrorCode, number>> = Object.fromEntr
   ERROR_CODES.map((c) => [c, ERRORS[c].status]),
 ) as Record<ErrorCode, number>;
 
+export type ForbiddenData = z.infer<typeof forbiddenDataSchema>;
 export type ValidationData = z.infer<typeof validationDataSchema>;
 export type ConflictData = z.infer<typeof conflictDataSchema>;
 export type RefreshRequiredData = z.infer<typeof refreshRequiredDataSchema>;

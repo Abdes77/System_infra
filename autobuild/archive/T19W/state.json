@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-17T11:06:10Z",
+  "runner": "01LiNex3vzVmr3w7MDV5PY5s",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T19WS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T14:37:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T19WS02": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-17T15:54:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T19WS03": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-17T18:10:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T19WS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T18:27:55Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T19WS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T18:29:47Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T19WS06": {
+      "status": "blocked",
+      "attempts": 3,
+      "rescued": true,
+      "retried": true,
+      "partial_work": "autobuild/failed/T19WS06.patch",
+      "reason": "it failed every attempt and its one rescue. Last failure: The agent changed files it must not touch: .github (protected for this step: make the code satisfy these files instead of changing them); CLAUDE.md (protected for this step: make the code satisfy these files instead of changing them); docs/REQUIREMENTS.md (protected for this step: make the code satisfy these files instead of changing them); docs/OPEN_QUESTIONS.md (protected for this step: make the code satisfy these files instead of changing them); docs/README.md (protected for this step: make the code satisfy these files instead of changing them); docs/plan (protected for this step: make the code satisfy these files instead of changing them); docs/design (protected for this step: make the code satisfy these files instead of changing them); autobuild/archive (protected for this step: make the code satisfy these files instead of changing them); autobuild/specs (protected for this step: make the code satisfy these files instead of changing them); autobuild/UI_DEFERRED.md (protected for this step: make the code satisfy these files instead of changing them); packages/db/migrations (protected for this step: make the code satisfy these files instead of changing them); packages/db/online (protected for this step: make the code satisfy these files instead of changing them); vitest.config.ts (protected for this step: make the code satisfy these files instead of changing them); playwright.config.ts (protected for this step: make the code satisfy these files instead of changing them); tools/verify.mjs (protected for this step: make the code satisfy these files instead of changing them); tools/checks (protected for this step: make the code satisfy these files instead of changing them); tools/kpi (protected for this step: make the code satisfy these files instead of changing them); tools/accept (protected for this step: make the code satisfy these files instead of changing them); tools/contract (protected for this step: make the code satisfy these files instead of changing them); e2e (protected for this step: make the code satisfy these files instead of changing them); templates (protected for this step: make the code satisfy these files instead of changing them); apps (protected for this step: make the code satisfy these files instead of changing them); packages/blocks/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/config/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/permissions/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server-admin/test/contract (protected for this step: make the code satisfy these files instead of changing them); docs/contracts (protected for this step: make the code satisfy these files instead of changing them); tools/contract-frozen.json (protected for this step: make the code satisfy these files instead of changing them); tools/contract-baseline.json (protected for this step: make the code satisfy these files instead of changing them); packages (protected for this step: make the code satisfy these files instead of changing them); tools (protected for this step: make the code satisfy these files instead of changing them); docs/ARCHITECTURE.md (protected for this step: make the code satisfy these files instead of changing them); docs/THREAT_MODEL.md (protected for this step: make the code satisfy these files instead of changing them); docs/HUMAN_TODO.md (protected for this step: make the code satisfy these files instead of changing them); docs/HOWTO.md (protected for this step: make the code satisfy these files instead of changing them); docs/RUNBOOK.md (protected for this step: make the code satisfy these files instead of changing them); .env.example (protected for this step: make the code satisfy these files instead of changing them); docs/BUILD_REPORT.md (protected for this step: make the code satisfy these files instead of changing them); docs/DECISIONS.md (protected for this step: make the code satisfy these files instead of changing them). They were restored. Do the work without editing them.",
+      "blocked_at": "2026-12-17T20:08:38Z"
+    },
+    "T19WS07": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T19WS06, which was not built"
+    }
+  },
+  "known": [
+    "T19WS01",
+    "T19WS02",
+    "T19WS03",
+    "T19WS04",
+    "T19WS05",
+    "T19WS06",
+    "T19WS07"
+  ],
+  "watchdog": "trig_01Ly4r3zUWS8yEh3xRsrtB33",
+  "runner_started_at": "2026-12-17T13:33:19Z",
+  "last_failure": {
+    "id": "T19WS06",
+    "phase": "build",
+    "attempt": 3,
+    "summary": "The agent changed files it must not touch: .github (protected for this step: make the code satisfy these files instead of changing them); CLAUDE.md (protected for this step: make the code satisfy these files instead of changing them); docs/REQUIREMENTS.md (protected for this step: make the code satisfy these files instead of changing them); docs/OPEN_QUESTIONS.md (protected for this step: make the code satisfy these files instead of changing them); docs/README.md (protected for this step: make the code satisfy these files instead of changing them); docs/plan (protected for this step: make the code satisfy these files instead of changing them); docs/design (protected for this step: make the code satisfy these files instead of changing them); autobuild/archive (protected for this step: make the code satisfy these files instead of changing them); autobuild/specs (protected for this step: make the code satisfy these files instead of changing them); autobuild/UI_DEFERRED.md (protected for this step: make the code satisfy these files instead of changing them); packages/db/migrations (protected for this step: make the code satisfy these files instead of changing them); packages/db/online (protected for this step: make the code satisfy these files instead of changing them); vitest.config.ts (protected for this step: make the code satisfy these files instead of changing them); playwright.config.ts (protected for this step: make the code satisfy these files instead of changing them); tools/verify.mjs (protected for this step: make the code satisfy these files instead of changing them); tools/checks (protected for this step: make the code satisfy these files instead of changing them); tools/kpi (protected for this step: make the code satisfy these files instead of changing them); tools/accept (protected for this step: make the code satisfy these files instead of changing them); tools/contract (protected for this step: make the code satisfy these files instead of changing them); e2e (protected for this step: make the code satisfy these files instead of changing them); templates (protected for this step: make the code satisfy these files instead of changing them); apps (protected for this step: make the code satisfy these files instead of changing them); packages/blocks/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/config/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/permissions/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server-admin/test/contract (protected for this step: make the code satisfy these files instead of changing them); docs/contracts (protected for this step: make the code satisfy these files instead of changing them); tools/contract-frozen.json (protected for this step: make the code satisfy these files instead of changing them); tools/contract-baseline.json (protected for this step: make the code satisfy these files instead of changing them); packages (protected for this step: make the code satisfy these files instead of changing them); tools (protected for this step: make the code satisfy these files instead of changing them); docs/ARCHITECTURE.md (protected for this step: make the code satisfy these files instead of changing them); docs/THREAT_MODEL.md (protected for this step: make the code satisfy these files instead of changing them); docs/HUMAN_TODO.md (protected for this step: make the code satisfy these files instead of changing them); docs/HOWTO.md (protected for this step: make the code satisfy these files instead of changing them); docs/RUNBOOK.md (protected for this step: make the code satisfy these files instead of changing them); .env.example (protected for this step: make the code satisfy these files instead of changing them); docs/BUILD_REPORT.md (protected for this step: make the code satisfy these files instead of changing them); docs/DECISIONS.md (protected for this step: make the code satisfy these files instead of changing them). They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-17T20:08:38Z"
+  },
+  "finished_at": "2026-12-17T20:09:13Z"
+}

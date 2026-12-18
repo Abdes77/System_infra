@@ -18,6 +18,11 @@
 // is overloaded or out of reach after the SDK's own retries becomes
 // `ModelUnavailableError('provider')`; any other error stays what it is.
 //
+// A caller may ask for a structured answer (`output`, the AI SDK's `Output.object`), set the turn's
+// output limit and pass an abort signal (TEVLS01b); the evaluation package (`@erp/ai-evals`) binds
+// `askModel` as its `ModelPort` without a wrapper, so a turn may name no task and then runs with
+// `UNTASKED_SETTINGS` (AI_MODEL, effort high, 1,024 output tokens), on either route.
+//
 // The adapter runs ONE turn and never executes a tool: the tools are declared without an
 // `execute`, the caller (procedures/ai.ts) runs them through the record store and calls again.
 import { createAnthropic } from '@ai-sdk/anthropic';
@@ -28,6 +33,7 @@ import {
   jsonSchema,
   type LanguageModel,
   type LanguageModelUsage,
+  Output,
   RetryError,
   type ModelMessage as SdkMessage,
   type SystemModelMessage,
@@ -35,7 +41,7 @@ import {
   tool,
 } from 'ai';
 import { z } from 'zod';
-import { type AiTask, taskSettings } from '../ai/tasks.ts';
+import { type AiTask, type AiTaskSettings, taskSettings } from '../ai/tasks.ts';
 
 /** A tool the model may call: its description and the Zod schema of its input. */
 export interface ModelToolSpec {
@@ -67,11 +73,21 @@ export type ModelMessage =
 export type AiRoute = 'default' | 'eu';
 
 export interface AskModelInput {
-  task: AiTask;
+  /**
+   * The task whose settings the turn runs with. A turn without one (the evaluation package's
+   * `ModelPort`, which binds `askModel` as it is: TEVLS01b) runs with `UNTASKED_SETTINGS`.
+   */
+  task?: AiTask;
   system: string;
   messages: readonly ModelMessage[];
   tools: ModelTools;
   route?: AiRoute;
+  /** Asks for a structured answer: the turn's `object` matches this schema (AI SDK `Output.object`). */
+  output?: z.ZodType;
+  /** Output-token limit of the turn, instead of the task's (`maxOutputTokens` of its settings). */
+  maxOutputTokens?: number;
+  /** Cancels the live request. */
+  signal?: AbortSignal;
 }
 
 /** The tokens of one turn. `input` includes the cache reads and writes. */
@@ -94,6 +110,8 @@ export interface ModelTurn {
   usage: ModelUsage;
   model: string;
   stop: ModelStop;
+  /** The structured answer when the input named an `output` schema (never on a refusal). */
+  object?: unknown;
 }
 
 export interface AskTextInput {
@@ -148,7 +166,22 @@ export class ModelUnavailableError extends Error {
 interface TurnRequest extends AskModelInput {
   /** `askText`: one text answer, no tools. */
   textOnly: boolean;
-  maxOutputTokens?: number;
+}
+
+/**
+ * The settings of a turn that names no task: the owner's rule for every task (`AI_MODEL`, effort
+ * `high`) and the adapter's output limit of before the tasks (1,024). `AI_TASK_OVERRIDES` is per
+ * task and does not reach it.
+ */
+const UNTASKED_SETTINGS: Readonly<AiTaskSettings> = {
+  model: 'default',
+  effort: 'high',
+  maxOutputTokens: 1024,
+};
+
+/** The settings of a turn: its task's (with `AI_TASK_OVERRIDES`), or `UNTASKED_SETTINGS`. */
+function turnSettings(task: AiTask | undefined): AiTaskSettings {
+  return task === undefined ? UNTASKED_SETTINGS : taskSettings(task);
 }
 
 // ---------- stand-in ----------
@@ -163,6 +196,8 @@ export interface MockStep {
   text?: string;
   toolCalls?: { name: string; input: unknown }[];
   refusal?: boolean | 'primary';
+  /** The structured answer, returned as `object` when the input named an `output` schema. */
+  object?: unknown;
 }
 /** A fixture: the steps replayed for a conversation whose last user message contains `match`. */
 export interface MockFixture {
@@ -264,11 +299,15 @@ function mockTurn(input: TurnRequest, route: AiRoute, attempt: Attempt): ModelTu
         name: c.name,
         input: c.input,
       }));
+  const object = input.output && !refused ? scripted.object : undefined;
   const usage: ModelUsage = {
     input:
       estimateTokens(input.system) +
       input.messages.reduce((n, m) => n + estimateTokens(JSON.stringify(m)), 0),
-    output: estimateTokens(text) + estimateTokens(JSON.stringify(toolCalls)),
+    output:
+      estimateTokens(text) +
+      estimateTokens(JSON.stringify(toolCalls)) +
+      (object === undefined ? 0 : estimateTokens(JSON.stringify(object))),
     cacheRead: 0,
     cacheWrite: 0,
   };
@@ -279,6 +318,7 @@ function mockTurn(input: TurnRequest, route: AiRoute, attempt: Attempt): ModelTu
     usage,
     model: `${route === 'eu' ? 'mock-eu' : 'mock'}${attempt === 'fallback' ? '-fallback' : ''}`,
     stop: refused ? 'refusal' : toolCalls.length > 0 ? 'tool_use' : 'end',
+    ...(object === undefined ? {} : { object }),
   };
 }
 
@@ -393,7 +433,7 @@ function providerFailure(error: unknown): unknown {
  * Anthropic provider options (the Bedrock provider speaks the same Messages API).
  */
 async function sdkTurn(input: TurnRequest, model: LanguageModel): Promise<ModelTurn> {
-  const settings = taskSettings(input.task);
+  const settings = turnSettings(input.task);
   const system: SystemModelMessage = {
     role: 'system',
     content: input.system,
@@ -408,10 +448,21 @@ async function sdkTurn(input: TurnRequest, model: LanguageModel): Promise<ModelT
     maxOutputTokens: input.maxOutputTokens ?? settings.maxOutputTokens,
     // The provider sends it as `output_config.effort`. No `thinking`: the model always thinks.
     providerOptions: { anthropic: { effort: settings.effort } },
+    ...(input.output ? { output: Output.object({ schema: input.output }) } : {}),
+    ...(input.signal ? { abortSignal: input.signal } : {}),
   }).catch((error: unknown) => {
     throw providerFailure(error);
   });
   const usage = usageOf(result.usage);
+  const stop = stopOf(result.finishReason, result.rawFinishReason);
+  // A reply that does not match the schema makes `generateText` reject with
+  // `NoObjectGeneratedError`. A turn that ends in tool calls has no structured answer yet, nor has
+  // a refusal (`result.output` would throw `NoOutputGeneratedError`): the tool calls go back to the
+  // caller, and a refusal is asked once more of the fallback model.
+  const object =
+    input.output && result.toolCalls.length === 0 && stop !== 'refusal'
+      ? (result.output as unknown)
+      : undefined;
   return {
     text: result.text,
     toolCalls: result.toolCalls.map((c) => ({
@@ -422,7 +473,8 @@ async function sdkTurn(input: TurnRequest, model: LanguageModel): Promise<ModelT
     tokens: usage.input + usage.output,
     usage,
     model: result.response.modelId,
-    stop: stopOf(result.finishReason, result.rawFinishReason),
+    stop,
+    ...(object === undefined ? {} : { object }),
   };
 }
 
@@ -435,7 +487,7 @@ async function anthropicTurn(input: TurnRequest, modelOverride?: string): Promis
       'model: ANTHROPIC_API_KEY is not set for the default route',
     );
   }
-  const settings = taskSettings(input.task);
+  const settings = turnSettings(input.task);
   const modelId =
     modelOverride ?? (settings.model === 'default' ? process.env.AI_MODEL : settings.model);
   if (!modelId) throw new Error('model: AI_MODEL is required when ANTHROPIC_API_KEY is set');
@@ -556,7 +608,7 @@ async function askOnce(input: TurnRequest, route: AiRoute, attempt: Attempt): Pr
 async function runTurn(input: TurnRequest): Promise<ModelTurn> {
   const route = input.route ?? 'default';
   // Read on every turn, so a malformed AI_TASK_OVERRIDES fails the stand-in as it fails live.
-  taskSettings(input.task);
+  turnSettings(input.task);
   const first = await askOnce(input, route, 'primary');
   if (first.stop !== 'refusal' || !fallbackModel(route)) return first;
   try {

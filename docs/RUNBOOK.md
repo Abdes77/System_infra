@@ -1567,6 +1567,82 @@ Variables (`docs/ARCHITECTURE.md` section 18): `RESTORE_SOURCE` (`none`, `fake`,
 (empty: Neon's own) and the secret `NEON_API_KEY`. The live check on Neon is
 `docs/HUMAN_TODO.md` item 12.TRST1-1.
 
+## Connections: an OAuth refresh failed
+
+When a vendor refuses to renew a connection's access, the tenant's administrators get the notification `connections.oauth.failed` once (in the inbox and by email), with a link to `/settings/connections`.
+
+1. Read the state with `connections.oauth.status` for the connection id: `connected`, `expiresAt`, `refreshFailedAt` and `refreshFailedCode` (the vendor's error code, never a token).
+2. A code-flow connection is not refreshed again until someone signs in again: call `connections.oauth.start` for the connection and open the `url` it answers; the finish clears the failure. A client-credentials connection is tried again by itself at most every 15 minutes.
+3. A failure that repeats for every tenant usually means the platform's app at the vendor: check that `OAUTH_<VENDOR>_CLIENT_ID` and `OAUTH_<VENDOR>_CLIENT_SECRET` (the names are in `.env.example`) are set and still valid, and that the redirect URL `https://app.<APP_DOMAIN>/api/connections/oauth/callback` is registered at the vendor.
+4. The schedule `connections.oauth.refresh` runs every 30 minutes and refreshes every token that runs out within the hour; its runs are in the job queue.
+
+Deleting a tenant removes its `platform.oauth_states` rows.
+
+
+## Offline use: switching it on for a tenant, and revoking a lost device
+
+Switch it on: in the admin app, give the tenant the feature `offline.use` through a feature override ("Turn a feature on or off for one customer"); it is in no plan. Until then every `offline.*` procedure answers `NOT_FOUND`. The tenant's own admin (grant `customize`) then allows offline use and chooses the window, the roles and the working sets (`docs/HOWTO.md`, "How a tenant allows offline use"); staff do not write those rows (`erp_admin` only reads them).
+
+A lost device: its owner, or a member with `manageMembers`, calls `offline.deviceRevoke`; turning offline use off with `offline.settingsSet` revokes every device of the tenant. A revocation marks the row (`revoked_at`, `revoked_by`, `revoked_reason`) and stops new re-checks. It does not reach into the device: a lost device keeps its sealed copy until it connects again, for at most the tenant's window (`max_days`, 1 to 13). Revoking works while the workspace is locked or read-only (`offline.deviceRevoke` is lock-exempt). Device rows are never deleted by the app, so the list shows which devices held data.
+
+What does not revoke anything: switching the feature `offline.use` off for the tenant revokes nothing (the procedures answer `NOT_FOUND` and the rows stay active until track T21C's check refuses them), and removing a member leaves their device rows unrevoked. Revoke a member's devices first (`offline.devicesAll`, then `offline.deviceRevoke`), then remove the member. Likewise, to shut offline use for a tenant, have the admin turn `allowed` off before staff switch the feature off.
+
+## Formulas: a computed field is failed
+
+A computed field shows `failed`: its recalculation ended five failed runs.
+
+1. Find it: `formulas.status` (needs `config.edit.data`) lists `fieldId`, `typeId`, `state`,
+   `done`, `total` and `error`; or read the row of `tenant.computed_fields` for the tenant.
+2. Read `error`: the code of the last failed run (`recalc_failed` when none was kept). Look at
+   "Failed jobs" (`jobs.failures`) for `formula.recalc` and `formula.recompute` of the tenant.
+3. Fix the cause: a formula that cannot run on some records (check it with `formulas.check`), a
+   rollup over a reference that is not `indexed` (`needs_index`), or the data. Publish a changed
+   formula; the reconcile starts a new recalculation by itself.
+4. Without a change, call `formulas.retry { fieldId }`: the field goes back to `filling` and the
+   recalculation continues. Do not edit `tenant.computed_fields` by hand.
+   The retry starts the recalculation again from the first record (cursor and `done` are reset).
+
+Meanwhile users see the computed value of `save` fields (calculated from the row), the old value of
+`job` fields, and `field_not_ready` for filter, sort and totals on the field.
+
+## Formulas: a recalculation is slow
+
+A field stays `filling` for long on a large record type.
+
+1. `formulas.status` gives `done` and `total`; if `done` grows, it is working. The rate target
+   (KD2) is at least 5,000 records per second in a slice run; the job `formula.recalc` runs on the
+   `bulk` queue, so it waits behind other bulk work. Check the queue as in "Failed jobs".
+   Correction: KD2's target is at least 1,000 records per second (`autobuild/SPEC.md`); the build
+   measured 5,066 records per second on 20,000 records.
+2. If `done` does not grow, check that a worker is alive and the field is not `failed`. A change of
+   the formula during a run restarts it from the start.
+3. A `job` field waits until the computed fields it reads are `ready`; look at those first.
+4. What users see meanwhile: new values at once in records they open and in lists; "field_not_ready"
+   (shown as "being calculated") for filter, sort, grouping and totals on that field; `job` values
+   with `stale: true`. Publishing and saving are not held back.
+
+## Scheduling: Calendly not delivering
+
+Bookings made at Calendly do not arrive. Read `tenant.schedule_calendly` for the tenant (or `schedule.settings.get`, which answers `calendly.syncedAt` and `calendly.errorCode`):
+
+1. No row: the tenant is not connected (`schedule.calendly.connect` with a `calendly` connection, feature `schedule.calendly`).
+2. `error_code` set: the daily job `schedule.calendly.sync` found a refusal that trying again cannot change (`http_401` or `http_403`: the token is revoked or lacks rights; `409`; a secret box that does not open). Fix the connection's token, then run the sync again or disconnect and connect.
+   The codes stored are exactly: `http_<status>` of the call (`http_401`, `http_403`, `http_409`, ...), `secrets_unavailable` (the secret box does not open) or `invalid_answer` (Calendly's answer lacked the user or the subscription URI).
+3. `synced_at` old and no `error_code`: the job is not running; check the job `schedule.calendly.sync` and its retries (a timeout, `429` or `5xx` is retried by the queue).
+4. Disconnect and connect again: `schedule.calendly.disconnect` deletes the subscription and releases the route; a transient Calendly failure answers `schedule_calendly_call_failed` and changes nothing, so repeat it. Then `schedule.calendly.connect` makes a new route key and signing key.
+5. `schedule_calendly_connected` on connect means the row still exists: disconnect first. A route key that `platform.schedule_hook_routes` holds for another tenant is refused at the claim; the key is random, so repeat the connect, and report it if it repeats. A delivery for a released route answers `401`.
+
+The live check against Calendly is `pnpm test:live schedule-calendly` (`docs/HUMAN_TODO.md`, 12.TSCHS06-1).
+
+## Scheduling: a slot stays taken
+
+A time is taken by a live hold in `tenant.schedule_holds` (state `held` or `confirmed`) whose buffered span overlaps it. When no booking shows for it:
+
+1. Find the hold by `booking_id` (and `external_id` for Calendly). Read its record through the record store, by that id.
+2. A `held` hold without a record is a crashed book: `schedule.holds.sweep` (every 600 seconds) deletes it after 10 minutes. A `confirmed` hold whose record is `cancelled` is cancelled by the sweep; one whose record has moved takes the record's times.
+3. If the sweep does not settle it, check the job ran (`schedule.holds.sweep` for the tenant; at most 500 holds a run, oldest first) and that the booking type is bound (`schedule_not_bound` makes the sweep skip the tenant).
+4. A booking the member cancelled is cancelled by `schedule.cancel`, which also gives the time back; a record cancelled by another path is given back by the next sweep.
+
 ## AI model, effort and the EU route (track T13C)
 
 Variables (all optional except as noted; `.env.example` has each with a comment):
