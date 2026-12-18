@@ -922,6 +922,33 @@ runs no online steps.
 - [x] (done 18 Dec 2026: TDSNS14b was blocked only by a shallow checkout; the track session fetched the full history and TDSNS14c ran the same acceptance green, `autobuild/archive/TDSN/reports/TDSNS14c.md`) Autobuild could not build step TDSNS14b "Acceptance of track TDSN (after the warm-start repair of TDSNS14a): verify, the browser suite unchanged and green, K1, K2, K6, K4, the design KPIs and QDSN.8, the documents, the build report section": its builder reported BLOCKED again after a rescue. One check of the step fails here for a reason outside the step: `node tools/checks/frozen.mjs --reviewed` (check 2). Everything else I ran passes. Brief: autobuild/steps/TDSNS14b.md. Its partial work is saved as autobuild/failed/TDSNS14b.patch (apply with "git apply").
 - [x] (Resolved 18 December 2026: TKNWS12b replaced this step with the two diff checks measured from the merge base, and passed; see docs/DECISIONS.md "TKNW rescue of TKNWS12". Nothing for the owner to do.) Autobuild could not build step TKNWS12 "Acceptance": it failed every attempt and its one rescue. Last failure: "test -z "$(git diff --stat origin/main -- e2e apps packages/blocks packages/blocks-staff packages/ui packages/builder)"" exited with code 1 (twice in a row). Last output: Left out because they depend on it: TKNWS13. Brief: autobuild/steps/TKNWS12.md. Its partial work is saved as autobuild/failed/TKNWS12.patch (apply with "git apply").
 
+## Portals
+
+Track T20A (design `docs/design/part-20.md`, section 8; line 4 belongs to T20E). The provider details
+below (wildcard domains need the provider's name servers; a project accepts a wildcard of a
+subdomain) are from memory: **not verified**, the build reaches only npm and GitHub.
+
+1. **Create the hosting project `portal`** from `apps/portal` (region Frankfurt) with the client
+   project's database settings, `RESEND_API_KEY`, `EMAIL_FROM`, `APP_DOMAIN`, `TENANT_DOMAIN`,
+   `SENTRY_DSN` and `PORTAL_DOMAIN=portal.<tenant-domain>` (or leave `PORTAL_DOMAIN` unset: the default
+   is the same). A value under `APP_DOMAIN` that is not under the tenant domain is refused in
+   production (`portalDomainProblem()`), so do not use `portal.<app domain>` when the two differ.
+   - Confirm: `https://acme.portal.<tenant-domain>/api/health` answers 200.
+2. **Add the wildcard domain `*.portal.<tenant-domain>`** to that project (DNS of the tenant domain
+   must allow it; not verified).
+   - Confirm: `https://acme.portal.<tenant-domain>/api/portal/bootstrap` answers 200 once tenant
+     one's portal is on (there is no sign-in page until the screens are built).
+3. **Set `PORTAL_DOMAIN` on the client project too** (invitation links), to the same value.
+5. **Switch on for tenant one first**: the feature `portal` (`overrides.setFeature`); add it to a plan
+   when ready (prices are the owner's, C10).
+   - Confirm: `portalSettings.set` with `enabled: true` then works for tenant one's admin.
+6. **Live check:** `LIVE_EMAIL_TO=<your address> RESEND_API_KEY=… pnpm test:live portal` sends one real
+   code email.
+   - Confirm: the test passes and the email arrives.
+- [x] Step T20AS17 (documents) was closed at track closing as done: its documents were re-applied from autobuild/failed/T20AS17.patch; every document check passed and `pnpm verify` exited 0 (950-1010 s on the build machine, over the 900 s step gate only; owner rule of 18 December 2026).
+
+## AI adapter, EU route, evaluation (track T13C)
+
 - Check MODEL_PRICES in packages/server/src/ai/prices.ts against https://platform.claude.com/docs/en/about-claude/pricing (cache read and write) with the first live evaluation (T13C).
 - [ ] Autobuild could not build step T13CS10 "Acceptance of track T13C: browser suite untouched, no migration, reviews applied, owner rules, adapter checks, suites, evaluation set, accept:run, K3 to K7 not worse": its builder reported BLOCKED again after a rescue. # T13CS10 report: acceptance of track T13C (attempt 3) Brief: autobuild/steps/T13CS10.md. Its partial work is saved as autobuild/failed/T13CS10.patch (apply with "git apply").
   - T13C closing (18 December 2026): the acceptance commands of T13CS10 were run after the two merges of main instead: `pnpm verify` exit 0 (975–1,026 s on the 4-CPU build container, main's own suite runs ~1,090 s there), `pnpm test:e2e` 184 passed, test:a11y 29 passed, check:selftest, frozen and e2e-gate reviewed, K1 0 leaks, K2 100 %, KX1/KX2 100 %, K3/K5/K6/K7 not worse (`autobuild/archive/T13C/reports/`). Open only: verify under 1,000 s on this machine size.

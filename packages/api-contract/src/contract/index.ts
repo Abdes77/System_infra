@@ -24,6 +24,7 @@ import { notifications } from './notifications.ts';
 import { offline } from './offline.ts';
 import { org } from './org.ts';
 import { people } from './people.ts';
+import { portalSettings, portalUsers } from './portal-users.ts';
 import { print } from './print.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
@@ -74,6 +75,8 @@ export const contract = {
   reports,
   settings,
   changes,
+  portalSettings,
+  portalUsers,
   billing,
 };
 export type TenantContract = typeof contract;
