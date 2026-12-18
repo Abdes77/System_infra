@@ -713,6 +713,25 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // The scripts of a tenant (T19A, migration 1901), found by the tenant id the server passes and
+  // the key `k1_script` every tenant of the world has: B's id answers B's script (the functions
+  // trust their caller, tenancy.md §3; design part 19 section 5 case 9, so the server must always
+  // pass the host's tenant), never its code; B's ids of another kind name no tenant and answer
+  // nothing. Both only read.
+  script_run_target: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'uuid', value: () => null },
+      { type: 'text', value: () => 'k1_script' },
+    ],
+    trusted: ['tenantId'],
+  },
+  scripts_of_tenant: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the
   // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,
   // fx_rates_on: UNKNOWN_PROVIDER), so each swap proves a call carrying B's id changes and
