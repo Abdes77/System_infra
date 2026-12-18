@@ -409,6 +409,14 @@ describe('portal sessions', () => {
       (a) => a.object_id === portalUserId && a.action === 'portal.signout',
     );
     expect(ended.map((a) => a.detail)).toEqual([{ portalUserId }]);
+    // A portal request's own id (T20AS15, design 5.4).
+    const ids = await tsql<{ request_id: string }>(
+      plain,
+      `select request_id from tenant.audit_log
+        where tenant_id = $1::uuid and action = 'portal.signout' and object_id = $2`,
+      [plain.tenantId, portalUserId],
+    );
+    expect(ids).toEqual([{ request_id: expect.stringMatching(/^p-[0-9a-f-]{36}$/) }]);
     const events = (await outbox(plain)).filter(
       (e) =>
         e.topic === 'portal.session.ended' &&

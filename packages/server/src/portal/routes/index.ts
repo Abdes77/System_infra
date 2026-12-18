@@ -17,9 +17,9 @@ import { portalSignInStartRoute, portalSignInVerifyRoute, portalSignOutRoute } f
 
 /** What `createPortalApp` gives every route module. */
 export interface PortalRouteDeps {
-  /** The least time the sign-in start takes to answer, in ms. */
+  /** The least time the sign-in start and verify take to answer, in ms. */
   startMinMs: number;
-  /** How the sign-in start waits for its floor. */
+  /** How the sign-in start and verify wait for their floor. */
   sleep: (ms: number) => Promise<void>;
 }
 

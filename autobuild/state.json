@@ -4,7 +4,16 @@
   "started_at": "2026-12-17T13:49:15Z",
   "runner": "01LiNewzrrdYbs51k6wyNkWr",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T20AS15",
+    "phase": "review",
+    "attempt": 2,
+    "base": "7353a131ee5031abdcdc3389fddb1560ffd6ef4e",
+    "issued": false,
+    "issued_at": "2026-12-18T06:06:53Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T20AS01": {
       "status": "done",
@@ -129,7 +138,7 @@
     },
     "T20AS15": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T20AS16": {
       "status": "todo",
@@ -160,5 +169,13 @@
     "T20AS17"
   ],
   "watchdog": "trig_0161tjmzQPQHUcTWqHvb3dBp",
-  "runner_started_at": "2026-12-17T13:49:20Z"
+  "runner_started_at": "2026-12-17T13:49:20Z",
+  "last_failure": {
+    "id": "T20AS15",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"grep -q '^Coverage:' autobuild/reports/T20AS15.md\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/T20AS15.build.1.log",
+    "at": "2026-12-18T06:06:53Z"
+  }
 }

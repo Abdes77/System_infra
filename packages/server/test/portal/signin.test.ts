@@ -14,11 +14,13 @@ import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import { createPortalApp } from '../../src/portal/app.ts';
 import { portalDomain } from '../../src/portal/domain.ts';
 import {
+  newPortalCode,
   PORTAL_CODE_TRIES,
   PORTAL_CODE_TTL_S,
   PORTAL_CODES_PER_HOUR,
   PORTAL_START_MIN_MS,
   PORTAL_TENANT_CODES_PER_HOUR,
+  portalCodeHash,
   startSignIn,
 } from '../../src/portal/signin.ts';
 import { portalApp, seedPortalUser } from '../../src/testing.ts';
@@ -220,6 +222,19 @@ describe('signin start', () => {
     expect(PORTAL_START_MIN_MS).toBe(800);
   });
 
+  it('start: a code is six zero-padded digits drawn over the whole range, stored as the hex SHA-256 of challenge and code', () => {
+    const codes = Array.from({ length: 2000 }, () => newPortalCode());
+    for (const code of codes) expect(code).toMatch(/^\d{6}$/);
+    // A leading zero is kept (one code in ten starts with 0) and draws do not repeat a few values.
+    expect(codes.some((c) => c.startsWith('0'))).toBe(true);
+    expect(new Set(codes).size).toBeGreaterThan(1900);
+    const id = newId();
+    expect(portalCodeHash(id, '012345')).toBe(
+      createHash('sha256').update(`${id}:012345`).digest('hex'),
+    );
+    expect(portalCodeHash(id, '012345')).not.toBe(portalCodeHash(newId(), '012345'));
+  });
+
   it.each(['invited', 'active'] as const)(
     'start: an %s user gets one hashed code valid 10 minutes, one audit and one outbox row, and the email',
     async (status) => {
@@ -300,19 +315,34 @@ describe('signin start', () => {
     expect(await readFakeInboxSince(disabled, since)).toEqual([]);
   });
 
-  it('start: known, unknown and disabled answer alike and none before the floor', async () => {
+  it('start: known, unknown, disabled and throttled answer alike, log nothing and none before the floor', async () => {
     const known = address('floor-known');
     const disabled = address('floor-disabled');
+    const throttled = address('floor-throttled');
     await seedPortalUser({ tenantId: main.tenantId, email: known });
     await seedPortalUser({ tenantId: main.tenantId, email: disabled, status: 'disabled' });
-    const answers: { status: number; keys: string[]; id: string }[] = [];
-    for (const email of [known, address('floor-unknown'), disabled]) {
+    const { portalUserId: spent } = await seedPortalUser({
+      tenantId: main.tenantId,
+      email: throttled,
+    });
+    await insertCodes(main, spent, PORTAL_CODES_PER_HOUR);
+    // Nothing a log reader could tell the four apart by (T20AS15).
+    const logged = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => {}),
+    );
+    const answers: { status: number; keys: string[]; id: string; headers: string[] }[] = [];
+    for (const email of [known, address('floor-unknown'), disabled, throttled]) {
       waits.length = 0;
       const began = performance.now();
       const res = await start(main, email, floored);
       const elapsed = performance.now() - began;
       const body = (await res.json()) as { challengeId: string };
-      answers.push({ status: res.status, keys: Object.keys(body), id: body.challengeId });
+      answers.push({
+        status: res.status,
+        keys: Object.keys(body),
+        id: body.challengeId,
+        headers: [...res.headers.keys()].sort(),
+      });
       // One wait, of what was left of the floor when the work was done.
       expect(waits).toHaveLength(1);
       const [wait] = waits as [number];
@@ -324,8 +354,11 @@ describe('signin start', () => {
       expect(a.status).toBe(200);
       expect(a.keys).toEqual(['challengeId']);
       expect(a.id).toMatch(UUID);
+      expect(a.headers).toEqual(answers[0]?.headers);
     }
-    expect(new Set(answers.map((a) => a.id)).size).toBe(3);
+    expect(new Set(answers.map((a) => a.id)).size).toBe(4);
+    for (const spy of logged) expect(spy).not.toHaveBeenCalled();
+    expect(await codeRows(main, spent)).toHaveLength(PORTAL_CODES_PER_HOUR);
   });
 
   it("start: createPortalApp's default floor of 800 ms holds on the real clock", async () => {
@@ -639,13 +672,62 @@ async function startFor(t: TestTenant, email: string): Promise<{ id: string; cod
   return { id: challengeId, code };
 }
 
+/**
+ * Runs `verifying` while a migrator transaction of `t` holds `lock`; once the verify waits for that
+ * transaction, the transaction runs `then` and commits. The answer of the verify.
+ */
+async function whileVerifyWaits(
+  t: TestTenant,
+  lock: [string, unknown[]],
+  then: [string, unknown[]][],
+  verifying: () => Promise<Response>,
+): Promise<Response> {
+  return withConn('migrator', t.target, async (c) => {
+    await c.query('begin');
+    let pending: Promise<Response> | undefined;
+    try {
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
+      const [me] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
+      await c.query(lock[0], lock[1]);
+      pending = verifying();
+      pending.catch(() => {});
+      await waitForBlocked(t, me?.pid ?? -1);
+      for (const [text, params] of then) await c.query(text, params);
+      await c.query('commit');
+    } catch (error) {
+      await c.query('rollback');
+      throw error;
+    }
+    return pending;
+  });
+}
+
+/** Resolves once a backend waits for a lock that the backend `pid` holds. */
+async function waitForBlocked(t: TestTenant, pid: number): Promise<void> {
+  await withConn('migrator', t.target, async (c) => {
+    for (let i = 0; i < 300; i += 1) {
+      const [row] = await c.query<{ n: number }>(
+        'select count(*)::int as n from pg_stat_activity where $1::int = any(pg_blocking_pids(pid))',
+        [pid],
+      );
+      if ((row?.n ?? 0) > 0) return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new Error('the verify never waited for the transaction');
+  });
+}
+
 describe('signin verify', () => {
   let other: TestTenant;
   let vOff: TestTenant;
+  /** A portal switched off by a transaction that a verify waits for. */
+  let vLocked: TestTenant;
   beforeAll(async () => {
-    [other, vOff] = await Promise.all([tenant(), tenant()]);
+    [other, vOff, vLocked] = await Promise.all([tenant(), tenant(), tenant()]);
     await Promise.all(
-      [other, vOff].map((t) => seedPortalUser({ tenantId: t.tenantId, email: address('seed') })),
+      [other, vOff, vLocked].map((t) =>
+        seedPortalUser({ tenantId: t.tenantId, email: address('seed') }),
+      ),
     );
   });
 
@@ -874,6 +956,126 @@ describe('signin verify', () => {
     expect(await attemptsOf(main, id)).toBe(0);
     expect(await counts(main)).toEqual(before);
     expect(await sessionsOf(main, portalUserId)).toEqual([]);
+  });
+
+  it('verify: an unknown challenge, a wrong code and the right code all wait out the floor; a non-object body does not', async () => {
+    // The start answers an unknown address with a fresh id that has no code row: without the
+    // floor, a verify of that id answered sooner than one of a real challenge (T20AS15).
+    const res = await start(main, address('floor-verify-unknown'));
+    const { challengeId: unknown } = (await res.json()) as { challengeId: string };
+    const { portalUserId } = await seedPortalUser({
+      tenantId: main.tenantId,
+      email: address('floor-verify'),
+    });
+    const wrong = await plant(main, portalUserId);
+    const right = await plant(main, portalUserId);
+    const cases: [string, unknown, number][] = [
+      ['unknown', { challengeId: unknown, code: RIGHT }, 400],
+      ['wrong', { challengeId: wrong, code: WRONG }, 400],
+      ['malformed', { challengeId: 'x', code: RIGHT }, 400],
+      ['right', { challengeId: right, code: RIGHT }, 200],
+    ];
+    for (const [what, body, status] of cases) {
+      waits.length = 0;
+      const began = performance.now();
+      const answer = await floored.as(null, hostOf(main)).post(VERIFY, body);
+      const elapsed = performance.now() - began;
+      expect([what, answer.status]).toEqual([what, status]);
+      expect([what, waits.length]).toEqual([what, 1]);
+      const [wait] = waits as [number];
+      expect(wait).toBeGreaterThan(0);
+      expect(wait).toBeLessThanOrEqual(PORTAL_START_MIN_MS);
+      expect(wait).toBeGreaterThanOrEqual(PORTAL_START_MIN_MS - elapsed);
+    }
+    waits.length = 0;
+    const raw = await floored.fetch(
+      new Request(`https://${hostOf(main)}${VERIFY}`, {
+        method: 'POST',
+        headers: { origin: `https://${hostOf(main)}`, 'content-type': 'application/json' },
+        body: '[1]',
+      }),
+    );
+    await expectCodeInvalid(raw);
+    expect(waits).toEqual([]);
+  });
+
+  it('verify: six concurrent wrong codes count five tries, one audit row each, no session', async () => {
+    const { portalUserId } = await seedPortalUser({
+      tenantId: main.tenantId,
+      email: address('six-wrong'),
+    });
+    const id = await plant(main, portalUserId);
+    const answers = await Promise.all(
+      Array.from({ length: PORTAL_CODE_TRIES + 1 }, () =>
+        verify(main, { challengeId: id, code: WRONG }),
+      ),
+    );
+    for (const answer of answers) await expectCodeInvalid(answer);
+    expect(await attemptsOf(main, id)).toBe(PORTAL_CODE_TRIES);
+    expect((await auditsOf(main, portalUserId)).map((a) => a.detail)).toEqual(
+      Array.from({ length: PORTAL_CODE_TRIES }, () => ({ portalUserId, ok: false })),
+    );
+    expect(await sessionsOf(main, portalUserId)).toEqual([]);
+    await expectCodeInvalid(await verify(main, { challengeId: id, code: RIGHT }));
+  });
+
+  it('verify: a user disabled by a transaction the verify waits for: refused, no deadlock, nothing written', async () => {
+    const email = address('disabled-racing');
+    const { portalUserId } = await seedPortalUser({ tenantId: main.tenantId, email });
+    const id = await plant(main, portalUserId);
+    const user = [main.tenantId, portalUserId];
+    // As `portalUsers.disable` does: the user's row, then their sessions and codes.
+    const answer = await whileVerifyWaits(
+      main,
+      [
+        'select 1 from tenant.portal_users where tenant_id = $1::uuid and id = $2::uuid for update',
+        user,
+      ],
+      [
+        [
+          `update tenant.portal_users set status = 'disabled'
+            where tenant_id = $1::uuid and id = $2::uuid`,
+          user,
+        ],
+        [
+          'delete from tenant.portal_sessions where tenant_id = $1::uuid and portal_user_id = $2::uuid',
+          user,
+        ],
+        [
+          'delete from tenant.portal_codes where tenant_id = $1::uuid and portal_user_id = $2::uuid',
+          user,
+        ],
+      ],
+      () => verify(main, { challengeId: id, code: RIGHT }),
+    );
+    await expectCodeInvalid(answer);
+    expect(await sessionsOf(main, portalUserId)).toEqual([]);
+    expect(await auditsOf(main, portalUserId)).toEqual([]);
+    expect((await userOf(main, portalUserId))?.status).toBe('disabled');
+  });
+
+  it('verify: a portal switched off by a transaction the verify waits for: refused, no deadlock, nothing written', async () => {
+    const email = address('off-racing');
+    const { portalUserId } = await seedPortalUser({ tenantId: vLocked.tenantId, email });
+    const id = await plant(vLocked, portalUserId);
+    const tenantOnly = [vLocked.tenantId];
+    // The app's cache says on: the gate lets the verify through, as in another process.
+    expect((await verify(vLocked, { challengeId: newId(), code: RIGHT })).status).toBe(400);
+    // As `portalSettings.set` with `enabled: false` does: the settings row, then every session
+    // and code of the tenant.
+    const answer = await whileVerifyWaits(
+      vLocked,
+      ['update tenant.portal_settings set enabled = false where tenant_id = $1::uuid', tenantOnly],
+      [
+        ['delete from tenant.portal_sessions where tenant_id = $1::uuid', tenantOnly],
+        ['delete from tenant.portal_codes where tenant_id = $1::uuid', tenantOnly],
+      ],
+      () => verify(vLocked, { challengeId: id, code: RIGHT }),
+    );
+    await expectCodeInvalid(answer);
+    expect(await sessionsOf(vLocked)).toEqual([]);
+    expect(await auditsOf(vLocked, portalUserId)).toEqual([]);
+    expect((await userOf(vLocked, portalUserId))?.status).toBe('invited');
   });
 
   it('verify: a portal that is off answers 404', async () => {

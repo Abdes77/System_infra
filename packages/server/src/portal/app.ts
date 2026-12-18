@@ -58,9 +58,13 @@ export interface PortalAppDeps {
   usage?: UsageWriter;
   /** Called for an error no handler answered; default: Sentry when SENTRY_DSN is set. */
   reportError?: ErrorReporter;
-  /** The least time the sign-in start takes to answer; default `PORTAL_START_MIN_MS` (800 ms). */
+  /**
+   * The least time the sign-in start and verify take to answer; default `PORTAL_START_MIN_MS`
+   * (800 ms). The verify keeps the start's floor so its time does not tell whether a challenge
+   * has a code row (T20AS15).
+   */
   startMinMs?: number;
-  /** How the sign-in start waits for its floor; default a timer. */
+  /** How the sign-in start and verify wait for their floor; default a timer. */
   sleep?: (ms: number) => Promise<void>;
 }
 

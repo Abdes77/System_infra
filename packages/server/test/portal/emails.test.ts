@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { newId } from '@erp/db/id';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmailSendError, readFakeInboxSince } from '../../src/adapters/email.ts';
-import { sendPortalCode, sendPortalInvitation } from '../../src/portal/emails.ts';
+import { sendPortalCode, sendPortalInvitation, withoutSecrets } from '../../src/portal/emails.ts';
 import {
   address,
   dropTenant,
@@ -103,6 +103,17 @@ describe('sendPortalCode', () => {
     expect(lines.length).toBeGreaterThan(0);
     expect(lines.join('\n')).not.toContain('987654');
     expect(lines.join('\n')).not.toContain(to);
+  });
+});
+
+describe('withoutSecrets', () => {
+  it('removes a six-digit code, an address and its encoded form that scrubbing leaves', () => {
+    const to = 'ann+x@example.test';
+    const url = `https://acme.portal.example.test/signin#email=${encodeURIComponent(to)}`;
+    const line = `failed for ${url} code 987654 to ${encodeURIComponent(to)} (${to})`;
+    const out = withoutSecrets(line, [url, '987654', to, encodeURIComponent(to), '']);
+    expect(out).toBe('failed for [redacted] code [redacted] to [redacted] ([redacted])');
+    expect(withoutSecrets('nothing here', ['987654'])).toBe('nothing here');
   });
 });
 

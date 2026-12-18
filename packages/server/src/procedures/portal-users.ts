@@ -31,8 +31,8 @@ type RecordRef = { typeId: string; id: string };
 export const PORTAL_USERS_PAGE = 50;
 /** The most invitations one portal user gets in 24 hours, the first one included. */
 export const PORTAL_INVITATIONS_PER_DAY = 5;
-/** The `kind` of the invitation's `tenant.email_messages` row (`sendPortalInvitation`). */
-const INVITATION_KIND = 'portal.invitation';
+/** The event of every invitation, the first and each one sent again (counted for the limit). */
+const INVITED_EVENT = 'portal.user.invited';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -347,7 +347,7 @@ export const portalUsers = {
           }
         },
         audit: () => ({ portalUserId: id, record, roleIds: [] }),
-        events: () => [{ topic: 'portal.user.invited', payload: { portalUserId: id } }],
+        events: () => [{ topic: INVITED_EVENT, payload: { portalUserId: id } }],
       });
       try {
         await sendInvitation(t, id, email);
@@ -485,13 +485,16 @@ export const portalUsers = {
           if (row.status !== 'invited') {
             throw new Refused([{ path: 'id', code: 'not_invited' }]);
           }
-          // Every invitation leaves one message row, sent or refused (`erp_client` cannot read
-          // the audit rows, so they are what is counted).
+          // Every invitation (`invite` and each resend) writes one `portal.user.invited` event in
+          // its own transaction, so a resend that committed before this lock was taken is
+          // counted (`erp_client` cannot read the audit rows; the message row is written by the
+          // send after the commit, so counting those let concurrent resends pass the limit;
+          // T20AS15).
           const [counted] = await tx.query<{ n: number }>(
-            `select count(*)::int as n from tenant.email_messages
-              where tenant_id = $1::uuid and kind = $2 and ref_kind = 'portal_user'
-                and ref_id = $3 and created_at > now() - interval '24 hours'`,
-            [tx.tenantId, INVITATION_KIND, id],
+            `select count(*)::int as n from tenant.outbox
+              where tenant_id = $1::uuid and topic = $2 and payload ->> 'portalUserId' = $3
+                and created_at > now() - interval '24 hours'`,
+            [tx.tenantId, INVITED_EVENT, id],
           );
           if ((counted?.n ?? 0) >= PORTAL_INVITATIONS_PER_DAY) {
             throw new Refused([{ path: 'id', code: 'rate_limited' }]);
@@ -499,7 +502,7 @@ export const portalUsers = {
           return row.email;
         },
         audit: () => ({ portalUserId: id }),
-        events: () => [{ topic: 'portal.user.invited', payload: { portalUserId: id } }],
+        events: () => [{ topic: INVITED_EVENT, payload: { portalUserId: id } }],
       });
       await sendInvitation(t, id, email);
       return { sent: true as const };

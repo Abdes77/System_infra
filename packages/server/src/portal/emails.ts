@@ -7,6 +7,20 @@ import { type EmailResult, type SendEmailOptions, sendEmail } from '../adapters/
 import { scrubError } from '../adapters/scrub.ts';
 import { portalCodeMessage, portalInvitationMessage } from '../emails/index.ts';
 
+/**
+ * `text` with every one of `secrets` replaced by `[redacted]`, whatever else `scrubError` removed:
+ * `scrubError` removes addresses and 64-character hex tokens, but not a six-digit code or an
+ * address written as a link's encoded fragment (T20AS15).
+ */
+export function withoutSecrets(text: string, secrets: readonly string[]): string {
+  let out = text;
+  for (const secret of secrets) if (secret !== '') out = out.split(secret).join('[redacted]');
+  return out;
+}
+
+/** The address as a link carries it (`#email=<encoded>`), beside the address itself. */
+const addressForms = (to: string): string[] => [to, encodeURIComponent(to)];
+
 /** Minutes a portal sign-in code is valid (`PORTAL_CODE_TTL_S` of 10 minutes). */
 const DEFAULT_CODE_MINUTES = 10;
 
@@ -43,7 +57,9 @@ export async function sendPortalCode(
     });
     return await sendEmail({ ...content, platform: true, tenantId: input.tenantId }, options);
   } catch (error) {
-    console.error(`portal: code email failed ${scrubError(error)}`);
+    console.error(
+      `portal: code email failed ${withoutSecrets(scrubError(error), [input.code, ...addressForms(input.to)])}`,
+    );
     throw error;
   }
 }
@@ -72,7 +88,9 @@ export async function sendPortalInvitation(
       options,
     );
   } catch (error) {
-    console.error(`portal: invitation email failed ${scrubError(error)}`);
+    console.error(
+      `portal: invitation email failed ${withoutSecrets(scrubError(error), [input.url, ...addressForms(input.to)])}`,
+    );
     throw error;
   }
 }

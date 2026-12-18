@@ -280,10 +280,15 @@ describe('portal.me and portal.profileSet', () => {
     expect(after.permissionsVersion).not.toBe(before.permissionsVersion);
     expect(await versionOf()).toBe((versionBefore ?? 0) + 1);
 
-    const audit = await tsql<{ actor_user_id: string; object_id: string; detail: unknown }>(
+    const audit = await tsql<{
+      actor_user_id: string;
+      object_id: string;
+      detail: unknown;
+      request_id: string;
+    }>(
       a.tenantId,
       aTarget,
-      `select actor_user_id, object_id, detail from tenant.audit_log
+      `select actor_user_id, object_id, detail, request_id from tenant.audit_log
         where tenant_id = $1::uuid and action = 'portal.user.profile' and object_id = $2`,
       [a.tenantId, session.portalUserId],
     );
@@ -292,6 +297,8 @@ describe('portal.me and portal.profileSet', () => {
         actor_user_id: session.portalUserId,
         object_id: session.portalUserId,
         detail: { portalUserId: session.portalUserId },
+        // A portal request's own id (T20AS15, design 5.4).
+        request_id: expect.stringMatching(/^p-[0-9a-f-]{36}$/),
       },
     ]);
     const events = await tsql<{ payload: unknown }>(
@@ -353,6 +360,70 @@ describe('portal.me and portal.profileSet', () => {
       [a.tenantId, portalUserId],
     );
     expect(audit).toEqual([]);
+  });
+
+  it('portal.profileSet with a session ended after the session read: 401, nothing written', async () => {
+    // The user is still active, but the session the stage read is gone (sign-out,
+    // `portalUsers.sessionsEnd`, a new address): the write changes nothing (T20AS15).
+    const email = mail('enid');
+    await seedPortalUser({ tenantId: a.tenantId, email, name: 'Enid' });
+    const session = await portalSignIn(email, aPortalHost);
+    const client = portalApp().as(session, aPortalHost);
+    const me = (await client.call('portal.me')).data as Me;
+    expect(me.portalUser?.name).toBe('Enid');
+    const [live] = await tsql<{ id: string; version: number }>(
+      a.tenantId,
+      aTarget,
+      `select s.id::text as id, u.version from tenant.portal_sessions s
+         join tenant.portal_users u on u.tenant_id = s.tenant_id and u.id = s.portal_user_id
+        where s.tenant_id = $1::uuid and s.portal_user_id = $2::uuid`,
+      [a.tenantId, session.portalUserId],
+    );
+    const read: PortalUserInfo = {
+      id: session.portalUserId,
+      name: 'Enid',
+      email,
+      status: 'active',
+      recordTypeId: null,
+      recordId: null,
+      roleIds: [],
+      version: live?.version ?? 0,
+      sessionId: live?.id ?? '',
+      expiresAt: new Date(Date.now() + DAY),
+    };
+    await tsql(
+      a.tenantId,
+      aTarget,
+      'delete from tenant.portal_sessions where tenant_id = $1::uuid and id = $2::uuid',
+      [a.tenantId, live?.id],
+    );
+    const context = {
+      db: getTenantDb(a.tenantId),
+      portalUser: read,
+      actor: { userId: session.portalUserId, staffId: null, requestId: `p-${tag}-ended` },
+    } as unknown as PortalContext;
+    const error = await call(portalProcedures.profileSet, { name: 'Mallory' }, { context }).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(ORPCError);
+    expect((error as ORPCError<string, unknown>).code).toBe('UNAUTHENTICATED');
+    const [row] = await tsql<{ name: string; version: number }>(
+      a.tenantId,
+      aTarget,
+      'select name, version from tenant.portal_users where tenant_id = $1::uuid and id = $2::uuid',
+      [a.tenantId, session.portalUserId],
+    );
+    expect(row).toEqual({ name: 'Enid', version: live?.version });
+    const audit = await tsql(
+      a.tenantId,
+      aTarget,
+      `select 1 from tenant.audit_log
+        where tenant_id = $1::uuid and action = 'portal.user.profile' and object_id = $2`,
+      [a.tenantId, session.portalUserId],
+    );
+    expect(audit).toEqual([]);
+    expect((await client.call('portal.me')).status).toBe(401);
   });
 
   it('portal.profileSet refuses an empty and a too long name, and writes nothing', async () => {

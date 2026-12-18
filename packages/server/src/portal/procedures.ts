@@ -30,7 +30,7 @@ export function portalPermissionsVersion(user: PortalUserInfo, configVersion: nu
   return permissionsVersion(user.roleIds, configVersion, rowHash);
 }
 
-/** The profile write found no active portal user (removed or disabled since the session read). */
+/** The profile write found no active portal user with that session (gone since the session read). */
 class ProfileGone extends Error {
   constructor() {
     super('portal user no longer active');
@@ -69,12 +69,18 @@ export const portalProcedures = {
         authorize: async () => {},
         validate: async () => {},
         apply: async (tx) => {
+          // Only while the user is active and the session the stage read still lasts: a user
+          // disabled or removed, or a session ended (sign-out, `portalUsers.sessionsEnd`, a new
+          // address, the portal switched off) since that read changes nothing (T20AS15).
           const rows = await tx.query(
-            `update tenant.portal_users
-                set name = $3, version = version + 1, updated_at = now()
-              where tenant_id = $1::uuid and id = $2::uuid and status = 'active'
-              returning id`,
-            [tx.tenantId, user.id, name],
+            `update tenant.portal_users u
+                set name = $3, version = u.version + 1, updated_at = now()
+              where u.tenant_id = $1::uuid and u.id = $2::uuid and u.status = 'active'
+                and exists (select 1 from tenant.portal_sessions s
+                             where s.tenant_id = u.tenant_id and s.id = $4::uuid
+                               and s.portal_user_id = u.id and s.expires_at > now())
+              returning u.id`,
+            [tx.tenantId, user.id, name, user.sessionId],
           );
           if (rows.length === 0) throw new ProfileGone();
         },

@@ -10,8 +10,9 @@
 //
 // The verify (2.5 rule 4, 2.7): a malformed input or a code row the guarded read does not find
 // (unknown, another tenant's, used, expired, out of tries) writes nothing. Otherwise one
-// `commitChange` counts the try with the guarded `update` (its row lock serialises two verifies
-// of one code, so the second sees `used_at` set), re-reads the settings row `for share`, compares
+// `commitChange` locks the settings row `for share` and the user's row (the lock order of every
+// portal write: settings, user, codes and sessions), counts the try with the guarded `update` (two
+// verifies of one code wait for each other, so the second sees `used_at` set), compares
 // the hashes in constant time and, on a match, marks the code used, makes the session, makes the
 // user `active` and deletes the user's expired sessions. A wrong code returns `{ ok: false }`
 // from `apply`, so its counted try is committed.
@@ -22,7 +23,7 @@ import { newId } from '@erp/db/id';
 import { scrubError } from '../adapters/scrub.ts';
 import { brandingOf } from '../branding.ts';
 import type { TenantInfo } from '../middleware/context.ts';
-import { type PortalCodeEmail, sendPortalCode } from './emails.ts';
+import { type PortalCodeEmail, sendPortalCode, withoutSecrets } from './emails.ts';
 import { newPortalToken, portalTokenHash } from './session.ts';
 
 /** Seconds a sign-in code is valid. */
@@ -182,13 +183,6 @@ async function portalNameOf(tenant: TenantInfo, title: LocalizedText | null): Pr
   return (await brandingOf(tenant)).name;
 }
 
-/** Removes the address and the code from a log line, whatever the error's text holds. */
-function withoutSecrets(text: string, secrets: readonly string[]): string {
-  let out = text;
-  for (const secret of secrets) if (secret !== '') out = out.split(secret).join('[redacted]');
-  return out;
-}
-
 /**
  * The start (design 2.5 rules 1 to 3): issues and sends a code when the address is an `invited`
  * or `active` portal user of the tenant under both limits and the portal is on; otherwise writes
@@ -305,17 +299,12 @@ async function verifyTry(
   },
 ): Promise<Verified> {
   const refused: Verified = { ok: false, portalUserId };
-  const [counted] = await tx.query<{ code_hash: string; portal_user_id: string }>(
-    `update tenant.portal_codes set attempts = attempts + 1
-      where tenant_id = $1::uuid and id = $2::uuid and used_at is null and expires_at > now()
-        and attempts < ${PORTAL_CODE_TRIES}
-      returning code_hash, portal_user_id`,
-    [tx.tenantId, input.challengeId],
-  );
-  // Used, expired or out of tries since the read (another verify committed first).
-  if (!counted || counted.portal_user_id !== portalUserId) throw new VerifyRefused();
-  // The member API that switches the portal off runs in another process: only this read is
-  // current. `for share` lets concurrent verifies through and waits for a write of the row.
+  // The lock order of every portal write is the settings row, the user row, then their code and
+  // session rows (the start, `portalSettings.set`, `portalUsers.*`): a verify that took the code
+  // row first deadlocked with a portal switched off or a user disabled or re-addressed at the same
+  // moment (T20AS15). The member API that switches the portal off runs in another process: only
+  // this read is current. `for share` lets concurrent verifies through and waits for a write of
+  // the row; the user row's lock makes the verifies of one user wait for each other.
   const [settings] = await tx.query<{
     enabled: boolean;
     session_hours: number;
@@ -325,6 +314,21 @@ async function verifyTry(
       where tenant_id = $1::uuid for share`,
     [tx.tenantId],
   );
+  await tx.query(
+    `select 1 from tenant.portal_users where tenant_id = $1::uuid and id = $2::uuid
+        for no key update`,
+    [tx.tenantId, portalUserId],
+  );
+  const [counted] = await tx.query<{ code_hash: string; portal_user_id: string }>(
+    `update tenant.portal_codes set attempts = attempts + 1
+      where tenant_id = $1::uuid and id = $2::uuid and used_at is null and expires_at > now()
+        and attempts < ${PORTAL_CODE_TRIES}
+      returning code_hash, portal_user_id`,
+    [tx.tenantId, input.challengeId],
+  );
+  // Used, expired, out of tries or deleted since the read (another verify, a disabling, a new
+  // address or the portal switched off committed first).
+  if (!counted || counted.portal_user_id !== portalUserId) throw new VerifyRefused();
   if (!settings?.enabled) return refused;
   if (!sameHash(counted.code_hash, portalCodeHash(input.challengeId, input.code))) return refused;
   const [user] = await tx.query<{ id: string }>(

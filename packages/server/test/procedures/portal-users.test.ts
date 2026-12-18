@@ -487,6 +487,28 @@ describe('resendInvitation', () => {
   });
 });
 
+describe('resendInvitation under concurrent calls', () => {
+  it('eight resends at once send five invitations at most', async () => {
+    // The count reads the events committed before the user's row lock was taken; the message
+    // rows it counted before are written after the commit (T20AS15).
+    const seeded = await seedUser('invited');
+    const [{ email } = { email: '' }] = await owned<{ email: string }>(
+      'select email from tenant.portal_users where id = $1::uuid',
+      [seeded],
+    );
+    const since = Date.now();
+    const answers = await Promise.all(
+      Array.from({ length: 8 }, () => call('portalUsers.resendInvitation', { id: seeded })),
+    );
+    const statuses = answers.map((r) => r.status).sort();
+    expect(statuses).toEqual([200, 200, 200, 200, 200, 422, 422, 422]);
+    for (const r of answers.filter((x) => x.status === 422)) {
+      expect(issuesOf(r.data)).toEqual([{ path: 'id', code: 'rate_limited' }]);
+    }
+    expect(await readFakeInboxSince(email, since)).toHaveLength(5);
+  });
+});
+
 describe('audit and events', () => {
   it('hold the portal user id and never an address', async () => {
     const audit = await owned<{ action: string; detail: unknown }>(

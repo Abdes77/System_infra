@@ -7,6 +7,10 @@
 // `POST /api/portal/signin/verify { challengeId, code, remember? }`: `200 { ok: true }` with the
 // session cookie, or `400 { code: 'CODE_INVALID', message }` for every failure. `CODE_INVALID` is
 // not an error code of the contract (these are routes, not procedures): the route writes it.
+// Every verify of a JSON object answers not before the same floor as the start (T20AS15): the
+// start answers an unknown address with a fresh id that has no code row, and a verify of it ends
+// after one read while a real challenge runs a write, so without the floor the time of a verify
+// would tell whether the address of a start is a portal user.
 // `POST /api/portal/signout`: deletes the cookie's session (one `commitChange`) when it is valid,
 // clears the cookie and answers `200 { ok: true }` in every case.
 import { commitChange, getTenantDb, type TenantDb } from '@erp/db';
@@ -110,14 +114,16 @@ export function verifyBodyOf(
 export const portalSignInVerifyRoute: PortalRouteModule = {
   name: 'signin-verify',
   stage: 'host',
-  mount(app) {
+  mount(app, deps) {
     app.post(PORTAL_SIGNIN_VERIFY_PATH, async (c) => {
+      const began = performance.now();
       const requestId = c.get('requestId');
       const tenant = c.get('host').tenant;
       if (!tenant) return errorResponse('NOT_FOUND', undefined, requestId);
       const body = verifyBodyOf(await c.req.text());
+      // A body that is not a JSON object says nothing about any challenge: at once.
       if (body === null) return codeInvalid(requestId);
-      const result = await verifySignIn({
+      const verified = verifySignIn({
         db: getTenantDb(tenant.id),
         requestId,
         challengeId: body.challengeId,
@@ -125,6 +131,11 @@ export const portalSignInVerifyRoute: PortalRouteModule = {
         remember: body.remember,
         host: sessionHostOf(c.req.url),
         userAgent: sessionUserAgentOf(c.req.header('user-agent')),
+      });
+      // What is left of the floor is waited for after the work, whatever its outcome.
+      const result = await verified.finally(async () => {
+        const left = deps.startMinMs - (performance.now() - began);
+        if (left > 0) await deps.sleep(left);
       });
       if (!result.ok) return codeInvalid(requestId);
       setPortalCookie(c, result.token, result.maxAgeS);
