@@ -158,7 +158,13 @@ const staff = [
   'apps/admin',
 ];
 // No app imports the worker entry, nor a server-only package (browser code).
-const serverOnly = ['apps/worker', 'packages/egress', 'packages/einvoice', 'packages/ai-evals', 'packages/regions'];
+const serverOnly = [
+  'apps/worker',
+  'packages/egress',
+  'packages/einvoice',
+  'packages/ai-evals',
+  'packages/regions',
+];
 for (const f of folders) {
   if (f === 'apps/client') {
     allowed[f] = folders
