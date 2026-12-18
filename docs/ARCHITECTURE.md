@@ -5026,6 +5026,10 @@ order; `currency_mix` refuses the save, other value errors give an empty value. 
 evaluates every rule as the system (`computed.ts` is on the list of files that may import
 `systemPolicy`); a result other than true refuses with `{ path, code: 'rule_failed', ruleId }`, an
 error with `rule_error`; the refusal carries no message or value. A refused save takes no number.
+Fields hidden from the saver (T07D review repair, `hiddenFieldsOf` over the store's effective
+policy): `currency_mix` of a `save` field the saver may not see gives an empty value, as in a
+system write, so no `currency_mix` refusal depends on a hidden value; a rule whose `fieldId` is
+hidden refuses with `path: ''`.
 
 ### Hidden is inherited: `effectivePolicy`
 

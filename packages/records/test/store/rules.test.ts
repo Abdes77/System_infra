@@ -280,6 +280,40 @@ describe.each(STORAGES)('rules of a record type on %s storage', (storage) => {
     expect(issuesOf(blank)).toEqual([failed('', ruleIds[0])]);
   });
 
+  it('a rule shown at a field hidden from the saver refuses with path "", one at a visible field names it', async () => {
+    const { db, schema, type, ruleIds } = await world([
+      { check: 'number <= 10', at: 'secret' },
+      { check: 'number <= 20', at: 'double' },
+      { check: 'number <= 30', at: 'limit' },
+    ]);
+    const secret = fieldOf(type, 'secret');
+    const double = fieldOf(type, 'double');
+    const limit = fieldOf(type, 'limit');
+    // `secret` is hidden; `double` (`qty * 2`) through `effectivePolicy`, as it reads `qty`.
+    const role = storeOf(
+      db,
+      schema,
+      rolePolicy(schema, { [type.id]: { hidden: [secret, fieldOf(type, 'qty')] } }),
+    );
+    const e = await errorOf(role.create(type.id, { values: byKey(type, { number: 40 }) }));
+    expect(issuesOf(e)).toEqual([
+      failed('', ruleIds[0]),
+      failed('', ruleIds[1]),
+      failed(limit, ruleIds[2]),
+    ]);
+    expect(JSON.stringify(issuesOf(e))).not.toContain(secret);
+    expect(JSON.stringify(issuesOf(e))).not.toContain(double);
+    // Control: whoever sees the fields gets them named.
+    const all = await errorOf(
+      storeOf(db, schema).create(type.id, { values: byKey(type, { number: 40 }) }),
+    );
+    expect(issuesOf(all)).toEqual([
+      failed(secret, ruleIds[0]),
+      failed(double, ruleIds[1]),
+      failed(limit, ruleIds[2]),
+    ]);
+  });
+
   it('an evaluation error refuses with rule_error, never passes', async () => {
     const { db, schema, type, ruleIds } = await world([
       { check: '10 / qty >= 1', at: 'qty' },

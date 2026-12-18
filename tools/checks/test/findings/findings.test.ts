@@ -125,30 +125,49 @@ describe('findings --schema', () => {
     expect(checkSchema(noTable)).toEqual([expect.stringContaining('no table')]);
   });
 
-  it('takes a folder that holds a test file as a proof, and a path with a note after it (T07DS15)', () => {
+  it('refuses a folder as a proof, even one that holds test files, and a path with a note or a second path after it', () => {
     const tm = readFileSync(join(valid, THREAT_MODEL), 'utf8');
     expect(tm).toContain('proofs/handoff.txt');
+    // A folder that holds a test file is no proof: a proof names one test file.
     const folder = sample((r) => {
       mkdirSync(join(r, 'proofs', 'suite'));
       writeFileSync(join(r, 'proofs', 'suite', 'one.test.ts'), '');
       editText(r, THREAT_MODEL, (t) =>
-        t.replace('proofs/handoff.txt', 'proofs/handoff.txt` (case 1), `proofs/suite'),
+        t.replace('proofs/handoff.txt', 'proofs/handoff.txt`, `proofs/suite'),
       );
     });
-    expect(checkSchema(folder)).toEqual([]);
-    // A folder without a test file, and a path that does not exist before its note, still fail.
+    expect(checkSchema(folder)).toEqual([
+      expect.stringContaining('proof proofs/suite is no test file that exists'),
+    ]);
+    // Control: the test file in that folder, named, is a proof.
+    const file = sample((r) => {
+      mkdirSync(join(r, 'proofs', 'suite'));
+      writeFileSync(join(r, 'proofs', 'suite', 'one.test.ts'), '');
+      editText(r, THREAT_MODEL, (t) =>
+        t.replace('proofs/handoff.txt', 'proofs/handoff.txt`, `proofs/suite/one.test.ts'),
+      );
+    });
+    expect(checkSchema(file)).toEqual([]);
+    // A folder without a test file fails as well.
     const empty = sample((r) => {
       mkdirSync(join(r, 'proofs', 'empty'));
       writeFileSync(join(r, 'proofs', 'empty', 'notes.md'), '');
       editText(r, THREAT_MODEL, (t) => t.replace('proofs/handoff.txt', 'proofs/empty'));
     });
     expect(checkSchema(empty)).toEqual([expect.stringContaining('proofs/empty')]);
-    const gone = sample((r) =>
+    // A note after the path, or a second path in the same item, is not read past: the item fails.
+    const noted = sample((r) =>
       editText(r, THREAT_MODEL, (t) =>
-        t.replace('proofs/handoff.txt', 'proofs/gone.txt` (cases 1 to 3'),
+        t.replace('proofs/handoff.txt', 'proofs/handoff.txt` (cases 1 to 3'),
       ),
     );
-    expect(checkSchema(gone)).toEqual([expect.stringContaining('proofs/gone.txt is no test')]);
+    expect(checkSchema(noted)).toEqual([expect.stringContaining('(cases 1 to 3')]);
+    const second = sample((r) =>
+      editText(r, THREAT_MODEL, (t) =>
+        t.replace('proofs/handoff.txt', 'proofs/handoff.txt` `proofs/gone.txt'),
+      ),
+    );
+    expect(checkSchema(second)).toEqual([expect.stringContaining('proofs/gone.txt')]);
   });
 
   it('fails without the findings file', () => {

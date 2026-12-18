@@ -31,6 +31,7 @@ import {
 import type { Need } from '@erp/formula';
 import { evaluatePlan } from '@erp/formula/eval';
 import {
+  type AccessPolicy,
   type ComputedValue,
   type Expr,
   ExprError,
@@ -410,11 +411,26 @@ export function applyDefaults<T>(
   return (added ? out : values) as T;
 }
 
-/** What `computeStored` needs of its caller: the schema, the clock and the writing user. */
+/**
+ * What `computeStored` needs of its caller: the schema, the clock and the writing user, and for a
+ * user's save the saver's policy (the store's, made effective by `effectivePolicy`).
+ */
 export interface ComputeContext {
   schema: SchemaView;
   now: () => Date;
   actor: { userId: string | null };
+  /** The saver's effective policy: the fields it hides never refuse a save (`computeStored`). */
+  policy?: AccessPolicy;
+}
+
+/**
+ * The fields of `type` that `policy` hides (`hidden` of the type's policy, or of `all`); none
+ * without a policy. Under an effective policy this includes every computed field that reads a
+ * hidden field (permissions.md §3.10).
+ */
+function hiddenFieldsOf(policy: AccessPolicy | undefined, type: RecordTypeDef): Set<string> {
+  const hidden = (policy?.types[type.id] ?? policy?.all)?.hidden;
+  return new Set(Array.isArray(hidden) ? hidden.filter((id) => typeof id === 'string') : []);
 }
 
 /** True when `type` has a `save` field, so a write computes before it writes. */
@@ -449,6 +465,13 @@ export async function txTime(tx: SqlRunner): Promise<string> {
  * `fillNumbers`), which has nobody to refuse to and is retried by its job; there `currency_mix`
  * gives `null` like any other error, so one record whose inputs mix currencies cannot stop the
  * job for good (docs/DECISIONS.md, T07DS05a review).
+ *
+ * A `save` field that `ctx.policy` hides from the saver never refuses either: its `currency_mix`
+ * gives `null` as for a system write. A refusal would name a field the saver may not see, and
+ * whether it happens depends on the hidden inputs (trying currencies would reveal the currency of
+ * a hidden money field); so the saver's answer is the same whatever the hidden values are. Every
+ * field that reads a hidden field is hidden too (`effectivePolicy`), so no visible field reads the
+ * `null` (docs/DECISIONS.md, T07D review repair).
  */
 export function computeStored(
   ctx: ComputeContext,
@@ -466,7 +489,8 @@ export function computeStored(
     userId: ctx.actor.userId,
     currencyDigits,
   };
-  return evaluateSave(type, row, plans, plans.order, base, opts.system === true);
+  const quiet = opts.system === true ? true : hiddenFieldsOf(ctx.policy, type);
+  return evaluateSave(type, row, plans, plans.order, base, quiet);
 }
 
 /** The context of an evaluation: the clock, the user and the digits of each currency. */
@@ -475,7 +499,8 @@ type EvalBase = Parameters<typeof rowContext>[2];
 /**
  * The evaluation of `computeStored`, for the `save` fields among `fieldIds` (in the order given,
  * which is `order` or a part of it): each reads the values computed before it; the other values
- * are those of `row`. `system`: `currency_mix` gives `null` instead of a refusal.
+ * are those of `row`. `quiet`: `true` (a system write) or the set of fields hidden from the saver;
+ * for those `currency_mix` gives `null` instead of a refusal.
  */
 function evaluateSave(
   type: RecordTypeDef,
@@ -483,7 +508,7 @@ function evaluateSave(
   plans: TypeFormulaPlans,
   fieldIds: readonly string[],
   base: EvalBase,
-  system: boolean,
+  quiet: true | ReadonlySet<string>,
 ): Record<string, FieldValue | null> {
   const out: Record<string, FieldValue | null> = {};
   const fields = new Map<string, FieldDef>(type.fields.map((f) => [f.id, f]));
@@ -493,7 +518,7 @@ function evaluateSave(
     const plan = plans.computed.get(fieldId);
     if (field === undefined || plan === undefined || plan.mode !== 'save') continue;
     const result = evaluatePlan(plan.plan, rowContext(type, whole, base));
-    if (result.error === 'currency_mix' && !system) {
+    if (result.error === 'currency_mix' && quiet !== true && !quiet.has(fieldId)) {
       throw new ValidationError([{ path: fieldId, code: 'currency_mix' }]);
     }
     const value = result.error === undefined ? fromFValue(field, result.value) : undefined;
@@ -1472,10 +1497,10 @@ const isLoadRefusal = (e: unknown): boolean =>
  * stored value (hidden ones included) after `computeStored`, on `update` the merged row. What a
  * rule reads of other records (`via`, rollups) is loaded through `systemReader` on `tx`, so its
  * inputs are read without the saver's field rules (design 2.24). A result other than `true` gives
- * the issue `{ path: rule.fieldId ?? '', code: 'rule_failed', ruleId }`; an evaluation error, an
- * input that could not be read in full (`partial`), or a refusal of the store while its inputs
- * load, `code: 'rule_error'`: a rule never passes by
- * failing. All failed rules are thrown together as one `ValidationError`, whose issues carry no
+ * the issue `{ path: rule.fieldId ?? '', code: 'rule_failed', ruleId }` (`path: ''` also when
+ * `rule.fieldId` is a field the saver's policy hides, so a refusal never names it); an evaluation
+ * error, an input that could not be read in full (`partial`), or a refusal of the store while its
+ * inputs load, `code: 'rule_error'`: a rule never passes by failing. All failed rules are thrown together as one `ValidationError`, whose issues carry no
  * value and no message (the client shows the configuration's message by `ruleId`).
  */
 export async function checkRules(
@@ -1496,8 +1521,9 @@ export async function checkRules(
     currencyDigits,
   };
   const issues: ValidationIssue[] = [];
+  const hidden = hiddenFieldsOf(ctx.policy, type);
   for (const rule of rules) {
-    const path = rule.fieldId ?? '';
+    const path = rule.fieldId === undefined || hidden.has(rule.fieldId) ? '' : rule.fieldId;
     let code: 'rule_failed' | 'rule_error' | undefined;
     try {
       // `loadNeeds` calls only the members of `SystemReader`.

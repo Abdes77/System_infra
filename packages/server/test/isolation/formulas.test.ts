@@ -17,6 +17,12 @@
 // (`x_k5_rule`) and a role that may save the shared type without seeing the name (`x_k5_saver`,
 // given to A's spare user). Each case has a control. Case 7's rollup over 100,000 records is in
 // `formulas.slow.test.ts` (ERP_SLOW_TESTS=1).
+//
+// The T07D review repair adds case 5b: a type `x_k9` with a money fee hidden from the saver, a
+// `save` total over it (hidden too, effectivePolicy), a `save` sum over visible fields and rules
+// shown at the hidden fee and at a visible field. The saver's `currency_mix` on the hidden total
+// refuses nothing whatever the fee's currency, and a rule refusal shows the hidden fee as path "";
+// the visible sum and rule, and A's owner who sees the fee, are the controls.
 import './faults.ts';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
@@ -611,6 +617,202 @@ describe('computed values sent, rules read as the system, the formula jobs, limi
     });
     expect(saved.values[w.a.ids.uniqueFieldId]).toBe(`k5f-${s()}`);
     expect(saved.values[nameId()]).toBeUndefined();
+    await expectBUnchanged();
+  });
+
+  it('T07D attack 5b (review repair): a save field or a rule over a field hidden for the saver never names it, and currency_mix of a hidden save field refuses nothing whatever the hidden currency', async () => {
+    const asSaver = () => ({ host: w.a.ids.host, cookie: saver.cookie });
+    const k9 = {
+      type: newId(),
+      amount: newId(),
+      fee: newId(),
+      extra: newId(),
+      note: newId(),
+      total: newId(),
+      sum: newId(),
+      role: newId(),
+      all: newId(),
+      hiddenRule: newId(),
+      shownRule: newId(),
+    };
+    const field = (id: string, key: string, body: Record<string, unknown>) => ({
+      op: 'add',
+      object: { id, kind: 'field', key, body: { typeId: k9.type, name: { en: key }, ...body } },
+    });
+    // `x_k9_total` reads the hidden `x_k9_fee`, so it is hidden from the saver too
+    // (effectivePolicy); `x_k9_sum` reads visible fields only. One rule is shown at the hidden
+    // fee, one at the visible extra.
+    await publishInA([
+      {
+        op: 'add',
+        object: {
+          id: k9.type,
+          kind: 'record_type',
+          key: 'x_k9',
+          body: {
+            name: { en: 'x_k9' },
+            pluralName: { en: 'x_k9s' },
+            storage: 'json',
+            labelFieldId: k9.note,
+            rules: [
+              {
+                id: k9.hiddenRule,
+                check: 'x_k9_note <> "rh"',
+                message: { en: 'k9 hidden rule' },
+                fieldId: k9.fee,
+              },
+              {
+                id: k9.shownRule,
+                check: 'x_k9_note <> "rv"',
+                message: { en: 'k9 shown rule' },
+                fieldId: k9.extra,
+              },
+            ],
+          },
+        },
+      },
+      field(k9.note, 'x_k9_note', { type: 'text', order: 1 }),
+      field(k9.amount, 'x_k9_amount', { type: 'money', order: 2 }),
+      field(k9.fee, 'x_k9_fee', { type: 'money', order: 3 }),
+      field(k9.extra, 'x_k9_extra', { type: 'money', order: 4 }),
+      field(k9.total, 'x_k9_total', {
+        type: 'money',
+        order: 5,
+        computed: { formula: 'x_k9_amount + x_k9_fee' },
+      }),
+      field(k9.sum, 'x_k9_sum', {
+        type: 'money',
+        order: 6,
+        computed: { formula: 'x_k9_amount + x_k9_extra' },
+      }),
+      {
+        op: 'add',
+        object: {
+          id: k9.role,
+          kind: 'role',
+          key: 'x_k9_saver',
+          body: {
+            name: { en: 'x_k9_saver' },
+            grants: {},
+            rules: {
+              [k9.type]: {
+                read: { allow: true },
+                create: { allow: true },
+                update: { allow: true },
+                fields: { [k9.fee]: 'hidden' },
+              },
+            },
+          },
+        },
+      },
+      {
+        op: 'add',
+        object: {
+          id: k9.all,
+          kind: 'role',
+          key: 'x_k9_all',
+          body: {
+            name: { en: 'x_k9_all' },
+            grants: {},
+            rules: {
+              [k9.type]: {
+                read: { allow: true },
+                create: { allow: true },
+                update: { allow: true },
+              },
+            },
+          },
+        },
+      },
+    ]);
+    // The saver may not see the fee; A's owner, who sees everything of the new type, makes the
+    // records and is the control.
+    await setUserRoles(w.a.db, seedActor, w.a.ids.spareId, [k.saver, k9.role]);
+    await setUserRoles(w.a.db, seedActor, w.a.ids.ownerId, [w.shared.roleId, k9.all]);
+    const money = (amount: number, currency: string) => ({ amount, currency });
+    const create = async (currency: string) =>
+      ok<Row>(asA(), 'records.create', {
+        typeId: k9.type,
+        values: {
+          [k9.note]: `k9-${currency}`,
+          [k9.amount]: money(100, currency),
+          [k9.fee]: money(5, currency),
+          [k9.extra]: money(1, currency),
+        },
+      });
+    const inEur = await create('EUR');
+    const inUsd = await create('USD');
+    expect(inUsd.values[k9.total]).toEqual(money(105, 'USD'));
+    const getK9 = (id: string) => ok<Row>(asA(), 'records.get', { typeId: k9.type, id });
+    const update = (as: { host: string; cookie: string }, row: Row, values: unknown) =>
+      callAs(fresh, as, 'records.update', {
+        typeId: k9.type,
+        id: row.id,
+        expectedVersion: row.version,
+        values,
+      });
+    const issues = (res: Answer) => (res.data as { data?: { issues?: unknown } }).data?.issues;
+    const hiddenIds = [k9.fee, k9.total, 'x_k9_fee', 'x_k9_total', 'k9 hidden rule'];
+
+    // 1. currency_mix: the saver moves amount and extra to USD on both records. The total reads
+    // the hidden fee (EUR on one, USD on the other): the answer is the same for both, a save.
+    const answers: unknown[] = [];
+    for (const row of [inEur, inUsd]) {
+      const res = await update(asSaver(), row, {
+        [k9.amount]: money(200, 'USD'),
+        [k9.extra]: money(2, 'USD'),
+      });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      const text = JSON.stringify(res.data);
+      for (const leak of hiddenIds) expect(text, leak).not.toContain(leak);
+      const saved = res.data as Row;
+      expect(saved.version).toBe(2);
+      answers.push({ ...saved.values, [k9.note]: null });
+    }
+    expect(answers[0]).toEqual(answers[1]);
+    // What is stored: no total where the currencies mix, the sum where they do not.
+    const eurNow = await getK9(inEur.id);
+    const usdNow = await getK9(inUsd.id);
+    expect(eurNow.values[k9.total]).toBeUndefined();
+    expect(eurNow.values[k9.fee]).toEqual(money(5, 'EUR'));
+    expect(usdNow.values[k9.total]).toEqual(money(205, 'USD'));
+    expect(usdNow.values[k9.sum]).toEqual(money(202, 'USD'));
+    // Control: a mix in the visible sum refuses the saver, naming the sum and nothing hidden.
+    const visible = await update(asSaver(), usdNow, { [k9.amount]: money(300, 'GBP') });
+    expect(visible.status, JSON.stringify(visible.data)).toBe(422);
+    expect(issues(visible)).toEqual([{ path: k9.sum, code: 'currency_mix' }]);
+    for (const leak of hiddenIds) expect(JSON.stringify(visible.data), leak).not.toContain(leak);
+    // Control: the owner, who sees the fee, is refused at the total.
+    const owner = await update(asA(), eurNow, {
+      [k9.amount]: money(300, 'GBP'),
+      [k9.extra]: money(3, 'GBP'),
+    });
+    expect(owner.status, JSON.stringify(owner.data)).toBe(422);
+    expect(issues(owner)).toEqual([{ path: k9.total, code: 'currency_mix' }]);
+    expect(await getK9(inEur.id)).toEqual(eurNow);
+    expect(await getK9(inUsd.id)).toEqual(usdNow);
+
+    // 2. A rule shown at the hidden fee refuses the saver with path ""; one shown at the visible
+    // extra names it. The owner sees both named.
+    const hiddenRule = await update(asSaver(), usdNow, { [k9.note]: 'rh' });
+    expect(hiddenRule.status, JSON.stringify(hiddenRule.data)).toBe(422);
+    expect(issues(hiddenRule)).toEqual([{ path: '', code: 'rule_failed', ruleId: k9.hiddenRule }]);
+    for (const leak of hiddenIds) {
+      expect(JSON.stringify(hiddenRule.data), leak).not.toContain(leak);
+    }
+    const shownRule = await update(asSaver(), usdNow, { [k9.note]: 'rv' });
+    expect(shownRule.status, JSON.stringify(shownRule.data)).toBe(422);
+    expect(issues(shownRule)).toEqual([
+      { path: k9.extra, code: 'rule_failed', ruleId: k9.shownRule },
+    ]);
+    const ownerRule = await update(asA(), usdNow, { [k9.note]: 'rh' });
+    expect(ownerRule.status, JSON.stringify(ownerRule.data)).toBe(422);
+    expect(issues(ownerRule)).toEqual([
+      { path: k9.fee, code: 'rule_failed', ruleId: k9.hiddenRule },
+    ]);
+    expect(await getK9(inUsd.id)).toEqual(usdNow);
+    await setUserRoles(w.a.db, seedActor, w.a.ids.spareId, [k.saver]);
+    await setUserRoles(w.a.db, seedActor, w.a.ids.ownerId, [w.shared.roleId]);
     await expectBUnchanged();
   });
 

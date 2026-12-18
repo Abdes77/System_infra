@@ -1,7 +1,8 @@
 // Stored at save (step T07DS05; docs/design/part-07.md 2.21, 2.23, 2.26, 4.7; records.md §6.8,
 // §6.9; permissions.md §4.1, §4.2). Every create and update stores the values of the type's
 // `save` fields, computed on the row being written; a sent value of a computed field is dropped;
-// `currency_mix` refuses; any other evaluation error stores no value. The store's system writes
+// `currency_mix` refuses (for a field hidden from the saver it stores no value, T07D review
+// repair); any other evaluation error stores no value. The store's system writes
 // (`applyDeleteRules` with `clear`, `fillNumbers`) recompute too. On both storage settings, with
 // column-backed computed fields (`text` and `money` of the table type) and computed fields in
 // `extra` or `data`; `pnpm test:legacy` runs the legacy layout. Each case has a tenant of its own.
@@ -395,6 +396,104 @@ describe.each(STORAGES)('values stored at save on %s storage', (storage) => {
       `select count(*)::int as n from tenant.audit_log where action like 'record.%'`,
     );
     expect(audits[0]?.n).toBe(1);
+  });
+
+  it('currency_mix of a save field hidden from the saver gives no value, whatever the hidden input; a visible one still refuses', async () => {
+    const { db, schema, type } = await world();
+    const system = storeOf(db, schema);
+    const money = fieldOf(type, 'money');
+    const fee = fieldOf(type, 'fee');
+    const usd = (amount: number) => ({ amount, currency: 'USD' });
+    // `money` is `price + fee`: hidden from a saver who may not see `fee` (effectivePolicy).
+    const saver = storeOf(db, schema, rolePolicy(schema, type.id, { hidden: [fee] }));
+    const inEur = await system.create(type.id, {
+      values: byKey(type, { price: eur(1), fee: eur(5) }),
+    });
+    const inUsd = await system.create(type.id, {
+      values: byKey(type, { price: usd(1), fee: usd(5) }),
+    });
+    // The same save on both: the answer is the same whether `fee` mixes with it or not.
+    const answers = [];
+    for (const row of [inEur, inUsd]) {
+      const saved = await saver.update(type.id, row.id, {
+        expectedVersion: 1,
+        values: byKey(type, { price: usd(7) }),
+      });
+      expect(saved.version).toBe(2);
+      expect(Object.keys(saved.values)).not.toContain(money);
+      expect(Object.keys(saved.values)).not.toContain(fee);
+      answers.push(pick(type, saved.values, ['price', 'money', 'fee']));
+    }
+    expect(answers[0]).toEqual(answers[1]);
+    // Stored: no value where the currencies mix, the sum where they do not.
+    expect(pick(type, await storedOf(db, schema, type, inEur.id), ['money'])).toEqual({
+      money: null,
+    });
+    expect(pick(type, await storedOf(db, schema, type, inUsd.id), ['money'])).toEqual({
+      money: usd(12),
+    });
+    // Control: a saver who sees `fee` (another field hidden) is refused, naming `money`.
+    const seeing = storeOf(
+      db,
+      schema,
+      rolePolicy(schema, type.id, { hidden: [fieldOf(type, 'qty')] }),
+    );
+    const refused = await errorOf(
+      seeing.update(type.id, inUsd.id, {
+        expectedVersion: 2,
+        values: byKey(type, { price: eur(7) }),
+      }),
+    );
+    expect(issuesOf(refused)).toEqual([{ path: money, code: 'currency_mix' }]);
+  });
+
+  it('on create too: currency_mix of a hidden save field over a hidden default gives no value, whatever the default; a saver who sees it is refused', async () => {
+    const { tenant, db, schema, type } = await world();
+    const money = fieldOf(type, 'money');
+    const fee = fieldOf(type, 'fee');
+    const usd = (amount: number) => ({ amount, currency: 'USD' });
+    // The hidden `fee` gets its value from a default the saver cannot see (EUR or USD).
+    const withFee = (currency: string): SchemaView => ({
+      types: schema.types.map((t) =>
+        t.id !== type.id
+          ? t
+          : {
+              ...t,
+              fields: t.fields.map((f) =>
+                f.id === fee
+                  ? { ...f, defaultValue: { formula: `ROUND(MONEY(5, "${currency}"), 2)` } }
+                  : f,
+              ),
+            },
+      ),
+    });
+    const answers = [];
+    const ids: string[] = [];
+    for (const currency of ['EUR', 'USD']) {
+      const s = withFee(currency);
+      const saver = storeOf(db, s, rolePolicy(s, type.id, { hidden: [fee] }));
+      const created = await saver.create(type.id, { values: byKey(type, { price: usd(7) }) });
+      expect(Object.keys(created.values)).not.toContain(money);
+      expect(Object.keys(created.values)).not.toContain(fee);
+      answers.push(pick(type, created.values, ['price', 'money', 'fee']));
+      ids.push(created.id);
+    }
+    expect(answers[0]).toEqual(answers[1]);
+    expect(
+      pick(type, await storedOf(db, schema, type, ids[0] as string), ['money', 'fee']),
+    ).toEqual({ money: null, fee: eur(500) });
+    // 5.00 USD is 500 minor units: 7 + 500.
+    expect(pick(type, await storedOf(db, schema, type, ids[1] as string), ['money'])).toEqual({
+      money: usd(507),
+    });
+    // Control: a saver who sees `fee` is refused on create, naming `money`, nothing written.
+    const s = withFee('EUR');
+    const seeing = storeOf(db, s, rolePolicy(s, type.id, { hidden: [fieldOf(type, 'qty')] }));
+    const refused = await errorOf(
+      seeing.create(type.id, { values: byKey(type, { price: usd(7) }) }),
+    );
+    expect(issuesOf(refused)).toEqual([{ path: money, code: 'currency_mix' }]);
+    expect(await countOf(tenant, db, type)).toBe(2);
   });
 
   it('div_zero stores no value and removes an old one', async () => {
