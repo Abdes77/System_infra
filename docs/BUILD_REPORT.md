@@ -3069,3 +3069,43 @@ Frozen files changed, each with its `- CONTRACT` line in `docs/DECISIONS.md` and
 | `docs/contracts/configuration.md` | §5.5, §5.8 | `autobuild/reports/T07DS15.review.md` |
 
 Not met or not verified: the screens of Q7.68 to Q7.71 and the browser proof of Q7.73 are deferred by owner rule 16 (`autobuild/UI_DEFERRED.md`). No real tenant has the feature `records.formulas`; the plan entry is `docs/HUMAN_TODO.md` item 12.T07D-1.
+
+## Final build, track TDSN
+
+Track TDSN made the look of the app data: design packs, a provider that applies the chosen pack live, two shell layouts, a check that keeps colours in tokens, and a way for a workspace and for staff to choose a pack. On resume it added QDSN.8: the `/` and `/p/` pages keep the previous content until their data is there. The acceptance (TDSNS14b, blocked on the shallow checkout; repeated as TDSNS14c on a full clone and accepted) ran the short suites on the final code; the long ones (K4, `pnpm test:pwa`, the browser suite) are measured by the gate.
+
+What the track adds:
+
+- Design packs as data: `@erp/config/design` (schema version 1, registry), with the two packs `default` (today's look, token for token) and `compact-dark-topbar` (TDSNS01, TDSNS02, TDSNS11).
+- The provider (`AppliedDesign`, `data-design`) that applies a pack and a layout live without reload or remount, and the shell layouts `sidebar` and `topbar` (TDSNS03, TDSNS04). Components read tokens only (TDSNS05).
+- The `design-colors` check with its allow list and six selftest fixtures (TDSNS06).
+- The feature `design.packs` (off by default) with the four procedures `design.settingsGet`, `design.settingsSet`, `design.platformGet` and `design.platformSet`, the permission `design.manage` for staff, the table `tenant.design_settings`, `platform.design_settings` with `platform_api.design_default`, and the `/api/design/default` routes (TDSNS07 to TDSNS09). Both apps apply the chosen pack live (TDSNS12).
+- QDSN.8, added on resume: TDSNS15's loaders of `/` and `/p/`, with TDSNS14a's repair. A start from the device copy waits for no read, so the stored rows show again before `me.get` and `config.resolved`.
+
+What changes for people using the app:
+
+- No look changes until staff choose another default, or a workspace with `design.packs` chooses a pack.
+- No new screen (the pickers are deferred, `autobuild/UI_DEFERRED.md`).
+- `/` with a home page and the `/p/` pages keep the previous page until their data is there, instead of an empty area or the blocks' loading texts.
+- A start from the device copy draws the stored rows at once, as before.
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KDSN1 pack default equals today's look | token snapshot equal to `styles.css`, every token read, old/new class pairs equal; browser suite unchanged | design tests part of `pnpm verify` (927 files, 32,626 tests, 0 failed); suite files unchanged since the last merge of main | pass; the browser suite is measured by the gate |
+| KDSN2 switch without reload or remount | design-switch tests in `@erp/ui` and both apps | pass in `pnpm verify` | pass |
+| KDSN4 (QDSN.8) previous content kept | `apps/client/test/page-data-pages.test.tsx`; guards unchanged | pass in `pnpm verify` | pass |
+| K1 isolation leaks | 0 leaks over at least 40 cases | 0 leaks, 1,514 cases, 66 of 66 tables, 133 of 133 procedures, 32 of 32 jobs | pass |
+| K2 permission matrix | 100% of at least 500 cases | 100%, 12,134 of 12,134 | pass |
+| K6 navigation p95 / shell | p95 at most 150 ms and main + 15 ms; shell at most 350 kB and main + 5 kB gzip | 64.6 ms and 302.45 kB gzip; main (15 December 2026): 57 ms and 297.79 kB, so +7.6 ms and +4.66 kB | pass |
+| `pnpm verify` | exit 0 | exit 0 in 844.0 s on the first run of TDSNS14c (TDSNS14b's first run had failed on one test file, `packages/server/test/record-jobs/fields-reconcile.test.ts`, `deadlock detected` while purging its test tenant, under load; it passed when run again) | pass |
+| K4 requests failed during an upgrade | 0 failed of at least 5,000 | measured by the gate (`pnpm kpi:k4 --gate`, key `K4` of `autobuild/kpi.json`) | gate |
+| `pnpm test:pwa` | exit 0 | measured by the gate | gate |
+| `pnpm test:e2e` | at least `minPassed` of `tools/accept/suites.json`, nothing failed, flaky or skipped, at most 35.0 minutes | measured by the gate, log `.tmp/tdsn-e2e-gate.log` | gate |
+
+The steps done: TDSNS01 to TDSNS13, TDSNS15, TDSNS14a, TDSNS14b and TDSNS14c. TDSNS14 was blocked: the three tests of `e2e/device/warm-start.spec.ts` failed because TDSNS15's `/p/` loader waited for the page's reads on a start from the device copy. TDSNS14a repaired the loader (no wait when no shell holds the runtime client yet and a device boot exists), and TDSNS14b replaced TDSNS14 as the acceptance but was blocked only because the checkout was shallow (`frozen.mjs --reviewed` could not find old merge commits); TDSNS14c repeated it on a full clone, where `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed` pass.
+
+The independent reviews: TDSNS10 reviewed TDSNS07 to TDSNS09 and the merge's isolation lines (the tenant table's RLS and grants, the definer function, the feature gate, support sessions, the shut stage, the restore kind). It found one real problem, repaired with a test that failed before: the audit's `previous` of `design.platformSet` could name the wrong pack under concurrent writes; the insert now runs first and the row is locked before it is read. No high or medium finding remains and no frozen contract changed. The review of TDSNS14a found no change needed, and confirmed by mutation that the three warm-start tests of the unit file fail without the repair.
+
+Not verified: the look of `compact-dark-topbar` in a real browser, since no browser test was added (colours and switching are proven in component tests only); the pickers for a workspace and for staff, deferred until the owner's mockups. K4, `pnpm test:pwa` and the full browser suite were not run by this step.
+
+Left to the chain session: the Fable second look of TDSNS10 (`autobuild/FABLE_OWED.md`), quoting the gate's K4 (`kpi.json` key `K4`), `pnpm test:pwa` and browser-suite (`.tmp/tdsn-e2e-gate.log`) results.

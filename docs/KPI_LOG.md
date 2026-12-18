@@ -852,13 +852,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-17 | TVSP close | KVSP1 | 898.3 s warm, 973.0 s cold (TURBO_FORCE=true), 903.6 s warm; 3 test workers on 4 CPUs | under the 1,000 s limit after the closing repair (one CPU left to PostgreSQL); the readings of TVSPS06 had 4 workers |
 | 2026-12-17 | TVSP close | KVSP1 | GitHub verify of the pull request: 741.7 s (typecheck 38.8, lint 4.0, check 50.1; job 50048232145, 4 vCPUs) | main's last GitHub verify 1,036 s (run 48975262326): not slower |
 | 2026-12-17 | TVSP close | KVSP2 | 905 files, 32,444 tests (30 skipped) | 2 more than TVSPS06: the pins of workersFor and lanesFor; none of the baseline lost |
-| 2026-12-18 | T19AS10 | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 25 ms, p95 661 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
-| 2026-12-18 | T19AS10 | K4 | 0 failed of 5116; old session worked; jobs 1535 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 22 ms, p95 380 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
-| 2026-12-18 | T19AS10 | K4 | 0 failed of 5106; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 30 ms, p95 721 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
-| 2026-12-18 | T19AS12 | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 25 ms, p95 474 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
-| 2026-12-18 | T19AS12 | K4 | 0 failed of 5106; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 23 ms, p95 559 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
-| 2026-12-18 | T19AS12 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 28 ms, p95 570 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
-| 2026-12-18 | T19AS12 | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 33 ms, p95 594 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-17 | TOAUS01 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 85 ms, p95 3501 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-17 | TOAUS01 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 31 ms, p95 1016 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-18 | TOAUS11 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 19 ms, p95 457 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
@@ -954,7 +947,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | TSET close (round 4) | K2 | 100 % (12299 of 12299 matrix cases pass, 0 fail) | target met after the merge of main 7b85c570; pnpm kpi:k2 --gate |
 | 2026-12-18 | TSET close (round 4) | KT1 | KT1 median 0.604 ms (200 settings, one tenant, after the first read, median of 20) | target met (at most 5 ms); KT1=1 pnpm test packages/server/test/settings-module/resolver.test.ts; ported tests 10 files, 190 tests pass |
 | 2026-12-18 | TSET close (round 4) | Browser suite | 184 passed, 0 failed in 33.1 min (1,994 s); git diff --stat origin/main...HEAD -- e2e prints nothing | target met; pnpm test:e2e after the merge of main 7b85c570 |
-| 2026-12-18 | S083 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 59 ms, p95 3101 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-18 | TOAU-close2 | K3 | list p95 46.4 ms; total 677.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-18 | TOAU-close2 | K4 | 0 failed of 5116; old session worked; jobs 1535 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 30 ms, p95 637 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
 | 2026-12-18 | TOAU-close2 | K5 | signup 6.12 s; provisioning 1.02 s | target met; mock payment; browser test e2e/signup.spec.ts |
@@ -990,4 +982,29 @@ fails unless this table has a row for that KPI.
 | 2026-12-17 | T07DS16 | KD1 | create p95 8.81 ms with 10 save fields and 10 rules, 7.40 ms without: 1.41 ms more (300 creates each) | target met |
 | 2026-12-17 | T07DS16 | KD2 | 5622 records per second (20000 records, 3 save fields, 40 slices of 500 in 3.56 s) | target met |
 | 2026-12-17 | T07DS16 | KD3 | list p95 17.41 ms with 5 ready save fields, 17.14 ms without: 101.6 % (5000 records, 200 lists each) | target met |
-| 2026-12-18 | S083 | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 34 ms, p95 1872 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | S081 | K6 | navigation p95 62.6 ms; shell 302.15 kB gzip | target met; visited p95 62.6 ms, hovered p95 53.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | S081 | K6 | navigation p95 48.5 ms; shell 302.15 kB gzip | target met; visited p95 48.5 ms, hovered p95 46.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | S081 | K6 | navigation p95 59.4 ms; shell 302.13 kB gzip | target met; visited p95 55.1 ms, hovered p95 59.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | TDSNS15 | K6 | navigation p95 56.4 ms; shell 302.74 kB gzip | target met; visited p95 56.4 ms, hovered p95 45.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | S081 | K6 | navigation p95 54.4 ms; shell 302.73 kB gzip | target met; visited p95 54.4 ms, hovered p95 38.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | S081 | K6 | navigation p95 50.2 ms; shell 302.75 kB gzip | target met; visited p95 50.2 ms, hovered p95 42 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TDSNS14a | K6 | navigation p95 76.4 ms; shell 302.45 kB gzip | target met; visited p95 76.4 ms, hovered p95 60.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TDSNS14a | K6 | navigation p95 82.8 ms; shell 302.45 kB gzip | target met; visited p95 82.8 ms, hovered p95 52.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TDSNS14a | K6 | navigation p95 87.6 ms; shell 302.45 kB gzip | target met; visited p95 87.6 ms, hovered p95 62.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TDSNS14a | K6 | navigation p95 72.1 ms; shell 302.45 kB gzip | target met; visited p95 72.1 ms, hovered p95 62.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TDSNS14a | K6 | navigation p95 80.6 ms; shell 302.44 kB gzip | target met; visited p95 80.6 ms, hovered p95 71.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TDSNS14a | K6 | navigation p95 79.7 ms; shell 302.44 kB gzip | target met; visited p95 79.7 ms, hovered p95 56.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TDSNS14a | K6 | navigation p95 82.3 ms; shell 302.45 kB gzip | target met; visited p95 82.3 ms, hovered p95 65.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TDSNS14a | K6 | navigation p95 98.4 ms; shell 302.45 kB gzip | target met; visited p95 74.1 ms, hovered p95 98.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TDSNS14a | K6 | navigation p95 85.6 ms; shell 302.45 kB gzip | target met; visited p95 67.7 ms, hovered p95 85.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TDSNS14a | K6 | navigation p95 61.2 ms; shell 302.45 kB gzip | target met; visited p95 61.2 ms, hovered p95 55.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 51.5 ms; shell 302.45 kB gzip | target met; visited p95 51.5 ms, hovered p95 37.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 45.8 ms; shell 302.45 kB gzip | target met; visited p95 45.8 ms, hovered p95 45 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 50.9 ms; shell 302.45 kB gzip | target met; visited p95 50.9 ms, hovered p95 46.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 65.8 ms; shell 302.45 kB gzip | target met; visited p95 65.8 ms, hovered p95 42.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 64.6 ms; shell 302.45 kB gzip | target met; visited p95 64.6 ms, hovered p95 42.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 56.3 ms; shell 302.45 kB gzip | target met; visited p95 56.3 ms, hovered p95 45.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S083 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 29 ms, p95 1159 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S081 | K6 | navigation p95 78.9 ms; shell 303.63 kB gzip | target met; visited p95 78.9 ms, hovered p95 50 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S083 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 411 ms, p95 4994 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S081 | K6 | navigation p95 80.5 ms; shell 303.7 kB gzip | target met; visited p95 80.5 ms, hovered p95 43.9 ms; browser test e2e/perf/navigation.spec.ts |

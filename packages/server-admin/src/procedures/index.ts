@@ -18,6 +18,7 @@ import {
   creditsWaive,
 } from './credits.ts';
 import { tenantsDelete } from './delete.ts';
+import { designPlatformGet, designPlatformSet } from './design.ts';
 import { emailOpsDomains, emailOpsPause, emailOpsPaused, emailOpsResume } from './email.ts';
 import { tenantsExport } from './export.ts';
 import { jobsDiscard, jobsFailures, jobsOverview, jobsRetry } from './jobs.ts';
@@ -166,6 +167,7 @@ export const implemented: Tree = {
     get: tenantRestoreGet,
     list: tenantRestoreList,
   },
+  design: { platformGet: designPlatformGet, platformSet: designPlatformSet },
 };
 
 type Implementer = {

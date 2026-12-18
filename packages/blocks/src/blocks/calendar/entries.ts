@@ -7,11 +7,11 @@ import type { VisibleSource } from './query.ts';
 
 /** The chart palette (as `chart/Component.tsx`): an entry's colour by its option's position. */
 export const CALENDAR_COLORS = [
-  'var(--chart-1, #2563eb)',
-  'var(--chart-2, #16a34a)',
-  'var(--chart-3, #f59e0b)',
-  'var(--chart-4, #dc2626)',
-  'var(--chart-5, #7c3aed)',
+  'var(--chart-1)',
+  'var(--chart-2)',
+  'var(--chart-3)',
+  'var(--chart-4)',
+  'var(--chart-5)',
 ] as const;
 
 /** The colour of an entry: its option's palette colour, or the muted text colour without one. */

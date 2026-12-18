@@ -985,6 +985,24 @@ export const deviceSettings = tenantSchema.table(
   ],
 );
 
+/**
+ * The workspace's own design pack (migration 0060, QDSN.3): a pack key or null (a reset); no
+ * row, null or an unknown key means the platform default. `updatedBy` is null for the system.
+ */
+export const designSettings = tenantSchema.table(
+  'design_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    pack: text('pack'),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check('design_settings_pack_check', sql`${t.pack} ~ '^[a-z][a-z0-9-]{1,39}$'`),
+  ],
+);
+
 // Offline use (part 21, migration 2100). No `offline_settings` row means "not allowed".
 /** The tenant's consent to offline use: one row. `roleIds` null: every member. */
 export const offlineSettings = tenantSchema.table(

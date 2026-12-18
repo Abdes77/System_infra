@@ -93,6 +93,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   connector_calls: { restore: 'keep' },
   push_subscriptions: { restore: 'keep' },
   device_settings: { restore: 'keep' },
+  // TDSN: the workspace's chosen design pack (appearance setting), kept like the device settings.
+  design_settings: { restore: 'keep' },
   offline_settings: { restore: 'keep' },
   offline_working_sets: { restore: 'keep' },
   offline_devices: { restore: 'keep' },
