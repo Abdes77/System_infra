@@ -30,6 +30,12 @@ import {
   overridesSetPlan,
 } from './overrides.ts';
 import { recordStorageTenant } from './record-storage.ts';
+import {
+  settingPresetsAssign,
+  settingPresetsList,
+  settingPresetsRemove,
+  settingPresetsSet,
+} from './setting-presets.ts';
 import { staffMe } from './staff-me.ts';
 import { staffRolesList, staffRolesRemove, staffRolesSave } from './staff-roles.ts';
 import {
@@ -71,7 +77,15 @@ type Tree = { [key: string]: Tree | unknown };
 
 /** The handlers written so far, in the shape of the contract. */
 export const implemented: Tree = {
-  staff: { me: staffMe },
+  staff: {
+    me: staffMe,
+    settingPresets: {
+      list: settingPresetsList,
+      set: settingPresetsSet,
+      remove: settingPresetsRemove,
+      assign: settingPresetsAssign,
+    },
+  },
   staffRoles: { list: staffRolesList, save: staffRolesSave, remove: staffRolesRemove },
   staffUsers: {
     list: staffUsersList,

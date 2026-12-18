@@ -97,15 +97,26 @@ export const tenantDomains = platformSchema.table(
   (t) => [check('tenant_domains_hostname_lower', sql`${t.hostname} = lower(${t.hostname})`)],
 );
 
-export const tenantOverrides = platformSchema.table('tenant_overrides', {
-  tenantId: uuid('tenant_id')
-    .primaryKey()
-    .references(() => tenants.id),
-  features: jsonb('features').notNull().default({}),
-  limits: jsonb('limits').notNull().default({}),
-  graceDays: integer('grace_days').notNull().default(14),
-  graceUntil: at('grace_until'),
-});
+export const tenantOverrides = platformSchema.table(
+  'tenant_overrides',
+  {
+    tenantId: uuid('tenant_id')
+      .primaryKey()
+      .references(() => tenants.id),
+    features: jsonb('features').notNull().default({}),
+    limits: jsonb('limits').notNull().default({}),
+    graceDays: integer('grace_days').notNull().default(14),
+    graceUntil: at('grace_until'),
+    /** The named settings preset staff assigned to the tenant (track TSET, migration 3791). */
+    settingPreset: text('setting_preset'),
+  },
+  (t) => [
+    check(
+      'tenant_overrides_setting_preset_check',
+      sql`${t.settingPreset} ~ '^[a-z][a-z0-9_-]{0,39}$'`,
+    ),
+  ],
+);
 
 export const tenantBilling = platformSchema.table('tenant_billing', {
   tenantId: uuid('tenant_id')
@@ -257,5 +268,34 @@ export const inboxRoutes = platformSchema.table(
     check('inbox_routes_kind_check', sql`${t.kind} ~ '^[a-z][a-z0-9_]{0,39}$'`),
     check('inbox_routes_external_id_len', sql`char_length(${t.externalId}) between 1 and 320`),
     index('inbox_routes_tenant_idx').on(t.tenantId),
+  ],
+);
+
+/**
+ * One setting of a preset (track TSET, migration 3791): `plan:<plan key>` or a named preset,
+ * written by staff; reached by erp_client only through `platform_api.module_setting_presets_of`.
+ */
+export const moduleSettingPresets = platformSchema.table(
+  'module_setting_presets',
+  {
+    preset: text('preset').notNull(),
+    module: text('module').notNull(),
+    key: text('key').notNull(),
+    value: jsonb('value').notNull(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.preset, t.module, t.key] }),
+    check(
+      'module_setting_presets_preset_check',
+      sql`${t.preset} ~ '^plan:[!-~]{1,64}$' or ${t.preset} ~ '^[a-z][a-z0-9_-]{0,39}$'`,
+    ),
+    check('module_setting_presets_module_check', sql`${t.module} ~ '^[a-z][a-z0-9_]{0,39}$'`),
+    check(
+      'module_setting_presets_key_check',
+      sql`char_length(${t.key}) <= 64 and ${t.key} ~ '^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)*$'`,
+    ),
+    check('module_setting_presets_value_size', sql`octet_length(${t.value}::text) <= 32768`),
   ],
 );

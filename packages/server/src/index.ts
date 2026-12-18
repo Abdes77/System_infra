@@ -65,6 +65,16 @@ export {
 export type { RouteModule } from './routes/index.ts';
 export { routes } from './routes/index.ts';
 export {
+  createModuleSettingsReader,
+  type ModuleSettingsReader,
+  moduleSettingsFor,
+  moduleSettingsRegistry,
+  registerModuleSettings,
+  SettingConflictError,
+  SettingNotEditableError,
+  SettingNotFoundError,
+} from './settings-module/index.ts';
+export {
   DEFAULT_WORKFLOW_LIMITS,
   WORKFLOW_LIMIT_KEYS,
   type WorkflowLimits,

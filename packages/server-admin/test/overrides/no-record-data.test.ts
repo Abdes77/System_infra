@@ -208,6 +208,21 @@ describe('no record data in a staff answer', () => {
       // other files assert is never written here.
       'design.platformGet': undefined,
       'design.platformSet': { pack: 'no-such-pack' },
+      // Presets of module settings hold no record data; `set` names no declared module and is
+      // refused, `remove` of a value that is not there and `assign` succeed.
+      'staff.settingPresets.list': { preset: 'sentinel-test' },
+      'staff.settingPresets.set': {
+        preset: 'sentinel-test',
+        module: 'sentinel_test',
+        key: 'sentinel',
+        value: 1,
+      },
+      'staff.settingPresets.remove': {
+        preset: 'sentinel-test',
+        module: 'sentinel_test',
+        key: 'sentinel',
+      },
+      'staff.settingPresets.assign': { tenantId, preset: null },
     };
     // A procedure added to the contract must be listed here.
     const paths = procedurePaths(adminContract).filter((p) => p !== EXPORT);

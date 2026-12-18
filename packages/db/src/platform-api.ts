@@ -493,6 +493,22 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         createdAt: r.created_at as Date,
       }));
     },
+    async module_setting_presets_of(preset) {
+      const result = await rows('select * from platform_api.module_setting_presets_of($1::text)', [
+        preset,
+      ]);
+      return result.map((r) => ({
+        module: r.module as string,
+        key: r.key as string,
+        value: r.value as Json,
+      }));
+    },
+    async module_setting_preset_name(tenantId) {
+      const r = await first('select platform_api.module_setting_preset_name($1::uuid) as preset', [
+        tenantId,
+      ]);
+      return ((r as Row).preset as string | null) ?? null;
+    },
     async email_send_find(providerId) {
       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);
       if (!r) return null;

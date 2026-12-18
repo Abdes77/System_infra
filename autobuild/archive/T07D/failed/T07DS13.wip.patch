@@ -1,0 +1,781 @@
+diff --git a/autobuild/reports/T07DS13.md b/autobuild/reports/T07DS13.md
+new file mode 100644
+index 00000000..923dc255
+--- /dev/null
++++ b/autobuild/reports/T07DS13.md
+@@ -0,0 +1,76 @@
++STATUS: DONE
++
++# T07DS13 · Runtime (attempt 3)
++
++What I built: `BlockRuntime.formulas` (`usePlans`, `useComputed`), the wrappers `useFormulaPlans` and `useComputed` exported from `@erp/blocks`, the types `TypePlans`, `ComputedEntry` (`stale` optional) and `ComputedState`, and the runtime wiring in `packages/runtime/src/data/formulas.ts`. That wiring also holds the `Same<…>` compile-time equalities with the `formulas.plans` and `records.computed` outputs. The work also covers the `RuntimeApi.formulas` member (`plans` only), the member in `RuntimeDataProvider.tsx` (not gated on `records.formulas`), the keys under `['formulas', tenantId, …]` in `keys.ts`, and the tests in `packages/runtime/test/formulas.test.tsx`.
++
++Attempts 1 and 2 failed only because the gate's `pnpm verify` ran past 1000 s. The code from those attempts was correct and is kept. The cause is below.
++
++## Why verify runs past the gate's limit
++
++I measured it on this machine in this attempt.
++- `pnpm test` alone takes 1149 s: 907 files and 32,836 tests. The earlier run in `autobuild/logs/T07DS12a.build.1.log` took 556 s for 724 files. The difference comes from the merge of `main` (89546b93: T08E, TRST1, TINB, TNAV2, TPERF, TFX3).
++- This step adds one test file, which runs in 1.7 s, and changes no code path that other tests use: without `client.formulas`, nothing changes.
++- The whole `pnpm verify` now takes 1312 s and exits 0. The orchestrator's limit of 1000 s, and the brief's "about 12 minutes", no longer fit the suite.
++- The local `erp_test` database had grown to 1.27 GB of dead rows. I compacted it with `VACUUM FULL ANALYZE`, which brought it to 80 MB. The suite's time did not change (1154 s).
++- **The gate needs a verify limit of at least about 1500 s.** No step can fix this without making the suite do less, which the rules forbid.
++
++## Done when
++
++1. `pnpm verify` exits 0. I ran it in the background, writing to `.tmp/verify-T07DS13.log`:
++   ```
++   verify: pnpm test
++    Test Files  907 passed | 17 skipped (924)
++         Tests  32836 passed | 30 skipped (32866)
++      Duration  1154.52s
++   verify: ok
++   EXIT 0 after 1312s
++   ```
++2. `pnpm test packages/runtime/test/formulas.test.tsx packages/runtime/test/data packages/runtime/test/device packages/blocks/test` passes:
++   ```
++    Test Files  53 passed (53)
++         Tests  658 passed (658)
++   ```
++3. `pnpm test:contract packages/blocks/test/contract` passes, and the frozen hooks test is unchanged:
++   ```
++    Test Files  4 passed (4)
++         Tests  28 passed (28)
++   ```
++4. `pnpm bundle:report` exits 0 (the parser stays out of the client shell).
++5. `grep -n "formulas?:\|export function useFormulaPlans\|export function useComputed" packages/blocks/src/hooks.ts` finds:
++   ```
++   388:  formulas?: {
++   450:export function useFormulaPlans(typeId: string): TypePlans | null {
++   458:export function useComputed(typeId: string, ids: readonly string[]): ComputedState {
++   ```
++
++`packages/runtime/test/formulas.test.tsx` has 12 tests:
++- The plans are loaded once for two blocks, are not loaded again while `configVersion` stays the same, and are loaded again when it changes.
++- `usePlans` of an unknown type answers null.
++- The member is not gated on `records.formulas`.
++- 450 ids make three calls of 200, 200 and 50, and the answers are merged.
++- The same ids in another order are read once (the key holds the sorted ids).
++- No ids means no call.
++- `partial`, `error` and `stale` come through as given, and `stale: false` is never filled in.
++- A `stale` value is read again every 5 s until it is no longer stale, then the 5-second reads stop.
++- A failed read gives its error as data.
++- Without `formulas.plans`, and separately without `records.computed`, the member is absent: the wrappers answer null and the empty state.
++- The device copy stores a record but never the `formulas` keys.
++
++## Deviations
++
++- Once no value is `stale`, `useComputed` goes back to the runtime's usual 30 s poll (`POLL_MS`, the query client's default). Only the 5-second reads stop. This is recorded in `docs/DECISIONS.md`.
++- The plan inside `TypePlans` is typed as `Plan` from `@erp/formula`. The contract types it as `unknown`, so the `Same<…>` checks compare every member except `plan`. `ComputedState['values']` is checked as exactly equal to the `records.computed` output.
++- The verify time is explained above. Nothing in the repository was changed for it.
++
++## Skipped
++
++- None. No live account is needed.
++
++## Rule 14 search
++
++- Not applicable: this step is platform glue (hooks and runtime wiring), and no search was made.
++
++## UI deferred (rule 16)
++
++No screen was built. The form, list, detail and board parts that will use these hooks already have rows in `autobuild/UI_DEFERRED.md` (T07DS14, T07DS15). No new line is needed.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index edac98e9..74c1ec81 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -2716,3 +2716,4 @@ T02BS16: catalog key records.count.capped is "{{count}}+" (double braces as the
+ - T07D merge of main: `TENANT_TABLES` (TRST1, `packages/db/src/tenant-tables.ts`) classifies the track's tables per docs/design/part-38.md 2.4: `computed_fields` and `formula_links` `restore` (derived state of the records and configuration, copied with them), `record_counter_scopes` `counter` (`next_value`, a sequence of issued numbers, as `record_counters`).
+ - T07D merge of main (review): with the holder's effective policy a change of the schema can hide a name an unchanged workflow gives (a watched or written computed field whose formula now reads a field hidden from the holder), which neither the built policy nor `hiddenNameIssues` (run only for new or changed workflows) caught, and `triggerReadIssues` skips such a name as refused elsewhere; the publish check now answers it `missing_ref` for an unchanged workflow (`newHiddenNames`, as `newFormulaIssues` does for formulas), for an unchanged template workflow unless the template layers alone already hide it (staff's work).
+ - T07D refresh: after T07DS12a and the merge of `main` (89546b93), the plan checks of the steps still to run were corrected where the merge made them wrong, none loosened: (1) the "frozen tests unchanged" check of T07DS13 to T07DS17 compares with the latest of the plan commit and the merges of `main` (`git log -1 --grep=plan --grep=merge`), because main's `role-cache.test.ts` and `field-types.test.ts` changes, recorded at the merge, made the diff from the plan commit fail; (2) the K1 floors of T07DS15 and T07DS16 rise from 49/98/21 to 68/137/35 tables, procedures and jobs, the readings after the merge; (3) T07DS15's K2 check counts the 120 new matrix-folder cases from the reading at the latest merge of `main` (4,519), not the plan commit's 643, which the merged matrices already passed; (4) T07DS16's `k3-compare` base is `main` without the track (the second parent of the latest merge), as `tools/kpi/k3-compare.mjs` and CHAIN.md mean "not worse than `main`"; (5) T07DS15 takes the `config.resolved` repair (configuration.md §5.5, §5.8): its check that no contract file changed now allows `docs/contracts/configuration.md` only, `docs/contracts` and `tools/contract-frozen.json` leave its protect list (the other three contract files enter it), and four checks are added (the resolve tests, `pnpm test:contract packages/config/test/contract`, `pnpm bundle:report`, the `- CONTRACT` record line naming `review: autobuild/reports/T07DS15.review.md`); (6) `packages/config/test/resolve-computed.test.ts` joins the no-skip list of T07DS13 to T07DS17, and T07DS17's architecture check also asks for `notWaiting`. The briefs also take the T07DS12a plan changes: T07DS13 `stale` optional as the contract, `RuntimeApi.formulas` with `plans` only, not gated on `records.formulas`; T07DS14a's "no `plansOf` call" on a schema with no formula and its statement counts measured on `main` without the track; T07DS15 attack cases 3, 5, 6, 7 and 8 to add, `kpi:k1` limit 240 s; T07DS16 reports T07DS04, T07DS05 and T07DS09 (`todo`, `rescued: true`) as rescued by T07DS04a, T07DS05a and T07DS09a, and the `test:e2e` limit of 2,400 s; T07DS17 the names and test paths as built. No step adds a browser test.
++- T07DS13: `useComputed` falls back to the runtime's usual 30-second poll (`POLL_MS`, the query client default) once no value is `stale`; the 5-second reads stop. The device copy stays as it is: the formulas keys start with `formulas`, not `records`. The local `erp_test` database had grown to 1.27 GB of dead rows and was compacted (`VACUUM FULL`) before the verify run; nothing in the repository changed for it.
+diff --git a/packages/blocks/package.json b/packages/blocks/package.json
+index e865ae07..4d339090 100644
+--- a/packages/blocks/package.json
++++ b/packages/blocks/package.json
+@@ -12,6 +12,7 @@
+   "dependencies": {
+     "@dnd-kit/core": "catalog:",
+     "@erp/config": "workspace:*",
++    "@erp/formula": "workspace:*",
+     "@erp/i18n": "workspace:*",
+     "@erp/records": "workspace:*",
+     "@erp/ui": "workspace:*",
+diff --git a/packages/blocks/src/hooks.ts b/packages/blocks/src/hooks.ts
+index 8160a913..e1a26c42 100644
+--- a/packages/blocks/src/hooks.ts
++++ b/packages/blocks/src/hooks.ts
+@@ -2,8 +2,9 @@
+ // React context `@erp/runtime` provides. Blocks import no API client; the runtime supplies the
+ // implementations (TanStack Query, actions, page state) through `BlockRuntimeContext`.
+ import type { ResolvedRecordType } from '@erp/config';
++import type { Plan } from '@erp/formula';
+ import type { Expr } from '@erp/records/expr';
+-import type { RecordRow, Values, ValuesPatch } from '@erp/records/model';
++import type { FieldValue, RecordRow, Values, ValuesPatch } from '@erp/records/model';
+ import { createContext, useContext } from 'react';
+ import type {
+   Action,
+@@ -72,6 +73,37 @@ export interface LabelsState {
+   labels: Readonly<Record<string, string>>;
+ }
+ 
++/** The plans of one record type the caller may see: one type of the `formulas.plans` answer. */
++export interface TypePlans {
++  /** Computed fields by field id; `mode` says where the value lives (`read` and `job` are asked
++   * of the server through `useComputed`). */
++  computed: Record<string, { plan: Plan; mode: 'save' | 'read' | 'job' }>;
++  /** Default value plans by field id. */
++  defaults: Record<string, Plan>;
++  /** Show-when plans by field id. */
++  showWhen: Record<string, Plan>;
++  /** Rules; `plan` is null for a rule that reads something hidden (the server checks it). */
++  rules: { id: string; plan: Plan | null; fieldId?: string; message: Record<string, string> }[];
++}
++
++/** One computed value as `records.computed` answers it: `stale` only when the value is stale. */
++export interface ComputedEntry {
++  value: FieldValue | null;
++  /** Something the user may not see was left out of the inputs. */
++  partial: boolean;
++  /** True while a `job` field's stored value is being recalculated. */
++  stale?: boolean;
++  /** The formula's evaluation error (the value is empty). */
++  error?: string;
++}
++
++/** The computed values of the rows shown: record id to field id to entry. */
++export interface ComputedState {
++  values: Record<string, Record<string, ComputedEntry>>;
++  loading: boolean;
++  error: BlockDataError | null;
++}
++
+ /** What `useAction` gives a block: the five actions and the record changes. */
+ export interface ActionRunner {
+   /** Runs one of the five actions; operands resolve against the payload and the page scope. */
+@@ -348,6 +380,17 @@ export interface BlockRuntime {
+   timeline?: TimelineAccess;
+   /** Print templates and files; absent without the feature `print.templates` or its client. */
+   print?: PrintRuntime;
++  /**
++   * The published formula plans and the computed values of `read` fields; absent when the client
++   * has no `formulas.plans` or `records.computed`. Not gated on the feature `records.formulas`
++   * (a tenant without it gets empty plans).
++   */
++  formulas?: {
++    /** The plans of the type, loaded once per configuration version; null when it has none. */
++    usePlans(typeId: string): TypePlans | null;
++    /** The computed values of the records `ids`; refetched while one is `stale`. */
++    useComputed(typeId: string, ids: readonly string[]): ComputedState;
++  };
+ }
+ 
+ export const BlockRuntimeContext = createContext<BlockRuntime | null>(null);
+@@ -397,6 +440,25 @@ export function useAsk(): AskRunner | null {
+ export function usePrint(): BlockRuntime['print'] | null {
+   return useBlockRuntime('usePrint').print ?? null;
+ }
++const NO_COMPUTED: ComputedState = Object.freeze({
++  values: Object.freeze({}),
++  loading: false,
++  error: null,
++}) as ComputedState;
++
++/** The published plans of a record type; null when the runtime has none or the type has none. */
++export function useFormulaPlans(typeId: string): TypePlans | null {
++  const formulas = useBlockRuntime('useFormulaPlans').formulas;
++  return formulas ? formulas.usePlans(typeId) : null;
++}
++/**
++ * The values of the `read` and `job` fields of records `ids`, with their `partial` and `stale`
++ * states; empty and not loading when the runtime has no formulas.
++ */
++export function useComputed(typeId: string, ids: readonly string[]): ComputedState {
++  const formulas = useBlockRuntime('useComputed').formulas;
++  return formulas ? formulas.useComputed(typeId, ids) : NO_COMPUTED;
++}
+ const NO_PEOPLE: PeopleState = Object.freeze({
+   status: 'success',
+   people: [],
+diff --git a/packages/runtime/src/data/RuntimeDataProvider.tsx b/packages/runtime/src/data/RuntimeDataProvider.tsx
+index 1a215ea2..214c445a 100644
+--- a/packages/runtime/src/data/RuntimeDataProvider.tsx
++++ b/packages/runtime/src/data/RuntimeDataProvider.tsx
+@@ -4,7 +4,8 @@
+ // `removeRecord`) with an optimistic cache update; with `people.list` in its client also the
+ // people lookup (`usePeople`, `useNames`); with `comments` in its client and the feature
+ // `records.comments` also a record's timeline (`timeline.ts`); with `print.*` the printing of
+-// `print.ts`. Everything lives in memory; a `device` boot
++// `print.ts`; with `formulas.plans` and `records.computed` the plans and computed values of
++// `formulas.ts`. Everything lives in memory; a `device` boot
+ // (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is
+ // handed every new `me` answer (design 2.9: the feature gone, a support session, new versions).
+ 
+@@ -52,6 +53,7 @@ import {
+ import type { DeviceBoot } from '../device/boot.ts';
+ import { clearClient, createRuntimeQueryClient, POLL_MS, registerRuntimeClient } from './cache.ts';
+ import { errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
++import { createFormulasAccess, type FormulasApi } from './formulas.ts';
+ import { labelsKey, ME_KEY, peopleNamesKey, peopleSearchKey, personKey, typeKey } from './keys.ts';
+ import {
+   applyPatch,
+@@ -92,6 +94,11 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me' | 'reco
+   >;
+   /** Print templates and files (`print.*`); a client without it offers no printing. */
+   print?: PrintApi;
++  /**
++   * The published formula plans (`formulas.plans`, feature `core`); with it and `records.computed`
++   * the runtime offers `formulas`, a client without it offers none.
++   */
++  formulas?: Pick<ContractRouterClient<TenantContract>['formulas'], 'plans'>;
+ };
+ 
+ /** What the page runtime (S049) adds: the actions and the page scope. */
+@@ -688,6 +695,23 @@ function MeGate({
+         : undefined,
+     [hasTimeline, comments, client, tenantId, userId, userName],
+   );
++  // Plans and computed values exist when the client can call `formulas.plans` and
++  // `records.computed`; `formulas.plans` is feature `core`, so the feature `records.formulas` is
++  // not asked. The memo hangs on `api` (an oRPC client answers each property read with a new proxy).
++  const hasFormulas = api.formulas?.plans !== undefined && api.records.computed !== undefined;
++  const configVersion = me.data?.configVersion;
++  const formulasAccess = useMemo<BlockRuntime['formulas'] | undefined>(
++    () =>
++      hasFormulas && api.formulas && tenantId && configVersion !== undefined
++        ? createFormulasAccess({
++            formulas: api.formulas as FormulasApi,
++            records: api.records,
++            tenantId,
++            configVersion,
++          })
++        : undefined,
++    [hasFormulas, api, tenantId, configVersion],
++  );
+   const runtime = useMemo<BlockRuntime | null>(
+     () =>
+       features
+@@ -697,6 +721,7 @@ function MeGate({
+             ...(hasPeopleList ? { people: peopleLookup } : {}),
+             ...(timeline ? { timeline } : {}),
+             ...(printer ? { print: printer } : {}),
++            ...(formulasAccess ? { formulas: formulasAccess } : {}),
+             ...(hasChat
+               ? {
+                   useAsk() {
+@@ -724,7 +749,7 @@ function MeGate({
+             },
+           }
+         : null,
+-    [features, extension, csv, hasChat, asker, hasPeopleList, timeline, printer],
++    [features, extension, csv, hasChat, asker, hasPeopleList, timeline, printer, formulasAccess],
+   );
+ 
+   if (!data || !runtime) return <>{fallback}</>;
+diff --git a/packages/runtime/src/data/formulas.ts b/packages/runtime/src/data/formulas.ts
+new file mode 100644
+index 00000000..e9218f48
+--- /dev/null
++++ b/packages/runtime/src/data/formulas.ts
+@@ -0,0 +1,102 @@
++// Formula plans and computed values in the data layer (docs/design/part-07.md 4.8, step
++// T07DS13): `usePlans` loads `formulas.plans` once per configuration version, `useComputed`
++// reads `records.computed` for the rows shown (in chunks of 200) and fetches again every 5
++// seconds while a value is `stale` (a `job` field being recalculated). The cache keys are not
++// under `records`: the device copy never stores them.
++import type { ComputedState, TypePlans } from '@erp/blocks';
++import { queryOptions, useQuery } from '@tanstack/react-query';
++import { POLL_MS } from './cache.ts';
++import { toDataError } from './errors.ts';
++import { computedKey, plansKey } from './keys.ts';
++import type { RuntimeApi } from './RuntimeDataProvider.tsx';
++
++/** The `formulas` procedure the runtime calls. */
++export type FormulasApi = NonNullable<RuntimeApi['formulas']>;
++type RecordsApi = Pick<RuntimeApi['records'], 'computed'>;
++type PlansOutput = Awaited<ReturnType<FormulasApi['plans']>>;
++type ComputedOutput = Awaited<ReturnType<RecordsApi['computed']>>;
++
++// The hook types and the contract's answers are the same type both ways (the plan itself is
++// `unknown` in the contract, a `Plan` in `@erp/blocks`): `pnpm typecheck` fails on a drift.
++type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
++type ContractPlans = PlansOutput['types'][string];
++type ContractRule = ContractPlans['rules'][number];
++type ContractComputedField = ContractPlans['computed'][string];
++export const PLANS_MATCH_CONTRACT: [
++  Same<keyof TypePlans, keyof ContractPlans>,
++  Same<Omit<TypePlans['computed'][string], 'plan'>, Omit<ContractComputedField, 'plan'>>,
++  Same<keyof TypePlans['defaults'], keyof ContractPlans['defaults']>,
++  Same<keyof TypePlans['showWhen'], keyof ContractPlans['showWhen']>,
++  Same<Omit<TypePlans['rules'][number], 'plan'>, Omit<ContractRule, 'plan'>>,
++] = [true, true, true, true, true];
++export const COMPUTED_ENTRY_MATCHES_CONTRACT: Same<ComputedState['values'], ComputedOutput> = true;
++
++/** Ids in one `records.computed` call (the contract's bound). */
++export const COMPUTED_CHUNK = 200;
++/** The period of the new reads while a value is `stale`. */
++export const COMPUTED_STALE_MS = 5_000;
++
++/** The member `formulas` of the runtime, over `formulas.plans` and `records.computed`. */
++export interface FormulasAccessInput {
++  formulas: FormulasApi;
++  records: RecordsApi;
++  tenantId: string;
++  /** The configuration version of `me`: the plans are loaded again when it changes. */
++  configVersion: number;
++}
++
++const hasStale = (data: ComputedOutput | undefined): boolean =>
++  data !== undefined &&
++  Object.values(data).some((fields) => Object.values(fields).some((entry) => entry.stale === true));
++
++export function createFormulasAccess({
++  formulas,
++  records,
++  tenantId,
++  configVersion,
++}: FormulasAccessInput) {
++  return {
++    usePlans(typeId: string): TypePlans | null {
++      const q = useQuery(
++        queryOptions({
++          queryKey: plansKey(tenantId, configVersion),
++          queryFn: () => formulas.plans(),
++          // The answer holds for the configuration version in the key: no polling, no refetch.
++          staleTime: Number.POSITIVE_INFINITY,
++          refetchInterval: false,
++          refetchOnWindowFocus: false,
++        }),
++      );
++      const entry = q.data?.types[typeId];
++      return entry ? (entry as unknown as TypePlans) : null;
++    },
++
++    useComputed(typeId: string, ids: readonly string[]): ComputedState {
++      const key = computedKey(tenantId, typeId, ids);
++      const sorted = key[4];
++      const reading = sorted.length > 0;
++      const q = useQuery({
++        queryKey: key,
++        enabled: reading,
++        queryFn: async (): Promise<ComputedOutput> => {
++          const chunks: string[][] = [];
++          for (let at = 0; at < sorted.length; at += COMPUTED_CHUNK) {
++            chunks.push(sorted.slice(at, at + COMPUTED_CHUNK));
++          }
++          const answers = await Promise.all(
++            chunks.map((chunk) => records.computed({ typeId, ids: chunk })),
++          );
++          return Object.assign({}, ...answers) as ComputedOutput;
++        },
++        refetchInterval: (query) => (hasStale(query.state.data) ? COMPUTED_STALE_MS : POLL_MS),
++      });
++      return {
++        values: reading ? ((q.data ?? EMPTY) as ComputedState['values']) : EMPTY,
++        loading: reading && q.isPending,
++        error: q.error ? toDataError(q.error) : null,
++      };
++    },
++  };
++}
++
++const EMPTY: ComputedState['values'] = Object.freeze({}) as ComputedState['values'];
+diff --git a/packages/runtime/src/data/index.ts b/packages/runtime/src/data/index.ts
+index 4a86269e..8eb862e0 100644
+--- a/packages/runtime/src/data/index.ts
++++ b/packages/runtime/src/data/index.ts
+@@ -1,5 +1,6 @@
+ export { clearRuntimeCache, createRuntimeQueryClient, POLL_MS } from './cache.ts';
+ export { RuntimeDataError, toDataError } from './errors.ts';
++export { COMPUTED_CHUNK, COMPUTED_STALE_MS, type FormulasApi } from './formulas.ts';
+ export { browserTimeZone, PRINT_POLL_MS, PRINT_WAIT_MS, type PrintApi } from './print.ts';
+ export {
+   type RecordChanges,
+diff --git a/packages/runtime/src/data/keys.ts b/packages/runtime/src/data/keys.ts
+index 7aedb0ac..d8ec2a0a 100644
+--- a/packages/runtime/src/data/keys.ts
++++ b/packages/runtime/src/data/keys.ts
+@@ -80,3 +80,14 @@ export const printEmailKey = (
+ 
+ export const printOutputKey = (tenantId: string, outputId: string) =>
+   [...printKey(tenantId), 'output', outputId] as const;
++
++// Formulas (`formulas.plans`, `records.computed`): `['formulas', tenantId, ...]`. Not under
++// `records`, so the device copy never stores them. The plans carry the configuration version they
++// were loaded for, so a new version loads them again.
++export const formulasKey = (tenantId: string) => ['formulas', tenantId] as const;
++
++export const plansKey = (tenantId: string, configVersion: number) =>
++  [...formulasKey(tenantId), 'plans', configVersion] as const;
++
++export const computedKey = (tenantId: string, typeId: string, ids: readonly string[]) =>
++  [...formulasKey(tenantId), 'computed', typeId, [...new Set(ids)].sort()] as const;
+diff --git a/packages/runtime/test/formulas.test.tsx b/packages/runtime/test/formulas.test.tsx
+new file mode 100644
+index 00000000..42b68d0c
+--- /dev/null
++++ b/packages/runtime/test/formulas.test.tsx
+@@ -0,0 +1,348 @@
++// Formula plans and computed values in the data layer (step T07DS13; docs/design/part-07.md 4.8):
++// the runtime's `formulas` member exists when the client has `formulas.plans` and
++// `records.computed`; `usePlans` loads once per configuration version; `useComputed` reads in
++// chunks of 200, passes `partial` and `stale` through, and fetches again every 5 seconds while a
++// value is `stale`; the device copy never stores their keys.
++import {
++  type BlockRuntime,
++  type ComputedState,
++  type TypePlans,
++  useBlockRuntime,
++  useComputed,
++  useFormulaPlans,
++} from '@erp/blocks';
++import { QueryClient } from '@tanstack/react-query';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { COMPUTED_CHUNK, COMPUTED_STALE_MS } from '../src/data/formulas.ts';
++import { plansKey, recordKey } from '../src/data/keys.ts';
++import {
++  type DeviceStore,
++  importDeviceKey,
++  openDeviceStore,
++  PERSIST_INTERVAL_MS,
++  type PersistRules,
++  persistQueries,
++  type RuntimeApi,
++  wipeAllDeviceCopies,
++} from '../src/index.ts';
++import {
++  FakeApiError,
++  fakeApi,
++  flush,
++  type Mounted,
++  meOf,
++  mountRuntime,
++  tick,
++} from './data/helpers.tsx';
++import { rawKey } from './device/fake-idb.ts';
++
++const TYPE = 'task';
++
++const plansOf = (marker: string): TypePlans => ({
++  computed: { total: { plan: { marker } as never, mode: 'read' } },
++  defaults: {},
++  showWhen: {},
++  rules: [{ id: 'r1', plan: null, message: { en: marker } }],
++});
++
++let mounted: Mounted | undefined;
++const seen: {
++  runtime?: BlockRuntime;
++  plans?: TypePlans | null;
++  other?: TypePlans | null;
++  computed?: ComputedState;
++} = {};
++
++function PlansProbe({ typeId = TYPE }: { typeId?: string }) {
++  seen.runtime = useBlockRuntime();
++  seen.plans = useFormulaPlans(typeId);
++  return null;
++}
++function SecondPlansProbe() {
++  seen.other = useFormulaPlans(TYPE);
++  return null;
++}
++function ComputedProbe({ ids }: { ids: readonly string[] }) {
++  seen.runtime = useBlockRuntime();
++  seen.computed = useComputed(TYPE, ids);
++  return null;
++}
++const computed = (): ComputedState => {
++  if (!seen.computed) throw new Error('the probe has not rendered');
++  return seen.computed;
++};
++
++type Entry = ComputedState['values'][string][string];
++
++/** A client with `formulas.plans` and `records.computed`, and `me` with the config version given. */
++function withFormulas(
++  options: { computedAnswer?: (ids: string[]) => ComputedState['values'] } = {},
++) {
++  const fake = fakeApi();
++  let configVersion = 1;
++  fake.me.mockImplementation(async () => ({ ...meOf(), configVersion }));
++  const plans = vi.fn(async () => ({
++    types: { [TYPE]: plansOf(`v${configVersion}`) } as Record<string, TypePlans>,
++  }));
++  const computedFn = vi.fn(async (input: { typeId: string; ids: string[] }) =>
++    (options.computedAnswer ?? ((ids) => Object.fromEntries(ids.map((id) => [id, ok(id)]))))(
++      input.ids,
++    ),
++  );
++  const api = {
++    ...fake.api,
++    records: { ...fake.api.records, computed: computedFn },
++    formulas: { plans },
++  } as unknown as RuntimeApi;
++  return {
++    api,
++    plans,
++    computed: computedFn,
++    setConfigVersion: (v: number) => {
++      configVersion = v;
++    },
++  };
++}
++
++const ok = (id: string): Record<string, Entry> => ({ total: { value: id.length, partial: false } });
++const ids = (n: number, prefix = 'r') =>
++  Array.from({ length: n }, (_, k) => `${prefix}${String(k).padStart(4, '0')}`);
++
++describe('BlockRuntime.formulas', () => {
++  beforeEach(() => {
++    vi.useFakeTimers();
++    for (const key of Object.keys(seen)) delete seen[key as keyof typeof seen];
++  });
++  afterEach(async () => {
++    await mounted?.unmount();
++    mounted = undefined;
++    vi.useRealTimers();
++  });
++
++  it('loads the plans once for two blocks, and again after the configVersion changes', async () => {
++    const f = withFormulas();
++    mounted = await mountRuntime(
++      f.api,
++      <>
++        <PlansProbe />
++        <SecondPlansProbe />
++      </>,
++    );
++    await flush();
++    expect(f.plans).toHaveBeenCalledTimes(1);
++    expect(seen.plans?.computed.total?.mode).toBe('read');
++    expect(seen.plans).toBe(seen.other);
++    expect(seen.plans?.rules[0]?.message.en).toBe('v1');
++
++    // `me` is read every 30 seconds: the same configVersion loads nothing again.
++    await tick(31_000);
++    expect(f.plans).toHaveBeenCalledTimes(1);
++
++    f.setConfigVersion(2);
++    await tick(31_000);
++    expect(f.plans).toHaveBeenCalledTimes(2);
++    expect(seen.plans?.rules[0]?.message.en).toBe('v2');
++    expect(seen.other?.rules[0]?.message.en).toBe('v2');
++  });
++
++  it('answers null for a type without plans', async () => {
++    const f = withFormulas();
++    mounted = await mountRuntime(f.api, <PlansProbe typeId="unknown" />);
++    await flush();
++    expect(f.plans).toHaveBeenCalledTimes(1);
++    expect(seen.plans).toBeNull();
++  });
++
++  it('is not gated on the feature records.formulas', async () => {
++    const f = withFormulas();
++    mounted = await mountRuntime(f.api, <PlansProbe />);
++    await flush();
++    expect((await f.api.me.get()).features).not.toContain('records.formulas');
++    expect(seen.runtime?.formulas).toBeDefined();
++    expect(seen.plans).not.toBeNull();
++  });
++
++  it('reads 450 ids in three calls of at most 200 and merges the answers', async () => {
++    const f = withFormulas();
++    const all = ids(450);
++    mounted = await mountRuntime(f.api, <ComputedProbe ids={[...all].reverse()} />);
++    await flush();
++    expect(f.computed).toHaveBeenCalledTimes(3);
++    const sizes = f.computed.mock.calls.map(([input]) => input.ids.length).sort((a, b) => a - b);
++    expect(sizes).toEqual([50, COMPUTED_CHUNK, COMPUTED_CHUNK]);
++    for (const [input] of f.computed.mock.calls) expect(input.typeId).toBe(TYPE);
++    expect(Object.keys(computed().values).sort()).toEqual(all);
++    expect(computed().values.r0449?.total).toEqual({ value: 5, partial: false });
++    expect(computed().loading).toBe(false);
++    expect(computed().error).toBeNull();
++  });
++
++  it('keys the read by type and the sorted ids: the same ids in another order read once', async () => {
++    const f = withFormulas();
++    mounted = await mountRuntime(
++      f.api,
++      <>
++        <ComputedProbe ids={['b', 'a', 'b']} />
++        <ComputedProbe ids={['a', 'b']} />
++      </>,
++    );
++    await flush();
++    expect(f.computed).toHaveBeenCalledTimes(1);
++    expect(f.computed.mock.calls[0]?.[0]).toEqual({ typeId: TYPE, ids: ['a', 'b'] });
++  });
++
++  it('is loading until the first answer; no ids read nothing', async () => {
++    const f = withFormulas();
++    mounted = await mountRuntime(f.api, <ComputedProbe ids={[]} />);
++    await flush();
++    expect(f.computed).not.toHaveBeenCalled();
++    expect(computed()).toMatchObject({ values: {}, loading: false, error: null });
++  });
++
++  it('passes partial, error and stale through, and does not fill stale: false', async () => {
++    const answer: ComputedState['values'] = {
++      a: {
++        total: { value: null, partial: true },
++        bad: { value: null, partial: false, error: 'divide_by_zero' },
++        job: { value: 7, partial: false, stale: true },
++      },
++    };
++    const f = withFormulas({ computedAnswer: () => answer });
++    mounted = await mountRuntime(f.api, <ComputedProbe ids={['a']} />);
++    await flush();
++    const row = computed().values.a;
++    expect(row?.total).toEqual({ value: null, partial: true });
++    expect(row?.total && 'stale' in row.total).toBe(false);
++    expect(row?.bad?.error).toBe('divide_by_zero');
++    expect(row?.job).toEqual({ value: 7, partial: false, stale: true });
++  });
++
++  it('fetches again every 5 seconds while a value is stale, and stops when it is not', async () => {
++    let calls = 0;
++    const f = withFormulas({
++      computedAnswer: () => {
++        calls += 1;
++        return calls < 3
++          ? { a: { job: { value: 1, partial: false, stale: true } } }
++          : { a: { job: { value: 2, partial: false } } };
++      },
++    });
++    mounted = await mountRuntime(f.api, <ComputedProbe ids={['a']} />);
++    await flush();
++    expect(f.computed).toHaveBeenCalledTimes(1);
++    expect(computed().values.a?.job?.stale).toBe(true);
++    await tick(COMPUTED_STALE_MS);
++    expect(f.computed).toHaveBeenCalledTimes(2);
++    expect(computed().values.a?.job?.stale).toBe(true);
++    await tick(COMPUTED_STALE_MS);
++    expect(f.computed).toHaveBeenCalledTimes(3);
++    expect(computed().values.a?.job).toEqual({ value: 2, partial: false });
++    // Settled: no read every 5 seconds any more.
++    await tick(COMPUTED_STALE_MS * 4);
++    expect(f.computed).toHaveBeenCalledTimes(3);
++  });
++
++  it('gives the error of a failed read as data', async () => {
++    const f = withFormulas();
++    f.computed.mockRejectedValue(new FakeApiError('FORBIDDEN'));
++    mounted = await mountRuntime(f.api, <ComputedProbe ids={['a']} />);
++    await flush();
++    expect(computed().error).toMatchObject({ code: 'FORBIDDEN' });
++    expect(computed().loading).toBe(false);
++    expect(computed().values).toEqual({});
++  });
++
++  it('is absent without formulas.plans in the client: the wrappers answer null and empty', async () => {
++    const fake = fakeApi();
++    const api = {
++      ...fake.api,
++      records: { ...fake.api.records, computed: vi.fn() },
++    } as unknown as RuntimeApi;
++    mounted = await mountRuntime(
++      api,
++      <>
++        <PlansProbe />
++        <ComputedProbe ids={['a']} />
++      </>,
++    );
++    await flush();
++    expect(seen.runtime?.formulas).toBeUndefined();
++    expect(seen.plans).toBeNull();
++    expect(computed()).toEqual({ values: {}, loading: false, error: null });
++  });
++
++  it('is absent without records.computed in the client', async () => {
++    const fake = fakeApi();
++    const api = { ...fake.api, formulas: { plans: vi.fn() } } as unknown as RuntimeApi;
++    mounted = await mountRuntime(api, <PlansProbe />);
++    await flush();
++    expect(seen.runtime?.formulas).toBeUndefined();
++    expect(seen.plans).toBeNull();
++  });
++});
++
++describe('the device copy', () => {
++  const TENANT = '0190f400-0000-7000-8000-00000000000a';
++  let store: DeviceStore;
++  let client: QueryClient;
++  let stop: () => void = () => {};
++
++  beforeEach(async () => {
++    await wipeAllDeviceCopies();
++    const key = await importDeviceKey(rawKey().raw);
++    store = await openDeviceStore(`${TENANT}:0190f400-0000-7000-8000-00000000000b`, key);
++    await store.setProfile({ storeId: 'AAAAAAAAAAAAAAAAAAAAAA', branding: null });
++    client = new QueryClient({
++      defaultOptions: { queries: { retry: false, gcTime: Number.POSITIVE_INFINITY } },
++    });
++    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
++  });
++  afterEach(async () => {
++    stop();
++    vi.useRealTimers();
++    client.clear();
++  });
++
++  it('never stores the formulas keys, while a record beside them is stored', async () => {
++    const rules: PersistRules = {
++      versions: () => ({ permissionsVersion: 1, configVersion: 1 }),
++      type: () => ({ digest: 'd-task-0000000001', offDevice: [] }),
++      preview: false,
++      enabled: () => true,
++    };
++    stop = persistQueries(client, store, rules);
++    await client.fetchQuery({
++      queryKey: recordKey(TENANT, TYPE, 'rec-1'),
++      queryFn: async () => ({
++        id: 'rec-1',
++        typeId: TYPE,
++        ownerId: 'u',
++        createdAt: '2026-12-01T00:00:00.000Z',
++        createdBy: 'u',
++        updatedAt: '2026-12-01T00:00:00.000Z',
++        updatedBy: 'u',
++        version: 1,
++        values: {},
++      }),
++    });
++    await client.fetchQuery({
++      queryKey: plansKey(TENANT, 1),
++      queryFn: async () => ({ types: {} }),
++    });
++    await client.fetchQuery({
++      queryKey: ['formulas', TENANT, 'computed', TYPE, ['rec-1']],
++      queryFn: async () => ({ 'rec-1': ok('rec-1') }),
++    });
++    await vi.advanceTimersByTimeAsync(PERSIST_INTERVAL_MS);
++    // The store seals on Node's thread pool: wait in real turns until it has written.
++    const until = performance.now() + 10_000;
++    let keys: string[] = [];
++    while (performance.now() < until) {
++      keys = (await store.load()).map((e) => JSON.stringify(e.queryKey));
++      if (keys.length > 0) break;
++      await new Promise<void>((resolve) => setImmediate(resolve));
++    }
++    expect(keys).toEqual([JSON.stringify(recordKey(TENANT, TYPE, 'rec-1'))]);
++    expect(keys.some((k) => k.includes('formulas'))).toBe(false);
++  });
++});
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index d335b88f..25748173 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -575,6 +575,9 @@ importers:
+       '@erp/config':
+         specifier: workspace:*
+         version: link:../config
++      '@erp/formula':
++        specifier: workspace:*
++        version: link:../formula
+       '@erp/i18n':
+         specifier: workspace:*
+         version: link:../i18n

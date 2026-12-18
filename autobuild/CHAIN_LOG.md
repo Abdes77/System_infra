@@ -181,3 +181,19 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-12T12:39Z TPERF merged 718ef6a (PR 49); all kept tracks merged; idle until Tue 15 Dec 16:00 UTC
 - 2026-12-14T08:16Z owner: finish calculated fields: T07D resumed
 - 2026-12-14T13:29Z TVSP started early (P1 repair: main verify over limit); T07D paused until TVSP merges
+- 2026-12-14T13:41Z owner: pause everything until Tue 15 Dec 16:00 UTC (TVSP pausing)
+- 2026-12-15T16:06Z reset: TVSP, TDSN, T10B resumed; TINB2, TINB3 started; part 37 modules held until TVSP lands (verify time blocks every gate)
+- 2026-12-15T16:53Z T10B paused again: verify 1,083 s > 1,000 s; waits for TVSP
+- 2026-12-15T17:22Z TINB2 paused at S01 gate (verify 1,350 s); waits for TVSP
+- 2026-12-15 17:35 UTC: TINB3 paused at TINB3S01 attempt 1 (verify 900 s gate; no limit raised); WIP patch saved; resumes after TVSP merges.
+- 2026-12-15 18:27 UTC: TDSN paused at TDSNS08 attempt 1 (verify 900 s gate; 7 of 15 done, head 6ed61eb4); resumes after TVSP merges. Only TVSP is running.
+- 2026-12-16 11:40 UTC: information from the owner's conversation "Leadrank automation integration": part 39 (lead finding, 17 tracks TLF*, 303 steps) designed in pull request 50 (documents only). Not in the 15 December scope; no track started; starts only if the owner adds it to the scope.
+- 2026-12-16 12:25 UTC: OWNER line (relayed): run as many tracks in parallel as possible after TVSP merges; max_running 14; 12 tracks to start/resume at TVSP merge.
+- 2026-12-16 12:24 UTC: TKNW2 need T13C dropped (owner's conversation): reuse existing model adapter (askModel); starts once TKNW merges.
+- 2026-12-17 10:12 UTC: TVSP opened pull request 51 (head c3918442; local verify 709 s on a fresh database); GitHub checks running.
+- 2026-12-17 10:30 UTC: OWNER line (relayed): chain B owns 41 tracks (state external, owner chain-b); none needed by this chain's scope.
+- 2026-12-17 10:36 UTC: OWNER (relayed): start part 37 modules before TVSP merges. Started TKNW, TSCH, TOAU, TINT, TEVL, TSET, TOBX (each pauses at its first verify gate if TVSP is not in main). Paused TDSN, T10B, T07D, TINB2, TINB3 have only gate work left (next action is a gate retry), so they stay paused until TVSP merges.
+- 2026-12-17 13:05 UTC: TVSP PR 51 ready (head a4125877, verify+e2e green); independent review OK TO MERGE (autobuild/merge-checks/TVSP.md); merge request sent. TKNW, TSCH, TOAU, TEVL, TOBX, TSET, TINT paused at first gate awaiting TVSP.
+- 2026-12-17 13:00 UTC: TVSP merged (3f8d8bec, PR 51). Resuming TDSN, T10B, T07D, TINB2, TINB3, TKNW, TSCH, TOAU, TINT, TEVL, TSET, TOBX. Open SHOULD for a later track: packages/server/test/security into the isolated test dirs.
+- 2026-12-17 13:45 UTC: OWNER (in this session): step-gate verify_timeout_s 900 -> 1,000 for every track plan; acceptance limit stays 1,000 s. Resuming TDSN; all running tracks told.
+- 2026-12-17 13:55 UTC: OWNER (approved in this session): scope adds scaling groups. 12 of 14 places used: starting TS7D and TS9M now; TS6A, TS7A, TS9A, TS10A start as places free.
