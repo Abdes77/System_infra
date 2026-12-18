@@ -1,0 +1,87 @@
+# T13C third closing merge of main (TINB3)
+
+Branch `claude/final-build-t13c`, 18 December 2026. Merge commit `40f2d6fc` ("Merge origin/main
+into claude/final-build-t13c (third closing merge, TINB3)"); main at `a9432d0e` (PR #68, TINB3).
+Previous merge base `1159e0a3`. Not pushed.
+
+## What TINB3 changed in the AI adapter and `ai.ask`
+
+`git log 1159e0a3..origin/main -- packages/server/src/adapters/model.ts packages/server/src/procedures/ai.ts`:
+
+| Commit | File | Change |
+| --- | --- | --- |
+| 6725c451 (TINB3S02) | model.ts, procedures/ai.ts | `runModelSteps`: one AI SDK `generateText` with tools that carry their own `execute`, `stopWhen: stepCountIs(maxSteps)`, the last step `toolChoice: 'none'` with `LAST_STEP_NOTE`; `modelHooks.languageModel` test seam; a stand-in on `MockLanguageModelV4`. `countDaily`/`DEFAULT_DAILY_REQUESTS` moved unchanged to `ai-limit.ts`, re-exported from `procedures/ai.ts`. |
+| 57cd2849 (TINB3S09) | model.ts | `stepsModelReady()`: no turn without a real model, so the stand-in's text never reaches a customer. |
+| d38d4c63, 0c6ff32f (merges of main) | model.ts | `runModelSteps` shares `askModel`'s bounds: `CallBounds`/`callSignal`, `outputCap` (1,024 default, 16,000 cap), `maxRetries`; `anthropicModel(key)` helper. |
+
+Its caller: `packages/server/src/inbox/ai/model.ts` (`inboxModelTurn`, the reply job's turn),
+readiness in `packages/server/src/inbox/ai/reply/job.ts`.
+
+## How it was combined
+
+- `askModel` stays one function: T13C's `askModel`/`askText`/`runTurn`/`sdkTurn` with both routes,
+  refusal fallback, provider-failure mapping and declined structured turns, unchanged. TINB3's
+  steps section (`runModelSteps`, `stepsModelReady`, `modelHooks`, `LAST_STEP_NOTE`, stand-in)
+  follows it. Imports are the union of both sides.
+- `runModelSteps` uses T13C's `outputCap(asked, fallback)` with `UNTASKED_SETTINGS.maxOutputTokens`
+  (1,024, main's default) and T13C's `callSignal`, its `timeoutMs` turned into a `deadline`.
+  TINB3's tests of the bounds (1024 / 16,000 / 77; timeout and `maxRetries: 0`) pass unchanged.
+- `anthropicModel(key, modelId = AI_MODEL)` serves `anthropicTurn` and the steps.
+- `procedures/ai.ts`: `countDaily`/`DEFAULT_DAILY_REQUESTS` from `ai-limit.ts` (re-exported),
+  T13C's `routeOf` and `countModelUsage` kept.
+- Shared files: `docs/BUILD_REPORT.md` and `docs/DECISIONS.md` keep TINB3's section then T13C's;
+  `autobuild/kpi.json` keeps main's K1/K2 readings (T13C's KX1/KX2 were not in conflict);
+  `packages/config/src/features.ts` and the contract test's list: `inbox.ai.reply` then
+  `ai.route_eu`. No frozen file changed (`frozen.mjs` ok), so no `contract:record`.
+- Findings line regenerated (`findings.mjs --report --write`: unchanged).
+
+## Route addition (a model caller without the tenant's route)
+
+TINB3's `runModelSteps` sent a tenant's inbox conversation and business facts to the default
+route (Anthropic) whatever its features: an `ai.route_eu` tenant's customer data would have left
+the EU. Added in the merge commit:
+
+- `ModelStepsInput.route`; on `eu` the model is `bedrockModel('primary')`: `bedrockTurn` was split
+  into `euSettings()` (every AI_BEDROCK_* setting and the EU checks), `bedrockModel()` (explicit
+  region, endpoint, empty API key and credentials; no AWS_* read) and the turn, so both callers
+  share one Bedrock path. A missing or non-EU setting is `ModelUnavailableError('route')`; the
+  default route's key is never used. Offline, the stand-in answers as before.
+- `stepsModelReady(route = 'default')`: on `eu` true only with valid eu settings.
+- `inboxModelTurn` reads `routeOf(runtime.features)` from the same runtime row as its limit and
+  passes it; the reply job checks `stepsModelReady(routeOf(features))` from the runtime row it
+  already reads for `active`, so an unconfigured eu tenant gets no turn.
+- Test: `packages/server/test/inbox/ai/route.test.ts` (9 cases: Bedrock URL and SigV4 with
+  AI_BEDROCK_* only, refusal without eu settings and no request, readiness per route, the offline
+  stand-in, `inboxModelTurn` for an eu / unconfigured eu / default tenant, the reply job for an eu
+  tenant without and with the eu route). With the route removed from `inbox/ai/model.ts` and
+  `job.ts`, the four inbox-level cases fail (the turn reached api.anthropic.com).
+
+Kept as TINB3 built it (for the chain session): `runModelSteps` has no refusal fallback, no
+provider-failure mapping and no task settings; the inbox's `task` is still not passed
+(`AI_TASKS` is only `chat`).
+
+## Commands
+
+| Command | Exit | Time | Result |
+| --- | --- | --- | --- |
+| `pnpm install` | 0 | 1.4 s | lockfile from main |
+| `node tools/checks/findings.mjs --report --write` | 0 | <1 s | unchanged |
+| `node tools/checks/frozen.mjs` | 0 | <2 s | 52 files match; no record needed |
+| suite totals (`tools/accept/run.mjs` `totalSeconds`) | – | – | core 11,700 s (≤ 12,600), all 16,060 s (≤ 16,200) |
+| `pnpm db:setup`, `pnpm db:migrate` | 0 | – | 3620, 3621 applied |
+| `pnpm check` | 1, then 0 | 57.0 s, 56.1 s | first run: PostgreSQL had stopped with the session (deploy-build could not connect); restarted, ok |
+| `pnpm test` ai, ai-eval, knowledge, inbox, ai-evals, api-contract, tools/kpi (+ inbox-ai procedures, inbox isolation, config tests) | 0 | 126.0 s | 135 files, 2,648 tests |
+| `node tools/checks/frozen.mjs --reviewed` | 0 | 1.5 s | ok |
+| `node tools/checks/e2e-gate.mjs --reviewed` | 0 | 0.03 s | ok |
+| `pnpm check:selftest` | 0 | 23.2 s | 177 fixtures of 32 checks |
+| `pnpm kpi:ai --gate` | 0 | 20.4 s | KX1 18 of 18, KX2 12 of 12 |
+| `pnpm kpi:k1 --gate` | 0 | 170.3 s; re-run 172.2 s | 0 leaks, 1,914 cases |
+| `pnpm kpi:k2 --gate` | 0 | 64.4 s | 12,945 of 12,945 |
+| `pnpm verify` | 0 | 1,216.0 s | 1,139 files passed (20 skipped), 37,525 tests; over 1,000 s: the known 4-CPU machine-size issue |
+| `pnpm test:e2e` | 0 | 2,037.9 s | 184 passed |
+
+No test flaked. No repair commit was needed after the merge.
+
+Open for the chain session: `kpi:k1` takes about 171 s on this container, just over the 170 s of
+the extras `S097:kpi:k1` and `S099:kpi:k1` (set by T13C from a 109.3 s reading; K1 grew from
+1,878 to 1,914 cases with TINB3); not raised in a merge. The core `kpi:k1` limit is 240 s.
