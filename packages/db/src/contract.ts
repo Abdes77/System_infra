@@ -228,6 +228,11 @@ export interface PlatformApi {
    */
   fx_rates_on(provider: 'ecb', day: string): Promise<FxRateRow[]>;
   /**
+   * The platform's default design pack key (`platform.design_settings`), or `default` when none is
+   * stored (QDSN.3). The caller checks the key against the registry.
+   */
+  design_default(): Promise<string>;
+  /**
    * Adds a pending sending domain to an active tenant (`platform.email_domains`) and returns it.
    * `INVALID_DOMAIN` (not a lower-case DNS name), `DOMAIN_TAKEN` (a tenant, this one included,
    * holds it), `TOO_MANY_DOMAINS` (5 per tenant), `TENANT_NOT_FOUND`. The platform's own domains
@@ -313,6 +318,22 @@ export interface PlatformApi {
    * `plan:<plan key>` from the tenant runtime.
    */
   module_setting_preset_name(tenantId: string): Promise<string | null>;
+  /**
+   * Claims a Calendly route key (`kind`, `externalId`) for the tenant's scheduling connection.
+   * Held already by the same tenant and connection: nothing changes. `ROUTE_TAKEN` when another
+   * tenant, or another connection of this one, holds it; `TENANT_NOT_FOUND` for an unknown or
+   * closed tenant.
+   */
+  schedule_route_claim(
+    tenantId: string,
+    kind: string,
+    externalId: string,
+    connectionId: string,
+  ): Promise<void>;
+  /** Releases the tenant's own route: true when it was there; another tenant's stays. */
+  schedule_route_release(tenantId: string, kind: string, externalId: string): Promise<boolean>;
+  /** The tenant and connection holding a route key; null for an unknown one. */
+  schedule_route_find(kind: string, externalId: string): Promise<ScheduleRouteTarget | null>;
 }
 
 /** What `oauth_state_peek` and `oauth_state_take` answer: the verifier stays sealed. */
@@ -327,6 +348,12 @@ export interface ModuleSettingPresetRow {
   module: string;
   key: string;
   value: Json;
+}
+
+/** What `schedule_route_find` answers: the tenant and connection of a route key, nothing else. */
+export interface ScheduleRouteTarget {
+  tenantId: string;
+  connectionId: string;
 }
 
 /** What `inbox_route_find` answers: the tenant and channel of an account id, nothing else. */
@@ -467,6 +494,13 @@ export interface OutboxEvent {
   payload: Json;
   /** When the event is due; now when absent. Also the `run_at` of its pointer (§5.2). */
   availableAt?: Date;
+  /**
+   * A row of the change feed for a subject (tenancy §5.1): `subject` matches
+   * `^[a-z][a-z0-9_.]{0,39}$`; with `userId` (a UUID) the row is for that user only, else for
+   * every member. Written by `commitChange` only; anything else makes the change fail with
+   * `InvalidChangeError`.
+   */
+  feed?: { subject: string; userId?: string };
 }
 /** A pointer in `jobs.due` for an existing outbox row of the transaction's tenant (§5.1). */
 export interface DuePointer {

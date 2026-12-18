@@ -32,6 +32,8 @@ const expected = {
     'einvoice',
     'ai-evals',
     'regions',
+    'scheduling',
+    'knowledge',
   ],
 };
 

@@ -276,7 +276,7 @@ describe('the cron route of the admin API', () => {
       ).then((rows) => rows.map((r) => r.id));
     const drainsBefore = await drainRows();
     const reader = vi.fn(async () => owner);
-    const app = createAdminApp({ getStaffSession: reader, cronDrainSeams });
+    const app = createAdminApp({ getStaffSession: reader, cronDrainSeams, fleetTick: false });
     const refused = async (request: Request) => {
       const res = await app.fetch(request);
       expect(res.status, `${request.method} ${[...request.headers.keys()].join(',')}`).toBe(401);
@@ -307,7 +307,10 @@ describe('the cron route of the admin API', () => {
     try {
       const opened = await app.fetch(cron({ 'x-cron-secret': SECRET, cookie }));
       expect(opened.status).toBe(200);
-      expect(await opened.json()).toEqual({ drain: { ran: true, jobs: 0, failed: 0 } });
+      expect(await opened.json()).toEqual({
+        drain: { ran: true, jobs: 0, failed: 0 },
+        fleet: null,
+      });
       expect(reader).not.toHaveBeenCalled();
     } finally {
       // The drain's heartbeat of this process, and the scratch queue.

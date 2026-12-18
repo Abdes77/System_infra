@@ -38,6 +38,7 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'auth.organization': { treatment: 'keep', reason: 'the organization holds the Stripe customer; Stripe is the truth for money' },
   'auth.subscription': { treatment: 'keep', reason: 'the subscription is billing state; Stripe is the truth for money' },
   'jobs.due': { treatment: 'pointers', reason: 'pointers are rebuilt from the outbox after the swap; a pointer is only a hint' },
+  'feed.ticks': { treatment: 'keep', reason: 'a tick is a pointer to a transaction that happened; transaction numbers only rise, so it is never rewound' },
   'jobs.failures': { treatment: 'keep', reason: 'failures are evidence of what happened and stay' },
   'platform.tenants': { treatment: 'keep', reason: 'name, subdomain, status, plan, branding and database are platform decisions a tenant moment does not change' },
   'platform.tenant_domains': { treatment: 'keep', reason: 'DNS and certificates are outside facts' },
@@ -52,8 +53,10 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.email_sends': { treatment: 'keep', reason: 'mail already sent cannot be unsent; the meter counts it' },
   'platform.email_tenant_state': { treatment: 'keep', reason: 'the platform decision on the tenant sending mail, from outside facts' },
   'platform.service_credits': { treatment: 'keep', reason: 'credits given are billing evidence' },
+  'platform.tenant_health': { treatment: 'keep', reason: 'a snapshot of measured facts that the next health pass rewrites' },
   'platform.inbox_routes': { treatment: 'keep', reason: 'a route maps a provider account to the tenant channel holding it; channels are kept live, so their routes stay with them' },
   'platform.oauth_states': { treatment: 'keep', reason: 'one-time states of OAuth flows in progress, ten minutes long; a restore must never bring a used state back' },
+  'platform.schedule_hook_routes': { treatment: 'keep', reason: 'a route maps a Calendly webhook key to the tenant connection holding it; the webhook subscription at Calendly is an outside fact a restore cannot rewind' },
 };
 
 /** A table of the catalog outside schema `tenant`; `namesTenant` when it has one of the columns. */

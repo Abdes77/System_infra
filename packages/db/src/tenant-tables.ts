@@ -60,6 +60,11 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   inbox_threads: { restore: 'restore' },
   inbox_lead_state: { restore: 'restore' },
   module_settings: { restore: 'restore' },
+  // TKNW: the knowledge sources and facts are the tenant's configuration and data; the crawl's
+  // frontier is derived from them (a restored page with a stale hash is only read again).
+  knowledge_sources: { restore: 'restore' },
+  knowledge_items: { restore: 'restore' },
+  knowledge_crawl_pages: { restore: 'restore' },
   // T08E: a workflow's published bodies, its runs and their approvals go back with the records and
   // the configuration they act on; schedules are armed from the configuration (`workflows.arm`
   // arms anew a row whose job is no longer pending). Pages of at most about 10 MB: a body is at
@@ -76,6 +81,10 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // `formula.reconcile`, which compares each field's formula hash anew.
   computed_fields: { restore: 'restore' },
   formula_links: { restore: 'restore' },
+  // TSCH: the schedule's bindings and meeting rules (configuration, as inbox_settings), and the
+  // holds of the booking records, restored with those records.
+  schedule_settings: { restore: 'restore' },
+  schedule_holds: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },
@@ -93,6 +102,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   connector_calls: { restore: 'keep' },
   push_subscriptions: { restore: 'keep' },
   device_settings: { restore: 'keep' },
+  // TDSN: the workspace's chosen design pack (appearance setting), kept like the device settings.
+  design_settings: { restore: 'keep' },
   offline_settings: { restore: 'keep' },
   offline_working_sets: { restore: 'keep' },
   offline_devices: { restore: 'keep' },
@@ -101,11 +112,20 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   inbox_identity_keys: { restore: 'keep' },
   inbox_messages: { restore: 'keep' },
   inbox_message_parts: { restore: 'keep' },
+  // Model calls already made and paid (TINB3, 3621): never rewound, like `inbox_messages`.
+  inbox_ai_turns: { restore: 'keep' },
   // T08E: hook signing secrets (credentials), the receipts that refuse a replayed call, and the
   // usage that the limits count (runs started, calls made and mails sent stay done).
   workflow_hooks: { restore: 'keep' },
   workflow_hook_receipts: { restore: 'keep' },
   workflow_usage: { restore: 'keep' },
+  // T06A: the change log is evidence of what changed (and the feed's readers count on it moving
+  // only forward); a feed epoch never goes back, or a cursor of the earlier numbers would pass.
+  change_log: { restore: 'keep' },
+  change_feed_epoch: { restore: 'keep' },
+  // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
+  // not undo them.
+  schedule_calendly: { restore: 'keep' },
   // counter: sequences of issued numbers.
   record_counters: { restore: 'counter', columns: ['next_value'] },
   // T07D: the counters of number patterns, one per field and scope (period, `perFieldId` value).

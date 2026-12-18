@@ -47,7 +47,7 @@ import { openSecrets, SecretsUnavailableError } from './secret-box.ts';
 import { boxOwner, type ConnectionRow, readConnection } from './store.ts';
 
 /** Who caused a call; later tracks widen it with an additive migration (design 10.1). */
-export type ConnectorCallSource = 'test' | 'workflow';
+export type ConnectorCallSource = 'test' | 'workflow' | 'schedule';
 
 export interface ConnectorCallInput {
   connectionId: string;
@@ -61,6 +61,12 @@ export interface ConnectorCallInput {
   idempotencyKey?: string;
   /** The tenant's feature keys that are on. */
   features: readonly string[];
+  /**
+   * Values the caller put in the request (in a body, where the gate fills no placeholder) that
+   * are cleaned from the answer's headers and body, from what the operation read and from the
+   * call record, exactly as the values of `ConnectorDef.cleanSecrets` are. An empty one is ignored.
+   */
+  clean?: readonly string[];
 }
 
 export type ConnectorCallResult =
@@ -109,7 +115,8 @@ function cleanFormsOf(value: string): string[] {
 
 /**
  * The cleaning of the non-empty values `def.cleanSecrets` names for the opened `values`, and of
- * the `extra` values (the platform's OAuth values the gate is not handed).
+ * the `extra` values (the platform's OAuth values the gate is not handed, and the values the caller
+ * names in `ConnectorCallInput.clean`).
  */
 function cleanOf(
   def: ConnectorDef,
@@ -332,6 +339,7 @@ async function prepare(
 function secretsOf(
   connection: ConnectionRow,
   def: ConnectorDef,
+  fromCaller: readonly string[],
 ): { secrets: Record<string, string>; clean: Clean } | { refusal: string } {
   let values: Record<string, string> = {};
   try {
@@ -362,7 +370,7 @@ function secretsOf(
     // Derived names are added; an opened value of the same name is never replaced.
     const secrets: Record<string, string> = { ...(def.deriveSecrets?.(own) ?? {}), ...own };
     for (const name of OAUTH_KEPT_NAMES) delete secrets[name];
-    return { secrets, clean: cleanOf(def, own, kept) };
+    return { secrets, clean: cleanOf(def, own, [...kept, ...fromCaller]) };
   } catch (error) {
     if (error instanceof ConnectorInputError) return { refusal: 'invalid_input' };
     throw error;
@@ -401,7 +409,7 @@ export async function callConnector(
   const { connection, def, op } = prepared;
 
   // 2. The secrets, only for the gate; and the cleaning of the values the connector names.
-  const opened = secretsOf(connection, def);
+  const opened = secretsOf(connection, def, c.clean ?? []);
   if ('refusal' in opened) return refused(opened.refusal, started);
   const { secrets, clean } = opened;
   const record = (row: CallRow) =>

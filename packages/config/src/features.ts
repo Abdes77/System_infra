@@ -166,6 +166,11 @@ export const FEATURES = [
       "Email from the workspace's own domain: sending domains, senders, email settings, the email log and suppressions; off unless granted",
   },
   {
+    key: 'design.packs',
+    description:
+      'A workspace chooses its own design pack instead of the platform default; off unless granted',
+  },
+  {
     key: 'print.templates',
     description:
       "Print templates, their preview, PDFs made on the server and the person's files; off unless granted",
@@ -212,6 +217,50 @@ export const FEATURES = [
     key: 'connectors.oauth',
     description:
       'OAuth 2 sign-in of connections to outside systems (authorization code with PKCE, client credentials, refresh); off unless granted',
+  },
+  {
+    key: 'schedule.core',
+    description:
+      'Meeting scheduling: the booking binding, meeting rules, free slots and bookings; off unless granted',
+  },
+  {
+    key: 'schedule.calendly',
+    description:
+      'Calendly for meeting scheduling: the connection and its invitee events as bookings; off unless granted',
+  },
+  {
+    key: 'reports.pages',
+    description:
+      'Report pages: parameters, tables, pivot tables, charts, comparisons and lists of totals; off unless granted',
+  },
+  {
+    key: 'reports.export',
+    description:
+      'Exports of a report page to a PDF or a spreadsheet, made in a job and kept in "My files"; off unless granted',
+  },
+  {
+    key: 'knowledge.core',
+    description:
+      'The knowledge base: facts about the business kept by administrators and read by AI features; off unless granted',
+  },
+  {
+    key: 'knowledge.crawl',
+    description: "Reading the workspace's own website into knowledge facts; off unless granted",
+  },
+  {
+    key: 'inbox.ai.reply',
+    description:
+      'AI replies in the inbox: the AI answers or drafts replies on the channels set to it, within the AI settings; off unless granted',
+  },
+  {
+    key: 'api.keys',
+    description:
+      'The API reference page and, with T09A, API keys, the public API under /api/v1 and the apiKeys.* procedures; off unless granted',
+  },
+  {
+    key: 'changes.feed',
+    description:
+      'The change feed: a signed-in member asks what changed since their cursor and learns only what their own rights let them see, instead of re-reading every list; off unless granted',
   },
 ] as const satisfies readonly FeatureInfo[];
 
