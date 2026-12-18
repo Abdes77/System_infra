@@ -965,3 +965,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | T09D close | K2 | 100 % (12299 of 12299 matrix cases pass, 0 fail) | target met after the merge of main 83b8b561 |
 | 2026-12-18 | T09D close | K6 | navigation p95 64.7 ms; shell 299.63 kB gzip | target met after the merge of main 83b8b561; the row above (step S081) is the same run, written by the KPI tool |
 | 2026-12-18 | T09D close | Browser suite | 184 passed, 0 failed in 33.2 min (2,002 s); git diff --stat origin/main...HEAD -- e2e prints nothing | target met; pnpm test:e2e after the merge of main 83b8b561 |
+| 2026-12-18 | S081 | K6 | navigation p95 68.4 ms; shell 300.02 kB gzip | target met; visited p95 68.4 ms, hovered p95 36.2 ms; browser test e2e/perf/navigation.spec.ts |
