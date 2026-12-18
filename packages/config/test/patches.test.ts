@@ -19,7 +19,9 @@ import {
   type ObjectBody,
   type PatchEntry,
   parseConfigDoc,
+  rebasePatch,
   stackIssues,
+  toSchemaView,
 } from '../src/index.ts';
 import { fixture, id, type TemplateFixture, type TenantFixture } from './contract/helpers.ts';
 
@@ -404,5 +406,57 @@ describe('applyOps with patches (§6.2)', () => {
         add('3a13', 'nav_item', 'x_deep', { label: { en: 'D' }, order: 1, parentId: id('3302') }),
       ]).objects.map((o) => o.id),
     ).toEqual([id('3302'), id('3a13')]);
+  });
+});
+
+// ---------- field tags are one unit (T12DS01; docs/design/part-12.md 2.12) ----------
+
+describe('the tags of a field in a patch (one unit, as orgUnitDefault)', () => {
+  const TAGS = ['secret', 'personal', 'case_notes'];
+  const subjectIn = (stack: ConfigStack) =>
+    toSchemaView(effectiveConfig(stack))
+      .types.flatMap((t) => t.fields)
+      .find((f) => f.id === id('3201'));
+
+  it('an update of a template field stores its tags as one set; materialized and live they are kept', () => {
+    const [plain, withPatches] = targets();
+    const tagged = { ...bodyOf('3201'), tags: TAGS };
+    const ops = [op('update', '3201', tagged)];
+    const stored = applyOps(withPatches, ops);
+    const entry = entryOf(stored, '3201') as unknown as PatchEntry;
+    expect(isPatchEntry(entry)).toBe(true);
+    expect(entry.patch).toEqual({ set: { '/tags': TAGS } });
+    expect(materialize(withPatches.layers, stored)).toEqual(applyOps(plain, ops));
+    const stack = { layers: withPatches.layers, doc: stored };
+    expect(stackIssues(stack)).toEqual([]);
+    expect(live(stack, '3201')?.body).toEqual(tagged);
+    expect(subjectIn(stack)?.tags).toEqual(['case_notes', 'personal', 'secret']);
+
+    // Changed again: the whole list is the unit; taken away: the entry goes.
+    const fewer = applyOps({ ...withPatches, doc: stored }, [
+      op('update', '3201', { ...bodyOf('3201'), tags: ['secret'] }),
+    ]);
+    expect((entryOf(fewer, '3201') as unknown as PatchEntry).patch).toEqual({
+      set: { '/tags': ['secret'] },
+    });
+    const back = applyOps({ ...withPatches, doc: stored }, [op('update', '3201', bodyOf('3201'))]);
+    expect(entryOf(back, '3201')).toBeUndefined();
+    expect(subjectIn({ layers: withPatches.layers, doc: back })).not.toHaveProperty('tags');
+  });
+
+  it('a template upgrade that changes another member keeps the tenant tags; a template change of the tags meets them as one unit', () => {
+    const from = bodyOf('3201');
+    const mine = { ...from, tags: TAGS };
+    const patch = applyOps(targets()[1], [op('update', '3201', mine)]).objects.find(
+      (o) => o.id === id('3201'),
+    ) as unknown as PatchEntry;
+    const renamed = { ...from, name: { en: 'Topic' } };
+    const kept = rebasePatch('field', from, renamed, patch.patch);
+    expect(kept.patch).toEqual({ set: { '/tags': TAGS } });
+    expect(applyPatch('field', renamed, kept.patch).body).toEqual({ ...renamed, tags: TAGS });
+    // The template tags the field too: one unit, both changed it.
+    const theirs = { ...from, tags: ['financial'] };
+    const met = rebasePatch('field', from, theirs, patch.patch);
+    expect(met.units.map((u) => [u.unit, u.status])).toEqual([['/tags', 'both']]);
   });
 });

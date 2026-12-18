@@ -13,6 +13,7 @@ import {
   type SchemaView,
   SYSTEM_FIELDS,
   schemaIssues,
+  withComputedTags,
 } from '@erp/records/model';
 import {
   CONFIG_SCHEMA_VERSION,
@@ -151,6 +152,9 @@ function fieldDef(object: Extract<LiveObject, { kind: 'field' }>): FieldDef {
     ...(b.defaultValue === undefined ? {} : { defaultValue: { ...b.defaultValue } }),
     ...(b.showWhen === undefined ? {} : { showWhen: { ...b.showWhen } }),
     ...(b.orgUnitDefault === undefined ? {} : { orgUnitDefault: b.orgUnitDefault }),
+    // A plain field's effective tags are its own, sorted; `withComputedTags` adds the union of
+    // what a computed field reads (docs/design/part-12.md 2.12).
+    ...(b.tags === undefined || b.tags.length === 0 ? {} : { tags: [...new Set(b.tags)].sort() }),
   };
 }
 
@@ -168,7 +172,9 @@ export function toSchemaView(effective: EffectiveConfig): SchemaView {
   const types = ofKind(effective, 'record_type').sort(
     (a, b) => byCodeUnit(a.key, b.key) || byCodeUnit(a.id, b.id),
   );
-  return {
+  // A computed field carries the tags of what its formula reads; a schema without any tag (or
+  // without a computed field) is not planned for it (K3).
+  return withComputedTags({
     types: types.map((t): RecordTypeDef => {
       const b: RecordTypeBody = t.body;
       return {
@@ -181,7 +187,7 @@ export function toSchemaView(effective: EffectiveConfig): SchemaView {
         ...(b.rules === undefined ? {} : { rules: b.rules.map(ruleDef) }),
       };
     }),
-  };
+  });
 }
 
 /** configuration.md §3.6: the roles with these ids as `buildAccessPolicy` takes them. */

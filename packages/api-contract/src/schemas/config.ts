@@ -153,6 +153,8 @@ export const fieldBodySchema = z.object({
   computed: z.object({ formula: z.string(), stored: z.boolean().optional() }).optional(),
   defaultValue: z.object({ formula: z.string() }).optional(),
   showWhen: z.object({ formula: z.string() }).optional(),
+  // Part 12 (configuration.md §2.3): the classification tags of a field.
+  tags: z.array(z.string()).optional(),
 });
 export const navItemBodySchema = z.object({
   label: localizedTextSchema,

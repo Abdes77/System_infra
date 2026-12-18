@@ -4,7 +4,7 @@
 // objects here; `parseExpr` judges them in `document.ts`.
 
 import { GRANT_KEYS, VIA_BRANCHES_MAX } from '@erp/permissions';
-import { FIELD_TYPE_KEYS, SYSTEM_FIELDS } from '@erp/records/model';
+import { FIELD_TAGS_MAX, FIELD_TYPE_KEYS, SYSTEM_FIELDS, TAG_PATTERN } from '@erp/records/model';
 import { workflowBodySchema } from '@erp/workflow';
 import { z } from 'zod';
 import {
@@ -160,6 +160,13 @@ export const fieldBodySchema = z.strictObject({
   defaultValue: z.strictObject({ formula: formulaSchema }).optional(),
   showWhen: z.strictObject({ formula: formulaSchema }).optional(),
   orgUnitDefault: z.literal('creator').optional(),
+  // docs/design/part-12.md 2.12: 1 to FIELD_TAGS_MAX classification tags, each once.
+  tags: z
+    .array(z.string().regex(TAG_PATTERN))
+    .min(1)
+    .max(FIELD_TAGS_MAX)
+    .refine((tags) => new Set(tags).size === tags.length)
+    .optional(),
 });
 
 export const navItemBodySchema = z.strictObject({

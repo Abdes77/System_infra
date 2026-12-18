@@ -195,7 +195,20 @@ export interface FieldDef {
   showWhen?: { formula: string };
   /** `orgUnit` only: `create` fills an empty value with the creator's primary unit (§6.8). */
   orgUnitDefault?: 'creator';
+  /**
+   * Classification tags (docs/design/part-12.md 2.12): 1 to `FIELD_TAGS_MAX` entries, each
+   * matching `TAG_PATTERN`, each once. The store never reads them; tag rules (permissions) and the
+   * device copy do. In a `SchemaView` of the configuration they are the field's effective tags:
+   * sorted, and on a computed field the union with those of every field its formula reads.
+   */
+  tags?: string[];
 }
+/** The most tags of one field (docs/design/part-12.md 2.12). */
+export const FIELD_TAGS_MAX = 20;
+/** A tag: built in or the tenant's own, the shape of a short key. */
+export const TAG_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
+/** The tags every tenant has (docs/design/part-12.md 2.12); any other tag of `TAG_PATTERN` may be used too. */
+export const BUILT_IN_TAGS = ['personal', 'financial', 'secret'] as const;
 /** A rule of a record type: `check` is a boolean formula that must hold for a record to be saved. */
 export interface RecordRuleDef {
   /** A lower-case UUID, unique within the type. */

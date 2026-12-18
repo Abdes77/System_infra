@@ -120,6 +120,7 @@ const fullField = {
   computed: { formula: 'amount * 2', stored: true },
   defaultValue: { formula: 'TODAY()' },
   showWhen: { formula: 'amount > 0' },
+  tags: ['financial', 'payroll'],
 };
 const condition = {
   v: 1,

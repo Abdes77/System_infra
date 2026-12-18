@@ -267,6 +267,41 @@ describe('record types and fields', () => {
     expect(stackIssues(stack(changed))).toEqual([]);
   });
 
+  it('keeps the tags of a field when it is saved; the editor offers no control for them (T12DS01)', () => {
+    // A field whose tags were written by configuration: the editor saves it with its tags.
+    const field = {
+      id: id(720),
+      kind: 'field' as const,
+      key: 'x_salary',
+      body: {
+        typeId: COMPANY,
+        type: 'number' as const,
+        name: { en: 'Salary' },
+        order: 60,
+        tags: ['financial', 'personal', 'payroll_2026'],
+      },
+    };
+    const own = applyOps(target(EMPTY), [{ op: 'add', object: field }]);
+    expect(stackIssues(stack(own))).toEqual([]);
+    const company = typesOf(objects(own), new Set()).find((t) => t.id === COMPANY);
+    const draft = { ...draftOf('salary', field.body), name: { en: 'Pay' }, required: true };
+    const ops = updateFieldOps(company as never, field, draft);
+    expect(ops).toEqual([
+      {
+        op: 'update',
+        id: id(720),
+        body: { ...field.body, name: { en: 'Pay' }, required: true },
+      },
+    ]);
+    const changed = applyOps(target(own), ops);
+    expect(stackIssues(stack(changed))).toEqual([]);
+    expect(objects(changed).find((o) => o.id === id(720))?.body).toEqual({
+      ...field.body,
+      name: { en: 'Pay' },
+      required: true,
+    });
+  });
+
   it('builds a list page and a form page that pass the soundness rules', () => {
     const company = typesOf(objects(EMPTY), new Set())[0] as never;
     const ids = { list: id(710), form: id(711), listNode: id(712), formNode: id(713) };

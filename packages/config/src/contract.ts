@@ -147,6 +147,11 @@ export interface FieldBody {
   showWhen?: { formula: string };
   /** `orgUnit` only: an empty value on create is the creator's primary unit; `FieldDef.orgUnitDefault`. */
   orgUnitDefault?: 'creator';
+  /**
+   * Classification tags, 1 to `FIELD_TAGS_MAX`, each `TAG_PATTERN` and each once; built in
+   * `personal`, `financial`, `secret` or the tenant's own (docs/design/part-12.md 2.12).
+   */
+  tags?: string[];
 }
 export interface NavItemBody {
   label: LocalizedText;

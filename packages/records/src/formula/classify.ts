@@ -287,3 +287,100 @@ export function effectivePolicy(policy: AccessPolicy, schema: SchemaView): Acces
   }
   return out;
 }
+
+/** The computed tags of a schema, per plans object: the plans are cached per schema content. */
+const tagsCache = new WeakMap<object, ReadonlyMap<string, string[]>>();
+
+/**
+ * configuration.md §3.6 (docs/design/part-12.md 2.12): the schema with every computed field
+ * carrying its effective tags: its own plus the effective tags of every field its formula reads,
+ * on its own record, through a `via` path (each reference walked and the field reached), in a
+ * rollup (the reference walked back, the measure and the fields of its condition) and through
+ * other computed fields at any depth (a fixpoint). A computed field whose formula does not plan
+ * (or reads something this walk does not know) carries every tag used in the schema: fail
+ * closed, as `effectivePolicy` treats it. Tags are sorted ascending, each once; a field without
+ * any has no `tags`. Plain fields keep their own tags. A schema in which no field has a tag, or
+ * without a computed field, is returned as it is, without planning. Pure; safe for the browser.
+ */
+export function withComputedTags(schema: SchemaView): SchemaView {
+  const every = new Set<string>();
+  let hasComputed = false;
+  for (const type of schema.types) {
+    for (const field of type.fields) {
+      for (const tag of field.tags ?? []) every.add(tag);
+      if (field.computed !== undefined) hasComputed = true;
+    }
+  }
+  if (every.size === 0 || !hasComputed) return schema;
+
+  const plans = plansOf(schema);
+  let computedTags = tagsCache.get(plans);
+  if (computedTags === undefined) {
+    computedTags = computeTags(schema, plans, [...every].sort());
+    tagsCache.set(plans, computedTags);
+  }
+  const known = computedTags;
+  return {
+    ...schema,
+    types: schema.types.map((type) => ({
+      ...type,
+      fields: type.fields.map((field) => {
+        if (field.computed === undefined) return field;
+        const { tags: _own, ...rest } = field;
+        const tags = known.get(field.id);
+        return tags === undefined || tags.length === 0 ? rest : { ...rest, tags: [...tags] };
+      }),
+    })),
+  };
+}
+
+/** The effective tags of every computed field (by id), sorted; `every` is all tags, sorted. */
+function computeTags(
+  schema: SchemaView,
+  plans: ReturnType<typeof plansOf>,
+  every: readonly string[],
+): ReadonlyMap<string, string[]> {
+  const targetOf = new Map<string, string | undefined>();
+  const tagsOf = new Map<string, Set<string>>();
+  for (const type of schema.types) {
+    for (const field of type.fields) {
+      if (targetOf.has(field.id)) continue;
+      targetOf.set(field.id, field.targetTypeId);
+      tagsOf.set(field.id, new Set(field.tags ?? []));
+    }
+  }
+  // What each computed field reads: the field ids, or every tag when the formula cannot be read.
+  const inputs: { id: string; own: Set<string>; reads: string[] }[] = [];
+  for (const type of schema.types) {
+    const typePlans = plans.types.get(type.id);
+    for (const field of type.fields) {
+      if (field.computed === undefined) continue;
+      const own = tagsOf.get(field.id) as Set<string>;
+      const planned = typePlans?.computed.get(field.id);
+      const reads = planned === undefined ? UNPLANNED : readsOf(planned.plan, targetOf);
+      if (reads.opaque) for (const tag of every) own.add(tag);
+      else inputs.push({ id: field.id, own, reads: [...reads.fields] });
+    }
+  }
+  // A fixpoint: a computed field over a computed field takes the tags that one gained.
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const input of inputs) {
+      const before = input.own.size;
+      for (const id of input.reads) {
+        if (id === input.id) continue;
+        for (const tag of tagsOf.get(id) ?? []) input.own.add(tag);
+      }
+      if (input.own.size !== before) changed = true;
+    }
+  }
+  const out = new Map<string, string[]>();
+  for (const type of schema.types) {
+    for (const field of type.fields) {
+      if (field.computed === undefined) continue;
+      out.set(field.id, [...(tagsOf.get(field.id) ?? [])].sort());
+    }
+  }
+  return out;
+}

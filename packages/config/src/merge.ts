@@ -158,6 +158,8 @@ const MEMBERS: Record<ObjectKind, Record<string, Member>> = {
     onDelete: 'whole',
     autoNumber: 'whole',
     orgUnitDefault: 'whole',
+    // Part 12, 2.12: the tags of a field are one unit.
+    tags: 'whole',
     // Part 7, 4.6: each formula member of a field is one unit.
     computed: 'whole',
     defaultValue: 'whole',
