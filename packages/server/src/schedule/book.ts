@@ -206,7 +206,9 @@ async function hold(
 
 /**
  * The same command again: the first booking, written nothing. A `held` hold without its record
- * (a book that stopped half way) is finished with the same ids. A `cancelled` hold whose record
+ * (a book that stopped half way) is taken again under the lock (`writeHold`, which moves its
+ * `updated_at`, so the sweep does not take it for abandoned while its record is written; F-29,
+ * review of TSCHS12) and finished with the same ids. A `cancelled` hold whose record
  * is readable is the first booking, cancelled since. A `cancelled` hold without a record was
  * refused by the store: the same command runs again on the same ids (the hold taken again under
  * the lock, then the store's create with the same input), so the answer is the store's refusal
@@ -214,7 +216,9 @@ async function hold(
  */
 async function replay(input: BookSlotInput, first: HoldRow): Promise<RecordRow> {
   const typeId = input.bindings.schedule_booking.typeId;
-  if (first.state === 'held') return finish(input, first);
+  if (first.state === 'held') {
+    return finish(input, await hold(input, first.bookingId, first.startsAt, first.endsAt));
+  }
   const record = await input.store.get(typeId, first.bookingId);
   if (record) return record;
   if (first.state === 'confirmed') throw new NotFoundError();

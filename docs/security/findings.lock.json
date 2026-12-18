@@ -171,6 +171,6 @@
     "id": "F-29",
     "step": "TSCHS12",
     "severity": "low",
-    "fix": "Closed in the independent whole-track review of TSCH (TSCHS12): a `held` hold's age is counted from its `updated_at`, the moment it became `held`, in the read and in the re-checked delete of `schedule.holds.sweep` (rule 1); a confirmed hold keeps its `created_at`. A refused `schedule.book` sent again more than 10 minutes later moves its old hold back to `held` through `writeHold` (which sets `updated_at`), so the sweep no longer deletes the hold of a booking whose record is being written, and the record is never left without the hold that keeps its time."
+    "fix": "Closed in the independent whole-track review of TSCH (TSCHS12): a `held` hold's age is counted from its `updated_at`, the moment it became `held`, in the read and in the re-checked delete of `schedule.holds.sweep` (rule 1); a confirmed hold keeps its `created_at`. A refused `schedule.book` sent again more than 10 minutes later moves its old hold back to `held` through `writeHold` (which sets `updated_at`), so the sweep no longer deletes the hold of a booking whose record is being written, and the record is never left without the hold that keeps its time. A half-done `schedule.book` (its hold still `held`, no record) sent again likewise takes its hold again through `writeHold` before its record is written (review of TSCHS12)."
   }
 ]

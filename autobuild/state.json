@@ -4,16 +4,7 @@
   "started_at": "2026-12-17T11:17:18Z",
   "runner": "016VpDmnubc6Uf4fWBo5w83n",
   "lean": true,
-  "current": {
-    "id": "TSCHS12",
-    "phase": "review",
-    "attempt": 1,
-    "base": "57cc4098b30deee17e0378d4372fa5e9eb600cf5",
-    "issued": false,
-    "issued_at": "2026-12-18T03:56:25Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TSCHS01": {
       "status": "done",
@@ -136,8 +127,12 @@
       "review": "none"
     },
     "TSCHS12": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T04:58:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TSCHS13": {
       "status": "todo",

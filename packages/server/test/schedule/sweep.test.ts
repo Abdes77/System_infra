@@ -452,7 +452,68 @@ describe('schedule.holds.sweep: a book in progress (step TSCHS12)', () => {
     const sweepFirst: RecordStore = {
       ...sys.store,
       create: async (typeId, input) => {
-        runs += (await sweep(t)).length;
+        // Only this tenant's runs: the shared scratch queue can hand back another tenant's job.
+        runs += (await sweep(t)).filter((r) => r.tenantId === t.tenantId).length;
+        return sys.store.create(typeId, input);
+      },
+    };
+    const record = await book(sweepFirst);
+    expect(runs).toBe(1);
+    expect(record.id).toBe(first?.booking_id);
+    const holds = await holdsOf(t.tenantId);
+    expect(holds.map((h) => [h.booking_id, h.state])).toEqual([[record.id, 'confirmed']]);
+  });
+
+  it('F-29: a half-done book sent again after 10 minutes keeps its hold when the sweep runs before its record', async () => {
+    // The review of TSCHS12: the same race through the other replay. A book that stopped after
+    // its hold (a crash, not a refusal) leaves the hold `held`; the same command sent later
+    // finishes it with the same ids, and must take the hold again first, or the sweep deletes it
+    // while the record is being written.
+    const t = await fresh();
+    const sys = await scheduleRecords(t.tenantId);
+    const settings = await readScheduleSettings(t.db);
+    const now = new Date();
+    const [slot] = await scheduleSlots({ store: sys.store, bindings: sys.bindings, settings, now });
+    if (!slot) throw new Error('no free slot ahead');
+    const commandId = newId();
+    const book = (store: RecordStore) =>
+      bookSlot({
+        db: t.db,
+        store,
+        bindings: sys.bindings,
+        settings,
+        actor,
+        now,
+        slotId: slot.id,
+        customer: { name: 'Ada' },
+        title: 'Intro call',
+        commandId,
+        source: 'ai',
+      });
+
+    const crashing: RecordStore = {
+      ...sys.store,
+      create: async () => {
+        throw new Error('connection lost');
+      },
+    };
+    await expect(book(crashing)).rejects.toThrow('connection lost');
+    const [first] = await holdsOf(t.tenantId);
+    expect(first?.state).toBe('held');
+
+    await asMigrator(
+      t.tenantId,
+      `update tenant.schedule_holds
+          set created_at = now() - interval '20 minutes', updated_at = now() - interval '20 minutes'
+        where tenant_id = $1::uuid`,
+      [t.tenantId],
+    );
+    let runs = 0;
+    const sweepFirst: RecordStore = {
+      ...sys.store,
+      create: async (typeId, input) => {
+        // Only this tenant's runs: the shared scratch queue can hand back another tenant's job.
+        runs += (await sweep(t)).filter((r) => r.tenantId === t.tenantId).length;
         return sys.store.create(typeId, input);
       },
     };
