@@ -1,5 +1,7 @@
-// Item 9 of the request path: one `usage_add` call per request, made when the request ends,
-// whether the handler answered or failed. It runs after the host stage, so only requests that
+// Item 9 of the request path: the request's counters are written with `usage_add` when the
+// request ends, whether the handler answered or failed, and the request answers once that write
+// ended (writes of one tenant and day that end together share one call, `writeUsage` of
+// ../usage.ts). It runs after the host stage and the front door, so only requests that
 // belong to a tenant are counted. Every counted request adds `api_calls` 1; one whose answer has
 // status 500 or more, or whose handler threw past every error handler, also adds `api_errors` 1
 // in the same batch (design part 11, 2.19). 2xx, 3xx and 4xx answers add nothing more. What a

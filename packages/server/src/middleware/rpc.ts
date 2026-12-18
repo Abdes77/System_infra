@@ -176,6 +176,17 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
     const host = c.get('host');
     const requestId = c.get('requestId');
 
+    // The front door (`limits/front-door.ts`, before the usage stage) let this request wait its
+    // whole wait: it is answered here, so it is counted like any other request. In observe it
+    // found the tenant's full `db.concurrent` taken: counted as `over.db.concurrent`.
+    const door = c.get('frontDoor');
+    if (door?.busy) return tenantBusyResponse(door.busy.retryAfterSeconds, requestId);
+    if (door?.over && host.tenant) {
+      const usage = usageOf(c.req.raw);
+      if (usage) over({ usage, tenantId: host.tenant.id }, 'db.concurrent');
+      else void over({ tenantId: host.tenant.id }, 'db.concurrent');
+    }
+
     // On a tenant host the tenant state is read first, and the tenant's bucket is charged for
     // every request of the host (public procedures and unknown paths included) before the session
     // lookup. The refusals of the state (inactive, stage, feature) still answer after the session.

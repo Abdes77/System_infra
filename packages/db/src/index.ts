@@ -24,9 +24,16 @@ export {
   probeIsolation,
 } from './isolation-probe.ts';
 export { processOutbox } from './outbox.ts';
-export { type AuthDb, authDb, pingDb, platformApi } from './platform-api.ts';
+export {
+  type AuthDb,
+  authDb,
+  hostChanges,
+  noteHostChange,
+  pingDb,
+  platformApi,
+} from './platform-api.ts';
 export { isReservedSubdomain, RESERVED_SUBDOMAINS } from './reserved-subdomains.ts';
-export { normaliseHost, resolveTenant } from './resolve-tenant.ts';
+export { normaliseHost, resolvableHost, resolveTenant } from './resolve-tenant.ts';
 export { RESTORE_SWAP_SQL, restoreStageClear, restoreStagePut } from './restore.ts';
 export { assertSafeDbRole } from './role-safety.ts';
 export {

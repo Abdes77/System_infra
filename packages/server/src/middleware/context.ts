@@ -7,6 +7,7 @@ import type { Actor, BillingStage, Branding, TenantDb, TenantRuntime } from '@er
 import { GRANT_KEYS, type Grants } from '@erp/permissions';
 import type { AccessPolicy, RecordStore, SchemaView } from '@erp/records';
 import type { AuthSession, ClientAuth } from '../auth/index.ts';
+import type { FrontDoorOutcome } from '../limits/front-door.ts';
 import type { RateStore } from '../limits/rate.ts';
 import type { UsageCounters } from '../usage.ts';
 
@@ -130,6 +131,8 @@ export interface AppEnv {
   Variables: {
     requestId: string;
     host: HostInfo;
+    /** What the front door decided (`limits/front-door.ts`); set on `/api/rpc/*` of a tenant. */
+    frontDoor?: FrontDoorOutcome;
   };
 }
 

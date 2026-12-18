@@ -41,12 +41,16 @@ const ENTRY_FUNCTIONS = [
   'currentTenantStorage',
   'failEvent',
   'getTenantDb',
+  // T06CS11a (KL1): the count of hostname changes of this process and its increment, numbers in
+  // memory only, for the hostname cache of the request path; they reach no database.
+  'hostChanges',
   // T01AS06: a pure check of a name against the reserved list; it reaches no database.
   'isReservedSubdomain',
   'markEventDone',
   // T01AS08: a pure normalisation of a hostname (lower case, no port, no trailing dot), the one
   // `resolveTenant` uses; the session host is stored with it. It reaches no database.
   'normaliseHost',
+  'noteHostChange',
   'pingDb',
   'platformApi',
   'probeIsolation',
@@ -56,6 +60,9 @@ const ENTRY_FUNCTIONS = [
   'registerPreCommitCheck',
   // TRST1S03: adds a host suffix the snapshot host rule accepts; it reaches no database.
   'registerSnapshotHostSuffix',
+  // T06CS11a: the pure part of `resolveTenant` (the hostname it would look up, or null); it
+  // reaches no database.
+  'resolvableHost',
   'resolveTenant',
   // TRST1S01 (part 38): one fixed owner-function call each on the tenant's admin pool, outside
   // any transaction, as `purgeTenantData`; the functions check the table and the tenant.

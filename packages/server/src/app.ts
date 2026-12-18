@@ -17,7 +17,8 @@ import {
 } from './adapters/object-store.ts';
 import { authRouter, type ClientAuth } from './auth/index.ts';
 import { billingChanges } from './billing/index.ts';
-import { domainSettingsResponse, settingsRefusal } from './domain.ts';
+import { domainSettingsResponse, settingsRefusal, workspaceResolver } from './domain.ts';
+import { type FrontDoor, frontDoor, frontDoorStage } from './limits/front-door.ts';
 import { bindRateStore, type RateStore } from './limits/rate.ts';
 import { buildCheck } from './middleware/build-check.ts';
 import type { AppEnv, RequestContext } from './middleware/context.ts';
@@ -57,13 +58,18 @@ export interface AppDeps {
   reportError?: ErrorReporter;
   /** Writes the usage of a request (one call per request); default: `usage_add`. */
   usage?: UsageWriter;
-  /** The clock of the tenant-state cache. */
+  /** The clock of the tenant-state cache and of the hostname cache of the host stage. */
   now?: () => number;
   /**
    * The request buckets of this app (design part 6, 2.8); default the process's (`rateStore()`,
    * replaceable with `setRateStore`).
    */
   rateStore?: RateStore;
+  /**
+   * The cap on each tenant's requests in flight in this app (`limits/front-door.ts`); default a
+   * fresh one per app.
+   */
+  frontDoor?: FrontDoor;
 }
 
 const REQUEST_ID = /^[\w.-]{8,64}$/;
@@ -177,7 +183,8 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   for (const m of modules) if (m.stage === 'open') m.mount(app);
 
   // 3. host.
-  app.use('/api/*', hostStage());
+  // The tenant of a hostname is kept a few seconds (`workspaceResolver`, `HOST_CACHE_MS`).
+  app.use('/api/*', hostStage(workspaceResolver(deps.now)));
 
   // The app's own request buckets, when it was given some, for `chargeRate`.
   const rate = deps.rateStore;
@@ -187,6 +194,12 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
       return next();
     });
   }
+
+  // The front door (design part 6, 2.9; docs/DECISIONS.md T06CS11a): each tenant's requests of
+  // `/api/rpc` in flight in this app are capped. Before the usage stage, so a place is held until
+  // the request's usage is written, and a request refused there is still counted.
+  const runtime = paymentAwareReader(deps.now);
+  app.use('/api/*', frontDoorStage(deps.frontDoor ?? frontDoor(), runtime));
 
   // Usage (item 9): one `usage_add` call when the request ends, for requests of a tenant.
   app.use('/api/*', usageStage(deps.usage ?? defaultUsageWriter));
@@ -203,7 +216,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
     rpcStage({
       router: deps.router ?? (procedures as unknown as Router<never, RequestContext>),
       auth,
-      runtime: paymentAwareReader(deps.now),
+      runtime,
       holdsGrant: deps.holdsGrant,
       roles: deps.roles,
       attributes: deps.attributes,

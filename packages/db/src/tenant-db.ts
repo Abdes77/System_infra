@@ -18,7 +18,7 @@ import type {
 } from './contract.ts';
 import { TenantNotFoundError, TransactionTimeoutError } from './contract.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
-import { commandEnv, type Env, loadDbEnv } from './env.ts';
+import { commandEnv, type Env, platformUrlOf, tenantUrlOf } from './env.ts';
 import { platformApi } from './platform-api.ts';
 import { takeTenantWorkPlace } from './tenant-work.ts';
 
@@ -106,8 +106,7 @@ function poolOfUrl(url: string): Sql {
 
 /** The pool for one tenant database id and role; internal (also used by the test seam). */
 export function tenantPool(databaseId: string, role: DbRole, env?: Env): Sql {
-  const { tenantUrls } = loadDbEnv(role, commandEnv(undefined, env));
-  const url = tenantUrls[databaseId.toLowerCase()];
+  const url = tenantUrlOf(role, databaseId, commandEnv(undefined, env));
   if (!url) throw new Error(`no tenant database "${databaseId}" is configured`);
   return poolOfUrl(url);
 }
@@ -119,7 +118,7 @@ const databaseIds = new Map<string, { databaseId: string; at: number }>();
  * time. Internal to this package (also used by snapshot.ts).
  */
 export async function databaseIdOf(tenantId: string, role: DbRole, env?: Env): Promise<string> {
-  const { platformUrl } = loadDbEnv(role, commandEnv(undefined, env));
+  const platformUrl = platformUrlOf(role, commandEnv(undefined, env));
   const key = `${platformUrl}|${tenantId}`;
   const cached = databaseIds.get(key);
   if (cached && Date.now() - cached.at < DATABASE_CACHE_MS) return cached.databaseId;

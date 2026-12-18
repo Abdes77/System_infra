@@ -1,6 +1,11 @@
 // Item 3 of the request path: the hostname decides the tenant before anything else happens.
 import type { MiddlewareHandler } from 'hono';
-import { platformAppHost, resolveWorkspace, tenantDomain } from '../domain.ts';
+import {
+  platformAppHost,
+  tenantDomain,
+  type WorkspaceResolver,
+  workspaceResolver,
+} from '../domain.ts';
 import type { AppEnv, HostInfo, TenantInfo } from './context.ts';
 import { fail } from './errors.ts';
 
@@ -35,11 +40,17 @@ function subdomainOf(hostname: string): string {
   return name.split('.')[0] ?? name;
 }
 
-export function hostStage(): MiddlewareHandler<AppEnv> {
+/**
+ * The host stage; `resolver` keeps found tenants for a few seconds (`workspaceResolver`), one per
+ * app.
+ */
+export function hostStage(
+  resolver: WorkspaceResolver = workspaceResolver(),
+): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const hostname = hostnameOf(c.req.raw);
     const previewTenant = previewAllowed() ? previewTenantOf(c.req.raw) : undefined;
-    const ref = await resolveWorkspace(hostname, previewTenant ? { previewTenant } : undefined);
+    const ref = await resolver.resolve(hostname, previewTenant ? { previewTenant } : undefined);
     // A preview tenant that is honoured replaced the hostname (tenancy.md §4.2).
     const honoured = previewTenant !== undefined;
     let host: HostInfo;
