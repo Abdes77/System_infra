@@ -107,5 +107,35 @@
         "seconds": 1.4
       }
     }
+  },
+  "KFD1": {
+    "value": 0.99,
+    "target": "p99: a committed change is in the answer of the next poll that starts 1.5 s after the commit (>= 200 changes)",
+    "pass": true,
+    "detail": "240 of 240 changes (100.0 %) were in the answer of the next poll that started 1.5 s after their commit or of an earlier one (target >= 99 %); p99 0.99 s, p50 0.08 s, max 0.99 s from the commit to the start of the first poll that named the change; each change a record created through the record store, one every 100 ms, no transaction held; one poller through the HTTP request path of the real app (testApp, app.fetch with a real session cookie from signInAs, middleware, session check and lazy access included), a poll started every 100 ms from its last cursor"
+  },
+  "KFD2": {
+    "value": 0,
+    "target": "0 missed, 0 delivered twice: 20,000 changes by 8 writers, 40 transactions held 1 to 20 s, 50 pollers",
+    "pass": true,
+    "detail": "0 missed, 0 delivered twice over 50 pollers (27723 polls); 20000 changes (each a record created through the record store, one change-log row each: 20000 rows of 20000 distinct records) by 8 concurrent writers at most 80 per second, 40 of them in transactions held 1 to 20 s (a transaction number taken, then an awaited timer, then the write; transaction limit of the process 30 s); each poller reads as the procedure's database way does (readChanges in a read transaction of the tenant through getTenantDb) and always continues from the returned cursor, counted per poller by record id, which names its one change-log row; run 250.87 s"
+  },
+  "KFD3": {
+    "value": 0,
+    "target": "0 statements on the tenant database and 0 writes over 1,000 polls with nothing new",
+    "pass": true,
+    "detail": "0 statements on the tenant database, 0 tenant write transactions, 0 rows written anywhere in the database over 1000 polls with nothing new (10 at a time) through the HTTP request path of the real app (testApp, app.fetch with a real session cookie from signInAs); statements counted by a wrapper around @erp/db's getTenantDb (each read transaction and each statement in it) and commitChange, as memory.test.ts of T06AS05 does (a resolve hook gives the harness the wrapper for every import of @erp/db); the feed's heads read of the whole database (feed.ticks, no tenant set, at most once a second) is no tenant statement: 7 in the run; writes are the delta of PostgreSQL's statistics (n_tup_ins + n_tup_upd + n_tup_del of pg_stat_all_tables, every schema but the system catalogs) of the measurement's database, which holds the platform and the tenant schemas, read after the statistics were flushed; the same counter saw 8 statements of the database answers before the memory answer"
+  },
+  "KFD4": {
+    "value": 62.1,
+    "target": "p95 <= 150 ms for a poll over 50,000 new rows (>= 20 polls)",
+    "pass": true,
+    "detail": "p95 62.1 ms, p50 47.3 ms, max 84 ms over 25 polls, each from the cursor before 50000 new change-log rows (records created through the record store), every answer all: true; each poll through the HTTP request path of the real app with a real session"
+  },
+  "KFD5": {
+    "value": 1,
+    "target": "<= 3 computations for 500 equal totals requests in 10 s by 50 users of one rule; 0 shared with another rule",
+    "pass": true,
+    "detail": "1 computations for 500 equal records.totals requests sent over 9.48 s by 50 users of one role (one read rule), through the HTTP request path with real sessions; the user of another role (a hidden field) made 10 equal requests in the same window: 0 answered from a total of the first rule, 1 computed for its own rule; counted around the process's totals memory (setTotalsMemoryForTests), each request's key tied to its user"
   }
 }
