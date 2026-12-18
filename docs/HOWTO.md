@@ -395,8 +395,10 @@ then these.
      connection is removed.
    - `clientAuth`: how the client proves itself at the token and revoke URLs, `'basic'` (default) or
      `'body'`.
-2. The fixed-host rule: `authorizeUrl`, `tokenUrl` and `revokeUrl` must be on the connector's own
-   fixed hosts (`hosts.fixed`); the gate sends every call, so no host comes from a record or input.
+2. The fixed-host rule: an OAuth connector needs `hosts.fixed` (not `fromSetting`), and
+   `authorizeUrl`, `tokenUrl` and `revokeUrl` must be `https` on one of those hosts, with no port,
+   user info or fragment (`defineConnector` throws otherwise); the gate sends every call, so no
+   host comes from a record or input.
 3. The names `oauthAccessToken`, `oauthRefreshToken`, `oauthClientBasic` and `oauthClientSecret`
    (`OAUTH_SECRET_NAMES`) are reserved: the platform writes them into the connection's secret box;
    the connector declares none of them. An operation sends the token as

@@ -4806,6 +4806,7 @@ A connector with an `oauth` member (`ConnectorDef.oauth`, `packages/server/src/c
 
 - `tenant.integration_oauth` (migration 3740): one row per connection (tenant id first, `tenant_fn.protect`), no token.
 - `platform.oauth_states` (migration 3741): the state hash, tenant, user, connection and the sealed verifier. Reached only through the definer functions `platform_api.oauth_state_put`, `oauth_state_peek` and `oauth_state_take`, granted by name to `erp_client` and `erp_admin`. Deleting a tenant removes its rows.
+- What `platform.oauth_states` holds, exactly: the state hash (never the state), tenant id, connection id and one sealed box (`code_verifier_box`) with the verifier, the starter's user id and the start host; the user is not a column of its own. A row lives 10 minutes; a tenant holds at most 20 live rows (`OAUTH_STATE_LIMIT`). `erp_client` holds no privilege on the table itself; `erp_admin` also has the table verbs, which the tenant deletion uses.
 
 ### The lease
 
@@ -4817,6 +4818,8 @@ One refresh at a time per connection: `claimRefreshLease` takes a lease (30 seco
 | --- | --- | --- | --- | --- |
 | `connections.oauth.start` | `connectors.oauth` | `config.edit.workflows` | change | `{ connectionId }` -> `{ url }`; `VALIDATION` at `connectionId`: `oauth_off`, `oauth_flow`, `connector_off`, `connection_disabled`, `oauth_not_configured`, `secrets_unavailable`, `oauth_state_limit` |
 | `connections.oauth.status` | `connectors.oauth` | `config.edit.workflows` | read | `{ connectionId }` -> `{ oauth, flow, connected, expiresAt, scopes, connectedAt, refreshedAt, refreshFailedAt, refreshFailedCode }` (never a token) |
+
+Both answer `NOT_FOUND` when the tenant has no connection with that id.
 
 ### Routes, job, notification
 
