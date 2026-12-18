@@ -136,6 +136,10 @@ const SURFACE: Record<string, Surface> = {
   inbox_route_release: at('CF-8'),
   inbox_route_find: at('CF-8'),
   inbox_routes_of: at('CF-8'),
+  // CF-8 too: the scripts of track T19A (migration 1901; pg_temp last), keyed by the tenant id the
+  // server passes; they return no code, only a script's key, name, role key, hosts and flags.
+  script_run_target: at('CF-8'),
+  scripts_of_tenant: at('CF-8'),
   // CF-8 too: the OAuth states of track TOAU (migration 3741; pg_temp last): stored by the tenant
   // id the server passes, peeked and taken by the SHA-256 of a state only the flow's browser holds.
   oauth_state_put: at('CF-8'),

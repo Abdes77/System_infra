@@ -28,6 +28,7 @@
   "findings --report",
   "notify-only",
   "egress-only",
+  "script-sandbox",
   "settings-docs",
   "record-tables",
   "deploy-build",

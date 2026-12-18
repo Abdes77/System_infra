@@ -799,6 +799,39 @@ async function buildTenant(
        values ('test', $1, $2::uuid, $3::uuid)`,
       [`k1-route-${seeded.tenantId}`, seeded.tenantId, recordId],
     );
+    // The script of the tenant (T19AS10): key `k1_script`, its name the sentinel, an `active`
+    // version whose code holds the sentinel too, and a live deployment of that version.
+    const scriptId = newId();
+    const scriptVersionId = newId();
+    await c.query(
+      `insert into platform.scripts (id, tenant_id, key, name, purpose, created_by, updated_by)
+       values ($1::uuid, $2::uuid, 'k1_script', $3, 'K1 isolation script.', $4::uuid, $4::uuid)`,
+      [scriptId, seeded.tenantId, `${sentinel} script`, user(ownerEmail)],
+    );
+    await c.query(
+      `insert into platform.script_versions
+         (id, script_id, tenant_id, number, state, source, compiled, author_id, author_name,
+          role_key, connections, approval, submitted_at, activated_at)
+       values ($1::uuid, $2::uuid, $3::uuid, 1, 'active', $4, $4, $5::uuid, 'K1', 'k1_role',
+               $6::jsonb, 'second_staff', now(), now())`,
+      [
+        scriptVersionId,
+        scriptId,
+        seeded.tenantId,
+        `export default () => '${sentinel} code'`,
+        user(ownerEmail),
+        JSON.stringify([{ key: 'k1_conn', host: `k1-${sentinel}.example.test` }]),
+      ],
+    );
+    await c.query(`update platform.scripts set active_version_id = $2::uuid where id = $1::uuid`, [
+      scriptId,
+      scriptVersionId,
+    ]);
+    await c.query(
+      `insert into platform.script_deployments (name, tenant_id, version_id)
+       values ($1, $2::uuid, $3::uuid)`,
+      [`erp-s-${scriptVersionId.replaceAll('-', '')}`, seeded.tenantId, scriptVersionId],
+    );
     // An OAuth flow in progress of the tenant (TOAUS01): a state stored under the SHA-256 of
     // `k1-state-<tenant id>`, so the swapped calls of `oauth_state_put` meet it (never
     // overwritten); its verifier box carries the sentinel, so a peek or take of it would leak.
@@ -1613,6 +1646,23 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
       'platform.email_tenant_state x where x.tenant_id = $1::uuid',
     ],
     'platform.inbox_routes': ['x::text', 'platform.inbox_routes x where x.tenant_id = $1::uuid'],
+    'platform.scripts': ['x::text', 'platform.scripts x where x.tenant_id = $1::uuid'],
+    'platform.script_versions': [
+      'x::text',
+      'platform.script_versions x where x.tenant_id = $1::uuid',
+    ],
+    'platform.script_deployments': [
+      'x::text',
+      'platform.script_deployments x where x.tenant_id = $1::uuid',
+    ],
+    'platform.script_tenant_policy': [
+      'x::text',
+      'platform.script_tenant_policy x where x.tenant_id = $1::uuid',
+    ],
+    'platform.script_operations': [
+      'x::text',
+      'platform.script_operations x where x.tenant_id = $1::uuid',
+    ],
     'platform.oauth_states': ['x::text', 'platform.oauth_states x where x.tenant_id = $1::uuid'],
     'platform.schedule_hook_routes': [
       'x::text',
