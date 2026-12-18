@@ -140,3 +140,4 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TSET | TSETS06 | independent review of staff.settingPresets.* (staff permissions, preset writes) done on Opus at high; Fable second look owed | autobuild/archive/TSET/FABLE_OWED.md |
 | TSET | TSETS08 | hardening pass (13 attack cases, repairs) reviewed inside the independent whole-track review TSETS09 on Opus at high; Fable second look owed | autobuild/archive/TSET/FABLE_OWED.md |
 | TSET | TSETS09 | independent whole-track review (isolation and permissions of the settings registry) done on Opus at high; Fable second look owed | autobuild/archive/TSET/FABLE_OWED.md |
+| T08D | plan review | completeness and architecture critic of the plan (run on opus at high, chain B) | `autobuild/archive/T08D/PLAN_REVIEW.md` |
