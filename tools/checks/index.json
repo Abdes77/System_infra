@@ -26,6 +26,7 @@
   "notify-only",
   "egress-only",
   "record-tables",
+  "log-tables",
   "deploy-build",
   "selftest"
 ]
