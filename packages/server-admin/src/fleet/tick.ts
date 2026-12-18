@@ -9,14 +9,16 @@
 //
 // This file holds the frame and the parts `credits` (the daily call of `runMonthlyCredits`) and
 // `sweep` (the daily delete of `isolation_checks` rows older than 90 days). `health` lives in
-// `health.ts` (T11DS02); the parts `isolation` and `rules` are added by their own steps.
+// `health.ts` (T11DS02), `rules` in `alert-rules.ts` and `isolation` in `isolation.ts` (T11DS03b).
 import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { reportableError, throttledReport, type WorkerHandle } from '@erp/jobs';
 import { reportError } from '@erp/server';
 import { runMonthlyCredits } from '../credits/run.ts';
+import { rulesPart } from './alert-rules.ts';
 import { type CursorDbOption, claimSlot, readCursor, updateCursor } from './cursors.ts';
 import { healthPart } from './health.ts';
+import { isolationPart } from './isolation.ts';
 
 export type FleetPartName = 'isolation' | 'rules' | 'credits' | 'health' | 'sweep';
 
@@ -230,7 +232,7 @@ export function sweepPart(deps: CursorDbOption = {}): FleetPart {
 
 /** The parts of a product tick, in their order. */
 export function defaultFleetParts(): FleetPart[] {
-  return [creditsPart(), healthPart(), sweepPart()];
+  return [isolationPart(), rulesPart(), creditsPart(), healthPart(), sweepPart()];
 }
 
 const reportFleetError = (error: unknown, info: { requestId: string }) =>

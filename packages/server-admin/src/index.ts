@@ -28,6 +28,19 @@ export {
   runMonthlyCredits,
 } from './credits/index.ts';
 export {
+  CREDITS_PENDING_RULE,
+  FLEET_RULES,
+  HEALTH_REASON_CODES,
+  ISOLATION_DEFECT_RULE,
+  JOBS_FAILING_OPEN,
+  JOBS_FAILING_RULE,
+  type RulesPartDeps,
+  ruleSlot,
+  rulesPart,
+  TENANT_BAD_RULE,
+  WORKER_DOWN_RULE,
+} from './fleet/alert-rules.ts';
+export {
   type Alert,
   type AlertCondition,
   AlertCursorError,
@@ -86,6 +99,18 @@ export {
   takeLease,
   withFleetTicks,
 } from './fleet/index.ts';
+export {
+  ISOLATION_MIN_LEFT_MS,
+  type IsolationCheck,
+  type IsolationCheckDatabase,
+  type IsolationCheckSeam,
+  type IsolationPartDeps,
+  IsolationRunningError,
+  isolationPart,
+  type RunIsolationCheckOptions,
+  runIsolationCheck,
+  setIsolationCheckForTests,
+} from './fleet/isolation.ts';
 export { alertEmailText, alertText, reasonText } from './fleet/text.ts';
 export {
   type AdminEnv,
