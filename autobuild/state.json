@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "finished",
   "started_at": "2026-12-17T11:09:47Z",
   "runner": "016VpDmma3avvqpNFZM22Zaw",
   "lean": true,
@@ -151,5 +151,6 @@
     "summary": "\"test -z \"$(git diff --stat origin/main -- e2e apps packages/blocks packages/blocks-staff packages/ui packages/builder)\"\" exited with code 1 (twice in a row). Last output:\n",
     "log": "autobuild/logs/TKNWS12.build.2.log",
     "at": "2026-12-18T05:39:55Z"
-  }
+  },
+  "finished_at": "2026-12-18T10:09:39Z"
 }
