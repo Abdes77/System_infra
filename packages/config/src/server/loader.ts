@@ -37,6 +37,7 @@ import {
   type ThemeBody,
   toSchemaView,
 } from '../index.ts';
+import { copyStoredPages } from '../resolve.ts';
 import { getDraft, getPublished } from './store.ts';
 import { layersOf } from './tenant-store.ts';
 
@@ -271,6 +272,8 @@ function deepFreeze<T>(value: T): T {
 function keepResolved(key: string, result: ResolvedConfig): ResolvedConfig {
   if (Buffer.byteLength(JSON.stringify(result)) > RESOLVED_MAX_BYTES) return result;
   const kept = deepFreeze(structuredClone(result));
+  // The print path's templates (`pagesAsStored`) of the kept copy, frozen as the copy is.
+  copyStoredPages(result, kept, (pages) => deepFreeze(structuredClone(pages)));
   resolvedCache.set(key, kept);
   while (resolvedCache.size > RESOLVED_MAX) {
     const oldest = resolvedCache.keys().next().value;

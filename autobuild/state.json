@@ -4,7 +4,16 @@
   "started_at": "2026-12-17T22:37:46Z",
   "runner": "016VpDmmSUvdwFYu7qaRSAy4",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS10AS15",
+    "phase": "review",
+    "attempt": 2,
+    "base": "44e477edd148e51b51e99aa32b3cb6f8a34f4ecf",
+    "issued": false,
+    "issued_at": "2026-12-18T12:21:05Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS10AS00": {
       "status": "done",
@@ -110,7 +119,7 @@
     },
     "TS10AS15": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     }
   },
   "known": [
@@ -132,5 +141,13 @@
     "TS10AS11"
   ],
   "watchdog": "trig_01QEbNoF7AvBhJZKWtV5zFhA",
-  "runner_started_at": "2026-12-17T22:37:53Z"
+  "runner_started_at": "2026-12-17T22:37:53Z",
+  "last_failure": {
+    "id": "TS10AS15",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"grep -q '^- TS10AS15' docs/DECISIONS.md && grep -Eq 'Verify time: [0-9]+(\\.[0-9]+)? s' autobuild/reports/TS10AS15.md\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/TS10AS15.build.1.log",
+    "at": "2026-12-18T12:21:05Z"
+  }
 }

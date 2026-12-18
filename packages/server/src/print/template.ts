@@ -3,8 +3,12 @@
 // are looked up only in the caller's resolved configuration (`access.config`), so a page the
 // caller's roles do not reach is absent; the root must be of the asked type with settings that
 // migrate through the definition of `@erp/print/blocks` and are valid. Anything else is null,
-// which callers answer `NOT_FOUND`.
+// which callers answer `NOT_FOUND`. The pages are those of `pagesAsStored` (step TS10AS15): the
+// caller's pages before configuration.md §5.9 took out what names a field hidden from the caller,
+// so such a field in a template is still blanked, or refused in strict mode (2.15); the template
+// itself is never sent to the browser from here.
 import type { BlockNode, ResolvedConfig, ResolvedPage } from '@erp/config';
+import { pagesAsStored } from '@erp/config/server';
 import { emailDocument, pickText, printDocument } from '@erp/print/blocks';
 import type { DocumentSettings, EmailSettings } from '@erp/print/blocks/settings';
 import type { PrintDef } from '@erp/print/walk';
@@ -50,7 +54,7 @@ export function findTemplate<R extends TemplateRoot>(
   pageId: string,
   root: R,
 ): FoundTemplate<R> | null {
-  const page = config.pages.find((p) => p.id === pageId);
+  const page = pagesAsStored(config).find((p) => p.id === pageId);
   if (!page || page.root.type !== root) return null;
   const settings = settingsOf(DEFS[root], page.root);
   return settings === null ? null : { page, settings };
@@ -71,7 +75,7 @@ export function listTemplates(
   lang: string,
 ): TemplateItem[] {
   const items: TemplateItem[] = [];
-  for (const page of config.pages) {
+  for (const page of pagesAsStored(config)) {
     const found = findTemplate(config, page.id, 'print.document');
     if (!found || found.settings.typeId !== typeId) continue;
     items.push({ pageId: page.id, title: pickText(page.title, lang) });

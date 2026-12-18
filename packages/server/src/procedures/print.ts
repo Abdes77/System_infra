@@ -27,6 +27,7 @@
 // `NOT_FOUND`, like an id of another tenant.
 import { Buffer } from 'node:buffer';
 import type { ResolvedConfig } from '@erp/config';
+import { pagesAsStored } from '@erp/config/server';
 import {
   claimCommand,
   commitChange,
@@ -129,7 +130,7 @@ function templateOf(ctx: TenantContext, pageId: string) {
 
 /** The page title of an output in the language it was asked in, from the configuration now. */
 function titleOf(config: ResolvedConfig, row: OutputRow): string {
-  const page = config.pages.find((p) => p.id === row.pageId);
+  const page = pagesAsStored(config).find((p) => p.id === row.pageId);
   return page ? pickText(page.title, row.lang) : '';
 }
 

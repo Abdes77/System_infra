@@ -1,0 +1,333 @@
+// K1, the pages of `config.resolved` name no hidden field (step TS10AS15; configuration.md §5.9,
+// §5.8; FINDINGS 2026-12-18, found in T07D's review). On the CRM workspace the limited role reads
+// deals without their amount (a field rule) and may not read companies at all (the record type's
+// access). A page of the tenant names the amount and company fields in every place a page can
+// name a field: list columns (a related-record path too), sort and filter, form sections
+// (nested), starting values, a board, a display condition, an action's values, a block two
+// levels down in a slot. Through the API, the limited member's answer holds none of those ids,
+// nor their keys, anywhere in its pages (the template's own pages included), from the first
+// answer and from the cached one; what the member may read is kept. The admin, who may read
+// them, gets the page as stored (the control).
+import './faults.ts';
+import type { ConfigObject } from '@erp/config';
+import { newId } from '@erp/db/id';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { testApp } from '../../src/testing.ts';
+import {
+  AMOUNT,
+  COMPANY,
+  crmWorkspace,
+  DEAL,
+  type Member,
+  NAME,
+  objectOf,
+  STAGE,
+  type Workspace,
+} from '../procedures/support.ts';
+import { callAs } from './api.ts';
+
+const app = testApp();
+let ws: Workspace;
+
+const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
+const INDUSTRY = objectOf('field', 'industry', COMPANY).id;
+const CLOSE = objectOf('field', 'expected_close', DEAL).id;
+const DEAL_COMPANY = objectOf('field', 'company', DEAL).id;
+/** Hidden from the limited role: by its field rule, and by the record type's access. */
+const HIDDEN = [
+  { how: "a field rule (the deal's amount)", id: AMOUNT, key: 'amount' },
+  { how: "the record type's access (a company's industry)", id: INDUSTRY, key: 'industry' },
+] as const;
+
+const PAGE = newId();
+const N = {
+  root: newId(),
+  list: newId(),
+  companies: newId(),
+  filtered: newId(),
+  form: newId(),
+  board: newId(),
+  shown: newId(),
+  button: newId(),
+  tabs: newId(),
+  inner: newId(),
+  deep: newId(),
+};
+
+interface Node {
+  id: string;
+  type: string;
+  v: number;
+  settings: Record<string, unknown>;
+  on?: Record<string, unknown>;
+  visibleWhen?: unknown;
+  children?: Node[];
+  slots?: Record<string, Node[]>;
+}
+interface Page {
+  id: string;
+  key: string;
+  vars: unknown[];
+  root: Node;
+}
+interface Resolved {
+  pages: Page[];
+  recordTypes: { id: string; fields: { id: string; key: string }[] }[];
+}
+
+const text = (en: string) => ({ en });
+const gt = (field: string) => ({
+  v: 1,
+  root: { op: 'gt', left: { field }, right: { value: 0 } },
+});
+const node = (id: string, type: string, settings: Record<string, unknown>, more = {}): Node => ({
+  id,
+  type,
+  v: 1,
+  settings,
+  ...more,
+});
+
+/** The page as stored, naming the hidden fields `a` (the amount) and `i` (the industry). */
+const storedRoot = (a: string, i: string): Node =>
+  node(
+    N.root,
+    'stack',
+    {},
+    {
+      children: [
+        node(N.list, 'list', {
+          typeId: DEAL,
+          columns: [
+            { field: NAME },
+            { field: a, total: 'sum' },
+            { field: STAGE },
+            { field: `${DEAL_COMPANY}.${i}` },
+          ],
+          sort: [
+            { field: a, dir: 'desc' },
+            { field: NAME, dir: 'asc' },
+          ],
+        }),
+        node(N.companies, 'list', {
+          typeId: COMPANY,
+          columns: [{ field: i }, { field: COMPANY_NAME }],
+        }),
+        node(N.filtered, 'list', { typeId: DEAL, columns: [{ field: NAME }], filter: gt(a) }),
+        node(N.form, 'form', {
+          typeId: DEAL,
+          mode: 'create',
+          sections: [
+            { title: text('Main'), fields: [NAME, a, STAGE] },
+            { title: text('Money'), fields: [a] },
+          ],
+          defaults: [{ field: a, from: { value: 1 } }],
+        }),
+        node(N.board, 'board', {
+          typeId: DEAL,
+          columnFieldId: STAGE,
+          titleFieldId: NAME,
+          cardFieldIds: [a, CLOSE],
+        }),
+        node(N.shown, 'text', { text: text('Big industry') }, { visibleWhen: gt(i) }),
+        node(
+          N.button,
+          'button',
+          { label: text('New deal') },
+          {
+            on: {
+              click: {
+                do: 'createRecord',
+                typeId: DEAL,
+                values: { [NAME]: { value: 'n' }, [a]: { value: 5 } },
+              },
+            },
+          },
+        ),
+        node(
+          N.tabs,
+          'tabs',
+          { tabs: [{ key: 'one', label: text('One') }] },
+          {
+            slots: {
+              one: [
+                node(
+                  N.inner,
+                  'stack',
+                  {},
+                  {
+                    children: [
+                      node(N.deep, 'list', {
+                        typeId: DEAL,
+                        columns: [{ field: a }, { field: NAME }],
+                      }),
+                    ],
+                  },
+                ),
+              ],
+            },
+          },
+        ),
+      ],
+    },
+  );
+
+/** What the limited member is given: the stored page without any part that names a hidden field. */
+const limitedRoot = (): Node =>
+  node(
+    N.root,
+    'stack',
+    {},
+    {
+      children: [
+        node(N.list, 'list', {
+          typeId: DEAL,
+          columns: [{ field: NAME }, { field: STAGE }],
+          sort: [{ field: NAME, dir: 'asc' }],
+        }),
+        node(N.companies, 'list', { typeId: COMPANY, columns: [] }),
+        node(N.form, 'form', {
+          typeId: DEAL,
+          mode: 'create',
+          sections: [{ title: text('Main'), fields: [NAME, STAGE] }],
+          defaults: [],
+        }),
+        node(N.board, 'board', {
+          typeId: DEAL,
+          columnFieldId: STAGE,
+          titleFieldId: NAME,
+          cardFieldIds: [CLOSE],
+        }),
+        node(
+          N.button,
+          'button',
+          { label: text('New deal') },
+          {
+            on: {
+              click: { do: 'createRecord', typeId: DEAL, values: { [NAME]: { value: 'n' } } },
+            },
+          },
+        ),
+        node(
+          N.tabs,
+          'tabs',
+          { tabs: [{ key: 'one', label: text('One') }] },
+          {
+            slots: {
+              one: [
+                node(
+                  N.inner,
+                  'stack',
+                  {},
+                  {
+                    children: [node(N.deep, 'list', { typeId: DEAL, columns: [{ field: NAME }] })],
+                  },
+                ),
+              ],
+            },
+          },
+        ),
+      ],
+    },
+  );
+
+const page = {
+  id: PAGE,
+  kind: 'page',
+  key: 'x_ts10a_pages',
+  rev: 1,
+  body: {
+    title: text('Hidden fields'),
+    params: [],
+    vars: [{ name: 'picked', type: 'id', initial: AMOUNT }],
+    root: storedRoot(AMOUNT, INDUSTRY),
+  },
+} as unknown as ConfigObject;
+
+beforeAll(async () => {
+  ws = await crmWorkspace('standard', [page]);
+}, 180_000);
+
+const resolvedAs = async (m: Member): Promise<Resolved> => {
+  const answer = await callAs(app, { host: ws.host, cookie: m.session.cookie }, 'config.resolved');
+  expect(answer.status, JSON.stringify(answer.data)).toBe(200);
+  return (answer.data as { config: Resolved }).config;
+};
+const pageOf = (r: Resolved): Page => {
+  const found = r.pages.find((p) => p.id === PAGE);
+  if (found === undefined) throw new Error('the page is not given');
+  return found;
+};
+const fieldIds = (r: Resolved): Set<string> =>
+  new Set(r.recordTypes.flatMap((t) => t.fields.map((f) => f.id)));
+
+/** Every field of the CRM template and of the tenant's stack. */
+const crmFieldIds = (r: Resolved): string[] => [
+  ...new Set([
+    ...r.recordTypes.flatMap((t) => t.fields.map((f) => f.id)),
+    AMOUNT,
+    INDUSTRY,
+    COMPANY_NAME,
+  ]),
+];
+
+describe('config.resolved pages name no hidden field', () => {
+  it.each(HIDDEN)(
+    'TS10A pages: a field hidden by $how is named nowhere in the pages of the limited member',
+    async ({ id, key }) => {
+      const limited = await resolvedAs(ws.members.limited);
+      // The rest of `config.resolved` hides it with the same policy.
+      expect(fieldIds(limited).has(id)).toBe(false);
+      const ours = JSON.stringify(pageOf(limited));
+      expect(ours).not.toContain(id);
+      expect(ours).not.toMatch(new RegExp(`"${key}"`));
+      // Not in any page, the template's own pages included.
+      expect(JSON.stringify(limited.pages)).not.toContain(id);
+      // Control: the admin may read it, and it is in the page as stored.
+      const admin = await resolvedAs(ws.members.admin);
+      expect(fieldIds(admin).has(id)).toBe(true);
+      expect(JSON.stringify(pageOf(admin))).toContain(id);
+    },
+  );
+
+  it('TS10A pages: the limited member gets the page without the parts naming a hidden field, and keeps what it may read', async () => {
+    const limited = pageOf(await resolvedAs(ws.members.limited));
+    expect(limited.root).toEqual(limitedRoot());
+    expect(limited.vars).toEqual([]);
+    const admin = pageOf(await resolvedAs(ws.members.admin));
+    expect(admin.root).toEqual(storedRoot(AMOUNT, INDUSTRY));
+    expect(admin.vars).toEqual([{ name: 'picked', type: 'id', initial: AMOUNT }]);
+  });
+
+  it("TS10A pages: no page of the limited member names a field outside its record types' fields", async () => {
+    const admin = await resolvedAs(ws.members.admin);
+    const limited = await resolvedAs(ws.members.limited);
+    const readable = fieldIds(limited);
+    const hidden = crmFieldIds(admin).filter((f) => !readable.has(f));
+    expect(hidden).toEqual(expect.arrayContaining([AMOUNT, INDUSTRY, COMPANY_NAME]));
+    const pages = JSON.stringify(limited.pages);
+    for (const f of hidden) expect(pages, f).not.toContain(f);
+    // Control: the template's deal pages name the amount for the admin.
+    const adminPages = JSON.stringify(admin.pages.filter((p) => p.id !== PAGE));
+    expect(adminPages).toContain(AMOUNT);
+    // And the limited member keeps the deal pages, with what it may read.
+    expect(pages).toContain(NAME);
+  });
+
+  it('TS10A pages: the cached answer, asked in turn by the admin and the limited member, is the same and names no hidden field', async () => {
+    const first = { limited: await resolvedAs(ws.members.limited), admin: undefined as unknown };
+    first.admin = await resolvedAs(ws.members.admin);
+    for (const who of ['admin', 'limited', 'admin', 'limited', 'limited'] as const) {
+      const again = await resolvedAs(ws.members[who]);
+      expect(again).toEqual(first[who]);
+      const text = JSON.stringify(again.pages);
+      if (who === 'limited') {
+        expect(text).not.toContain(AMOUNT);
+        expect(text).not.toContain(INDUSTRY);
+      } else {
+        expect(text).toContain(AMOUNT);
+        expect(text).toContain(INDUSTRY);
+      }
+    }
+  });
+});

@@ -6,6 +6,9 @@
 // computed field is read-only, and no default, show-when condition or rule whose formula reads a
 // hidden field or a type the policy may not read reaches the browser (§5.5, §5.8). A field whose
 // number pattern is dated by, or counted per, a hidden field is hidden in the same way (T07D close).
+// Step TS10AS15: the pages are built after the record types, and no part of a page names a field
+// that is in no resolved type's `fields` (§5.9, `pageWithout`), so the same effective policy
+// decides what a page may name.
 import {
   buildAccessPolicy,
   grantsOf,
@@ -161,28 +164,174 @@ function resolveType(
   };
 }
 
+/** What `prune` gives for a part that names a hidden field: its container removes it. */
+const GONE: unique symbol = Symbol('gone');
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** An expression of `@erp/records/expr` (`{ v, root }`): one part, never cut inside. */
+const isExpr = (v: Record<string, unknown>): boolean =>
+  typeof v.v === 'number' && isPlainObject(v.root);
+
+/** Every substring of the form of an object id (`ID_PATTERN`, as `newId()` gives). */
+const ID_IN_TEXT = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
+
+/** Whether a string is, or holds (in a path or a text), an id of `hidden`. */
+function holdsHidden(text: string, hidden: ReadonlySet<string>): boolean {
+  if (hidden.has(text)) return true;
+  if (text.length <= 36) return false;
+  for (const [found] of text.matchAll(ID_IN_TEXT)) if (hidden.has(found)) return true;
+  return false;
+}
+
+/**
+ * Whether a JSON value names an id of `hidden`: a string or a member name that is or holds one
+ * (`holdsHidden`), at any depth. No recursion, so the depth is of no concern.
+ */
+function namesHidden(value: unknown, hidden: ReadonlySet<string>): boolean {
+  const stack: unknown[] = [value];
+  while (stack.length > 0) {
+    const v = stack.pop();
+    if (typeof v === 'string') {
+      if (holdsHidden(v, hidden)) return true;
+    } else if (Array.isArray(v)) {
+      stack.push(...v);
+    } else if (isPlainObject(v)) {
+      for (const [key, member] of Object.entries(v)) {
+        if (holdsHidden(key, hidden)) return true;
+        stack.push(member);
+      }
+    }
+  }
+  return false;
+}
+
+/** One open array or object of `prune`, with the members still to look at. */
+class Frame {
+  next = 0;
+  readonly out: [string, unknown][] = [];
+  /** An array lost an element. */
+  dropped = false;
+  /** An object lost a member to a hidden id: it goes as a whole. */
+  gone = false;
+  constructor(
+    readonly array: boolean,
+    readonly entries: [string, unknown][],
+    readonly key: string,
+    /** Some array holds this one, at any depth. */
+    readonly inArray: boolean,
+  ) {}
+}
+
+/**
+ * §5.9: a JSON value without the ids of `hidden`. A member whose name is or holds one is removed.
+ * A string that is or holds one (`holdsHidden`) removes the smallest part around it that can go: the element of the nearest array
+ * that holds it, through any objects between. An array that loses every element so removes, in
+ * turn, the element of the nearest array around it, and is kept empty when there is none (an
+ * optional list such as a form's `defaults` stays valid). An expression goes as a whole when it
+ * names one. `GONE` when nothing holds the part, so the
+ * caller removes the node or the page. A value that names none is given back as it is. No
+ * recursion; the value is not changed.
+ */
+function prune(value: unknown, hidden: ReadonlySet<string>): unknown {
+  if (!namesHidden(value, hidden)) return value;
+  const open = (v: unknown, key: string, parent: Frame | undefined): unknown => {
+    if (typeof v === 'string') return holdsHidden(v, hidden) ? GONE : v;
+    const inArray = parent !== undefined && (parent.array || parent.inArray);
+    if (Array.isArray(v)) {
+      return new Frame(
+        true,
+        v.map((x, i) => [String(i), x]),
+        key,
+        inArray,
+      );
+    }
+    if (!isPlainObject(v)) return v;
+    if (isExpr(v)) return namesHidden(v, hidden) ? GONE : v;
+    return new Frame(
+      false,
+      Object.entries(v).filter(([name]) => !holdsHidden(name, hidden)),
+      key,
+      inArray,
+    );
+  };
+  const give = (frame: Frame, key: string, result: unknown): void => {
+    if (result !== GONE) frame.out.push([key, result]);
+    else if (frame.array) frame.dropped = true;
+    else {
+      frame.gone = true;
+      frame.next = frame.entries.length;
+    }
+  };
+  const close = (frame: Frame): unknown => {
+    if (frame.gone) return GONE;
+    if (!frame.array) return Object.fromEntries(frame.out);
+    return frame.dropped && frame.out.length === 0 && frame.inArray
+      ? GONE
+      : frame.out.map(([, x]) => x);
+  };
+  const first = open(value, '', undefined);
+  if (!(first instanceof Frame)) return first;
+  const stack: Frame[] = [first];
+  for (;;) {
+    const top = stack[stack.length - 1] as Frame;
+    if (top.next < top.entries.length) {
+      const [key, child] = top.entries[top.next++] as [string, unknown];
+      const opened = open(child, key, top);
+      if (opened instanceof Frame) stack.push(opened);
+      else give(top, key, opened);
+      continue;
+    }
+    stack.pop();
+    const result = close(top);
+    const parent = stack[stack.length - 1];
+    if (parent === undefined) return result;
+    give(parent, top.key, result);
+  }
+}
+
+/** The members of a block node that `prune` cleans (§5.9). */
+const NODE_PARTS = ['settings', 'on', 'visibleWhen'] as const;
+
 /**
  * §5.6, §5.9: the block tree of a page as a user sees it. A node whose `roles` name no held role
- * is removed with everything under it (in `children` and in `slots`); every kept node is a copy
- * without `roles`. Null when the root itself is removed. No recursion, so the depth is of no
- * concern; the stored tree is not changed.
+ * is removed with everything under it (in `children` and in `slots`); so is a node whose
+ * `settings`, `on` or `visibleWhen` names a hidden field where no array element can be removed
+ * instead (`prune`). Every kept node is a copy without `roles`, its parts cleaned of hidden ids.
+ * Null when the root itself is removed. No recursion, so the depth is of no concern; the stored
+ * tree is not changed.
  */
-function trimBlocks(root: BlockNode, held: ReadonlySet<string>): BlockNode | null {
-  const shown = (node: BlockNode): boolean =>
-    node.roles === undefined || node.roles.some((r) => held.has(r));
-  const copyOf = (node: BlockNode): BlockNode => {
+function trimBlocks(
+  root: BlockNode,
+  held: ReadonlySet<string>,
+  hidden: ReadonlySet<string>,
+): BlockNode | null {
+  const copyOf = (node: BlockNode): BlockNode | null => {
+    if (node.roles !== undefined && !node.roles.some((r) => held.has(r))) return null;
     const { roles: _roles, ...rest } = node;
+    if (hidden.size === 0) return rest;
+    for (const part of NODE_PARTS) {
+      if (rest[part] === undefined) continue;
+      const kept = prune(rest[part], hidden);
+      if (kept === GONE) return null;
+      (rest as Record<string, unknown>)[part] = kept;
+    }
     return rest;
   };
-  if (!shown(root)) return null;
   const top = copyOf(root);
+  if (top === null) return null;
   const stack: [BlockNode, BlockNode][] = [[root, top]];
-  const keep = (list: readonly BlockNode[]): BlockNode[] =>
-    list.filter(shown).map((node) => {
+  const keep = (list: readonly BlockNode[]): BlockNode[] => {
+    const out: BlockNode[] = [];
+    for (const node of list) {
       const copy = copyOf(node);
+      if (copy === null) continue;
       stack.push([node, copy]);
-      return copy;
-    });
+      out.push(copy);
+    }
+    return out;
+  };
   while (stack.length > 0) {
     const [node, copy] = stack.pop() as [BlockNode, BlockNode];
     if (node.children !== undefined) copy.children = keep(node.children);
@@ -194,6 +343,26 @@ function trimBlocks(root: BlockNode, held: ReadonlySet<string>): BlockNode | nul
     }
   }
   return top;
+}
+
+/**
+ * §5.9: the `title`, `params` and `vars` of a page cleaned of hidden ids (`prune`); null when one
+ * of them names a hidden field where nothing can be removed instead, so the page is dropped.
+ */
+function pageHead(
+  body: Of<'page'>['body'],
+  hidden: ReadonlySet<string>,
+): Pick<ResolvedPage, 'title' | 'params' | 'vars'> | null {
+  if (hidden.size === 0) return { title: body.title, params: body.params, vars: body.vars };
+  const title = prune(body.title, hidden);
+  const params = prune(body.params, hidden);
+  const vars = prune(body.vars, hidden);
+  if (title === GONE || params === GONE || vars === GONE) return null;
+  return {
+    title: title as ResolvedPage['title'],
+    params: params as ResolvedPage['params'],
+    vars: vars as ResolvedPage['vars'],
+  };
 }
 
 /** §5.7: the navigation items a user keeps, as a tree. */
@@ -310,6 +479,36 @@ function resolveViews(
   return kept;
 }
 
+/** The ids of no field: pages as stored (`pagesAsStored`). */
+const NONE: ReadonlySet<string> = new Set();
+
+/** The stored pages of each result of `resolveConfig`, computed when first asked. */
+const storedPages = new WeakMap<ResolvedConfig, () => readonly ResolvedPage[]>();
+
+/**
+ * §5.4, §5.6, §5.9: the pages kept for the held roles and the features, ordered by key, then id,
+ * without what names an id of `hidden`. A page whose title, params or vars name one where nothing
+ * else can go is dropped, and so is a page whose root is removed by its `roles` or by a hidden
+ * field, like a page of another role.
+ */
+function pagesFor(
+  objects: readonly LiveObject[],
+  features: ReadonlySet<string>,
+  held: ReadonlySet<string>,
+  hidden: ReadonlySet<string>,
+): ResolvedPage[] {
+  const out: ResolvedPage[] = [];
+  for (const p of ofKind(objects, 'page').sort(byKeyThenId)) {
+    if (p.body.feature !== undefined && !features.has(p.body.feature)) continue;
+    if (p.body.roles !== undefined && !p.body.roles.some((r) => held.has(r))) continue;
+    const head = pageHead(p.body, hidden);
+    if (head === null) continue;
+    const root = trimBlocks(p.body.root, held, hidden);
+    if (root !== null) out.push({ id: p.id, key: p.key, ...head, root });
+  }
+  return out;
+}
+
 /** configuration.md §5: what one user sees. */
 export function resolveConfig(
   input: ConfigInput,
@@ -335,28 +534,6 @@ export function resolveConfig(
   const hiddenFormulas = schema === undefined ? undefined : formulaReadsHidden(policy, schema);
   const grants = grantsOf(heldRoles);
 
-  // §5.4, §5.6
-  const features = new Set(input.features);
-  const pages: { page: Of<'page'>; root: BlockNode }[] = [];
-  for (const p of ofKind(objects, 'page').sort(byKeyThenId)) {
-    if (p.body.feature !== undefined && !features.has(p.body.feature)) continue;
-    if (p.body.roles !== undefined && !p.body.roles.some((r) => held.has(r))) continue;
-    // §5.6: a page whose root is hidden by its `roles` is dropped like a page of another role
-    const root = trimBlocks(p.body.root, held);
-    if (root !== null) pages.push({ page: p, root });
-  }
-
-  // §5.9: the home page, chosen from the pages that are left
-  const keptPageIds = new Set(pages.map(({ page }) => page.id));
-  const homePageId = ofKind(objects, 'role')
-    .filter((r) => held.has(r.id))
-    .sort(byRoleOrder)
-    .map((r) => r.body.homePageId)
-    .find((id): id is string => id !== undefined && keptPageIds.has(id));
-
-  // §5.7
-  const navigation = resolveNavigation(ofKind(objects, 'nav_item'), keptPageIds, held);
-
   // §5.8
   const fields = ofKind(objects, 'field');
   const recordTypes: ResolvedRecordType[] = [];
@@ -371,15 +548,27 @@ export function resolveConfig(
     );
   }
 
+  // §5.9: the live fields in no type's `fields` (hidden by a field rule, by the effective policy,
+  // or because the type may not be read): no page names them.
+  const shownFields = new Set(recordTypes.flatMap((t) => t.fields.map((f) => f.id)));
+  const hiddenFields = new Set(fields.map((f) => f.id).filter((id) => !shownFields.has(id)));
+
+  // §5.4, §5.6, §5.9
+  const features = new Set(input.features);
+  const resolvedPages = pagesFor(objects, features, held, hiddenFields);
+
+  // §5.9: the home page, chosen from the pages that are left
+  const keptPageIds = new Set(resolvedPages.map((page) => page.id));
+  const homePageId = ofKind(objects, 'role')
+    .filter((r) => held.has(r.id))
+    .sort(byRoleOrder)
+    .map((r) => r.body.homePageId)
+    .find((id): id is string => id !== undefined && keptPageIds.has(id));
+
+  // §5.7
+  const navigation = resolveNavigation(ofKind(objects, 'nav_item'), keptPageIds, held);
+
   // §5.9
-  const resolvedPages: ResolvedPage[] = pages.map(({ page: p, root }) => ({
-    id: p.id,
-    key: p.key,
-    title: p.body.title,
-    params: p.body.params,
-    vars: p.body.vars,
-    root,
-  }));
   const resolvedRoles: ResolvedRole[] = ofKind(objects, 'role')
     .sort(byKeyThenId)
     .map((r) => ({ id: r.id, key: r.key, name: r.body.name }));
@@ -389,7 +578,7 @@ export function resolveConfig(
     ? resolveViews(ofKind(objects, 'view'), recordTypes, held)
     : [];
 
-  return {
+  const result: ResolvedConfig = {
     recordTypes,
     navigation,
     pages: resolvedPages,
@@ -399,4 +588,40 @@ export function resolveConfig(
     ...(homePageId === undefined ? {} : { homePageId }),
     ...(views.length === 0 ? {} : { views }),
   };
+  let stored: readonly ResolvedPage[] | undefined;
+  storedPages.set(result, () => {
+    stored ??= hiddenFields.size === 0 ? resolvedPages : pagesFor(objects, features, held, NONE);
+    return stored;
+  });
+  return result;
+}
+
+/**
+ * The pages of a result of `resolveConfig` as §5.4 and §5.6 keep them, before §5.9 removed the
+ * parts that name a field hidden from the user. Server only, never sent to a browser: the print
+ * path reads its templates here (design part 10, 2.14, 2.15), so a hidden field a template names
+ * is still blanked, or refused in strict mode, rather than silently gone. For an object that
+ * `resolveConfig` did not return (a copy, a test's own), its `pages`.
+ */
+export function pagesAsStored(config: ResolvedConfig): readonly ResolvedPage[] {
+  return storedPages.get(config)?.() ?? config.pages;
+}
+
+/**
+ * Server only: `copy`, a clone of `original` (a result of `resolveConfig`, such as the loader's
+ * frozen cache entry), answers `pagesAsStored` with `keep` of what `original` answers, computed
+ * when first asked. Nothing happens for an `original` that `resolveConfig` did not return.
+ */
+export function copyStoredPages(
+  original: ResolvedConfig,
+  copy: ResolvedConfig,
+  keep: (pages: readonly ResolvedPage[]) => readonly ResolvedPage[],
+): void {
+  const of = storedPages.get(original);
+  if (of === undefined) return;
+  let kept: readonly ResolvedPage[] | undefined;
+  storedPages.set(copy, () => {
+    kept ??= keep(of());
+    return kept;
+  });
 }
