@@ -26,8 +26,9 @@ import {
 } from '../../src/auth/index.ts';
 import { survivesMethodCut } from '../../src/auth/signin-policy.ts';
 import { type SeededTenant, seedTenant, testApp } from '../../src/testing.ts';
+import { features } from './passkey-support.ts';
 import { appHost, type IdpMock, Jar, socialSetup } from './social-support.ts';
-import { codeBox, cookieOf, post, unique } from './support.ts';
+import { codeBox, cookieOf, post, sql, unique } from './support.ts';
 
 /** What the counter saw while `on`. */
 const probe = vi.hoisted(() => ({ on: false, log: [] as string[] }));
@@ -277,6 +278,32 @@ describe('a method switched off on a workspace host', () => {
     expect(await statuses()).toEqual([401, 200, 200]);
     tenantFeatures = ['signin.methods'];
     expect(await statuses()).toEqual([200, 200, 200]);
+  });
+
+  it('in the release the request path passes the features it read: a tenant that loses signin.methods ends a password session', async () => {
+    vi.stubEnv('SIGNIN_METHODS', 'password,passkey');
+    const email = `${unique('so-rt')}@example.test`;
+    const tenant = await seedTenant({
+      subdomain: unique('sort'),
+      plan: 'standard',
+      users: [email],
+    });
+    await features(tenant.tenantId, ['signin.methods']);
+    // The instance of the release: no `tenantFeatures` of its own, so the cut uses the features
+    // `rpc.ts` read from `tenant_runtime` (each `testApp` starts with an empty runtime cache).
+    const s = instance();
+    const cookie = await signInByPassword(s, tenant.host, email);
+    const meGet = async () =>
+      (await testApp({ auth: s.auth }).as({ cookie }, tenant.host).call('me.get')).status;
+    expect(await meGet()).toBe(200);
+    await sql(
+      `update platform.tenant_overrides set features = features - 'signin.methods'
+        where tenant_id = $1::uuid`,
+      [tenant.tenantId],
+    );
+    expect(await meGet()).toBe(401);
+    await features(tenant.tenantId, ['signin.methods']);
+    expect(await meGet()).toBe(200);
   });
 
   it('the check sends no statement: it reads the environment and the features already read', async () => {
