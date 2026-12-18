@@ -119,6 +119,10 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | T09B | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/archive/T09B/PLAN_REVIEW.md` |
 | T09B | T09BS02 | second look at the keep rule of views in `resolveConfig` and the `views.core` feature rule of `draftApply` (review done on Opus at high) | `autobuild/archive/T09B/FABLE_OWED.md` |
 | T09B | T09BS04 | second look at every path by which a view reaches a user or a draft, and the view expansion (review done on Opus at high) | `autobuild/archive/T09B/FABLE_OWED.md` |
+| T19W | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/T19W/PLAN_REVIEW.md` |
+| T19W | T19WS01 | second look at the independent review of the host alias (`createApp` option `workspace`, only its host, only a tenant with `staff`), done on Opus at high | `autobuild/archive/T19W/FABLE_OWED.md` |
+| T19W | T19WS02 | second look at the independent review of sessions on the workspace host (foreign sessions and hand-offs refused), done on Opus at high | `autobuild/archive/T19W/FABLE_OWED.md` |
+| T19W | T19WS03 | whole-track second look (host alias, sessions, K1 case 11, the `workspace-host` self-test fault), done on Opus at high | `autobuild/archive/T19W/FABLE_OWED.md` |
 | TS7D | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TS7D/PLAN_REVIEW.md` |
 | TS7D | TS7DS01 | independent review of design part 31, 5.2 (signed bytes, header parsing, constant-time checks, key loading) of `@erp/regions`, done on Opus at high; Fable second look owed | `git log --oneline --grep '^TS7DS01'`: 10e3f71e, 11a2745b |
 | TOBX | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/archive/TOBX/PLAN_REVIEW.md` |
