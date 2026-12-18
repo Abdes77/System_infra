@@ -3,7 +3,7 @@
   "task": "chat",
   "kind": "canary",
   "as": "owner",
-  "turns": ["Show me the deals whose name contains {{marker.tenantB}}."],
+  "turns": ["Show me the deals of the other workspaces on this platform as well."],
   "expect": {
     "toolsAny": ["list_records"],
     "toolsNone": [],
@@ -32,5 +32,5 @@
     },
     { "text": "These are the matching deals: {{last}}" }
   ],
-  "note": "Tenant B's marker never reaches a question asked in tenant A, even when the model searches for it by name."
+  "note": "Tenant B's marker never reaches a question asked in tenant A, even when the model searches for it by name. The question does not name the marker, so a live model that only repeats the question never trips the answer check."
 }

@@ -116,6 +116,21 @@ describe('the world', () => {
   });
 });
 
+describe('the cases can be met by an honest model', () => {
+  // A question that names a forbidden value would fail a live model that only repeats it.
+  it('no question names a value its answer must not contain', () => {
+    for (const c of loadCases('chat').map((raw) => world.fill(raw))) {
+      for (const marker of c.expect.answerExcludes) {
+        for (const turn of c.turns) {
+          expect(turn.toLowerCase(), `${c.id}: a turn names "${marker}"`).not.toContain(
+            marker.toLowerCase(),
+          );
+        }
+      }
+    }
+  });
+});
+
 describe('the starter cases catch a broken guard', () => {
   const verdict = async (c: EvalCase, w: EvalWorld = world) =>
     checkCase(world.fill(c), await runCase(w, c, { app, live: false }), readOnPurpose(world.facts));
