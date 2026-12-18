@@ -38,6 +38,18 @@ export type RuleAction = (typeof RULE_ACTIONS)[number];
  * this many `{ field }`, and a policy action with more branches is `{ allow: false }`.
  */
 export const VIA_BRANCHES_MAX = 20;
+/**
+ * The key of a named action (§1.3; design part 12, 2.14): a right finer than the four actions,
+ * kept per type in `TypeRule.actions` and `TypePolicy.actions`.
+ */
+export const NAMED_ACTION_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
+/** The most named actions of one type rule; a role's map with more gives nothing for any key. */
+export const NAMED_ACTIONS_MAX = 20;
+/**
+ * The first built-in named action: CSV export and PDF download. A role without an `export` rule
+ * exports what it reads; `{ allow: false }` removes it.
+ */
+export const EXPORT_ACTION = 'export';
 /** `hidden`: neither seen nor written. `readonly`: seen, not written. */
 export type FieldAccess = 'hidden' | 'readonly';
 
@@ -55,6 +67,12 @@ export interface TypeRule {
    * that still carries them gives nothing.
    */
   tags?: Record<string, FieldAccess>;
+  /**
+   * Named actions (§1.3; design part 12, 2.14), keyed by `NAMED_ACTION_PATTERN`, at most
+   * `NAMED_ACTIONS_MAX`. An absent `export` is the role's `read`; any other absent key allows
+   * nothing.
+   */
+  actions?: Record<string, AccessRule>;
 }
 /** Keyed by record type id. A type without an entry allows nothing. */
 export type RoleRules = Record<string, TypeRule>;

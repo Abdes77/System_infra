@@ -263,6 +263,12 @@ export interface TypePolicy {
   create: AccessRule;
   update: AccessRule;
   delete: AccessRule;
+  /**
+   * Named actions (permissions.md §1.3, §2.2; design part 12, 2.14), keyed by action key: the union
+   * per key like the four actions. An absent `export` is `read`; any other absent key allows
+   * nothing (`namedRule` of `@erp/permissions`).
+   */
+  actions?: Record<string, AccessRule>;
   /** Field ids. */
   hidden: string[];
   /** Field ids. */

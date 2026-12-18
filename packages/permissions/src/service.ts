@@ -91,6 +91,14 @@ function serviceRole(role: RoleDef): RoleDef {
     for (const action of RULE_ACTIONS) {
       if (Object.hasOwn(rule, action)) next[action] = serviceRule(rule[action]);
     }
+    // Named actions (design part 12, 2.14) are rewritten like the four; a malformed map is kept
+    // as it is, and `buildAccessPolicy` gives nothing for it.
+    const actions: unknown = rule.actions;
+    if (Object.hasOwn(rule, 'actions') && isObject(actions) && !Array.isArray(actions)) {
+      next.actions = Object.fromEntries(
+        Object.keys(actions).map((key) => [key, serviceRule(actions[key])]),
+      );
+    }
     rules[typeId] = next as TypeRule;
   }
   return { ...role, rules };

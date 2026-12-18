@@ -212,7 +212,8 @@ export function formulaReadsHidden(
  * and every computed field joins `readonly`. A new object; `policy` is not changed; applying it
  * twice gives the same result. It only ever adds to `hidden` and `readonly`, so it never widens a
  * policy. A computed field whose formula does not plan is hidden from every policy that hides
- * some field of the schema (or may not read some type of it).
+ * some field of the schema (or may not read some type of it). The other members of a type policy,
+ * its named actions (`actions`, design part 12, 2.14) included, are kept as they are.
  */
 export function effectivePolicy(policy: AccessPolicy, schema: SchemaView): AccessPolicy {
   const types = schema.types;
