@@ -1,0 +1,73 @@
+# TSCH2S09 · Acceptance run of the track
+
+## Outcome
+
+The track's readings against "A track is finished when" of `autobuild/CHAIN.md` and every KPI of `autobuild/SPEC.md` are
+measured once on this branch and recorded. This step repairs nothing: every code and test path is protected. When a reading
+fails, your report starts `STATUS: BLOCKED` and names the failing command and its output; a security cause (isolation,
+permission, token, migration) also becomes an open finding in `docs/security/findings.json` with its `docs/HUMAN_TODO.md`
+item, and a flake outside the track a dated line in `autobuild/FINDINGS.md`. Never raise a limit, drop a suite or loosen a
+test (`autobuild/CHAIN.md`, "Room in the acceptance time budget", "Keep going").
+
+First make the history whole: `git fetch -q origin main`, and if `git rev-parse --is-shallow-repository` says `true`, `git
+fetch -q --unshallow origin` (a shallow clone makes `frozen.mjs --reviewed` and the diffs below fail; TDSN close in
+`autobuild/FINDINGS.md`). Then, **once each**:
+
+1. `K4_STEP=TSCH2S09 pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`
+   in the background (it runs `pnpm verify` and the browser suite; over an hour). It writes `docs/acceptance/suites.json`;
+   the gate reads those entries (each `pass`, recorded after the last committed step) and does not run it again, so run it
+   exactly once and after your last change of anything but documents. A verify that times out is recorded as a reading
+   (its `seconds`, `timedOut`); a gate that timed out may be run once more (owner, "Keep going"). Record: K1 0 leaks with
+   `schedule_calendars`, the four `schedule.calendars.*` procedures and the job `schedule.calendars.sync` covered (name the
+   `TSCH2 attack <n>:` cases); K2 100 %; K4 passes with tenant `3730`–`3732` (and any `373x` TSCH2S08b added); the wall time
+   of verify against its 1,000 s and of the run against its cap.
+2. KS3 `pnpm test packages/server/test/schedule/ai-tools.test.ts` and KS4 `pnpm test packages/server/test/schedule/calendars.test.ts`.
+3. `git diff --quiet origin/main...HEAD -- e2e` (no browser test added) and `git diff --quiet origin/main...HEAD -- apps
+   packages/blocks packages/blocks-staff packages/ui packages/builder` (no screen).
+4. The latest GitHub `e2e` run: `gh api "repos/Abdes77/System_infra/actions/runs?branch=main&per_page=5"` and its jobs;
+   write what it says (or that GitHub started no jobs).
+5. `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/findings.mjs --schema`; no finding of the track open at
+   high.
+6. As a reading, not a gate: the rows of `autobuild/FABLE_OWED.md` for TSCH2S01, S02, S04, S05b, S05c, S06, S07b, S08a,
+   S08b and their `autobuild/reports/<id>.review.md` (or "review dropped"), as TSCH2S08b left them.
+7. Each requirement of `autobuild/SPEC.md` (Q37.50 to Q37.57): one line naming the test or file that proves it; Q37.57 by the
+   `TSCH2S07b` cases of `packages/server-admin/test/restore/swap.test.ts`.
+
+Write each reading, with target and verdict, as rows of `docs/KPI_LOG.md` (added lines only). A missed KPI target is
+reported, not hidden, and does not stop the documents step (TSCH2S10 writes "not run" for what is missing).
+
+## Read
+
+- `autobuild/CHAIN.md` "A track is finished when", "Room in the acceptance time budget", "Keep going"; `autobuild/SPEC.md` "Requirements", "KPIs of this track"
+- `tools/accept/run.mjs` lines 1–30 (options and the output file)
+
+## Owns
+
+- `docs/KPI_LOG.md` (lines); `autobuild/kpi.json` and `docs/acceptance/suites.json` (as the measurements write them)
+- `docs/security/findings.json`, `findings.lock.json`, `docs/HUMAN_TODO.md` (open findings only); `autobuild/FINDINGS.md` (dated lines)
+
+## Do not change
+
+- Every frozen file; `tools/accept/**`, `tools/kpi/**`, `tools/checks/**`, `playwright*.ts`, `e2e/**`;
+  `packages/server/src/**`, `packages/server-admin/src/**`, `packages/server/test/schedule/**`,
+  `packages/server/test/inbox/**`, `packages/server/test/procedures/schedule-calendars.test.ts`,
+  `packages/server/test/isolation/schedule.test.ts`, `packages/server-admin/test/restore/**`,
+  `packages/scheduling/**`, `packages/db/migrations/**`, `packages/egress/src/**`, `templates/**`.
+
+## Done when
+
+- the accept command of item 1 exited 0 once, and `docs/acceptance/suites.json` holds `pass` for its eight suites
+- KS3 and KS4 pass; both diffs of item 3 are empty; `frozen.mjs --reviewed` and `findings.mjs --schema` exit 0
+- the report has the readings of K1, K2, K4, KS3, KS4, the timings, the GitHub `e2e` run, the FABLE_OWED reading and the requirement lines; on any failed reading it starts `STATUS: BLOCKED`
+
+## Out of scope
+
+- The documents (TSCH2S10); merging `main` (the closing of the track session).
+
+## For the reviewer
+
+Check that every reading in the report and in `docs/KPI_LOG.md` is what the commands printed, that the acceptance run ran
+once and its entries are the ones the gate reads, that no protected path changed, that a failure was reported BLOCKED rather
+than hidden, and that the requirement lines name tests that exist and prove what they claim. A duplicate implementation of
+existing code noticed on the way (owner, 15 December 2026) is a MUST finding: record it in your review report for the chain
+session, since this step may not change code.

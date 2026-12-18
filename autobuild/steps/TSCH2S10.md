@@ -1,0 +1,92 @@
+# TSCH2S10 · Documents: what TSCH2 built and how to run it
+
+## Outcome
+
+The documents describe what TSCH2 built, as added sections and lines only (what other tracks wrote is not rewritten;
+`autobuild/CHAIN.md` rule 4); `autobuild/SPEC.md` Q37.56. Where TSCH2S09's report is missing or BLOCKED, write the
+readings it lacks as "not run" (or the failing reading as it stands); never invent one.
+
+- `docs/ARCHITECTURE.md`: complete the section `## Booking from the inbox AI and connected calendars (track TSCH2)` that
+  TSCH2S06b wrote, by **adding** lines (no line removed): the restore lock (`lockBeforeSwap`, why), the repairs of
+  TSCH2S07a–S08b, the KPI readings of TSCH2S09, what is not built (moving a meeting, reminders, rooms, per-member
+  calendars, automatic cleanup of left-behind events, screens).
+- `docs/HOWTO.md`: `## Connect a Google or Microsoft calendar`: the feature keys (`schedule.core`, `schedule.calendars`,
+  `connectors.core`, `connectors.oauth`, all off), the grants (`customize`, and `config.edit.workflows` for `connect`), the
+  `OAUTH_GOOGLE_*` and `OAUTH_MICROSOFT_*` variables and the redirect URL, `connections.create`, `schedule.calendars.connect`
+  → the vendor URL, `list` and `choose` (the busy time is read at once), `disconnect` (events stay in the calendar). One
+  sentence on adding a tool provider (`packages/server/src/inbox/ai/tools/providers.ts`) to `## Switch on AI replies for a
+  channel` or beside it. A row per live check (`pnpm test:live schedule-google`, `schedule-microsoft`) where the HOWTO
+  lists commands, marked as the owner's.
+- `docs/RUNBOOK.md`: `## Scheduling: a connected calendar stops syncing` (`error_code`, `synced_at` of
+  `tenant.schedule_calendars`, `connections.oauth.status`, reconnect with `schedule.calendars.connect`); `## Scheduling: a
+  booking's event was not written` (`calendar_error_code` of the hold, what each code means, clearing it to retry);
+  `## Scheduling: calendar events left behind` (after a tenant restore, `holds` are rewound but the calendar is kept; after
+  `choose` or `connect` of another calendar or a `disconnect`: the platform's own events never block time, delete them by
+  hand in the calendar).
+- `docs/HUMAN_TODO.md`: check that the lines of TSCH2S02 and TSCH2S03 are there and complete (OAuth apps at Google and
+  Microsoft with scopes and redirect URL, the four `OAUTH_*` variables, both `pnpm test:live` commands as owner work, and
+  whether the vendor details were checked against the vendors' documentation, as their reports say); add nothing else.
+- `docs/BUILD_REPORT.md`: `## Final build, track TSCH2`: what was built; what was reused instead of ported (the
+  `TSCH2…: reuse existing` lines); the readings of TSCH2S09 (or "not run"); what is not verified (live Google and
+  Microsoft); the independent reviews done on Opus with Fable owed; the restore repair.
+- `autobuild/UI_DEFERRED.md`: `### Track TSCH2 (booking from the inbox AI, calendars), added by TSCH2S10`, in the format of
+  `### Track TSCH`, with the spec's two rows: `| TSCH2 | TSCH2S06 | Connect a Google or Microsoft calendar, choose the
+  calendar, disconnect | \`schedule.calendars.list\`, \`schedule.calendars.connect\`, \`schedule.calendars.choose\`,
+  \`schedule.calendars.disconnect\`, \`connections.*\` |` and `| TSCH2 | TSCH2S06 | In the lead view: meetings the AI booked,
+  with cancel | \`schedule.bookings.upcoming\`, \`schedule.cancel\` |`, plus any screen line the step reports name.
+- `THIRD_PARTY.md`: complete, one row per ported file, no empty cell: `packages/scheduling/src/calendars/google.ts`,
+  `calendars/microsoft.ts`, the `defang` part of `packages/scheduling/src/text.ts`, the two connector files,
+  `packages/server/src/schedule/calendars/provider.ts`, `inbox/ai/tools/schedule.ts`, ported prompt text and test data
+  (compare with the files whose header or report says "ported"). No row for `plainLine` (moved, not ported).
+- `autobuild/designs/modules-cs.md`, its "Shared files" list (added line): TINB4's lead merge (`inbox.leads.merge`) must
+  repoint `tenant.schedule_holds.lead_id` of the merged lead under the booking lock (`writeHold`'s settings row lock), or a
+  merged lead could hold two future bookings. The same as a line under `For the chain session:` in your report.
+- `docs/DECISIONS.md`, lines at its end:
+  - every reuse decision has its `TSCH2…: reuse existing <thing> instead of port …` line (the steps wrote theirs; add a
+    missing one, and `TSCH2 (plan): reuse existing gate test egress, TOAU's storeTokens and the fake-server pattern instead
+    of port of the source's testing/fakes.ts fetch fakes`);
+  - the plan's decisions, one line each starting `TSCH2 (plan):`: one calendar per tenant; `free_busy` reads `events.list`
+    and `calendarView`; `accounts.google.com` among Google's fixed hosts; event writes by the job (confirm, cancel and
+    `schedule.calendars.changed` events, every 300 s), never inside a booking, no attendees; **decided:** `book_meeting` and
+    `cancel_meeting` only in auto mode, a draft gets `offer_times` at most; **decided:** a booking of a turn whose guard
+    fails is cancelled and the handoff note names it, a cancel stays; **decided:** `schedule_holds.calendar_error_code`
+    (in `3731`): a write that fails for good stores its code and leaves the selection; **decided:**
+    `schedule.calendars.connect` keeps `customize` and also requires `config.edit.workflows` and `connectors.oauth`;
+    `calendarBusy` a required input; the platform's own events never read as busy, left-behind events deleted by hand;
+    only title, times and the customer's name, phone and email reach the calendar; the AI cannot move a meeting (cancel,
+    then book); offers in `inbox_ai_turns.offered_slots`, the lead in `schedule_holds.lead_id` (`3731`, `3732` beside the
+    spec's `3730`); tool providers merged in `decideTurn` and the prompt-version rule; the pure calendar code in
+    `@erp/scheduling`; live checks are owner work, no live call in the build; the restore lock added as Q37.57 (owner, 18
+    December 2026); reviews on Opus at high, no step on Fable, TSCH2S03 on sonnet at high, TSCH2S07b on Opus at xhigh.
+
+## Read
+
+- `autobuild/SPEC.md` Q37.56; `autobuild/plan.json` `requirements`; `grep -n 'TSCH2' docs/DECISIONS.md`
+- `grep -n -A8 -E '^(Deviations|Skipped|For the chain session|Plan changes needed):' autobuild/reports/TSCH2S*.md`; `autobuild/reports/TSCH2S09.md` (whole, if it exists)
+- `docs/ARCHITECTURE.md` (the TSCH2 section), `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/BUILD_REPORT.md`: their headings (`grep -n '^## '`) and the TSCH sections as the model; `autobuild/UI_DEFERRED.md` lines 280–295; `autobuild/designs/modules-cs.md` "Shared files"
+
+## Owns
+
+- Added lines in `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/HUMAN_TODO.md`, `docs/BUILD_REPORT.md`, `autobuild/UI_DEFERRED.md`, `autobuild/designs/modules-cs.md`, `THIRD_PARTY.md`, `docs/DECISIONS.md` (lines at the end)
+
+## Do not change
+
+- Code, tests, tools (`packages/**`, `apps/**`, `tools/**`, `templates/**`, `e2e/**`); every frozen file.
+
+## Done when
+
+- `pnpm verify` exits 0
+- the headings above exist (`grep -q` of each, as the step's checks do); both `test:live` commands are in `docs/HUMAN_TODO.md`; `### Track TSCH2` with `schedule.calendars.connect` in `autobuild/UI_DEFERRED.md`; the four ported calendar files in `THIRD_PARTY.md`; the lead-merge line in `autobuild/designs/modules-cs.md`
+- `docs/DECISIONS.md` has at least 9 `TSCH2…reuse existing` lines and at least 12 `TSCH2 (plan):` lines
+- `node tools/checks/report.mjs --extras`, `owner-docs.mjs`, `findings.mjs --report` and `pnpm check:licences` exit 0
+- `git diff --numstat HEAD` of the edited documents shows 0 deleted lines
+
+## Out of scope
+
+- Any code; the track's pull request (the closing of the track session).
+
+## For the reviewer
+
+Compare each statement with the code: names, numbers, procedures, codes, jobs, hosts, grants and the reuse list must be what
+the branch holds. Nothing other tracks wrote may have been changed. A duplicate of existing code named as new in the
+documents (or a reuse line that is not true) is a MUST finding: correct it.

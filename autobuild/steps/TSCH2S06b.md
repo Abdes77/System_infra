@@ -1,0 +1,66 @@
+# TSCH2S06b · Integrate: the whole booking flow end to end, the architecture section, brief corrections
+
+## Outcome
+
+The pieces of TSCH2S01–TSCH2S06 work together, the seams are fixed, the architecture says what was built, and the later
+briefs match the code (an `integrate` step, `autobuild/PLANNING.md` section 4; `autobuild/SPEC.md` Q37.52–Q37.54).
+
+1. **End to end, against the fakes**, in `packages/server/test/schedule/calendars-flow.test.ts`, once per vendor
+   (`describe.each` over Google and Microsoft of `packages/server/test/schedule/calendar-fake.ts`), one tenant with
+   `schedule.core`, `schedule.calendars`, `connectors.core`, `connectors.oauth` and `inbox.ai.reply` on and a channel in
+   `auto` mode:
+   `schedule.calendars.connect` → the vendor URL → tokens stored (TOAU's `storeTokens`, as the tests of TSCH2S06) →
+   `schedule.calendars.choose` → `runJobsUntilIdle` fills the cache from a busy event of the fake → a scripted AI turn calls
+   `offer_times` (no offer on the busy span) and the next one `book_meeting` → the job creates exactly one event at the fake
+   with the booking's id on the hold → a scripted `cancel_meeting` → the job deletes it exactly once → a second run of the
+   job makes no call. Through the procedures, `decideTurn` (or `runReply`) and the job as they are, never their internals.
+2. **Seams.** Repair what the run shows broken between the steps (names, events, missing wiring), each with the case that
+   shows it. A behaviour change inside a step's own code goes into the report under `Plan changes needed:` instead,
+   unless it is a plain bug, proven by a test.
+3. **Architecture.** Add `## Booking from the inbox AI and connected calendars (track TSCH2)` to `docs/ARCHITECTURE.md`
+   (added lines only; TSCH2S10 completes it): the connectors and the provider layer, the table and the two columns, the
+   job (triggers, event writes once each, the per-hold error code, the busy cache, own events left out), `calendarBusy` as
+   a required input, the tool provider list and the three tools (auto mode, offers, the lead rule, guard failure), the
+   prompt part and its version rule, the four procedures (feature, grants, the extra grant on `connect`, effect, inputs,
+   outputs, codes). Each statement as the code holds it.
+4. **Plan changes needed.** Read the briefs `autobuild/steps/TSCH2S07a.md`, `TSCH2S07b.md`, `TSCH2S08a.md`, `TSCH2S08b.md`,
+   `TSCH2S09.md`, `TSCH2S10.md` and list, under `Plan changes needed:` in your report, each statement that no longer
+   matches the code (a path, a name, a code, a case), with the correction; or "none". You do not edit the briefs.
+
+Reuse (builder rule 15): only the existing fakes, test support and procedures; no new fake or helper beside them. A
+duplicate found on the way is repaired with the existing code and named in the report.
+
+No screen, no browser test. Flakes and timings near a limit: a dated line in `autobuild/FINDINGS.md` and your report.
+
+## Read
+
+- `autobuild/SPEC.md` Q37.52–Q37.54; `autobuild/reports/TSCH2S0*.md` "Deviations" (`grep -n -A8 '^Deviations' autobuild/reports/TSCH2S0*.md`)
+- `packages/server/test/procedures/schedule-calendars.test.ts`, `packages/server/test/schedule/ai-tools.test.ts`, `calendars.test.ts` lines 1–80 each (their support)
+- `docs/ARCHITECTURE.md`: `grep -n '^## ' docs/ARCHITECTURE.md`, and the TSCH section (`## Scheduling …`) as the model
+
+## Owns
+
+- `packages/server/test/schedule/calendars-flow.test.ts` (new); repairs of seams in `packages/server/src/schedule/**`, `packages/server/src/inbox/ai/tools/**`, `packages/server/src/procedures/schedule.ts`, each with its case
+- `docs/ARCHITECTURE.md` (the new section, added lines only)
+
+## Do not change
+
+- Every frozen file; every test file of TSCH, TINB3, TOAU and TSCH2S01–TSCH2S06 (add cases in your own file only); migrations; the briefs; `e2e/**`.
+
+## Done when
+
+- `pnpm verify` exits 0
+- `pnpm test packages/server/test/schedule/calendars-flow.test.ts` passes for both vendors
+- `docs/ARCHITECTURE.md` has the section; your report has `Plan changes needed:` with each correction or "none"
+- your report has `New test time: <n> s` (vitest JSON reporter, files you added; budget about 15 s; over it a FINDINGS line and bounded cases, never a dropped one)
+
+## Out of scope
+
+- Attack cases (TSCH2S07a); the restore lock (TSCH2S07b); the rest of the documents (TSCH2S10).
+
+## For the reviewer
+
+Check that the end-to-end case uses the real procedures, turn and job and asserts exactly one create and one delete; that
+each seam repair has its case and changes no step's behaviour silently; that the architecture section says what the code
+holds; that `Plan changes needed:` is complete. A duplicate of existing code (a second fake, helper, flow) is a MUST finding:
+replace it with the existing code.
