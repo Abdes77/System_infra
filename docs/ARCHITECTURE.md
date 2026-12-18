@@ -104,6 +104,10 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/einvoice` imports nothing and has no dependency; only `server` may import it; it is server-only,
   so, like `egress`, `apps/client` and `apps/admin` may not (`serverOnly` in `.dependency-cruiser.cjs`,
   track T15X); no package imports it yet (track T15S is the first).
+- `packages/records` may import `packages/workflow` (its canonical JSON, for `defHash`, track TS9M), so
+  `packages/workflow` must stay free of workspace imports. `packages/records/src/rollup/` imports no
+  server code and no Node built-in (rules `records-rollup-browser` and `records-rollup-browser-core`
+  in `.dependency-cruiser.cjs`).
 - `packages/regions` (track TS7D) imports only `@erp/db/id` and `node:crypto`; `server` and `server-admin` may import it; it is server-only (`serverOnly`),
   like `egress` and `einvoice`, so `apps/client` and `apps/admin` may not; `src/send.ts` is in tools/checks/egress-allow.json
   (`.dependency-cruiser.cjs`, track TS7D); no package imports it yet (track TS7E is the first).
@@ -4845,6 +4849,39 @@ This section supersedes the "about three minutes" row of `pnpm verify` in the co
 - **`tools/test/under-load.mjs`.** Runs one named test again and again while typecheck, lint, check and the whole vitest suite run beside it, and counts a run only when the test passes in under 5,000 ms (KVSP3); tests in `tools/test/under-load.test.ts`.
 - **The licence check's engine.** `tools/checks/licences.mjs` reads every installed package from one `pnpm ls -r --depth Infinity --parseable` pass and follows `dependencies`, optional dependencies and peers from each workspace project (the proof is in `docs/DECISIONS.md`, TVSPS03); results are cached in `node_modules/.cache/erp-licences`.
 
+## Stored totals: the matcher (track TS9M)
+
+Used from track TS9B on: nothing calls it before. Track TS9M delivers only the pure code that decides
+when stored totals may answer (docs/design/part-32.md, 2.4 to 2.17); no table, job or procedure.
+
+- **Entry.** `@erp/records/rollup-plan` (`packages/records/src/rollup/index.ts`) is browser-safe: the
+  rules `records-rollup-browser` (no `@erp/db`, no server package, no store, SQL or formula half of
+  records; only `@erp/workflow` and `@erp/formula/eval` are allowed) and `records-rollup-browser-core`
+  (no Node built-in), and the test `packages/records/test/rollup/browser-bundle.test.ts`.
+- **What it reduces.** `toConstraints` reduces `and` (any depth), `eq`, `in`, an `or` of sets on one
+  field, and `gte`, `gt`, `lt`, `lte` on `date`, `dateTime` and `number` fields, to a set or a range per
+  field. Everything else is not reducible (`null`): `not`, `ne`, `contains`, `startsWith`, `empty`,
+  `hasAny`, `hasAll`, a field against a field, an `or` over two fields, money fields, and a variable
+  whose value is missing or does not fit the field's class (a null-valued variable included).
+- **Why a stored answer is exact.** Each accepted node means "the stored value is in this set" or "lies
+  in this range", and the same `fieldSql` builds the stored and the live values. KM1 tests
+  `toConstraints` and `holds` against `evaluate` on generated expressions and records; TS9B compares a
+  stored answer with the live one.
+- **The five rules of `matchRollup`.** (1) Every set of the intersection of read and filter is on a
+  dimension; (2) every range is on the date field and aligned to buckets (dates through
+  `@erp/formula/eval`; `date` takes any range, `dateTime` only `gte` and `lt` at whole UTC hours); the
+  buckets never include records without a date; `empty` is true when the intersection can match no
+  record, and the answer is then zero totals; (3) group keys are dimensions or the date field with a
+  period; (4) measured fields are stored ones; (5) the rollup is live, its `defHash` matches and it is
+  fresh. A refusal gives one advice in the order `preparing`, `behind`, `scope`, `filter`, `group`,
+  `measure`, `none`.
+- **`defHash`.** SHA-256 (`@noble/hashes`) of the canonical JSON of `@erp/workflow`; it changes with a
+  field's type, a removed field or the type's storage, not with choice options or labels.
+- **What is stored.** `scopeFieldsOf` and `planRollups` only choose what is stored; they cannot widen a
+  scope. Role rules arrive expanded with placeholder attributes (`expandRoleVars`); one that cannot be
+  reduced is `'unmappable'`.
+- **Shapes of blocks.** `defineTotalsShapes` and `totalsShapesOf` in
+  `packages/server/src/totals/shapes.ts` tell the planner what each `figure` and `chart` block asks for.
 ## Route limiter and readiness (track TOBX)
 
 Track TOBX puts a first line in front of the open routes and adds a readiness route. No migration,
