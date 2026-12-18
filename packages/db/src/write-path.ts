@@ -1,7 +1,9 @@
 // The write path (docs/contracts/tenancy.md §5): the only code that opens a writable tenant
 // transaction. In one transaction: authorize, pre-commit checks, validate, apply, one audit row,
-// one outbox row per event and, per outbox row, one pointer in `jobs.due`. A throw at any stage
-// rolls everything back and reaches the caller as it is. Beside it, three small transactions
+// one outbox row per event and, per outbox row, one pointer in `jobs.due`, then the change feed
+// (`writeFeed`): one `tenant.change_log` row per event that names a record or carries `feed`, and
+// one `feed.ticks` row for the transaction. A throw at any stage rolls everything back and
+// reaches the caller as it is. Beside it, three small transactions
 // that touch only `tenant.outbox` and `tenant.jobs_done`: markEventDone, settleEvents, failEvent.
 import {
   type Change,
@@ -110,7 +112,11 @@ export async function writePointer(tx: TenantWriteTx, pointer: DuePointer): Prom
   await tx.query(INSERT_POINTER, [tx.tenantId, outboxId, pointer.topic, at]);
 }
 
-async function writeOutbox<T>(tx: TenantWriteTx, change: Change<T>, result: T): Promise<void> {
+async function writeOutbox<T>(
+  tx: TenantWriteTx,
+  change: Change<T>,
+  result: T,
+): Promise<readonly OutboxEvent[]> {
   const events = change.events(result);
   if (!Array.isArray(events) || events.length === 0) {
     throw new InvalidChangeError(`change ${change.action} returned no event`);
@@ -121,6 +127,99 @@ async function writeOutbox<T>(tx: TenantWriteTx, change: Change<T>, result: T): 
     }
     await writeEvent(tx, event);
   }
+  return events;
+}
+
+// ---------- the change feed (docs/design/part-06.md 2.2, 2.3, 4.1) ----------
+
+/** The topics of a record write, by the kind their change-log row gets. */
+const RECORD_KINDS: ReadonlyMap<string, string> = new Map([
+  ['record.created', 'created'],
+  ['record.updated', 'updated'],
+  ['record.deleted', 'deleted'],
+  ['record.restored', 'restored'],
+]);
+const SUBJECT = /^[a-z][a-z0-9_.]{0,39}$/;
+const INT_MAX = 2 ** 31 - 1;
+
+/** One row of `tenant.change_log` as written: identifiers, the kind and the version only. */
+interface FeedRow {
+  id: string;
+  type_id: string | null;
+  record_id: string | null;
+  subject: string | null;
+  user_id: string | null;
+  kind: string;
+  version: number | null;
+}
+
+const isUuid = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
+
+/** The record row of an event that names a record, else null. Reads nothing else of the payload. */
+function recordRow(event: OutboxEvent): FeedRow | null {
+  const kind = RECORD_KINDS.get(event.topic);
+  const payload = event.payload;
+  if (kind === undefined || payload === null || typeof payload !== 'object') return null;
+  if (Array.isArray(payload)) return null;
+  const { typeId, id, version } = payload as { typeId?: unknown; id?: unknown; version?: unknown };
+  if (!isUuid(typeId) || !isUuid(id)) return null;
+  const whole =
+    typeof version === 'number' && Number.isInteger(version) && Math.abs(version) <= INT_MAX;
+  return {
+    id: newId(),
+    type_id: typeId,
+    record_id: id,
+    subject: null,
+    user_id: null,
+    kind,
+    version: whole ? version : null,
+  };
+}
+
+/** The subject row of an event that carries `feed`, else null; a malformed `feed` is refused. */
+function subjectRow(event: OutboxEvent): FeedRow | null {
+  const feed: unknown = event.feed;
+  if (feed === undefined) return null;
+  const refuse = (what: string) => new InvalidChangeError(`event ${event.topic}: the feed ${what}`);
+  if (feed === null || typeof feed !== 'object' || Array.isArray(feed))
+    throw refuse('is not an object');
+  const { subject, userId } = feed as { subject?: unknown; userId?: unknown };
+  if (typeof subject !== 'string' || !SUBJECT.test(subject)) {
+    throw refuse(`subject must match ${SUBJECT.source}`);
+  }
+  if (userId !== undefined && !isUuid(userId)) throw refuse('user id must be a UUID');
+  return {
+    id: newId(),
+    type_id: null,
+    record_id: null,
+    subject,
+    user_id: userId ?? null,
+    kind: 'subject',
+    version: null,
+  };
+}
+
+// One statement: the change-log rows (none for an empty list), then the one tick. `txid`, `slot`
+// and `at` come from the column defaults, so both rows carry this transaction's own number.
+const INSERT_FEED = `with logged as (
+    insert into tenant.change_log (tenant_id, id, type_id, record_id, subject, user_id, kind, version)
+    select $1::uuid, r.id, r.type_id, r.record_id, r.subject, r.user_id, r.kind, r.version
+    from jsonb_to_recordset($2::jsonb) as r(id uuid, type_id uuid, record_id uuid, subject text,
+      user_id uuid, kind text, version int)
+    returning 1)
+  insert into feed.ticks (tenant_id) values ($1::uuid)`;
+
+/**
+ * Writes the change feed of one change inside its transaction: one `tenant.change_log` row per
+ * event of a record topic whose payload names the record by the UUIDs `typeId` and `id` (with its
+ * whole-number `version`), then one per event with `feed`, then exactly one `feed.ticks` row. No
+ * other value of a payload is written. Called by `commitChange` only, once per transaction.
+ */
+async function writeFeed(tx: TenantWriteTx, events: readonly OutboxEvent[]): Promise<void> {
+  const subjects = events.map(subjectRow);
+  const records = events.map(recordRow);
+  const rows = [...records, ...subjects].filter((row): row is FeedRow => row !== null);
+  await tx.query(INSERT_FEED, [tx.tenantId, JSON.stringify(rows)]);
 }
 
 /** Runs one change in one transaction and resolves to what `apply` returned. */
@@ -131,7 +230,8 @@ export function commitChange<T>(db: TenantDb, change: Change<T>): Promise<T> {
     await change.validate(tx);
     const result = await change.apply(tx);
     await writeAudit(tx, change, result);
-    await writeOutbox(tx, change, result);
+    const events = await writeOutbox(tx, change, result);
+    await writeFeed(tx, events);
     return result;
   });
 }

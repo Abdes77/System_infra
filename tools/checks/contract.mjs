@@ -1,7 +1,12 @@
-// The API keeps working for clients built in the last 30 days (docs/ARCHITECTURE.md section 10).
-// Every export `contracts/<YYYY-MM-DD>-<buildId>[-admin|-portal].json` (pnpm contract:export) whose date
-// is within 30 days is compared with the current contract (tenant, staff for `-admin`, portal for `-portal`). It
-// fails on:
+// The API keeps working for clients built in the last 30 days (docs/ARCHITECTURE.md section 10),
+// and for programs that use the public API for 365 days (docs/design/part-09.md 2.6).
+// Every export `contracts/<YYYY-MM-DD>-<buildId>[-admin|-public|-portal].json` (pnpm contract:export)
+// whose date is within its window is compared with the current contract: tenant for the plain
+// export, staff for `-admin`, today's public procedures (the ones marked `publicApi`) for
+// `-public`, and the portal contract for `-portal`. The window is 30 days, and 365 days for
+// `-public`. A procedure of a `-public` export that is no longer public fails as `lost the
+// publicApi mark` (it is still in the tenant contract) or as `procedure missing` (it is gone).
+// Otherwise it fails on:
 //   - a procedure that is gone
 //   - an output field that is gone, or whose type changed (the new type must be one the old
 //     type already allowed: narrowing is safe for a client, widening is not)
@@ -12,14 +17,16 @@
 // Optional additions pass. With no export in range it passes and says so.
 // The current contracts are loaded from the source (through tsx). A root without
 // `packages/api-contract` (a selftest fixture) gives them in `current/contract.json`,
-// `current/contract-admin.json` and (optional) `current/contract-portal.json`, and the date of "today" in `today.txt`; `--today=YYYY-MM-DD`
-// does the same on the command line.
+// `current/contract-admin.json` (its public procedures are those of `contract.json` whose meta
+// has `publicApi: true`) and (optional) `current/contract-portal.json`, and the date of "today"
+// in `today.txt`; `--today=YYYY-MM-DD` does the same on the command line.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { currentContracts } from '../contract/current.mjs';
 import { finish, rootFromArgs } from './lib.mjs';
 
 const WINDOW_DAYS = 30;
+const PUBLIC_WINDOW_DAYS = 365;
 const root = rootFromArgs();
 const errors = [];
 const todayArg = process.argv.find((a) => a.startsWith('--today='))?.slice(8);
@@ -204,14 +211,22 @@ const dir = join(root, 'contracts');
 const exportsInRange = [];
 if (existsSync(dir)) {
   for (const name of readdirSync(dir).sort()) {
-    const m = /^(\d{4}-\d{2}-\d{2})-(.+?)(-admin|-portal)?\.json$/.exec(name);
+    // The suffix is taken first, so `…-public.json` or `…-portal.json` is never a tenant export
+    // whose build id ends in `-public` or `-portal`.
+    const m = /^(\d{4}-\d{2}-\d{2})-(.+?)(-admin|-public|-portal)?\.json$/.exec(name);
     if (!m) continue;
+    const kind =
+      m[3] === '-admin'
+        ? 'admin'
+        : m[3] === '-public'
+          ? 'public'
+          : m[3] === '-portal'
+            ? 'portal'
+            : 'tenant';
     const age = (day(today) - day(m[1])) / 86_400_000;
-    if (Number.isNaN(age) || age > WINDOW_DAYS) continue;
-    exportsInRange.push({
-      name,
-      kind: m[3] === '-admin' ? 'admin' : m[3] === '-portal' ? 'portal' : 'tenant',
-    });
+    const window = kind === 'public' ? PUBLIC_WINDOW_DAYS : WINDOW_DAYS;
+    if (Number.isNaN(age) || age > window) continue;
+    exportsInRange.push({ name, kind });
   }
 }
 
@@ -219,16 +234,21 @@ if (exportsInRange.length === 0) {
   finish(
     'contract',
     [],
-    `no contract export within ${WINDOW_DAYS} days of ${today}; nothing to compare`,
+    `no contract export in range (${WINDOW_DAYS} days, ${PUBLIC_WINDOW_DAYS} for -public) of ${today}; nothing to compare`,
   );
 } else {
   let current;
   const fixtureDir = join(root, 'current');
   if (existsSync(fixtureDir)) {
     const read = (n) => JSON.parse(readFileSync(join(fixtureDir, n), 'utf8'));
+    const tenant = read('contract.json');
     current = {
-      tenant: read('contract.json'),
+      tenant,
       admin: read('contract-admin.json'),
+      public: {
+        ...tenant,
+        procedures: tenant.procedures.filter((p) => p.meta?.publicApi === true),
+      },
       portal: existsSync(join(fixtureDir, 'contract-portal.json'))
         ? read('contract-portal.json')
         : { format: 1, procedures: [] },
@@ -240,6 +260,7 @@ if (exportsInRange.length === 0) {
   const now = {
     tenant: byPath(current.tenant),
     admin: byPath(current.admin),
+    public: byPath(current.public),
     portal: byPath(current.portal),
   };
   let compared = 0;
@@ -259,13 +280,17 @@ if (exportsInRange.length === 0) {
     for (const before of old.procedures) {
       compared++;
       const after = table.get(before.path);
-      if (!after) errors.push(`contracts/${name}: ${before.path}: procedure missing`);
-      else compareProcedure(`contracts/${name}`, before, after);
+      if (!after) {
+        const lostMark = kind === 'public' && now.tenant.has(before.path);
+        errors.push(
+          `contracts/${name}: ${before.path}: ${lostMark ? 'lost the publicApi mark' : 'procedure missing'}`,
+        );
+      } else compareProcedure(`contracts/${name}`, before, after);
     }
   }
   finish(
     'contract',
     errors,
-    `${exportsInRange.length} exports within ${WINDOW_DAYS} days of ${today}, ${compared} procedures compared`,
+    `${exportsInRange.length} exports in range (${WINDOW_DAYS} days, ${PUBLIC_WINDOW_DAYS} for -public) of ${today}, ${compared} procedures compared`,
   );
 }

@@ -85,9 +85,17 @@ describe('the kinds of design part 38, 2.4', () => {
   // "TSCHS03a (restore manifest)"); TKNWS03 adds the three knowledge tables as `restore`; TINB3's
   // `inbox_ai_turns` (model calls already made) is `keep`; T20A's four portal tables are keep
   // (T20AS01).
+  // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
+  const FEED_KEEP = ['change_log', 'change_feed_epoch'];
+  it('keeps the change log and the feed epoch, 34 keep in all (T06A, with T20A)', () => {
+    expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
+    expect(of('keep')).toHaveLength(34);
+  });
+
   it('has 48 restore, 32 keep, two counters, two transient and one guard', () => {
     expect(of('restore')).toHaveLength(48);
-    expect(of('keep')).toHaveLength(32);
+    // T06A's two tables are counted by the case before this one.
+    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(32);
     expect(TENANT_TABLES.integration_oauth?.restore).toBe('keep');
     expect(TENANT_TABLES.design_settings?.restore).toBe('keep');
     expect(TENANT_TABLES.inbox_ai_turns?.restore).toBe('keep');

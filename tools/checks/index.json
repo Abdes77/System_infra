@@ -20,6 +20,7 @@
   "env-example",
   "feature-keys",
   "contract",
+  "public-api",
   "pending --none",
   "frozen",
   "e2e-gate",

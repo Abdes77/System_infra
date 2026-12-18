@@ -23,6 +23,9 @@ const allowedMajor = {
   '@orpc/server': '1',
   '@orpc/contract': '1',
   '@orpc/client': '1',
+  // The OpenAPI generator and its Zod 4 converter of pnpm api:openapi (T09DS02, design part 9 2.3; MIT).
+  '@orpc/openapi': '1',
+  '@orpc/zod': '1',
   zod: '4',
   'drizzle-orm': '0.45',
   'drizzle-kit': '0.31',

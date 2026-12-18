@@ -577,6 +577,22 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       expires_at: '2030-01-01T00:00:00Z',
     },
   }),
+  // The change feed (T06A, migration 0600): a record row written by the inserting transaction
+  // (the default `txid`), and a tenant's epoch. `slot` is part of the primary key, so it is given:
+  // yesterday's slot (day number modulo 16), which is never one of the two slots ahead that
+  // `feed.expire()` empties, whichever of this process's clock and the database's is read near
+  // midnight. Neither app role may insert an epoch row: the client's insert cases answer 42501.
+  change_log: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      slot: (Math.floor(Math.round(Date.now() / 1000) / 86400) + 15) % 16,
+      id: newId(),
+      type_id: newId(),
+      record_id: newId(),
+      kind: 'created',
+    },
+  }),
+  change_feed_epoch: (tenantId) => ({ row: { tenant_id: tenantId } }),
   // One staged page of a restore run (part 38, migration 3810). Neither app role holds any
   // privilege on it: the client's cases answer 42501, the migrator's reach the rows.
   restore_stage: (tenantId) => ({
