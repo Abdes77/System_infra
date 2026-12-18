@@ -23,8 +23,9 @@ export type WriteChanges = Record<string, [FieldValue | null, FieldValue | null]
  * and `multiReference` fields of `changes`, the unique keys follow the changed fields with
  * `unique` (`ValidationError` `not_unique` when another live record holds a value), the file rows
  * follow the changed `attachment` fields (`ValidationError` `unknown_file` for an added id that
- * cannot be claimed by `version.actorUserId`, the saving user; a system write has none), and
- * `version` is written as the history row.
+ * cannot be claimed: by `version.actorUserId`, the saving user, only their own uploads; by a
+ * system write, with neither a user nor a staff member, only files with `uploaded_by` null; by a
+ * staff write without a user, none), and `version` is written as the history row.
  *
  * `newRowAllowed` is the caller's permission check on the new row (permissions.md §4.2, §4.3 step
  * 4); a system write has none. It runs once the link rows follow the new values, so a link-rule
