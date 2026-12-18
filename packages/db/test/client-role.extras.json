@@ -53,6 +53,8 @@
   "INSERT on jobs.due",
   "SELECT, INSERT, UPDATE, DELETE on tenant.jobs_done",
   "USAGE on schema storage",
+  "USAGE on schema hosting",
+  "EXECUTE on hosting.enter",
   "SELECT on storage.defaults",
   "SELECT on tenant.storage_state",
   "INSERT on tenant.records_copy_dirty",

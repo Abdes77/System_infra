@@ -1,6 +1,6 @@
 // The rows outside schema `tenant` that name a tenant (design part 38, 2.4, 2.6 to 2.8): every
 // table of the platform database (`platform`, `auth`, `staff`) and of a tenant database outside
-// `tenant` (`jobs`, `meta`, the queue's schema `pgboss`) with a column `tenant_id`,
+// `tenant` (`jobs`, `meta`, `hosting`, the queue's schema `pgboss`) with a column `tenant_id`,
 // `organization_id` or `reference_id`, plus `platform.tenants` and `auth.organization`, keyed
 // `<schema>.<table>`, with what a tenant restore does with its rows and why.
 // `packages/server-admin/test/restore/outside.test.ts` reads the catalog and fails for an
@@ -39,6 +39,7 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'auth.subscription': { treatment: 'keep', reason: 'the subscription is billing state; Stripe is the truth for money' },
   'jobs.due': { treatment: 'pointers', reason: 'pointers are rebuilt from the outbox after the swap; a pointer is only a hint' },
   'jobs.failures': { treatment: 'keep', reason: 'failures are evidence of what happened and stay' },
+  'hosting.tenants': { treatment: 'keep', reason: 'which database serves the tenant is a platform decision of the moves; a restore never rewinds where the tenant is served' },
   'platform.tenants': { treatment: 'keep', reason: 'name, subdomain, status, plan, branding and database are platform decisions a tenant moment does not change' },
   'platform.tenant_domains': { treatment: 'keep', reason: 'DNS and certificates are outside facts' },
   'platform.tenant_billing': { treatment: 'keep', reason: 'billing state; Stripe is the truth for money' },
