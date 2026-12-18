@@ -194,6 +194,58 @@ describe('standby:init', () => {
   );
 
   it(
+    'refuses when the replicator URL reaches another, empty database than the standby URL (review)',
+    async () => {
+      const { b } = pair();
+      // An empty look-alike: it would pass the guard, while the truncate would hit the standby URL's
+      // database, which here holds a tenant.
+      await b.query('postgres', 'drop database if exists erp_other with (force)');
+      await b.query('postgres', 'create database erp_other');
+      await b.query(
+        'erp_other',
+        `create schema standby;
+         create table standby.state (id smallint primary key, role text not null, pair text,
+                                     changed_at timestamptz not null default now());
+         insert into standby.state (id, role) values (1, 'none');
+         create schema platform; create table platform.tenants (id uuid primary key);
+         create schema tenant;`,
+      );
+      const live = randomUUID();
+      await b.query(
+        'erp',
+        `insert into platform.plans (key, name) values ('live', 'Live') on conflict (key) do nothing;
+         insert into platform.tenants (id, name, subdomain, status, region, database_id, plan_key)
+           select '${live}', 'Live', 'live-two', 'active', d.region, d.id, 'live'
+             from platform.databases d where d.id = 'main';`,
+      );
+      try {
+        const before = { a: await snapshot('a'), b: await snapshot('b') };
+        const config = loadStandbyConfig(env());
+        const wrong = {
+          ...config,
+          pairs: config.pairs.map((p) => ({
+            ...p,
+            replicatorUrl: b.url('erp_other', 'replicator'),
+          })),
+        };
+        const lines: string[] = [];
+        await expect(
+          standbyInit(wrong, { log: (l: string) => lines.push(l), timeoutMs: COPY_MS }),
+        ).rejects.toThrow(/do not reach the same database/);
+        expect({ a: await snapshot('a'), b: await snapshot('b') }).toEqual(before);
+      } finally {
+        await b.query(
+          'erp',
+          `delete from platform.tenants where id = '${live}';
+           delete from platform.plans where key = 'live';`,
+        );
+        await b.query('postgres', 'drop database if exists erp_other with (force)');
+      }
+    },
+    CASE_MS,
+  );
+
+  it(
     'copies every listed table, then new rows stream',
     async () => {
       const { a, b } = pair();

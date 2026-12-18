@@ -216,4 +216,29 @@ describe('standbySync', () => {
     },
     CASE_MS,
   );
+
+  it(
+    "refuses a standby URL whose database is not this pair's standby, dropping nothing (review)",
+    async () => {
+      const { p, clean } = mainPair();
+      const before = await partsOf('b');
+      await asMigrator(
+        'a',
+        `create table synth.events_2026_03 partition of synth.events
+           for values from ('2026-03-01 00:00+00') to ('2026-04-01 00:00+00');
+         drop table synth.events_2026_02`,
+      );
+      await pair().b.query('erp', "update standby.state set role = 'none', pair = null");
+      try {
+        await expect(standbySync(p, { clean })).rejects.toThrow(/is not this pair's standby/);
+        expect(await partsOf('b')).toEqual(before);
+      } finally {
+        await pair().b.query('erp', "update standby.state set role = 'standby', pair = 'main'");
+      }
+      const result = await standbySync(p, { clean });
+      expect(result.partsCreated).toEqual(['synth.events_2026_03']);
+      expect(result.partsDropped).toEqual(['synth.events_2026_02']);
+    },
+    CASE_MS,
+  );
 });

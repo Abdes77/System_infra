@@ -3,7 +3,7 @@
 // replication. In this order, per pair:
 //   1. roles (`checkPairRoles`, design 2.3) and the publishable tables (KSB4), for every pair first;
 //   2. the standby's applied migrations include every one of the primary's (`meta.schema_migrations`);
-//   3. the guard: the standby's `standby.state.role` is `none` and it holds no row in
+//   3. the standby URL and the replicator URL reach one database (`assertSameDatabase`); the guard: the standby's `standby.state.role` is `none` and it holds no row in
 //      `platform.tenants` nor in any table of schema `tenant` (counted as erp_replicator, which
 //      bypasses row security; erp_migrator would count no tenant row), or `--rebuild` on a database
 //      whose role is `standby`. A refused database is left exactly as it was. A standby that has its
@@ -29,6 +29,7 @@ import { checkPairRoles, closeDb, connectDb, StandbyRoleError } from './roles.mj
 import { cleanError, StandbyError, standbyCleaner } from './secrets.mjs';
 import {
   assertPublishable,
+  assertSameDatabase,
   ensurePublication,
   quoteIdent,
   quoteLiteral,
@@ -379,6 +380,7 @@ async function initPair(pair, { rebuild, log, timeoutMs, clean }) {
         `the primary of "${pair.name}" is itself a standby (standby.state.role is standby); check the URLs`,
       );
     }
+    await assertSameDatabase(pair.name, standby, replicator);
     const guard = await readGuard(replicator, pair.name);
     const decision = guardDecision(pair.name, guard, { rebuild });
     if (decision instanceof Error) throw decision;

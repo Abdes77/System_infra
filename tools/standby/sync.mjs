@@ -15,6 +15,7 @@
 // The primary is read and changed as erp_migrator (it owns the publication, the tables and the
 // sequences); the standby's parts are made as erp_migrator, its subscription and sequences are
 // changed as erp_replicator (the subscription's owner, member of pg_write_all_data).
+import { randomInt } from 'node:crypto';
 import { closeDb, connectDb } from './roles.mjs';
 import { cleanError, StandbyError, standbyCleaner } from './secrets.mjs';
 import { checkPublishable, standbyTables } from './tables.mjs';
@@ -301,6 +302,41 @@ export async function syncSequences(primary, standbyWriter) {
   return set;
 }
 
+// ---------- one database behind two URLs ----------
+
+/**
+ * Refuses unless the connections `standby` (STANDBY_URLS, erp_migrator) and `replicator`
+ * (STANDBY_REPLICATOR_URLS) reach one database. The guard and the subscription are read through
+ * the replicator while the truncate and the parts go through the standby URL, so two URLs naming
+ * two databases would let an empty database pass the guard for a live one (review of TS7AS03).
+ * The standby connection holds a transaction advisory lock with a random key; the replicator must
+ * see that lock, held by that backend, in its own current database (`pg_locks` is readable by every
+ * role).
+ */
+export async function assertSameDatabase(pairName, standby, replicator) {
+  const [k1, k2] = [randomInt(1, 2 ** 31 - 1), randomInt(1, 2 ** 31 - 1)];
+  const seen = await standby.begin(async (tx) => {
+    await tx`select pg_catalog.pg_advisory_xact_lock(${k1}::pg_catalog.int4, ${k2}::pg_catalog.int4)`;
+    const [{ pid }] = await tx`select pg_catalog.pg_backend_pid() as pid`;
+    const rows = await replicator`
+      select 1 from pg_catalog.pg_locks l
+       where l.locktype = 'advisory' and l.granted and l.objsubid = 2
+         and l.classid = ${k1}::pg_catalog.int8::pg_catalog.oid
+         and l.objid = ${k2}::pg_catalog.int8::pg_catalog.oid
+         and l.pid = ${pid}::pg_catalog.int4
+         and l.database = (select oid from pg_catalog.pg_database
+                            where datname = pg_catalog.current_database())`;
+    return rows.length === 1;
+  });
+  if (!seen) {
+    throw new StandbyError(
+      'GUARD',
+      `the standby URL and the replicator URL of "${pairName}" do not reach the same database; ` +
+        'check STANDBY_URLS and STANDBY_REPLICATOR_URLS (nothing was changed)',
+    );
+  }
+}
+
 // ---------- the whole sync ----------
 
 /**
@@ -314,6 +350,16 @@ export async function standbySync(pair, { log = () => {}, clean = standbyCleaner
   const standby = connectDb(pair.standbyUrl, 'erp-standby-sync');
   const replicator = connectDb(pair.replicatorUrl, 'erp-standby-sync');
   try {
+    await assertSameDatabase(pair.name, standby, replicator);
+    // Parts are dropped on the standby: only on a database that is this pair's standby.
+    const [state] = await standby`select role, pair from standby.state where id = 1`;
+    if (state?.role !== 'standby' || state?.pair !== pair.name) {
+      throw new StandbyError(
+        'NOT_SET_UP',
+        `the standby of "${pair.name}" is not this pair's standby (standby.state is ` +
+          `${state?.role ?? 'none'}${state?.pair ? ` of "${state.pair}"` : ''}); run pnpm standby:init`,
+      );
+    }
     if (!(await publicationExists(primary))) {
       throw new StandbyError(
         'NOT_SET_UP',
