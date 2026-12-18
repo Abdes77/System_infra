@@ -132,6 +132,10 @@ export interface TenantIds {
   printEmailPageId: string;
   /** The `version` of the tenant's `portal_settings` row (an enabled row whose title carries the sentinel; version 1 as seeded; the `portalSettings.set` entry reads it again before its call). */
   portalSettingsVersion: number;
+  /** An `invited` portal user of the tenant (`tenant.portal_users`); its name and address carry the sentinel. */
+  portalUserId: string;
+  /** Read again before every `portalUsers.update` (its entry's `prepare`): the `version` of `portalUserId`, 1 as seeded. */
+  portalUserVersion: number;
   /** A `queued` print output of the owner for `recordId` from `printPageId` (`tenant.print_outputs`). */
   printOutputId: string;
 }

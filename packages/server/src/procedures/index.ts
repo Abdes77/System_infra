@@ -19,6 +19,7 @@ import { notifications } from './notifications.ts';
 import { org } from './org.ts';
 import { people } from './people.ts';
 import { portalSettings } from './portal-settings.ts';
+import { portalUsers } from './portal-users.ts';
 import { print } from './print.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
@@ -55,6 +56,7 @@ export const procedures = {
   org,
   people,
   portalSettings,
+  portalUsers,
   print,
   notifications,
   push,

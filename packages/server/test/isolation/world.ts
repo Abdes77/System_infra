@@ -862,6 +862,19 @@ async function buildTenant(
   await seedWorkflowRows(seeded.tenantId, [
     { table: 'portal_settings', values: { enabled: true, title: en(`${sentinel} portal`) } },
   ]);
+  // One invited portal user (T20AS12) whose name and address carry the sentinel.
+  const portalUserId = newId();
+  await seedWorkflowRows(seeded.tenantId, [
+    {
+      table: 'portal_users',
+      values: {
+        id: portalUserId,
+        email: `portal.${sentinel}@example.test`,
+        name: `${sentinel} portal user`,
+        status: 'invited',
+      },
+    },
+  ]);
   // A print output the owner asked for (part 10), `queued`: the job `print.render` makes it.
   const printOutputId = newId();
   await commitChange(db, {
@@ -952,6 +965,8 @@ async function buildTenant(
     printEmailPageId: own.printEmailPageId,
     printOutputId,
     portalSettingsVersion: 1,
+    portalUserId,
+    portalUserVersion: 1,
   };
   const tenant: Tenant = {
     ids,
@@ -1005,6 +1020,7 @@ async function buildTenant(
       ids.printPageId,
       ids.printEmailPageId,
       ids.printOutputId,
+      ids.portalUserId,
     ],
     draftTypeId: draftType.id,
   };

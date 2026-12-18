@@ -18,6 +18,13 @@ export {
   timelineEntrySchema,
 } from './contract/comments.ts';
 export { contract, type TenantContract } from './contract/index.ts';
+export {
+  PORTAL_USER_NAME_MAX,
+  PORTAL_USER_STATUSES,
+  PORTAL_USERS_LIMIT_MAX,
+  type PortalUserRow,
+  portalUserRowSchema,
+} from './contract/portal-users.ts';
 export * from './errors.ts';
 export {
   type ContractJson,
