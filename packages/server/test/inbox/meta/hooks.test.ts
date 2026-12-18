@@ -810,7 +810,14 @@ describe('a revoked token found while sending', () => {
     const body = whatsappMessage(
       'text',
       { text: { body: 'Can you come today?' } },
-      { phoneNumberId: number.externalId, from: customer, fromUserId: null, id },
+      {
+        phoneNumberId: number.externalId,
+        from: customer,
+        fromUserId: null,
+        id,
+        // Written now: the conversation's 24-hour window is open (TINB2S07).
+        timestamp: String(Math.floor(Date.now() / 1000)),
+      },
     );
     expect((await post(body)).status).toBe(200);
     const [row] = await staged(t, id);

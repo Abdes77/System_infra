@@ -4,9 +4,9 @@
 // event. Ported from the owner's repository (`packages/pipeline/src/send/job.ts`: `claimSend`,
 // `hasPendingPredecessor`, `checkGates` (the channel-status and limit gates only), `sendPart`,
 // `markSent`, `markSendFailed`, `runSend`, `sendJob`; and the email channel's
-// `createEmailSendThrottle`, see THIRD_PARTY.md). The source's messaging window and its template
-// fallback are TINB2's; its dead letters are the queue's `jobs.failures` and its alerts are
-// notifications.
+// `createEmailSendThrottle`, see THIRD_PARTY.md). The source's messaging window is `window.ts`
+// (TINB2S07), checked before each part; its template fallback is not ported (a closed window fails
+// the message); its dead letters are the queue's `jobs.failures` and its alerts are notifications.
 //
 // The order of one run; every step can run again without harm:
 //   1. Read the row again (the event names only a message id): only `queued` or `sending` goes on.
@@ -19,9 +19,12 @@
 //   5. The gates: the channel's status (`disabled` fails, `paused` waits) and, for email written
 //      by the AI or the system, the sends per hour and per day of the mailbox.
 //   6. The parts in order. A part with a row in `tenant.inbox_message_parts` went out before and
-//      is not sent again; any other is sent with the key `inbox.send:<message_id>:<part>` (from
-//      the stored message id, never `ctx.idempotencyKey`, which a re-queue changes), and its
-//      provider id is stored in its own `commitChange` before the next part is sent.
+//      is not sent again; before any other the messaging window is checked again (`partWindow`:
+//      the thread's `last_inbound_at` read now; a closed window fails the message
+//      `inbox_window_closed`, the parts sent before it kept), and it is sent with the key
+//      `inbox.send:<message_id>:<part>` (from the stored message id, never `ctx.idempotencyKey`,
+//      which a re-queue changes), and its provider id is stored in its own `commitChange` before
+//      the next part is sent.
 //   7. The conversation's and the lead's `last_message_at`, `last_message_preview` and the lead's
 //      `last_channel`, through the inbox's system store (`inboxRecords`).
 //   8. The run's one `ctx.commit`: the parts, the row `sent` (its `external_id` the first part's
@@ -79,6 +82,7 @@ import { markConnectionRevoked, revokesConnection } from '../signals.ts';
 import { applyHeldStatuses, recordParts, type SentPart } from './deliveries.ts';
 import { type SendFailureInfo, SendRetryError, safeCode } from './failures.ts';
 import { prepareSend, type SendPlan, type SendTargetInfo } from './prepare.ts';
+import { partWindow } from './window.ts';
 
 export { INBOX_SEND_JOB };
 
@@ -247,11 +251,30 @@ export async function runSend(ctx: JobContext, options: SendOptions = {}): Promi
       continue;
     }
     checkCut(ctx);
+    const message = plan.parts[index] as OutboundMessage;
+    // The window again before each part: it may have closed while the earlier parts went out.
+    const window = await partWindow(ctx.db, {
+      conversationId: plan.conversationId,
+      kind: plan.channel.kind,
+      capabilities: plan.adapter.capabilities,
+      author: plan.author,
+      message: message.kind === 'template' ? 'template' : 'text',
+    });
+    if (!window.ok) {
+      failure = { code: window.code, retryable: false, retryAfterSeconds: null };
+      break;
+    }
     const result = await sendPart(
       plan.adapter,
       channel,
-      plan.target,
-      plan.parts[index] as OutboundMessage,
+      {
+        ...plan.target,
+        window: window.window,
+        standardWindowOpen: window.standardWindowOpen,
+        // The tag only for a member's message (`messagingTypeFor`); never for the AI's.
+        sentByHuman: plan.author === 'member',
+      },
+      message,
       index,
       messageId,
     );

@@ -25,6 +25,14 @@
 // A's routes through `platform_api.inbox_routes_of(A)` and A's channel rows, releases and claims
 // routes for A only, and writes A's channel rows. What it produced outside the tenant tables is
 // A's routes in `platform.inbox_routes`, which must name nothing of B or C.
+//
+// `inbox.whatsapp.templates.sync` (TINB2S07) runs on its queued topic, daily with an empty payload
+// and on the sync procedure's event `{ channelId }`. It reads the WhatsApp channels of the run's
+// tenant only (a `channelId` is looked up among A's channels), so the event naming B's record id,
+// B's tenant id or C's tenant id finds no channel and reads, calls and changes nothing of B or C.
+// What it writes is A's rows of `tenant.inbox_wa_templates`, A's connector call records and A's
+// audit rows; A's channels in this case have none, so it produces nothing outside the tenant
+// tables.
 import { platformApi } from '@erp/db';
 import type { JobInputs } from './types.ts';
 
@@ -33,6 +41,7 @@ const POLL_TOPIC = 'job.inbox.email.poll';
 const SEND_TOPIC = 'job.inbox.send';
 const SWEEP_TOPIC = 'job.inbox.sweep';
 const RECONCILE_TOPIC = 'job.inbox.routes.reconcile';
+const TEMPLATES_TOPIC = 'job.inbox.whatsapp.templates.sync';
 
 export const jobs: JobInputs = {
   'inbox.ingest': {
@@ -72,5 +81,14 @@ export const jobs: JobInputs = {
       { topic: RECONCILE_TOPIC, payload: { tenantId: c.tenantId } },
     ],
     produced: ({ a }) => platformApi().inbox_routes_of(a.tenantId),
+  },
+  'inbox.whatsapp.templates.sync': {
+    events: ({ a, b, c }) => [
+      { topic: TEMPLATES_TOPIC, payload: {} },
+      { topic: TEMPLATES_TOPIC, payload: { channelId: a.recordId } },
+      { topic: TEMPLATES_TOPIC, payload: { channelId: b.recordId } },
+      { topic: TEMPLATES_TOPIC, payload: { channelId: b.spareRecordId, tenantId: b.tenantId } },
+      { topic: TEMPLATES_TOPIC, payload: { tenantId: c.tenantId } },
+    ],
   },
 };

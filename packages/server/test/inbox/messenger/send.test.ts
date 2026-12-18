@@ -124,6 +124,8 @@ async function conversation(): Promise<{ conversationId: string; customer: strin
   const body = INBOUND_FIXTURES.text('Do you fix roofs?', {
     from: customer,
     accountId: t.channel.externalId,
+    // Written now: the conversation's 24-hour window is open (TINB2S07).
+    timestamp: Date.now(),
   });
   const [message] = parseMetaMessagingWebhook(JSON.stringify(body), {
     channel: 'messenger',

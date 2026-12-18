@@ -124,7 +124,14 @@ async function conversation(): Promise<{ conversationId: string; customer: strin
   const body = inboundMessage(
     'text',
     { text: { body: 'Do you fix roofs?' } },
-    { phoneNumberId: t.channel.externalId, fromUserId: customer, from: null, id: unique('wamid.') },
+    {
+      phoneNumberId: t.channel.externalId,
+      fromUserId: customer,
+      from: null,
+      id: unique('wamid.'),
+      // Written now: the conversation's 24-hour window is open (TINB2S07).
+      timestamp: String(Math.floor(Date.now() / 1000)),
+    },
   );
   const [message] = parseWhatsAppWebhook(JSON.stringify(body), new Date()).messages;
   if (message === undefined) throw new Error('the fixture gave no message');

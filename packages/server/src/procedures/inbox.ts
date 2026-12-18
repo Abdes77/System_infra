@@ -49,6 +49,7 @@ import {
 } from '../inbox/leads.ts';
 import { queueOutbound } from '../inbox/outbound.ts';
 import { InboxBindingError } from '../inbox/records.ts';
+import { assertReplyWindow } from '../inbox/send/window.ts';
 import { stageInbound } from '../inbox/stage.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
@@ -308,11 +309,24 @@ export const inbox = {
       return asMember(errors, async () => {
         const b = await boundInbox(t.db);
         const conversationId = await replyConversation(t.db, t.store, b, input);
+        // The messaging window first (QINB.25, QINB.26); the send job checks it again per part.
+        await assertReplyWindow(
+          t.db,
+          conversationId,
+          'member',
+          input.template === undefined ? 'text' : 'template',
+        );
         // The member's own store: their create right on messages decides (FORBIDDEN).
         const queued = await queueOutbound(
           t.db,
           t.actor,
-          { conversationId, author: 'member', text: input.text, commandId: input.commandId },
+          {
+            conversationId,
+            author: 'member',
+            ...(input.text === undefined ? {} : { text: input.text }),
+            ...(input.template === undefined ? {} : { template: input.template }),
+            commandId: input.commandId,
+          },
           t.store,
         );
         return messageItemOf(t.db, t.store, b, queued.messageId);

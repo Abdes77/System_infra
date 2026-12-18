@@ -46,6 +46,21 @@ export const inboxChannelStatusSchema = z.enum([
 /** The statuses an administrator sets; `error` is set by the poll, `unverified` by the proof. */
 export const inboxChannelSetStatusSchema = z.enum(['active', 'paused', 'disabled']);
 
+/**
+ * A WhatsApp template to send (TINB2S07): its name and language as Meta holds them, and its
+ * parameters: a list for a positional template (`{{1}}`), an object by name for a named one.
+ */
+export const inboxTemplateSendSchema = z.object({
+  name: z.string().min(1).max(512),
+  language: z.string().min(2).max(15),
+  params: z
+    .union([
+      z.array(z.string().max(1024)).max(50),
+      z.record(z.string().max(512), z.string().max(1024)),
+    ])
+    .optional(),
+});
+
 /** One stored binding of an inbox type: its id and, per field key, the field id. */
 export const inboxTypeBindingSchema = z.object({
   typeId: z.string(),
@@ -289,6 +304,17 @@ export const inbox = {
      * (path `text`), `inbox_send_limit` (path `channel`). The same `commandId` again answers the
      * first message and queues nothing; a `commandId` of another user's message is `VALIDATION`
      * code `key_reused` (path `commandId`).
+     *
+     * The messaging window (TINB2S07, QINB.25, QINB.26): outside it the answer is `VALIDATION`
+     * `inbox_window_closed` (path `text`, or `template`) with the catalog's hint. On WhatsApp a
+     * free text is refused 24 hours after the customer's last message, and `template` (instead of
+     * `text`: an approved template of the conversation's channel, its parameters positional for
+     * `{{1}}` or by name for `{{first_name}}`) is sent then; on Messenger a member's text is sent
+     * up to 7 days with the human-agent tag; on Instagram nothing after 24 hours. A template is
+     * refused (path `template`) with `inbox_template_not_approved`, `inbox_template_params`,
+     * `inbox_template_channel` (not a WhatsApp conversation) or `inbox_template_unbound` (the
+     * inbox's binding has no template fields); `text` and `template` together is
+     * `inbox_text_with_template`.
      */
     send: procedure({ ...member, effect: 'change' })
       .input(
@@ -296,7 +322,8 @@ export const inbox = {
           leadId: z.string(),
           conversationId: z.string().optional(),
           channel: inboxChannelKindSchema.optional(),
-          text: z.string(),
+          text: z.string().optional(),
+          template: inboxTemplateSendSchema.optional(),
           commandId: z.string().uuid(),
         }),
       )

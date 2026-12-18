@@ -1,7 +1,9 @@
 // The inbox's binding to its record types (step TINBS02; design part 36 D2, 4.2, 13 L1; QINB.3):
 // `resolveBinding` by keys with each issue code naming its key, the reference target check, and
 // in the database `bindInbox` through `commitChange` and `readBinding`, which keeps using the ids
-// after a rename and reports `inbox_binding_stale` once a bound field is gone.
+// after a rename and reports `inbox_binding_stale` once a bound field is gone. The optional keys
+// (TINB2S07, the message's template fields): bound when there, never an issue when not; a stored
+// binding without them keeps working and a template send on it is `inbox_template_unbound`.
 import { join } from 'node:path';
 import {
   type ConfigDoc,
@@ -12,8 +14,9 @@ import {
 } from '@erp/config';
 import { applyDraftOps, commitVersion, getDraft, publish } from '@erp/config/server';
 import { getTenantDb, type TenantDb, ValidationError } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import type { SchemaView } from '@erp/records';
+import type { RecordStore, SchemaView } from '@erp/records';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import {
@@ -26,6 +29,7 @@ import {
   resolveBinding,
   staleKeys,
 } from '../../src/inbox/binding.ts';
+import { queueOutbound } from '../../src/inbox/outbound.ts';
 import { seedTenant } from '../../src/testing.ts';
 
 const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
@@ -132,6 +136,31 @@ describe('resolveBinding', () => {
     expect(resolveBinding(untargeted).issues).toEqual([
       { code: 'inbox_field_type', key: 'inbox_message.conversation' },
     ]);
+  });
+
+  it('binds an optional key only when its field is there and fits; its absence is no issue', () => {
+    const TEMPLATE_KEYS = ['template_name', 'template_language', 'template_params'];
+    const bound = resolveBinding(crmSchema()).bindings;
+    expect(bound?.inbox_message.fields.template_name).toBe(`${P}000000036216`);
+    expect(bound?.inbox_message.fields.template_language).toBe(`${P}000000036217`);
+    expect(bound?.inbox_message.fields.template_params).toBe(`${P}000000036218`);
+    // A schema without the template fields, or with one of another type, binds all the same.
+    const without = changed((s) => {
+      const message = typeOf(s, 'inbox_message');
+      message.fields = message.fields.filter((f) => !TEMPLATE_KEYS.includes(f.key));
+    });
+    const resolved = resolveBinding(without);
+    expect(resolved.issues).toEqual([]);
+    for (const key of TEMPLATE_KEYS) {
+      expect(Object.keys(resolved.bindings?.inbox_message.fields ?? {})).not.toContain(key);
+    }
+    const wrongType = changed((s) => {
+      fieldOf(s, 'inbox_message', 'template_params').type = 'number';
+    });
+    const typed = resolveBinding(wrongType);
+    expect(typed.issues).toEqual([]);
+    expect(typed.bindings?.inbox_message.fields.template_params).toBeUndefined();
+    expect(typed.bindings?.inbox_message.fields.template_name).toBe(`${P}000000036216`);
   });
 
   it('finds the types by key, wherever they are and whatever else the type has', () => {
@@ -285,6 +314,56 @@ describe('bindInbox and readBinding', () => {
     const after = await readBinding(db);
     expect(after.issues).toEqual([]);
     expect(after.bindings).toEqual(before);
+  });
+
+  it('a stored binding without the optional template keys keeps working; a template send on it is refused inbox_template_unbound', async () => {
+    const bindings = structuredClone(resolveBinding(crmSchema()).bindings) as InboxBindings;
+    const fields = bindings.inbox_message.fields as Record<string, string>;
+    delete fields.template_name;
+    delete fields.template_language;
+    delete fields.template_params;
+    await asMigrator(
+      'update tenant.inbox_settings set bindings = $2::jsonb where tenant_id = $1::uuid',
+      [db.tenantId, JSON.stringify(bindings)],
+    );
+    const state = await readBinding(db, crmSchema());
+    expect(state.issues).toEqual([]);
+    expect(state.bindings).toEqual(bindings);
+    // A bound optional field that is gone from the schema is left out, never stale.
+    const all = resolveBinding(crmSchema()).bindings as InboxBindings;
+    await asMigrator(
+      'update tenant.inbox_settings set bindings = $2::jsonb where tenant_id = $1::uuid',
+      [db.tenantId, JSON.stringify(all)],
+    );
+    const gone = changed((s) => {
+      const message = typeOf(s, 'inbox_message');
+      message.fields = message.fields.filter((f) => f.key !== 'template_params');
+    });
+    const kept = await readBinding(db, gone);
+    expect(kept.issues).toEqual([]);
+    expect(kept.bindings?.inbox_message.fields.template_params).toBeUndefined();
+    expect(kept.bindings?.inbox_message.fields.template_name).toBe(`${P}000000036216`);
+    expect(staleKeys(all, gone)).toEqual([]);
+
+    // The send of a template on the binding without the keys: refused before anything is read.
+    await asMigrator(
+      'update tenant.inbox_settings set bindings = $2::jsonb where tenant_id = $1::uuid',
+      [db.tenantId, JSON.stringify(bindings)],
+    );
+    const refused = await queueOutbound(
+      db,
+      actor,
+      {
+        conversationId: newId(),
+        author: 'system',
+        template: { name: 'follow_up', language: 'en_US', params: [] },
+      },
+      {} as RecordStore,
+    ).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(ValidationError);
+    expect((refused as ValidationError).issues).toMatchObject([
+      { path: 'template', code: 'inbox_template_unbound' },
+    ]);
   });
 
   it('a field removed from the published configuration makes the binding stale', async () => {

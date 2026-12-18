@@ -28,6 +28,10 @@ export const SEND_ERROR_CODES = [
   'message_gone',
   /** The message has no text to send. */
   'empty',
+  /** The messaging window does not allow the part now (TINB2S07, `window.ts`). */
+  'inbox_window_closed',
+  /** The record's template fields cannot be read back (TINB2S07). */
+  'template_invalid',
   /** A thrown error of a channel, or a failure without a usable code. */
   'send_failed',
 ] as const;
