@@ -1,0 +1,112 @@
+# TINB4S08 · Procedures: lead binding, lead settings, assessment, suggestions and merge
+
+## Outcome
+
+Administrators bind the assessment map and set what qualifies a lead, and members read
+assessments and confirm or dismiss duplicates, through the API only (`autobuild/SPEC.md` QINB.69;
+design 13 L5). In TINB's files `packages/api-contract/src/contract/inbox.ts` and
+`packages/server/src/procedures/inbox.ts`, each with `effect`, its feature key and documented errors:
+
+| Procedure | Feature, grant, effect | Input → output |
+| --- | --- | --- |
+| `inbox.settings.bindLeads` | `inbox.core`, `customize`, change | `{ map }` (the JSON of `templates/crm/inbox/lead-map.json`, passed by the caller) → `{ leadBinding }`; `bindLeads` of TINB4S02; issues as `VALIDATION` with the key |
+| `inbox.leads.settings.get` | `inbox.ai.leads`, `customize`, read | `{}` → `{ settings, version, issues }` (`readLeadSettings`) |
+| `inbox.leads.settings.set` | `inbox.ai.leads`, `customize`, change | `{ expectedVersion, settings }` → `{ settings, version }`; issues under `settings.<path>`; stale version `CONFLICT`; one `commitChange`, audit names the changed sections, never a value |
+| `inbox.leads.assessment.get` | `inbox.ai.leads`, none, read | `{ leadId }` → `NOT_FOUND` unless `ctx.store.get` returns the lead; `{ leadId, values: { <assessment key>: value }, assessedAt, state: 'idle' \| 'pending' }`: values only from that row through the lead binding (a hidden field is absent), `state` from `inbox_lead_assessments` for that id only |
+| `inbox.leads.assessNow` | `inbox.ai.leads`, none, spend | `{ leadId }` → `{ queued: true }`; the caller reads the lead and holds the update right on it (`mayWrite` of `@erp/records`, else `FORBIDDEN`); at most 10 per lead per UTC day (`countRequest` of `packages/server/src/auth/rate-limit.ts`, which `countDaily` of `ai-limit.ts` wraps; key `inbox-assess-now:<tenant>:<lead>:<day>`, else `VALIDATION` `inbox_assess_limit`); queues `job.inbox.leads.assess` |
+| `inbox.leads.suggestions.list` | `inbox.core`, none, read | `{ state?: 'open', cursor?, limit? (≤ 50) }` → rows `{ id, reason, keyKind, state, createdAt, leads: [row, row] }` only for suggestions whose two leads `ctx.store.getMany` returns (others left out without a sign); keyset on `(created_at, id)` under TINB's F-19 rule as `unreadLeads` of `inbox/leads.ts` keeps it: the next cursor names only a returned row, and a scan of at most `UNREAD_SCAN_MAX` rows ends the page; no key value |
+| `inbox.leads.suggestions.accept` | `inbox.core`, none, change | `{ id, keepId }` → `{ id, state: 'merging' }`; `startMerge` (TINB4S04) with the caller as `decidedBy` |
+| `inbox.leads.suggestions.dismiss` | `inbox.core`, none, change | `{ id }` → `{ id, state: 'dismissed' }` (with `decided_by`, `decided_at`) |
+| `inbox.leads.merge` | `inbox.core`, none, change | `{ keepId, mergeId }` → `{ suggestionId, state: 'merging' }`; `startMerge` with reason `member` when the pair has no suggestion |
+
+Rights, through the caller's own store as TINB's member procedures decide them: a suggestion or a
+merge needs both leads returned by `ctx.store.get` (else `NOT_FOUND`, also for another tenant's id)
+and the update right on both (`mayWrite`, else `FORBIDDEN`), checked before any write; a lead
+already merged, a pair of one lead or a `keepId` outside the pair is `VALIDATION`
+(`inbox_leads_merged`, `inbox_leads_same`, `inbox_leads_keep`); merging without a lead binding is
+`VALIDATION` `inbox_leads_not_bound`. Catalog keys for the new codes in
+`packages/server/src/inbox/locales/en.json`.
+
+Also: each new procedure's isolation entry in `packages/server/test/isolation-inputs/inbox.ts`
+(B's lead or suggestion ids answer `NOT_FOUND` and change nothing of B; the world gives each
+tenant a lead binding and a suggestion); the three read procedures added to the read list and
+`inbox.leads.assessNow` to the spend list of `packages/server/test/billing-stage/matrix.test.ts`;
+four rows in the procedure table of `docs/ARCHITECTURE.md` section 10 ("## 10. API contracts", read
+by `packages/api-contract/test/contract.test.ts`), in the format of the TINB3 rows:
+`` `inbox.settings` `` (`bindLeads`), `` `inbox.leads.settings` (feature `inbox.ai.leads`, grant `customize`) ``,
+`` `inbox.leads` (feature `inbox.ai.leads`, no grant) `` (`assessment.get`, `assessNow`) and
+`` `inbox.leads` (feature `inbox.core`, no grant) `` (`suggestions.*`, `merge`). Existing procedures
+do not change (the check `contract` of `pnpm check` refuses a change). Your report lists the three
+screens of `autobuild/SPEC.md` "Screens for later" as `UI_DEFERRED:` lines (rule 16).
+
+## Read
+
+- `autobuild/SPEC.md` QINB.69, "Screens for later"; `docs/design/part-36.md` 13 L5, L7
+- `packages/api-contract/src/contract/inbox.ts`; `packages/server/src/procedures/inbox.ts`
+- `packages/server/src/inbox/ai/drafts.ts` (`mayWrite` before a system-store write), `packages/server/src/inbox/leads.ts` (`readable`, `unreadLeads` and F-19), `packages/server/src/ai-limit.ts`, `auth/rate-limit.ts` (`countRequest`)
+- `packages/server/src/inbox/leads/{binding,settings,merge,jobs}.ts`
+- `packages/server/test/procedures/inbox-ai.test.ts` (the test shape); `packages/server/test/isolation-inputs/inbox.ts`; `docs/HOWTO.md` "Set `effect` on a new procedure"
+
+## Owns
+
+- `packages/api-contract/src/contract/inbox.ts`, `packages/server/src/procedures/inbox.ts` (additions); `packages/server/src/inbox/leads/api.ts` (new: the handlers' logic)
+- `packages/server/test/procedures/inbox-leads.test.ts` (new); `packages/server/test/isolation-inputs/inbox.ts`, `packages/server/test/billing-stage/matrix.test.ts` (names in the lists)
+- `packages/server/src/inbox/locales/en.json` (error keys); `docs/ARCHITECTURE.md` section 10 (four rows); `docs/DECISIONS.md` (lines at the end)
+
+## Do not change
+
+- The tests of TINB4S04, S06, S07a, S07b; `packages/server/test/procedures/inbox.test.ts`,
+  `inbox-admin.test.ts`, `inbox-ai.test.ts` and `isolation/procedures.test.ts` keep passing as they
+  are. Every frozen file; `e2e/**`.
+
+## Interfaces
+
+- Consumes `bindLeads`, `readLeadBinding`, `readLeadSettings`, `parseLeadSettings`, `startMerge`,
+  the job names, `inboxRecords`.
+- Spec names corrected to the code: procedures are declared in the contract with `procedure({
+  feature, scope: 'tenant', grant?, effect })`; isolation inputs live in
+  `packages/server/test/isolation-inputs/inbox.ts`.
+
+## Reuse and port (builder rules 14 and 15)
+
+- Reuse before port: TINB's procedure files and error mapping, `mayWrite` (the update right
+  without a write, TINB3S08), `countRequest` (the counter behind `countDaily`); no new counter
+  table and no second policy check. Nothing is ported. Lines at the end of `docs/DECISIONS.md`:
+  `- TINB4 (18 December 2026), TINB4S08: reuse existing mayWrite of @erp/records instead of a second
+  rights check for the update right on both leads: ...` and `... TINB4S08: reuse existing
+  countRequest (auth counters, as countDaily) instead of a new table for the assessNow limit: ...`.
+- The reviewer treats any duplicate of main's code as a MUST.
+
+## Done when
+
+- `pnpm verify` exits 0; in it `packages/server/test/procedures/inbox-leads.test.ts` passes, under
+  the CRM roles: bindLeads round trip and each refusal; settings round trip, version conflict,
+  16,385 bytes refused; `assessment.get` without a hidden field and `NOT_FOUND` for an unreadable
+  lead; `assessNow` queues, `FORBIDDEN` without the update right, the eleventh call of a day
+  refused; `suggestions.list` leaves out a pair with an unreadable lead, and its cursor never names
+  an unreturned row (a page of unreadable pairs ends at the scan cap); accept, dismiss and merge
+  need the update right on both leads (`FORBIDDEN` with one), merge an unmerged pair after the job
+  runs; every refusal writes nothing
+- in the same run TINB's and TINB3's procedure tests, `api-contract/test/contract.test.ts`,
+  `isolation/procedures.test.ts` and `billing-stage/matrix.test.ts` pass
+- the new test file takes at most 20 s inside verify (the step's last check)
+- `pnpm kpi:k1 --gate` passes with every tenant procedure covered (run it in the background)
+- the report holds the three `UI_DEFERRED:` lines
+
+## Out of scope
+
+- Any screen, page or browser test (rule 16); the attack cases and matrix rows (TINB4S09).
+
+## For the reviewer (independent: you did not see the work)
+
+This changes permissions. Check: every procedure decides read and update with the caller's own
+store and policy before any system-store write or job; nothing of a lead the caller cannot read is
+returned or counted; hidden fields absent; an id of tenant B never reaches B's data; `effect` and
+feature on every procedure; `assessNow` cannot spend past its limit. Do not read
+`autobuild/reports/TINB4S08.md` before you have formed your own findings.
+
+## For the orchestrator
+
+After this review, add one row to the table of `autobuild/FABLE_OWED.md`, in its format: `| TINB4 |
+TINB4S08 | independent review of the lead procedures (permissions on both leads, hidden fields)
+done on Opus at high; Fable second look owed | git log --oneline --grep '^TINB4S08' |`.

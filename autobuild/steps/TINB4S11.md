@@ -1,0 +1,97 @@
+# TINB4S11 · Documents: architecture, how-to, runbook, report, deferred screens, third-party rows, reuse lines
+
+## Outcome
+
+The documents describe what TINB4 built, as added sections and lines only (what other tracks
+wrote is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
+
+- `docs/ARCHITECTURE.md`: a section "## Lead matching and qualification in the inbox (track
+  TINB4)": the qualification fields and the lead map (`templates/crm/inbox/lead-map.json`, bound
+  by `inbox.settings.bindLeads` into `tenant.inbox_settings.lead_binding`, `LEAD_ASSESSMENT_KEYS`);
+  the settings (`tenant.inbox_settings.leads`, one zod schema, version shared); matching (channel
+  keys and `source = 'conversation'` keys, `resolveLead` using channel keys only, suggestions once
+  per pair and reason); merging (`startMerge`, `mergeLeads`, its steps and cursor, the job
+  `inbox.leads.merge`, automatic only on channel-proven keys and never for won or lost, the sweeper);
+  the assessment (pure rules of `inbox/leads/assess/*`, the extraction through `inboxModelTurn` with
+  the forced tool `record_lead_facts` over the last 200 messages, quotes verified, no lead field
+  sent to the model, the `update_lead_fields` hook); the job `inbox.leads.assess` (the 60 s fold,
+  ids first, member edits from record history against `written_values`, won/lost/merged untouched,
+  the `inbox_ai_turns` row); tables `3630` and `3631`; the nine procedures in one table (feature,
+  grant, effect, input → output; the section 10 rows exist since TINB4S08, so this section adds
+  prose); and what main had that was reused instead of ported (the `docs/DECISIONS.md` lines
+  "TINB4 (18 December 2026)").
+- `docs/HOWTO.md`: "## Bind the assessment map" (publish a CRM version with the qualification
+  fields, `inbox.settings.bind`, then `inbox.settings.bindLeads` with the content of
+  `templates/crm/inbox/lead-map.json`; the feature `inbox.ai.leads` for the assessment; the
+  settings through `inbox.leads.settings.set`; what a stale lead binding means and how to bind again).
+- `docs/RUNBOOK.md`: "## Inbox leads: an interrupted merge" (a `merging` suggestion and its
+  `merge_cursor`; the sweeper resumes it after 5 minutes; how to read where it stopped; a merge
+  cannot be undone yet) and "## Inbox leads: an assessment that does not appear" (the feature, the
+  lead binding, the daily AI limit and the turn rows of `tenant.inbox_ai_turns` with task
+  `inbox.leads`, `writing_seq` and the sweeper); one added line under "## Inbox: personal data and
+  deleting a tenant": `tenant.inbox_lead_assessments.written_values` and the conversation keys of
+  `tenant.inbox_identity_keys` hold personal data, so an erasure of one person (T12I) clears them
+  too; and one under the restore section of the inbox: a restore to a time before a merge brings
+  both leads back unmerged with their suggestion (both tables are `restore`), and the next run of
+  `inbox.leads.merge` or a member merges them again.
+- `docs/BUILD_REPORT.md`: "## Final build, track TINB4": what was built; what main already had and
+  was reused instead of ported (each DECISIONS line); the KPI readings of TINB4S10; what is not
+  verified (no live model call: no Anthropic key in the build); the reviews done on Opus with Fable
+  owed.
+- `autobuild/UI_DEFERRED.md` (this brief names it): a subsection "### Track TINB4 (lead matching and
+  qualification), added by TINB4S11" under "Screens deferred until the owner's mockups", with the
+  rows of "Screens for later" of `autobuild/SPEC.md` as they stand there, and any `UI_DEFERRED:`
+  line of the step reports.
+- `THIRD_PARTY.md`: complete; one row per ported file (`inbox/leads/contract.ts`, `assess/*.ts`,
+  `fields.ts`, `settings.ts`, `write.ts`, `job.ts` and the ported tests and labelled
+  conversations), no empty cell; every file under `packages/server/src/inbox/leads/` and
+  `packages/server/test/inbox/leads/` whose header names the source has its row (a check).
+- `docs/DECISIONS.md`: every "reuse existing <thing> instead of port" line the step briefs named is
+  there (TINB4S01 two, S02 two, S03 one, S04 one, S05 two, S06 five, S07a two, S07b one, S08 two,
+  S09 one); add at the end, in the same format, any that a step left out, a line for each part of
+  the spec that was dropped or shrunk because main had it, and the line `- TINB4 (18 December
+  2026), plan: the plan's models are haiku, sonnet and opus only, so no retry is sent to fable
+  (owner, 9 December 2026: Fable reviews wait; as the archived TSCH plan).`
+
+## Read
+
+- `autobuild/SPEC.md` "Screens for later", QINB.71; `docs/DECISIONS.md` lines starting `- TINB4`
+- `autobuild/reports/TINB4S*.md` (their `Deviations:`, `Skipped:`, `UI_DEFERRED:` lines), `autobuild/reports/TINB4S10.md` (readings)
+- `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/BUILD_REPORT.md`: their headings (`grep -n '^## '`) and the TINB3 sections as the model (`## AI replies and takeover in the inbox (track TINB3)`, `## Final build, track TINB3`)
+- `autobuild/UI_DEFERRED.md` lines 240-250 (TINB3's subsection)
+
+## Owns
+
+- Added lines in `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`, `autobuild/UI_DEFERRED.md`, `THIRD_PARTY.md`
+
+## Do not change
+
+- Code, tests, tools (`packages/**`, `apps/**`, `tools/**`, `templates/**`, `e2e/**`); every frozen
+  file; `docs/HUMAN_TODO.md` (nothing to add: no live check in this track).
+
+## Interfaces
+
+- Reuse before port (rule 15): the documents say what was reused from main; they describe no
+  second copy of anything. Builder rule 14 does not apply (documents only).
+
+## Done when
+
+- `pnpm verify` exits 0
+- `grep -q '^## Bind the assessment map' docs/HOWTO.md && grep -q '^## Final build, track TINB4' docs/BUILD_REPORT.md && grep -q '^## Inbox leads: an interrupted merge' docs/RUNBOOK.md` succeeds
+- `grep -q 'inbox.leads.assess' docs/ARCHITECTURE.md && grep -q 'inbox.leads.suggestions.list' autobuild/UI_DEFERRED.md && grep -q 'inbox.settings.bindLeads' autobuild/UI_DEFERRED.md` succeeds
+- every file under `packages/server/{src,test}/inbox/leads/` whose header names the source has its `THIRD_PARTY.md` row, and there are at least 10 (the step's check loops over them)
+- `test $(grep -c '^- TINB4.*reuse existing .* instead of port' docs/DECISIONS.md) -ge 15` succeeds
+- `node tools/checks/report.mjs --extras`, `node tools/checks/owner-docs.mjs`, `node tools/checks/findings.mjs --report` and `pnpm check:licences` exit 0
+- `git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/HOWTO.md docs/RUNBOOK.md docs/BUILD_REPORT.md docs/DECISIONS.md` shows 0 deleted lines
+
+## Out of scope
+
+- Any code; the track's pull request (the closing of the track session).
+
+## For the reviewer
+
+Check the documents against the code and the readings of TINB4S10, and each "reuse existing …
+instead of port" line against the code. TINB4S10 has no reviewer, so this is the track's last
+duplicate check: a second copy in the code of something main already had is a MUST; fix a wrong
+line, and put a duplicate in the code into your report under `For the chain session:`. Fix
+documents only.

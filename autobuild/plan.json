@@ -1,0 +1,863 @@
+{
+  "version": 1,
+  "project": "erp-final-TINB4",
+  "branch": "claude/final-build-tinb4",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmeQWy74ZJ2Swpfb34",
+  "requirements": {
+    "QINB.60": "lead.json gains address, service, urgency, budget, score, qualified, status (required, default new, indexed), reasons, missing, assessed_at (indexed), merged_into (ids 0190f200-0000-7000-8000-000000036309 to ...036319); an upgrade from TINB's version adds them without conflict",
+    "QINB.61": "templates/crm/inbox/lead-map.json { fields, statusField, qualifiedValue, notAFitValue, mergedValue } read only as the input of inbox.settings.bindLeads, never imported (no-crm-code)",
+    "QINB.62": "bindLeads({ map }) resolves the field keys on the bound lead type, checks each against LEAD_ASSESSMENT_KEYS (inbox/leads/binding.ts) and stores ids in tenant.inbox_settings.lead_binding",
+    "QINB.63": "Tenant 3630 (lead_binding and leads on inbox_settings, inbox_lead_assessments, inbox_merge_suggestions) and 3631 (source on inbox_identity_keys), protected, Drizzle, row factories, client-role lines, restore kinds",
+    "QINB.64": "Feature key inbox.ai.leads (off); one zod schema for tenant.inbox_settings.leads (required facts, services, service area by postal codes or radius, budget floor, weights, qualifying score), at most 16,384 bytes",
+    "QINB.65": "match.ts: several leads for an identity's proven keys, or a conversation fact that is another lead's key, writes one merge suggestion per pair and reason; conversation keys are stored with source conversation and never attach an identity",
+    "QINB.66": "mergeLeads moves identities, keys, conversations (store, commandId), assessments and unread state, fills empty fields, sets merged and merged_into, deletes nothing, resumes from its cursor; job inbox.leads.merge merges only channel-proven pairs, never won or lost",
+    "QINB.67": "Ported assess/{assess,criteria,merge,service-area,text}.ts, contract.ts and fields.ts on inboxModelTurn (task inbox.leads, forced tool record_lead_facts) over the lead's last 200 messages; rules decide score, qualified and reasons; the source's tests pass",
+    "QINB.68": "Job inbox.leads.assess (automation, inbox.ai.leads) on inbound inbox.message.stored (at most once per lead per 60 s), the update_lead_fields tool and merges; member-changed fields and won/lost leads untouched; one write per assessment through its stored commandId; the sweeper re-runs unknown writes",
+    "QINB.69": "Procedures inbox.settings.bindLeads, inbox.leads.settings.get/.set, assessment.get, assessNow (10 per lead per day), suggestions.list/.accept/.dismiss, inbox.leads.merge, with effect and isolation inputs",
+    "QINB.70": "Attack cases: no cross-tenant merge or suggestion, update right on both leads, unreadable leads never listed, writes only into the bound lead type, no hidden field to the model, conversation keys never attach, both jobs of A write nothing in B or C; part-36.test.ts extended",
+    "QINB.71": "No screen and no browser test; every ported file in THIRD_PARTY.md; documents and UI_DEFERRED rows"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation",
+      "target": "0 leaks; 2 tables (inbox_lead_assessments, inbox_merge_suggestions), 9 procedures and 2 jobs (inbox.leads.assess, inbox.leads.merge) more than main, all covered",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TINB4S10"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %, part-36.test.ts with the qualification fields",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TINB4S10"
+    },
+    {
+      "id": "K4",
+      "name": "Upgrade",
+      "target": "passes with tenant 3630 and 3631",
+      "how": "pnpm kpi:k4 --gate",
+      "step": "TINB4S10"
+    },
+    {
+      "id": "K3-K7",
+      "name": "K3, K5, K6, K7",
+      "target": "not worse than main",
+      "how": "pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
+      "step": "TINB4S10"
+    },
+    {
+      "id": "KINB10",
+      "name": "Qualification",
+      "target": "scripted model on the source's labelled conversations: qualified or not matches the label in at least 95 %",
+      "how": "INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/kpi.test.ts",
+      "step": "TINB4S06"
+    },
+    {
+      "id": "KINB11",
+      "name": "Member edits",
+      "target": "100 assessments after member edits: 0 member values overwritten, 0 duplicate leads",
+      "how": "INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/write.test.ts",
+      "step": "TINB4S07a"
+    },
+    {
+      "id": "KINB14",
+      "name": "Merging",
+      "target": "200 people over 2 to 4 leads each: every channel-proven pair one lead after automatic merges; 0 merges of conversation-only pairs; a merge interrupted at each step finishes with nothing lost",
+      "how": "INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/merge.test.ts",
+      "step": "TINB4S04"
+    },
+    {
+      "id": "KE2E",
+      "name": "Browser suite",
+      "target": "0 new tests; 2,100 s cap untouched",
+      "how": "git diff --stat origin/main -- e2e is empty",
+      "step": "TINB4S10"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Fields, tables, binding and settings"
+    },
+    {
+      "id": "M2",
+      "title": "Matching and merging"
+    },
+    {
+      "id": "M3",
+      "title": "Assessment and fact extraction"
+    },
+    {
+      "id": "M4",
+      "title": "The assess job and the API"
+    },
+    {
+      "id": "M5",
+      "title": "Hardening, independent review, acceptance, documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TINB4S01",
+      "title": "Qualification fields, lead map, tenant 3630 and 3631",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Additive migrations, eleven template fields and a data file against a column-by-column brief, proven by migrations run twice, the client-role contract, K1, K4 and the table tests in verify; opus at medium because the brief fixes every shape; an independent opus review at high because it adds tenant tables (Fable owed: the orchestrator adds the FABLE_OWED row).",
+      "depends_on": [],
+      "covers": [
+        "QINB.60",
+        "QINB.61",
+        "QINB.63"
+      ],
+      "checks": [
+        "pnpm db:migrate && pnpm db:migrate",
+        "pnpm db:migrate --target test && pnpm db:migrate --target test",
+        "pnpm check:migrations",
+        "pnpm test:contract packages/db/test/contract/client-role.test.ts",
+        "pnpm check:no-crm-code",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "K4_STEP=TINB4S01 pnpm kpi:k4 --gate",
+          "timeout_s": 1800
+        },
+        "node -e \"const r=require(process.cwd()+'/.tmp/verify/vitest.json'),re=new RegExp(process.argv[1]);const f=r.testResults.filter(t=>re.test(t.name));const s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(f.length+' files, '+s.toFixed(1)+' s in verify');process.exit(f.length>0&&s<=20?0:1)\" 'packages/db/test/inbox-leads-tables\\.test\\.ts|packages/config/test/templates/crm-leads-upgrade\\.test\\.ts'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ]
+    },
+    {
+      "id": "TINB4S02",
+      "title": "Lead binding (bindLeads) and the qualification settings schema",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Extends the shared binding by keys and TINB3's settings pattern with a fixed key table and a zod port of two source registry files, proven by its tests in verify; opus at medium because the brief fixes keys, types and bounds; an opus review at medium checks no duplicate of by-keys.ts or the AI settings parts.",
+      "depends_on": [
+        "TINB4S01"
+      ],
+      "covers": [
+        "QINB.62",
+        "QINB.64"
+      ],
+      "checks": [
+        "pnpm check:no-crm-code",
+        "node -e \"const r=require(process.cwd()+'/.tmp/verify/vitest.json'),re=new RegExp(process.argv[1]);const f=r.testResults.filter(t=>re.test(t.name));const s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(f.length+' files, '+s.toFixed(1)+' s in verify');process.exit(f.length>0&&s<=20?0:1)\" 'test/inbox/leads/(binding|settings)\\.test\\.ts'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/db/test/inbox-leads-tables.test.ts",
+        "packages/config/test/templates/crm-leads-upgrade.test.ts",
+        "packages/server/test/inbox/binding.test.ts",
+        "packages/server/test/inbox/ai"
+      ]
+    },
+    {
+      "id": "TINB4S03",
+      "title": "Matching: merge suggestions, verified keys and conversation keys",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Changes resolveLead and every reader of the identity keys inside the ingest's transaction, where a wrong key filter would join two people; opus at high, proven by the match test and TINB's unchanged resolve, ingest and lead tests in verify; an independent opus review at high because it decides which identities join a lead (Fable owed: the orchestrator adds the FABLE_OWED row).",
+      "depends_on": [
+        "TINB4S01"
+      ],
+      "covers": [
+        "QINB.65"
+      ],
+      "checks": [
+        "pnpm check:no-crm-code",
+        "node -e \"const r=require(process.cwd()+'/.tmp/verify/vitest.json'),re=new RegExp(process.argv[1]);const f=r.testResults.filter(t=>re.test(t.name));const s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(f.length+' files, '+s.toFixed(1)+' s in verify');process.exit(f.length>0&&s<=20?0:1)\" 'test/inbox/leads/match\\.test\\.ts'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/db/test/inbox-leads-tables.test.ts",
+        "packages/config/test/templates/crm-leads-upgrade.test.ts",
+        "packages/server/test/inbox/leads/binding.test.ts",
+        "packages/server/test/inbox/leads/settings.test.ts",
+        "packages/server/test/inbox/leads-resolve.test.ts",
+        "packages/server/test/inbox/leads-kpi.test.ts",
+        "packages/server/test/inbox/leads-unread.test.ts",
+        "packages/server/test/inbox/ingest.test.ts"
+      ]
+    },
+    {
+      "id": "TINB4S04",
+      "title": "Merging: mergeLeads, job inbox.leads.merge, resumption, merged leads hidden (KINB14)",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A resumable multi-transaction state machine over system-store writes with commandIds, a crash at every step and an ingest racing it; opus at high, proven by the KINB14 full form, the isolation case and K1; an independent opus review at high because it writes records as the system (Fable owed: the orchestrator adds the FABLE_OWED row).",
+      "depends_on": [
+        "TINB4S02",
+        "TINB4S03"
+      ],
+      "covers": [
+        "QINB.66"
+      ],
+      "checks": [
+        {
+          "cmd": "INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/merge.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        "node -e \"const r=require(process.cwd()+'/.tmp/verify/vitest.json'),re=new RegExp(process.argv[1]);const f=r.testResults.filter(t=>re.test(t.name));const s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(f.length+' files, '+s.toFixed(1)+' s in verify');process.exit(f.length>0&&s<=20?0:1)\" 'test/inbox/leads/merge\\.test\\.ts'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/db/test/inbox-leads-tables.test.ts",
+        "packages/config/test/templates/crm-leads-upgrade.test.ts",
+        "packages/server/test/inbox/leads/binding.test.ts",
+        "packages/server/test/inbox/leads/settings.test.ts",
+        "packages/server/test/inbox/leads/match.test.ts",
+        "packages/server/test/inbox/leads-resolve.test.ts",
+        "packages/server/test/inbox/leads-kpi.test.ts",
+        "packages/server/test/inbox/leads-unread.test.ts",
+        "packages/server/test/inbox/ingest.test.ts",
+        "packages/server/test/inbox/sweep.test.ts",
+        "packages/server/test/isolation/jobs.test.ts",
+        "packages/server/test/procedures/inbox.test.ts"
+      ]
+    },
+    {
+      "id": "TINB4S05",
+      "title": "Assessment rules: ported assess/* and contract.ts",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "A port of pure code whose own leads and rules tests judge it in verify, with the settings mapping and reuse points fixed by the brief; opus at medium; an opus review at medium checks the cuts and that nothing duplicates main's text, money and ZIP helpers.",
+      "depends_on": [
+        "TINB4S01",
+        "TINB4S02"
+      ],
+      "covers": [
+        "QINB.67"
+      ],
+      "checks": [
+        "pnpm check:no-crm-code",
+        "node -e \"const r=require(process.cwd()+'/.tmp/verify/vitest.json'),re=new RegExp(process.argv[1]);const f=r.testResults.filter(t=>re.test(t.name));const s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(f.length+' files, '+s.toFixed(1)+' s in verify');process.exit(f.length>0&&s<=20?0:1)\" 'test/inbox/leads/(leads|rules)\\.test\\.ts'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/db/test/inbox-leads-tables.test.ts",
+        "packages/config/test/templates/crm-leads-upgrade.test.ts",
+        "packages/server/test/inbox/leads/binding.test.ts",
+        "packages/server/test/inbox/leads/settings.test.ts"
+      ]
+    },
+    {
+      "id": "TINB4S06",
+      "title": "Fact extraction over the lead's history on inboxModelTurn; update_lead_fields hook (KINB10)",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The extraction prompt, the forced tool through main's AI SDK seam and the quote rule decide what reaches the rules; opus at high; KINB10 with a scripted model proves the plumbing and the rules on labelled facts, not the prompt, so an independent opus review at high judges the prompt's quality and that only message text reaches the model (Fable owed: the orchestrator adds the FABLE_OWED row).",
+      "depends_on": [
+        "TINB4S05"
+      ],
+      "covers": [
+        "QINB.67"
+      ],
+      "checks": [
+        "pnpm check:no-crm-code",
+        "test -z \"$(grep -rnE \"generateText\\(|streamText\\(|from '@anthropic-ai\" packages/server/src/inbox)\"",
+        {
+          "cmd": "INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/kpi.test.ts",
+          "timeout_s": 1200
+        },
+        "node -e \"const r=require(process.cwd()+'/.tmp/verify/vitest.json'),re=new RegExp(process.argv[1]);const f=r.testResults.filter(t=>re.test(t.name));const s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(f.length+' files, '+s.toFixed(1)+' s in verify');process.exit(f.length>0&&s<=20?0:1)\" 'test/inbox/leads/(lead-fields|kpi)\\.test\\.ts'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/db/test/inbox-leads-tables.test.ts",
+        "packages/config/test/templates/crm-leads-upgrade.test.ts",
+        "packages/server/test/inbox/leads/binding.test.ts",
+        "packages/server/test/inbox/leads/settings.test.ts",
+        "packages/server/test/inbox/leads/leads.test.ts",
+        "packages/server/test/inbox/leads/rules.test.ts",
+        "packages/server/test/inbox/ai",
+        "packages/server/test/ai"
+      ]
+    },
+    {
+      "id": "TINB4S07a",
+      "title": "Lead writes: writeAssessment, member edits, ids first, the sweeper slice (KINB11)",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Ids-first writes through the system store with an expected version, member edits read from record history, won/lost/merged holds and a crash repair; opus at high, proven by the KINB11 full form; an independent opus review at high because it writes records as the system (Fable owed: the orchestrator adds the FABLE_OWED row).",
+      "depends_on": [
+        "TINB4S02",
+        "TINB4S04",
+        "TINB4S06"
+      ],
+      "covers": [
+        "QINB.68"
+      ],
+      "checks": [
+        "pnpm check:no-crm-code",
+        {
+          "cmd": "INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/write.test.ts",
+          "timeout_s": 1800
+        },
+        "node -e \"const r=require(process.cwd()+'/.tmp/verify/vitest.json'),re=new RegExp(process.argv[1]);const f=r.testResults.filter(t=>re.test(t.name));const s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(f.length+' files, '+s.toFixed(1)+' s in verify');process.exit(f.length>0&&s<=20?0:1)\" 'test/inbox/leads/write\\.test\\.ts'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/db/test/inbox-leads-tables.test.ts",
+        "packages/config/test/templates/crm-leads-upgrade.test.ts",
+        "packages/server/test/inbox/leads/binding.test.ts",
+        "packages/server/test/inbox/leads/settings.test.ts",
+        "packages/server/test/inbox/leads/match.test.ts",
+        "packages/server/test/inbox/leads/merge.test.ts",
+        "packages/server/test/inbox/leads/leads.test.ts",
+        "packages/server/test/inbox/leads/rules.test.ts",
+        "packages/server/test/inbox/leads/lead-fields.test.ts",
+        "packages/server/test/inbox/leads/kpi.test.ts",
+        "packages/server/test/inbox/leads/labelled.ts",
+        "packages/server/test/inbox/ai",
+        "packages/server/test/ai",
+        "packages/server/test/inbox/sweep.test.ts",
+        "packages/server/test/isolation/jobs.test.ts"
+      ]
+    },
+    {
+      "id": "TINB4S07b",
+      "title": "The assess job: events, 60 s fold, reply commit hook, merge hook, isolation entry",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A job wiring the extraction, rules and writes under the fold, the model-ready gate and the daily limit, plus hooks in TINB3's reply commit and the merge; opus at high, proven by the job test in verify and K1; an independent opus review at high because it sends tenant data to a model and writes as the system (Fable owed: the orchestrator adds the FABLE_OWED row).",
+      "depends_on": [
+        "TINB4S07a"
+      ],
+      "covers": [
+        "QINB.68"
+      ],
+      "checks": [
+        "pnpm check:no-crm-code",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        "node -e \"const r=require(process.cwd()+'/.tmp/verify/vitest.json'),re=new RegExp(process.argv[1]);const f=r.testResults.filter(t=>re.test(t.name));const s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(f.length+' files, '+s.toFixed(1)+' s in verify');process.exit(f.length>0&&s<=20?0:1)\" 'test/inbox/leads/job\\.test\\.ts'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/db/test/inbox-leads-tables.test.ts",
+        "packages/config/test/templates/crm-leads-upgrade.test.ts",
+        "packages/server/test/inbox/leads/binding.test.ts",
+        "packages/server/test/inbox/leads/settings.test.ts",
+        "packages/server/test/inbox/leads/match.test.ts",
+        "packages/server/test/inbox/leads/merge.test.ts",
+        "packages/server/test/inbox/leads/leads.test.ts",
+        "packages/server/test/inbox/leads/rules.test.ts",
+        "packages/server/test/inbox/leads/lead-fields.test.ts",
+        "packages/server/test/inbox/leads/kpi.test.ts",
+        "packages/server/test/inbox/leads/labelled.ts",
+        "packages/server/test/inbox/leads/write.test.ts",
+        "packages/server/test/inbox/ai",
+        "packages/server/test/ai",
+        "packages/server/test/inbox/sweep.test.ts",
+        "packages/server/test/isolation/jobs.test.ts"
+      ]
+    },
+    {
+      "id": "TINB4S08",
+      "title": "Procedures of the lead binding, settings, assessment, suggestions and merge",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Nine procedures whose rights come from the caller's own store before any system-store write; opus at high, proven by the procedure, isolation and stage-matrix tests in verify and K1; an independent opus review at high because it changes permissions (Fable owed: the orchestrator adds the FABLE_OWED row).",
+      "depends_on": [
+        "TINB4S07b"
+      ],
+      "covers": [
+        "QINB.69"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        "node -e \"const r=require(process.cwd()+'/.tmp/verify/vitest.json'),re=new RegExp(process.argv[1]);const f=r.testResults.filter(t=>re.test(t.name));const s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(f.length+' files, '+s.toFixed(1)+' s in verify');process.exit(f.length>0&&s<=20?0:1)\" 'test/procedures/inbox-leads\\.test\\.ts'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/server/test/inbox/leads/merge.test.ts",
+        "packages/server/test/inbox/leads/lead-fields.test.ts",
+        "packages/server/test/inbox/leads/kpi.test.ts",
+        "packages/server/test/inbox/leads/labelled.ts",
+        "packages/server/test/inbox/leads/write.test.ts",
+        "packages/server/test/inbox/leads/job.test.ts",
+        "packages/server/test/procedures/inbox.test.ts",
+        "packages/server/test/procedures/inbox-admin.test.ts",
+        "packages/server/test/procedures/inbox-ai.test.ts",
+        "packages/server/test/isolation/procedures.test.ts"
+      ]
+    },
+    {
+      "id": "TINB4S09",
+      "title": "Hardening: attack cases, permission matrix, independent whole-track review",
+      "milestone": "M5",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Writing attacks against the track's code and repairing what they find is judgment; opus at high; its review is the independent whole-track review docs/REQUIREMENTS.md section 12 requires, focused on the seams and on what had no independent review, opus at high instead of Fable (Fable owed: the orchestrator adds the FABLE_OWED row).",
+      "depends_on": [
+        "TINB4S08"
+      ],
+      "covers": [
+        "QINB.70"
+      ],
+      "checks": [
+        "test $(grep -oE \"it\\(.TINB4 attack [0-9]+:\" packages/server/test/isolation/inbox.test.ts | sort -u | wc -l) -ge 9",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 1500
+        },
+        "node tools/checks/findings.mjs --closed TINB4S09",
+        "node tools/checks/findings.mjs --schema",
+        "node tools/checks/findings.mjs --report"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/server/test/inbox/leads/binding.test.ts",
+        "packages/server/test/inbox/leads/settings.test.ts",
+        "packages/server/test/inbox/leads/match.test.ts",
+        "packages/server/test/inbox/leads/merge.test.ts",
+        "packages/server/test/inbox/leads/leads.test.ts",
+        "packages/server/test/inbox/leads/rules.test.ts",
+        "packages/server/test/inbox/leads/lead-fields.test.ts",
+        "packages/server/test/inbox/leads/kpi.test.ts",
+        "packages/server/test/inbox/leads/labelled.ts",
+        "packages/server/test/inbox/leads/write.test.ts",
+        "packages/server/test/inbox/leads/job.test.ts",
+        "packages/server/test/procedures/inbox-leads.test.ts",
+        "tools/kpi",
+        "tools/checks"
+      ]
+    },
+    {
+      "id": "TINB4S10",
+      "title": "Acceptance run of the track",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Running and recording; opus at medium to diagnose a red suite; no review (as TINB3S11), because every reading is a command the gate repeats, and isolation, merge and write code is protected here so a real defect becomes an open finding; verify runs inside the accept run, so the gate does not run it twice.",
+      "depends_on": [
+        "TINB4S09"
+      ],
+      "covers": [
+        "QINB.60",
+        "QINB.61",
+        "QINB.62",
+        "QINB.63",
+        "QINB.64",
+        "QINB.65",
+        "QINB.66",
+        "QINB.67",
+        "QINB.68",
+        "QINB.69",
+        "QINB.70"
+      ],
+      "checks": [
+        {
+          "cmd": "K4_STEP=TINB4S10 pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "K3_STEP=TINB4S10 K5_STEP=TINB4S10 K6_STEP=TINB4S10 pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/kpi.test.ts && INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/write.test.ts && INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/merge.test.ts",
+          "timeout_s": 3000
+        },
+        "test -z \"$(git diff --stat origin/main -- e2e)\"",
+        "node tools/checks/frozen.mjs --reviewed",
+        "node tools/checks/findings.mjs --schema",
+        "for i in 01 03 04 06 07a 07b 08 09; do test -s autobuild/reports/TINB4S$i.review.md || { echo \"missing review of TINB4S$i\"; exit 1; }; done"
+      ],
+      "review": null,
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "packages/server/test/isolation/inbox.test.ts",
+        "packages/permissions/test/matrix",
+        "packages/server/src/inbox",
+        "packages/server/src/procedures/inbox.ts",
+        "packages/server/src/adapters/model.ts",
+        "packages/db/migrations",
+        "autobuild/FABLE_OWED.md",
+        "packages/server/test/inbox/leads/kpi.test.ts",
+        "packages/server/test/inbox/leads/labelled.ts",
+        "packages/server/test/inbox/leads/write.test.ts",
+        "packages/server/test/inbox/leads/merge.test.ts"
+      ]
+    },
+    {
+      "id": "TINB4S11",
+      "title": "Documents: architecture, how-to, runbook, report, deferred screens, third-party rows, reuse lines",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The closing documents step (kind accept as TINB3S12, so the run ends on it): added sections whose content the brief lists and greps check; sonnet at medium; an opus review at medium checks the documents and every DECISIONS line against the code, and is the track's last duplicate check (S10 has no reviewer).",
+      "depends_on": [
+        "TINB4S10"
+      ],
+      "covers": [
+        "QINB.71"
+      ],
+      "checks": [
+        "grep -q '^## Bind the assessment map' docs/HOWTO.md && grep -q '^## Final build, track TINB4' docs/BUILD_REPORT.md && grep -q '^## Inbox leads: an interrupted merge' docs/RUNBOOK.md",
+        "grep -q 'inbox.leads.assess' docs/ARCHITECTURE.md && grep -q 'inbox.leads.suggestions.list' autobuild/UI_DEFERRED.md && grep -q 'inbox.settings.bindLeads' autobuild/UI_DEFERRED.md",
+        "n=0; for f in $(grep -rlE 'Abdes77/customer-support|owner.s (own )?repository' packages/server/src/inbox/leads packages/server/test/inbox/leads); do n=$((n+1)); grep -qF \"$f\" THIRD_PARTY.md || { echo \"no THIRD_PARTY row for $f\"; exit 1; }; done; test $n -ge 10 || { echo \"only $n ported files found\"; exit 1; }",
+        "test $(grep -c '^- TINB4.*reuse existing .* instead of port' docs/DECISIONS.md) -ge 15",
+        "node tools/checks/report.mjs --extras",
+        "node tools/checks/owner-docs.mjs",
+        "node tools/checks/findings.mjs --report",
+        "pnpm check:licences",
+        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/HOWTO.md docs/RUNBOOK.md docs/BUILD_REPORT.md docs/DECISIONS.md | awk '$2 != 0 {bad=1} END {exit bad}'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages",
+        "apps",
+        "tools",
+        "templates",
+        "docs/HUMAN_TODO.md"
+      ]
+    }
+  ]
+}
