@@ -208,6 +208,8 @@ describe('ci-workflow: the migrate job', () => {
   it.each([
     ['with arguments', 'pnpm standby:migrate && pnpm db:migrate --target dev'],
     ['through pnpm run', 'pnpm standby:migrate; pnpm run db:migrate'],
+    ['in quotes', `pnpm standby:migrate && bash -c "pnpm db:migrate"`],
+    ['after options of pnpm', 'pnpm standby:migrate && pnpm --silent run --if-present db:migrate'],
   ])('refuses pnpm db:migrate %s', (_name, command) => {
     const r = checkWith(runLine, [`        run: ${command}`]);
     expect(r.status).toBe(1);

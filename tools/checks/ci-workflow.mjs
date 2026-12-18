@@ -206,8 +206,10 @@ if (!found) {
     if (!runs(migrate, 'pnpm standby:migrate')) {
       errors.push(`${found}: job migrate does not run "pnpm standby:migrate"`);
     }
-    // Any form of the command: with arguments, `pnpm run`, or chained; not `db:migrate:<x>`.
-    const dbMigrate = /(^|[\s:|;&(-])pnpm\s+(run\s+)?db:migrate(?![\w:-])/;
+    // Any form of the command: with arguments, `pnpm run`, options of pnpm, chained or quoted;
+    // not `db:migrate:<x>` or `db:migrate-<x>`.
+    const dbMigrate =
+      /(^|[\s:|;&('"`-])pnpm(\s+--?[\w-]+(=\S*)?)*\s+(run\s+)?(--?[\w-]+(=\S*)?\s+)*db:migrate(?![\w:-])/;
     if (migrate.some((l) => dbMigrate.test(l))) {
       errors.push(
         `${found}: job migrate must not run "pnpm db:migrate" (pnpm standby:migrate migrates the standbys first)`,
