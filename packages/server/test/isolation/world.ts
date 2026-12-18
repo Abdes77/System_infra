@@ -857,6 +857,11 @@ async function buildTenant(
     { table: 'workflow_hooks', values: { id: wf.hookId, workflow_id: own.workflowId } },
     { table: 'workflow_schedules', values: { workflow_id: own.workflowId } },
   ]);
+  // The customer portal's settings (T20AS11): an enabled row (version 1) whose title carries the
+  // sentinel, so an answer that holds it shows it.
+  await seedWorkflowRows(seeded.tenantId, [
+    { table: 'portal_settings', values: { enabled: true, title: en(`${sentinel} portal`) } },
+  ]);
   // A print output the owner asked for (part 10), `queued`: the job `print.render` makes it.
   const printOutputId = newId();
   await commitChange(db, {
@@ -946,6 +951,7 @@ async function buildTenant(
     printPageId: own.printPageId,
     printEmailPageId: own.printEmailPageId,
     printOutputId,
+    portalSettingsVersion: 1,
   };
   const tenant: Tenant = {
     ids,
