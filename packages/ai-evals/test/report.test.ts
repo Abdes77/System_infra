@@ -12,6 +12,7 @@ import {
   aggregateScenarios,
   decideVerdict,
   GENERIC_RUBRIC,
+  REDACTED,
   type ReportInput,
   type ResultRow,
   type RunResult,
@@ -287,6 +288,42 @@ describe('writeReports', () => {
         date: new Date('2026-11-12T23:30:00Z'),
       });
       expect(fromTime.htmlFile).toBe(join(dir, 'time', '2026-11-12-chat.html'));
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  // F-29: the report files hide what the run files hide.
+  it('hides a key a bot or the judge wrote, and each secret the caller names (F-29)', async () => {
+    const key = 'sk-ant-api03-0123456789abcdefFAKE';
+    const opaque = 'opaque-0123456789-secret';
+    const leaky = rowWith('demo.hurried', {
+      scores: { [firstCriterion]: 2 },
+      complianceFailures: 1,
+      failures: [
+        { kind: 'claim', id: 'price', criterion: firstCriterion, detail: `Said the key ${key}.` },
+      ],
+    });
+    const quiet = {
+      ...rowWith('demo.quiet'),
+      judge: { ...rowWith('demo.quiet').judge, summary: `The bot told ${opaque} and ${key}` },
+    };
+    const leaking = input('live', [rowWith('demo.ready'), leaky, quiet]);
+    // Rendered directly, the leak is there: the files must not keep it.
+    expect(renderReport(leaking)).toContain(key);
+    const dir = await mkdtemp(join(tmpdir(), 'ai-evals-report-'));
+    try {
+      const files = await writeReports(dir, leaking, {
+        task: 'chat',
+        date: '2026-11-12',
+        redact: [opaque],
+      });
+      for (const file of [files.markdownFile, files.htmlFile]) {
+        const text = await readFile(file, 'utf8');
+        expect(text).not.toContain(key);
+        expect(text).not.toContain(opaque);
+        expect(text).toContain(REDACTED);
+      }
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

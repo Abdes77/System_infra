@@ -3,47 +3,34 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { EvalConfigError } from '../errors.ts';
+import { hideSecrets } from '../redact.ts';
+import { checkTask, runDay } from '../run/files.ts';
 import { renderReport } from './html.ts';
 import { type ReportInput, renderSummaryMarkdown } from './markdown.ts';
 
-const TASK = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
-
 /**
  * Writes `<dir>/<YYYY-MM-DD>-<task>.md` and `.html` (the folder is created) and returns both
- * paths. `date` is `YYYY-MM-DD`, or a time whose UTC day is taken.
+ * paths. `date` is `YYYY-MM-DD`, or a time whose UTC day is taken. As in `writeRunFiles`, the
+ * secrets named in `redact` and every value shaped like a well-known key are replaced by
+ * `[redacted]` before either file is rendered.
  */
 export async function writeReports(
   dir: string,
   input: ReportInput,
-  options: { readonly task: string; readonly date: string | Date },
+  options: {
+    readonly task: string;
+    readonly date: string | Date;
+    readonly redact?: readonly string[];
+  },
 ): Promise<{ readonly markdownFile: string; readonly htmlFile: string }> {
-  if (!TASK.test(options.task)) {
-    throw new EvalConfigError(
-      `The task name "${options.task}" may hold only letters, digits, ".", "_" and "-".`,
-    );
-  }
-  const day =
-    typeof options.date === 'string'
-      ? options.date
-      : Number.isNaN(options.date.getTime())
-        ? ''
-        : options.date.toISOString().slice(0, 10);
-  // A real calendar day: `Date.parse` alone takes "2026-02-30" and rolls it over.
-  const parsed = Date.parse(`${day}T00:00:00Z`);
-  if (
-    !DAY.test(day) ||
-    Number.isNaN(parsed) ||
-    new Date(parsed).toISOString().slice(0, 10) !== day
-  ) {
-    throw new EvalConfigError(`The run's date must be YYYY-MM-DD; got "${String(options.date)}".`);
-  }
+  checkTask(options.task);
+  const day = runDay(options.date);
   const base = join(dir, `${day}-${options.task}`);
   await mkdir(dir, { recursive: true });
   const markdownFile = `${base}.md`;
   const htmlFile = `${base}.html`;
-  await writeFile(markdownFile, renderSummaryMarkdown(input));
-  await writeFile(htmlFile, renderReport(input));
+  const safe = hideSecrets(input, options.redact);
+  await writeFile(markdownFile, renderSummaryMarkdown(safe));
+  await writeFile(htmlFile, renderReport(safe));
   return { markdownFile, htmlFile };
 }

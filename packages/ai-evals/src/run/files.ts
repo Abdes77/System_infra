@@ -8,14 +8,16 @@
 //   <dir>/<YYYY-MM-DD>-<task>.transcripts.json   every conversation with its row and verdict
 //
 // Nothing secret is ever written: no key, no header, no system prompt (none is part of a
-// result), and any value of an environment variable that names a key, token, secret or password
-// is replaced by `[redacted]` should it turn up in a transcript or a message.
+// result), and should a key turn up in a transcript or a message, each secret the caller names
+// (`redact`) and every value shaped like a well-known key is replaced by `[redacted]`
+// (`hideSecrets`; the package reads no environment variable).
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { z } from 'zod';
 
 import { EvalConfigError } from '../errors.ts';
+import { hideSecrets } from '../redact.ts';
 import type { Comparison } from './baseline.ts';
 import type { ErrorRow, ResultRow, RunResult, TranscriptFile } from './rows.ts';
 import {
@@ -85,17 +87,43 @@ export interface RunFileOptions {
   readonly verdict?: Verdict;
   /** Written into the results file when given. */
   readonly comparison?: Comparison;
+  /** Secrets the caller holds (a live run's model key): replaced by `[redacted]` wherever they appear. */
+  readonly redact?: readonly string[];
 }
 
 const TASK = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-function dayOf(date: string | Date): string {
-  const day = typeof date === 'string' ? date : date.toISOString().slice(0, 10);
-  if (!DAY.test(day) || Number.isNaN(Date.parse(`${day}T00:00:00Z`))) {
+/**
+ * The UTC day of a run: `YYYY-MM-DD` as given, or the UTC day of a time. A day that does not
+ * exist (`2026-02-30`, which `Date.parse` alone rolls over) or an invalid time is an
+ * `EvalConfigError`. Shared by `writeRunFiles` and `writeReports`.
+ */
+export function runDay(date: string | Date): string {
+  const day =
+    typeof date === 'string'
+      ? date
+      : Number.isNaN(date.getTime())
+        ? ''
+        : date.toISOString().slice(0, 10);
+  const parsed = Date.parse(`${day}T00:00:00Z`);
+  if (
+    !DAY.test(day) ||
+    Number.isNaN(parsed) ||
+    new Date(parsed).toISOString().slice(0, 10) !== day
+  ) {
     throw new EvalConfigError(`The run's date must be YYYY-MM-DD; got "${String(date)}".`);
   }
   return day;
+}
+
+/** Refuses a task name that could leave the folder or is empty. */
+export function checkTask(task: string): void {
+  if (!TASK.test(task)) {
+    throw new EvalConfigError(
+      `The task name "${task}" may hold only letters, digits, ".", "_" and "-".`,
+    );
+  }
 }
 
 const percent = (part: number, whole: number): number => Math.round((part / whole) * 1000) / 10;
@@ -140,23 +168,9 @@ export function modelResults(result: RunResult): ModelResult[] {
   });
 }
 
-const SECRET_NAME = /KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH/i;
-/** Values shorter than this are too common to be a secret worth hiding (`true`, `8080`). */
-const MIN_SECRET_LENGTH = 12;
-
-/** The values of the environment that are secrets, as they appear inside a JSON string. */
-function secretValues(): string[] {
-  return Object.entries(process.env)
-    .filter(([name, value]) => SECRET_NAME.test(name) && (value?.length ?? 0) >= MIN_SECRET_LENGTH)
-    .map(([, value]) => JSON.stringify(value).slice(1, -1))
-    .sort((a, b) => b.length - a.length);
-}
-
-/** `value` as JSON, with every secret of the environment replaced. */
-function safeJson(value: unknown): string {
-  let text = `${JSON.stringify(value, null, 2)}\n`;
-  for (const secret of secretValues()) text = text.split(secret).join('[redacted]');
-  return text;
+/** `value` as JSON, with the caller's secrets and every key-shaped value replaced. */
+function safeJson(value: unknown, secrets: readonly string[] = []): string {
+  return `${JSON.stringify(hideSecrets(value, secrets), null, 2)}\n`;
 }
 
 /**
@@ -168,12 +182,8 @@ export async function writeRunFiles(
   result: RunResult,
   options: RunFileOptions,
 ): Promise<{ readonly resultsFile: string; readonly transcriptsFile: string }> {
-  if (!TASK.test(options.task)) {
-    throw new EvalConfigError(
-      `The task name "${options.task}" may hold only letters, digits, ".", "_" and "-".`,
-    );
-  }
-  const date = dayOf(options.date);
+  checkTask(options.task);
+  const date = runDay(options.date);
   const base = `${date}-${options.task}`;
   const file: RunFile = {
     version: RUN_FILE_VERSION,
@@ -201,8 +211,8 @@ export async function writeRunFiles(
   await mkdir(dir, { recursive: true });
   const resultsFile = join(dir, `${base}.json`);
   const transcriptsFile = join(dir, `${base}.transcripts.json`);
-  await writeFile(resultsFile, safeJson(file));
-  await writeFile(transcriptsFile, safeJson(transcripts));
+  await writeFile(resultsFile, safeJson(file, options.redact));
+  await writeFile(transcriptsFile, safeJson(transcripts, options.redact));
   return { resultsFile, transcriptsFile };
 }
 

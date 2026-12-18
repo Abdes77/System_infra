@@ -107,6 +107,56 @@ describe('imports of packages/ai-evals/src', () => {
   });
 });
 
+/** What a file under `src` uses that the package boundary forbids beyond its imports (F-29). */
+export function globalViolations(files: Record<string, string>): string[] {
+  const errors: string[] = [];
+  const forbidden: [RegExp, string][] = [
+    [/\bprocess\.env\b/, 'reads an environment variable (process.env)'],
+    [/\bimport\.meta\.env\b/, 'reads an environment variable (import.meta.env)'],
+    [/(?<![.\w])fetch\s*\(|\bglobalThis\.fetch\b/, 'calls the network (fetch)'],
+    [/\b(?:XMLHttpRequest|WebSocket|EventSource)\b/, 'calls the network'],
+    [/\b(?:generateText|streamText|generateObject|streamObject)\b/, 'calls a model itself'],
+  ];
+  for (const [file, raw] of Object.entries(files)) {
+    const source = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    for (const [pattern, what] of forbidden) {
+      if (pattern.test(source)) errors.push(`${file} ${what}`);
+    }
+    // From `ai` only its error classes, to classify a failure of `askModel`.
+    for (const m of source.matchAll(/\bimport\s+(?:type\s+)?\{([^}]*)\}\s*from\s*['"]ai['"]/g)) {
+      for (const name of (m[1] ?? '').split(',').map((part) => part.trim().split(/\s+as\s+/)[0])) {
+        if (name !== undefined && name !== '' && !/^[A-Z]\w*Error$/.test(name)) {
+          errors.push(`${file} imports ${name} from ai, which is not an error class`);
+        }
+      }
+    }
+    if (/\bimport\s+(?:\*\s+as\s+\w+|\w+)\s*(?:,\s*\{[^}]*\})?\s*from\s*['"]ai['"]/.test(source)) {
+      errors.push(`${file} imports the whole of ai`);
+    }
+  }
+  return errors;
+}
+
+describe('globals of packages/ai-evals/src (F-29)', () => {
+  it('reads no environment variable, calls no network and no model, takes only errors from ai', () => {
+    expect(globalViolations(readTree(join(pkgRoot, 'src')))).toEqual([]);
+  });
+
+  it('finds each forbidden use', () => {
+    const one = (source: string) => globalViolations({ 'src/a.ts': source });
+    expect(one('const key = process.env.ANTHROPIC_API_KEY;')).toHaveLength(1);
+    expect(one('for (const e of Object.entries(process.env)) {}')).toHaveLength(1);
+    expect(one("await fetch('https://example.test');")).toHaveLength(1);
+    expect(one("await globalThis.fetch('https://example.test');")).toHaveLength(1);
+    expect(one("new WebSocket('wss://example.test');")).toHaveLength(1);
+    expect(one("import { generateText } from 'ai';")).toHaveLength(2);
+    expect(one("import { APICallError, Output } from 'ai';")).toHaveLength(1);
+    expect(one("import * as ai from 'ai';")).toHaveLength(1);
+    expect(one("import { APICallError, RetryError as R } from 'ai';")).toEqual([]);
+    expect(one('// process.env is never read\nconst prefetch = () => 1; prefetch();')).toEqual([]);
+  });
+});
+
 describe('test files of packages/ai-evals', () => {
   it('each starts with the node environment line', () => {
     const tests = Object.entries(readTree(join(pkgRoot, 'test'))).filter(([file]) =>

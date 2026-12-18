@@ -99,6 +99,7 @@ export {
   type ModelTools,
   systemClock,
 } from './ports.ts';
+export { hideSecrets, REDACTED } from './redact.ts';
 export { renderReport } from './report/html.ts';
 export { type ReportInput, renderSummaryMarkdown } from './report/markdown.ts';
 export { writeReports } from './report/write.ts';

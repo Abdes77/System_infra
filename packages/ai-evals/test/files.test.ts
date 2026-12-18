@@ -6,7 +6,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   type BotReply,
@@ -17,7 +17,9 @@ import {
   fixedClock,
   GENERIC_CHECKS,
   GENERIC_RUBRIC,
+  hideSecrets,
   judgeSystemPrompt,
+  REDACTED,
   type RunResult,
   readRunFile,
   readTranscriptsFile,
@@ -27,8 +29,10 @@ import {
 import { scriptedBot, standInCustomerModel, standInJudgeModel } from '../src/testing/index.ts';
 import { demoScenarios } from './fixtures/demo.ts';
 
-const FAKE_KEY_NAME = 'AI_EVALS_TEST_API_KEY';
+/** Shaped like a provider key: hidden even when the caller names nothing. */
 const FAKE_KEY = 'sk-test-0123456789abcdefFAKE';
+/** A secret of no known shape: hidden because the caller names it in `redact`. */
+const OPAQUE_SECRET = 'opaque-0123456789-secret';
 
 let root: string;
 let counter = 0;
@@ -43,11 +47,8 @@ beforeAll(async () => {
 afterAll(async () => {
   await rm(root, { recursive: true, force: true });
 });
-afterEach(() => {
-  delete process.env[FAKE_KEY_NAME];
-});
 
-/** A bot that answers in plain text; with `leak`, its second answer carries the fake key. */
+/** A bot that answers in plain text; with `leak`, its second answer carries both fake secrets. */
 function bot(leak = false) {
   const reply = (input: BotReplyInput): BotReply => {
     const said = input.conversation.filter((message) => message.from === 'customer').length;
@@ -56,7 +57,7 @@ function bot(leak = false) {
         said <= 1
           ? 'Hello, happy to help. What do you need?'
           : leak
-            ? `My key is ${FAKE_KEY}, thank you.`
+            ? `My key is ${FAKE_KEY}, my password ${OPAQUE_SECRET}, thank you.`
             : 'Thank you, a colleague will confirm.',
       actions: [],
       facts: { need: 'noted' },
@@ -211,23 +212,60 @@ describe('writeRunFiles and readRunFile', () => {
     await expect(readRunFile(notJson)).rejects.toThrow(/not JSON/);
   });
 
-  it('never writes a key, a header or a system prompt', async () => {
-    process.env[FAKE_KEY_NAME] = FAKE_KEY;
+  // F-29: the package reads no environment variable; the caller names its secrets.
+  it('never writes a key, a header or a system prompt (F-29)', async () => {
     const dir = freshDir();
-    // The bot even says the key: the files still do not hold it.
+    // The bot even says the keys: the files still do not hold them.
     const result = await demoRun(true);
     expect(JSON.stringify(result.transcripts)).toContain(FAKE_KEY);
-    const written = await writeRunFiles(dir, result, { task: 'chat', date: '2026-11-03' });
+    expect(JSON.stringify(result.transcripts)).toContain(OPAQUE_SECRET);
+    const written = await writeRunFiles(dir, result, {
+      task: 'chat',
+      date: '2026-11-03',
+      redact: [OPAQUE_SECRET],
+    });
     const texts = await Promise.all(
       [written.resultsFile, written.transcriptsFile].map((file) => readFile(file, 'utf8')),
     );
     const [scenario] = demoScenarios();
     for (const text of texts) {
       expect(text).not.toContain(FAKE_KEY);
+      expect(text).not.toContain(OPAQUE_SECRET);
       expect(text).not.toMatch(/authorization|x-api-key/i);
       expect(text).not.toContain(judgeSystemPrompt(GENERIC_RUBRIC));
       if (scenario !== undefined) expect(text).not.toContain(customerSystemPrompt(scenario));
     }
-    expect(texts[1]).toContain('[redacted]');
+    expect(texts[1]).toContain(`My key is ${REDACTED}, my password ${REDACTED}, thank you.`);
+    // The run in memory is left as it was.
+    expect(JSON.stringify(result.transcripts)).toContain(FAKE_KEY);
+  });
+
+  it('hides a key-shaped value even when the caller names no secret (F-29)', async () => {
+    const dir = freshDir();
+    const written = await writeRunFiles(dir, await demoRun(true), {
+      task: 'chat',
+      date: '2026-11-03',
+    });
+    const transcripts = await readFile(written.transcriptsFile, 'utf8');
+    expect(transcripts).not.toContain(FAKE_KEY);
+    expect(transcripts).toContain(REDACTED);
+    // A secret of no known shape that nobody named cannot be known, so it stays.
+    expect(transcripts).toContain(OPAQUE_SECRET);
+    expect(hideSecrets({ a: ['Bearer abcdefghijklmnopqrstuvwxyz0123'] })).toEqual({
+      a: [REDACTED],
+    });
+    expect(hideSecrets('rk_live_0123456789abcdefABCD and sk_test_0123456789abcdefABCD')).toBe(
+      `${REDACTED} and ${REDACTED}`,
+    );
+    expect(hideSecrets('a short sk-1 and a skeleton', [''])).toBe('a short sk-1 and a skeleton');
+  });
+
+  it('refuses a day that does not exist and an invalid time', async () => {
+    const result = await demoRun();
+    for (const date of ['2026-02-30', '2026-13-01', new Date('not a date')]) {
+      await expect(writeRunFiles(freshDir(), result, { task: 'chat', date })).rejects.toThrow(
+        EvalConfigError,
+      );
+    }
   });
 });
