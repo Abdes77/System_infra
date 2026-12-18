@@ -35,6 +35,7 @@ function answerWith(toolCalls: { toolName: string; input: unknown }[], tokens = 
     text: '',
     toolCalls: toolCalls.map((c, at) => ({ toolCallId: `toolu_${at}`, ...c })),
     usage: { totalTokens: tokens },
+    response: { modelId: 'model-under-test' },
   } as never);
 }
 
@@ -99,6 +100,7 @@ describe('the adapter options', () => {
       text: 'There are three.',
       toolCalls: [],
       usage: { totalTokens: 12 },
+      response: { modelId: 'model-under-test' },
     } as never);
     const outcome = await runAsk({} as never, [{ role: 'user', content: 'How many?' }]);
     expect(outcome).toMatchObject({ answer: 'There are three.', stopped: 'done', steps: 1 });
