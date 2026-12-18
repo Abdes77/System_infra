@@ -1,3 +1,4 @@
+export { classify } from './classify.ts';
 export { QueueFullError, QueueRecordGoneError } from './errors.ts';
 export { memoryQueueStorage, queueItemBytes } from './memory-storage.ts';
 export {
