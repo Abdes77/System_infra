@@ -9,7 +9,7 @@ import { SIGNIN_FIRST_FACTORS } from '@erp/api-contract';
  * says. A built name is still served only when `SIGNIN_METHODS` names it: with the variable unset
  * the deployment stays dormant whatever this list holds.
  */
-export const BUILT_METHODS: string[] = ['password', 'totp'];
+export const BUILT_METHODS: string[] = ['password', 'totp', 'passkey'];
 
 /** The names `SIGNIN_METHODS` may hold: the first factors but the emailed code, and `totp`. */
 export const SWITCHABLE_METHODS: readonly string[] = [

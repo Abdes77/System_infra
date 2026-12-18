@@ -158,8 +158,13 @@ export function handoffRefusal(
   proof: SigninProof,
   now: Date = new Date(),
 ): HandoffRefusal | null {
-  const first = firstFactorOf(proof.methods);
-  if (first === null || !policy.methods.includes(first)) return 'policy';
+  // One of the carried first factors must be accepted (as `satisfies` and the session hook
+  // read it): a sign-in that holds the emailed code and a registered passkey meets a
+  // passkeys-only policy (design 2.11).
+  const accepted = proof.methods.some(
+    (m) => firstFactorOf([m]) !== null && policy.methods.includes(m),
+  );
+  if (!accepted) return 'policy';
   if (!satisfies(policy, proof.methods)) return 'second-factor';
   const at = new Date(proof.authenticatedAt).getTime();
   const age = now.getTime() - at;
@@ -197,6 +202,39 @@ export async function invitedHere(
   const email = user?.email?.trim() ?? '';
   if (!user || user.emailVerified !== true || email === '') return false;
   return platformApi().signin_invitation_open(tenantId, email);
+}
+
+/** Whether the person's address is verified, read now through the library. */
+export async function addressVerified(userId: string, auth?: ClientAuth): Promise<boolean> {
+  const context = await instanceOf(auth ?? createAuth()).$context;
+  const user = (await context.internalAdapter.findUserById(userId)) as {
+    emailVerified?: boolean | null;
+  } | null;
+  return user?.emailVerified === true;
+}
+
+/**
+ * The sign-in the hand-off of `signup.status` carries into the workspace its founder has just
+ * made (T05S09). A new workspace has the legacy policy, which accepts the emailed code only. A
+ * founder signed in on the platform address with a passkey proved more than an emailed code does:
+ * the passkey was added in a full session of their own (design 2.11), user verification is
+ * required, and it counts as both factors. So when the policy accepts none of the proof's first
+ * factors but does accept `email-code`, the proof holds `passkey` and the person's address is
+ * verified, the hand-off carries `email-code` in front of the proof's own methods (sign-in time
+ * and choice unchanged). Otherwise the proof as it is: the acceptance rule itself
+ * (`handoffRefusal`, the session hook) is not changed and still applies at the redemption.
+ */
+export function founderProof(
+  policy: SigninPolicy,
+  proof: SigninProof,
+  verified: boolean,
+): SigninProof {
+  const accepted = proof.methods.some(
+    (m) => firstFactorOf([m]) !== null && policy.methods.includes(m),
+  );
+  if (accepted || !verified || !proof.methods.includes('passkey')) return proof;
+  if (!policy.methods.includes('email-code')) return proof;
+  return { ...proof, methods: ['email-code', ...proof.methods] };
 }
 
 /** The end of a support session that starts now: one hour later. */

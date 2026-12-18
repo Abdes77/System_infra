@@ -41,10 +41,13 @@ import {
 import {
   gateSession,
   guardBodies,
+  guardPasskey,
   guardSecondFactor,
   hostOf,
   PASSWORD_LENGTH,
   PASSWORD_RESET_ROUTE,
+  type PasskeyHookContext,
+  passkeyAfter,
   passwordRules,
   type SecondFactorHookContext,
   type SessionAdapter,
@@ -555,7 +558,9 @@ function build(deps: AuthDeps) {
       // refused; a new password is checked before its code is spent; at most ten wrong passwords
       // an hour for one address (./signin-hooks.ts, ./rate-limit.ts, design 2.12 and 4.3). A
       // session without its person's second factor, and an enrolment-only session outside
-      // enrolment, reach no route that works inside a session (`gateSession`). An
+      // enrolment, reach no route that works inside a session (`gateSession`); passkeys are
+      // registered and deleted only in a full, fresh session of the platform address, never in a
+      // support session (`gateSession`, `guardPasskey`). An
       // invitation is accepted only on its workspace's host. The Stripe webhook is answered
       // here, before the plugin's handler: the signature is verified and the event applied once
       // (../billing/webhook.ts).
@@ -564,6 +569,7 @@ function build(deps: AuthDeps) {
         passwordRules(ctx);
         await gateSession(ctx as unknown as SessionLookupContext);
         await guardSecondFactor(ctx as unknown as SessionLookupContext);
+        await guardPasskey(ctx as unknown as SessionLookupContext);
         await limitCodeRequests(ctx, limitsDb, 'auth');
         await limitPasswordTries(ctx, limitsDb, 'auth');
         if (CODE_ROUTES.includes(ctx.path)) await sweepExpiredVerifications(limitsDb);
@@ -584,10 +590,13 @@ function build(deps: AuthDeps) {
         }
       }),
       // A right password forgets the address's count of wrong ones; a password set is told to
-      // the person. Leaving has no hook of its own in the organization plugin.
+      // the person; a registered passkey joins the registering session's methods and a passkey
+      // added or removed is told to the person. Leaving has no hook of its own in the
+      // organization plugin.
       after: createAuthMiddleware(async (ctx) => {
         await clearPasswordTries(ctx, limitsDb, 'auth');
         await sendSecurityNotice(ctx, sendNotice);
+        await passkeyAfter(ctx as unknown as PasskeyHookContext, sendNotice);
         if (ctx.path !== '/organization/leave') return;
         const left = ctx.context.returned as
           | { id?: string; organizationId?: string; userId?: string }
@@ -758,8 +767,11 @@ function build(deps: AuthDeps) {
       // Design 2.10: the authenticator; its sign-in challenge also runs after the emailed code.
       widenTwoFactorAfter(twoFactor({ issuer: 'ERP', allowPasswordless: true }), SIGN_IN_CODE_PATH),
       // Design 2.11: passkeys of the platform address. `rpID` and `origin` are fixed because the
-      // instance answers any host. The column `credential_id` is mapped by the adapter
-      // (./adapter-functions.ts), which names the library's `credentialID` field.
+      // instance answers any host (library fact L2), and user verification is required at
+      // registration and sign-in (L3), so a passkey counts as both factors. The column
+      // `credential_id` is mapped by the adapter (./adapter-functions.ts), which names the
+      // library's `credentialID` field. Our own gate (`gateSession`) asks for a full sign-in no
+      // older than 15 minutes before the library's own checks.
       passkey({
         rpID: passkeyRpId(),
         rpName: 'ERP',

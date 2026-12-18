@@ -32,8 +32,10 @@
 // sessions of another address away from the authenticator and asks a fresh sign-in to change it;
 // `sendSecurityNotice` tells the person after a password was set; `secondFactorAfter` writes and
 // clears the step cookie, ends the person's weak sessions at enrolment and sends the authenticator
-// notices. The password limit is `limitPasswordTries` of ./rate-limit.ts. None of them logs
-// anything of the body.
+// notices; `guardPasskey` keeps support sessions and sessions of another address away from
+// registering and deleting passkeys, and `passkeyAfter` adds `passkey` to the registering session
+// and sends the passkey notices (design 2.11). The password limit is `limitPasswordTries` of
+// ./rate-limit.ts. None of them logs anything of the body.
 import { normaliseHost, platformApi } from '@erp/db';
 import { ORPCError } from '@orpc/server';
 import { APIError } from 'better-auth/api';
@@ -116,6 +118,10 @@ function headerOf(
 ): string | null {
   return ctx?.request?.headers.get(name) ?? ctx?.headers?.get(name) ?? null;
 }
+
+/** Whether `method` is a first factor the policy accepts. */
+const acceptsFirst = (policy: { methods: readonly string[] }, method: string): boolean =>
+  firstFactorOf([method]) !== null && policy.methods.includes(method);
 
 /** A refusal of the session hook: the library answers 403 and creates no session. */
 const refuse = (code: string, message: string): APIError =>
@@ -254,10 +260,12 @@ export function sessionCreateHooks(
       }
     }
 
-    // 4. The host's policy must accept the first factor.
+    // 4. The host's policy must accept a first factor of the session, as `satisfies` of
+    // ./signin-policy.ts and `signin_sessions_apply_policy` read it: a session that proved the
+    // emailed code and then registered a passkey (design 2.11) holds both, and a passkeys-only
+    // host accepts it.
     const { policy, version } = await policyOf(tenantId, deps);
-    const first = firstFactorOf(effective);
-    if (first === null || !policy.methods.includes(first)) {
+    if (!effective.some((m) => acceptsFirst(policy, m))) {
       throw refuse('method_not_allowed', 'this sign-in method is not accepted here');
     }
     if (tenantId !== null) remember(given.token, { tenantId, version });
@@ -388,6 +396,14 @@ export function guardBodies(ctx: RequestHookContext): void {
       message: 'a password sign-in takes no callbackURL',
     });
   }
+  // A passkey is registered inside the person's own session only (design 2.11): the library's
+  // `createSession` would make a second session the session rule knows no methods for.
+  if (ctx.path === PASSKEY_REGISTER_ROUTE && Object.hasOwn(bodyOf(ctx), 'createSession')) {
+    throw new APIError('BAD_REQUEST', {
+      code: 'create_session_not_allowed',
+      message: 'registering a passkey creates no session',
+    });
+  }
   if (ctx.path?.startsWith('/two-factor/') && bodyOf(ctx).trustDevice) {
     throw new APIError('BAD_REQUEST', {
       code: 'TRUST_DEVICE_NOT_ALLOWED',
@@ -443,11 +459,16 @@ async function cookieSession(ctx: SessionLookupContext): Promise<OldSession | nu
   return (await cookieSessionFound(ctx))?.session ?? null;
 }
 
+/** The route that stores a new passkey (design 2.11). */
+export const PASSKEY_REGISTER_ROUTE = '/passkey/verify-registration';
+/** The route that removes one of the person's passkeys. */
+export const PASSKEY_DELETE_ROUTE = '/passkey/delete-passkey';
+
 /** The passkey routes that work inside a session (design 4.3; built by step T05S09). */
 export const PASSKEY_SESSION_ROUTES: readonly string[] = [
   '/passkey/generate-register-options',
-  '/passkey/verify-registration',
-  '/passkey/delete-passkey',
+  PASSKEY_REGISTER_ROUTE,
+  PASSKEY_DELETE_ROUTE,
 ];
 
 /**
@@ -528,6 +549,76 @@ export async function gateSession(ctx: SessionLookupContext): Promise<void> {
       message: error.message,
       reason: 'fresh',
     });
+  }
+}
+
+/**
+ * Before the library, on the passkey routes that work inside a session (design 2.11), after
+ * `gateSession` (a full session, signed in no more than 15 minutes ago): a support session is
+ * refused (403 `support_not_allowed`), staff acting as the person never add or remove the person's
+ * passkeys; a session issued for another address than the request's (a tenant's session on the
+ * platform address) is refused (401), as on the authenticator's routes. The router lets these
+ * routes through on the platform address only, so only a session of the platform address passes.
+ * A request without a session is left to the library (401).
+ */
+export async function guardPasskey(ctx: SessionLookupContext): Promise<void> {
+  if (ctx.path === undefined || !PASSKEY_SESSION_ROUTES.includes(ctx.path)) return;
+  const session = await cookieSession(ctx);
+  if (!session) return;
+  if (session.supportStaffId) {
+    throw refuse('support_not_allowed', 'a support session cannot change the passkeys');
+  }
+  const host = hostOf(ctx);
+  if (host === null || (session.tenantId ?? null) !== (await tenantOfHost(host))) {
+    throw new APIError('UNAUTHORIZED', { message: 'the session was issued for another address' });
+  }
+}
+
+/** What `passkeyAfter` reads of the library's endpoint context. */
+export interface PasskeyHookContext extends RequestHookContext {
+  context?: RequestHookContext['context'] & {
+    /** The session the request came with (the library's session check of these routes). */
+    session?: {
+      session?: { token?: string } | null;
+      user?: { email?: string } | null;
+    } | null;
+  };
+}
+
+/**
+ * The after hook of the passkeys (design 2.11 and 4.3), once the library answered with success:
+ *
+ * - after `/passkey/verify-registration`: `signin_session_add_passkey` of the request's own session
+ *   (registering proves the passkey as using it does, so this session gains `passkey`), then the
+ *   notice "passkey added";
+ * - after `/passkey/delete-passkey`: the notice "passkey removed".
+ *
+ * A failed notice is logged without the address and undoes nothing.
+ */
+export async function passkeyAfter(
+  ctx: PasskeyHookContext,
+  send: (message: {
+    email: string;
+    notice: SecurityNotice;
+    tenantId: string | null;
+  }) => Promise<void>,
+): Promise<void> {
+  if (ctx.path !== PASSKEY_REGISTER_ROUTE && ctx.path !== PASSKEY_DELETE_ROUTE) return;
+  if (!succeeded(ctx.context?.returned)) return;
+  const own = ctx.context?.session ?? null;
+  if (ctx.path === PASSKEY_REGISTER_ROUTE && own?.session?.token) {
+    await platformApi().signin_session_add_passkey(own.session.token);
+  }
+  const email = own?.user?.email;
+  if (typeof email !== 'string' || email === '') return;
+  const notice: SecurityNotice =
+    ctx.path === PASSKEY_REGISTER_ROUTE ? 'passkey-added' : 'passkey-removed';
+  try {
+    const host = hostOf(ctx);
+    const tenantId = host ? await tenantOfHost(host) : null;
+    await send({ email: email.trim().toLowerCase(), notice, tenantId });
+  } catch (error) {
+    console.error(`[auth] security notice ${notice} not sent: ${scrubError(error)}`);
   }
 }
 

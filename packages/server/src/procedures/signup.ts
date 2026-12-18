@@ -5,7 +5,13 @@
 // user's signup is "not found".
 import { isReservedSubdomain, PlatformApiError, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { isMember, sessionProof } from '../auth/index.ts';
+import {
+  addressVerified,
+  founderProof,
+  handoffPolicy,
+  isMember,
+  sessionProof,
+} from '../auth/index.ts';
 import { BillingError, createCheckout, PLAN_KEY } from '../billing/index.ts';
 import { deployMode, tenantDomain } from '../domain.ts';
 import type { RequestContext } from '../middleware/context.ts';
@@ -154,7 +160,11 @@ export const signup = {
     // The hand-off carries the sign-in of this session (docs/design/part-05.md 2.9).
     const proof = sessionProof(context.session);
     if (!proof) throw errors.UNAUTHENTICATED();
-    const ticket = await platform.signin_handoff_create(user.id, found.tenantId, proof);
+    // A founder signed in with a passkey reaches the new workspace, whose policy accepts the
+    // emailed code only (`founderProof`).
+    const { policy } = await handoffPolicy(found.tenantId, context.auth);
+    const carried = founderProof(policy, proof, await addressVerified(user.id, context.auth));
+    const ticket = await platform.signin_handoff_create(user.id, found.tenantId, carried);
     return {
       status: 'provisioned' as const,
       host,

@@ -1,8 +1,8 @@
 // The takeover matrix (docs/design/part-05.md 5.4): each row is an attempt to take over or tell
 // apart a person's sign-in, and must end with no session row and no session cookie. One literal
-// title per row, on its own line: `takeover: <group>: <row>`. The groups `password` (T05S07a) and
-// `second-factor` (T05S08a) are here; `passkey`, `google` and `microsoft` add their rows here in
-// their steps; `staff` lives in
+// title per row, on its own line: `takeover: <group>: <row>`. The groups `password` (T05S07a),
+// `second-factor` (T05S08a) and `passkey` (T05S09) are here; `google` and `microsoft` add their
+// rows here in their steps; `staff` lives in
 // packages/server-admin/test/auth/passkey.test.ts. Every method counts as built only through the
 // instance's seam (`createAuth({ builtMethods })`) and is switched on with `SIGNIN_METHODS`.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,15 @@ import { authRouter, createAuth, findOrCreateUser } from '../../src/auth/index.t
 import { instanceOf } from '../../src/auth/instance.ts';
 import { STEP_COOKIE } from '../../src/auth/signin-step.ts';
 import { platformAppHost } from '../../src/domain.ts';
+import { seedTenant } from '../../src/testing.ts';
+import {
+  bodyOf,
+  features,
+  passkeySetup,
+  passkeysOf,
+  policyRow,
+  sessionsOf,
+} from './passkey-support.ts';
 import { Jar, secondFactorSetup, totpCodes } from './second-factor-support.ts';
 import { cookieOf, post, sql, unique } from './support.ts';
 
@@ -404,5 +413,214 @@ describe('second-factor', () => {
 
     await expectNoSession(victim.email, ...answers);
     await expectNoSession(other.email);
+  });
+});
+
+describe('passkey', () => {
+  /**
+   * A person signed in by code on the platform address with a fresh full session, and what a
+   * refused registration must leave as it was: their sessions (tokens and methods) and no passkey.
+   */
+  async function registering(s: ReturnType<typeof passkeySetup>, prefix: string) {
+    const email = `${unique(prefix)}@example.test`;
+    const jar = new Jar();
+    const signedIn = await s.signInByCode(jar, email);
+    expect(signedIn.status).toBe(200);
+    const userId = String(((await signedIn.json()) as { user: { id: string } }).user.id);
+    const sessions = await sessionsOf(userId);
+    s.notices.length = 0;
+    /** Nothing changed: no passkey, the same sessions with the same methods, no notice. */
+    const unchanged = async (...answers: Response[]) => {
+      expect(await passkeysOf(userId)).toEqual([]);
+      expect(await sessionsOf(userId)).toEqual(sessions);
+      expect(s.notices).toEqual([]);
+      for (const res of answers) expect(res.status).toBeGreaterThanOrEqual(400);
+    };
+    return { email, userId, jar, unchanged };
+  }
+
+  /** A refused sign-in with a passkey: no session row, no session cookie, the counter kept. */
+  async function refusedSignIn(email: string, userId: string, res: Response, counter: number) {
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(res.status).toBeLessThan(500);
+    await expectNoSession(email, res);
+    expect((await passkeysOf(userId)).map((p) => p.counter)).toEqual([counter]);
+  }
+
+  it('takeover: passkey: response for another origin', async () => {
+    const s = passkeySetup();
+    const t = await seedTenant({
+      subdomain: unique('tkpk'),
+      plan: 'standard',
+      users: [`${unique('tkpk-o')}@example.test`],
+    });
+    // Registration: an answer made for the tenant's origin or a stranger's.
+    const r = await registering(s, 'tk-pk-origin-reg');
+    const answers: Response[] = [];
+    for (const origin of [`https://${t.host}`, 'https://evil.example']) {
+      const { verified } = await s.register(r.jar, s.newKey(), { origin });
+      expect(verified?.status, origin).toBe(400);
+      answers.push(verified as Response);
+    }
+    await r.unchanged(...answers);
+    // Sign-in: a registered passkey's answer for another origin.
+    const p = await s.personWithPasskey('tk-pk-origin-in');
+    for (const origin of [`https://${t.host}`, 'https://evil.example']) {
+      const res = await s.signInWithPasskey(new Jar(), p.key, { origin, counter: 5 });
+      await refusedSignIn(p.email, p.userId, res, 1);
+    }
+  });
+
+  it('takeover: passkey: response for another rpID', async () => {
+    const s = passkeySetup();
+    const parent = appHost().split('.').slice(1).join('.');
+    const tenantHost = `${unique('tkpk')}.${parent}`;
+    const r = await registering(s, 'tk-pk-rpid-reg');
+    const answers: Response[] = [];
+    for (const rpID of [parent, tenantHost]) {
+      const { verified } = await s.register(r.jar, s.newKey(), { rpID });
+      expect(verified?.status, rpID).toBe(400);
+      answers.push(verified as Response);
+    }
+    await r.unchanged(...answers);
+    const p = await s.personWithPasskey('tk-pk-rpid-in');
+    for (const rpID of [parent, tenantHost]) {
+      const res = await s.signInWithPasskey(new Jar(), p.key, { rpID, counter: 5 });
+      await refusedSignIn(p.email, p.userId, res, 1);
+    }
+  });
+
+  it('takeover: passkey: no user verification', async () => {
+    const s = passkeySetup();
+    const r = await registering(s, 'tk-pk-uv-reg');
+    const { verified } = await s.register(r.jar, s.newKey({ userVerified: false }));
+    expect(verified?.status).toBe(400);
+    await r.unchanged(verified as Response);
+    const p = await s.personWithPasskey('tk-pk-uv-in');
+    const res = await s.signInWithPasskey(new Jar(), p.key, { userVerified: false, counter: 5 });
+    await refusedSignIn(p.email, p.userId, res, 1);
+  });
+
+  it('takeover: passkey: counter went back', async () => {
+    const s = passkeySetup();
+    const p = await s.personWithPasskey('tk-pk-counter');
+    // A sign-in moves the stored counter to 7.
+    const used = await s.signInWithPasskey(new Jar(), p.key, { counter: 7 });
+    expect(used.status).toBe(200);
+    await sql('delete from auth.session where user_id = $1::uuid', [p.userId]);
+    expect((await passkeysOf(p.userId)).map((k) => k.counter)).toEqual([7]);
+    // A cloned key answering with the same counter or an older one.
+    for (const counter of [7, 3]) {
+      const res = await s.signInWithPasskey(new Jar(), p.key, { counter });
+      await refusedSignIn(p.email, p.userId, res, 7);
+    }
+  });
+
+  it('takeover: passkey: registration in a session older than 15 minutes', async () => {
+    const s = passkeySetup();
+    const r = await registering(s, 'tk-pk-fresh');
+    // The options of a fresh session, then the sign-in falls 16 minutes back: our gate, not the
+    // library's (which measures from the row's `created_at`, left as it is).
+    const key = s.newKey();
+    const options = await s.registerOptions(r.jar);
+    expect(options.status).toBe(200);
+    await sql(
+      `update auth.session set authenticated_at = now() - interval '16 minutes'
+        where user_id = $1::uuid`,
+      [r.userId],
+    );
+    const stale = await sessionsOf(r.userId);
+    const verified = await s.send(r.jar, '/passkey/verify-registration', {
+      response: key.register((await bodyOf(options)) as never),
+    });
+    const again = await s.registerOptions(r.jar);
+    for (const res of [verified, again]) {
+      expect(res.status).toBe(403);
+      expect(await bodyOf(res)).toMatchObject({ code: 'SIGNIN_REQUIRED', reason: 'fresh' });
+    }
+    expect(await passkeysOf(r.userId)).toEqual([]);
+    expect(await sessionsOf(r.userId)).toEqual(stale);
+    expect(s.notices).toEqual([]);
+  });
+
+  it('takeover: passkey: registration in an enrolment-only session', async () => {
+    const s = passkeySetup();
+    // A workspace that requires a second factor: its emailed-code session is enrolment-only.
+    const t = await seedTenant({
+      subdomain: unique('tkpk'),
+      plan: 'standard',
+      users: [`${unique('tk-pk-pending')}@example.test`],
+    });
+    await features(t.tenantId, ['signin.methods', 'signin.policy']);
+    await policyRow(t.tenantId, { methods: ['email-code'], secondFactor: 'required' });
+    const email = Object.keys(t.users)[0] as string;
+    const userId = t.users[email] as string;
+    const jar = new Jar();
+    expect((await s.signInByCode(jar, email, t.host)).status).toBe(200);
+    expect((await s.sessionOf(jar, t.host))?.pending).toBe('second-factor');
+    const sessions = await sessionsOf(userId);
+    // Its cookie on the platform address's passkey routes.
+    const options = await s.registerOptions(jar);
+    expect(options.status).toBe(403);
+    expect(await bodyOf(options)).toMatchObject({
+      code: 'SIGNIN_REQUIRED',
+      reason: 'second-factor',
+    });
+    const verified = await s.send(jar, '/passkey/verify-registration', {
+      response: s.newKey().register({
+        challenge: 'AAAA',
+        rp: { name: 'ERP', id: appHost() },
+        user: { id: 'AAAA', name: email, displayName: email },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+      }),
+    });
+    expect(verified.status).toBe(403);
+    // And on the workspace's own host the routes do not exist.
+    const onTenant = await s.registerOptions(jar, t.host);
+    expect(onTenant.status).toBe(404);
+    expect(await passkeysOf(userId)).toEqual([]);
+    expect(await sessionsOf(userId)).toEqual(sessions);
+    expect(s.notices).toEqual([]);
+  });
+
+  it('takeover: passkey: registration in a session without a second factor', async () => {
+    const s = passkeySetup();
+    const r = await registering(s, 'tk-pk-weak');
+    await s.enrol(r.jar);
+    const options = await s.registerOptions(r.jar);
+    expect(options.status).toBe(200);
+    // The session no longer holds the authenticator its person has (a session from before the
+    // enrolment that outlived it): it counts as absent.
+    await sql(`update auth.session set methods = '{email-code}' where user_id = $1::uuid`, [
+      r.userId,
+    ]);
+    const weak = await sessionsOf(r.userId);
+    s.notices.length = 0;
+    const verified = await s.send(r.jar, '/passkey/verify-registration', {
+      response: s.newKey().register((await bodyOf(options)) as never),
+    });
+    const again = await s.registerOptions(r.jar);
+    for (const res of [verified, again]) {
+      expect(res.status).toBe(401);
+      expect(await bodyOf(res)).toMatchObject({ code: 'second_factor_required' });
+    }
+    expect(await passkeysOf(r.userId)).toEqual([]);
+    expect(await sessionsOf(r.userId)).toEqual(weak);
+    expect(s.notices).toEqual([]);
+  });
+
+  it("takeover: passkey: deleting another person's passkey", async () => {
+    const s = passkeySetup();
+    const victim = await s.personWithPasskey('tk-pk-del-victim');
+    const [theirs] = await passkeysOf(victim.userId);
+    const r = await registering(s, 'tk-pk-del-attacker');
+    const refused = await s.send(r.jar, '/passkey/delete-passkey', { id: theirs?.id });
+    expect(refused.status).toBe(401);
+    await r.unchanged(refused);
+    expect(await passkeysOf(victim.userId)).toEqual([theirs]);
+    await expectNoSession(victim.email, refused);
+    // The victim's passkey still signs the victim in.
+    const still = await s.signInWithPasskey(new Jar(), victim.key);
+    expect(still.status).toBe(200);
   });
 });

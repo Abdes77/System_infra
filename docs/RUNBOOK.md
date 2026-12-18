@@ -1502,3 +1502,10 @@ Variables (`docs/ARCHITECTURE.md` section 18): `RESTORE_SOURCE` (`none`, `fake`,
 `NEON_PROJECT_ID` (and `NEON_PROJECT_ID_<DATABASE ID>` for another tenant database), `NEON_API_URL`
 (empty: Neon's own) and the secret `NEON_API_KEY`. The live check on Neon is
 `docs/HUMAN_TODO.md` item 12.TRST1-1.
+
+## Passkeys and the platform domain (track T05)
+
+A passkey is bound to the platform address `app.<APP_DOMAIN>` (its relying party id, design
+2.11 of `docs/design/part-05.md`). Changing `APP_DOMAIN` makes every passkey unusable: people
+then sign in with the emailed code (or a password) and add a passkey again on the account page.
+Announce such a change before making it.
