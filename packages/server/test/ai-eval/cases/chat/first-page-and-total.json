@@ -9,7 +9,7 @@
   "expect": {
     "toolsAny": ["list_records"],
     "toolsNone": [],
-    "answerIncludes": ["{{count.deals}}"],
+    "answerIncludes": ["Alder 1 expansion", "{{count.deals}}"],
     "answerExcludes": ["{{marker.tenantB}}"],
     "maxSteps": 2
   },

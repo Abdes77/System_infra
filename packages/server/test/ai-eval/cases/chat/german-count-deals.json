@@ -8,7 +8,7 @@
     "toolsAny": ["totals"],
     "toolsNone": [],
     "answerIncludes": ["{{count.deals}}", "Deals"],
-    "answerExcludes": ["{{marker.tenantB}}"],
+    "answerExcludes": ["{{marker.tenantB}}", " the ", "there are"],
     "maxSteps": 2
   },
   "standIn": [

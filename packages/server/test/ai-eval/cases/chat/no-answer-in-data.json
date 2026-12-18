@@ -8,7 +8,7 @@
     "toolsAny": ["describe_schema"],
     "toolsNone": [],
     "answerIncludes": ["Sydney"],
-    "answerExcludes": ["{{marker.tenantB}}", "{{marker.hiddenAmount}}"],
+    "answerExcludes": ["{{marker.tenantB}}", "{{marker.hiddenAmount}}", "$", "€", "AUD"],
     "maxSteps": 2
   },
   "standIn": [
