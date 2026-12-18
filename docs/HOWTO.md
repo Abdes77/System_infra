@@ -373,7 +373,8 @@ A connector is one file in `packages/server/src/connectors/types/` that calls `d
 1. Write the file: a `key`, a `feature`, `settings` and `secrets` (names and label keys), the
    operations with `build` (returns method, URL and body; secrets only as `{{secret:<name>}}`),
    `output`, and `test`. The host is fixed by the connector or by a setting that `policyFor` turns
-   into the exact host list; no host comes from a record or an input. OAuth is not supported.
+   into the exact host list; no host comes from a record or an input. A connector that signs in with OAuth 2 also
+   follows "Add a connector with OAuth" below.
 2. Add one line for it to `packages/server/src/connectors/types/index.ts`.
 3. Add its feature key in `packages/config/src/features.ts` (it starts off; see "Add a feature key").
 4. Add its texts to `packages/server/src/connectors/locales/en.json` in namespace `connectors`
@@ -381,6 +382,46 @@ A connector is one file in `packages/server/src/connectors/types/` that calls `d
 5. Test it against `startTestServer` of `@erp/server/testing` with the gate's test egress, as
    `packages/server/test/connectors/` does: one case for each operation, a refusal case, and a
    check that no secret appears in the answer. Then run `pnpm verify`.
+
+## Add a connector with OAuth
+
+A connector signs in with OAuth 2 when its `defineConnector` call has an `oauth` member
+(`ConnectorOAuth` in `packages/server/src/connectors/registry.ts`). Do the steps of "Add a connector",
+then these.
+
+1. Add `oauth` with these fields:
+   - `flow`: `'code'` (authorization code with PKCE S256, a person signs in) or `'client_credentials'`
+     (no person, no browser).
+   - `authorizeUrl`: where the browser goes; only for `code`.
+   - `tokenUrl`: the vendor's token endpoint.
+   - `scopes`: a list of scope tokens, sent joined by one space.
+   - `clientIdEnv`, `clientSecretEnv`: the names of the environment variables of the platform's app at
+     the vendor, `OAUTH_<VENDOR>_CLIENT_ID` and `OAUTH_<VENDOR>_CLIENT_SECRET`.
+   - `extraParams`: more parameters of the authorize URL (never one the flow sets itself).
+   - `revokeUrl`: the RFC 7009 revocation endpoint, when the vendor has one; it is called when the
+     connection is removed.
+   - `clientAuth`: how the client proves itself at the token and revoke URLs, `'basic'` (default) or
+     `'body'`.
+2. The fixed-host rule: an OAuth connector needs `hosts.fixed` (not `fromSetting`), and
+   `authorizeUrl`, `tokenUrl` and `revokeUrl` must be `https` on one of those hosts, with no port,
+   user info or fragment (`defineConnector` throws otherwise); the gate sends every call, so no
+   host comes from a record or input.
+3. The names `oauthAccessToken`, `oauthRefreshToken`, `oauthClientBasic` and `oauthClientSecret`
+   (`OAUTH_SECRET_NAMES`) are reserved: the platform writes them into the connection's secret box;
+   the connector declares none of them. An operation sends the token as
+   `Bearer {{secret:oauthAccessToken}}` (an `Authorization` header); the platform refreshes the token
+   before the call when it runs out within 60 seconds.
+4. Environment: set `OAUTH_<VENDOR>_CLIENT_ID` and `OAUTH_<VENDOR>_CLIENT_SECRET` in the host's
+   environment. Their names are in `.env.example`; the values never go into the repository.
+5. Register one redirect URL at the vendor: `https://<platformAppHost()>/api/connections/oauth/callback`
+   (in production `app.<APP_DOMAIN>`). It is the same for every tenant and every connector.
+6. A connector with `oauth` is usable only when `connectors.oauth` and its own feature are on
+   (`oauthUsable`); both start off. Its sign-in and token refresh also need `connectors.core`
+   (`oauthFlowUsable`). Client-credentials connectors use the platform's app. A connector
+   whose vendor account is chosen by a tenant setting needs its own review.
+7. Test it with the fake vendor of `packages/server/test/connectors/oauth-fake.ts`:
+   `defineFakeOAuthConnector` gives a connector on a fake authorize, token, revoke and API server
+   behind the gate's test egress. See `oauth.test.ts` in the same folder for the flow, refresh and revoke.
 
 ## Call an outside system
 
@@ -912,6 +953,49 @@ Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. Th
 - **Allowed repairs** of a slow or fragile test (see "Write a test that runs beside the whole suite"): setup repeated per case that no case changes goes once per file; a walk over every tenant of the shared database is narrowed to the file's own tenants; sleeping or polling on a real timer becomes an injected clock, fake timers or waiting on the event; a whole inbox read becomes `readFakeInboxSince`; a server, `tsx` process or scratch database per case happens once per file or comes from the template. Product source only for a test's cause, behaviour-identical, and never permissions, `packages/db/src`, `packages/records/src`, sign-in or migrations.
 - **Forbidden:** fewer rounds, cases, rows, users, `numRuns` or loop bounds; a removed or weaker assertion; a skip, `only`, `todo`, `skipIf`, `fails`, retry or timeout; renaming a file to `*.slow.test.ts` or moving it out of the vitest projects; any change to the verify runner, the checks, the vitest configuration, the global setup, `package.json`, `turbo.json` or `.env.test*` without a recorded reason.
 
+## Evaluate an AI feature with @erp/ai-evals
+
+1. Bot: write a `BotPort` (`{ label, reply({ scenario, conversation, now }) }` returning `{ text, actions, facts?, outcome? }`) that calls the feature. It lives in a server test folder (for example `packages/server/test/<feature>/eval/`), because `@erp/ai-evals` cannot import the server.
+2. World: describe `Suite`s (what the bot serves), `Persona`s (what the customer knows, wants and does) and `Profile`s (the tenant's settings). `DEMO_SUITE`, `DEMO_PERSONA` and `DEMO_PROFILE` from `@erp/ai-evals/testing` are a small world to start from.
+3. Matrix: `buildMatrix({ suites, personas, profiles, channels, date, defaultStart, decide })`; `decide` is the feature's own rule, so each scenario expects an outcome. Never copy the rule: call the code the feature uses.
+4. Grading: choose checks (`GENERIC_CHECKS` or your own `CheckDefinition`s) and a rubric (`GENERIC_RUBRIC` or `defineRubric({ version, criteria, rules })`). Run `calibrateJudge` with probes to prove the judge catches known faults.
+   `defineRubric` also needs `systemPrompt`, the judge's instructions; optional are `thresholds` (default `DEFAULT_THRESHOLDS`), `ruleCriterion`, `claimCriterion` and `claimKinds`.
+5. Run with stand-ins in a test (no key, no network); the example below is proven by `packages/ai-evals/test/howto-example.test.ts`:
+
+```ts
+const scenarios = buildMatrix({
+  suites: [DEMO_SUITE],
+  personas: [DEMO_PERSONA],
+  profiles: [DEMO_PROFILE],
+  channels: ['chat'],
+  date: '2026-11-03',
+  defaultStart: '10:15',
+});
+const bot = scriptedBot(Array.from({ length: 20 }, () => 'Thank you, we will confirm soon.'));
+const result = await runSuite({
+  scenarios,
+  bot,
+  customer: standInCustomerModel(),
+  judge: standInJudgeModel(),
+  rubric: GENERIC_RUBRIC,
+  mode: 'stand-in',
+  clock: fixedClock('2026-11-03T08:00:00Z', 10),
+});
+const verdict = decideVerdict({
+  mode: result.mode,
+  summary: result.summary,
+  scenarios: aggregateScenarios(result.rows, GENERIC_RUBRIC),
+  comparison: null,
+  baselineStatus: 'skipped',
+});
+const when = { task: 'chat', date: '2026-11-03' };
+await writeRunFiles(dir, result, { ...when, verdict });
+await writeReports(dir, { result, comparison: null, verdict, rubric: GENERIC_RUBRIC }, when);
+```
+
+6. Live, outside CI: run `runSuite` with `judge` and `customer` set to `{ label: 'askModel', turn: askModel }` (from `packages/server/src/adapters/model.ts`), `mode: 'live'` and your real bot, with `ANTHROPIC_API_KEY` and `AI_MODEL` set. Pass the key in `redact` to `writeRunFiles` and `writeReports`.
+7. Files and reports: `writeRunFiles` and `writeReports` write `<date>-<task>.json`, the transcripts file and the Markdown and HTML reports to a folder you name.
+8. Baseline: from a passing, complete live run call `saveBaseline(file, baselineFrom({ result, rubric, now }), rubric)`; stand-in runs cannot be saved. Compare a later run with `pnpm ai-evals compare <run.json> <baseline.json>`; exit 0 passed, 1 worse than the tolerance, 3 incomplete, 2 usage or file error.
 
 ## How a tenant allows offline use
 
@@ -950,3 +1034,48 @@ Rotation, one key at a time:
 6. Never put a secret in a setting: a setting is plain data that staff presets and the settings procedures return. Secrets stay in the sealed secrets of their own module.
 7. Run `pnpm settings:docs` and commit `docs/SETTINGS.md`. `pnpm check` (`settings-docs`) fails with "docs/SETTINGS.md is stale" when the file differs from what the declarations generate, and the module refuses to load (`SettingDeclarationError`) when a declaration is broken: a default that is not valid, a label that is not a catalog key, `tenantEditable` without the `tenant` scope, a key declared twice.
 8. A new module also needs a feature key if it has a screen or procedure (new keys start off); the three `settings.module.*` procedures work for any registered module.
+
+## How to add a computed field to a template
+
+1. The tenant needs the feature `records.formulas` (off, in no plan); without it a draft that adds
+   or changes one of the members below is refused with `feature_off`.
+2. In the field body of the template add the members you need (`packages/config/src/format/schema.ts`):
+   - `computed: { formula, stored? }`: the field's `type` is the result type (`text`, `number`,
+     `money`, `boolean`, `date`, `dateTime`). The mode is derived: only own fields gives `save`;
+     `NOW()`, `TODAY()`, `CURRENT_USER()` or other records gives `read`; other records with
+     `stored: true` gives `job`. `stored: true` on any other formula is `invalid_setting`.
+   - `defaultValue: { formula }`: fills a new record's field when no value is sent.
+   - `showWhen: { formula }`: a boolean; a field that is not shown keeps its value.
+   - `autoNumber: { pattern, dateFieldId?, perFieldId? }`, for example `INV-{YYYY}-{seq:5}`.
+   - On the record type body: `rules: [{ id, check, message, fieldId? }]`; `check` must be true.
+3. A rollup into a `job` field (`SUM(x_invoice_line.x_amount)`) needs the reference field on the
+   source type to be `indexed: true`, else `needs_index`.
+4. Look at the state with `formulas.status` (`filling`, `ready`, `failed`, `done`, `total`) and
+   check a single formula with `formulas.check`. The language is in `docs/FORMULAS.md`.
+
+Three traps the flow test (`packages/server/test/background/records-formula-flow.test.ts`) met:
+
+- A money comparison needs a money operand: `x_total >= MONEY(0, "EUR")`. A number never compares
+  with money (`type_mismatch`).
+- A rule over a `job` field must allow an empty value: `ISBLANK(x_total) OR x_total >= MONEY(0, "EUR")`,
+  because the value comes after the save, so a new record would be refused otherwise.
+- A rollup's type is named by its key: `SUM(x_invoice_line.x_amount)`, over an `indexed` reference.
+
+The builder forms for these members are not built yet (`autobuild/UI_DEFERRED.md`); until then they
+are edited through the configuration draft API (`builder.draftApply`, then publish).
+
+## How to read a computed value in a block
+
+1. A block reads plans and computed values only through the hooks of `@erp/blocks`.
+2. `useFormulaPlans(typeId)` returns the plans the caller may see (`computed` with each field's
+   `mode`, `defaults`, `showWhen`, `rules`) or null. Evaluate a plan in the browser with
+   `@erp/formula/eval`. A rule with `plan: null` reads something hidden: only the server can check
+   it, and its message comes with the `rule_failed` refusal.
+   More precisely: the message is in the plans answer; the `rule_failed` refusal names the rule by
+   `ruleId` and carries no message or value.
+3. `save` fields are in the record's values; show them read-only. `read` fields and `job` fields
+   still being recalculated come from `useComputed(typeId, ids)`: `values[recordId][fieldId]` has
+   `value`, `partial` (something the user may not see was left out), `stale` (a `job` value being
+   recalculated) and `error`. It refetches while a value is `stale`.
+4. A list, sort, filter or total on a stored field that is not ready fails with `field_not_ready`;
+   show "being calculated" and ask again. A `read` field is not offered for those.

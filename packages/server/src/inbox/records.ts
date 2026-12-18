@@ -104,6 +104,8 @@ export async function inboxRecords(
     update: async (typeId, id, input) => inner.update(only(typeId), id, input),
     remove: async (typeId, id, input) => inner.remove(only(typeId), id, input),
     history: async (typeId, id, opts) => inner.history(only(typeId), id, opts),
+    computed: async (typeId, ids, fieldIds) => inner.computed(only(typeId), ids, fieldIds),
+    recompute: async (typeId, ids) => inner.recompute(only(typeId), ids),
   };
   return { store: Object.freeze(store), bindings };
 }

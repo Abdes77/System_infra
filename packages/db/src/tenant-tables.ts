@@ -70,6 +70,12 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   workflow_approvals: { restore: 'restore' },
   workflow_approval_assignees: { restore: 'restore' },
   workflow_schedules: { restore: 'restore' },
+  // T07D: the state of each stored computed field and the record each source row of a stored
+  // rollup last counted for, derived from the configuration and the records they go back with
+  // (as `record_index_fields`); the republished configuration's `config.published` starts
+  // `formula.reconcile`, which compares each field's formula hash anew.
+  computed_fields: { restore: 'restore' },
+  formula_links: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },
@@ -82,6 +88,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   email_senders: { restore: 'keep' },
   email_settings: { restore: 'keep' },
   integration_connections: { restore: 'keep' },
+  // TOAU: the OAuth token metadata of a connection, kept with the tokens in its secret box.
+  integration_oauth: { restore: 'keep' },
   connector_calls: { restore: 'keep' },
   push_subscriptions: { restore: 'keep' },
   device_settings: { restore: 'keep' },
@@ -100,6 +108,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   workflow_usage: { restore: 'keep' },
   // counter: sequences of issued numbers.
   record_counters: { restore: 'counter', columns: ['next_value'] },
+  // T07D: the counters of number patterns, one per field and scope (period, `perFieldId` value).
+  record_counter_scopes: { restore: 'counter', columns: ['next_value'] },
   // guard: a run is refused when the tenant's live rows differ from the snapshot's.
   storage_state: { restore: 'guard' },
   // transient: the run's own working rows, and working rows of another process that are no

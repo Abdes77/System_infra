@@ -281,6 +281,28 @@ export interface PlatformApi {
   /** The tenant's routes, by kind and account id (the reconcile job). */
   inbox_routes_of(tenantId: string): Promise<InboxRoute[]>;
   /**
+   * Stores a new OAuth state of the tenant's connection: its SHA-256 (hex) and the sealed PKCE
+   * verifier. Removes the tenant's states older than 10 minutes first. `TENANT_NOT_FOUND` for an
+   * unknown or closed tenant, `OAUTH_STATE_LIMIT` when it holds 20 live states; a stored hash is
+   * never overwritten (the unique violation, 23505).
+   */
+  oauth_state_put(
+    stateHash: string,
+    tenantId: string,
+    connectionId: string,
+    box: JsonObject,
+  ): Promise<void>;
+  /**
+   * The state of that hash when it is less than 10 minutes old and its tenant active, else null.
+   * Consumes nothing.
+   */
+  oauth_state_peek(stateHash: string): Promise<OAuthState | null>;
+  /**
+   * Deletes the state of that hash and answers it when it was less than 10 minutes old and its
+   * tenant active, else null (an expired state is deleted all the same). Answers a state once.
+   */
+  oauth_state_take(stateHash: string): Promise<OAuthState | null>;
+  /**
    * Every setting of one preset (`plan:<plan key>` or a named preset), ordered by module and key;
    * an unknown preset has none. Presets are platform data of no tenant (track TSET).
    */
@@ -291,6 +313,13 @@ export interface PlatformApi {
    * `plan:<plan key>` from the tenant runtime.
    */
   module_setting_preset_name(tenantId: string): Promise<string | null>;
+}
+
+/** What `oauth_state_peek` and `oauth_state_take` answer: the verifier stays sealed. */
+export interface OAuthState {
+  tenantId: string;
+  connectionId: string;
+  codeVerifierBox: JsonObject;
 }
 
 /** One setting of a preset (`platform.module_setting_presets`), as `module_setting_presets_of` answers it. */
@@ -423,7 +452,8 @@ export type PlatformErrorCode =
   | 'DOMAIN_TAKEN'
   | 'DOMAIN_NOT_FOUND'
   | 'UNKNOWN_PROVIDER'
-  | 'ROUTE_TAKEN';
+  | 'ROUTE_TAKEN'
+  | 'OAUTH_STATE_LIMIT';
 
 // ---------- write path (tenancy.md §5) ----------
 
@@ -554,6 +584,9 @@ export interface ValidationIssue {
   path: string;
   code: string;
   message?: string;
+  /** The rule of a record type that refused the save (`rule_failed`, `rule_error`; design
+   * part-07 2.24): the client shows the configuration's message of that rule. */
+  ruleId?: string;
 }
 export class ValidationError extends Error {
   readonly code = 'VALIDATION';

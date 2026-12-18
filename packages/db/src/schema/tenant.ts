@@ -385,6 +385,41 @@ export const integrationConnections = tenantSchema.table(
   ],
 );
 
+/**
+ * The metadata of one connection's OAuth tokens (track TOAU, 3740_integration_oauth); the tokens
+ * are in the connection's secret box. `connectedAt` is set only by the token store.
+ */
+export const integrationOauth = tenantSchema.table(
+  'integration_oauth',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    connectionId: uuid('connection_id').notNull(),
+    flow: text('flow').notNull(),
+    expiresAt: at('expires_at'),
+    scopes: text('scopes').array().notNull().default(sql`'{}'::text[]`),
+    connectedAt: at('connected_at'),
+    connectedBy: uuid('connected_by'),
+    refreshedAt: at('refreshed_at'),
+    refreshFailedAt: at('refresh_failed_at'),
+    refreshFailedCode: text('refresh_failed_code'),
+    refreshLeaseId: uuid('refresh_lease_id'),
+    refreshLeaseUntil: at('refresh_lease_until'),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.connectionId] }),
+    check('integration_oauth_flow_check', sql`${t.flow} in ('code', 'client_credentials')`),
+    check('integration_oauth_scopes_count', sql`cardinality(${t.scopes}) <= 100`),
+    check(
+      'integration_oauth_failed_code_pattern',
+      sql`${t.refreshFailedCode} is null or ${t.refreshFailedCode} ~ '^[a-z0-9_]{1,60}$'`,
+    ),
+    check('integration_oauth_version_min', sql`${t.version} >= 1`),
+    index('integration_oauth_expiry_idx').on(t.tenantId, t.expiresAt),
+  ],
+);
+
 /** One row per call a connection made (docs/design/part-08.md §3.1, 0801_connector_calls). */
 export const connectorCalls = tenantSchema.table(
   'connector_calls',
@@ -852,6 +887,26 @@ export const recordCounters = tenantSchema.table(
   (t) => [
     primaryKey({ columns: [t.tenantId, t.fieldId] }),
     check('record_counters_next_min', sql`${t.nextValue} >= 1`),
+  ],
+);
+
+/**
+ * The next number of an auto-number field with a pattern, per scope `<period>|<per>` (part 7,
+ * migration 0742; docs/design/part-07.md 2.27, 3.3).
+ */
+export const recordCounterScopes = tenantSchema.table(
+  'record_counter_scopes',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fieldId: uuid('field_id').notNull(),
+    scope: text('scope').notNull(),
+    typeId: uuid('type_id').notNull(),
+    nextValue: bigint('next_value', { mode: 'number' }).notNull().default(1),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.fieldId, t.scope] }),
+    check('record_counter_scopes_scope_max', sql`char_length(${t.scope}) <= 120`),
+    check('record_counter_scopes_next_min', sql`${t.nextValue} >= 1`),
   ],
 );
 
@@ -1421,6 +1476,44 @@ export const activity = tenantSchema.table(
     check('activity_data_size', sql`octet_length(${t.data}::text) <= 2000`),
     check('activity_data_object', sql`jsonb_typeof(${t.data}) = 'object'`),
     index('activity_record_idx').on(t.tenantId, t.typeId, t.recordId, t.at.desc(), t.id),
+  ],
+);
+
+// The state of a stored computed field (part 7, migration 0740; docs/design/part-07.md 3.3).
+export const computedFields = tenantSchema.table(
+  'computed_fields',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fieldId: uuid('field_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    formulaHash: text('formula_hash').notNull(),
+    state: text('state').notNull(),
+    cursor: uuid('cursor'),
+    done: bigint('done', { mode: 'number' }).notNull().default(0),
+    total: bigint('total', { mode: 'number' }),
+    error: text('error'),
+    startedAt: at('started_at').notNull().defaultNow(),
+    finishedAt: at('finished_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.fieldId] }),
+    check('computed_fields_state_check', sql`${t.state} in ('filling', 'ready', 'failed')`),
+  ],
+);
+
+// The record each source row of a stored rollup last counted for (part 7, migration 0741;
+// docs/design/part-07.md 3.3).
+export const formulaLinks = tenantSchema.table(
+  'formula_links',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fieldId: uuid('field_id').notNull(),
+    sourceRecordId: uuid('source_record_id').notNull(),
+    targetRecordId: uuid('target_record_id').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.fieldId, t.sourceRecordId] }),
+    index('formula_links_target_idx').on(t.tenantId, t.fieldId, t.targetRecordId),
   ],
 );
 
