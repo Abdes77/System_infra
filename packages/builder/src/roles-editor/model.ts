@@ -58,7 +58,11 @@ function allowing(when: Expr | undefined, from: TypeRule[RuleAction]): ActionRul
   };
 }
 
-/** What is left of a type rule: only allowed actions (with their condition and links) and its fields. */
+/**
+ * What is left of a type rule: only allowed actions (with their condition and links), its fields
+ * and its tag rules (`tags`, design part 12, 2.12), which the editor has no control for and keeps
+ * as they are: dropping one would widen the role.
+ */
 function tidy(rule: TypeRule): TypeRule | undefined {
   const out: TypeRule = {};
   for (const action of RULE_ACTIONS) {
@@ -66,6 +70,7 @@ function tidy(rule: TypeRule): TypeRule | undefined {
     if (r && r.allow === true) out[action] = allowing(r.when, r);
   }
   if (rule.fields && Object.keys(rule.fields).length > 0) out.fields = rule.fields;
+  if (rule.tags !== undefined) out.tags = rule.tags;
   return Object.keys(out).length > 0 ? out : undefined;
 }
 

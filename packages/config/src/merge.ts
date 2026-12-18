@@ -181,7 +181,16 @@ const MEMBERS: Record<ObjectKind, Record<string, Member>> = {
     roles: 'whole',
     feature: 'whole',
   },
-  role: { name: 'text', grants: 'grants', rules: 'rules', homePageId: 'whole', order: 'whole' },
+  // Part 12, 2.12: a role's `tagRules` are one unit; a type rule's `tags` are one unit of the rule
+  // (`/rules/<typeId>/tags`).
+  role: {
+    name: 'text',
+    grants: 'grants',
+    rules: 'rules',
+    homePageId: 'whole',
+    order: 'whole',
+    tagRules: 'whole',
+  },
   theme: {
     appName: 'whole',
     shortName: 'whole',
@@ -213,7 +222,8 @@ const MEMBERS: Record<ObjectKind, Record<string, Member>> = {
   },
 };
 const COLOR_KEYS: readonly string[] = ['primary', 'accent'];
-const ACTIONS: readonly string[] = RULE_ACTIONS;
+/** The members of a type rule that are one unit each (`/rules/<typeId>/<member>`). */
+const RULE_UNITS: readonly string[] = [...RULE_ACTIONS, 'tags'];
 const GRANTS: readonly string[] = GRANT_KEYS;
 
 const memberOf = (kind: ObjectKind, member: string): Member | undefined => {
@@ -264,7 +274,7 @@ function parsePath(kind: ObjectKind, path: unknown, strict: boolean): PathRef | 
     case 'rules':
       if (strict && !ID_PATTERN.test(a)) return null;
       if (rest.length === 1) return { at: 'rule', typeId: a };
-      if (rest.length === 2 && (strict ? ACTIONS.includes(b) : b !== 'fields')) {
+      if (rest.length === 2 && (strict ? RULE_UNITS.includes(b) : b !== 'fields')) {
         return { at: 'ruleKey', typeId: a, key: b };
       }
       if (rest.length === 3 && b === 'fields' && (!strict || ID_PATTERN.test(c))) {
@@ -1091,7 +1101,7 @@ function diffRules(before: unknown, after: unknown, out: Draft): void {
       const x = own(b, key);
       const y = own(a, key);
       if (same(x, y)) continue;
-      if (ACTIONS.includes(key)) parts.push([`/rules/${typeId}/${key}`, y]);
+      if (RULE_UNITS.includes(key)) parts.push([`/rules/${typeId}/${key}`, y]);
       else if (key === 'fields' && plainOrAbsent(x) && plainOrAbsent(y)) {
         for (const fieldId of keysOf(x, y)) {
           if (!same(own(x, fieldId), own(y, fieldId))) {

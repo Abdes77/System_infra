@@ -97,6 +97,8 @@ export const typeRuleSchema = z.object({
   update: roleAccessRuleSchema.optional(),
   delete: roleAccessRuleSchema.optional(),
   fields: z.record(z.string(), z.enum(['hidden', 'readonly'])).optional(),
+  // Part 12 (configuration.md §2.8): the tag rules of the type, judged by `@erp/config`.
+  tags: z.record(z.string(), z.enum(['hidden', 'readonly'])).optional(),
 });
 export const roleRulesSchema = z.record(z.string(), typeRuleSchema);
 
@@ -224,6 +226,8 @@ export const roleBodySchema = z.object({
   rules: roleRulesSchema,
   homePageId: z.string().optional(),
   order: z.number().optional(),
+  // Part 12 (configuration.md §2.8): the role's tag rules, judged by `@erp/config`.
+  tagRules: z.record(z.string(), z.enum(['hidden', 'readonly'])).optional(),
 });
 /** Format 2 (configuration.md §2.9). */
 export const themeBodySchema = z.object({

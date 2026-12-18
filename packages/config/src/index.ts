@@ -47,6 +47,13 @@ export { PREVIEW_DRAFT_KINDS, previewDoc } from './preview.ts';
 export { resolveConfig } from './resolve.ts';
 export { type RoleAppUnits, roleAppUnits } from './role-apps.ts';
 export {
+  expandedRoleDef,
+  liveRoleDef,
+  type RoleSchemas,
+  type RoleSource,
+  roleDefChanged,
+} from './role-compare.ts';
+export {
   checkerFor,
   resetWorkflowCheckCache,
   WORKFLOW_CHECK_CACHE_MAX,

@@ -17,6 +17,7 @@ import {
   OBJECT_KINDS,
   PAGE_PARAMS_MAX,
   PAGE_VARS_MAX,
+  TAG_RULES_MAX,
   TEXT_MAX,
   VIEW_COLUMNS_MAX,
   VIEW_MEASURES_MAX,
@@ -252,12 +253,20 @@ const accessRule = z.strictObject({
     .max(VIA_BRANCHES_MAX)
     .optional(),
 });
+/**
+ * Tag rules (design part 12, 2.12): at most `TAG_RULES_MAX` entries, each a tag of `TAG_PATTERN`
+ * to `hidden` or `readonly`. Used for a role's `tagRules` and a type rule's `tags`.
+ */
+const tagRuleMap = z
+  .record(z.string().regex(TAG_PATTERN), z.enum(['hidden', 'readonly']))
+  .refine((m) => Object.keys(m).length <= TAG_RULES_MAX);
 const typeRule = z.strictObject({
   read: accessRule.optional(),
   create: accessRule.optional(),
   update: accessRule.optional(),
   delete: accessRule.optional(),
   fields: z.record(idSchema, z.enum(['hidden', 'readonly'])).optional(),
+  tags: tagRuleMap.optional(),
 });
 export const roleBodySchema = z.strictObject({
   name: localizedTextSchema,
@@ -265,6 +274,7 @@ export const roleBodySchema = z.strictObject({
   rules: z.record(idSchema, typeRule),
   homePageId: idSchema.optional(),
   order: z.number().refine(Number.isFinite).optional(),
+  tagRules: tagRuleMap.optional(),
 });
 
 /** A text of `min` to `max` characters (code points, as §2.1 counts). */

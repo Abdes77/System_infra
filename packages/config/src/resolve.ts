@@ -20,6 +20,7 @@ import {
   effectivePolicy,
   type FormulaPlace,
   formulaReadsHidden,
+  type SchemaView,
   SYSTEM_FIELDS,
   type TypePolicy,
 } from '@erp/records/model';
@@ -320,8 +321,16 @@ export function resolveConfig(
   const effective = effectiveConfig(input);
   const { objects } = effective;
 
+  // The schema of this stack, made once: the tag rules of the held roles are expanded with it
+  // (design part 12, 2.12), and the policy is made effective on it when the stack has formulas.
+  let schemaView: SchemaView | undefined;
+  const schemaOf = (): SchemaView => {
+    schemaView ??= toSchemaView(effective);
+    return schemaView;
+  };
+
   // §5.5
-  const heldRoles = user.id === null ? [] : rolesOf({ objects }, roles);
+  const heldRoles = user.id === null ? [] : rolesOf(effective, roles, schemaOf);
   const heldRoleIds = heldRoles.map((r) => r.id);
   const held = new Set(heldRoleIds);
   // Only the id: the result is cached per held roles (`loader.ts`), so it never depends on a
@@ -330,7 +339,7 @@ export function resolveConfig(
   // hidden input is hidden, every computed field read-only, and a number pattern over a hidden
   // field hides its number field. Without formulas it is the same.
   const built = buildAccessPolicy(heldRoles, { id: user.id });
-  const schema = hasFormulas(objects) ? toSchemaView(effective) : undefined;
+  const schema = hasFormulas(objects) ? schemaOf() : undefined;
   const policy = schema === undefined ? built : effectivePolicy(built, schema);
   const hiddenFormulas = schema === undefined ? undefined : formulaReadsHidden(policy, schema);
   const grants = grantsOf(heldRoles);

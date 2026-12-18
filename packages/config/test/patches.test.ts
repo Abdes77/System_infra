@@ -12,7 +12,9 @@ import {
   type ConfigStack,
   type DraftOp,
   type DraftTarget,
+  diffBody,
   effectiveConfig,
+  isObjectPatch,
   isPatchEntry,
   type LiveObject,
   materialize,
@@ -458,5 +460,82 @@ describe('the tags of a field in a patch (one unit, as orgUnitDefault)', () => {
     const theirs = { ...from, tags: ['financial'] };
     const met = rebasePatch('field', from, theirs, patch.patch);
     expect(met.units.map((u) => [u.unit, u.status])).toEqual([['/tags', 'both']]);
+  });
+});
+
+// ---------- tag rules are units of a role (T12DS02a; docs/design/part-12.md 2.12) ----------
+
+describe("the tag rules of a role in a patch (`tagRules` one unit, a type rule's `tags` one unit)", () => {
+  const TICKET = id('3101');
+  const roleTags = { secret: 'hidden', personal: 'readonly' } as const;
+  const ruleTags = { financial: 'hidden' } as const;
+
+  it('an update of a template role stores `/tagRules` and `/rules/<type>/tags` as units; materialized and live they are kept', () => {
+    const [plain, withPatches] = targets();
+    const from = bodyOf('3502') as Record<string, unknown> & {
+      rules: Record<string, Record<string, unknown>>;
+    };
+    const tagged = structuredClone(from);
+    tagged.tagRules = { ...roleTags };
+    (tagged.rules[TICKET] as Record<string, unknown>).tags = { ...ruleTags };
+    const ops = [op('update', '3502', tagged)];
+    const stored = applyOps(withPatches, ops);
+    const entry = entryOf(stored, '3502') as unknown as PatchEntry;
+    expect(isPatchEntry(entry)).toBe(true);
+    expect(entry.patch).toEqual({
+      set: { '/tagRules': roleTags, [`/rules/${TICKET}/tags`]: ruleTags },
+    });
+    expect(materialize(withPatches.layers, stored)).toEqual(applyOps(plain, ops));
+    const stack = { layers: withPatches.layers, doc: stored };
+    expect(stackIssues(stack)).toEqual([]);
+    expect(live(stack, '3502')?.body).toEqual(tagged);
+
+    // Changed again, each map is replaced whole; taken away, the entry goes.
+    const fewer = structuredClone(tagged);
+    fewer.tagRules = { secret: 'hidden' };
+    const again = applyOps({ ...withPatches, doc: stored }, [op('update', '3502', fewer)]);
+    expect((entryOf(again, '3502') as unknown as PatchEntry).patch).toEqual({
+      set: { '/tagRules': { secret: 'hidden' }, [`/rules/${TICKET}/tags`]: ruleTags },
+    });
+    const back = applyOps({ ...withPatches, doc: stored }, [op('update', '3502', from)]);
+    expect(entryOf(back, '3502')).toBeUndefined();
+  });
+
+  it('the paths are strict: `/tagRules` and `/rules/<type id>/tags` only, never a single tag', () => {
+    expect(isObjectPatch('role', { set: { '/tagRules': roleTags } })).toBe(true);
+    expect(isObjectPatch('role', { set: { [`/rules/${TICKET}/tags`]: ruleTags } })).toBe(true);
+    expect(isObjectPatch('role', { set: { '/tagRules/secret': 'hidden' } })).toBe(false);
+    expect(isObjectPatch('role', { set: { [`/rules/${TICKET}/tags/secret`]: 'hidden' } })).toBe(
+      false,
+    );
+    expect(isObjectPatch('role', { set: { '/rules/not-an-id/tags': ruleTags } })).toBe(false);
+    // A diff names the units, not the whole rule.
+    const from = bodyOf('3502');
+    const rules = structuredClone(
+      (from as { rules: Record<string, Record<string, unknown>> }).rules,
+    );
+    (rules[TICKET] as Record<string, unknown>).tags = ruleTags;
+    expect(diffBody('role', from as never, { ...from, rules } as never)).toEqual({
+      set: { [`/rules/${TICKET}/tags`]: ruleTags },
+    });
+  });
+
+  it("a template upgrade that changes the rule's actions keeps the tenant tags of the rule", () => {
+    const from = bodyOf('3502') as Record<string, unknown> & {
+      rules: Record<string, Record<string, unknown>>;
+    };
+    const mine = structuredClone(from);
+    (mine.rules[TICKET] as Record<string, unknown>).tags = { ...ruleTags };
+    mine.tagRules = { ...roleTags };
+    const patch = diffBody('role', from as never, mine as never);
+    const theirs = structuredClone(from);
+    (theirs.rules[TICKET] as Record<string, unknown>).delete = { allow: true };
+    const kept = rebasePatch('role', from as never, theirs as never, patch as never);
+    expect(kept.patch).toEqual(patch);
+    expect(applyPatch('role', theirs as never, kept.patch).body).toEqual({
+      ...theirs,
+      tagRules: roleTags,
+      rules: { [TICKET]: { ...theirs.rules[TICKET], tags: ruleTags } },
+    });
   });
 });

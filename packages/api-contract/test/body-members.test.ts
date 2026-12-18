@@ -171,10 +171,12 @@ const FULL = {
         update: { allow: true, when: condition },
         delete: { allow: false },
         fields: { [FIELD]: 'readonly' },
+        tags: { financial: 'hidden' },
       },
     },
     homePageId: PAGE,
     order: 20,
+    tagRules: { personal: 'readonly' },
   },
   theme: {
     appName: 'Invoices',

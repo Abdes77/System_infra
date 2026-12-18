@@ -29,6 +29,7 @@ export {
   loaderStats,
   loadTheme,
   resetLoaderCaches,
+  roleExpansionStats,
   rolesOf,
   roleVarsUsed,
   toSchemaView,

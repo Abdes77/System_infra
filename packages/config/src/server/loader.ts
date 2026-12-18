@@ -8,6 +8,7 @@ import {
   buildAccessPolicy,
   intersectPolicies,
   type PolicyUser,
+  type RoleDef,
   RULE_ACTIONS,
   readOnlyPolicy,
   type UserAttributes,
@@ -280,6 +281,68 @@ function keepResolved(key: string, result: ResolvedConfig): ResolvedConfig {
   return kept;
 }
 
+/** The most expanded role sets kept per stack; the least recently used goes first. */
+const EXPANDED_MAX = 500;
+/**
+ * What a loaded stack keeps for its roles: the schema of that stack with its tag unions
+ * (`toSchemaView`, made when a held role first carries a tag rule) and, by the sorted ids of the
+ * held roles, those roles with their tag rules expanded (design part 12, 2.12), least recently
+ * used first, frozen. Keyed by the stack object, which `loadConfigInput` keeps per tenant and
+ * published version: a new version, another tenant or a preview (its own object each time) never
+ * reads another stack's entry, and an entry goes with its stack.
+ */
+interface StackRoles {
+  schema: SchemaView | undefined;
+  roles: Map<string, readonly RoleDef[]>;
+}
+let stackRoles = new WeakMap<ConfigStack, StackRoles>();
+let expansionRuns = 0;
+let expansionHits = 0;
+
+/**
+ * `rolesOf` of the stack for these role ids, with the tag rules expanded with the schema of the
+ * same stack, computed once per stack object and role set (an id given twice counts once).
+ */
+function heldRolesOf(loaded: ConfigStack, roleIds: readonly string[]): readonly RoleDef[] {
+  let entry = stackRoles.get(loaded);
+  if (!entry) {
+    entry = { schema: undefined, roles: new Map() };
+    stackRoles.set(loaded, entry);
+  }
+  const key = JSON.stringify([...new Set(roleIds)].sort());
+  const hit = entry.roles.get(key);
+  if (hit) {
+    entry.roles.delete(key);
+    entry.roles.set(key, hit);
+    expansionHits += 1;
+    return hit;
+  }
+  expansionRuns += 1;
+  const effective = effectiveOf(loaded);
+  const kept = entry;
+  const schemaOf = (): SchemaView => {
+    kept.schema ??= toSchemaView(effective);
+    return kept.schema;
+  };
+  // A deep copy, frozen: an unexpanded role shares its rules with the loaded documents.
+  const roles = deepFreeze(structuredClone(rolesOf(effective, roleIds, schemaOf)));
+  entry.roles.set(key, roles);
+  while (entry.roles.size > EXPANDED_MAX) {
+    const oldest = entry.roles.keys().next().value;
+    if (oldest === undefined) break;
+    entry.roles.delete(oldest);
+  }
+  return roles;
+}
+
+/**
+ * How often `loadAccess` expanded the tag rules of a role set and how often the per-stack cache
+ * answered, since the last reset (T12DS11 measures K3 with it).
+ */
+export function roleExpansionStats(): { expanded: number; hits: number } {
+  return { expanded: expansionRuns, hits: expansionHits };
+}
+
 /** How often `resolveConfig` ran for `loadAccess` and how often the cache answered, since the last reset. */
 export function loaderStats(): { resolved: number; hits: number } {
   return { resolved: resolvedRuns, hits: resolvedHits };
@@ -308,10 +371,10 @@ export async function loadAccess(input: LoadAccessInput): Promise<Access> {
   const member: PolicyUser = attributes === null ? user : { ...attributes, id: user.id };
   const configInput: ConfigInput = { layers: loaded.layers, doc: loaded.doc, features };
   const effective = effectiveOf(loaded);
-  const held = user.id === null ? [] : rolesOf(effective, roleIds);
+  const held = user.id === null ? [] : heldRolesOf(loaded, roleIds);
   const policy = buildAccessPolicy(held, member);
   const viewed =
-    input.preview?.asRoles && user.id !== null ? rolesOf(effective, input.preview.asRoles) : [];
+    input.preview?.asRoles && user.id !== null ? heldRolesOf(loaded, input.preview.asRoles) : [];
   if (viewed.length > 0) {
     resolvedRuns += 1;
     return {
@@ -415,14 +478,17 @@ function resolvedFor(
 }
 
 /**
- * For tests: forget the published inputs, the resolved configurations, the shared role cache and
- * the shared attribute cache.
+ * For tests: forget the published inputs, the resolved configurations, the expanded roles, the
+ * shared role cache and the shared attribute cache.
  */
 export function resetLoaderCaches(): void {
   published.clear();
   resolvedCache.clear();
   resolvedRuns = 0;
   resolvedHits = 0;
+  stackRoles = new WeakMap();
+  expansionRuns = 0;
+  expansionHits = 0;
   sharedRoles.clear();
   sharedAttributes.clear();
 }

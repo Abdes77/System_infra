@@ -2,7 +2,14 @@
 // §4.2, §4.4). Pure and browser-safe. A patch entry (format 2) is applied to the body live below
 // it; when it does not apply cleanly the body below stays live, unpatched (`stale_patch`).
 import { FORMULA_ISSUE_CODES } from '@erp/formula';
-import { parseRoleCondition, type RoleDef, RoleVarsError, RULE_ACTIONS } from '@erp/permissions';
+import {
+  expandTagRules,
+  hasUnexpandedTags,
+  parseRoleCondition,
+  type RoleDef,
+  RoleVarsError,
+  RULE_ACTIONS,
+} from '@erp/permissions';
 import { type Expr, ExprError, evaluate, parseExpr, type Scope } from '@erp/records/expr';
 import {
   FIELD_TYPES,
@@ -190,16 +197,43 @@ export function toSchemaView(effective: EffectiveConfig): SchemaView {
   });
 }
 
-/** configuration.md §3.6: the roles with these ids as `buildAccessPolicy` takes them. */
-export function rolesOf(effective: EffectiveConfig, roleIds: readonly string[]): RoleDef[] {
+/**
+ * The definition of a live role as stored: `{ id, grants, rules }`, with `tagRules` when the body
+ * has them. Not for a policy: `expandRoles` (as `rolesOf` does) expands the tag rules first.
+ */
+export const storedRoleDef = (id: string, body: RoleBody): RoleDef => ({
+  id,
+  grants: body.grants,
+  rules: body.rules,
+  ...(body.tagRules === undefined ? {} : { tagRules: body.tagRules }),
+});
+
+/**
+ * Roles with their tag rules expanded (permissions.md §1.4; design part 12, 2.12). `schemaOf`
+ * gives the schema of the stack the roles are live in; it is asked only when a role carries a
+ * tag rule. A role without one is returned as stored.
+ */
+export function expandRoles(stored: RoleDef[], schemaOf: () => SchemaView): RoleDef[] {
+  return stored.some(hasUnexpandedTags) ? expandTagRules(stored, schemaOf()) : stored;
+}
+
+/**
+ * configuration.md §3.6: the roles with these ids as `buildAccessPolicy` takes them, their tag
+ * rules (`tagRules`, a type rule's `tags`) expanded with `toSchemaView(effective)`, the schema of
+ * the same stack (design part 12, 2.12). A caller that has that schema already may hand it over
+ * as `schemaOf`, which must give `toSchemaView` of this same `effective`.
+ */
+export function rolesOf(
+  effective: EffectiveConfig,
+  roleIds: readonly string[],
+  schemaOf: () => SchemaView = () => toSchemaView(effective),
+): RoleDef[] {
   const wanted = new Set(roleIds);
-  return ofKind(effective, 'role')
+  const stored = ofKind(effective, 'role')
     .filter((r) => wanted.has(r.id))
     .sort((a, b) => byCodeUnit(a.id, b.id))
-    .map((r) => {
-      const body: RoleBody = r.body;
-      return { id: r.id, grants: body.grants, rules: body.rules };
-    });
+    .map((r) => storedRoleDef(r.id, r.body));
+  return expandRoles(stored, schemaOf);
 }
 
 // ---------- permanence (§4.4) ----------
