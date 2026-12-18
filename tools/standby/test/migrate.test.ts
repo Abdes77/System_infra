@@ -197,6 +197,27 @@ describe('standby:migrate with standbys', () => {
     );
   });
 
+  it('migrates a standby that was never set up and skips only its sync (TS7AS10)', async () => {
+    const r = recorder();
+    sync.mockImplementation(async (pair: { name: string }, options?: unknown) => {
+      r.events.push(`sync ${pair.name}`);
+      expect(options).toMatchObject({ skipNotSetUp: true });
+      const empty = { partsCreated: [], partsDropped: [], tablesAdded: [], sequencesSet: [] };
+      return pair.name === 'main' ? { ...empty, skipped: 'not-set-up' } : empty;
+    });
+    expect(await standbyMigrate({ env: withStandbys, migrateFn: r.migrateFn, log: r.log })).toBe(0);
+    expect(r.events).toEqual([
+      `migrate ${url('erp_migrator', 2, 'st')}`,
+      `migrate ${primaries.MIGRATOR_TENANT_DATABASE_URL}`,
+      'sync platform',
+      'sync main',
+      'sync b',
+    ]);
+    expect(r.lines.at(-1)).toBe(
+      'standby:migrate: ok, standbys and primaries migrated (platform, main, b); not set up yet: main, run pnpm standby:init',
+    );
+  });
+
   it('refuses a configuration it cannot run before any migration', async () => {
     const r = recorder();
     expect(

@@ -85,6 +85,7 @@
     "standby:switch": "tsx tools/standby/switch.mjs",
     "standby:watch": "tsx tools/standby/watch.mjs",
     "rehearse:recovery": "tsx tools/rehearse/recovery.mjs",
+    "rehearse:standby": "tsx tools/rehearse/standby.mjs",
     "rehearse:hosted-restore": "tsx tools/rehearse/hosted-restore.mjs",
     "i18n:test-language": "tsx packages/i18n/scripts/test-language.ts",
     "regions:keygen": "tsx packages/regions/scripts/keygen.ts",

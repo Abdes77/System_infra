@@ -5,7 +5,8 @@
 //     `pnpm db:migrate`: one `migrate()` of @erp/db with the environment and the arguments;
 //   - with standbys: (1) one `migrate()` of the standbys, whose environment `standbyEnv` lays out
 //     like the primaries'; (2) one `migrate()` of the primaries with the environment as it is;
-//     (3) `standbySync` of every pair (new tables published and copied, parts, sequences; 2.5).
+//     (3) `standbySync` of every pair (new tables published and copied, parts, sequences; 2.5); a
+//     pair whose standby was never set up (before its first `standby:init`) is named and skipped.
 // The migrator is `migrate()` itself, given another environment: no second migrator. Any failure
 // stops before the next stage, prints a message clean of secrets (KSB5) and exits 1. `pnpm
 // db:migrate` refuses while STANDBY_URLS is set (`standbyRefusal`), so this order is not skipped.
@@ -53,11 +54,19 @@ export async function standbyMigrate({ env, argv = [], migrateFn = migrate, log 
     stage = 'the primaries';
     say('standby:migrate: migrating the primaries');
     await migrateFn({ env, target, extraFiles, log: say });
+    const notSetUp = [];
     for (const pair of config.pairs) {
       stage = `the sync of "${pair.name}"`;
-      await standbySync(pair, { log: say, clean });
+      // A standby before its first `standby:init` is migrated (init needs its migrations) but has
+      // no copy to keep in step yet: its sync is skipped, never a reason to stop (TS7AS10).
+      const r = await standbySync(pair, { log: say, clean, skipNotSetUp: true });
+      if (r?.skipped) notSetUp.push(pair.name);
     }
-    say(`standby:migrate: ok, standbys and primaries migrated and in step (${names})`);
+    say(
+      notSetUp.length === 0
+        ? `standby:migrate: ok, standbys and primaries migrated and in step (${names})`
+        : `standby:migrate: ok, standbys and primaries migrated (${names}); not set up yet: ${notSetUp.join(', ')}, run pnpm standby:init`,
+    );
     return 0;
   } catch (e) {
     say(`standby:migrate failed at ${stage}: ${cleanError(e, clean).message}`);

@@ -8,6 +8,7 @@
 import postgres from 'postgres';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadStandbyConfig } from '../config.mjs';
+import { standbyMigrate } from '../migrate.mjs';
 import { waitFor } from '../pg-local.mjs';
 import { standbyInit } from '../setup.mjs';
 import { publishedTables, standbySync, subscriptionName } from '../sync.mjs';
@@ -231,6 +232,10 @@ describe('standbySync', () => {
       await pair().b.query('erp', "update standby.state set role = 'none', pair = null");
       try {
         await expect(standbySync(p, { clean })).rejects.toThrow(/is not this pair's standby/);
+        // It still has its subscription: not a standby before its first init, so never skipped.
+        await expect(standbySync(p, { clean, skipNotSetUp: true })).rejects.toThrow(
+          /is not this pair's standby/,
+        );
         expect(await partsOf('b')).toEqual(before);
       } finally {
         await pair().b.query('erp', "update standby.state set role = 'standby', pair = 'main'");
@@ -238,6 +243,48 @@ describe('standbySync', () => {
       const result = await standbySync(p, { clean });
       expect(result.partsCreated).toEqual(['synth.events_2026_03']);
       expect(result.partsDropped).toEqual(['synth.events_2026_02']);
+    },
+    CASE_MS,
+  );
+});
+
+describe('standby:migrate before the first standby:init (TS7AS10)', () => {
+  const fresh = usePair();
+
+  it(
+    'migrates the new standby and skips its sync; standbySync alone still refuses it',
+    async () => {
+      const p = fresh();
+      const env = { ...p.primaryEnv, ...p.standbyVars };
+      const c = loadStandbyConfig(env);
+      const [only] = c.pairs;
+      await expect(standbySync(only, { clean: c.clean })).rejects.toThrow(
+        /is not this pair's standby \(standby.state is none\); run pnpm standby:init/,
+      );
+      const skipped = await standbySync(only, { clean: c.clean, skipNotSetUp: true });
+      expect(skipped).toEqual({
+        skipped: 'not-set-up',
+        partsCreated: [],
+        partsDropped: [],
+        tablesAdded: [],
+        sequencesSet: [],
+      });
+      const lines: string[] = [];
+      expect(await standbyMigrate({ env, log: (l: string) => lines.push(l) })).toBe(0);
+      expect(lines.findIndex((l) => l.includes('migrating the standbys first'))).toBeLessThan(
+        lines.findIndex((l) => l.includes('migrating the primaries')),
+      );
+      expect(lines.at(-1)).toBe(
+        'standby:migrate: ok, standbys and primaries migrated (main); not set up yet: main, run pnpm standby:init',
+      );
+      const [state] = await p.b.query('erp', 'select role from standby.state');
+      expect(state.role).toBe('none');
+      await standbyInit(c, { log: () => {}, timeoutMs: INIT_MS });
+      lines.length = 0;
+      expect(await standbyMigrate({ env, log: (l: string) => lines.push(l) })).toBe(0);
+      expect(lines.at(-1)).toBe(
+        'standby:migrate: ok, standbys and primaries migrated and in step (main)',
+      );
     },
     CASE_MS,
   );

@@ -343,9 +343,15 @@ export async function assertSameDatabase(pairName, standby, replicator) {
  * Brings the standby of `pair` in step with its primary (design 2.5). Returns
  * `{ partsCreated, partsDropped, tablesAdded, sequencesSet }`, each a list of `schema.name`.
  * A pair without its publication or subscription is refused (`pnpm standby:init` sets it up).
- * Every error is a StandbyError with a clean message.
+ * With `skipNotSetUp`, a standby that was never set up (`standby.state.role` is `none` and it has
+ * no subscription of the pair: a new standby before its first `standby:init`, which `standby:migrate`
+ * migrates first) is left as it is and the result has `skipped: 'not-set-up'` and empty lists
+ * (TS7AS10). Every error is a StandbyError with a clean message.
  */
-export async function standbySync(pair, { log = () => {}, clean = standbyCleaner() } = {}) {
+export async function standbySync(
+  pair,
+  { log = () => {}, clean = standbyCleaner(), skipNotSetUp = false } = {},
+) {
   const primary = connectDb(pair.primaryUrl, 'erp-standby-sync');
   const standby = connectDb(pair.standbyUrl, 'erp-standby-sync');
   const replicator = connectDb(pair.replicatorUrl, 'erp-standby-sync');
@@ -354,6 +360,20 @@ export async function standbySync(pair, { log = () => {}, clean = standbyCleaner
     // Parts are dropped on the standby: only on a database that is this pair's standby.
     const [state] = await standby`select role, pair from standby.state where id = 1`;
     if (state?.role !== 'standby' || state?.pair !== pair.name) {
+      if (
+        skipNotSetUp &&
+        (state?.role ?? 'none') === 'none' &&
+        !(await subscriptionExists(replicator, pair.name))
+      ) {
+        log(`standby sync ${pair.name}: not set up yet; pnpm standby:init sets up the copy`);
+        return {
+          skipped: 'not-set-up',
+          partsCreated: [],
+          partsDropped: [],
+          tablesAdded: [],
+          sequencesSet: [],
+        };
+      }
       throw new StandbyError(
         'NOT_SET_UP',
         `the standby of "${pair.name}" is not this pair's standby (standby.state is ` +
