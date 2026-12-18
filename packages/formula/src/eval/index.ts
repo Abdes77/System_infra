@@ -3,6 +3,7 @@
 import '../functions/all.ts';
 
 export { fromJsNumber, toJsNumber, toStoredNumber } from '../values/convert.ts';
+export { addDays, dateToDays, daysToDate } from '../values/dates.ts';
 export { checkRange, dec, plain } from '../values/decimal.ts';
 export { fromMinor, roundMoney, toMinor } from '../values/money.ts';
 export { evaluatePlan } from './interpret.ts';
