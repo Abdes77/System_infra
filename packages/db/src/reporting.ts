@@ -2,7 +2,8 @@
 // whether it may serve a read of `getTenantDb(..., { copy: 'reporting' })` now, and up to when its
 // data reaches. A copy is used only once it is proven to be that very database seen as
 // `erp_client`; its state is measured on the database itself and on the copy and kept 10 s.
-// Nothing here sets a tenant, and no result, error or log holds a URL.
+// Nothing here sets a tenant, and no result, error or log holds a URL. A read that falls back to the
+// database itself writes `reporting.fallback`, at most once per 10 s per database id.
 import type { Env } from './env.ts';
 import { loadReportingUrls, positiveIntegerOr } from './env.ts';
 import { unsafeReason } from './role-safety.ts';
@@ -14,6 +15,8 @@ export const REPORTING_STATEMENT_TIMEOUT_MS_DEFAULT = 30_000;
 const STATE_CACHE_MS = 10_000;
 /** A check slower than this gives `reason: 'error'`. */
 const CHECK_LIMIT_MS = 2_000;
+/** The least time between two `reporting.fallback` lines of one database id. */
+const FALLBACK_LOG_MS = 10_000;
 
 export interface ReportingState {
   usable: boolean;
@@ -29,14 +32,45 @@ let testProbe: ReportingProbe | null = null;
 const states = new Map<string, { at: number; state: Promise<ReportingState> }>();
 /** Whether a URL is the copy of its database, per database id and URL, for the process. */
 const identities = new Map<string, Promise<boolean>>();
+/** When the last `reporting.fallback` line of a database id was written (ms since the epoch). */
+const fallbackLogged = new Map<string, number>();
 
 /**
  * Test seam (`@erp/db/testing`): `probe` replaces the measurement of the copy's lag (the identity
- * of the copy is still proven); null restores it. Either empties the cache of states.
+ * of the copy is still proven); null restores it. Any call (null too) empties the cache of states
+ * and resets the limiter of the `reporting.fallback` line, so each test case starts clean without
+ * fake timers.
  */
 export function setReportingProbeForTests(probe: ReportingProbe | null): void {
   testProbe = probe;
   states.clear();
+  fallbackLogged.clear();
+}
+
+/**
+ * Internal to tenant-db.ts: writes `reporting.fallback {"databaseId":"<id>","reason":"<reason>"}`
+ * (the event, a space, one JSON object, the form of `logTransaction`) for a read of the copy of
+ * `databaseId` that runs on the database itself, at most once per 10 s per database id. Nothing
+ * else goes in it: no URL, no SQL, no tenant.
+ */
+export function logReportingFallback(databaseId: string, reason: 'lag' | 'error'): void {
+  const id = databaseId.toLowerCase();
+  const now = Date.now();
+  const last = fallbackLogged.get(id);
+  if (last !== undefined && now - last < FALLBACK_LOG_MS) return;
+  fallbackLogged.set(id, now);
+  console.warn(`reporting.fallback ${JSON.stringify({ databaseId: id, reason })}`);
+}
+
+/**
+ * Internal to tenant-db.ts: forgets the kept state of every reporting URL of `databaseId`, so the
+ * next `reportingState` checks the copy again (after a read on it lost its connection).
+ */
+export function dropReportingState(databaseId: string): void {
+  const prefix = `${databaseId.toLowerCase()}\n`;
+  for (const key of [...states.keys()]) {
+    if (key.startsWith(prefix)) states.delete(key);
+  }
 }
 
 /** `REPORTING_STATEMENT_TIMEOUT_MS` read at call time: a positive integer, else 30 s. */

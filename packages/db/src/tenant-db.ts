@@ -6,6 +6,8 @@
 // takes the tenant's shared records lock (design part-02 2.15). A handle made with
 // `{ copy: 'reporting' }` reads, as role `client`, on the reporting copy of the tenant's database
 // when one is configured and usable (design part-32 2.13), with the same prologue; it never writes.
+// Such a read that is cancelled by a recovery conflict on the copy, or loses its connection to it,
+// runs once more on the database itself.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import postgres from 'postgres';
 import type {
@@ -22,7 +24,12 @@ import { TenantNotFoundError, TransactionTimeoutError } from './contract.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
 import { commandEnv, type Env, loadDbEnv, loadReportingUrls, positiveIntegerOr } from './env.ts';
 import { platformApi } from './platform-api.ts';
-import { reportingRoute, reportingStatementTimeoutMs } from './reporting.ts';
+import {
+  dropReportingState,
+  logReportingFallback,
+  reportingRoute,
+  reportingStatementTimeoutMs,
+} from './reporting.ts';
 
 export type Sql = ReturnType<typeof postgres>;
 
@@ -254,6 +261,8 @@ interface TenantContext {
 
 /** Where one transaction runs, chosen before it begins. */
 interface TxRoute {
+  /** The tenant's database id. */
+  databaseId: string;
   sql: Sql;
   /** The statement time limit (ms) of an app role, before the deadline caps it. */
   statementMs: number;
@@ -263,33 +272,125 @@ interface TxRoute {
 
 /**
  * The pool of a transaction: the tenant's database by `database_id`, or, for a reporting handle
- * of role `client`, the reporting copy of that database when `reportingState` says it is usable.
+ * of role `client`, the reporting copy of that database when `reportingState` says it is usable
+ * and `mainOnly` is not set (a rerun). A copy that is behind or broken writes `reporting.fallback`.
  * Any other role never asks for the copy's state and opens no reporting pool.
  */
-async function routeOf(tenantId: string, { role, env, copy }: TenantContext): Promise<TxRoute> {
+async function routeOf(
+  tenantId: string,
+  { role, env, copy }: TenantContext,
+  mainOnly: boolean,
+): Promise<TxRoute> {
   const databaseId = await databaseIdOf(tenantId, role, env);
-  if (copy === 'reporting' && role === 'client') {
+  if (copy === 'reporting' && role === 'client' && !mainOnly) {
     const { state, url } = await reportingRoute(databaseId, env);
     if (state.usable && url !== null) {
       return {
+        databaseId,
         sql: reportingPoolOfUrl(url),
         statementMs: reportingStatementTimeoutMs(),
         copy: { source: 'reporting', asOf: state.asOf },
       };
     }
+    if (state.reason === 'lag' || state.reason === 'error') {
+      logReportingFallback(databaseId, state.reason);
+    }
   }
   const route: TxRoute = {
+    databaseId,
     sql: tenantPool(databaseId, role, env),
     statementMs: statementTimeoutMs(),
   };
   if (copy) route.copy = { source: 'main', asOf: null };
   return route;
 }
+
+/** One run of a read of a reporting handle: where it may go, and where it went once routed. */
+interface ReadAttempt {
+  mainOnly: boolean;
+  route: TxRoute | null;
+}
+
+/**
+ * Error codes of a lost or refused connection: the socket errors the driver passes on, the
+ * driver's own, and PostgreSQL's connection exceptions (class 08), shutdowns (57P01 to 57P03)
+ * and too many connections (53300).
+ */
+const CONNECTION_CODES = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ECONNABORTED',
+  'ETIMEDOUT',
+  'EPIPE',
+  'EHOSTUNREACH',
+  'EHOSTDOWN',
+  'ENETUNREACH',
+  'ENETDOWN',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'CONNECTION_CLOSED',
+  'CONNECTION_DESTROYED',
+  'CONNECTION_ENDED',
+  'CONNECT_TIMEOUT',
+  '57P01',
+  '57P02',
+  '57P03',
+  '53300',
+]);
+
+/**
+ * Why a read that failed on the reporting copy runs once more on the database itself: `conflict`
+ * for SQLSTATE 40001 with "conflict with recovery", `connection` for a lost or refused connection;
+ * null for anything else, which is passed on unchanged.
+ */
+function rerunCause(failure: unknown): 'conflict' | 'connection' | null {
+  if (failure === null || typeof failure !== 'object') return null;
+  const { code, message } = failure as { code?: unknown; message?: unknown };
+  if (typeof code !== 'string') return null;
+  if (code === '40001') {
+    return typeof message === 'string' && message.includes('conflict with recovery')
+      ? 'conflict'
+      : null;
+  }
+  return CONNECTION_CODES.has(code) || /^08[0-9A-Z]{3}$/.test(code) ? 'connection' : null;
+}
+
+/**
+ * A read of a reporting handle: `inTenantTransaction` once, and once more on the database itself
+ * when it ran on the copy and was cancelled by a recovery conflict or lost its connection (then
+ * the copy's kept state is dropped and `reporting.fallback` with reason `error` is written). At
+ * most one rerun; a read on the database itself is never rerun.
+ */
+async function readWithFallback<T>(
+  tenantId: string,
+  context: TenantContext,
+  fn: (tx: TenantReadTx) => Promise<T>,
+): Promise<T> {
+  const first: ReadAttempt = { mainOnly: false, route: null };
+  try {
+    return await inTenantTransaction(tenantId, context, 'read only', fn, first);
+  } catch (failure) {
+    const route = first.route;
+    if (route?.copy?.source !== 'reporting') throw failure;
+    const cause = rerunCause(failure);
+    if (cause === null) throw failure;
+    if (cause === 'connection') {
+      dropReportingState(route.databaseId);
+      logReportingFallback(route.databaseId, 'error');
+    }
+    return inTenantTransaction(tenantId, context, 'read only', fn, {
+      mainOnly: true,
+      route: null,
+    });
+  }
+}
+
 /** How a `TenantDb` was made, for `runWriteTransaction`; nothing else can reach it. */
 const contexts = new WeakMap<TenantDb, TenantContext>();
 
 /**
- * One transaction of the tenant, `read only` or `read write`, with `app.tenant_id` set. With a
+ * One transaction of the tenant, `read only` or `read write`, with `app.tenant_id` set (`attempt`:
+ * a read of a reporting handle, which learns where it was routed). With a
  * limit, its deadline starts once it holds its connection (after `begin`, so not while it waits
  * for the pool). When the deadline passes, the statements it is running are cancelled, every
  * later `tx.query` rejects with `TransactionTimeoutError`, and so does the call once the
@@ -301,9 +402,11 @@ async function inTenantTransaction<T>(
   context: TenantContext,
   mode: 'read only' | 'read write',
   fn: (tx: TenantWriteTx) => Promise<T>,
+  attempt?: ReadAttempt,
 ): Promise<T> {
   const { role } = context;
-  const route = await routeOf(tenantId, context);
+  const route = await routeOf(tenantId, context, attempt?.mainOnly ?? false);
+  if (attempt) attempt.route = route;
   const { sql } = route;
   const limitMs = transactionLimitMs(role);
   // Set once the transaction holds its connection; `timedOut` once its deadline has passed.
@@ -496,6 +599,7 @@ export function tenantDbFor(
   const db: TenantDb = {
     tenantId,
     read<T>(fn: (tx: TenantReadTx) => Promise<T>): Promise<T> {
+      if (context.copy) return readWithFallback(tenantId, context, fn);
       return inTenantTransaction(tenantId, context, 'read only', fn);
     },
   };
