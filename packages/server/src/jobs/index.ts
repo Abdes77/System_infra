@@ -7,6 +7,7 @@ import { outboxHandlers } from '../cron.ts';
 import { registerInboxJobs } from '../inbox/jobs.ts';
 import { reportError } from '../middleware/report.ts';
 import { registerWorkflowJobs } from '../workflows/index.ts';
+import { registerBillingNoticeJob } from './billing-notice.ts';
 import { registerCommentsNotifyJob } from './comments-notify.ts';
 import { registerFileJobs } from './file-jobs.ts';
 import { registerInvitationEmailJob } from './invitation-email.ts';
@@ -42,6 +43,7 @@ export function withholdJobMessage(_text: string): string {
 export function registerServerJobs(): void {
   configureJobs({ scrub: withholdJobMessage, report: reportError });
   registerInvitationEmailJob();
+  registerBillingNoticeJob();
   registerRecordCountsJob();
   registerRecordIndexFillJob();
   registerRecordJobs();

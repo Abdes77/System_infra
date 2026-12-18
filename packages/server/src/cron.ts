@@ -2,6 +2,7 @@
 // route calls `run(tenant, budget)` for every job and every tenant, so a later step (the daily
 // usage sweep) adds a line to `jobs` and the route stays as it is.
 import { type OutboxHandler, processOutbox } from '@erp/db';
+import { billingAdvanceJob } from './billing/advance-job.ts';
 import { domainRecheckJob } from './custom-domains.ts';
 import { domainDeactivated, domainExpired, domainFailing } from './domain-events.ts';
 import { emailDailyJob } from './email/daily.ts';
@@ -61,5 +62,6 @@ export const jobs: readonly CronJob[] = [
   usageSweepJob(),
   domainRecheckJob(),
   emailDailyJob(),
+  billingAdvanceJob(),
   fxFetchJob(),
 ];
