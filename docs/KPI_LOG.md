@@ -951,3 +951,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | TOAU-close2 | K4 | 0 failed of 5116; old session worked; jobs 1535 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 30 ms, p95 637 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
 | 2026-12-18 | TOAU-close2 | K5 | signup 6.12 s; provisioning 1.02 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-18 | TOAU-close2 | K6 | navigation p95 50.6 ms; shell 299.64 kB gzip | target met; visited p95 46.9 ms, hovered p95 50.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TOAU-close3 | K3 | list p95 44.6 ms; total 631.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | TOAU-close3 | K4 | 0 failed of 5106; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 28 ms, p95 1351 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | TOAU-close3 | K5 | signup 5.03 s; provisioning 0.99 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-18 | TOAU-close3 | K6 | navigation p95 49.2 ms; shell 299.64 kB gzip | target met; visited p95 49.2 ms, hovered p95 37.9 ms; browser test e2e/perf/navigation.spec.ts |
