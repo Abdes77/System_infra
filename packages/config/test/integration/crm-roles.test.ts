@@ -89,6 +89,7 @@ describe('a tenant pinned to the seeded crm template', () => {
       'inbox_message',
       'lead',
       'note',
+      'schedule_booking',
       'task',
     ]);
     const deal = dealOf(config);
