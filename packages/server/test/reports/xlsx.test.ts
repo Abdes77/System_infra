@@ -2,13 +2,16 @@
 // `exportReport` with format `xlsx`, unzipped with `fflate` and read as XML. The workbook holds
 // "Parameters" first, then "Figures" (the comparison) and one sheet per table and list in page
 // order; a list stops at 10,000 rows with a "first rows" line; a column the person may not see
-// is empty, with its notice; numbers, money and dates are typed cells, never text.
+// is empty, with its notice; numbers, money and dates are typed cells, never text. No cell can
+// run (T10BS09, property 6): record text shaped like a formula stays an inline string.
 import { newId } from '@erp/db/id';
+import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { exportReport } from '../../src/reports/export.ts';
 import { accessOf, type PrintWorkspace } from '../print/support.ts';
 import {
   AMOUNT,
+  block,
   bulkRows,
   CLOSE,
   DEAL,
@@ -23,12 +26,47 @@ import {
   type ReportRequest,
   readXlsx,
   reportEnv,
+  reportPage,
   requestReport,
   rowTexts,
   STAGE,
 } from './support.ts';
 
 const stubEnv = reportEnv();
+
+/** A report page of the deals whose probability is `FORMULA_PROBABILITY`: a list and a table by name. */
+const FORMULA_PAGE = newId();
+const FORMULA_PROBABILITY = 37;
+/** Record text a spreadsheet program would run as a formula if it were written as one. */
+const FORMULA_TEXTS = [
+  '=HYPERLINK("http://x","y")',
+  '+1',
+  '-1+1',
+  '@SUM(A1)',
+  "=cmd|' /C calc'!A0",
+];
+const formulaFilter = {
+  v: 1,
+  root: { op: 'eq', left: { field: PROBABILITY }, right: { value: FORMULA_PROBABILITY } },
+};
+const formulaPage = () =>
+  reportPage(FORMULA_PAGE, 'x_report_formula', 'Formula report', [
+    block('report.list', {
+      typeId: DEAL,
+      title: { en: 'Formula deals' },
+      filter: formulaFilter,
+      sort: [{ field: NAME, dir: 'asc' }],
+      columns: [NAME],
+    }),
+    block('report.table', {
+      typeId: DEAL,
+      title: { en: 'Formula groups' },
+      filter: formulaFilter,
+      groupBy: { field: NAME },
+      measures: [{ key: 'n', fn: 'count' }],
+    }),
+    block('report.export', { formats: ['xlsx'] }),
+  ]);
 
 let ws: PrintWorkspace;
 const year = new Date().getUTCFullYear();
@@ -63,7 +101,7 @@ const serial = (date: string) => (Date.parse(`${date}T00:00:00Z`) - Date.UTC(189
 
 beforeAll(async () => {
   stubEnv();
-  ws = await exportWorkspace();
+  ws = await exportWorkspace([formulaPage()]);
   await nameUser(ws.members.viewer.userId, VIEWER_NAME);
   const admin = await accessOf(ws, ws.members.admin.userId);
   await admin.store.create(DEAL, {
@@ -159,5 +197,48 @@ describe('exportReport: the spreadsheet', () => {
     const last = rows[rows.length - 1]?.[1].get('A')?.v ?? '';
     expect(last).toMatch(/^First 10,?000 rows$/);
     expect(result.notices).toContainEqual({ key: 'reports:notice.firstRows', count: 1 });
+  });
+
+  it('writes record text shaped like a formula as an inline string: no cell can run', async () => {
+    const admin = await accessOf(ws, ws.members.admin.userId);
+    for (const text of FORMULA_TEXTS) {
+      await admin.store.create(DEAL, {
+        values: { [NAME]: text, [STAGE]: 'lead', [PROBABILITY]: FORMULA_PROBABILITY },
+      });
+    }
+    const { result, sheets } = await workbook(ws.members.admin.userId, { pageId: FORMULA_PAGE });
+    // Every text is a cell of the list and a group key of the table, as text, exactly as written.
+    for (const name of ['Formula deals', 'Formula groups']) {
+      const cells = [...sheetNamed(sheets, name).rows.values()].flatMap((r) => [...r.values()]);
+      for (const text of FORMULA_TEXTS) {
+        const found = cells.filter((c) => c.v === text);
+        expect(found, `${name}: ${text}`).toHaveLength(1);
+        expect(found[0]?.t, `${name}: ${text}`).toBe('s');
+      }
+    }
+    // In the XML: no formula element, no shared string, no cell of a type other than an inline
+    // string, a number or a boolean; each text inside an inline string's <is><t>.
+    const parts = unzipSync(result.bytes);
+    expect(Object.keys(parts)).not.toContain('xl/sharedStrings.xml');
+    const worksheets = Object.entries(parts)
+      .filter(([part]) => part.startsWith('xl/worksheets/'))
+      .map(([, bytes]) => strFromU8(bytes));
+    expect(worksheets.length).toBe(sheets.length);
+    for (const xml of worksheets) {
+      expect(xml).not.toMatch(/<f[\s>/]/);
+      for (const type of xml.matchAll(/<c [^>]*\bt="([^"]*)"/g)) {
+        expect(['inlineStr', 'b']).toContain(type[1]);
+      }
+    }
+    const xml = worksheets.join('\n');
+    for (const text of FORMULA_TEXTS) {
+      const escaped = text
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+      expect(xml).toContain(`t="inlineStr"><is><t xml:space="preserve">${escaped}</t></is></c>`);
+    }
   });
 });

@@ -355,9 +355,12 @@ export function reportObjects(): ConfigObject[] {
   ];
 }
 
-/** A print workspace with `reportObjects()` and the report features on (the export suites). */
-export async function exportWorkspace(): Promise<PrintWorkspace> {
-  const ws = await printWorkspace(reportObjects());
+/**
+ * A print workspace with `reportObjects()`, the suite's own `extra` objects, and the report
+ * features on (the export suites).
+ */
+export async function exportWorkspace(extra: ConfigObject[] = []): Promise<PrintWorkspace> {
+  const ws = await printWorkspace([...reportObjects(), ...extra]);
   await grantFeatures(ws.tenantId, REPORT_FEATURES);
   await setUserRoles(
     ws.db,

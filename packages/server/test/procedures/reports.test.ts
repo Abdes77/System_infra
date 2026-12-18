@@ -12,12 +12,22 @@
 // - the limit of 10 shared with `print.render`, also for eleven calls at once;
 // - a repeated `commandId`;
 // - `REPORTS_EXPORT_REFUSALS` is exactly the refusals the handler gave in this file.
+// The hardening pass of the track (T10BS09; design section 5, T10B, "The reviewer examines"):
+// - the file is built with the roles the person holds when the job runs, and the output's
+//   `perm_version` is that of the build (the copy rule then judges it as for `print.render`);
+// - `vars` cannot inject a condition: an object is refused; a text shaped like a condition, a
+//   field id and a variable name are values the block's own filter compares as literals;
+// - the audit rows and events of `report.export_requested`, `report.export_started`,
+//   `report.exported` and `records.exported` hold identifiers and counts only;
+// - `reports.export` is `effect: 'change'`, `records.exportCsv` `effect: 'read'`.
+
+import { contract, contractToJson } from '@erp/api-contract';
 import type { ConfigObject } from '@erp/config';
 import { resetLoaderCaches } from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
-import { createRoleCache } from '@erp/permissions/server';
+import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import type { RecordRow } from '@erp/records';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ObjectStoreModule from '../../src/adapters/object-store.ts';
@@ -40,16 +50,19 @@ import {
   TEMPLATES,
 } from '../print/support.ts';
 import {
+  AMOUNT,
   block,
   fileRowOf,
+  MARK,
   REPORT_FEATURES,
   REPORTS,
+  type ReadSheet,
   readXlsx,
   reportEnv,
   reportObjects,
   setFeatures,
 } from '../reports/support.ts';
-import { DEAL, type Member, NAME, ROLE_IDS, STAGE } from './support.ts';
+import { DEAL, LIMITED_ROLE, type Member, NAME, ROLE_IDS, STAGE } from './support.ts';
 
 /** A seam of the object store: `missing` makes the server see none. */
 const files = vi.hoisted(() => ({ missing: false }));
@@ -62,6 +75,8 @@ vi.mock('../../src/adapters/object-store.ts', async (importOriginal) => {
 const TYPED = newId();
 /** A report page for the role `admin` only. */
 const ADMIN_REPORT = newId();
+/** A report page of the deals whose name is the text variable `label` (T10BS09, `vars`). */
+const BY_NAME = newId();
 
 const table = () =>
   block('report.table', {
@@ -104,6 +119,31 @@ function extras(): ConfigObject[] {
         feature: 'reports.pages',
         roles: [ROLE_IDS.admin],
         root: block('stack', {}, [table()]),
+      },
+    } as ConfigObject,
+    {
+      id: BY_NAME,
+      kind: 'page',
+      key: 'x_report_by_name',
+      rev: 1,
+      body: {
+        title: { en: 'Deals by name' },
+        params: [],
+        vars: [{ name: 'label', type: 'text' }],
+        feature: 'reports.pages',
+        root: block('stack', {}, [
+          block('report.list', {
+            typeId: DEAL,
+            title: { en: 'Named' },
+            filter: {
+              v: 1,
+              root: { op: 'eq', left: { field: NAME }, right: { var: 'vars.label' } },
+            },
+            sort: [{ field: NAME, dir: 'asc' }],
+            columns: [NAME],
+          }),
+          block('report.export', { formats: ['pdf', 'xlsx'] }),
+        ]),
       },
     } as ConfigObject,
   ];
@@ -519,5 +559,216 @@ describe('reports.export', () => {
 
   it('lists in REPORTS_EXPORT_REFUSALS exactly the refusals the handler gave', () => {
     expect([...seen].sort()).toEqual(REPORTS_EXPORT_REFUSALS.map(keyOf).sort());
+  });
+});
+
+/** The sheets of the `done` spreadsheet of output `outputId`. */
+async function sheetsOf(outputId: string): Promise<ReadSheet[]> {
+  const row = await readOutput(ws.db, outputId);
+  expect(row?.state, row?.error ?? '').toBe('done');
+  const bytes = await objectStore()?.read({ tenantId: ws.tenantId, fileId: row?.fileId as string });
+  expect(bytes).toBeTruthy();
+  return readXlsx(bytes as Uint8Array).sheets;
+}
+
+/** Every cell text of `sheet` below its heading row. */
+const bodyTexts = (sheet: ReadSheet | undefined) =>
+  [...(sheet?.rows.entries() ?? [])]
+    .filter(([r]) => r > 1)
+    .flatMap(([, cells]) => [...cells.values()].map((c) => c.v));
+
+describe('reports.export: the hardening pass (T10BS09)', () => {
+  it('builds the file with the roles the person holds when the job runs; perm_version is that of the build', async () => {
+    const sales = ws.members.sales;
+    const paid = `${MARK} Paid ${newId().slice(-6)}`;
+    const as = await accessOf(ws, ws.members.admin.userId);
+    await as.store.create(DEAL, {
+      values: { [NAME]: paid, [STAGE]: 'lead', [AMOUNT]: { amount: 9876543, currency: 'EUR' } },
+    });
+    const asSales = permissionsVersion([ROLE_IDS.sales], ws.version);
+    const asLimited = permissionsVersion([LIMITED_ROLE], ws.version);
+    expect(asLimited).not.toBe(asSales);
+    const amountOf = (sheets: ReadSheet[]) => {
+      const deals = sheets.find((sh) => sh.name === 'Deals');
+      for (const [, cells] of deals?.rows ?? []) {
+        if (cells.get('A')?.v === paid) return cells.get('B')?.v;
+      }
+      throw new Error(`no row ${paid} in the sheet Deals`);
+    };
+
+    // Control: asked and made with the sales role, the amount is in the file.
+    const control = expectOk(await exportOf(sales));
+    await run();
+    expect(amountOf(await sheetsOf(control))).toBe('98765.43');
+    expect((await readOutput(ws.db, control))?.permVersion).toBe(asSales);
+
+    // Asked with the sales role; the person holds only the limited role when the job runs.
+    const id = expectOk(await exportOf(sales));
+    expect((await readOutput(ws.db, id))?.permVersion).toBe(asSales);
+    const seed = { userId: null, staffId: null, requestId: 'reports-harden-roles' };
+    await setUserRoles(ws.db, seed, sales.userId, [LIMITED_ROLE]);
+    try {
+      await run();
+      const done = await readOutput(ws.db, id);
+      expect(done?.state, done?.error ?? '').toBe('done');
+      // The roles of the build, not those of the request.
+      expect(done?.permVersion).toBe(asLimited);
+      const sheets = await sheetsOf(id);
+      expect(amountOf(sheets)).toBeUndefined();
+      expect(JSON.stringify(sheets.map(bodyTexts))).not.toContain('98765.43');
+      expect(done?.notices).toContainEqual({ key: 'reports:notice.hidden', count: 1 });
+      // The copy rule judges the file by the build's roles: the person may download it now,
+      // and not the file made with the role they no longer hold.
+      expect((await call(sales, 'print.outputDownload', { outputId: id })).status).toBe(200);
+      const old = await call<Issues>(sales, 'print.outputDownload', { outputId: control });
+      expect(old.status, JSON.stringify(old.data)).toBe(422);
+      expect(old.data.data?.issues).toEqual([{ path: 'outputId', code: 'print_stale' }]);
+    } finally {
+      await setUserRoles(ws.db, seed, sales.userId, [ROLE_IDS.sales]);
+      resetLoaderCaches();
+    }
+    // With the sales role back, the file built under the limited role is stale.
+    const stale = await call<Issues>(sales, 'print.outputDownload', { outputId: id });
+    expect(stale.status, JSON.stringify(stale.data)).toBe(422);
+    expect(stale.data.data?.issues).toEqual([{ path: 'outputId', code: 'print_stale' }]);
+  });
+
+  it('compares vars as literal values: a text shaped like a condition, a field id or a variable name is never parsed', async () => {
+    const admin = ws.members.admin;
+    const as = await accessOf(ws, admin.userId);
+    // A condition that, if it were parsed, would select the deal "Report deal".
+    const condition = JSON.stringify({
+      op: 'eq',
+      left: { field: NAME },
+      right: { value: 'Report deal' },
+    });
+    await as.store.create(DEAL, { values: { [NAME]: condition, [STAGE]: 'lead' } });
+    const named = async (label: unknown) => {
+      const res = await exportOf(admin, { pageId: BY_NAME, vars: { label } });
+      if (res.status !== 200) return res;
+      const id = res.data.outputId;
+      expect((await readOutput(ws.db, id))?.vars).toEqual({ label });
+      await run();
+      return bodyTexts((await sheetsOf(id)).find((sh) => sh.name === 'Named'));
+    };
+    // The deal named like the condition is found, as the one value it equals; "Report deal",
+    // which the condition would select, is not.
+    expect(await named(condition)).toEqual([condition]);
+    // Other shapes of a condition: none equals a name, so the list is empty.
+    for (const label of [
+      JSON.stringify({ op: 'true' }),
+      JSON.stringify({ field: NAME }),
+      NAME,
+      'vars.label',
+      JSON.stringify({ var: 'user.id' }),
+    ]) {
+      expect(await named(label), label).not.toContain('Report deal');
+      expect(await named(label), label).not.toContain(condition);
+    }
+    // An object, an array: no value at all, refused by the input schema.
+    for (const label of [{ op: 'true' }, ['Report deal'], { field: NAME }]) {
+      const res = await exportOf(admin, { pageId: BY_NAME, vars: { label } });
+      expect(res.status, JSON.stringify(res.data)).toBe(400);
+    }
+    // Control: the name itself finds its deal.
+    expect(await named('Report deal')).toEqual(['Report deal']);
+    // A deal's own record id in a text variable is a value too: no deal is named so.
+    expect(await named(deal.id)).not.toContain('Report deal');
+  });
+
+  it('writes identifiers and counts only into the audit rows and events of an export', async () => {
+    const admin = ws.members.admin;
+    const as = await accessOf(ws, admin.userId);
+    const secret = `Audit secret ${newId().slice(-8)}`;
+    const varMark = `var${newId().slice(-8)}`;
+    await as.store.create(DEAL, { values: { [NAME]: secret, [STAGE]: 'lead' } });
+    const xlsx = expectOk(await exportOf(admin, { pageId: BY_NAME, vars: { label: secret } }));
+    const pdf = expectOk(
+      await exportOf(admin, { pageId: BY_NAME, vars: { label: secret }, format: 'pdf' }),
+    );
+    const typed = expectOk(await exportOf(admin, { pageId: TYPED, vars: { label: varMark } }));
+    await run();
+    // Control: the record value is in the file.
+    expect(bodyTexts((await sheetsOf(xlsx)).find((sh) => sh.name === 'Named'))).toEqual([secret]);
+    const csv = await call<{ rows: number }>(admin, 'records.exportCsv', {
+      typeId: DEAL,
+      filter: { v: 1, root: { op: 'eq', left: { field: NAME }, right: { value: secret } } },
+    });
+    expect(csv.status, JSON.stringify(csv.data)).toBe(200);
+    expect(csv.data.rows).toBe(1);
+
+    const fileIds: string[] = [];
+    for (const id of [xlsx, pdf, typed]) {
+      const row = await readOutput(ws.db, id);
+      expect(row?.state, row?.error ?? '').toBe('done');
+      fileIds.push(row?.fileId as string);
+    }
+    const audits = await inTenant<{ action: string; detail: Record<string, unknown> }>(
+      ws.tenantId,
+      `select action, detail from tenant.audit_log where tenant_id = $1::uuid
+          and action in ('report.export_requested', 'report.export_started', 'report.exported',
+                         'records.exported')`,
+      [ws.tenantId],
+    );
+    const events = await inTenant<{ topic: string; payload: Record<string, unknown> }>(
+      ws.tenantId,
+      `select topic, payload from tenant.outbox where tenant_id = $1::uuid
+          and (topic like 'report.%' or topic like 'job.reports.%' or topic = 'records.exported')`,
+      [ws.tenantId],
+    );
+    const ours = (d: Record<string, unknown>) =>
+      [xlsx, pdf, typed].includes(String(d.outputId)) || d.typeId === DEAL;
+    const ourAudits = audits.filter((a) => ours(a.detail));
+    const ourEvents = events.filter((e) => ours(e.payload));
+    // Three requests, three runs, three files of the export; one CSV export.
+    const actions = ourAudits.map((a) => a.action);
+    for (const action of ['report.export_requested', 'report.export_started', 'report.exported']) {
+      expect(
+        actions.filter((a) => a === action),
+        action,
+      ).toHaveLength(3);
+    }
+    expect(actions).toContain('records.exported');
+    expect(ourEvents.length).toBeGreaterThanOrEqual(10);
+
+    // Only these keys, each an identifier, a format, or a count.
+    const KEYS: Record<string, string[]> = {
+      'report.export_requested': ['format', 'outputId', 'pageId'],
+      'report.export_started': ['attempt', 'outputId'],
+      'report.exported': ['bytes', 'format', 'outputId'],
+      'records.exported': ['rows', 'truncated', 'typeId'],
+    };
+    const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+    const plain = (value: unknown) =>
+      typeof value === 'number' ||
+      typeof value === 'boolean' ||
+      value === 'pdf' ||
+      value === 'xlsx' ||
+      (typeof value === 'string' && UUID.test(value));
+    for (const a of ourAudits) {
+      expect(Object.keys(a.detail).sort(), a.action).toEqual(KEYS[a.action]);
+      for (const value of Object.values(a.detail)) expect(plain(value), a.action).toBe(true);
+    }
+    for (const e of ourEvents) {
+      const keys = KEYS[e.topic] ?? ['outputId'];
+      for (const key of Object.keys(e.payload)) expect(keys, e.topic).toContain(key);
+      for (const value of Object.values(e.payload)) expect(plain(value), e.topic).toBe(true);
+    }
+    // No record value, no variable value, no file id or file name in any of them.
+    const text = JSON.stringify([ourAudits.map((a) => a.detail), ourEvents.map((e) => e.payload)]);
+    for (const marker of [secret, varMark, 'Report deal', ...fileIds, '.xlsx', '.pdf']) {
+      expect(text, marker).not.toContain(marker);
+    }
+  });
+
+  it("names effect 'change' for reports.export and 'read' for records.exportCsv", () => {
+    const meta = (path: string) =>
+      contractToJson(contract).procedures.find((p) => p.path === path)?.meta;
+    expect(meta('reports.export')).toEqual({
+      feature: 'reports.export',
+      scope: 'tenant',
+      effect: 'change',
+    });
+    expect(meta('records.exportCsv')).toMatchObject({ scope: 'tenant', effect: 'read' });
   });
 });

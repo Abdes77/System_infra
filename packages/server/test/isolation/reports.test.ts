@@ -1,6 +1,8 @@
-// K1, report exports (docs/design/part-10.md section 5, T10B; step T10BS05). Attack case 3 (the jobs
-// `reports.export.pdf` and `.xlsx`) is the job registry's (test/isolation-jobs/reports.ts) and
-// T10BS09's titled case.
+// K1, report exports (docs/design/part-10.md section 5, T10B; steps T10BS05 and T10BS09). Attack
+// case 3 (the jobs `reports.export.pdf` and `.xlsx`) runs the job registry's entries
+// (test/isolation-jobs/reports.ts) for the world's tenant A beside B and a tenant C of its own:
+// A's output is made (the control), B's output id and C's tenant id read and write nothing of B
+// or C, and A's file holds nothing of B or C.
 // Case 1 runs on the isolation world (tenant A's owner with tenant B's report page, and A's own
 // pages that hold no report block) and on a CRM workspace with report pages
 // (test/print/support.ts, test/reports/support.ts), where a page is for the role admin only.
@@ -17,6 +19,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ConfigObject } from '@erp/config';
 import { resetLoaderCaches } from '@erp/config/server';
+import { commitChange, getTenantDb, type Json } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
@@ -26,7 +29,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { objectStore } from '../../src/adapters/object-store.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import { readOutput } from '../../src/print/outputs.ts';
-import { testApp } from '../../src/testing.ts';
+import { seedTenant, testApp } from '../../src/testing.ts';
+import { jobs as reportJobs } from '../isolation-jobs/reports.ts';
+import type { JobCaseIds } from '../isolation-jobs/types.ts';
 import {
   accessOf,
   grantFeatures,
@@ -44,7 +49,15 @@ import {
   reportObjects,
 } from '../reports/support.ts';
 import { type Answer, type CallOptions, callAs } from './api.ts';
-import { changed, createWorld, fingerprint, leaksOf, type World } from './world.ts';
+import {
+  changed,
+  createWorld,
+  fingerprint,
+  leaksOf,
+  PLAN,
+  type Tenant,
+  type World,
+} from './world.ts';
 
 vi.mock('../../src/middleware/session.ts', async (importOriginal) =>
   (await import('./faults.ts')).sessionModule(await importOriginal()),
@@ -160,9 +173,12 @@ beforeAll(async () => {
   wsApp = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
 }, 300_000);
 
+/** Tenant C of case 3: a tenant of its own whose subdomain (its mark) is in its name. */
+let c: { tenantId: string; host: string; ownerId: string; sentinel: string } | undefined;
+
 afterAll(async () => {
   await closeJobsHarness();
-  const ids = [w.a.ids.tenantId, w.b.ids.tenantId, ws.tenantId];
+  const ids = [w.a.ids.tenantId, w.b.ids.tenantId, ws.tenantId, ...(c ? [c.tenantId] : [])];
   await withConn('dispatch', 'tenant', async (c) => {
     await c.query('delete from jobs.failures where tenant_id = any($1::uuid[])', [ids]);
     await c.query('delete from jobs.due where tenant_id = any($1::uuid[])', [ids]);
@@ -281,6 +297,86 @@ describe('T10B: report exports', () => {
     // The text variable filters nothing: the list holds no deal (the company is unset).
     const textSheets = await sheetsOf(asText);
     expect(textSheets.flatMap((s) => s.texts)).not.toContain(A_DEAL);
+    await expectBUnchanged();
+  });
+
+  it("T10B case 3: tenant job reports.export.pdf and tenant job reports.export.xlsx run for A: A's file is made and holds nothing of B or C; B's output id and C's tenant id read and write nothing of B or C", async () => {
+    const sentinel = `k1r${newId().replaceAll('-', '').slice(-10)}`;
+    const ownerEmail = `owner.${sentinel}@example.test`;
+    const seeded = await seedTenant({ subdomain: sentinel, plan: PLAN, users: [ownerEmail] });
+    c = {
+      tenantId: seeded.tenantId,
+      host: seeded.host,
+      ownerId: seeded.users[ownerEmail] as string,
+      sentinel,
+    };
+    const ofC = c;
+    /** Enough of a `Tenant` for `fingerprint`. */
+    const tenantC = { ids: { tenantId: ofC.tenantId, ownerId: ofC.ownerId } } as unknown as Tenant;
+    const ids: JobCaseIds = {
+      a: w.a.ids,
+      b: w.b.ids,
+      // C has no invitation: the report jobs name only its tenant id.
+      c: { ...ofC, subdomain: sentinel, invitationId: newId() },
+    };
+    const leaksOfC = (value: unknown) => {
+      const text = JSON.stringify(value ?? null);
+      return [sentinel, ofC.tenantId, ofC.ownerId].filter((mark) => text.includes(mark));
+    };
+    const tenantA = w.a.ids.tenantId;
+    const outputsOfB = async () =>
+      Promise.all(
+        [w.b.ids.reportPdfOutputId, w.b.ids.reportXlsxOutputId].map((id) =>
+          readOutput(getTenantDb(w.b.ids.tenantId), id),
+        ),
+      );
+    const bOutputs = await outputsOfB();
+    expect(bOutputs.map((row) => row?.state)).toEqual(['queued', 'queued']);
+
+    for (const [name, outputId] of [
+      ['reports.export.pdf', w.a.ids.reportPdfOutputId],
+      ['reports.export.xlsx', w.a.ids.reportXlsxOutputId],
+    ] as const) {
+      const entry = reportJobs[name];
+      if (!entry?.produced) throw new Error(`no isolation entry of ${name}`);
+      const was = { b: await fingerprint(w.b), c: await fingerprint(tenantC) };
+      expect((await readOutput(getTenantDb(tenantA), outputId))?.state).toBe('queued');
+      // A's event, and the same event naming B's output and C's tenant id, written into A.
+      const events = entry.events(ids);
+      expect(events.map((e) => e.payload.outputId)).toEqual([
+        outputId,
+        name.endsWith('pdf') ? w.b.ids.reportPdfOutputId : w.b.ids.reportXlsxOutputId,
+        ofC.tenantId,
+      ]);
+      for (const event of events) {
+        await commitChange(getTenantDb(tenantA), {
+          actor: { userId: null, staffId: null, requestId: newId() },
+          action: 'k1reports.write',
+          object: { kind: 'test', id: newId() },
+          authorize: async () => {},
+          validate: async () => {},
+          apply: async () => event.payload,
+          audit: () => ({}),
+          // The event itself is the change's event, written in A as the client role.
+          events: (payload) => [{ topic: event.topic, payload: payload as { [k: string]: Json } }],
+        });
+      }
+      resetLoaderCaches();
+      const ran = await runJobsUntilIdle({ tenantIds: [tenantA] });
+      expect(ran.filter((r) => r.tenantId !== tenantA)).toEqual([]);
+      const runs = ran.filter((r) => r.job === name);
+      // The three events: A's makes the file, B's and C's ids end quietly.
+      expect(runs.map((r) => r.outcome)).toEqual(['done', 'done', 'done']);
+      // Control: A's file is made (`produced` throws without it), as A's report.
+      const produced = await entry.produced(ids);
+      expect((await readOutput(getTenantDb(tenantA), outputId))?.state).toBe('done');
+      expect(leaksOf(produced, w.b)).toEqual([]);
+      expect(leaksOfC(produced)).toEqual([]);
+      expect(changed(was.b, await fingerprint(w.b)), `what of B ${name} changed`).toEqual([]);
+      expect(changed(was.c, await fingerprint(tenantC)), `what of C ${name} changed`).toEqual([]);
+    }
+    // B's outputs are as they were: queued, no file, not claimed by A's runs.
+    expect(await outputsOfB()).toEqual(bOutputs);
     await expectBUnchanged();
   });
 
