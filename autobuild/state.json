@@ -4,16 +4,7 @@
   "started_at": "2026-12-18T08:04:36Z",
   "runner": "01LiNewz3fEXLSJVcNYBTDut",
   "lean": true,
-  "current": {
-    "id": "T21AS06a",
-    "phase": "review",
-    "attempt": 3,
-    "base": "8cd09c00b34fc3a7c1e000041d91af318b96c624",
-    "issued": false,
-    "issued_at": "2026-12-18T14:56:33Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T21AS01": {
       "status": "done",
@@ -56,8 +47,12 @@
       "review": "dropped"
     },
     "T21AS06a": {
-      "status": "todo",
-      "attempts": 3
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-18T15:53:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T21AS06b": {
       "status": "todo",
@@ -106,13 +101,5 @@
     "T21AS10"
   ],
   "watchdog": "trig_01LLwCBafDTyPiCoQNucPqqJ",
-  "runner_started_at": "2026-12-18T08:04:40Z",
-  "last_failure": {
-    "id": "T21AS06a",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…ges/ai-evals/test/verdict.test.ts (5 tests) 10ms\n ✓ |browser| packages/formula/test/sources.test.ts (3 tests) 8ms\n ✓ |browser| packages/print/test/blocks/value.test.ts (5 tests) 6ms\n ✓ |browser| packages/settings-registry/test/entry.test.ts (5 tests) 6ms\n ✓ |browser| packages/workflow/test/canonical.test.ts (16 tests) 11ms\n ✓ |browser| packages/regions/test/read.test.ts (3 tests) 7ms\n ✓ |browser| packages/money/test/pick.test.ts (19 tests) 8ms\n ✓ |browser| packages/print/test/blocks/settings-entry.test.ts (3 tests) 9ms\n ✓ |node-isolated| tools/staff/test/owner-deploy-mode-review.test.ts (1 test) 9ms\n ✓ |browser| packages/print/test/blocks/needs.test.ts (3 tests) 8ms\n ✓ |browser| packages/formula/test/registry.test.ts (3 tests) 6ms\n ✓ |browser| packages/blocks/test/contract/migrate.test.ts (5 tests) 7ms\n ✓ |node-isolated| tools/jobs/test/rebuild.test.ts (2 tests) 8ms\n ✓ |node-isolated| tools/rehearse/test/tenant-restore.test.ts (5 tests) 6ms\n ✓ |node-isolated| tools/fx/test/load-timeout.test.ts (1 test) 7ms\n ✓ |browser| apps/admin/test/staff-catalog.test.ts (34 tests) 9ms\n ✓ |browser| packages/print/test/blocks/spacer.test.ts (3 tests) 6ms\n ✓ |browser| packages/runtime/test/offline/storage.test.ts (6 tests) 7ms\n ✓ |node-isolated| tools/seed/storage.test.ts (1 test) 4ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |browser| packages/formula/test/keys.test.ts (4 tests) 6ms\n ✓ |browser| packages/print/test/blocks/divider.test.ts (1 test) 4ms",
-    "log": "autobuild/logs/T21AS06a.build.2.log",
-    "at": "2026-12-18T14:56:33Z"
-  }
+  "runner_started_at": "2026-12-18T08:04:40Z"
 }
