@@ -859,3 +859,28 @@ runs no online steps.
    The timeline block and its composer are not built yet (`autobuild/UI_DEFERRED.md`), so until then
    comments are reachable over the API only.
    - Confirm: a customer with the key calls `comments.list` on a record they can open and gets an answer; one without it gets `NOT_FOUND`.
+
+## Portals
+
+Track T20A (design `docs/design/part-20.md`, section 8; line 4 belongs to T20E). The provider details
+below (wildcard domains need the provider's name servers; a project accepts a wildcard of a
+subdomain) are from memory: **not verified**, the build reaches only npm and GitHub.
+
+1. **Create the hosting project `portal`** from `apps/portal` (region Frankfurt) with the client
+   project's database settings, `RESEND_API_KEY`, `EMAIL_FROM`, `APP_DOMAIN`, `TENANT_DOMAIN`,
+   `SENTRY_DSN` and `PORTAL_DOMAIN=portal.<tenant-domain>` (or leave `PORTAL_DOMAIN` unset: the default
+   is the same). A value under `APP_DOMAIN` that is not under the tenant domain is refused in
+   production (`portalDomainProblem()`), so do not use `portal.<app domain>` when the two differ.
+   - Confirm: `https://acme.portal.<tenant-domain>/api/health` answers 200.
+2. **Add the wildcard domain `*.portal.<tenant-domain>`** to that project (DNS of the tenant domain
+   must allow it; not verified).
+   - Confirm: `https://acme.portal.<tenant-domain>/api/portal/bootstrap` answers 200 once tenant
+     one's portal is on (there is no sign-in page until the screens are built).
+3. **Set `PORTAL_DOMAIN` on the client project too** (invitation links), to the same value.
+5. **Switch on for tenant one first**: the feature `portal` (`overrides.setFeature`); add it to a plan
+   when ready (prices are the owner's, C10).
+   - Confirm: `portalSettings.set` with `enabled: true` then works for tenant one's admin.
+6. **Live check:** `LIVE_EMAIL_TO=<your address> RESEND_API_KEY=… pnpm test:live portal` sends one real
+   code email.
+   - Confirm: the test passes and the email arrives.
+- [ ] Autobuild could not build step T20AS17 "Documents: architecture, how-to, runbook, owner's lines, build report, and the readings in the report": documents done and pnpm verify exits 0, but verify takes 950-1010 s on this machine, over the 900 s gate; closed at track closing as done with a note (owner rule 18 Dec) Brief: autobuild/steps/T20AS17.md. Its partial work is saved as autobuild/failed/T20AS17.patch (apply with "git apply").
