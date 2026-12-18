@@ -116,7 +116,7 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 - T05 T05S04: independent review of the session rule (no request input reaches the session columns, renewal off, `signin_session_touch`, old sessions, per-request cost, R-A second layer, tenancy §6.1/§6.4/§6.6) — commits: (filled at build)
 - T05 T05S05: independent review of the hand-off carrying the sign-in (acceptance rule and clock, invited people, `host`, `next`, support hand-offs, tenancy §6.3/§3) — commits: (filled at build)
 - T05 T05S06: independent review of the tenant policy (grant and step-up, `own_session`, the race with a sign-in, looser policy lengthens nothing, `signin.sessionsEnd`, tenancy §6.5) — commits: (filled at build)
-- T05 T05S07: independent review of password sign-in (no password without the emailed code, equal answers, limits, nothing logged) — commits: (filled at build)
+- T05 T05S07a: independent review of password sign-in (no password without the emailed code, equal answers, limits, nothing logged) and of the 11 rewritten dormancy assertions (one in the frozen `auth-routes.test.ts`) — commits: (filled at build)
 - T05 T05S08a: independent review of the authenticator challenge, the step cookie, enrolment and backup codes, the end of weak sessions — commits: (filled at build)
 - T05 T05S08b: independent review of enrolment-only sessions, `gateSession`, R-A/R-B at the hand-off and the totp-removal rule — commits: (filled at build)
 - T05 T05S09: independent review of passkeys (origin and rpID, user verification, our freshness gate, `signin_session_add_passkey`) — commits: (filled at build)

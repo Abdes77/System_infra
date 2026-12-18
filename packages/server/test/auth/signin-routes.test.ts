@@ -11,7 +11,7 @@ import { createTestTenant, withConn } from '@erp/db/testing';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AUTH_ALLOWED, type AuthRoute } from '../../src/auth/allow-list.ts';
 import { type AuthDeps, authRouter, type ClientAuth, createAuth } from '../../src/auth/index.ts';
-import { BUILT_METHODS } from '../../src/auth/signin-methods.ts';
+import { BUILT_METHODS, SWITCHABLE_METHODS } from '../../src/auth/signin-methods.ts';
 import { platformAppHost } from '../../src/domain.ts';
 import { unique } from './support.ts';
 
@@ -153,26 +153,36 @@ afterEach(() => {
 });
 
 describe('the seam', () => {
-  it('nothing is built in this release: the methods are built per instance only', () => {
-    expect(BUILT_METHODS).toEqual([]);
+  it('the release builds only known methods; an instance can name its own', () => {
+    expect(BUILT_METHODS.filter((m) => !SWITCHABLE_METHODS.includes(m))).toEqual([]);
+    expect(BUILT_METHODS.filter((m) => !METHODS.includes(m))).toEqual([]);
     expect([...AUTH_ALLOWED].sort()).toEqual([...TODAY, ...new Set(NEW)].sort());
   });
 });
 
 describe('dormant: only the routes of today reach the library', () => {
+  // "Nothing built" is passed through the seam (`builtMethods: []`), never read from BUILT_METHODS;
+  // "nothing switched on" runs on the default instance and on one with every method built.
   it.each([
-    ['nothing switched on', ''],
-    ['every method switched on, none built', 'password,passkey,google,microsoft,totp'],
-  ])('%s', async (_, methods) => {
-    vi.stubEnv('SIGNIN_METHODS', methods);
-    for (const p of ['GOOGLE', 'MICROSOFT']) {
-      vi.stubEnv(`${p}_CLIENT_ID`, 'x');
-      vi.stubEnv(`${p}_CLIENT_SECRET`, 'y');
-    }
-    const instance = spiedInstance({ tenantFeatures: features });
-    for (const host of [a.host, customOfA, appHost(), b.host, c.host]) {
-      for (const route of TODAY) expect(await reaches(instance, host, route), route).toBe(true);
-      for (const route of NEW) expect(await reaches(instance, host, route), route).toBe(false);
+    ['nothing switched on', '', [undefined, METHODS]],
+    ['every method switched on, none built', 'password,passkey,google,microsoft,totp', [[]]],
+  ] as const)('%s', async (_, methods, builts) => {
+    for (const built of builts) {
+      // Built before the switch is set: no provider is configured, nothing outside is fetched.
+      const instance = spiedInstance({
+        tenantFeatures: features,
+        ...(built === undefined ? {} : { builtMethods: built }),
+      });
+      vi.stubEnv('SIGNIN_METHODS', methods);
+      for (const p of ['GOOGLE', 'MICROSOFT']) {
+        vi.stubEnv(`${p}_CLIENT_ID`, 'x');
+        vi.stubEnv(`${p}_CLIENT_SECRET`, 'y');
+      }
+      for (const host of [a.host, customOfA, appHost(), b.host, c.host]) {
+        for (const route of TODAY) expect(await reaches(instance, host, route), route).toBe(true);
+        for (const route of NEW) expect(await reaches(instance, host, route), route).toBe(false);
+      }
+      vi.unstubAllEnvs();
     }
   });
 });
@@ -284,15 +294,42 @@ describe('the callback route is never widened', () => {
 
 describe('an instance without a built list uses BUILT_METHODS', () => {
   it('the shared default and createAuth({}) keep every new route closed', async () => {
-    switchOn('password');
-    const instances: ClientAuth[] = [createAuth({}), createAuth({ tenantFeatures: features })];
-    for (const auth of instances) {
+    // With SIGNIN_METHODS unset the deployment is dormant whatever BUILT_METHODS holds.
+    vi.stubEnv('SIGNIN_METHODS', undefined);
+    for (const auth of [createAuth({}), createAuth({ tenantFeatures: features })] as ClientAuth[]) {
       const reached = vi.spyOn(auth, 'handler').mockImplementation(async () => new Response('{}'));
       const router = authRouter(auth);
-      for (const route of OPENS.password ?? []) {
-        expect((await router.fetch(requestTo(appHost(), route))).status, route).toBe(404);
+      for (const host of [appHost(), a.host]) {
+        for (const route of NEW) {
+          expect((await router.fetch(requestTo(host, route))).status, `${route} on ${host}`).toBe(
+            404,
+          );
+        }
       }
       expect(reached).not.toHaveBeenCalled();
     }
   });
+
+  it.each(SWITCHABLE_METHODS)(
+    '%s switched on: its routes open on the platform address only if BUILT_METHODS holds it',
+    async (method) => {
+      // Built before the switch is set: no provider is configured, nothing outside is fetched.
+      const instances = [createAuth({}), createAuth({ tenantFeatures: features })] as ClientAuth[];
+      switchOn(method);
+      const built = BUILT_METHODS.includes(method);
+      for (const auth of instances) {
+        const reached = vi
+          .spyOn(auth, 'handler')
+          .mockImplementation(async () => new Response('{}'));
+        const router = authRouter(auth);
+        for (const route of new Set(NEW)) {
+          const opens = built && (OPENS[method]?.includes(route) ?? false);
+          const res = await router.fetch(requestTo(appHost(), route));
+          expect(res.status, `${route} with ${method} on`).toBe(opens ? 200 : 404);
+        }
+        const expected = built ? new Set(OPENS[method] ?? []).size : 0;
+        expect(reached).toHaveBeenCalledTimes(expected);
+      }
+    },
+  );
 });

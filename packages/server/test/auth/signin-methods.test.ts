@@ -9,6 +9,7 @@ import {
   deployedMethods,
   dormant,
   resetSigninWarnings,
+  SWITCHABLE_METHODS,
 } from '../../src/auth/signin-methods.ts';
 import { assertSigninConfig } from '../../src/auth/signin-providers.ts';
 
@@ -41,9 +42,10 @@ describe('the names', () => {
     expect([...SIGNIN_SECOND_FACTORS]).toEqual(['totp', 'backup-code']);
   });
 
-  it('BUILT_METHODS is an empty array in this build', () => {
+  it('BUILT_METHODS holds only distinct names of SWITCHABLE_METHODS', () => {
     expect(Array.isArray(BUILT_METHODS)).toBe(true);
-    expect(BUILT_METHODS).toEqual([]);
+    expect(BUILT_METHODS.filter((n) => !SWITCHABLE_METHODS.includes(n))).toEqual([]);
+    expect(new Set(BUILT_METHODS).size).toBe(BUILT_METHODS.length);
   });
 });
 
@@ -87,10 +89,23 @@ describe('deployedMethods', () => {
     expect(warn).toHaveBeenCalledTimes(2);
   });
 
-  it('with the real BUILT_METHODS (empty) every name is dropped: the deployment is dormant', () => {
+  it('with SIGNIN_METHODS unset, empty or blank the real BUILT_METHODS deploys nothing: dormant', () => {
+    for (const env of [
+      { ...PROVIDERS },
+      { SIGNIN_METHODS: '', ...PROVIDERS },
+      { SIGNIN_METHODS: ' , ', ...PROVIDERS },
+      { SIGNIN_METHODS: '   ', ...PROVIDERS },
+    ]) {
+      expect(deployedMethods(env)).toEqual([]);
+      expect(dormant(env)).toBe(true);
+    }
+  });
+
+  it('with every name on and nothing built every name is dropped: the deployment is dormant', () => {
     const env = { SIGNIN_METHODS: 'password,passkey,google,microsoft,totp', ...PROVIDERS };
-    expect(deployedMethods(env)).toEqual([]);
-    expect(dormant(env)).toBe(true);
+    expect(deployedMethods(env, [])).toEqual([]);
+    expect(dormant(env, [])).toBe(true);
+    expect(warn).toHaveBeenCalledTimes(SWITCHABLE_METHODS.length);
   });
 
   it('a provider without its secret, or without its id, is dropped with one warning', () => {

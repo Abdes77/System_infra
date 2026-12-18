@@ -1,5 +1,9 @@
 // The types of the client sign-in instance (docs/contracts/tenancy.md §6 and §7).
 import type { BillingDeps } from '../billing/types.ts';
+import type { SecurityNoticeKind } from '../emails/security-notice.tsx';
+
+/** The security notices a person is emailed about their own sign-in (design 4.3). */
+export type SecurityNotice = SecurityNoticeKind;
 
 /** One endpoint of the library: callable from server code; `path` is absent when it has no route. */
 export interface AuthEndpoint {
@@ -18,8 +22,25 @@ export interface ClientAuth {
 }
 
 export interface AuthDeps {
-  /** Delivers a sign-in code; default: the sign-in email through `sendEmail`. */
-  sendCode?(message: { email: string; code: string; tenantId: string | null }): Promise<void>;
+  /**
+   * Delivers an emailed code; default: through `sendEmail`, the sign-in code email, or for `kind`
+   * `password` (the code that sets a password, design 2.12) the password code email.
+   */
+  sendCode?(message: {
+    email: string;
+    code: string;
+    tenantId: string | null;
+    kind?: 'sign-in' | 'password';
+  }): Promise<void>;
+  /**
+   * Delivers a security notice to the person (design 4.3: password set, ...); default: the
+   * security notice email through `sendEmail`, counted for the host's tenant.
+   */
+  sendNotice?(message: {
+    email: string;
+    notice: SecurityNotice;
+    tenantId: string | null;
+  }): Promise<void>;
   /**
    * Delivers an invitation in the request; default: nothing in the request, the job
    * `auth.invitation.email` mails it from the event `invitation.create`.

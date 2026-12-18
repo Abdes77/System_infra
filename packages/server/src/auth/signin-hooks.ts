@@ -14,8 +14,15 @@
 //
 // `databaseHooks.session.create.after` reads the policy's `version` again and deletes the session
 // when it changed since the before hook read it (the race with a policy change).
+//
+// The request hooks of design 4.3 (`hooks.before` and `hooks.after` of ./instance.ts):
+// `guardBodies` refuses bodies the product never sends; `passwordRules` checks a new password
+// before the library spends the emailed code on it; `sendSecurityNotice` tells the person after
+// a password was set. The password limit is `limitPasswordTries` of ./rate-limit.ts. None of them
+// logs anything of the body.
 import { normaliseHost } from '@erp/db';
 import { APIError } from 'better-auth/api';
+import { scrubError } from '../adapters/scrub.ts';
 import { resolveWorkspace } from '../domain.ts';
 import { limitsFor, policyOf } from './signin-policy.ts';
 import {
@@ -31,7 +38,7 @@ import {
   SUPPORT_METHOD,
   VERIFY_TOTP_ROUTE,
 } from './signin-session.ts';
-import type { AuthDeps } from './types.ts';
+import type { AuthDeps, SecurityNotice } from './types.ts';
 
 /** The context the library passes to its hooks, as far as these hooks read it. */
 export interface SessionHookContext {
@@ -250,4 +257,97 @@ export function sessionCreateHooks(
   }
 
   return { before, after };
+}
+
+/** What the request hooks read of the library's endpoint context. */
+export interface RequestHookContext {
+  path?: string;
+  body?: unknown;
+  request?: Request | undefined;
+  headers?: Headers | undefined;
+  context?: { returned?: unknown };
+}
+
+/** The route a password is signed in with. */
+export const PASSWORD_SIGN_IN_ROUTE = '/sign-in/email';
+/** The route that sets a password with an emailed code (design 2.12). */
+export const PASSWORD_RESET_ROUTE = '/email-otp/reset-password';
+/** The length of a password, in characters (design 2.12; the instance's own limits agree). */
+export const PASSWORD_LENGTH = { min: 12, max: 128 } as const;
+
+const bodyOf = (ctx: RequestHookContext): Record<string, unknown> =>
+  ctx.body !== null && typeof ctx.body === 'object' ? (ctx.body as Record<string, unknown>) : {};
+
+/**
+ * Design 4.3: `/sign-in/email` with a `callbackURL` is refused (400 `callback_not_allowed`).
+ * The page never sends one; the library would mail a link to it.
+ */
+export function guardBodies(ctx: RequestHookContext): void {
+  if (ctx.path === PASSWORD_SIGN_IN_ROUTE && Object.hasOwn(bodyOf(ctx), 'callbackURL')) {
+    throw new APIError('BAD_REQUEST', {
+      code: 'callback_not_allowed',
+      message: 'a password sign-in takes no callbackURL',
+    });
+  }
+}
+
+/**
+ * Design 2.12, the rules of a new password at `/email-otp/reset-password`, checked before the
+ * library verifies (and spends) the emailed code: 12 to 128 characters (the library's own codes
+ * `PASSWORD_TOO_SHORT` and `PASSWORD_TOO_LONG`), and not the address nor its local part, letter
+ * case and surrounding spaces ignored (`password_equals_address`). A body without a password or
+ * an address is left to the library's own validation.
+ */
+export function passwordRules(ctx: RequestHookContext): void {
+  if (ctx.path !== PASSWORD_RESET_ROUTE) return;
+  const { password, email } = bodyOf(ctx);
+  if (typeof password !== 'string') return;
+  if (password.length < PASSWORD_LENGTH.min) {
+    throw new APIError('BAD_REQUEST', {
+      message: 'Password too short',
+      code: 'PASSWORD_TOO_SHORT',
+    });
+  }
+  if (password.length > PASSWORD_LENGTH.max) {
+    throw new APIError('BAD_REQUEST', { message: 'Password too long', code: 'PASSWORD_TOO_LONG' });
+  }
+  if (typeof email !== 'string') return;
+  const address = email.trim().toLowerCase();
+  const at = address.lastIndexOf('@');
+  const local = at > 0 ? address.slice(0, at) : address;
+  const given = password.trim().toLowerCase();
+  if (given === address || given === local) {
+    throw new APIError('BAD_REQUEST', {
+      code: 'password_equals_address',
+      message: 'the password must not be the email address or its part before the @',
+    });
+  }
+}
+
+/**
+ * The after hook of design 4.3 for a password: once `/email-otp/reset-password` succeeded (the
+ * library set the password and ended every session of the person), the person gets the notice
+ * "password set" at the address the code was sent to. A failed send is logged without the address
+ * and does not undo the change.
+ */
+export async function sendSecurityNotice(
+  ctx: RequestHookContext,
+  send: (message: {
+    email: string;
+    notice: SecurityNotice;
+    tenantId: string | null;
+  }) => Promise<void>,
+): Promise<void> {
+  if (ctx.path !== PASSWORD_RESET_ROUTE) return;
+  const returned = ctx.context?.returned as { success?: unknown } | Error | undefined;
+  if (!returned || returned instanceof Error || returned.success !== true) return;
+  const { email } = bodyOf(ctx);
+  if (typeof email !== 'string') return;
+  const host = hostOf(ctx);
+  try {
+    const tenantId = host ? await tenantOfHost(host) : null;
+    await send({ email: email.trim().toLowerCase(), notice: 'password-set', tenantId });
+  } catch (error) {
+    console.error(`[auth] security notice password-set not sent: ${scrubError(error)}`);
+  }
 }

@@ -331,11 +331,13 @@ describe('limitsFor', () => {
 
 describe('policyOf', () => {
   const env = { SIGNIN_METHODS: 'password,passkey,totp' };
-  // BUILT_METHODS is empty in this step, so a real deployment is dormant whatever the variable says.
-  const features = (list: string[]) => ({ tenantFeatures: async () => list });
+  // "Nothing built" is passed through the seam (`builtMethods: []`), never read from BUILT_METHODS,
+  // so these deployments are dormant whatever the variable says.
+  const NOTHING_BUILT = { builtMethods: [] as string[] };
+  const features = (list: string[]) => ({ tenantFeatures: async () => list, ...NOTHING_BUILT });
 
   it('the platform address (null) is dormant here', async () => {
-    const r = await policyOf(null, {}, env);
+    const r = await policyOf(null, NOTHING_BUILT, env);
     expect(r.policy).toEqual(LEGACY_POLICY);
     expect(r.version).toBe(0);
   });
@@ -415,7 +417,7 @@ describe('policyOf', () => {
         [tenant.tenantId],
       );
     });
-    const r = await policyOf(tenant.tenantId, {}, env);
+    const r = await policyOf(tenant.tenantId, NOTHING_BUILT, env);
     expect(r.policy).toEqual({ methods: ['email-code'], secondFactor: 'optional', ...ROW_LIMITS });
     expect(r.version).toBe(1);
   });
@@ -427,6 +429,25 @@ describe('policyOf', () => {
     const r = await policyOf(b.tenantId, features(['signin.policy']), env);
     expect(r.version).toBe(0);
     expect(r.policy.idleSeconds).toBe(12 * HOUR);
+  });
+
+  it('with SIGNIN_METHODS unset and the real BUILT_METHODS the platform address and a tenant with both keys are dormant', async () => {
+    const unset = {};
+    const platform = await policyOf(null, {}, unset);
+    expect(platform.policy).toEqual(LEGACY_POLICY);
+    expect(platform.version).toBe(0);
+    const both = { tenantFeatures: async () => ['signin.methods', 'signin.policy'] };
+    const bare = await createTestTenant();
+    expect(await policyOf(bare.tenantId, both, unset)).toEqual({
+      policy: { ...DEFAULT_POLICY, methods: ['email-code'] },
+      version: 0,
+    });
+    const withRow = await createTestTenant();
+    await insertRow(withRow);
+    expect(await policyOf(withRow.tenantId, both, unset)).toEqual({
+      policy: { methods: ['email-code'], secondFactor: 'optional', ...ROW_LIMITS },
+      version: 1,
+    });
   });
 
   async function insertRow(tenant: Awaited<ReturnType<typeof createTestTenant>>) {

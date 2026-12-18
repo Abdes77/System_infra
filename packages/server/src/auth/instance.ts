@@ -25,12 +25,29 @@ import { tenantLimits } from '../billing/index.ts';
 import { billingPlugin } from '../billing/plugin.ts';
 import { receiveWebhook, STRIPE_WEBHOOK_PATH, WebhookError } from '../billing/webhook.ts';
 import { appDomain as domainOf, platformAppHost } from '../domain.ts';
-import { signInCodeMessage } from '../emails/index.ts';
+import { passwordCodeMessage, securityNoticeMessage, signInCodeMessage } from '../emails/index.ts';
 import { functionAdapter, sweepExpiredVerifications } from './adapter-functions.ts';
 import { AUTH_BASE_PATH } from './allow-list.ts';
 import { type RequestActor, recordChange } from './changes.ts';
-import { limitCodeRequests, rateLimitStorage, SEND_CODE_PATH } from './rate-limit.ts';
-import { hostOf, type SessionAdapter, sessionCreateHooks, tenantOfHost } from './signin-hooks.ts';
+import {
+  clearPasswordTries,
+  limitCodeRequests,
+  limitPasswordTries,
+  PASSWORD_CODE_PATH,
+  rateLimitStorage,
+  SEND_CODE_PATH,
+} from './rate-limit.ts';
+import {
+  guardBodies,
+  hostOf,
+  PASSWORD_LENGTH,
+  PASSWORD_RESET_ROUTE,
+  passwordRules,
+  type SessionAdapter,
+  sendSecurityNotice,
+  sessionCreateHooks,
+  tenantOfHost,
+} from './signin-hooks.ts';
 import { deployedMethods } from './signin-methods.ts';
 // A cycle (./signin-providers.ts reads LOCAL_ENVS of this file): both sides read the other's
 // constants only inside functions, never while the modules load.
@@ -110,8 +127,13 @@ export function secureCookies(): boolean {
 /** The route a code is redeemed on (allow-listed). */
 const SIGN_IN_CODE_PATH = '/sign-in/email-otp';
 
-/** The route that sends the code a password is set with (allow-listed, method `password`). */
-const PASSWORD_CODE_PATH = '/email-otp/request-password-reset';
+/** The routes that create or spend an emailed code: each sweeps the expired codes first. */
+const CODE_ROUTES: readonly string[] = [
+  SEND_CODE_PATH,
+  SIGN_IN_CODE_PATH,
+  PASSWORD_CODE_PATH,
+  PASSWORD_RESET_ROUTE,
+];
 
 /** The route a signed-in user accepts an invitation through (allow-listed). */
 const ACCEPT_INVITATION_PATH = '/organization/accept-invitation';
@@ -348,13 +370,37 @@ function build(deps: AuthDeps) {
 
   const sendCode =
     deps.sendCode ??
-    (async ({ email, code, tenantId }: { email: string; code: string; tenantId: string | null }) =>
-      sendEmail({
-        ...(await signInCodeMessage(email, { code, minutes: CODE_SECONDS / 60 })),
+    (async ({
+      email,
+      code,
+      tenantId,
+      kind,
+    }: {
+      email: string;
+      code: string;
+      tenantId: string | null;
+      kind?: 'sign-in' | 'password';
+    }) => {
+      const props = { code, minutes: CODE_SECONDS / 60 };
+      await sendEmail({
+        ...(kind === 'password'
+          ? await passwordCodeMessage(email, props)
+          : await signInCodeMessage(email, props)),
         platform: true,
         // Counted as `emails_sent` of the host's tenant; none on app.<domain>.
         ...(tenantId ? { tenantId } : {}),
-      }));
+      });
+    });
+  // Design 4.3: the notices about the person's own sign-in, platform mail like the codes.
+  const sendNotice: NonNullable<AuthDeps['sendNotice']> =
+    deps.sendNotice ??
+    (async ({ email, notice, tenantId }) => {
+      await sendEmail({
+        ...(await securityNoticeMessage(email, { notice, at: new Date() })),
+        platform: true,
+        ...(tenantId ? { tenantId } : {}),
+      });
+    });
   // The member limit is the tenant's seat limit: the subscription's quantity, capped by
   // `limits.seats` of its plan and overrides.
   const seatLimit =
@@ -409,8 +455,8 @@ function build(deps: AuthDeps) {
       enabled: true,
       disableSignUp: true,
       requireEmailVerification: true,
-      minPasswordLength: 12,
-      maxPasswordLength: 128,
+      minPasswordLength: PASSWORD_LENGTH.min,
+      maxPasswordLength: PASSWORD_LENGTH.max,
       revokeSessionsOnPasswordReset: true,
     },
     // Design 2.13: a provider's account links to a person only by the library's own rule (the
@@ -477,15 +523,19 @@ function build(deps: AuthDeps) {
       session: { create: sessionHooks },
     },
     hooks: {
-      // At most five sign-in codes an hour for one address, from any client address. An
+      // At most five codes an hour for one address (sign-in codes and the codes that set a
+      // password together), from any client address. The bodies the product never sends are
+      // refused; a new password is checked before its code is spent; at most ten wrong passwords
+      // an hour for one address (./signin-hooks.ts, ./rate-limit.ts, design 2.12 and 4.3). An
       // invitation is accepted only on its workspace's host. The Stripe webhook is answered
       // here, before the plugin's handler: the signature is verified and the event applied once
       // (../billing/webhook.ts).
       before: createAuthMiddleware(async (ctx) => {
+        guardBodies(ctx);
+        passwordRules(ctx);
         await limitCodeRequests(ctx, limitsDb, 'auth');
-        if (ctx.path === SEND_CODE_PATH || ctx.path === SIGN_IN_CODE_PATH) {
-          await sweepExpiredVerifications(limitsDb);
-        }
+        await limitPasswordTries(ctx, limitsDb, 'auth');
+        if (CODE_ROUTES.includes(ctx.path)) await sweepExpiredVerifications(limitsDb);
         if (ctx.path === ACCEPT_INVITATION_PATH) {
           await refuseForeignInvitation(
             ctx as unknown as HookContext & InvitationLookup,
@@ -502,8 +552,11 @@ function build(deps: AuthDeps) {
           throw new APIError(status, { message: error.message });
         }
       }),
-      // Leaving has no hook of its own in the organization plugin.
+      // A right password forgets the address's count of wrong ones; a password set is told to
+      // the person. Leaving has no hook of its own in the organization plugin.
       after: createAuthMiddleware(async (ctx) => {
+        await clearPasswordTries(ctx, limitsDb, 'auth');
+        await sendSecurityNotice(ctx, sendNotice);
         if (ctx.path !== '/organization/leave') return;
         const left = ctx.context.returned as
           | { id?: string; organizationId?: string; userId?: string }
@@ -535,7 +588,12 @@ function build(deps: AuthDeps) {
           if (type !== 'sign-in' && !passwordCode) return;
           const host = hostOf(ctx as HookContext | undefined);
           const tenantId = host ? await tenantOfHost(host) : null;
-          await sendCode({ email, code: otp, tenantId });
+          await sendCode({
+            email,
+            code: otp,
+            tenantId,
+            kind: passwordCode ? 'password' : 'sign-in',
+          });
         },
       }),
       organization({

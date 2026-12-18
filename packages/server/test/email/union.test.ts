@@ -402,7 +402,12 @@ describe('every caller chooses (T09CS13, design 2.23)', () => {
   const expected: Record<string, string[]> = {
     'packages/server-admin/src/auth/instance.ts': ['platform:signInCodeMessage'],
     // The invitation left the request for the job `auth.invitation.email` (T02A, merged later).
-    'packages/server/src/auth/instance.ts': ['platform:signInCodeMessage'],
+    // T05S07: the code call also builds the code that sets a password (`passwordCodeMessage`),
+    // and the security notice about the person's own sign-in is platform mail like the codes.
+    'packages/server/src/auth/instance.ts': [
+      'platform:signInCodeMessage',
+      'platform:securityNoticeMessage',
+    ],
     // T01A's notices to a tenant's admins about the platform's own work: its staff signing in as a
     // user, the custom domain it hosts (merged after T09C; decided as platform mail).
     'packages/server/src/domain-events.ts': ['platform:domainNoticeMessage'],

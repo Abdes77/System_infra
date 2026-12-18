@@ -6,9 +6,10 @@ import { SIGNIN_FIRST_FACTORS } from '@erp/api-contract';
 /**
  * The names this build can serve. Each method's step adds its name, so a half-built method cannot
  * be switched on: a built-in name missing here is dropped with a warning whatever `SIGNIN_METHODS`
- * says. Empty until the first method is built.
+ * says. A built name is still served only when `SIGNIN_METHODS` names it: with the variable unset
+ * the deployment stays dormant whatever this list holds.
  */
-export const BUILT_METHODS: string[] = [];
+export const BUILT_METHODS: string[] = ['password'];
 
 /** The names `SIGNIN_METHODS` may hold: the first factors but the emailed code, and `totp`. */
 export const SWITCHABLE_METHODS: readonly string[] = [

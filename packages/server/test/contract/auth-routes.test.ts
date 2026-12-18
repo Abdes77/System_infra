@@ -164,21 +164,33 @@ describe('the client sign-in instance behind authRouter', () => {
   });
 
   it('each new route answers 404 on every host while dormant, and with every switch on but nothing built (§7.1)', async () => {
+    // "Nothing built" is passed through the seam (`builtMethods: []`), never read from the release's
+    // list; dormant (`SIGNIN_METHODS` empty) runs on the shared instance and on one with every
+    // method built. Each instance is built before the switches are set: no provider is configured.
+    const allBuilt = createAuth({ builtMethods: ALL_METHODS });
+    const noneBuilt = createAuth({ builtMethods: [] });
+    const spies = [vi.spyOn(allBuilt, 'handler'), vi.spyOn(noneBuilt, 'handler')];
+    const passes: [Record<string, string>, AuthRouter, string][] = [
+      [{ SIGNIN_METHODS: '' }, router, 'shared'],
+      [{ SIGNIN_METHODS: '' }, authRouter(allBuilt), 'every method built'],
+      [ALL_ON, authRouter(noneBuilt), 'nothing built'],
+    ];
     const open: string[] = [];
-    for (const env of [{ SIGNIN_METHODS: '' }, ALL_ON]) {
-      for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+    for (const [env, via, name] of passes) {
+      for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
       for (const at of [host, customHost, appHost()]) {
         for (const route of NEW) {
-          const res = await router.fetch(
+          const res = await via.fetch(
             authRequest(at, route, route.startsWith('POST') ? {} : undefined),
           );
-          if (res.status !== 404) open.push(`${route} on ${at} answered ${res.status}`);
+          if (res.status !== 404) open.push(`${route} on ${at} (${name}) answered ${res.status}`);
         }
       }
       vi.unstubAllEnvs();
     }
     expect(open).toEqual([]);
     expect(libraryCalls()).toBe(0);
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
   });
 
   it('each platform-only route answers 404 on a tenant host, even with its method on (§7.1)', async () => {
