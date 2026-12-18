@@ -871,3 +871,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | S081 | K6 | navigation p95 51.5 ms; shell 302.45 kB gzip | target met; visited p95 51.5 ms, hovered p95 37.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | S081 | K6 | navigation p95 45.8 ms; shell 302.45 kB gzip | target met; visited p95 45.8 ms, hovered p95 45 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | S081 | K6 | navigation p95 50.9 ms; shell 302.45 kB gzip | target met; visited p95 50.9 ms, hovered p95 46.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 65.8 ms; shell 302.45 kB gzip | target met; visited p95 65.8 ms, hovered p95 42.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 64.6 ms; shell 302.45 kB gzip | target met; visited p95 64.6 ms, hovered p95 42.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 56.3 ms; shell 302.45 kB gzip | target met; visited p95 56.3 ms, hovered p95 45.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S083 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 29 ms, p95 1159 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |

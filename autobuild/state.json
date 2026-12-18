@@ -143,6 +143,14 @@
       "partial_work": "autobuild/failed/TDSNS14b.patch",
       "reason": "its builder reported BLOCKED again after a rescue. One check of the step fails here for a reason outside the step: `node tools/checks/frozen.mjs --reviewed` (check 2). Everything else I ran passes.",
       "blocked_at": "2026-12-18T07:29:06Z"
+    },
+    "TDSNS14c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T08:47:33Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     }
   },
   "known": [
