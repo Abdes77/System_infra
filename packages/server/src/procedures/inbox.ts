@@ -9,6 +9,13 @@
 // `feature_off`. Channel rows and their routes go through `../inbox/channels/store.ts`; a test
 // of a mailbox and its proof (`inbox.channels.verify`) talk to the mail servers with no
 // transaction open. No answer holds a secret or a verification token.
+//
+// TINB2S10: the kinds `whatsapp`, `messenger`, `instagram` (a connection of the caller's tenant,
+// the account proven with its token before any route is claimed: `../inbox/channels/store.ts`)
+// and `widget` (its key and secret made by the server); `inbox.whatsapp.templates.list` and
+// `.sync` (feature `inbox.whatsapp`) and `inbox.widget.rotateKey` (feature `inbox.widget`), each
+// with the grant `customize` and `NOT_FOUND` for an id that is no channel of that kind of the
+// caller's tenant.
 import { ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
@@ -23,15 +30,22 @@ import {
   ChannelConflictError,
   ChannelNotFoundError,
   type ChannelRow,
+  channelSummary,
   createChannel,
+  isMetaChannelKind,
   kindFeature,
   listChannels,
+  listChannelTemplates,
   MAX_CHANNEL_TESTS_PER_HOUR,
+  type ManagedKind,
+  queueTemplatesSync,
   readChannel,
+  readWhatsAppChannel,
   recentChannelTestCount,
   recordChannelTest,
   removeChannel,
   tryChannel,
+  tryMetaChannel,
   updateChannel,
   verifyChannel,
 } from '../inbox/channels/store.ts';
@@ -51,6 +65,7 @@ import { queueOutbound } from '../inbox/outbound.ts';
 import { InboxBindingError } from '../inbox/records.ts';
 import { assertReplyWindow } from '../inbox/send/window.ts';
 import { stageInbound } from '../inbox/stage.ts';
+import { rotateWidgetKey } from '../inbox/widget/connection.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 import { mapped as storeMapped } from './records.ts';
@@ -209,13 +224,19 @@ export const inbox = {
       const t = tenantContext(context);
       return guarded(errors, async () => {
         requireKind(t, input.kind);
-        return createChannel(t.db, t.actor, {
-          kind: input.kind as 'email' | 'test',
-          name: input.name,
-          externalId: input.externalId,
-          settings: input.settings,
-          secrets: input.secrets,
-        });
+        return createChannel(
+          t.db,
+          t.actor,
+          {
+            kind: input.kind as ManagedKind,
+            name: input.name,
+            externalId: input.externalId,
+            connectionId: input.connectionId,
+            settings: input.settings,
+            secrets: input.secrets,
+          },
+          { features: t.features },
+        );
       });
     }),
 
@@ -223,7 +244,7 @@ export const inbox = {
       const t = tenantContext(context);
       return guarded(errors, async () => {
         await managedChannel(t, input.id);
-        return updateChannel(t.db, t.actor, input);
+        return updateChannel(t.db, t.actor, input, { features: t.features });
       });
     }),
 
@@ -245,7 +266,10 @@ export const inbox = {
         if (!takeTestSlot(`${t.db.tenantId}:${row.id}`, recorded)) {
           throw new ValidationError([{ path: 'id', code: 'rate_limited' }]);
         }
-        const outcome = await tryChannel(t.db.tenantId, row);
+        // A Meta channel proves its account again through its connection (TINB2S10).
+        const outcome = isMetaChannelKind(row.kind)
+          ? await tryMetaChannel(t.db, t.actor, row, t.features)
+          : await tryChannel(t.db.tenantId, row);
         await recordChannelTest(t.db, t.actor, row.id, outcome);
         return outcome;
       });
@@ -359,6 +383,45 @@ export const inbox = {
       return asMember(errors, async () => {
         await markLeadRead(t.db, t.actor, t.store, await boundInbox(t.db), input.leadId);
         return {};
+      });
+    }),
+  },
+
+  whatsapp: {
+    templates: {
+      list: impl.inbox.whatsapp.templates.list.handler(async ({ context, input, errors }) => {
+        const t = tenantContext(context);
+        return guarded(errors, async () => {
+          const row = await readWhatsAppChannel(t.db, input.channelId);
+          if (row === null) throw new ChannelNotFoundError();
+          return { items: await listChannelTemplates(t.db, row.id) };
+        });
+      }),
+
+      sync: impl.inbox.whatsapp.templates.sync.handler(async ({ context, input, errors }) => {
+        const t = tenantContext(context);
+        return guarded(errors, async () => {
+          const row = await readWhatsAppChannel(t.db, input.channelId);
+          if (row === null) throw new ChannelNotFoundError();
+          await queueTemplatesSync(t.db, t.actor, row.id);
+          return { queued: true as const };
+        });
+      }),
+    },
+  },
+
+  widget: {
+    // A new signing secret and every session revoked (`rotateWidgetKey`, TINB2S09).
+    rotateKey: impl.inbox.widget.rotateKey.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        const row = await readChannel(t.db, input.id);
+        if (row?.kind !== 'widget') throw new ChannelNotFoundError();
+        if (row.version !== input.expectedVersion) throw new ChannelConflictError();
+        await rotateWidgetKey(t.db, t.actor, row.id, { expectedVersion: input.expectedVersion });
+        const rotated = await readChannel(t.db, row.id);
+        if (rotated === null) throw new ChannelNotFoundError();
+        return channelSummary(rotated);
       });
     }),
   },

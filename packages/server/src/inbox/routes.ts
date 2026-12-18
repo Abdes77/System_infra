@@ -28,12 +28,23 @@
 //      counts only, never an account id.
 // Each list is bounded to `RECONCILE_BATCH` routes or channels; the run answers `again` when one
 // had more. No SQL joins the platform and tenant schemas.
+//
+// The route of a WhatsApp business account (kind `whatsapp_account`, TINB2S10) belongs to the
+// tenant's WhatsApp channels of that account (their connection's `businessAccountId`), not to one
+// channel row: it is no orphan while one of them exists. A route that names a channel no longer
+// on the account (removed, or moved to another connection) and is older than
+// `ORPHAN_AFTER_SECONDS` is released with `inbox_route_release_channel` and claimed again for the
+// account's first channel when one is left (the hooks need the route to name a WhatsApp channel);
+// an account with a receiving channel and no route claims it again, and `ROUTE_TAKEN` sets its
+// receiving channels `error` with `inbox_route_taken` as above. `settleAccountRoutes` does the
+// same at once for one channel when `inbox.channels.remove` or `.update` moves it off its account.
 import { type Json, PlatformApiError, platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { JobContext, JobResult } from '@erp/jobs';
 import { INBOX_CHANNEL_ERROR } from '../notifications/kinds.ts';
 import { notify } from '../notifications/notify.ts';
 import { tenantAdmins } from '../tenant-admins.ts';
+import { whatsappChannelsOfAccount } from './signals.ts';
 
 export const INBOX_ROUTES_RECONCILE_JOB = 'inbox.routes.reconcile';
 /** Once a day. */
@@ -48,6 +59,8 @@ export const ROUTE_TAKEN_CODE = 'inbox_route_taken';
 export const INBOX_ROUTES_RECONCILED = 'inbox.routes.reconciled';
 /** When a run that left work waiting runs again. */
 const AGAIN_AFTER_SECONDS = 1;
+/** The route kind of a WhatsApp business account (the hooks' `WHATSAPP_ACCOUNT_ROUTE`). */
+export const WHATSAPP_ACCOUNT_ROUTE = 'whatsapp_account';
 
 /** The statuses of a channel that receives messages, so its route must exist. */
 const RECEIVING = ['active', 'error'];
@@ -58,6 +71,8 @@ interface ChannelRow {
   externalId: string;
   status: string;
   lastErrorCode: string | null;
+  /** A WhatsApp channel's business account, from its connection's settings. */
+  businessAccountId: string | null;
 }
 
 export interface ReconcileOutcome {
@@ -82,7 +97,9 @@ export async function reconcileRoutes(ctx: JobContext): Promise<JobResult> {
 
   // 2. Routes without their channel.
   const cutoff = Date.now() - ORPHAN_AFTER_SECONDS * 1000;
+  const accountRoutes = routes.filter((r) => r.kind === WHATSAPP_ACCOUNT_ROUTE);
   const orphans = routes.filter((r) => {
+    if (r.kind === WHATSAPP_ACCOUNT_ROUTE) return false;
     const channel = byId.get(r.channelId);
     const gone = !channel || channel.kind !== r.kind || channel.externalId !== r.externalId;
     return gone && new Date(r.createdAt).getTime() <= cutoff;
@@ -123,9 +140,68 @@ export async function reconcileRoutes(ctx: JobContext): Promise<JobResult> {
       else throw error;
     }
   }
-  const more = orphans.length > RECONCILE_BATCH || missing.length > RECONCILE_BATCH;
+
+  // 3b. The business accounts' routes: they follow the tenant's WhatsApp channels of the account.
+  const accounts = new Map<string, ChannelRow[]>();
+  for (const channel of channels) {
+    if (channel.kind !== 'whatsapp' || channel.businessAccountId === null) continue;
+    const holders = accounts.get(channel.businessAccountId) ?? [];
+    holders.push(channel);
+    accounts.set(channel.businessAccountId, holders);
+  }
+  const heldAccounts = new Set(accountRoutes.map((r) => r.externalId));
+  const stale = accountRoutes.filter(
+    (r) =>
+      !(accounts.get(r.externalId) ?? []).some((c) => c.id === r.channelId) &&
+      new Date(r.createdAt).getTime() <= cutoff,
+  );
+  const accountClaimed: string[] = [];
+  for (const route of stale.slice(0, RECONCILE_BATCH)) {
+    const gone = await platformApi().inbox_route_release_channel(
+      tenantId,
+      route.kind,
+      route.externalId,
+      route.channelId,
+    );
+    if (!gone) continue;
+    released.push(route.channelId);
+    heldAccounts.delete(route.externalId);
+    // Moved to the account's first channel left, whatever its status: not an orphan while one is.
+    const next = accounts.get(route.externalId)?.[0];
+    if (next === undefined) continue;
+    try {
+      await platformApi().inbox_route_claim(tenantId, route.kind, route.externalId, next.id);
+      heldAccounts.add(route.externalId);
+      accountClaimed.push(next.id);
+    } catch (error) {
+      if (!(error instanceof PlatformApiError && error.code === 'ROUTE_TAKEN')) throw error;
+    }
+  }
+  const missingAccounts = [...accounts].filter(
+    ([account, holders]) =>
+      !heldAccounts.has(account) && holders.some((c) => RECEIVING.includes(c.status)),
+  );
+  for (const [account, holders] of missingAccounts.slice(0, RECONCILE_BATCH)) {
+    const receiving = holders.filter((c) => RECEIVING.includes(c.status));
+    const first = receiving[0] as ChannelRow;
+    try {
+      await platformApi().inbox_route_claim(tenantId, WHATSAPP_ACCOUNT_ROUTE, account, first.id);
+      accountClaimed.push(first.id);
+    } catch (error) {
+      if (!(error instanceof PlatformApiError && error.code === 'ROUTE_TAKEN')) throw error;
+      for (const channel of receiving) {
+        if (!taken.some((c) => c.id === channel.id)) taken.push(channel);
+      }
+    }
+  }
+
+  const more =
+    orphans.length > RECONCILE_BATCH ||
+    missing.length > RECONCILE_BATCH ||
+    stale.length > RECONCILE_BATCH ||
+    missingAccounts.length > RECONCILE_BATCH;
   const again = more ? { again: { afterSeconds: AGAIN_AFTER_SECONDS } } : undefined;
-  if (released.length + claimed.length + taken.length === 0) return again;
+  if (released.length + claimed.length + accountClaimed.length + taken.length === 0) return again;
 
   // 4. The channel states, in the run's one `ctx.commit`.
   const turning = taken.some((c) => c.status !== 'error');
@@ -173,7 +249,8 @@ export async function reconcileRoutes(ctx: JobContext): Promise<JobResult> {
           [tx.tenantId, channel.id, ROUTE_TAKEN_CODE],
         );
       }
-      return { released, claimed: claimed.map((c) => c.id), taken: nowTaken };
+      const claimedIds = [...new Set([...claimed.map((c) => c.id), ...accountClaimed])];
+      return { released: [...new Set(released)], claimed: claimedIds, taken: nowTaken };
     },
     audit: (done) => ({
       released: done.released,
@@ -195,6 +272,7 @@ export async function reconcileRoutes(ctx: JobContext): Promise<JobResult> {
 }
 
 async function readChannels(db: TenantDb): Promise<ChannelRow[]> {
+  // Both tables are the tenant's (schema `tenant`): the connection only names the account.
   const found = await db.read((tx) =>
     tx.query<{
       id: string;
@@ -202,9 +280,15 @@ async function readChannels(db: TenantDb): Promise<ChannelRow[]> {
       external_id: string;
       status: string;
       last_error_code: string | null;
+      business_account_id: string | null;
     }>(
-      `select id, kind, external_id, status, last_error_code from tenant.inbox_channels
-        where tenant_id = $1::uuid order by created_at, id`,
+      `select c.id, c.kind, c.external_id, c.status, c.last_error_code,
+              case when c.kind = 'whatsapp' and k.connector = 'whatsapp_cloud'
+                   then k.settings ->> 'businessAccountId' end as business_account_id
+         from tenant.inbox_channels c
+         left join tenant.integration_connections k
+           on k.tenant_id = c.tenant_id and k.id = c.connection_id
+        where c.tenant_id = $1::uuid order by c.created_at, c.id`,
       [tx.tenantId],
     ),
   );
@@ -214,5 +298,38 @@ async function readChannels(db: TenantDb): Promise<ChannelRow[]> {
     externalId: r.external_id,
     status: r.status,
     lastErrorCode: r.last_error_code,
+    businessAccountId: r.business_account_id,
   }));
+}
+
+/**
+ * After the WhatsApp channel `channelId` of `db`'s tenant left its business account (removed, or
+ * moved to another connection): each account route that names it moves to another WhatsApp
+ * channel of the tenant on that account, or is released when none is left. A route that names it
+ * while it is still on the account stays. Released only while the route names that channel
+ * (`inbox_route_release_channel`); a claim another tenant made in between is logged and left to
+ * the daily reconcile.
+ */
+export async function settleAccountRoutes(db: TenantDb, channelId: string): Promise<void> {
+  const routes = (await platformApi().inbox_routes_of(db.tenantId)).filter(
+    (r) => r.kind === WHATSAPP_ACCOUNT_ROUTE && r.channelId === channelId,
+  );
+  for (const route of routes) {
+    const holders = await whatsappChannelsOfAccount(db, route.externalId);
+    if (holders.includes(channelId)) continue;
+    const gone = await platformApi().inbox_route_release_channel(
+      db.tenantId,
+      route.kind,
+      route.externalId,
+      channelId,
+    );
+    const next = holders[0];
+    if (!gone || next === undefined) continue;
+    try {
+      await platformApi().inbox_route_claim(db.tenantId, route.kind, route.externalId, next);
+    } catch (error) {
+      if (!(error instanceof PlatformApiError && error.code === 'ROUTE_TAKEN')) throw error;
+      console.error(`inbox: route_claim_failed kind=${WHATSAPP_ACCOUNT_ROUTE} code=ROUTE_TAKEN`);
+    }
+  }
 }

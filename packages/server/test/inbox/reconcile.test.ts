@@ -3,6 +3,10 @@
 // (its channel gone) is released once it is old enough; a missing route of a receiving channel is
 // claimed again; a claim another tenant holds sets the channel `error` with `inbox_route_taken`
 // and tells the administrators once; another tenant's routes are never released or claimed.
+// The route of a WhatsApp business account (`whatsapp_account`, TINB2S10) belongs to the tenant's
+// WhatsApp channels of that account: kept while one exists, moved to it when it names a channel
+// that left, released with the last one, claimed again when missing, and `inbox_route_taken` on
+// the account's channels when another tenant holds it.
 import { commitChange, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -16,8 +20,19 @@ import {
   ORPHAN_AFTER_SECONDS,
   RECONCILE_EVERY_SECONDS,
   reconcileRoutes,
+  WHATSAPP_ACCOUNT_ROUTE,
 } from '../../src/inbox/routes.ts';
-import { grantFeatures, type InboxTenant, inboxTenant, inChange, rows, unique } from './support.ts';
+import { WHATSAPP_ACCOUNT_ROUTE as HOOKS_ACCOUNT_ROUTE } from '../../src/routes/inbox-hooks.ts';
+import {
+  grantFeatures,
+  type InboxTenant,
+  inboxTenant,
+  inChange,
+  metaChannel,
+  rows,
+  unique,
+  uniqueGraphId,
+} from './support.ts';
 
 /** A bound inbox tenant with notifications; its owner pays, so `tenantAdmins` finds them. */
 async function fresh(): Promise<InboxTenant & { ownerId: string }> {
@@ -277,5 +292,92 @@ describe('inbox.routes.reconcile', () => {
     expect(await routesOf(b.tenantId)).toEqual(before);
     expect(await platformApi().inbox_route_find('test', bMissing.externalId)).toBeNull();
     expect([await channelState(b, bKept.id), await channelState(b, bMissing.id)]).toEqual(bStates);
+  });
+});
+
+describe('inbox.routes.reconcile: the route of a WhatsApp business account (TINB2S10)', () => {
+  /** A WhatsApp channel of the business account `waba` (its number route claimed, no account route). */
+  const number = (t: InboxTenant, waba: string) =>
+    metaChannel(t, 'whatsapp', { externalId: uniqueGraphId(), businessAccountId: waba });
+  const accountRoute = (waba: string) =>
+    platformApi().inbox_route_find(WHATSAPP_ACCOUNT_ROUTE, waba);
+  const removeRow = (t: InboxTenant, id: string) =>
+    inChange(t.db, (tx) =>
+      tx.query('delete from tenant.inbox_channels where tenant_id = $1::uuid and id = $2::uuid', [
+        tx.tenantId,
+        id,
+      ]),
+    );
+  const releaseAll = async (t: InboxTenant) => {
+    for (const r of await platformApi().inbox_routes_of(t.tenantId)) {
+      await platformApi().inbox_route_release(t.tenantId, r.kind, r.externalId);
+    }
+  };
+
+  it('is the route kind the Meta hooks read', () => {
+    expect(WHATSAPP_ACCOUNT_ROUTE).toBe(HOOKS_ACCOUNT_ROUTE);
+  });
+
+  it('keeps the route while a channel of the account exists and claims it again when missing', async () => {
+    const t = await fresh();
+    const waba = uniqueGraphId();
+    const one = await number(t, waba);
+    // Missing: claimed again for the account's channel.
+    expect(await reconcile(t)).toBeUndefined();
+    expect(await accountRoute(waba)).toEqual({ tenantId: t.tenantId, channelId: one.id });
+    // Old, and its channel still on the account: no orphan.
+    await ageRoutes(t.tenantId, ORPHAN_AFTER_SECONDS + 1);
+    expect(await reconcile(t)).toBeUndefined();
+    expect(await accountRoute(waba)).toEqual({ tenantId: t.tenantId, channelId: one.id });
+    expect(await routesOf(t.tenantId)).toEqual(
+      [`whatsapp|${one.externalId}|${one.id}`, `whatsapp_account|${waba}|${one.id}`].sort(),
+    );
+    await releaseAll(t);
+  });
+
+  it('moves a route that names a channel gone to another number of the account, and releases it with the last', async () => {
+    const t = await fresh();
+    const waba = uniqueGraphId();
+    const one = await number(t, waba);
+    const two = await number(t, waba);
+    await platformApi().inbox_route_claim(t.tenantId, WHATSAPP_ACCOUNT_ROUTE, waba, one.id);
+    await removeRow(t, one.id);
+    // Young: a create may be writing its row; left alone.
+    await reconcile(t);
+    expect(await accountRoute(waba)).toEqual({ tenantId: t.tenantId, channelId: one.id });
+
+    await ageRoutes(t.tenantId, ORPHAN_AFTER_SECONDS + 1);
+    await reconcile(t);
+    expect(await accountRoute(waba)).toEqual({ tenantId: t.tenantId, channelId: two.id });
+
+    await removeRow(t, two.id);
+    await ageRoutes(t.tenantId, ORPHAN_AFTER_SECONDS + 1);
+    await reconcile(t);
+    expect(await accountRoute(waba)).toBeNull();
+    // The audited change names channel ids, never the account.
+    const events = await rows<{ payload: Record<string, unknown> }>(
+      t,
+      `select payload from tenant.outbox
+        where tenant_id = $1::uuid and topic = 'inbox.routes.reconciled' order by id`,
+    );
+    expect(JSON.stringify(events)).not.toContain(waba);
+    await releaseAll(t);
+  });
+
+  it("an account another tenant holds sets the account's channels error with inbox_route_taken", async () => {
+    const a = await fresh();
+    const b = await fresh();
+    const waba = uniqueGraphId();
+    const mine = await number(a, waba);
+    await platformApi().inbox_route_claim(b.tenantId, WHATSAPP_ACCOUNT_ROUTE, waba, newId());
+    await ageRoutes(b.tenantId, ORPHAN_AFTER_SECONDS + 1);
+    await reconcile(a);
+    expect(await channelState(a, mine.id)).toEqual({
+      status: 'error',
+      last_error_code: 'inbox_route_taken',
+    });
+    expect(await accountRoute(waba)).toMatchObject({ tenantId: b.tenantId });
+    await releaseAll(a);
+    await releaseAll(b);
   });
 });

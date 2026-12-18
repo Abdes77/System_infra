@@ -577,8 +577,9 @@ describe('inbox.channels: mailboxes', () => {
     );
     expect(res.status).toBe(422);
     expect(issuesOf(res.data)).toEqual([{ path: 'kind', code: 'feature_off' }]);
+    // Every kind is managed since TINB2S10: a widget needs `inbox.widget`, which this tenant lacks.
     const widget = await call('inbox.channels.create', testInput({ kind: 'widget' }), other);
-    expect(issuesOf(widget.data)).toEqual([{ path: 'kind', code: 'unknown_kind' }]);
+    expect(issuesOf(widget.data)).toEqual([{ path: 'kind', code: 'feature_off' }]);
   });
 
   it('answers feature_off to update, test and remove of a stored mailbox when the tenant lacks inbox.email, and changes nothing', async () => {

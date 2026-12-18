@@ -15,7 +15,7 @@ import { type Actor, commitChange, type TenantDb, ValidationError } from '@erp/d
 import { z } from 'zod';
 import { SecretsUnavailableError } from '../../connectors/secret-box.ts';
 import { sealChannelSecrets } from '../channels/secrets.ts';
-import { ChannelNotFoundError } from '../channels/store.ts';
+import { ChannelConflictError, ChannelNotFoundError } from '../channels/store.ts';
 import { inboxText } from '../text.ts';
 import { MAX_ALLOWED_ORIGINS, normalizeOrigin, type OriginOptions } from './origins.ts';
 import { WIDGET_SECRET_MIN_LENGTH } from './token.ts';
@@ -143,12 +143,14 @@ export interface RotatedWidgetKey {
  * now()`), in one `commitChange`. The public key stays: the website's snippet keeps working, and
  * every visitor starts a new session. Throws `ChannelNotFoundError` when the tenant has no widget
  * channel with the id, and `ValidationError` (`secrets_unavailable`) when the secret keys are
- * missing. The caller has checked the member's right (TINB2S10).
+ * missing. The caller has checked the member's right (TINB2S10). With `expectedVersion`, a
+ * channel at another version throws `ChannelConflictError`, checked under the row's lock.
  */
 export async function rotateWidgetKey(
   db: TenantDb,
   actor: Actor,
   channelId: string,
+  options: { expectedVersion?: number } = {},
 ): Promise<RotatedWidgetKey> {
   const secret = newWidgetSigningSecret();
   return commitChange(db, {
@@ -163,12 +165,19 @@ export async function rotateWidgetKey(
         kind: string;
         external_id: string;
         settings: unknown;
+        version: number;
       }>(
-        `select id::text, kind, external_id, settings from tenant.inbox_channels
+        `select id::text, kind, external_id, settings, version from tenant.inbox_channels
           where tenant_id = $1::uuid and id::text = $2 for update`,
         [tx.tenantId, channelId],
       );
       if (row?.kind !== 'widget') throw new ChannelNotFoundError();
+      if (
+        options.expectedVersion !== undefined &&
+        Number(row.version) !== options.expectedVersion
+      ) {
+        throw new ChannelConflictError();
+      }
       let box: unknown;
       try {
         box = sealChannelSecrets(
