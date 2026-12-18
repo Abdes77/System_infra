@@ -57,11 +57,13 @@ export {
   pluginPlans,
 } from './plugin.ts';
 export {
+  allowanceIn,
   applyReadOnly,
   applyTrial,
   type FeaturesAndLimits,
   LOCK_EXEMPT_FEATURES,
   lockExemptFeaturesOf,
+  tenantAllowance,
 } from './state.ts';
 export { customerOfTenant, subscriptionSeats } from './store.ts';
 export {

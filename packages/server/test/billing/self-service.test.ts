@@ -4,16 +4,11 @@
 // invoiced at once and a decrease credited on the next invoice; the plan and seats afterwards; the
 // audit row; answering in `restricted` and `shut` (lock-exempt), also under a read-only policy that
 // leaves the key out.
-import { createHash, randomBytes } from 'node:crypto';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import {
-  addOrganizationMember,
-  createSupportSession,
-  findOrCreateUser,
-} from '../../src/auth/index.ts';
+import { addOrganizationMember, findOrCreateUser } from '../../src/auth/index.ts';
 import { PRORATION_WINDOW, prorationDateAllowed } from '../../src/billing/index.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
 import { unique } from '../request-path/support.ts';
@@ -29,6 +24,7 @@ import {
   provisionForTest,
   startSignup,
   subscriptionsOf,
+  supportCookie,
   testPlan,
 } from './support.ts';
 
@@ -74,20 +70,6 @@ async function setOverdue(tenantId: string, daysBack: number | null): Promise<vo
       where tenant_id = $1::uuid`,
     [tenantId, daysBack === null ? null : new Date(Date.now() - daysBack * DAY)],
   );
-}
-
-/** A support hand-off of a staff member for `userId`, redeemed just now (as F-05's test makes it). */
-async function supportCookie(userId: string, tenantId: string): Promise<{ cookie: string }> {
-  const handoff = { id: newId(), staffId: newId() };
-  const hash = createHash('sha256').update(randomBytes(32).toString('hex')).digest('hex');
-  await platformSql(
-    `insert into platform.handoffs
-       (id, token_hash, kind, user_id, tenant_id, staff_id, expires_at, used_at)
-     values ($1::uuid, $2, 'support', $3::uuid, $4::uuid, $5::uuid, now() + interval '1 minute', now())`,
-    [handoff.id, hash, userId, tenantId, handoff.staffId],
-  );
-  const support = await createSupportSession(userId, tenantId, handoff.id, handoff.staffId);
-  return { cookie: support.setCookie.split(';')[0] as string };
 }
 
 beforeAll(async () => {

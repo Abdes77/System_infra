@@ -1,5 +1,6 @@
 // Helpers of the billing tests: the Stripe stand-in of tools/stripe-mock, wired to a client
 // instance whose webhooks it delivers through the whole app (host stage, allow-list, library).
+import { createHash, randomBytes } from 'node:crypto';
 import { FEATURE_KEYS } from '@erp/config';
 import { platformApi, type Signup } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -14,6 +15,7 @@ import {
 import {
   type ClientAuth,
   createAuth,
+  createSupportSession,
   findOrCreateUser,
   provisionOrganization,
 } from '../../src/auth/index.ts';
@@ -261,7 +263,7 @@ export interface TestPlanOptions {
 
 /** A plan of a test (key `prefix` + a random part) with its features and, optionally, a price at the stand-in. */
 export async function testPlan(
-  rig: BillingRig,
+  rig: Pick<BillingRig, 'mock'>,
   prefix: string,
   options: TestPlanOptions = {},
 ): Promise<string> {
@@ -359,4 +361,24 @@ export async function trialTenant(
     ownerEmail: signup.email,
     ownerId: signup.userId as string,
   };
+}
+
+/**
+ * The cookie of a support session of a staff member for `userId` in `tenantId`: a support
+ * hand-off redeemed just now (as F-05's test makes it), then the session the redeem makes.
+ */
+export async function supportCookie(userId: string, tenantId: string): Promise<{ cookie: string }> {
+  const handoff = { id: newId(), staffId: newId() };
+  const hash = createHash('sha256').update(randomBytes(32).toString('hex')).digest('hex');
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.handoffs
+         (id, token_hash, kind, user_id, tenant_id, staff_id, expires_at, used_at)
+       values ($1::uuid, $2, 'support', $3::uuid, $4::uuid, $5::uuid,
+               now() + interval '1 minute', now())`,
+      [handoff.id, hash, userId, tenantId, handoff.staffId],
+    ),
+  );
+  const support = await createSupportSession(userId, tenantId, handoff.id, handoff.staffId);
+  return { cookie: support.setCookie.split(';')[0] as string };
 }

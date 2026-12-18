@@ -3,7 +3,7 @@
 // features and takes its offer's limits; a read-only tenant under a policy with
 // `readonly_features` keeps only those, and every feature a lock-exempt procedure needs.
 import { contract, eachProcedure, type ProcedureMeta } from '@erp/api-contract';
-import type { BillingState } from '@erp/db';
+import { type BillingState, type PlatformApi, platformApi, type TenantRuntime } from '@erp/db';
 
 /**
  * The feature keys named by a `lockExempt` procedure of a contract, sorted: a read-only or shut
@@ -56,4 +56,28 @@ export function applyReadOnly(
   if (billing.stage !== 'restricted' || billing.readonlyFeatures === null) return [...features];
   const kept = new Set([...billing.readonlyFeatures, ...exempt]);
   return features.filter((key) => kept.has(key));
+}
+
+/**
+ * What the billing state does to the features and limits, in the request path's order: the
+ * trial first (`applyTrial`), then the read-only policy (`applyReadOnly`).
+ */
+export function allowanceIn(current: FeaturesAndLimits, billing: BillingState): FeaturesAndLimits {
+  const trial = applyTrial(current, billing);
+  return { features: applyReadOnly(trial.features, billing), limits: trial.limits };
+}
+
+/**
+ * The features and limits of a tenant for work outside the request path (mail, jobs): those of
+ * its `tenant_runtime` row with its billing state applied as the request path applies it, so a
+ * trial has its offer's limits (`email.external` 0 by default) there too (T06BS11, F-29). The
+ * seats of the subscription are not read: the request path adds them (`tenantLimits`).
+ */
+export async function tenantAllowance(
+  tenantId: string,
+  runtime: Pick<TenantRuntime, 'features' | 'limits'>,
+  platform: Pick<PlatformApi, 'billing_state'> = platformApi(),
+): Promise<FeaturesAndLimits> {
+  const billing = await platform.billing_state(tenantId);
+  return allowanceIn({ features: [...runtime.features], limits: { ...runtime.limits } }, billing);
 }

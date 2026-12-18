@@ -6,13 +6,18 @@
 // `closed` is not found. Then what a state does to features and limits: a trial loses its offer's
 // features (`domains.custom`) and takes its limits; a read-only policy keeps only its features and
 // those of the lock-exempt procedures. States are set as the migrator, as matrix.test.ts does.
+// Every tenant procedure of track T06B (`billing.status`, `plans`, `preview`, `change`,
+// `checkout`, all lock-exempt) is called in each state by the three people too (T06BS11): the
+// billing user reaches each in every state but `closed`, the admin and the member never do.
 import { contract, contractToJson, type ProcedureMeta } from '@erp/api-contract';
 import { BILLING_STATES, type BillingStateName, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, withConn } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
 import { type TestApp, type TestSession, testApp } from '../../src/testing.ts';
+import { type StripeMock, testPlan } from '../billing/support.ts';
 import { crmWorkspace, type Workspace } from '../procedures/support.ts';
 
 const DAY = 86_400_000;
@@ -52,6 +57,32 @@ let offerId = '';
 let baseFeatures: string[] = [];
 let pick: Record<Class, string>;
 let sessions: Record<Who, TestSession>;
+let mock: StripeMock;
+/** A public plan with a price at the stand-in: what `billing.checkout` may buy. */
+let openPlan = '';
+
+/** The tenant procedures of track T06B, each with an input (`openPlan` read when called). */
+const TRACK: [string, () => unknown][] = [
+  ['billing.status', () => undefined],
+  ['billing.plans', () => undefined],
+  ['billing.preview', () => ({ planKey: openPlan, seats: 20 })],
+  ['billing.change', () => ({ planKey: openPlan, seats: 20, prorationDate: 1_700_000_000 })],
+  ['billing.checkout', () => ({ planKey: openPlan, seats: 20 })],
+];
+
+/**
+ * What a procedure of the track answers the person outside `closed`, written from the rules (all
+ * are lock-exempt; design 4.3): `status` to all; the others only to the billing user, who has no
+ * subscription here (`preview` and `change`: `no_subscription`) and may pay through Checkout.
+ */
+function trackAnswer(name: string, who: Who): { status: number; code?: string } {
+  if (name === 'billing.status') return { status: 200 };
+  if (who !== 'billing user') return { status: 403, code: 'FORBIDDEN' };
+  if (name === 'billing.preview' || name === 'billing.change') {
+    return { status: 422, code: 'VALIDATION' };
+  }
+  return { status: 200 };
+}
 
 interface Billing {
   pastDueSince?: Date | null;
@@ -109,13 +140,21 @@ function procedureOf(effect: 'read' | 'change' | 'spend', features: string[]): s
 }
 
 beforeAll(async () => {
+  mock = await startStripeMock({ port: 0, deliver: async () => ({ status: 200 }) });
+  vi.stubEnv('STRIPE_SECRET_KEY', '');
+  vi.stubEnv('STRIPE_MOCK_URL', mock.url);
+  openPlan = await testPlan({ mock }, 'stopen', { unitAmount: 1000 });
   ws = await crmWorkspace();
   // `ai.chat` (the only `spend` procedure) and `domains.custom` (what a trial loses) are off in
-  // the test plan: an override switches them on, as matrix.test.ts does for every feature.
+  // the test plan: an override switches them on, as matrix.test.ts does for every feature;
+  // `billing.self_service` too, for the track's procedures.
   await platformSql(
     `insert into platform.tenant_overrides (tenant_id, features) values ($1::uuid, $2::jsonb)
      on conflict (tenant_id) do update set features = $2::jsonb`,
-    [ws.tenantId, JSON.stringify({ 'ai.chat': true, 'domains.custom': true })],
+    [
+      ws.tenantId,
+      JSON.stringify({ 'ai.chat': true, 'domains.custom': true, 'billing.self_service': true }),
+    ],
   );
   const billingUser = ws.members.sales;
   await platformSql(
@@ -146,6 +185,8 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
+  vi.unstubAllEnvs();
+  await mock?.close();
   if (!ws) return;
   await platformSql(
     `update platform.tenants set status = 'active', closed_at = null where id = $1`,
@@ -195,6 +236,22 @@ for (const state of BILLING_STATES) {
         });
       }
     }
+
+    it('every procedure of track T06B, as the billing user, the admin and the member', async () => {
+      for (const [name, input] of TRACK) {
+        for (const who of WHO) {
+          const res = await app.as(sessions[who], ws.host).call(name, input());
+          const got = codeOf(res.data);
+          const want =
+            state === 'closed' ? { status: 404, code: 'NOT_FOUND' } : trackAnswer(name, who);
+          expect(res.status, `${name} as the ${who}: ${got} ${JSON.stringify(res.data)}`).toBe(
+            want.status,
+          );
+          if (want.code) expect(got, `${name} as the ${who}`).toBe(want.code);
+          expect(GATE_CODES.slice(0, 2), `${name} as the ${who}`).not.toContain(got);
+        }
+      }
+    });
 
     if (state === 'closed') {
       it('me.get is not found either', async () => {

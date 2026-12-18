@@ -7,7 +7,7 @@
 // billing state is `closed` is closed (the request path answers NOT_FOUND) before the job that
 // stores it has run.
 import { platformApi } from '@erp/db';
-import { applyReadOnly, applyTrial, tenantLimits } from '../billing/index.ts';
+import { allowanceIn, tenantLimits } from '../billing/index.ts';
 import { ttlCache } from './cache.ts';
 import type { TenantState } from './context.ts';
 
@@ -30,12 +30,12 @@ export function runtimeReader(now?: () => number): RuntimeReader {
         tenantLimits(tenantId, found),
         platformApi().billing_state(tenantId),
       ]);
-      const trial = applyTrial({ features: found.features, limits: seated }, billing);
+      const allowed = allowanceIn({ features: found.features, limits: seated }, billing);
       const runtime: TenantState = {
         ...found,
         status: billing.state === 'closed' ? 'closed' : found.status,
-        features: applyReadOnly(trial.features, billing),
-        limits: trial.limits,
+        features: allowed.features,
+        limits: allowed.limits,
         billing,
       };
       cache.set(tenantId, runtime);
