@@ -1657,6 +1657,12 @@ change, event `device.settings_changed`) read and set the tenant's mode. Every a
   organization's `metadata` (`{host}`), confirmed with `resolve_host`. The URL carries no port;
   the local picker keeps the scheme and port of the page it runs on. A refused redemption
   (also a token of another tenant) spends the token.
+  Since part 5 (T05S05) the hand-off is made by `signin_handoff_create` and carries the
+  calling session's `methods`, `authenticated_at` and stay-signed-in choice; it is made for a
+  member or for a person with an open invitation for their verified address, takes an optional
+  `host` (must be the tenant's) and `next` (followed only when a safe path), and the tenant host
+  accepts it only within its sign-in policy and limits (`handoffRefusal` in
+  `packages/server/src/auth/handoff.ts`); the new session keeps the carried sign-in time.
 - Staff instance (`packages/server-admin/src/auth`): separate tables (`staff`), secret
   `ADMIN_AUTH_SECRET`, cookie `erp_admin`, 12-hour sessions, email code followed by a
   mandatory authenticator-app code. The admin API accepts a session only if it comes from

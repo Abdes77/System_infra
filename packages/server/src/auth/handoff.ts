@@ -5,11 +5,32 @@
 // library's renewal is off, `signin_session_touch` skips it, `auth_session_update` keeps its
 // expiry, `getSession` caps it at creation plus one hour). The session hook (./signin-hooks.ts)
 // gives a support session `methods = {support}`; a hand-off session made without sign-in values
-// keeps the six columns of design 3.1 null (step T05S05 passes the hand-off's).
+// keeps the six columns of design 3.1 null.
+//
+// A `self` hand-off carries the sign-in of the platform session it was made from (docs/design/
+// part-05.md 2.9): `carriedSignin` reads it (a hand-off without methods counts as an emailed code
+// sign-in made when it was created), `handoffRefusal` is the acceptance rule both
+// `tenants.handoff` and the redeem route apply, and `invitedHere` says whether a person who is not
+// a member holds an open invitation to the tenant for their own verified address.
+import type { HandoffProof, SigninProof } from '@erp/db';
+import { platformApi } from '@erp/db';
+import { APIError } from 'better-auth/api';
 import { makeSignature } from 'better-auth/crypto';
 import { createAuth } from './index.ts';
-import { instanceOf, SUPPORT_SESSION_SECONDS } from './instance.ts';
+import { depsOf, instanceOf, SUPPORT_SESSION_SECONDS } from './instance.ts';
+import { hostOfMetadata } from './members.ts';
+import {
+  limitsFor,
+  type PolicyOf,
+  policyOf,
+  type SigninPolicy,
+  satisfies,
+} from './signin-policy.ts';
+import { firstFactorOf } from './signin-session.ts';
 import type { ClientAuth } from './types.ts';
+
+/** How long a hand-off is valid (`handoff_create`, `signin_handoff_create`). */
+export const HANDOFF_SECONDS = 60;
 
 export interface HandoffSession {
   sessionId: string;
@@ -24,6 +45,10 @@ interface SessionFields {
   host: string | null;
   supportStaffId?: string;
   expiresAt?: Date;
+  /** The carried sign-in; the session hook takes them from a server call as they are. */
+  methods?: string[];
+  authenticatedAt?: Date;
+  remember?: boolean;
 }
 
 async function sessionFor(
@@ -58,7 +83,10 @@ async function sessionFor(
 /**
  * A session for `userId` on the tenant, linked to the hand-off it came from and recording `host`,
  * the hostname that redeemed it. The cookie has no Domain attribute, so only that host receives
- * it.
+ * it. `proof` is the sign-in the hand-off carried: the session keeps its `methods` and
+ * `authenticatedAt` (its total limit counts from the original sign-in) and `remember` selects its
+ * idle limit. The session hook refuses (an `APIError`, see `HANDOFF_HOOK_REFUSALS`) a person with
+ * an authenticator whose methods hold no second factor and a first factor the policy refuses.
  */
 export async function createHandoffSession(
   userId: string,
@@ -66,8 +94,106 @@ export async function createHandoffSession(
   handoffId: string,
   host: string | null,
   auth?: ClientAuth,
+  proof?: SigninProof,
 ): Promise<HandoffSession> {
-  return sessionFor(userId, { tenantId, handoffId, host }, auth);
+  const carried = proof
+    ? {
+        methods: [...proof.methods],
+        authenticatedAt: new Date(proof.authenticatedAt),
+        remember: proof.remember,
+      }
+    : {};
+  return sessionFor(userId, { tenantId, handoffId, host, ...carried }, auth);
+}
+
+/** The codes the session hook refuses a session with (./signin-hooks.ts). */
+export const HANDOFF_HOOK_REFUSALS: readonly string[] = [
+  'second_factor_required',
+  'method_not_allowed',
+  'policy_changed',
+];
+
+/** True for a refusal of the session hook: the redeem route answers it with a 4xx. */
+export function isHookRefusal(error: unknown): boolean {
+  if (!(error instanceof APIError)) return false;
+  const code = (error.body as { code?: unknown } | undefined)?.code;
+  return typeof code === 'string' && HANDOFF_HOOK_REFUSALS.includes(code);
+}
+
+/**
+ * The sign-in a hand-off carries. A hand-off without methods (made by `handoff_create`, as code
+ * from before part 5 does during the release) counts as an emailed-code sign-in made when the
+ * hand-off was created (`expires_at` minus 60 seconds), without "Stay signed in".
+ */
+export function carriedSignin(proof: HandoffProof): SigninProof {
+  if (proof.methods && proof.methods.length > 0 && proof.authenticatedAt) {
+    return {
+      methods: [...proof.methods],
+      authenticatedAt: new Date(proof.authenticatedAt),
+      remember: proof.remember === true,
+    };
+  }
+  return {
+    methods: ['email-code'],
+    authenticatedAt: new Date(new Date(proof.expiresAt).getTime() - HANDOFF_SECONDS * 1000),
+    remember: false,
+  };
+}
+
+/** Why a carried sign-in is refused: `SIGNIN_REQUIRED`'s `reason` (design 4.6). */
+export type HandoffRefusal = 'policy' | 'second-factor';
+
+/**
+ * The rule of design 2.9: a carried sign-in is accepted when its methods satisfy the policy and
+ * `now − authenticatedAt` is within the idle limit of its choice (`remember` only selects one the
+ * policy offers) and within the total limit. Null when accepted; `second-factor` when only the
+ * required second factor is missing; `policy` otherwise (a refused first factor, or a sign-in too
+ * old for the limits). A sign-in time in the future is refused too.
+ */
+export function handoffRefusal(
+  policy: SigninPolicy,
+  proof: SigninProof,
+  now: Date = new Date(),
+): HandoffRefusal | null {
+  const first = firstFactorOf(proof.methods);
+  if (first === null || !policy.methods.includes(first)) return 'policy';
+  if (!satisfies(policy, proof.methods)) return 'second-factor';
+  const at = new Date(proof.authenticatedAt).getTime();
+  const age = now.getTime() - at;
+  if (!Number.isFinite(at) || age < -HANDOFF_SECONDS * 1000) return 'policy';
+  const limits = limitsFor(policy, proof.remember, new Date(at), now);
+  if (!(age <= limits.idleSeconds * 1000)) return 'policy';
+  if (!(age <= policy.absoluteSeconds * 1000)) return 'policy';
+  return null;
+}
+
+/**
+ * The tenant's effective policy as the instance `auth` sees it (its `builtMethods` and
+ * `tenantFeatures`; the shared instance without one), so the hand-off checks what the session
+ * hook will check.
+ */
+export function handoffPolicy(tenantId: string, auth?: ClientAuth): Promise<PolicyOf> {
+  return policyOf(tenantId, depsOf(auth ?? createAuth()));
+}
+
+/**
+ * True when the user is not asked for more than an invited person may do: their address is
+ * verified and the tenant holds an open (pending, unexpired) invitation for exactly that address
+ * (`signin_invitation_open`, case ignored). Reads the user row now, through the library.
+ */
+export async function invitedHere(
+  tenantId: string,
+  userId: string,
+  auth?: ClientAuth,
+): Promise<boolean> {
+  const context = await instanceOf(auth ?? createAuth()).$context;
+  const user = (await context.internalAdapter.findUserById(userId)) as {
+    email?: string | null;
+    emailVerified?: boolean | null;
+  } | null;
+  const email = user?.email?.trim() ?? '';
+  if (!user || user.emailVerified !== true || email === '') return false;
+  return platformApi().signin_invitation_open(tenantId, email);
 }
 
 /** The end of a support session that starts now: one hour later. */
@@ -93,4 +219,37 @@ export async function createSupportSession(
     { tenantId, handoffId, host, supportStaffId: staffId, expiresAt },
     auth,
   );
+}
+
+/**
+ * The sign-in of a calling session as a hand-off carries it, or null when the session does not
+ * hold the three values (a context built without a sign-in behind it).
+ */
+export function sessionProof(
+  session: {
+    methods?: readonly string[] | undefined;
+    authenticatedAt?: Date | undefined;
+    remember?: boolean | undefined;
+  } | null,
+): SigninProof | null {
+  if (!session?.methods || !session.authenticatedAt || session.remember === undefined) return null;
+  return {
+    methods: [...session.methods],
+    authenticatedAt: new Date(session.authenticatedAt),
+    remember: session.remember,
+  };
+}
+
+/** The hostname provisioning stored with the tenant's organization, or null. */
+export async function organizationHost(
+  tenantId: string,
+  auth?: ClientAuth,
+): Promise<string | null> {
+  const { adapter } = await instanceOf(auth ?? createAuth()).$context;
+  const organization = await adapter.findOne<{ id: string; metadata?: unknown }>({
+    model: 'organization',
+    where: [{ field: 'id', value: tenantId }],
+  });
+  if (!organization || organization.id !== tenantId) return null;
+  return hostOfMetadata(organization.metadata);
 }

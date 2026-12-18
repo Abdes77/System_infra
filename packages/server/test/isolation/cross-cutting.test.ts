@@ -5,10 +5,12 @@
 // B's host. With workspaces under their own domain (item 1.11): A's workspace session on
 // `app.<APP_DOMAIN>`, B's address under `APP_DOMAIN`, and B's workspace address claimed by A as a
 // custom domain. Each case has a control that shows the same request works where it belongs.
-// Sign-in methods (docs/design/part-05.md 5.2, case 10): the router's host and switch conditions.
+// Sign-in methods (docs/design/part-05.md 5.2, cases 6 to 10): the hand-off that carries the
+// sign-in (6 to 9) and the router's host and switch conditions (10).
 import './faults.ts';
 import { createHash } from 'node:crypto';
-import { PlatformApiError, platformApi, resolveTenant } from '@erp/db';
+import { PlatformApiError, platformApi, resolveTenant, type SigninProof } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -457,6 +459,197 @@ describe('cross-cutting attacks', () => {
       vi.unstubAllEnvs();
       for (const spy of spies) spy.mockRestore();
     }
+    expect(changed(start, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // The hand-off carries the sign-in (design 2.9): A takes it only within its policy and limits.
+  const redeemPath = (url: string) => {
+    const u = new URL(url);
+    return u.pathname + u.search;
+  };
+  const sessionsOnA = async (userId: string) =>
+    Number(
+      (
+        await withConn('migrator', 'platform', (c) =>
+          c.query(
+            'select count(*)::int as n from auth.session where user_id = $1::uuid and tenant_id = $2::uuid',
+            [userId, w.a.ids.tenantId],
+          ),
+        )
+      )[0]?.n ?? 0,
+    );
+  const carriedTo = async (proof: SigninProof) => {
+    const ticket = await platformApi('client').signin_handoff_create(
+      w.a.ids.ownerId,
+      w.a.ids.tenantId,
+      proof,
+    );
+    return `/api/handoff/redeem?token=${ticket.token}`;
+  };
+  const ago = (ms: number, methods = ['email-code'], remember = false): SigninProof => ({
+    methods,
+    authenticatedAt: new Date(Date.now() - ms),
+    remember,
+  });
+  /** On A's host: a 4xx, no cookie, no new session, and the token is spent. */
+  const expectRefusedOnA = async (path: string, why: string) => {
+    const count = await sessionsOnA(w.a.ids.ownerId);
+    const res = await get(w.a.ids.host, path);
+    expect(Math.floor(res.status / 100), why).toBe(4);
+    expect(res.headers.getSetCookie(), why).toEqual([]);
+    expect(await sessionsOnA(w.a.ids.ownerId), why).toBe(count);
+    expect((await get(w.a.ids.host, path)).status, `${why}: the token is spent`).toBe(404);
+  };
+  const tenantSql = async (text: string, params: unknown[]) => {
+    const [found] = await withConn('migrator', 'platform', (c) =>
+      c.query('select database_id from platform.tenants where id = $1::uuid', [w.a.ids.tenantId]),
+    );
+    const id = String(found?.database_id ?? 'main');
+    const target = id === 'main' ? 'tenant' : (`tenant:${id}` as const);
+    await withConn('migrator', target, async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [w.a.ids.tenantId]);
+      await c.query(text, params);
+      await c.query('commit');
+    });
+  };
+
+  it("signin: 6. a hand-off whose carried methods or sign-in time A's policy refuses: 4xx, no cookie, no session, token spent", async () => {
+    const start = await fingerprint(w.b);
+    const H = 3600_000;
+    // A has both sign-in keys and no row: the emailed code only (the deployment is dormant),
+    // idle 12 hours, 30 days with "Stay signed in", 90 days in total.
+    await expectRefusedOnA(await carriedTo(ago(0, ['password'])), 'a method A does not accept');
+    await expectRefusedOnA(await carriedTo(ago(13 * H)), 'older than the idle limit');
+    await expectRefusedOnA(
+      await carriedTo(ago(31 * 24 * H, ['email-code'], true)),
+      'older than the idle limit of "Stay signed in"',
+    );
+    // The total limit: a row whose total (2 hours) is shorter than its idle limit (a day).
+    await tenantSql(
+      `insert into tenant.signin_policy
+         (tenant_id, methods, second_factor, idle_minutes, remember_idle_days, absolute_hours)
+       values ($1::uuid, '{email-code}', 'optional', 1440, null, 2)`,
+      [w.a.ids.tenantId],
+    );
+    try {
+      await expectRefusedOnA(await carriedTo(ago(3 * H)), 'older than the total limit');
+      // Control: within the limits the same hand-off opens a session.
+      expect((await get(w.a.ids.host, await carriedTo(ago(H)))).status).toBe(302);
+    } finally {
+      await tenantSql('delete from tenant.signin_policy where tenant_id = $1::uuid', [
+        w.a.ids.tenantId,
+      ]);
+    }
+    expect((await get(w.a.ids.host, await carriedTo(ago(11 * H)))).status).toBe(302);
+    expect(changed(start, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  it('signin: 7. extra fields in the input of tenants.handoff (methods, authenticatedAt, remember) change nothing in the hand-off row', async () => {
+    const start = await fingerprint(w.b);
+    const onApp = { host: w.a.ownerApp.host, cookie: w.a.ownerApp.cookie };
+    const answer = await callAs(app, onApp, 'tenants.handoff', {
+      tenantId: w.a.ids.tenantId,
+      methods: ['passkey', 'totp'],
+      authenticatedAt: new Date(Date.now() + 86_400_000).toISOString(),
+      remember: true,
+    });
+    expect(answer.status, JSON.stringify(answer.data)).toBe(200);
+    const token = new URL((answer.data as { url: string }).url).searchParams.get('token') ?? '';
+    const rows = await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `select h.methods, h.authenticated_at = s.authenticated_at as same_time,
+                h.remember = s.remember as same_choice, s.methods as session_methods
+           from platform.handoffs h, auth.session s
+          where h.token_hash = $1 and s.token = $2`,
+        [
+          createHash('sha256').update(token).digest('hex'),
+          decodeURIComponent(w.a.ownerApp.cookie.split('=')[1] ?? '').split('.')[0],
+        ],
+      ),
+    );
+    expect(rows).toEqual([
+      {
+        methods: ['email-code'],
+        same_time: true,
+        same_choice: true,
+        session_methods: ['email-code'],
+      },
+    ]);
+    expect(changed(start, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  it('signin: 8. tenants.handoff for a tenant the caller is neither member of nor invited to (or invited under another address), or with host of B: NOT_FOUND', async () => {
+    const start = await fingerprint(w.b);
+    const onApp = { host: w.a.ownerApp.host, cookie: w.a.ownerApp.cookie };
+    const handoffs = async () =>
+      Number(
+        (
+          await withConn('migrator', 'platform', (c) =>
+            c.query('select count(*)::int as n from platform.handoffs where user_id = $1::uuid', [
+              w.a.ids.ownerId,
+            ]),
+          )
+        )[0]?.n ?? 0,
+      );
+    const count = await handoffs();
+    const notFound = async (input: Record<string, unknown>, why: string) => {
+      const answer = await callAs(app, onApp, 'tenants.handoff', input);
+      expect(answer.status, why).toBe(404);
+      expect(leaksOf(answer.data, w.b), why).toEqual([]);
+    };
+    await notFound({ tenantId: w.b.ids.tenantId }, 'neither member nor invited');
+    // Invited to B, but under another address than the caller's.
+    const invitationId = newId();
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `insert into auth.invitation (id, organization_id, email, role, status, expires_at, inviter_id)
+         values ($1::uuid, $2::uuid, $3, 'member', 'pending', now() + interval '1 day', $4::uuid)`,
+        [invitationId, w.b.ids.tenantId, `k1-other-${w.a.ownerEmail}`, w.b.ids.ownerId],
+      ),
+    );
+    try {
+      await notFound({ tenantId: w.b.ids.tenantId }, 'invited under another address');
+    } finally {
+      await withConn('migrator', 'platform', (c) =>
+        c.query('delete from auth.invitation where id = $1::uuid', [invitationId]),
+      );
+    }
+    await notFound({ tenantId: w.a.ids.tenantId, host: w.b.ids.host }, "A's id with B's host");
+    expect(await handoffs()).toBe(count);
+    // Control: A's id with A's host is handed over.
+    const own = await callAs(app, onApp, 'tenants.handoff', {
+      tenantId: w.a.ids.tenantId,
+      host: w.a.ids.host,
+    });
+    expect(own.status).toBe(200);
+    expect(new URL((own.data as { url: string }).url).host).toBe(w.a.ids.host);
+    expect(changed(start, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  it('signin: 9. a next of //evil.example, https://evil.example, /\\evil.example or 600 characters redirects to /', async () => {
+    const start = await fingerprint(w.b);
+    const onApp = { host: w.a.ownerApp.host, cookie: w.a.ownerApp.cookie };
+    const landing = async (next: string) => {
+      const answer = await callAs(app, onApp, 'tenants.handoff', {
+        tenantId: w.a.ids.tenantId,
+        next,
+      });
+      expect(answer.status, JSON.stringify(answer.data)).toBe(200);
+      const res = await get(w.a.ids.host, redeemPath((answer.data as { url: string }).url));
+      expect(res.status, next).toBe(302);
+      return res.headers.get('location');
+    };
+    for (const next of [
+      '//evil.example',
+      'https://evil.example',
+      '/\\evil.example',
+      `/${'a'.repeat(599)}`,
+    ]) {
+      expect(await landing(next), next).toBe('/');
+    }
+    // Control: a path on A's host is followed.
+    expect(await landing('/records')).toBe('/records');
     expect(changed(start, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });
 });

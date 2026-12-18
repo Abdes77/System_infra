@@ -23,9 +23,18 @@ export {
   expandRoute,
 } from './allow-list.ts';
 export {
+  carriedSignin,
   createHandoffSession,
   createSupportSession,
+  HANDOFF_SECONDS,
+  type HandoffRefusal,
   type HandoffSession,
+  handoffPolicy,
+  handoffRefusal,
+  invitedHere,
+  isHookRefusal,
+  organizationHost,
+  sessionProof,
   supportSessionEnd,
 } from './handoff.ts';
 export {

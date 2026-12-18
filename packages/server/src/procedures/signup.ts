@@ -5,7 +5,7 @@
 // user's signup is "not found".
 import { isReservedSubdomain, PlatformApiError, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { isMember } from '../auth/index.ts';
+import { isMember, sessionProof } from '../auth/index.ts';
 import { BillingError, createCheckout, PLAN_KEY } from '../billing/index.ts';
 import { deployMode, tenantDomain } from '../domain.ts';
 import type { RequestContext } from '../middleware/context.ts';
@@ -151,7 +151,10 @@ export const signup = {
     provisionDone(found.id);
     // The workspace lives under TENANT_DOMAIN; without any domain setting, under the request's.
     const host = `${found.subdomain}.${tenantDomain(context.host.replace(/^app\./, ''))}`;
-    const ticket = await platform.handoff_create(user.id, found.tenantId);
+    // The hand-off carries the sign-in of this session (docs/design/part-05.md 2.9).
+    const proof = sessionProof(context.session);
+    if (!proof) throw errors.UNAUTHENTICATED();
+    const ticket = await platform.signin_handoff_create(user.id, found.tenantId, proof);
     return {
       status: 'provisioned' as const,
       host,
