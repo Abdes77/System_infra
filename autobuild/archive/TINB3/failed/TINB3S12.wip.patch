@@ -1,0 +1,134 @@
+diff --git a/autobuild/UI_DEFERRED.md b/autobuild/UI_DEFERRED.md
+index de439765..68258313 100644
+--- a/autobuild/UI_DEFERRED.md
++++ b/autobuild/UI_DEFERRED.md
+@@ -237,3 +237,13 @@ The rows of "Screens for later" in `autobuild/SPEC.md` of track TINB, as they st
+ | TINB | TINBS11 | Inbox page (owner, 10 December 2026): leads, not conversations, newest message first; each lead with the icons of every platform it used, the latest message, the unread count; filters by channel, assignee, unread; paging | `inbox.leads.list` |
+ | TINB | TINBS11 | Lead view: the lead's conversations on all platforms as one timeline (each message with its platform icon, direction, author, delivery state); a reply box that answers on the latest platform or a chosen one; mark read; status and assignee of each conversation; "Retry" on a failed message | `inbox.leads.timeline`, `inbox.leads.markRead`, `inbox.messages.send`, `.retry`, `inbox.conversations.setStatus`, `.assign` |
+ | TINB | TINBS11 | Test channel console: send a message as a customer and see the answer | `inbox.test.receive`, `inbox.messages.list` |
++
++### Track TINB3 (AI replies and takeover), added by TINB3S12
++
++The rows of "Screens for later" in `autobuild/SPEC.md` of track TINB3, as they stand there (owner rule of 9 December 2026, builder rule 16), and the one `UI_DEFERRED:` line of a step report (TINB3S04). The procedures they call are built and tested.
++
++| Track | Step | What the screen must do | API procedures |
++| --- | --- | --- | --- |
++| TINB3 | TINB3S08 | AI settings: on or off, persona, hours, prices, topics to avoid, handoff rules; mode per channel | `inbox.ai.settings.get`, `.set`, `inbox.channels.update` |
++| TINB3 | TINB3S08 | In the conversation view: AI state, "Take over", "Give back", drafts with approve, edit and discard | `inbox.conversations.takeOver`, `.release`, `inbox.messages.approveDraft`, `.discardDraft` |
++| TINB3 | TINB3S04 | In the same AI settings screen: the trade of the playbook (`playbook.trade`: roofing, hvac, plumbing, electrical, remodeling or other) and the switch `playbook.usePriceNorms` ("let the AI quote the trade's typical price ranges") | `inbox.ai.settings.get`, `inbox.ai.settings.set` |
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 1d7530b2..f8190ed3 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -4792,3 +4792,31 @@ This section supersedes the "about three minutes" row of `pnpm verify` in the co
+ - **`tools/test/count.mjs`.** The test-count guard: `--write`, `--show`, `--compare <baseline> <reports>` (every baseline test present by file and full name, none newly skipped or failed; the added tests are listed), `--moves`, `--slowest <n>`. The baseline is `tools/test/count-baseline.json`; tests in `tools/test/count.test.ts`.
+ - **`tools/test/under-load.mjs`.** Runs one named test again and again while typecheck, lint, check and the whole vitest suite run beside it, and counts a run only when the test passes in under 5,000 ms (KVSP3); tests in `tools/test/under-load.test.ts`.
+ - **The licence check's engine.** `tools/checks/licences.mjs` reads every installed package from one `pnpm ls -r --depth Infinity --parseable` pass and follows `dependencies`, optional dependencies and peers from each workspace project (the proof is in `docs/DECISIONS.md`, TVSPS03); results are cached in `node_modules/.cache/erp-licences`.
++
++## AI replies and takeover in the inbox (track TINB3)
++
++Track TINB3 lets the inbox answer customers with an AI model and lets members take a conversation over and give it back. Spec: `autobuild/SPEC.md` QINB.40 to QINB.53; design `docs/design/part-36.md` D12 to D14 and section 5. It extends the TINB inbox ("Unified inbox (track TINB)") and builds on main's pieces instead of a second copy: the AI SDK adapter `runModelSteps`, the daily AI counter of `ai.ask`, `queueOutbound`, the job worker's retry-after, the notifications. The `docs/DECISIONS.md` lines "TINB3 (15 December 2026)" record each "reuse existing X instead of port". The section 10 rows of the procedures (`inbox.ai.settings`, `inbox.conversations`, `inbox.messages`) are written already; this section adds prose only. The screens are not built (`autobuild/UI_DEFERRED.md`, "Track TINB3").
++
++**The turn.** One turn is one AI SDK `generateText` with the turn's three tools and at most six steps (`INBOX_MAX_STEPS`), run through `runModelSteps` of `packages/server/src/adapters/model.ts`; there is no own agent loop. `inboxModelTurn` (`packages/server/src/inbox/ai/model.ts`) counts the turn before the model is asked, on the counter `ai-requests:<tenant>:<UTC day>` of `ai.ask` (`countDaily` and `DEFAULT_DAILY_REQUESTS` of `packages/server/src/ai-limit.ts`, limit `limits.aiRequests` from the tenant runtime), so the two features share one daily allowance; past it the turn throws `InboxAiLimitError` (code `ai_limit`) and the model is not asked. Each turn that reached the model writes one `ai_requests` and its tokens as `ai_tokens` usage, also on failure. It is never called inside a transaction. The three tools (`packages/server/src/inbox/ai/tools/definitions.ts`) are `end_conversation`, `handoff_to_human` and `mark_not_a_fit`; each maps to an action the reply commit applies. `turnTools(actions, extra)` accepts an `extra` tool set that cannot replace a kept tool.
++
++**The prompt.** `inbox/ai/prompt/` (ported, `THIRD_PARTY.md`) builds the system prompt from the tenant's AI settings (persona, hours, prices, topics to avoid, handoff rules, playbook), the situation and the hints. The customer's text is data: it goes only into the conversation messages, never into the system prompt, and the injection cases of `packages/server/test/inbox/ai/injection.test.ts` prove that an instruction in a message does not change the rules. The lead's context (its other conversations and fields) is read through `inboxRecords` and `leadTimeline`, so hidden fields stay hidden.
++
++**The guard.** `inbox/ai/guard/` parses the model's answer into messages and checks it before anything is sent. A failing code makes the reply fail: nothing is sent and the conversation is handed over. The failing codes are `prompt_leak`, `too_long`, `too_many_messages`, `too_many_questions`, `banned_phrase`, `price_not_allowed` and `private_data`. The repair codes pass the reply after the guard changed it: `replaced_with_fallback`, `link_removed`, `markup_removed`, `emoji_removed`, `disclosure_added`, `opening_added`, `quick_replies_trimmed`, `subject_removed`. Only the bare codes are stored (`inbox_ai_turns.guard_codes`), never text.
++
++**The job `inbox.reply`.** Queue `interactive`, feature `inbox.ai.reply`, on the event `inbox.message.stored` and on the topic `job.inbox.reply { conversationId }`. Gates read from the thread row (channel `ai_mode` not `off`, AI settings on, not paused, `message_seq` above `handled_through_seq`); a 5-second debounce is answered with `{ again: { afterSeconds } }` of `@erp/jobs`; the claim sets `reply_lease_until` 60 seconds ahead where no live lease is held (`REPLY_LEASE_SECONDS`); the context is read with no transaction open; one model turn (15 s budget) and the guard; then one transaction through `queueOutbound(..., { within })` that checks the pause and `handled_through_seq` again and writes the `inbox_ai_turns` row, so a member's message that arrived during the model call wins. In mode `draft` the message is stored as an outbound `draft` row that a member approves or discards; in `auto` it is queued for the `inbox.send` job. The sweeper repairs a turn whose message row has no record.
++
++**Pause encoding.** `tenant.inbox_threads.ai_paused_until` is null (not paused), a future time (paused until then; a past time counts as not paused, so the idle release is the clock running out and needs no job) or `'infinity'` (paused until a member releases it). `ai_paused_reason` is `member`, `provider` or `ai`; `ai_paused_by` is the member for `member`. A hold covers every open thread of the lead (`pauseLead`, `releaseLead`, `leadPaused` in `inbox/handoff/locks.ts`). The AI's own handover (`handOver` of `reply/commit.ts`) holds until released (`'infinity'`, finding F-29).
++
++**The provider signal and the send-time withhold.** A reply written in the provider's own app (`applySignals`) and a member's message (`queueOutbound`) hold the lead. The send job withholds an AI message before its first part when the lead is held by a member or provider or the identity opted out: the row becomes `skipped` with `takeover` or `opted_out`, in one change that locks the thread row, so a reply already queued never goes out after a takeover.
++
++**Opt-out.** The ingest records the STOP and START words of `settings.optOut` (`inbox/handoff/opt-out.ts`); after STOP the AI is silent for that identity, the reply job answers once (author `system`), and START lifts it.
++
++**The notification kind `inbox.handoff`** (feature `inbox.ai.reply`): sent for every AI handover to the conversation's assignee when they may read it, else to members with the update right whose own store answers the conversation (at most `MAX_RECIPIENTS`); and once a UTC day, with reason `ai_limit`, when the daily limit stopped a turn. The notification holds the conversation's id only.
++
++**Tables.** `3620_inbox_ai.sql`: `tenant.inbox_settings.ai` (the settings JSON, at most 16,384 bytes, checked by `inboxAiSettingsSchema`), `tenant.inbox_channels.ai_mode` (`off`, `draft`, `auto`) and the columns `ai_paused_until`, `ai_paused_by`, `ai_paused_reason`, `reply_lease_until`, `handled_through_seq` of `tenant.inbox_threads`. `3621_inbox_ai_turns.sql`: `tenant.inbox_ai_turns` (one row per model turn: `conversation_id`, `seq`, `task` `inbox.reply` or `inbox.leads`, `outcome`, `tokens`, `model`, `prompt_version`, `guard_codes`, `message_id`), primary key from `tenant_id`, protected, holding no conversation text.
++
++**Procedures.** Six, all feature `inbox.ai.reply`: `inbox.ai.settings.get` and `.set` (grant `customize`); `inbox.conversations.takeOver` and `.release`, `inbox.messages.approveDraft` and `.discardDraft` (no grant; the caller must read the conversation through `ctx.store`, else `NOT_FOUND`, and hold the update right on it, else `FORBIDDEN`). `inbox.channels.update` also takes `aiMode`. The rows of section 10 give inputs and outputs.
++
++**What TINB4 relies on.** `inboxModelTurn` with task `inbox.leads` (the task is already in `INBOX_AI_TASKS` and in the check of `inbox_ai_turns.task`; it shares the daily limit), and the `extra` hook of `turnTools` for a tool such as `update_lead_fields`.
++
++**Not verified.** No live model call was made (no Anthropic key in the build); every test runs on the AI SDK's mock model through `modelHooks.languageModel`.
+diff --git a/docs/BUILD_REPORT.md b/docs/BUILD_REPORT.md
+index c46a389c..1e3800b8 100644
+--- a/docs/BUILD_REPORT.md
++++ b/docs/BUILD_REPORT.md
+@@ -2767,3 +2767,30 @@ Not verified: verify on a 2-CPU machine is correct but slow (2,601.8 s with the
+ For the chain session: this track settles the FINDINGS lines of 10 December 2026 (the shared local test database accumulates closed test tenants, which slows verify; `prune-test-tenants` now deletes them, and the acceptance runs it first) and of 14 December 2026 (full verify of main and a track took about 1,311 s and two tests timed out at 5 s under that load: verify is now about 700 s, and the two tests pass within 5 s in 20 of 20 runs under full load). One local fact: the first attempt of the acceptance stopped because the local `erp_test` held three tenants with open restore runs that the prune refuses to delete; the local test database was dropped and rebuilt (`pnpm db:setup`, `pnpm db:migrate --target test`) and the three runs started clean.
+ 
+ Owed reviews: `packages/server/test/isolation/world.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/permissions/support.ts` (TVSPS05, kept by TVSPS05a), `packages/permissions/test/matrix/part-03.test.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/email/tenant-support.ts` (TVSPS05a), `docs/DECISIONS.md` (named in TVSPS02's line; a document, no review needed)
++
++## Final build, track TINB3
++
++Track TINB3 builds AI replies and takeover in the unified inbox: tenant tables `3620_inbox_ai` (AI settings, channel `ai_mode`, the pause and lease columns of `inbox_threads`) and `3621_inbox_ai_turns`; the AI settings schema; the model seam `inboxModelTurn` on the AI SDK with the daily limit shared with `ai.ask`; the three turn tools; the prompt and the guard (ported, `THIRD_PARTY.md`); the job `inbox.reply` (gates, debounce, lease, one commit through `queueOutbound`); takeover, give-back, opt-out and the send-time withhold; the notification kind `inbox.handoff`; six procedures (`inbox.ai.settings.get`/`set`, `inbox.conversations.takeOver`/`release`, `inbox.messages.approveDraft`/`discardDraft`) and `aiMode` on `inbox.channels.update`. No screen was built (`autobuild/UI_DEFERRED.md`, "Track TINB3").
++
++Reused from main instead of ported (`docs/DECISIONS.md`, lines "TINB3 (15 December 2026)"): the AI SDK loop and mock model (`runModelSteps`), the daily AI limit and usage counters, `queueOutbound` drafts and the `inbox.send` job, the job retry-after for the debounce, the notifications and the record store with hidden fields.
++
++Readings of TINB3S11 (`autobuild/reports/TINB3S11.md`, `docs/KPI_LOG.md`):
++
++| Measure | Reading | Target | Verdict |
++| --- | --- | --- | --- |
++| verify | pass, 829.7 s | exit 0 | pass |
++| test:e2e | 184 passed, 0 failed, 0 flaky; `git diff --stat origin/main -- e2e` empty | no new test | pass |
++| K1 | 0 leaks, 1533 cases; tables 66 of 66, procedures 137 of 137, jobs 33 of 33 | 0 leaks | pass |
++| K2 | 100 % (12159 of 12159) | 100 % | pass |
++| K3 | list p95 39.7 ms, grouped total 545.3 ms | 300 ms, 1000 ms | pass; no list path changed, the gap to main's reading is the machine |
++| K4 | 0 failed of 5104; jobs 1531 events, 0 lost, 0 twice | 0 failed of at least 5000 | pass |
++| K5 | signup 5.36 s, provisioning 0.86 s | 60 s, 5 s | pass |
++| K6 | navigation p95 47.9 ms, shell 298.86 kB | 150 ms, 350 kB | pass |
++| K7 | 68 of 68 | 100 % | pass |
++| KINB7 | 200 races, AI after member 0 | 0 | pass |
++| KINB8 | guard blocked 21/21, allowed blocked 0/30 | all, none | pass |
++| KINB9 | p95 6362 ms over 200 conversations; missing 0, double 0 | 8 s | pass |
++
++Not verified: no live model call. There is no Anthropic key in the build, so every turn ran on the AI SDK's mock model; the quality of real replies, the real latency of a model and the cost per turn are unmeasured. `frozen:reviewed` needed a non-shallow clone (recorded in `docs/DECISIONS.md`).
++
++Reviews: TINB3S01 to S10 were each reviewed by an agent that did not see the work, on Opus at `high` (`autobuild/reports/TINB3S*.review.md`); the review of S10 found F-29 (`handOver` held for a limited time), repaired in the same step. Fable second looks are owed for them (`autobuild/FABLE_OWED.md`, rows of TINB3).
+diff --git a/docs/HOWTO.md b/docs/HOWTO.md
+index b870533e..6499fb1c 100644
+--- a/docs/HOWTO.md
++++ b/docs/HOWTO.md
+@@ -880,3 +880,16 @@ Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. Th
+ - **A test under load:** `node tools/test/under-load.mjs --runs 20 --file <test file> --name '<test name>'` runs it 20 times with typecheck, lint, check and the whole vitest suite beside it; every run must pass in under 5 s.
+ - **Allowed repairs** of a slow or fragile test (see "Write a test that runs beside the whole suite"): setup repeated per case that no case changes goes once per file; a walk over every tenant of the shared database is narrowed to the file's own tenants; sleeping or polling on a real timer becomes an injected clock, fake timers or waiting on the event; a whole inbox read becomes `readFakeInboxSince`; a server, `tsx` process or scratch database per case happens once per file or comes from the template. Product source only for a test's cause, behaviour-identical, and never permissions, `packages/db/src`, `packages/records/src`, sign-in or migrations.
+ - **Forbidden:** fewer rounds, cases, rows, users, `numRuns` or loop bounds; a removed or weaker assertion; a skip, `only`, `todo`, `skipIf`, `fails`, retry or timeout; renaming a file to `*.slow.test.ts` or moving it out of the vitest projects; any change to the verify runner, the checks, the vitest configuration, the global setup, `package.json`, `turbo.json` or `.env.test*` without a recorded reason.
++
++## Switch on AI replies for a channel
++
++The AI answers only where the tenant has the feature, the AI is switched on in its settings, and the channel's mode allows it. Do the steps in this order.
++
++1. **Feature.** Switch the feature key `inbox.ai.reply` on for the tenant (it starts off; in the admin app or `overrides.setFeature`, see the runbook). The inbox itself (`inbox.core`) and the channel's own key must be on already.
++2. **Settings.** Call `inbox.ai.settings.set` with `expectedVersion` (from `inbox.ai.settings.get`) and `settings` with `enabled: true`, plus the persona, hours, prices, topics to avoid and handoff rules. A value that does not parse answers `VALIDATION` with its path; a stale version answers `CONFLICT`. It needs the grant `customize`.
++3. **Channel mode.** Call `inbox.channels.update` with `aiMode: "draft"` first: the AI writes a draft that a member approves (`inbox.messages.approveDraft`, optionally with edited text) or discards (`inbox.messages.discardDraft`). Read a few drafts, then set `aiMode: "auto"` so the AI sends its replies. `"off"` stops it on that channel.
++4. **A member takes over.** `inbox.conversations.takeOver` holds the lead's conversations for `handoff.autoReleaseMinutes` (default 24 hours) or, with `until: "released"`, until a member gives them back. Sending a message as a member does the same by itself. The caller must be able to read and update the conversation.
++5. **Give back.** `inbox.conversations.release` lifts the hold; where a customer message is unanswered a turn starts. A hold held by someone whose conversation the caller cannot update stays.
++6. **STOP and START.** A customer who writes one of the `optOut.stopWords` (default includes STOP) gets one confirmation and no more AI replies; one of the `startWords` (START) lifts it.
++
++Test it with the test channel (`inbox.test.receive`); no model account is needed in tests, they use the AI SDK's mock model.
+diff --git a/docs/RUNBOOK.md b/docs/RUNBOOK.md
+index 8e47d38c..ac6ec9a8 100644
+--- a/docs/RUNBOOK.md
++++ b/docs/RUNBOOK.md
+@@ -1502,3 +1502,19 @@ Variables (`docs/ARCHITECTURE.md` section 18): `RESTORE_SOURCE` (`none`, `fake`,
+ `NEON_PROJECT_ID` (and `NEON_PROJECT_ID_<DATABASE ID>` for another tenant database), `NEON_API_URL`
+ (empty: Neon's own) and the secret `NEON_API_KEY`. The live check on Neon is
+ `docs/HUMAN_TODO.md` item 12.TRST1-1.
++
++## Inbox AI: the daily limit
++
++Every AI turn of the inbox counts one request on the same counter as `ai.ask` (`ai-requests:<tenant id>:<UTC day>`). The limit is `limits.aiRequests` of the tenant's plan, default 200 a day. Past it the model is not asked, the turn is recorded as `limit` in `tenant.inbox_ai_turns`, the conversation is handed over to people, and the notification `inbox.handoff` with reason `ai_limit` goes out once a UTC day (key `inbox.handoff:ai_limit:<day>`).
++
++To raise the limit for one tenant: `overrides.setLimit` (admin app, Tenants, the tenant, Plan; permission `plans.write`) with the tenant, key `aiRequests` and a whole number; `value: null` takes the override off. The change shows within the tenant's runtime cache time (30 seconds). The counter resets at 00:00 UTC.
++
++## Inbox AI: a stuck lease or an unanswered conversation
++
++Use this when a customer wrote and the AI did not answer, though the channel is in mode `auto`.
++
++1. Read the thread row in `tenant.inbox_threads`: `reply_lease_until` is the reply job's claim; it runs out by itself after 60 seconds, so a crashed turn blocks the conversation for a minute at most. `ai_paused_until` (a future time or `infinity`) and `ai_paused_reason` (`member`, `provider`, `ai`) say whether the AI is held on purpose.
++2. Read `handled_through_seq` against `message_seq`: the AI answers only while `message_seq` is greater. Equal means the AI believes it has answered (or chose not to).
++3. Read the turn rows: `select seq, outcome, guard_codes, created_at from tenant.inbox_ai_turns where conversation_id = ... order by created_at desc`. `failed` and `handoff` with a guard code tell why nothing was sent; `limit` points to "Inbox AI: the daily limit".
++4. If the hold is wrong, a member with the update right calls `inbox.conversations.release` for the conversation: it lifts the hold and starts a turn where a customer message is unanswered.
++5. Check the channel's `ai_mode` and the tenant's AI settings (`inbox.ai.settings.get`, `enabled`).

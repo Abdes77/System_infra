@@ -82,20 +82,22 @@ describe('the kinds of design part 38, 2.4', () => {
   // TSETS03. TOAUS01 adds the keep table `integration_oauth` (OAuth token metadata, kept with the
   // tokens of its connection); TDSN's `design_settings` at its merge (docs/DECISIONS.md, "TDSN
   // merge of main (restore manifest)"). TSCH's three schedule tables by TSCHS03a (docs/DECISIONS.md,
-  // "TSCHS03a (restore manifest)"); TKNWS03 adds the three knowledge tables as `restore`.
+  // "TSCHS03a (restore manifest)"); TKNWS03 adds the three knowledge tables as `restore`; TINB3's
+  // `inbox_ai_turns` (model calls already made) is `keep`.
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
-  it('keeps the change log and the feed epoch, 29 keep in all (T06A)', () => {
+  it('keeps the change log and the feed epoch, 30 keep in all (T06A)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(29);
+    expect(of('keep')).toHaveLength(30);
   });
 
-  it('has 48 restore, 27 keep, two counters, two transient and one guard', () => {
+  it('has 48 restore, 28 keep, two counters, two transient and one guard', () => {
     expect(of('restore')).toHaveLength(48);
     // T06A's two tables are counted by the case before this one.
-    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(27);
+    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(28);
     expect(TENANT_TABLES.integration_oauth?.restore).toBe('keep');
     expect(TENANT_TABLES.design_settings?.restore).toBe('keep');
+    expect(TENANT_TABLES.inbox_ai_turns?.restore).toBe('keep');
     expect(of('counter')).toEqual(['record_counters', 'record_counter_scopes']);
     expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);
     expect(TENANT_TABLES.record_counter_scopes?.columns).toEqual(['next_value']);

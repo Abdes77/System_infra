@@ -248,6 +248,11 @@ export const FEATURES = [
     description: "Reading the workspace's own website into knowledge facts; off unless granted",
   },
   {
+    key: 'inbox.ai.reply',
+    description:
+      'AI replies in the inbox: the AI answers or drafts replies on the channels set to it, within the AI settings; off unless granted',
+  },
+  {
     key: 'changes.feed',
     description:
       'The change feed: a signed-in member asks what changed since their cursor and learns only what their own rights let them see, instead of re-reading every list; off unless granted',
