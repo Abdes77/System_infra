@@ -4,16 +4,7 @@
   "started_at": "2026-12-17T11:18:14Z",
   "runner": "016VpDmnLmuDPZEVFLkCUh1H",
   "lean": true,
-  "current": {
-    "id": "TINTS08",
-    "phase": "review",
-    "attempt": 1,
-    "base": "fc67e5433768e60368ba02dbc73a23e19b39183c",
-    "issued": false,
-    "issued_at": "2026-12-18T13:54:10Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TINTS01": {
       "status": "done",
@@ -97,11 +88,15 @@
       "review": "applied"
     },
     "TINTS08": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "flaky_checks": [
         "pnpm verify"
-      ]
+      ],
+      "done_at": "2026-12-18T15:38:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TINTS09": {
       "status": "todo",
