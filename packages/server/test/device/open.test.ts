@@ -3,15 +3,13 @@
 // id and re-checks every id of the browser's sealed index through `getMany` of the caller's own
 // store; `me` is exactly `me.get`'s answer; every RPC answer, refusals included, is `no-store`;
 // neither the key nor the index ever reaches the console.
-import { createCipheriv, createHash, randomBytes } from 'node:crypto';
-import { newId } from '@erp/db/id';
+import { createCipheriv, randomBytes } from 'node:crypto';
 import { withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PREVIEW_HEADER } from '../../src/context.ts';
 import { DEVICE_INDEX_AAD, deriveDevice } from '../../src/device/key.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
-import { cookieOf } from '../contract/support.ts';
 import {
   AMOUNT,
   COMPANY,
@@ -26,6 +24,7 @@ import {
   type Workspace,
 } from '../procedures/support.ts';
 import { seedPlan } from '../request-path/support.ts';
+import { supportSession } from './support.ts';
 
 // Every record store the request path builds (`withAccess`) is the real one, with its `getMany`
 // counted: the type and the number of ids of each call.
@@ -191,22 +190,6 @@ const itemOf = (row: Row, v = row.version): Item => ({ t: row.typeId, i: row.id,
 const sameIds = (o: Opened, typeId: string) => o.same.find((s) => s.typeId === typeId)?.ids ?? [];
 const allIds = (o: Opened) => [...o.same.flatMap((s) => s.ids), ...o.changed.map((r) => r.id)];
 const isBase64url = (text: string) => /^[A-Za-z0-9_-]+$/.test(text);
-
-/** A support hand-off as `support.start` writes it; redeemed into a support session's cookie. */
-async function supportSession(userId: string, w: Workspace): Promise<{ cookie: string }> {
-  const token = randomBytes(32).toString('hex');
-  await withConn('admin', 'platform', (c) =>
-    c.query(
-      `insert into platform.handoffs
-         (id, token_hash, kind, user_id, tenant_id, staff_id, staff_name, expires_at)
-       values ($1, $2, 'support', $3, $4, $5, 'Test staff', now() + interval '60 seconds')`,
-      [newId(), createHash('sha256').update(token).digest('hex'), userId, w.tenantId, newId()],
-    ),
-  );
-  const res = await app.as(null, w.host).get(`/api/handoff/redeem?token=${token}`);
-  expect(res.status).toBe(302);
-  return { cookie: cookieOf(res) };
-}
 
 beforeAll(async () => {
   a = await crmWorkspace();
@@ -710,7 +693,7 @@ describe('the attack cases of design 5.2 (T13A)', () => {
       expect([o.types, o.same, o.changed]).toEqual([[], [], []]);
     };
     // A support session acting as the admin.
-    const support = await supportSession(a.members.admin.userId, a);
+    const support = await supportSession(app, a.members.admin.userId, a);
     const s = await opened(support, a.host);
     memory(s);
     expect(s.me).toMatchObject({ support: { staffId: expect.any(String) } });
