@@ -36,6 +36,16 @@
 // registering and deleting passkeys, and `passkeyAfter` adds `passkey` to the registering session
 // and sends the passkey notices (design 2.11). The password limit is `limitPasswordTries` of
 // ./rate-limit.ts. None of them logs anything of the body.
+//
+// Google and Microsoft (design 2.13, T05S13): `guardSocialStart` lets `POST /sign-in/social` carry
+// only a provider that is deployed and configured and a `callbackURL` that is a path (rule 5);
+// `socialStartAfter` writes the step cookie with the stay-signed-in choice, which the session hook
+// reads back at the callback; `providerUserCreate` creates no person from an address the provider
+// did not assert as verified (rule 1; the library's linking rule refuses the link to a known
+// person itself: `requireLocalEmailVerified`, rules 1 and 3); `providerAccountCreate` links no
+// account to a person who has an authenticator (rule 6, R-A, which the session hook enforces for a
+// known account too). A refusal at the callback ends at the platform's `/login` with its code and
+// message (the library's `onAPIError.errorURL`).
 import { normaliseHost, platformApi } from '@erp/db';
 import { ORPCError } from '@orpc/server';
 import { APIError } from 'better-auth/api';
@@ -45,6 +55,8 @@ import { limitsFor, policyOf } from './signin-policy.ts';
 import {
   assertFreshSignIn,
   BACKUP_CODES_ROUTE,
+  CALLBACK_PROVIDERS,
+  CALLBACK_ROUTE,
   CHALLENGE_ROUTES,
   CHALLENGE_VERIFY_ROUTES,
   DISABLE_ROUTE,
@@ -72,6 +84,8 @@ import {
   readStep,
   type SigninStep,
   stepIsFor,
+  stepIsForProvider,
+  writeProviderStep,
   writeStep,
 } from './signin-step.ts';
 import type { AuthDeps, SecurityNotice } from './types.ts';
@@ -232,6 +246,12 @@ export function sessionCreateHooks(
     if (route !== undefined && old === null && CHALLENGE_VERIFY_ROUTES.includes(route)) {
       const read = readStep(headerOf(ctx, 'cookie'), now);
       step = read && stepIsFor(read, user?.email) ? read : null;
+    }
+    // At a Google or Microsoft callback, the step `socialStartAfter` wrote at the start of this
+    // provider's sign-in: it carries the stay-signed-in choice across the redirect, nothing else.
+    if (route === CALLBACK_ROUTE && old === null) {
+      const read = readStep(headerOf(ctx, 'cookie'), now);
+      step = read && stepIsForProvider(read, ctx?.params?.id) ? read : null;
     }
     let methods: string[] | null;
     if (route === undefined) {
@@ -409,6 +429,136 @@ export function guardBodies(ctx: RequestHookContext): void {
       code: 'TRUST_DEVICE_NOT_ALLOWED',
       message: 'devices are never trusted',
     });
+  }
+}
+
+/** The longest path a redirect after sign-in may name (as the hand-off's `next`, design 2.9). */
+export const LOCAL_PATH_MAX_LENGTH = 512;
+
+/**
+ * True when `value` is a path on the host it is used on: it starts with one `/`, holds no `//`, no
+ * backslash, no control character and nothing outside printable ASCII, and is at most 512
+ * characters. Anything else could lead off the host (`//evil.example`, `/\evil.example`, an
+ * absolute address) or break a header.
+ */
+export function localPath(value: unknown): value is string {
+  if (typeof value !== 'string' || value === '' || value.length > LOCAL_PATH_MAX_LENGTH) {
+    return false;
+  }
+  if (!value.startsWith('/') || value.includes('//') || value.includes('\\')) return false;
+  return /^[\x20-\x7e]*$/.test(value);
+}
+
+/** The route that starts a Google or Microsoft sign-in. */
+export const SOCIAL_START_ROUTE = '/sign-in/social';
+/** The only fields `POST /sign-in/social` may carry (design 2.13, rule 5). */
+export const SOCIAL_START_FIELDS: readonly string[] = ['provider', 'callbackURL'];
+
+/**
+ * `guardSocialStart` (design 2.13 rule 5, design 4.3), before the library, on
+ * `POST /sign-in/social`: the body carries only `provider` and `callbackURL`; any other field (an
+ * `idToken`, which would sign in without the code flow, scopes, other addresses such as
+ * `errorCallbackURL` or `newUserCallbackURL`, a login hint, extra data) is refused with 400
+ * `field_not_allowed`. `provider` must be one of `offered` (deployed now and configured in the
+ * instance; 400 `provider_not_offered`), and `callbackURL` a path on the platform address
+ * (`localPath`; 400 `callback_not_allowed`).
+ */
+export function guardSocialStart(ctx: RequestHookContext, offered: readonly string[]): void {
+  if (ctx.path !== SOCIAL_START_ROUTE) return;
+  const body = ctx.body;
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+    throw new APIError('BAD_REQUEST', {
+      code: 'field_not_allowed',
+      message: 'a provider sign-in takes only provider and callbackURL',
+    });
+  }
+  const fields = Object.keys(body);
+  if (fields.some((f) => !SOCIAL_START_FIELDS.includes(f))) {
+    throw new APIError('BAD_REQUEST', {
+      code: 'field_not_allowed',
+      message: 'a provider sign-in takes only provider and callbackURL',
+    });
+  }
+  const { provider, callbackURL } = body as Record<string, unknown>;
+  if (
+    typeof provider !== 'string' ||
+    !CALLBACK_PROVIDERS.includes(provider) ||
+    !offered.includes(provider)
+  ) {
+    throw new APIError('BAD_REQUEST', {
+      code: 'provider_not_offered',
+      message: 'this provider is not offered here',
+    });
+  }
+  if (!localPath(callbackURL)) {
+    throw new APIError('BAD_REQUEST', {
+      code: 'callback_not_allowed',
+      message: 'callbackURL must be a path on this address',
+    });
+  }
+}
+
+/**
+ * After `POST /sign-in/social` answered with the provider's address: the step cookie of design
+ * 2.10 with the provider as its method and the stay-signed-in choice of `x-erp-remember`
+ * (./signin-step.ts, `writeProviderStep`). The session hook reads it back at that provider's
+ * callback; the second factor's after hook expires it once the callback created the session.
+ */
+export function socialStartAfter(ctx: RequestHookContext & CookieWriter): void {
+  if (ctx.path !== SOCIAL_START_ROUTE) return;
+  const returned = ctx.context?.returned as { url?: unknown } | Error | null | undefined;
+  if (!returned || returned instanceof Error || typeof returned.url !== 'string') return;
+  const { provider } = bodyOf(ctx);
+  if (typeof provider !== 'string' || !CALLBACK_PROVIDERS.includes(provider)) return;
+  writeProviderStep(ctx, { provider, remember: headerOf(ctx, REMEMBER_HEADER) === '1' });
+}
+
+/** True when a hook runs for the library's Google or Microsoft callback (`/callback/:id`). */
+const atCallback = (ctx: SessionHookContext | null | undefined): boolean =>
+  ctx?.path === CALLBACK_ROUTE || (ctx?.path?.startsWith('/callback/') ?? false);
+
+/**
+ * `databaseHooks.user.create.before` (design 2.13 rule 1): at a provider's callback no person is
+ * created from an address the provider did not assert as verified (Google `email_verified`;
+ * Microsoft as `microsoftUserInfo` reads it). The library ends the sign-in at the error address
+ * with `provider_email_not_verified`; nothing is written (library fact L11).
+ */
+export function providerUserCreate(user: Record<string, unknown>, rawCtx: unknown): void {
+  const ctx = rawCtx as SessionHookContext | null | undefined;
+  if (!atCallback(ctx)) return;
+  if (user.emailVerified !== true) {
+    throw refuse(
+      'provider_email_not_verified',
+      'the provider did not confirm this email address: sign in with the emailed code',
+    );
+  }
+}
+
+/**
+ * `databaseHooks.account.create.before` (design 2.13 rules 3 and 6): at a provider's callback the
+ * account is of that provider, and it is never linked to a person who has an authenticator (R-A):
+ * such a person signs in with a passkey, or with the emailed code or password and the
+ * authenticator. Refused before the row is written, so a refused sign-in leaves no link.
+ */
+export async function providerAccountCreate(
+  account: Record<string, unknown>,
+  rawCtx: unknown,
+  adapterOf: () => Promise<SessionAdapter>,
+): Promise<void> {
+  const ctx = rawCtx as SessionHookContext | null | undefined;
+  if (!atCallback(ctx)) return;
+  const provider = ctx?.params?.id;
+  if (typeof provider !== 'string' || account.providerId !== provider) {
+    throw refuse('provider_mismatch', 'this account is not of the provider that answered');
+  }
+  const userId = typeof account.userId === 'string' ? account.userId : null;
+  if (userId === null) return;
+  const adapter = ctx?.context?.internalAdapter ?? (await adapterOf());
+  if (await hasAuthenticator(adapter, userId)) {
+    throw refuse(
+      'second_factor_required',
+      'this person has an authenticator: sign in with a passkey, or with the emailed code or password and the authenticator',
+    );
   }
 }
 

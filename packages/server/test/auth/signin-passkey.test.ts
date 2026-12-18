@@ -370,7 +370,10 @@ describe('signup with a passkey (the note of T05S05)', () => {
     expect(founderProof(legacy, proof(['email-code']), true)).toEqual(proof(['email-code']));
     expect(founderProof(DEFAULT_POLICY, proof(['passkey']), true)).toEqual(proof(['passkey']));
     expect(founderProof(legacy, proof(['passkey']), false)).toEqual(proof(['passkey']));
-    expect(founderProof(legacy, proof(['google']), true)).toEqual(proof(['google']));
+    // A Google or Microsoft sign-in proves the address as the emailed code does (T05S13).
+    expect(founderProof(legacy, proof(['google']), true)).toEqual(proof(['email-code', 'google']));
+    expect(founderProof(legacy, proof(['google']), false)).toEqual(proof(['google']));
+    expect(founderProof(legacy, proof(['totp']), true)).toEqual(proof(['totp']));
     expect(
       founderProof({ ...DEFAULT_POLICY, methods: ['password'] }, proof(['passkey']), true),
     ).toEqual(proof(['passkey']));

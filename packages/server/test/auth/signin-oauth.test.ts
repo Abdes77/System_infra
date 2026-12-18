@@ -1,5 +1,5 @@
 // The Google and Microsoft providers of the client instance (docs/design/part-05.md 2.13,
-// packages/server/src/auth/instance.ts). Each is configured only when switched on; Microsoft is
+// packages/server/src/auth/signin-providers.ts). Each is configured only when switched on; Microsoft is
 // the fallback of library fact L10 (docs/research/sign-in-methods.md): a `genericOAuth` provider
 // with fixed addresses whose own `getUserInfo` verifies the identity token. Microsoft's keys come
 // from a stand-in answering the key-set address; nothing outside is fetched.
@@ -10,7 +10,7 @@ import {
   MICROSOFT_DEFAULT_AUTHORITY,
   microsoftUserInfo,
   oauthProviders,
-} from '../../src/auth/instance.ts';
+} from '../../src/auth/signin-providers.ts';
 import { unique } from './support.ts';
 
 afterEach(() => {

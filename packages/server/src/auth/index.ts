@@ -72,6 +72,7 @@ export {
   SigninPolicyInvalidError,
   signinDeps,
 } from './signin-apply.ts';
+export { LOCAL_PATH_MAX_LENGTH, localPath } from './signin-hooks.ts';
 export { deployedMethods, dormant } from './signin-methods.ts';
 export {
   effectivePolicy,

@@ -69,8 +69,8 @@ export const CHALLENGE_FIRST_FACTORS: readonly string[] = CHALLENGE_ROUTES.map(
 );
 
 /** The library's callback route (`/callback/:id`); the provider is its parameter (fact L14). */
-const CALLBACK_ROUTE = '/callback/:id';
-const CALLBACK_PROVIDERS: readonly string[] = ['google', 'microsoft'];
+export const CALLBACK_ROUTE = '/callback/:id';
+export const CALLBACK_PROVIDERS: readonly string[] = ['google', 'microsoft'];
 
 /** The six columns of design 3.1 as the library names them, nullable. */
 export interface SessionSigninFields {

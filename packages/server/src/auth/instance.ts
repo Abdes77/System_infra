@@ -8,8 +8,11 @@
 // OAuth for Google and Microsoft; email and password with sign-up off) are always mounted, so every
 // route the instance will serve is registered and classified (./allow-list.ts); `authRouter`
 // lets none of them through until its method is built and switched on (./router.ts). Google and
-// Microsoft are configured only when `deployedMethods()` holds them. The second factor's own step
-// cookie, enrolment and notices live in ./signin-hooks.ts and ./signin-step.ts.
+// Microsoft are configured only when `deployedMethods()` holds them (`oauthProviders` of
+// ./signin-providers.ts, the one file that names their addresses); the rules against account
+// takeover of design 2.13 are hooks of ./signin-hooks.ts (`guardSocialStart`, `socialStartAfter`,
+// `providerUserCreate`, `providerAccountCreate`, R-A in the session hook). The second factor's own
+// step cookie, enrolment and notices live in ./signin-hooks.ts and ./signin-step.ts.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { passkey } from '@better-auth/passkey';
 import { authDb, getTenantDb, platformApi } from '@erp/db';
@@ -17,7 +20,6 @@ import { newId } from '@erp/db/id';
 import { setUserRoles } from '@erp/permissions/server';
 import { type BetterAuthPlugin, betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
-import { validateToken } from 'better-auth/oauth2';
 import { emailOTP, genericOAuth, organization, twoFactor } from 'better-auth/plugins';
 import { adminAc, ownerAc } from 'better-auth/plugins/organization/access';
 import { sendEmail } from '../adapters/email.ts';
@@ -43,24 +45,28 @@ import {
   guardBodies,
   guardPasskey,
   guardSecondFactor,
+  guardSocialStart,
   hostOf,
   PASSWORD_LENGTH,
   PASSWORD_RESET_ROUTE,
   type PasskeyHookContext,
   passkeyAfter,
   passwordRules,
+  providerAccountCreate,
+  providerUserCreate,
   type SecondFactorHookContext,
   type SessionAdapter,
   type SessionLookupContext,
   secondFactorAfter,
   sendSecurityNotice,
   sessionCreateHooks,
+  socialStartAfter,
   tenantOfHost,
 } from './signin-hooks.ts';
 import { deployedMethods } from './signin-methods.ts';
 // A cycle (./signin-providers.ts reads LOCAL_ENVS of this file): both sides read the other's
-// constants only inside functions, never while the modules load.
-import { GOOGLE_PROVIDER, MICROSOFT_PROVIDER } from './signin-providers.ts';
+// exports only inside functions, never while the modules load.
+import { oauthProviders } from './signin-providers.ts';
 import { widenTwoFactorAfter } from './two-factor.ts';
 import type { AuthDeps, AuthEndpoint, ClientAuth } from './types.ts';
 
@@ -231,102 +237,6 @@ export function passkeyRpId(): string {
   return platformAppHost('localhost');
 }
 
-type Env = Record<string, string | undefined>;
-
-const setting = (env: Env, name: string): string => (env[name] ?? '').trim();
-
-/** Microsoft's own sign-in authority, unless a local environment points `MICROSOFT_AUTHORITY` elsewhere. */
-export const MICROSOFT_DEFAULT_AUTHORITY = 'https://login.microsoftonline.com';
-
-/** The claims of a Microsoft identity token that the provider reads. */
-interface MicrosoftClaims {
-  iss?: unknown;
-  tid?: unknown;
-  oid?: unknown;
-  email?: unknown;
-  email_verified?: unknown;
-  verified_primary_email?: unknown;
-  verified_secondary_email?: unknown;
-  name?: unknown;
-}
-
-/**
- * The person a Microsoft identity token names, or null when the token is not sound: signed by a
- * key Microsoft published, for this client, issued by `<authority>/<tid>/v2.0` of its own `tid`,
- * with an `oid`. The address counts as verified only when the token says so (`email_verified`) or
- * lists it in `verified_primary_email` or `verified_secondary_email` (design 2.13, rule 1).
- */
-export async function microsoftUserInfo(
-  idToken: string | undefined,
-  options: { authority: string; clientId: string },
-): Promise<{ id: string; email?: string; emailVerified: boolean; name: string } | null> {
-  if (!idToken) return null;
-  const { authority, clientId } = options;
-  try {
-    const { payload } = await validateToken<MicrosoftClaims>(
-      idToken,
-      `${authority}/${MICROSOFT_PROVIDER.tenantId}/discovery/v2.0/keys`,
-      { audience: clientId, algorithms: ['RS256'] },
-    );
-    const tid = payload.tid;
-    if (typeof tid !== 'string' || payload.iss !== `${authority}/${tid}/v2.0`) return null;
-    if (typeof payload.oid !== 'string' || payload.oid === '') return null;
-    const email = typeof payload.email === 'string' ? payload.email : undefined;
-    const listed = (list: unknown): boolean =>
-      email !== undefined && Array.isArray(list) && list.includes(email);
-    const emailVerified =
-      payload.email_verified !== undefined
-        ? payload.email_verified === true
-        : listed(payload.verified_primary_email) || listed(payload.verified_secondary_email);
-    return {
-      id: payload.oid,
-      ...(email !== undefined ? { email } : {}),
-      emailVerified,
-      name: typeof payload.name === 'string' ? payload.name : '',
-    };
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The `genericOAuth` providers of design 2.13, each only when `deployed` holds it. Google from its
- * discovery address. Microsoft is the fallback of library fact L10 (docs/research/sign-in-methods.md):
- * the built-in provider checks neither the signature nor the issuer of the identity token in the
- * code flow, so it is a `genericOAuth` provider with fixed addresses and our own `getUserInfo`.
- */
-export function oauthProviders(deployed: readonly string[], env: Env = process.env) {
-  const providers: Parameters<typeof genericOAuth>[0]['config'] = [];
-  if (deployed.includes('google')) {
-    providers.push({
-      providerId: GOOGLE_PROVIDER.providerId,
-      discoveryUrl:
-        setting(env, GOOGLE_PROVIDER.discoveryEnv) || GOOGLE_PROVIDER.defaultDiscoveryUrl,
-      clientId: setting(env, GOOGLE_PROVIDER.clientIdEnv),
-      clientSecret: setting(env, GOOGLE_PROVIDER.clientSecretEnv),
-      scopes: [...GOOGLE_PROVIDER.scopes],
-      requireIdTokenVerification: GOOGLE_PROVIDER.requireIdTokenVerification,
-    });
-  }
-  if (deployed.includes('microsoft')) {
-    const authority = (
-      setting(env, MICROSOFT_PROVIDER.authorityEnv) || MICROSOFT_DEFAULT_AUTHORITY
-    ).replace(/\/+$/, '');
-    const clientId = setting(env, MICROSOFT_PROVIDER.clientIdEnv);
-    const common = `${authority}/${MICROSOFT_PROVIDER.tenantId}`;
-    providers.push({
-      providerId: MICROSOFT_PROVIDER.providerId,
-      clientId,
-      clientSecret: setting(env, MICROSOFT_PROVIDER.clientSecretEnv),
-      authorizationUrl: `${common}/oauth2/v2.0/authorize`,
-      tokenUrl: `${common}/oauth2/v2.0/token`,
-      scopes: [...MICROSOFT_PROVIDER.scope],
-      getUserInfo: (tokens) => microsoftUserInfo(tokens.idToken, { authority, clientId }),
-    });
-  }
-  return providers;
-}
-
 /**
  * The after hook of the second factor (./signin-hooks.ts, `secondFactorAfter`) as a plugin: the
  * instance's own after hook runs before every plugin's, so only a plugin listed after the
@@ -448,10 +358,20 @@ function build(deps: AuthDeps) {
   // The methods switched on when the instance is built: only they get their providers.
   const deployed = deployedMethods(process.env, deps.builtMethods);
 
-  const sessionHooks = sessionCreateHooks(deps, async () => {
+  const internalAdapterOf = async (): Promise<SessionAdapter> => {
     if (!self.instance) throw new Error('auth: the instance is not built yet');
     return (await self.instance.$context).internalAdapter;
-  });
+  };
+  const sessionHooks = sessionCreateHooks(deps, internalAdapterOf);
+
+  // Google and Microsoft (design 2.13): configured when the instance is built, offered while they
+  // are also switched on (`guardSocialStart`, rule 5).
+  const providers = oauthProviders(deployed);
+  const configured = providers.map((p) => p.providerId);
+  const offeredProviders = (): string[] => {
+    const now = deployedMethods(process.env, deps.builtMethods);
+    return configured.filter((p) => now.includes(p));
+  };
 
   const instance = betterAuth({
     appName: 'ERP',
@@ -489,9 +409,20 @@ function build(deps: AuthDeps) {
       maxPasswordLength: PASSWORD_LENGTH.max,
       revokeSessionsOnPasswordReset: true,
     },
-    // Design 2.13: a provider's account links to a person only by the library's own rule (the
-    // local address verified too); no provider token is ever written back on a sign-in.
-    account: { accountLinking: { enabled: true }, updateAccountOnSignIn: false },
+    // Design 2.13: a known Google or Microsoft account is found by its subject id (the library's
+    // own lookup by provider and account id comes first). A provider's account links to a person
+    // only by the library's own rule: the provider asserted the address as verified and the local
+    // address is verified too (rules 1 and 3); no provider is trusted without that, and no address
+    // other than the person's own is linked. No provider token is ever written back on a sign-in
+    // (rule 4; `auth_account_insert` stores none in the first place).
+    account: {
+      accountLinking: {
+        enabled: true,
+        requireLocalEmailVerified: true,
+        allowDifferentEmails: false,
+      },
+      updateAccountOnSignIn: false,
+    },
     // A failed Google or Microsoft sign-in lands on the platform's sign-in page.
     onAPIError: { errorURL: `${platformOrigin()}/login` },
     // Limits per client address and path, on in every environment and counted in the database,
@@ -551,10 +482,21 @@ function build(deps: AuthDeps) {
       // and when the person proved who they are and the session's limits; R-A and the host's
       // policy refuse; the after hook deletes a session that raced a policy change.
       session: { create: sessionHooks },
+      // Design 2.13 rule 1: no person from an address the provider did not verify; rule 6 (R-A):
+      // no Google or Microsoft account linked to a person who has an authenticator.
+      user: { create: { before: async (user, ctx) => providerUserCreate(user, ctx) } },
+      account: {
+        create: {
+          before: async (account, ctx) => providerAccountCreate(account, ctx, internalAdapterOf),
+        },
+      },
     },
     hooks: {
       // At most five codes an hour for one address (sign-in codes and the codes that set a
-      // password together), from any client address. The bodies the product never sends are
+      // password together), from any client address. A Google or Microsoft sign-in starts only
+      // with a provider that is offered and a path to return to (`guardSocialStart`, design 2.13
+      // rule 5); its start writes the step cookie (`socialStartAfter`). The bodies the product
+      // never sends are
       // refused; a new password is checked before its code is spent; at most ten wrong passwords
       // an hour for one address (./signin-hooks.ts, ./rate-limit.ts, design 2.12 and 4.3). A
       // session without its person's second factor, and an enrolment-only session outside
@@ -566,6 +508,7 @@ function build(deps: AuthDeps) {
       // (../billing/webhook.ts).
       before: createAuthMiddleware(async (ctx) => {
         guardBodies(ctx);
+        guardSocialStart(ctx, offeredProviders());
         passwordRules(ctx);
         await gateSession(ctx as unknown as SessionLookupContext);
         await guardSecondFactor(ctx as unknown as SessionLookupContext);
@@ -595,6 +538,7 @@ function build(deps: AuthDeps) {
       // organization plugin.
       after: createAuthMiddleware(async (ctx) => {
         await clearPasswordTries(ctx, limitsDb, 'auth');
+        socialStartAfter(ctx);
         await sendSecurityNotice(ctx, sendNotice);
         await passkeyAfter(ctx as unknown as PasskeyHookContext, sendNotice);
         if (ctx.path !== '/organization/leave') return;
@@ -779,7 +723,7 @@ function build(deps: AuthDeps) {
         authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
       }),
       // Design 2.13: Google and Microsoft (see `oauthProviders`); no provider when neither is on.
-      genericOAuth({ config: oauthProviders(deployed) }),
+      genericOAuth({ config: providers }),
       // Design 2.10 and 4.3: the step cookie, the end of weak sessions at enrolment and the
       // authenticator notices. Last, so its after hook sees the two-factor plugin's challenge.
       secondFactorPlugin(sendNotice),

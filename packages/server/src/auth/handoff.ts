@@ -214,15 +214,24 @@ export async function addressVerified(userId: string, auth?: ClientAuth): Promis
 }
 
 /**
+ * The first factors that prove at least what the emailed code proves of a founder whose address
+ * is verified: a passkey (T05S09) and a Google or Microsoft sign-in (T05S13).
+ */
+export const FOUNDER_PROOF_METHODS: readonly string[] = ['passkey', 'google', 'microsoft'];
+
+/**
  * The sign-in the hand-off of `signup.status` carries into the workspace its founder has just
- * made (T05S09). A new workspace has the legacy policy, which accepts the emailed code only. A
- * founder signed in on the platform address with a passkey proved more than an emailed code does:
- * the passkey was added in a full session of their own (design 2.11), user verification is
- * required, and it counts as both factors. So when the policy accepts none of the proof's first
- * factors but does accept `email-code`, the proof holds `passkey` and the person's address is
+ * made. A new workspace has the legacy policy, which accepts the emailed code only. A founder
+ * signed in on the platform address with a passkey proved more than an emailed code does: the
+ * passkey was added in a full session of their own (design 2.11), user verification is required,
+ * and it counts as both factors (T05S09). A founder signed in with Google or Microsoft proved what
+ * the emailed code proves: the provider asserted the address as verified (design 2.13 rule 1),
+ * which is what creates or links the person in the first place, exactly as the emailed code does
+ * (T05S13). So when the policy accepts none of the proof's first factors but does accept
+ * `email-code`, the proof holds one of `FOUNDER_PROOF_METHODS` and the person's address is
  * verified, the hand-off carries `email-code` in front of the proof's own methods (sign-in time
  * and choice unchanged). Otherwise the proof as it is: the acceptance rule itself
- * (`handoffRefusal`, the session hook) is not changed and still applies at the redemption.
+ * (`handoffRefusal`, the session hook, R-A) is not changed and still applies at the redemption.
  */
 export function founderProof(
   policy: SigninPolicy,
@@ -232,7 +241,8 @@ export function founderProof(
   const accepted = proof.methods.some(
     (m) => firstFactorOf([m]) !== null && policy.methods.includes(m),
   );
-  if (accepted || !verified || !proof.methods.includes('passkey')) return proof;
+  const proven = proof.methods.some((m) => FOUNDER_PROOF_METHODS.includes(m));
+  if (accepted || !verified || !proven) return proof;
   if (!policy.methods.includes('email-code')) return proof;
   return { ...proof, methods: ['email-code', ...proof.methods] };
 }

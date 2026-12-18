@@ -7,8 +7,14 @@
 // expiry 600 seconds ahead, signed (HMAC-SHA-256) with a key derived from `authSecret()`. It is
 // `HttpOnly`, host-only (no `Domain`), `SameSite=Lax` and limited to `Path=/api/auth`. A missing,
 // altered, expired or foreign cookie (another person's address) reads as none: the second step
-// then means "sign in again". T05S13 carries the stay-signed-in choice across the Google and
-// Microsoft redirect with the same cookie.
+// then means "sign in again".
+//
+// The same cookie carries the stay-signed-in choice across the Google and Microsoft redirect
+// (design 2.10 and 4.3): `POST /sign-in/social` writes a provider step (`writeProviderStep`), whose
+// method is the provider and whose address is the digest of no address (the person is not known
+// before the provider answers); the callback of that provider reads it (`stepIsForProvider`). A
+// provider step is never a first factor a two-factor challenge may follow, so it opens nothing but
+// the choice, which only selects a limit of the session.
 import { createHash, createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
 import { AUTH_BASE_PATH } from './allow-list.ts';
 // A cycle (./instance.ts reaches this file through ./signin-hooks.ts): this file reads
@@ -129,6 +135,17 @@ export function stepIsFor(step: SigninStep, email: string | null | undefined): b
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
+/** The address digest of a provider step: the digest of no address (no person is known yet). */
+export const PROVIDER_STEP_ADDRESS = addressDigest('');
+
+/** True when the step was written by `writeProviderStep` for this provider. */
+export function stepIsForProvider(step: SigninStep, provider: string | null | undefined): boolean {
+  if (typeof provider !== 'string' || provider === '' || step.method !== provider) return false;
+  const expected = Buffer.from(PROVIDER_STEP_ADDRESS, 'utf8');
+  const given = Buffer.from(step.address, 'utf8');
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
 /** What the writers need of the library's endpoint context. */
 export interface CookieWriter {
   setCookie(
@@ -166,6 +183,15 @@ export function writeStep(
   };
   ctx.setCookie(STEP_COOKIE, encodeStep(step), attributes(STEP_SECONDS));
   return step;
+}
+
+/** Sets the step cookie of a Google or Microsoft sign-in's start on the answer. */
+export function writeProviderStep(
+  ctx: CookieWriter,
+  input: { provider: string; remember: boolean },
+  now: Date = new Date(),
+): SigninStep {
+  return writeStep(ctx, { method: input.provider, remember: input.remember, email: '' }, now);
 }
 
 /** Expires the step cookie on the answer. */

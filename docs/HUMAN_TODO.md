@@ -626,6 +626,21 @@ Each needs an account from item 2. The commands run from a computer with the rep
    samples. The build could only show them through the local stand-in, not the real renderer.
    - Confirm: you looked at each file and say which layout is wrong (a cut line, a wrong order,
      Arabic not joined or not right to left), or that none is.
+9.T05-1 (from T05S13, track T05) **Live Google sign-in check.** Needs the Google OAuth client of item 2
+   (redirect address `https://app.vanyretechnologies.com/api/auth/callback/google`). Set
+   `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (and `LIVE_APP_DOMAIN` if the platform's domain is not
+   `vanyretechnologies.com`), then run `pnpm test:live signin-google`: Google must accept our authorize
+   address, and a token request with a made-up code must be answered `invalid_grant`, not
+   `invalid_client`. Skipped in the build because no Google client exists.
+   - Confirm: the command passes.
+9.T05-2 (from T05S13, track T05) **Live Microsoft sign-in check.** Needs the Microsoft Entra app
+   registration of item 2 (redirect address `https://app.vanyretechnologies.com/api/auth/callback/microsoft`).
+   Set `MICROSOFT_CLIENT_ID` and `MICROSOFT_CLIENT_SECRET` (and `LIVE_APP_DOMAIN` if the platform's
+   domain is not `vanyretechnologies.com`), then run `pnpm test:live signin-microsoft`: Microsoft must
+   accept our authorize address, and a token request with a made-up code must be answered
+   `invalid_grant`, not `invalid_client`. Skipped in the build because no app registration exists.
+   - Confirm: the command passes. Then sign in once by hand with each (Google and Microsoft), and
+     once with a passkey on a phone and on a laptop.
 
 ## 10. CI workflow
 

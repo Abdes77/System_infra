@@ -4,7 +4,16 @@
   "started_at": "2026-12-17T11:13:18Z",
   "runner": "01LiNex3uxz24tnDYcJnwiMn",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T05S13",
+    "phase": "review",
+    "attempt": 1,
+    "base": "09d618ac2fffc29d32d76859161f61be5b434c6c",
+    "issued": false,
+    "issued_at": "2026-12-18T13:17:22Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T05S01": {
       "status": "done",
@@ -125,7 +134,23 @@
     },
     "T05S13": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live signin-google",
+          "missing": [
+            "GOOGLE_CLIENT_ID",
+            "GOOGLE_CLIENT_SECRET"
+          ]
+        },
+        {
+          "cmd": "pnpm test:live signin-microsoft",
+          "missing": [
+            "MICROSOFT_CLIENT_ID",
+            "MICROSOFT_CLIENT_SECRET"
+          ]
+        }
+      ]
     },
     "T05S14a": {
       "status": "todo",

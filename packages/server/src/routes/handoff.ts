@@ -28,6 +28,8 @@ import {
   invitedHere,
   isHookRefusal,
   isMember,
+  LOCAL_PATH_MAX_LENGTH,
+  localPath,
   supportSessionEnd,
 } from '../auth/index.ts';
 import { instanceOf } from '../auth/instance.ts';
@@ -38,7 +40,7 @@ import { fail } from '../middleware/errors.ts';
 import type { RouteModule } from './types.ts';
 
 /** The longest `next` the route follows (design 2.9). */
-export const NEXT_MAX_LENGTH = 512;
+export const NEXT_MAX_LENGTH = LOCAL_PATH_MAX_LENGTH;
 
 /**
  * Where the browser goes after a redemption: `next` when it is a path on this host (it starts
@@ -47,10 +49,7 @@ export const NEXT_MAX_LENGTH = 512;
  * (`//evil.example`, `/\evil.example`) or break the header.
  */
 export function safeNext(next: string | null | undefined): string {
-  if (typeof next !== 'string' || next === '' || next.length > NEXT_MAX_LENGTH) return '/';
-  if (!next.startsWith('/') || next.includes('//') || next.includes('\\')) return '/';
-  if (!/^[\x20-\x7e]*$/.test(next)) return '/';
-  return next;
+  return localPath(next) ? next : '/';
 }
 
 /** 64 lower-case hex characters, as `handoff_create` issues them. */

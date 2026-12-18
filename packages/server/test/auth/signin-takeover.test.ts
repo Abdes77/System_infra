@@ -1,11 +1,12 @@
 // The takeover matrix (docs/design/part-05.md 5.4): each row is an attempt to take over or tell
 // apart a person's sign-in, and must end with no session row and no session cookie. One literal
 // title per row, on its own line: `takeover: <group>: <row>`. The groups `password` (T05S07a),
-// `second-factor` (T05S08a) and `passkey` (T05S09) are here; `google` and `microsoft` add their
-// rows here in their steps; `staff` lives in
+// `second-factor` (T05S08a), `passkey` (T05S09), `google` and `microsoft` (T05S13, against the
+// stand-in of tools/idp-mock started in this process) are here; `staff` lives in
 // packages/server-admin/test/auth/passkey.test.ts. Every method counts as built only through the
 // instance's seam (`createAuth({ builtMethods })`) and is switched on with `SIGNIN_METHODS`.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { startIdpMock } from '../../../../tools/idp-mock/server.mjs';
 import { authRouter, createAuth, findOrCreateUser } from '../../src/auth/index.ts';
 import { instanceOf } from '../../src/auth/instance.ts';
 import { STEP_COOKIE } from '../../src/auth/signin-step.ts';
@@ -20,6 +21,15 @@ import {
   sessionsOf,
 } from './passkey-support.ts';
 import { Jar, secondFactorSetup, totpCodes } from './second-factor-support.ts';
+import {
+  type Identity,
+  type IdpMock,
+  localPerson,
+  loginUrl,
+  nextIdentity,
+  sessionCookieOf,
+  socialSetup,
+} from './social-support.ts';
 import { cookieOf, post, sql, unique } from './support.ts';
 
 const appHost = () => platformAppHost('localhost');
@@ -622,5 +632,317 @@ describe('passkey', () => {
     // The victim's passkey still signs the victim in.
     const still = await s.signInWithPasskey(new Jar(), victim.key);
     expect(still.status).toBe(200);
+  });
+});
+
+describe('google and microsoft', () => {
+  // The stand-in of tools/idp-mock, started in this process on a free port (step T05S13).
+  let mock: IdpMock;
+  beforeAll(async () => {
+    mock = await startIdpMock({ port: 0 });
+  });
+  afterAll(async () => {
+    await mock.close();
+  });
+  beforeEach(async () => {
+    await fetch(`${mock.url}/control/reset`, { method: 'POST' });
+  });
+
+  const address = (prefix: string): string => `${unique(prefix)}@example.test`;
+  const accountRows = async (email: string) =>
+    sql(
+      `select a.provider_id from auth.account a join auth."user" u on u.id = a.user_id
+        where u.email = $1`,
+      [email.toLowerCase()],
+    );
+  const personRows = async (email: string) =>
+    sql('select id from auth."user" where email = $1', [email.toLowerCase()]);
+
+  /** A callback that ended at the platform's sign-in page with `code`, and set no session. */
+  function expectRefusedAt(res: Response, code: string): URL {
+    expect(res.status).toBe(302);
+    const location = new URL(res.headers.get('location') as string);
+    expect(`${location.origin}${location.pathname}`).toBe(loginUrl());
+    expect(location.searchParams.get('error')).toBe(code);
+    expect(sessionCookieOf(res)).toBeUndefined();
+    return location;
+  }
+
+  /**
+   * A person whose address is verified here and who has no Google or Microsoft account: what a
+   * refused sign-in in their name must leave as it was (one person, no account, no session).
+   */
+  async function target(s: ReturnType<typeof socialSetup>, prefix: string) {
+    const email = address(prefix);
+    const userId = await localPerson(email, true, s.auth);
+    const untouched = async (...answers: Response[]) => {
+      expect(await personRows(email)).toHaveLength(1);
+      expect(await accountRows(email)).toEqual([]);
+      await expectNoSession(email, ...answers);
+    };
+    return { email, userId, untouched };
+  }
+
+  /** A token broken in one claim (or its signature) is refused, and the sound one is not. */
+  async function faultRow(fault: NonNullable<Identity['fault']>) {
+    const s = socialSetup(mock);
+    const t = await target(s, `tk-g-${fault}`);
+    const sub = unique('g-sub');
+    const { callback } = await s.signIn(new Jar(), 'google', {
+      sub,
+      email: t.email,
+      emailVerified: true,
+      fault,
+    });
+    expectRefusedAt(callback, 'unable_to_get_user_info');
+    await t.untouched(callback);
+    // A new address with the same fault creates no person either.
+    const stranger = address(`tk-g-${fault}-new`);
+    const fresh = await s.signIn(new Jar(), 'google', {
+      sub: unique('g-sub'),
+      email: stranger,
+      emailVerified: true,
+      fault,
+    });
+    expectRefusedAt(fresh.callback, 'unable_to_get_user_info');
+    expect(await personRows(stranger)).toEqual([]);
+    // The control: the same subject and address with a sound token links and signs in.
+    const sound = await s.signIn(new Jar(), 'google', { sub, email: t.email, emailVerified: true });
+    expect(sound.location).toBe('/home');
+  }
+
+  it('takeover: google: address not verified creates no person', async () => {
+    const s = socialSetup(mock);
+    const email = address('tk-g-unverified');
+    const { callback } = await s.signIn(new Jar(), 'google', {
+      sub: unique('g-sub'),
+      email,
+      emailVerified: false,
+    });
+    expectRefusedAt(callback, 'provider_email_not_verified');
+    expect(await personRows(email)).toEqual([]);
+    await expectNoSession(email, callback);
+    // A known person verified here: the library's linking rule refuses the link.
+    const t = await target(s, 'tk-g-unverified-known');
+    const link = await s.signIn(new Jar(), 'google', {
+      sub: unique('g-sub'),
+      email: t.email,
+      emailVerified: false,
+    });
+    expectRefusedAt(link.callback, 'account_not_linked');
+    await t.untouched(link.callback);
+  });
+
+  it('takeover: google: wrong audience', async () => {
+    await faultRow('audience');
+  });
+
+  it('takeover: google: wrong issuer', async () => {
+    await faultRow('issuer');
+  });
+
+  it('takeover: google: wrong nonce', async () => {
+    await faultRow('nonce');
+  });
+
+  it('takeover: google: wrong signature', async () => {
+    await faultRow('signature');
+  });
+
+  it('takeover: google: expired token', async () => {
+    await faultRow('expired');
+  });
+
+  it('takeover: google: state used twice', async () => {
+    const s = socialSetup(mock);
+    const email = address('tk-g-state');
+    const jar = new Jar();
+    const first = await s.signIn(jar, 'google', {
+      sub: unique('g-sub'),
+      email,
+      emailVerified: true,
+    });
+    expect(first.location).toBe('/home');
+    const userId = String((await personRows(email))[0]?.id);
+    const sessions = await sessionsOf(userId);
+    expect(sessions).toHaveLength(1);
+    // The same callback address again, from the same browser and from another one.
+    for (const browser of [jar, new Jar()]) {
+      const again = await s.callback(browser, first.at);
+      expect(again.status).toBe(302);
+      expect(
+        new URL(again.headers.get('location') as string).searchParams.get('error'),
+      ).toBeTruthy();
+      expect(sessionCookieOf(again)).toBeUndefined();
+    }
+    expect(await sessionsOf(userId)).toEqual(sessions);
+    expect(await accountRows(email)).toEqual([{ provider_id: 'google' }]);
+  });
+
+  it('takeover: google: idToken posted to /sign-in/social', async () => {
+    const s = socialSetup(mock);
+    const t = await target(s, 'tk-g-idtoken');
+    // A token signed by the stand-in for the target: the start never reaches the library.
+    const header = Buffer.from(JSON.stringify({ alg: 'RS256', kid: 'idp-mock-key-1' })).toString(
+      'base64url',
+    );
+    const claims = Buffer.from(
+      JSON.stringify({ sub: 'x', email: t.email, email_verified: true, aud: 'google-client-id' }),
+    ).toString('base64url');
+    const res = await s.start(new Jar(), {
+      provider: 'google',
+      idToken: { token: `${header}.${claims}.c2lnbmF0dXJl` },
+    });
+    expect([res.status, (await bodyOf(res))?.code]).toEqual([400, 'field_not_allowed']);
+    await t.untouched(res);
+  });
+
+  it('takeover: google: absolute callbackURL', async () => {
+    const s = socialSetup(mock);
+    for (const callbackURL of [
+      'https://evil.example/',
+      `https://${appHost()}/home`,
+      '//evil.example',
+    ]) {
+      const jar = new Jar();
+      const res = await s.start(jar, { provider: 'google', callbackURL });
+      expect([res.status, (await bodyOf(res))?.code], callbackURL).toEqual([
+        400,
+        'callback_not_allowed',
+      ]);
+      expect(jar.find(STEP_COOKIE)).toBeUndefined();
+      expect(sessionCookieOf(res)).toBeUndefined();
+    }
+  });
+
+  it('takeover: google: callback on a tenant host', async () => {
+    const s = socialSetup(mock);
+    const tenant = await seedTenant({
+      subdomain: unique('tkg'),
+      plan: 'standard',
+      users: [address('tk-g-tenant-owner')],
+    });
+    await features(tenant.tenantId, ['signin.methods']);
+    const email = address('tk-g-tenant');
+    await nextIdentity(mock, 'google', { sub: unique('g-sub'), email, emailVerified: true });
+    const jar = new Jar();
+    // Neither the start nor the callback answers on the workspace's host.
+    const onTenant = await s.start(
+      jar,
+      { provider: 'google', callbackURL: '/home' },
+      { host: tenant.host },
+    );
+    expect(onTenant.status).toBe(404);
+    const started = await s.start(jar, { provider: 'google', callbackURL: '/home' });
+    const at = await s.authorize(String((await bodyOf(started))?.url));
+    const res = await s.callback(jar, at, tenant.host);
+    expect(res.status).toBe(404);
+    expect(sessionCookieOf(res)).toBeUndefined();
+    expect(await personRows(email)).toEqual([]);
+    await expectNoSession(email, res);
+  });
+
+  it('takeover: google: person with an authenticator', async () => {
+    const s = socialSetup(mock);
+    // A person verified here with an authenticator and no Google account: no link, no session.
+    const t = await target(s, 'tk-g-totp');
+    await sql('update auth."user" set two_factor_enabled = true where id = $1::uuid', [t.userId]);
+    const { callback } = await s.signIn(new Jar(), 'google', {
+      sub: unique('g-sub'),
+      email: t.email,
+      emailVerified: true,
+    });
+    const refused = expectRefusedAt(callback, 'second_factor_required');
+    // The message names the other methods (rule R-A).
+    expect(refused.searchParams.get('error_description')).toMatch(/passkey/);
+    expect(refused.searchParams.get('error_description')).toMatch(/emailed code/);
+    await t.untouched(callback);
+    // A person whose Google account is linked and who added an authenticator since: no session.
+    const email = address('tk-g-totp-linked');
+    const sub = unique('g-sub');
+    const linked = await s.signIn(new Jar(), 'google', { sub, email, emailVerified: true });
+    expect(linked.location).toBe('/home');
+    const userId = String((await personRows(email))[0]?.id);
+    await sql('delete from auth.session where user_id = $1::uuid', [userId]);
+    await sql('update auth."user" set two_factor_enabled = true where id = $1::uuid', [userId]);
+    const again = await s.signIn(new Jar(), 'google', { sub, email, emailVerified: true });
+    expectRefusedAt(again.callback, 'second_factor_required');
+    await expectNoSession(email, again.callback);
+  });
+
+  it('takeover: google: local person whose address is not verified here', async () => {
+    const s = socialSetup(mock);
+    const email = address('tk-g-local-unverified');
+    const userId = await localPerson(email, false, s.auth);
+    const { callback } = await s.signIn(new Jar(), 'google', {
+      sub: unique('g-sub'),
+      email,
+      emailVerified: true,
+    });
+    expectRefusedAt(callback, 'account_not_linked');
+    expect(await personRows(email)).toHaveLength(1);
+    expect(await accountRows(email)).toEqual([]);
+    await expectNoSession(email, callback);
+    const [row] = await sql('select email_verified from auth."user" where id = $1::uuid', [userId]);
+    expect(row?.email_verified).toBe(false);
+  });
+
+  it("takeover: google: a known subject id signs in its own person even when the token's address is another person's", async () => {
+    const s = socialSetup(mock);
+    const own = address('tk-g-own');
+    const sub = unique('g-sub');
+    expect(
+      (await s.signIn(new Jar(), 'google', { sub, email: own, emailVerified: true })).location,
+    ).toBe('/home');
+    const ownId = String((await personRows(own))[0]?.id);
+    const victim = await target(s, 'tk-g-victim');
+    const jar = new Jar();
+    const { callback, location } = await s.signIn(jar, 'google', {
+      sub,
+      email: victim.email,
+      emailVerified: true,
+    });
+    expect(location).toBe('/home');
+    expect(sessionCookieOf(callback)).toBeTruthy();
+    expect((await s.sessionOf(jar))?.userId).toBe(ownId);
+    await victim.untouched();
+  });
+
+  it('takeover: microsoft: email without any verified claim', async () => {
+    const s = socialSetup(mock);
+    // A new address: no person.
+    const email = address('tk-m-plain');
+    const { callback } = await s.signIn(new Jar(), 'microsoft', { sub: unique('m-oid'), email });
+    expectRefusedAt(callback, 'provider_email_not_verified');
+    expect(await personRows(email)).toEqual([]);
+    await expectNoSession(email, callback);
+    // A person verified here: the plain `email` claim links nothing.
+    const t = await target(s, 'tk-m-plain-known');
+    const link = await s.signIn(new Jar(), 'microsoft', { sub: unique('m-oid'), email: t.email });
+    expectRefusedAt(link.callback, 'account_not_linked');
+    await t.untouched(link.callback);
+  });
+
+  it('takeover: microsoft: tid and issuer that do not match', async () => {
+    const s = socialSetup(mock);
+    const t = await target(s, 'tk-m-issuer');
+    const oid = unique('m-oid');
+    const { callback } = await s.signIn(new Jar(), 'microsoft', {
+      sub: oid,
+      email: t.email,
+      emailVerified: true,
+      tid: '11111111-2222-3333-4444-555555555555',
+      fault: 'issuer',
+    });
+    expectRefusedAt(callback, 'unable_to_get_user_info');
+    await t.untouched(callback);
+    // A token of another directory whose issuer is that directory's own signs in (the control).
+    const sound = await s.signIn(new Jar(), 'microsoft', {
+      sub: oid,
+      email: t.email,
+      emailVerified: true,
+      tid: '11111111-2222-3333-4444-555555555555',
+    });
+    expect(sound.location).toBe('/home');
   });
 });
