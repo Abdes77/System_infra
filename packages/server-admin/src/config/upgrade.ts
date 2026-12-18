@@ -111,6 +111,55 @@ export async function workflowsActiveOfTenant(tenantId: string): Promise<number>
   return workflowsActiveOf(runtime?.limits ?? {});
 }
 
+/** What `planTenantUpgrade` found for one tenant; nothing of it is written. */
+export interface TenantUpgradePlan {
+  /** The tenant's current stack (its published version on its layers, its stored draft). */
+  current: UpgradeCurrent;
+  /** The tenant's published version. */
+  version: number;
+  hasDraft: boolean;
+  plan: UpgradePlan;
+  /**
+   * `workflowUpgradeIssues` of the plan's stack against the published one; checked only when the
+   * plan has no issues of its own (as `applyUpgrade` checks them), else empty.
+   */
+  workflowIssues: ConfigIssue[];
+}
+
+/** What `planTenantUpgrade` may be given beside the tenant and the target. */
+export interface PlanTenantUpgradeOptions {
+  /** Staff's choices on merged patch overrides for this tenant (design part 4, 3.4). */
+  choices?: UpgradeChoices;
+  /** How a pin becomes its template layer; default the process cache of published versions. */
+  layerOfPin?: (pin: Pin) => Promise<ConfigLayer | null>;
+}
+
+/**
+ * The read half of an upgrade of one tenant to `target`: its current stack, `planUpgrade`'s plan
+ * and the workflow checks of that plan. Writes nothing to the tenant; throws what `applyUpgrade`
+ * would fail the tenant with before writing (`not_provisioned`, `stale_base`, `not_pinned`,
+ * `not_newer`, a refused choice). Shared by `applyUpgrade`, `upgrades.plan` and rollout planning,
+ * each composing its own result.
+ */
+export async function planTenantUpgrade(
+  tenantId: string,
+  target: ConfigLayer,
+  options: PlanTenantUpgradeOptions = {},
+): Promise<TenantUpgradePlan> {
+  const db = getTenantDb(tenantId);
+  const { current, version, hasDraft } = await upgradeCurrentOf(db, options.layerOfPin);
+  const plan = planUpgrade(current, target, options.choices);
+  if (plan.issues.length > 0) return { current, version, hasDraft, plan, workflowIssues: [] };
+  const pinned = current.layers.findIndex((l) => l.templateId === target.templateId);
+  const layers = current.layers.map((l, n) => (n === pinned ? target : l));
+  const workflowIssues = workflowUpgradeIssues({
+    before: { layers: current.layers, doc: current.doc },
+    after: { layers, doc: plan.doc },
+    activeLimit: await workflowsActiveOfTenant(tenantId),
+  });
+  return { current, version, hasDraft, plan, workflowIssues };
+}
+
 /**
  * One tenant: read, plan, check and write the upgraded version. Throws when the tenant fails. The
  * check is pure; `commitVersion` refuses `stale_base` if the published version moved meanwhile.
@@ -121,23 +170,14 @@ async function upgradeOne(
   actor: Actor,
   choices: UpgradeChoices | undefined,
 ): Promise<UpgradeOutcome> {
-  const db = getTenantDb(tenantId);
-  const { current, version } = await upgradeCurrentOf(db);
-  const plan = planUpgrade(current, target, choices);
+  const { version, plan, workflowIssues } = await planTenantUpgrade(tenantId, target, { choices });
   if (plan.issues.length > 0) {
     throw new ValidationError(plan.issues, 'the upgraded configuration has issues');
   }
-  const pinned = current.layers.findIndex((l) => l.templateId === target.templateId);
-  const layers = current.layers.map((l, n) => (n === pinned ? target : l));
-  const issues = workflowUpgradeIssues({
-    before: { layers: current.layers, doc: current.doc },
-    after: { layers, doc: plan.doc },
-    activeLimit: await workflowsActiveOfTenant(tenantId),
-  });
-  if (issues.length > 0) {
-    throw new ValidationError(issues, 'the upgraded workflows have issues');
+  if (workflowIssues.length > 0) {
+    throw new ValidationError(workflowIssues, 'the upgraded workflows have issues');
   }
-  const info = await commitVersion(db, actor, {
+  const info = await commitVersion(getTenantDb(tenantId), actor, {
     source: 'upgrade',
     expectedVersion: version,
     pins: plan.pins,

@@ -3,9 +3,67 @@
   "status": "running",
   "started_at": "2026-12-18T16:44:22Z",
   "runner": "01LiNewzkEWftmiuANdSb4jX",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "T11ES01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "460fcab7871b11c583067a0108c542235dca3263",
+    "issued": false,
+    "issued_at": "2026-12-18T16:44:28Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "T11ES01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "T11ES01b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11ES02a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11ES02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11ES02b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11ES03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11ES04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11ES05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11ES05b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11ES06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11ES07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11ES08": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "T11ES01",
     "T11ES01b",

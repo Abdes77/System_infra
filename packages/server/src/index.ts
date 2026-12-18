@@ -47,6 +47,7 @@ export type {
 } from './middleware/context.ts';
 export { tenantContext, tenantOf } from './middleware/context.ts';
 export { type ErrorReporter, reportError } from './middleware/report.ts';
+export { STAFF_FEATURE } from './middleware/workspace.ts';
 export { procedures } from './procedures/index.ts';
 export {
   ProvisionError,

@@ -13,14 +13,13 @@ import {
   type ConfigLayer,
   ID_PATTERN,
   type Pin,
-  planUpgrade,
 } from '@erp/config';
 import { getPublished, listVersions, type PublishCheck, rollback } from '@erp/config/server';
 import { type Actor, authDb, getTenantDb, platformApi, ValidationError } from '@erp/db';
 import {
   applyUpgrade,
+  planTenantUpgrade,
   UPGRADE_TENANTS_MAX,
-  upgradeCurrentOf,
   workflowsActiveOfTenant,
   workflowUpgradeIssues,
 } from '../config/index.ts';
@@ -103,12 +102,11 @@ async function checkCall(
 /**
  * The change list of one tenant, written nowhere. Throws what `applyUpgrade` would fail with. Its
  * items `merged` carry their units (design part 4, 3.4); its draft issues are those of the draft
- * the store will hold after the upgrade (`upgradeCurrentOf` reads the draft as stored).
+ * the store will hold after the upgrade (`upgradeCurrentOf` reads the draft as stored). Planned by
+ * `planTenantUpgrade`, the read half `applyUpgrade` and rollout planning share.
  */
 async function planOne(tenantId: string, target: ConfigLayer) {
-  const db = getTenantDb(tenantId);
-  const { current, hasDraft } = await upgradeCurrentOf(db, layerOf);
-  const plan = planUpgrade(current, target);
+  const { plan, hasDraft } = await planTenantUpgrade(tenantId, target, { layerOfPin: layerOf });
   return {
     tenantId,
     ok: true as const,

@@ -1,0 +1,28 @@
+// Rollouts in waves (track T11E, docs/design/part-11.md 2.23): creating and planning
+// (autobuild/steps/T11E-contract.md sections 2 and 3).
+export {
+  type CreateRolloutInput,
+  createRollout,
+  type GateReason,
+  OPEN_ROLLOUT_STATES,
+  type PlanRolloutPageOptions,
+  type PlanRolloutPageResult,
+  planRolloutPage,
+  ROLLOUT_COLUMNS,
+  ROLLOUT_CONCURRENCY,
+  ROLLOUT_NOTE_MAX,
+  ROLLOUT_PLAN_PAGE,
+  ROLLOUT_SELECTOR_MAX,
+  ROLLOUT_WAVE_SIZE_MAX,
+  ROLLOUT_WAVES_MAX,
+  type Rollout,
+  type RolloutConflictReason,
+  type RolloutCursor,
+  RolloutNotFoundError,
+  type RolloutSelector,
+  type RolloutState,
+  type RolloutTargetSummary,
+  rolloutConflict,
+  rolloutOf,
+  type TargetState,
+} from './plan.ts';

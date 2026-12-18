@@ -111,6 +111,23 @@ export {
   runIsolationCheck,
   setIsolationCheckForTests,
 } from './fleet/isolation.ts';
+export {
+  type CreateRolloutInput,
+  createRollout,
+  type GateReason,
+  OPEN_ROLLOUT_STATES,
+  type PlanRolloutPageOptions,
+  type PlanRolloutPageResult,
+  planRolloutPage,
+  ROLLOUT_CONCURRENCY,
+  ROLLOUT_PLAN_PAGE,
+  type Rollout,
+  type RolloutCursor,
+  RolloutNotFoundError,
+  type RolloutSelector,
+  type RolloutState,
+  type TargetState,
+} from './fleet/rollouts/index.ts';
 export { alertEmailText, alertText, reasonText } from './fleet/text.ts';
 export {
   type AdminEnv,

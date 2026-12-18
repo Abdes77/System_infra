@@ -1059,3 +1059,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | T11D-close | K6 | navigation p95 58.8 ms; shell 303.71 kB gzip | target met; visited p95 58.8 ms, hovered p95 40.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | T11D-close | K3 | list p95 47.7 ms; total 487.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-18 | manual | K3 vs base | branch median total 580.9 ms, base 621.2 ms (ratio 0.935); list p95 median 45.2 ms | not worse than e93fa277; 3 rounds each; absolute 1000 ms met |
+| 2026-12-18 | T11ES01 | K4 | 0 failed of 5116; old session worked; jobs 1535 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 46 ms, p95 4337 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | T11ES01 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 1647 ms, p95 4850 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
