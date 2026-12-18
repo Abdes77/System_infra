@@ -123,11 +123,34 @@ const MIGRATE_LOCK = 'erp:migrate:meta';
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 /**
+ * Runs `fn` while the session of `conn` holds the lock of the migration runner and the generated
+ * phase, so it never meets a phase or a drop of generated tables half way (test steps only: the
+ * drops below, and a purge of a tenant on `moved`, which walks every table of schema `tenant`).
+ * The lock is taken with `pg_try_advisory_lock` in a short retry loop, never a waiting lock
+ * statement: a session that waits on a lock holds a snapshot, and the phase's `create index
+ * concurrently` waits for every older snapshot of the database, while the phase holds the lock: a
+ * deadlock.
+ */
+export async function underGeneratedLock<T>(conn: SqlRunner, fn: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    const [row] = await conn.query<{ ok: boolean }>(
+      'select pg_try_advisory_lock(hashtextextended($1, 0)) as ok',
+      [MIGRATE_LOCK],
+    );
+    if (row?.ok) break;
+    if (attempt >= 200) throw new Error('the migration lock stayed taken for 20 s');
+    await sleep(100);
+  }
+  try {
+    return await fn();
+  } finally {
+    await conn.query('select pg_advisory_unlock(hashtextextended($1, 0))', [MIGRATE_LOCK]);
+  }
+}
+
+/**
  * Drops generated tables a test made (test cleanup only), as the migrator, under the lock of the
- * migration runner and the generated phase, so a drop never meets a phase half way. The lock is
- * taken with `pg_try_advisory_lock` in a short retry loop, never a waiting lock statement: a
- * session that waits on a lock holds a snapshot, and the phase's `create index concurrently`
- * waits for every older snapshot of the database, while the phase holds the lock: a deadlock.
+ * migration runner and the generated phase (`underGeneratedLock`).
  */
 export async function dropGeneratedTables(
   tables: readonly string[],
@@ -140,22 +163,10 @@ export async function dropGeneratedTables(
   await withConn(
     'migrator',
     target,
-    async (conn) => {
-      for (let attempt = 0; ; attempt++) {
-        const [row] = await conn.query<{ ok: boolean }>(
-          'select pg_try_advisory_lock(hashtextextended($1, 0)) as ok',
-          [MIGRATE_LOCK],
-        );
-        if (row?.ok) break;
-        if (attempt >= 200) throw new Error('the migration lock stayed taken for 20 s');
-        await sleep(100);
-      }
-      try {
+    (conn) =>
+      underGeneratedLock(conn, async () => {
         for (const name of names) await conn.query(`drop table if exists tenant."${name}"`);
-      } finally {
-        await conn.query('select pg_advisory_unlock(hashtextextended($1, 0))', [MIGRATE_LOCK]);
-      }
-    },
+      }),
     env,
   );
 }
@@ -225,6 +236,13 @@ function superuserPsql(sql: string): string {
 export const SCRATCH_GUARD_PREFIX = 'erp_t10a_guard_';
 
 /**
+ * What the scratch database of the guard case of the K1 suite
+ * (`packages/server/test/isolation/record-type-moves.test.ts`, TS10AS09) is named with: a prefix
+ * of its own, for the same reason.
+ */
+export const SCRATCH_K1_PREFIX = 'erp_t10a_kone_';
+
+/**
  * The prefixes of the scratch databases of the parity and replay tests (TS10AS12): one per test
  * file and side, none a prefix of another, so the stale-drop of one file never drops a database
  * another file (running at the same time) uses.
@@ -275,20 +293,21 @@ async function createScratchDatabase(name: string, base: Env): Promise<void> {
 }
 
 /**
- * A tenant database no other test file uses, for the guard case of `no-generated-in-test.test.ts`:
- * a copy of the run's scratch template (or a newly migrated database) named
- * `SCRATCH_GUARD_PREFIX` and 8 hex, reached with `withConn(role, target, fn, env)`. It is not
- * registered in `platform.databases` of `moved`, so nothing of the shared databases changes.
- * Stale ones of earlier runs are dropped first; `drop()` drops it.
+ * A tenant database no other test file uses, for the guard case of `no-generated-in-test.test.ts`
+ * (and, with `SCRATCH_K1_PREFIX`, of the K1 suite): a copy of the run's scratch template (or a
+ * newly migrated database) named `prefix` and 8 hex, reached with `withConn(role, target, fn,
+ * env)`. It is not registered in `platform.databases` of `moved`, so nothing of the shared
+ * databases changes. Stale ones of earlier runs with that prefix are dropped first; `drop()`
+ * drops it.
  */
-export async function scratchGuardDatabase(): Promise<
-  Pick<ScratchTenantDatabase, 'name' | 'env' | 'target' | 'drop'>
-> {
-  for (const stale of scratchTenantDatabases(SCRATCH_GUARD_PREFIX)) {
+export async function scratchGuardDatabase(
+  prefix = SCRATCH_GUARD_PREFIX,
+): Promise<Pick<ScratchTenantDatabase, 'name' | 'env' | 'target' | 'drop'>> {
+  for (const stale of scratchTenantDatabases(prefix)) {
     superuserPsql(`drop database if exists "${stale}" with (force)`);
   }
   const tag = randomBytes(4).toString('hex');
-  const name = `${SCRATCH_GUARD_PREFIX}${tag}`;
+  const name = `${prefix}${tag}`;
   const id = `t10g${tag}`;
   const base = movedEnv();
   const url = new URL(base.MIGRATOR_TENANT_DATABASE_URL ?? '');
