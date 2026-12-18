@@ -1,0 +1,88 @@
+# TVSP2S08 · Acceptance: three verify runs on a clean database (run 1 cold), count, self-test, acceptance suites, browser suite, K1/K2, the named tests under load
+
+## Outcome
+
+The track's target is shown with its own numbers (QVSP2.5 to QVSP2.7 of `autobuild/SPEC.md`; KPIs
+KVSP1 to KVSP3 of `autobuild/plan.json`) and written where the next tracks look. This step changes
+no code: it takes the readings its rows need, and the gate re-runs every suite with its own limit.
+It adds rows and lines to `docs/KPI_LOG.md` and `docs/DECISIONS.md` only (rule 4 of
+`autobuild/CHAIN.md`, "Rules that keep parallel tracks from colliding"). A KVSP1 reading over
+850 s is not a failure of this step: write it with the verdict `missed`. If your prompt says the
+gate failed on a suite, rerun that suite once; if it fails again, report `STATUS: BLOCKED` with the
+numbers and repair nothing (the chain session decides).
+
+**Run only what the rows need**, one at a time, nothing else running (`pgrep -af
+'vitest|playwright|tsx'` first), each in the background with blocking waits of at most 4.5 minutes:
+1. Three whole verify runs, each into `.tmp/tvsp2/s08-verify-<n>.log` (n = 1, 2, 3):
+   `node autobuild/checks/clean-db.mjs >> <log> 2>&1` first, then `pnpm verify >> <log> 2>&1`;
+   run 1 cold (`TURBO_FORCE=true`), runs 2 and 3 warm. After run 3:
+   `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify`.
+2. The three `tools/test/under-load.mjs` commands exactly as the gate's checks give them.
+3. GitHub (`gh api`, REST only): main's latest completed `ci` run and its `verify` job, per phase,
+   read as TVSP2S01 did. This branch gets a GitHub run only on its pull request, at the closing.
+The rest (the verify self-test, test:split, test:legacy, check:selftest, the frozen and browser-gate
+reviews, the vitest-based acceptance suites, K1/K2, test:e2e and its floor) is the gate's.
+
+**Write:**
+- `autobuild/reports/TVSP2S08.md`: `Verify run 1: <s> s | log .tmp/tvsp2/s08-verify-1.log | cold`,
+  then runs 2 and 3 the same with `| warm` (`<s>` as each log's `verify: ok in <s> s` says), the
+  compare line, the three `under-load:` summaries, `GitHub:`, `Changed product files: none`,
+  `Changed sensitive files: none`, `For the chain session:` (timings and flakes outside the track,
+  or `none`).
+- `docs/KPI_LOG.md`, in the section `## Track TVSP2`: three `KVSP1` rows of step `TVSP2S08` whose
+  reading is exactly `run <n>: <s> s (cold|warm), met` or `…, missed` (`met` when at most 850 s;
+  the seconds as in the report line), the note comparing with TVSP2S01's readings; one `KVSP2` row
+  (files, tests, skipped and the tests the track added, from the compare line); three `KVSP3` rows
+  (the `under-load:` summaries). Name any run you saw fail and then pass in the note of its row.
+- `docs/DECISIONS.md`: `- TVSP2S08: …` lines at the end (readings, verdicts, anything not met).
+
+## Owner's rules (verbatim)
+
+Owner's rules for this track (they override anything else): repair by cause only; never drop, skip, merge away or loosen a test or an assertion (no fewer property-test runs, no smaller loops, no raised per-test timeouts); never raise any limit (verify 1,000 s, step gates 1,000 s, acceptance caps 12,600 s / 16,200 s, test timeouts); the test-count baseline (`tools/test/count.mjs --compare`) shows no test lost; reuse TVSP's tools (count.mjs, under-load.mjs, verify-run/verify.mjs) rather than writing new ones; no new browser tests or screens; no product behaviour change, no frozen contract change unless unavoidable (then the record-line step of CHAIN.md); no CI job change beyond what the measurement justifies. Fable is paused: no step and no review on `fable`; `plan.models` without fable; reviews on `opus` at `high`. Any change to tenant isolation, sign-in or permissions sources needs an independent review (a review step by an agent that did not see the work) and K1/K2 gates. Timings and flakes outside the track go to `autobuild/FINDINGS.md`-bound notes in step reports, not repairs.
+
+**How these rules apply in this track.** The frozen-contract files and the sensitive sources
+(tenant isolation, sign-in, permissions, migrations, the apps, the K1/K2 measurements) are
+guarded for builders and reviewers alike (`autobuild/checks/guards.mjs`). A cause found in
+a guarded path is not repaired in this track: write it under `For the chain session:` in your
+report, with its numbers. No package script but `test` and `verify` may change
+(`autobuild/checks/scripts.mjs`), and `.github/` is guarded: a CI change the numbers would
+justify goes under `For the chain session:` as well.
+
+## Read
+
+- `autobuild/SPEC.md`; `autobuild/reports/TVSP2S01.md` (the `Verify run` and `Phase` lines,
+  `GitHub:`), `TVSP2S07.md` (`Target:`), the `For the chain session:` lines of TVSP2S03 to TVSP2S07
+- `docs/KPI_LOG.md` (section `## Track TVSP2`); `autobuild/checks/s08-report.mjs`
+
+## Owns
+
+- `docs/KPI_LOG.md` (rows in the section `## Track TVSP2`), `docs/DECISIONS.md` (lines at the end),
+  `docs/acceptance/suites.json` (written by the gate's `accept:run`), `autobuild/reports/TVSP2S08.md`
+
+## Do not change
+
+The paths under `protect` for this step in `autobuild/plan.json`: all code (`packages/`, `apps/`,
+`tools/`, `templates/`, `e2e/`, `vitest.config.ts`, `package.json`), frozen contracts, `.github/`,
+`docs/HUMAN_TODO.md`, `docs/RUNBOOK.md`, the documents of TVSP2S09 (`docs/ARCHITECTURE.md`,
+`docs/HOWTO.md`, `docs/BUILD_REPORT.md`), `autobuild/checks/`.
+
+## Interfaces
+
+- Consumes everything of TVSP2S01 to TVSP2S07. Provides the readings TVSP2S09 writes up.
+
+## Done when
+
+- `node autobuild/checks/s08-report.mjs` passes (three runs in order, run 1 cold, each matched with
+  its log; three KVSP1 rows with the same seconds and the right verdict);
+  `node autobuild/checks/kpi-section.mjs TVSP2S08 KVSP1:3 KVSP2 KVSP3:3` and
+  `node autobuild/checks/report-lines.mjs TVSP2S08 'GitHub:' 'For the chain session:'` pass; your
+  `- TVSP2S08:` line is in `docs/DECISIONS.md`.
+- The gate's long checks then pass: the three verify runs through `pnpm accept:run --only verify
+  --strict` (each on a clean database, run 1 cold, each within 1,000 s), the count compare, the
+  verify self-test, the acceptance suites, K1/K2, test:e2e with `--floor`, the three harness runs.
+
+## Out of scope
+
+- Any repair of code or tests (report BLOCKED with numbers instead); `docs/ARCHITECTURE.md`,
+  `docs/HOWTO.md`, `docs/BUILD_REPORT.md` (TVSP2S09); the closing of the track (pull request, merge
+  of main, reading GitHub's run on it) belongs to the track session.

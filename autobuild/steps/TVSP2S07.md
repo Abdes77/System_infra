@@ -1,0 +1,111 @@
+# TVSP2S07 · What is left, by cause, until two whole verify runs on a clean database end at most 850 s
+
+## Outcome
+
+Two whole `pnpm verify` runs in a row, each started on a clean test database, the first cold
+(`TURBO_FORCE=true`) and the second warm, end in **at most 850 s** on this 4-CPU container (KPI
+KVSP1's target; QVSP2.3 and QVSP2.5 of `autobuild/SPEC.md`), never by doing less. TVSP2S03, TVSP2S05
+and TVSP2S06 repaired the GitHub flakes, the first batch of slow files and the layout; this step
+takes what their reports leave, largest first. If the target is already met, take the final pair
+and report `Repaired: none: verify at <s> s (cold) and <s> s (warm) before any change`.
+
+**Runs, bounded across attempts.** Each whole run is one background script into
+`.tmp/tvsp2/s07-verify-<n>.log`: `node autobuild/checks/clean-db.mjs >> <log> 2>&1`, then
+`node autobuild/checks/tree-id.mjs >> <log>` (the `tree: <hash>` of the code it runs on), the
+tenants and `pg_database_size('erp_test')`, then `pnpm verify >> <log> 2>&1` (with
+`TURBO_FORCE=true` for a cold run); nothing else running; blocking waits of at most 4.5 minutes,
+or one read at the end. At most **8 such logs in all**, counted by the gate over every
+`.tmp/tvsp2/s07-verify-*.log` across attempts: a retry continues the numbering and never deletes
+a log (your earlier report may be gone; the logs are not). Each log is cited by one line, in run
+order: `Verify run <n>: <s> s | log .tmp/tvsp2/s07-verify-<n>.log | tenants <t> | db <mb> MB | cold|warm`
+(`<s>` as the log's `verify: ok in <s> s` says), or, for a run that failed or took 1,000 s or more,
+`Full run <n>, failed: <why> | log .tmp/tvsp2/s07-verify-<n>.log`. Every run except the final pair
+follows a changed tree (a new repair or layout change since the run before), or is the one rerun of
+a failed run. The last two lines are the final pair, cold then warm (or warm then cold), both on the
+final tree.
+
+**Repairs.** Read the phase lines and `node tools/test/count.mjs --slowest 30 .tmp/verify`, then
+repair in batches as TVSP2S05 did (its brief, `autobuild/steps/TVSP2S05.md`, sections "The loop",
+"Allowed repairs", the hook rule and "Never", hold here unchanged, with per-file reports named
+`.tmp/tvsp2/s07-file-<name>-…json`): the next slowest files by cause, each proven alone (time
+before and after, its tests against the baseline). Moving a case's work into a hook to get under the
+case limit is not a repair; a `vi.waitFor`/`expect.poll` deadline is at most what it replaces and
+listed as `deadline <N> ms <= <M> ms` on its `Repaired:` line. Builder rule 14 of
+`autobuild/RULES.md`: vitest's installed helpers (`vi.waitFor`, `expect.poll`, fake timers) before
+any helper of your own. Where the cost is the isolation of files, you may change in
+`vitest.config.ts` only the isolation lists, the detector and `ALONE_FILES` (above
+`SlowFirstSequencer`), each with a case in `tools/test/vitest-projects.test.ts` and the shuffled proof
+of TVSP2S06's lever 1; never `workersFor`, the pool, the sequencer, the lanes or the global setup
+(`autobuild/checks/layout-frozen.mjs` holds them to TVSP2S06's version). At most **10 repaired files**.
+
+**Stop at the target or at the bound, not before:** the report says
+`Target: met, <s> s cold and <s> s warm` or `Target: missed, <s> s cold and <s> s warm; left: …`
+(what is left, by cause and seconds). A missed target is reported, not hidden, and does not block
+the step (`autobuild/PLANNING.md`, section 11); the gate refuses a missed target while the bound
+(8 runs or 10 repaired files) is not used up. Run `node autobuild/checks/clean-db.mjs` last.
+
+## Owner's rules (verbatim)
+
+Owner's rules for this track (they override anything else): repair by cause only; never drop, skip, merge away or loosen a test or an assertion (no fewer property-test runs, no smaller loops, no raised per-test timeouts); never raise any limit (verify 1,000 s, step gates 1,000 s, acceptance caps 12,600 s / 16,200 s, test timeouts); the test-count baseline (`tools/test/count.mjs --compare`) shows no test lost; reuse TVSP's tools (count.mjs, under-load.mjs, verify-run/verify.mjs) rather than writing new ones; no new browser tests or screens; no product behaviour change, no frozen contract change unless unavoidable (then the record-line step of CHAIN.md); no CI job change beyond what the measurement justifies. Fable is paused: no step and no review on `fable`; `plan.models` without fable; reviews on `opus` at `high`. Any change to tenant isolation, sign-in or permissions sources needs an independent review (a review step by an agent that did not see the work) and K1/K2 gates. Timings and flakes outside the track go to `autobuild/FINDINGS.md`-bound notes in step reports, not repairs.
+
+**How these rules apply in this track.** The frozen-contract files and the sensitive sources
+(tenant isolation, sign-in, permissions, migrations, the apps, the K1/K2 measurements) are
+guarded for builders and reviewers alike (`autobuild/checks/guards.mjs`). A cause found in
+a guarded path is not repaired in this track: write it under `For the chain session:` in your
+report, with its numbers. No package script but `test` and `verify` may change
+(`autobuild/checks/scripts.mjs`), and `.github/` is guarded: a CI change the numbers would
+justify goes under `For the chain session:` as well.
+
+## Read
+
+- `autobuild/steps/TVSP2S05.md` (the sections named above)
+- `autobuild/reports/TVSP2S01.md` (`Causes:`, `Limits:`), `TVSP2S05.md` (`Slowest after:`,
+  `For the chain session:`), `TVSP2S06.md` (levers, `Run` lines); then only the files you repair
+
+## Owns
+
+- what TVSP2S05 owned (test files and helpers, `packages/*/src/testing.ts`, non-sensitive product
+  source only behaviour-identical and listed)
+- in `vitest.config.ts` only the isolation lists, the detector and `ALONE_FILES`;
+  `tools/test/vitest-projects.test.ts` (new cases only)
+- `docs/DECISIONS.md`: `- TVSP2S07: …` lines at the end (one per repaired file and per layout change)
+
+## Do not change
+
+The paths under `protect` for this step in `autobuild/plan.json`: sensitive product sources, the
+verify runner, `tools/db/*.mjs`, the harness, the count tool and its baseline, `package.json`,
+`.env.test*`, frozen contract files, `tools/accept/`, `tools/checks/`, `.github/`, `autobuild/checks/`.
+
+## Interfaces
+
+- Consumes: `.tmp/verify/` and the phase lines, `count.mjs`, `under-load.mjs`, the layout of TVSP2S06.
+- Provides: a tree on which `pnpm verify` ends at most 850 s (or the numbers of what is left);
+  TVSP2S08 runs it three times.
+
+## Done when
+
+- `node autobuild/checks/s07-report.mjs` passes: every `.tmp/tvsp2/s07-verify-*.log` (at most 8)
+  cited by one line in the forms above, each with its `clean-db` and `tree:` lines before the run,
+  each `Verify run` under 1,000 s and within 1 s of its log; earlier runs each on a changed tree or
+  the one rerun of a failed run; the final pair one cold (typecheck 10 s or more) and one warm, on
+  the final tree; `Target: met …` or `Target: missed …` with the bound used up; 1 to 10
+  `Repaired:` lines in TVSP2S05's form (or `Repaired: none: …`), each file changed by this step;
+  `test:split: <s> s`; `test:legacy: <s> s`; `Changed product files:`; `Changed sensitive files:`;
+  `For the chain session:`.
+- The gate then runs guards, loosening, scripts, `layout-frozen.mjs`, clean-db, `pnpm verify`
+  (1,000 s), the count compare on `.tmp/verify`, K1/K2 (`sensitive-k.mjs`), test:legacy (250 s),
+  test:split (960 s), the three harness runs and clean-db; run test:legacy and test:split yourself.
+- `docs/DECISIONS.md` ends with your `- TVSP2S07:` lines; you ran `node autobuild/checks/clean-db.mjs` last.
+
+Review focus (for the reviewer): TVSP2S05's review focus for every changed file (the isolation and
+permission suites named there first), and for each file moved to a shared project that it undoes
+what it changes. Fix correctness only (a wrong project, leaking shared state, a leftover process, an
+unlisted change); a performance doubt goes into your review report as a finding. A review fix needs
+no new whole-verify run: the report's runs stay tied to the build's tree. Run each changed test file
+alone with `count.mjs --compare` on its report. Do not run pnpm verify, the shards, test:split, the
+selftest or the harness; the gate runs them after you. Run `node autobuild/checks/clean-db.mjs` last.
+
+## Out of scope
+
+- Workers, pool, sequencer, the global setup and the verify lanes (TVSP2S06); the acceptance runs
+  and documents (TVSP2S08, TVSP2S09).

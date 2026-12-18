@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-18T10:19:56Z",
+  "runner": "016VpDmnuBYi12xSJ4F4zMYG",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TVSP2S01",
+    "TVSP2S02",
+    "TVSP2S03",
+    "TVSP2S04",
+    "TVSP2S05",
+    "TVSP2S06",
+    "TVSP2S07",
+    "TVSP2S08",
+    "TVSP2S09"
+  ],
+  "watchdog": null
+}
