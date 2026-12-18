@@ -953,3 +953,15 @@ fails unless this table has a row for that KPI.
 | 2026-12-17 | T07DS16 | KD1 | create p95 8.81 ms with 10 save fields and 10 rules, 7.40 ms without: 1.41 ms more (300 creates each) | target met |
 | 2026-12-17 | T07DS16 | KD2 | 5622 records per second (20000 records, 3 save fields, 40 slices of 500 in 3.56 s) | target met |
 | 2026-12-17 | T07DS16 | KD3 | list p95 17.41 ms with 5 ready save fields, 17.14 ms without: 101.6 % (5000 records, 200 lists each) | target met |
+
+## Track TVSP2
+
+`pnpm verify` wall time on 4 CPUs (KVSP1, limit 1,000 s, track target at most 850 s) and the test-count baseline (KVSP2), each run on a clean `erp_test` (`node autobuild/checks/clean-db.mjs` first); details in `autobuild/reports/TVSP2S01.md`.
+
+| Date | Step | KPI | Reading | Note |
+| --- | --- | --- | --- | --- |
+| 2026-12-18 | TVSP2S01 | KVSP1 | run 1: 827.8 s warm (test 827.6, check 53.1, lint 3.1, typecheck 0.3, ensure 0.1) | under the limit and the 850 s target; 3 test workers, CPU idle 28.1%; erp_test rebuilt (0 tenants, 17.9 MB), after the run 1,574 active and 42 closed tenants, 285.7 MB |
+| 2026-12-18 | TVSP2S01 | KVSP1 | run 2: 789.2 s warm (test 789.0, check 59.0, lint 2.9, typecheck 0.4, ensure 0.2) | under the limit and the target; CPU idle 27.3%; erp_test rebuilt (0 tenants, 17.9 MB), after 1,567 active and 35 closed, 351.6 MB |
+| 2026-12-18 | TVSP2S01 | KVSP1 | run 3: 750.8 s warm (test 750.7, check 51.9, lint 2.6, typecheck 0.3, ensure 0.1) | under the limit and the target; CPU idle 28.0%; erp_test rebuilt (0 tenants, 17.9 MB), after 1,567 active and 49 closed, 300.6 MB |
+| 2026-12-18 | TVSP2S01 | KVSP1 | cold: 805.6 s (TURBO_FORCE=true; test 805.4, typecheck 60.6, check 49.0, lint 3.5) | under the limit and the target; CPU idle 25.7%; erp_test rebuilt (0 tenants, 17.9 MB), after 1,567 active and 49 closed, 320.0 MB; TVSP close read 898.3 / 973.0 / 903.6 s with 905 files |
+| 2026-12-18 | TVSP2S01 | KVSP2 | baseline 1,007 files, 34,822 tests (30 skipped), commit 7a6fb612 | tools/test/count-baseline.json from run 3 (`.tmp/tvsp2/s01-vitest-3.json`); runs 1, 2 and cold compare equal; TVSP's baseline (901 files, 32,377 tests): 2,450 tests added, 5 renamed one for one by later merges, none lost |
