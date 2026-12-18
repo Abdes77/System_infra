@@ -11,6 +11,7 @@
 import { createHash } from 'node:crypto';
 import { commitChange, type Json, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import type { JobContext, JobResult } from '@erp/jobs';
 import { extractPage, moneyAmounts, quoteIsOnPage } from '@erp/knowledge';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -737,4 +738,103 @@ describe('knowledge.extract on the source fixture pages (KK2)', () => {
     );
     expect(audit?.detail).toMatchObject({ created: 1, overLimit: 1 });
   });
+
+  // F-29 (TKNWS11): the store read a website fact as unedited, then a person's edit or archive
+  // committed before the store's update of that row ran; the update overwrote the person's text.
+  it('F-29: keeps a person’s edit and archive that land while the store runs', async () => {
+    const t = await knowledgeTenant('kx');
+    const site = await seedSite(t);
+    useModel(scripted(ANSWERS));
+    await extractAll(t, site);
+    const first = await factsOf(t);
+    const warranty = first.find((f) => f.category === 'warranties') as FactRow;
+    const financing = first.find((f) => f.category === 'financing') as FactRow;
+
+    const changedPages: Record<string, string> = {
+      '/services': (PAGES['/services'] as string)
+        .replace('10-year', '12-year')
+        .replace('lending partner', 'lending partner bank'),
+    };
+    const second = await seedSite(t, changedPages, site.sourceId);
+    useModel(
+      scripted({
+        '/services': [
+          {
+            category: 'warranties',
+            title: 'Workmanship warranty',
+            content: 'Replacements carry a 12-year workmanship warranty.',
+            quote: 'All replacements carry a 12-year workmanship warranty.',
+          },
+          {
+            category: 'financing',
+            title: 'Financing',
+            content: 'Financing through a lending partner bank.',
+            quote: 'Financing is available through a lending partner bank',
+          },
+        ],
+      }),
+    );
+    const PERSON = 'A 10-year warranty on workmanship and materials, written by the owner.';
+
+    // The person's edit and archive, written in a transaction held open until the store's update
+    // of the same rows waits for it: the store has read both facts as no person's.
+    let run: Promise<JobResult> | undefined;
+    await inChange(t.db, async (tx) => {
+      await tx.query(
+        `update tenant.knowledge_items
+            set content = $3, edited_by = $4::uuid, version = version + 1
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, warranty.id, PERSON, t.userId],
+      );
+      await tx.query(
+        `update tenant.knowledge_items
+            set archived_at = now(), edited_by = $3::uuid, version = version + 1
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, financing.id, t.userId],
+      );
+      const [me] = await tx.query<{ pid: number }>('select pg_backend_pid() as pid');
+      run = extract(t, pageOf(second, '/services'));
+      await waitUntilBlocking(Number(me?.pid));
+    });
+    await run;
+
+    const after = await factsOf(t);
+    expect(after.find((f) => f.id === warranty.id)).toMatchObject({
+      content: PERSON,
+      quote: 'All replacements carry a 10-year workmanship warranty.',
+      edited_by: t.userId,
+      version: warranty.version + 1,
+    });
+    expect(after.find((f) => f.id === financing.id)).toMatchObject({
+      content: financing.content,
+      quote: financing.quote,
+      edited_by: t.userId,
+      version: financing.version + 1,
+    });
+    expect(after.find((f) => f.id === financing.id)?.archived_at).not.toBeNull();
+    const audits = await asMigrator<{ detail: Record<string, number> }>(
+      t,
+      `select detail from tenant.audit_log
+        where tenant_id = $1::uuid and action = 'knowledge.item.extract' order by at desc, id
+        limit 1`,
+    );
+    expect(audits[0]?.detail).toMatchObject({ updated: 0, kept: 2 });
+  });
 });
+
+/** Waits until another session waits for a lock the session `pid` holds (at most 10 s). */
+async function waitUntilBlocking(pid: number): Promise<void> {
+  const until = Date.now() + 10_000;
+  while (Date.now() < until) {
+    const [row] = await withConn('migrator', 'tenant', (c) =>
+      c.query(
+        `select count(*)::int as n from pg_locks
+          where not granted and $1::int = any(pg_blocking_pids(pid))`,
+        [pid],
+      ),
+    );
+    if (Number((row as { n?: number } | undefined)?.n ?? 0) > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error('no session waited for the held transaction');
+}

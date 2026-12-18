@@ -58,6 +58,12 @@ const GATE_DEFAULT_TIMEOUT_MS = 10_000;
 const GATE_DEFAULT_MAX_BYTES = 1_048_576;
 
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+/** The gate's codes of a call that may end after part of the answer was read. */
+const BYTES_READ_ON_ERROR: ReadonlySet<string> = new Set([
+  'response_too_large',
+  'timeout',
+  'connect_failed',
+]);
 
 export interface CrawlLimits {
   /** Pages one run reads at most. */
@@ -328,8 +334,10 @@ export async function crawlSlice(
         bytes += res.body.byteLength;
         return res;
       } catch (error) {
-        // The gate read up to the limit before it refused the answer.
-        if (error instanceof EgressError && error.code === 'response_too_large') {
+        // The gate may have read up to the limit before it gave up on the answer: too large, cut
+        // off by the call's timeout or by the connection mid-body. The slice counts the whole
+        // limit, so its bytes stay within `maxBytes` whatever the calls ended with (F-30).
+        if (error instanceof EgressError && BYTES_READ_ON_ERROR.has(error.code)) {
           bytes += answerBytes;
         }
         throw error;

@@ -350,11 +350,14 @@ export function storeWebsiteFacts(
               counts.unchanged += 1;
               continue;
             }
-            await tx.query(
+            // `edited_by is null` again in the update: a person's edit or archive that committed
+            // after the read above is re-checked on the row's newest version and kept (F-29).
+            const updated = await tx.query<{ id: string }>(
               `update tenant.knowledge_items
                   set title = $3, content = $4, quote = $5, page_url = $6, updated_by = $7::uuid,
                       version = version + 1, updated_at = now()
-                where tenant_id = $1::uuid and id = $2::uuid`,
+                where tenant_id = $1::uuid and id = $2::uuid and edited_by is null
+                returning id::text`,
               [
                 tx.tenantId,
                 current.id,
@@ -365,6 +368,10 @@ export function storeWebsiteFacts(
                 ctx.actor.userId,
               ],
             );
+            if (updated.length === 0) {
+              counts.kept += 1;
+              continue;
+            }
             const row = active.find((r) => r.id === current.id);
             if (row !== undefined) row.text = text;
             changed.push(current.id);

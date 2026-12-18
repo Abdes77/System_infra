@@ -113,3 +113,4 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TKNW | TKNWS03 | independent review of the knowledge tables 3700–3702 (tenant isolation) done on Opus at high; Fable second look owed | autobuild/reports/TKNWS03.review.md |
 | TKNW | TKNWS05 | independent review of the crawl's use of the gate (site policy, redirects, robots, private addresses) done on Opus at high; Fable second look owed | autobuild/reports/TKNWS05.review.md |
 | TKNW | TKNWS09 | independent review of the knowledge procedures (grants, effects, isolation inputs, crawl cap) done on Opus at high; Fable second look owed | autobuild/reports/TKNWS09.review.md |
+| TKNW | TKNWS11 | independent whole-track review (gate policy, redirects, robots, quote checks, prompt as data, AI allowance, tenant scoping) done on Opus at high; Fable second look owed | autobuild/reports/TKNWS11.md |

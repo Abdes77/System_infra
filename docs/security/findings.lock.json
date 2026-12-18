@@ -166,5 +166,17 @@
     "step": "T08ES15",
     "severity": "medium",
     "fix": "Closed in the independent review of the T08E merge-check fixes: a template placeholder whose value is a record (a reference, `id`, a list of records) is drawn by that record's label read in the run's principal's store (`render.ts`), so `workflowFormulaReads` notes the label field of the record's type as a read of that placeholder; a `runAs: trigger` workflow whose placeholder draws a record of a type the publisher reads only under a condition is `run_as_exceeds` `{ path, typeId, field }`, and one whose label field is hidden from the publisher `{ path }` (configuration.md §7.14, §10.7). A reference copied into a record or passed as a formula input is not drawn and reads no label."
+  },
+  {
+    "id": "F-29",
+    "step": "TKNWS11",
+    "severity": "low",
+    "fix": "Closed in the independent whole-track review TKNWS11: the in-place update of a website fact by the extraction repeats `edited_by is null` in its own WHERE and returns the row, so PostgreSQL re-checks the row's newest version after waiting for a person's transaction; a fact a person edited or archived meanwhile is kept (`kept` in the audit) and never changed by the crawl (autobuild/SPEC.md Q37.4)."
+  },
+  {
+    "id": "F-30",
+    "step": "TKNWS11",
+    "severity": "low",
+    "fix": "Closed in the independent whole-track review TKNWS11: a call the gate ends after it may have read part of the answer (`timeout`, `connect_failed`, as before `response_too_large`) counts the whole per-call answer limit against the slice's `maxBytes`, so no call starts whose answer could pass the slice's bytes whatever the earlier calls ended with."
   }
 ]

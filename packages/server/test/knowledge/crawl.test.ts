@@ -11,7 +11,7 @@
 // the job runner with a scripted model, and a re-crawl of the unchanged site makes 0 model calls.
 import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
-import type { Egress, EgressPolicy } from '@erp/egress';
+import { type Egress, EgressError, type EgressPolicy } from '@erp/egress';
 import type { JobContext, JobResult } from '@erp/jobs';
 import { closeJobsHarness, runJobsUntilIdle } from '@erp/jobs/testing';
 import { moneyAmounts, quoteIsOnPage } from '@erp/knowledge';
@@ -573,5 +573,72 @@ describe('crawlSlice', () => {
       finished: true,
       fetched: 0,
     });
+  });
+
+  // F-30 (TKNWS11): a call the gate ended after reading part of the answer (timeout, connection
+  // lost mid-body) counted no bytes, so a slice of such calls could read past its `maxBytes`.
+  it('F-30: counts the whole answer limit for a call cut off mid-answer, so a slice keeps its bytes', async () => {
+    const site = siteOf(SITE_URL);
+    if (site === null) throw new Error('no site');
+    const policy = sitePolicy(site);
+    const limit = policy.maxResponseBytes as number;
+    const requested: string[] = [];
+    const codes = ['timeout', 'connect_failed', 'timeout', 'connect_failed'] as const;
+    const gate: Egress = {
+      check: (url, p) => {
+        const host = new URL(url).hostname;
+        return p.hosts.includes(host)
+          ? { ok: true, host }
+          : { ok: false, code: 'host_not_allowed' };
+      },
+      async request(req) {
+        const url = new URL(req.url);
+        const call = { method: req.method, host: url.hostname, path: url.pathname };
+        if (url.pathname === '/robots.txt') {
+          return {
+            status: 404,
+            headers: {},
+            body: new Uint8Array(),
+            address: '127.0.0.1',
+            ms: 0,
+            call,
+          };
+        }
+        // Each page is cut off after the gate read part of its answer.
+        const code = codes[requested.length % codes.length] ?? 'timeout';
+        requested.push(url.pathname);
+        throw new EgressError(code);
+      },
+    };
+    const pages: CrawlPage[] = Array.from({ length: 8 }, (_, i) => ({
+      url: `${SITE_URL}page-${i}`,
+      urlHash: `${i}`.padStart(64, '0'),
+      depth: 1,
+      contentHash: null,
+    }));
+    const recorded: { page: CrawlPage; outcome: PageOutcome }[] = [];
+    const store: CrawlPageStore = {
+      queued: async () => pages.filter((p) => !recorded.some((r) => r.page.urlHash === p.urlHash)),
+      fetched: async () => recorded.length,
+      known: async () => pages.length,
+      record: async (page, outcome) => {
+        recorded.push({ page, outcome });
+        return 0;
+      },
+    };
+    // Room for three answers at the limit: the fourth call would pass it and is never started.
+    const result = await crawlSlice(site, store, {
+      gate,
+      policy,
+      userAgent: 'VanyreBot/1.0',
+      limits: { maxBytes: 3 * limit },
+    });
+    expect(requested).toHaveLength(3);
+    expect(result).toEqual({ finished: false, fetched: 3 });
+    expect(recorded.map((r) => r.outcome)).toEqual([
+      { state: 'failed', code: 'timeout' },
+      { state: 'failed', code: 'connect_failed' },
+      { state: 'failed', code: 'timeout' },
+    ]);
   });
 });
