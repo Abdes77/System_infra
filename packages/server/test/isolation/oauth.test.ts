@@ -1184,3 +1184,29 @@ it('TOAU attack 20: a finish with no session: oauth_not_signed_in, the state lef
   expect(await oauthRowText(A, id)).toBe('');
   expect(await stateLeft(A, s.state)).toBe(true);
 });
+
+it('TOAU attack 21: F-29, the finish never runs on the app host, not even under a preview tenant', async () => {
+  // Outside production a preview tenant (`?__tenant=` or `x-tenant`) makes the app host answer for
+  // a workspace (tenancy.md §4.2); the finish still answers 404 there and takes nothing.
+  const id = await newConnection(A);
+  const s = await start(A, id, A.owner);
+  const location = await forward(s, fake.issueCode(s.challenge), A);
+  const mark = fake.requests.length;
+  const url = new URL(location);
+  const subdomain = w.a.ids.subdomain;
+  const tries: Hop[] = [
+    await get(appHost, `${url.pathname}${url.search}&__tenant=${subdomain}`, A.owner),
+    await get(appHost, `${url.pathname}${url.search}`, A.owner, { 'x-tenant': subdomain }),
+    await get(appHost, `${url.pathname}${url.search}`, A.owner),
+  ];
+  for (const hop of tries) {
+    expect(hop.status, hop.body).toBe(404);
+    expect(hop.location).toBeNull();
+  }
+  expect(tokenRequests(mark)).toHaveLength(0);
+  expect(await oauthRowText(A, id)).toBe('');
+  expect(await stateLeft(A, s.state)).toBe(true);
+  // A's own host still finishes it.
+  expect((await finishAt(location, A.owner)).location).toBe(OK);
+  expect(await connectAudits(A, id)).toBe(1);
+});

@@ -4,9 +4,10 @@
 // - `GET /api/connections/oauth/callback` (`OAUTH_CALLBACK_PATH`): the vendor's one redirect URL,
 //   on the app host. It peeks the state (nothing consumed) and sends the browser to the finish on
 //   that state's tenant host; any other request is `400 {"code":"oauth_state_invalid"}`.
-// - `GET /api/connections/oauth/finish` (`OAUTH_FINISH_PATH`): only on a workspace host (else
-//   `404`). The starter's session finishes the flow; the browser goes back to
-//   `/settings/connections?oauth=ok` or `?oauth=failed&code=<code>` on this host.
+// - `GET /api/connections/oauth/finish` (`OAUTH_FINISH_PATH`): only on a workspace host, never on
+//   the app host even under a preview tenant (else `404`). The starter's session finishes the
+//   flow; the browser goes back to `/settings/connections?oauth=ok` or
+//   `?oauth=failed&code=<code>` on this host.
 //
 // Every answer of both is `cache-control: no-store` and `referrer-policy: no-referrer` (as the
 // hand-off redemption) and echoes nothing of the request but, on the forward, the state and code
@@ -20,6 +21,7 @@ import {
   readOAuthQuery,
 } from '../connectors/oauth/callback.ts';
 import { OAUTH_CALLBACK_PATH, OAUTH_FINISH_PATH } from '../connectors/oauth/redirect.ts';
+import { platformAppHost } from '../domain.ts';
 import { fail, internalError } from '../middleware/errors.ts';
 import type { RouteModule } from './types.ts';
 
@@ -74,7 +76,11 @@ export const oauthCallbackRoute: RouteModule = {
 
     app.get(OAUTH_FINISH_PATH, async (c) => {
       const host = c.get('host');
-      if (host.tenant === null) return privately(fail(c, 'NOT_FOUND'));
+      // Only a workspace's own host: never the app host, not even when a preview tenant (outside
+      // production, tenancy.md §4.2) makes it answer for a workspace (F-29).
+      if (host.tenant === null || host.hostname === platformAppHost()) {
+        return privately(fail(c, 'NOT_FOUND'));
+      }
       try {
         const query = readOAuthQuery(c.req.url);
         if (query === null) return invalidState();
