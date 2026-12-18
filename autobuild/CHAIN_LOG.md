@@ -206,3 +206,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-18 04:05 UTC: TS9M PR 57 ready (head 8f09aef6, green); merge request sent. TSET PR 59 told to merge main. T07D PR 58 re-merging main. TDSN told to repair warm-start regression before acceptance.
 - 2026-12-18 04:08 UTC: TS9M merged (7b85c570, PR 57). tenant-restore cli.test.ts flake handed to TS10A's repairs.
 - 2026-12-18 04:10 UTC: started TS7A (place freed by TS9M).
+- 2026-12-18 04:30 UTC: T07D PR 58 independent review DO NOT MERGE (MUST: currency_mix refusal leaks hidden field; SHOULD: rule path, findings.mjs check weakened, §6.2 wording). Sent to T07D for repair.
