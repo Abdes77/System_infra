@@ -2488,7 +2488,7 @@
    "groups": "part 37 recycled modules (owner, 10 December 2026)",
    "needs": [],
    "steps_estimate": 14,
-   "state": "running",
+   "state": "merged",
    "priority": 3,
    "branch": "claude/final-build-tknw",
    "session": "session_016VpDmma3avvqpNFZM22Zaw",
