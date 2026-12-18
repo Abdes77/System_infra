@@ -4,7 +4,10 @@
 //   checkout.session.completed      signup_mark_paid, then the `onPaid(signupId)` hook (which
 //                                   provisions), then the subscription is kept for the tenant;
 //                                   nothing while its payment_status is `unpaid` (a delayed
-//                                   payment method such as a bank debit)
+//                                   payment method such as a bank debit). A session of
+//                                   `billing.checkout` (metadata `tenantId`, no signup) marks and
+//                                   provisions nothing: `attachTenantCheckout` keeps its
+//                                   subscription for that existing tenant
 //   checkout.session.async_payment_succeeded   the same, once that delayed payment arrived
 //   invoice.payment_failed          billing_set_past_due(tenant, when the event happened)
 //   invoice.paid                    billing_set_past_due(tenant, null)
@@ -19,11 +22,13 @@ import type Stripe from 'stripe';
 import { noteBillingChange } from './grace.ts';
 import { onPaid as defaultOnPaid } from './hooks.ts';
 import {
+  customerOfTenant,
   findSubscription,
   organizationExists,
   SEATED_STATUSES,
   type SubscriptionFields,
   saveSubscription,
+  subscriptionSeats,
   tenantOfCustomer,
 } from './store.ts';
 import { stripeClient } from './stripe.ts';
@@ -50,6 +55,22 @@ const dateOf = (seconds: number | null | undefined): Date | null =>
 /** The signup a Stripe object was made for (`signupId` in its metadata). */
 const signupOf = (metadata: Stripe.Metadata | null | undefined): string | null =>
   metadata?.signupId ?? null;
+
+/** A tenant id as the platform functions take it (a `uuid`). */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The existing tenant a Stripe object of `billing.checkout` was made for: `tenantId` in its
+ * metadata and no signup named anywhere (a signup's session is the signup's, whatever else it says).
+ */
+function tenantOfMetadata(
+  metadata: Stripe.Metadata | null | undefined,
+  clientReference?: string | null,
+): string | null {
+  if (signupOf(metadata) || clientReference) return null;
+  const tenantId = metadata?.tenantId;
+  return tenantId && UUID.test(tenantId) ? tenantId.toLowerCase() : null;
+}
 
 /** What a Stripe subscription says about the tenant's row: status, seats, period, trial. */
 export function subscriptionFields(sub: Stripe.Subscription): SubscriptionFields {
@@ -128,16 +149,70 @@ async function keepSubscription(
   deps: BillingDeps,
   tenantId: string,
   sub: Stripe.Subscription,
-): Promise<void> {
-  if (!(await organizationExists(tenantId, deps.db))) return;
+): Promise<boolean> {
+  if (!(await organizationExists(tenantId, deps.db))) return false;
   const signup = signupOf(sub.metadata);
   const planKey = (signup && (await api.signup_get(signup))?.planKey) || DEFAULT_PLAN;
   // The seat limit comes from the subscription: the request path reads it afresh, and the plan's
   // features with it.
-  if (await saveSubscription(tenantId, planKey, subscriptionFields(sub), deps.db)) {
-    await followPlan(api, tenantId, sub);
-    noteBillingChange();
+  if (!(await saveSubscription(tenantId, planKey, subscriptionFields(sub), deps.db))) return false;
+  await followPlan(api, tenantId, sub);
+  noteBillingChange();
+  return true;
+}
+
+/** Notes an attach that was not made: the event is processed (once) and changes nothing. */
+function ignored(sessionId: string, reason: string): false {
+  console.warn(`billing: Checkout session ${sessionId} not attached: ${reason}`);
+  return false;
+}
+
+/**
+ * A paid Checkout session of `billing.checkout`: its subscription becomes the subscription of the
+ * existing tenant its metadata names (design part 6, 4.3). No signup is marked and nothing is
+ * provisioned. The event is verified, so the metadata was written by this server; still the
+ * subscription is kept only when everything agrees: the tenant exists, is not closed and has an
+ * organization; the subscription retrieved from Stripe names the same tenant and no signup; it
+ * is no other tenant's row, nor of a customer another tenant holds, nor of another customer than
+ * the tenant's own; and the tenant has no other current subscription (active, trialing or past
+ * due). Anything else is logged and ignored. Then the subscription is kept (`keepSubscription`),
+ * the tenant's plan follows the price's lookup key and the request path reads the change. The
+ * trial's `trial_ends_at` stays as history: with a row in `auth.subscription` `billing_state` no
+ * longer applies the card-less trial's rule, so the tenant is `active`, and stays so when that
+ * subscription ends (non-payment never closes a tenant). Returns whether the subscription was kept.
+ */
+export async function attachTenantCheckout(
+  api: PlatformApi,
+  deps: BillingDeps,
+  session: Stripe.Checkout.Session,
+): Promise<boolean> {
+  const tenantId = tenantOfMetadata(session.metadata, session.client_reference_id);
+  const subscriptionId = idOf(session.subscription);
+  if (!tenantId) return ignored(session.id, 'no tenant in its metadata');
+  if (!subscriptionId) return ignored(session.id, 'no subscription');
+  const runtime = await api.tenant_runtime(tenantId);
+  if (runtime?.status !== 'active') return ignored(session.id, 'no open tenant');
+  if (!(await organizationExists(tenantId, deps.db))) {
+    return ignored(session.id, 'the tenant has no organization');
   }
+  const sub = await (deps.stripe ?? stripeClient()).subscriptions.retrieve(subscriptionId);
+  if (tenantOfMetadata(sub.metadata) !== tenantId) {
+    return ignored(session.id, 'the subscription names another owner');
+  }
+  const row = await findSubscription(sub.id, deps.db);
+  if (row && row.tenantId !== tenantId) return ignored(session.id, "another tenant's subscription");
+  // A repeated attach of the same subscription (completed, then async-paid) only updates its row.
+  if (!row && (await subscriptionSeats(tenantId, deps.db)) !== null) {
+    return ignored(session.id, 'the tenant has another current subscription');
+  }
+  const customerId = idOf(sub.customer);
+  if (customerId) {
+    const holder = await tenantOfCustomer(customerId, deps.db);
+    if (holder && holder !== tenantId) return ignored(session.id, "another tenant's customer");
+    const own = await customerOfTenant(tenantId, deps.db);
+    if (own && own !== customerId) return ignored(session.id, "not the tenant's customer");
+  }
+  return keepSubscription(api, deps, tenantId, sub);
 }
 
 async function checkoutCompleted(
@@ -148,6 +223,15 @@ async function checkoutCompleted(
   if (session.mode !== 'subscription') return;
   // A session completed with a delayed payment method is not paid yet.
   if (session.payment_status === 'unpaid') return;
+  // A session of `billing.checkout`: an existing tenant pays, no signup is involved.
+  const tenantSession =
+    session.metadata?.tenantId !== undefined &&
+    !session.client_reference_id &&
+    !signupOf(session.metadata);
+  if (tenantSession) {
+    await attachTenantCheckout(api, deps, session);
+    return;
+  }
   const signupId = session.client_reference_id ?? signupOf(session.metadata);
   if (!signupId) return;
   const marked = await unless(['SIGNUP_NOT_FOUND'], () => api.signup_mark_paid(signupId));

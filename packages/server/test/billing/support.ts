@@ -118,12 +118,20 @@ export interface BillingRig {
   deliver(payload: string, headers: Record<string, string>): Promise<Response>;
   /** Signs an event with the stand-in's secret and delivers it. */
   post(event: unknown, secret?: string): Promise<Response>;
+  /**
+   * Runs `work` while the stand-in's webhooks are held back: answered 200 and kept in `held`
+   * (the payloads, in order), never delivered to the app.
+   */
+  hold<T>(work: () => Promise<T>): Promise<T>;
+  held: string[];
   close(): Promise<void>;
 }
 
 /** The stand-in on a free port, and a client instance and app that its webhooks reach. */
 export async function billingRig(): Promise<BillingRig> {
   const paid: string[] = [];
+  const held: string[] = [];
+  let holding = false;
   let app: ReturnType<typeof testApp> | undefined;
   const deliver = async (payload: string, headers: Record<string, string>) => {
     if (!app) throw new Error('billingRig: the app is not ready');
@@ -131,9 +139,13 @@ export async function billingRig(): Promise<BillingRig> {
   };
   const mock = await startStripeMock({
     port: 0,
-    deliver: async (payload: string, headers: Record<string, string>) => ({
-      status: (await deliver(payload, headers)).status,
-    }),
+    deliver: async (payload: string, headers: Record<string, string>) => {
+      if (holding) {
+        held.push(payload);
+        return { status: 200 };
+      }
+      return { status: (await deliver(payload, headers)).status };
+    },
   });
   const stripe = createStripeClient({ mockUrl: mock.url });
   const auth: ClientAuth = createAuth({
@@ -154,7 +166,15 @@ export async function billingRig(): Promise<BillingRig> {
       'stripe-signature': signature(payload, secret),
     });
   };
-  return { mock, stripe, auth, app, paid, deliver, post, close: () => mock.close() };
+  const hold = async <T>(work: () => Promise<T>): Promise<T> => {
+    holding = true;
+    try {
+      return await work();
+    } finally {
+      holding = false;
+    }
+  };
+  return { mock, stripe, auth, app, paid, deliver, post, hold, held, close: () => mock.close() };
 }
 
 /** The subscription rows of a tenant, read as the migrator. */
@@ -288,4 +308,55 @@ export async function planKeyOf(tenantId: string): Promise<string> {
     c.query('select plan_key from platform.tenants where id = $1::uuid', [tenantId]),
   );
   return row?.plan_key as string;
+}
+
+/** A trial offer without card for plan `standard` (as T06BS07a's signups get one). */
+export async function cardlessOffer(): Promise<string> {
+  const id = newId();
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.trial_offers (id, scope, code, plan_key, days, card_required, created_by)
+       values ($1::uuid, 'campaign', $2, 'standard', 14, false, $3::uuid)`,
+      [id, `trial-${id.slice(-12)}`, newId()],
+    ),
+  );
+  return id;
+}
+
+/** A workspace on a card-less trial, its owner the billing user; no Stripe customer, no subscription. */
+export interface TrialTenant {
+  tenantId: string;
+  host: string;
+  companyName: string;
+  ownerEmail: string;
+  ownerId: string;
+}
+
+/**
+ * A tenant of T06BS07a's shape: provisioned without Stripe, then set up as the migrator with
+ * `trial_ends_at` `endsInDays` from now (negative: ended) and the offer `offerId`.
+ */
+export async function trialTenant(
+  rig: BillingRig,
+  offerId: string,
+  endsInDays: number,
+): Promise<TrialTenant> {
+  const signup = await startSignup(1);
+  await platformApi().signup_mark_paid(signup.id);
+  const tenantId = await provisionForTest(signup.id, rig.auth);
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `update platform.tenant_billing
+          set trial_ends_at = $2, trial_offer_id = $3::uuid, updated_at = now()
+        where tenant_id = $1::uuid`,
+      [tenantId, new Date(Date.now() + endsInDays * 86_400_000), offerId],
+    ),
+  );
+  return {
+    tenantId,
+    host: `${signup.subdomain}.${DOMAIN}`,
+    companyName: signup.companyName,
+    ownerEmail: signup.email,
+    ownerId: signup.userId as string,
+  };
 }

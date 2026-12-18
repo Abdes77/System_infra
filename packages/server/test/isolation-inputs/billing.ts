@@ -1,6 +1,7 @@
 // Isolation inputs of `billing.*`: no input carries an id; the tenant comes from the host, and the
-// subscription of `preview` and `change` is the one the server finds for that tenant (the input
-// schemas are strict: a body naming a subscription is refused).
+// subscription of `preview` and `change` is the one the server finds for that tenant, and the
+// tenant of `checkout` the one its session names (the input schemas are strict: a body naming a
+// subscription or a tenant is refused).
 import type { ProcedureInputs } from './types.ts';
 
 export const procedures: ProcedureInputs = {
@@ -12,6 +13,13 @@ export const procedures: ProcedureInputs = {
   // The seeded subscription row has no Stripe subscription and the tenant no Stripe customer:
   // `VALIDATION` `no_subscription`, after the guard and the feature passed.
   'billing.preview': { input: () => ({ planKey: 'standard', seats: 100 }), swap: {}, valid: [422] },
+  // The seeded subscription row is current: `VALIDATION` `has_subscription`, after the guard,
+  // before any plan is read or any Stripe call is made.
+  'billing.checkout': {
+    input: () => ({ planKey: 'standard', seats: 100 }),
+    swap: {},
+    valid: [422],
+  },
   'billing.change': {
     input: () => ({ planKey: 'standard', seats: 100, prorationDate: 1_700_000_000 }),
     swap: {},

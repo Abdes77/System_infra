@@ -103,6 +103,15 @@ export const billing = {
   status: procedure({ ...exempt, effect: 'read' }).output(billingStatusSchema),
   /** A billing portal session; only for the billing user. */
   portal: procedure({ ...exempt, effect: 'change' }).output(z.object({ url: z.string() })),
+  /**
+   * A Stripe Checkout session that gives the workspace itself a subscription of `seats` seats of
+   * a public, active plan: the way a card-less trial (running or ended) or a workspace made by
+   * staff pays. Refused while the workspace has a current subscription (`VALIDATION`
+   * `has_subscription`). Only for the billing user; the browser goes to `url`.
+   */
+  checkout: procedure({ ...exempt, effect: 'spend' })
+    .input(z.strictObject({ planKey: planKeySchema, seats: seatCountSchema }))
+    .output(z.object({ url: z.string() })),
   /** The current plan and the public plans with their prices; only for the billing user. */
   plans: procedure({ ...selfService, effect: 'read' }).output(billingPlansSchema),
   /** What a change of plan and seats would cost; changes nothing. Only for the billing user. */

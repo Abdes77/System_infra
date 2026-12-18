@@ -1,9 +1,11 @@
 // `billing`: the subscription of the workspace. Every procedure is lock-exempt (contract), so a
-// read-only or shut workspace can still see why and pay. `portal`, `plans`, `preview` and `change`
-// are only for the tenant's billing user, signed in by themselves (`billingUserOnly`): changes
+// read-only or shut workspace can still see why and pay. `portal`, `checkout`, `plans`, `preview`
+// and `change` are only for the tenant's billing user, signed in by themselves (`billingUserOnly`): changes
 // made in the Stripe portal never reach the audit, so a support session (R22: every change audited
 // with both identities) cannot open it (finding F-05), nor change the plan (design part 6, 4.3).
 // `plans`, `preview` and `change` need the feature `billing.self_service` (design 2.16).
+// `checkout` (feature `core`) lets a workspace without a current subscription pay through Stripe
+// Checkout: a card-less trial, running or ended, or a workspace made by staff (design 4.3).
 
 import { commitChange, platformApi } from '@erp/db';
 import { countSeats, findMember } from '../auth/index.ts';
@@ -12,12 +14,15 @@ import {
   BillingError,
   checkPlanChange,
   createPortalLink,
+  createTenantCheckout,
   PlanChangeError,
   type PlanChangeRefusal,
   previewPlanChange,
   priceObjectOf,
   stripeClient,
   subscriptionSeats,
+  TenantCheckoutError,
+  type TenantCheckoutRefusal,
 } from '../billing/index.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
@@ -96,6 +101,26 @@ export const billing = {
     } catch (error) {
       if (error instanceof BillingError) throw errors.NOT_FOUND();
       throw error;
+    }
+  }),
+
+  checkout: impl.billing.checkout.handler(async ({ context, input, errors }) => {
+    const t = tenantContext(context);
+    billingUserOnly(t, () => errors.FORBIDDEN());
+    const base = returnUrlOf(t.headers, t.tenant.host);
+    try {
+      const session = await createTenantCheckout({
+        tenantId: t.tenant.id,
+        planKey: input.planKey,
+        seats: input.seats,
+        email: t.user.email,
+        successUrl: `${base}billing?checkout=done`,
+        cancelUrl: `${base}billing`,
+        seatsInUse: () => countSeats(t.tenant.id, t.auth),
+      });
+      return { url: session.url };
+    } catch (error) {
+      throw refusalOf(error, errors);
     }
   }),
 
@@ -190,10 +215,13 @@ export const billing = {
 
 type BillingErrors = Parameters<Parameters<typeof impl.billing.change.handler>[0]>[0]['errors'];
 
-/** The answer of a refused change: `VALIDATION` with one issue, or `SEAT_LIMIT`; anything else as it is. */
+/**
+ * The answer of a refused change or Checkout: `VALIDATION` with one issue, or `SEAT_LIMIT`;
+ * anything else as it is.
+ */
 function refusalOf(error: unknown, errors: BillingErrors): unknown {
-  if (!(error instanceof PlanChangeError)) return error;
-  const refusal: PlanChangeRefusal = error.refusal;
+  if (!(error instanceof PlanChangeError) && !(error instanceof TenantCheckoutError)) return error;
+  const refusal: PlanChangeRefusal | TenantCheckoutRefusal = error.refusal;
   if (refusal.kind === 'seat_limit') {
     return errors.SEAT_LIMIT({ data: { used: refusal.used, limit: refusal.limit } });
   }

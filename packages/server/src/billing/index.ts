@@ -28,8 +28,12 @@ export {
   checkoutParams,
   createCheckout,
   createPortalLink,
+  createTenantCheckout,
   priceObjectOf,
   priceOf,
+  TenantCheckoutError,
+  type TenantCheckoutInput,
+  type TenantCheckoutRefusal,
   TRIAL_DAYS_MAX,
 } from './checkout.ts';
 export { HANDLED_EVENTS, onBillingEvent, subscriptionFields } from './events.ts';
