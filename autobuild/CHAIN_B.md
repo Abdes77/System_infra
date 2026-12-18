@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-18 04:47: the old T11D session saved its work (9ad4d961) and stopped; its check-in trig_01YMnhTJnjdDyrdWUhrXTCnV is disabled (deleting it was blocked). New T11D session session_01LiNex2P3rGQzS3cQtQrC8t takes over and runs T11DS04 attempt 2.
+
 - 2026-12-18 04:46: T11D paused at T11DS04 (attempt 1 of 4): verify timed out at the 1,000 s gate with its own code green (32,729 passed, test phase 1,038 s; the track's 12 new files take 3.5 s). Decision: move it to a fresh container as with T06A (save the work as a patch; a new session takes over). Note: verify on main+tracks is creeping up (gates 792–943 s on several branches), so a verify-speed repair of main will soon be needed. It is not a chain B track; reported to the owner.
 
 - 2026-12-18 02:24: T09B merged (PR #56, d7e5fb28), clean-copy gate all pass (autobuild/merge-checks/T09B.md). No place is free: T09D already took T09B's place at 23:38, so ten tracks are running. T21A's branch was fast-forwarded and it starts at the next free place.
