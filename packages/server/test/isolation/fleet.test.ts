@@ -11,7 +11,9 @@
 //    handle is the only connection a `read` callback has: `TenantDb` has no other method), and the
 //    queue through a recording proxy of the scratch queue. Every statement is a read inside
 //    `db.read`, in a read-only transaction, naming no record table; the queue side is one grouped
-//    `openCounts`. No pooled connection of the admin role keeps a tenant afterwards.
+//    `openCounts`. Pass-through spies of `getTenantDb`, `openQueue` and `jobsQueueOf` prove that
+//    nothing opened a tenant database or a queue around the two seams. No pooled connection of the
+//    admin role keeps a tenant afterwards.
 // 2. A fingerprint (count and md5 of the ordered rows) of every table of schema `tenant`, for A
 //    and for B, is unchanged by the refresh and by a whole fleet tick of named parts.
 // 3. The `tenant_bad` alert of A (title, body, params as `alerts.list` answers them, and the email
@@ -47,7 +49,7 @@ import {
 } from '@erp/db/testing';
 import { insertRawRecord, sampleSchema } from '@erp/records/testing';
 import { readFakeInboxSince } from '@erp/server/adapters';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   adminContract,
   contractToJson,
@@ -80,6 +82,52 @@ import { adminTestApp } from '../../../server-admin/src/testing.ts';
 import { fakeIsolationSeam } from '../../../server-admin/test/fleet/isolation-seam.ts';
 import { seedTenant } from '../../src/testing.ts';
 import { PLAN } from './world.ts';
+
+/**
+ * Every tenant database and job queue opened in this file, by any module: pass-through spies of
+ * `getTenantDb`, `openQueue` and the staff process's `jobsQueueOf`. Case 1 and the tick of case 2
+ * use them to prove the refresh reaches no tenant database and no queue around its two seams, so
+ * the recordings see every statement it sends.
+ */
+const opened = vi.hoisted(() => ({ tenantDbs: [] as string[], queues: [] as string[] }));
+
+vi.mock('@erp/db', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@erp/db')>();
+  return {
+    ...real,
+    getTenantDb(...args: Parameters<typeof real.getTenantDb>) {
+      opened.tenantDbs.push(args[0]);
+      return real.getTenantDb(...args);
+    },
+  };
+});
+vi.mock('@erp/db/queue', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@erp/db/queue')>();
+  return {
+    ...real,
+    openQueue(...args: Parameters<typeof real.openQueue>) {
+      opened.queues.push(`openQueue:${args[0]?.databaseId ?? 'main'}`);
+      return real.openQueue(...args);
+    },
+  };
+});
+vi.mock('../../../server-admin/src/procedures/jobs.ts', async (importOriginal) => {
+  const real =
+    await importOriginal<typeof import('../../../server-admin/src/procedures/jobs.ts')>();
+  return {
+    ...real,
+    jobsQueueOf(...args: Parameters<typeof real.jobsQueueOf>) {
+      opened.queues.push(`jobsQueueOf:${args[0]}`);
+      return real.jobsQueueOf(...args);
+    },
+  };
+});
+
+/** Forgets what was opened so far. */
+const resetOpened = (): void => {
+  opened.tenantDbs.length = 0;
+  opened.queues.length = 0;
+};
 
 const SUFFIX = newId().replaceAll('-', '').slice(-10);
 /** This file's cursor prefix, rule code and database ids (contract section 8). */
@@ -209,6 +257,8 @@ interface TenantRecording {
   sent: Sent[];
   /** The tenants whose `read` was called, in order. */
   reads: string[];
+  /** The tenants the refresh asked the seam for, in order (each opens one real `TenantDb`). */
+  asked: string[];
   /** `transaction_read_only` of each read's transaction, asked at its end. */
   readOnly: string[];
   tenantDb: (tenantId: string) => TenantDb;
@@ -216,8 +266,15 @@ interface TenantRecording {
 
 /** A wrapper around the real `TenantDb` of the admin role that records every statement. */
 function recordingTenantDb(): TenantRecording {
-  const rec: TenantRecording = { sent: [], reads: [], readOnly: [], tenantDb: () => null as never };
+  const rec: TenantRecording = {
+    sent: [],
+    reads: [],
+    asked: [],
+    readOnly: [],
+    tenantDb: () => null as never,
+  };
   rec.tenantDb = (tenantId: string): TenantDb => {
+    rec.asked.push(tenantId);
     const real = getTenantDb(tenantId, 'admin');
     return {
       tenantId,
@@ -365,13 +422,13 @@ const WRITES =
 /** The tables a statement names: qualified `tenant.<name>`, or after from, join, into, update. */
 function tablesNamed(text: string): string[] {
   const names: string[] = [];
-  for (const m of text.matchAll(/\btenant"?\s*\.\s*"?([A-Za-z_][A-Za-z0-9_]*)"?/g)) {
-    names.push(m[1] as string);
+  for (const m of text.matchAll(/\btenant"?\s*\.\s*"?([A-Za-z_][A-Za-z0-9_]*)"?/gi)) {
+    names.push((m[1] as string).toLowerCase());
   }
   for (const m of text.matchAll(
     /\b(?:from|join|into|update)\s+(?:"?[A-Za-z_][A-Za-z0-9_]*"?\s*\.\s*)?"?([A-Za-z_][A-Za-z0-9_]*)"?/gi,
   )) {
-    names.push(m[1] as string);
+    names.push((m[1] as string).toLowerCase());
   }
   return names;
 }
@@ -399,6 +456,10 @@ async function expectOnlyConfigReads(rec: TenantRecording, tenants: readonly str
   }
   expect(rec.readOnly.length).toBe(rec.reads.length);
   expect(new Set(rec.readOnly)).toEqual(new Set(['on']));
+  // Nothing went around the seams: every tenant database opened since `resetOpened` is one the
+  // recording wrapper opened, and no job queue was opened (the recorded proxy is the only one).
+  expect(opened.tenantDbs, 'tenant databases opened around the seam').toEqual(rec.asked);
+  expect(opened.queues, 'queues opened around the seam').toEqual([]);
 }
 
 /** No text of `value` holds a marker, name or subdomain of A or B. */
@@ -485,6 +546,7 @@ describe('the fleet', () => {
       queueOf: async () => recordingQueue(scratch.queue, calls),
     };
     const before = await fingerprints();
+    resetOpened();
     const done = await refreshHealthPage([a.id], { now: NOW, deps });
     expect(done).toEqual({ refreshed: 1, unreadable: 0 });
 
@@ -538,6 +600,7 @@ describe('the fleet', () => {
         databases: [{ id, relations: 1, defects: [] }],
       };
     };
+    resetOpened();
     const summary = await runFleetTick({
       budgetMs: 60_000,
       now: NOW,
