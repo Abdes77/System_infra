@@ -58,8 +58,14 @@ async function fresh(bind = true): Promise<ScheduleTenant> {
   return t;
 }
 
-/** Queues one run of the sweep for the tenant and runs the queue until it is idle. */
+/**
+ * Queues one run of the sweep for the tenant, runs the queue until it is idle and answers the
+ * runs of the event it wrote. The file's scratch queue also hands back jobs of earlier tests that
+ * became ready meanwhile (the continuation an `again` queued one second later), so a run counts
+ * only when its tenant and its outbox id are this call's.
+ */
 async function sweep(t: ScheduleTenant) {
+  const event = jobEvent(SCHEDULE_HOLDS_SWEEP_JOB, {});
   await commitChange(t.db as TenantDb, {
     actor,
     action: 'scheduletest.sweep',
@@ -68,10 +74,20 @@ async function sweep(t: ScheduleTenant) {
     validate: async () => {},
     apply: async () => {},
     audit: () => ({}),
-    events: () => [jobEvent(SCHEDULE_HOLDS_SWEEP_JOB, {})],
+    events: () => [event],
   });
+  const [written] = await asMigrator<{ id: string }>(
+    t.tenantId,
+    `select id::text as id from tenant.outbox
+      where tenant_id = $1::uuid and topic = $2
+      order by created_at desc, id desc limit 1`,
+    [t.tenantId, event.topic],
+  );
+  if (!written) throw new Error('the sweep event was not written');
   const ran = await runJobsUntilIdle({ tenantIds: [t.tenantId] });
-  return ran.filter((r) => r.job === SCHEDULE_HOLDS_SWEEP_JOB);
+  return ran.filter(
+    (r) => r.job === SCHEDULE_HOLDS_SWEEP_JOB && r.tenantId === t.tenantId && r.ref === written.id,
+  );
 }
 
 interface HoldSpec {
