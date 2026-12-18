@@ -9,8 +9,11 @@
 //    server call gives them (a support session: `{support}`).
 // 3. Rule R-A: a person with an authenticator and no second factor in `methods` is refused.
 // 4. The host's policy (`policyOf`) must accept the first factor (else `method_not_allowed`).
-// 5. `pending` null (rule R-B is step T05S08b); `authenticated_at` now; `remember` from the header
-//    `x-erp-remember: 1`, only where the policy offers it; the limits from `limitsFor`.
+// 5. Rule R-B (design 2.10): on a host whose policy requires a second factor, a session without
+//    one is enrolment-only (`pending = 'second-factor'`) when it comes from the emailed code or a
+//    password; from anywhere else (a hand-off, a provider) it is refused. Otherwise `pending` null.
+// 6. `authenticated_at` now; `remember` from the header `x-erp-remember: 1`, only where the policy
+//    offers it; the limits from `limitsFor`.
 //
 // `databaseHooks.session.create.after` reads the policy's `version` again and deletes the session
 // when it changed since the before hook read it (the race with a policy change).
@@ -22,6 +25,8 @@
 // time, tenant, host and limits, never its hand-off or support mark.
 //
 // The request hooks of design 4.3 (`hooks.before` and `hooks.after` of ./instance.ts):
+// `gateSession` keeps a session without the second factor its person has, and an enrolment-only
+// session, away from every allowed route that works inside a session but enrolment;
 // `guardBodies` refuses bodies the product never sends; `passwordRules` checks a new password
 // before the library spends the emailed code on it; `guardSecondFactor` keeps support sessions and
 // sessions of another address away from the authenticator and asks a fresh sign-in to change it;
@@ -52,7 +57,9 @@ import {
   REPLACE_ROUTES,
   readSessionSignin,
   type SessionRowLike,
+  type SessionUserLike,
   SUPPORT_METHOD,
+  sessionState,
   VERIFY_BACKUP_CODE_ROUTE,
   VERIFY_TOTP_ROUTE,
 } from './signin-session.ts';
@@ -255,6 +262,22 @@ export function sessionCreateHooks(
     }
     if (tenantId !== null) remember(given.token, { tenantId, version });
 
+    // 5. Rule R-B. A session that replaces the request's own keeps its `pending` (below): the
+    // first enrolment code is what clears it. Otherwise, where the policy requires a second
+    // factor, the emailed code or a password alone gives an enrolment-only session, and every
+    // other way in without one (a hand-off or another server call, a provider) gives none: the
+    // hand-off has no enrolment-only session (`tenants.handoff` answers `SIGNIN_REQUIRED` first).
+    let pending: 'second-factor' | null = null;
+    if (!replacing && policy.secondFactor === 'required' && !hasSecondFactor(effective)) {
+      if (route === undefined || !CHALLENGE_ROUTES.includes(route)) {
+        throw refuse(
+          'second_factor_required',
+          'this workspace requires a second factor: sign in with a passkey, or with the emailed code or password and the authenticator',
+        );
+      }
+      pending = 'second-factor';
+    }
+
     // A server call that gives no values leaves the six columns null (design 3.1), and its
     // expiry follows the null rule's idle limit.
     if (methods === null) {
@@ -294,7 +317,7 @@ export function sessionCreateHooks(
       };
     }
 
-    // 5. `pending` (R-B: T05S08b), the sign-in time, the choice and the limits.
+    // 6. The sign-in time, the choice and the limits.
     const authenticatedAt =
       route === undefined && given.authenticatedAt ? new Date(given.authenticatedAt) : now;
     // After a challenge the choice of the first step (the step cookie) counts too.
@@ -311,7 +334,7 @@ export function sessionCreateHooks(
         remember: limits.remember,
         idleSeconds: limits.idleSeconds,
         absoluteExpiresAt: limits.absoluteExpiresAt,
-        pending: null,
+        pending,
         expiresAt: limits.expiresAt,
       },
     };
@@ -395,20 +418,126 @@ export interface SessionLookupContext extends RequestHookContext {
     secret?: string;
     authCookies?: { sessionToken: { name: string } };
     internalAdapter?: {
-      findSession(token: string): Promise<{ session: OldSession & { id: string } } | null>;
+      findSession(token: string): Promise<{
+        session: OldSession & { id: string; userId?: string };
+        user?: (SessionUserLike & { id?: string }) | null;
+      } | null>;
+      findUserById?(userId: string): Promise<object | null>;
     };
   };
 }
 
-/** The unexpired session row of the request's own session cookie, or null. */
-async function cookieSession(ctx: SessionLookupContext): Promise<OldSession | null> {
+/** The unexpired session of the request's own session cookie with its user, or null. */
+async function cookieSessionFound(ctx: SessionLookupContext) {
   const library = ctx.context;
   if (!library?.authCookies || !library.secret || !library.internalAdapter) return null;
   const token = await ctx.getSignedCookie(library.authCookies.sessionToken.name, library.secret);
   if (!token) return null;
   const found = await library.internalAdapter.findSession(token);
   if (!found || !(new Date(found.session.expiresAt).getTime() > Date.now())) return null;
-  return found.session;
+  return found;
+}
+
+/** The unexpired session row of the request's own session cookie, or null. */
+async function cookieSession(ctx: SessionLookupContext): Promise<OldSession | null> {
+  return (await cookieSessionFound(ctx))?.session ?? null;
+}
+
+/** The passkey routes that work inside a session (design 4.3; built by step T05S09). */
+export const PASSKEY_SESSION_ROUTES: readonly string[] = [
+  '/passkey/generate-register-options',
+  '/passkey/verify-registration',
+  '/passkey/delete-passkey',
+];
+
+/**
+ * Every allowed route that works inside the request's session (design 4.3): accepting an
+ * invitation, the authenticator's routes when no challenge is pending (a request with a session),
+ * and registering and deleting a passkey.
+ */
+export const SESSION_GATED_ROUTES: readonly string[] = [
+  '/organization/accept-invitation',
+  ENABLE_ROUTE,
+  DISABLE_ROUTE,
+  BACKUP_CODES_ROUTE,
+  VERIFY_TOTP_ROUTE,
+  VERIFY_BACKUP_CODE_ROUTE,
+  ...PASSKEY_SESSION_ROUTES,
+];
+
+/**
+ * What an enrolment-only session may reach (design 2.10, rule R-B): enrolment and its own session.
+ * `/get-session` and `/sign-out` are not gated at all; they are listed for completeness.
+ */
+export const PENDING_ROUTES: readonly string[] = [
+  ENABLE_ROUTE,
+  VERIFY_TOTP_ROUTE,
+  '/get-session',
+  '/sign-out',
+];
+
+/**
+ * `gateSession` (design 4.3), before the library, on every route of `SESSION_GATED_ROUTES` that a
+ * request reaches with a session (a request without one is left to the library: 401, or the
+ * challenge's own check). The session's state (`sessionState`, with the person read now):
+ *
+ * - `insufficient` (the person has an authenticator, the session holds no second factor): 401, as
+ *   `getSession` treats such a session as absent (rule R-A, its second layer);
+ * - `pending` (an enrolment-only session, rule R-B): only `/two-factor/enable` and
+ *   `/two-factor/verify-totp` pass; any other route is refused with 403 `SIGNIN_REQUIRED`
+ *   (`reason: 'second-factor'`), so accepting an invitation is refused too;
+ * - `full`: the passkey routes need a sign-in no older than 15 minutes (`assertFreshSignIn`, 403
+ *   `SIGNIN_REQUIRED`, `reason: 'fresh'`); the authenticator's own freshness is `guardSecondFactor`'s.
+ */
+export async function gateSession(ctx: SessionLookupContext): Promise<void> {
+  if (ctx.path === undefined || !SESSION_GATED_ROUTES.includes(ctx.path)) return;
+  const found = await cookieSessionFound(ctx);
+  if (!found) return;
+  const { session } = found;
+  let user: SessionUserLike | null = found.user ?? null;
+  const userId = session.userId ?? found.user?.id;
+  if (!user && userId && ctx.context?.internalAdapter?.findUserById) {
+    user = (await ctx.context.internalAdapter.findUserById(userId)) as SessionUserLike | null;
+  }
+  const signin = readSessionSignin(session);
+  const state = sessionState(
+    { ...signin, supportStaffId: session.supportStaffId ?? null },
+    user ?? {},
+  );
+  if (state === 'insufficient') {
+    throw new APIError('UNAUTHORIZED', {
+      code: 'second_factor_required',
+      message: 'this session lacks the second factor of its person: sign in again',
+    });
+  }
+  if (state === 'pending') {
+    if (PENDING_ROUTES.includes(ctx.path)) return;
+    throw new APIError('FORBIDDEN', {
+      code: 'SIGNIN_REQUIRED',
+      message: 'this workspace requires a second factor: add an authenticator first',
+      reason: 'second-factor',
+    });
+  }
+  if (!PASSKEY_SESSION_ROUTES.includes(ctx.path)) return;
+  try {
+    assertFreshSignIn(signin, SECOND_FACTOR_FRESH_SECONDS);
+  } catch (error) {
+    if (!(error instanceof ORPCError)) throw error;
+    throw new APIError('FORBIDDEN', {
+      code: 'SIGNIN_REQUIRED',
+      message: error.message,
+      reason: 'fresh',
+    });
+  }
+}
+
+/** Whether the person has an authenticator, read now through the library's adapter. */
+export async function hasAuthenticator(
+  adapter: Pick<SessionAdapter, 'findUserById'>,
+  userId: string,
+): Promise<boolean> {
+  const user = (await adapter.findUserById(userId)) as SessionUserLike | null;
+  return user?.twoFactorEnabled === true;
 }
 
 /**

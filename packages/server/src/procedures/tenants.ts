@@ -4,9 +4,11 @@
 // The hand-off (docs/design/part-05.md 2.9, docs/contracts/tenancy.md §6.3) carries the sign-in
 // of the calling session; it is made for a member, or for a person who holds an open invitation
 // to the tenant for their own verified address, and only when the tenant's policy and limits
-// accept that sign-in (else `SIGNIN_REQUIRED` says what is missing).
+// accept that sign-in (else `SIGNIN_REQUIRED` says what is missing). A session that is not full
+// (enrolment-only, or without the second factor its person has) gets no hand-off at all.
 import { normaliseHost, PlatformApiError, platformApi } from '@erp/db';
 import {
+  createAuth,
   handoffPolicy,
   handoffRefusal,
   invitedHere,
@@ -15,6 +17,9 @@ import {
   type UserTenant,
   userTenants,
 } from '../auth/index.ts';
+import { instanceOf } from '../auth/instance.ts';
+import { hasAuthenticator } from '../auth/signin-hooks.ts';
+import { sessionState } from '../auth/signin-session.ts';
 import { resolveWorkspace } from '../domain.ts';
 import type { RequestContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
@@ -91,6 +96,21 @@ export const tenants = {
     if (!user) throw errors.UNAUTHENTICATED();
     const proof = sessionProof(context.session);
     if (!proof) throw errors.UNAUTHENTICATED();
+    // Design 2.10: no hand-off carries a session that is not full. An enrolment-only session
+    // (rule R-B), or one without the second factor its person has now (rule R-A, read again here
+    // for a person who enrolled since the session was read), is told to sign in again.
+    const { internalAdapter } = await instanceOf(context.auth ?? createAuth()).$context;
+    const state = sessionState(
+      {
+        methods: proof.methods,
+        pending: context.session?.pending ?? null,
+        supportStaffId: context.session?.supportStaffId ?? null,
+      },
+      { twoFactorEnabled: await hasAuthenticator(internalAdapter, user.id) },
+    );
+    if (state !== 'full') {
+      throw errors.SIGNIN_REQUIRED({ data: { reason: 'second-factor', secondFactor: true } });
+    }
     // A workspace the user is neither a member of nor invited to is "not found", like an
     // unknown one; so is a `host` that is not this workspace's.
     const target = await handoffTarget(context, input.tenantId, user.id);

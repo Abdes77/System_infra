@@ -5,7 +5,9 @@
 // creates a session. A `self` hand-off carries the sign-in of the platform session it was made
 // from (docs/design/part-05.md 2.9): the tenant takes it only when it satisfies the tenant's
 // policy and limits, and for a member or a person invited under their own verified address; a
-// refusal is a `403`, the token spent. The browser then goes to `next` when it is a safe path on
+// refusal is a `403`, the token spent; so is a hand-off without a second factor to a tenant that
+// requires one, or of a person who has an authenticator (rules R-A and R-B: through the hand-off
+// there is no enrolment-only session). The browser then goes to `next` when it is a safe path on
 // this host, else to `/`. A `support`
 // hand-off (made by the staff API's `support.start`) opens a session as that user which names the
 // staff member and ends one hour after redemption (docs/ARCHITECTURE.md section 11). Before that
@@ -18,6 +20,7 @@ import type { Context } from 'hono';
 import {
   type ClientAuth,
   carriedSignin,
+  createAuth,
   createHandoffSession,
   createSupportSession,
   handoffPolicy,
@@ -27,6 +30,9 @@ import {
   isMember,
   supportSessionEnd,
 } from '../auth/index.ts';
+import { instanceOf } from '../auth/instance.ts';
+import { hasAuthenticator } from '../auth/signin-hooks.ts';
+import { sessionState } from '../auth/signin-session.ts';
 import type { AppEnv, TenantInfo } from '../middleware/context.ts';
 import { fail } from '../middleware/errors.ts';
 import type { RouteModule } from './types.ts';
@@ -91,6 +97,14 @@ async function redeemSelf(
   // within the idle limit of its choice and within the total limit.
   const carried = carriedSignin(proof);
   if (!carried) return fail(c, 'FORBIDDEN');
+  // Rule R-A (design 2.10): a person who has an authenticator now gets no session from a sign-in
+  // without the second factor. The session hook refuses it too; this answers before any row.
+  const { internalAdapter } = await instanceOf(auth ?? createAuth()).$context;
+  const state = sessionState(
+    { methods: carried.methods, pending: null, supportStaffId: null },
+    { twoFactorEnabled: await hasAuthenticator(internalAdapter, handoff.userId) },
+  );
+  if (state !== 'full') return fail(c, 'FORBIDDEN');
   const { policy } = await handoffPolicy(tenant.id, auth);
   if (handoffRefusal(policy, carried) !== null) return fail(c, 'FORBIDDEN');
   let session: Awaited<ReturnType<typeof createHandoffSession>>;

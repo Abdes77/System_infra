@@ -157,7 +157,9 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
 
     if (meta.scope !== 'public') {
       const outcome = await authenticate(c.req.raw, host, requestId, deps.auth);
-      if (!outcome.ok) return fail(c, outcome.status);
+      if (!outcome.ok) {
+        return fail(c, outcome.status, 'data' in outcome ? outcome.data : undefined);
+      }
       ctx = { ...ctx, session: outcome.session, user: outcome.user, actor: outcome.actor };
     }
 

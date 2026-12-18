@@ -39,6 +39,7 @@ import {
   SEND_CODE_PATH,
 } from './rate-limit.ts';
 import {
+  gateSession,
   guardBodies,
   guardSecondFactor,
   hostOf,
@@ -552,13 +553,16 @@ function build(deps: AuthDeps) {
       // At most five codes an hour for one address (sign-in codes and the codes that set a
       // password together), from any client address. The bodies the product never sends are
       // refused; a new password is checked before its code is spent; at most ten wrong passwords
-      // an hour for one address (./signin-hooks.ts, ./rate-limit.ts, design 2.12 and 4.3). An
+      // an hour for one address (./signin-hooks.ts, ./rate-limit.ts, design 2.12 and 4.3). A
+      // session without its person's second factor, and an enrolment-only session outside
+      // enrolment, reach no route that works inside a session (`gateSession`). An
       // invitation is accepted only on its workspace's host. The Stripe webhook is answered
       // here, before the plugin's handler: the signature is verified and the event applied once
       // (../billing/webhook.ts).
       before: createAuthMiddleware(async (ctx) => {
         guardBodies(ctx);
         passwordRules(ctx);
+        await gateSession(ctx as unknown as SessionLookupContext);
         await guardSecondFactor(ctx as unknown as SessionLookupContext);
         await limitCodeRequests(ctx, limitsDb, 'auth');
         await limitPasswordTries(ctx, limitsDb, 'auth');
