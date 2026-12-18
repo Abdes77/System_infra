@@ -22,6 +22,7 @@ import { print } from './print.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
 import { uniqueProcedures } from './records-unique.ts';
+import { schedule } from './schedule.ts';
 import { searchProcedures } from './search.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
@@ -49,6 +50,7 @@ export const procedures = {
   device,
   files,
   inbox,
+  schedule,
   records: { ...records, ...csvProcedures, ...searchProcedures, ...uniqueProcedures },
   members,
   org,
