@@ -112,9 +112,13 @@
       "attempts": 0
     },
     "T10BS10a": {
-      "status": "todo",
-      "attempts": 0,
-      "rescue_child": true
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-18T04:28:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     }
   },
   "known": [
