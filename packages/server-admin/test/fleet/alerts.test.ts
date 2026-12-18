@@ -84,19 +84,30 @@ const rowsOf = (rule: AlertRule) =>
     ),
   );
 
-/** A sender that records each message and sends it as `sendEmail` does; it can be made to fail. */
+/**
+ * A sender that records each message and sends it as `sendEmail` does, with a usage writer that
+ * records every `emails_sent` item it would write; it can be made to fail for every address or
+ * for one.
+ */
 function recordingSender() {
   const sent: Parameters<typeof sendEmail>[0][] = [];
-  let failing = false;
+  const usage: unknown[] = [];
+  let failing: boolean | string = false;
   const send: typeof sendEmail = async (message, options) => {
-    if (failing) throw new Error('provider unreachable');
+    if (failing === true || failing === message.to) throw new Error('provider unreachable');
     sent.push(message);
-    return sendEmail(message, options);
+    return sendEmail(message, {
+      ...options,
+      usage: async (items) => {
+        usage.push(...items);
+      },
+    });
   };
   return {
     send,
     sent,
-    fail: (on: boolean) => {
+    usage,
+    fail: (on: boolean | string) => {
       failing = on;
     },
   };
@@ -483,6 +494,9 @@ describe('email', () => {
       expect(inbox[0]?.text).toContain(alert?.body);
     }
 
+    // Platform mail: no `emails_sent` item for any tenant.
+    expect(sender.usage).toEqual([]);
+
     // A second evaluation of the open alert sends nothing more.
     expect((await evaluateRules({ rules: [r.rule, info.rule], now: later(1), deps })).emailed).toBe(
       0,
@@ -531,5 +545,32 @@ describe('email', () => {
     ]);
     for (const to of OPS) expect(await readFakeInboxSince(to, since)).toHaveLength(1);
     expect((await evaluateRules({ rules: [r.rule], now: later(2), deps })).emailed).toBe(0);
+  });
+
+  it('after a send that failed for one address, retries and still delivers once per address', async () => {
+    const r = testRule('partial', { severity: 'critical' });
+    const sender = recordingSender();
+    const deps = { env: ENV, send: sender.send };
+    r.set([{ key: r.rule.code, subjectId: null, params: { open: 1 } }]);
+    const since = Date.now();
+    sender.fail(OPS[1] ?? '');
+    expect(await evaluateRules({ rules: [r.rule], now: NOW, deps })).toMatchObject({
+      opened: 1,
+      emailed: 1,
+    });
+    expect((await rowsOf(r.rule))[0]?.notified_at).toBeNull();
+
+    sender.fail(false);
+    expect((await evaluateRules({ rules: [r.rule], now: later(1), deps })).emailed).toBe(2);
+    const [row] = await rowsOf(r.rule);
+    expect(row?.notified_at).not.toBeNull();
+    // The first address was sent again under the same key: the provider keeps it to one message.
+    expect(sender.sent.map((m) => m.idempotencyKey)).toEqual([
+      `alert:${row?.id}:0`,
+      `alert:${row?.id}:0`,
+      `alert:${row?.id}:1`,
+    ]);
+    for (const to of OPS) expect(await readFakeInboxSince(to, since)).toHaveLength(1);
+    expect(sender.usage).toEqual([]);
   });
 });
