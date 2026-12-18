@@ -86,6 +86,8 @@ export interface Tenant {
   ownerEmail: string;
   /** The address of the member `ids.memberId` (holds the shared role, as the owner does). */
   memberEmail: string;
+  /** The address of the member `ids.spareId` (holds the shared role; a case may remove them). */
+  spareEmail: string;
   /** Ids of this tenant alone (not shared with the other tenant): an answer to A never holds one. */
   ownIds: string[];
   /** A record type that exists only in the tenant's open draft. */
@@ -979,6 +981,7 @@ async function buildTenant(
     ownerApp,
     ownerEmail,
     memberEmail: email('member'),
+    spareEmail: email('spare'),
     ownIds: [
       ids.tenantId,
       ids.ownerId,
