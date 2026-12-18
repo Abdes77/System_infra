@@ -30,7 +30,8 @@ export const totalsKey = (tenantId: string, q: TotalsQuery) =>
     {
       filter: q.filter ?? null,
       groupBy: q.groupBy ?? null,
-      thenBy: q.thenBy ?? null,
+      // Only a two-level total carries `thenBy`, so a one-level total keeps the key it had.
+      ...(q.thenBy ? { thenBy: q.thenBy } : {}),
       measures: q.measures,
     },
   ] as const;
