@@ -680,6 +680,9 @@ importers:
       '@erp/ui':
         specifier: workspace:*
         version: link:../ui
+      '@erp/workflow':
+        specifier: workspace:*
+        version: link:../workflow
       '@orpc/contract':
         specifier: 'catalog:'
         version: 1.17.3(@opentelemetry/api@1.10.0)

@@ -1,0 +1,90 @@
+// T11DS03: the words of the fleet (contract section 5). Alert titles and bodies, health reasons and
+// the alert email's words come only from `fleet/locales/en.json` through `catalogText`; `{{name}}`
+// is filled from the params; a code without text gets the generic text naming the code.
+import { catalogText } from '@erp/server/emails';
+import { describe, expect, it } from 'vitest';
+import en from '../../src/fleet/locales/en.json' with { type: 'json' };
+import { alertEmailText, alertText, reasonText } from '../../src/fleet/text.ts';
+
+const TENANT = '0190f5c2-7d1e-7a00-8000-00000000abcd';
+const CHECK = '0190f5c2-7d1e-7a00-8000-00000000c0de';
+
+/** The five rules of T11DS03b with the params contract section 6 declares. */
+const RULES: Record<string, Record<string, string | number>> = {
+  tenant_bad: { tenantId: TENANT, reason: 'errors_high', refreshedAt: '2026-12-17T10:00:00.000Z' },
+  worker_down: { databaseId: 'main', kind: 'staff' },
+  jobs_failing: { open: 27 },
+  isolation_defect: { databaseId: 'main', defects: 3, checkId: CHECK },
+  credits_pending: { month: '2026-11' },
+};
+
+describe('alertText', () => {
+  it('has a title and a body for each rule of the track, filled from its params', () => {
+    for (const [code, params] of Object.entries(RULES)) {
+      const { title, body } = alertText(code, params);
+      expect(title, code).not.toMatch(/\{\{/);
+      expect(body, code).not.toMatch(/\{\{/);
+      expect(title, code).not.toBe(alertText('test_none', {}).title);
+      // Every placeholder of the catalog text is a declared param, and every value shows up.
+      const source = (en.alerts as Record<string, { title: string; body: string }>)[code];
+      const names = [...`${source?.title} ${source?.body}`.matchAll(/\{\{(\w+)\}\}/g)].map(
+        (m) => m[1],
+      );
+      for (const name of names) expect(Object.keys(params), `${code}: ${name}`).toContain(name);
+      for (const value of Object.values(params)) {
+        expect(`${title} ${body}`, `${code}: ${value}`).toContain(String(value));
+      }
+    }
+  });
+
+  it('fills {{name}} from the params and leaves a missing one as written', () => {
+    expect(alertText('jobs_failing', { open: 42 }).body).toContain('42 background jobs');
+    expect(alertText('credits_pending', { month: '2026-10' }).title).toBe(
+      'Service credits of 2026-10 are not applied',
+    );
+    expect(alertText('credits_pending', {}).title).toContain('{{month}}');
+  });
+
+  it('gives a code without text the generic text naming the code', () => {
+    const { title, body } = alertText('test_no_text_here', { open: 1 });
+    expect(title).toBe(
+      catalogText({ en }, 'alerts.unknown.title', 'en', { code: 'test_no_text_here' }),
+    );
+    expect(title).toContain('test_no_text_here');
+    expect(body).toContain('test_no_text_here');
+    // `unknown` itself and a code that is not a code get the generic text too, never raw input.
+    expect(alertText('unknown').title).toBe('Alert unknown');
+    const odd = alertText('Not <a> code', {});
+    expect(odd.title).toBe('Alert ?');
+    expect(odd.body).not.toContain('<a>');
+  });
+
+  it('falls back to English for another language', () => {
+    expect(alertText('jobs_failing', { open: 3 }, 'de-AT')).toEqual(
+      alertText('jobs_failing', { open: 3 }, 'en'),
+    );
+  });
+});
+
+describe('reasonText', () => {
+  it('has a text for each health reason of T11DS02', () => {
+    expect(reasonText('errors_high', { value: 61 })).toBe('61 server errors in the last 7 days');
+    expect(reasonText('jobs_failing', { value: 4 })).toContain('4 background jobs');
+    expect(reasonText('near_limit', { metric: 'records', value: 95, limit: 100 })).toBe(
+      'records is at 95 of its limit of 100',
+    );
+    expect(reasonText('inactive')).toBe(en.reasons.inactive);
+    expect(reasonText('unreadable')).toBe(en.reasons.unreadable);
+  });
+
+  it('gives an unknown reason the generic text naming it', () => {
+    expect(reasonText('test_reason')).toBe('Reason test_reason');
+    expect(reasonText('no such reason')).toBe('Reason ?');
+  });
+});
+
+describe('alertEmailText', () => {
+  it('has the link label and the footer reason', () => {
+    expect(alertEmailText()).toEqual({ linkLabel: en.email.linkLabel, reason: en.email.reason });
+  });
+});
