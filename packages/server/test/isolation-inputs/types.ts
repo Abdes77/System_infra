@@ -91,6 +91,17 @@ export interface TenantIds {
   inboxMessageId: string;
   /** An outbound message of the conversation whose send failed (`failed`). */
   inboxFailedMessageId: string;
+  /**
+   * The website source of this tenant alone (`knowledge.sources.*`), seeded `ready` with plain SQL
+   * (no crawl queued); its host is `www.<subdomain>.example.com`.
+   */
+  knowledgeSourceId: string;
+  /** Read again before every call: the `version` of `knowledgeSourceId`. */
+  knowledgeSourceVersion: number;
+  /** A fact of this tenant alone (`knowledge.items.*`), written by a person; it names the tenant. */
+  knowledgeItemId: string;
+  /** Read again before every call: the `version` of `knowledgeItemId`. */
+  knowledgeItemVersion: number;
   /** A published configuration version; tenant B has versions tenant A does not have. */
   version: number;
   /** Read again before every call: the open draft's `rev`. */

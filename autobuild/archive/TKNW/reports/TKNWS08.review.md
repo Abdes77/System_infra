@@ -1,0 +1,18 @@
+No changes needed.
+
+What I checked (diff 9b8c2499..7786bed1, step TKNWS08 "Retrieval"):
+
+- **Reuse (rule 15, MUST check).** The ranking, stop words, intents, `PER_INTENT`/`INTENT_BONUS` and tie-breaks are not written again. `retrieve.ts` calls `rankFacts`, `searchTerms`, `askedCategories` and `byDisplayOrder` of `@erp/knowledge`. No other retrieval over `tenant.knowledge_items` exists on main: I grepped for `ts_rank`, `searchTerms`, `askedCategories` and the table name. There is no raw connection. Both functions read through `getTenantDb(tenantId).read`.
+- **Safe tsquery.** The only text that reaches `to_tsquery('simple', $2)` is the words of `searchTerms`, which are `[a-z0-9]` runs. `prefixQuery` filters them again with `/^[a-z0-9]+$/` and quotes each one. The tsquery is sent as a bound parameter. A word over 2047 characters gives only a NOTICE in PostgreSQL 16. It does not throw (I checked with psql). The tests cover search syntax compared with its plain words, an injection string, and operator-only text.
+- **Tenant and archive filters.** Every query has `tenant_id = tx.tenantId` (the table also has RLS through `tenant_fn.protect`) and `archived_at is null`. The tests cover tenant B's facts with the same words, in both directions, and archived facts in both functions.
+- **Against the source** (cloned at 5e75fe36). `FACTS` is identical to the source's (origins mixed as the brief asks, `isCore` became `pinned`, `status` became `archived_at`). The source's questions are kept with their expected facts. I found no edited expected answers. The intent read takes the first `PER_INTENT` facts per asked category instead of the source's single `limit(PER_INTENT * asked.length)`. This is a superset of what `rankFacts` may take for each category; it is recorded under the builder's deviations. The word-match read takes 100 rows, where the source took 20. That is also a superset.
+- **coreFacts.** It returns pinned facts and facts of `CORE_CATEGORIES`, not archived, at most 60. The final order is `byDisplayOrder` in JS. When more than 60 facts qualify, pinned facts are kept first; this is recorded in DECISIONS. The order is the same on every call (it ends on id). The tests check the exact order, byte-for-byte stability, the 60 cap, manual and import before website, and a pinned fact outside the core categories surviving the cap.
+- **The KPI test measures what it claims.** `retrieve.ts` has no cache. The 5 warm-up calls are excluded from the timings. The 50 measured calls use questions the warm-up did not ask. The test asserts 500 active facts. The p95 is always printed, and checked only with `KNOWLEDGE_KPI=1`, as the brief says. The 90 % share is checked always.
+- **Limit.** The default is 8. The limit is clamped to 1..20, and non-integers are floored. These are tested.
+- **Interfaces.** `KnowledgeFact` is `{ id, category, title, content, origin, pinned }`. `index.ts` exports `coreFacts`, `retrieveKnowledge` and `KnowledgeFact`. Both match `docs/design/part-37.md` section 10.
+- **Licences and records.** The `THIRD_PARTY.md` rows for `retrieve.ts` and for the set and its test are present. The source files carry no copyright notice to keep. Nothing is copied from n8n or the SPEC section 4 projects. `KNOWLEDGE_KPI` is in `.env.example`. The DECISIONS lines are added at the end of the file. No frozen contract file, migration, `packages/knowledge/**` or `e2e/**` file was changed.
+
+Commands run:
+- `KNOWLEDGE_KPI=1 pnpm test packages/server/test/knowledge/retrieve.test.ts`: 10 passed.
+- `pnpm check:licences`: `licences ok: 771 packages`.
+- `pnpm verify`: `verify: ok in 685.4 s`, exit 0.

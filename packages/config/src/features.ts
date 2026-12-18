@@ -238,6 +238,15 @@ export const FEATURES = [
     description:
       'Exports of a report page to a PDF or a spreadsheet, made in a job and kept in "My files"; off unless granted',
   },
+  {
+    key: 'knowledge.core',
+    description:
+      'The knowledge base: facts about the business kept by administrators and read by AI features; off unless granted',
+  },
+  {
+    key: 'knowledge.crawl',
+    description: "Reading the workspace's own website into knowledge facts; off unless granted",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];
