@@ -16,6 +16,7 @@
     "REP.2": "packages/server/test/security runs in the isolated node project; pnpm verify stays under 1,000 s",
     "REP.3": "tools/tenant-restore/test/cli.test.ts \"capture needs the fake source\" repaired by its cause (chain session, 18 December): passes 10 of 10 under load, no assertion lost, no timeout raised",
     "REP.4": "config.resolved pages never name a field the caller may not read (effective policy, as the rest of config.resolved); isolation test fails on the old code; independent review (chain session, 18 December)",
+    "REP.5": "a tenant-scoped drain or dispatch never claims or runs another tenant's job (checked by test on the worker path; fixed by cause if not); runJobsUntilIdle honours its tenantIds (chain session, 18 December)",
     "Q33.1": "Migration 3300: platform.record_type_moves, record_type_move_settings, platform_api.record_type_move_report and record_type_moves_for (design 3.1)",
     "Q33.2": "Migration 3301: tenant.record_type_placements, record_type_columns, record_type_move_dirty, protected, with row factories and extras; frozen catalog tests pass unchanged",
     "Q33.3": "The database enforces the transitions of design 2.10 and the migrator-only changes, and bumps rev on every placement or column change",
@@ -1110,6 +1111,73 @@
       }
     },
     {
+      "id": "TS10AS16",
+      "title": "Check by test: a tenant-scoped drain never claims or runs another tenant's job (isolation, independent review)",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A MUST isolation check assigned by the chain session (18 December): prove on the real worker path that a tenant-scoped drain never touches another tenant's job, fix by cause if it does; tenant isolation, so opus at high with an independent opus-high review (REQUIREMENTS section 12; Fable owed).",
+      "depends_on": [
+        "TS10AS00"
+      ],
+      "covers": [
+        "REP.5"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/jobs packages/server/test/isolation",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        "grep -q '^- TS10AS16' docs/DECISIONS.md && grep -Eq 'Verify time: [0-9]+(\\.[0-9]+)? s' autobuild/reports/TS10AS16.md"
+      ],
+      "protect": [
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/accept/test",
+        "tools/contract",
+        "tools/kpi",
+        "tools/test/under-load.mjs",
+        "tools/test/count.mjs",
+        "tools/test/count-baseline.json",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        ".env.test",
+        ".env.test.split",
+        "tools/db/global-setup.mjs",
+        ".github",
+        "packages/db/migrations",
+        "tools/checks",
+        "tools/db",
+        "package.json",
+        "vitest.config.ts",
+        "packages/db/src/generated",
+        "packages/db/test/generated",
+        "docs/contracts",
+        "tools/contract-frozen.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
       "id": "TS10AS07",
       "title": "Status command (pnpm db:typemoves status) and the hourly generated-migrations workflow",
       "milestone": "M3",
@@ -1458,7 +1526,8 @@
         "TS10AS07",
         "TS10AS08",
         "TS10AS09",
-        "TS10AS15"
+        "TS10AS15",
+        "TS10AS16"
       ],
       "covers": [
         "Q33.10",
