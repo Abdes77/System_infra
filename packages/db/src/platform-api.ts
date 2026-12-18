@@ -18,7 +18,9 @@ import type {
   HandoffStaff,
   HandoffTicket,
   Json,
+  JsonObject,
   ListedDomain,
+  OAuthState,
   PlatformApi,
   PlatformErrorCode,
   Row,
@@ -56,6 +58,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'DOMAIN_NOT_FOUND',
   'UNKNOWN_PROVIDER',
   'ROUTE_TAKEN',
+  'OAUTH_STATE_LIMIT',
 ]);
 
 type Sql = ReturnType<typeof postgres>;
@@ -158,6 +161,13 @@ const domainOf = (r: Row): CustomDomain => ({
   hostname: r.hostname as string,
   status: r.status as CustomDomain['status'],
   verifiedAt: r.verified_at as Date | null,
+});
+
+/** A row of `oauth_state_peek` or `oauth_state_take`. */
+const oauthStateOf = (r: Row): OAuthState => ({
+  tenantId: r.tenant_id as string,
+  connectionId: r.connection_id as string,
+  codeVerifierBox: r.code_verifier_box as JsonObject,
 });
 
 const emailDomainOf = (r: Row): EmailDomain => ({
@@ -493,6 +503,20 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         createdAt: r.created_at as Date,
       }));
     },
+    async oauth_state_put(stateHash, tenantId, connectionId, box) {
+      await rows(
+        'select platform_api.oauth_state_put($1::text, $2::uuid, $3::uuid, $4::text::jsonb)',
+        [stateHash, tenantId, connectionId, jsonText(box)],
+      );
+    },
+    async oauth_state_peek(stateHash) {
+      const r = await first('select * from platform_api.oauth_state_peek($1::text)', [stateHash]);
+      return r ? oauthStateOf(r) : null;
+    },
+    async oauth_state_take(stateHash) {
+      const r = await first('select * from platform_api.oauth_state_take($1::text)', [stateHash]);
+      return r ? oauthStateOf(r) : null;
+    },
     async module_setting_presets_of(preset) {
       const result = await rows('select * from platform_api.module_setting_presets_of($1::text)', [
         preset,
@@ -508,6 +532,27 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         tenantId,
       ]);
       return ((r as Row).preset as string | null) ?? null;
+    },
+    async schedule_route_claim(tenantId, kind, externalId, connectionId) {
+      await rows(
+        'select platform_api.schedule_route_claim($1::uuid, $2::text, $3::text, $4::uuid)',
+        [tenantId, kind, externalId, connectionId],
+      );
+    },
+    async schedule_route_release(tenantId, kind, externalId) {
+      const r = await first(
+        'select platform_api.schedule_route_release($1::uuid, $2::text, $3::text) as released',
+        [tenantId, kind, externalId],
+      );
+      return (r as Row).released as boolean;
+    },
+    async schedule_route_find(kind, externalId) {
+      const r = await first('select * from platform_api.schedule_route_find($1::text, $2::text)', [
+        kind,
+        externalId,
+      ]);
+      if (!r) return null;
+      return { tenantId: r.tenant_id as string, connectionId: r.connection_id as string };
     },
     async email_send_find(providerId) {
       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);
@@ -577,6 +622,10 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         currency: r.currency as string,
         rate: r.rate as string,
       }));
+    },
+    async design_default() {
+      const r = await first('select platform_api.design_default() as pack');
+      return String((r as Row).pack);
     },
   };
 }

@@ -10,7 +10,7 @@
 // `auth.verification` counters, so every instance of the server sees it.
 import { schemas } from '@erp/api-contract';
 import type { LocalizedText } from '@erp/config';
-import { authDb, ForbiddenError, ValidationError } from '@erp/db';
+import { ForbiddenError, ValidationError } from '@erp/db';
 import { ExprError, NotFoundError, type RecordRow } from '@erp/records';
 import { z } from 'zod';
 import {
@@ -21,7 +21,7 @@ import {
   type ModelToolResult,
   type ModelTools,
 } from '../adapters/model.ts';
-import { countRequest } from '../auth/rate-limit.ts';
+import { countDaily, DEFAULT_DAILY_REQUESTS } from '../ai-limit.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 
@@ -30,11 +30,11 @@ export const MAX_STEPS = 6;
 export const MAX_CALLS_PER_STEP = 4;
 /** The most rows one `list_records` call returns. */
 export const LIST_LIMIT = 50;
-/** The daily limit when `limits.aiRequests` is not set. */
-export const DEFAULT_DAILY_REQUESTS = 200;
+/** The daily limit and its counter live in `../ai-limit.ts`, shared with the inbox's AI turn. */
+export { countDaily, DEFAULT_DAILY_REQUESTS };
+
 /** Text values longer than this are cut in tool results. */
 const MAX_TEXT = 500;
-const DAY_SECONDS = 24 * 60 * 60;
 
 export const SYSTEM_PROMPT = [
   'You answer questions about the records of one workspace. You can only read: use the tools describe_schema, list_records and totals, nothing else exists.',
@@ -208,22 +208,6 @@ export async function runAsk(
     conversation.push({ role: 'tool', results });
   }
   return { answer: '', stopped: 'step_limit', steps: MAX_STEPS, tokens: spent.tokens };
-}
-
-/** The UTC day of a time as `YYYY-MM-DD`. */
-const dayOf = (at: Date): string => at.toISOString().slice(0, 10);
-
-/** Counts one request of the tenant today; false when the daily limit is already used up. */
-export async function countDaily(
-  tenantId: string,
-  limit: number,
-  at: Date = new Date(),
-): Promise<boolean> {
-  const decision = await countRequest(authDb(), 'auth', `ai-requests:${tenantId}:${dayOf(at)}`, {
-    window: DAY_SECONDS,
-    max: limit,
-  });
-  return decision.allowed;
 }
 
 export const ai = {

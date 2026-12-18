@@ -17,14 +17,16 @@ import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { testApp } from '@erp/server/testing';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { changesSomething } from '../../src/audit.ts';
+import { setIsolationCheckForTests } from '../../src/fleet/isolation.ts';
 import {
   ADMIN_TEST_HOST,
   type StaffTestSession,
   signInStaff,
   staffApp,
 } from '../../src/testing.ts';
+import { fakeIsolationSeam } from '../fleet/isolation-seam.ts';
 import { COMPANY, COMPANY_FIELDS, crmWorkspace, unique, type Workspace } from './support.ts';
 
 const owned = vi.hoisted(() => ({
@@ -66,8 +68,16 @@ const LAST = ['tenants.close', 'tenants.delete'];
 const staff = staffApp();
 let ws: Workspace;
 let owner: StaffTestSession;
+/** `isolation.run` succeeds here through the seam, never with the real probe. */
+const isolation = fakeIsolationSeam('nrd');
+
+afterAll(async () => {
+  setIsolationCheckForTests(null);
+  await isolation.cleanup();
+});
 
 beforeAll(async () => {
+  setIsolationCheckForTests(isolation.options);
   ws = await crmWorkspace();
   owned.ids.add(ws.tenantId);
   owner = await signInStaff('owner');
@@ -204,6 +214,17 @@ describe('no record data in a staff answer', () => {
       'tenantRestore.cancel': { runId: newId() },
       'tenantRestore.get': { runId: newId() },
       'tenantRestore.list': { tenantId },
+      // The fleet: the tenant's health and alerts, the checks; no alert of that id to acknowledge.
+      'fleet.overview': undefined,
+      'fleet.health': { tenantId, days: 90 },
+      'alerts.list': { tenantId, state: 'all' },
+      'alerts.acknowledge': { id: newId() },
+      'isolation.checks': { limit: 5 },
+      'isolation.run': undefined,
+      // The platform default is read; the change is refused (an unknown key), so the shared row
+      // other files assert is never written here.
+      'design.platformGet': undefined,
+      'design.platformSet': { pack: 'no-such-pack' },
       // Presets of module settings hold no record data; `set` names no declared module and is
       // refused, `remove` of a value that is not there and `assign` succeed.
       'staff.settingPresets.list': { preset: 'sentinel-test' },
@@ -262,6 +283,15 @@ describe('no record data in a staff answer', () => {
     });
     expect(refusal('credits.hold')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
     expect(refusal('credits.waive')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    // The fleet's write without an alert answers NOT_FOUND; the check (fake probe) succeeded.
+    expect(refusal('alerts.acknowledge')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    expect(succeeded).toEqual(
+      expect.arrayContaining(['fleet.overview', 'fleet.health', 'alerts.list', 'isolation.run']),
+    );
+    expect(refusal('design.platformSet')).toMatchObject({
+      status: 422,
+      data: issue('pack', 'unknown_pack'),
+    });
 
     // The export is the one answer with record data: the archive holds the sentinel.
     const exported = await staff.fetch(

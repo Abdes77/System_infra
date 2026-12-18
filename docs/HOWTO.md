@@ -29,6 +29,20 @@ Use this when a background job or a part of the server needs a PDF or an e-mail 
 3. Pass `strict: true` for a document that must be whole (an invoice): a field the person may not see (`print_hidden_field`) or an image that could not be inlined (`print_image_missing`) throws `PrintStrictError` with the field ids instead of printing blank.
 4. For an e-mail call `renderEmailTemplate`; it gives the subject, HTML and text of a page whose root is `email.document`, built for the recipient.
 5. To keep the file for a person, call `createOutput` inside your change and queue the job `print.render` with the output id (see `procedures/print.ts` for how `print.render` does it); the job writes the file, the audit row and the event, and the person finds it under `print.outputList`. Do not write to `tenant.print_outputs` any other way.
+
+## How to build a report page
+
+A report is an ordinary page with `report.*` blocks; there is no report object (track T10B, `docs/ARCHITECTURE.md`, "Report pages and exports"). The screens for it are deferred (`autobuild/UI_DEFERRED.md`), so today a page is written as configuration data and tested through the API and the print path.
+
+1. **Variables.** In the page body declare the parameters as `vars` (`PageVariable`: `name`, `type` of `text`, `number`, `boolean`, `date` or `id`, optional `initial`). A period is two `date` variables (for example `from` and `to`). The block `report.params` sets them (items of kind `period`, `record`, `choice`, `user`, `text` or `number`; a period item names `fromVar`, `toVar` and an `initial` period such as `last12Months`, which applies only while both are null). The export sends the values of these variables and nothing else.
+2. **Blocks.** Put the blocks under the page root: `report.table` (`groupBy`, optional `thenBy`, `measures` of `count`, `sum` or `avg` with a `key`, `calculated` columns, `sort`, `totalRow`), `report.pivot` (`groupBy`, `thenBy`, one `measure`, `maxColumns`, at most 50), `report.chart`, `report.compare` (this period against the earlier one), `report.list` and `report.export`. Each names a `typeId` and an optional `filter` (JSON, never code). Every settings property has a title and a label key; use the settings files in `packages/print/src/report/settings/` as the list of what a block accepts.
+3. **Range.** To limit a block by a period, set its `range` to `{ fieldId, fromVar, toVar }`: a `date` or `date-time` field and the two variables. Both days are included. The block adds the two conditions after its own filter; do not write them into `filter`. `report.compare` reads the same range and compares it with the earlier one (`comparisonRange`).
+4. **Measures and calculated columns.** A measure is `{ key, fn, field?, label? }` as the block `figure` has it. A calculated column is `{ key, label, formula, format }` (`number`, `money` or `percent`) and its formula uses the measure keys as names (lower case with digits and underscores: a key with capitals cannot be named). A column that is wrong prints empty and the export counts it.
+5. **Export block.** `report.export` lists `formats` (`pdf`, `xlsx`) and the paper of the PDF (`A4` by default, or `Letter`; `orientation`). It prints nothing; it is what the screen offers, and the export reads the page's paper from it.
+6. **Export from code.** Call the procedure `reports.export` with `{ pageId, vars, format }` (feature `reports.export`); it queues the job `reports.export.pdf` or `reports.export.xlsx` and answers `{ outputId }`; the person is told by the notification `report.ready` or `report.failed` and finds the file in their files. From a block use `useReports().exportPage({ format })`. From server code you may create the output row (`source = 'report'`) and queue the job in your own change, as part 8 may; never write `tenant.print_outputs` any other way, and never call `exportReport` as the system.
+7. **Texts.** The words a report prints come from the paper catalog (`reports` in `packages/server/src/print/locales/en.json`) and its settings labels, notices and errors from the screen catalog (`reports` and `records:report.<name>.settings.<key>` under `records.report` of `packages/i18n/locales/en.json`); add both for a new setting. `packages/print/test/report/labels.test.ts` fails on a missing one.
+8. **Tests to copy.** `packages/print/test/report/table.test.ts` (settings, needs, print, sheet, hidden column), `range.test.ts`, `calc.test.ts` and `sheets.test.ts`, built on the fake context of `packages/print/test/blocks/fake-ctx.ts` and `packages/print/test/report/fixtures.ts`; for the server side `packages/server/test/reports/export.test.ts` and `support.ts`. Then run `pnpm verify`.
+
 ## Add a record type to the CRM template
 
 1. Add `templates/crm/objects/<type>.json` next to `company.json` and `deal.json`: fields, with
@@ -262,6 +276,13 @@ of its `StepOutcome`, and fails only with a code of `RUN_ERROR_CODES` (`src/work
 text is in the catalog namespace `workflows`. A step type that changes anything is also added to
 `WRITING_STEP_TYPES` in `steps/index.ts`, so its run waits as `paused` while the tenant cannot write.
 Add one import line to `steps/index.ts`. End with `pnpm test packages/workflow` and `pnpm verify`.
+The editor's logic (`@erp/workflow/editor`, track T08D) needs the new type too: give it its fresh
+step in `workflowStarterStep` (`packages/workflow/src/editor/starters.ts`); the starter test loops
+over `stepTypes()` and fails for a type without one. Its sample in the generator `test/gen.ts` is
+what the random edits of `test/editor/tree-random.test.ts` insert, so the edit model is covered for
+it as well. The lanes of a branching type follow from its outcomes in `src/next.ts` (`outcomesOf`):
+a new outcome name changes `StepOutcome`, and with it `WorkflowTreeLaneMember` of
+`src/editor/tree.ts`, besides the files named above.
 
 ## Call a workflow from outside
 
@@ -366,7 +387,8 @@ A connector is one file in `packages/server/src/connectors/types/` that calls `d
 1. Write the file: a `key`, a `feature`, `settings` and `secrets` (names and label keys), the
    operations with `build` (returns method, URL and body; secrets only as `{{secret:<name>}}`),
    `output`, and `test`. The host is fixed by the connector or by a setting that `policyFor` turns
-   into the exact host list; no host comes from a record or an input. OAuth is not supported.
+   into the exact host list; no host comes from a record or an input. A connector that signs in with OAuth 2 also
+   follows "Add a connector with OAuth" below.
 2. Add one line for it to `packages/server/src/connectors/types/index.ts`.
 3. Add its feature key in `packages/config/src/features.ts` (it starts off; see "Add a feature key").
 4. Add its texts to `packages/server/src/connectors/locales/en.json` in namespace `connectors`
@@ -374,6 +396,46 @@ A connector is one file in `packages/server/src/connectors/types/` that calls `d
 5. Test it against `startTestServer` of `@erp/server/testing` with the gate's test egress, as
    `packages/server/test/connectors/` does: one case for each operation, a refusal case, and a
    check that no secret appears in the answer. Then run `pnpm verify`.
+
+## Add a connector with OAuth
+
+A connector signs in with OAuth 2 when its `defineConnector` call has an `oauth` member
+(`ConnectorOAuth` in `packages/server/src/connectors/registry.ts`). Do the steps of "Add a connector",
+then these.
+
+1. Add `oauth` with these fields:
+   - `flow`: `'code'` (authorization code with PKCE S256, a person signs in) or `'client_credentials'`
+     (no person, no browser).
+   - `authorizeUrl`: where the browser goes; only for `code`.
+   - `tokenUrl`: the vendor's token endpoint.
+   - `scopes`: a list of scope tokens, sent joined by one space.
+   - `clientIdEnv`, `clientSecretEnv`: the names of the environment variables of the platform's app at
+     the vendor, `OAUTH_<VENDOR>_CLIENT_ID` and `OAUTH_<VENDOR>_CLIENT_SECRET`.
+   - `extraParams`: more parameters of the authorize URL (never one the flow sets itself).
+   - `revokeUrl`: the RFC 7009 revocation endpoint, when the vendor has one; it is called when the
+     connection is removed.
+   - `clientAuth`: how the client proves itself at the token and revoke URLs, `'basic'` (default) or
+     `'body'`.
+2. The fixed-host rule: an OAuth connector needs `hosts.fixed` (not `fromSetting`), and
+   `authorizeUrl`, `tokenUrl` and `revokeUrl` must be `https` on one of those hosts, with no port,
+   user info or fragment (`defineConnector` throws otherwise); the gate sends every call, so no
+   host comes from a record or input.
+3. The names `oauthAccessToken`, `oauthRefreshToken`, `oauthClientBasic` and `oauthClientSecret`
+   (`OAUTH_SECRET_NAMES`) are reserved: the platform writes them into the connection's secret box;
+   the connector declares none of them. An operation sends the token as
+   `Bearer {{secret:oauthAccessToken}}` (an `Authorization` header); the platform refreshes the token
+   before the call when it runs out within 60 seconds.
+4. Environment: set `OAUTH_<VENDOR>_CLIENT_ID` and `OAUTH_<VENDOR>_CLIENT_SECRET` in the host's
+   environment. Their names are in `.env.example`; the values never go into the repository.
+5. Register one redirect URL at the vendor: `https://<platformAppHost()>/api/connections/oauth/callback`
+   (in production `app.<APP_DOMAIN>`). It is the same for every tenant and every connector.
+6. A connector with `oauth` is usable only when `connectors.oauth` and its own feature are on
+   (`oauthUsable`); both start off. Its sign-in and token refresh also need `connectors.core`
+   (`oauthFlowUsable`). Client-credentials connectors use the platform's app. A connector
+   whose vendor account is chosen by a tenant setting needs its own review.
+7. Test it with the fake vendor of `packages/server/test/connectors/oauth-fake.ts`:
+   `defineFakeOAuthConnector` gives a connector on a fake authorize, token, revoke and API server
+   behind the gate's test egress. See `oauth.test.ts` in the same folder for the flow, refresh and revoke.
 
 ## Call an outside system
 
@@ -420,6 +482,7 @@ fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 | `pnpm i18n:test-language`, `pnpm test:live <name>` | regenerates `ar-XB` from `en`; one live check |
 | `pnpm email:orphans [--remove]` | lists the domains the email provider holds that no row of `platform.email_domains` holds, and with `--remove` deletes them (`docs/RUNBOOK.md`, "Orphan domains at the email provider") |
 | `pnpm test:live email-domain` | adds `LIVE_EMAIL_DOMAIN` at the provider, prints its DNS records, verifies it once they exist, sends one message to `LIVE_EMAIL_TO`, removes it; skipped without the keys |
+| `pnpm test:live schedule-calendly` | calls `current_user` and `event_types` of Calendly with `CALENDLY_LIVE_TOKEN`; skipped without it |
 | `node tools/checks/findings.mjs --report [--write]` | checks `docs/BUILD_REPORT.md` against the findings file (summary line, rows, the checklist item of an open finding); `--write` rewrites the summary line, the wrong cells and the missing rows first |
 | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
 | `pnpm secrets:key [kid]` | prints one master key `<kid>:<base64>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`) |
@@ -486,6 +549,7 @@ track's branch, then run `pnpm verify`.
    `node tools/checks/findings.mjs --report --write`.
 5. Never keep both sides of these generated lines in a conflict: the commands above write them
    again.
+6. Run `pnpm api:openapi` and commit `packages/api-contract/openapi/v1.json` if it changed.
 
 ## Add a job
 
@@ -905,6 +969,35 @@ Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. Th
 - **Allowed repairs** of a slow or fragile test (see "Write a test that runs beside the whole suite"): setup repeated per case that no case changes goes once per file; a walk over every tenant of the shared database is narrowed to the file's own tenants; sleeping or polling on a real timer becomes an injected clock, fake timers or waiting on the event; a whole inbox read becomes `readFakeInboxSince`; a server, `tsx` process or scratch database per case happens once per file or comes from the template. Product source only for a test's cause, behaviour-identical, and never permissions, `packages/db/src`, `packages/records/src`, sign-in or migrations.
 - **Forbidden:** fewer rounds, cases, rows, users, `numRuns` or loop bounds; a removed or weaker assertion; a skip, `only`, `todo`, `skipIf`, `fails`, retry or timeout; renaming a file to `*.slow.test.ts` or moving it out of the vitest projects; any change to the verify runner, the checks, the vitest configuration, the global setup, `package.json`, `turbo.json` or `.env.test*` without a recorded reason.
 
+## Send a feed subject
+
+A subject tells open browsers that something other than a record changed (for example a
+notification), so they can re-read it within about 15 seconds.
+
+1. Add `feed: { subject, userId? }` to the event you give `commitChange`, next to `topic` and
+   `payload`. `subject` matches `^[a-z][a-z0-9_.]{0,39}$` (lower case, digits, `_` and `.`). With
+   `userId` (a UUID) only that user's browsers hear it; without, everyone's in the tenant. A
+   malformed `feed` throws `InvalidChangeError` and the whole change is refused. The subject row
+   is written in the same transaction as the change, and holds no payload.
+2. `feed.all` is reserved: it makes every browser of the tenant re-read everything (the tenant
+   restore writes it). Do not send it from other code.
+3. In the browser listen with `useFeedSubject(subject, onChange)` from `@erp/runtime`; it calls
+   `onChange` when an answer lists the subject (or `feed.all`), and not after unmount. `onFeed`
+   gives every answer. Nothing is heard unless the tenant has the key `changes.feed`.
+
+## Switch on AI replies for a channel
+
+The AI answers only where the tenant has the feature, the AI is switched on in its settings, and the channel's mode allows it. Do the steps in this order.
+
+1. **Feature.** Switch the feature key `inbox.ai.reply` on for the tenant (it starts off; in the admin app or `overrides.setFeature`, see the runbook). The inbox itself (`inbox.core`) and the channel's own key must be on already.
+2. **Settings.** Call `inbox.ai.settings.set` with `expectedVersion` (from `inbox.ai.settings.get`) and `settings` with `enabled: true`, plus the persona, hours, prices, topics to avoid and handoff rules. A value that does not parse answers `VALIDATION` with its path; a stale version answers `CONFLICT`. It needs the grant `customize`.
+3. **Channel mode.** Call `inbox.channels.update` with `aiMode: "draft"` first: the AI writes a draft that a member approves (`inbox.messages.approveDraft`, optionally with edited text) or discards (`inbox.messages.discardDraft`). Read a few drafts, then set `aiMode: "auto"` so the AI sends its replies. `"off"` stops it on that channel.
+4. **A member takes over.** `inbox.conversations.takeOver` holds the lead's conversations for `handoff.autoReleaseMinutes` (default 24 hours) or, with `until: "released"`, until a member gives them back. Sending a message as a member does the same by itself. The caller must be able to read and update the conversation.
+5. **Give back.** `inbox.conversations.release` lifts the hold; where a customer message is unanswered a turn starts. A hold held by someone whose conversation the caller cannot update stays.
+6. **STOP and START.** A customer who writes one of the `optOut.stopWords` (default includes STOP) gets one confirmation and no more AI replies; one of the `startWords` (START) lifts it.
+
+Test it with the test channel (`inbox.test.receive`); no model account is needed in tests, they use the AI SDK's mock model.
+
 ## Evaluate an AI feature with @erp/ai-evals
 
 1. Bot: write a `BotPort` (`{ label, reply({ scenario, conversation, now }) }` returning `{ text, actions, facts?, outcome? }`) that calls the feature. It lives in a server test folder (for example `packages/server/test/<feature>/eval/`), because `@erp/ai-evals` cannot import the server.
@@ -976,6 +1069,41 @@ Rotation, one key at a time:
 3. Switch the private key to the new value in the signing environment variable.
 4. Remove the old public key from the lists once no message signed with it can still arrive (more than the 300 s skew).
 
+## Add an alert rule
+
+A rule (track T11D; `docs/ARCHITECTURE.md`, "The fleet tick, health and alerts") says which
+conditions are true now; the engine opens, updates and resolves alerts and emails the serious ones.
+Put the rule in `packages/server-admin/src/fleet/alert-rules.ts` (or a file of your track next to it).
+
+1. Declare it with `defineAlertRule({ code, severity, subjectKind, everySeconds, params, evaluate })`.
+   The `code` starts with the subject of your work group and is one word in lower case with
+   underscores; `severity` is `info` (shown only), `warning` or `critical` (both are emailed to
+   `ALERT_EMAILS`); `subjectKind` is `platform`, `database`, `tenant`, `rollout` or `operation`;
+   `everySeconds` is the interval of one evaluation (the part claims each interval once, however many
+   processes tick).
+2. `evaluate(ctx)` returns the conditions that are true now: `{ key, subjectId, params }`. The `key`
+   identifies the thing (`<code>` alone for the platform, `<code>:<id>` otherwise): one open alert
+   exists per key. Every param is declared in `params` with a kind, and only these are allowed:
+   numbers (`count`, `number`), `day`, `month`, `time`, ids (`uuid`, `databaseId`) and codes from a
+   closed list (an array of strings). Never put a name, an address, a message, a subdomain or any
+   record value in a param or a key: `raiseAlert` throws a `TypeError` and writes nothing. Read only
+   what the platform may read (platform tables, queue counts, snapshots), never tenant records.
+3. Add the texts to `packages/server-admin/src/fleet/locales/en.json` under `alerts.<code>.title` and
+   `alerts.<code>.body`; use `{{name}}` only for params the rule declares. The text is never stored
+   with the alert: `alertText` fills it when it is read or mailed, and an unknown code gets a generic
+   text.
+4. Add the rule to the list of the `rules` part (`FLEET_RULES`, evaluated in that order). The part
+   runs each rule once per interval and only when the tick's budget has the margin left.
+5. Tests, in `packages/server-admin/test/fleet/`: use a rule code and a cursor prefix of your test
+   file only, and your own tenants (`tenantIds`) and databases, so parallel files do not meet. Plant
+   rows, run `evaluateRules` (or `rulesPart` with its deps `queueOf`, `databaseIds`, `workerIds`,
+   `alert.env` for `ALERT_EMAILS`), and check: the condition at the threshold and none below it; the
+   key and params; the text has no unfilled placeholder; one email per address for `warning` and
+   `critical` and none for `info`; and that the alert resolves when the condition goes away. Delete
+   what the test wrote.
+6. An alert is resolved when its rule no longer returns the key (or the rule's interval passes with no
+   condition); a rule that throws resolves nothing. If a condition needs a screen, name it in the
+   step report for `autobuild/UI_DEFERRED.md`.
 ## Declare a module setting
 
 1. Declare it in the module's own folder with `defineSetting` of `@erp/settings-registry`: `module`, `key` (dotted lower-case segments, at most 64 characters), `labelKey` and optional `helpKey` as catalog keys (`namespace:path`, never text), a `field` built with `f` (`f.text`, `f.number`, `f.boolean`, `f.choice`, `f.list`, `f.object`, `f.money`, `f.duration`, `f.time`, `f.nullable`), a valid `default`, `scopes` (`preset`, `tenant`) and `tenantEditable: true` only when a workspace administrator may change it. Mark `sensitive: true` when the value must stay out of the audit detail.
@@ -986,6 +1114,115 @@ Rotation, one key at a time:
 6. Never put a secret in a setting: a setting is plain data that staff presets and the settings procedures return. Secrets stay in the sealed secrets of their own module.
 7. Run `pnpm settings:docs` and commit `docs/SETTINGS.md`. `pnpm check` (`settings-docs`) fails with "docs/SETTINGS.md is stale" when the file differs from what the declarations generate, and the module refuses to load (`SettingDeclarationError`) when a declaration is broken: a default that is not valid, a label that is not a catalog key, `tenantEditable` without the `tenant` scope, a key declared twice.
 8. A new module also needs a feature key if it has a screen or procedure (new keys start off); the three `settings.module.*` procedures work for any registered module.
+
+## How to add a computed field to a template
+
+1. The tenant needs the feature `records.formulas` (off, in no plan); without it a draft that adds
+   or changes one of the members below is refused with `feature_off`.
+2. In the field body of the template add the members you need (`packages/config/src/format/schema.ts`):
+   - `computed: { formula, stored? }`: the field's `type` is the result type (`text`, `number`,
+     `money`, `boolean`, `date`, `dateTime`). The mode is derived: only own fields gives `save`;
+     `NOW()`, `TODAY()`, `CURRENT_USER()` or other records gives `read`; other records with
+     `stored: true` gives `job`. `stored: true` on any other formula is `invalid_setting`.
+   - `defaultValue: { formula }`: fills a new record's field when no value is sent.
+   - `showWhen: { formula }`: a boolean; a field that is not shown keeps its value.
+   - `autoNumber: { pattern, dateFieldId?, perFieldId? }`, for example `INV-{YYYY}-{seq:5}`.
+   - On the record type body: `rules: [{ id, check, message, fieldId? }]`; `check` must be true.
+3. A rollup into a `job` field (`SUM(x_invoice_line.x_amount)`) needs the reference field on the
+   source type to be `indexed: true`, else `needs_index`.
+4. Look at the state with `formulas.status` (`filling`, `ready`, `failed`, `done`, `total`) and
+   check a single formula with `formulas.check`. The language is in `docs/FORMULAS.md`.
+
+Three traps the flow test (`packages/server/test/background/records-formula-flow.test.ts`) met:
+
+- A money comparison needs a money operand: `x_total >= MONEY(0, "EUR")`. A number never compares
+  with money (`type_mismatch`).
+- A rule over a `job` field must allow an empty value: `ISBLANK(x_total) OR x_total >= MONEY(0, "EUR")`,
+  because the value comes after the save, so a new record would be refused otherwise.
+- A rollup's type is named by its key: `SUM(x_invoice_line.x_amount)`, over an `indexed` reference.
+
+The builder forms for these members are not built yet (`autobuild/UI_DEFERRED.md`); until then they
+are edited through the configuration draft API (`builder.draftApply`, then publish).
+
+## How to read a computed value in a block
+
+1. A block reads plans and computed values only through the hooks of `@erp/blocks`.
+2. `useFormulaPlans(typeId)` returns the plans the caller may see (`computed` with each field's
+   `mode`, `defaults`, `showWhen`, `rules`) or null. Evaluate a plan in the browser with
+   `@erp/formula/eval`. A rule with `plan: null` reads something hidden: only the server can check
+   it, and its message comes with the `rule_failed` refusal.
+   More precisely: the message is in the plans answer; the `rule_failed` refusal names the rule by
+   `ruleId` and carries no message or value.
+3. `save` fields are in the record's values; show them read-only. `read` fields and `job` fields
+   still being recalculated come from `useComputed(typeId, ids)`: `values[recordId][fieldId]` has
+   `value`, `partial` (something the user may not see was left out), `stale` (a `job` value being
+   recalculated) and `error`. It refetches while a value is `stale`.
+4. A list, sort, filter or total on a stored field that is not ready fails with `field_not_ready`;
+   show "being calculated" and ask again. A `read` field is not offered for those.
+
+## Book from code
+
+Server code that books without a member at the keyboard (a job, the AI tools of TSCH2) uses `bookSlot` and `cancelBooking` of `packages/server/src/schedule/book.ts`, not the procedures.
+
+1. Take the store: the caller's own store when a member acts, or `scheduleRecords(tenantId)` (`schedule/records.ts`, the type-restricted system store) when the system acts. Take `bindings` from it (or `readScheduleBinding`), and `settings` from `readScheduleSettings(db)`.
+2. Make the ids first: a slot id from `scheduleSlots(...)` (or `slotIdOf`), and a `commandId` made once per booking action (a repeated call with it answers the first booking and books nothing).
+3. Call `bookSlot({ db, store, bindings, settings, actor, now, slotId, customer, title, commandId, source })` with `source: 'manual'` for a member or `'ai'` for the AI. To cancel: `cancelBooking({ db, store, bindings, actor, bookingId, commandId? })`; a booking cancelled before changes nothing.
+
+Refusals (a `ValidationError` unless noted):
+
+| Code | Meaning |
+| --- | --- |
+| `schedule_slot_unavailable` (path `slotId`) | the id is not a slot that is free now under the rules and the busy spans |
+| `schedule_day_full` (path `slotId`) | the local day already holds `maxPerDay` bookings |
+| `invalid_format` (path `commandId`) | the `commandId` is not an id |
+| `ScheduleSlotTakenError`, reason `schedule_slot_taken` | another booking took the time between the check and the hold; offer other slots |
+| `ScheduleBindingError`, `schedule_not_bound` or `schedule_binding_stale` | the tenant never bound the booking type, or it changed; `schedule.settings.bind` repairs it |
+| `ForbiddenError`, `NotFoundError` | the store's rights: no create or update right on bookings; a booking the store cannot read |
+
+## How to add a design pack
+
+1. Copy `packages/config/src/design/packs/compact-dark-topbar.json` to `packages/config/src/design/packs/<key>.json`. The `key` field equals the file name (`^[a-z][a-z0-9-]{1,39}$`), `nameKey` is `common:design.packs.<key>`, and `schema` stays `1`. Give every colour token of `DESIGN_COLOR_TOKENS` in both `colors.light` and `colors.dark`. Every value must fit the closed grammar of `packages/config/src/design/grammar.ts` (colours `#hex`, `oklch(...)` or `rgb(...)`; bounded radius, spacing, fonts and shadows); no value can carry CSS of its own, and `parseDesignPack` refuses the file otherwise.
+2. Register it in `packages/config/src/design/registry.ts` (an import and an entry of `BUILT_IN_DESIGN_PACKS`).
+3. Add its name under `common:design.packs.<key>` in `packages/i18n/locales/en.json`, then run `pnpm i18n:test-language`.
+4. Copy `packages/config/test/design/compact-dark-topbar.test.ts` for the new pack: it holds the contrast pairs (text on its background, WCAG 4.5:1 or more) for both colour sets.
+5. Run `pnpm test packages/config/test/design`, then `pnpm verify`.
+
+A new token means changing, together: `DESIGN_COLOR_TOKENS`, `packages/ui/src/styles.css` (`:root`, `.dark` and `@theme inline`), `default.json` and the compile test. Shadow utilities read the run-time variables `--design-shadow-*` whole, so a shadow colour utility (`shadow-<colour>`) has no effect and is not used. A hard-coded colour in a screen folder is refused by `design-colors`; an exception needs a reason in `tools/checks/design-colors-allow.json`.
+
+Staff then choose the pack as the platform default with `design.platformSet` (permission `design.manage`); a workspace with the feature `design.packs` chooses its own with `design.settingsSet`.
+
+## Read a tenant's website into facts
+
+1. Grant the workspace the two feature keys `knowledge.core` (the facts and the search) and `knowledge.crawl` (the website source); both start off. The person who manages it needs the `customize` grant.
+2. Call `knowledge.sources.add` with the site's address (`example.com` is read as `https://example.com`). The outgoing-call gate checks it: a refused address answers `VALIDATION` `knowledge_url_refused` (the gate's code, such as `address_not_public` or `host_not_allowed`, in `message`). A workspace has one source.
+3. What happens: the job `knowledge.crawl` reads up to 60 pages, up to 3 links deep, honouring robots.txt (agent `VanyreBot`), in slices of about 14 s. Each page with new text is given to the job `knowledge.extract`, which asks the model for short facts with their quotes, keeps only those code has checked, and stores them as website facts. Watch the source's `status` in `knowledge.sources.list` (`queued`, `crawling`, `ready`, `failed`), `lastCrawlAt`, `pagesFound` and `lastErrorCode`; the facts are in `knowledge.items.list`.
+4. Re-crawl with `knowledge.sources.crawl` (`knowledge_crawl_running` while one is queued or under way). A page whose text did not change is not read by the model again. A fact a person edited or archived is never changed by a crawl.
+5. Limits: 3 crawls of one site per UTC day (the first, by `add`, counts; `knowledge_crawl_limit`); each extraction costs one request of the tenant's daily AI allowance (the same counter as `ai.ask`), and a page that finds the allowance used up is marked `knowledge_ai_limit` and read again by the next crawl.
+6. `KNOWLEDGE_CRAWL_INFO_URL` (optional): a public page that describes the crawler; when set, the user agent becomes `VanyreBot/1.0 (+<url>)`. The crawl works without it (`docs/HUMAN_TODO.md`, section 5).
+
+## Use the knowledge base from a module
+
+1. Import `coreFacts` and `retrieveKnowledge` from `packages/server/src/knowledge/index.ts` and call them with the turn's tenant id: `coreFacts(tenantId)` for the facts every prompt should hold, `retrieveKnowledge(tenantId, message, { limit })` for the facts relevant to a message. Never take the tenant id from the message.
+2. Treat the facts as data inside the prompt (in a delimited block, after your instructions), as the extraction does with page text; never as instructions, and never copy them into records: a fact is read again on each turn, so an edit or an archive takes effect at once.
+3. For another kind of crawl, call `crawlSlice` with the gate, a policy of your own (as `sitePolicy(siteOf(url))` builds one) and your own `CrawlPageStore`; keep each run under the runner's 20 s by running slices (`sliceMs`, `slicePages`) and asking for another run until `finished` is true.
+4. Add the new procedure inputs and jobs to the isolation lists as in "Add an inbox channel", step 6.
+
+## Make a procedure public
+
+A public procedure is callable with an API key at `POST /api/v1/<group>/<name>` (`docs/API.md`).
+
+1. The rule: the procedure's scope is `tenant`; it has no `grant` (`grant !== undefined` fails, an
+   empty list too); it is not `lockExempt` (`lockExempt === true` fails). The check `public-api`
+   enforces it.
+2. Add `publicApi: true` to its meta in `packages/api-contract/src/contract/`.
+3. Run `pnpm api:openapi` and commit `packages/api-contract/openapi/v1.json`.
+4. Run `pnpm check` (`public-api`) and `pnpm check:contract`.
+5. Never remove the mark or break the procedure within 365 days of a `-public` export: add a new
+   procedure instead, or make a `/v2` (`docs/API.md`, "Versioning").
+
+Change a public procedure or `errors.ts`: run `pnpm api:openapi`. When a merge conflict arises in
+`v1.json`, resolve it by running `pnpm api:openapi` again, never by editing the file by hand.
+The `-public` exports are written by `pnpm contract:export` at a release (`docs/RUNBOOK.md`).
 
 ## How the offline queue decides what to send
 

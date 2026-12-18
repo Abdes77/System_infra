@@ -19,12 +19,14 @@ const folders = [
   'packages/formula',
   'packages/i18n',
   'packages/jobs',
+  'packages/knowledge',
   'packages/money',
   'packages/permissions',
   'packages/print',
   'packages/records',
   'packages/regions',
   'packages/runtime',
+  'packages/scheduling',
   'packages/server',
   'packages/server-admin',
   'packages/settings-registry',
@@ -56,10 +58,12 @@ const allowed = {
   'packages/db': [],
   'packages/egress': [],
   'packages/einvoice': [],
+  'packages/knowledge': [],
   'packages/formula': [],
   'packages/i18n': [],
   'packages/money': [],
   'packages/tax': [],
+  'packages/scheduling': [T('formula', { subs: ['dates'] })],
   'packages/ui': [T('i18n')],
   'packages/jobs': [T('db')],
   // `packages/workflow` (its `canonicalJson`, for the rollup definition hash) must stay free of
@@ -75,8 +79,19 @@ const allowed = {
     T('money'),
     T('workflow'),
   ],
-  'packages/print': [T('records', { subs: exprModel }), T('config')],
-  'packages/api-contract': [T('records', { subs: exprModel }), T('permissions'), T('config')],
+  'packages/print': [
+    T('records', { subs: exprModel }),
+    T('config'),
+    T('formula', { subs: ['parse', 'check', 'eval'] }),
+  ],
+  'packages/api-contract': [
+    T('records', { subs: exprModel }),
+    T('permissions'),
+    T('config'),
+    // The knowledge categories only (TKNWS09): the file imports nothing, so no parser reaches
+    // the contract or the browser bundle.
+    T('knowledge', { subs: ['categories'] }),
+  ],
   'packages/blocks': [
     T('formula', browserFormula),
     T('ui'),
@@ -132,6 +147,8 @@ const allowed = {
     T('settings-registry'),
     T('tax'),
     T('regions'),
+    T('scheduling'),
+    T('knowledge'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
@@ -254,6 +271,17 @@ forbidden.push({
   to: { path: `^${subpaths('packages/formula', ['parse', 'check'])}` },
 });
 
+// Only the calculated columns of the report table load the formula parser and checker in
+// `@erp/print` (design part 10, 2.24 and 4.3): no settings half and no block of the shell loads them
+// through print (K6).
+forbidden.push({
+  name: 'print-parser-only-in-report-calc',
+  comment: 'packages/print/src reaches @erp/formula/parse and /check only from src/report/calc.ts',
+  severity: 'error',
+  from: { path: '^packages/print/src/', pathNot: '^packages/print/src/report/calc\\.ts$' },
+  to: { path: `^${subpaths('packages/formula', ['parse', 'check'])}` },
+});
+
 // The admin boundary (R46): apps/client, tests included, reaches no staff-only package.
 forbidden.push({
   name: 'client-reaches-staff',
@@ -314,6 +342,15 @@ forbidden.push({
   comment: 'packages/records/src/rollup is browser code (design part 32, 4.2): no Node built-in',
   severity: 'error',
   from: rollupFrom,
+  to: { dependencyTypes: ['core'] },
+});
+
+// The workflow format and its editor model are browser code (design part 8, 4.2a): no Node built-in.
+forbidden.push({
+  name: 'workflow-browser-core',
+  comment: 'packages/workflow/src is browser code (design part 8, 4.2a): no Node built-in',
+  severity: 'error',
+  from: { path: '^packages/workflow/src/' },
   to: { dependencyTypes: ['core'] },
 });
 

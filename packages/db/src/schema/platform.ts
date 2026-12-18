@@ -7,6 +7,7 @@
 import { sql } from 'drizzle-orm';
 import {
   bigint,
+  boolean,
   check,
   date,
   index,
@@ -230,6 +231,24 @@ export const billingEvents = platformSchema.table('billing_events', {
 });
 
 /**
+ * The platform's default design pack (migration 0060, QDSN.3): one row at most (`id` is always
+ * true); no row means `default`. `updatedBy` is the staff id of the last change.
+ */
+export const designSettings = platformSchema.table(
+  'design_settings',
+  {
+    id: boolean('id').primaryKey().default(true),
+    pack: text('pack').notNull(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    check('design_settings_id_check', sql`${t.id}`),
+    check('design_settings_pack_check', sql`${t.pack} ~ '^[a-z][a-z0-9-]{1,39}$'`),
+  ],
+);
+
+/**
  * A provider's account id held by one tenant's inbox channel (track TINB, migration 3600):
  * reached by erp_client only through `platform_api.inbox_route_*`.
  */
@@ -249,6 +268,32 @@ export const inboxRoutes = platformSchema.table(
     check('inbox_routes_kind_check', sql`${t.kind} ~ '^[a-z][a-z0-9_]{0,39}$'`),
     check('inbox_routes_external_id_len', sql`char_length(${t.externalId}) between 1 and 320`),
     index('inbox_routes_tenant_idx').on(t.tenantId),
+  ],
+);
+
+/**
+ * OAuth flows in progress (track TOAU, migration 3741): the SHA-256 of a one-time state and the
+ * sealed PKCE verifier, ten minutes long; reached by erp_client only through
+ * `platform_api.oauth_state_*`.
+ */
+export const oauthStates = platformSchema.table(
+  'oauth_states',
+  {
+    stateHash: text('state_hash').primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    connectionId: uuid('connection_id').notNull(),
+    codeVerifierBox: jsonb('code_verifier_box').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('oauth_states_hash_check', sql`${t.stateHash} ~ '^[0-9a-f]{64}$'`),
+    check(
+      'oauth_states_box_check',
+      sql`jsonb_typeof(${t.codeVerifierBox}) = 'object' and octet_length(${t.codeVerifierBox}::text) <= 2048`,
+    ),
+    index('oauth_states_tenant_idx').on(t.tenantId, t.createdAt),
   ],
 );
 
@@ -278,5 +323,31 @@ export const moduleSettingPresets = platformSchema.table(
       sql`char_length(${t.key}) <= 64 and ${t.key} ~ '^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)*$'`,
     ),
     check('module_setting_presets_value_size', sql`octet_length(${t.value}::text) <= 32768`),
+  ],
+);
+
+/**
+ * A Calendly route key held by one tenant's scheduling connection (track TSCH, migration 3722):
+ * reached by erp_client only through `platform_api.schedule_route_*`.
+ */
+export const scheduleHookRoutes = platformSchema.table(
+  'schedule_hook_routes',
+  {
+    kind: text('kind').notNull(),
+    externalId: text('external_id').notNull(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    connectionId: uuid('connection_id').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.kind, t.externalId] }),
+    check('schedule_hook_routes_kind_check', sql`${t.kind} ~ '^[a-z][a-z0-9_]{0,39}$'`),
+    check(
+      'schedule_hook_routes_external_id_len',
+      sql`char_length(${t.externalId}) between 1 and 320`,
+    ),
+    index('schedule_hook_routes_tenant_idx').on(t.tenantId),
   ],
 );

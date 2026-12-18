@@ -141,6 +141,9 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       host: 'api.example.com',
     },
   }),
+  integration_oauth: (tenantId) => ({
+    row: { tenant_id: tenantId, connection_id: newId(), flow: 'code' },
+  }),
   connector_calls: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -357,6 +360,27 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   device_settings: (tenantId) => ({ row: { tenant_id: tenantId, mode: 'memory' } }),
+  design_settings: (tenantId) => ({ row: { tenant_id: tenantId, pack: 'compact-dark-topbar' } }),
+  computed_fields: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      field_id: newId(),
+      type_id: newId(),
+      formula_hash: createHash('sha256').update('save:1').digest('hex'),
+      state: 'filling',
+    },
+  }),
+  formula_links: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      field_id: newId(),
+      source_record_id: newId(),
+      target_record_id: newId(),
+    },
+  }),
+  record_counter_scopes: (tenantId) => ({
+    row: { tenant_id: tenantId, field_id: newId(), scope: '2026|', type_id: newId() },
+  }),
   // Offline use (T21B, migration 2100). `role_ids` and `filter` may be null.
   offline_settings: (tenantId) => ({
     row: { tenant_id: tenantId, allowed: true, max_days: 5, role_ids: [newId()] },
@@ -431,6 +455,17 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   inbox_lead_state: (tenantId) => ({
     row: { tenant_id: tenantId, lead_id: newId(), type_id: newId() },
   }),
+  // AI replies of the inbox (TINB3, migration 3621).
+  inbox_ai_turns: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      conversation_id: newId(),
+      seq: 1,
+      task: 'inbox.reply',
+      outcome: 'replied',
+    },
+  }),
   module_settings: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -439,6 +474,60 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       value: { n: 1 },
     },
   }),
+  // Meeting scheduling (TSCH, migrations 3720, 3721 and 3724).
+  schedule_settings: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  schedule_holds: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      booking_id: newId(),
+      type_id: newId(),
+      starts_at: '2030-01-07T09:00:00Z',
+      ends_at: '2030-01-07T09:30:00Z',
+      state: 'held',
+      source: 'manual',
+    },
+  }),
+  schedule_calendly: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      connection_id: newId(),
+      route_key: 'k'.repeat(43),
+      signing_box: { v: 1 },
+    },
+  }),
+  // Knowledge base (TKNW, migrations 3700 to 3702).
+  knowledge_sources: (tenantId) => {
+    const id = newId();
+    return {
+      row: {
+        tenant_id: tenantId,
+        id,
+        url: `https://${id}.example.test/`,
+        host: `${id}.example.test`,
+      },
+    };
+  },
+  knowledge_items: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      origin: 'manual',
+      category: 'services',
+      title: 'Boiler repair',
+      content: 'We repair gas boilers of every brand.',
+    },
+  }),
+  knowledge_crawl_pages: (tenantId) => {
+    const url = `https://example.test/${newId()}`;
+    return {
+      row: {
+        tenant_id: tenantId,
+        source_id: newId(),
+        url_hash: createHash('sha256').update(url).digest('hex'),
+        url,
+      },
+    };
+  },
   print_outputs: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -452,6 +541,22 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       expires_at: '2030-01-01T00:00:00Z',
     },
   }),
+  // The change feed (T06A, migration 0600): a record row written by the inserting transaction
+  // (the default `txid`), and a tenant's epoch. `slot` is part of the primary key, so it is given:
+  // yesterday's slot (day number modulo 16), which is never one of the two slots ahead that
+  // `feed.expire()` empties, whichever of this process's clock and the database's is read near
+  // midnight. Neither app role may insert an epoch row: the client's insert cases answer 42501.
+  change_log: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      slot: (Math.floor(Math.round(Date.now() / 1000) / 86400) + 15) % 16,
+      id: newId(),
+      type_id: newId(),
+      record_id: newId(),
+      kind: 'created',
+    },
+  }),
+  change_feed_epoch: (tenantId) => ({ row: { tenant_id: tenantId } }),
   // One staged page of a restore run (part 38, migration 3810). Neither app role holds any
   // privilege on it: the client's cases answer 42501, the migrator's reach the rows.
   restore_stage: (tenantId) => ({

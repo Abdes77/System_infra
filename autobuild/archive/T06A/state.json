@@ -1,0 +1,167 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-17T11:14:51Z",
+  "runner": "01LiNex33pk38p6sd7L9yEQg",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T06AS01": {
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-17T18:00:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06AS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T19:13:06Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06AS03": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-17T21:44:19Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06AS04": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-17T23:59:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06AS04b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T00:29:33Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T06AS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T01:57:08Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06AS06": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-18T04:12:45Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06AS07a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T04:46:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "T06AS07b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T05:25:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "T06AS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T06:50:14Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T06AS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T08:46:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06AS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T10:46:04Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T06AS10b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T12:25:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06AS11": {
+      "status": "done",
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "done_at": "2026-12-18T13:43:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "T06AS12": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "T06AS12a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-18T13:48:49Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    }
+  },
+  "known": [
+    "T06AS01",
+    "T06AS02",
+    "T06AS03",
+    "T06AS04",
+    "T06AS04b",
+    "T06AS05",
+    "T06AS06",
+    "T06AS07a",
+    "T06AS07b",
+    "T06AS08",
+    "T06AS09",
+    "T06AS10",
+    "T06AS10b",
+    "T06AS11",
+    "T06AS12a"
+  ],
+  "watchdog": "trig_0176ybY6EAgigykeTQbsaSAa",
+  "runner_started_at": "2026-12-17T13:43:59Z",
+  "taken_over_at": "2026-12-17T16:03:48Z",
+  "last_failure": {
+    "id": "T06AS12",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T06AS12.md) says:\nT06AS12: shared documents for track T06A. Everything is written; one \"Done when\" command exits 1 because of two rows of `docs/THREAT_MODEL.md` that this step may not change.\n\n## Done when\n\n- `pnpm check` (with `claude-md`): exit 0, last line `check ok: layout, pins, ... claude-md ... selftest`. `CLAUDE.md` is 52 lines (one line extended, none added).\n- Removed lines: only the one `CLAUDE.md` line is changed (`git diff --stat CLAUDE.md`: 1 insertion, 1 deletion); everything else is appended (`git diff --stat docs/` shows only additions). No K row was changed: all eight verdict cells already equal `autobuild/kpi.json` (K8 \"not built (S065)\"), and `report.mjs` accepts them.\n- Sections exist: `## Live updates: the change feed (track T06A)` in `docs/ARCHITECTURE.md` (names `feed.ticks`, `changes.since`, `useFeedSubject`, `changes.feed`, KFD1 to KFD5); `## Live updates: after a restore or failover` in `docs/RUNBOOK.md` (names `pnpm feed:reset -- --all`, `FEED_POLL_SECONDS`); `## Send a feed subject` in `docs/HOWTO.md`; `## Final build, track T06A` in `docs/BUILD_REPORT.md`.\n- `docs/HUMAN_TODO.md`: one line appended at the end naming `pnpm kpi:feed --gate` and `changes.feed`.\n- `node tool",
+    "log": null,
+    "at": "2026-12-18T13:45:43Z"
+  },
+  "finished_at": "2026-12-18T13:48:53Z"
+}

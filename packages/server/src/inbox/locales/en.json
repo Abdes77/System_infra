@@ -16,6 +16,7 @@
     "inbox_route_taken": "This address or account is already used by another workspace.",
     "inbox_no_channel": "This lead has no conversation on that channel.",
     "inbox_not_failed": "Only a message that failed can be sent again.",
+    "inbox_not_draft": "Only a draft that waits for approval can be approved or discarded.",
     "inbox_channel_limit": "A workspace can have at most {max} channels.",
     "inbox_send_limit": "This channel reached its limit of {max} outgoing messages for today.",
     "inbox_channel_unknown": "No channel adapter is registered for the kind {kind}.",
@@ -57,5 +58,15 @@
       "when": "{date} at {time}",
       "header": "On {when}, {who} wrote:"
     }
+  },
+  "ai": {
+    "optOut": {
+      "confirmed": "You won't get any more messages from us. Reply START if you change your mind.",
+      "lifted": "Welcome back: you will get our replies again. Reply STOP at any time to stop them."
+    },
+    "handoff": {
+      "customerNotice": "Thanks for your patience: a member of our team is taking over and will reply here. You don't need to repeat anything."
+    },
+    "businessNameFallback": "our team"
   }
 }
