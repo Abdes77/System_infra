@@ -4,16 +4,7 @@
   "started_at": "2026-12-11T11:08:54Z",
   "runner": "016VpDmobM2i6AWTcFaR34bm",
   "lean": true,
-  "current": {
-    "id": "T10BS11",
-    "phase": "review",
-    "attempt": 3,
-    "base": "5d105f0d7333829f1c28b7631b053cc6d1b02472",
-    "issued": false,
-    "issued_at": "2026-12-18T04:34:17Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T10BS01": {
       "status": "done",
@@ -117,8 +108,12 @@
       "rescued": true
     },
     "T10BS11": {
-      "status": "todo",
-      "attempts": 3
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-18T04:40:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T10BS10a": {
       "status": "done",
@@ -148,13 +143,5 @@
   ],
   "watchdog": "trig_01165y4GkJjAfg27P6YL7h5b",
   "runner_started_at": "2026-12-11T11:09:01Z",
-  "taken_over_at": "2026-12-18T04:34:14Z",
-  "last_failure": {
-    "id": "T10BS11",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "\"B=$(git log --format='%H %s' | grep -v ' T10BS11' | head -1 | cut -d' ' -f1) && for w in thenBy rangeFilter planCalculated exportReport reports.export.xlsx report_export report_not_attachable useReports records.exported UI_DEFERRED.md; do git diff \"$B\" -- docs/ARCHITECTURE.md | grep '^+' | grep -qF -- \"$w\" || { echo \"ARCHITECTURE lines lack $w\"; exit 1; }; done\" exited with code 1 (twice in a row). Last output:\nARCHITECTURE lines lack thenBy",
-    "log": "autobuild/logs/T10BS11.build.2.log",
-    "at": "2026-12-18T04:34:01Z"
-  }
+  "taken_over_at": "2026-12-18T04:34:14Z"
 }

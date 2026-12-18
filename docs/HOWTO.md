@@ -29,6 +29,7 @@ Use this when a background job or a part of the server needs a PDF or an e-mail 
 3. Pass `strict: true` for a document that must be whole (an invoice): a field the person may not see (`print_hidden_field`) or an image that could not be inlined (`print_image_missing`) throws `PrintStrictError` with the field ids instead of printing blank.
 4. For an e-mail call `renderEmailTemplate`; it gives the subject, HTML and text of a page whose root is `email.document`, built for the recipient.
 5. To keep the file for a person, call `createOutput` inside your change and queue the job `print.render` with the output id (see `procedures/print.ts` for how `print.render` does it); the job writes the file, the audit row and the event, and the person finds it under `print.outputList`. Do not write to `tenant.print_outputs` any other way.
+
 ## How to build a report page
 
 A report is an ordinary page with `report.*` blocks; there is no report object (track T10B, `docs/ARCHITECTURE.md`, "Report pages and exports"). The screens for it are deferred (`autobuild/UI_DEFERRED.md`), so today a page is written as configuration data and tested through the API and the print path.
