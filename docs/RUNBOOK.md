@@ -377,6 +377,70 @@ answered (4xx); a worker's own queue or database errors (see the worker's log li
 heartbeat, "When the scheduled job stops"); jobs that expired (see `jobs.failures` in the staff
 app). To check it: `SENTRY_DSN=<dsn> pnpm test:live sentry` (`docs/HUMAN_TODO.md` item 9.3).
 
+## Readiness: GET /api/health/ready (track TOBX)
+
+`GET /api/health/ready` answers on every hostname without a session: `200` when the deployment is
+ready, `503` when it is not. Every answer carries `cache-control: no-store`. One evaluation of the
+facts answers a whole process for 15 s (a second one never starts while one is running), so a
+monitor that polls faster sees the same answer. Anyone gets `{"status":"ready"}` or
+`{"status":"not_ready"}`; the caller who sends `Authorization: Bearer <CRON_SECRET>` (or the
+header `x-cron-secret`, as the cron route accepts) also gets `{"status":…,"codes":[…]}`, the codes
+below in this order. Without the token, or with a wrong one,
+no code is shown.
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `database-unavailable` | The database did not answer the role check or `select 1` within 5 s. | Check the database host and the `CLIENT_*DATABASE_URL` settings; see "Restore a backup or a point in time" if the data is lost. |
+| `database-role-unsafe` | The client role may do more than it should (for example it is a superuser or owns tables). | Fix the connection string so the client uses the client role; `GET /api/health` names the reason. |
+| `migrations-pending` | Migration files are not applied. | Run `pnpm db:migrate` as in "Run migrations and online steps". |
+| `queue-lag` | The oldest ready job or due pointer has waited more than 600 s. | Check that the job workers run and the cron route is called; see "When the scheduled job stops" and "Run the job workers". |
+| `jobs-dead` | More than 50 jobs failed after their last attempt in the last hour. | Open the failed jobs and fix the cause; see "Failed jobs". |
+| `configuration-missing` | A setting production needs (`AUTH_SECRET`, `TENANT_SECRETS_KEYS`, `CRON_SECRET`, the job queue) is empty. | Set it in the host's environment and redeploy. The names are in the logs (`health: configuration_missing`), never in the answer. |
+
+The limits: queue lag above 600 s (the work queues of the clients and their due pointers; the
+`staff` queue is not counted); more than 50 open job failures of the last hour, `staff` not
+counted (one page of 100 failures is read). A fact that cannot be read gives no code.
+
+The client API leaves the migrations fact out: `schema_migrations` can be read only by the admin
+database role, and this track adds no grant. `migrations-pending` therefore appears only where a
+process can read it; in the client API it does not appear, so run `pnpm db:migrate` as part of
+every release.
+
+How it differs from `/api/health`: `/api/health` is liveness and the safe role (what the uptime
+monitors call); it keeps its answer. `/api/health/ready` says whether the deployment can do its
+work (queue, failed jobs, settings). When the deployment settings are unfit, every route, this one
+included, answers `503 {ok:false, reason}` first. The later uptime step (T11D) may read this
+route.
+
+## Open routes answer 429 (route limiter, track TOBX)
+
+The open routes without a session answer `429` with a `retry-after` header (seconds) when one
+address calls them too often. The limits are the rows of `OPEN_ROUTE_LIMITS` in
+`packages/server/src/middleware/route-limiter.ts`:
+
+| Route | Limit per address and minute |
+| --- | --- |
+| `/api/inbox/hooks/*`, `/api/schedule/hooks/*`, `/api/hooks/*` (webhooks) | 600 |
+| `/api/inbox/widget/session` | 20 |
+| `/api/inbox/widget/config` | 60 |
+
+Message polling of the widget is not limited here (many visitors share one address; the session
+token and the database counters bound it).
+
+The count is per process: on a serverless host each instance counts on its own. It is kept per
+address and route, and on `/api/hooks/*` also per hostname; an IPv6 address counts by its /64
+prefix. The address is the entry of `x-forwarded-for` that is `TRUSTED_PROXY_HOPS` from the right
+(a whole number from 1 to 5; anything else counts as the default 1), or the header named by
+`CLIENT_IP_HEADER` when the edge sets one (letters, digits and `-`, 2 to 64 characters, not
+`x-forwarded-for` or `forwarded`; any other value is ignored). The provider prefixes share one
+count per address across tenants (accepted, `docs/DECISIONS.md`, track TOBX). A request without
+any address header is not counted.
+
+The database counters (the sign-in limit and the webhook endpoint's 120 calls a minute) stay the
+deployment-wide limits. To change a limit, edit `middleware/route-limiter.ts` and release; there is
+no setting for it. If a caller behind a CDN is refused although it called rarely, check
+`TRUSTED_PROXY_HOPS` first: too low a count makes all visitors share the CDN's address.
+
 ## Exchange rates: the hourly fetch and repairs
 
 The scheduled job ("When the scheduled job stops") fetches the European Central Bank's reference rates once an
@@ -771,6 +835,31 @@ Use this when someone says a PDF "never came", a file is missing from their list
 **The daily cleanup.** The job `print.outputs.cleanup` (queue `bulk`) runs once a day per tenant by its schedule. It removes the bytes of `done` rows past their expiry, then marks them `expired`; removes the files of `failed` rows; and fails `queued` or `running` rows older than an hour with `print_timeout`. A removal that fails leaves the row `done`, so the next run tries again. It takes at most 1,000 rows a run and runs again at once when it filled a slice. To see that it runs: in the staff app, Operations lists the queues and failed jobs (`jobs.failures`, the code only), and a worker must be alive (`pnpm worker` does the client jobs). Rows `done` with `expires_at` far in the past mean it is not running.
 
 **When the renderer is down.** People see a failed file with `renderer_failed` or `renderer_timeout`; when no renderer address is configured at all (or no file store), `print.render` is refused with `print_unavailable` and no row is made; the preview in the page keeps working because it is built in the request without the renderer. Nothing is lost: bring the renderer back (see "Run the PDF renderer"; locally `pnpm print:renderer`) and ask again. Rows that stayed `queued` are failed after an hour by the cleanup.
+
+## Report exports: failures and report_too_large
+
+Use this when someone says a report's PDF or spreadsheet "never came", says "too large", or the notification `report.failed` appears (track T10B; `docs/ARCHITECTURE.md`, "Report pages and exports").
+
+**Where things are.** A report export is one row of `tenant.print_outputs` of the tenant's database with `source = 'report'` (state `queued`, `running`, `done`, `failed` or `expired`; format `pdf` or `xlsx`), and its bytes are an object-store file with a `tenant.file_objects` row of kind `report_export`. The two jobs are `reports.export.pdf` (queue `pdf`) and `reports.export.xlsx` (queue `bulk`). Files are kept seven days and cleaned up by the daily job `print.outputs.cleanup`, as print outputs are ("Print outputs, their cleanup and renderer failures"). Rows hold no record data, only ids, codes and catalog keys. To see them (as the migrator, in the tenant's database): `select id, state, format, error, created_at, finished_at from tenant.print_outputs where tenant_id = '<tenant id>' and source = 'report' order by created_at desc limit 20;`
+
+**What `failed` codes mean** (column `error`):
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `report_too_large` | the export passed its 15 seconds, or the document or workbook went over a limit of the print engine (`PRINT_LIMITS` of `packages/print/src/model.ts`: for example more than 1,000 rows in one table of a PDF, more than 20 sheets, more than 100,000 rows in a sheet). The caps of a report do not fail it but cut the file: 1,000 groups in a total, 50 pivot columns (the rest in "Other"), 1,000 rows of a list in a PDF and 10,000 in a spreadsheet ("first n rows") | the person narrows the period, uses fewer blocks on the page, or takes the list as a spreadsheet; for raw data the CSV export of a list (`records.exportCsv`) has no such limit on blocks. The row is failed at once; trying again gives the same answer |
+| `renderer_failed`, `renderer_timeout` | the renderer answered 5xx, broke or was too slow, on every attempt (PDF only) | see "Run the PDF renderer"; the person asks again |
+| `renderer_missing`, `renderer_refused` | no renderer address, or it refused the document | see "Run the PDF renderer" |
+| `print_template_missing`, `print_member_missing` | the page is gone or is no longer a report, or the person is no longer a member | nothing to repair; the person asks again from a page they can open |
+| `print_unavailable` | no object store (or no renderer for a PDF) in this environment | set the file store (`FILES_S3_BUCKET`, `docs/HUMAN_TODO.md` item 9.T03-1); the procedure `reports.export` refuses the request with this code before a row is made |
+| `report_feature_off` | the tenant's plan lacks `reports.pages` | give the tenant the feature in the admin app (plans, or an override) |
+| `print_timeout` | the row stayed `queued` or `running` for an hour: no worker ran the job, or `reports.export` is off for the tenant (the queue skips the job) | check that `pnpm worker` runs and the feature is on |
+| `print_failed` | the job failed on its last attempt with an error of no known kind | look at the worker's log for the job `reports.export.pdf` or `reports.export.xlsx` |
+
+A person who cannot see a field gets an empty column and a notice on the file, not a failure; that is by design and needs no repair.
+
+**Seeing the jobs.** In the staff app, Operations lists the queues and failed jobs (`jobs.failures`, the code only); a worker must be alive (`pnpm worker`). A row `queued` for long with a worker running usually means the feature `reports.export` is off for that tenant. The person is told by the notification `report.failed` (title only, link to their files) and finds the row in their files with its state.
+
+**What a person can do.** Narrow the period, put fewer blocks on the page, ask for the spreadsheet instead of the PDF (it holds ten times as many list rows), or take the raw rows with the CSV export of the list. No operator action changes the limits.
 
 ## Service credits each month
 
@@ -1502,6 +1591,177 @@ Variables (`docs/ARCHITECTURE.md` section 18): `RESTORE_SOURCE` (`none`, `fake`,
 `NEON_PROJECT_ID` (and `NEON_PROJECT_ID_<DATABASE ID>` for another tenant database), `NEON_API_URL`
 (empty: Neon's own) and the secret `NEON_API_KEY`. The live check on Neon is
 `docs/HUMAN_TODO.md` item 12.TRST1-1.
+
+## Connections: an OAuth refresh failed
+
+When a vendor refuses to renew a connection's access, the tenant's administrators get the notification `connections.oauth.failed` once (in the inbox and by email), with a link to `/settings/connections`.
+
+1. Read the state with `connections.oauth.status` for the connection id: `connected`, `expiresAt`, `refreshFailedAt` and `refreshFailedCode` (the vendor's error code, never a token).
+2. A code-flow connection is not refreshed again until someone signs in again: call `connections.oauth.start` for the connection and open the `url` it answers; the finish clears the failure. A client-credentials connection is tried again by itself at most every 15 minutes.
+3. A failure that repeats for every tenant usually means the platform's app at the vendor: check that `OAUTH_<VENDOR>_CLIENT_ID` and `OAUTH_<VENDOR>_CLIENT_SECRET` (the names are in `.env.example`) are set and still valid, and that the redirect URL `https://app.<APP_DOMAIN>/api/connections/oauth/callback` is registered at the vendor.
+4. The schedule `connections.oauth.refresh` runs every 30 minutes and refreshes every token that runs out within the hour; its runs are in the job queue.
+
+Deleting a tenant removes its `platform.oauth_states` rows.
+
+
+## Offline use: switching it on for a tenant, and revoking a lost device
+
+Switch it on: in the admin app, give the tenant the feature `offline.use` through a feature override ("Turn a feature on or off for one customer"); it is in no plan. Until then every `offline.*` procedure answers `NOT_FOUND`. The tenant's own admin (grant `customize`) then allows offline use and chooses the window, the roles and the working sets (`docs/HOWTO.md`, "How a tenant allows offline use"); staff do not write those rows (`erp_admin` only reads them).
+
+A lost device: its owner, or a member with `manageMembers`, calls `offline.deviceRevoke`; turning offline use off with `offline.settingsSet` revokes every device of the tenant. A revocation marks the row (`revoked_at`, `revoked_by`, `revoked_reason`) and stops new re-checks. It does not reach into the device: a lost device keeps its sealed copy until it connects again, for at most the tenant's window (`max_days`, 1 to 13). Revoking works while the workspace is locked or read-only (`offline.deviceRevoke` is lock-exempt). Device rows are never deleted by the app, so the list shows which devices held data.
+
+What does not revoke anything: switching the feature `offline.use` off for the tenant revokes nothing (the procedures answer `NOT_FOUND` and the rows stay active until track T21C's check refuses them), and removing a member leaves their device rows unrevoked. Revoke a member's devices first (`offline.devicesAll`, then `offline.deviceRevoke`), then remove the member. Likewise, to shut offline use for a tenant, have the admin turn `allowed` off before staff switch the feature off.
+
+## Alerts and fleet health (track T11D)
+
+The platform raises alerts by itself: the fleet tick (the admin cron route after its drain, and the
+staff worker every 30 seconds) evaluates five rules and refreshes each tenant's health
+(`docs/ARCHITECTURE.md`, "The fleet tick, health and alerts"). Warning and critical alerts are
+emailed once to the addresses in `ALERT_EMAILS` (admin project; without it they are only shown in
+the app). Staff with `fleet.read` (owner, support) read alerts with `alerts.list`; `alerts.manage`
+acknowledges one. The email's link `/alerts?id=<id>` opens a screen that is not built yet (it waits
+for the owner's mockups); until then read the alert through `alerts.list`.
+
+**What each alert means and what to do.**
+
+- `tenant_bad` (warning): a tenant's health is `bad`: at least 50 server errors in 7 days and 2 % of
+  its calls, or 10 or more open failed jobs. Read the tenant's health and reasons (below), look at its
+  errors and failed jobs ("Failed jobs"), fix the cause or contact the tenant. It resolves when the
+  next snapshot (every 15 minutes) is no longer `bad`, or the tenant is closed.
+- `worker_down` (critical): the `worker` or `staff` job worker of a database reported in the last 24
+  hours and then nothing for 5 minutes. Background jobs of that database are not running. Follow "Run
+  the job workers" and "When no worker is alive (drain mode)"; the alert resolves by itself a minute
+  after the worker reports again.
+- `jobs_failing` (warning): 20 or more failed jobs are open across all tenant databases. Open
+  "Failed jobs", find the common cause, fix it, retry or close the failures. It resolves when fewer
+  than 20 are open.
+- `isolation_defect` (critical): the hourly isolation check found a defect, or could not run, in a
+  database. Treat it as urgent: follow "The hourly isolation check" below. It resolves when the next
+  check of that database is clean.
+- `credits_pending` (info, no email): a month's service credits are computed and still not applied 6
+  days after the month ended. Open the credits ("Service credits each month"), then apply, hold or
+  waive them. It resolves when the month is applied or waived.
+
+**Acknowledge.** `alerts.acknowledge` (permission `alerts.manage`, audited as `alert:<id>`) marks an
+open alert as seen, with who and when; it does not close it. An alert closes only when its rule no
+longer finds the condition (the times above); a resolved alert is never reopened: if the condition
+returns, a new alert is opened and a new email is sent. While an alert stays open and unchanged, no
+second email is sent. If an email failed, the next evaluation sends it again.
+
+**Read a tenant's health.** `tenants.list` shows `health: { state, reasons }` for each tenant (`null`
+before its first snapshot, at most 15 minutes after the tenant is created) and takes the filter
+`health: 'ok' | 'watch' | 'bad'`. `fleet.health` gives one tenant's snapshot and its last 30 or 90
+days. The state is the worst reason: `errors_high` (watch from 10 errors and 0.5 % of calls in 7 days,
+bad from 50 and 2 %), `jobs_failing` (watch from 1 open failure, bad from 10), `near_limit` (watch: a
+usage metric is at 90 % or more of its plan limit; the reason names the metric), `inactive` (watch:
+no call for 14 days) and `unreadable` (watch: the tenant's database could not be read; look at the
+platform logs). A tenant without a snapshot, or one older than an hour, means the tick is not running:
+check the staff worker (`worker_down`) and `FLEET_TICKS` (it must not be `off`).
+
+**Credits.** The daily credits call is now made by the fleet tick (the sentence under "Service
+credits each month" that nothing calls it yet no longer holds); `pnpm credits:run` stays for a
+manual run.
+
+## The hourly isolation check (track T11D)
+
+Once an hour the fleet tick runs the isolation probe (`probeIsolation` of `@erp/db`, "Check tenant
+isolation on a running database") as `erp_admin` over every database listed in `platform.databases`.
+It reads the catalog and probes with live reads, in read-only transactions, with no tenant set and
+with a random one: every tenant table has security on and forced, the exact policy, `tenant_id` first
+in its key, and no app role sees a row where none may be. It writes nothing to tenant data and
+changes no role or table.
+
+**Where results are kept.** One row per run in `platform.isolation_checks` (`checked_at`, `ok`,
+`duration_ms`, and `databases`: per database its defects, or an error code when the database could not
+be probed). Rows older than 90 days are deleted by the daily sweep. Read them with `isolation.checks`.
+A defect or an error opens the critical alert `isolation_defect` for that database at once and emails
+`ALERT_EMAILS`.
+
+**Run it now.** Staff with `alerts.manage` call `isolation.run` (audited; it answers
+`isolation_running` when a check is already running, and its lease ends after 15 minutes). From a
+terminal on demand: `pnpm isolation:probe --role admin` with the admin database variables set (see
+"Check tenant isolation on a running database"; this one prints but does not store a row).
+
+**On a defect.** Do not wait for the next hour. Read the check's `databases` (`isolation.checks`):
+each defect names the table or role, never a tenant's data. Fix it (a missing policy or a changed role
+setting is a migration or a role repair, both of which need the independent review of
+`docs/REQUIREMENTS.md` section 12), then run the check again with `isolation.run`; the alert resolves
+by itself on the first clean check. Until it is fixed, treat tenant isolation of that database as not
+guaranteed. An `error` instead of defects (for example `ECONNREFUSED`) means the probe could not reach
+the database: check the connection and the role, then run it again.
+## Formulas: a computed field is failed
+
+A computed field shows `failed`: its recalculation ended five failed runs.
+
+1. Find it: `formulas.status` (needs `config.edit.data`) lists `fieldId`, `typeId`, `state`,
+   `done`, `total` and `error`; or read the row of `tenant.computed_fields` for the tenant.
+2. Read `error`: the code of the last failed run (`recalc_failed` when none was kept). Look at
+   "Failed jobs" (`jobs.failures`) for `formula.recalc` and `formula.recompute` of the tenant.
+3. Fix the cause: a formula that cannot run on some records (check it with `formulas.check`), a
+   rollup over a reference that is not `indexed` (`needs_index`), or the data. Publish a changed
+   formula; the reconcile starts a new recalculation by itself.
+4. Without a change, call `formulas.retry { fieldId }`: the field goes back to `filling` and the
+   recalculation continues. Do not edit `tenant.computed_fields` by hand.
+   The retry starts the recalculation again from the first record (cursor and `done` are reset).
+
+Meanwhile users see the computed value of `save` fields (calculated from the row), the old value of
+`job` fields, and `field_not_ready` for filter, sort and totals on the field.
+
+## Formulas: a recalculation is slow
+
+A field stays `filling` for long on a large record type.
+
+1. `formulas.status` gives `done` and `total`; if `done` grows, it is working. The rate target
+   (KD2) is at least 5,000 records per second in a slice run; the job `formula.recalc` runs on the
+   `bulk` queue, so it waits behind other bulk work. Check the queue as in "Failed jobs".
+   Correction: KD2's target is at least 1,000 records per second (`autobuild/SPEC.md`); the build
+   measured 5,066 records per second on 20,000 records.
+2. If `done` does not grow, check that a worker is alive and the field is not `failed`. A change of
+   the formula during a run restarts it from the start.
+3. A `job` field waits until the computed fields it reads are `ready`; look at those first.
+4. What users see meanwhile: new values at once in records they open and in lists; "field_not_ready"
+   (shown as "being calculated") for filter, sort, grouping and totals on that field; `job` values
+   with `stale: true`. Publishing and saving are not held back.
+
+## Scheduling: Calendly not delivering
+
+Bookings made at Calendly do not arrive. Read `tenant.schedule_calendly` for the tenant (or `schedule.settings.get`, which answers `calendly.syncedAt` and `calendly.errorCode`):
+
+1. No row: the tenant is not connected (`schedule.calendly.connect` with a `calendly` connection, feature `schedule.calendly`).
+2. `error_code` set: the daily job `schedule.calendly.sync` found a refusal that trying again cannot change (`http_401` or `http_403`: the token is revoked or lacks rights; `409`; a secret box that does not open). Fix the connection's token, then run the sync again or disconnect and connect.
+   The codes stored are exactly: `http_<status>` of the call (`http_401`, `http_403`, `http_409`, ...), `secrets_unavailable` (the secret box does not open) or `invalid_answer` (Calendly's answer lacked the user or the subscription URI).
+3. `synced_at` old and no `error_code`: the job is not running; check the job `schedule.calendly.sync` and its retries (a timeout, `429` or `5xx` is retried by the queue).
+4. Disconnect and connect again: `schedule.calendly.disconnect` deletes the subscription and releases the route; a transient Calendly failure answers `schedule_calendly_call_failed` and changes nothing, so repeat it. Then `schedule.calendly.connect` makes a new route key and signing key.
+5. `schedule_calendly_connected` on connect means the row still exists: disconnect first. A route key that `platform.schedule_hook_routes` holds for another tenant is refused at the claim; the key is random, so repeat the connect, and report it if it repeats. A delivery for a released route answers `401`.
+
+The live check against Calendly is `pnpm test:live schedule-calendly` (`docs/HUMAN_TODO.md`, 12.TSCHS06-1).
+
+## Scheduling: a slot stays taken
+
+A time is taken by a live hold in `tenant.schedule_holds` (state `held` or `confirmed`) whose buffered span overlaps it. When no booking shows for it:
+
+1. Find the hold by `booking_id` (and `external_id` for Calendly). Read its record through the record store, by that id.
+2. A `held` hold without a record is a crashed book: `schedule.holds.sweep` (every 600 seconds) deletes it after 10 minutes. A `confirmed` hold whose record is `cancelled` is cancelled by the sweep; one whose record has moved takes the record's times.
+3. If the sweep does not settle it, check the job ran (`schedule.holds.sweep` for the tenant; at most 500 holds a run, oldest first) and that the booking type is bound (`schedule_not_bound` makes the sweep skip the tenant).
+4. A booking the member cancelled is cancelled by `schedule.cancel`, which also gives the time back; a record cancelled by another path is given back by the next sweep.
+
+## Knowledge: a website crawl that fails
+
+Read the source: `knowledge.sources.list` gives `status`, `lastErrorCode`, `lastCrawlAt` and `pagesFound`; the table `tenant.knowledge_crawl_pages` (through the tenant's own connection) gives each page's `state` (`queued`, `read`, `unchanged`, `disallowed`, `off_site`, `failed`) and `error_code`. Crawl codes are on the source; page codes are on the page rows. The audit actions `knowledge.crawl.start`, `.page`, `.fail`, `.finish` and `knowledge.extract.mark` show what the job did.
+
+| Code | Where | Meaning and what to tell the tenant |
+| --- | --- | --- |
+| `robots_unavailable` | page or source | The site's robots.txt answered with a server error, so nothing is read. Ask them to fix it or wait; try again later. |
+| `address_not_public` | source or page | The address points to a private or internal network. A site must be on the public internet. |
+| `host_not_allowed` | source or page | The address is not a valid web address, or a page left the site. Check the address typed. |
+| `knowledge_crawl_failed` | source | The run stopped for good (for example a source left `crawling` more than 30 minutes). Press "Read the site now" again. |
+| `knowledge_ai_limit` | page | The workspace's daily AI allowance was used up; the page is read again by the next crawl, tomorrow or after the limit is raised. |
+| `knowledge_spend_paused` | page | The workspace's billing stage is `restricted` or `shut`; extraction resumes when it is back to normal, on the next crawl. |
+| `knowledge_extract_failed` | page | The model call failed on its last attempt; try the crawl again, and look at the model adapter's logs if every page fails. |
+
+`knowledge_crawl_limit` is not a failure: 3 crawls of one site in a UTC day; tell the tenant to wait for the next day. A site that forbids `VanyreBot` in robots.txt has its pages in state `disallowed`; this is correct and is not worked around.
+
+Two rows above, as the code has them (review of TKNWS13b): `knowledge_crawl_failed` is set only when a run of the job `knowledge.crawl` starts its last attempt (the earlier attempts threw); a source left `queued` or `crawling` for more than 30 minutes (`CRAWL_STALE_MINUTES`) keeps its status and gets no code, and "Read the site now" (`knowledge.sources.crawl`) may start it again. A link or a redirect that leaves the site's two hosts is recorded as page state `off_site` with no code; `host_not_allowed` is the gate's own refusal: on `knowledge.sources.add` as the message of `knowledge_url_refused`, on the source when the start host's robots.txt call was refused, or on a page whose call the gate refused. A source whose address no longer reads as a website ends `failed` with `knowledge_url_refused`. Other page codes: `timeout`, `http_error`, `not_html`, `too_many_redirects` and the gate's codes (such as `connect_failed` or `response_too_large`).
 
 ## Dated parts: the hourly warnings
 

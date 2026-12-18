@@ -1,10 +1,11 @@
 // The only way a block reaches data (docs/ARCHITECTURE.md §9, SPEC R41): hooks that read the
 // React context `@erp/runtime` provides. Blocks import no API client; the runtime supplies the
 // implementations (TanStack Query, actions, page state) through `BlockRuntimeContext`.
-import type { ResolvedRecordType } from '@erp/config';
+import type { ResolvedRecordType, ResolvedView } from '@erp/config';
+import type { Plan } from '@erp/formula';
 import type { Expr } from '@erp/records/expr';
-import type { RecordRow, Values, ValuesPatch } from '@erp/records/model';
-import { createContext, useContext } from 'react';
+import type { FieldValue, RecordRow, Values, ValuesPatch } from '@erp/records/model';
+import { createContext, useContext, useMemo } from 'react';
 import type {
   Action,
   EventPayload,
@@ -13,6 +14,8 @@ import type {
   Scope,
   ScopeValue,
   TotalsQuery,
+  ViewRecordsQuery,
+  ViewTotalsQuery,
 } from './contract.ts';
 
 export type LoadStatus = 'pending' | 'success' | 'error';
@@ -55,6 +58,8 @@ export interface MeasureMoney {
 }
 export interface TotalsGroupState {
   key: string | number | boolean | null;
+  /** The key of the second grouping; present exactly when the query had `thenBy`. */
+  key2?: string | number | boolean | null;
   /** One per measure, in the order of the query; money per currency. */
   values: (number | null | MeasureMoney[])[];
 }
@@ -70,6 +75,37 @@ export interface LabelsState {
   status: LoadStatus;
   /** Record id to its label. */
   labels: Readonly<Record<string, string>>;
+}
+
+/** The plans of one record type the caller may see: one type of the `formulas.plans` answer. */
+export interface TypePlans {
+  /** Computed fields by field id; `mode` says where the value lives (`read` and `job` are asked
+   * of the server through `useComputed`). */
+  computed: Record<string, { plan: Plan; mode: 'save' | 'read' | 'job' }>;
+  /** Default value plans by field id. */
+  defaults: Record<string, Plan>;
+  /** Show-when plans by field id. */
+  showWhen: Record<string, Plan>;
+  /** Rules; `plan` is null for a rule that reads something hidden (the server checks it). */
+  rules: { id: string; plan: Plan | null; fieldId?: string; message: Record<string, string> }[];
+}
+
+/** One computed value as `records.computed` answers it: `stale` only when the value is stale. */
+export interface ComputedEntry {
+  value: FieldValue | null;
+  /** Something the user may not see was left out of the inputs. */
+  partial: boolean;
+  /** True while a `job` field's stored value is being recalculated. */
+  stale?: boolean;
+  /** The formula's evaluation error (the value is empty). */
+  error?: string;
+}
+
+/** The computed values of the rows shown: record id to field id to entry. */
+export interface ComputedState {
+  values: Record<string, Record<string, ComputedEntry>>;
+  loading: boolean;
+  error: BlockDataError | null;
 }
 
 /** What `useAction` gives a block: the five actions and the record changes. */
@@ -315,6 +351,21 @@ export interface PrintRuntime {
   };
 }
 
+/** The value of one page variable an export sends. */
+export type ReportVarValue = string | number | boolean | null;
+/**
+ * Exports of a report page (docs/design/part-10.md 4.3 "Client"). `exportPage` rejects with a
+ * `BlockDataError`; a refusal keeps its `issues` (`pageId` `too_many`, `print_unavailable`, ...).
+ * The file's state is read with `usePrint().useOutput(outputId)`.
+ */
+export interface ReportsRuntime {
+  exportPage(input: {
+    pageId: string;
+    vars: Record<string, ReportVarValue>;
+    format: 'pdf' | 'xlsx';
+  }): Promise<{ outputId: string }>;
+}
+
 /** The open page as a block sees it. */
 export interface PageScope {
   pageId: string;
@@ -332,9 +383,16 @@ export interface PageScope {
 export interface BlockRuntime {
   /** The tenant's feature keys; a block whose feature is not among them renders nothing. */
   features: readonly string[];
-  useRecords(query: RecordsQuery): RecordsState;
+  /**
+   * The views of the user's configuration (`ResolvedConfig.views`); absent when the runtime has
+   * none. A query with a `viewId` reads only a view listed here.
+   */
+  views?: readonly ResolvedView[];
+  /** A query with a `viewId` is expanded to the view's `records.list` query first. */
+  useRecords(query: RecordsQuery | ViewRecordsQuery): RecordsState;
   useRecord(typeId: string, id: string | null): RecordState;
-  useTotals(query: TotalsQuery): TotalsState;
+  /** A query with a `viewId` is expanded to the view's `records.totals` query first. */
+  useTotals(query: TotalsQuery | ViewTotalsQuery): TotalsState;
   useLabels(typeId: string, ids: readonly string[]): LabelsState;
   useAction(): ActionRunner;
   usePageScope(): PageScope;
@@ -348,6 +406,19 @@ export interface BlockRuntime {
   timeline?: TimelineAccess;
   /** Print templates and files; absent without the feature `print.templates` or its client. */
   print?: PrintRuntime;
+  /** Exports of a report page; absent without the feature `reports.export` or its client. */
+  reports?: ReportsRuntime;
+  /**
+   * The published formula plans and the computed values of `read` fields; absent when the client
+   * has no `formulas.plans` or `records.computed`. Not gated on the feature `records.formulas`
+   * (a tenant without it gets empty plans).
+   */
+  formulas?: {
+    /** The plans of the type, loaded once per configuration version; null when it has none. */
+    usePlans(typeId: string): TypePlans | null;
+    /** The computed values of the records `ids`; refetched while one is `stale`. */
+    useComputed(typeId: string, ids: readonly string[]): ComputedState;
+  };
 }
 
 export const BlockRuntimeContext = createContext<BlockRuntime | null>(null);
@@ -364,17 +435,29 @@ export function useBlockRuntime(hook = 'useBlockRuntime'): BlockRuntime {
   return runtime;
 }
 
-/** Records of one type, page by page. */
-export function useRecords(query: RecordsQuery): RecordsState {
+/**
+ * Records of one type, page by page; with a `viewId`, the records of that view (its type, filter
+ * and sort, with the block's own filter joined by `and`). A view not in the user's configuration
+ * gives the error `NOT_FOUND` (reason `view_unavailable`) and no call.
+ */
+export function useRecords(query: RecordsQuery | ViewRecordsQuery): RecordsState {
   return useBlockRuntime('useRecords').useRecords(query);
 }
 /** One record; `id` null reads nothing. */
 export function useRecord(typeId: string, id: string | null): RecordState {
   return useBlockRuntime('useRecord').useRecord(typeId, id);
 }
-/** Totals computed on the server. */
-export function useTotals(query: TotalsQuery): TotalsState {
+/**
+ * Totals computed on the server; with a `viewId`, the totals of that view (its type, filter,
+ * grouping and measures, with the block's own filter joined by `and`).
+ */
+export function useTotals(query: TotalsQuery | ViewTotalsQuery): TotalsState {
   return useBlockRuntime('useTotals').useTotals(query);
+}
+/** A view of the user's configuration by its id; null when the runtime has no such view. */
+export function useView(viewId: string): ResolvedView | null {
+  const views = useBlockRuntime('useView').views;
+  return views?.find((v) => v.id === viewId) ?? null;
 }
 /** The labels of records of one type (reference fields). */
 export function useLabels(typeId: string, ids: readonly string[]): LabelsState {
@@ -396,6 +479,55 @@ export function useAsk(): AskRunner | null {
 /** Print templates and files; `null` when the runtime offers no printing. */
 export function usePrint(): BlockRuntime['print'] | null {
   return useBlockRuntime('usePrint').print ?? null;
+}
+/**
+ * Exports the open page as PDF or spreadsheet; `null` when the runtime offers no exports. The
+ * page's id and its variables come from `usePageScope()`, so a block sends only the format.
+ */
+export function useReports(): {
+  exportPage(input: { format: 'pdf' | 'xlsx' }): Promise<{ outputId: string }>;
+} | null {
+  const runtime = useBlockRuntime('useReports');
+  const reports = runtime.reports;
+  // `reports` never changes within one runtime, so the page hook is called on every render or on none.
+  const page = reports ? runtime.usePageScope() : null;
+  const pageId = page?.pageId;
+  const sourceVars = page?.scope.vars;
+  return useMemo(() => {
+    if (!reports || pageId === undefined) return null;
+    const vars: Record<string, ReportVarValue> = {};
+    for (const [name, value] of Object.entries(sourceVars ?? {})) {
+      if (
+        value === null ||
+        typeof value === 'string' ||
+        typeof value === 'number' ||
+        typeof value === 'boolean'
+      ) {
+        vars[name] = value;
+      }
+    }
+    return { exportPage: ({ format }) => reports.exportPage({ pageId, vars, format }) };
+  }, [reports, pageId, sourceVars]);
+}
+
+const NO_COMPUTED: ComputedState = Object.freeze({
+  values: Object.freeze({}),
+  loading: false,
+  error: null,
+}) as ComputedState;
+
+/** The published plans of a record type; null when the runtime has none or the type has none. */
+export function useFormulaPlans(typeId: string): TypePlans | null {
+  const formulas = useBlockRuntime('useFormulaPlans').formulas;
+  return formulas ? formulas.usePlans(typeId) : null;
+}
+/**
+ * The values of the `read` and `job` fields of records `ids`, with their `partial` and `stale`
+ * states; empty and not loading when the runtime has no formulas.
+ */
+export function useComputed(typeId: string, ids: readonly string[]): ComputedState {
+  const formulas = useBlockRuntime('useComputed').formulas;
+  return formulas ? formulas.useComputed(typeId, ids) : NO_COMPUTED;
 }
 const NO_PEOPLE: PeopleState = Object.freeze({
   status: 'success',

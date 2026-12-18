@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-17T14:20:05Z",
+  "runner": "016VpDmjrJ5wSi95Cr1tNJnL",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TS7DS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T15:21:18Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS7DS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T16:16:52Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS7DS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T17:16:35Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TS7DS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T18:24:00Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TS7DS01",
+    "TS7DS02",
+    "TS7DS03",
+    "TS7DS04"
+  ],
+  "watchdog": "trig_01PuRPKfXcowNyVEk9dMiaby",
+  "runner_started_at": "2026-12-17T14:20:09Z",
+  "finished_at": "2026-12-17T18:24:04Z"
+}

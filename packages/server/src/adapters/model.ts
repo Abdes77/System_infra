@@ -5,8 +5,10 @@
 //
 // The adapter runs ONE turn and never executes a tool: the tools are declared without an
 // `execute`, the caller (procedures/ai.ts) runs them through the record store and calls again.
+// Optional bounds (a forced tool, the output cap, a signal, a timeout, the SDK's retries) go to
+// `generateText` as given; the mock ignores them.
 import { createAnthropic } from '@ai-sdk/anthropic';
-import { generateText, jsonSchema, type ModelMessage as SdkMessage, tool } from 'ai';
+import { generateText, jsonSchema, Output, type ModelMessage as SdkMessage, tool } from 'ai';
 import { z } from 'zod';
 
 /** A tool the model may call: its description and the Zod schema of its input. */
@@ -39,15 +41,42 @@ export interface AskModelInput {
   system: string;
   messages: readonly ModelMessage[];
   tools: ModelTools;
+  /** Forces the model to call this one tool (structured output); the model chooses when absent. */
+  toolChoice?: { tool: string };
+  /** Asks for a structured answer: the turn's `object` matches this schema (AI SDK `Output.object`). */
+  output?: z.ZodType;
+  /**
+   * The most tokens the turn may write: `MAX_OUTPUT_TOKENS` (1024) when absent, never more than
+   * `MAX_OUTPUT_TOKENS_CAP`.
+   */
+  maxOutputTokens?: number;
+  /** Cancels the turn (the caller's job or request ending). */
+  abortSignal?: AbortSignal;
+  /** Cancels the live request; combined with `abortSignal` and `timeoutMs` when several are given. */
+  signal?: AbortSignal;
+  /** Cancels the turn after this many milliseconds, besides `abortSignal` and `signal`. */
+  timeoutMs?: number;
+  /** Retries of the AI SDK on a failed call; the SDK's default when absent. */
+  maxRetries?: number;
 }
 /** One model turn: a text, tool calls, or both, and the tokens it cost. */
 export interface ModelTurn {
   text: string;
   toolCalls: ModelToolCall[];
   tokens: number;
+  /** The structured answer when the input named an `output` schema. */
+  object?: unknown;
+  usage?: { input: number; output: number };
+  /** The model that answered. */
+  model?: string;
 }
 
 const MAX_OUTPUT_TOKENS = 1024;
+/**
+ * The ceiling of `maxOutputTokens`: a caller may ask for more than the default, not without end.
+ * It admits the largest limit a caller asks for (the evaluation judge of `@erp/ai-evals`, 16,000).
+ */
+const MAX_OUTPUT_TOKENS_CAP = 16_000;
 
 // ---------- mock ----------
 
@@ -55,6 +84,8 @@ const MAX_OUTPUT_TOKENS = 1024;
 export interface MockStep {
   text?: string;
   toolCalls?: { name: string; input: unknown }[];
+  /** The structured answer, returned as `object` when the input named an `output` schema. */
+  object?: unknown;
 }
 /** A fixture: the steps replayed for a conversation whose last user message contains `match`. */
 export interface MockFixture {
@@ -132,12 +163,22 @@ function mockTurn(input: AskModelInput): ModelTurn {
     name: c.name,
     input: c.input,
   }));
-  const spent =
+  const object = input.output ? scripted.object : undefined;
+  const spentIn =
     estimateTokens(input.system) +
-    input.messages.reduce((n, m) => n + estimateTokens(JSON.stringify(m)), 0) +
+    input.messages.reduce((n, m) => n + estimateTokens(JSON.stringify(m)), 0);
+  const spentOut =
     estimateTokens(text) +
-    estimateTokens(JSON.stringify(toolCalls));
-  return { text, toolCalls, tokens: spent };
+    estimateTokens(JSON.stringify(toolCalls)) +
+    (object === undefined ? 0 : estimateTokens(JSON.stringify(object)));
+  return {
+    text,
+    toolCalls,
+    tokens: spentIn + spentOut,
+    ...(object === undefined ? {} : { object }),
+    usage: { input: spentIn, output: spentOut },
+    model: 'mock',
+  };
 }
 
 // ---------- real model ----------
@@ -175,6 +216,22 @@ function toSdkMessages(messages: readonly ModelMessage[]): SdkMessage[] {
   });
 }
 
+/** The output cap of a turn: the default when absent, at least 1, at most the ceiling. */
+function outputCap(asked: number | undefined): number {
+  if (asked === undefined || !Number.isFinite(asked)) return MAX_OUTPUT_TOKENS;
+  return Math.min(MAX_OUTPUT_TOKENS_CAP, Math.max(1, Math.floor(asked)));
+}
+
+/** The caller's signals, its timeout, or all combined; nothing when the caller gave none. */
+function callSignal(input: AskModelInput): { abortSignal?: AbortSignal } {
+  const signals: AbortSignal[] = [];
+  if (input.abortSignal) signals.push(input.abortSignal);
+  if (input.signal) signals.push(input.signal);
+  if (input.timeoutMs !== undefined) signals.push(AbortSignal.timeout(input.timeoutMs));
+  if (signals.length === 0) return {};
+  return { abortSignal: signals.length === 1 ? signals[0] : AbortSignal.any(signals) };
+}
+
 async function liveTurn(input: AskModelInput, key: string): Promise<ModelTurn> {
   const modelId = process.env.AI_MODEL;
   if (!modelId) throw new Error('model: AI_MODEL is required when ANTHROPIC_API_KEY is set');
@@ -194,8 +251,17 @@ async function liveTurn(input: AskModelInput, key: string): Promise<ModelTurn> {
     system: input.system,
     messages: toSdkMessages(input.messages),
     tools,
-    maxOutputTokens: MAX_OUTPUT_TOKENS,
+    maxOutputTokens: outputCap(input.maxOutputTokens),
+    ...(input.toolChoice ? { toolChoice: { type: 'tool', toolName: input.toolChoice.tool } } : {}),
+    ...(input.output ? { output: Output.object({ schema: input.output }) } : {}),
+    ...callSignal(input),
+    ...(input.maxRetries === undefined ? {} : { maxRetries: input.maxRetries }),
   });
+  // A reply that does not match the schema makes `generateText` reject with
+  // `NoObjectGeneratedError`. A turn that ends in tool calls has no structured answer yet
+  // (`result.output` would throw `NoOutputGeneratedError`): its tool calls go back to the caller.
+  const object =
+    input.output && result.toolCalls.length === 0 ? (result.output as unknown) : undefined;
   return {
     text: result.text,
     toolCalls: result.toolCalls.map((c) => ({
@@ -204,6 +270,12 @@ async function liveTurn(input: AskModelInput, key: string): Promise<ModelTurn> {
       input: c.input,
     })),
     tokens: result.usage.totalTokens ?? 0,
+    ...(object === undefined ? {} : { object }),
+    usage: {
+      input: result.usage.inputTokens ?? 0,
+      output: result.usage.outputTokens ?? 0,
+    },
+    model: result.response.modelId,
   };
 }
 

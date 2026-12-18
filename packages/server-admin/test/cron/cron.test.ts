@@ -48,6 +48,13 @@ describe('the cron route of the admin API', () => {
   // The database role each staff run read its tenant with.
   const roles: string[] = [];
   const heartbeats: string[] = [];
+  // T11DS01: the fleet tick runs after the drain; a fake here, which notes what had run by then.
+  const FLEET = { parts: {}, stoppedEarly: false, elapsedMs: 0, errors: [] };
+  const ranBeforeTick: string[][] = [];
+  const fleetTick = vi.fn(async (_budgetMs: number) => {
+    ranBeforeTick.push([...ran]);
+    return FLEET;
+  });
 
   const seams = (workerIds: string[] = []): AdminDeps['cronDrainSeams'] => ({
     now: HOUR_AHEAD,
@@ -122,11 +129,13 @@ describe('the cron route of the admin API', () => {
       const body = (await res.json()) as Unauthenticated & { drain?: unknown };
       expect(body.json.code).toBe('UNAUTHENTICATED');
       expect(body.drain).toBeUndefined();
+      expect(fleetTick).not.toHaveBeenCalled();
     };
 
     it('no secret, a wrong secret, a wrong bearer', async () => {
       const app = adminTestApp({
         session: null,
+        fleetTick,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
       });
@@ -140,6 +149,7 @@ describe('the cron route of the admin API', () => {
     it('an unset or empty CRON_SECRET refuses everyone', async () => {
       const app = adminTestApp({
         session: null,
+        fleetTick,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
       });
@@ -157,7 +167,7 @@ describe('the cron route of the admin API', () => {
     });
 
     it('a valid staff session without the secret is refused, and no session is read', async () => {
-      const staff = staffApp({ cronPartsSeams: NO_PARTS, cronDrainSeams: seams() });
+      const staff = staffApp({ fleetTick, cronPartsSeams: NO_PARTS, cronDrainSeams: seams() });
       // The cookie is a valid owner session.
       expect((await staff.call('staff.me', undefined, owner.cookie)).status).toBe(200);
       await expect401(await staff.fetch(cronRequest({ cookie: owner.cookie }, 'GET')));
@@ -170,6 +180,7 @@ describe('the cron route of the admin API', () => {
       }));
       const app = createAdminApp({
         getStaffSession: reader,
+        fleetTick,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
       });
@@ -184,13 +195,17 @@ describe('the cron route of the admin API', () => {
     const reader = vi.fn(async () => null);
     const app = createAdminApp({
       getStaffSession: reader,
+      fleetTick,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams(),
     });
     const res = await app.fetch(cronRequest({ authorization: `Bearer ${SECRET}` }, 'GET'));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ drain: { ran: true, jobs: 1, failed: 0 } });
+    expect(await res.json()).toEqual({ drain: { ran: true, jobs: 1, failed: 0 }, fleet: FLEET });
     expect(ran).toEqual([`staff:${t.tenantId}`]);
+    // The fleet tick ran once, after the drain, within the cron route's share.
+    expect(ranBeforeTick.at(-1)).toEqual([`staff:${t.tenantId}`]);
+    expect(fleetTick.mock.calls.at(-1)?.[0]).toBeLessThanOrEqual(12_000);
     // The run read its tenant as the admin role.
     expect(roles).toEqual(['erp_admin']);
     expect(reader).not.toHaveBeenCalled();
@@ -213,20 +228,22 @@ describe('the cron route of the admin API', () => {
     const staffBeat = await beat('staff');
     const live = await adminTestApp({
       session: null,
+      fleetTick,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams([staffBeat]),
     }).fetch(cronRequest({ 'x-cron-secret': SECRET }));
     expect(live.status).toBe(200);
-    expect(await live.json()).toEqual({ drain: { ran: false, jobs: 0, failed: 0 } });
+    expect(await live.json()).toEqual({ drain: { ran: false, jobs: 0, failed: 0 }, fleet: FLEET });
     expect(ran).toEqual([]);
 
     const workerBeat = await beat('worker');
     const res = await adminTestApp({
       session: null,
+      fleetTick,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams([workerBeat]),
     }).fetch(cronRequest({ 'x-cron-secret': SECRET }));
-    expect(await res.json()).toEqual({ drain: { ran: true, jobs: 1, failed: 0 } });
+    expect(await res.json()).toEqual({ drain: { ran: true, jobs: 1, failed: 0 }, fleet: FLEET });
     expect(ran).toEqual([`staff:${t.tenantId}`]);
   }, 30_000);
 
@@ -238,6 +255,7 @@ describe('the cron route of the admin API', () => {
     const reader = vi.fn(async () => null);
     const app = createAdminApp({
       getStaffSession: reader,
+      fleetTick,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams(),
     });
@@ -298,7 +316,7 @@ describe('the cron route of the admin API', () => {
     // Control: the same headers on the path itself run it.
     const res = await app.fetch(cronRequest(secret, 'GET'));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ drain: { ran: true, jobs: 1, failed: 0 } });
+    expect(await res.json()).toEqual({ drain: { ran: true, jobs: 1, failed: 0 }, fleet: FLEET });
     expect(ran).toEqual([`staff:${t.tenantId}`]);
     expect(await state()).toEqual([{ state: 'completed' }]);
   }, 30_000);

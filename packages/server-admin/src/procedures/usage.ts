@@ -1,7 +1,8 @@
 // `usage.daily` (docs/ARCHITECTURE.md section 13): the metrics of one tenant in `platform.usage_daily`,
 // one entry per day that has any metric, oldest first. `apiCalls`, `seats` and `records` hold the
 // three known metrics (zero when the day lacks one); `metrics` holds every metric of the day by key,
-// those three included, so that a meter added later shows without a change here.
+// those three included, so that a meter added later shows without a change here. `fleet.health`
+// reads its series with the same `readUsageDays`.
 import type { UsageDay } from '@erp/api-contract-admin';
 import { authDb } from '@erp/db';
 import { impl } from './base.ts';
@@ -27,16 +28,29 @@ export const usageDaily = impl.usage.daily.handler(async ({ input, errors }) => 
   }
   if (issues.length > 0) throw errors.VALIDATION({ data: { issues } });
 
-  const db = authDb('admin');
-  const [tenant] = await db.query('select 1 from platform.tenants where id = $1::uuid', [
-    input.tenantId,
-  ]);
+  const [tenant] = await authDb('admin').query(
+    'select 1 from platform.tenants where id = $1::uuid',
+    [input.tenantId],
+  );
   if (!tenant) throw errors.NOT_FOUND();
-  const rows = await db.query<{ day: string; metric: string; value: string | number }>(
+  return { days: await readUsageDays(input.tenantId, input.from, input.to) };
+});
+
+/**
+ * The days of one tenant with any metric in `platform.usage_daily` between `from` and `to`
+ * (`YYYY-MM-DD`, both included, already checked), oldest first: the reading of `usage.daily`,
+ * shared with `fleet.health`.
+ */
+export async function readUsageDays(
+  tenantId: string,
+  from: string,
+  to: string,
+): Promise<(UsageDay & { metrics: Record<string, number> })[]> {
+  const rows = await authDb('admin').query<{ day: string; metric: string; value: string | number }>(
     `select day::text as day, metric, value from platform.usage_daily
       where tenant_id = $1::uuid and day between $2::date and $3::date
       order by day, metric`,
-    [input.tenantId, input.from, input.to],
+    [tenantId, from, to],
   );
   const days = new Map<string, UsageDay & { metrics: Record<string, number> }>();
   for (const r of rows) {
@@ -54,5 +68,5 @@ export const usageDaily = impl.usage.daily.handler(async ({ input, errors }) => 
     else if (r.metric === 'records') entry.records = value;
     days.set(r.day, entry);
   }
-  return { days: [...days.values()] };
-});
+  return [...days.values()];
+}

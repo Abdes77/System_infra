@@ -38,6 +38,8 @@ export interface TotalsQuery {
   typeId: string;
   filter?: Expr;
   groupBy?: PrintGroupBy;
+  /** A second grouping with the rules of `groupBy`, which it needs (records.md §6.7). */
+  thenBy?: PrintGroupBy;
   measures: PrintMeasure[];
 }
 
@@ -50,11 +52,17 @@ export interface PrintMoneyTotal {
 export type PrintMeasureValue = number | null | PrintMoneyTotal[];
 export interface PrintTotalsGroup {
   key: string | number | boolean | null;
+  /** The value of the second grouping; present exactly with `thenBy`. */
+  key2?: string | number | boolean | null;
   values: PrintMeasureValue[];
 }
 export interface PrintTotalsResult {
   groups: PrintTotalsGroup[];
   truncated: boolean;
+  /** An ungrouped `count` stopped at 10,000 (records.md §6.7); never set for an exact count. */
+  capped?: true;
+  /** The instant a pre-computed result was made (design part 10, 10.2); absent for a live one. */
+  computedAt?: string;
 }
 
 /** What a print block reads; the data loader of the caller fills `PrintCtx` from these. */
@@ -81,7 +89,17 @@ export type PrintNeed =
        */
       formulas?: string[];
     } & RecordsQuery)
-  | ({ source: 'records'; kind: 'totals' } & TotalsQuery)
+  | ({
+      source: 'records';
+      kind: 'totals';
+      /**
+       * Set by every report definition (design part 10, 4.3), never by a print template: the
+       * server's loader then asks the store for the exact count (`exactCount`) and gives a
+       * measure over a field the person cannot see as `null` in each group instead of refusing
+       * the whole need.
+       */
+      report?: true;
+    } & TotalsQuery)
   | { source: 'formula'; typeId: string; id: string; formula: string }
   | {
       source: 'image';
@@ -113,6 +131,17 @@ export interface PrintCtx {
   format(field: FormatField, value: unknown): string;
 }
 
+/**
+ * What `needs` may read besides the settings and the scope: the person's record types and time
+ * zone, from the walk (`PrintWalk.recordTypes`, `.timeZone`). A definition that builds the same
+ * need again in `print` reads them from `ctx`, so the walk must be given the same ones as the
+ * context (a report's date range needs the field's type and the zone, design part 10, 2.23).
+ */
+export interface PrintNeedsEnv {
+  recordTypes: readonly ResolvedRecordType[];
+  timeZone: string;
+}
+
 /** The pure half of a block: what it reads and what it puts on paper. */
 export interface PrintDef<S> {
   type: string;
@@ -121,7 +150,7 @@ export interface PrintDef<S> {
   settings: z.ZodType<S>;
   migrate(settings: unknown, fromVersion: number): S;
   slots?: 'children' | readonly string[];
-  needs?(settings: S, scope: Scope): PrintNeed[];
+  needs?(settings: S, scope: Scope, env?: PrintNeedsEnv): PrintNeed[];
   print(settings: S, ctx: PrintCtx, children: Readonly<Record<string, DocNode[]>>): DocNode | null;
 }
 
@@ -139,8 +168,11 @@ export class PrintDefinitionError extends Error {
   }
 }
 
-/** Checks a definition against the contract and returns it; throws `PrintDefinitionError`. */
-export function definePrint<S>(def: PrintDef<S>): PrintDef<S> {
+/**
+ * Checks a definition against the contract and returns it; throws `PrintDefinitionError`. `D`
+ * lets a definition with more members keep its own type (a report definition's `sheet`).
+ */
+export function definePrint<S, D extends PrintDef<S> = PrintDef<S>>(def: D): D {
   const raw = def as unknown as Record<string, unknown>;
   const type = typeof raw.type === 'string' ? raw.type : String(raw.type);
   if (typeof raw.type !== 'string' || !TYPE_PATTERN.test(raw.type)) {
@@ -214,6 +246,10 @@ export interface PrintWalk {
   /** The tenant's feature keys; a definition whose feature is missing is left out. */
   features: readonly string[];
   scope: Scope;
+  /** The person's record types, given to `needs` (`PrintNeedsEnv`); none when absent. */
+  recordTypes?: readonly ResolvedRecordType[];
+  /** The person's IANA time zone, given to `needs`; `UTC` when absent. */
+  timeZone?: string;
 }
 
 export interface PrintNotice {
@@ -226,7 +262,11 @@ export interface PrintNotice {
   reason: 'error' | 'empty' | 'migrate' | 'placement' | 'truncated';
 }
 
-function shows(expr: Expr | undefined, scope: Scope): boolean {
+// The walk's rules, exported for a second walk over the same tree (the report sheets of
+// `@erp/print/report`), so it follows them without a copy.
+
+/** Whether a node shows: no `visibleWhen`, or one that is true; an expression that fails hides. */
+export function shows(expr: Expr | undefined, scope: Scope): boolean {
   if (!expr) return true;
   try {
     return evaluate(expr, null, scope);
@@ -235,8 +275,18 @@ function shows(expr: Expr | undefined, scope: Scope): boolean {
   }
 }
 
+/** Whether the tenant has the definition's feature key. */
+export function featureOn(def: PrintDef<any>, walk: PrintWalk): boolean {
+  return walk.features.includes(def.feature);
+}
+
+/** The env given to `needs`: the walk's record types and time zone. */
+export function needsEnv(walk: PrintWalk): PrintNeedsEnv {
+  return { recordTypes: walk.recordTypes ?? [], timeZone: walk.timeZone ?? 'UTC' };
+}
+
 /** The node's settings at the definition's version and valid; `null` when they cannot be. */
-function migrated(def: PrintDef<any>, node: BlockNode): { settings: unknown } | null {
+export function migrated(def: PrintDef<any>, node: BlockNode): { settings: unknown } | null {
   if (!Number.isInteger(node.v) || node.v < 1 || node.v > def.version) return null;
   let settings: unknown = node.settings;
   if (node.v < def.version) {
@@ -251,7 +301,7 @@ function migrated(def: PrintDef<any>, node: BlockNode): { settings: unknown } | 
 }
 
 /** The children a definition receives, by slot name; a definition without `slots` gets none. */
-function slotNodes(def: PrintDef<any>, node: BlockNode): Record<string, BlockNode[]> {
+export function slotNodes(def: PrintDef<any>, node: BlockNode): Record<string, BlockNode[]> {
   if (def.slots === undefined) return {};
   if (def.slots === 'children') return { children: node.children ?? [] };
   const out: Record<string, BlockNode[]> = {};
@@ -263,7 +313,7 @@ function slotNodes(def: PrintDef<any>, node: BlockNode): Record<string, BlockNod
 }
 
 /** Children and slots of a node whose type has no definition, in order. */
-function throughNodes(node: BlockNode): BlockNode[] {
+export function throughNodes(node: BlockNode): BlockNode[] {
   return [...(node.children ?? []), ...Object.values(node.slots ?? {}).flat()];
 }
 
@@ -277,12 +327,12 @@ export function collectNeeds(root: BlockNode, walk: PrintWalk): PrintNeed[] {
       for (const child of throughNodes(node)) visit(child);
       return;
     }
-    if (!walk.features.includes(def.feature)) return;
+    if (!featureOn(def, walk)) return;
     const m = migrated(def, node);
     if (!m) return;
     if (def.needs) {
       try {
-        for (const need of def.needs(m.settings, walk.scope)) {
+        for (const need of def.needs(m.settings, walk.scope, needsEnv(walk))) {
           out.set(JSON.stringify(need), need);
         }
       } catch {
@@ -306,7 +356,7 @@ export function buildTree(
     if (!shows(node.visibleWhen, walk.scope)) return [];
     const def = walk.registry.get(node.type);
     if (!def) return throughNodes(node).flatMap(visit);
-    if (!walk.features.includes(def.feature)) return [];
+    if (!featureOn(def, walk)) return [];
     const m = migrated(def, node);
     if (!m) {
       notices.push({ nodeId: node.id, type: node.type, reason: 'migrate' });

@@ -1,10 +1,16 @@
 // The connections of a tenant (docs/design/part-08.md 3.1 and 4.2): rows of
 // `tenant.integration_connections`, read through the tenant read transaction and changed only
 // through `commitChange`. The secret box is returned sealed; only `callConnector` opens it to
-// call, and `updateConnection` to reseal the secrets it keeps. Nothing here returns, logs or
-// audits a secret value.
+// call, `updateConnection` to reseal the secrets it keeps, and the OAuth token store
+// (`oauth/store.ts`) to put the tokens in. Nothing here returns, logs or audits a secret value.
+//
+// The names of `OAUTH_SECRET_NAMES` belong to the platform's OAuth code: an administrator never
+// gives one (`unknown_secret`), `connections.list` never shows one, an update that keeps the
+// connection where it is keeps them, and an update that moves it (host, `auth`, `authHeader`)
+// drops them with the connection's `tenant.integration_oauth` row. One lock order everywhere:
+// the `integration_connections` row first, then the `integration_oauth` row.
 import type { JsonObject } from '@erp/config';
-import { type Actor, commitChange, type TenantDb } from '@erp/db';
+import { type Actor, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { egress } from '../adapters/egress.ts';
 import { isPlatformHost, resolveWorkspace } from '../domain.ts';
 import {
@@ -12,6 +18,7 @@ import {
   ConnectorInputError,
   getConnector,
   hostOf,
+  OAUTH_SECRET_NAMES,
   policyFor,
   settingIssues,
 } from './registry.ts';
@@ -100,6 +107,31 @@ export async function readConnection(db: TenantDb, id: string): Promise<Connecti
     const row = rows[0];
     return row ? toConnection(row) : null;
   });
+}
+
+/**
+ * One connection of this tenant read inside a write transaction with a row lock (`update` or
+ * `key share`), or null (also for a malformed id). The box it returns is the box as it is under
+ * the lock: what a writer opens and seals again.
+ */
+export async function lockConnection(
+  tx: TenantWriteTx,
+  id: string,
+  mode: 'update' | 'key share',
+): Promise<ConnectionRow | null> {
+  if (typeof id !== 'string' || !UUID.test(id)) return null;
+  const lock = mode === 'update' ? 'for update' : 'for key share';
+  const rows = await tx.query<ConnectionSqlRow>(
+    `${SELECT_CONNECTION} where id = $1::uuid ${lock}`,
+    [id],
+  );
+  const row = rows[0];
+  return row ? toConnection(row) : null;
+}
+
+/** Whether a secret name belongs to the platform's OAuth code (`OAUTH_SECRET_NAMES`). */
+export function isReservedSecret(name: string): boolean {
+  return OAUTH_SECRET_NAMES.includes(name);
 }
 
 /** JSON text of a value with the members of every object in the order of their names. */
@@ -427,9 +459,16 @@ function changedSettings(before: JsonObject, after: JsonObject): string[] {
 
 /**
  * Changes a connection at its expected version. When the host, `auth` or `authHeader` changes,
- * every secret that is set must be given again or cleared in the same call (`secrets_required`):
- * a kept secret never follows a connection to another host or another way of sending it. A kept
- * secret is kept only when the box opens for the row as it stands (`secrets_unavailable`).
+ * every secret an administrator set must be given again or cleared in the same call
+ * (`secrets_required`): a kept secret never follows a connection to another host or another way
+ * of sending it. The OAuth tokens (`OAUTH_SECRET_NAMES`), which no administrator can give, are
+ * dropped by such a move together with the connection's `integration_oauth` row; any other update
+ * keeps them. A kept secret is kept only when the box opens for the row as it stands
+ * (`secrets_unavailable`).
+ *
+ * The box is opened and sealed again inside the transaction, from the box as it is under the row
+ * lock: a token write does not raise the version (no `CONFLICT` for the administrator), so a
+ * refresh between the first read and the lock is kept, never overwritten by the older tokens.
  */
 export async function updateConnection(
   db: TenantDb,
@@ -458,7 +497,9 @@ export async function updateConnection(
     settings.auth !== row.settings.auth ||
     settings.authHeader !== row.settings.authHeader;
   if (moved) {
-    const missing = row.secretNames.filter((name) => !Object.hasOwn(secrets, name));
+    const missing = row.secretNames.filter(
+      (name) => !isReservedSecret(name) && !Object.hasOwn(secrets, name),
+    );
     if (missing.length > 0) {
       refuse(missing.map((name) => ({ path: `secrets.${name}`, code: 'secrets_required' })));
     }
@@ -466,57 +507,68 @@ export async function updateConnection(
 
   const given = Object.entries(secrets);
   const set = given.filter(([, v]) => v !== null).map(([n]) => n);
-  const cleared = given
-    .filter(([n, v]) => v === null && row.secretNames.includes(n))
-    .map(([n]) => n);
-  let box = row.secretBox;
-  let names = row.secretNames;
   // The box is sealed for the row as it stands (`boxOwner`): a change of the settings that keeps
   // the secrets (the path of the base URL) opens it and seals it again for the row as it will be.
-  const ownerBefore = boxOwner(row);
   const owner = boxOwner({ id: row.id, connector: row.connector, host, settings });
-  if (set.length > 0 || cleared.length > 0 || (row.secretBox !== null && owner !== ownerBefore)) {
-    const kept = row.secretNames.filter((n) => !Object.hasOwn(secrets, n));
-    let values: Record<string, string> = {};
-    if (kept.length > 0 && row.secretBox !== null) {
-      try {
-        // As this store sealed it: for the host and the settings the row holds.
-        const opened = openSecrets(row.tenantId, ownerBefore, row.secretBox);
-        values = Object.fromEntries(
-          kept.filter((n) => Object.hasOwn(opened, n)).map((n) => [n, opened[n] as string]),
-        );
-      } catch (error) {
-        if (error instanceof SecretsUnavailableError) {
-          refuse([{ path: 'secrets', code: 'secrets_unavailable' }]);
-        }
-        throw error;
-      }
-    }
-    for (const [name, value] of given) if (value !== null) values[name] = value;
-    const derived = derivedIssues(def, values);
-    if (derived.length > 0) refuse(derived);
-    box = seal(row.tenantId, owner, values);
-    names = sortedKeys(values);
-  }
 
   const changed = [
     ...(input.name !== undefined && input.name !== row.name ? ['name'] : []),
     ...(input.status !== undefined && input.status !== row.status ? ['status'] : []),
   ];
-  return commitChange(db, {
+  let current: ConnectionRow | null = null;
+  const done = await commitChange(db, {
     actor,
     action: 'connection.update',
     object: { kind: 'connection', id: row.id },
     authorize: async () => {},
     validate: async (tx) => {
-      const [current] = await tx.query<{ version: number }>(
-        'select version from tenant.integration_connections where id = $1::uuid for update',
-        [row.id],
-      );
-      if (current === undefined) throw new ConnectionNotFoundError();
+      current = await lockConnection(tx, row.id, 'update');
+      if (current === null) throw new ConnectionNotFoundError();
       if (current.version !== input.expectedVersion) throw new ConnectionConflictError('version');
     },
     apply: async (tx) => {
+      // The row under the lock: at the expected version its host and settings are the ones
+      // checked above; its box and names are the latest, a token write included.
+      const locked = current;
+      if (locked === null) throw new ConnectionNotFoundError();
+      const cleared = given
+        .filter(([n, v]) => v === null && locked.secretNames.includes(n))
+        .map(([n]) => n);
+      const dropped = moved ? locked.secretNames.filter(isReservedSecret) : [];
+      let box = locked.secretBox;
+      let names = locked.secretNames;
+      const ownerBefore = boxOwner(locked);
+      if (
+        set.length > 0 ||
+        cleared.length > 0 ||
+        dropped.length > 0 ||
+        (locked.secretBox !== null && owner !== ownerBefore)
+      ) {
+        const kept = locked.secretNames.filter(
+          (n) => !Object.hasOwn(secrets, n) && !dropped.includes(n),
+        );
+        let values: Record<string, string> = {};
+        if (kept.length > 0 && locked.secretBox !== null) {
+          try {
+            // As this store sealed it: for the host and the settings the row holds.
+            const opened = openSecrets(locked.tenantId, ownerBefore, locked.secretBox);
+            values = Object.fromEntries(
+              kept.filter((n) => Object.hasOwn(opened, n)).map((n) => [n, opened[n] as string]),
+            );
+          } catch (error) {
+            if (error instanceof SecretsUnavailableError) {
+              refuse([{ path: 'secrets', code: 'secrets_unavailable' }]);
+            }
+            throw error;
+          }
+        }
+        for (const [name, value] of given) if (value !== null) values[name] = value;
+        const derived = derivedIssues(def, values);
+        if (derived.length > 0) refuse(derived);
+        box = seal(locked.tenantId, owner, values);
+        names = sortedKeys(values);
+      }
+      let oauthCleared = dropped.length > 0;
       try {
         const [updated] = await tx.query<{ version: number }>(
           `update tenant.integration_connections
@@ -536,27 +588,45 @@ export async function updateConnection(
             actor.userId,
           ],
         );
-        return { version: Number(updated?.version) };
+        if (moved) {
+          // After the connection row (one lock order): the OAuth state goes with the tokens.
+          const gone = await tx.query(
+            `delete from tenant.integration_oauth where connection_id = $1::uuid
+             returning connection_id`,
+            [row.id],
+          );
+          oauthCleared ||= gone.length > 0;
+        }
+        return { version: Number(updated?.version), cleared, oauthCleared };
       } catch (error) {
         refuseTooLarge(error);
         throw error;
       }
     },
-    audit: () => ({
+    audit: (result) => ({
       changed,
       settings: changedSettings(row.settings, settings),
       secretsSet: [...set].sort(),
-      secretsCleared: [...cleared].sort(),
+      secretsCleared: [...result.cleared].sort(),
+      ...(result.oauthCleared ? { oauthCleared: true } : {}),
     }),
     events: () => [{ topic: 'connection.update', payload: { connectionId: row.id } }],
   });
+  return { version: done.version };
 }
 
 /**
  * Deletes a connection; its call records stay. The audit row and the event name the id in the
- * lower-case form every other row of the connection has, however the caller wrote it.
+ * lower-case form every other row of the connection has, however the caller wrote it. `revoke` is
+ * the outcome of the vendor's revoke (`oauth/revoke.ts`: `ok`, `none` or a code), kept in the audit
+ * details; it never changes what is deleted.
  */
-export async function removeConnection(db: TenantDb, actor: Actor, given: string): Promise<void> {
+export async function removeConnection(
+  db: TenantDb,
+  actor: Actor,
+  given: string,
+  options: { revoke?: string } = {},
+): Promise<void> {
   if (!UUID.test(given)) throw new ConnectionNotFoundError();
   const id = given.toLowerCase();
   await commitChange(db, {
@@ -571,9 +641,15 @@ export async function removeConnection(db: TenantDb, actor: Actor, given: string
         [id],
       );
       if (gone === undefined) throw new ConnectionNotFoundError();
+      // After the connection row (one lock order): no OAuth state outlives its connection.
+      await tx.query('delete from tenant.integration_oauth where connection_id = $1::uuid', [id]);
       return gone;
     },
-    audit: (gone) => ({ key: gone.key, connector: gone.connector }),
+    audit: (gone) => ({
+      key: gone.key,
+      connector: gone.connector,
+      ...(options.revoke !== undefined ? { revoke: options.revoke } : {}),
+    }),
     events: () => [{ topic: 'connection.remove', payload: { connectionId: id } }],
   });
 }
@@ -592,14 +668,16 @@ export interface ConnectionSummary {
   updatedAt: string;
 }
 
-/** The tenant's connections by key. */
+/** The tenant's connections by key; never a name of `OAUTH_SECRET_NAMES`. */
 export async function listConnections(db: TenantDb): Promise<ConnectionSummary[]> {
   const rows = await db.read((tx) =>
     tx.query<ConnectionSqlRow>(`${SELECT_CONNECTION} order by key`),
   );
   return rows.map(toConnection).map((c) => {
     const def = getConnector(c.connector);
-    const all = def ? def.secrets.map((s) => s.name) : [...c.secretNames].sort();
+    const all = (def ? def.secrets.map((s) => s.name) : [...c.secretNames].sort()).filter(
+      (name) => !isReservedSecret(name),
+    );
     return {
       id: c.id,
       key: c.key,
