@@ -221,6 +221,11 @@ are **done by Claude at go-live with the stored key**, not by you, except where 
    switch `files.attachments` on before this is done (item 12.T03-2).
    - Confirm: `pnpm test:live files` (item 9.T03-1) shows the EICAR test file blocked.
 
+2.T19A-1 (from T19AS13, track T19A) **Cloudflare account with Workers for Platforms** for staff scripts (decision
+   018). Open a Cloudflare account, subscribe to Workers for Platforms (about $25 a month) and create the dispatch
+   namespace `erp-scripts` (item 9.T19A-2 deploys into it). Yes to spend: owner.
+   - Confirm: the dashboard lists the namespace `erp-scripts`.
+
 ## 3. Database roles and the direct URL for migrations
 
 (from S085) In the Neon project (item 2.2), Roles:
@@ -377,6 +382,15 @@ explains each one in one line. Make each secret fresh, for example with
    are for the local stand-in only. Without a bucket the app runs as before and attachments answer
    `files_not_configured`.
    - Confirm: after the redeploy, `pnpm test:live files` (item 9.T03-1) passes with the same variables set in your shell.
+
+5.T19A-3 (from T19AS13, track T19A) **Variables of the script sandbox.** Create a Cloudflare API token limited to
+   "Workers Scripts: Edit" on the account of item 2.T19A-1. Set, in the client project, the admin project and the
+   worker host (each its own project's form): `SCRIPT_SANDBOX=cloudflare`, `CF_ACCOUNT_ID`, `CF_API_TOKEN` (a secret),
+   `CF_DISPATCH_NAMESPACE=erp-scripts`, `SCRIPT_DISPATCH_URL` (the dispatch Worker's address) and
+   `SCRIPT_DISPATCH_SECRET` (a secret, at least 32 bytes, for example `openssl rand -base64 48`; the dispatch Worker
+   holds the same value, item 9.T19A-2). Without `SCRIPT_SANDBOX` every script run fails closed with
+   `sandbox_unavailable`.
+   - Confirm: `pnpm test:live scripts` (item 9.T19A-2) passes with these values.
 
 ## 6. First migration, seed and first deployment
 
@@ -620,6 +634,13 @@ Each needs an account from item 2. The commands run from a computer with the rep
    it logs in over both, sends the mailbox one message and reads it with the email poll. Skipped in the
    build because no mailbox exists.
    - Confirm: the command passes.
+9.T19A-2 (from T19AS13, track T19A) **Deploy the two script Workers.** Deploy `tools/script-sandbox/cloudflare/outbound.mjs`
+   and `dispatch.mjs` with Wrangler as `tools/script-sandbox/cloudflare/README.md` says; set the dispatch Worker's secret
+   `SCRIPT_DISPATCH_SECRET` to the value of item 5.T19A-3; turn Workers Logs off for both Workers and for the namespace
+   `erp-scripts` (decision 018: the provider keeps no console output). While there, look at the Cloudflare `cf` fetch
+   options (`resolveOverride`) a script may pass: the live check should show a call to another host refused with them too.
+   Skipped in the build because no Cloudflare account exists.
+   - Confirm: `pnpm test:live scripts` passes.
 9.T19A-4 (from T19AS07, track T19A) **Cloudflare vendor facts and the script sandbox's request shapes.** Re-read
    decision 018's vendor facts (Workers for Platforms prices, CPU, memory and request limits, whether Dynamic
    Workers left beta) and write the date you checked them in the decision record. The build verified the request

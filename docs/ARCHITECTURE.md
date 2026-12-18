@@ -27,6 +27,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `apps/admin` | staff single-page app and its API entry | static files + one Node function |
 | `packages/jobs` | the job registry, queueing, dispatcher, runner, schedules, rebuild, drain pass and worker loop (track T02A, section 20) | server |
 | `apps/worker` | the client job worker, `pnpm worker`; the staff worker is `apps/admin/server/worker.ts` (track T02A, section 20.7) | a long-running Node process |
+| `packages/script-sdk`, `packages/script-sandbox` | the types a staff script is written against and the runtime files that run it (`script-sdk`); the script compiler, the run limits and the sandboxes, local and Cloudflare (`script-sandbox`) (track T19A, "Staff scripts" below) | types: both; `script-sdk/runtime` and `script-sandbox`: server only |
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
 
 ## 2. Dependency rules
@@ -101,6 +102,11 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/einvoice` imports nothing and has no dependency; only `server` may import it; it is server-only,
   so, like `egress`, `apps/client` and `apps/admin` may not (`serverOnly` in `.dependency-cruiser.cjs`,
   track T15X); no package imports it yet (track T15S is the first).
+- `@erp/script-sdk` imports no workspace package; any folder may import its types (`import type ... from
+  '@erp/script-sdk'`); only `packages/script-sandbox` imports its runtime (`@erp/script-sdk/runtime` and the
+  files of `packages/script-sdk/runtime/`; the named rule `script-sdk-runtime-only-sandbox`). Only `packages/server`
+  and `packages/server-admin` import `@erp/script-sandbox`; `@erp/script-sandbox/testing` (the local stand-in) only
+  tests and development tools; `child_process` is used only in `packages/script-sandbox/src/local.ts` (track T19A).
 
 ## 3. Databases, schemas and roles
 
@@ -208,6 +214,12 @@ times. A partial unique index `tenant_restore_runs_open_idx` allows one open run
 `erp_admin` holds `select, insert, update`, `erp_client` nothing; `deleteTenant` removes the
 tenant's rows and refuses (`restore_open`) while a run is open.
 
+Track T19A (part 19): six platform tables (migration `1900_scripts.sql`): `platform.scripts`,
+`platform.script_versions`, `platform.script_tenant_policy`, `platform.script_settings`,
+`platform.script_deployments` and `platform.script_operations`; written by the staff API only. Section
+"Staff scripts" says what each holds. Migrations `1901_script_api.sql` (two functions of `platform_api`) and
+`tenant/1910_script_invocations.sql` (`tenant.script_invocations`) go with them.
+
 ### Narrow functions (`platform_api`, `SECURITY DEFINER`, fixed `search_path`)
 
 The whole list the client role may execute. Arguments are named `p_<name>` in SQL (a plain
@@ -287,6 +299,10 @@ Functions added by track T01A (design part 1, sections 2 and 3.1; each `SECURITY
   `docs/THREAT_MODEL.md`, rows CF-1 to CF-9, pinned by
   `packages/server/test/isolation/client-functions.test.ts`.
 
+Track T19A: `platform_api.script_run_target(tenantId, scriptId, key)` and
+`platform_api.scripts_of_tenant(tenantId)` (migration `1901_script_api.sql`) are the tenant side's only reads of
+scripts; neither returns code.
+
 ### Tenant tables (`tenant`)
 
 Every table has `tenant_id uuid` as the first primary-key column, row-level security enabled
@@ -355,6 +371,9 @@ not the call's (`wrong_tenant`). Rows travel as `jsonb` from `to_jsonb` on the s
 `jsonb_populate_recordset` live and are never parsed in JavaScript, so big integers, numerics,
 times, `bytea` and JSON keep their exact value. `packages/db/test/restore/functions.test.ts`
 proves the refusals and a round trip of every column type.
+
+Track T19A: `tenant.script_invocations` (migration `1910_script_invocations.sql`) holds one row per run of a
+staff script, written through `commitChange`.
 
 ### IDs, money, time
 
@@ -4787,3 +4806,67 @@ This section supersedes the "about three minutes" row of `pnpm verify` in the co
 - **`tools/test/count.mjs`.** The test-count guard: `--write`, `--show`, `--compare <baseline> <reports>` (every baseline test present by file and full name, none newly skipped or failed; the added tests are listed), `--moves`, `--slowest <n>`. The baseline is `tools/test/count-baseline.json`; tests in `tools/test/count.test.ts`.
 - **`tools/test/under-load.mjs`.** Runs one named test again and again while typecheck, lint, check and the whole vitest suite run beside it, and counts a run only when the test passes in under 5,000 ms (KVSP3); tests in `tools/test/under-load.test.ts`.
 - **The licence check's engine.** `tools/checks/licences.mjs` reads every installed package from one `pnpm ls -r --depth Infinity --parseable` pass and follows `dependencies`, optional dependencies and peers from each workspace project (the proof is in `docs/DECISIONS.md`, TVSPS03); results are cached in `node_modules/.cache/erp-licences`.
+
+## Staff scripts: sandbox, SDK and tables (track T19A)
+
+Track T19A builds what runs a staff script: the types authors use, the runtime, the compiler, two sandboxes and the
+tables. It builds no screen and no staff procedure (those are T19B and T19C). Where the code differs from
+`docs/design/part-19.md`, this section follows the code.
+
+**Packages.** `packages/script-sdk` holds the types (`src/index.ts`: `SDK_VERSION`, `Json`, `ScriptApiError`, the
+context), the four example scripts in `examples/` (type-checked by `pnpm typecheck`), `src/runtime.ts` (`runtimeFiles()`)
+and the runtime files in `runtime/`. `packages/script-sandbox` holds `compileScript`, the limits, `sandboxFromEnv`, the
+local and Cloudflare sandboxes and, at `./testing`, the stand-in for tests. The dependency rules are in section 2.
+
+**The runtime.** `runtime/core.mjs` is plain JavaScript used by both sandboxes, so a test against the stand-in tests the
+code that runs at Cloudflare. It builds `ctx`, wraps `fetch` (the fetch guard: only the run's API base is reachable,
+every call is counted, `redirect: 'manual'` and any 3xx or opaque redirect answer is refused, a call after the run ended
+is refused), captures `console.*` and `ctx.log`, enforces the output size and loads the script with the literal
+`await import('./script.mjs')`. `worker.mjs` is the Workers entry; `node.mjs` the stand-in's entry (one JSON request on
+standard input, one JSON answer on standard output; invalid input answers `bad_request`). `core.d.mts` declares the
+exports of `core.mjs` for TypeScript tests; it is types only and is never uploaded. `worker.mjs` runs one run at a time
+per isolate: a run holds the isolate until it settles or until its `wallMs` plus 1 s has passed (not an endless queue).
+When runs overlap, `core.mjs` restores the global `fetch` and the console only if they still hold its own guard and log
+capture. Module state of an isolate persists between runs of one script version, so nothing secret is kept in it.
+
+**Limits** (`src/limits.ts`): defaults `cpuMs` 200, `wallMs` 10,000, `calls` 50; ceilings 5,000, 15,000 and 200
+(`effectiveLimits` clamps what a version stores); fixed: 128 MB memory, 1 MB input and output, 200 log lines of at most 2
+kB and 16 kB in all, source 100 kB, compiled 200 kB. A run's end is `ok`, `error`, `timeout` or `limit`; limit codes
+include `limit_calls`, `limit_memory` and `output_too_large`.
+
+**The compiler** (`compileScript`, `@swc/core`): refuses with diagnostics `import_not_allowed` (any import but `import type
+... from '@erp/script-sdk'`), `dynamic_import` (`import()`, `require(`), `export_shape` (anything but one `export default`
+of a function), `eval_not_allowed` (`eval`, `Function`), `too_large`, and `syntax` for a parse error; then transforms to
+ES2022. Line and column of each diagnostic are 1-based and counted in UTF-16 code units, for syntax errors too. No type
+check at publish.
+
+**`sandboxFromEnv`** picks one of three kinds from `SCRIPT_SANDBOX`: unset gives `unavailable` (every call fails with
+`SandboxUnavailableError`, code `sandbox_unavailable`: fail closed); `local` gives the stand-in and throws
+`ScriptSandboxConfigError` unless `APP_ENV` is `development` or `test` and `VERCEL_ENV` is unset or `development`;
+`cloudflare` gives the adapter and checks its five variables at the first use, not at construction. An unknown value
+throws. The local stand-in writes `core.mjs`, `node.mjs` and `script.mjs` under `SCRIPT_SANDBOX_DIR/<name>/` and spawns
+Node with the permission flag, `--allow-fs-read` for that folder, a 128 MB heap and a wall-clock kill; it is not a
+security boundary.
+
+**The Cloudflare adapter** (`src/cloudflare.ts`) uploads a version with a PUT to
+`/accounts/<id>/workers/dispatch/namespaces/<namespace>/scripts/<name>` (multipart: `metadata`, `worker.mjs`, `core.mjs`,
+`script.mjs`; Logs and Logpush off), removes it with DELETE (404 is success) and sends each run, signed with
+`SCRIPT_DISPATCH_SECRET` (`x-erp-dispatch`, the format of the webhook signature), to the dispatch Worker. Redirects are
+never followed; 5xx, 429 and network failures are `SandboxUnavailableError`. The Worker sources are in
+`tools/script-sandbox/cloudflare/`: `dispatch.mjs` (checks size and signature, then runs the user Worker with the run's
+limits) and `outbound.mjs` (lets a script reach only its run's own API host); the owner deploys both
+(`docs/HUMAN_TODO.md`, 9.T19A-2). Tests use `packages/script-sandbox/test/fake-dispatch.ts`.
+
+**Tables.** `platform.scripts` and `platform.script_versions` hold scripts and their immutable versions;
+`platform.script_tenant_policy` the per-tenant rules; `platform.script_settings` the platform-wide settings (no tenant
+column); `platform.script_deployments` where a version is deployed; `platform.script_operations` the staff operations
+log. The tenant side reads them only through `platform_api.script_run_target(tenantId, scriptId, key)` and
+`platform_api.scripts_of_tenant(tenantId)`, which never return code. `tenant.script_invocations` holds one row per run; a
+run token (`erps1_...`) is kept as a hash on that row and dies with the run.
+
+**For T19B (hosting the staff side).** `@swc/core` is a native package: a hosted bundle of `@erp/script-sandbox` must keep
+it external (installed beside the bundle, not inlined). `runtimeFiles()` reads the files of `packages/script-sdk/runtime/`
+from next to the package at run time: a bundle must ship those files with it.
+
+Proof: `pnpm test packages/script-sdk packages/script-sandbox tools/script-sandbox` (10.8 s), the suites
+`script-sandbox:compile` and `script-sandbox:limits`, and `pnpm test:live scripts` (needs a Cloudflare account).
