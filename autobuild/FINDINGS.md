@@ -60,3 +60,11 @@ that touches the code named, which repairs the cause with a test and never loose
 - 12 Dec 2026 (chain, from TPERF): acceptance records without an `at` time can carry stale readings through merges (it produced a stale 200 s test:split limit). Candidate check: refuse acceptance rows without `at`.
 
 - 14 Dec 2026 (chain, from T07D): full `pnpm verify` of main + a track now takes ~1,311 s on a 4-CPU container (acceptance limit 1,000 s); under that load main's custom-domains-safety "email the admins…" and permissions service.test "union of several roles" time out at 5 s. Verify time is the next bottleneck: candidate priority-1 track after the reset (split or parallelise verify, find the slowest suites by measurement; never drop or loosen a test).
+
+- 18 Dec 2026 (T10B closing):
+  1. `docs/contracts/records.md` §2.4 lists the not-ready paths as filter, sort, groupBy, measures; since the T07D merge the code also answers `{ path: 'thenBy', code: 'field_not_ready' }` (SHOULD, autobuild/reports/T10BmergeT07D.review.md): the next track that changes records.md adds `thenBy` there with its record line and review.
+  2. `packages/runtime/src/data/views.ts` `expandView` still drops a view's `thenBy` for `records.totals` although two-level totals now exist: the next track that touches views.
+  3. `tools/checks/report.mjs` fails on main: "no row for suite views-resolve" (T09B added the suite without a BUILD_REPORT row).
+  4. `packages/server/test/request-path/route-limiter.test.ts` ("600 POST … call 601 is 429", TOBX) is flaky: the fixed window is aligned to the clock minute, so a run crossing a minute resets the count.
+  5. K3 on the T10B branch read 47 to 60 ms list p95 / 567 to 650 ms grouped, against main's last 38.6 / 482.6 ms; not compared on the same machine.
+  6. `pnpm verify` of main + T10B after the T07D merge: 1,130.7 s locally (limit 1,000 s; T07D added about 800 tests).
