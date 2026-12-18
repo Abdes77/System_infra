@@ -320,7 +320,7 @@
         "T02A"
       ],
       "steps_estimate": 12,
-      "state": "running",
+      "state": "ready",
       "branch": "claude/final-build-t06a",
       "session": "session_01LiNex33pk38p6sd7L9yEQg",
       "pr": null,
@@ -1948,7 +1948,7 @@
       "groups": "V2",
       "needs": [],
       "steps_estimate": 13,
-      "state": "running",
+      "state": "ready",
       "branch": "claude/final-build-t20a",
       "session": "session_01LiNewzrrdYbs51k6wyNkWr",
       "pr": null,
