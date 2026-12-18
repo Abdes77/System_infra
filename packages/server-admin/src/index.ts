@@ -28,6 +28,32 @@ export {
   runMonthlyCredits,
 } from './credits/index.ts';
 export {
+  type Alert,
+  type AlertCondition,
+  AlertCursorError,
+  type AlertDeps,
+  type AlertPage,
+  type AlertParam,
+  type AlertParamKind,
+  type AlertRule,
+  type AlertRuleContext,
+  type AlertSeverity,
+  type AlertSubjectKind,
+  acknowledgeAlert,
+  alertEmails,
+  alertLink,
+  defineAlertRule,
+  type EvaluateRulesOptions,
+  type EvaluateRulesResult,
+  evaluateRules,
+  fitsParamKind,
+  getAlert,
+  type ListAlertsInput,
+  listAlerts,
+  raiseAlert,
+  resolveAlert,
+} from './fleet/alerts.ts';
+export {
   claimPage,
   claimSlot,
   creditsPart,
@@ -60,6 +86,7 @@ export {
   takeLease,
   withFleetTicks,
 } from './fleet/index.ts';
+export { alertEmailText, alertText, reasonText } from './fleet/text.ts';
 export {
   type AdminEnv,
   gateStage,
