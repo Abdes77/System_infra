@@ -25,6 +25,7 @@ import {
 } from '@erp/permissions';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import { createRecordStore, type RecordStore } from '@erp/records';
+import type { StoreDeps } from './middleware/context.ts';
 import { noGrants, type RequestContext } from './middleware/context.ts';
 
 /** The request header that asks for the answer to come from the open draft (§8). */
@@ -171,6 +172,11 @@ export interface MemberAccess {
   schema: Access['schema'];
   policy: Access['policy'];
   store: RecordStore;
+  /**
+   * Every dependency `store` was built with but its `db`, so a read on another handle of the same
+   * tenant (the CSV export on the reporting copy) builds its store with exactly the same ones.
+   */
+  storeDeps: StoreDeps;
   /** The configuration version the access was resolved from; 0 for a tenant without one. */
   configVersion: number;
   /**
@@ -219,18 +225,19 @@ export async function accessFor(
   }
   // The creator's primary unit when the attributes were read; absent otherwise, and the store
   // reads it itself, only for a create that needs it (`orgUnitDefault`).
-  const store = createRecordStore({
-    db,
+  const storeDeps: StoreDeps = {
     schema: access.schema,
     policy: access.policy,
     actor,
     ...(access.attributes ? { actorOrgUnitId: access.attributes.primaryOrgUnit } : {}),
-  });
+  };
+  const store = createRecordStore({ db, ...storeDeps });
   return {
     config: access.config,
     schema: access.schema,
     policy: access.policy,
     store,
+    storeDeps,
     configVersion,
     grants,
     attributesHash: attributesHash(access.attributes),

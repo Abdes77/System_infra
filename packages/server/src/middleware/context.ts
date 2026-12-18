@@ -5,7 +5,7 @@ import type { ProcedureScope } from '@erp/api-contract';
 import type { ResolvedConfig } from '@erp/config';
 import type { Actor, BillingStage, Branding, TenantDb, TenantRuntime } from '@erp/db';
 import { GRANT_KEYS, type Grants } from '@erp/permissions';
-import type { AccessPolicy, RecordStore, SchemaView } from '@erp/records';
+import type { AccessPolicy, RecordStore, RecordStoreDeps, SchemaView } from '@erp/records';
 import type { AuthSession, ClientAuth } from '../auth/index.ts';
 import type { UsageCounters } from '../usage.ts';
 
@@ -26,6 +26,9 @@ export interface UserInfo {
   email: string;
   name: string;
 }
+
+/** The dependencies of the request's record store but its database handle. */
+export type StoreDeps = Omit<RecordStoreDeps, 'db'>;
 
 /** What the host stage found: a tenant, or `app.<domain>` (no tenant). */
 export interface HostInfo {
@@ -73,6 +76,12 @@ export interface RequestContext {
   policy: AccessPolicy | null;
   /** The record store bound to the schema, the policy and the actor. */
   store: RecordStore | null;
+  /**
+   * Exactly the dependencies `store` was built with but its `db` (`accessFor`); absent outside a
+   * tenant procedure. A read on another handle of the tenant (the CSV export on the reporting
+   * copy) builds its store from them, never from a policy of its own.
+   */
+  storeDeps?: StoreDeps | undefined;
   /** The configuration version the access was resolved from; 0 for a tenant without one. */
   configVersion: number;
   /**

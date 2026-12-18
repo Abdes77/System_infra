@@ -9,9 +9,14 @@
 // value the store returned (so a hidden field never reaches it); the import ignores the column. A
 // `multiReference` cell is the record ids joined by `;`, read back the same way and checked id by
 // id by the store. The value of a field with `autoNumber` is given by the store, never by the file.
-import { ForbiddenError, type TenantDb, ValidationError } from '@erp/db';
+// The export reads on the tenant's reporting copy when one is configured and usable (design part
+// 32, 2.14): through a second record store built with exactly the request store's dependencies but
+// its `db`, so hidden fields and the read condition apply as on the database itself; its `asOf`
+// is the earliest `tx.asOf` of its transactions. The import writes through the request's store.
+import { ForbiddenError, getTenantDb, type TenantDb, ValidationError } from '@erp/db';
 import {
   ConflictError,
+  createRecordStore,
   dropNumbered,
   type FieldDef,
   type Money,
@@ -203,10 +208,34 @@ function cellOf(column: Column, row: RecordRow, names: FileNames): string {
 
 // ---------- export ----------
 
+/**
+ * `db` (a reporting handle) as a handle that reads exactly as `db` does and remembers the
+ * earliest `tx.asOf` of the transactions it ran (a rerun included), before `fn` sees them.
+ */
+function trackingAsOf(db: TenantDb): { db: TenantDb; earliest: () => Date | null } {
+  let earliest: Date | null = null;
+  const tracked: TenantDb = {
+    tenantId: db.tenantId,
+    read: (fn) =>
+      db.read((tx) => {
+        if (tx.asOf && (earliest === null || tx.asOf.getTime() < earliest.getTime())) {
+          earliest = new Date(tx.asOf.getTime());
+        }
+        return fn(tx);
+      }),
+  };
+  return { db: tracked, earliest: () => earliest };
+}
+
 export const csvProcedures = {
   exportCsv: impl.records.exportCsv.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
-      const { store, schema, policy, db } = tenantContext(context);
+      const { schema, policy, db: own, storeDeps } = tenantContext(context);
+      if (!storeDeps) throw new Error('records.exportCsv was called without the store deps');
+      const startedAt = new Date();
+      const reporting = trackingAsOf(getTenantDb(own.tenantId, undefined, { copy: 'reporting' }));
+      const db = reporting.db;
+      const store = createRecordStore({ ...storeDeps, db });
       // The first page also refuses an unknown or unreadable type.
       let page = await store.list({
         typeId: input.typeId,
@@ -239,7 +268,13 @@ export const csvProcedures = {
           limit: PAGE,
         });
       }
-      return { csv: `${lines.join('\r\n')}\r\n`, rows: count, truncated };
+      const asOf = reporting.earliest() ?? startedAt;
+      return {
+        csv: `${lines.join('\r\n')}\r\n`,
+        rows: count,
+        truncated,
+        asOf: asOf.toISOString(),
+      };
     }),
   ),
 
