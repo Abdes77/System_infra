@@ -67,3 +67,6 @@ that touches the code named, which repairs the cause with a test and never loose
 
 - 2026-12-18 (chain, T07D close): `connectors/call.test.ts` lock probe deadlocked once (PostgreSQL 40P01) on main. Needs a by-cause repair in a later track (no timeout raise, no retry added to hide it).
 - 2026-12-18 (merge session, MUST before customer data goes live): `config.resolved` pages can name hidden field ids (pre-existing). Assigned to TS10A as a MUST repair with an isolation test and independent review.
+
+- 2026-12-18 (T10D, chain B): when a gate's `pnpm verify` times out, `ab.mjs`'s `killTree` kills only the gate's process group; the `pnpm test`/vitest tree started by `tools/verify.mjs` keeps running (re-parented to init) and slows the next gate. Seen after the T10DS03 build gate; the orphan was stopped by hand. Candidate repair in the tooling: kill the verify child's own group too. Also: this container's `pnpm verify` ran 890–1,080 s against the 1,000 s limit; three T10D gates timed out with every test passing and passed on the re-run.
+- 2026-12-18 (T10D): `frozen:reviewed` fails in a shallow clone (the 2026-12-09 merge it reads is cut off); `git fetch --unshallow` fixed it. Track sessions should start from a full clone.
