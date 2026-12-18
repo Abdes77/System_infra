@@ -209,6 +209,11 @@ beforeAll(async () => {
   await setFeatures({ 'integrations.housecall_pro': false });
   // A reader of the tenant's state of this file's own, read after the features were set.
   integrationJobHooks.runtime = runtimeReader();
+  // Since TINTS09 `integrations.deliver` takes every planned row in the same harness run. Its
+  // clock is held an hour back here, so every planned row is not yet due and stays `pending` (the
+  // delivery answers `again` and its continuation waits in the queue): this file sees the rows as
+  // the planner wrote them. Delivery has its own tests (`deliver.test.ts`).
+  integrationJobHooks.now = () => new Date(Date.now() - 3_600_000);
   rules = {
     plain: await addRule(),
     lead: await addRule({
@@ -231,6 +236,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   integrationJobHooks.runtime = null;
+  integrationJobHooks.now = null;
   await closeJobsHarness();
 });
 

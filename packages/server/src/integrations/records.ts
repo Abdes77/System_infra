@@ -30,7 +30,8 @@ export type ReadingRule = Pick<SyncRule, 'id' | 'roleId' | 'typeId' | 'condition
 /** The schema view of a published configuration, computed once per configuration object. */
 const schemas = new WeakMap<EffectiveConfig, SchemaView>();
 
-async function publishedSchema(tenantId: string): Promise<SchemaView | null> {
+/** The schema view of the tenant's published configuration; null when there is none. */
+export async function publishedSchema(tenantId: string): Promise<SchemaView | null> {
   const published = await publishedConfig(tenantId);
   if (!published) return null;
   let schema = schemas.get(published.effective);
