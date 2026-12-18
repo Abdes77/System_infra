@@ -4,16 +4,7 @@
   "started_at": "2026-12-17T20:41:11Z",
   "runner": "016VpDmmYUaty63GoAJrArpd",
   "lean": true,
-  "current": {
-    "id": "TS6AS09",
-    "phase": "review",
-    "attempt": 2,
-    "base": "2ea4fe13044b26898ee9e56dbe5609722e267a22",
-    "issued": false,
-    "issued_at": "2026-12-18T11:02:20Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS6AS01": {
       "status": "done",
@@ -96,11 +87,15 @@
       "review": "applied"
     },
     "TS6AS09": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
       "flaky_checks": [
         "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:split packages/db/test packages/server/test/isolation"
-      ]
+      ],
+      "done_at": "2026-12-18T12:14:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS6AS10": {
       "status": "todo",
@@ -146,13 +141,5 @@
     "TS6AS13"
   ],
   "watchdog": "trig_01GEmooSeNtKv1ofAj7M6RpH",
-  "runner_started_at": "2026-12-17T20:41:17Z",
-  "last_failure": {
-    "id": "TS6AS09",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"grep -q '^Plan changes needed:' autobuild/reports/TS6AS09.md\" exited with code 1 (twice in a row). Last output:\n",
-    "log": "autobuild/logs/TS6AS09.build.1.log",
-    "at": "2026-12-18T11:02:20Z"
-  }
+  "runner_started_at": "2026-12-17T20:41:17Z"
 }
