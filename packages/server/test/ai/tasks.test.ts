@@ -7,7 +7,12 @@ import {
   aiTaskOverridesProblem,
   taskSettings,
 } from '../../src/ai/tasks.ts';
-import { AI_TASK_OVERRIDES_INVALID, settingsRefusal } from '../../src/domain.ts';
+import { createApp } from '../../src/app.ts';
+import {
+  AI_TASK_OVERRIDES_INVALID,
+  settingsRefusal,
+  staffSettingsRefusal,
+} from '../../src/domain.ts';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -95,5 +100,20 @@ describe('settingsRefusal and AI_TASK_OVERRIDES', () => {
     expect(settingsRefusal()?.reason).not.toBe('ai-task-overrides-invalid');
     vi.stubEnv('AI_TASK_OVERRIDES', '');
     expect(settingsRefusal()?.reason).not.toBe('ai-task-overrides-invalid');
+  });
+
+  it('refuses every route of the client API with 503 while health names the reason; the staff API is unchanged', async () => {
+    const get = (path: string) =>
+      createApp().fetch(new Request(`http://localhost${path}`, { method: 'GET' }));
+    vi.stubEnv('AI_TASK_OVERRIDES', '');
+    expect(settingsRefusal()).toBeNull();
+    expect((await get('/api/nowhere')).status).not.toBe(503);
+    vi.stubEnv('AI_TASK_OVERRIDES', '{"chat":{"maxOutputTokens":0}}');
+    for (const path of ['/api/health', '/api/build', '/api/nowhere']) {
+      const res = await get(path);
+      expect(res.status, path).toBe(503);
+      expect(await res.json()).toEqual({ ok: false, reason: AI_TASK_OVERRIDES_INVALID });
+    }
+    expect(staffSettingsRefusal()).toBeNull();
   });
 });
