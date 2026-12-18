@@ -28,6 +28,10 @@ const opensTransactions = /\.begin\(|\.unsafe\(|\bpostgres\(|\.reserve\(/;
 
 // Every function the entry point exports today.
 const ENTRY_FUNCTIONS = [
+  // TS10AS06 (part 33, 2.2): the generated-migrations phase of `pnpm db:migrate`. It connects
+  // only with the migrator's URLs (which no app holds) and writes DDL, ledger and move states;
+  // no tenant data and no handle leaves it.
+  'applyGeneratedMigrations',
   'assertSafeDbRole',
   'authDb',
   // TS10AS05 (part 33, 2.6): a pure parse of rendered SQL against the renderer's templates; it
@@ -197,6 +201,8 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     const opening = files.filter((f) => opensTransactions.test(source(f))).sort();
     expect(opening).toEqual(
       [
+        // TS10AS06: the generated-migrations phase, as the migrator (part 33, 2.2, 2.6).
+        'generated/apply.ts',
         'isolation-probe.ts',
         'migrate.ts',
         'online.ts',

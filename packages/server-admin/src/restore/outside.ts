@@ -54,6 +54,7 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.service_credits': { treatment: 'keep', reason: 'credits given are billing evidence' },
   'platform.inbox_routes': { treatment: 'keep', reason: 'a route maps a provider account to the tenant channel holding it; channels are kept live, so their routes stay with them' },
   'platform.record_type_moves': { treatment: 'keep', reason: 'the mirror of type moves the tenant database reports, with staff requests; generated tables are not rewound by a restore' },
+  'meta.generated_migrations': { treatment: 'keep', reason: 'the ledger of the DDL run in this database; generated tables are not rewound by a restore, so neither is the record of their making' },
 };
 
 /** A table of the catalog outside schema `tenant`; `namesTenant` when it has one of the columns. */

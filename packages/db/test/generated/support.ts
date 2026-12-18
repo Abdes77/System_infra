@@ -8,12 +8,14 @@
 // `afterAll` (test cleanup only; product code never drops a generated table, docs/DECISIONS.md,
 // TS10AS01). The global setup migrates `moved` beside `test`, so `ensureMoved` finds it ready.
 
-import type { SqlRunner } from '../../src/contract.ts';
+import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import type { DbTarget, SqlRunner } from '../../src/contract.ts';
 import { type Env, localDbEnv } from '../../src/env.ts';
 import { newId } from '../../src/id.ts';
 import type { MigrationKind } from '../../src/migrate.ts';
 import { defaultMigrationsDir, migrate, readMigrationFiles } from '../../src/migrate.ts';
-import { withConn } from '../../src/testing.ts';
+import { createFromScratchTemplate, withConn } from '../../src/testing.ts';
 
 /** The environment of the `moved` target: connect with it through `withConn(role, target, fn, env)`. */
 export function movedEnv(): Env {
@@ -62,17 +64,18 @@ export async function movedMissingMigrations(): Promise<string[]> {
  */
 export async function ensureMoved(): Promise<void> {
   if ((await movedMissingMigrations()).length === 0) return;
-  await migrate({ env: movedEnv(), log: () => {}, retryPauseMs: 50 });
+  // The files alone: a test runs the generated phase for its own tenants only.
+  await migrate({ env: movedEnv(), log: () => {}, retryPauseMs: 50, generated: 'skip' });
   const still = await movedMissingMigrations();
   if (still.length > 0) throw new Error(`moved is not migrated: ${still.join(', ')}`);
 }
 
 /**
  * Inserts a `platform.tenants` row on `erp_moved_platform` as the migrator, with `database_id`
- * `main` (the migrator's own rule: the tenant's rows live in `erp_moved_tenant`), and returns its
- * id. The platform rows of later generated-table tests reference it.
+ * `main` (the migrator's own rule: the tenant's rows live in `erp_moved_tenant`) or the one given,
+ * and returns its id. The platform rows of later generated-table tests reference it.
  */
-export async function movedTenant(): Promise<string> {
+export async function movedTenant(databaseId = 'main'): Promise<string> {
   const id = newId();
   const subdomain = `m${id.replaceAll('-', '').slice(-14)}`;
   await withConn(
@@ -86,8 +89,8 @@ export async function movedTenant(): Promise<string> {
       await conn.query(
         `insert into platform.tenants (id, name, subdomain, status, region, database_id, plan_key)
          select $1::uuid, $2, $3, 'active', d.region, d.id, 'testing'
-           from platform.databases d where d.id = 'main'`,
-        [id, `Moved ${subdomain}`, subdomain],
+           from platform.databases d where d.id = $4`,
+        [id, `Moved ${subdomain}`, subdomain, databaseId],
       );
     },
     movedEnv(),
@@ -112,4 +115,185 @@ export async function generatedTablesIn(conn: SqlRunner): Promise<string[]> {
       order by c.relname`,
   );
   return rows.map((r) => r.name);
+}
+
+/** The advisory lock of the migration runner and of the generated phase (`erp:migrate:<schema>`). */
+const MIGRATE_LOCK = 'erp:migrate:meta';
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Drops generated tables a test made (test cleanup only), as the migrator, under the lock of the
+ * migration runner and the generated phase, so a drop never meets a phase half way. The lock is
+ * taken with `pg_try_advisory_lock` in a short retry loop, never a waiting lock statement: a
+ * session that waits on a lock holds a snapshot, and the phase's `create index concurrently`
+ * waits for every older snapshot of the database, while the phase holds the lock: a deadlock.
+ */
+export async function dropGeneratedTables(
+  tables: readonly string[],
+  target: DbTarget = 'tenant',
+  env: Env = movedEnv(),
+): Promise<void> {
+  const names = tables.filter((t) => /^rt_m_[0-9a-f]{40}$/.test(t));
+  if (names.length !== tables.length) throw new Error('not a generated table name');
+  if (names.length === 0) return;
+  await withConn(
+    'migrator',
+    target,
+    async (conn) => {
+      for (let attempt = 0; ; attempt++) {
+        const [row] = await conn.query<{ ok: boolean }>(
+          'select pg_try_advisory_lock(hashtextextended($1, 0)) as ok',
+          [MIGRATE_LOCK],
+        );
+        if (row?.ok) break;
+        if (attempt >= 200) throw new Error('the migration lock stayed taken for 20 s');
+        await sleep(100);
+      }
+      try {
+        for (const name of names) await conn.query(`drop table if exists tenant."${name}"`);
+      } finally {
+        await conn.query('select pg_advisory_unlock(hashtextextended($1, 0))', [MIGRATE_LOCK]);
+      }
+    },
+    env,
+  );
+}
+
+/**
+ * Deletes what a generated-table test wrote for its tenants on one tenant database of `moved`:
+ * their ledger rows, column rows and placements (as the migrator, each tenant set in turn, as row
+ * security asks).
+ */
+export async function deleteMovedRows(
+  tenantIds: readonly string[],
+  target: DbTarget = 'tenant',
+  env: Env = movedEnv(),
+): Promise<void> {
+  if (tenantIds.length === 0) return;
+  await withConn(
+    'migrator',
+    target,
+    async (conn) => {
+      await conn.query('delete from meta.generated_migrations where tenant_id = any ($1::uuid[])', [
+        tenantIds,
+      ]);
+      for (const id of tenantIds) {
+        await conn.query("select set_config('app.tenant_id', $1, false)", [id]);
+        await conn.query('delete from tenant.record_type_columns where tenant_id = $1', [id]);
+        await conn.query('delete from tenant.record_type_placements where tenant_id = $1', [id]);
+      }
+      await conn.query("select set_config('app.tenant_id', '', false)");
+    },
+    env,
+  );
+}
+
+/** Deletes platform tenants of `moved` (their move rows go by cascade). */
+export async function deleteMovedTenants(tenantIds: readonly string[]): Promise<void> {
+  if (tenantIds.length === 0) return;
+  await withConn(
+    'migrator',
+    'platform',
+    (conn) => conn.query('delete from platform.tenants where id = any ($1::uuid[])', [tenantIds]),
+    movedEnv(),
+  );
+}
+
+/** What every scratch tenant database of these tests is named with. */
+export const SCRATCH_TENANT_PREFIX = 'erp_t10a_apply_';
+
+/** One statement as the local superuser in database `postgres` (as tools/db/lib.mjs does). */
+function superuserPsql(sql: string): string {
+  const args = ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-At', '-d', 'postgres', '-c', sql];
+  const asRoot = process.getuid?.() === 0;
+  const hasRunuser =
+    spawnSync('sh', ['-c', 'command -v runuser'], { stdio: 'ignore' }).status === 0;
+  const [cmd, cmdArgs] =
+    asRoot && hasRunuser ? ['runuser', ['-u', 'postgres', '--', 'psql', ...args]] : ['psql', args];
+  const r = spawnSync(cmd, cmdArgs, { cwd: '/', encoding: 'utf8' });
+  if (r.error || r.status !== 0) {
+    throw new Error(`psql failed: ${r.error ? r.error.message : r.stderr.trim()}`);
+  }
+  return r.stdout.trim();
+}
+
+/** The scratch tenant databases that exist (a killed run leaves one). */
+export function scratchTenantDatabases(): string[] {
+  const like = SCRATCH_TENANT_PREFIX.replaceAll('_', '\\_');
+  return superuserPsql(`select datname from pg_database where datname like '${like}%' order by 1`)
+    .split('\n')
+    .filter(Boolean);
+}
+
+export interface ScratchTenantDatabase {
+  /** The database id in `platform.databases` of `moved` and in the URLs of `env`. */
+  id: string;
+  name: string;
+  /** `moved`'s variables plus the migrator's URL of this database under `id`. */
+  env: Env;
+  /** The target of `withConn` for this database (with `env`). */
+  target: DbTarget;
+  /** Drops the database and its `platform.databases` row (its tenants deleted first). */
+  drop(): Promise<void>;
+}
+
+/**
+ * A second tenant database for `moved`: a copy of the run's scratch template (or, without one, a
+ * new database migrated with the files alone), registered in `platform.databases` of
+ * `erp_moved_platform` under an id of its own. Stale ones of earlier runs are dropped first.
+ */
+export async function scratchTenantDatabase(): Promise<ScratchTenantDatabase> {
+  for (const stale of scratchTenantDatabases()) {
+    superuserPsql(`drop database if exists "${stale}" with (force)`);
+  }
+  const tag = randomBytes(4).toString('hex');
+  const name = `${SCRATCH_TENANT_PREFIX}${tag}`;
+  const id = `t10a${tag}`;
+  const base = movedEnv();
+  const url = new URL(base.MIGRATOR_TENANT_DATABASE_URL ?? '');
+  url.pathname = `/${name}`;
+  const env: Env = {
+    ...base,
+    [`MIGRATOR_TENANT_DATABASE_URL_${id.toUpperCase()}`]: url.toString(),
+  };
+  if (!createFromScratchTemplate(name, superuserPsql)) {
+    superuserPsql(`create database "${name}" owner erp_migrator`);
+    const own: Env = {};
+    for (const [key, value] of Object.entries(base)) {
+      if (!value) continue;
+      const u = new URL(value);
+      u.pathname = `/${name}`;
+      own[key] = u.toString();
+    }
+    await migrate({ env: own, log: () => {}, retryPauseMs: 50, generated: 'skip' });
+  }
+  await withConn(
+    'migrator',
+    'platform',
+    (conn) =>
+      conn.query(
+        `insert into platform.databases (id, region, note)
+         select $1, d.region, 'TS10AS06 test' from platform.databases d where d.id = 'main'`,
+        [id],
+      ),
+    base,
+  );
+  return {
+    id,
+    name,
+    env,
+    target: `tenant:${id}` as DbTarget,
+    async drop() {
+      await withConn(
+        'migrator',
+        'platform',
+        async (conn) => {
+          await conn.query('delete from platform.tenants where database_id = $1', [id]);
+          await conn.query('delete from platform.databases where id = $1', [id]);
+        },
+        base,
+      );
+      superuserPsql(`drop database if exists "${name}" with (force)`);
+    },
+  };
 }

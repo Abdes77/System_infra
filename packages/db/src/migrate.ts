@@ -3,13 +3,15 @@
 // every tenant database, as erp_migrator, in file order, each file in one transaction. See
 // docs/ARCHITECTURE.md §15. `--extra tenant=<file>` (repeatable) adds one more file of that kind
 // after the folder's files: the rehearsal migration of `pnpm rehearse:upgrade`, which never
-// belongs in packages/db/migrations.
+// belongs in packages/db/migrations. Then the generated-migrations phase (design part 33, 2.2):
+// `--generated` runs that phase alone, `--no-generated` leaves it out.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { commandEnv, type Env, loadDbEnv, targetFromArgs } from './env.ts';
+import { type ApplyGeneratedResult, applyGeneratedMigrations } from './generated/apply.ts';
 
 export type MigrationKind = 'platform' | 'tenant';
 
@@ -31,12 +33,25 @@ export interface MigrateOptions {
   /** First pause before a retry; it grows with every retry. */
   retryPauseMs?: number;
   log?: (line: string) => void;
+  /**
+   * The generated-migrations phase (design part 33, 2.2): `also` after the files (default),
+   * `only` the phase (`--generated`), `skip` the files alone (`--no-generated`).
+   */
+  generated?: GeneratedMode;
+  /** The phase acts on the platform rows of these tenants only (tests); default: every tenant. */
+  generatedTenantIds?: string[];
+  /** Stops the phase before its next item. */
+  signal?: AbortSignal;
 }
+
+export type GeneratedMode = 'also' | 'only' | 'skip';
 
 export interface MigrateResult {
   applied: { database: string; kind: MigrationKind; name: string }[];
   /** Number of retries over all files. */
   retries: number;
+  /** What the generated-migrations phase did; absent when it was skipped. */
+  generated?: ApplyGeneratedResult;
 }
 
 export class PoolerUrlError extends Error {
@@ -202,6 +217,24 @@ export async function ensureMetaTables(sql: postgres.Sql, schema: string): Promi
       grant select on ${s}.schema_migrations, ${s}.online_steps to erp_admin;
     end if;
   end $grant$`);
+  await ensureGeneratedLedger(sql, schema);
+}
+
+/**
+ * The ledger of generated migrations (design part 33, 2.6), beside `schema_migrations` on
+ * purpose: generated migrations differ per database, and `pnpm db:versions` compares
+ * `schema_migrations` with the build's files. No app role is granted anything on it.
+ */
+export async function ensureGeneratedLedger(sql: postgres.Sql, schema: string): Promise<void> {
+  await sql.unsafe(`create table if not exists ${quoteIdent(schema)}.generated_migrations (
+    name text primary key,
+    tenant_id uuid,
+    type_id uuid,
+    kind text not null,
+    sql text not null,
+    checksum text not null,
+    applied_at timestamptz not null default now()
+  )`);
 }
 
 interface Settings {
@@ -312,15 +345,63 @@ export async function migrate(options: MigrateOptions = {}): Promise<MigrateResu
     plan.set(url, groups);
   }
   const result: MigrateResult = { applied: [], retries: 0 };
-  for (const [url, groups] of plan) await migrateDatabase(url, groups, s, result);
-  s.log(`migrate: ok, ${result.applied.length} file(s) applied`);
+  const mode = options.generated ?? 'also';
+  if (mode !== 'only') {
+    for (const [url, groups] of plan) await migrateDatabase(url, groups, s, result);
+    s.log(`migrate: ok, ${result.applied.length} file(s) applied`);
+  }
+  if (mode !== 'skip') result.generated = await migrateGenerated(env, options, s);
   return result;
+}
+
+/** The generated-migrations phase with the runner's settings. */
+function migrateGenerated(
+  env: Env,
+  options: MigrateOptions,
+  s: Settings,
+): Promise<ApplyGeneratedResult> {
+  return applyGeneratedMigrations({
+    env,
+    schema: s.schema,
+    lockTimeoutMs: s.lockTimeoutMs,
+    retries: s.retries,
+    retryPauseMs: s.retryPauseMs,
+    log: s.log,
+    ...(options.generatedTenantIds ? { tenantIds: options.generatedTenantIds } : {}),
+    ...(options.signal ? { signal: options.signal } : {}),
+  });
+}
+
+/** `--generated`: the phase alone; `--no-generated`: the files alone; neither: both. */
+export function generatedFromArgs(argv: string[]): GeneratedMode {
+  const only = argv.includes('--generated');
+  const skip = argv.includes('--no-generated');
+  if (only && skip) throw new Error('--generated and --no-generated exclude each other');
+  return only ? 'only' : skip ? 'skip' : 'also';
+}
+
+/**
+ * The exit code of `pnpm db:migrate` (docs/DECISIONS.md, TS10AS06): 0 when every file applied,
+ * whatever one tenant's generated item did (it is logged and retried at the next run, so it never
+ * blocks a release); with `--generated` (the hourly workflow) 1 when an item failed.
+ */
+export function migrateExitCode(mode: GeneratedMode, result: MigrateResult): 0 | 1 {
+  return mode === 'only' && (result.generated?.failed.length ?? 0) > 0 ? 1 : 0;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const argv = process.argv.slice(2);
-    await migrate({ target: targetFromArgs(argv), extraFiles: extraFilesFromArgs(argv) });
+    const generated = generatedFromArgs(argv);
+    const result = await migrate({
+      target: targetFromArgs(argv),
+      extraFiles: extraFilesFromArgs(argv),
+      generated,
+    });
+    if (migrateExitCode(generated, result) !== 0) {
+      console.error(`migrate: ${result.generated?.failed.length} generated item(s) failed`);
+      process.exit(1);
+    }
   } catch (e) {
     console.error(`migrate: ${(e as Error).message}`);
     process.exit(1);

@@ -248,7 +248,8 @@ async function prepare() {
   const target = process.env.ERP_TEST_ENV === 'split' ? 'split' : 'test';
   run('pnpm', ['db:migrate', '--target', target]);
   // `moved` (tests that make generated tables, design part 33, 2.3) is ready before any file runs.
-  run('pnpm', ['db:migrate', '--target', 'moved']);
+  // Without the generated phase: each test runs it for its own tenants only.
+  run('pnpm', ['db:migrate', '--target', 'moved', '--no-generated']);
   setTestRecordDefaults(target);
   pruneTestPointers(target);
   pruneScratchQueues(target);

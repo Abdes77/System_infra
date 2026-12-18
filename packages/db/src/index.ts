@@ -16,6 +16,12 @@ export {
 export * from './contract.ts';
 export { currentDbRole, setDbRole } from './db-role.ts';
 export {
+  type ApplyGeneratedOptions,
+  type ApplyGeneratedResult,
+  applyGeneratedMigrations,
+  GeneratedApplyError,
+} from './generated/apply.ts';
+export {
   COLUMN_KINDS,
   type ColumnKind,
   fieldColumn,
