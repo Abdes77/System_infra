@@ -333,14 +333,42 @@ describe('the live eu route', () => {
     expect(turn.tokens).toBe(84);
   });
 
-  it('refuses a fallback profile outside the EU without a second request, carrying the tokens spent', async () => {
-    configure({ AI_BEDROCK_FALLBACK_MODEL: 'us.anthropic.claude-fallback' });
-    const seen = stubFetch([reply('refusal')]);
+  // T13CS09: a fallback that is set is checked before the first ask, not only after a refusal.
+  it.each([
+    'us.anthropic.claude-fallback',
+    'global.anthropic.claude-fallback',
+    'arn:aws:bedrock:us-east-1:123456789012:inference-profile/eu.anthropic.claude-fallback',
+  ])('refuses a fallback %s outside the EU before any request', async (fallback) => {
+    configure({ AI_BEDROCK_FALLBACK_MODEL: fallback });
+    const seen = stubFetch([reply('end_turn', 'never sent')]);
     const error = await ask('Hi', 'eu').catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ModelUnavailableError);
     expect((error as ModelUnavailableError).reason).toBe('route');
-    expect((error as ModelUnavailableError).tokens).toBe(42);
-    expect(seen).toHaveLength(1);
+    expect((error as Error).message).toContain('AI_BEDROCK_FALLBACK_MODEL');
+    expect((error as ModelUnavailableError).tokens).toBe(0);
+    expect(seen).toHaveLength(0);
+    await refusedRoute(() => askText({ task: 'chat', system: 's', user: 'Hi', route: 'eu' }));
+    expect(seen).toHaveLength(0);
+  });
+
+  it('carries the usage of a declined first ask, split, when the eu fallback ask fails', async () => {
+    configure({ AI_BEDROCK_FALLBACK_MODEL: FALLBACK });
+    const seen = stubFetch([
+      reply('refusal', undefined, { input_tokens: 30, output_tokens: 2 }),
+      ...Array.from({ length: 3 }, () => failing(429)),
+    ]);
+    const error = await ask('Hi', 'eu').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ModelUnavailableError);
+    expect((error as ModelUnavailableError).reason).toBe('provider');
+    expect((error as ModelUnavailableError).usage).toEqual({
+      input: 30,
+      output: 2,
+      cacheRead: 0,
+      cacheWrite: 0,
+    });
+    expect((error as ModelUnavailableError).tokens).toBe(32);
+    expect(seen.every((s) => s.url.startsWith(`${ENDPOINT}/`))).toBe(true);
+    expect(seen[1]?.url).toBe(`${ENDPOINT}/model/${FALLBACK}/invoke`);
   });
 
   it('serves eu in a Bedrock-only deployment, whose default route is not configured', async () => {

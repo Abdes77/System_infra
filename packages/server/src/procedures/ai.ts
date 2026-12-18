@@ -268,11 +268,9 @@ export const ai = {
     const outcome = await runAsk(ctx, input.messages, spent, askModel, count).catch(
       (error: unknown) => {
         if (error instanceof ModelUnavailableError) {
-          // A declined first ask whose fallback failed returned no turn: its tokens are only here.
-          if (error.tokens > 0) {
-            ctx.usage?.add('ai_tokens', error.tokens);
-            ctx.usage?.add('ai_tokens.chat', error.tokens);
-          }
+          // A declined first ask whose fallback failed returned no turn: its usage is only here,
+          // and it is counted like a turn's, so the token metrics stay consistent.
+          countModelUsage(ctx.usage, 'chat', error);
           throw errors.AI_UNAVAILABLE({ data: { reason: error.reason } });
         }
         throw error;

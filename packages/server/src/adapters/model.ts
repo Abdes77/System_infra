@@ -113,16 +113,34 @@ export interface TextAnswer {
   stop: ModelStop;
 }
 
+const NO_USAGE: ModelUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+
+/** The tokens of two asks added up. */
+function addUsage(a: ModelUsage, b: ModelUsage): ModelUsage {
+  return {
+    input: a.input + b.input,
+    output: a.output + b.output,
+    cacheRead: a.cacheRead + b.cacheRead,
+    cacheWrite: a.cacheWrite + b.cacheWrite,
+  };
+}
+
 /** The route cannot be used (not configured), or the provider is out of reach. */
 export class ModelUnavailableError extends Error {
   readonly reason: 'route' | 'provider';
-  /** Tokens spent before the failure: a declined first ask whose fallback ask then failed. */
+  /**
+   * The usage spent before the failure: a declined first ask whose fallback ask then failed. Kept
+   * split like a turn's, so the caller counts it as one (`countModelUsage`).
+   */
+  readonly usage: ModelUsage;
+  /** Always `usage.input + usage.output`. */
   readonly tokens: number;
-  constructor(reason: 'route' | 'provider', message?: string, tokens = 0) {
+  constructor(reason: 'route' | 'provider', message?: string, usage: ModelUsage = NO_USAGE) {
     super(message ?? `model: the ${reason} is unavailable`);
     this.name = 'ModelUnavailableError';
     this.reason = reason;
-    this.tokens = tokens;
+    this.usage = usage;
+    this.tokens = usage.input + usage.output;
   }
 }
 
@@ -463,9 +481,10 @@ function loadBedrock(): Promise<BedrockAnthropic | null> {
 /**
  * A live turn on the eu route: AI_BEDROCK_MODEL, or AI_BEDROCK_FALLBACK_MODEL for the fallback
  * ask, in AI_BEDROCK_REGION with AI_BEDROCK_ACCESS_KEY_ID and AI_BEDROCK_SECRET_ACCESS_KEY.
- * Every setting is checked before any request; a missing or non-EU one is `route`. The region,
- * the endpoint, an empty API key and the credentials are all given, so the provider reads no
- * AWS_* variable (no AWS_REGION, AWS_ENDPOINT_URL*, AWS_BEARER_TOKEN_BEDROCK or AWS_SESSION_TOKEN).
+ * Every setting, the fallback model too when it is set, is checked before any request; a missing
+ * or non-EU one is `route`. The region, the endpoint, an empty API key and the credentials are all
+ * given, so the provider reads no AWS_* variable (no AWS_REGION, AWS_ENDPOINT_URL*,
+ * AWS_BEARER_TOKEN_BEDROCK or AWS_SESSION_TOKEN).
  */
 async function bedrockTurn(input: TurnRequest, attempt: Attempt): Promise<ModelTurn> {
   const region = process.env.AI_BEDROCK_REGION;
@@ -476,10 +495,12 @@ async function bedrockTurn(input: TurnRequest, attempt: Attempt): Promise<ModelT
   if (!secretAccessKey) throw notConfigured('AI_BEDROCK_SECRET_ACCESS_KEY is not set');
   if (!EU_REGION.test(region)) throw notConfigured('AI_BEDROCK_REGION is not an EU region');
   const primary = euModel(process.env.AI_BEDROCK_MODEL, 'AI_BEDROCK_MODEL');
-  const modelId =
-    attempt === 'fallback'
-      ? euModel(process.env.AI_BEDROCK_FALLBACK_MODEL, 'AI_BEDROCK_FALLBACK_MODEL')
-      : primary;
+  // A fallback that is set is checked on every ask, so a non-EU one refuses before any request
+  // rather than after a refusal (T13CS09).
+  const fallbackId = process.env.AI_BEDROCK_FALLBACK_MODEL;
+  const fallback = fallbackId ? euModel(fallbackId, 'AI_BEDROCK_FALLBACK_MODEL') : undefined;
+  const modelId = attempt === 'fallback' ? fallback : primary;
+  if (!modelId) throw notConfigured('AI_BEDROCK_FALLBACK_MODEL is not set');
   const provider = await loadBedrock();
   if (!provider) throw notConfigured('@ai-sdk/amazon-bedrock is not installed');
   const bedrock = provider.createAmazonBedrockAnthropic({
@@ -516,12 +537,7 @@ function fallbackModel(route: AiRoute): string | undefined {
 
 /** The second ask after a refusal: its answer, model and stop, with the tokens of both asks. */
 function afterFallback(first: ModelTurn, second: ModelTurn): ModelTurn {
-  const usage: ModelUsage = {
-    input: first.usage.input + second.usage.input,
-    output: first.usage.output + second.usage.output,
-    cacheRead: first.usage.cacheRead + second.usage.cacheRead,
-    cacheWrite: first.usage.cacheWrite + second.usage.cacheWrite,
-  };
+  const usage = addUsage(first.usage, second.usage);
   return { ...second, usage, tokens: usage.input + usage.output };
 }
 
@@ -548,7 +564,11 @@ async function runTurn(input: TurnRequest): Promise<ModelTurn> {
   } catch (error) {
     // The declined first ask was spent: a failing fallback carries its tokens to the count.
     if (error instanceof ModelUnavailableError) {
-      throw new ModelUnavailableError(error.reason, error.message, error.tokens + first.tokens);
+      throw new ModelUnavailableError(
+        error.reason,
+        error.message,
+        addUsage(error.usage, first.usage),
+      );
     }
     throw error;
   }
