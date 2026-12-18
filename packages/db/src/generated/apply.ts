@@ -17,6 +17,11 @@
 // (b) an index built, not recorded: found valid in the catalog, recorded without a second build;
 // (c) a table without its ledger row: recorded without DDL when it matches what the plan renders,
 // otherwise the item fails and nothing is run.
+//
+// Then, in every tenant database the run visits (all of them, or those of `tenantIds`), under the
+// same lock: system-column parity (2.5, last paragraph, TS10AS12). Each generated table of a
+// tenant with a move gets, by a `parity` migration, every column the json records table has and
+// it lacks; the tenant and type come from its placement read under `app.tenant_id`.
 import { createHash } from 'node:crypto';
 import type postgres from 'postgres';
 import { commandEnv, type Env, loadDbEnv } from '../env.ts';
@@ -41,6 +46,7 @@ import {
   renderColumns,
   renderCreate,
   renderIndex,
+  renderParity,
 } from './render.ts';
 
 export interface ApplyGeneratedOptions {
@@ -247,7 +253,8 @@ interface IndexInfo {
   def: string;
 }
 
-async function indexOf(q: postgres.Sql | Tx, name: string): Promise<IndexInfo | null> {
+/** An index of schema `tenant` by name: valid or not, and its `pg_get_indexdef` text. */
+export async function indexOf(q: postgres.Sql | Tx, name: string): Promise<IndexInfo | null> {
   const [row] = await q.unsafe(
     `select i.indisvalid as valid, pg_get_indexdef(i.indexrelid) as def
        from pg_index i
@@ -582,15 +589,18 @@ function indexNameOf(m: RenderedMigration): string {
   return name;
 }
 
-/** Runs one statement outside a transaction with the runner's lock timeout (as a no-transaction file). */
-async function alone(sql: postgres.Sql, s: Settings, text: string): Promise<void> {
-  await sql.unsafe(`set lock_timeout = ${Math.trunc(s.lockTimeoutMs)}`).simple();
+/** Runs one statement outside a transaction with a lock timeout (as a no-transaction file). */
+export async function runAlone(sql: postgres.Sql, lockTimeoutMs: number, text: string) {
+  await sql.unsafe(`set lock_timeout = ${Math.trunc(lockTimeoutMs)}`).simple();
   try {
     await sql.unsafe(text).simple();
   } finally {
     await sql.unsafe('reset lock_timeout').simple();
   }
 }
+
+const alone = (sql: postgres.Sql, s: Settings, text: string): Promise<void> =>
+  runAlone(sql, s.lockTimeoutMs, text);
 
 /**
  * Builds one index variant unless it is in the catalog, valid, already (stop point (b)). Answers
@@ -633,10 +643,18 @@ async function buildIndex(sql: postgres.Sql, s: Settings, m: RenderedMigration):
   return true;
 }
 
-async function dropIndex(sql: postgres.Sql, s: Settings, name: string): Promise<void> {
+/** Drops a field index of a generated table (one whose build ended invalid), outside a transaction. */
+export async function dropGeneratedIndex(sql: postgres.Sql, lockTimeoutMs: number, name: string) {
   if (!INDEX_NAME.test(name)) throw new GeneratedApplyError('index_mismatch', 'index name');
-  await alone(sql, s, `drop index concurrently if exists "tenant".${quoteIdent(name)}`);
+  await runAlone(
+    sql,
+    lockTimeoutMs,
+    `drop index concurrently if exists "tenant".${quoteIdent(name)}`,
+  );
 }
+
+const dropIndex = (sql: postgres.Sql, s: Settings, name: string): Promise<void> =>
+  dropGeneratedIndex(sql, s.lockTimeoutMs, name);
 
 /** Records a failed build: one more attempt, `failed` with the error after the third. */
 async function indexFailed(
@@ -843,10 +861,146 @@ function nameOf(row: PendingRow): string {
   }
 }
 
+// ---------------------------------------------------------------------------------------------
+// System-column parity (2.5, last paragraph; 2.6 kind `parity`)
+
+/** The generated tables of this database, by the catalog (schema `tenant`, `rt_m_<40 hex>`). */
+async function generatedTables(sql: postgres.Sql): Promise<string[]> {
+  const rows = await sql.unsafe(
+    `select c.relname::text as name
+       from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'tenant' and c.relkind in ('r', 'p')
+        and c.relname ~ '^rt_m_[0-9a-f]{40}$'
+      order by 1`,
+  );
+  return rows.map((r) => String(r.name));
+}
+
+/**
+ * The tenants of this database whose tables parity looks at: those with a row in
+ * `platform.record_type_moves` (only a move makes a generated table) whose `database_id` is one of
+ * `databaseIds` (the ids naming this database), and of `tenantIds` when given.
+ */
+async function parityTenants(
+  platform: postgres.Sql,
+  databaseIds: string[],
+  tenantIds: string[] | undefined,
+): Promise<string[]> {
+  const rows = await platform.unsafe(
+    `select distinct m.tenant_id::text as tenant_id
+       from platform.record_type_moves m
+       join platform.tenants t on t.id = m.tenant_id
+      where t.database_id = any ($1::text[])
+        and ($2::text[] is null or m.tenant_id::text = any ($2::text[]))
+      order by 1`,
+    [databaseIds, tenantIds ?? null],
+  );
+  return rows.map((r) => String(r.tenant_id));
+}
+
+/**
+ * Parity of one placement's table, in its own transaction of the tenant: the tenant and the type
+ * come from the placement row read under `app.tenant_id` (never from the table's name or comment);
+ * the placement's `table_name` must be the name those two derive, else the item fails and nothing
+ * runs. The columns the records table has and the table lacks are added by `renderParity`, with
+ * their ledger row. Answers the name written, or null when nothing was missing.
+ */
+async function parityOne(
+  sql: postgres.Sql,
+  s: Settings,
+  tenantId: string,
+  typeId: string,
+  base: BaseColumn[],
+  claimed: Set<string>,
+): Promise<string | null> {
+  return retrying(s, `parity ${tenantId}/${typeId}`, () =>
+    inTenant(sql, tenantId, s, async (tx, tenant) => {
+      const [found] = await tx.unsafe(PLACEMENT, [typeId]);
+      const p = found as unknown as Placement | undefined;
+      if (!p || p.table_name === null) return null;
+      // Row security shows only the transaction's tenant; checked again here.
+      if (p.tenant_id !== tenant) throw new GeneratedApplyError('tenant_mismatch', 'placement');
+      const table = generatedTableName(tenant, p.type_id);
+      if (p.table_name !== table) {
+        throw new GeneratedApplyError(
+          'table_mismatch',
+          "the placement names a table that is not its tenant's and type's",
+        );
+      }
+      claimed.add(table);
+      if (!(await tableExists(tx, table))) {
+        s.log(`migrate: generated parity g_${table}: the table does not exist; skipped`);
+        return null;
+      }
+      const have = new Set((await columnsOf(tx, table)).map((c) => c.name));
+      const missing = base.filter((c) => !have.has(c.name));
+      if (missing.length === 0) return null;
+      const n = await nextN(tx, s, table);
+      const m = renderParity({ tenantId: tenant, typeId: p.type_id, missing, n });
+      if (m.tableName !== table) throw new GeneratedApplyError('table_mismatch', 'rendered table');
+      await tx.unsafe(m.sql).simple();
+      await record(tx, s, tenant, p.type_id, m);
+      return m.name;
+    }),
+  );
+}
+
+/**
+ * Parity for every generated table of this database (of `tenantIds` when given), after the
+ * create, columns and index work and under the same lock. A table no placement of a tenant of this
+ * database claims is logged (nothing to derive its tenant from); a failed item is in `failed`.
+ */
+async function parityDatabase(
+  sql: postgres.Sql,
+  platform: postgres.Sql,
+  databaseIds: string[],
+  base: BaseColumn[] | null,
+  tenantIds: string[] | undefined,
+  s: Settings,
+  result: ApplyGeneratedResult,
+): Promise<void> {
+  const tables = await generatedTables(sql);
+  if (tables.length === 0 || !base) return;
+  const claimed = new Set<string>();
+  for (const tenantId of await parityTenants(platform, databaseIds, tenantIds)) {
+    if (s.signal?.aborted) return;
+    const types = await inTenant(sql, tenantId, s, async (tx) => {
+      const rows = await tx.unsafe(
+        `select type_id::text as type_id from tenant.record_type_placements
+          where table_name is not null order by type_id`,
+      );
+      return rows.map((r) => String(r.type_id));
+    });
+    for (const typeId of types) {
+      if (s.signal?.aborted) return;
+      try {
+        const name = await parityOne(sql, s, tenantId, typeId, base, claimed);
+        if (name) {
+          s.log(`migrate: generated applied ${name}`);
+          result.applied.push(name);
+        }
+      } catch (e) {
+        if (isConnectionError(e)) throw e;
+        const name = `${nameOf({ tenantId, typeId, databaseId: '' })}_parity`;
+        result.failed.push({ name, error: codeOf(e) });
+        s.log(`migrate: generated ${name} failed: ${explain(e)}`);
+      }
+    }
+  }
+  if (tenantIds) return;
+  for (const table of tables) {
+    if (!claimed.has(table)) {
+      s.log(`migrate: generated parity ${table}: no placement of this database claims it; skipped`);
+    }
+  }
+}
+
 async function applyDatabase(
   url: string,
+  databaseIds: string[],
   rows: PendingRow[],
   platform: postgres.Sql,
+  tenantIds: string[] | undefined,
   s: Settings,
   result: ApplyGeneratedResult,
 ): Promise<void> {
@@ -867,6 +1021,8 @@ async function applyDatabase(
         }
         await applyOne(sql, platform, row, base, s, result);
       }
+      if (s.signal?.aborted) return;
+      await parityDatabase(sql, platform, databaseIds, base, tenantIds, s, result);
     });
   } finally {
     await sql.end({ timeout: 5 });
@@ -942,9 +1098,24 @@ export async function applyGeneratedMigrations(
       list.push(row);
       groups.set(url, list);
     }
-    for (const [url, list] of groups) {
+    // Every database is visited for parity (2.5): with `tenantIds`, those their tenants live in.
+    const idsOf = new Map<string, string[]>();
+    for (const [id, url] of Object.entries(tenantUrls))
+      idsOf.set(url, [...(idsOf.get(url) ?? []), id]);
+    let visit = [...idsOf.keys()];
+    if (tenantIds) {
+      const homes = await platform.unsafe(
+        `select distinct database_id from platform.tenants where id::text = any ($1::text[])`,
+        [tenantIds],
+      );
+      const wanted = new Set(homes.map((r) => tenantUrls[String(r.database_id)]));
+      visit = visit.filter((url) => wanted.has(url));
+    }
+    for (const url of groups.keys()) if (!visit.includes(url)) visit.push(url);
+    for (const url of visit) {
       if (s.signal?.aborted) break;
-      await applyDatabase(url, list, platform, s, result);
+      const ids = idsOf.get(url) ?? [];
+      await applyDatabase(url, ids, groups.get(url) ?? [], platform, tenantIds, s, result);
     }
   } finally {
     await platform.end({ timeout: 5 });

@@ -12,6 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import type { DbTarget, SqlRunner } from '../../src/contract.ts';
 import { type Env, localDbEnv } from '../../src/env.ts';
+import { generatedTableName, type TypeTablePlan } from '../../src/generated/plan.ts';
 import { newId } from '../../src/id.ts';
 import type { MigrationKind } from '../../src/migrate.ts';
 import { defaultMigrationsDir, migrate, readMigrationFiles } from '../../src/migrate.ts';
@@ -223,8 +224,21 @@ function superuserPsql(sql: string): string {
  */
 export const SCRATCH_GUARD_PREFIX = 'erp_t10a_guard_';
 
-/** The scratch tenant databases that exist (a killed run leaves one); default: those of `apply`. */
-export function scratchTenantDatabases(prefix: string = SCRATCH_TENANT_PREFIX): string[] {
+/**
+ * The prefixes of the scratch databases of the parity and replay tests (TS10AS12): one per test
+ * file and side, none a prefix of another, so the stale-drop of one file never drops a database
+ * another file (running at the same time) uses.
+ */
+export const SCRATCH_PARITY_PREFIX = 'erp_t10a_parity_';
+export const SCRATCH_REPLAY_FROM_PREFIX = 'erp_t10a_rfrom_';
+export const SCRATCH_REPLAY_TO_PREFIX = 'erp_t10a_rto_';
+
+/**
+ * The scratch tenant databases with `prefix` that exist (a killed run leaves one); default: those
+ * of `apply`.
+ */
+export function scratchTenantDatabases(prefix = SCRATCH_TENANT_PREFIX): string[] {
+  if (!/^erp_t10a_[a-z]+_$/.test(prefix)) throw new Error('not a scratch prefix');
   const like = prefix.replaceAll('_', '\\_');
   return superuserPsql(`select datname from pg_database where datname like '${like}%' order by 1`)
     .split('\n')
@@ -301,12 +315,14 @@ export async function scratchGuardDatabase(): Promise<
  * new database migrated with the files alone), registered in `platform.databases` of
  * `erp_moved_platform` under an id of its own. Stale ones of earlier runs are dropped first.
  */
-export async function scratchTenantDatabase(): Promise<ScratchTenantDatabase> {
-  for (const stale of scratchTenantDatabases()) {
+export async function scratchTenantDatabase(
+  prefix = SCRATCH_TENANT_PREFIX,
+): Promise<ScratchTenantDatabase> {
+  for (const stale of scratchTenantDatabases(prefix)) {
     superuserPsql(`drop database if exists "${stale}" with (force)`);
   }
   const tag = randomBytes(4).toString('hex');
-  const name = `${SCRATCH_TENANT_PREFIX}${tag}`;
+  const name = `${prefix}${tag}`;
   const id = `t10a${tag}`;
   const base = movedEnv();
   const url = new URL(base.MIGRATOR_TENANT_DATABASE_URL ?? '');
@@ -345,4 +361,170 @@ export async function scratchTenantDatabase(): Promise<ScratchTenantDatabase> {
       superuserPsql(`drop database if exists "${name}" with (force)`);
     },
   };
+}
+
+/** As the migrator on a tenant database of `moved` (or `env`), with `tenantId` set for the session. */
+export function asMovedTenant<T>(
+  tenantId: string,
+  fn: (c: SqlRunner) => Promise<T>,
+  target: DbTarget = 'tenant',
+  env: Env = movedEnv(),
+): Promise<T> {
+  return withConn(
+    'migrator',
+    target,
+    async (c) => {
+      await c.query("select set_config('app.tenant_id', $1, false)", [tenantId]);
+      return fn(c);
+    },
+    env,
+  );
+}
+
+/** Inserts or sets the platform row of a type on `moved` (`ddl_pending` as given). */
+export async function movedPlatformRow(
+  tenantId: string,
+  typeId: string,
+  state: string,
+  ddlPending = true,
+): Promise<void> {
+  await withConn(
+    'migrator',
+    'platform',
+    (c) =>
+      c.query(
+        `insert into platform.record_type_moves (tenant_id, type_id, state, ddl_pending)
+         values ($1, $2, $3, $4)
+         on conflict (tenant_id, type_id) do update set ddl_pending = $4, state = $3`,
+        [tenantId, typeId, state, ddlPending],
+      ),
+    movedEnv(),
+  );
+}
+
+/**
+ * A placement `planned` with its column rows on the tenant database `target` of `env`, and the
+ * platform row `ddl_pending` (as TS10AS06's tests seed one). Answers the table name the phase makes.
+ */
+export async function seedPlanned(
+  tenantId: string,
+  plan: TypeTablePlan,
+  target: DbTarget = 'tenant',
+  env: Env = movedEnv(),
+): Promise<string> {
+  await asMovedTenant(
+    tenantId,
+    async (c) => {
+      await c.query(
+        `insert into tenant.record_type_placements
+           (tenant_id, type_id, state, plan, flagged_at, planned_at)
+         values ($1, $2, 'planned', $3::jsonb, now(), now())`,
+        [tenantId, plan.typeId, JSON.stringify(plan)],
+      );
+      for (const column of plan.columns) {
+        await c.query(
+          `insert into tenant.record_type_columns
+             (tenant_id, type_id, field_id, kind, text_class, state, index_state)
+           values ($1, $2, $3, $4, $5, 'requested', $6)`,
+          [
+            tenantId,
+            plan.typeId,
+            column.fieldId,
+            column.kind,
+            column.text,
+            column.indexed && column.kind !== 'boolean' && column.kind !== 'jsonb'
+              ? 'requested'
+              : 'none',
+          ],
+        );
+      }
+    },
+    target,
+    env,
+  );
+  await movedPlatformRow(tenantId, plan.typeId, 'planned');
+  return generatedTableName(tenantId, plan.typeId);
+}
+
+/**
+ * Writes `next` as the placement's plan and asks for what it adds over the stored rows: a column
+ * row `requested` per new field, `index_state` `requested` per field newly indexed; the platform
+ * row is set `ddl_pending`.
+ */
+export async function requestPlanChange(
+  tenantId: string,
+  next: TypeTablePlan,
+  target: DbTarget = 'tenant',
+  env: Env = movedEnv(),
+): Promise<void> {
+  await asMovedTenant(
+    tenantId,
+    async (c) => {
+      await c.query(
+        'update tenant.record_type_placements set plan = $2::jsonb where type_id = $1',
+        [next.typeId, JSON.stringify(next)],
+      );
+      const rows = await c.query<{ field_id: string; index_state: string }>(
+        `select field_id::text as field_id, index_state from tenant.record_type_columns
+          where type_id = $1`,
+        [next.typeId],
+      );
+      const known = new Map(rows.map((r) => [r.field_id, r.index_state]));
+      for (const column of next.columns) {
+        const state = known.get(column.fieldId);
+        if (state === undefined) {
+          await c.query(
+            `insert into tenant.record_type_columns
+               (tenant_id, type_id, field_id, kind, text_class, state, index_state)
+             values ($1, $2, $3, $4, $5, 'requested', 'none')`,
+            [tenantId, next.typeId, column.fieldId, column.kind, column.text],
+          );
+        } else if (column.indexed && state === 'none') {
+          await c.query(
+            `update tenant.record_type_columns set index_state = 'requested'
+              where type_id = $1 and field_id = $2`,
+            [next.typeId, column.fieldId],
+          );
+        }
+      }
+    },
+    target,
+    env,
+  );
+  await movedPlatformRow(tenantId, next.typeId, 'created');
+}
+
+/**
+ * What a generated table is, as the catalog shows it: columns (name, type, not null, default, in
+ * order), indexes (name, definition, valid), comment, row security, owner and policy count.
+ */
+export async function tableShape(conn: SqlRunner, table: string): Promise<unknown> {
+  const columns = await conn.query(
+    `select a.attname::text as name, format_type(a.atttypid, a.atttypmod) as type,
+            a.attnotnull as "notNull", pg_get_expr(d.adbin, d.adrelid) as "default"
+       from pg_attribute a
+       left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+      where a.attrelid = ('tenant.' || $1)::regclass and a.attnum > 0 and not a.attisdropped
+      order by a.attnum`,
+    [table],
+  );
+  const indexes = await conn.query(
+    `select c.relname::text as name, pg_get_indexdef(i.indexrelid) as def, i.indisvalid as valid
+       from pg_index i join pg_class c on c.oid = i.indexrelid
+      where i.indrelid = ('tenant.' || $1)::regclass order by 1`,
+    [table],
+  );
+  const constraints = await conn.query(
+    `select conname::text as name, pg_get_constraintdef(oid) as def, convalidated as validated
+       from pg_constraint where conrelid = ('tenant.' || $1)::regclass order by 1`,
+    [table],
+  );
+  const [rel] = await conn.query(
+    `select obj_description(c.oid, 'pg_class') as comment, c.relrowsecurity as rls,
+            c.relforcerowsecurity as forced, pg_get_userbyid(c.relowner)::text as owner,
+            (select count(*)::int from pg_policy p where p.polrelid = c.oid) as policies
+       from pg_class c where c.oid = ('tenant.' || $1)::regclass`,
+    [table],
+  );
+  return { columns, indexes, constraints, rel };
 }

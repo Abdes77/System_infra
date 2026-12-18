@@ -75,6 +75,10 @@ const ENTRY_FUNCTIONS = [
   'renderCreate',
   'renderIndex',
   'renderParity',
+  // TS10AS12 (part 33, 4.1, 10): replays one tenant's verified generated-migration ledger rows on
+  // another database, as the migrator (URLs or variables given by the caller); DDL and ledger
+  // rows only, no tenant data and no handle leaves it.
+  'replayGeneratedMigrations',
   'resolveTenant',
   // TRST1S01 (part 38): one fixed owner-function call each on the tenant's admin pool, outside
   // any transaction, as `purgeTenantData`; the functions check the table and the tenant.
@@ -203,6 +207,8 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
       [
         // TS10AS06: the generated-migrations phase, as the migrator (part 33, 2.2, 2.6).
         'generated/apply.ts',
+        // TS10AS12: the replay of one tenant's generated migrations, as the migrator (part 33, 4.1).
+        'generated/replay.ts',
         'isolation-probe.ts',
         'migrate.ts',
         'online.ts',

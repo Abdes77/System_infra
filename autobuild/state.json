@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-17T22:37:46Z",
   "runner": "016VpDmmSUvdwFYu7qaRSAy4",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS10AS12",
+    "phase": "review",
+    "attempt": 1,
+    "base": "252cfb100470654cb5a7e46d487ef7a0a7b3eb2f",
+    "issued": false,
+    "issued_at": "2026-12-18T09:29:58Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS10AS00": {
       "status": "done",
@@ -64,7 +73,7 @@
     },
     "TS10AS12": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescued": true
     },
     "TS10AS07": {
@@ -103,6 +112,10 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TS10AS15": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -132,6 +145,5 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS10AS12.md) says:\nThe step's own work is complete and every check of it passes. It is BLOCKED only because\n`pnpm test packages/db/test/generated` fails in about 2 of 5 runs. The cause is an existing race\nbetween two files of earlier steps, and the permission system refused the fix (see \"Blocker\").\n\n## Done when\n\n1. **`pnpm verify` exits 0; added test time under 10 s; running total against 1,000 s.**\n   `pnpm verify` (run in the background): `verify: pnpm test ok in 702.0 s`, `verify: ok in 702.1 s`,\n   `Test Files 911 passed | 17 skipped (928)`, `Tests 33052 passed | 30 skipped`, `EXIT 0`.\n   Added test time in that run: `parity.test.ts (1 test) 928ms` and `replay.test.ts (3 tests) 1327ms`,\n   about 2.3 s in total, under 10 s. The verify total of 702 s is under 1,000 s. After that run I\n   only reformatted with biome; `pnpm lint` passes again (warnings only, none in my files) and\n   `tsc --noEmit -p packages/db` is clean.\n2. **`pnpm test packages/db/test/generated` passes.** This holds only some of the time. My files\n   (`parity.test.ts`, `replay.test.ts`) and every other file pass on every run. One case of\n   `no-generated-in-test.test.ts` (\"the guard query finds ordinary and partitioned rt_m_ tabl",
     "log": null,
     "at": "2026-12-18T08:13:37Z"
-  },
-  "reason": "merge main and add the config.resolved repair the chain session asked for"
+  }
 }

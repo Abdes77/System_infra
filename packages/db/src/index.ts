@@ -45,6 +45,12 @@ export {
   renderParity,
 } from './generated/render.ts';
 export {
+  GeneratedReplayError,
+  type ReplayGeneratedOptions,
+  type ReplayGeneratedResult,
+  replayGeneratedMigrations,
+} from './generated/replay.ts';
+export {
   type IsolationDefect,
   type IsolationDefectCode,
   type IsolationProbeOptions,
