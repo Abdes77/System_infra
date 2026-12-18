@@ -2767,3 +2767,31 @@ Not verified: verify on a 2-CPU machine is correct but slow (2,601.8 s with the 
 For the chain session: this track settles the FINDINGS lines of 10 December 2026 (the shared local test database accumulates closed test tenants, which slows verify; `prune-test-tenants` now deletes them, and the acceptance runs it first) and of 14 December 2026 (full verify of main and a track took about 1,311 s and two tests timed out at 5 s under that load: verify is now about 700 s, and the two tests pass within 5 s in 20 of 20 runs under full load). One local fact: the first attempt of the acceptance stopped because the local `erp_test` held three tenants with open restore runs that the prune refuses to delete; the local test database was dropped and rebuilt (`pnpm db:setup`, `pnpm db:migrate --target test`) and the three runs started clean.
 
 Owed reviews: `packages/server/test/isolation/world.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/permissions/support.ts` (TVSPS05, kept by TVSPS05a), `packages/permissions/test/matrix/part-03.test.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/email/tenant-support.ts` (TVSPS05a), `docs/DECISIONS.md` (named in TVSPS02's line; a document, no review needed)
+
+## Final build, track TSCH
+
+Track TSCH builds meeting scheduling: the package `@erp/scheduling` (the availability engine, ported with its cases and the DST cases), the record type `schedule_booking` of the CRM template, three tenant tables and one platform table (tenant 3720, 3721, 3723 and 3724, platform 3722), the shared binding by keys, the booking flow with a lock instead of an exclusion constraint, the system store of the schedule, the Calendly connector with connect, disconnect, the signed route `POST /api/schedule/hooks/calendly/<key>` and the daily sync, the hold sweep, and nine procedures (`schedule.*`). No screen and no browser test (`autobuild/UI_DEFERRED.md`).
+
+Reused instead of ported (the `TSCH…: reuse existing` lines of `docs/DECISIONS.md`): the zone-safe date helpers of `@erp/formula`; `verifyWebhookSignature` and `generateSigningSecret`; the connector registry, `callConnector`, the outgoing-call gate and the secret box; the inbox's binding by keys and type-restricted store (moved into `binding/by-keys.ts`, shared); the job queue and schedules of `@erp/jobs`; the test server and gate fakes; the record store, `commitChange` and the command log for bookings; the open-route pattern of `inbox-hooks.ts` and the workflow hooks' endpoint origin (`tenantOrigin`); the platform's own tables, not `platform.inbox_routes`.
+
+Readings of TSCHS13 (`autobuild/reports/TSCHS13.md`, in `docs/KPI_LOG.md`):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| verify | pass, 756.5 s | exit 0 | pass |
+| test:e2e | 184 passed, 0 failed, 0 flaky, 1999.2 s; e2e diff empty | no new test | pass |
+| K1 | 0 leaks, 1573 cases; tenant tables 68 of 68, procedures 140 of 140, jobs 34 of 34 | 0 leaks | pass |
+| K2 | 100 % (12177 of 12177) | 100 % | pass |
+| K3 | list p95 51.6 ms, grouped total 535.3 ms (machine load; earlier 31.6 / 443.8) | 300 / 1000 ms | pass |
+| K4 | 0 failed of 5110; tenants 3720, 3721, 3723, 3724, platform 3722 | 0 failed | pass |
+| K5 | signup 5.67 s, provisioning 2.73 s | 60 s / 5 s | pass |
+| K6 | navigation p95 55.3 ms, shell 298.88 kB gzip | 150 ms / 350 kB | pass |
+| K7 | 68 of 68 | 100 % | pass |
+| KS1 slots | 0 differences (29 tests) | 0 | pass |
+| KS2 double booking | 10 bookings, 0 overlaps | 0 overlaps | pass |
+
+Not verified: live Calendly. No Calendly account or token exists, so `pnpm test:live schedule-calendly` was never run (`docs/HUMAN_TODO.md`, 12.TSCHS06-1). The connector's request and answer shapes are Calendly's API v2 as known; they were not checked against Calendly's documentation (the owner's repository and the documentation were not reachable from the build network; one OpenAPI read at TSCHS07a for the signing key). The connector is proven against a fake only.
+
+Reviews: every security-relevant step was reviewed by an agent that did not see the work, on Opus at `high` (TSCHS03a, 03b, 04a, 07a, 07b, 09, 12; `autobuild/reports/TSCHS*.review.md`). Fable second looks are owed for all seven (`autobuild/archive/TSCH/FABLE_OWED.md`).
+
+For the chain session: TINB2's `3612`, TINT's and T09F's re-creations of `connector_calls_source_check` must carry the eight-value union (`test`, `workflow`, `datasource`, `import`, `script`, `inbox`, `integrations`, `schedule`); `tools/checks/connector-call-sources.mjs` enforces it on every branch that merges `main`.

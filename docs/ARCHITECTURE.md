@@ -4791,3 +4791,72 @@ This section supersedes the "about three minutes" row of `pnpm verify` in the co
 - **`tools/test/count.mjs`.** The test-count guard: `--write`, `--show`, `--compare <baseline> <reports>` (every baseline test present by file and full name, none newly skipped or failed; the added tests are listed), `--moves`, `--slowest <n>`. The baseline is `tools/test/count-baseline.json`; tests in `tools/test/count.test.ts`.
 - **`tools/test/under-load.mjs`.** Runs one named test again and again while typecheck, lint, check and the whole vitest suite run beside it, and counts a run only when the test passes in under 5,000 ms (KVSP3); tests in `tools/test/under-load.test.ts`.
 - **The licence check's engine.** `tools/checks/licences.mjs` reads every installed package from one `pnpm ls -r --depth Infinity --parseable` pass and follows `dependencies`, optional dependencies and peers from each workspace project (the proof is in `docs/DECISIONS.md`, TVSPS03); results are cached in `node_modules/.cache/erp-licences`.
+
+## Scheduling (track TSCH)
+
+Meeting scheduling: free slots from meeting rules, bookings as records, and Calendly deliveries as bookings. Built by track TSCH (`autobuild/SPEC.md` Q37.30 to Q37.40, design `docs/design/part-37.md`). No screen: it is data, API procedures and jobs (`autobuild/UI_DEFERRED.md`). The feature keys are `schedule.core` and `schedule.calendly`; both start off.
+
+### The package `@erp/scheduling`
+
+`packages/scheduling` is pure: no database, no network, no tenant; rules, busy spans and the clock are arguments. It builds on the zone-safe date helpers of `@erp/formula/dates` (`fromLocal`, `localParts`, `addDays`, `weekday`, `isTimeZone`; reuse, not a port of the source's `zonedInstant`). Its interface (`packages/scheduling/src/index.ts`): `freeSlots(search)` (the free slots of a window), `findSlot(search, start)` (the one slot that starts at an instant, or null), `searchWindow`, `bufferedSpan`, `slotRules`, `hoursOn`, `busyIntervals`, `parsePreference`. A slot id is `slotIdOf(start)`: the start instant in UTC to the minute, `2026-12-21T09:30Z`; `parseSlotId` reads it (the prefixes `slot-`, `slot_`, `slot:` are also accepted) and answers null for anything else. In the hour repeated when clocks fall back a slot is the earlier instant. The engine and its cases are ported from the owner's repository (rows in `THIRD_PARTY.md`).
+
+### The booking record type and the binding
+
+A booking is an ordinary record of the type `schedule_booking` of the CRM template (`templates/crm/objects/schedule_booking.json`; field ids `0190f200-0000-7000-8000-0000003721NN`, NN 01 to 11; status `held`, `confirmed`, `cancelled`; source `manual`, `ai`, `calendly`). It is read and written through the record store with the caller's rights. `packages/server/src/schedule/binding.ts` binds the schedule to the published type by keys with `packages/server/src/binding/by-keys.ts`, the generic part moved out of the inbox (`inbox/binding.ts` and `inbox/records.ts` delegate to it, their exports unchanged), so the inbox and the schedule share one implementation. An unbound tenant gets `schedule_not_bound`; a stored binding that no longer fits the published types gets `schedule_binding_stale`.
+
+### Tables
+
+| Migration | Table | Restore kind | Holds |
+| --- | --- | --- | --- |
+| tenant `3720_schedule_settings` | `tenant.schedule_settings` | `restore` | meeting rules, the binding, `version` (the administrator's save counter; the booking lock on this row never bumps it) |
+| tenant `3721_schedule_holds` | `tenant.schedule_holds` | `restore` | one hold per booking record on its span of time: state `held`, `confirmed`, `cancelled`; source; `external_id` (the Calendly invitee URI); `command_id` |
+| platform `3722_schedule_hook_routes` | `platform.schedule_hook_routes` | platform table | the route key of each Calendly link, kind `calendly`, claimed by one tenant (`platform_api.schedule_route_claim`, `_release`, `_find`) |
+| tenant `3723_schedule_connector_calls_source` | `tenant.connector_calls` | (existing table) | re-creates `connector_calls_source_check` with the eight sources `test`, `workflow`, `datasource`, `import`, `script`, `inbox`, `integrations`, `schedule` |
+| tenant `3724_schedule_calendly` | `tenant.schedule_calendly` | `keep` | the connection id, route key, subscription URI, sealed signing key, `synced_at`, `error_code` |
+
+`schedule_holds` is restored with the records it belongs to; `schedule_calendly` is kept because it holds a sealed key and a live route that a rewind would break. `platform.schedule_hook_routes` is its own table, not `platform.inbox_routes`, because `inbox.routes.reconcile` would release a route that has no inbox channel.
+
+### The booking flow (`schedule/book.ts`, `schedule/holds.ts`)
+
+`bookSlot` reads the busy spans through the caller's store, finds the slot with `findSlot`, then in one `commitChange` calls `writeHold`, which (1) locks the tenant's `tenant.schedule_settings` row `for update`, (2) refuses with `schedule_slot_taken` when any other live hold of any source has a buffered span that overlaps, (3) refuses with `schedule_day_full` when the local day already has `maxPerDay` holds, (4) inserts the hold or moves the hold of that booking. Then the booking record is written with the caller's store (ids first, `commandId`), the hold becomes `confirmed`, and when the record write is refused by the store the hold is released (`cancelled`). A crash between the hold and the record leaves a `held` hold that the sweep settles. Every writer takes the same lock first, so concurrent books of one tenant run their check and write one after the other (KS2: 100 concurrent books of 10 slots give 10 bookings, 0 overlaps).
+
+There is no exclusion constraint and no `btree_gist`: the overlap is on buffered spans (buffers before and after, and a day count), which a constraint over the stored span cannot express, and an extension in the shared schema is a risk the plan review declined (`docs/DECISIONS.md`, "TSCH (plan, review round 1; changes Q37.35)"). The same `commandId` again answers the first booking. `cancelBooking` sets the record's status `cancelled` and then the hold `cancelled`.
+
+### The system store of the schedule
+
+`packages/server/src/schedule/records.ts` (`scheduleRecords(tenantId)`) opens the record store as the system principal, restricted to the bound booking type (`ScheduleTypeNotBoundError` for any other type id). It is the schedule's one importer of `@erp/records/system` (`docs/contracts/permissions.md` section 6.1). The sweep, the Calendly deliveries and the AI tools of TSCH2 use it; a member's procedures use the caller's own store.
+
+### Calendly
+
+The connector `calendly` (one `defineConnector` file; operations `current_user`, `event_types`, `scheduling_link`, `webhook_subscribe`, `webhook_get`, `webhook_delete`) runs through the connector registry, `callConnector` and the outgoing-call gate (source `schedule`). `schedule.calendly.connect` takes a connection of that connector and: makes a route key (32 random bytes, base64url) and claims it in `platform.schedule_hook_routes`; makes a signing key (`generateSigningSecret`) and seals it with the secret box; subscribes at Calendly with the callback URL `https://<subdomain>.<tenant domain>/api/schedule/hooks/calendly/<key>` (`tenantOrigin`, `packages/server/src/domain.ts`); then writes `tenant.schedule_calendly`. `schedule.calendly.disconnect` deletes the subscription, releases the route and removes the row.
+
+The route `POST /api/schedule/hooks/calendly/<key>` (`packages/server/src/routes/schedule-hooks.ts`) is open on any host. It reads the exact body (at most 1 MiB), finds the tenant only from the route key, checks the header `Calendly-Webhook-Signature` (`t=<seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">`, 180 seconds either side, constant time, through `verifyWebhookSignature`) before it writes anything, and answers `401` alike for an unknown key, a bad signature, an inactive tenant or a feature that is off. `invitee.created` writes a `confirmed` hold and a booking record (source `calendly`); `invitee.canceled` cancels them; the answer is `204`.
+
+### Jobs
+
+| Job | Queue and feature | Runs on | What it does |
+| --- | --- | --- | --- |
+| `schedule.holds.sweep` | automation, `schedule.core` | schedule, 600 s | holds against records: a `held` hold older than 10 minutes without a record is deleted; a `held` hold with a live record becomes `confirmed`; a `confirmed` hold whose record is cancelled is cancelled; one whose record's times changed takes them through `writeHold` |
+| `schedule.calendly.sync` | automation, `schedule.calendly` | schedule, daily | asks Calendly for the subscription (`webhook_get`); makes a missing or disabled one again; stores `synced_at`, or `error_code` for a refusal; a transient failure is retried |
+
+Both are in `packages/server/test/isolation-jobs/schedule.ts` and counted by K1 (34 of 34 jobs).
+
+### The nine procedures
+
+| Procedure | Feature | Grant | Effect | Input to output |
+| --- | --- | --- | --- | --- |
+| `schedule.settings.get` | `schedule.core` | `customize` | read | none to `{ rules, version, binding, calendly }` |
+| `schedule.settings.set` | `schedule.core` | `customize` | change | `{ rules, expectedVersion }` to the same settings; `CONFLICT` `schedule_settings_version` |
+| `schedule.settings.bind` | `schedule.core` | `customize` | change | none to `{ binding: { bound, issues } }`; `VALIDATION` `schedule_type_missing`, `schedule_field_missing`, `schedule_field_type` |
+| `schedule.calendly.connect` | `schedule.calendly` | `customize` | change | `{ connectionId }` to `{ connected, connectionId, syncedAt, errorCode }` |
+| `schedule.calendly.disconnect` | `schedule.calendly` | `customize` | change | none to the same link |
+| `schedule.slots` | `schedule.core` | none (record rights) | read | `{ from?, days? }` to `{ timeZone, slots: [{ id, startsAt, endsAt }] }` |
+| `schedule.book` | `schedule.core` | none (create right on bookings) | change | `{ slotId, title, customer, location?, notes?, commandId }` to the booking row |
+| `schedule.cancel` | `schedule.core` | none (update right) | change | `{ bookingId, commandId? }` to the booking row |
+| `schedule.bookings.upcoming` | `schedule.core` | none (read right) | read | `{ limit? }` to `{ rows }` |
+
+No answer holds a route key, a subscription URI, a signing key or a token.
+
+### What TSCH2 relies on
+
+`bookSlot`, `cancelBooking`, `upcomingBookings` and `scheduleSlots` (`packages/server/src/schedule/`), called with `scheduleRecords(tenantId)` as the store and `source: 'ai'`; `@erp/scheduling` for offers (`pickOffers`, `parsePreference`); the booking type and its binding; and the refusal codes in `docs/HOWTO.md`, "Book from code". The source's reminders, conversation and lead changes are not built here.
