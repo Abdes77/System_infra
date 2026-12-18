@@ -28,8 +28,15 @@
 //   report      per pair the mode, `dataUpTo`, the fence, each stage's time and the total; in disaster
 //               mode the warning "Lost data" of 2.7. `--log` appends a KSB2 (disaster) or KSB3
 //               (planned) row to docs/KPI_LOG.md.
-// The hosting stages of 2.8 (`hosting`, `after`, `health`) come between `open` and `report` once
-// they exist; with no hosting target the runner goes from `open` to `report`.
+//   hosting     every target of `targets` (the command line reads tools/standby/targets.json) through
+//               its driver (tools/standby/hosting.mjs, design 2.8): the new database settings, then a
+//               redeploy in STANDBY_HOSTING_REGION. `--driver` replaces every target's driver. The
+//               driver `manual` records the stage as waiting and stops; `--resume` goes on.
+//   after       the commands of STANDBY_AFTER_SWITCH that package.json has (after-switch.mjs).
+//   health      each target's healthUrl answers 200 within 10 minutes.
+// With no target (the default of `runSwitch`) the three are recorded `skipped`. Every value a target
+// needs (its SWITCH_ variables, APP_DOMAIN, the Vercel secrets and region) is checked before stage 1,
+// and the run is refused naming every missing variable, never a value.
 //
 // Without `--confirm` repeating exactly the names of the run, the plan is printed and nothing is
 // opened or changed; `--dry-run` also runs the read-only preflight. Every finished stage is written
@@ -43,7 +50,18 @@ import { pathToFileURL } from 'node:url';
 import { unsafeRoleReason } from '../../packages/db/src/role-safety.ts';
 import { root as repoRoot } from '../db/lib.mjs';
 import { logRow, stepTag } from '../kpi/k3.mjs';
+import { afterStage } from './after-switch.mjs';
 import { loadStandbyConfig, requireSource } from './config.mjs';
+import {
+  DEFAULT_HOSTING_WAITS,
+  healthStage,
+  hostingStage,
+  localDriver,
+  manualDriver,
+  prepareHosting,
+  readTargets,
+  vercelDriver,
+} from './hosting.mjs';
 import { waitFor } from './pg-local.mjs';
 import { checkPairRoles, closeDb, connectDb, StandbyRoleError } from './roles.mjs';
 import { cleanError, StandbyError, standbyCleaner } from './secrets.mjs';
@@ -80,15 +98,30 @@ export const DISASTER_TARGET_SECONDS = 300;
 /** KSB3: a planned switch pauses the platform (stages 2 to 7) at most this long. */
 export const PLANNED_PAUSE_TARGET_SECONDS = 120;
 
-/** The stages of a mode, in order; `report` is last. */
+/**
+ * The database stages of a mode (2.7, stages 1 to 6: the functions of STAGE_FNS, run per pair) and
+ * `report`, in order. The whole run, with the hosting stages, is `switchStages`.
+ */
 export function stagesFor(mode) {
   return mode === 'planned'
     ? ['preflight', 'fence', 'final-beat', 'detach', 'sequences', 'open', 'report']
     : ['preflight', 'fence', 'detach', 'sequences', 'open', 'report'];
 }
 
-/** The stages during which a planned switch pauses the platform: from the fence to the opening. */
-const PAUSE_STAGES = new Set(['fence', 'final-beat', 'detach', 'sequences', 'open']);
+/** The stages of 2.8 that run once over the hosting targets, between `open` and `report`. */
+export const HOSTING_STAGES = Object.freeze(['hosting', 'after', 'health']);
+
+/** Every stage of a switch of `mode`, in the order the state file records them. */
+export function switchStages(mode) {
+  const ids = stagesFor(mode);
+  return [...ids.slice(0, -1), ...HOSTING_STAGES, ids.at(-1)];
+}
+
+/**
+ * The stages during which a planned switch pauses the platform (stages 2 to 7): from the fence until
+ * the hosting points at the opened standby.
+ */
+const PAUSE_STAGES = new Set(['fence', 'final-beat', 'detach', 'sequences', 'open', 'hosting']);
 
 export const SWITCH_USAGE =
   'pnpm standby:switch --disaster|--planned [--names a,b] [--confirm a,b] [--state <file>] ' +
@@ -183,7 +216,7 @@ export function readState(path, mode) {
     throw refuse('has no list of names');
   }
   if (!Array.isArray(state.stages)) throw refuse('has no list of stages');
-  const ids = stagesFor(mode);
+  const ids = switchStages(mode);
   let last = -1;
   for (const stage of state.stages) {
     const at = ids.indexOf(stage?.id);
@@ -200,7 +233,7 @@ export function readState(path, mode) {
 
 /** The index in `stagesFor(mode)` of the stage after the last one `state` finished. */
 function nextStage(state) {
-  const ids = stagesFor(state.mode);
+  const ids = switchStages(state.mode);
   const last = state.stages.at(-1);
   return last ? ids.indexOf(last.id) + 1 : 0;
 }
@@ -636,7 +669,9 @@ export const STAGE_FNS = Object.freeze({
 // ---------- the plan and the report ----------
 
 /** The lines of the plan of a switch; no connection is needed. */
-export function planLines({ mode, names, statePath, sequenceMargin, resumeAt, driver }) {
+export function planLines({ mode, names, statePath, sequenceMargin, resumeAt, driver, hosting }) {
+  const targets = hosting?.targets ?? [];
+  const none = 'no hosting target: recorded as skipped';
   const each = {
     preflight:
       mode === 'planned'
@@ -650,15 +685,29 @@ export function planLines({ mode, names, statePath, sequenceMargin, resumeAt, dr
     detach: 'each standby drops its subscription; the slot stays on the old primary',
     sequences: `each sequence moves past its column's maximum plus ${sequenceMargin} (unowned: its value plus ${UNOWNED_SEQUENCE_STEP})`,
     open: 'each standby accepts the application roles and becomes the primary; erp_client and erp_admin pass the role safety check',
+    hosting:
+      targets.length > 0
+        ? `${targets.map((t) => `${t.name} (${t.driver})`).join(', ')} get the new database settings and a redeploy in ${hosting.region ?? 'the region next to the standby'}`
+        : none,
+    after:
+      targets.length > 0
+        ? 'the commands of STANDBY_AFTER_SWITCH that package.json has run with the new settings'
+        : none,
+    health:
+      targets.length > 0
+        ? `each target's health check answers 200 within ${DEFAULT_HOSTING_WAITS.healthMs / 1000} s`
+        : none,
     report: 'the data each pair holds, the fence and the time of each stage',
   };
-  const ids = stagesFor(mode);
+  const ids = switchStages(mode);
   const lines = [`standby:switch: the plan of a ${mode} switch of ${names.join(', ')}`];
   ids.forEach((id, i) => {
     const done = resumeAt !== undefined && i < resumeAt ? ' (done)' : '';
     lines.push(`  ${i + 1}. ${id}${done}: ${each[id]}`);
   });
-  if (driver) lines.push(`  hosting driver: ${String(driver).slice(0, 20)} (no hosting target)`);
+  if (driver && targets.length === 0) {
+    lines.push(`  hosting driver: ${String(driver).slice(0, 20)} (no hosting target)`);
+  }
   if (mode === 'disaster') {
     lines.push(
       '  Lost data: changes made on the old primary after its data-up-to time are not on the standby',
@@ -688,7 +737,7 @@ export function reportOf(state) {
   }
   lines.push(
     state.mode === 'planned'
-      ? `  total ${totalSeconds} s; the platform paused ${pauseSeconds} s (fence to open)`
+      ? `  total ${totalSeconds} s; the platform paused ${pauseSeconds} s (fence to hosting)`
       : `  total ${totalSeconds} s`,
   );
   if (state.mode === 'disaster') {
@@ -702,6 +751,10 @@ export function reportOf(state) {
     lines.push(
       `  The old primary of "${name}" was not fenced: keep it from taking writes when it comes back, and clean it up before it serves again.`,
     );
+  }
+  const hosting = state.stages.find((s) => s.id === 'hosting');
+  for (const [target, r] of Object.entries(hosting?.result ?? {})) {
+    lines.push(`  hosting ${target}: ${describe('hosting', r)}`);
   }
   for (const name of state.names) {
     lines.push(
@@ -741,6 +794,14 @@ function describe(id, r) {
   }
   if (id === 'final-beat') return `beat ${r.seq} arrived after ${r.arrivedAfterSeconds} s`;
   if (id === 'sequences') return `${r.owned} owned and ${r.unowned} unowned sequence(s) moved`;
+  if (id === 'hosting') {
+    if (r.result === 'deployed') return `deployed in ${r.region} (${r.via})`;
+    if (r.result === 'waiting')
+      return `waiting for the operator (${(r.variables ?? []).join(', ')})`;
+    return `${r.result} (${(r.variables ?? []).join(', ')})`;
+  }
+  if (id === 'health') return `answered 200 after ${r.afterSeconds} s`;
+  if (id === 'after') return r.result === 'ran' ? `ran in ${r.seconds} s` : `skipped (${r.reason})`;
   return r.result ?? 'done';
 }
 
@@ -750,11 +811,16 @@ function describe(id, r) {
  * `pnpm standby:switch` as a function. `options`: `argv` (the command line), `env`, `log` (one line
  * a call), `connect(url, application)` (the connector of every connection a stage opens; default
  * `connectDb`), `stageFns` (stage functions by id, replacing the real ones), `targets` (the hosting
- * targets; only `[]` is handled by this version), `stopAfter` (a stage id: stop once it is
- * recorded, as if the run had been interrupted), `cwd` (where the default state file is), `root`
- * (whose docs/KPI_LOG.md `--log` appends to), `waits` (deadlines, see DEFAULT_WAITS). Returns the
- * exit code: 0 when the switch finished (or the dry run passed, or the switch recorded was finished
- * already), 1 when it was refused, not confirmed or stopped, 2 for bad options.
+ * targets of design 2.8, default `[]`: the hosting stages are then recorded `skipped`), `hosting`
+ * (`{ local, fetch, vercelBaseUrl, run, healthFetch }`: the function of the driver `local`, the
+ * fetch and base URL of the Vercel driver, the command runner of the after-commands and the Vercel
+ * fallback, the fetch of the health checks), `stopAfter` (a stage id: stop once it is recorded, as
+ * if the run had been interrupted), `cwd` (where the default state file is), `root` (whose
+ * docs/KPI_LOG.md `--log` appends to, and whose package.json and folder the after-commands use),
+ * `waits` (deadlines, see DEFAULT_WAITS and DEFAULT_HOSTING_WAITS). Returns the exit code: 0 when
+ * the switch finished (or the dry run passed, or the switch recorded was finished already), 1 when
+ * it was refused, not confirmed or stopped (a target of the driver `manual` waiting included), 2
+ * for bad options.
  */
 export async function runSwitch(options = {}) {
   const {
@@ -764,6 +830,7 @@ export async function runSwitch(options = {}) {
     connect = connectDb,
     stageFns = {},
     targets = [],
+    hosting: hostingOptions = {},
     stopAfter,
     cwd = process.cwd(),
     root = repoRoot,
@@ -781,12 +848,6 @@ export async function runSwitch(options = {}) {
       throw new StandbyError('OPTIONS', '--dry-run and --resume do not go together');
     }
     const config = loadStandbyConfig(env);
-    if (targets.length > 0) {
-      throw new StandbyError(
-        'HOSTING',
-        'hosting targets were given, but this version switches no hosting; nothing was changed',
-      );
-    }
     statePath = resolve(cwd, args.state ?? DEFAULT_STATE_FILE);
     if (args.resume) {
       state = readState(statePath, mode);
@@ -811,6 +872,11 @@ export async function runSwitch(options = {}) {
       );
     }
     if (mode === 'planned') for (const pair of pairs) requireSource(pair);
+    // Every value the hosting stages need is there before stage 1, or nothing starts.
+    const hosting =
+      Array.isArray(targets) && targets.length === 0
+        ? undefined
+        : prepareHosting(targets, env, { driver: args.driver, local: hostingOptions.local });
     const resumeAt = state ? nextStage(state) : undefined;
     for (const line of planLines({
       mode,
@@ -819,18 +885,39 @@ export async function runSwitch(options = {}) {
       sequenceMargin: config.sequenceMargin,
       resumeAt,
       driver: args.driver,
+      hosting,
     })) {
       say(line);
     }
 
+    const allWaits = { ...DEFAULT_WAITS, ...DEFAULT_HOSTING_WAITS, ...waits };
     const ctx = {
       mode,
       clean,
       connect,
       log: say,
-      waits: { ...DEFAULT_WAITS, ...waits },
+      waits: allWaits,
       sequenceMargin: config.sequenceMargin,
       readOnly: false,
+      hosting: hosting && {
+        ...hosting,
+        env,
+        root,
+        run: hostingOptions.run,
+        healthFetch: hostingOptions.healthFetch,
+        drivers: {
+          vercel: vercelDriver({
+            env,
+            baseUrl: hostingOptions.vercelBaseUrl,
+            fetch: hostingOptions.fetch,
+            run: hostingOptions.run,
+            root,
+            waits: allWaits,
+          }),
+          manual: manualDriver(),
+          local: hostingOptions.local ? localDriver(hostingOptions.local) : undefined,
+        },
+      },
     };
     const fns = { ...STAGE_FNS, ...stageFns };
 
@@ -862,7 +949,7 @@ export async function runSwitch(options = {}) {
       return 1;
     }
 
-    if (state && resumeAt >= stagesFor(mode).length) {
+    if (state && resumeAt >= switchStages(mode).length) {
       say(`standby:switch: the switch recorded in ${statePath} is finished; nothing to do`);
       return 0;
     }
@@ -901,14 +988,60 @@ async function execute({
   env,
   say,
 }) {
-  const ids = stagesFor(mode);
+  const ids = switchStages(mode);
   const state = resumed ?? newState(mode, names);
   let written = Boolean(resumed);
+  const stopped = (id, message) => {
+    say(`standby:switch stopped at ${id}: ${message}`);
+    say(
+      written
+        ? `standby:switch: the finished stages are in ${statePath}; fix the cause, then run again with --resume`
+        : 'standby:switch: nothing was changed',
+    );
+    return 1;
+  };
   for (let i = resumed ? nextStage(resumed) : 0; i < ids.length; i++) {
     const id = ids[i];
     const startedAt = new Date();
     let result;
-    if (id === 'report') {
+    let status;
+    if (HOSTING_STAGES.includes(id)) {
+      const hosting = ctx.hosting;
+      if (!hosting) {
+        result = {};
+        status = 'skipped';
+        say(`standby:switch ${id}: skipped (no hosting target)`);
+      } else {
+        try {
+          if (id === 'hosting') {
+            const out = await hostingStage(hosting.targets, {
+              region: hosting.region,
+              log: ctx.log,
+              drivers: hosting.drivers,
+            });
+            result = out.result;
+            if (out.waiting) status = 'waiting';
+          } else if (id === 'after') {
+            result = await afterStage(hosting.targets, {
+              env: hosting.env,
+              root: hosting.root,
+              run: hosting.run,
+              log: ctx.log,
+            });
+          } else {
+            result = await healthStage(hosting.targets, {
+              fetch: hosting.healthFetch,
+              waits: ctx.waits,
+            });
+          }
+        } catch (e) {
+          return stopped(id, cleanError(e, ctx.clean).message);
+        }
+        for (const [name, r] of Object.entries(result)) {
+          say(`standby:switch ${id} ${name}: ${describe(id, r)}`);
+        }
+      }
+    } else if (id === 'report') {
       const report = reportOf(state);
       for (const line of report.lines) say(line);
       if (args.log) {
@@ -929,13 +1062,7 @@ async function execute({
         } catch (e) {
           const message =
             e instanceof StandbyRoleError ? ctx.clean(e.message) : cleanError(e, ctx.clean).message;
-          say(`standby:switch stopped at ${id} of "${pair.name}": ${message}`);
-          say(
-            written
-              ? `standby:switch: the finished stages are in ${statePath}; fix the cause, then run again with --resume`
-              : 'standby:switch: nothing was changed',
-          );
-          return 1;
+          return stopped(`${id} of "${pair.name}"`, message);
         }
         say(`standby:switch ${id} ${pair.name}: ${describe(id, result[pair.name])}`);
       }
@@ -950,6 +1077,7 @@ async function execute({
       startedAt: startedAt.toISOString(),
       finishedAt: finishedAt.toISOString(),
       ms: finishedAt.getTime() - startedAt.getTime(),
+      ...(status ? { status } : {}),
       result,
     });
     if (id === 'report') state.finishedAt = finishedAt.toISOString();
@@ -962,6 +1090,12 @@ async function execute({
       return 1;
     }
     written = true;
+    if (status === 'waiting') {
+      say(
+        `standby:switch: waiting for the operator after ${id} (${statePath}); once every target above serves with its new settings, run again with --resume`,
+      );
+      return 1;
+    }
     if (stopAfter === id && id !== 'report') {
       say(`standby:switch: stopped after ${id} as asked; run again with --resume`);
       return 0;
@@ -972,5 +1106,12 @@ async function execute({
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  process.exit(await runSwitch({ argv: process.argv.slice(2) }));
+  let targets;
+  try {
+    targets = readTargets();
+  } catch (e) {
+    console.log(`standby:switch refused: ${cleanError(e, standbyCleaner()).message}`);
+    process.exit(1);
+  }
+  process.exit(await runSwitch({ argv: process.argv.slice(2), targets }));
 }

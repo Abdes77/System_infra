@@ -5,14 +5,17 @@
 // must then carry neither the marker (as written or percent-encoded) nor any `postgres://` text.
 // Later steps add their commands to this file; TS7AS03 added standby:check and standby:init,
 // TS7AS04 standby:migrate, TS7AS05 standby:status, standby:watch and standby:resume, TS7AS06
-// standby:switch (its plan, refusals, stops, report and state file).
+// standby:switch (its plan, refusals, stops, report and state file), TS7AS07 its hosting stages (the
+// Vercel driver's errors against the stand-in, its command-line fallback, the drivers manual and
+// local, the refusal of a missing SWITCH_ value).
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import postgres from 'postgres';
 import { afterAll, describe, expect, it } from 'vitest';
 import { loadStandbyConfig } from '../config.mjs';
+import { readTargets } from '../hosting.mjs';
 import { standbyMigrate } from '../migrate.mjs';
 import { runCheck } from '../roles.mjs';
 import { cleanError, StandbyConfigError, StandbyError, standbyCleaner } from '../secrets.mjs';
@@ -20,6 +23,7 @@ import { runInit } from '../setup.mjs';
 import { runStatus } from '../status.mjs';
 import { DEFAULT_STATE_FILE, runSwitch } from '../switch.mjs';
 import { runResume, runWatch, standbyWatch } from '../watch.mjs';
+import { type FakeVercel, startFakeVercel } from './fake-vercel.ts';
 
 const hex = randomBytes(8).toString('hex');
 /** The marker as a password: with characters that a URL must percent-encode. */
@@ -475,5 +479,148 @@ describe('no secret in the output or the state file of standby:switch (KSB5)', (
     assertClean(readFileSync(file, 'utf8'), 'the finished state file');
     expect(lines.join('\n')).toMatch(/Lost data/);
     for (const line of lines) assertClean(line, line);
+  });
+});
+
+describe('no secret in the output or the state file of the hosting stages of standby:switch (KSB5)', () => {
+  const folders: string[] = [];
+  const servers: FakeVercel[] = [];
+  afterAll(async () => {
+    for (const s of servers) await s.stop();
+    for (const dir of folders) rmSync(dir, { recursive: true, force: true });
+  });
+  const folder = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'standby-hosting-leak-'));
+    folders.push(dir);
+    return dir;
+  };
+  /** Every new value of both targets carries the marker; so do the token and the project ids. */
+  const hostingEnv = (overrides: Record<string, string | undefined> = {}) => {
+    const values: Record<string, string> = {};
+    for (const target of ['CLIENT', 'ADMIN']) {
+      for (const [name, db] of [
+        ['PLATFORM_DATABASE_URL', 'sp'],
+        ['TENANT_DATABASE_URL', 'st'],
+        ['TENANT_DATABASE_URL_B', 'sb'],
+      ]) {
+        values[`SWITCH_${target}_${name}`] = url(`erp_${target.toLowerCase()}`, 3, db);
+      }
+    }
+    return env({
+      ...values,
+      VERCEL_ORG_ID: 'team_leak',
+      VERCEL_CLIENT_PROJECT_ID: 'prj_client',
+      VERCEL_ADMIN_PROJECT_ID: 'prj_admin',
+      STANDBY_HOSTING_REGION: 'lhr1',
+      APP_DOMAIN: 'example.test',
+      ...overrides,
+    });
+  };
+  const names = 'platform,main,b';
+  /** A state file whose database stages are done, so the hosting stages run next. */
+  const databaseDone = (cwd: string) => {
+    const at = '2026-12-18T10:00:00.000Z';
+    const ids = ['preflight', 'fence', 'detach', 'sequences', 'open'];
+    writeFileSync(
+      join(cwd, DEFAULT_STATE_FILE),
+      JSON.stringify({
+        kind: 'standby-switch',
+        version: 1,
+        mode: 'disaster',
+        names: names.split(','),
+        startedAt: at,
+        dataUpTo: {},
+        stages: ids.map((id) => ({ id, startedAt: at, finishedAt: at, ms: 1, result: {} })),
+      }),
+    );
+  };
+  const resume = ['--disaster', '--resume', '--confirm', names];
+  const ok = async () => new Response('{}', { status: 200 });
+
+  async function switchLines(
+    argv: string[],
+    cwd: string,
+    o: { env?: Record<string, string | undefined>; hosting?: Record<string, unknown> } = {},
+  ) {
+    const lines: string[] = [];
+    const code = await runSwitch({
+      argv,
+      env: o.env ?? hostingEnv(),
+      cwd,
+      root: cwd,
+      targets: readTargets(),
+      hosting: { healthFetch: ok, run: async () => 0, ...o.hosting },
+      waits: { deployPollMs: 1, healthIntervalMs: 5 },
+      log: (l: string) => lines.push(l),
+    });
+    return { code, lines };
+  }
+
+  for (const [label, fail] of [
+    ['a 401 that echoes the token and the value', { method: 'POST', path: /\/env$/, status: 401 }],
+    [
+      'a 500 that echoes the deployment request',
+      { method: 'POST', path: /^\/v13\/deployments$/, status: 500 },
+    ],
+  ] as const) {
+    it(`the Vercel driver's message of ${label} is clean`, async () => {
+      const api = await startFakeVercel({ fail });
+      servers.push(api);
+      const cwd = folder();
+      databaseDone(cwd);
+      const r = await switchLines(resume, cwd, { hosting: { vercelBaseUrl: api.url } });
+      expect(r.code).toBe(1);
+      expect(r.lines.join('\n')).toMatch(/Vercel answered (401|500)/);
+      // The stand-in really received the marker: the cleaning is what keeps it out.
+      expect(JSON.stringify(api.calls)).toContain(`vt-${MARKER}`);
+      for (const line of r.lines) assertClean(line, line);
+      assertClean(readFileSync(join(cwd, DEFAULT_STATE_FILE), 'utf8'), 'the state file');
+    });
+  }
+
+  it('a deployment through the command line fallback prints the token as ***', async () => {
+    const api = await startFakeVercel({ placeIn: () => ['fra1'] });
+    servers.push(api);
+    const cwd = folder();
+    databaseDone(cwd);
+    const r = await switchLines(resume, cwd, {
+      hosting: {
+        vercelBaseUrl: api.url,
+        run: async (_c: string, _a: string[], o: { log?: (l: string) => void }) => {
+          o.log?.(`echo of the token vt-${MARKER} and ${url('erp_client', 3, 'sp')}`);
+          return 0;
+        },
+      },
+    });
+    expect(r.code, r.lines.join('\n')).toBe(0);
+    expect(r.lines.join('\n')).toContain('--token=***');
+    for (const line of r.lines) assertClean(line, line);
+    assertClean(readFileSync(join(cwd, DEFAULT_STATE_FILE), 'utf8'), 'the finished state file');
+  });
+
+  it('the manual driver, the local driver and a missing value print names only', async () => {
+    const cwd = folder();
+    databaseDone(cwd);
+    const manual = await switchLines([...resume, '--driver', 'manual'], cwd);
+    expect(manual.code).toBe(1);
+    expect(manual.lines.join('\n')).toContain('SWITCH_CLIENT_<NAME>');
+    for (const line of manual.lines) assertClean(line, line);
+    assertClean(readFileSync(join(cwd, DEFAULT_STATE_FILE), 'utf8'), 'the waiting state file');
+
+    const local = folder();
+    databaseDone(local);
+    const done = await switchLines([...resume, '--driver', 'local'], local, {
+      hosting: { local: async () => {} },
+    });
+    expect(done.code).toBe(0);
+    for (const line of done.lines) assertClean(line, line);
+    assertClean(readFileSync(join(local, DEFAULT_STATE_FILE), 'utf8'), 'the local state file');
+
+    const missing = await switchLines(['--disaster', '--confirm', names], folder(), {
+      env: hostingEnv({ SWITCH_ADMIN_TENANT_DATABASE_URL: undefined }),
+    });
+    expect(missing.code).toBe(1);
+    expect(missing.lines.join('\n')).toMatch(/not set: SWITCH_ADMIN_TENANT_DATABASE_URL/);
+    for (const line of missing.lines) assertClean(line, line);
   });
 });

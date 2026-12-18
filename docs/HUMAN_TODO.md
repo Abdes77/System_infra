@@ -626,6 +626,20 @@ Each needs an account from item 2. The commands run from a computer with the rep
    samples. The build could only show them through the local stand-in, not the real renderer.
    - Confirm: you looked at each file and say which layout is wrong (a cut line, a wrong order,
      Arabic not joined or not right to left), or that none is.
+9.TS7A-1 (from TS7AS07) **The Vercel calls of the switch-over.** Confirm `pnpm standby:switch --planned --driver vercel` against a staging project once (`docs/RUNBOOK.md`, 'Timed rehearsal of the switch-over'), and write the time into `docs/KPI_LOG.md`; then twice a year.
+   The build checked the paths and fields against `@vercel/sdk` only, through a local stand-in
+   (`tools/standby/test/fake-vercel.ts`). Unchecked calls: `POST /v10/projects/{id}/env?upsert=true`
+   on a variable shared with preview; `PATCH /v9/projects/{id}` with
+   `resourceConfig.functionDefaultRegions` and whether a redeploy (`POST /v13/deployments` with
+   `deploymentId`) of a prebuilt deployment honours it over the `regions` of vercel.json; the
+   commit under `meta.githubCommitSha` of `GET /v7/deployments`; `PATCH /v12/deployments/{id}/cancel`;
+   and the command-line fallback (`tools/deploy/regions.mjs` on a temporary checkout, then
+   `vercel@68.9.0 pull`, `build --prod`, `deploy --prebuilt --prod`). Needs `VERCEL_TOKEN`,
+   `VERCEL_ORG_ID`, the staging project ids in `VERCEL_CLIENT_PROJECT_ID` and
+   `VERCEL_ADMIN_PROJECT_ID`, `STANDBY_HOSTING_REGION`, `APP_DOMAIN` and every
+   `SWITCH_<TARGET>_<VARIABLE>`.
+   - Confirm: both staging projects serve from the region, `/api/health` answers 200, and the
+     switch report's time is in `docs/KPI_LOG.md`.
 
 ## 10. CI workflow
 
