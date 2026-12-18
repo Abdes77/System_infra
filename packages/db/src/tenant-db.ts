@@ -1,12 +1,15 @@
 // getTenantDb: the only way to tenant data (docs/contracts/tenancy.md §4.1). One connection pool
-// per database URL; the database of a tenant comes from `platform.tenants.database_id` through
-// `tenant_runtime` and is cached for a short time. A transaction of an app role has a deadline
-// (design part-02 2.10): 5 s in an API process, 30 s in a worker, none for the migrator. Every
-// transaction reads the tenant's storage state in its prologue; a write of an app role first
-// takes the tenant's shared records lock (design part-02 2.15).
+// per database URL, at most `TENANT_POOL_MAX` of them, the least recently used ended first
+// (design part-30 2.3); the URL of a database comes from the environment or the registry's
+// sealed credential (registry.ts). The database of a tenant comes from `platform.tenants.database_id`
+// through `tenant_runtime` and is cached for a short time. A transaction of an app role has a
+// deadline (design part-02 2.10): 5 s in an API process, 30 s in a worker, none for the migrator.
+// Every transaction reads the tenant's storage state in its prologue; a write of an app role
+// first takes the tenant's shared records lock (design part-02 2.15).
 import { AsyncLocalStorage } from 'node:async_hooks';
 import postgres from 'postgres';
 import type {
+  DatabaseKind,
   DbRole,
   RecordStorage,
   Row,
@@ -15,16 +18,27 @@ import type {
   TenantStorage,
   TenantWriteTx,
 } from './contract.ts';
-import { TenantNotFoundError, TransactionTimeoutError } from './contract.ts';
+import { TenantNotFoundError, TransactionTimeoutError, UnknownDatabaseError } from './contract.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
 import { platformApi } from './platform-api.ts';
+import {
+  cachedDatabaseUrl,
+  databaseUrl,
+  environmentUrl,
+  forgetCredential,
+  knownDatabaseKind,
+  listDatabases,
+} from './registry.ts';
+import { scrubUrlError } from './url-scrub.ts';
 
 export type Sql = ReturnType<typeof postgres>;
 
 const asJsonText = (x: unknown): string => (typeof x === 'string' ? x : JSON.stringify(x));
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const POOL_SIZE = 10;
+/** Connections of one pool by the kind of its database; one known only from the environment is shared. */
+const POOL_SIZES: Readonly<Record<DatabaseKind, number>> = { shared: 10, dedicated: 3, restore: 2 };
+const DEFAULT_POOL_MAX = 50;
 const DATABASE_CACHE_MS = 60_000;
 const DEFAULT_STATEMENT_TIMEOUT_MS = 10_000;
 const DEFAULT_TRANSACTION_LIMIT_MS = 5_000;
@@ -81,33 +95,216 @@ function logTransaction(
   console.warn(`${event} ${JSON.stringify({ ...fields, ms: Math.round(fields.ms) })}`);
 }
 
-const pools = new Map<string, Sql>();
-
-/** The pool of one connection URL, created on first use; idle connections close themselves. */
-function poolOfUrl(url: string): Sql {
-  let sql = pools.get(url);
-  if (!sql) {
-    sql = postgres(url, {
-      max: POOL_SIZE,
-      idle_timeout: 20,
-      onnotice: () => {},
-      // Parameters are sent as they are: a string for a json parameter is the JSON text.
-      types: {
-        json: { to: 114, from: [114, 3802], serialize: asJsonText, parse: JSON.parse },
-        jsonb: { to: 3802, from: [], serialize: asJsonText, parse: JSON.parse },
-      },
-    });
-    pools.set(url, sql);
-  }
-  return sql;
+/** `TENANT_POOL_MAX` read at call time: a positive integer, else 50 pools in this process. */
+function poolMax(): number {
+  const text = (process.env.TENANT_POOL_MAX ?? '').trim();
+  const max = /^\d+$/.test(text) ? Number(text) : 0;
+  return Number.isSafeInteger(max) && max > 0 ? max : DEFAULT_POOL_MAX;
 }
 
-/** The pool for one tenant database id and role; internal (also used by the test seam). */
+interface Pool {
+  sql: Sql;
+  /** Whether the URL came from a sealed credential (only such a pool is fetched again on 28P01). */
+  sealed: boolean;
+  /**
+   * Whether a connection of the pool has authenticated: always for an environment URL; for a
+   * sealed one once `openTenantPool` proved it (`tenantPool` opens it without a connection).
+   */
+  proven: boolean;
+}
+/** The open pools by URL, least recently used first: a use deletes and re-inserts its entry. */
+const pools = new Map<string, Pool>();
+/** A sealed URL's pool while its first connection is being proven, so it is opened once. */
+const openings = new Map<string, Promise<Sql>>();
+
+/** Ends a pool that left the map: running queries get 5 s, then its connections are closed. */
+function endPool(sql: Sql): void {
+  sql.end({ timeout: 5 }).catch(() => {});
+}
+
+/** The pool of `url` if it is open, marked as the most recently used. */
+function usePool(url: string): Sql | undefined {
+  const pool = pools.get(url);
+  if (!pool) return undefined;
+  pools.delete(url);
+  pools.set(url, pool);
+  return pool.sql;
+}
+
+/**
+ * Keeps `pool` as the most recently used and ends the least recently used ones beyond
+ * `TENANT_POOL_MAX`. A transaction on an ended pool finishes within 5 s or fails with the
+ * driver's connection error; a later statement on it is refused (CONNECTION_ENDED).
+ */
+function keepPool(url: string, pool: Pool): Sql {
+  pools.delete(url);
+  pools.set(url, pool);
+  const max = poolMax();
+  for (const [oldUrl, old] of pools) {
+    if (pools.size <= max) break;
+    if (oldUrl === url) continue;
+    pools.delete(oldUrl);
+    endPool(old.sql);
+  }
+  return pool.sql;
+}
+
+/** A new pool of one connection URL with the size of its kind; idle connections close themselves. */
+function newPool(url: string, kind: DatabaseKind): Sql {
+  return postgres(url, {
+    max: POOL_SIZES[kind],
+    idle_timeout: 20,
+    onnotice: () => {},
+    // Parameters are sent as they are: a string for a json parameter is the JSON text.
+    types: {
+      json: { to: 114, from: [114, 3802], serialize: asJsonText, parse: JSON.parse },
+      jsonb: { to: 3802, from: [], serialize: asJsonText, parse: JSON.parse },
+    },
+  });
+}
+
+/** The pool of one URL, opened on first use with the size of `kind`. */
+function poolOfUrl(url: string, kind: DatabaseKind, sealed: boolean): Sql {
+  return usePool(url) ?? keepPool(url, { sql: newPool(url, kind), sealed, proven: !sealed });
+}
+
+/** The environment's URL of `databaseId` for `role` (its ids are lower case), else undefined. */
+const envUrlOf = (databaseId: string, role: DbRole, env?: Env): string | undefined =>
+  environmentUrl(databaseId.toLowerCase(), role, env) ?? environmentUrl(databaseId, role, env);
+
+/** The kind of `databaseId` as far as it is known without waiting; else shared. */
+const kindNow = (databaseId: string, role: DbRole, env?: Env): DatabaseKind =>
+  knownDatabaseKind(databaseId, role, env) ?? 'shared';
+
+/**
+ * The pool for one tenant database id and role, without waiting: from the environment or the
+ * registry's warm credential cache (`tenantDatabaseIds` warms it), else `UnknownDatabaseError`.
+ * Internal (also used by the test seam); a caller that can wait uses `openTenantPool`.
+ */
 export function tenantPool(databaseId: string, role: DbRole, env?: Env): Sql {
-  const { tenantUrls } = loadDbEnv(role, commandEnv(undefined, env));
-  const url = tenantUrls[databaseId.toLowerCase()];
-  if (!url) throw new Error(`no tenant database "${databaseId}" is configured`);
-  return poolOfUrl(url);
+  const own = envUrlOf(databaseId, role, env);
+  if (own !== undefined) return poolOfUrl(own, kindNow(databaseId, role, env), false);
+  const cached = cachedDatabaseUrl(databaseId, role, env);
+  if (!cached) throw new UnknownDatabaseError(databaseId);
+  return poolOfUrl(cached.url, kindNow(databaseId, role, env), cached.fromCredential);
+}
+
+/** Whether `error` is PostgreSQL's refusal of a password (SQLSTATE 28P01). */
+const isAuthFailure = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '28P01';
+
+/** One log line of a refetched credential: the event and the database id and role only. */
+function logRefetch(databaseId: string, role: DbRole): void {
+  console.warn(`db.credential_refetch ${JSON.stringify({ databaseId, role })}`);
+}
+
+/**
+ * The pool of a sealed URL once a connection of it has authenticated (`select 1`): the pool
+ * `tenantPool` opened for the URL, else a new one. On a failure the pool is dropped and ended,
+ * and the error carries neither the URL nor its password.
+ */
+async function provenPool(url: string, kind: DatabaseKind): Promise<Sql> {
+  const existing = pools.get(url)?.sql;
+  const sql = existing ?? newPool(url, kind);
+  try {
+    await sql.unsafe('select 1');
+  } catch (error) {
+    if (pools.get(url)?.sql === sql) pools.delete(url);
+    sql.end({ timeout: existing ? 5 : 0 }).catch(() => {});
+    throw scrubUrlError(error, url);
+  }
+  const open = pools.get(url);
+  if (open) {
+    // This pool, or one `tenantPool` opened for the URL meanwhile: the URL authenticates.
+    if (open.sql !== sql && !existing) endPool(sql);
+    open.proven = true;
+    return usePool(url) as Sql;
+  }
+  // The pool `tenantPool` opened was evicted meanwhile, and so ended: a new one is opened.
+  return keepPool(url, { sql: existing ? newPool(url, kind) : sql, sealed: true, proven: true });
+}
+
+/** The kind of a registry database for its pool's size: known, else read from the list. */
+async function kindOf(databaseId: string, role: DbRole, env?: Env): Promise<DatabaseKind> {
+  const known = knownDatabaseKind(databaseId, role, env);
+  if (known) return known;
+  // The list only sizes the pool: the credential, read beside it, decides whether it opens.
+  const list = await listDatabases({ role, env }).catch(() => []);
+  return list.find((entry) => entry.id === databaseId)?.kind ?? 'shared';
+}
+
+/** The pool of a database the environment does not name, from its sealed credential. */
+async function sealedPool(
+  databaseId: string,
+  role: DbRole,
+  env: Env | undefined,
+  refetch: boolean,
+): Promise<Sql> {
+  const url = await databaseUrl(databaseId, role, env);
+  if (pools.get(url)?.proven) return usePool(url) as Sql;
+  let opening = openings.get(url);
+  if (!opening) {
+    const started = kindOf(databaseId, role, env).then((kind) => provenPool(url, kind));
+    opening = started;
+    openings.set(url, started);
+    const done = (): void => {
+      if (openings.get(url) === started) openings.delete(url);
+    };
+    started.then(done, done);
+  }
+  try {
+    return await opening;
+  } catch (error) {
+    // A rotated password: the cached credential is dropped and read once more (design 2.3).
+    if (!refetch || !isAuthFailure(error)) throw error;
+    forgetCredential(databaseId, role, env);
+    logRefetch(databaseId, role);
+    return sealedPool(databaseId, role, env, false);
+  }
+}
+
+/**
+ * The pool for one tenant database id and role. An id the environment names gets its pool at
+ * once, without a registry call; any other id goes through the registry (`databaseUrl`), and a
+ * pool of a sealed URL is handed out only once a connection of it has authenticated: on SQLSTATE
+ * 28P01 the pool and the cached credential are dropped and the credential is fetched once more,
+ * before any statement of the caller.
+ * Internal to this package; never exported from `@erp/db`.
+ */
+export async function openTenantPool(databaseId: string, role: DbRole, env?: Env): Promise<Sql> {
+  const own = envUrlOf(databaseId, role, env);
+  if (own !== undefined) return poolOfUrl(own, kindNow(databaseId, role, env), false);
+  return sealedPool(databaseId, role, env, true);
+}
+
+/**
+ * After `failure` on `sql`: when it is an authentication failure on a pool of a sealed URL, drops
+ * the pool and the cached credential, so the next `openTenantPool` reads it again; true then.
+ */
+function dropAfterAuthFailure(
+  sql: Sql,
+  failure: unknown,
+  databaseId: string,
+  { role, env }: TenantContext,
+): boolean {
+  if (!isAuthFailure(failure)) return false;
+  for (const [url, pool] of pools) {
+    if (pool.sql !== sql) continue;
+    if (!pool.sealed) return false;
+    pools.delete(url);
+    endPool(sql);
+    forgetCredential(databaseId, role, env);
+    logRefetch(databaseId, role);
+    return true;
+  }
+  return false;
+}
+
+/** Ends every pool of this process (a tool before it exits; tests). */
+export async function endTenantPools(): Promise<void> {
+  const open = [...pools.values()];
+  pools.clear();
+  await Promise.all(open.map(({ sql }) => sql.end({ timeout: 5 }).catch(() => {})));
 }
 
 const databaseIds = new Map<string, { databaseId: string; at: number }>();
@@ -135,7 +332,7 @@ export async function tenantAdminPool(tenantId: string): Promise<Sql> {
   if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
     throw new TypeError('tenantAdminPool: the tenant id must be a UUID');
   }
-  return tenantPool(await databaseIdOf(tenantId, 'admin', undefined), 'admin');
+  return openTenantPool(await databaseIdOf(tenantId, 'admin', undefined), 'admin');
 }
 
 const RECORD_STORAGES: readonly string[] = ['legacy', 'copying', 'split'] satisfies RecordStorage[];
@@ -210,12 +407,34 @@ const contexts = new WeakMap<TenantDb, TenantContext>();
  */
 async function inTenantTransaction<T>(
   tenantId: string,
-  { role, env }: TenantContext,
+  context: TenantContext,
   mode: 'read only' | 'read write',
   fn: (tx: TenantWriteTx) => Promise<T>,
 ): Promise<T> {
+  const { role, env } = context;
   const databaseId = await databaseIdOf(tenantId, role, env);
-  const sql = tenantPool(databaseId, role, env);
+  const sql = await openTenantPool(databaseId, role, env);
+  const attempt = { started: false };
+  try {
+    return await transactionOn(sql, attempt, tenantId, context, mode, fn);
+  } catch (failure) {
+    // A rotated password refused a new connection of a sealed pool before the transaction began,
+    // so `fn` has not run: the credential is read once more and the transaction runs once more.
+    if (attempt.started || !dropAfterAuthFailure(sql, failure, databaseId, context)) throw failure;
+  }
+  const again = await sealedPool(databaseId, role, env, false);
+  return transactionOn(again, { started: false }, tenantId, context, mode, fn);
+}
+
+/** `inTenantTransaction` on one pool; `attempt.started` once the transaction holds its connection. */
+async function transactionOn<T>(
+  sql: Sql,
+  attempt: { started: boolean },
+  tenantId: string,
+  { role }: TenantContext,
+  mode: 'read only' | 'read write',
+  fn: (tx: TenantWriteTx) => Promise<T>,
+): Promise<T> {
   const limitMs = transactionLimitMs(role);
   // Set once the transaction holds its connection; `timedOut` once its deadline has passed.
   const ended: { startedAt: number | null; timedOut: TransactionTimeoutError | null } = {
@@ -238,6 +457,7 @@ async function inTenantTransaction<T>(
     result = (await sql.begin(mode, (tx) => {
       const started = performance.now();
       ended.startedAt = started;
+      attempt.started = true;
       return new Promise<T>((resolve, reject) => {
         // `open` until the callback has settled: `done` when `fn` settled in time, so `sql.begin`
         // commits or rolls back as it would without a limit; `expired` when the deadline passed.
@@ -414,7 +634,8 @@ export async function purgeTenantData(tenantId: string): Promise<void> {
     throw new TypeError('purgeTenantData: the tenant id must be a UUID');
   }
   const databaseId = await databaseIdOf(tenantId, 'admin', undefined);
-  await tenantPool(databaseId, 'admin').unsafe('select tenant_fn.purge_tenant($1::uuid)', [
-    tenantId,
-  ]);
+  await (await openTenantPool(databaseId, 'admin')).unsafe(
+    'select tenant_fn.purge_tenant($1::uuid)',
+    [tenantId],
+  );
 }

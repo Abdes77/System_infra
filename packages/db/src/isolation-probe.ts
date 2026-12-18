@@ -5,7 +5,7 @@
 import type { DbRole } from './contract.ts';
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
 import { newId } from './id.ts';
-import { type Sql, tenantPool } from './tenant-db.ts';
+import { openTenantPool, type Sql } from './tenant-db.ts';
 
 export type IsolationDefectCode =
   | 'not_table'
@@ -398,7 +398,7 @@ export async function probeIsolation(opts: IsolationProbeOptions = {}): Promise<
     opts.databaseIds ?? Object.keys(loadDbEnv(role, commandEnv(undefined, opts.env)).tenantUrls);
   const databases: IsolationReport['databases'] = [];
   for (const id of databaseIds) {
-    const result = await probeDatabase(tenantPool(id, role, opts.env), opts);
+    const result = await probeDatabase(await openTenantPool(id, role, opts.env), opts);
     databases.push({ id, ...result });
   }
   return {

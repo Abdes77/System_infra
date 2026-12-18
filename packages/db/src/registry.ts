@@ -40,10 +40,17 @@ export interface TenantDatabaseIdsOptions extends ListDatabasesOptions {
 interface Entry<T> {
   expiresAt: number;
   value: Promise<T>;
+  /** The value once the promise has resolved (for the synchronous lookups of tenant-db.ts). */
+  settled?: { value: T };
 }
 
 const lists = new Map<string, Entry<DatabaseEntry[]>>();
 const credentials = new Map<string, Entry<string | null>>();
+/**
+ * The kind of each database the lists named, by platform URL, role and id; kept past the list's
+ * 60 seconds (a database never changes its kind), so a pool opened later still gets its size.
+ */
+const kinds = new Map<string, DatabaseKind>();
 let clock: () => number = () => Date.now();
 
 /** Replaces the clock the caches expire by; without an argument the wall clock again (tests). */
@@ -55,6 +62,7 @@ export function setRegistryClock(now?: () => number): void {
 export function resetRegistryCaches(): void {
   lists.clear();
   credentials.clear();
+  kinds.clear();
 }
 
 /** The value of `key` while it is fresh, else `load()`; a failure or an unkept value is not kept. */
@@ -69,12 +77,14 @@ function cached<T>(
   const hit = map.get(key);
   if (hit && hit.expiresAt > now) return hit.value;
   const value = load();
-  map.set(key, { expiresAt: now + ttlMs, value });
+  const entry: Entry<T> = { expiresAt: now + ttlMs, value };
+  map.set(key, entry);
   const drop = (): void => {
     if (map.get(key)?.value === value) map.delete(key);
   };
   value.then((v) => {
-    if (!keep(v)) drop();
+    if (keep(v)) entry.settled = { value: v };
+    else drop();
   }, drop);
   return value;
 }
@@ -101,9 +111,26 @@ export async function listDatabases(opts: ListDatabasesOptions = {}): Promise<Da
   if (role === 'dispatch') return [];
   const { platformUrl } = envOf(role, opts.env);
   const entries = await cached(lists, `${platformUrl}\0${role}`, REGISTRY_LIST_TTL_MS, () =>
-    scrubbing(platformUrl, () => platformApi(role, opts.env).databases_list()),
+    scrubbing(platformUrl, async () => {
+      const list = await platformApi(role, opts.env).databases_list();
+      for (const entry of list) kinds.set(credentialKey(platformUrl, entry.id, role), entry.kind);
+      return list;
+    }),
   );
   return entries.map((entry) => ({ ...entry }));
+}
+
+/**
+ * The kind of `databaseId` as the last list `role` read named it (TS6AS04b: the size of its
+ * pool), without a platform call; undefined when no list of the role has named it.
+ */
+export function knownDatabaseKind(
+  databaseId: string,
+  role: DbRole,
+  env?: Env,
+): DatabaseKind | undefined {
+  if (role === 'dispatch') return undefined;
+  return kinds.get(credentialKey(envOf(role, env).platformUrl, databaseId, role));
 }
 
 const credentialKey = (platformUrl: string, databaseId: string, role: DbRole): string =>
@@ -144,14 +171,38 @@ export function forgetCredential(databaseId: string, role: DbRole, env?: Env): v
   credentials.delete(credentialKey(envOf(role, env).platformUrl, databaseId, role));
 }
 
+/** The URL the environment of `role` names for `databaseId`, else undefined. */
+export function environmentUrl(databaseId: string, role: DbRole, env?: Env): string | undefined {
+  const { tenantUrls } = envOf(role, env);
+  return Object.hasOwn(tenantUrls, databaseId) ? tenantUrls[databaseId] : undefined;
+}
+
+/**
+ * The connection URL of `role` to `databaseId` without waiting: the environment's, else the
+ * role's opened credential while it is cached and fresh, else undefined (the synchronous
+ * `tenantPool` of tenant-db.ts, TS6AS04b). `fromCredential` tells which of the two it is.
+ */
+export function cachedDatabaseUrl(
+  databaseId: string,
+  role: DbRole,
+  env?: Env,
+): { url: string; fromCredential: boolean } | undefined {
+  const own = environmentUrl(databaseId, role, env);
+  if (own !== undefined) return { url: own, fromCredential: false };
+  if (role === 'dispatch' || databaseId === '') return undefined;
+  const hit = credentials.get(credentialKey(envOf(role, env).platformUrl, databaseId, role));
+  const url = hit && hit.expiresAt > clock() ? hit.settled?.value : undefined;
+  return typeof url === 'string' ? { url, fromCredential: true } : undefined;
+}
+
 /**
  * The connection URL of `role` to the tenant database `databaseId`: the environment's when it
  * names the id, else the role's own sealed credential of the registry, opened; else
  * `UnknownDatabaseError`. This return value is the only place a URL leaves this module.
  */
 export async function databaseUrl(databaseId: string, role: DbRole, env?: Env): Promise<string> {
-  const { tenantUrls } = envOf(role, env);
-  if (Object.hasOwn(tenantUrls, databaseId)) return tenantUrls[databaseId] as string;
+  const own = environmentUrl(databaseId, role, env);
+  if (own !== undefined) return own;
   if (role !== 'dispatch' && databaseId !== '') {
     const url = await credentialOf(databaseId, role, env);
     if (url !== null) return url;
