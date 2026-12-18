@@ -44,6 +44,7 @@ export const totalsOptions = (api: RuntimeApi, tenantId: string, query: TotalsQu
         typeId: query.typeId,
         ...(query.filter ? { filter: query.filter } : {}),
         ...(query.groupBy ? { groupBy: query.groupBy } : {}),
+        ...(query.thenBy ? { thenBy: query.thenBy } : {}),
         measures: query.measures,
         ...(isFresh(client, tenantId, query.typeId) ? { fresh: true } : {}),
       }),

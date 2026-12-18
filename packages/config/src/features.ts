@@ -229,6 +229,16 @@ export const FEATURES = [
       'Calendly for meeting scheduling: the connection and its invitee events as bookings; off unless granted',
   },
   {
+    key: 'reports.pages',
+    description:
+      'Report pages: parameters, tables, pivot tables, charts, comparisons and lists of totals; off unless granted',
+  },
+  {
+    key: 'reports.export',
+    description:
+      'Exports of a report page to a PDF or a spreadsheet, made in a job and kept in "My files"; off unless granted',
+  },
+  {
     key: 'changes.feed',
     description:
       'The change feed: a signed-in member asks what changed since their cursor and learns only what their own rights let them see, instead of re-reading every list; off unless granted',

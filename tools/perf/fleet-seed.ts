@@ -1,20 +1,36 @@
-// pnpm perf:fleet-seed --tenants <level>: the KF1 fleet on database `erp_perf`
+// pnpm perf:fleet-seed --tenants <level>: the fleet of KF1 and KF2 on database `erp_perf`
 // (docs/design/part-11.md section 9). Makes sure `erp_perf` exists and is migrated, then tops
-// `platform.tenants` up to the level with fleet tenants: platform rows and usage rows only, no
-// tenant data. Fleet tenants have subdomains `fleet-<n>` (five digits), a `tenant_domains` row
-// `fleet-<n>.localhost` (one in fifty also a custom hostname), names from a small word list,
-// `created_at` spread over two years, one in ten closed, the plans of `platform.plans`
-// (`fleet-basic` and `fleet-pro` are created when missing), database `main` and its region, and
-// `api_calls` usage on some of the last 14 days for four in five of them. Written as
-// erp_migrator in one transaction of a few INSERT ... SELECT ... FROM generate_series
-// statements; ids come from newId(). `pnpm kpi:fleet` removes all of it again (fleet.mjs).
+// `platform.tenants` up to the level with fleet tenants. Fleet tenants have subdomains `fleet-<n>`
+// (five digits), a `tenant_domains` row `fleet-<n>.localhost` (one in fifty also a custom
+// hostname), names from a small word list, `created_at` spread over two years, one in ten closed,
+// the plans of `platform.plans` (`fleet-basic` and `fleet-pro` are created when missing), database
+// `main` and its region, `api_calls` usage on some of the last 14 days for four in five of them,
+// and a `platform.tenant_health` snapshot (five in seven `ok`, one `watch`, one `bad`) for the
+// `health` filter of `tenants.list`. Written as erp_migrator in one transaction of a few
+// INSERT ... SELECT ... FROM generate_series statements; ids come from newId().
+//
+// Every fleet tenant also gets a real published configuration (T11DS05b), so the health pass's
+// `getPublished` loads a document per tenant: the lowest-numbered fleet tenant is provisioned the
+// way `provision` (packages/server/src/provision.ts) writes a new tenant's first version
+// (`commitVersion` through `getTenantDb`, source `provision`, pinned to the newest `crm` template,
+// rows form), and the config store's rows of that tenant are copied to every other fleet tenant by
+// INSERT ... SELECT with `tenant_id` replaced (as the database superuser, since row-level security
+// binds erp_migrator to one tenant). The `crm` template is published into `erp_perf` once by the
+// seed's own `seedTemplate` and stays there: a published template version is never deleted.
+// `pnpm kpi:fleet` removes the rest of it again (fleet.mjs).
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CONFIG_SCHEMA_VERSION } from '../../packages/config/src/index.ts';
+import { commitVersion, getPublished } from '../../packages/config/src/server/index.ts';
+import { loadDbEnv } from '../../packages/db/src/env.ts';
 import { newId } from '../../packages/db/src/id.ts';
+import { getTenantDb, platformApi } from '../../packages/db/src/index.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
 import { psql } from '../db/lib.mjs';
-import { migratorUrl } from './model.ts';
+import { connectSeed } from '../seed/connect.mjs';
+import { seedTemplate, templatesDir } from '../seed/templates.mjs';
+import { migratorUrl, usePerfEnv } from './model.ts';
 
 const root = join(fileURLToPath(import.meta.url), '..', '..', '..');
 
@@ -79,12 +95,113 @@ function levelOf(argv: string[]): number {
   return level;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** The fleet tenants by their number: `fleet-<n>` of five digits. */
+const FLEET_TENANTS = `select t.id from platform.tenants t where t.subdomain ~ '^fleet-[0-9]+$'`;
+/** The config store's tables of a tenant (packages/config/src/server), with their columns. */
+const CONFIG_TABLES: Record<string, string[]> = {
+  config_state: [
+    'published_version',
+    'draft',
+    'draft_pins',
+    'draft_base_version',
+    'draft_rev',
+    'draft_updated_by',
+    'draft_updated_at',
+    'storage',
+  ],
+  config_versions: ['version', 'doc', 'pins', 'source', 'note', 'created_by', 'created_at'],
+  config_object_revs: ['object_id', 'from_version', 'format', 'entry'],
+  config_draft_entries: ['object_id', 'format', 'entry'],
+};
+
+/**
+ * The `crm` template in `erp_perf` (published by the seed's `seedTemplate` as erp_admin when it is
+ * missing or differs) and the pin of its newest version.
+ */
+async function crmPin(): Promise<{ templateId: string; version: number }> {
+  const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
+  try {
+    const conn = {
+      query: async (text: string, params: unknown[] = []) =>
+        (await sql.unsafe(text, params as never[])).map((r: Record<string, unknown>) => ({ ...r })),
+    };
+    await seedTemplate(
+      conn,
+      { userId: null, staffId: null, requestId: 'perf-fleet-seed' },
+      join(templatesDir, 'crm'),
+    );
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  const crm = await platformApi('admin').latest_template('crm');
+  if (!crm) throw new Error('the crm template is not published in erp_perf');
+  return { templateId: crm.templateId, version: crm.version };
+}
+
+/**
+ * Gives every fleet tenant a published configuration: the reference tenant (the lowest-numbered
+ * fleet tenant) gets its first version as `provision` writes it, then its config rows are copied
+ * to every fleet tenant that has none. Returns how many tenants got a copy.
+ */
+async function seedConfigs(sql: ReturnType<typeof connect>): Promise<number> {
+  const [ref] = await sql.unsafe<{ id: string }[]>(`${FLEET_TENANTS} order by t.subdomain limit 1`);
+  if (!ref) return 0;
+  if (!UUID.test(ref.id)) throw new Error('the reference tenant has no uuid');
+  const db = getTenantDb(ref.id, 'client');
+  if (!(await getPublished(db))) {
+    await commitVersion(
+      db,
+      { userId: null, staffId: null, requestId: 'perf-fleet-seed' },
+      {
+        source: 'provision',
+        expectedVersion: null,
+        pins: [await crmPin()],
+        doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
+        storage: 2,
+      },
+    );
+  }
+  if (!(await getPublished(db))) throw new Error('the reference tenant has no configuration');
+  const missing = `${FLEET_TENANTS} and t.id <> '${ref.id}'::uuid
+     and not exists (select 1 from tenant.config_state c where c.tenant_id = t.id)`;
+  const copies = Object.entries(CONFIG_TABLES)
+    .map(
+      ([table, columns]) =>
+        `insert into tenant.${table} (tenant_id, ${columns.join(', ')})
+         select m.id, ${columns.map((c) => `r.${c}`).join(', ')}
+           from tmp_fleet_missing m
+          cross join tenant.${table} r
+          where r.tenant_id = '${ref.id}'::uuid;`,
+    )
+    .join('\n');
+  // One transaction as the superuser: the tenants without a configuration are fixed first, so
+  // every table gets the same tenants.
+  const out = psql(
+    `begin;
+     create temporary table tmp_fleet_missing on commit drop as ${missing};
+     ${copies}
+     select count(*) from tmp_fleet_missing;
+     commit;
+     analyze tenant.config_state;
+     analyze tenant.config_versions;`,
+    { db: 'erp_perf' },
+  );
+  return Number(
+    out
+      .split('\n')
+      .filter((l: string) => /^\d+$/.test(l))
+      .pop() ?? 0,
+  );
+}
+
 const textArray = (words: string[]): string =>
   `array[${words.map((w) => `'${w.replaceAll("'", "''")}'`).join(',')}]::text[]`;
 
 async function main(): Promise<void> {
   const level = levelOf(process.argv.slice(2));
   ensureDatabase();
+  usePerfEnv();
   const sql = connect(migratorUrl());
   try {
     await sql.unsafe(`set application_name = '${FLEET_SEED_APP}'`);
@@ -153,13 +270,28 @@ async function main(): Promise<void> {
             and (substr(t.subdomain, 7)::int + g.d) % 3 = 0`,
         [first],
       );
+      // The snapshot the `health` filter of `tenants.list` reads; the health pass rewrites it.
+      await tx.unsafe(
+        `insert into platform.tenant_health (tenant_id, refreshed_at, state, reasons)
+         select t.id, now(), s.state, s.reasons::jsonb
+           from platform.tenants t
+          cross join lateral (
+            select case substr(t.subdomain, 7)::int % 7 when 5 then 'watch' when 6 then 'bad'
+                        else 'ok' end as state,
+                   case substr(t.subdomain, 7)::int % 7 when 5 then '[{"code":"inactive"}]'
+                        when 6 then '[{"code":"jobs_failing","value":12}]' else '[]' end as reasons) s
+          where t.subdomain ~ '^fleet-[0-9]+$' and substr(t.subdomain, 7)::int >= $1`,
+        [first],
+      );
       return need;
     });
     await sql.unsafe('analyze platform.tenants');
     await sql.unsafe('analyze platform.tenant_domains');
     await sql.unsafe('analyze platform.usage_daily');
+    await sql.unsafe('analyze platform.tenant_health');
+    const configured = await seedConfigs(sql);
     console.log(
-      `perf:fleet-seed: ${added} fleet tenants added, ${level} tenants in all (${Date.now() - started} ms)`,
+      `perf:fleet-seed: ${added} fleet tenants added, ${level} tenants in all, ${configured} configurations copied (${Date.now() - started} ms)`,
     );
   } finally {
     await sql.end({ timeout: 5 });
@@ -168,6 +300,8 @@ async function main(): Promise<void> {
 
 try {
   await main();
+  // The tenant database pools of `getTenantDb` stay open; the work is done.
+  process.exit(0);
 } catch (e) {
   console.error(`perf:fleet-seed: ${(e as Error).message}`);
   process.exit(1);

@@ -5,7 +5,9 @@
 //   2 health (the domain settings, the database role is safe)
 //   2a the platform's default design pack at /api/design/default, no session (the sign-in page)
 //   2b the scheduled call /api/internal/cron: opened by CRON_SECRET only, never by a session; it
-//      drains queue `staff` as `erp_admin` while no staff worker is alive (design 2.7)
+//      drains queue `staff` as `erp_admin` while no staff worker is alive (design 2.7), then runs
+//      the fleet tick (part 11, 2.9) with what is left of the cron budget, at most
+//      FLEET_CRON_BUDGET_MS
 //   3 staff sign-in at /api/auth (auth/, allow-listed routes only)
 //   4 the staff session (getStaffSession) and the permission gate (gate.ts)
 //   5 the oRPC router (procedures/), with the staff audit of every procedure that changes
@@ -21,6 +23,7 @@ import {
   throttledReport,
 } from '@erp/jobs';
 import {
+  CRON_BUDGET_MS,
   type CronDrainSummary,
   DRAIN_BUDGET_MS,
   domainSettingsResponse,
@@ -41,6 +44,7 @@ import {
   type StaffAuth,
   staffAuthRouter,
 } from './auth/index.ts';
+import { FLEET_CRON_BUDGET_MS, type FleetTickSummary, runFleetTick } from './fleet/tick.ts';
 import {
   type AdminEnv,
   adminErrorResponse,
@@ -86,6 +90,20 @@ export interface AdminDeps {
     DrainOptions,
     'now' | 'workerIds' | 'schema' | 'databaseIds' | 'tenantIds' | 'superviseIntervalSeconds'
   >;
+  /**
+   * The fleet tick the cron route runs after its drain, with its budget in milliseconds; default
+   * `runFleetTick`. `false` runs none (the answer's `fleet` is null).
+   */
+  fleetTick?: false | ((budgetMs: number) => Promise<FleetTickSummary>);
+}
+
+/**
+ * The fleet tick's budget in the cron route: what is left of the cron budget since the request
+ * started, at most FLEET_CRON_BUDGET_MS (the rest is for the ticks of later tracks), never below 0.
+ */
+export function fleetCronBudgetMs(startedAt: number, now: number = Date.now()): number {
+  const left = CRON_BUDGET_MS - Math.max(0, now - startedAt);
+  return Math.max(0, Math.min(left, FLEET_CRON_BUDGET_MS));
 }
 
 export const HEALTH_TTL_MS = 60_000;
@@ -155,6 +173,10 @@ const connectionKey = (): string =>
 
 export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
   const app = new Hono<AdminEnv>();
+  const fleetTick =
+    deps.fleetTick === undefined
+      ? (budgetMs: number) => runFleetTick({ budgetMs })
+      : deps.fleetTick;
   const report: (error: unknown, info: { requestId: string }) => unknown =
     deps.reportError ??
     ((error, info) => {
@@ -271,6 +293,7 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
   // 2b. the scheduled call: the secret opens it, nothing else does. It reads no cookie and no
   // session and is mounted before the sign-in and the gate, which it does not pass through.
   app.on(['GET', 'POST'], '/api/internal/cron', async (c) => {
+    const startedAt = Date.now();
     const requestId = c.get('requestId');
     if (!secretMatches(givenSecret((name) => c.req.header(name)))) {
       return adminErrorResponse('UNAUTHENTICATED', requestId);
@@ -298,8 +321,23 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
         );
       }
     }
+    // The fleet tick runs after the drain, also without the dispatch URL.
+    let fleet: FleetTickSummary | null = null;
+    if (fleetTick) {
+      try {
+        fleet = await fleetTick(fleetCronBudgetMs(startedAt));
+      } catch (error) {
+        console.error('admin cron: fleet tick failed', scrubError(error));
+        throttledReport(
+          (e, info) => Promise.resolve(report(e, info)).then(() => undefined),
+          'admin-cron:fleet',
+          reportableError(error, 'admin cron: fleet tick failed'),
+          { requestId },
+        );
+      }
+    }
     await settleReports();
-    return c.json({ drain });
+    return c.json({ drain, fleet });
   });
 
   // 3. staff sign-in: only the allow-listed routes reach the library, the rest answer 404.

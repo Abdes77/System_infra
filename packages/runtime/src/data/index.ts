@@ -27,6 +27,7 @@ export {
   type RuntimeExtension,
   useRecordChanges,
 } from './RuntimeDataProvider.tsx';
+export { createReportsRuntime, type ReportsApi } from './reports.ts';
 export {
   type CommentsApi,
   TIMELINE_PAGE_DEFAULT,

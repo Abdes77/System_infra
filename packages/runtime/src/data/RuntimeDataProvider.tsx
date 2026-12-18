@@ -86,6 +86,7 @@ import {
 } from './optimistic.ts';
 import { createPrintRuntime, type PrintApi, PrintLanguage } from './print.ts';
 import { listOptions, recordOptions, totalsOptions } from './queries.ts';
+import { createReportsRuntime, type ReportsApi } from './reports.ts';
 import {
   createTimelineAccess,
   type TimelineData,
@@ -113,6 +114,8 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me' | 'reco
   >;
   /** Print templates and files (`print.*`); a client without it offers no printing. */
   print?: PrintApi;
+  /** Exports of a report page (`reports.export`); a client without it offers none. */
+  reports?: ReportsApi;
   /**
    * The change feed (`changes.since`); with the feature `changes.feed` it replaces the 30-second
    * polling. A client without it polls as before.
@@ -851,7 +854,18 @@ function MeGate({
     hasPrint &&
     (features?.includes('print.emails') ?? false) &&
     api.print?.emailPreview !== undefined;
+  // Exports exist for a tenant with `reports.export` whose client has `reports.export`; they
+  // send the language `PrintLanguage` keeps (the memo hangs on `api` for the reason above).
+  const hasReports =
+    (features?.includes('reports.export') ?? false) && api.reports?.export !== undefined;
   const printLang = useRef<string | null>(null);
+  const reporter = useMemo(
+    () =>
+      hasReports && api.reports
+        ? createReportsRuntime(api.reports, { language: () => printLang.current })
+        : undefined,
+    [hasReports, api],
+  );
   const printer = useMemo(
     () =>
       hasPrint && api.print
@@ -909,6 +923,7 @@ function MeGate({
             ...(hasPeopleList ? { people: peopleLookup } : {}),
             ...(timeline ? { timeline } : {}),
             ...(printer ? { print: printer } : {}),
+            ...(reporter ? { reports: reporter } : {}),
             ...(formulasAccess ? { formulas: formulasAccess } : {}),
             ...(hasChat
               ? {
@@ -956,6 +971,7 @@ function MeGate({
       timeline,
       printer,
       formulasAccess,
+      reporter,
     ],
   );
 
@@ -963,7 +979,7 @@ function MeGate({
   return (
     <DataCtx.Provider value={data}>
       <BlockRuntimeContext.Provider value={runtime}>
-        {printer ? <PrintLanguage into={printLang} /> : null}
+        {printer || reporter ? <PrintLanguage into={printLang} /> : null}
         {children}
       </BlockRuntimeContext.Provider>
     </DataCtx.Provider>
