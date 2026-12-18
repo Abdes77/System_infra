@@ -127,10 +127,10 @@
     },
     "closed": {
       "subject": "{{workspace}} was closed",
-      "preview": "The trial of {{workspace}} ended unpaid",
+      "preview": "{{workspace}} is closed and can no longer be used",
       "heading": "Your workspace was closed",
-      "intro": "The trial of {{workspace}} ended and no plan was chosen, so the workspace was closed.",
-      "action": "To use it again, contact support."
+      "intro": "{{workspace}} was closed and can no longer be used.",
+      "action": "To use it again, or if you think this is a mistake, contact support."
     },
     "button": "Open the billing page",
     "linkHint": "Or open this link: {{link}}",

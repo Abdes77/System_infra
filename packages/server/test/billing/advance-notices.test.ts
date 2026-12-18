@@ -280,6 +280,27 @@ describe('billing-advance and billing.notice', () => {
       ).toBe(true);
     }
   });
+
+  it('a tenant closed by staff (no trial) gets its closed mail, which names no trial', async () => {
+    // `billing_state` computes `closed` for any closed tenant, so the staff close
+    // (`tenants.close`) of P, a paying tenant, is stored and noticed like a trial's close.
+    await platformSql(
+      `update platform.tenants set status = 'closed', closed_at = now() where id = $1::uuid`,
+      [p.tenantId],
+    );
+    const { result, startedAt } = await sweep();
+    expect(keysOf(result.claimed, p.tenantId)).toEqual([
+      expect.stringMatching(/^closed:\d{4}-\d{2}-\d{2}$/),
+    ]);
+    expect(await storedOf(p.tenantId)).toEqual({ state: 'closed', status: 'closed' });
+    const mail = await inbox(p.emails[0] as string, startedAt);
+    expect(mail.map((m) => m.subject)).toEqual([subjectOf('closed', p.name)]);
+    expect(mail[0]?.text).toContain(
+      emailText('billingMail.closed.intro', 'en', { workspace: p.name }),
+    );
+    expect(mail[0]?.text.toLowerCase()).not.toContain('trial');
+    expect(mail[0]?.text).not.toContain(p.host);
+  });
 });
 
 describe('the payload of billing.notice', () => {
