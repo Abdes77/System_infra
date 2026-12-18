@@ -17,7 +17,10 @@
 // own (a button on the shared type, run as the person who clicks, one `notify` step) and, written
 // with the row factories of packages/db/test/tenant-rows.ts, its definition row, a run with one
 // queued step run, an open approval of that run with the owner as its assignee, an incoming-call
-// hook and a schedule row of the workflow (T08ES03).
+// hook and a schedule row of the workflow (T08ES03). Each tenant's schedule is bound to the CRM
+// booking type (the shared role reads and writes bookings), has meeting rules with a slot every 30
+// minutes, one meeting its owner booked through `schedule.book`, and a `calendly` connection with
+// its token sealed, not linked (TSCHS09).
 import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -55,10 +58,14 @@ import { INBOX_MESSAGE_STAGED, stageInbound } from '../../src/inbox/stage.ts';
 import { commitNotify } from '../../src/notifications/notify.ts';
 import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
 import { createOutput } from '../../src/print/outputs.ts';
+import { bindSchedule } from '../../src/schedule/binding.ts';
+import { readScheduleSettings, setScheduleSettings } from '../../src/schedule/settings.ts';
 import { seedTenant, signInAs, type TestApp, type TestSession } from '../../src/testing.ts';
 import { definitionHash } from '../../src/workflows/runs.ts';
 import { defineFakeOAuthConnector } from '../connectors/oauth-fake.ts';
+import { SCHEDULE_WORLD_RULES } from '../isolation-inputs/schedule.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
+import { addCalendlyConnection } from '../schedule/calendly-support.ts';
 
 export const APP_DOMAIN = process.env.APP_DOMAIN ?? 'erp.test';
 export const APP_HOST = `app.${APP_DOMAIN}`;
@@ -74,6 +81,8 @@ const INBOX_TYPE_IDS = [
   '0190f200-0000-7000-8000-000000036002',
   '0190f200-0000-7000-8000-000000036003',
 ];
+/** The schedule's booking type of the CRM template (docs/design/part-37.md, TSCHS02). */
+const SCHEDULE_BOOKING_TYPE_ID = '0190f200-0000-7000-8000-000000037201';
 
 export interface Tenant {
   ids: TenantIds;
@@ -271,6 +280,7 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
             [shared.sharedTypeId]: rule,
             [own.typeId as string]: rule,
             ...Object.fromEntries(INBOX_TYPE_IDS.map((id) => [id, rule])),
+            [SCHEDULE_BOOKING_TYPE_ID]: rule,
           },
         },
       },
@@ -703,6 +713,7 @@ async function buildTenant(
     secrets: { secret: `${sentinel}-signing-secret` },
   });
   const inbox = await seedInbox(db, seeded.tenantId, sentinel, inboxChannel.id);
+  const schedule = await seedSchedule(db, as, sentinel);
   const subscriptionId = newId();
   const memberRowId = await withConn('migrator', 'platform', async (c) => {
     await c.query(
@@ -745,6 +756,13 @@ async function buildTenant(
         recordId,
         JSON.stringify({ v: 1, data: `${sentinel} verifier` }),
       ],
+    );
+    // The Calendly route of the tenant (TSCHS03b): a key named after the tenant id, held by a
+    // connection with the id of its record.
+    await c.query(
+      `insert into platform.schedule_hook_routes (kind, external_id, tenant_id, connection_id)
+       values ('test', $1, $2::uuid, $3::uuid)`,
+      [`k1-sroute-${seeded.tenantId}`, seeded.tenantId, recordId],
     );
     return String(row?.id);
   });
@@ -1006,6 +1024,10 @@ async function buildTenant(
     printEmailPageId: own.printEmailPageId,
     printOutputId,
     offlineDeviceId,
+    scheduleBookingId: schedule.bookingId,
+    scheduleSlotId: schedule.slotId,
+    scheduleSettingsVersion: 0,
+    scheduleCalendlyConnectionId: schedule.calendlyConnectionId,
   };
   const tenant: Tenant = {
     ids,
@@ -1061,11 +1083,50 @@ async function buildTenant(
       ids.printEmailPageId,
       ids.printOutputId,
       ids.offlineDeviceId,
+      ids.scheduleBookingId,
+      ids.scheduleCalendlyConnectionId,
     ],
     draftTypeId: draftType.id,
   };
   await refresh(tenant);
   return { tenant, draftTypeId: draftType.id, dualId: user(plan.dualEmail) };
+}
+
+/**
+ * The schedule of a tenant (TSCHS09): bound to the CRM booking type, `SCHEDULE_WORLD_RULES` saved,
+ * one meeting booked by the owner through `schedule.slots` and `schedule.book` (its title and
+ * customer carry the sentinel), and a `calendly` connection with the test token sealed in its box,
+ * not linked (the valid calls of `schedule.calendly.*` link it against the fake of Calendly).
+ * Answers the booking, a second free slot and the connection.
+ */
+async function seedSchedule(
+  db: TenantDb,
+  as: ReturnType<TestApp['as']>,
+  sentinel: string,
+): Promise<{ bookingId: string; slotId: string; calendlyConnectionId: string }> {
+  await bindSchedule(db, actor, await publishedSchema(db.tenantId));
+  const { version } = await readScheduleSettings(db);
+  await setScheduleSettings(db, actor, SCHEDULE_WORLD_RULES, version);
+  const offered = await as.call('schedule.slots', { days: 3 });
+  const slots = (offered.data as { slots?: { id: string }[] }).slots ?? [];
+  const [first, second] = slots;
+  if (offered.status !== 200 || !first || !second) {
+    throw new Error(`world: schedule.slots answered ${offered.status} with ${slots.length} slots`);
+  }
+  const booked = await as.call('schedule.book', {
+    slotId: first.id,
+    title: `${sentinel} meeting`,
+    customer: { name: `${sentinel} customer`, email: `meeting@${sentinel}.example.test` },
+    notes: `${sentinel} notes`,
+    commandId: newId(),
+  });
+  if (booked.status !== 200) {
+    throw new Error(
+      `world: schedule.book answered ${booked.status} ${JSON.stringify(booked.data)}`,
+    );
+  }
+  const calendlyConnectionId = await addCalendlyConnection(db, actor);
+  return { bookingId: (booked.data as { id: string }).id, slotId: second.id, calendlyConnectionId };
 }
 
 /**
@@ -1173,7 +1234,8 @@ async function seedInbox(
 
 /**
  * Reads the live values of a tenant again: draft rev, newest version, the versions of the
- * record, the inbox channel, the inbox conversation, the org unit and the group.
+ * record, the inbox channel, the inbox conversation, the schedule settings, the org unit and the
+ * group.
  */
 export async function refresh(t: Tenant): Promise<void> {
   const draft = await getDraft(t.db);
@@ -1196,6 +1258,10 @@ export async function refresh(t: Tenant): Promise<void> {
     const conversations = await c.query(`select version from ${records} where id = $1::uuid`, [
       t.ids.inboxConversationId,
     ]);
+    const schedule = await c.query(
+      'select version from tenant.schedule_settings where tenant_id = $1::uuid',
+      [t.ids.tenantId],
+    );
     await c.query('commit');
     if (!rows[0]) return [];
     return [
@@ -1203,6 +1269,7 @@ export async function refresh(t: Tenant): Promise<void> {
         ...rows[0],
         channelVersion: channels[0]?.version,
         conversationVersion: conversations[0]?.version,
+        scheduleVersion: schedule[0]?.version,
       },
     ];
   });
@@ -1214,6 +1281,7 @@ export async function refresh(t: Tenant): Promise<void> {
   t.ids.recordVersion = Number(row.version);
   t.ids.inboxChannelVersion = Number(row.channelVersion ?? 1);
   t.ids.inboxConversationVersion = Number(row.conversationVersion ?? 1);
+  t.ids.scheduleSettingsVersion = Number(row.scheduleVersion ?? 0);
   const unit = (await listOrgUnits(t.db)).find((u) => u.id === t.ids.orgUnitId);
   const group = (await listGroups(t.db)).find((g) => g.id === t.ids.groupId);
   t.ids.orgUnitVersion = unit?.version ?? 1;
@@ -1375,6 +1443,10 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
     ],
     'platform.inbox_routes': ['x::text', 'platform.inbox_routes x where x.tenant_id = $1::uuid'],
     'platform.oauth_states': ['x::text', 'platform.oauth_states x where x.tenant_id = $1::uuid'],
+    'platform.schedule_hook_routes': [
+      'x::text',
+      'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',
+    ],
   };
   // One statement for all entries, each with its own parameters: an entry's `$1` and `$2` are
   // renumbered to its place in the list.

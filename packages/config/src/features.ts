@@ -218,6 +218,16 @@ export const FEATURES = [
     description:
       'OAuth 2 sign-in of connections to outside systems (authorization code with PKCE, client credentials, refresh); off unless granted',
   },
+  {
+    key: 'schedule.core',
+    description:
+      'Meeting scheduling: the booking binding, meeting rules, free slots and bookings; off unless granted',
+  },
+  {
+    key: 'schedule.calendly',
+    description:
+      'Calendly for meeting scheduling: the connection and its invitee events as bookings; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

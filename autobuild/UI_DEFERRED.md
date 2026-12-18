@@ -271,6 +271,16 @@ builder's modules are `packages/builder/src/workflow-editor/`.
 | old T08DS05 to old T08DS07 (step forms, `RecipientsPicker`, `ConnectionPicker`) | what exists: `@erp/workflow/editor` `starters.ts` (step starters), `@erp/workflow` (`parseTemplate`), the procedure `workflows.check`; builder `issues.ts`, `ops.ts` | `workflowStarterStep`, `parseTemplate`, `workflows.check`, `workflowIssuePlaces`, `workflowUpdateOps`; no pure model was built for the step forms in this run |
 | old T08DS08 ("Run a workflow" action, draft issues, refused publish) | builder `button.ts`, `issues.ts` | `workflowButtonChoices`, `workflowRunAction`, `workflowDraftIssuesById`, `workflowIssuePlaces`, `workflowValidationIssues`, `workflowPublishRefusals` (after `source.publish` refuses) |
 | old T08DS09 (browser and accessibility suites) | all of the above | the functions of old T08DS01 to old T08DS08; the unit tests of `packages/workflow/test/editor/` and `packages/builder/test/workflow-editor/` already prove the logic |
+### Track TSCH (scheduling), added by TSCHS10
+
+The rows of "Screens for later" in `autobuild/SPEC.md` of track TSCH (owner rule of 9 December 2026, builder rule 16). The procedures they call are built and tested.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TSCH | TSCHS10 | Scheduling settings: meeting hours by weekday, zone, lengths, buffers, limits; Calendly connection | `schedule.settings.get`, `schedule.settings.set`, `schedule.settings.bind`, `schedule.calendly.connect`, `schedule.calendly.disconnect`, `connections.*` |
+| TSCH | TSCHS10 | Book a meeting: free slots by day, pick one, customer details | `schedule.slots`, `schedule.book` |
+| TSCH | TSCHS10 | Upcoming bookings with cancel | `schedule.bookings.upcoming`, `schedule.cancel` |
+
 Design packs (track TDSN, 11 December 2026):
 
 | Track | Step | What the screen must do | API procedures |

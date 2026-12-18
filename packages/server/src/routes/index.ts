@@ -10,6 +10,7 @@ import { hooksRoute } from './hooks.ts';
 import { inboxHooksRoute } from './inbox-hooks.ts';
 import { manifestRoute } from './manifest.ts';
 import { oauthCallbackRoute } from './oauth-callback.ts';
+import { scheduleHooksRoute } from './schedule-hooks.ts';
 import type { RouteModule } from './types.ts';
 
 export type { RouteModule } from './types.ts';
@@ -27,4 +28,5 @@ export const routes: readonly RouteModule[] = [
   inboxHooksRoute(),
   manifestRoute,
   oauthCallbackRoute,
+  scheduleHooksRoute(),
 ];
