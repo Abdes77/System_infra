@@ -186,6 +186,46 @@ describe('replay of generated migrations', () => {
     expect(generatedTableName(a, plan2.typeId)).toBe(table2);
   });
 
+  it('holds the migration lock of both sides: a lock taken on either one stops it before it reads', async () => {
+    const tenantId = newId();
+    const holding = (db: ScratchTenantDatabase) =>
+      withConn(
+        'migrator',
+        db.target,
+        async (c) => {
+          await c.query('select pg_advisory_lock(hashtextextended($1, 0))', ['erp:migrate:meta']);
+          try {
+            return await replayGeneratedMigrations({
+              tenantId,
+              from: urlOf(src()),
+              to: urlOf(dst()),
+              log: quiet,
+              lockWaitMs: 300,
+            }).catch((e: unknown) => e);
+          } finally {
+            await c.query('select pg_advisory_unlock(hashtextextended($1, 0))', [
+              'erp:migrate:meta',
+            ]);
+          }
+        },
+        db.env,
+      );
+    for (const side of [src(), dst()]) {
+      const error = await holding(side);
+      expect(error).toBeInstanceOf(GeneratedReplayError);
+      expect((error as GeneratedReplayError).code).toBe('lock_busy');
+    }
+    // Both locks are free again afterwards: the replay of a tenant without rows runs, empty.
+    expect(
+      await replayGeneratedMigrations({
+        tenantId,
+        from: urlOf(src()),
+        to: urlOf(dst()),
+        log: quiet,
+      }),
+    ).toEqual({ applied: [], present: [] });
+  });
+
   it('checks each row: another tenant, a name of another kind, the no-transaction line', () => {
     const tenantId = newId();
     const typeId = newId();
