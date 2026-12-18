@@ -3,9 +3,47 @@
   "status": "running",
   "started_at": "2026-12-18T11:59:28Z",
   "runner": "01LiNex3aH4TZbjoyyhLcBrw",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "T10DS01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "c6cb27cf34ecdd6450b37da06b8c75ae94d0bf68",
+    "issued": false,
+    "issued_at": "2026-12-18T11:59:34Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "T10DS01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "T10DS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T10DS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T10DS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T10DS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T10DS06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T10DS07": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "T10DS01",
     "T10DS02",
