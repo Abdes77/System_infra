@@ -29,12 +29,17 @@
 // release does not answer what the member answered. A record the store refuses undoes the hold
 // with the row (when nothing changed it since). The bound `ai_state` shows `paused` after the
 // call when the tenant's AI is on.
+// TINB3S09 (the open point of the S07 review): a member's call that gives its `policy` is refused
+// (`ForbiddenError`) before step 1 when the policy grants no create right on messages at all, so a
+// member who reads the conversation but may not write messages never holds the lead, not even for
+// the moment before the store refuses the record (a crash then would leave the hold).
 // The conversation's and the lead's `last_message_*` and `last_channel` are not written here (a
 // member's store may not update system-owned fields): the send job writes them through
 // `inboxRecords`. No message text reaches an error, an audit row or an event.
 import {
   type Actor,
   commitChange,
+  ForbiddenError,
   type Json,
   type OutboxEvent,
   type TenantDb,
@@ -43,7 +48,7 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { jobEvent } from '@erp/jobs';
-import { NotFoundError, type RecordStore, type ValuesPatch } from '@erp/records';
+import { type AccessPolicy, NotFoundError, type RecordStore, type ValuesPatch } from '@erp/records';
 import { readAiSettings } from './ai/settings.ts';
 import type { InboxBindings } from './binding.ts';
 import { readBinding } from './binding.ts';
@@ -115,6 +120,18 @@ export interface OutboundWithin {
 
 export interface QueueOutboundOptions {
   within?: OutboundWithin;
+  /**
+   * The policy `store` was built with (a member's `ctx.policy`). Given, a policy without the create
+   * right on the message type is refused before anything is written (no row, no hold); a create
+   * rule with a condition is the store's to decide in step 2.
+   */
+  policy?: AccessPolicy;
+}
+
+/** Whether `policy` lets its holder create a record of `typeId` at all (a condition aside). */
+function mayCreateAny(policy: AccessPolicy, typeId: string): boolean {
+  const rule = policy.types[typeId] ?? policy.all;
+  return rule?.create?.allow === true;
 }
 
 /** Thrown inside step 1 when the command id is taken by an earlier row: nothing is written. */
@@ -204,6 +221,10 @@ export async function queueOutbound(
   // The writer must see the conversation: a member's store answers only what they may read.
   if (!(await store.get(bindings.inbox_conversation.typeId, conversationId))) {
     throw new NotFoundError();
+  }
+  // A writer without the create right on messages writes nothing, a member's hold included.
+  if (options.policy && !mayCreateAny(options.policy, bindings.inbox_message.typeId)) {
+    throw new ForbiddenError();
   }
 
   const given = input.commandId;

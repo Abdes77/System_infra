@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-15T16:40:34Z",
   "runner": "016VpDmnQhJE7SsJE8fy9upU",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TINB3S09",
+    "phase": "review",
+    "attempt": 1,
+    "base": "60c712f815806e57dad392828db974a312cbf4ac",
+    "issued": false,
+    "issued_at": "2026-12-17T23:19:31Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TINB3S01": {
       "status": "done",
@@ -72,7 +81,7 @@
     },
     "TINB3S09": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TINB3S10": {
       "status": "todo",
@@ -102,6 +111,5 @@
     "TINB3S12"
   ],
   "watchdog": "trig_01QDn4EBjAWZuk7u3sbFxP76",
-  "runner_started_at": "2026-12-15T16:40:41Z",
-  "reason": "add open review findings to S09/S10 briefs"
+  "runner_started_at": "2026-12-15T16:40:41Z"
 }

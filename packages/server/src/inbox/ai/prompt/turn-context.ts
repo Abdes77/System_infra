@@ -7,7 +7,8 @@
 // and a line names the turn's conversation and channel as the only place the reply goes (QINB.53);
 // the messaging window, opt-out restriction, qualification count, lead fields, routing decision,
 // photos, emergency hints, looked-up facts and follow-up (nudge, backlog) parts are left out with
-// the code that fed them.
+// the code that fed them. TINB3S09: the channel line states the most separate messages a reply
+// may have (`limits.maxMessages`, the guard's limit) instead of "a few".
 //
 // The turn context holds everything that changes from one request to the next. It is never cached
 // and always comes last, as the last text block of the final user message, after the customer's
@@ -36,7 +37,12 @@ function channelLine(input: TurnInput, situation: TurnSituation): string {
     situation.limits.quickReplies === null
       ? 'Quick replies are not available on this channel.'
       : `Quick replies are available: up to ${situation.limits.quickReplies.maxOptions} options of at most ${situation.limits.quickReplies.maxTitleLength} characters each.`;
-  return `Channel: ${label}. ${rich} This reply: one message, or a few separate messages (a line with <next_message/> between them), each at most ${max} characters. ${quick}`;
+  const most = situation.limits.maxMessages;
+  const split =
+    most > 1
+      ? `one message, or at most ${most} separate messages (a line with <next_message/> between them)`
+      : 'one message';
+  return `Channel: ${label}. ${rich} This reply: ${split}, each at most ${max} characters. ${quick}`;
 }
 
 function officeLine(situation: TurnSituation): string {

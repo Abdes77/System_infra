@@ -35,7 +35,7 @@ import {
   playbookPriceAmounts,
   visiblePriceNorms,
 } from '../prompt/playbook-block.ts';
-import { describeSituation, type TurnSituation } from '../prompt/situation.ts';
+import { describeSituation, REPLY_MAX_MESSAGES, type TurnSituation } from '../prompt/situation.ts';
 import { fillTemplate } from '../prompt/text.ts';
 import { moneyAmounts, sentences } from './money.ts';
 import { type ParsedReply, parseReply, stripTags } from './parse.ts';
@@ -92,7 +92,8 @@ export interface GuardRules {
 }
 
 export const DEFAULT_GUARD_RULES: GuardRules = {
-  maxMessages: 2,
+  // The limit the turn context states (TINB3S09): a reply within it is never handed over for it.
+  maxMessages: REPLY_MAX_MESSAGES,
   maxCharacters: null,
   questionsPerMessage: 2,
   bannedPhrases: [],

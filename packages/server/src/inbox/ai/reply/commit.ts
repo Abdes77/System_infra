@@ -145,7 +145,8 @@ export interface CommittedTurn {
 /**
  * Step 7: commits `decision` for `claim` in one transaction (through `queueOutbound`'s `within`
  * when there is a text). Throws `TurnLost` when the check fails (nothing written). `notice`: who
- * hears of a handover or of the daily AI limit (`inbox.handoff`), worked out before.
+ * hears of a handover or of the daily AI limit (`inbox.handoff`), worked out before. `turnId`: the
+ * turn row's id, the caller's (`newId()`) so a failed commit can repair its own turn only.
  */
 export async function commitTurn(
   ctx: { db: JobContext['db']; actor: Actor },
@@ -153,9 +154,9 @@ export async function commitTurn(
   claim: ReplyClaim,
   decision: TurnDecision,
   notice: HandoffNotice | null = null,
+  turnId: string = newId(),
 ): Promise<CommittedTurn> {
   const { conversationId, seq } = claim;
-  const turnId = newId();
   const discarded: string[] = [];
   const events: OutboxEvent[] = [];
   const draft = claim.aiMode === 'draft' && decision.author === 'ai';

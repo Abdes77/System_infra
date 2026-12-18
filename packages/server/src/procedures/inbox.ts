@@ -433,12 +433,14 @@ export const inbox = {
       return asMember(errors, async () => {
         const b = await boundInbox(t.db);
         const conversationId = await replyConversation(t.db, t.store, b, input);
-        // The member's own store: their create right on messages decides (FORBIDDEN).
+        // The member's own store: their create right on messages decides (FORBIDDEN), checked
+        // on the policy before the hold of step 1 is written (TINB3S09).
         const queued = await queueOutbound(
           t.db,
           t.actor,
           { conversationId, author: 'member', text: input.text, commandId: input.commandId },
           t.store,
+          { policy: t.policy },
         );
         return messageItemOf(t.db, t.store, b, queued.messageId);
       });

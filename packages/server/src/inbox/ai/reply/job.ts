@@ -28,6 +28,12 @@
 // members (`inbox.handoff`, recipients worked out before the commit, `handoff.ts`).
 // Every write is `commitChange(ctx.db, …)` (and `queueOutbound(ctx.db, …)`): the runner records
 // the event done when the handler returns, so a run that answers `again` or throws is run again.
+// TINB3S09 (the open points of the reviews of S02 and S06): a tenant without a runtime row, or not
+// `active`, gets no turn and no answer; without a real model (no `ANTHROPIC_API_KEY` with
+// `AI_MODEL`, no test model installed) the job makes no turn and writes no reply, so the adapter's
+// stand-in text never reaches a customer; a failed `queueOutbound` repairs only the run's own turn.
+import { platformApi } from '@erp/db';
+import { newId } from '@erp/db/id';
 import {
   defineJob,
   type JobContext,
@@ -36,6 +42,7 @@ import {
   jobByName,
   onEvent,
 } from '@erp/jobs';
+import { stepsModelReady } from '../../../adapters/model.ts';
 import { INBOX_HANDOFF } from '../../../notifications/kinds.ts';
 import type { ChannelKind } from '../../channels/contract.ts';
 import { answerOptOut, optOutRequestOf } from '../../handoff/opt-out.ts';
@@ -102,12 +109,16 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   // 1. The gates, reads only.
   const { settings } = await readAiSettings(ctx.db);
   if (!settings.enabled) return;
+  // A tenant that has no runtime row or is not active gets nothing, not even a confirmation.
+  if (!(await tenantActive(ctx.tenantId))) return;
   // The one answer to an opt-out change, without a model call.
   const optOut = optOutRequestOf(ctx.event?.payload);
   if (optOut) {
     await answerOptOut(ctx, conversationId, optOut);
     return;
   }
+  // No real model: no turn at all (the stand-in's text is never sent to a customer).
+  if (!stepsModelReady()) return;
   const gate = await readGate(ctx.db, conversationId);
   if (!gate) return;
   // 2. The debounce.
@@ -154,12 +165,13 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   }
 
   // 7. The commit; who hears of a handover is read first, with no transaction open.
+  const turnId = newId();
   try {
     const notice =
       decision.handOver || (decision.outcome === 'limit' && !(await limitNoticed(ctx)))
         ? await noticeOf(ctx, records, conversationId)
         : null;
-    await commitTurn(ctx, records, claim, decision, notice);
+    await commitTurn(ctx, records, claim, decision, notice, turnId);
   } catch (error) {
     if (error instanceof TurnLost) {
       // Lost the race (a member paused it, the customer opted out, another turn answered):
@@ -168,10 +180,16 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       if (error.reason === 'paused') await mirrorAiState(records, conversationId, 'paused');
       return;
     }
-    await undoQueued(ctx, conversationId, error);
+    await undoQueued(ctx, conversationId, turnId);
     await giveUp(ctx, records, claim);
     throw error;
   }
+}
+
+/** Whether the tenant has a runtime row and is `active` (read now, not from a cache). */
+async function tenantActive(tenantId: string): Promise<boolean> {
+  const runtime = await platformApi().tenant_runtime(tenantId);
+  return runtime !== null && runtime.status === 'active';
 }
 
 /** A failed run: the lease back, and on the last attempt the turn `failed` and handed over. */
@@ -219,20 +237,21 @@ async function noticeOf(
 
 /**
  * `queueOutbound` failed after its step 1 (its store refused the record, and it removed the row
- * again): the turn that named the row is undone, as the sweeper would, so the run's retry finds
- * the conversation unanswered. A failure before step 1 wrote nothing and needs nothing.
+ * again): this run's turn (`turnId`), and no other, is undone as the sweeper would, so the run's
+ * retry finds the conversation unanswered. Another turn of the conversation that lost its row is
+ * the sweeper's. A failure before step 1 wrote nothing and needs nothing.
  */
-async function undoQueued(ctx: JobContext, conversationId: string, _error: unknown) {
+async function undoQueued(ctx: JobContext, conversationId: string, turnId: string) {
   try {
     const rows = await ctx.db.read((tx) =>
       tx.query<{ message_id: string }>(
         `select a.message_id from tenant.inbox_ai_turns a
-          where a.tenant_id = $1::uuid and a.conversation_id = $2::uuid
+          where a.tenant_id = $1::uuid and a.conversation_id = $2::uuid and a.id = $3::uuid
             and a.message_id is not null and a.outcome <> 'failed'
             and not exists (
               select 1 from tenant.inbox_messages m
                where m.tenant_id = a.tenant_id and m.message_id = a.message_id)`,
-        [tx.tenantId, conversationId],
+        [tx.tenantId, conversationId, turnId],
       ),
     );
     for (const row of rows) await repairTurnOf(ctx, conversationId, row.message_id);

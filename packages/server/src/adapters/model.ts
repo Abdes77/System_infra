@@ -320,6 +320,17 @@ function standInModel(): LanguageModel {
   });
 }
 
+/**
+ * Whether `runModelSteps` has a real model to ask: a test language model installed through
+ * `modelHooks.languageModel`, or `ANTHROPIC_API_KEY` with `AI_MODEL`. False means it would answer
+ * with the scripted stand-in, whose text must never reach a customer (TINB3S09): the inbox's reply
+ * job makes no turn then.
+ */
+export function stepsModelReady(): boolean {
+  if (modelHooks.languageModel) return true;
+  return Boolean(process.env.ANTHROPIC_API_KEY && process.env.AI_MODEL);
+}
+
 function stepsModel(): LanguageModel {
   if (modelHooks.languageModel) return modelHooks.languageModel;
   const key = process.env.ANTHROPIC_API_KEY;

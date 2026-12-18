@@ -23,9 +23,17 @@ import {
 } from './conversation.ts';
 import { fillTemplate } from './text.ts';
 
+/**
+ * The most separate chat messages one reply may consist of (TINB3S09): the turn context states it
+ * and the output guard holds a reply to it (`DEFAULT_GUARD_RULES.maxMessages`); email is one.
+ */
+export const REPLY_MAX_MESSAGES = 2;
+
 export interface ReplyLimits {
   /** Longest single message, in characters (the channel's limit). */
   readonly maxCharacters: number;
+  /** Separate messages one reply may consist of: `REPLY_MAX_MESSAGES`, 1 on email. */
+  readonly maxMessages: number;
   readonly quickReplies: { readonly maxOptions: number; readonly maxTitleLength: number } | null;
 }
 
@@ -135,6 +143,7 @@ export function describeSituation(input: TurnInput): TurnSituation {
     firstReply: input.firstReply,
     limits: {
       maxCharacters: input.channel.capabilities.maxTextLength,
+      maxMessages: input.channel.capabilities.format === 'email' ? 1 : REPLY_MAX_MESSAGES,
       quickReplies:
         quick === null
           ? null
