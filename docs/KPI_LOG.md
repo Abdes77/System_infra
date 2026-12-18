@@ -854,3 +854,18 @@ fails unless this table has a row for that KPI.
 | 2026-12-17 | TVSP close | KVSP2 | 905 files, 32,444 tests (30 skipped) | 2 more than TVSPS06: the pins of workersFor and lanesFor; none of the baseline lost |
 | 2026-12-17 | TOAUS01 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 85 ms, p95 3501 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-17 | TOAUS01 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 31 ms, p95 1016 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | TOAUS11 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 19 ms, p95 457 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | TOAUS11 | KS2 | split of 2000000 records in 5.4 min; longest lock 6 ms | target met; 1001 tenants moved |
+| 2026-12-18 | TOAUS11 | K3 | list p95 35.7 ms; total 592.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | TOAUS11 | K5 | signup 4.59 s; provisioning 0.85 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-18 | TOAUS11 | K6 | navigation p95 41.1 ms; shell 298.86 kB gzip | target met; visited p95 41.1 ms, hovered p95 37 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TOAUS11 | K1 | 0 leaks; 1545 cases, 0 failed; tenant tables 66 of 66, procedures 133 of 133, jobs 33 of 33 | target met; pnpm kpi:k1 --gate; the routes by TOAU attack cases 1, 3-5, 13, 15-20 of packages/server/test/isolation/oauth.test.ts, the platform table by oauth_state_put, oauth_state_peek, oauth_state_take of isolation-inputs/platform-api.ts |
+| 2026-12-18 | TOAUS11 | K2 | 100 %; 12134 of 12134 matrix cases | target met; pnpm kpi:k2 --gate |
+| 2026-12-18 | TOAUS11 | K7 | 100 %; 68 of 68 fixture cases open, 0 fail | target met; main reads 69 of 69 (main has one fixture case more than this branch, which is 123 commits behind it) |
+| 2026-12-18 | TOAUS11 | K3 vs base | list p95 35.7 ms vs 38.6 ms on main; grouped total 592.5 ms vs 482.6 ms on main | absolute targets met (300 ms, 1,000 ms), index ready 3 of 3 fields; the total is 110 ms above main's file reading, within the spread of this machine (443.8 to 592.5 ms on the same layout, 12 and 18 December); no code of this track touches the record store |
+| 2026-12-18 | TOAUS11 | KO1 | 57 of 57 tests pass in packages/server/test/connectors/oauth.test.ts and packages/server/test/isolation/oauth.test.ts | target met (code flow with PKCE, refresh, revoke, client credentials; every forged, reused and expired state refused) |
+| 2026-12-18 | TOAUS11 | Browser suite | 0 new tests; git diff --stat origin/main -- e2e empty; pnpm test:e2e 184 passed in 1977.8 s (limit 2,100 s) | target met |
+| 2026-12-18 | TOAUS11 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 21 ms, p95 492 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | TOAUS11 | K3 | list p95 35.6 ms; total 578.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | TOAUS11 | K5 | signup 4.75 s; provisioning 0.87 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-18 | TOAUS11 | K6 | navigation p95 49.8 ms; shell 298.86 kB gzip | target met; visited p95 49.8 ms, hovered p95 35.8 ms; browser test e2e/perf/navigation.spec.ts |
