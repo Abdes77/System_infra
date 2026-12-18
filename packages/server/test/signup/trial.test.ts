@@ -183,13 +183,26 @@ describe('signup.start with a trial offer', () => {
     expect((await start(await visitor(), PLAN_A, CODE_B)).trialDays).toBe(30);
   });
 
-  it('an offer without card is no offer until the card-less trial exists (T06BS07b)', async () => {
+  it('an offer without card is the card-less trial: a code step and no Checkout (T06BS07b)', async () => {
     const who = await visitor();
     await offer({ scope: 'prospect', plan: PLAN_B, days: 10, email: who.email, card: false });
-    const { out, trialDays } = await start(who, PLAN_B);
-    expect(trialDays).toBeNull();
-    expect(out.trial).toBeUndefined();
-    expect(await storedOfferDays(out.signupId)).toBeNull();
+    const sessions = rig.mock.state.sessions.size;
+    const res = await app()
+      .as(who.session, APP_HOST)
+      .call('signup.start', {
+        workspaceName: 'Trial Ltd',
+        subdomain: unique('t'),
+        planKey: PLAN_B,
+      });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const out = res.data as Started;
+    expect(out).toEqual({
+      signupId: out.signupId,
+      trial: { days: 10, cardRequired: false },
+      verify: true,
+    });
+    expect(rig.mock.state.sessions.size).toBe(sessions);
+    expect(await storedOfferDays(out.signupId)).toBe(10);
   });
 });
 

@@ -250,7 +250,7 @@ describe('the read-only stage', () => {
 describe('app-scope procedures', () => {
   it("signup.*, tenants.mine and tenants.handoff follow no tenant's stage", async () => {
     expect(appScope.map((p) => p.name).sort()).toEqual(
-      ['signup.start', 'signup.status', 'tenants.handoff', 'tenants.mine'].sort(),
+      ['signup.start', 'signup.status', 'signup.verify', 'tenants.handoff', 'tenants.mine'].sort(),
     );
     const session = await signInAs(ws.members.admin.email, APP_HOST);
     for (const stage of BILLING_STAGES) {

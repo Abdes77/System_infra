@@ -108,6 +108,18 @@ interface CodeRequestContext {
 }
 
 /**
+ * Counts one code sent to `email` against `CODES_PER_ADDRESS`, whatever the client address. The
+ * sign-in codes and the signup codes (./signup-code.ts) share the count of an address.
+ */
+export function countCodeRequest(
+  db: SqlRunner,
+  schema: RateLimitSchema,
+  email: string,
+): Promise<RateLimitDecision> {
+  return countRequest(db, schema, `otp-email:${email.trim().toLowerCase()}`, CODES_PER_ADDRESS);
+}
+
+/**
  * The before hook's check of a code request: a request that came through the host (it carries
  * `x-forwarded-for`) counts against the address it asks a code for, and is refused with 429 above
  * `CODES_PER_ADDRESS`, before the library creates or sends a code.
@@ -122,8 +134,7 @@ export async function limitCodeRequests(
   if (!headers?.get('x-forwarded-for')) return;
   const email = (ctx.body as { email?: unknown } | undefined)?.email;
   if (typeof email !== 'string') return;
-  const key = `otp-email:${email.trim().toLowerCase()}`;
-  const decision = await countRequest(db, schema, key, CODES_PER_ADDRESS);
+  const decision = await countCodeRequest(db, schema, email);
   if (!decision.allowed) {
     throw new APIError('TOO_MANY_REQUESTS', {
       message: 'too many sign-in codes for this address; try again later',

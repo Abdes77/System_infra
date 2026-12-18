@@ -33,6 +33,18 @@ export {
   userNames,
   userTenants,
 } from './members.ts';
+export {
+  checkSignupCode,
+  clientAddressHash,
+  noteTrialRefused,
+  SIGNUP_CODE_ATTEMPTS,
+  type SignupCodeCheck,
+  type SignupCodeDeps,
+  type SignupCodeSend,
+  sendSignupCode,
+  TRIAL_REFUSED_SECONDS,
+  trialWasRefused,
+} from './signup-code.ts';
 export type { AuthDeps, AuthEndpoint, AuthRouter, AuthSession, ClientAuth } from './types.ts';
 
 let shared: ClientAuth | undefined;
