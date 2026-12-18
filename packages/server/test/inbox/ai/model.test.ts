@@ -155,6 +155,41 @@ describe('the steps run by the AI SDK', () => {
   });
 });
 
+describe('the bounds runModelSteps shares with askModel (seventh merge of main)', () => {
+  const steps = (extra: Record<string, unknown> = {}) =>
+    runModelSteps({
+      system: 'You answer.',
+      messages,
+      tools: turnTools([]),
+      maxSteps: INBOX_MAX_STEPS,
+      ...extra,
+    });
+
+  it('sends the default output cap of 1024 and caps a larger ask at 16,000', async () => {
+    const model = new MockLanguageModelV4({ doGenerate: async () => textStep('Hi.') });
+    modelHooks.languageModel = model;
+    await steps();
+    await steps({ maxOutputTokens: 99_999 });
+    await steps({ maxOutputTokens: 77 });
+    expect(model.doGenerateCalls.map((c) => c.maxOutputTokens)).toEqual([1024, 16_000, 77]);
+  });
+
+  it('a timeout cancels the turn and maxRetries 0 asks the model once', async () => {
+    const model = new MockLanguageModelV4({
+      doGenerate: async (options) =>
+        new Promise<GenerateResult>((_resolve, reject) => {
+          options.abortSignal?.addEventListener('abort', () =>
+            reject(options.abortSignal?.reason ?? new Error('aborted')),
+          );
+        }),
+    });
+    modelHooks.languageModel = model;
+    await expect(steps({ timeoutMs: 20, maxRetries: 0 })).rejects.toThrow();
+    expect(model.doGenerateCalls).toHaveLength(1);
+    expect(model.doGenerateCalls[0]?.abortSignal?.aborted).toBe(true);
+  });
+});
+
 describe('the daily limit and the usage', () => {
   it('past a daily limit of 2 the third turn is refused before the model is asked', async () => {
     const model = new MockLanguageModelV4({ doGenerate: async () => textStep('Hello.') });

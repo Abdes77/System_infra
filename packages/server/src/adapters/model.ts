@@ -5,13 +5,16 @@
 //
 // `askModel` runs ONE turn and never executes a tool: the tools are declared without an
 // `execute`, the caller (procedures/ai.ts) runs them through the record store and calls again.
+// Optional bounds (a forced tool, the output cap, a signal, a timeout, the SDK's retries) go to
+// `generateText` as given; the mock ignores them.
 //
 // `runModelSteps` (QINB.42; owner, 14 December 2026: no own AI harness) is the other way: one
 // AI SDK `generateText` call with tools that carry their own `execute` and `stopWhen:
 // stepCountIs(maxSteps)`, so the SDK runs the steps, the tool calls and the retries; the last
 // step may not call a tool, so a turn always ends with text. Its model is `modelHooks.languageModel`
 // when a test set it, the Anthropic model of `AI_MODEL` with a key, and otherwise a stand-in built
-// with the SDK's `MockLanguageModelV4` that answers the text of the fixtures above.
+// with the SDK's `MockLanguageModelV4` that answers the text of the fixtures above. It takes the
+// same optional bounds as `askModel` (the output cap, signals, a timeout, the SDK's retries).
 import { createAnthropic } from '@ai-sdk/anthropic';
 import {
   generateText,
@@ -56,12 +59,23 @@ export interface AskModelInput {
   system: string;
   messages: readonly ModelMessage[];
   tools: ModelTools;
+  /** Forces the model to call this one tool (structured output); the model chooses when absent. */
+  toolChoice?: { tool: string };
   /** Asks for a structured answer: the turn's `object` matches this schema (AI SDK `Output.object`). */
   output?: z.ZodType;
-  /** Output-token limit of the turn; the default is `MAX_OUTPUT_TOKENS`. */
+  /**
+   * The most tokens the turn may write: `MAX_OUTPUT_TOKENS` (1024) when absent, never more than
+   * `MAX_OUTPUT_TOKENS_CAP`.
+   */
   maxOutputTokens?: number;
-  /** Cancels the live request. */
+  /** Cancels the turn (the caller's job or request ending). */
+  abortSignal?: AbortSignal;
+  /** Cancels the live request; combined with `abortSignal` and `timeoutMs` when several are given. */
   signal?: AbortSignal;
+  /** Cancels the turn after this many milliseconds, besides `abortSignal` and `signal`. */
+  timeoutMs?: number;
+  /** Retries of the AI SDK on a failed call; the SDK's default when absent. */
+  maxRetries?: number;
 }
 /** One model turn: a text, tool calls, or both, and the tokens it cost. */
 export interface ModelTurn {
@@ -76,6 +90,11 @@ export interface ModelTurn {
 }
 
 const MAX_OUTPUT_TOKENS = 1024;
+/**
+ * The ceiling of `maxOutputTokens`: a caller may ask for more than the default, not without end.
+ * It admits the largest limit a caller asks for (the evaluation judge of `@erp/ai-evals`, 16,000).
+ */
+const MAX_OUTPUT_TOKENS_CAP = 16_000;
 
 // ---------- mock ----------
 
@@ -215,6 +234,25 @@ function toSdkMessages(messages: readonly ModelMessage[]): SdkMessage[] {
   });
 }
 
+/** The output cap of a turn: the default when absent, at least 1, at most the ceiling. */
+function outputCap(asked: number | undefined): number {
+  if (asked === undefined || !Number.isFinite(asked)) return MAX_OUTPUT_TOKENS;
+  return Math.min(MAX_OUTPUT_TOKENS_CAP, Math.max(1, Math.floor(asked)));
+}
+
+/** The cancelling bounds a caller may give; `askModel` and `runModelSteps` take the same. */
+type CallBounds = Pick<AskModelInput, 'abortSignal' | 'signal' | 'timeoutMs'>;
+
+/** The caller's signals, its timeout, or all combined; nothing when the caller gave none. */
+function callSignal(input: CallBounds): { abortSignal?: AbortSignal } {
+  const signals: AbortSignal[] = [];
+  if (input.abortSignal) signals.push(input.abortSignal);
+  if (input.signal) signals.push(input.signal);
+  if (input.timeoutMs !== undefined) signals.push(AbortSignal.timeout(input.timeoutMs));
+  if (signals.length === 0) return {};
+  return { abortSignal: signals.length === 1 ? signals[0] : AbortSignal.any(signals) };
+}
+
 /** The Anthropic model of `AI_MODEL`; required as soon as a key is set, no default in code. */
 function anthropicModel(key: string): LanguageModel {
   const modelId = process.env.AI_MODEL;
@@ -239,9 +277,11 @@ async function liveTurn(input: AskModelInput, key: string): Promise<ModelTurn> {
     system: input.system,
     messages: toSdkMessages(input.messages),
     tools,
-    maxOutputTokens: input.maxOutputTokens ?? MAX_OUTPUT_TOKENS,
+    maxOutputTokens: outputCap(input.maxOutputTokens),
+    ...(input.toolChoice ? { toolChoice: { type: 'tool', toolName: input.toolChoice.tool } } : {}),
     ...(input.output ? { output: Output.object({ schema: input.output }) } : {}),
-    ...(input.signal ? { abortSignal: input.signal } : {}),
+    ...callSignal(input),
+    ...(input.maxRetries === undefined ? {} : { maxRetries: input.maxRetries }),
   });
   // A reply that does not match the schema makes `generateText` reject with
   // `NoObjectGeneratedError`. A turn that ends in tool calls has no structured answer yet
@@ -297,7 +337,14 @@ export interface ModelStepsInput {
   tools: ToolSet;
   /** The most model steps; the last one may not call a tool (`toolChoice: 'none'`). */
   maxSteps: number;
+  /** As `askModel`: the most tokens a step may write, `MAX_OUTPUT_TOKENS` when absent, capped. */
+  maxOutputTokens?: number;
+  /** As `askModel`: cancels the turn; combined with `signal` and `timeoutMs` when several are given. */
   abortSignal?: AbortSignal;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+  /** As `askModel`: retries of the AI SDK on a failed call; the SDK's default when absent. */
+  maxRetries?: number;
   /** Tokens spent so far, added to after every step, so a failed call still reports them. */
   spent?: { tokens: number };
 }
@@ -389,8 +436,9 @@ export async function runModelSteps(input: ModelStepsInput): Promise<ModelStepsR
     messages: input.messages,
     tools: input.tools,
     stopWhen: stepCountIs(input.maxSteps),
-    maxOutputTokens: MAX_OUTPUT_TOKENS,
-    ...(input.abortSignal ? { abortSignal: input.abortSignal } : {}),
+    maxOutputTokens: outputCap(input.maxOutputTokens),
+    ...callSignal(input),
+    ...(input.maxRetries === undefined ? {} : { maxRetries: input.maxRetries }),
     prepareStep: ({ stepNumber }) =>
       stepNumber >= input.maxSteps - 1
         ? { toolChoice: 'none', instructions: `${input.system}\n\n${LAST_STEP_NOTE}` }

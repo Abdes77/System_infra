@@ -846,7 +846,7 @@ describe('KINB7: no AI message after a member took over', () => {
 });
 
 describe("TINB3S10 review: the AI's handover never takes a member's hold over", () => {
-  it("F-34: a turn that fails on its last attempt after a member's hold keeps the hold the member's; the AI message queued before it is withheld", async () => {
+  it("F-36: a turn that fails on its last attempt after a member's hold keeps the hold the member's; the AI message queued before it is withheld", async () => {
     const w = await world();
     const from = unique('f29-');
     scripted([textStep(REPLY)]);

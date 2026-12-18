@@ -1,5 +1,7 @@
 VERDICT: FIX
 
+Note (seventh merge of main, 18 December 2026): TINB3's finding, F-34 since the third merge of main, is renumbered F-34 -> F-36, because track TKNW took F-34 and F-35 on main and F-36 is the next free id (docs/DECISIONS.md, "TINB3 seventh merge of main"). Where this review means TINB3's finding it now names it F-36.
+
 Independent review of the three merges of `main` into TINB3 after cbd554f9: 3d15a697 (T08D), f92a4eef (T11D) and d6ebebf5 (T10B). I did not see the work. I read `git show --remerge-diff` of each merge. For every file either parent changed since the merge base, I checked mechanically that every line that parent added is in the merge result. I diffed the two frozen-contract files against both parents of d6ebebf5, compared `docs/security/findings.json` and `findings.lock.json` with main (51dc3a2d), and ran the checks and tests below.
 
 ## Findings
@@ -17,7 +19,7 @@ Independent review of the three merges of `main` into TINB3 after cbd554f9: 3d15
 - **`packages/config/src/features.ts` and the contract test's "feature keys" case.** Compared with main, the only difference is `inbox.ai.reply` appended last. Compared with TINB3, the only difference is `reports.pages` and `reports.export` inserted before it. So main's keys come first and `inbox.ai.reply` is last.
   - The test title now ends "…then the schedule keys schedule.core and schedule.calendly, then reports.pages and reports.export, then the AI reply key inbox.ai.reply, re-exported unchanged from @erp/config". It names every key of both sides.
   - Keys start off: no plan, seed, migration or template in `packages/*/src`, `packages/db/migrations`, `tools` or `templates` grants `inbox.ai.reply`, `reports.pages` or `reports.export`. The only lists are the features of procedures, jobs, blocks and notification kinds.
-- **Findings:** the ids are F-01 to F-33 exactly as on main, with every entry byte-identical to main. F-34 is TINB3S10's only finding. The lock file differs from main only by the F-34 entry.
+- **Findings:** the ids are F-01 to F-33 exactly as on main, with every entry byte-identical to main. F-36 (F-34 at these merges) is TINB3S10's only finding. The lock file differs from main only by the F-36 entry.
 - **Working tree before my changes:** clean at d6ebebf5.
 
 ## Commands run

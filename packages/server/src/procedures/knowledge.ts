@@ -1,0 +1,239 @@
+// `knowledge`: the knowledge base's procedures (docs/design/part-37.md section 4; autobuild/SPEC.md
+// Q37.8). The request path has checked the procedure's feature key (`knowledge.crawl` for the
+// source, `knowledge.core` for the facts and the search) and, for every procedure but
+// `knowledge.search`, the grant `customize` before a handler runs. The handlers are thin: the
+// source store (`../knowledge/sources.ts`), the fact store (`../knowledge/items.ts`) and the
+// retrieval (`../knowledge/retrieve.ts`) do the work in the caller's tenant only, so an id of
+// another tenant is `NOT_FOUND` and changes nothing.
+//
+// The daily crawl cap: at most `CRAWLS_PER_DAY` crawls of one site per UTC day, the first crawl
+// of `add` included, counted with the shared request counter (`countRequest` of
+// `../auth/rate-limit.ts`, as `countDaily` of `ai.ts`). The key names the tenant, the site's bare
+// host (`siteHosts`: `www.` and its twin are one site) and the day, never the source id, so
+// removing and adding the source again does not reset it. It is counted after the checks that
+// refuse the call anyway (an id of another tenant, a crawl under way, an address the gate
+// refuses, a second source) and before the write.
+//
+// Answers carry no person id (`edited` is a boolean), no job payload and no page text.
+import { authDb, ValidationError } from '@erp/db';
+import { siteHosts } from '@erp/knowledge';
+import { egress } from '../adapters/egress.ts';
+import { countRequest } from '../auth/rate-limit.ts';
+import { KnowledgeConflictError, KnowledgeNotFoundError } from '../knowledge/errors.ts';
+import {
+  archiveItem,
+  createItem,
+  type KnowledgeItem,
+  listItems,
+  pinItem,
+  updateItem,
+} from '../knowledge/items.ts';
+import { retrieveKnowledge } from '../knowledge/retrieve.ts';
+import { siteOf, sitePolicy } from '../knowledge/site.ts';
+import {
+  addSource,
+  CRAWL_STALE_MINUTES,
+  type KnowledgeSource,
+  listSources,
+  MAX_SOURCE_URL,
+  readSource,
+  removeSource,
+  requestCrawl,
+} from '../knowledge/sources.ts';
+import { tenantContext } from '../middleware/context.ts';
+import { impl } from './base.ts';
+
+/** The crawls of one site a tenant may ask for in one UTC day (the first crawl of `add` counts). */
+export const CRAWLS_PER_DAY = 3;
+const DAY_SECONDS = 86_400;
+
+type Raise = Record<string, (options?: { data?: unknown }) => Error>;
+
+/** The contract's error for a refusal of the knowledge store; anything else is thrown as it is. */
+function mapped(errors: unknown, error: unknown): unknown {
+  const raise = errors as Raise;
+  if (error instanceof ValidationError) {
+    return raise.VALIDATION?.({ data: { issues: error.issues } }) ?? error;
+  }
+  if (error instanceof KnowledgeConflictError) {
+    return raise.CONFLICT?.({ data: { reason: error.reason } }) ?? error;
+  }
+  if (error instanceof KnowledgeNotFoundError) return raise.NOT_FOUND?.() ?? error;
+  return error;
+}
+
+/** Runs a store call and answers its refusals with the contract's errors. */
+async function guarded<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    throw mapped(errors, error);
+  }
+}
+
+const iso = (at: Date | null): string | null => (at === null ? null : at.toISOString());
+
+/** A source as the contract answers it: no person, no crawl start time. */
+function sourceOut(s: KnowledgeSource) {
+  return {
+    id: s.id,
+    kind: s.kind,
+    url: s.url,
+    host: s.host,
+    status: s.status,
+    lastCrawlAt: iso(s.lastCrawlAt),
+    lastErrorCode: s.lastErrorCode,
+    pagesFound: s.pagesFound,
+    version: s.version,
+    createdAt: s.createdAt.toISOString(),
+    updatedAt: s.updatedAt.toISOString(),
+  };
+}
+
+/** A fact as the contract answers it: `edited` and `archived` as booleans, no person, no key. */
+function itemOut(i: KnowledgeItem) {
+  return {
+    id: i.id,
+    sourceId: i.sourceId,
+    origin: i.origin,
+    category: i.category,
+    title: i.title,
+    content: i.content,
+    quote: i.quote,
+    pageUrl: i.pageUrl,
+    pinned: i.pinned,
+    archived: i.archivedAt !== null,
+    edited: i.editedBy !== null,
+    position: i.position,
+    version: i.version,
+    createdAt: i.createdAt.toISOString(),
+    updatedAt: i.updatedAt.toISOString(),
+  };
+}
+
+/** A crawl queued or under way that started less than `CRAWL_STALE_MINUTES` ago. */
+function crawlRunning(s: KnowledgeSource, now = Date.now()): boolean {
+  return (
+    (s.status === 'queued' || s.status === 'crawling') &&
+    s.crawlStartedAt !== null &&
+    s.crawlStartedAt.getTime() > now - CRAWL_STALE_MINUTES * 60_000
+  );
+}
+
+/**
+ * Counts one crawl of the site of `host` for the tenant today; refuses with
+ * `knowledge_crawl_limit` at `path` when the day's `CRAWLS_PER_DAY` are used up.
+ */
+async function countCrawl(
+  tenantId: string,
+  host: string,
+  path: 'id' | 'url',
+  at: Date = new Date(),
+): Promise<void> {
+  const [site] = siteHosts(host);
+  const day = at.toISOString().slice(0, 10);
+  const decision = await countRequest(
+    authDb(),
+    'auth',
+    `knowledge-crawl:${tenantId}:${site}:${day}`,
+    {
+      window: DAY_SECONDS,
+      max: CRAWLS_PER_DAY,
+    },
+  );
+  if (!decision.allowed) throw new ValidationError([{ path, code: 'knowledge_crawl_limit' }]);
+}
+
+export const knowledge = {
+  sources: {
+    list: impl.knowledge.sources.list.handler(async ({ context }) => {
+      const t = tenantContext(context);
+      return { sources: (await listSources(t.db)).map(sourceOut) };
+    }),
+
+    add: impl.knowledge.sources.add.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        // An address `addSource` refuses (no website, the gate's refusal, too long) is refused
+        // there without counting; so is a second source.
+        const site = siteOf(input.url);
+        if (
+          site !== null &&
+          egress().check(site.url, sitePolicy(site)).ok &&
+          [...site.url].length <= MAX_SOURCE_URL
+        ) {
+          if ((await listSources(t.db)).length > 0) {
+            throw new ValidationError([{ path: 'url', code: 'knowledge_one_source' }]);
+          }
+          await countCrawl(t.db.tenantId, site.host, 'url');
+        }
+        return sourceOut(await addSource(t.db, t.actor, { url: input.url }));
+      });
+    }),
+
+    remove: impl.knowledge.sources.remove.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        await removeSource(t.db, t.actor, { id: input.id, expectedVersion: input.expectedVersion });
+        return { removed: true as const };
+      });
+    }),
+
+    crawl: impl.knowledge.sources.crawl.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        const source = await readSource(t.db, input.id);
+        if (source === null) throw new KnowledgeNotFoundError();
+        if (crawlRunning(source)) {
+          throw new ValidationError([{ path: 'id', code: 'knowledge_crawl_running' }]);
+        }
+        await countCrawl(t.db.tenantId, source.host, 'id');
+        return sourceOut(await requestCrawl(t.db, t.actor, { id: source.id }));
+      });
+    }),
+  },
+
+  items: {
+    list: impl.knowledge.items.list.handler(async ({ context, input }) => {
+      const t = tenantContext(context);
+      const items = await listItems(t.db, {
+        category: input.category,
+        includeArchived: input.includeArchived,
+      });
+      return { items: items.map(itemOut) };
+    }),
+
+    create: impl.knowledge.items.create.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => itemOut(await createItem(t.db, t.actor, input)));
+    }),
+
+    update: impl.knowledge.items.update.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => itemOut(await updateItem(t.db, t.actor, input)));
+    }),
+
+    archive: impl.knowledge.items.archive.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => itemOut(await archiveItem(t.db, t.actor, input)));
+    }),
+
+    pin: impl.knowledge.items.pin.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => itemOut(await pinItem(t.db, t.actor, input)));
+    }),
+  },
+
+  search: impl.knowledge.search.handler(async ({ context, input }) => {
+    const t = tenantContext(context);
+    const facts = await retrieveKnowledge(t.db.tenantId, input.query, { limit: input.limit });
+    return {
+      facts: facts.map((f) => ({
+        id: f.id,
+        category: f.category,
+        title: f.title,
+        content: f.content,
+      })),
+    };
+  }),
+};

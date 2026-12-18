@@ -29,6 +29,7 @@
     "@erp/egress": "workspace:*",
     "@erp/formula": "workspace:*",
     "@erp/jobs": "workspace:*",
+    "@erp/knowledge": "workspace:*",
     "@erp/money": "workspace:*",
     "@erp/permissions": "workspace:*",
     "@erp/print": "workspace:*",

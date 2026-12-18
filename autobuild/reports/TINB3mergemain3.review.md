@@ -1,5 +1,7 @@
 VERDICT: PASS
 
+Note (seventh merge of main, 18 December 2026): TINB3's finding, F-34 since the third merge of main, is renumbered F-34 -> F-36, because track TKNW took F-34 and F-35 on main and F-36 is the next free id (docs/DECISIONS.md, "TINB3 seventh merge of main"). Where this review means TINB3's finding it now names it F-36.
+
 Independent review of the merge resolution in cbd554f9 (TINB3, third merge of `main`, which brings track TSCH). I did not see the work. I read `git show --remerge-diff cbd554f9`, `git diff cbd554f9^2 cbd554f9`, `git diff bf09071e cbd554f9`, the files changed on both sides since the merge base, and the two "TINB3 third merge of main" lines at the end of `docs/DECISIONS.md`.
 
 ## Findings
@@ -7,7 +9,7 @@ Independent review of the merge resolution in cbd554f9 (TINB3, third merge of `m
 - **SHOULD, fixed: the shared module's optional rule had no test of its own.** The optional behaviour that moved into `packages/server/src/binding/by-keys.ts` was tested only through the inbox's `ai_state`, which is a `choice` field with no target. Nothing tested an optional **reference**, where the target check applies. Nothing tested a malformed stored optional id. Nothing tested that `withoutGoneOptionalByKeys` leaves its input unchanged. And nothing showed that the same cases still give issues, stale keys and missing keys when a rule has no `optional` marker, which is the schedule's case. I added `packages/server/test/binding/by-keys.test.ts`: 9 pure cases on a spec that is neither the inbox's nor the schedule's.
   - To check that the cases really test the behaviour, I removed the optional handling from `parseStored` and `staleKeysByKeys` and ran the test. 2 cases failed. I then restored the file; `git diff` of `by-keys.ts` is empty.
   - No production code changed.
-- **SHOULD, not changed (outside this merge):** the line "TINB3 second merge of main (findings)" in `docs/DECISIONS.md` says F-33 and F-34 were reserved for track TKNW. Main has since given F-33 to TSCH, and this merge gives F-34 to TINB3, using the "next free id after main" rule its record line cites. So TKNW has to take the next free ids when it merges. This needs nothing from this merge.
+- **SHOULD, not changed (outside this merge):** the line "TINB3 second merge of main (findings)" in `docs/DECISIONS.md` says F-33 and F-34 were reserved for track TKNW. Main has since given F-33 to TSCH, and this merge gives F-34 to TINB3, using the "next free id after main" rule its record line cites. So TKNW has to take the next free ids when it merges. (It did not: TKNW took F-34 and F-35 on main, and at the seventh merge of main TINB3's finding became F-36.) This needs nothing from this merge.
 
 No MUST findings.
 
@@ -35,14 +37,14 @@ No MUST findings.
 
 **Finding ids.**
 - In `findings.json` and `findings.lock.json`, F-1 to F-33 are equal to main's, compared entry by entry in the same order, and the diff against main has only added lines.
-- F-34 is TINB3's former F-35 with only the id changed.
-- "F-35" is left only in older DECISIONS lines (history) and in the renumbering notes of the earlier review reports. Code, tests, BUILD_REPORT, ARCHITECTURE and the findings files say F-34.
+- F-36 (F-34 at this merge) is TINB3's former F-35 with only the id changed.
+- "F-35" is left only in older DECISIONS lines (history) and in the renumbering notes of the earlier review reports. Code, tests, BUILD_REPORT, ARCHITECTURE and the findings files say F-36 (F-34 at this merge).
 - In BUILD_REPORT, the only line of main that changed is the regenerated security line.
 
 **Nothing dropped.** I compared the merge with each parent, listing removed lines:
 - Every line of main that disappears is either the regenerated security line or the inbox comment in `schema/tenant.ts`, which TINB3 extended.
 - Every line of TINB3 that disappears is one of:
-  - an F-35 renumbered to F-34,
+  - an F-35 renumbered to F-34 (F-36 since the seventh merge),
   - a count that was recounted,
   - the inbox's own copy of the binding code, now delegated,
   - the inbox store wrapper that main had already moved to `restrictStore`,

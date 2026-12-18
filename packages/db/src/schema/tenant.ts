@@ -1601,6 +1601,137 @@ export const scheduleCalendly = tenantSchema.table(
   ],
 );
 
+// Knowledge base (TKNW, migrations 3700 to 3702, docs/design/part-37.md section 3).
+const tsvector = customType<{ data: string; driverData: string }>({
+  dataType: () => 'tsvector',
+});
+
+/** A website the crawl reads; `host` is lower case as entered, one source per host. */
+export const knowledgeSources = tenantSchema.table(
+  'knowledge_sources',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    kind: text('kind').notNull().default('website'),
+    url: text('url').notNull(),
+    host: text('host').notNull(),
+    status: text('status').notNull().default('idle'),
+    crawlStartedAt: at('crawl_started_at'),
+    lastCrawlAt: at('last_crawl_at'),
+    /** Crawl errors only; extraction problems stay on the page. */
+    lastErrorCode: text('last_error_code'),
+    pagesFound: integer('pages_found').notNull().default(0),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('knowledge_sources_kind_check', sql`${t.kind} in ('website')`),
+    check('knowledge_sources_url_https', sql`${t.url} like 'https://%'`),
+    check('knowledge_sources_url_len', sql`char_length(${t.url}) between 1 and 300`),
+    check('knowledge_sources_host_lower', sql`${t.host} = lower(${t.host})`),
+    check('knowledge_sources_host_len', sql`char_length(${t.host}) between 1 and 253`),
+    check(
+      'knowledge_sources_status_check',
+      sql`${t.status} in ('idle', 'queued', 'crawling', 'ready', 'failed')`,
+    ),
+    check('knowledge_sources_error_len', sql`char_length(${t.lastErrorCode}) <= 64`),
+    check('knowledge_sources_pages_found_check', sql`${t.pagesFound} >= 0`),
+    uniqueIndex('knowledge_sources_host_idx').on(t.tenantId, t.host),
+  ],
+);
+
+/**
+ * A fact of the tenant's business (a module row, not a record). A website fact carries its
+ * source, quote and stable `key`; `editedBy` marks a fact a person edited or archived, which a
+ * crawl never changes. `search` is generated from title and content.
+ */
+export const knowledgeItems = tenantSchema.table(
+  'knowledge_items',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    sourceId: uuid('source_id'),
+    origin: text('origin').notNull(),
+    category: text('category').notNull(),
+    title: text('title').notNull(),
+    content: text('content').notNull(),
+    quote: text('quote'),
+    pageUrl: text('page_url'),
+    key: text('key'),
+    pinned: boolean('pinned').notNull().default(false),
+    archivedAt: at('archived_at'),
+    editedBy: uuid('edited_by'),
+    position: integer('position').notNull().default(0),
+    search: tsvector('search').generatedAlwaysAs(
+      sql`to_tsvector('simple', title || ' ' || content)`,
+    ),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('knowledge_items_origin_check', sql`${t.origin} in ('manual', 'website', 'import')`),
+    check(
+      'knowledge_items_category_check',
+      sql`${t.category} in ('services', 'service_area', 'hours', 'licenses', 'warranties', 'financing', 'team', 'brands', 'reviews', 'differentiators', 'pricing', 'policies', 'faq', 'other')`,
+    ),
+    check('knowledge_items_title_len', sql`char_length(${t.title}) between 1 and 200`),
+    check('knowledge_items_content_len', sql`char_length(${t.content}) between 1 and 4000`),
+    check('knowledge_items_quote_len', sql`char_length(${t.quote}) <= 500`),
+    check('knowledge_items_page_url_len', sql`char_length(${t.pageUrl}) <= 300`),
+    check('knowledge_items_key_len', sql`char_length(${t.key}) <= 160`),
+    check(
+      'knowledge_items_website_check',
+      sql`${t.origin} <> 'website' or (${t.sourceId} is not null and ${t.quote} is not null and ${t.key} is not null)`,
+    ),
+    index('knowledge_items_search_idx').using('gin', t.search),
+    index('knowledge_items_category_idx')
+      .on(t.tenantId, t.category, t.position)
+      .where(sql`${t.archivedAt} is null`),
+    uniqueIndex('knowledge_items_key_idx')
+      .on(t.tenantId, t.sourceId, t.key)
+      .where(sql`${t.key} is not null`),
+  ],
+);
+
+/** The crawl's frontier: one row per page of a source, keyed by the sha256 of `pageKey(url)`. */
+export const knowledgeCrawlPages = tenantSchema.table(
+  'knowledge_crawl_pages',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    sourceId: uuid('source_id').notNull(),
+    urlHash: text('url_hash').notNull(),
+    url: text('url').notNull(),
+    state: text('state').notNull().default('queued'),
+    depth: smallint('depth').notNull().default(0),
+    fetchedAt: at('fetched_at'),
+    /** Hash of the page text last read; null or different means changed. */
+    contentHash: text('content_hash'),
+    /** A crawl code or an extraction code. */
+    errorCode: text('error_code'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.sourceId, t.urlHash] }),
+    check('knowledge_crawl_pages_url_hash_check', sql`${t.urlHash} ~ '^[0-9a-f]{64}$'`),
+    check('knowledge_crawl_pages_url_len', sql`char_length(${t.url}) between 1 and 300`),
+    check(
+      'knowledge_crawl_pages_state_check',
+      sql`${t.state} in ('queued', 'read', 'unchanged', 'disallowed', 'off_site', 'failed')`,
+    ),
+    check('knowledge_crawl_pages_depth_check', sql`${t.depth} between 0 and 3`),
+    check('knowledge_crawl_pages_content_hash_check', sql`${t.contentHash} ~ '^[0-9a-f]{64}$'`),
+    check('knowledge_crawl_pages_error_len', sql`char_length(${t.errorCode}) <= 64`),
+    index('knowledge_crawl_pages_state_idx').on(t.tenantId, t.sourceId, t.state),
+  ],
+);
+
 // Comments and timeline entries (part 7, migrations 0720 and 0721).
 export const comments = tenantSchema.table(
   'comments',

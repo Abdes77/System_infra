@@ -364,12 +364,34 @@
   },
   {
     "id": "F-34",
+    "title": "A person's edit or archive of a website fact that committed during an extraction's store could be overwritten by the crawl",
+    "severity": "low",
+    "boundary": "Knowledge base: website facts and a person's edits (part 37)",
+    "where": "packages/server/src/knowledge/extract.ts (storeWebsiteFacts)",
+    "fix": "Closed in the independent whole-track review TKNWS11: the in-place update of a website fact by the extraction repeats `edited_by is null` in its own WHERE and returns the row, so PostgreSQL re-checks the row's newest version after waiting for a person's transaction; a fact a person edited or archived meanwhile is kept (`kept` in the audit) and never changed by the crawl (autobuild/SPEC.md Q37.4).",
+    "test": "packages/server/test/knowledge/extract.test.ts (F-34: a person's edit and archive held open until the store's update waits for them: both kept as the person left them, `updated: 0, kept: 2`)",
+    "step": "TKNWS11",
+    "closedBy": "packages/server/test/knowledge/extract.test.ts"
+  },
+  {
+    "id": "F-35",
+    "title": "A crawl slice could read more than its 16 MiB when calls were cut off mid-answer",
+    "severity": "low",
+    "boundary": "Calls out through the gate: the crawl's limits (part 37, M2)",
+    "where": "packages/server/src/knowledge/crawl.ts (crawlSlice)",
+    "fix": "Closed in the independent whole-track review TKNWS11: a call the gate ends after it may have read part of the answer (`timeout`, `connect_failed`, as before `response_too_large`) counts the whole per-call answer limit against the slice's `maxBytes`, so no call starts whose answer could pass the slice's bytes whatever the earlier calls ended with.",
+    "test": "packages/server/test/knowledge/crawl.test.ts (F-35: pages cut off by timeouts and lost connections with room for three answers: three calls, the fourth never started)",
+    "step": "TKNWS11",
+    "closedBy": "packages/server/test/knowledge/crawl.test.ts"
+  },
+  {
+    "id": "F-36",
     "title": "A failed AI turn turned a member's hold into the AI's own, so an AI message queued before the takeover was sent",
     "severity": "medium",
     "boundary": "The inbox's AI acting on a conversation (TINB3)",
     "where": "packages/server/src/inbox/ai/reply/commit.ts (handOver, recordFailure)",
     "fix": "The AI's handover (`handOver` of the reply commit) set the thread's hold to reason `ai`, by nobody, whatever hold it found. `recordFailure` (a turn's last attempt failed) hands over without the turn's pause check, so a member's live hold on the same thread, written while the model ran, became the AI's own; the send-time withhold ignores a hold of reason `ai`, so an AI message queued before the member took over was sent after the member's hold committed (QINB.47, D13, KINB7). `handOver` now keeps the reason and the member of a live hold that is not the AI's and only sets its end to 'infinity'.",
-    "test": "packages/server/test/inbox/ai/takeover.test.ts (F-34: an AI message is queued, the customer writes again, the member holds the lead while the model runs and the model fails on the last attempt: the turn is recorded failed, the hold stays the member's until released, and the send job withholds the AI message with the code takeover; nothing is delivered)",
+    "test": "packages/server/test/inbox/ai/takeover.test.ts (F-36: an AI message is queued, the customer writes again, the member holds the lead while the model runs and the model fails on the last attempt: the turn is recorded failed, the hold stays the member's until released, and the send job withholds the AI message with the code takeover; nothing is delivered)",
     "step": "TINB3S10",
     "closedBy": "packages/server/test/inbox/ai/takeover.test.ts"
   }
