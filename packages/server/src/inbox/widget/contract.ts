@@ -17,6 +17,27 @@ export const WIDGET_TEXT_MAX = 2000;
 /** The most messages one `listMessages` answers. */
 export const WIDGET_LIST_LIMIT = 100;
 
+/**
+ * True when a jsonb column can hold the text: PostgreSQL refuses U+0000 and half of a surrogate
+ * pair, so such a text from a visitor is refused by the shape instead of failing in the database.
+ */
+export function isStorableText(text: string): boolean {
+  for (const character of text) {
+    const point = character.codePointAt(0) ?? 0;
+    if (point === 0 || (point >= 0xd800 && point <= 0xdfff)) return false;
+  }
+  return true;
+}
+
+/** Whether the text holds a C0 or C1 control character (a name is one line of plain text). */
+function hasControl(text: string): boolean {
+  for (const character of text) {
+    const point = character.codePointAt(0) ?? 0;
+    if (point < 0x20 || (point >= 0x7f && point <= 0x9f)) return true;
+  }
+  return false;
+}
+
 /** A token as the browser holds it. */
 export const WidgetToken = z.string().min(1).max(WIDGET_TOKEN_MAX_LENGTH);
 
@@ -30,6 +51,7 @@ export const WidgetSessionBody = z
       .trim()
       .min(1)
       .max(80)
+      .refine((name) => isStorableText(name) && !hasControl(name.replace(/\s/g, ' ')))
       .transform((name) => name.replace(/\s+/g, ' '))
       .optional(),
     email: z.string().trim().toLowerCase().max(254).pipe(z.email()).optional(),
@@ -58,7 +80,7 @@ export type WidgetSessionAnswer = z.infer<typeof WidgetSessionAnswer>;
 /** `POST /api/inbox/widget/messages`: text, a started upload, or both. */
 export const WidgetMessageBody = z
   .object({
-    text: z.string().trim().max(WIDGET_TEXT_MAX).optional(),
+    text: z.string().trim().max(WIDGET_TEXT_MAX).refine(isStorableText).optional(),
     fileId: Uuid.optional(),
   })
   .strict()

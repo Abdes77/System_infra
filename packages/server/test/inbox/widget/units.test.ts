@@ -230,6 +230,17 @@ describe('public keys and settings', () => {
     expect(WidgetMessageBody.safeParse({ text: '   ' }).success).toBe(false);
     expect(WidgetMessageBody.safeParse({ text: 'x'.repeat(2001) }).success).toBe(false);
     expect(WidgetMessageBody.safeParse({ text: 'x'.repeat(2000) }).success).toBe(true);
+    // Text a jsonb column cannot hold (U+0000, half a surrogate pair) is refused by the shape,
+    // never left to fail in the database; a name is one line without control characters.
+    expect(WidgetMessageBody.safeParse({ text: 'a\u0000b' }).success).toBe(false);
+    expect(WidgetMessageBody.safeParse({ text: 'a\ud800b' }).success).toBe(false);
+    expect(WidgetMessageBody.parse({ text: 'line one\nline two 😀' })).toEqual({
+      text: 'line one\nline two 😀',
+    });
+    expect(WidgetSessionBody.safeParse({ key: 'k', name: 'a\u0000b' }).success).toBe(false);
+    expect(WidgetSessionBody.safeParse({ key: 'k', name: 'a\udc00b' }).success).toBe(false);
+    expect(WidgetSessionBody.safeParse({ key: 'k', name: 'a\u0007b' }).success).toBe(false);
+    expect(WidgetSessionBody.parse({ key: 'k', name: 'Ann\nLee' }).name).toBe('Ann Lee');
   });
 });
 

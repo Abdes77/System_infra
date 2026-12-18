@@ -251,6 +251,9 @@ describe('sessions', () => {
       }),
       await service.startSession({ key: chA.key, origin: null, address: address() }),
       await service.startSession({ key: chA.key, origin: SITE, address: null, email: 'no' }),
+      // A name a jsonb column cannot hold: the one refusal, never a database error.
+      await service.startSession({ key: chA.key, origin: SITE, address: null, name: 'a\u0000b' }),
+      await service.startSession({ key: chA.key, origin: SITE, address: null, name: 'a\ud800b' }),
     ];
     const paused = await widgetChannel(a, { status: 'paused' });
     outcomes.push(await service.startSession({ key: paused.key, origin: SITE, address: null }));
@@ -449,7 +452,15 @@ describe('messages', () => {
       },
     });
     expect(session?.last_message_at).not.toBeNull();
-    for (const body of [{ text: '' }, { text: 'x'.repeat(2001) }, {}, { fileId: 'nope' }]) {
+    for (const body of [
+      { text: '' },
+      { text: 'x'.repeat(2001) },
+      {},
+      { fileId: 'nope' },
+      // Text a jsonb column cannot hold: the one refusal, never a database error.
+      { text: 'a\u0000b' },
+      { text: 'a\ud800b' },
+    ]) {
       expect(await service.postMessage({ token: mine.token, origin: SITE, ...body })).toEqual(
         REFUSED,
       );
