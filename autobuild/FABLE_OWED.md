@@ -134,3 +134,4 @@ code).
 | T06A | T06AS01 | independent isolation review of migration 0600 (feed.ticks and its guard policies, the grants, feed.expire(), tenancy §1.9) (done on Opus at high) | git log --oneline --grep '^T06AS01' (6f4db326, 482d66db) |
 | T06A | T06AS02 | independent isolation review of the write path: writeFeed in commitChange and the tenancy §5.1 change with its contract test (done on Opus at high) | git log --oneline --grep '^T06AS02' |
 | T06A | T06AS03 | independent isolation review of the reader across tenants (readFeedHeads), bumpFeedEpoch as the migrator through commitChange, and the expiry job (done on Opus at high) | git log --oneline --grep '^T06AS03' |
+| T06A | T06AS04 | independent permissions review of changes.since (types only with read, ids only through getMany, subjects, reset rules) and the permissions.md §5.2 change (done on Opus at high) | git log --oneline --grep '^T06AS04' |
