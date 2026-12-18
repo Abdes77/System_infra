@@ -137,5 +137,8 @@
     "noLink": "This email has no link to the workspace. Sign in to {{workspace}} and open its billing page.",
     "closedNoLink": "The workspace is closed, so this email has no link to it.",
     "note": "You get this email because you are responsible for payment, or manage the members, of {{workspace}}."
+  },
+  "platformNotice": {
+    "linkHint": "Or open this link: {{link}}"
   }
 }

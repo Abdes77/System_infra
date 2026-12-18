@@ -1,0 +1,148 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-11T11:08:54Z",
+  "runner": "016VpDmobM2i6AWTcFaR34bm",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T10BS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T12:21:45Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10BS02": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-11T14:26:07Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10BS12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T15:53:36Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10BS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T14:06:10Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "dropped"
+    },
+    "T10BS13": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T15:11:40Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10BS04": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-17T17:02:18Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10BS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T18:14:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10BS06": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-17T19:37:35Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10BS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T20:31:57Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T10BS08": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-17T22:08:52Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10BS14": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-17T23:23:27Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10BS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T00:56:30Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10BS10": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "T10BS11": {
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-18T04:40:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10BS10a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-18T04:28:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    }
+  },
+  "known": [
+    "T10BS01",
+    "T10BS02",
+    "T10BS12",
+    "T10BS03",
+    "T10BS13",
+    "T10BS04",
+    "T10BS05",
+    "T10BS06",
+    "T10BS07",
+    "T10BS08",
+    "T10BS14",
+    "T10BS09",
+    "T10BS10a",
+    "T10BS11"
+  ],
+  "watchdog": "trig_01165y4GkJjAfg27P6YL7h5b",
+  "runner_started_at": "2026-12-11T11:09:01Z",
+  "taken_over_at": "2026-12-18T04:34:14Z",
+  "finished_at": "2026-12-18T04:40:16Z"
+}

@@ -2,7 +2,13 @@
 // createAuth builds it; authRouter is the only way an outside request reaches it; getSession reads
 // the session of a request; provisionOrganization is the only creator of organizations.
 
-import { createClientAuth, instanceOf, provisioning, SUPPORT_SESSION_SECONDS } from './instance.ts';
+import {
+  createClientAuth,
+  instanceOf,
+  provisioning,
+  SUPPORT_SESSION_SECONDS,
+  workspaceOf,
+} from './instance.ts';
 import { routerOver } from './router.ts';
 import type { AuthDeps, AuthRouter, AuthSession, ClientAuth } from './types.ts';
 
@@ -14,6 +20,12 @@ export {
   supportSessionEnd,
 } from './handoff.ts';
 export { CODE_SECONDS, SESSION_SECONDS, SUPPORT_SESSION_SECONDS } from './instance.ts';
+
+/**
+ * The staff workspace's address an instance was made for (`AuthDeps.workspace`, normalised), or
+ * null for an instance of every hostname (the shared one among them).
+ */
+export const authWorkspaceOf = workspaceOf;
 export {
   countSeats,
   findMember,
@@ -45,7 +57,14 @@ export {
   TRIAL_REFUSED_SECONDS,
   trialWasRefused,
 } from './signup-code.ts';
-export type { AuthDeps, AuthEndpoint, AuthRouter, AuthSession, ClientAuth } from './types.ts';
+export type {
+  AuthDeps,
+  AuthEndpoint,
+  AuthRouter,
+  AuthSession,
+  AuthWorkspace,
+  ClientAuth,
+} from './types.ts';
 
 let shared: ClientAuth | undefined;
 const sharedAuth = (): ClientAuth => {
@@ -53,7 +72,10 @@ const sharedAuth = (): ClientAuth => {
   return shared;
 };
 
-/** Builds the client instance. Without arguments the other functions share one instance. */
+/**
+ * Builds the client instance. Without arguments the other functions share one instance; with
+ * `workspace` the instance serves only that address (design part 19, 2.36).
+ */
 export function createAuth(deps?: AuthDeps): ClientAuth {
   if (deps === undefined) return sharedAuth();
   return createClientAuth(deps);
@@ -66,7 +88,8 @@ export function authRouter(auth?: ClientAuth): AuthRouter {
 
 /**
  * The session of a request's cookie, or null. A support session ends one hour after it was
- * created whatever its row says, so nothing that touched the row can make it last longer.
+ * created whatever its row says, so nothing that touched the row can make it last longer. The
+ * workspace's instance shows no session issued on another host than its own.
  */
 export async function getSession(request: Request, auth?: ClientAuth): Promise<AuthSession | null> {
   const instance = instanceOf(auth ?? sharedAuth());
@@ -77,6 +100,7 @@ export async function getSession(request: Request, auth?: ClientAuth): Promise<A
   const session = found.session as typeof found.session & {
     tenantId?: string | null;
     supportStaffId?: string | null;
+    host?: string | null;
   };
   const supportStaffId = session.supportStaffId ?? null;
   let expiresAt = new Date(session.expiresAt);
@@ -92,6 +116,7 @@ export async function getSession(request: Request, auth?: ClientAuth): Promise<A
     tenantId: session.tenantId ?? null,
     expiresAt,
     supportStaffId,
+    host: session.host ?? null,
   };
 }
 

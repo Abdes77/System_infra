@@ -127,6 +127,12 @@ export async function deleteTenant(
     await tx.query('delete from platform.inbox_routes where tenant_id = $1::uuid', [tenantId]);
     // Billing reminders (T06BS02b): no foreign key. `platform.trial_uses` stays on purpose.
     await tx.query('delete from platform.billing_notices where tenant_id = $1::uuid', [tenantId]);
+    // OAuth states (TOAUS01): they reference platform.tenants without a cascade.
+    await tx.query('delete from platform.oauth_states where tenant_id = $1::uuid', [tenantId]);
+    // Calendly routes (TSCHS03b): they reference platform.tenants without a cascade.
+    await tx.query('delete from platform.schedule_hook_routes where tenant_id = $1::uuid', [
+      tenantId,
+    ]);
     // Restore runs (part 38): the procedure refuses while one is open; one statement, so a real
     // run and its dry run go together.
     await tx.query('delete from platform.tenant_restore_runs where tenant_id = $1::uuid', [

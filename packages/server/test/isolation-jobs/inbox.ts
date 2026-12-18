@@ -25,6 +25,13 @@
 // A's routes through `platform_api.inbox_routes_of(A)` and A's channel rows, releases and claims
 // routes for A only, and writes A's channel rows. What it produced outside the tenant tables is
 // A's routes in `platform.inbox_routes`, which must name nothing of B or C.
+//
+// `inbox.reply` (TINB3S06) runs on `inbox.message.stored` and on its queued topic `job.inbox.reply`,
+// which name only a conversation id. It reads the thread row of that id in the run's tenant only:
+// A's events naming an id of A without a thread end without a write (A's AI settings are off, so
+// even A's own conversations would end there), and the same events naming B's record id or C's
+// tenant id find nothing in A: nothing of B or C is read, sent to a model or changed. It writes
+// tenant rows and records of A only, so it has no `produced`.
 import { platformApi } from '@erp/db';
 import type { JobInputs } from './types.ts';
 
@@ -33,6 +40,8 @@ const POLL_TOPIC = 'job.inbox.email.poll';
 const SEND_TOPIC = 'job.inbox.send';
 const SWEEP_TOPIC = 'job.inbox.sweep';
 const RECONCILE_TOPIC = 'job.inbox.routes.reconcile';
+const STORED_TOPIC = 'inbox.message.stored';
+const REPLY_TOPIC = 'job.inbox.reply';
 
 export const jobs: JobInputs = {
   'inbox.ingest': {
@@ -63,6 +72,15 @@ export const jobs: JobInputs = {
       { topic: SWEEP_TOPIC, payload: {} },
       { topic: SWEEP_TOPIC, payload: { tenantId: b.tenantId } },
       { topic: SWEEP_TOPIC, payload: { tenantId: c.tenantId } },
+    ],
+  },
+  'inbox.reply': {
+    events: ({ a, b, c }) => [
+      { topic: STORED_TOPIC, payload: { conversationId: a.recordId, direction: 'in' } },
+      { topic: REPLY_TOPIC, payload: { conversationId: a.recordId } },
+      { topic: STORED_TOPIC, payload: { conversationId: b.recordId, direction: 'in' } },
+      { topic: REPLY_TOPIC, payload: { conversationId: b.spareRecordId, tenantId: b.tenantId } },
+      { topic: REPLY_TOPIC, payload: { conversationId: c.tenantId } },
     ],
   },
   'inbox.routes.reconcile': {

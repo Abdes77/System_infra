@@ -9,7 +9,7 @@
 // - `signup.verify` with five wrong codes ends the signup; a signup whose offer needs a card is
 //   never marked `trial`; `provision_tenant` refuses a `started` signup;
 // - a trialing tenant reaches no `domains.custom` procedure and has its offer's limits, also
-//   outside the request path (mail: F-29).
+//   outside the request path (mail: F-37).
 // Nothing is mocked: the guard, the checks, the code store and the database functions run as in
 // production; only Stripe is the stand-in of tools/stripe-mock.
 import './faults.ts';
@@ -387,7 +387,7 @@ describe('T06B attack cases: a trialing tenant (design part 6, 5.3)', () => {
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });
 
-  it("T06B attack: a trialing tenant has the offer's limits (F-29): emailDomains.add is refused trial_no_domain", async () => {
+  it("T06B attack: a trialing tenant has the offer's limits (F-37): emailDomains.add is refused trial_no_domain", async () => {
     // The plan has no `email.external`: only the offer's limit refuses the domain.
     const runtime = await platformApi().tenant_runtime(w.a.ids.tenantId);
     expect(runtime?.limits['email.external']).toBeUndefined();
@@ -397,7 +397,7 @@ describe('T06B attack cases: a trialing tenant (design part 6, 5.3)', () => {
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });
 
-  it("T06B attack: a trialing tenant has the offer's limits outside the request path too (F-29): its external mail is held", async () => {
+  it("T06B attack: a trialing tenant has the offer's limits outside the request path too (F-37): its external mail is held", async () => {
     await freshEnv();
     try {
       const to = address();

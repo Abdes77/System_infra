@@ -70,7 +70,7 @@ export function allowanceIn(current: FeaturesAndLimits, billing: BillingState): 
 /**
  * The features and limits of a tenant for work outside the request path (mail, jobs): those of
  * its `tenant_runtime` row with its billing state applied as the request path applies it, so a
- * trial has its offer's limits (`email.external` 0 by default) there too (T06BS11, F-29). The
+ * trial has its offer's limits (`email.external` 0 by default) there too (T06BS11, F-37). The
  * seats of the subscription are not read: the request path adds them (`tenantLimits`).
  */
 export async function tenantAllowance(

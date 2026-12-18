@@ -9,6 +9,7 @@ import { authDb, getTenantDb, isReservedSubdomain, PlatformApiError, platformApi
 import { newId } from '@erp/db/id';
 import { isPlatformSubdomain, ProvisionError, provision } from '@erp/server';
 import { findOrCreateUser, listTenantMembers } from '@erp/server/auth';
+import type { HealthReasonCode } from '../fleet/rules.ts';
 import { impl } from './base.ts';
 import { effectiveDays } from './overrides.ts';
 import { workspaceOrigin } from './support.ts';
@@ -49,7 +50,26 @@ type ListRow = TenantRow & {
   created_text: string;
   name_key: string;
   last_active_day: string | null;
+  health_state: 'ok' | 'watch' | 'bad' | null;
+  health_reasons: HealthReasonRow[] | string | null;
 };
+type HealthReasonRow = { code: HealthReasonCode; metric?: string; value?: number; limit?: number };
+
+/** Codes and numbers only: the fields of a reason, nothing else of the stored JSON. */
+function healthOf(row: ListRow) {
+  if (row.health_state === null) return null;
+  const stored = row.health_reasons ?? [];
+  const reasons = typeof stored === 'string' ? (JSON.parse(stored) as HealthReasonRow[]) : stored;
+  return {
+    state: row.health_state,
+    reasons: reasons.map((r) => ({
+      code: r.code,
+      ...(typeof r.metric === 'string' ? { metric: r.metric } : {}),
+      ...(typeof r.value === 'number' ? { value: r.value } : {}),
+      ...(typeof r.limit === 'number' ? { limit: r.limit } : {}),
+    })),
+  };
+}
 
 /** `created_at::text` as PostgreSQL renders it (ISO date style), microseconds and offset kept. */
 const PG_TIME =
@@ -110,6 +130,14 @@ export const tenantsList = impl.tenants.list.handler(async ({ input, errors }) =
   if (input.planKey !== undefined) where.push(`t.plan_key = ${param(input.planKey)}`);
   if (input.region !== undefined) where.push(`t.region = ${param(input.region)}`);
   if (input.databaseId !== undefined) where.push(`t.database_id = ${param(input.databaseId)}`);
+  // Only an active tenant's snapshot counts: the filter narrows the rows `tenants.read` shows and
+  // never adds one (index `tenant_health_state_idx` on `(state, tenant_id)`).
+  if (input.health !== undefined) {
+    where.push(
+      `(t.status = 'active' and exists (select 1 from platform.tenant_health h
+                                         where h.tenant_id = t.id and h.state = ${param(input.health)}))`,
+    );
+  }
   const search = input.search?.trim() ?? '';
   if (search !== '') {
     const p = param(likePattern(search));
@@ -146,13 +174,15 @@ export const tenantsList = impl.tenants.list.handler(async ({ input, errors }) =
     `select p.id::text as id, p.name, p.subdomain, p.status, p.plan_key, p.region, p.database_id,
             p.created_at, p.created_at::text as created_text, p.name_key,
             (select to_char(max(u.day), 'YYYY-MM-DD') from platform.usage_daily u
-              where u.tenant_id = p.id and u.metric = 'api_calls') as last_active_day
+              where u.tenant_id = p.id and u.metric = 'api_calls') as last_active_day,
+            h.state as health_state, h.reasons as health_reasons
        from (select t.id, t.name, t.subdomain, t.status, t.plan_key, t.region, t.database_id,
                     t.created_at, lower(t.name) as name_key
                from platform.tenants t
                ${where.length > 0 ? `where ${where.join(' and ')}` : ''}
               order by ${innerOrder}
               limit ${limit + 1} offset ${offset}) p
+       left join platform.tenant_health h on h.tenant_id = p.id
       order by ${outerOrder}`,
     params,
   );
@@ -169,6 +199,7 @@ export const tenantsList = impl.tenants.list.handler(async ({ input, errors }) =
       region: row.region,
       databaseId: row.database_id,
       ...(row.last_active_day ? { lastActiveDay: row.last_active_day } : {}),
+      health: healthOf(row),
     })),
     total: count?.n ?? 0,
     nextCursor,

@@ -145,6 +145,22 @@ export const INBOX_CHANNEL_ERROR = defineNotificationKind({
 });
 
 /**
+ * An outside service refused to renew a connection's access (autobuild/SPEC.md Q37.64): raised by
+ * `markRefreshFailed` (`connectors/oauth/store.ts`) in the change that marks the refusal, for the
+ * tenant's administrators, only when the connection turns from working to refused, so a refusal
+ * found by a workflow's call and one found by the schedule `connections.oauth.refresh` notify
+ * alike. The subject holds the connection id and the failure code only.
+ */
+export const CONNECTIONS_OAUTH_FAILED = defineNotificationKind({
+  key: 'connections.oauth.failed',
+  feature: 'connectors.oauth',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'connections.oauth.failed.title',
+  bodyKey: 'connections.oauth.failed.body',
+  link: () => '/settings/connections',
+});
+
+/**
  * A customer wrote in a conversation (docs/design/part-36.md D14; QINB.16): raised by the ingest
  * (`inbox/ingest.ts`) in the change that stores the message, for the conversation's assignee (else
  * its lead's), only when that member may read the conversation now; one per conversation and hour
@@ -158,6 +174,21 @@ export const INBOX_MESSAGE_RECEIVED = defineNotificationKind({
   bodyKey: 'inbox.message.received.body',
 });
 
+/**
+ * The AI handed a conversation over to the team (docs/design/part-36.md D14; QINB.47, TINB3S07):
+ * raised in the change that hands over (`inbox/ai/reply/commit.ts` `handOver`: the handoff tool, a
+ * failed guard, the reply limit, the last failure) and, once a UTC day (`dedupeKey`
+ * `inbox.handoff:ai_limit:<day>`), when the tenant's daily AI limit stopped a turn. For the
+ * conversation's assignee when they may read it now, else the members with the update right on
+ * conversations who may read it. The record is the conversation; the subject holds its id only.
+ */
+export const INBOX_HANDOFF = defineNotificationKind({
+  key: 'inbox.handoff',
+  feature: 'inbox.ai.reply',
+  defaults: { inbox: true, email: 'instant', push: true },
+  titleKey: 'inbox.handoff.title',
+  bodyKey: 'inbox.handoff.body',
+});
 // The kinds of comments (docs/design/part-07.md 4.5, T07C): a comment's people are told once each,
 // with the first kind that fits them (`../comments/recipients.ts`). The notification holds the
 // comment's id only; its text never leaves the timeline (2.4).
@@ -184,4 +215,29 @@ export const COMMENT_ON_OWNED = defineNotificationKind({
   feature: 'records.comments',
   defaults: { inbox: true, email: 'digest', push: false },
   titleKey: 'comment.on_owned.title',
+});
+
+// The kinds of report exports (docs/design/part-10.md 2.25, 4.3 "Server"): the person who asked
+// for an export is told when the file is made or could not be made, in the change that marks the
+// output done or failed. The notification holds the output's id only and leads to "My files".
+
+/** Where a report notification leads: the person's files. */
+const outputsLink = (): string => '/outputs';
+
+/** A report export the person asked for is made. */
+export const REPORT_READY = defineNotificationKind({
+  key: 'report.ready',
+  feature: 'reports.export',
+  defaults: { inbox: true, email: 'off', push: false },
+  titleKey: 'report.ready.title',
+  link: outputsLink,
+});
+
+/** A report export the person asked for could not be made. */
+export const REPORT_FAILED = defineNotificationKind({
+  key: 'report.failed',
+  feature: 'reports.export',
+  defaults: { inbox: true, email: 'off', push: false },
+  titleKey: 'report.failed.title',
+  link: outputsLink,
 });

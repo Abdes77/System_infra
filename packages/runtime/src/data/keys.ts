@@ -27,7 +27,13 @@ export const totalsKey = (tenantId: string, q: TotalsQuery) =>
   [
     ...typeKey(tenantId, q.typeId),
     'totals',
-    { filter: q.filter ?? null, groupBy: q.groupBy ?? null, measures: q.measures },
+    {
+      filter: q.filter ?? null,
+      groupBy: q.groupBy ?? null,
+      // Only a two-level total carries `thenBy`, so a one-level total keeps the key it had.
+      ...(q.thenBy ? { thenBy: q.thenBy } : {}),
+      measures: q.measures,
+    },
   ] as const;
 
 export const labelsKey = (tenantId: string, typeId: string, ids: readonly string[]) =>
@@ -80,3 +86,14 @@ export const printEmailKey = (
 
 export const printOutputKey = (tenantId: string, outputId: string) =>
   [...printKey(tenantId), 'output', outputId] as const;
+
+// Formulas (`formulas.plans`, `records.computed`): `['formulas', tenantId, ...]`. Not under
+// `records`, so the device copy never stores them. The plans carry the configuration version they
+// were loaded for, so a new version loads them again.
+export const formulasKey = (tenantId: string) => ['formulas', tenantId] as const;
+
+export const plansKey = (tenantId: string, configVersion: number) =>
+  [...formulasKey(tenantId), 'plans', configVersion] as const;
+
+export const computedKey = (tenantId: string, typeId: string, ids: readonly string[]) =>
+  [...formulasKey(tenantId), 'computed', typeId, [...new Set(ids)].sort()] as const;

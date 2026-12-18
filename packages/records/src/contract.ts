@@ -173,9 +173,38 @@ export interface FieldDef {
   /** `reference` and `multiReference`: what happens when the target record is deleted. */
   onDelete?: 'clear' | 'block' | 'cascade';
   /** `text` only: the store numbers new records, `<prefix><number padded to digits>`. */
-  autoNumber?: { prefix?: string; digits?: number };
+  autoNumber?: {
+    prefix?: string;
+    digits?: number;
+    /** A number pattern (docs/design/part-07.md 2.27); never together with `prefix` or `digits`. */
+    pattern?: string;
+    /** A `date` field of the type whose value the pattern's date parts read. */
+    dateFieldId?: string;
+    /** A `choice` or `reference` field of the type: one counter per value. */
+    perFieldId?: string;
+  };
+  /**
+   * The value is computed by a formula; `type` is the result type, one of `text`, `number`,
+   * `money`, `boolean`, `date`, `dateTime` (docs/design/part-07.md 2.20, 2.21). `stored: true`
+   * keeps a value that reads other records in the record (mode `job`).
+   */
+  computed?: { formula: string; stored?: boolean };
+  /** A formula that gives the value of a new record that has none. */
+  defaultValue?: { formula: string };
+  /** A boolean formula: the field is shown when it is true. */
+  showWhen?: { formula: string };
   /** `orgUnit` only: `create` fills an empty value with the creator's primary unit (§6.8). */
   orgUnitDefault?: 'creator';
+}
+/** A rule of a record type: `check` is a boolean formula that must hold for a record to be saved. */
+export interface RecordRuleDef {
+  /** A lower-case UUID, unique within the type. */
+  id: string;
+  check: string;
+  /** The configuration's language map; the store never reads it. */
+  message: Record<string, string>;
+  /** The field the message is shown at. */
+  fieldId?: string;
 }
 export interface RecordTypeDef {
   id: string;
@@ -187,6 +216,8 @@ export interface RecordTypeDef {
   /** A text-class field whose value is the label of a record (`store.labels`). */
   labelFieldId?: string;
   fields: FieldDef[];
+  /** At most 50 (docs/design/part-07.md 4.6). */
+  rules?: RecordRuleDef[];
 }
 /** The record types and fields a store works with. */
 export interface SchemaView {
@@ -371,6 +402,11 @@ export interface TotalsQuery {
   typeId: string;
   filter?: Expr;
   groupBy?: GroupBy;
+  /**
+   * A second grouping (records.md §6.7) with the rules of `groupBy`, which it needs: the groups
+   * are then pairs of `key` and `key2`.
+   */
+  thenBy?: GroupBy;
   measures: Measure[];
   scope?: QueryScope;
   /**
@@ -388,12 +424,17 @@ export type MeasureValue = number | null | MoneyTotal[];
 export interface TotalsGroup {
   /** The group value; a period is its first day `YYYY-MM-DD`; `null` for rows without a value. */
   key: string | number | boolean | null;
+  /** The value of the second grouping, in the forms of `key`; present exactly with `thenBy`. */
+  key2?: string | number | boolean | null;
   /** One per measure, in the order of the query. */
   values: MeasureValue[];
 }
 export interface TotalsResult {
   groups: TotalsGroup[];
-  /** True when more than `TOTALS_GROUPS_MAX` groups exist and only the first are returned. */
+  /**
+   * True when more than `TOTALS_GROUPS_MAX` groups (pairs with `thenBy`) exist and only the first
+   * are returned.
+   */
   truncated: boolean;
   /**
    * Present (true) only on a result without `groupBy` whose every `count` value is capped at
@@ -479,7 +520,37 @@ export interface RecordStore {
    * fields the caller may see now. An unknown or unreadable record is `NotFoundError`.
    */
   history(typeId: string, id: string, options?: HistoryOptions): Promise<HistoryPage>;
+  /**
+   * records.md §1.9, docs/design/part-07.md 2.21, 4.7: for at most `GET_MANY_IDS_MAX` ids, the
+   * values of the type's fields computed on read (`read`), and of its `job` fields that are not
+   * ready (their stored value, `stale: true`), of the records the caller may read, computed under
+   * the caller's permissions. All of them, or those among `fieldIds`; an id the caller may not
+   * read is absent, and a field hidden from the caller is never computed nor answered.
+   */
+  computed(typeId: string, ids: string[], fieldIds?: string[]): Promise<ComputedValues>;
+  /**
+   * records.md §1.9, docs/design/part-07.md 4.7, 10.3: recomputes now, as the system, the `job`
+   * fields (values from other records) of the records among `ids` (at most `GET_MANY_IDS_MAX`)
+   * that the caller may read (`getMany`), with the `save` fields that read them, in one
+   * `commitChange`. Ids the caller may not read are skipped without a sign; more than 200 ids is
+   * a `ValidationError`. No version, history row or `record.*` event. A record that still counts
+   * a source moved to one of them in a stored rollup is recomputed in the same change.
+   */
+  recompute(typeId: string, ids: string[]): Promise<void>;
 }
+/**
+ * One value of `RecordStore.computed`: `null` for no value; `partial` when something the reader
+ * may not see was left out of its inputs; `error` the formula's evaluation error; `stale` for the
+ * stored value of a `job` field that is being recalculated.
+ */
+export interface ComputedValue {
+  value: FieldValue | null;
+  partial: boolean;
+  error?: string;
+  stale?: boolean;
+}
+/** `RecordStore.computed`: record id to field id to its value. */
+export type ComputedValues = Record<string, Record<string, ComputedValue>>;
 export interface RecordStoreDeps {
   db: TenantDb;
   schema: SchemaView;

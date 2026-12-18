@@ -8,6 +8,14 @@ import { withConn } from '@erp/db/testing';
 import { createTestEgress, startTestServer, type TestServer } from '@erp/egress/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
+import {
+  type ConnectorDef,
+  defineConnector,
+  getConnector,
+  readConnection,
+  storeTokens,
+} from '../../src/connectors/index.ts';
+import { openTokens } from '../../src/connectors/oauth/store.ts';
 import { testApp } from '../../src/testing.ts';
 import { type GrantWorkspace, grantWorkspace } from '../permissions/support.ts';
 import { answer, crmWorkspace, type Workspace } from './support.ts';
@@ -1006,5 +1014,219 @@ describe('one connection id in two workspaces', () => {
       'connection.test',
     ]);
     expect(JSON.stringify(trail)).not.toContain(OTHER_TOKEN);
+  });
+});
+
+describe('OAuth tokens on a connection (TOAUS03)', () => {
+  // A connector of this test only: OAuth on the fixed host API, a secret of the administrator's
+  // and the settings `auth` and `authHeader`, whose change moves the connection.
+  const oauthDef: ConnectorDef =
+    getConnector('conntest_oauth') ??
+    defineConnector({
+      key: 'conntest_oauth',
+      feature: 'connectors.http',
+      nameKey: 'connectors:conntest.name',
+      hosts: { fixed: [API] },
+      settings: [
+        {
+          name: 'auth',
+          type: 'choice',
+          options: ['bearer', 'header'],
+          labelKey: 'connectors:conntest.auth',
+        },
+        { name: 'authHeader', type: 'text', labelKey: 'connectors:conntest.authHeader' },
+      ],
+      secrets: [{ name: 'token', labelKey: 'connectors:conntest.token' }],
+      operations: [
+        {
+          key: 'me',
+          labelKey: 'connectors:conntest.me',
+          input: [],
+          output: [],
+          build: () => ({ method: 'GET', url: `https://${API}/me` }),
+          read: () => ({}),
+        },
+      ],
+      oauth: {
+        flow: 'code',
+        authorizeUrl: `https://${API}/authorize`,
+        tokenUrl: `https://${API}/token`,
+        scopes: ['me.read'],
+        clientIdEnv: 'OAUTH_CONNTEST_CLIENT_ID',
+        clientSecretEnv: 'OAUTH_CONNTEST_CLIENT_SECRET',
+      },
+    });
+  const ACCESS = 'oauth-access-planted-0c9e1f';
+  const REFRESH = 'oauth-refresh-planted-7a2d44';
+  const RESERVED = [
+    'oauthAccessToken',
+    'oauthRefreshToken',
+    'oauthClientBasic',
+    'oauthClientSecret',
+  ];
+
+  /** An OAuth connection made through `connections.create`, signed in by the token store. */
+  async function signedIn(secrets: Record<string, string> = {}) {
+    const input = {
+      id: newId(),
+      key: `o_${tag()}`,
+      name: 'OAuth vendor',
+      connector: oauthDef.key,
+      settings: { auth: 'bearer' },
+      secrets,
+    };
+    const res = await call<{ id: string; version: number }>('connections.create', input);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    await storeTokens(
+      ws.db,
+      { userId: ws.members.admin.userId, staffId: null, requestId: `req-${tag()}` },
+      {
+        connectionId: input.id,
+        flow: 'code',
+        tokens: {
+          accessToken: ACCESS,
+          refreshToken: REFRESH,
+          expiresAt: new Date(Date.now() + 3_600_000),
+          scopes: ['me.read'],
+        },
+        kind: 'connect',
+      },
+    );
+    return input.id;
+  }
+
+  /** The OAuth rows of a connection as the migrator sees them. */
+  async function oauthRowsOf(id: string) {
+    return withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+      const rows = await c.query(
+        'select connection_id from tenant.integration_oauth where connection_id = $1::uuid',
+        [id],
+      );
+      await c.query('commit');
+      return rows;
+    });
+  }
+
+  const tokensOf = async (id: string) => {
+    const row = await readConnection(ws.db, id);
+    if (row === null) throw new Error('no such connection');
+    return { names: row.secretNames, tokens: openTokens(row, oauthDef) };
+  };
+
+  it('removes the OAuth row with the connection', async () => {
+    const id = await signedIn();
+    expect(await oauthRowsOf(id)).toHaveLength(1);
+    expect((await call('connections.remove', { id })).status).toBe(200);
+    expect(await oauthRowsOf(id)).toEqual([]);
+    expect((await rowsOf(id)).conn).toBeUndefined();
+  });
+
+  it('keeps the tokens across an update that does not move the connection', async () => {
+    const id = await signedIn({ token: TOKEN });
+    // The token write left the version alone: the administrator's version 1 is still right.
+    const res = await call<{ version: number }>('connections.update', {
+      id,
+      expectedVersion: 1,
+      name: 'Renamed',
+      secrets: { token: 'tok-planted-replaced-31' },
+    });
+    expect(res).toMatchObject({ status: 200, data: { version: 2 } });
+    expect(await tokensOf(id)).toEqual({
+      names: ['oauthAccessToken', 'oauthRefreshToken', 'token'],
+      tokens: { accessToken: ACCESS, refreshToken: REFRESH },
+    });
+    expect(await oauthRowsOf(id)).toHaveLength(1);
+    const detail = (await trailOf(id)).audit.filter((r) => r.action === 'connection.update');
+    expect(detail.map((r) => r.detail)).toEqual([
+      { changed: ['name'], settings: [], secretsSet: ['token'], secretsCleared: [] },
+    ]);
+  });
+
+  it('drops the tokens and the OAuth row on an update that moves the connection', async () => {
+    const id = await signedIn({ token: TOKEN });
+    const header = { auth: 'header', authHeader: 'x-api-key' };
+    // The administrator's own secret must still be given again; the tokens are not asked for.
+    const kept = await call('connections.update', { id, expectedVersion: 1, settings: header });
+    expect(kept.status).toBe(422);
+    expect(issuesOf(kept.data)).toEqual([{ path: 'secrets.token', code: 'secrets_required' }]);
+    const res = await call<{ version: number }>('connections.update', {
+      id,
+      expectedVersion: 1,
+      settings: header,
+      secrets: { token: null },
+    });
+    expect(res).toMatchObject({ status: 200, data: { version: 2 } });
+    expect((await rowsOf(id)).conn).toMatchObject({ secret_box: null, secret_names: [] });
+    expect(await oauthRowsOf(id)).toEqual([]);
+    const detail = (await trailOf(id)).audit.filter((r) => r.action === 'connection.update');
+    expect(detail.map((r) => r.detail)).toEqual([
+      {
+        changed: [],
+        settings: ['auth', 'authHeader'],
+        secretsSet: [],
+        secretsCleared: ['token'],
+        oauthCleared: true,
+      },
+    ]);
+    // A connection with only tokens moves with no secret given at all.
+    const only = await signedIn();
+    const moved = await call('connections.update', {
+      id: only,
+      expectedVersion: 1,
+      settings: header,
+    });
+    expect(moved).toMatchObject({ status: 200, data: { version: 2 } });
+    expect(await tokensOf(only)).toEqual({ names: [], tokens: {} });
+    expect(await oauthRowsOf(only)).toEqual([]);
+  });
+
+  it('answers unknown_secret to a reserved name in create and update', async () => {
+    const id = await signedIn();
+    for (const name of RESERVED) {
+      const created = await call('connections.create', {
+        ...httpInput(),
+        secrets: { token: TOKEN, [name]: 'tok-planted-reserved-9e' },
+      });
+      expect(created.status, name).toBe(422);
+      expect(issuesOf(created.data), name).toEqual([
+        { path: `secrets.${name}`, code: 'unknown_secret' },
+      ]);
+      for (const value of ['tok-planted-reserved-9e', null]) {
+        const updated = await call('connections.update', {
+          id,
+          expectedVersion: 1,
+          secrets: { [name]: value },
+        });
+        expect(issuesOf(updated.data), name).toEqual([
+          { path: `secrets.${name}`, code: 'unknown_secret' },
+        ]);
+      }
+    }
+    expect((await tokensOf(id)).tokens).toEqual({ accessToken: ACCESS, refreshToken: REFRESH });
+  });
+
+  it('lists no reserved name, also for a connection of an unknown connector', async () => {
+    const id = await signedIn({ token: TOKEN });
+    expect((await listed(id))?.secrets).toEqual([{ name: 'token', set: true }]);
+    // A row of a connector this build does not know, written by the migrator.
+    const unknown = newId();
+    await withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+      await c.query(
+        `insert into tenant.integration_connections
+           (tenant_id, id, key, name, connector, host, settings, secret_names)
+         values ($1::uuid, $2::uuid, $3, 'Gone', 'conntest_gone', $4, '{}'::jsonb, $5::text[])`,
+        [ws.tenantId, unknown, `g_${tag()}`, API, ['token', ...RESERVED]],
+      );
+      await c.query('commit');
+    });
+    expect((await listed(unknown))?.secrets).toEqual([{ name: 'token', set: true }]);
+    const list = await call('connections.list');
+    for (const value of [ACCESS, REFRESH, 'oauthAccessToken', 'oauthRefreshToken']) {
+      expect(JSON.stringify(list.data)).not.toContain(value);
+    }
   });
 });

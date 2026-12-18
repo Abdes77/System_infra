@@ -19,8 +19,11 @@ export const STAFF_PERMISSIONS = [
   'usage.read',
   'credits.read',
   'credits.manage',
+  'design.manage',
   'jobs.read',
   'jobs.manage',
+  'fleet.read',
+  'alerts.manage',
   'staff.manage',
 ] as const;
 export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
@@ -28,7 +31,8 @@ export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
 /**
  * The roles as first inserted. `owner` holds all of them (`staff.manage` and `tenants.restore`
  * only here); `support` holds the read side and the support sign-in, and sees the background jobs (`jobs.read`) without
- * retrying or discarding them (`jobs.manage`). A name added here for `support` reaches existing
+ * retrying or discarding them (`jobs.manage`), reads the fleet (`fleet.read`) and acknowledges its
+ * alerts and runs the isolation check (`alerts.manage`). A name added here for `support` reaches existing
  * databases through a migration, since the seed never changes a row.
  */
 export const STAFF_ROLES = {
@@ -42,6 +46,8 @@ export const STAFF_ROLES = {
     'billing.override',
     'credits.read',
     'jobs.read',
+    'fleet.read',
+    'alerts.manage',
   ],
 } as const satisfies Record<string, readonly StaffPermission[]>;
 export type StaffRoleKey = keyof typeof STAFF_ROLES;
