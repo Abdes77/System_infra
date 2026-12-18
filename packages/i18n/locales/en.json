@@ -2622,5 +2622,17 @@
     "myFiles": "My files",
     "emailSubject": "{{name}}",
     "emailText": "Your document \"{{name}}\" is attached."
+  },
+  "offlineQueue": {
+    "errors": {
+      "full_one": "{{count}} change is waiting to be sent and there is no room for more. Connect to send it first.",
+      "full_other": "{{count}} changes are waiting to be sent and there is no room for more. Connect to send them first.",
+      "recordGone": "This record was removed on this device. The removal has not been sent yet."
+    },
+    "reasons": {
+      "old": "Too old to send safely. Send it again or discard it.",
+      "dependsOnRefused": "Depends on a change that was not sent.",
+      "idTaken": "A record with this id already exists, so this new record was not saved."
+    }
   }
 }

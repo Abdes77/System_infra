@@ -1,4 +1,12 @@
+export { QueueFullError, QueueRecordGoneError } from './errors.ts';
 export { memoryQueueStorage, queueItemBytes } from './memory-storage.ts';
+export {
+  createOfflineQueue,
+  type OfflineQueue,
+  type OfflineQueueOptions,
+  type QueueProfile,
+} from './queue.ts';
+export { OFFLINE_QUEUE_TEXT, type OfflineQueueTextKey } from './texts.ts';
 export {
   QUEUE_MAX_BYTES,
   QUEUE_MAX_ITEMS,
