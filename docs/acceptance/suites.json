@@ -626,5 +626,15 @@
     "seconds": 206.6,
     "at": "2026-12-12T00:48:44.271Z",
     "tail": "db ok\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKW3 smoke duplicates=0 doubleUpdates=0 runs=25\nKW5 extraStatements=0\nKW5 statements per save: keys on 35, 35, 35, 35, 35; keys off 35, 36, 35, 35, 35\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKW2 hits=0\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKW3 duplicates=0 doubleUpdates=0 runs=400\nKW3 seconds=85.5\nKW4 p95=2056 max=2468 n=100\n\n Test Files  6 passed (6)\n      Tests  28 passed | 1 skipped (29)\n   Start at  00:45:18\n   Duration  206.08s (tests 97%, import 3%, transform 1%)"
+  },
+  {
+    "id": "kpi:billing",
+    "command": "pnpm kpi:billing",
+    "result": "not built",
+    "exitCode": null,
+    "seconds": 0,
+    "at": "2026-12-18T16:49:58.422Z",
+    "notBuilt": "T06BS12",
+    "tail": ""
   }
 ]
