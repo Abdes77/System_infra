@@ -203,6 +203,39 @@ describe('passkeys on the platform address', () => {
     expect((await sessionsOf(userId)).map((r) => r.methods)).toEqual([['email-code']]);
   });
 
+  it("a workspace's session cannot register or delete a passkey on the platform address", async () => {
+    const s = passkeySetup();
+    const t = await workspace();
+    const email = Object.keys(t.users)[0] as string;
+    const userId = t.users[email] as string;
+    // A full, fresh session of the workspace's host, carried to the platform address.
+    const jar = new Jar();
+    expect((await s.signInByCode(jar, email, t.host)).status).toBe(200);
+    const sessions = await sessionsOf(userId);
+    expect(sessions.map((r) => r.tenant_id)).toEqual([t.tenantId]);
+    s.notices.length = 0;
+    const options = await s.registerOptions(jar);
+    const verified = await s.send(jar, '/passkey/verify-registration', {
+      response: s.newKey().register({
+        challenge: 'AAAA',
+        rp: { name: 'ERP', id: appHost() },
+        user: { id: 'AAAA', name: email, displayName: email },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+      }),
+    });
+    const deleted = await s.send(jar, '/passkey/delete-passkey', { id: newId() });
+    // `guardPasskey`, before the library.
+    for (const res of [options, verified, deleted]) {
+      expect(res.status).toBe(401);
+      expect(await bodyOf(res)).toMatchObject({
+        message: 'the session was issued for another address',
+      });
+    }
+    expect(await passkeysOf(userId)).toEqual([]);
+    expect(await sessionsOf(userId)).toEqual(sessions);
+    expect(s.notices).toEqual([]);
+  });
+
   it('a support session cannot register a passkey', async () => {
     const s = passkeySetup();
     const email = `${unique('pk-sup')}@example.test`;
