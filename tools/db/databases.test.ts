@@ -1,0 +1,699 @@
+// TS6AS08: `pnpm db:databases` (docs/design/part-30.md 2.11). The command line parser and the
+// functions run in-process; the child process (`tsx tools/db/databases.mjs`) runs once for each
+// of `add`, `list` and `set-credential`. Registry rows live in a platform database of this file's
+// own, a copy of the run's scratch template made in `beforeAll` and dropped in `afterAll` (these
+// cases change registry rows other files read). Keys, passwords and ids are made at run time.
+import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { Readable } from 'node:stream';
+import postgres from 'postgres';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Env } from '../../packages/db/src/env.ts';
+import { newId } from '../../packages/db/src/id.ts';
+import { credentialAad, loadSecretKeys, openSecret } from '../../packages/db/src/seal.ts';
+import {
+  createScratch,
+  dropScratch,
+  envFor,
+  platformUrlFor,
+  SCRATCH_TIMEOUT_MS,
+} from '../../packages/db/test/registry/scratch.ts';
+import { main, parseDatabasesArgs } from './databases.mjs';
+
+const SCRATCH_PREFIX = 'erp_ts6a_dbcmd_';
+const run = `c${randomBytes(4).toString('hex')}`;
+const id = (suffix: string): string => `${run}${suffix}`;
+const ring = (kid: string): string => `${kid}:${randomBytes(32).toString('base64')}`;
+
+type Sql = ReturnType<typeof postgres>;
+
+let scratch = '';
+let env: Env = {};
+let owner: Sql | undefined;
+const K1 = ring('k1');
+const K2 = ring('k2');
+
+const sql = (): Sql => {
+  if (!owner) throw new Error('the scratch database is not ready');
+  return owner;
+};
+
+interface Ran {
+  code: number;
+  out: string[];
+  err: string[];
+}
+
+/** Runs the command in-process with `stdin` as its standard input and `keys` as the key ring. */
+async function cmd(argv: string[], stdin = '', keys = K1): Promise<Ran> {
+  const out: string[] = [];
+  const err: string[] = [];
+  const code = await main(
+    argv,
+    {
+      stdin: Readable.from([stdin]),
+      stdout: { write: (t: string) => void out.push(t.trimEnd()) },
+      stderr: { write: (t: string) => void err.push(t.trimEnd()) },
+    },
+    { ...env, DATABASE_SECRET_KEYS: keys },
+  );
+  return { code, out, err };
+}
+
+const refusal = (argv: string[]): string => {
+  try {
+    parseDatabasesArgs(argv);
+  } catch (e) {
+    return (e as Error).message;
+  }
+  throw new Error('expected a refusal');
+};
+
+/** A plan of the scratch database for the tenant rows (the template holds none). */
+const plan = async (): Promise<string> => {
+  await sql().unsafe(
+    `insert into platform.plans (key, name) values ($1, 'Test') on conflict do nothing`,
+    [id('plan')],
+  );
+  return id('plan');
+};
+
+const row = async (databaseId: string) =>
+  (
+    await sql().unsafe(
+      `select state, accepts_new, kind, host, region, max_tenants, max_bytes::text as max_bytes,
+              provider_ref, note from platform.databases where id = $1`,
+      [databaseId],
+    )
+  )[0];
+
+const sealedOf = async (databaseId: string, role: string) =>
+  (
+    await sql().unsafe(
+      `select sealed, key_id from platform.database_credentials where database_id = $1 and role = $2`,
+      [databaseId, role],
+    )
+  )[0] as { sealed: string; key_id: string } | undefined;
+
+beforeAll(async () => {
+  scratch = await createScratch(SCRATCH_PREFIX);
+  env = envFor(scratch);
+  owner = postgres(platformUrlFor('migrator', scratch).toString(), { max: 1, onnotice: () => {} });
+}, SCRATCH_TIMEOUT_MS);
+
+afterAll(async () => {
+  await owner?.end({ timeout: 5 });
+  dropScratch(scratch);
+}, SCRATCH_TIMEOUT_MS);
+
+describe('the command line', () => {
+  it('reads every command with its options', () => {
+    expect(parseDatabasesArgs(['list'])).toEqual({ command: 'list', target: undefined });
+    expect(
+      parseDatabasesArgs([
+        'add',
+        '--id',
+        'b',
+        '--kind',
+        'dedicated',
+        '--region',
+        'eu',
+        '--host',
+        'neon',
+        '--note',
+        'for acme',
+        '--target',
+        'multi',
+      ]),
+    ).toEqual({
+      command: 'add',
+      target: 'multi',
+      id: 'b',
+      kind: 'dedicated',
+      region: 'eu',
+      host: 'neon',
+      note: 'for acme',
+    });
+    expect(
+      parseDatabasesArgs([
+        'set',
+        '--id',
+        'b',
+        '--accepts-new',
+        'false',
+        '--state',
+        'draining',
+        '--max-tenants',
+        '10',
+        '--max-bytes',
+        '9223372036854775807',
+        '--host',
+        'local',
+        '--provider-ref',
+        '{"project":"p1"}',
+      ]),
+    ).toMatchObject({
+      command: 'set',
+      id: 'b',
+      acceptsNew: false,
+      state: 'draining',
+      maxTenants: '10',
+      maxBytes: '9223372036854775807',
+      host: 'local',
+      providerRef: { project: 'p1' },
+    });
+    expect(parseDatabasesArgs(['set-credential', '--id', 'b', '--role', 'client'])).toMatchObject({
+      command: 'set-credential',
+      id: 'b',
+      role: 'client',
+    });
+    expect(parseDatabasesArgs(['reseal'])).toEqual({ command: 'reseal', target: undefined });
+  });
+
+  it('refuses an unknown command or option, a missing or stray argument', () => {
+    expect(refusal([])).toMatch(/^usage:/);
+    expect(refusal(['frobnicate'])).toMatch(/^unknown command/);
+    expect(refusal(['list', '--frob'])).toMatch(/not valid/);
+    expect(refusal(['list', 'extra'])).toMatch(/unexpected extra argument/);
+    expect(refusal(['list', '--id', 'a'])).toBe('list does not take --id');
+    expect(refusal(['reseal', '--id', 'a'])).toBe('reseal does not take --id');
+    expect(refusal(['add', '--id', 'b', '--kind', 'shared', '--region', 'eu'])).toBe(
+      'add needs --host',
+    );
+    expect(refusal(['set'])).toBe('set needs --id');
+    expect(refusal(['set', '--id', 'b'])).toBe('set needs at least one option besides --id');
+    expect(refusal(['set', '--id', 'b', '--role', 'client'])).toBe('set does not take --role');
+    expect(refusal(['set-credential', '--id', 'b'])).toBe('set-credential needs --role');
+  });
+
+  it('refuses a bad id, kind, state, host, region, role, number or JSON', () => {
+    const add = (over: string[]) => [
+      'add',
+      '--id',
+      'b',
+      '--kind',
+      'shared',
+      '--region',
+      'eu',
+      '--host',
+      'local',
+      ...over,
+    ];
+    for (const bad of ['B', '1b', 'b-c', 'b c', 'a'.repeat(32), 'ö']) {
+      expect(refusal(['set', '--id', bad, '--state', 'active'])).toMatch(/^--id must be/);
+    }
+    expect(
+      parseDatabasesArgs(['set', '--id', 'a'.repeat(31), '--state', 'active']).id,
+    ).toHaveLength(31);
+    expect(
+      refusal(['add', '--id', 'b', '--kind', 'big', '--region', 'eu', '--host', 'local']),
+    ).toBe('--kind must be one of shared, dedicated, restore');
+    expect(
+      refusal(['add', '--id', 'b', '--kind', 'shared', '--region', 'EU', '--host', 'local']),
+    ).toMatch(/^--region must be/);
+    expect(
+      refusal(['add', '--id', 'b', '--kind', 'shared', '--region', 'eu', '--host', 'aws']),
+    ).toBe('--host must be one of neon, postgres, local');
+    expect(refusal(['set', '--id', 'b', '--state', 'open'])).toMatch(/^--state must be one of/);
+    expect(refusal(['set', '--id', 'b', '--accepts-new', 'yes'])).toBe(
+      '--accepts-new must be true or false',
+    );
+    for (const bad of ['0', '-1', '1.5', 'x', '', '2147483648']) {
+      expect(refusal(['set', '--id', 'b', `--max-tenants=${bad}`])).toMatch(
+        /^--max-tenants is not/,
+      );
+    }
+    expect(refusal(['set', '--id', 'b', '--max-bytes', '9223372036854775808'])).toMatch(
+      /^--max-bytes is not/,
+    );
+    expect(refusal(['set', '--id', 'b', '--provider-ref', '{nope'])).toBe(
+      '--provider-ref is not valid JSON',
+    );
+    for (const bad of ['[]', '3', 'null', '"s"']) {
+      expect(refusal(['set', '--id', 'b', '--provider-ref', bad])).toBe(
+        '--provider-ref must be a JSON object',
+      );
+    }
+    expect(refusal(['set-credential', '--id', 'b', '--role', 'Client'])).toMatch(/^--role must be/);
+    expect(refusal(['set-credential', '--id', 'b', '--role', 'c'])).toMatch(/^--role must be/);
+    expect(refusal(add(['--note']))).toMatch(/not valid/);
+  });
+
+  it('refuses a database URL as an argument without repeating it', () => {
+    const marker = `marker${randomBytes(6).toString('hex')}`;
+    for (const url of [
+      `postgres://erp_client:${marker}@db.example.test:5432/x`,
+      `postgresql://erp_client@db.example.test/x`,
+    ]) {
+      for (const argv of [
+        ['set-credential', '--id', 'b', '--role', 'client', url],
+        ['set-credential', '--id', 'b', '--role', 'client', '--url', url],
+        ['set-credential', '--id', 'b', '--role', 'client', `--url=${url}`],
+        [
+          'add',
+          '--id',
+          'b',
+          '--kind',
+          'shared',
+          '--region',
+          'eu',
+          '--host',
+          'local',
+          '--note',
+          url,
+        ],
+      ]) {
+        const message = refusal(argv);
+        expect(message).toMatch(/standard input/);
+        expect(message).not.toContain(marker);
+        expect(message).not.toContain('example.test');
+      }
+    }
+  });
+});
+
+describe('add, list and set', () => {
+  const A = id('a');
+
+  it('registers a database as preparing and not accepting, and lists it (child process)', async () => {
+    const child = spawnSync(
+      'node_modules/.bin/tsx',
+      [
+        'tools/db/databases.mjs',
+        'add',
+        '--id',
+        A,
+        '--kind',
+        'shared',
+        '--region',
+        'eu',
+        '--host',
+        'local',
+        '--note',
+        'first',
+      ],
+      { cwd: process.cwd(), encoding: 'utf8', env: { ...process.env, ...env } },
+    );
+    expect(child.status).toBe(0);
+    expect(child.stdout).toContain(`database ${A} registered`);
+    expect(await row(A)).toMatchObject({
+      state: 'preparing',
+      accepts_new: false,
+      kind: 'shared',
+      host: 'local',
+      region: 'eu',
+      note: 'first',
+    });
+    const listed = spawnSync('node_modules/.bin/tsx', ['tools/db/databases.mjs', 'list'], {
+      cwd: process.cwd(),
+      encoding: 'utf8',
+      env: { ...process.env, ...env },
+    });
+    expect(listed.status).toBe(0);
+    const lines = listed.stdout.trim().split('\n');
+    expect(lines.some((l) => l.startsWith('main '))).toBe(true);
+    expect(lines.find((l) => l.startsWith(`${A} `))).toBe(
+      `${A} kind=shared host=local region=eu state=preparing accepting=no max_tenants=2000 max_bytes=1099511627776 credentials=-`,
+    );
+    expect(listed.stdout).not.toMatch(/postgres(ql)?:\/\//);
+  }, 60_000);
+
+  it('refuses a second add of the same id with one sentence', async () => {
+    const r = await cmd([
+      'add',
+      '--id',
+      A,
+      '--kind',
+      'shared',
+      '--region',
+      'eu',
+      '--host',
+      'local',
+    ]);
+    expect(r.code).toBe(1);
+    expect(r.err).toEqual([`db:databases: database ${A} is already registered`]);
+  });
+
+  it('never places a tenant on a preparing database', async () => {
+    const region = `z${randomBytes(4).toString('hex')}`;
+    const own = id('r');
+    expect(
+      (await cmd(['add', '--id', own, '--kind', 'shared', '--region', region, '--host', 'local']))
+        .code,
+    ).toBe(0);
+    const tenantId = newId();
+    const insert = sql().unsafe(
+      `insert into platform.tenants (id, name, subdomain, status, region, database_id, plan_key)
+       values ($1::uuid, 'Placement', $2, 'active', null, $3, $4)`,
+      [tenantId, `p${tenantId.replaceAll('-', '').slice(-20)}`, own, await plan()],
+    );
+    await expect(insert).rejects.toMatchObject({ message: 'NO_DATABASE' });
+  });
+
+  it('changes limits, host and provider reference and sets updated_at', async () => {
+    const before = (
+      await sql().unsafe(
+        `select extract(epoch from updated_at)::float8 as t from platform.databases where id = $1`,
+        [A],
+      )
+    )[0];
+    const r = await cmd([
+      'set',
+      '--id',
+      A,
+      '--max-tenants',
+      '7',
+      '--max-bytes',
+      '123456789012',
+      '--host',
+      'neon',
+      '--provider-ref',
+      '{"project":"p1"}',
+      '--state',
+      'draining',
+    ]);
+    expect(r.err).toEqual([]);
+    expect(r).toMatchObject({ code: 0, out: [`database ${A} updated`] });
+    expect(await row(A)).toMatchObject({
+      max_tenants: 7,
+      max_bytes: '123456789012',
+      host: 'neon',
+      provider_ref: { project: 'p1' },
+      state: 'draining',
+      accepts_new: false,
+    });
+    const after = (
+      await sql().unsafe(
+        `select extract(epoch from updated_at)::float8 as t from platform.databases where id = $1`,
+        [A],
+      )
+    )[0];
+    expect(Number(after?.t)).toBeGreaterThan(Number(before?.t));
+    expect((await cmd(['set', '--id', id('missing'), '--max-tenants', '3'])).err[0]).toBe(
+      `db:databases: no database ${id('missing')} in the registry`,
+    );
+  });
+
+  it('reports DATABASE_IN_USE as a plain sentence', async () => {
+    const used = id('u');
+    const region = `y${randomBytes(4).toString('hex')}`;
+    await cmd(['add', '--id', used, '--kind', 'shared', '--region', region, '--host', 'local']);
+    // Opened by the owner (the gate of `set` needs a migrated database), so the placement trigger
+    // puts the tenant there.
+    await sql().unsafe(
+      `update platform.databases set state = 'active', accepts_new = true where id = $1`,
+      [used],
+    );
+    const tenantId = newId();
+    await sql().unsafe(
+      `insert into platform.tenants (id, name, subdomain, status, region, database_id, plan_key)
+       values ($1::uuid, 'In use', $2, 'active', null, $3, $4)`,
+      [tenantId, `p${tenantId.replaceAll('-', '').slice(-20)}`, used, await plan()],
+    );
+    for (const state of ['disabled', 'retired']) {
+      const r = await cmd(['set', '--id', used, '--state', state]);
+      expect(r.code).toBe(1);
+      expect(r.err).toEqual([
+        `db:databases: database ${used} still serves tenants, so it cannot be disabled or retired`,
+      ]);
+    }
+    expect((await row(used))?.state).toBe('active');
+  });
+
+  it('marks a retired row in the list', async () => {
+    await cmd(['set', '--id', A, '--state', 'retired']);
+    const r = await cmd(['list']);
+    expect(r.out.find((l) => l.startsWith(`${A} `))).toMatch(/state=retired .*\(retired\)$/);
+  });
+});
+
+describe('the gate of --accepts-new true and --state active', () => {
+  const G = id('g');
+  const S = id('s');
+  const tenantEnv = (databaseId: string): Env => ({
+    [`TENANT_DATABASE_URL_${databaseId.toUpperCase()}`]: platformUrlFor(
+      'migrator',
+      scratch,
+    ).toString(),
+  });
+
+  async function gated(databaseId: string, argv: string[], extra: Env = {}): Promise<Ran> {
+    const saved = env;
+    env = { ...env, ...extra };
+    try {
+      return await cmd(['set', '--id', databaseId, ...argv]);
+    } finally {
+      env = saved;
+    }
+  }
+
+  it('refuses a database without its own id or with another one, accepts it once it matches', async () => {
+    await cmd(['add', '--id', G, '--kind', 'shared', '--region', 'eu', '--host', 'local']);
+    const extra = tenantEnv(G);
+    // The scratch database says it is `main`.
+    const other = await gated(G, ['--accepts-new', 'true'], extra);
+    expect(other.code).toBe(1);
+    expect(other.err).toEqual([
+      `db:databases: the database reached for ${G} says it is main; migrate it under its own id first`,
+    ]);
+    // No row at all.
+    const saved = (
+      await sql().unsafe(`delete from hosting.settings where key = 'database_id' returning *`)
+    )[0];
+    try {
+      const none = await gated(G, ['--state', 'active'], extra);
+      expect(none.err).toEqual([
+        `db:databases: database ${G} holds no id of its own yet; migrate it with its environment URL first`,
+      ]);
+      await sql().unsafe(`insert into hosting.settings (key, value) values ('database_id', $1)`, [
+        G,
+      ]);
+      // Own id matches, one tenant migration pending.
+      const migration = (
+        await sql().unsafe(
+          `delete from meta.schema_migrations
+            where kind = 'tenant'
+              and name = (select max(name) from meta.schema_migrations where kind = 'tenant')
+           returning *`,
+        )
+      )[0];
+      try {
+        const pending = await gated(G, ['--accepts-new', 'true'], extra);
+        expect(pending.err).toEqual([
+          `db:databases: database ${G} has 1 pending tenant migration(s); migrate it with its environment URL first`,
+        ]);
+        expect(await row(G)).toMatchObject({ state: 'preparing', accepts_new: false });
+      } finally {
+        await sql().unsafe(
+          `insert into meta.schema_migrations select * from json_populate_record(null::meta.schema_migrations, $1::text::json)`,
+          [JSON.stringify(migration)],
+        );
+      }
+      const ok = await gated(G, ['--state', 'active', '--accepts-new', 'true'], extra);
+      expect(ok).toMatchObject({ code: 0, out: [`database ${G} updated`] });
+      expect(await row(G)).toMatchObject({ state: 'active', accepts_new: true });
+    } finally {
+      await sql().unsafe(`delete from hosting.settings where key = 'database_id'`);
+      await sql().unsafe(`insert into hosting.settings (key, value) values ('database_id', $1)`, [
+        String(saved?.value),
+      ]);
+    }
+  }, 60_000);
+
+  it('does not gate closing a database, and refuses one with no way to reach it', async () => {
+    expect((await cmd(['set', '--id', G, '--accepts-new', 'false'])).code).toBe(0);
+    expect((await cmd(['set', '--id', G, '--state', 'draining'])).code).toBe(0);
+    await cmd(['add', '--id', S, '--kind', 'shared', '--region', 'eu', '--host', 'local']);
+    const r = await cmd(['set', '--id', S, '--state', 'active']);
+    expect(r.err).toEqual([
+      `db:databases: database ${S} has no environment URL and no migrator credential, so it cannot be checked`,
+    ]);
+  });
+
+  it('reaches a database by its sealed migrator credential', async () => {
+    const url = platformUrlFor('migrator', scratch).toString();
+    expect((await cmd(['set-credential', '--id', S, '--role', 'migrator'], url)).code).toBe(0);
+    const wrong = await cmd(['set', '--id', S, '--accepts-new', 'true']);
+    expect(wrong.err).toEqual([
+      `db:databases: the database reached for ${S} says it is main; migrate it under its own id first`,
+    ]);
+    // The sealed credential opens only with the keys that sealed it.
+    const other = await cmd(['set', '--id', S, '--accepts-new', 'true'], '', ring('k9'));
+    expect(other.err).toEqual([
+      `db:databases: the migrator credential of ${S} does not open with the keys`,
+    ]);
+    const saved = (
+      await sql().unsafe(
+        `update hosting.settings set value = $1 where key = 'database_id' returning *`,
+        [S],
+      )
+    )[0];
+    try {
+      expect(await cmd(['set', '--id', S, '--accepts-new', 'true'])).toMatchObject({ code: 0 });
+      expect(await row(S)).toMatchObject({ accepts_new: true });
+    } finally {
+      await sql().unsafe(`update hosting.settings set value = 'main' where key = 'database_id'`);
+      expect(saved).toBeDefined();
+    }
+  }, 60_000);
+});
+
+describe('set-credential', () => {
+  const C = id('c');
+  const clientUrl = (): string => platformUrlFor('client', scratch).toString();
+
+  it('seals the URL from standard input under the first key (child process)', async () => {
+    await cmd(['add', '--id', C, '--kind', 'shared', '--region', 'eu', '--host', 'local']);
+    const child = spawnSync(
+      'node_modules/.bin/tsx',
+      ['tools/db/databases.mjs', 'set-credential', '--id', C, '--role', 'client'],
+      {
+        cwd: process.cwd(),
+        encoding: 'utf8',
+        input: `${clientUrl()}\n`,
+        env: { ...process.env, ...env, DATABASE_SECRET_KEYS: K1 },
+      },
+    );
+    expect(child.status).toBe(0);
+    expect(child.stdout.trim()).toBe(`credential of ${C} for role client sealed with key k1`);
+    expect(child.stdout + child.stderr).not.toMatch(/postgres(ql)?:\/\//);
+    const stored = await sealedOf(C, 'client');
+    expect(stored?.key_id).toBe('k1');
+    expect(stored?.sealed.startsWith('v1.k1.')).toBe(true);
+    expect(stored?.sealed).not.toContain('erp_client');
+    expect(
+      openSecret(
+        stored?.sealed ?? '',
+        credentialAad(C, 'client'),
+        loadSecretKeys({ DATABASE_SECRET_KEYS: K1 }),
+      ),
+    ).toBe(clientUrl());
+  }, 60_000);
+
+  it('replaces the credential of the same role and lists role names only', async () => {
+    const again = await cmd(['set-credential', '--id', C, '--role', 'client'], clientUrl(), K2);
+    expect(again.out).toEqual([`credential of ${C} for role client sealed with key k2`]);
+    expect((await sealedOf(C, 'client'))?.key_id).toBe('k2');
+    await cmd(
+      ['set-credential', '--id', C, '--role', 'admin'],
+      platformUrlFor('admin', scratch).toString(),
+    );
+    const line = (await cmd(['list'])).out.find((l) => l.startsWith(`${C} `));
+    expect(line?.endsWith('credentials=admin,client')).toBe(true);
+    expect(line).not.toMatch(/postgres|erp_/);
+  });
+
+  it('refuses a URL whose user is not erp_<role>, a bad URL, an empty input and an unknown database', async () => {
+    const marker = `marker${randomBytes(6).toString('hex')}`;
+    const wrongUser = `postgres://erp_admin:${marker}@db.example.test/x`;
+    for (const [input, expected] of [
+      [wrongUser, 'the user of the URL is not erp_client'],
+      [`postgres://db.example.test/x`, 'the user of the URL is not erp_client'],
+      [
+        `mysql://erp_client:${marker}@db.example.test/x`,
+        'standard input does not hold a postgres:// or postgresql:// URL',
+      ],
+      [
+        `postgres://erp_client:${marker}@/`,
+        'standard input does not hold a postgres:// or postgresql:// URL',
+      ],
+      [
+        `postgres://erp_client:${marker}@db.example.test/x extra`,
+        'standard input does not hold a postgres:// or postgresql:// URL',
+      ],
+      [`${marker}`, 'standard input does not hold a postgres:// or postgresql:// URL'],
+      ['  \n', 'standard input is empty; pipe the URL in'],
+    ] as const) {
+      const r = await cmd(['set-credential', '--id', C, '--role', 'client'], input);
+      expect(r.code).toBe(1);
+      expect(r.err).toEqual([`db:databases: ${expected}`]);
+    }
+    const missing = await cmd(
+      ['set-credential', '--id', id('nope'), '--role', 'client'],
+      `postgres://erp_client:${marker}@db.example.test/x`,
+    );
+    expect(missing.err).toEqual([`db:databases: no database ${id('nope')} in the registry`]);
+    const noKeys = await cmd(['set-credential', '--id', C, '--role', 'client'], clientUrl(), '');
+    expect(noKeys.err).toEqual(['db:databases: DATABASE_SECRET_KEYS is not set']);
+  });
+});
+
+describe('reseal', () => {
+  const X = id('x');
+  const Y = id('y');
+  const both = `${K2},${K1}`;
+
+  it('re-encrypts with the first key, counts by key id and leaves the rest alone', async () => {
+    for (const db of [X, Y]) {
+      await cmd(['add', '--id', db, '--kind', 'shared', '--region', 'eu', '--host', 'local']);
+    }
+    const url = (role: string): string => platformUrlFor(role as 'client', scratch).toString();
+    // Two rows under k1; k2 comes in front of it; a third row is sealed under k2 at once.
+    await cmd(['set-credential', '--id', X, '--role', 'client'], url('client'), K1);
+    await cmd(['set-credential', '--id', X, '--role', 'admin'], url('admin'), K1);
+    await cmd(['set-credential', '--id', Y, '--role', 'client'], url('client'), both);
+    const kids = (
+      await sql().unsafe(
+        `select split_part(sealed, '.', 2) as kid from platform.database_credentials`,
+      )
+    ).map((x) => String(x.kid));
+    const old = kids.filter((k) => k === 'k1').length;
+    const current = kids.filter((k) => k === 'k2').length;
+    expect(old).toBeGreaterThanOrEqual(2);
+    const r = await cmd(['reseal'], '', both);
+    expect(r.code).toBe(0);
+    expect(r.out).toEqual([
+      `resealed from key k1: ${old} row(s)`,
+      `already under key k2: ${current} row(s)`,
+    ]);
+    const keys = loadSecretKeys({ DATABASE_SECRET_KEYS: K2 });
+    for (const [db, role] of [
+      [X, 'client'],
+      [X, 'admin'],
+      [Y, 'client'],
+    ] as const) {
+      const stored = await sealedOf(db, role);
+      expect(stored?.key_id).toBe('k2');
+      expect(openSecret(stored?.sealed ?? '', credentialAad(db, role), keys)).toBe(url(role));
+    }
+    // A second run changes nothing.
+    const again = await cmd(['reseal'], '', both);
+    expect(again.out).toEqual([`already under key k2: ${old + current} row(s)`]);
+    expect(again.err).toEqual([]);
+  });
+
+  it('is all or nothing: a value that does not open stops it with every row as it was', async () => {
+    const Z = id('z');
+    await cmd(['add', '--id', Z, '--kind', 'shared', '--region', 'eu', '--host', 'local']);
+    await cmd(
+      ['set-credential', '--id', Y, '--role', 'admin'],
+      platformUrlFor('admin', scratch).toString(),
+      K1,
+    );
+    await cmd(
+      ['set-credential', '--id', Z, '--role', 'client'],
+      platformUrlFor('client', scratch).toString(),
+      K1,
+    );
+    await sql().unsafe(
+      `update platform.database_credentials set sealed = 'v1.k1.broken', key_id = 'k1'
+        where database_id = $1`,
+      [Z],
+    );
+    const before = await sql().unsafe(
+      `select database_id, role, sealed, key_id from platform.database_credentials order by 1, 2`,
+    );
+    const r = await cmd(['reseal'], '', both);
+    expect(r.code).toBe(1);
+    expect(r.err).toEqual([
+      `db:databases: the credential of ${Z} for role client does not open with the keys; nothing was changed`,
+    ]);
+    const after = await sql().unsafe(
+      `select database_id, role, sealed, key_id from platform.database_credentials order by 1, 2`,
+    );
+    expect(after.map((x) => ({ ...x }))).toEqual(before.map((x) => ({ ...x })));
+    // Sealed under a key no longer in the list does not open either.
+    const removed = await cmd(['reseal'], '', ring('k7'));
+    expect(removed.code).toBe(1);
+  });
+});
