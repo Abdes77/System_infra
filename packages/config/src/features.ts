@@ -166,6 +166,11 @@ export const FEATURES = [
       "Email from the workspace's own domain: sending domains, senders, email settings, the email log and suppressions; off unless granted",
   },
   {
+    key: 'design.packs',
+    description:
+      'A workspace chooses its own design pack instead of the platform default; off unless granted',
+  },
+  {
     key: 'print.templates',
     description:
       "Print templates, their preview, PDFs made on the server and the person's files; off unless granted",

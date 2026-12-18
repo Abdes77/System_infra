@@ -264,3 +264,10 @@ The rows of "Screens for later" in `autobuild/SPEC.md` of track TSCH (owner rule
 | TSCH | TSCHS10 | Scheduling settings: meeting hours by weekday, zone, lengths, buffers, limits; Calendly connection | `schedule.settings.get`, `schedule.settings.set`, `schedule.settings.bind`, `schedule.calendly.connect`, `schedule.calendly.disconnect`, `connections.*` |
 | TSCH | TSCHS10 | Book a meeting: free slots by day, pick one, customer details | `schedule.slots`, `schedule.book` |
 | TSCH | TSCHS10 | Upcoming bookings with cancel | `schedule.bookings.upcoming`, `schedule.cancel` |
+
+Design packs (track TDSN, 11 December 2026):
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TDSN | TDSNS09 | Admin app: a Design page for staff holding design.manage that lists the built-in packs by their catalog names with a preview of their colours, shows and sets the platform default, and applies it live. | design.platformGet, design.platformSet |
+| TDSN | TDSNS08 | Client app: Settings, Design, for members with customize in a workspace with design.packs: choose a pack or "the platform default", optionally its light or dark mode; the app switches live by refetching `['branding']`. | design.settingsGet, design.settingsSet |

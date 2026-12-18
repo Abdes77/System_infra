@@ -228,6 +228,11 @@ export interface PlatformApi {
    */
   fx_rates_on(provider: 'ecb', day: string): Promise<FxRateRow[]>;
   /**
+   * The platform's default design pack key (`platform.design_settings`), or `default` when none is
+   * stored (QDSN.3). The caller checks the key against the registry.
+   */
+  design_default(): Promise<string>;
+  /**
    * Adds a pending sending domain to an active tenant (`platform.email_domains`) and returns it.
    * `INVALID_DOMAIN` (not a lower-case DNS name), `DOMAIN_TAKEN` (a tenant, this one included,
    * holds it), `TOO_MANY_DOMAINS` (5 per tenant), `TENANT_NOT_FOUND`. The platform's own domains

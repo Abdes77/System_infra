@@ -1092,3 +1092,15 @@ Refusals (a `ValidationError` unless noted):
 | `ScheduleSlotTakenError`, reason `schedule_slot_taken` | another booking took the time between the check and the hold; offer other slots |
 | `ScheduleBindingError`, `schedule_not_bound` or `schedule_binding_stale` | the tenant never bound the booking type, or it changed; `schedule.settings.bind` repairs it |
 | `ForbiddenError`, `NotFoundError` | the store's rights: no create or update right on bookings; a booking the store cannot read |
+
+## How to add a design pack
+
+1. Copy `packages/config/src/design/packs/compact-dark-topbar.json` to `packages/config/src/design/packs/<key>.json`. The `key` field equals the file name (`^[a-z][a-z0-9-]{1,39}$`), `nameKey` is `common:design.packs.<key>`, and `schema` stays `1`. Give every colour token of `DESIGN_COLOR_TOKENS` in both `colors.light` and `colors.dark`. Every value must fit the closed grammar of `packages/config/src/design/grammar.ts` (colours `#hex`, `oklch(...)` or `rgb(...)`; bounded radius, spacing, fonts and shadows); no value can carry CSS of its own, and `parseDesignPack` refuses the file otherwise.
+2. Register it in `packages/config/src/design/registry.ts` (an import and an entry of `BUILT_IN_DESIGN_PACKS`).
+3. Add its name under `common:design.packs.<key>` in `packages/i18n/locales/en.json`, then run `pnpm i18n:test-language`.
+4. Copy `packages/config/test/design/compact-dark-topbar.test.ts` for the new pack: it holds the contrast pairs (text on its background, WCAG 4.5:1 or more) for both colour sets.
+5. Run `pnpm test packages/config/test/design`, then `pnpm verify`.
+
+A new token means changing, together: `DESIGN_COLOR_TOKENS`, `packages/ui/src/styles.css` (`:root`, `.dark` and `@theme inline`), `default.json` and the compile test. Shadow utilities read the run-time variables `--design-shadow-*` whole, so a shadow colour utility (`shadow-<colour>`) has no effect and is not used. A hard-coded colour in a screen folder is refused by `design-colors`; an exception needs a reason in `tools/checks/design-colors-allow.json`.
+
+Staff then choose the pack as the platform default with `design.platformSet` (permission `design.manage`); a workspace with the feature `design.packs` chooses its own with `design.settingsSet`.

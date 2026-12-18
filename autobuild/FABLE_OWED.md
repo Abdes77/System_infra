@@ -169,3 +169,6 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TSCH | TSCHS07b | independent review of the Calendly webhook route (signature first, route to one tenant) and the events, done on Opus at high; Fable second look owed | autobuild/archive/TSCH/FABLE_OWED.md |
 | TSCH | TSCHS09 | independent review of the schedule procedures (grants, features, store rights) done on Opus at high; Fable second look owed | autobuild/archive/TSCH/FABLE_OWED.md |
 | TSCH | TSCHS12 | independent whole-track review (route, signature, system store, slot race) done on Opus at high; Fable second look owed | autobuild/archive/TSCH/FABLE_OWED.md |
+| TDSN | TDSNS10 | Independent review, section 12 (design selection: settings, permission design.manage, feature key design.packs, the tenant table, the definer function and the public pack routes) done on Opus at high; Fable second look owed | `9cc76a7b` |
+| TDSN | TDSNS10 (review) | Review of the TDSNS10 repairs (done on Opus at high) | `650cc980` |
+| TDSN | plan (completeness critic) | completeness and architecture critic of the plan (run on Opus) | `autobuild/PLAN_REVIEW.md` |

@@ -98,6 +98,8 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.schedule_calendly",
   "SELECT, INSERT, UPDATE, DELETE on tenant.comments",
   "SELECT, INSERT on tenant.activity",
+  "EXECUTE on platform_api.design_default",
+  "SELECT, INSERT, UPDATE on tenant.design_settings",
   "SELECT, INSERT, UPDATE, DELETE on tenant.computed_fields",
   "SELECT, INSERT, UPDATE, DELETE on tenant.formula_links",
   "SELECT, INSERT, UPDATE, DELETE on tenant.record_counter_scopes",
