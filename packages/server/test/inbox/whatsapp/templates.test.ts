@@ -25,6 +25,7 @@ import { registerInboxJobs } from '../../../src/inbox/jobs.ts';
 import {
   checkTemplateParams,
   INBOX_WA_TEMPLATES_SYNC_JOB,
+  MAX_SYNC_PAGES,
   renderTemplateBody,
   resolveTemplateSend,
   storedTemplateMessage,
@@ -391,6 +392,51 @@ describe('inbox.whatsapp.templates.sync', () => {
       failed: [],
     });
     expect(fake.graph.calls.length).toBe(none);
+  });
+
+  it('a listing cut at the page limit disables no template it did not read', async () => {
+    // Meta names a next page every time: the sync stops at MAX_SYNC_PAGES, and the templates
+    // stored before and not on those pages may be on a later page, so they keep their state.
+    const before = await templateRows(one.id);
+    expect(before.find((r) => r.name === 'follow_up_check_in')?.status).toBe('approved');
+    const graph = fake.graph as { handle: (typeof fake.graph)['handle'] };
+    const original = graph.handle;
+    let pages = 0;
+    graph.handle = (req) => {
+      if (!/\/message_templates$/.test(req.path)) return original(req);
+      pages += 1;
+      return {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          data: [
+            {
+              id: `77${pages}`,
+              name: `page_${pages}`,
+              language: 'en_US',
+              status: 'APPROVED',
+              category: 'UTILITY',
+              components: body('Page'),
+            },
+          ],
+          paging: { cursors: { after: `cursor${pages}` }, next: 'https://graph.example/next' },
+        }),
+      };
+    };
+    try {
+      const summary = await syncWhatsAppTemplates(syncContext({ channelId: one.id }));
+      expect(summary.synced).toEqual([{ channelId: one.id, templates: MAX_SYNC_PAGES }]);
+    } finally {
+      graph.handle = original;
+    }
+    expect(pages).toBe(MAX_SYNC_PAGES);
+    const after = await templateRows(one.id);
+    expect(after.filter((r) => r.name.startsWith('page_')).length).toBe(MAX_SYNC_PAGES);
+    for (const row of before) {
+      expect(after.find((r) => r.name === row.name && r.language === row.language)?.status).toBe(
+        row.status,
+      );
+    }
   });
 });
 

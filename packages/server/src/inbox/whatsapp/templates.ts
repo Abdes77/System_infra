@@ -408,7 +408,13 @@ async function syncChannels(
   return rows.map((r) => ({ id: r.id, connectionId: r.connection_id }));
 }
 
-type ListResult = { ok: true; templates: ListedTemplate[] } | { ok: false; code: string };
+/**
+ * A channel's listed templates; `complete` is false when Meta named a further page after the last
+ * one read (`MAX_SYNC_PAGES`), so a template missing from the list may only be unread.
+ */
+type ListResult =
+  | { ok: true; templates: ListedTemplate[]; complete: boolean }
+  | { ok: false; code: string };
 
 /** Every page of the channel's templates through the connector (source `inbox`). */
 async function listTemplates(
@@ -440,13 +446,14 @@ async function listTemplates(
     after = typeof next === 'string' && next !== '' ? next : null;
     if (after === null) break;
   }
-  return { ok: true, templates };
+  return { ok: true, templates, complete: after === null };
 }
 
 /**
  * Mirrors the listed templates of one channel in one `commitChange`: each upserted by name and
  * language with its state mapped (`templateStatusOf`, `pending` for one Meta names otherwise); a
- * row Meta held before (`external_id` set) and no longer lists becomes `disabled`; a draft never
+ * row Meta held before (`external_id` set) and no longer lists becomes `disabled`, but only when
+ * the list is `complete` (a row past the last page read is not known to be gone); a draft never
  * submitted is left alone.
  */
 async function storeTemplates(
@@ -454,6 +461,7 @@ async function storeTemplates(
   actor: Actor,
   channelId: string,
   templates: readonly ListedTemplate[],
+  complete: boolean,
 ): Promise<number> {
   return commitChange(db, {
     actor,
@@ -496,6 +504,7 @@ async function storeTemplates(
           ],
         );
       }
+      if (!complete) return seen.size;
       await tx.query(
         `update tenant.inbox_wa_templates
             set status = 'disabled', rejection_reason = 'DELETED', synced_at = now()
@@ -559,7 +568,13 @@ export async function syncWhatsAppTemplates(ctx: JobContext): Promise<TemplatesS
     try {
       const listed = await listTemplates(ctx.db, ctx.actor, channel, features, ctx.idempotencyKey);
       if (listed.ok) {
-        const count = await storeTemplates(ctx.db, ctx.actor, channel.id, listed.templates);
+        const count = await storeTemplates(
+          ctx.db,
+          ctx.actor,
+          channel.id,
+          listed.templates,
+          listed.complete,
+        );
         summary.synced.push({ channelId: channel.id, templates: count });
         continue;
       }
