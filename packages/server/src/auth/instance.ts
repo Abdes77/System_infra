@@ -21,7 +21,7 @@ import { functionAdapter, sweepExpiredVerifications } from './adapter-functions.
 import { AUTH_BASE_PATH } from './allow-list.ts';
 import { type RequestActor, recordChange } from './changes.ts';
 import { limitCodeRequests, rateLimitStorage, SEND_CODE_PATH } from './rate-limit.ts';
-import type { AuthDeps, AuthEndpoint, ClientAuth } from './types.ts';
+import type { AuthDeps, AuthEndpoint, AuthWorkspace, ClientAuth } from './types.ts';
 
 const DAY = 24 * 60 * 60;
 export const SESSION_SECONDS = 30 * DAY;
@@ -97,11 +97,43 @@ async function tenantOfHost(host: string): Promise<string | null> {
   return (await resolveWorkspace(host))?.tenantId ?? null;
 }
 
+/**
+ * `AuthDeps.workspace` as it is compared: both names by `normaliseHost`. Throws when either is
+ * blank or both are one host (`createApp` checks the rest of its option before it builds one).
+ */
+function aliasOf(workspace: AuthWorkspace | undefined): AuthWorkspace | null {
+  if (!workspace) return null;
+  const host = normaliseHost(workspace.host ?? '');
+  const tenantHost = normaliseHost(workspace.tenantHost ?? '');
+  if (host === '' || tenantHost === '') throw new Error('createAuth: workspace host is blank');
+  if (host === tenantHost) throw new Error('createAuth: workspace host is its tenant host');
+  return { host, tenantHost };
+}
+
+/**
+ * The tenant of a request's hostname for one instance. Without an alias, §6.1 (`tenantOfHost`).
+ * On the workspace's instance (design part 19, 2.36) only the workspace host has one: the tenant
+ * of `tenantHost`, unless the workspace host is itself some tenant's address (the host stage then
+ * serves nothing there either); every other hostname has none, so a session or a code of the
+ * instance can name no other tenant.
+ */
+function tenantResolver(alias: AuthWorkspace | null): (host: string) => Promise<string | null> {
+  if (!alias) return tenantOfHost;
+  return async (host) => {
+    if (normaliseHost(host) !== alias.host) return null;
+    if ((await resolveWorkspace(alias.host)) !== null) return null;
+    return tenantOfHost(alias.tenantHost);
+  };
+}
+
 /** The route a code is redeemed on (allow-listed). */
 const SIGN_IN_CODE_PATH = '/sign-in/email-otp';
 
 /** The route a signed-in user accepts an invitation through (allow-listed). */
 const ACCEPT_INVITATION_PATH = '/organization/accept-invitation';
+
+/** The route the client reads its session through (allow-listed). */
+const GET_SESSION_PATH = '/get-session';
 
 /** What the before hook reads of the library's endpoint context. */
 interface InvitationLookup {
@@ -128,21 +160,29 @@ interface InvitationLookup {
  * stage (`billing_stage`, docs/design/part-01.md 4.2) takes no new member either: a new member
  * changes the bill.
  *
- * `sessionTenant` gives the tenant the request's session was issued for (null on app.<domain>),
- * or undefined without a session: the library then answers 401 itself.
+ * `sessionOf` gives the tenant the request's session was issued for (null on app.<domain>) and
+ * its host, or undefined without a session: the library then answers 401 itself. `tenantOf` is
+ * the instance's tenant of a hostname. On the workspace's instance (`alias`, design part 19, 2.36)
+ * only a session issued on the workspace host may accept: any other, and one the instance does not
+ * show (undefined), is refused with 401 before the library reads the cookie itself.
  */
 async function refuseForeignInvitation(
   ctx: HookContext & InvitationLookup,
-  sessionTenant: (ctx: HookContext) => Promise<string | null | undefined>,
+  sessionOf: (ctx: HookContext) => Promise<SessionOrigin | undefined>,
+  tenantOf: (host: string) => Promise<string | null>,
+  alias: AuthWorkspace | null,
 ): Promise<void> {
   const requestHost = hostOf(ctx);
-  if (requestHost !== null) {
-    const issuedFor = await sessionTenant(ctx);
-    if (issuedFor !== undefined && issuedFor !== (await tenantOfHost(requestHost))) {
-      throw new APIError('UNAUTHORIZED', {
-        message: 'the session was issued for another address',
-      });
-    }
+  const issued = requestHost !== null || alias ? await sessionOf(ctx) : undefined;
+  const foreign =
+    (alias !== null && issued?.host !== alias.host) ||
+    (requestHost !== null &&
+      issued !== undefined &&
+      issued.tenantId !== (await tenantOf(requestHost)));
+  if (foreign) {
+    throw new APIError('UNAUTHORIZED', {
+      message: 'the session was issued for another address',
+    });
   }
   const invitationId = (ctx.body as { invitationId?: unknown } | undefined)?.invitationId;
   // The id is looked up exactly as the library will look it up (the same adapter, which reads a
@@ -155,7 +195,7 @@ async function refuseForeignInvitation(
   });
   if (!invitation) return;
   const host = hostOf(ctx);
-  if (host !== null && invitation.organizationId !== (await tenantOfHost(host))) {
+  if (host !== null && invitation.organizationId !== (await tenantOf(host))) {
     throw new APIError('FORBIDDEN', {
       message: 'an invitation is accepted on the host of its workspace',
     });
@@ -168,12 +208,30 @@ async function refuseForeignInvitation(
   }
 }
 
+/** The tenant (null on app.<domain>) and normalised host a session was issued for. */
+interface SessionOrigin {
+  tenantId: string | null;
+  host: string | null;
+}
+
+/**
+ * Whether a value `/get-session` returned is a session issued on another host than `aliasHost`
+ * (no session and an error are left as they are).
+ */
+function foreignSession(returned: unknown, aliasHost: string): boolean {
+  if (!returned || typeof returned !== 'object' || returned instanceof Error) return false;
+  const session = (returned as { session?: { host?: string | null } | null }).session;
+  if (!session) return false;
+  return (session.host ?? null) !== aliasHost;
+}
+
 function originOf(request: Request | undefined): string {
   if (request) return new URL(request.url).origin;
   return `${secureCookies() ? 'https' : 'http'}://${platformAppHost('localhost')}`;
 }
 
-function build(deps: AuthDeps) {
+function build(deps: AuthDeps, alias: AuthWorkspace | null) {
+  const tenantOf = tenantResolver(alias);
   const self: {
     instance?: {
       api: { getSession: (input: never) => Promise<unknown> };
@@ -209,17 +267,20 @@ function build(deps: AuthDeps) {
   }
 
   /**
-   * The tenant the session of a request was issued for (null on app.<domain>); undefined when
-   * the request carries no session. Read as `getSession` of ./index.ts reads it, never refreshed.
+   * The tenant (null on app.<domain>) and host the session of a request was issued for; undefined
+   * when the request carries no session, or one this instance does not show (on the workspace's
+   * instance, a session of another host). Read as `getSession` of ./index.ts reads it, never
+   * refreshed.
    */
-  async function sessionTenantOf(ctx: HookContext): Promise<string | null | undefined> {
+  async function sessionOriginOf(ctx: HookContext): Promise<SessionOrigin | undefined> {
     const headers = new Headers(ctx.headers ?? ctx.request?.headers);
     if (!headers.get('cookie') || !self.instance) return undefined;
     if (ctx.request) headers.set('host', new URL(ctx.request.url).host);
-    type Found = { session?: { tenantId?: string | null } } | null;
+    type Found = { session?: { tenantId?: string | null; host?: string | null } } | null;
     const input = { headers, query: { disableRefresh: true } } as never;
     const found = (await self.instance.api.getSession(input)) as Found;
-    return found?.session ? (found.session.tenantId ?? null) : undefined;
+    if (!found?.session) return undefined;
+    return { tenantId: found.session.tenantId ?? null, host: found.session.host ?? null };
   }
 
   const sendCode =
@@ -316,9 +377,7 @@ function build(deps: AuthDeps) {
           before: async (session, ctx) => {
             const requestHost = hostOf(ctx as HookContext | null);
             const given = session as { tenantId?: string | null; host?: string | null };
-            const tenantId = requestHost
-              ? await tenantOfHost(requestHost)
-              : (given.tenantId ?? null);
+            const tenantId = requestHost ? await tenantOf(requestHost) : (given.tenantId ?? null);
             const named = requestHost ?? given.host ?? null;
             const host = named ? normaliseHost(named) || null : null;
             return { data: { ...session, tenantId, host } };
@@ -339,7 +398,9 @@ function build(deps: AuthDeps) {
         if (ctx.path === ACCEPT_INVITATION_PATH) {
           await refuseForeignInvitation(
             ctx as unknown as HookContext & InvitationLookup,
-            sessionTenantOf,
+            sessionOriginOf,
+            tenantOf,
+            alias,
           );
           return;
         }
@@ -352,8 +413,14 @@ function build(deps: AuthDeps) {
           throw new APIError(status, { message: error.message });
         }
       }),
-      // Leaving has no hook of its own in the organization plugin.
+      // Leaving has no hook of its own in the organization plugin. On the workspace's instance a
+      // session issued on another host is no session (design part 19, 2.36): `/get-session`, for
+      // the client and for server calls (`getSession` of ./index.ts), answers null for it.
       after: createAuthMiddleware(async (ctx) => {
+        if (alias && ctx.path === GET_SESSION_PATH) {
+          if (foreignSession(ctx.context.returned, alias.host)) return ctx.json(null);
+          return;
+        }
         if (ctx.path !== '/organization/leave') return;
         const left = ctx.context.returned as
           | { id?: string; organizationId?: string; userId?: string }
@@ -379,7 +446,7 @@ function build(deps: AuthDeps) {
           // Only sign-in codes are delivered: the product has no passwords and no email change.
           if (type !== 'sign-in') return;
           const host = hostOf(ctx as HookContext | undefined);
-          const tenantId = host ? await tenantOfHost(host) : null;
+          const tenantId = host ? await tenantOf(host) : null;
           await sendCode({ email, code: otp, tenantId });
         },
       }),
@@ -521,12 +588,16 @@ export type ClientAuthInstance = ReturnType<typeof build>;
 
 const instances = new WeakMap<ClientAuth, ClientAuthInstance>();
 
+/** The workspace address each instance was made for (`AuthDeps.workspace`), normalised; null: none. */
+const aliases = new WeakMap<ClientAuth, AuthWorkspace | null>();
+
 /**
  * Builds the client instance. The returned object is the library's handler and endpoints, each
  * run inside the request scope that tells the change hooks who acts.
  */
 export function createClientAuth(deps: AuthDeps = {}): ClientAuth {
-  const instance = build(deps);
+  const alias = aliasOf(deps.workspace);
+  const instance = build(deps, alias);
   const api: Record<string, AuthEndpoint> = {};
   for (const [name, endpoint] of Object.entries(instance.api as Record<string, AuthEndpoint>)) {
     const wrapped = ((input?: { headers?: HeadersInit }) =>
@@ -544,7 +615,16 @@ export function createClientAuth(deps: AuthDeps = {}): ClientAuth {
     api,
   };
   instances.set(auth, instance);
+  aliases.set(auth, alias);
   return auth;
+}
+
+/**
+ * The workspace address an instance made by `createAuth` serves (both names normalised), or null
+ * for an instance of every hostname (and for an object `createAuth` did not make).
+ */
+export function workspaceOf(auth: ClientAuth): AuthWorkspace | null {
+  return aliases.get(auth) ?? null;
 }
 
 /** The typed library instance behind a `ClientAuth` made by `createAuth`. */

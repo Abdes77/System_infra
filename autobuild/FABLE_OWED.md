@@ -107,9 +107,26 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TRST1 | merge-fix review | second look at the independent review of the merge review's fixes (record-layout guard and swap recheck, per-page layout recheck in the count) (done on Opus at high) | cbb05d80, 67a4ca9f |
 | TPERF | TPERFS03 | second look at the independent review (`docs/REQUIREMENTS.md` section 12) of the scoped-read change: `orgUnit` reads served through the record index (done on Opus at high; Fable second look owed) | `7f29831d`, `9eeefb1f` |
 | TPERF | TPERFS06a (review) | second look at the review of the change to the isolation test CF-9 (`packages/server/test/isolation/client-functions.test.ts`; reviewed on Opus at high) | `6f962166`, `6fc8ca9b` |
+| T21B | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/T21B/PLAN_REVIEW.md` |
+| T21B | T21BS01 | independent review (section 12, tenant isolation and permissions) planned on Fable, run on Opus at high; Fable second look owed | `653a6fdc`, `5fb1c815` |
+| T21B | T21BS02 | independent review (section 12, tenant isolation and permissions) planned on Fable, run on Opus at high; Fable second look owed | `a184fbc8`, `d9833fcf` |
+| T21B | T21BS03 | independent review (section 12, tenant isolation and permissions) planned on Fable, run on Opus at high; Fable second look owed | `41b83510`, `acafbe46` |
+| T21B | T21BS04 | independent review (section 12, tenant isolation and permissions) planned on Fable, run on Opus at high; Fable second look owed | `cc87e3c4`, `8dd8ea6b` |
+| T21B | T21BS05 | independent review (section 12, tenant isolation and permissions) planned on Fable, run on Opus at high; Fable second look owed | `1f697cd9`, `8b449e62` |
 | TVSP | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/archive/TVSP/PLAN_REVIEW.md` |
 | TVSP | TVSPS04 | review of the shared test setup (`packages/db/src/testing.ts`, `tools/db/global-setup.mjs`, `tools/db/lib.mjs`, `vitest.config.ts`): no review passed its gate (the split test run timed out), so the step is "not reviewed"; a first review is owed, then the Fable look | `git log --oneline --grep '^TVSPS04'`: 7fa01cb1, 09e06ec4 |
 | TVSP | TVSPS05a | second look at the review of the changed isolation and permission test helpers (`packages/server/test/isolation/world.ts`, `packages/server/test/permissions/support.ts`, `packages/permissions/test/matrix/part-03.test.ts`, `packages/server/test/email/tenant-support.ts`; no product code; reviewed on Opus at high, K1 and K2 pass) | 8288033f, f95aecb4 |
+| TS9M | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/archive/TS9M/PLAN_REVIEW.md` |
+| TS9M | TS9MS08 | second look at the exact reduction (`toConstraints`, `intersect`, `holds`, TS9MS01) and its generated proof (TS9MS08); section-12 review done on Opus at high (commits 76c0926d, 7a0dc991, e5f8baee) | `autobuild/archive/TS9M/FABLE_OWED.md` |
+| TS9M | TS9MS02 | second look at `matchRollup` (who gets an answer from stored totals) and `defHash`; section-12 review done on Opus at high (commits e186181d, bd83f6da) | `autobuild/archive/TS9M/FABLE_OWED.md` |
+| TS9M | TS9MS02 | build attempt 3, which the retry ladder sent to Fable, ran on Opus at high | `autobuild/archive/TS9M/FABLE_OWED.md` |
+| T09B | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/archive/T09B/PLAN_REVIEW.md` |
+| T09B | T09BS02 | second look at the keep rule of views in `resolveConfig` and the `views.core` feature rule of `draftApply` (review done on Opus at high) | `autobuild/archive/T09B/FABLE_OWED.md` |
+| T09B | T09BS04 | second look at every path by which a view reaches a user or a draft, and the view expansion (review done on Opus at high) | `autobuild/archive/T09B/FABLE_OWED.md` |
+| T19W | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/T19W/PLAN_REVIEW.md` |
+| T19W | T19WS01 | second look at the independent review of the host alias (`createApp` option `workspace`, only its host, only a tenant with `staff`), done on Opus at high | `autobuild/archive/T19W/FABLE_OWED.md` |
+| T19W | T19WS02 | second look at the independent review of sessions on the workspace host (foreign sessions and hand-offs refused), done on Opus at high | `autobuild/archive/T19W/FABLE_OWED.md` |
+| T19W | T19WS03 | whole-track second look (host alias, sessions, K1 case 11, the `workspace-host` self-test fault), done on Opus at high | `autobuild/archive/T19W/FABLE_OWED.md` |
 | TS7D | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TS7D/PLAN_REVIEW.md` |
 | TS7D | TS7DS01 | independent review of design part 31, 5.2 (signed bytes, header parsing, constant-time checks, key loading) of `@erp/regions`, done on Opus at high; Fable second look owed | `git log --oneline --grep '^TS7DS01'`: 10e3f71e, 11a2745b |
 | TOBX | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/archive/TOBX/PLAN_REVIEW.md` |
