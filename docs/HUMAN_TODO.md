@@ -883,4 +883,4 @@ subdomain) are from memory: **not verified**, the build reaches only npm and Git
 6. **Live check:** `LIVE_EMAIL_TO=<your address> RESEND_API_KEY=… pnpm test:live portal` sends one real
    code email.
    - Confirm: the test passes and the email arrives.
-- [ ] Autobuild could not build step T20AS17 "Documents: architecture, how-to, runbook, owner's lines, build report, and the readings in the report": documents done and pnpm verify exits 0, but verify takes 950-1010 s on this machine, over the 900 s gate; closed at track closing as done with a note (owner rule 18 Dec) Brief: autobuild/steps/T20AS17.md. Its partial work is saved as autobuild/failed/T20AS17.patch (apply with "git apply").
+- [x] Step T20AS17 (documents) was closed at track closing as done: its documents were re-applied from autobuild/failed/T20AS17.patch; every document check passed and `pnpm verify` exited 0 (950-1010 s on the build machine, over the 900 s step gate only; owner rule of 18 December 2026).

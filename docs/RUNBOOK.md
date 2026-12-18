@@ -1502,3 +1502,35 @@ Variables (`docs/ARCHITECTURE.md` section 18): `RESTORE_SOURCE` (`none`, `fake`,
 `NEON_PROJECT_ID` (and `NEON_PROJECT_ID_<DATABASE ID>` for another tenant database), `NEON_API_URL`
 (empty: Neon's own) and the secret `NEON_API_KEY`. The live check on Neon is
 `docs/HUMAN_TODO.md` item 12.TRST1-1.
+
+## The portal project (track T20A)
+
+The hosting project `portal` (`apps/portal`) serves the portal API only: sign-in by emailed code and
+`portal.me` and `portal.profileSet`, on hosts `<workspace>.<PORTAL_DOMAIN>`. There is no sign-in page
+yet (the screens are deferred), so `GET /api/portal/bootstrap` answering 200 is the proof it works.
+
+**Settings.** The same database settings as the client project, `RESEND_API_KEY`, `EMAIL_FROM`,
+`APP_DOMAIN`, `TENANT_DOMAIN`, `SENTRY_DSN` and `PORTAL_DOMAIN`. `PORTAL_DOMAIN` is `portal.<tenant
+domain>` or unset (the default is the same); the client project needs the same value (invitation
+links). In production a value the code refuses (`portalDomainProblem()`) makes every route answer
+`portal-domain-invalid`, `/api/health` included. Locally `pnpm dev:stack` starts the portal API on port 3102.
+
+**Switch a tenant's portal on.** (1) Staff switch the feature `portal` on for the tenant (admin app,
+or `overrides.setFeature` with `{ tenantId, key: "portal", enabled: true }`, permission `plans.write`).
+(2) The tenant's admin (grant `manageMembers`) calls `portalSettings.set` with `enabled: true` (and a
+title and session limits if wanted; `version` 0 for the first write), then `portalUsers.invite`.
+Until both, every portal route answers 404.
+
+**End a portal user's sessions.** `portalUsers.sessionsEnd` with `{ id }` (the tenant's admin), or
+`portalUsers.disable`, `remove` or a new address, which end them in the same transaction. Switching
+the portal off deletes every portal session and code of the tenant.
+
+**Throttles.** 5 codes per portal user and 200 per tenant in 60 minutes, 5 wrong tries per code, a
+code valid 10 minutes, the start and verify answer no sooner than 800 ms, at most 5 invitations per
+user in 24 hours. A throttled start still answers `{ challengeId }`.
+
+**A portal user gets no code.** The code is platform mail (not held, not suppressed): look in the
+mail provider's log for the platform sender, not the tenant's `email_messages`. The portal must be on,
+the user `invited` or `active` and the address exactly the invited one. After 5 codes in an hour wait.
+The invitation is tenant mail: see the tenant's mail log (kind `portal.invitation`); `resendInvitation`
+sends again. Locally both are files in the fake inbox (`FAKE_INBOX_DIR`, default `.tmp/inbox`).

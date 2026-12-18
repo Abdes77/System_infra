@@ -880,3 +880,26 @@ Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. Th
 - **A test under load:** `node tools/test/under-load.mjs --runs 20 --file <test file> --name '<test name>'` runs it 20 times with typecheck, lint, check and the whole vitest suite beside it; every run must pass in under 5 s.
 - **Allowed repairs** of a slow or fragile test (see "Write a test that runs beside the whole suite"): setup repeated per case that no case changes goes once per file; a walk over every tenant of the shared database is narrowed to the file's own tenants; sleeping or polling on a real timer becomes an injected clock, fake timers or waiting on the event; a whole inbox read becomes `readFakeInboxSince`; a server, `tsx` process or scratch database per case happens once per file or comes from the template. Product source only for a test's cause, behaviour-identical, and never permissions, `packages/db/src`, `packages/records/src`, sign-in or migrations.
 - **Forbidden:** fewer rounds, cases, rows, users, `numRuns` or loop bounds; a removed or weaker assertion; a skip, `only`, `todo`, `skipIf`, `fails`, retry or timeout; renaming a file to `*.slow.test.ts` or moving it out of the vitest projects; any change to the verify runner, the checks, the vitest configuration, the global setup, `package.json`, `turbo.json` or `.env.test*` without a recorded reason.
+
+## Add a portal procedure
+
+A procedure of the portal API (`portalContract`, served under `/api/rpc` of a portal host; not a
+member procedure). Do all of this in one change:
+
+1. **The contract.** Write it in `packages/api-contract/src/portal/contract.ts` (schemas beside it) and
+   start it from `portalProcedure({ feature, access, effect })` of `portal/meta.ts`: `feature` is a
+   key of `FEATURES` (the tenant without it gets `NOT_FOUND`; a new key starts off, see "Add a feature
+   key"), `access` is `session`, `session-or-link` or `none`, `effect` is `read` or `change` (in the
+   read-only billing stage only `read` answers).
+2. **The handler** in `packages/server/src/portal/procedures.ts`, on `portalImpl` (never under
+   `packages/server/src/procedures/`). Write through `commitChange` with the portal user as actor.
+3. **The dependency rule.** Nothing under `packages/server/src/portal/` imports `auth/`, `billing/` or
+   `procedures/` (`pnpm check` runs the rule `portal-no-member-path`); put a shared piece in
+   `middleware/` or a neutral module.
+4. **The isolation input** in `packages/server/test/isolation-inputs/portal.ts` (export
+   `portalProcedures`, one entry per path: `input` and `swap`). `isolation/portal.test.ts` then runs
+   the two cases whose titles start `tenant procedure <path>:` (the valid call as A's portal user, and
+   A's session on B's portal host); K1 counts the path with the tenant procedures (`pnpm kpi:k1`).
+5. **The contract export.** `pnpm contract:export` and commit the `-portal.json` file; the check
+   `contract` compares it with the current contract for 30 days.
+6. Add a row for it to the procedure table of `docs/ARCHITECTURE.md` and a test of the handler.

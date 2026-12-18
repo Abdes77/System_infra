@@ -4789,3 +4789,99 @@ This section supersedes the "about three minutes" row of `pnpm verify` in the co
 - **`tools/test/count.mjs`.** The test-count guard: `--write`, `--show`, `--compare <baseline> <reports>` (every baseline test present by file and full name, none newly skipped or failed; the added tests are listed), `--moves`, `--slowest <n>`. The baseline is `tools/test/count-baseline.json`; tests in `tools/test/count.test.ts`.
 - **`tools/test/under-load.mjs`.** Runs one named test again and again while typecheck, lint, check and the whole vitest suite run beside it, and counts a run only when the test passes in under 5,000 ms (KVSP3); tests in `tools/test/under-load.test.ts`.
 - **The licence check's engine.** `tools/checks/licences.mjs` reads every installed package from one `pnpm ls -r --depth Infinity --parseable` pass and follows `dependencies`, optional dependencies and peers from each workspace project (the proof is in `docs/DECISIONS.md`, TVSPS03); results are cached in `node_modules/.cache/erp-licences`.
+
+## Portals: sign-in and address (track T20A)
+
+Facts from the code and the T20AS DECISIONS lines (design: `docs/design/part-20.md`). Track T20A
+builds the first part of the customer portal: the people outside a workspace sign in on a portal
+address of their own and see who they are. The screens are deferred (`autobuild/UI_DEFERRED.md`, rows T20A).
+
+**Two APIs.** The portal API is `createPortalApp` (`packages/server/src/portal/app.ts`, exported as
+`@erp/server/portal`), a second Hono app beside the member API. It loads nothing of the sign-in
+library, `auth/`, `billing/` or `procedures/` (dependency rule `portal-no-member-path`, and the
+rule `portal-reaches-staff` for staff packages): no member procedure and no `/api/auth/*` route
+exists on it, and the member API never reads the cookie `erp_portal`.
+
+**Request path, in order.** (1) request id `p-<id>` (a sent one is ignored), (2) security headers
+with `x-robots-tag: noindex, nofollow` and `cache-control: private, no-store`, (3) origin check,
+(4) body limit 2 MB, (5) settings refusal (a production `PORTAL_DOMAIN` that `portalDomainProblem()`
+refuses answers on every route, `/api/health` too), (6) build check, (7) the open routes (health),
+(8) `portalHostStage`, (9) `portalStateStage` (the gate), (10) usage (one `usage_add` per request the
+gate let through), (11) the host routes: `GET /api/portal/bootstrap`, `GET /api/portal/logo`, the
+sign-in start, verify and sign-out routes, (12) `/api/rpc/*` through `portalRpcStage`, (13) anything
+else 404. The gate runs before the host routes and before usage (DECISIONS, T20AS04): a refused
+request records no usage. Every stage is mounted on `*`.
+
+**Shared helpers.** `packages/server/src/middleware/common.ts` holds what both APIs use:
+`requestIdStage(make)`, `securityHeadersStage(extra)`, `originStage()`, `bodyLimitStage(maxSizeOf)`
+and `settingsRefusalStage(problemOf)`; `RuntimeReader`, `RUNTIME_TTL_MS` and `runtimeReaderWith` are
+in `middleware/runtime.ts`, `fileAnswer` in `routes/files.ts`. The portal's runtime reader passes the plan's
+limits as they are (a portal has no seats).
+
+**The portal host** (`portal/domain.ts`, `portal/host.ts`). `portalDomain()` is `PORTAL_DOMAIN`
+(trimmed, lower case, no port, no trailing dot) or, when unset, `portal.<tenant domain>`.
+`portalLabelOf(hostname)` returns the one label (letters, digits, hyphens, 1 to 63) directly before
+the portal domain, or null. `resolvePortalHost(hostname)` resolves `<label>.<tenant domain>` through
+`resolveWorkspace` (the frozen `resolveTenant` and the rule that a platform host is never a workspace);
+the preview name (`__tenant`, `x-tenant`) counts only under `previewAllowed()` and only on a portal
+host. The address is derived, never stored. `portalDomainProblem()` (production only) refuses a set
+value that is not a hostname, equals or lies under `APP_DOMAIN` without lying under the tenant domain,
+or has `APP_DOMAIN` or the tenant domain under it. Custom portal domains are T20E.
+
+**The gate** (`portalStateStage`, `portal/state.ts`). Unknown host, tenant not `active`, no feature
+`portal`, no `portal_settings` row or not enabled: `404 NOT_FOUND` on every route, sign-in included.
+Billing stage `shut`: `402 TENANT_LOCKED` on every route except `GET /api/portal/bootstrap`, which
+answers and reports `locked` (the design's `tenant_runtime.locked` is this stage here). The settings
+row is cached 30 s per app; `dropPortalSettings(tenantId)` empties it in every app of the process
+after a write. The stage `restricted` is applied per procedure (`effect: 'change'` answers
+`TENANT_READ_ONLY`).
+
+**Tables** (migration `packages/db/migrations/tenant/2000_portal_identities.sql`; all four with
+`tenant_id` first in the key, `tenant_fn.protect`, and restore kind `keep`, never rewound by a tenant
+restore, `packages/db/src/tenant-tables.ts`): `portal_settings` (on or off, title, `session_hours`,
+`remember_days`; a security setting), `portal_users` (people outside the workspace; personal data
+that must not come back after a removal), `portal_codes` (code hashes) and `portal_sessions`.
+
+**Code flow and session.** The start (`portal/signin.ts`) answers `{ challengeId }` for every address
+and never before the floor `PORTAL_START_MIN_MS` (800 ms); only an `invited` or `active` user of an
+enabled portal gets a six-digit code (`crypto.randomInt`, only the SHA-256 of `<challengeId>:<code>` is
+stored, valid 600 s, 5 tries), within 5 codes per user and 200 per tenant in 60 minutes; the code is
+platform mail sent while the floor is waited for. The verify keeps the same floor, counts every try in
+one `commitChange`, compares in constant time, and on a match marks the code used, makes the user
+`active` and the session. Lock order of every portal write: the `portal_settings` row, the
+`portal_users` row, then codes and sessions. A session is a `portal_sessions` row whose `token_hash`
+is the SHA-256 of a 43-character token held only by the cookie `erp_portal` (host-only, `HttpOnly`,
+`SameSite=Lax`, `Path=/`, `Secure` except plain `http` on localhost, `Max-Age` only for "stay signed
+in" where the tenant offers it). A request reads the session in one query and never writes (no sliding
+renewal). Sign-out deletes the row.
+
+**Portal contract.** `portalContract` (`packages/api-contract/src/portal/`) has `portal.me` and
+`portal.profileSet`; every procedure starts from `portalProcedure({ feature, access, effect })`.
+`portalRpcStage` (`portal/rpc.ts`) runs in this order: unknown path 404, access (`session` reads
+`erp_portal` of this host, else 401; `session-or-link` behaves as `session` until T20D), tenant state
+and feature (404), the billing stage (`restricted` refuses `change`), then the oRPC router
+(`portalRouter` in `portal/procedures.ts`). Only the portal contract is served on a portal host.
+`pnpm contract:export` writes `contract-<date>-<build>-portal.json` beside the tenant and admin
+exports.
+
+**Member procedures** (feature `portal`, grant `manageMembers`, on the member API): `portalSettings.get`
+and `.set`, `portalUsers.list`, `invite`, `update`, `disable`, `enable`, `remove`, `resendInvitation`,
+`sessionsEnd` (procedure table above). Each write is one `commitChange` whose audit detail never holds
+an address; a disabled, removed or re-addressed user loses every session and code in the same
+transaction; switching the portal off deletes every portal session and code of the tenant.
+`tenantPortalUrl(tenantId, path)` builds invitation links.
+
+**Hosting.** `apps/portal` is a third hosting project with an API-only build (no `vite.config.ts`;
+`isApiOnly` in `tools/build/functions.mjs`): `server/hosted.ts` is the function entry, `server/index.ts`
+the local server (`pnpm dev:stack` starts it on port 3102 with `PORTAL_DOMAIN=portal.localhost:3002`).
+The project needs no `TENANT_SECRETS_KEYS`. `deploy-config` and `deploy-build` check it with their own rules.
+
+**Emails** (`portal/emails.ts`). The code mail is platform mail (never held or suppressed, counted as
+`emails_sent` of the portal's tenant); the invitation is tenant mail to someone outside the workspace
+(its log row names the portal user, kind `portal.invitation`, and holds no subject, body, link or code).
+Neither logs an address or a code (`withoutSecrets`). Locally both land in the fake inbox
+(`FAKE_INBOX_DIR`, default `.tmp/inbox`).
+
+**What T20B to T20E add.** T20B: portal roles, permissions and the hash of design 2.13 in
+`permissionsVersion`; T20C: records and actions for portal users; T20D: public links (`session-or-link`);
+T20E: custom portal domains and `HOSTING_PORTAL_PROJECT_ID`. The portal screens come from the owner's mockups.
