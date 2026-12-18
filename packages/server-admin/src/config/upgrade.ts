@@ -6,8 +6,11 @@
 // before it (§7.15). Before `commitVersion` the plan's stack is checked against the published one
 // by `workflowUpgradeIssues` (T08ES18b, F-21): a tenant-held workflow the upgrade changes runs as
 // no more than it did, and no more workflows are live than the tenant's `workflows.active`.
+// `rollbackUpgrade` undoes the newest upgrade of one tenant (shared by `upgrades.rollback` and the
+// rollback of a rollout, T11ES02b).
 import {
   ConfigConflictError,
+  type ConfigConflictReason,
   type ConfigIssue,
   type ConfigLayer,
   ID_PATTERN,
@@ -17,7 +20,16 @@ import {
   type UpgradeCurrent,
   type UpgradePlan,
 } from '@erp/config';
-import { commitVersion, getDraft, getPublished, getStoredDraft } from '@erp/config/server';
+import {
+  commitVersion,
+  getDraft,
+  getPublished,
+  getStoredDraft,
+  listVersions,
+  type PublishCheck,
+  rollback,
+  type VersionInfo,
+} from '@erp/config/server';
 import { type Actor, getTenantDb, platformApi, ValidationError } from '@erp/db';
 import { workflowsActiveOf } from '@erp/server';
 import { workflowUpgradeIssues } from './upgrade-check.ts';
@@ -228,4 +240,58 @@ export async function applyUpgrade(
     }
   }
   return outcomes;
+}
+
+/** The note of the version a rolled back upgrade writes. */
+export const UPGRADE_ROLLBACK_NOTE = 'Rollback of the template upgrade';
+
+/**
+ * The refusal of `rollbackUpgrade`'s workflow check: a `ValidationError` (so `upgrades.rollback`
+ * answers VALIDATION with its issues, as before) that a rollout's rollback tells apart as
+ * `workflow_issues`.
+ */
+export class UpgradeRollbackIssuesError extends ValidationError {}
+
+/**
+ * The check `rollbackUpgrade` gives the store (§7.15, T08ES18b): `workflowUpgradeIssues` on the
+ * published stack and the target version's, read under the store's lock; any issue refuses the
+ * rollback, and nothing is written.
+ */
+function upgradeRollbackCheck(activeLimit: number): PublishCheck {
+  return async ({ before, after }) => {
+    const issues = workflowUpgradeIssues({ before, after, activeLimit });
+    if (issues.length > 0) throw new UpgradeRollbackIssuesError(issues);
+  };
+}
+
+/** What `rollbackUpgrade` may be given. */
+export interface RollbackUpgradeOptions {
+  /** The version the upgrade wrote; a newest version that is another one is `not_upgraded`. */
+  expectVersion?: number;
+}
+
+/**
+ * Undoes the newest upgrade of one tenant with the ordinary `rollback` of the tenant store to the
+ * version before it (§7.15), checked under the store's lock by `workflowUpgradeIssues`. Only while
+ * nothing was written after it: a newest version that is no upgrade, or not `expectVersion` when
+ * given, is refused `not_upgraded` (a later publish or rollback would be lost with it); a tenant
+ * without configuration is `not_provisioned`. Shared by `upgrades.rollback` and `rollbackRollout`.
+ */
+export async function rollbackUpgrade(
+  tenantId: string,
+  actor: Actor,
+  opts: RollbackUpgradeOptions = {},
+): Promise<VersionInfo> {
+  const db = getTenantDb(tenantId);
+  const versions = await listVersions(db);
+  const newest = versions[0];
+  if (!newest) throw new ConfigConflictError('not_provisioned');
+  if (
+    newest.source !== 'upgrade' ||
+    (opts.expectVersion !== undefined && newest.version !== opts.expectVersion)
+  ) {
+    throw new ConfigConflictError('not_upgraded' as unknown as ConfigConflictReason);
+  }
+  const check = upgradeRollbackCheck(await workflowsActiveOfTenant(tenantId));
+  return rollback(db, actor, { toVersion: newest.version - 1, note: UPGRADE_ROLLBACK_NOTE }, check);
 }

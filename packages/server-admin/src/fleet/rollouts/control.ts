@@ -6,17 +6,25 @@
 // rollout is `cursor.actor`, the actor the tick applies as. A pause or a cancel takes effect before
 // the tick's next batch (the tick re-reads the rollout before each); a batch in flight finishes.
 // Resuming a rollout the gate paused overrides that wave's gate (`overriddenBy`) and goes on to the
-// next wave with targets. Rollback is T11ES02b's.
+// next wave with targets. Rollback (T11ES02b): `rollbackRollout` undoes applied targets under the
+// rollout's lease, each with the shared `rollbackUpgrade`.
+import { ConfigConflictError } from '@erp/config';
 import { type Actor, authDb, ValidationError } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { rollbackUpgrade, UpgradeRollbackIssuesError } from '../../config/upgrade.ts';
+import { mapLimit } from '../health.ts';
 import {
   OPEN_ROLLOUT_STATES,
   ROLLOUT_COLUMNS,
+  ROLLOUT_CONCURRENCY,
+  ROLLOUT_SELECTOR_MAX,
   type Rollout,
   type RolloutConflictReason,
   RolloutNotFoundError,
   rolloutConflict,
   rolloutOf,
 } from './plan.ts';
+import { releaseRollout } from './tick.ts';
 
 /** The most of a staff member's pause reason that is kept. */
 export const ROLLOUT_PAUSE_REASON_MAX = 200;
@@ -173,4 +181,148 @@ export async function cancelRollout(
     [rolloutId, (opts.now ?? new Date()).toISOString(), [...OPEN_ROLLOUT_STATES]],
     'not_open',
   );
+}
+
+// ---- rollback (contract section 4, T11ES02b) ----
+
+/** At most this many targets are rolled back per call; `left` counts the rest. */
+export const ROLLBACK_MAX = 100;
+/** How long a rollback holds the rollout's lease. */
+export const ROLLBACK_LEASE_SECONDS = 120;
+
+/** Which applied targets a rollback takes; none given means all of them. */
+export interface RollbackRolloutOptions {
+  wave?: number;
+  tenantIds?: readonly string[];
+  /** Default `ROLLBACK_MAX`; tests only. */
+  max?: number;
+}
+
+/** A target a rollback refused; the target is unchanged. */
+export interface RollbackRefusal {
+  tenantId: string;
+  code: string;
+}
+
+export interface RollbackRolloutResult {
+  rolledBack: number;
+  refused: RollbackRefusal[];
+  /** Applied targets matching the filter that this call did not take (more than the maximum). */
+  left: number;
+}
+
+/** The codes a refusal names as they are; anything else is `ERROR`. */
+const ROLLBACK_KNOWN_CODES = new Set([
+  'VALIDATION',
+  'CONFLICT',
+  'CONFIG_FORMAT',
+  'TENANT_NOT_FOUND',
+]);
+
+/** The code of a tenant's refused rollback. */
+function refusalCode(error: unknown): string {
+  if (error instanceof ConfigConflictError) return String(error.reason);
+  if (error instanceof UpgradeRollbackIssuesError) return 'workflow_issues';
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && ROLLBACK_KNOWN_CODES.has(code) ? code : 'ERROR';
+}
+
+function checkFilter(opts: RollbackRolloutOptions): void {
+  if (opts.wave !== undefined && (!Number.isInteger(opts.wave) || opts.wave < 1)) {
+    throw new ValidationError([{ path: 'wave', code: 'invalid_shape' }]);
+  }
+  const ids = opts.tenantIds;
+  if (
+    ids !== undefined &&
+    (!Array.isArray(ids) ||
+      ids.length === 0 ||
+      ids.length > ROLLOUT_SELECTOR_MAX ||
+      ids.some((t) => typeof t !== 'string' || !UUID.test(t)))
+  ) {
+    throw new ValidationError([{ path: 'tenantIds', code: 'invalid_shape' }]);
+  }
+  if (opts.max !== undefined && (!Number.isInteger(opts.max) || opts.max < 1)) {
+    throw new ValidationError([{ path: 'max', code: 'out_of_range' }]);
+  }
+}
+
+/**
+ * Rolls back the `applied` targets of a rollout that match `{ wave?, tenantIds? }`: each tenant
+ * whose newest configuration version is still the one the rollout wrote (`config_version`) gets
+ * back its previous version through `rollbackUpgrade`, and the target becomes `rolled_back`; a
+ * refusal (`not_upgraded`, `not_provisioned`, `workflow_issues`, a known code or `ERROR`) is listed
+ * and changes nothing. The rollout's lease is claimed in one statement before anything is written
+ * and released at the end, also after a throw, so two rollbacks at once never roll one tenant back
+ * twice. `running` → `rollout_running`; a held lease → `rollout_busy`; `planning`, `ready`, `empty`
+ * → nothing to roll back. The rollout's own state does not change.
+ */
+export async function rollbackRollout(
+  rolloutId: string,
+  actor: Actor,
+  opts: RollbackRolloutOptions = {},
+): Promise<RollbackRolloutResult> {
+  checkId(rolloutId);
+  staffOf(actor);
+  checkFilter(opts);
+  const db = authDb('admin');
+  const holder = newId();
+  const [claimed] = await db.query<{ id: string }>(
+    `update platform.rollouts
+        set lease_until = now() + interval '${ROLLBACK_LEASE_SECONDS} seconds',
+            cursor = jsonb_set(cursor, '{holder}', to_jsonb($2::text))
+      where id = $1::uuid and state in ('paused', 'done', 'cancelled')
+        and (lease_until is null or lease_until < now())
+      returning id::text as id`,
+    [rolloutId, holder],
+  );
+  if (!claimed) {
+    const [row] = await db.query<{ state: string; held: boolean }>(
+      `select state, (lease_until is not null and lease_until >= now()) as held
+         from platform.rollouts where id = $1::uuid`,
+      [rolloutId],
+    );
+    if (!row) throw new RolloutNotFoundError(rolloutId);
+    if (row.state === 'running') throw rolloutConflict('rollout_running');
+    if (['paused', 'done', 'cancelled'].includes(row.state)) throw rolloutConflict('rollout_busy');
+    return { rolledBack: 0, refused: [], left: 0 };
+  }
+  try {
+    const max = opts.max ?? ROLLBACK_MAX;
+    const filter = [rolloutId, opts.wave ?? null, opts.tenantIds ? [...opts.tenantIds] : null];
+    const where = `rollout_id = $1::uuid and state = 'applied'
+        and ($2::int is null or wave = $2::int)
+        and ($3::uuid[] is null or tenant_id = any($3::uuid[]))`;
+    const [counted] = await db.query<{ n: string | number }>(
+      `select count(*) as n from platform.rollout_targets where ${where}`,
+      filter,
+    );
+    const targets = await db.query<{ tenant_id: string; config_version: number | null }>(
+      `select tenant_id::text as tenant_id, config_version from platform.rollout_targets
+        where ${where} order by tenant_id limit $4::int`,
+      [...filter, max],
+    );
+    const outcomes = await mapLimit(targets, ROLLOUT_CONCURRENCY, async (target) => {
+      const tenantId = target.tenant_id;
+      if (target.config_version === null) return { tenantId, code: 'not_upgraded' };
+      try {
+        await rollbackUpgrade(tenantId, actor, { expectVersion: Number(target.config_version) });
+      } catch (error) {
+        return { tenantId, code: refusalCode(error) };
+      }
+      await db.query(
+        `update platform.rollout_targets set state = 'rolled_back'
+          where rollout_id = $1::uuid and tenant_id = $2::uuid and state = 'applied'`,
+        [rolloutId, tenantId],
+      );
+      return null;
+    });
+    const refused = outcomes.filter((o): o is RollbackRefusal => o !== null);
+    return {
+      rolledBack: outcomes.length - refused.length,
+      refused,
+      left: Math.max(0, Number(counted?.n ?? 0) - targets.length),
+    };
+  } finally {
+    await releaseRollout(rolloutId, holder);
+  }
 }
