@@ -8,12 +8,15 @@
 // only; the fake inbox only through the helpers (`readFakeInboxSince`).
 import { createHash } from 'node:crypto';
 import { contract, contractToJson } from '@erp/api-contract';
-import { type DbTarget, platformApi } from '@erp/db';
+import { type DbTarget, getTenantDb, platformApi } from '@erp/db';
 import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
+import { call, ORPCError } from '@orpc/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AUTH_ALLOWED, AUTH_BASE_PATH } from '../../src/auth/allow-list.ts';
 import { permissionsVersion } from '../../src/context.ts';
+import type { PortalContext, PortalUserInfo } from '../../src/portal/context.ts';
 import { portalHostFor } from '../../src/portal/domain.ts';
+import { portalProcedures } from '../../src/portal/procedures.ts';
 import {
   portalApp,
   portalSignIn,
@@ -301,6 +304,55 @@ describe('portal.me and portal.profileSet', () => {
     );
     expect(events).toEqual([{ payload: { portalUserId: session.portalUserId } }]);
     expect(JSON.stringify(events)).not.toContain('@');
+  });
+
+  it('portal.profileSet for a user disabled after the session read: 401, nothing written', async () => {
+    // The stage read the session while the user was active; the write finds them disabled.
+    const email = mail('dina');
+    const { portalUserId } = await seedPortalUser({
+      tenantId: a.tenantId,
+      email,
+      name: 'Dina',
+      status: 'disabled',
+    });
+    const stale: PortalUserInfo = {
+      id: portalUserId,
+      name: 'Dina',
+      email,
+      status: 'active',
+      recordTypeId: null,
+      recordId: null,
+      roleIds: [],
+      version: 1,
+      sessionId: portalUserId,
+      expiresAt: new Date(Date.now() + DAY),
+    };
+    const context = {
+      db: getTenantDb(a.tenantId),
+      portalUser: stale,
+      actor: { userId: portalUserId, staffId: null, requestId: `p-${tag}` },
+    } as unknown as PortalContext;
+    const error = await call(portalProcedures.profileSet, { name: 'Mallory' }, { context }).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(ORPCError);
+    expect((error as ORPCError<string, unknown>).code).toBe('UNAUTHENTICATED');
+    const [row] = await tsql<{ name: string; version: number }>(
+      a.tenantId,
+      aTarget,
+      'select name, version from tenant.portal_users where tenant_id = $1::uuid and id = $2::uuid',
+      [a.tenantId, portalUserId],
+    );
+    expect(row).toEqual({ name: 'Dina', version: 1 });
+    const audit = await tsql(
+      a.tenantId,
+      aTarget,
+      `select 1 from tenant.audit_log
+        where tenant_id = $1::uuid and action = 'portal.user.profile' and object_id = $2`,
+      [a.tenantId, portalUserId],
+    );
+    expect(audit).toEqual([]);
   });
 
   it('portal.profileSet refuses an empty and a too long name, and writes nothing', async () => {
