@@ -413,11 +413,16 @@ function toSdkTools(tools: ModelTools): ToolSet | undefined {
   );
 }
 
-/** The SDK's usage as the adapter reports it; the SDK's `inputTokens` already counts the cache. */
+/**
+ * The SDK's usage as the adapter reports it; the SDK's `inputTokens` already counts the cache. A
+ * provider that reports no `outputTokens` but a `totalTokens` has the rest of the total counted as
+ * output, so the turn is never counted cheaper than the total it reported.
+ */
 function usageOf(usage: LanguageModelUsage): ModelUsage {
+  const input = usage.inputTokens ?? 0;
   return {
-    input: usage.inputTokens ?? 0,
-    output: usage.outputTokens ?? 0,
+    input,
+    output: usage.outputTokens ?? Math.max(0, (usage.totalTokens ?? 0) - input),
     cacheRead: usage.inputTokenDetails?.cacheReadTokens ?? 0,
     cacheWrite: usage.inputTokenDetails?.cacheWriteTokens ?? 0,
   };
