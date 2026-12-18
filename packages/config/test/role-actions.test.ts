@@ -113,6 +113,18 @@ describe('the shape of a role body with named actions (§2.8)', () => {
     expect(formatIssues(withActions({ ['x'.repeat(40)]: { allow: true } }))).toEqual([]);
   });
 
+  // Review of T12DS03a: the map itself is no rule, even when its keys are `allow` and `when`.
+  it('accepts named actions called allow and when, and tag rules of those tags', () => {
+    const actions = { allow: { allow: true }, when: { allow: false } };
+    expect(formatIssues(withActions(actions))).toEqual([]);
+    expect(issuesOf(withActions(actions))).toEqual([]);
+    const tags = { allow: 'hidden', when: 'readonly' };
+    expect(formatIssues(withActions({ export: { allow: false } }, { tags }))).toEqual([]);
+    // A refused condition inside such an entry is still found.
+    const bad = { when: { allow: true, when: byVar('user.teams') } };
+    expect(formatIssues(withActions(bad))).toEqual([`objects.${ROLE} invalid_condition`]);
+  });
+
   it('refuses a key of the four actions', () => {
     for (const key of ['read', 'create', 'update', 'delete']) {
       expect(formatIssues(withActions({ [key]: { allow: true } })), key).toEqual([shapeError]);
