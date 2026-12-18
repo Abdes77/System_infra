@@ -7,7 +7,13 @@
 // again while a run works on it is harmless: the claim of `deliver.ts` lets one run push it.
 // The pattern of the inbox's sweep (`../inbox/sweep.ts`): the rows are read in the run's one
 // `ctx.commit`, which always names `integrations.sweep.done { count }` (ids and a count only);
-// the run answers `again` when more rows were waiting.
+// the run answers `again` when more rows were waiting. As in the inbox's sweep, every row the run
+// plans again gets `updated_at` = the run's time, and only rows nothing wrote for
+// `SWEEP_QUIET_SECONDS` are read: the `again` continuation reads the next rows instead of the
+// same 200 (without it a backlog of more than 200 rows, rows waiting behind another of their rule
+// and record among them, would be planned again every second for as long as they wait), and a
+// row is planned again at most once per sweep period. Rows a claim holds locked at that moment
+// are passed over (`skip locked`): a run is working on them.
 import type { JobContext, JobResult } from '@erp/jobs';
 import { PLANNED_TOPIC } from './plan.ts';
 
@@ -18,6 +24,12 @@ export const SWEEP_EVERY_SECONDS = 300;
 export const SWEEP_BATCH = 200;
 /** A claim this long out of date belongs to a run that is no more. */
 export const LOCK_GRACE_SECONDS = 60;
+/**
+ * A row written (planned, claimed, finished or planned again by a sweep) less than this long ago
+ * is left to what wrote it: a sweep period less the lock grace, so a row is planned again at most
+ * once per scheduled sweep and the next scheduled run still finds it.
+ */
+export const SWEEP_QUIET_SECONDS = SWEEP_EVERY_SECONDS - LOCK_GRACE_SECONDS;
 /** The event every sweep commit names: `{ count }` of the rows planned again. */
 export const SWEEP_DONE_TOPIC = 'integrations.sweep.done';
 /** When a run that left rows waiting runs again. */
@@ -43,14 +55,21 @@ export async function sweepIntegrations(
           where tenant_id = $1::uuid and state = 'pending' and next_attempt_at <= $2::timestamptz
             and (locked_until is null
                  or locked_until < $2::timestamptz - make_interval(secs => $3))
+            and updated_at <= $2::timestamptz - make_interval(secs => $5)
           order by created_at, id
-          limit $4`,
-        [tx.tenantId, now, LOCK_GRACE_SECONDS, SWEEP_BATCH + 1],
+          limit $4
+          for update skip locked`,
+        [tx.tenantId, now, LOCK_GRACE_SECONDS, SWEEP_BATCH + 1, SWEEP_QUIET_SECONDS],
       );
-      return {
-        ids: rows.slice(0, SWEEP_BATCH).map((r) => r.id),
-        more: rows.length > SWEEP_BATCH,
-      };
+      const ids = rows.slice(0, SWEEP_BATCH).map((r) => r.id);
+      if (ids.length > 0) {
+        await tx.query(
+          `update tenant.integration_events set updated_at = $3::timestamptz
+            where tenant_id = $1::uuid and id = any($2::uuid[])`,
+          [tx.tenantId, ids, now],
+        );
+      }
+      return { ids, more: rows.length > SWEEP_BATCH };
     },
     audit: (r) => ({ ids: r.ids, more: r.more }),
     events: (r) => [

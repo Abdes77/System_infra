@@ -78,8 +78,8 @@ async function addRule(a: JobCaseIds['a'], requestId: string): Promise<string> {
 }
 
 /**
- * A pending journal row of A for its own record under `ruleId`; `stale`: claimed long ago by a
- * run that is no more. Returns its id.
+ * A pending journal row of A for its own record under `ruleId`; `stale`: claimed (and last
+ * written) long ago by a run that is no more. Returns its id.
  */
 async function addPendingRow(
   a: JobCaseIds['a'],
@@ -98,10 +98,11 @@ async function addPendingRow(
       tx.query(
         `insert into tenant.integration_events
            (tenant_id, id, rule_id, record_id, type_id, event, idempotency_key, state,
-            locked_until, first_attempt_at)
+            locked_until, first_attempt_at, updated_at)
          values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, 'updated', $6, 'pending',
                  case when $7 then now() - interval '10 minutes' end,
-                 case when $7 then now() - interval '12 minutes' end)`,
+                 case when $7 then now() - interval '12 minutes' end,
+                 case when $7 then now() - interval '12 minutes' else now() end)`,
         [tx.tenantId, id, ruleId, a.recordId, a.sharedTypeId, `k1:${id}`, stale],
       ),
     audit: () => ({}),

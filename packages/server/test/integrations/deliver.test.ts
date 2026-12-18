@@ -47,6 +47,12 @@ import {
   integrationJobHooks,
 } from '../../src/integrations/jobs.ts';
 import { PLANNED_TOPIC, planRecordEvent } from '../../src/integrations/plan.ts';
+import {
+  LOCK_GRACE_SECONDS,
+  SWEEP_BATCH,
+  SWEEP_QUIET_SECONDS,
+  sweepIntegrations,
+} from '../../src/integrations/sweep.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
 import { testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace, DEAL, NAME, STAGE, type Workspace } from '../procedures/support.ts';
@@ -728,8 +734,10 @@ describe('KINT1: the rules of an attempt', () => {
     // After its claim ran out, it waits for the older row (at least 5 s).
     expect(await deliver(t, blocked, { now: new Date(start + 200_000) })).toEqual({ again: 5 });
 
-    // The sweep, through its job, after the claim ran out: both rows planned again and sent.
-    const at = start + (CLAIM_SECONDS + 61) * 1000;
+    // The sweep, through its job, after the claim ran out (and nothing wrote either row for
+    // `SWEEP_QUIET_SECONDS`): both rows planned again and sent.
+    const at =
+      start + (Math.max(CLAIM_SECONDS + LOCK_GRACE_SECONDS, SWEEP_QUIET_SECONDS) + 1) * 1000;
     integrationJobHooks.now = () => new Date(at);
     try {
       await commitChange(t.ws.db, {
@@ -788,6 +796,78 @@ describe('KINT1: the rules of an attempt', () => {
     }
     expect(await rowOf(t, row)).toMatchObject({ state: 'sent', attempts: 1 });
     expect(requestsOf(row)).toHaveLength(2);
+  }, 60_000);
+
+  it('the sweep moves on through a backlog of more than one batch and then stops', async () => {
+    // More due rows than one run plans, quiet and older than every other row of the tenant, of a
+    // record and rule (rows waiting behind each other look like this: their wait writes nothing).
+    const mine = Array.from({ length: SWEEP_BATCH + 5 }, () => newId());
+    const recordId = newId();
+    const ago = new Date(Date.now() - 10 * 60_000);
+    await commitChange(t.ws.db, {
+      actor: t.actor,
+      action: 'integrationstest.rows',
+      object: { kind: 'test', id: recordId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: (tx) =>
+        tx.query(
+          `insert into tenant.integration_events
+             (tenant_id, id, rule_id, record_id, type_id, event, idempotency_key, state,
+              next_attempt_at, created_at, updated_at)
+           select $1::uuid, id, $2::uuid, $3::uuid, $4::uuid, 'updated', 't:' || id::text,
+                  'pending', $5::timestamptz, $5::timestamptz, $5::timestamptz
+             from unnest($6::uuid[]) as id`,
+          [tx.tenantId, t.rules.hubspot, recordId, DEAL, ago, mine],
+        ),
+      audit: () => ({}),
+      events: () => [{ topic: 'integrationstest.noise', payload: {} }],
+    });
+    const planned: string[][] = [];
+    const sweep = async () => {
+      const ctx = ctxOf(t, INTEGRATIONS_SWEEP_JOB);
+      const result = await sweepIntegrations(
+        {
+          ...ctx,
+          commit: async (change) => {
+            const found = await ctx.commit(change);
+            planned.push((found as { ids: string[] }).ids.filter((id) => mine.includes(id)));
+            return found;
+          },
+        } as JobContext,
+        new Date(),
+      );
+      return result;
+    };
+    try {
+      // The first run plans the oldest batch and asks to run again.
+      expect(await sweep()).toEqual({ again: { afterSeconds: 1 } });
+      expect(planned[0]).toHaveLength(SWEEP_BATCH);
+      // Its continuation plans the rest, not the same batch again, and the chain ends.
+      expect(await sweep()).toBeUndefined();
+      expect(planned[1]).toHaveLength(5);
+      expect(new Set([...(planned[0] ?? []), ...(planned[1] ?? [])]).size).toBe(mine.length);
+      // A run right after plans none of them again: they wait for a later sweep.
+      expect(await sweep()).toBeUndefined();
+      expect(planned[2]).toEqual([]);
+    } finally {
+      // Ended here, so the planned events find nothing to push.
+      await commitChange(t.ws.db, {
+        actor: t.actor,
+        action: 'integrationstest.rows_end',
+        object: { kind: 'test', id: recordId },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: (tx) =>
+          tx.query(
+            `update tenant.integration_events set state = 'skipped', error_code = 'test'
+              where tenant_id = $1::uuid and id = any($2::uuid[])`,
+            [tx.tenantId, mine],
+          ),
+        audit: () => ({}),
+        events: () => [{ topic: 'integrationstest.noise', payload: {} }],
+      });
+    }
   }, 60_000);
 
   it('no row is left pending, and every record and rule has one vendor object', async () => {

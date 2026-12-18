@@ -114,3 +114,4 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TINT | TINTS01 | independent review of tenant.integration_sync_rules, tenant.integration_events and the call source check (tenant isolation) done on Opus at high; Fable second look owed | git log --oneline --grep '^TINTS01' |
 | TINT | TINTS04 | independent review of the no-crm-code exception for vendor API files done on Opus at high; Fable second look owed | git log --oneline --grep '^TINTS04' |
 | TINT | TINTS08 | independent review of reading records as the rule's role and integrations.plan (tenant isolation, hidden fields) done on Opus at high; Fable second look owed | git log --oneline --grep '^TINTS08' |
+| TINT | TINTS09 | independent review of integrations.deliver and integrations.sweep (exactly-once, bounds, secrets) done on Opus at high; Fable second look owed | git log --oneline --grep '^TINTS09' |
