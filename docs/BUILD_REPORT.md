@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 33 findings, 27 closed by a test, 5 accepted, 1 open (F-18).
+- Security: 34 findings, 28 closed by a test, 5 accepted, 1 open (F-18).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -337,8 +337,9 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-29 | low | A text setting value holding half a surrogate pair passed validation and failed the database write with a 500 (tenant set and staff preset set) | closed by TSETS09 (`packages/server/test/isolation/settings-module.test.ts`) |
 | F-30 | low | staff.settingPresets.remove and the cursor of staff.settingPresets.list passed text the table cannot hold (a NUL character) to the database: a 500 | closed by TSETS09 (`packages/server-admin/test/settings-presets/setting-presets.test.ts`) |
 | F-31 | low | Evaluation run files read every secret of the environment, and the report files kept a key a bot wrote | closed by TEVLS05 (`packages/ai-evals/test/files.test.ts`) |
-| F-32 | low | A person's edit or archive of a website fact that committed during an extraction's store could be overwritten by the crawl | closed by TKNWS11 (`packages/server/test/knowledge/extract.test.ts`) |
-| F-33 | low | A crawl slice could read more than its 16 MiB when calls were cut off mid-answer | closed by TKNWS11 (`packages/server/test/knowledge/crawl.test.ts`) |
+| F-32 | low | The OAuth finish could run on the app host when a preview tenant made it answer for a workspace | closed by TOAUS10 (`packages/server/test/isolation/oauth.test.ts`) |
+| F-33 | low | A person's edit or archive of a website fact that committed during an extraction's store could be overwritten by the crawl | closed by TKNWS11 (`packages/server/test/knowledge/extract.test.ts`) |
+| F-34 | low | A crawl slice could read more than its 16 MiB when calls were cut off mid-answer | closed by TKNWS11 (`packages/server/test/knowledge/crawl.test.ts`) |
 
 ## Skipped live checks
 
@@ -2772,6 +2773,29 @@ For the chain session: this track settles the FINDINGS lines of 10 December 2026
 
 Owed reviews: `packages/server/test/isolation/world.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/permissions/support.ts` (TVSPS05, kept by TVSPS05a), `packages/permissions/test/matrix/part-03.test.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/email/tenant-support.ts` (TVSPS05a), `docs/DECISIONS.md` (named in TVSPS02's line; a document, no review needed)
 
+## Final build, track TOAU
+
+Track TOAU builds OAuth 2 sign-in for connectors: the `oauth` member of `ConnectorDef` (code flow with PKCE and client credentials), the tenant table `tenant.integration_oauth` (migration 3740) and the platform table `platform.oauth_states` with `oauth_state_put`, `oauth_state_peek` and `oauth_state_take` (3741), the two routes (callback on the app host, finish on the tenant host), the refresh before a call and the job `connections.oauth.refresh`, revoke on remove, the notification `connections.oauth.failed`, the procedures `connections.oauth.start` and `.status`, and the fake vendor for tests. The feature key `connectors.oauth` is off. No screen was built (row in `autobuild/UI_DEFERRED.md`). Design: `docs/ARCHITECTURE.md`, "OAuth connections (track TOAU)"; adding a connector: `docs/HOWTO.md`; operations: `docs/RUNBOOK.md`.
+
+Readings of TOAUS11 (`autobuild/reports/TOAUS11.md`, rows in `docs/KPI_LOG.md`):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| verify | pass, 784 s | exit 0 | pass |
+| test:e2e | 184 passed, 0 failed, 0 flaky, 1977.8 s; no change in `e2e` | no new test | pass |
+| K1 | 0 leaks, 1545 cases; tenant tables 66 of 66, procedures 133 of 133, jobs 33 of 33 | 0 leaks | pass |
+| K2 | 100 % (12134 of 12134) | 100 % | pass |
+| K3 | list p95 35.7 ms, grouped total 592.5 ms (main 38.6 / 482.6) | 300 / 1,000 ms | pass on target; total above main's recorded reading, run spread, no record-store code touched |
+| K4 | 0 failed of 5107; 1532 job events, 0 lost, 0 twice | 0 failed of at least 5000 | pass |
+| K5 | signup 4.59 s, provisioning 0.85 s | 60 s, 5 s | pass |
+| K6 | navigation p95 41.1 ms, shell 298.86 kB | not worse than main | pass |
+| K7 | 100 % (68 of 68) | 100 % | pass |
+| KO1 | 57 tests passed (code flow, refresh, revoke, client credentials, forged and reused states refused) | all pass | pass |
+
+Not verified: no real vendor. Only the fake vendor (`packages/server/test/connectors/oauth-fake.ts`) was used, so no real authorize page, token endpoint or revoke endpoint was tried; each vendor's track (TSCH2, TINT2) adds its own app and live check.
+
+Reviews: the security-relevant steps TOAUS01 to 08 and TOAUS10 were reviewed by an agent that did not see the work, on Opus (`autobuild/reports/TOAUS*.review.md`); TOAUS09 is reviewed by TOAUS10. Fable second looks are owed for all nine (`autobuild/FABLE_OWED.md`). The one finding, F-32 (low; F-29 at the time of the review, renumbered when main brought TSET's F-29 and F-30 and TEVL's F-31), was closed in its review.
+
 ## Final build, track TEVL
 
 Track TEVL builds `@erp/ai-evals`, a pure package that evaluates a conversational bot: the ports (`ModelPort`, `BotPort`, `Clock`), the scenario matrix and oracle, the simulated customer, checks, the model judge and rubric, grading, the runner with replays, summary and verdict, result files, baseline comparison with `pnpm ai-evals compare`, Markdown and HTML reports, judge calibration and the stand-ins for tests. The live model is the platform adapter `askModel`, which TEVLS01b extended with structured output. No screen and no browser test were added.
@@ -3023,7 +3047,7 @@ Not met or not verified: the screens of Q7.68 to Q7.71 and the browser proof of 
 
 Track TKNW builds the knowledge base of design part 37: the package `@erp/knowledge` (pure parts), three tenant tables (migrations 3700 to 3702), the website crawl through the outgoing-call gate (job `knowledge.crawl`), the extraction of facts with quotes through the model adapter (job `knowledge.extract`), retrieval (`coreFacts`, `retrieveKnowledge`) and ten procedures (`knowledge.sources.*`, `knowledge.items.*`, `knowledge.search`). Description: `docs/ARCHITECTURE.md`, "Knowledge base (track TKNW)".
 
-Steps: TKNWS01 package and robots, page reading, frontier, categories, ranking; TKNWS02 text helpers and fact checks; TKNWS03 tables; TKNWS04 feature keys, catalog, items store; TKNWS05 site policy, sources and crawl job; TKNWS06 model seam; TKNWS07 extraction job and AI allowance; TKNWS08 retrieval; TKNWS09 procedures; TKNWS10 attack cases; TKNWS11 whole-track review and repairs (F-32, F-33); TKNWS12 and TKNWS12b acceptance (TKNWS12 was blocked by two checks that compared with a moving `origin/main`; TKNWS12b repeated it); TKNWS13b documents.
+Steps: TKNWS01 package and robots, page reading, frontier, categories, ranking; TKNWS02 text helpers and fact checks; TKNWS03 tables; TKNWS04 feature keys, catalog, items store; TKNWS05 site policy, sources and crawl job; TKNWS06 model seam; TKNWS07 extraction job and AI allowance; TKNWS08 retrieval; TKNWS09 procedures; TKNWS10 attack cases; TKNWS11 whole-track review and repairs (F-33, F-34); TKNWS12 and TKNWS12b acceptance (TKNWS12 was blocked by two checks that compared with a moving `origin/main`; TKNWS12b repeated it); TKNWS13b documents.
 
 Readings of TKNWS12b (`autobuild/reports/TKNWS12b.md`, all in `docs/KPI_LOG.md`, not re-measured here):
 

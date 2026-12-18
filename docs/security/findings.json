@@ -342,23 +342,34 @@
   },
   {
     "id": "F-32",
+    "title": "The OAuth finish could run on the app host when a preview tenant made it answer for a workspace",
+    "severity": "low",
+    "boundary": "OAuth callback and finish (track TOAU)",
+    "where": "packages/server/src/routes/oauth-callback.ts (the finish route)",
+    "fix": "Closed in the independent review of track TOAU (TOAUS10): the finish route answers 404 and takes nothing on the platform app host (`platformAppHost()`), not only when the host has no tenant, so a preview tenant (`?__tenant=` or `x-tenant`, outside production, tenancy.md §4.2) no longer lets the app host finish a flow. The callback never forwarded there; the flow stayed bound to the starter's session, so nothing could be finished by another person. A host that answers for the workspace only through a preview tenant (the app host with a trailing dot, another workspace's host) is refused the same way: the finish runs only where `resolveWorkspace` of the hostname alone names the tenant (review of TOAUS10).",
+    "test": "packages/server/test/isolation/oauth.test.ts (TOAU attack 21, F-32: the finish on the app host with `__tenant`, with `x-tenant` and without either answers 404, calls no vendor, stores nothing and leaves the state; A's own host then finishes it; TOAU attack 22: the same on the app host with a trailing dot and on B's host under A's preview tenant)",
+    "step": "TOAUS10",
+    "closedBy": "packages/server/test/isolation/oauth.test.ts"
+  },
+  {
+    "id": "F-33",
     "title": "A person's edit or archive of a website fact that committed during an extraction's store could be overwritten by the crawl",
     "severity": "low",
     "boundary": "Knowledge base: website facts and a person's edits (part 37)",
     "where": "packages/server/src/knowledge/extract.ts (storeWebsiteFacts)",
     "fix": "Closed in the independent whole-track review TKNWS11: the in-place update of a website fact by the extraction repeats `edited_by is null` in its own WHERE and returns the row, so PostgreSQL re-checks the row's newest version after waiting for a person's transaction; a fact a person edited or archived meanwhile is kept (`kept` in the audit) and never changed by the crawl (autobuild/SPEC.md Q37.4).",
-    "test": "packages/server/test/knowledge/extract.test.ts (F-32: a person's edit and archive held open until the store's update waits for them: both kept as the person left them, `updated: 0, kept: 2`)",
+    "test": "packages/server/test/knowledge/extract.test.ts (F-33: a person's edit and archive held open until the store's update waits for them: both kept as the person left them, `updated: 0, kept: 2`)",
     "step": "TKNWS11",
     "closedBy": "packages/server/test/knowledge/extract.test.ts"
   },
   {
-    "id": "F-33",
+    "id": "F-34",
     "title": "A crawl slice could read more than its 16 MiB when calls were cut off mid-answer",
     "severity": "low",
     "boundary": "Calls out through the gate: the crawl's limits (part 37, M2)",
     "where": "packages/server/src/knowledge/crawl.ts (crawlSlice)",
     "fix": "Closed in the independent whole-track review TKNWS11: a call the gate ends after it may have read part of the answer (`timeout`, `connect_failed`, as before `response_too_large`) counts the whole per-call answer limit against the slice's `maxBytes`, so no call starts whose answer could pass the slice's bytes whatever the earlier calls ended with.",
-    "test": "packages/server/test/knowledge/crawl.test.ts (F-33: pages cut off by timeouts and lost connections with room for three answers: three calls, the fourth never started)",
+    "test": "packages/server/test/knowledge/crawl.test.ts (F-34: pages cut off by timeouts and lost connections with room for three answers: three calls, the fourth never started)",
     "step": "TKNWS11",
     "closedBy": "packages/server/test/knowledge/crawl.test.ts"
   }

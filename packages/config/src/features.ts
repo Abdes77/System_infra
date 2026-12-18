@@ -209,6 +209,11 @@ export const FEATURES = [
       'Module settings: read and change the typed settings modules declare, per workspace; off unless granted',
   },
   {
+    key: 'connectors.oauth',
+    description:
+      'OAuth 2 sign-in of connections to outside systems (authorization code with PKCE, client credentials, refresh); off unless granted',
+  },
+  {
     key: 'knowledge.core',
     description:
       'The knowledge base: facts about the business kept by administrators and read by AI features; off unless granted',
