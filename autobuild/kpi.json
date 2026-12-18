@@ -3,19 +3,19 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "1707 cases, 0 failed; tenant tables covered 73 of 73; tenant procedures covered 152 of 152; tenant jobs covered 38 of 38"
+    "detail": "1713 cases, 0 failed; tenant tables covered 74 of 74; tenant procedures covered 153 of 153; tenant jobs covered 36 of 36"
   },
   "K2": {
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "12877 of 12877 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5097)"
+    "detail": "12524 of 12524 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 4744)"
   },
   "K3": {
-    "value": 61.8,
+    "value": 44.6,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 61.8 ms, grouped total 691.4 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 61.8 ms; page 21 p95 57.1 ms; count and money sum by status 691.4 ms; count by month 585.7 ms; pages found by walk1 231)"
+    "detail": "list p95 44.6 ms, grouped total 631.8 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 44.6 ms; page 21 p95 44.4 ms; count and money sum by status 631.8 ms; count by month 475.8 ms; pages found by walk1 231)"
   },
   "K4": {
     "value": 0,
@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 71.8,
-      "shellKb": 300.3
+      "navP95Ms": 80.5,
+      "shellKb": 303.7
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 71.8 ms (visited 71.8 ms over 60, hovered 39.3 ms over 20, 7 pages); shell 300.3 kB gzip (production build)"
+    "detail": "navigation p95 80.5 ms (visited 80.5 ms over 60, hovered 43.9 ms over 20, 7 pages); shell 303.7 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
