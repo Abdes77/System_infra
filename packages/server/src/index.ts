@@ -9,7 +9,13 @@ export {
   type StageInput,
   stageOf,
 } from './billing/grace.ts';
-export { createStripeClient, customerOfTenant, stripeClient } from './billing/index.ts';
+export {
+  type CancelOutcome,
+  cancelSubscription,
+  createStripeClient,
+  customerOfTenant,
+  stripeClient,
+} from './billing/index.ts';
 export { brandingOf, type TenantBranding } from './branding.ts';
 export {
   adminHost,

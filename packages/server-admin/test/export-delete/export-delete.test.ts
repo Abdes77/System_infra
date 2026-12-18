@@ -13,6 +13,7 @@ import { withConn } from '@erp/db/testing';
 import { createLocalObjectStore, type LocalObjectStore } from '@erp/server/adapters';
 import { seedTenant } from '@erp/server/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { type StripeMock, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { deleteTenant } from '../../src/procedures/delete.ts';
 import { exportTenant } from '../../src/procedures/export.ts';
@@ -335,7 +336,14 @@ describe('tenant export and deletion', () => {
       ),
     );
 
+  // The deletion cancels the tenant's subscriptions first (T06BS10): a Stripe stand-in answers;
+  // the planted subscription ids are unknown to it, so each is `not_found` and the deletion goes on.
+  let mock: StripeMock;
+
   beforeAll(async () => {
+    mock = await startStripeMock({ port: 0 });
+    vi.stubEnv('STRIPE_SECRET_KEY', '');
+    vi.stubEnv('STRIPE_MOCK_URL', mock.url);
     vi.stubEnv('FILES_S3_BUCKET', '');
     vi.stubEnv('NODE_ENV', 'test');
     vi.stubEnv('APP_ENV', 'test');
@@ -355,8 +363,9 @@ describe('tenant export and deletion', () => {
     b.ids.push(...filesB.live.keys(), filesB.deleted);
   });
 
-  afterAll(() => {
+  afterAll(async () => {
     vi.unstubAllEnvs();
+    await mock?.close();
   });
 
   /** The archive of a tenant, checked table by table against the rows of its layout. */
