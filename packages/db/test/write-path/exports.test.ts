@@ -40,6 +40,9 @@ const ENTRY_FUNCTIONS = [
   'currentDbRole',
   'currentTenantStorage',
   'failEvent',
+  // TS10AS04 (part 33): pure derivations of names and a hash from ids and a plan; no database.
+  'fieldColumn',
+  'generatedTableName',
   'getTenantDb',
   // T01AS06: a pure check of a name against the reserved list; it reaches no database.
   'isReservedSubdomain',
@@ -47,7 +50,10 @@ const ENTRY_FUNCTIONS = [
   // T01AS08: a pure normalisation of a hostname (lower case, no port, no trailing dot), the one
   // `resolveTenant` uses; the session host is stored with it. It reaches no database.
   'normaliseHost',
+  // TS10AS04: the input gate of a generated table's plan (zod); a pure check, no database.
+  'parseTypeTablePlan',
   'pingDb',
+  'planHash',
   'platformApi',
   'probeIsolation',
   'processOutbox',

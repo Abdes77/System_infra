@@ -14,8 +14,20 @@ export {
   sweepCommands,
 } from './command-log.ts';
 export * from './contract.ts';
-
 export { currentDbRole, setDbRole } from './db-role.ts';
+export {
+  COLUMN_KINDS,
+  type ColumnKind,
+  fieldColumn,
+  GENERATED_TABLE_PATTERN,
+  GeneratedPlanError,
+  type GeneratedPlanErrorCode,
+  generatedTableName,
+  parseTypeTablePlan,
+  planHash,
+  type TypeTablePlan,
+  typeTablePlanSchema,
+} from './generated/plan.ts';
 export {
   type IsolationDefect,
   type IsolationDefectCode,
