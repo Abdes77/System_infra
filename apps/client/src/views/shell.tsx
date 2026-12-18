@@ -3,7 +3,7 @@
 // content area where the runtime's `PageView` answers `/p/<pageId>`.
 import { createRegistry, registerStandardBlocks } from '@erp/blocks';
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
-import { AppRuntime, RuntimeShell } from '@erp/runtime';
+import { AppRuntime, FEED_ME_POLL_MS, onFeed, RuntimeShell } from '@erp/runtime';
 import { useDesign } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, type RouterState, useRouter, useRouterState } from '@tanstack/react-router';
@@ -37,6 +37,39 @@ function shownHref(s: RouterState, ahead: string | null): string {
 
 /** How often the shell asks who the user is and what they may do (permissions.md §7.5). */
 const ME_POLL_MS = 30_000;
+/** The feature key of the change feed (docs/design/part-06.md 4.1 "Browser"). */
+const FEED_FEATURE = 'changes.feed';
+
+/**
+ * The shell's `me` query follows the runtime while the change feed runs: read again when an
+ * answer of the feed carries other versions, and every `FEED_ME_POLL_MS`; without the feed every
+ * `ME_POLL_MS`.
+ */
+function useMe() {
+  const me = useQuery({
+    ...meQuery(),
+    refetchInterval: (query) =>
+      query.state.data?.features.includes(FEED_FEATURE) ? FEED_ME_POLL_MS : ME_POLL_MS,
+  });
+  const feedOn = me.data?.features.includes(FEED_FEATURE) === true;
+  useEffect(() => {
+    if (!feedOn) return;
+    return onFeed((answer, tenantId) => {
+      const held = queryClient.getQueryData(meQuery().queryKey);
+      if (!held || held.tenant.id !== tenantId) return;
+      if (
+        held.permissionsVersion !== answer.permissionsVersion ||
+        held.configVersion !== answer.configVersion
+      ) {
+        void queryClient.refetchQueries(
+          { queryKey: meQuery().queryKey, exact: true },
+          { cancelRefetch: false },
+        );
+      }
+    });
+  }, [feedOn]);
+  return me;
+}
 
 export function TenantShell() {
   const { t } = useTranslation(['shell', 'auth', 'connectors', 'device']);
@@ -45,7 +78,7 @@ export function TenantShell() {
   const { layout, sidebarVariant } = useDesign();
   // After the first render, what was seeded from the copy is read again once in the background.
   useEffect(() => refreshAfterStart(), []);
-  const me = useQuery({ ...meQuery(), refetchInterval: ME_POLL_MS });
+  const me = useMe();
   // The start from the device copy (or the profile opened in the background), for the runtime;
   // only while the signed-in user is the copy's.
   const device = useDeviceBoot(me.data);

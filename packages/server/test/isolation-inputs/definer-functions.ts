@@ -49,6 +49,10 @@ export const definers: DefinerInputs = {
       { type: 'uuid', value: () => RUN },
     ],
   },
+  // The change feed's expiry (T06A, migration 0600), erp_client and erp_admin: no arguments. It
+  // empties only the parts of the two days and hours ahead; every session of the case is rolled
+  // back.
+  'feed.expire': { args: [] },
   'tenant_fn.restore_swap': {
     args: [
       { type: 'uuid', value: () => NOBODY },
