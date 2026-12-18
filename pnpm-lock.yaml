@@ -1072,6 +1072,9 @@ importers:
       '@erp/knowledge':
         specifier: workspace:*
         version: link:../knowledge
+      '@erp/money':
+        specifier: workspace:*
+        version: link:../money
       '@erp/permissions':
         specifier: workspace:*
         version: link:../permissions

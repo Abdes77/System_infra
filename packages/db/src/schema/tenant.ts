@@ -1198,7 +1198,8 @@ export const pushSubscriptions = tenantSchema.table(
   ],
 );
 
-// Unified inbox (track TINB, docs/design/part-36.md 4.1 and 13 L2, L3; migrations 3600 to 3606).
+// Unified inbox (track TINB, docs/design/part-36.md 4.1 and 13 L2, L3; migrations 3600 to 3606;
+// TINB3's AI columns and `inbox_ai_turns`, design 4.3, migrations 3620 and 3621).
 
 /** The tenant's inbox settings, one row: the record types and field keys the inbox writes. */
 export const inboxSettings = tenantSchema.table(
@@ -1206,6 +1207,8 @@ export const inboxSettings = tenantSchema.table(
   {
     tenantId: uuid('tenant_id').notNull(),
     bindings: jsonb('bindings').notNull().default({}),
+    /** The AI settings (`inboxAiSettingsSchema` of packages/server/src/inbox/ai/settings.ts). */
+    ai: jsonb('ai').notNull().default({}),
     version: integer('version').notNull().default(1),
     updatedAt: at('updated_at').notNull().defaultNow(),
     updatedBy: uuid('updated_by'),
@@ -1214,6 +1217,8 @@ export const inboxSettings = tenantSchema.table(
     primaryKey({ columns: [t.tenantId] }),
     check('inbox_settings_bindings_object', sql`jsonb_typeof(${t.bindings}) = 'object'`),
     check('inbox_settings_bindings_size', sql`octet_length(${t.bindings}::text) <= 8192`),
+    check('inbox_settings_ai_object', sql`jsonb_typeof(${t.ai}) = 'object'`),
+    check('inbox_settings_ai_size', sql`octet_length(${t.ai}::text) <= 16384`),
   ],
 );
 
@@ -1232,6 +1237,7 @@ export const inboxChannels = tenantSchema.table(
     secretBox: jsonb('secret_box'),
     secretNames: text('secret_names').array().notNull().default(sql`'{}'::text[]`),
     cursor: jsonb('cursor').notNull().default({}),
+    aiMode: text('ai_mode').notNull().default('off'),
     lastOkAt: at('last_ok_at'),
     lastErrorCode: text('last_error_code'),
     version: integer('version').notNull().default(1),
@@ -1254,6 +1260,7 @@ export const inboxChannels = tenantSchema.table(
     check('inbox_channels_external_id_len', sql`char_length(${t.externalId}) between 1 and 320`),
     check('inbox_channels_settings_object', sql`jsonb_typeof(${t.settings}) = 'object'`),
     check('inbox_channels_settings_size', sql`octet_length(${t.settings}::text) <= 8192`),
+    check('inbox_channels_ai_mode_check', sql`${t.aiMode} in ('off', 'draft', 'auto')`),
     uniqueIndex('inbox_channels_external_idx').on(t.tenantId, t.kind, t.externalId),
   ],
 );
@@ -1300,10 +1307,22 @@ export const inboxThreads = tenantSchema.table(
     lastMessageAt: at('last_message_at'),
     createdAt: at('created_at').notNull().defaultNow(),
     updatedAt: at('updated_at').notNull().defaultNow(),
+    /** Null: not paused; a future time: paused until then; 'infinity': until released. */
+    aiPausedUntil: at('ai_paused_until'),
+    /** The member who paused the AI when `aiPausedReason` is `member`; null otherwise. */
+    aiPausedBy: uuid('ai_paused_by'),
+    aiPausedReason: text('ai_paused_reason'),
+    replyLeaseUntil: at('reply_lease_until'),
+    handledThroughSeq: integer('handled_through_seq').notNull().default(0),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.conversationId] }),
     check('inbox_threads_state_check', sql`${t.state} in ('open', 'closed')`),
+    check(
+      'inbox_threads_ai_paused_reason_check',
+      sql`${t.aiPausedReason} in ('member', 'provider', 'ai')`,
+    ),
+    check('inbox_threads_handled_seq_check', sql`${t.handledThroughSeq} >= 0`),
     uniqueIndex('inbox_threads_external_idx')
       .on(t.tenantId, t.channelId, t.externalThreadId)
       .where(sql`${t.externalThreadId} is not null`),
@@ -1421,6 +1440,47 @@ export const inboxLeadState = tenantSchema.table(
     primaryKey({ columns: [t.tenantId, t.leadId] }),
     check('inbox_lead_state_unread_check', sql`${t.unreadCount} >= 0`),
     index('inbox_lead_state_recent_idx').on(t.tenantId, t.lastMessageAt.desc()),
+  ],
+);
+
+/** One AI turn on a conversation: what came of a model call; no text of the conversation. */
+export const inboxAiTurns = tenantSchema.table(
+  'inbox_ai_turns',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    conversationId: uuid('conversation_id').notNull(),
+    /** The thread's `message_seq` the turn answered. */
+    seq: integer('seq').notNull(),
+    task: text('task').notNull(),
+    outcome: text('outcome').notNull(),
+    tokens: integer('tokens').notNull().default(0),
+    model: text('model'),
+    promptVersion: text('prompt_version'),
+    guardCodes: text('guard_codes').array().notNull().default(sql`'{}'::text[]`),
+    /** The outbound message the turn queued or drafted; null when none. */
+    messageId: uuid('message_id'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('inbox_ai_turns_task_check', sql`${t.task} in ('inbox.reply', 'inbox.leads')`),
+    check(
+      'inbox_ai_turns_outcome_check',
+      sql`${t.outcome} in ('replied', 'drafted', 'after_hours', 'handoff', 'ended', 'not_a_fit', 'silent', 'limit', 'opted_out', 'failed')`,
+    ),
+    check('inbox_ai_turns_tokens_check', sql`${t.tokens} >= 0`),
+    check('inbox_ai_turns_seq_check', sql`${t.seq} >= 0`),
+    check(
+      'inbox_ai_turns_guard_codes_check',
+      sql`array_to_string(${t.guardCodes}, ',') ~ '^([a-z][a-z_]{0,39}(,|$))*$' and position(',' in array_to_string(${t.guardCodes}, '')) = 0 and array_position(${t.guardCodes}, null) is null and not ('' = any (${t.guardCodes})) and cardinality(${t.guardCodes}) <= 64`,
+    ),
+    check('inbox_ai_turns_model_check', sql`${t.model} ~ '^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$'`),
+    check(
+      'inbox_ai_turns_prompt_version_check',
+      sql`${t.promptVersion} ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$'`,
+    ),
+    index('inbox_ai_turns_conversation_idx').on(t.tenantId, t.conversationId, t.createdAt.desc()),
   ],
 );
 

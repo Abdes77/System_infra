@@ -248,6 +248,11 @@ export const FEATURES = [
     description: "Reading the workspace's own website into knowledge facts; off unless granted",
   },
   {
+    key: 'inbox.ai.reply',
+    description:
+      'AI replies in the inbox: the AI answers or drafts replies on the channels set to it, within the AI settings; off unless granted',
+  },
+  {
     key: 'portal',
     description:
       "The portal of the tenant: its settings and portal users, for the tenant's own customers; off unless granted",
