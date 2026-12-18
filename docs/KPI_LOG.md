@@ -944,3 +944,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | TSET close (round 4) | K2 | 100 % (12299 of 12299 matrix cases pass, 0 fail) | target met after the merge of main 7b85c570; pnpm kpi:k2 --gate |
 | 2026-12-18 | TSET close (round 4) | KT1 | KT1 median 0.604 ms (200 settings, one tenant, after the first read, median of 20) | target met (at most 5 ms); KT1=1 pnpm test packages/server/test/settings-module/resolver.test.ts; ported tests 10 files, 190 tests pass |
 | 2026-12-18 | TSET close (round 4) | Browser suite | 184 passed, 0 failed in 33.1 min (1,994 s); git diff --stat origin/main...HEAD -- e2e prints nothing | target met; pnpm test:e2e after the merge of main 7b85c570 |
+| 2026-12-18 | TOAU-close2 | K3 | list p95 46.4 ms; total 677.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | TOAU-close2 | K4 | 0 failed of 5116; old session worked; jobs 1535 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 30 ms, p95 637 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | TOAU-close2 | K5 | signup 6.12 s; provisioning 1.02 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-18 | TOAU-close2 | K6 | navigation p95 50.6 ms; shell 299.64 kB gzip | target met; visited p95 46.9 ms, hovered p95 50.6 ms; browser test e2e/perf/navigation.spec.ts |
