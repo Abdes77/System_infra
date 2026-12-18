@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-18T15:10:00Z",
+  "runner": "01LiNewzFh32VVS1m3hGSGRa",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "T12DS01",
+    "T12DS02",
+    "T12DS02a",
+    "T12DS03",
+    "T12DS03a",
+    "T12DS03b",
+    "T12DS03c",
+    "T12DS03d",
+    "T12DS04",
+    "T12DS05",
+    "T12DS06",
+    "T12DS07a",
+    "T12DS07b",
+    "T12DS08",
+    "T12DS10",
+    "T12DS09",
+    "T12DS11",
+    "T12DS12",
+    "T12DS13"
+  ],
+  "watchdog": null
+}
