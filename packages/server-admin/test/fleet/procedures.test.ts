@@ -113,6 +113,16 @@ describe('validation', () => {
         { cursor: Buffer.from('{"r":0,"s":"x","i":"y"}').toString('base64url') },
         [{ path: 'cursor', code: 'invalid_cursor' }],
       ],
+      // A cursor of the right shape whose time does not exist (month 13) never reaches the query.
+      [
+        'alerts.list',
+        {
+          cursor: Buffer.from(
+            `{"r":0,"s":"2026-13-45T00:00:00.000000Z","i":"${newId()}"}`,
+          ).toString('base64url'),
+        },
+        [{ path: 'cursor', code: 'invalid_cursor' }],
+      ],
       ['alerts.acknowledge', { id: 'x' }, [{ path: 'id', code: 'invalid_id' }]],
       [
         'isolation.checks',
@@ -122,6 +132,15 @@ describe('validation', () => {
       [
         'isolation.checks',
         { cursor: Buffer.from(`{"c":"2026-12-01","i":"${newId()}"}`).toString('base64url') },
+        [{ path: 'cursor', code: 'invalid_cursor' }],
+      ],
+      [
+        'isolation.checks',
+        {
+          cursor: Buffer.from(`{"c":"2026-02-30T25:00:00.000000Z","i":"${newId()}"}`).toString(
+            'base64url',
+          ),
+        },
         [{ path: 'cursor', code: 'invalid_cursor' }],
       ],
     ];

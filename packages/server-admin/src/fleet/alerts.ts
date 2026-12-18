@@ -470,6 +470,13 @@ export class AlertCursorError extends TypeError {
 
 const SEEN_KEY = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 
+/** True when the cursor's time exists (no month 13, no 30 February), so the query can read it. */
+function seenExists(key: string): boolean {
+  const ms = key.slice(0, 23);
+  const at = new Date(`${ms}Z`);
+  return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 23) === ms;
+}
+
 function encodeCursor(c: AlertCursor): string {
   return Buffer.from(JSON.stringify(c), 'utf8').toString('base64url');
 }
@@ -488,6 +495,7 @@ function decodeCursor(text: string): AlertCursor {
     ![0, 1, 2].includes(c.r as number) ||
     typeof c.s !== 'string' ||
     !SEEN_KEY.test(c.s) ||
+    !seenExists(c.s) ||
     !isUuid(c.i)
   ) {
     throw new AlertCursorError();

@@ -4,16 +4,7 @@
   "started_at": "2026-12-17T23:25:02Z",
   "runner": "01LiNex2P3rGQzS3cQtQrC8t",
   "lean": true,
-  "current": {
-    "id": "T11DS04",
-    "phase": "review",
-    "attempt": 3,
-    "base": "571849d397105d0f0f91ae761575574b24e8e1d7",
-    "issued": false,
-    "issued_at": "2026-12-18T05:02:29Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T11DS01": {
       "status": "done",
@@ -48,8 +39,12 @@
       "review": "applied"
     },
     "T11DS04": {
-      "status": "todo",
-      "attempts": 3
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-18T06:16:09Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T11DS04b": {
       "status": "todo",
@@ -91,13 +86,5 @@
   ],
   "watchdog": "trig_0167EFEvmwLhxyZ3f5uuTHjx",
   "runner_started_at": "2026-12-17T23:25:07Z",
-  "last_failure": {
-    "id": "T11DS04",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "\"node autobuild/steps/t11d-checks.mjs scope\" exited with code 1 (twice in a row). Last output:\n…r changed in this track (builder rule 16)\n  - packages/blocks/src/index.ts: no screen, block part or browser test is added or changed in this track (builder rule 16)\n  - packages/runtime/src/AppRuntime.tsx: no screen, block part or browser test is added or changed in this track (builder rule 16)\n  - packages/runtime/src/data/RuntimeDataProvider.tsx: no screen, block part or browser test is added or changed in this track (builder rule 16)\n  - packages/runtime/src/data/index.ts: no screen, block part or browser test is added or changed in this track (builder rule 16)\n  - packages/runtime/src/data/views.ts: no screen, block part or browser test is added or changed in this track (builder rule 16)\n  - .dependency-cruiser.cjs: a guarded file of the build is changed\n  - tools/checks/fixtures/imports/rollup-browser-core/expect.txt: a guarded file of the build is changed\n  - tools/checks/fixtures/imports/rollup-browser-core/packages/records/src/rollup/index.ts: a guarded file of the build is changed\n  - tools/checks/fixtures/imports/rollup-browser-store/expect.txt: a guarded file of the build is changed\n  - tools/checks/fixtures/imports/rollup-browser-store/packages/records/src/rollup/index.ts: a guarded file of the build is changed\n  - tools/checks/fixtures/imports/rollup-browser-store/packages/records/src/store/get.ts: a guarded file of the build is changed\n  - tools/checks/pins.mjs: a guarded file of the build is changed\n  - tools/kpi/k2.mjs: a guarded file of the build is changed",
-    "log": "autobuild/logs/T11DS04.build.2.log",
-    "at": "2026-12-18T05:02:29Z"
-  },
   "taken_over_at": "2026-12-18T04:47:51Z"
 }
