@@ -26,6 +26,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `apps/client` | tenant single-page app, its API entry (`server/index.ts`), service worker | static files + one Node function |
 | `apps/admin` | staff single-page app and its API entry | static files + one Node function |
 | `packages/jobs` | the job registry, queueing, dispatcher, runner, schedules, rebuild, drain pass and worker loop (track T02A, section 20) | server |
+| `packages/regions` | signed messages between the control plane and the regions (track TS7D, design part 31, 2.21): `signEnvelope` and `verifyEnvelope` (with `expectFrom`), `sendEnvelope`, `readLimited`, `MemorySeenStore`, `generateKeyPair`, `loadPrivateKey`, `loadPublicKeys`, `pnpm regions:keygen`; `tenantId` is null for a region-wide message | server (nothing imports it until TS7E) |
 | `apps/worker` | the client job worker, `pnpm worker`; the staff worker is `apps/admin/server/worker.ts` (track T02A, section 20.7) | a long-running Node process |
 | `packages/script-sdk`, `packages/script-sandbox` | the types a staff script is written against and the runtime files that run it (`script-sdk`); the script compiler, the run limits and the sandboxes, local and Cloudflare (`script-sandbox`) (track T19A, "Staff scripts" below) | types: both; `script-sdk/runtime` and `script-sandbox`: server only |
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
@@ -54,8 +55,10 @@ server        -> db, records, permissions, config, api-contract, workflow, print
               + tax (T15T), einvoice (T15X)
 api-contract-admin -> api-contract, config
 server-admin  -> server, db, records, permissions, config, api-contract, api-contract-admin
+settings-registry -> money, workflow (only /canonical)   (track TSET; server, server-admin and the apps import it)
 blocks-staff  -> blocks
 jobs          -> db                (track T02A, section 20; `server` and `server-admin` also import it)
+regions       -> db (/id only)   (track TS7D; server and server-admin may import it)
 apps/worker   -> db, jobs, server  (track T02A, section 20; no app imports it)
 apps/client   -> everything except blocks-staff, api-contract-admin, server-admin, apps/admin
 apps/admin    -> everything
@@ -107,6 +110,17 @@ Further rules, each enforced by a check in `pnpm verify`:
   files of `packages/script-sdk/runtime/`; the named rule `script-sdk-runtime-only-sandbox`). Only `packages/server`
   and `packages/server-admin` import `@erp/script-sandbox`; `@erp/script-sandbox/testing` (the local stand-in) only
   tests and development tools; `child_process` is used only in `packages/script-sandbox/src/local.ts` (track T19A).
+- `packages/records` may import `packages/workflow` (its canonical JSON, for `defHash`, track TS9M), so
+  `packages/workflow` must stay free of workspace imports. `packages/records/src/rollup/` imports no
+  server code and no Node built-in (rules `records-rollup-browser` and `records-rollup-browser-core`
+  in `.dependency-cruiser.cjs`).
+- `packages/regions` (track TS7D) imports only `@erp/db/id` and `node:crypto`; `server` and `server-admin` may import it; it is server-only (`serverOnly`),
+  like `egress` and `einvoice`, so `apps/client` and `apps/admin` may not; `src/send.ts` is in tools/checks/egress-allow.json
+  (`.dependency-cruiser.cjs`, track TS7D); no package imports it yet (track TS7E is the first).
+- `packages/settings-registry` imports only `@erp/money` and the `canonical` subpath of `@erp/workflow`
+  (plus `zod` and `@noble/hashes`); it is browser-safe (no database, network or `node:` module), and
+  `server`, `server-admin`, `apps/client` and `apps/admin` may import it (`.dependency-cruiser.cjs`,
+  `packages/settings-registry/test/entry.test.ts`, track TSET).
 
 ## 3. Databases, schemas and roles
 
@@ -341,6 +355,9 @@ a migration.
 | `outbox` | `id`, `topic`, `payload jsonb`, `created_at`, `available_at`, `attempts`, `processed_at` |
 | `files` | `id`, `kind`, `content_type`, `size`, `bytes bytea` (at most 524288 bytes, a check constraint), `created_at` |
 | `device_settings` | `mode` (`device` or `memory`, a check constraint), `updated_at`, `updated_by`; one row per tenant, no row means `device`; the tenant's own switch of the device copy, written by `device.settingsSet` through `commitChange` (migration 1300, track T13A) |
+| `offline_settings` | `allowed bool` (default false), `max_days int` (default 3, check 1 to 13), `role_ids uuid[]` (null means every member; check at most 100 ids), `consent_at`, `consent_by`, `updated_at`, `updated_by`; one row per tenant (primary key `tenant_id`), no row means not allowed; written by `offline.settingsSet`; `erp_client` has no delete, `erp_admin` reads only; restore kind `keep`; migration `2100_offline.sql`, track T21B (written `tenant.offline_settings` in SQL) |
+| `offline_working_sets` | `type_id`, `filter jsonb` (an expression document, or null; the JSON value `false` marks a removed set, since `erp_client` has no delete), `max_rows int` (default 500, check 1 to 2000), `updated_at`, `updated_by` (primary key `tenant_id`, `type_id`); the record types a device may keep, written by `offline.workingSetSet` and `offline.workingSetRemove`; no delete for `erp_client`, staff read only, restore kind `keep`; migration `2100_offline.sql`, track T21B (`tenant.offline_working_sets`) |
+| `offline_devices` | `id`, `user_id`, `label text` (check 1 to 80 characters), `created_at`, `last_check_at`, `revoked_at`, `revoked_by`, `revoked_reason` (check null or `user`, `admin`, `settings`); a partial index on active devices per user; a revoked device keeps its row, nothing deletes it (no delete for `erp_client`, staff read only); written by `offline.enroll` and `offline.deviceRevoke`; restore kind `keep`; migration `2100_offline.sql`, track T21B (`tenant.offline_devices`) |
 
 `tenant_fn.purge_tenant(tenant_id)` deletes every row of one tenant; only `erp_admin` may run it.
 It is `SECURITY DEFINER`, sets the tenant for its own transaction (the forced policy binds the
@@ -618,6 +635,7 @@ because `branding.get` carries none). Anything else under `/api` is `404`. Stati
 start page are served by the host; `index.html` is never cached.
 (Part 4 added the host-stage route `GET /api/manifest.webmanifest`, the file kind `app_icon`
 and the cache of resolved configurations: section "Part 4 (track T04): one app per role".)
+(Track T19W added the option `workspace` of `createApp`: section "Staff workspace host (track T19W)".)
 
 The outbox job (`outboxJob` in `packages/server/src/cron.ts`, repair of T01AS15) takes batches
 of 50 (`OUTBOX_BATCH`) per workspace, batch after batch, while a batch comes back full and the
@@ -1420,6 +1438,14 @@ The grant `config.edit.workflows` opens draft operations on workflows (`grantOfK
 
 `packages/config/package.json` has `"sideEffects": false`. The client shell must not hold the formula parser: a static import of it from `@erp/config` raised the shell from 278.16 kB to 317.94 kB gzip. With the flag the bundler drops `workflow-check.ts` from the shell, because nothing the first load imports calls it, and `tools/bundle/report.mjs` refuses a shell that holds the parser (`parserInShell`). Nothing changes on a screen in this track: the editor is track T08D and the engine track T08E.
 
+### Views in the configuration (track T09B)
+
+A view is a configuration object: a saved filter, sort, set of columns, grouping and measures over one record type. `OBJECT_KINDS` of `@erp/config` ends with `'view'` after `'workflow'`; its body is `ViewBody` (`name`, `typeId`, and optional `filter`, `sort`, `columns`, `groupBy`, `thenBy`, `measures`, `roles`), checked by `viewObjectBodySchema`. The references of a view (`typeId`, every field in its filter, sort, columns, grouping and measures) are listed by `refsOf` and `viewFieldRefs`, so an unknown or removed reference is refused like any other. The issue code `invalid_view` has five messages (`VIEW_ISSUE_MESSAGES`, checked in this order, the first kept per path): `field_of_other_type`, `measure_needs_number`, `not_groupable`, `not_sortable`, `group_without_measure`. The draft grant for the kind is `config.edit.pages` (`grantOfKind('view')`); a view is a feature of its own: the key `views.core` (starts off), and `featureIssue` of `builder.draftApply` refuses an add, update, remove or restore of a view for a tenant without it, through the same `touches(op, kind)` rule as theme and workflow.
+
+The result carries `ResolvedConfig.views?: ResolvedView[]` (the body without `roles`, with `id` and `key`), by key then id, absent when none is kept and when `views.core` is off. The keep rule (configuration.md section 5.11): a view is kept for a user when its record type is kept for them, every field it names is one of that type's visible `fields` (or a system field), and its `roles`, when given, meet a role the user holds. A view that names a field hidden from the user is dropped whole, so it cannot tell them the field exists.
+
+In the runtime, `expandView` (`packages/runtime/src/data/views.ts`, pure) turns a view and a block's query into the ordinary `records.list` or `records.totals` query: the view's `typeId`, `sort`, `groupBy` and `measures`, with the view's filter and the block's own filter joined by `and` (the block's filter is already bound to the page scope by `bindScope`). `useView(viewId)` of `@erp/blocks` gives the resolved view or null. `useRecords` and `useTotals` accept `ViewRecordsQuery` and `ViewTotalsQuery` (`{ viewId, filter?, limit? }`); a `viewId` that is not in the resolved configuration answers the error `NOT_FOUND` with reason `view_unavailable`, never a fallback query. The server gains no path: the expanded query runs through `records.list` and `records.totals` with the viewer's permissions and the same hidden-field rules.
+
 ## 9. Blocks and runtime
 
 ```ts
@@ -1584,6 +1610,10 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `emailSuppressions` (feature `email.domains`, grant `customize`) | `check`, `remove` |
 | `device` (feature `device.copy`) | `open` (the one request of a warm start: this session's device key and store id, and the check of the browser's sealed index through `getMany` of the caller's own store; `me` as `me.get`; mode `memory` gives no key; docs/design/part-13.md §2.5, §4.1) |
 | `device` (feature `device.copy`, grant `customize`) | `settingsGet`, `settingsSet` (the tenant's own switch of the device copy, `{ mode: 'device' \| 'memory' }`; docs/design/part-13.md §4.1) |
+| `offline` (feature `offline.use`, grant `customize`) | `settingsGet`, `settingsSet`, `workingSetSet`, `workingSetRemove` (the tenant's consent, window, roles and working sets; docs/design/part-21.md 4.2) |
+| `offline` (feature `offline.use`, grant `manageMembers`) | `devicesAll` (every enrolled device of the tenant with its user, active first, at most 500) |
+| `offline` (feature `offline.use`) | `policy`, `enroll`, `devices` (eligibility and the working sets the caller may read; enrolment, `FORBIDDEN` with `data.reason` when not eligible; the caller's own devices) |
+| `offline` (feature `offline.use`, lock-exempt) | `deviceRevoke` (the caller's own device, or any device of the tenant with `manageMembers`; else `NOT_FOUND`) |
 | `members` (grant `manageMembers`) | `list`, `invite`, `revokeInvitation`, `remove`, `setRoles` |
 | `staffAccess` (grant `manageMembers`) | `list` (each support sign-in of staff into the workspace, newest first: `id`, `staffName`, `userId`, `userName`, `startedAt`, `expiresAt`; `cursor?`, `limit?` 1 to 100, default 50; rows of `tenant.staff_access`, written before the support session exists) |
 | `org` (feature `org.units`) | `unitsList`, `groupsList` (any member; `memberIds` only for `manageMembers`) |
@@ -1608,6 +1638,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `inbox.conversations` (feature `inbox.core`, no grant) | `list`, `get`, `setStatus`, `assign` (TINBS17, design part 36 §5: records only through the caller's `ctx.store`, each row with its thread's `channelKind` and `state` for the ids the store returned; a conversation the caller may not read is `NOT_FOUND`, a write without the update right `FORBIDDEN`, a stale `expectedVersion` `CONFLICT`) |
 | `inbox.messages` (feature `inbox.core`, no grant) | `list`, `send`, `retry` (TINBS17: `list` answers one readable conversation's messages, newest first, with each message's delivery state; `send` takes `leadId`, optional `conversationId` or `channel`, `text`, `commandId` and replies in the conversation of the lead's latest inbound message, or the lead's on `channel`, `inbox_no_channel` otherwise, recorded with the member's own store through `queueOutbound`, the same `commandId` answering the first message; `retry` queues a readable `failed` outbound message again, `inbox_not_failed` otherwise) |
 | `inbox.leads` (feature `inbox.core`, no grant) | `list`, `timeline`, `markRead` (TINBS17, design part 36 §13 L4, `packages/server/src/inbox/leads.ts`: `list` answers readable leads by `last_message_at` desc, at most 50, filters `channel`, `assignee`, `unreadOnly` (a keyset page over `inbox_lead_state` re-checked by `getMany`), with `unreadCount` and `lastInboundAt` for the returned ids; `timeline` answers one readable lead's messages across its readable conversations, `sent_at` desc, at most 100, its filter built from the conversation ids the store returned; `markRead` needs the read right on the lead and sets unread to 0 with `last_read_at`, `last_read_by`) |
+| `settings.module` (feature `settings.module`, grant `customize`) | `get`, `set`, `reset` (track TSET, design part 37 §4: `get` answers a module's settings in declaration order with `value`, `source` (`default`, `preset` or `tenant`), `inherited`, the tenant's own row and `tenantVersion`, the module's `hash` and the skipped stored values as `issues` without values; `set` and `reset` change only a `tenantEditable` setting through the store of `packages/server/src/settings-module`, naming `expectedVersion`; `NOT_FOUND` for an unknown module or key, `FORBIDDEN` for a setting a tenant may not change, `VALIDATION` per problem at `value.<path>`, `CONFLICT` for a stale version) |
 | `workflows` (feature `workflows.core`, grant `config.edit.workflows`) | `list`, `runs`, `runGet`, `cancel`, `retry` |
 | `workflows` (feature `workflows.core`, any member) | `start` (`workflowId`, `recordId?`, `commandId`; `{ runId }`) |
 | `approvals` (feature `workflows.approvals`, any member) | `list`, `get`, `decide` |
@@ -1648,6 +1679,35 @@ as `me.get`); `device.settingsGet` and `device.settingsSet` (grant `customize`, 
 change, event `device.settings_changed`) read and set the tenant's mode. Every answer below
 `/api/rpc/` carries `cache-control: no-store` (the first middleware of `app.ts`, refusals and
 500s included), so nothing on the path is cached.
+
+Offline procedures (feature `offline.use`, track T21B; `packages/api-contract/src/contract/offline.ts`):
+nine procedures over `tenant.offline_settings`, `tenant.offline_working_sets` and
+`tenant.offline_devices`. `offline.settingsGet`, `offline.settingsSet`, `offline.workingSetSet`
+and `offline.workingSetRemove` need the grant `customize`: they read and change the tenant's consent,
+window (`maxDays` 1 to 13), roles and working sets (at most 20 types, 2,000 rows per type and 5,000
+in all). The three writes answer `FORBIDDEN` in a support session and in a preview, before any input
+is read; a value out of range is `VALIDATION` `out_of_range`; setting `allowed` to false revokes every
+active device of the tenant (reason `settings`). `offline.policy` (any member) answers the caller's
+eligibility and the working sets of the types the caller may read, with filters that still check
+against the type as the caller sees it. `offline.enroll` (any eligible member) adds a device (label
+1 to 80 characters, at most ten active devices per user, else `VALIDATION` `too_many_devices`) and
+answers `FORBIDDEN` when not eligible. `offline.devices` lists the caller's own devices;
+`offline.devicesAll` (grant `manageMembers`) lists the tenant's; both list active devices first, then
+newest, at most 500. `offline.deviceRevoke` revokes the caller's own device (reason `user`) or, with
+`manageMembers`, any device of the tenant (reason `admin`); any other id is `NOT_FOUND` and writes
+nothing. `offline.deviceRevoke` is lock-exempt: a lost device can be revoked while the workspace is
+shut or read-only; the settings writes are not. Refusal codes: `FORBIDDEN` (no grant, support session,
+preview, not eligible), `NOT_FOUND` (feature off, or a device that is not the caller's to revoke),
+`VALIDATION` (`out_of_range`, `unknown_type`, `unknown_role`, `unknown_field`, `invalid_shape`,
+`invalid`, `too_long`, `too_many_devices`). `FORBIDDEN` may carry `data.reason` (`forbiddenDataSchema`,
+`{ reason: string }`); only `offline.enroll` fills it, with the reason `offline.policy` answers.
+`offlineEligibility` (`packages/server/src/offline/`) decides eligibility from the server's own
+state only, in this order: `support` (a support session), `preview` (any preview header value),
+`not_allowed` (no settings row, or `allowed` false), `role` (the caller holds none of `role_ids`);
+`offline.enroll` checks it again inside its transaction. Feature `offline.use` is off and in no plan.
+Nothing in the app calls these procedures until track T21C; no job and no `outboxHandlers` entry is
+added, the events (`offline.settings_changed`, `offline.device_enrolled`, `offline.device_revoked`) have no handler. Migration:
+`packages/db/migrations/tenant/2100_offline.sql`.
 
 ## 11. Sign-in, sessions, hand-off
 
@@ -1710,6 +1770,7 @@ change, event `device.settings_changed`) read and set the tenant's mode. Every a
   is no session. The event emails the tenant's admins (§5), and members holding `manageMembers`
   read the list at `/settings/staff-access` (`staffAccess.list`, §10). A support session must name
   its hand-off, which opens one session only (§3, T01AS23).
+- Sessions on the staff workspace host (track T19W): a session issued there records the workspace host in `auth.session.host` and is accepted only there; see section "Staff workspace host (track T19W)".
 
 ## 12. Billing, plans, usage, funnel
 
@@ -4870,3 +4931,150 @@ from next to the package at run time: a bundle must ship those files with it.
 
 Proof: `pnpm test packages/script-sdk packages/script-sandbox tools/script-sandbox` (10.8 s), the suites
 `script-sandbox:compile` and `script-sandbox:limits`, and `pnpm test:live scripts` (needs a Cloudflare account).
+
+## Stored totals: the matcher (track TS9M)
+
+Used from track TS9B on: nothing calls it before. Track TS9M delivers only the pure code that decides
+when stored totals may answer (docs/design/part-32.md, 2.4 to 2.17); no table, job or procedure.
+
+- **Entry.** `@erp/records/rollup-plan` (`packages/records/src/rollup/index.ts`) is browser-safe: the
+  rules `records-rollup-browser` (no `@erp/db`, no server package, no store, SQL or formula half of
+  records; only `@erp/workflow` and `@erp/formula/eval` are allowed) and `records-rollup-browser-core`
+  (no Node built-in), and the test `packages/records/test/rollup/browser-bundle.test.ts`.
+- **What it reduces.** `toConstraints` reduces `and` (any depth), `eq`, `in`, an `or` of sets on one
+  field, and `gte`, `gt`, `lt`, `lte` on `date`, `dateTime` and `number` fields, to a set or a range per
+  field. Everything else is not reducible (`null`): `not`, `ne`, `contains`, `startsWith`, `empty`,
+  `hasAny`, `hasAll`, a field against a field, an `or` over two fields, money fields, and a variable
+  whose value is missing or does not fit the field's class (a null-valued variable included).
+- **Why a stored answer is exact.** Each accepted node means "the stored value is in this set" or "lies
+  in this range", and the same `fieldSql` builds the stored and the live values. KM1 tests
+  `toConstraints` and `holds` against `evaluate` on generated expressions and records; TS9B compares a
+  stored answer with the live one.
+- **The five rules of `matchRollup`.** (1) Every set of the intersection of read and filter is on a
+  dimension; (2) every range is on the date field and aligned to buckets (dates through
+  `@erp/formula/eval`; `date` takes any range, `dateTime` only `gte` and `lt` at whole UTC hours); the
+  buckets never include records without a date; `empty` is true when the intersection can match no
+  record, and the answer is then zero totals; (3) group keys are dimensions or the date field with a
+  period; (4) measured fields are stored ones; (5) the rollup is live, its `defHash` matches and it is
+  fresh. A refusal gives one advice in the order `preparing`, `behind`, `scope`, `filter`, `group`,
+  `measure`, `none`.
+- **`defHash`.** SHA-256 (`@noble/hashes`) of the canonical JSON of `@erp/workflow`; it changes with a
+  field's type, a removed field or the type's storage, not with choice options or labels.
+- **What is stored.** `scopeFieldsOf` and `planRollups` only choose what is stored; they cannot widen a
+  scope. Role rules arrive expanded with placeholder attributes (`expandRoleVars`); one that cannot be
+  reduced is `'unmappable'`.
+- **Shapes of blocks.** `defineTotalsShapes` and `totalsShapesOf` in
+  `packages/server/src/totals/shapes.ts` tell the planner what each `figure` and `chart` block asks for.
+## Route limiter and readiness (track TOBX)
+
+Track TOBX puts a first line in front of the open routes and adds a readiness route. No migration,
+no screen.
+
+- **Route limiter.** `packages/server/src/middleware/route-limiter.ts` holds `routeLimiter` (a
+  fixed-window counter in the process's memory, bounded keys) and `OPEN_ROUTE_LIMITS` (one row per
+  open prefix: the webhook prefixes 600 a minute, the widget session 20, the widget config 60).
+  `createApp` mounts one limiter per row after the build check and before the open routes, so a
+  flood is refused before the host stage and any database read. The address comes from `clientIp`
+  of `middleware/client-ip.ts` (`x-forwarded-for` entry `TRUSTED_PROXY_HOPS`, 1 to 5, from the
+  right, or `CLIENT_IP_HEADER`); an IPv6 address counts by its /64 prefix (`addressKey`). The answer is `tooManyRequests` of `middleware/errors.ts` (the `429` of the
+  webhook route moved there). `scrubSecrets` (`adapters/scrub.ts`) got added patterns for secrets
+  the platform did not yet remove from reports.
+- **Readiness rules.** `packages/server/src/health/readiness.ts`: `readinessVerdict` (pure; facts
+  in, `{ready, codes}` out, codes in the order of `READINESS_CODES`) and `createReadinessCache`
+  (one evaluation per process for 15 s, none started while one is pending).
+- **Facts.** `packages/server/src/health/facts.ts` gathers them from existing code: `pingDb` and
+  `assertSafeDbRole` for the database, `queue.stats()` for the lag, `failures.list` of the queue for
+  the dead jobs of the last hour (the `staff` queue left out), the production predicate of
+  `domain.ts` for the missing settings. Each database read has a 5 s deadline, and the databases are
+  read in parallel. The migrations fact is left null in the client API.
+- **Route.** `GET /api/health/ready` (`routes/health.ts`): `200` or `503`, `no-store`; `{status}`
+  for anyone, `{status, codes}` for the holder of `CRON_SECRET`. Operation: `docs/RUNBOOK.md`.
+
+## Staff workspace host (track T19W)
+
+`createApp` takes the option `workspace: { host, tenantHost }` (`AppDeps.workspace`, type `WorkspaceOption`
+in `packages/server/src/middleware/workspace.ts`). Only the future workspace deployment sets it, from
+`WORKSPACE_HOST` and `WORKSPACE_TENANT_HOST`. No code reads those two variables yet: `apps/workspace`
+is deferred, the client and admin deployments never set the option, and `.env.example` has no line for them.
+Unset, nothing changes. `workspaceAlias` normalises both names and throws for a blank or non-hostname value,
+equal names, or a platform address as `host`.
+
+The rule (tenancy contract §4.4):
+- Any other hostname answers `404` on every path, before the `open` routes (`otherHostRefusal`).
+- `host` is resolved with `resolveWorkspace(tenantHost)`; there is no preview tenant, and a name that is
+  itself a tenant's address answers `404`. `HostInfo.workspace` is `true`.
+- Of the `open` routes only `/api/health` is mounted; no Stripe webhook is taken.
+- The staff gate (`staffGate`) runs after the host stage and before usage: `404` unless the tenant is
+  active and its features hold `staff`. It reads the 30 s runtime cache shared with `rpcStage`.
+- No hand-off is redeemed on the workspace host.
+- With track TOBX: `/api/health/ready` is an `open` route, so it is not served on the workspace host
+  (`404`). The open-route limiters run after the other-host refusal (another hostname is never counted)
+  and before the host stage and the staff gate.
+
+Sessions: `AuthDeps.workspace` makes the sign-in instance of the workspace app, one instance per app
+(`createApp` throws for an instance made for another address). On the workspace host the session's
+`tenant_id` is that of `tenantHost` and its `host` is the workspace host (`AuthSession.host`, tenancy §6.1).
+A session issued on any other host answers `401` on `/api/rpc/*` and `get-session` shows none (§7). Email
+code is the only sign-in method there.
+
+The K1 self-test fault `workspace-host` (`tools/kpi/k1-selftest.mjs`) removes the host comparison and must
+be caught. Tests: `packages/server/test/workspace/host.test.ts`, `packages/server/test/workspace/session.test.ts`
+and `packages/server/test/isolation/workspace.test.ts`.
+
+Deferred (`autobuild/UI_DEFERRED.md`): the client app entry, the workspace blocks, `apps/workspace` and the
+bundle boundary.
+
+## Module settings registry (track TSET)
+
+A module declares its settings once, as code; the platform validates them, resolves the value in force for a tenant, stores the tenant's own values, lets staff keep presets, and generates the documentation. Built by track TSET (`autobuild/SPEC.md` Q37.120 to Q37.126, design `docs/design/part-37.md`). No screen exists yet (`autobuild/UI_DEFERRED.md`). No module declares a setting yet: `MODULE_SETTINGS` is empty and `docs/SETTINGS.md` says so.
+
+### The package `@erp/settings-registry`
+
+Pure code (`zod`, `@noble/hashes`, `@erp/money`, `@erp/workflow/canonical`; no database, no `node:` module; `test/entry.test.ts` reads the import graph). Exports of `packages/settings-registry/src/index.ts`:
+
+- Declaring: `defineSetting(spec)` (module, key, catalog `labelKey` and `helpKey`, a field from `f`, a default that must be valid, `scopes` of `preset` and `tenant`, `tenantEditable`, `sensitive`), `defineModule(module, settings)`, `createRegistry(modules)`; the field builders `f.text`, `f.number`, `f.boolean`, `f.choice`, `f.list`, `f.object`, `f.money`, `f.duration`, `f.time`, `f.nullable`; `describeField`, `blankValue`, `walkField`, the name patterns `MODULE_PATTERN`, `KEY_PATTERN`, `LABEL_KEY_PATTERN` and `SettingDeclarationError`. A broken declaration throws when the module loads.
+- Checking: `validateSetting(declaration, value)` returns a tidied value or problems that carry a path and a zod code, never text for a person; `summarizeProblems`; `MAX_VALUE_BYTES` (16,384 bytes of canonical JSON).
+- Resolving: `resolveSetting`, `resolveModule` and `moduleView` take the stored layers and give the value in force, its source, the inherited value and the issues (a stored row that was skipped: `unknown_key`, `scope_not_allowed`, `invalid_value`; never carrying the value). `hashValue` (sha-256 of the canonical JSON) changes exactly when a value in force changes.
+- Documenting: `renderSettingsDocs(registry)` renders `docs/SETTINGS.md`.
+
+### Layers
+
+The value in force is the first of: the tenant's own value (only for a `tenantEditable` setting), the preset, the declared default. A value replaces the whole value below it. The preset is `plan:<planKey>` (the plan from the tenant runtime) unless staff assigned the tenant a named preset (`platform.tenant_overrides.setting_preset`, assigned by `staff.settingPresets.assign`), which then takes the plan preset's place. A stored value that no longer validates is skipped with an issue and the layer below applies.
+
+### Tables and platform functions
+
+| Object | Migration | Content |
+| --- | --- | --- |
+| `tenant.module_settings` | tenant `3790_module_settings` | One row per tenant, module and key: `value` jsonb, `version`, `updated_by`, `updated_at`. A reset keeps a tombstone row (`value` null, `cleared_at` set, version bumped), so versions keep counting. Primary key starts with `tenant_id`; `tenant_fn.protect`. |
+| `platform.module_setting_presets` | platform `3791_module_setting_presets` | One row per preset, module and key. `erp_client` has no privilege on it. |
+| `platform.tenant_overrides.setting_preset` | platform `3791` | The named preset staff assigned; null means the plan's. |
+| `platform_api.module_setting_presets_of(preset)` | platform `3791` | The rows of one preset (module, key, value) and nothing else. |
+| `platform_api.module_setting_preset_name(tenant_id)` | platform `3791` | The assigned preset name or null; no other column of the overrides row. |
+
+### Server: `packages/server/src/settings-module/`
+
+- `registry.ts`: `registerModuleSettings`, `moduleSettingsRegistry` (registers every entry of `modules.ts` when it loads; a module twice is refused). `modules.ts`: `MODULE_SETTINGS`, the one list a module adds itself to; it imports only the registry package and the modules' declaration files. The test seam `unregisterModuleSettings` is exported only from `packages/server/src/testing.ts`.
+- `store.ts`: `readTenantValues`, `setTenantValue`, `resetTenantValue`, all through `commitChange` (audit `settings.module.set` or `.reset`, object `<module>.<key>`, detail `{ module, key, version, before, after }`; for a `sensitive` setting only `changed: true`). The first value is an insert that must not conflict; later writes are versioned (`expectedVersion`); a lost race or stale version is `SettingConflictError`; a setting that is not `tenantEditable` is `SettingNotEditableError`; an unknown module or key is `SettingNotFoundError`.
+- `resolver.ts`: `createModuleSettingsReader({ db, planKey })` reads the preset name once, the preset rows once and each module's tenant rows once, and resolves over them; `moduleSettingsFor(ctx)` is the reader cached per request context and refuses a context whose `db` changed. `presetNameOf`. A live tenant row of a setting that is not `tenantEditable` is skipped with `scope_not_allowed`.
+
+### Procedures
+
+| Procedure | Feature | Grant or staff permission | Input | Output |
+| --- | --- | --- | --- | --- |
+| `settings.module.get` | `settings.module` | `customize` | `{ module }` | `{ module, hash, settings[], issues[] }`; each setting has `key`, `labelKey`, `helpKey`, `field`, `default`, `scopes`, `tenantEditable`, `value`, `source`, `inherited`, `tenant`, `tenantVersion` |
+| `settings.module.set` | `settings.module` | `customize` | `{ module, key, value, expectedVersion \| null }` | `{ version, changed }` |
+| `settings.module.reset` | `settings.module` | `customize` | `{ module, key, expectedVersion }` | `{ removed }` |
+| `staff.settingPresets.list` | staff | `tenants.read` | `{ preset, cursor?, limit? }` | `{ rows[], nextCursor, presets[] }` |
+| `staff.settingPresets.set` | staff | `plans.write` | `{ preset, module, key, value }` | `{ preset, module, key }` |
+| `staff.settingPresets.remove` | staff | `plans.write` | `{ preset, module, key }` | `{ removed }` |
+| `staff.settingPresets.assign` | staff | `plans.write` | `{ tenantId, preset \| null }` | `{ tenantId, preset }` |
+
+`settings.module` starts off for every tenant. The tenant always comes from the request. A `plan:` preset cannot be assigned. Staff writes are validated against the declaration and audited in the staff audit.
+
+### Documentation and checks
+
+`pnpm settings:docs` (`tools/settings/docs.mjs`) writes `docs/SETTINGS.md` from `MODULE_SETTINGS`; the check `settings-docs` of `pnpm check` fails when the file differs. K1 covers `tenant.module_settings` and the three tenant procedures (`packages/server/test/isolation/settings-module.test.ts`); the platform table and the two functions are proven by `client-functions.test.ts` and the TSET attack cases.
+
+### Not on the registry yet
+
+The inbox's settings (`tenant.inbox_settings` and the channel `settings` as `jsonb`) are not moved onto the registry; design part 37 M6 has each module declare its own settings when its track is next changed. Nothing is converted and existing tenants get an empty table.

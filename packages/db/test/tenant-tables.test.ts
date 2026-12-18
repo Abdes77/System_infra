@@ -76,10 +76,12 @@ describe('the kinds of design part 38, 2.4', () => {
 
   // The tables of the tracks merged into main before TRST1 (T02B, T07C, T10A, TINB) are classified
   // at TRST1's merge of main (docs/DECISIONS.md, "TRST1 merge of main"); T08E's nine workflow
-  // tables at its merge (docs/DECISIONS.md, "T08E (restore manifest)"); T19A adds script_invocations (keep).
-  it('has 40 restore, 22 keep, one counter, two transient and one guard', () => {
-    expect(of('restore')).toHaveLength(40);
-    expect(of('keep')).toHaveLength(22);
+  // tables at its merge (docs/DECISIONS.md, "T08E (restore manifest)"). T21BS01 adds the three
+  // offline tables, all `keep`; TSET's `module_settings` (tenant configuration, `restore`) by
+  // TSETS03; T19A adds script_invocations (keep).
+  it('has 41 restore, 25 keep, one counter, two transient and one guard', () => {
+    expect(of('restore')).toHaveLength(41);
+    expect(of('keep')).toHaveLength(25);
     expect(of('counter')).toEqual(['record_counters']);
     expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);
     expect(of('transient')).toEqual(['restore_stage', 'records_copy_dirty']);

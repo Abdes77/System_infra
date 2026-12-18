@@ -292,7 +292,19 @@ export interface PlatformApi {
   ): Promise<ScriptRunTarget | null>;
   /** The tenant's scripts that have or had an active version, by key; never their code. */
   scripts_of_tenant(tenantId: string): Promise<TenantScript[]>;
+  /**
+   * Every setting of one preset (`plan:<plan key>` or a named preset), ordered by module and key;
+   * an unknown preset has none. Presets are platform data of no tenant (track TSET).
+   */
+  module_setting_presets_of(preset: string): Promise<ModuleSettingPresetRow[]>;
+  /**
+   * The named preset staff assigned to the tenant (`tenant_overrides.setting_preset`); null when
+   * none, or for an unknown tenant. A plan's preset is never assigned: the caller builds
+   * `plan:<plan key>` from the tenant runtime.
+   */
+  module_setting_preset_name(tenantId: string): Promise<string | null>;
 }
+
 
 /** A connection a script version may use, by key, with its host as of activation. */
 export interface ScriptConnection {
@@ -334,6 +346,13 @@ export interface TenantScript {
   activatedAt: Date | null;
   killed: boolean;
   blocked: boolean;
+}
+
+/** One setting of a preset (`platform.module_setting_presets`), as `module_setting_presets_of` answers it. */
+export interface ModuleSettingPresetRow {
+  module: string;
+  key: string;
+  value: Json;
 }
 
 /** What `inbox_route_find` answers: the tenant and channel of an account id, nothing else. */

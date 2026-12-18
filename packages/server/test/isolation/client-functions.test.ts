@@ -136,6 +136,10 @@ const SURFACE: Record<string, Surface> = {
   // server passes; they return no code, only a script's key, name, role key, hosts and flags.
   script_run_target: at('CF-8'),
   scripts_of_tenant: at('CF-8'),
+  // CF-8 too: the module settings of track TSET (migration 3791; pg_temp last): a preset's rows,
+  // platform data of no tenant read by name, and the tenant's assigned preset name by tenant id.
+  module_setting_presets_of: at('CF-8'),
+  module_setting_preset_name: at('CF-8'),
 };
 
 /** The functions of `platform_api` and `platform`: settings, owner, body and who may run them. */

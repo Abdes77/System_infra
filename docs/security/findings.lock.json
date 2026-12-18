@@ -166,5 +166,17 @@
     "step": "T08ES15",
     "severity": "medium",
     "fix": "Closed in the independent review of the T08E merge-check fixes: a template placeholder whose value is a record (a reference, `id`, a list of records) is drawn by that record's label read in the run's principal's store (`render.ts`), so `workflowFormulaReads` notes the label field of the record's type as a read of that placeholder; a `runAs: trigger` workflow whose placeholder draws a record of a type the publisher reads only under a condition is `run_as_exceeds` `{ path, typeId, field }`, and one whose label field is hidden from the publisher `{ path }` (configuration.md §7.14, §10.7). A reference copied into a record or passed as a formula input is not drawn and reads no label."
+  },
+  {
+    "id": "F-29",
+    "step": "TSETS09",
+    "severity": "low",
+    "fix": "Closed in the independent whole-track review TSETS09: the text field refuses half a surrogate pair (a high half without its low half, or a low half alone) with the issue code `custom` and token `unsavable_character`, as it already refused U+0000, so `validateSetting` refuses what `jsonb` cannot hold; `settings.module.set` and `staff.settingPresets.set` answer 422 VALIDATION with path `value` and write nothing, where the database refused the write before (an INTERNAL 500 whose PostgreSQL error context quoted the start of the value)."
+  },
+  {
+    "id": "F-30",
+    "step": "TSETS09",
+    "severity": "low",
+    "fix": "Closed in the independent whole-track review TSETS09: remove checks the module and key against the patterns of the table (`MODULE_PATTERN`, `KEY_PATTERN` of @erp/settings-registry; not the registry, so a row of a setting no longer declared can still be removed) and answers 422 VALIDATION `invalid_module` or `invalid_key`; a list cursor whose module or key does not match those patterns is `invalid_cursor`."
   }
 ]

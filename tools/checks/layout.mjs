@@ -24,6 +24,7 @@ const expected = {
     'api-contract-admin',
     'server',
     'server-admin',
+    'settings-registry',
     'egress',
     'formula',
     'money',
@@ -31,6 +32,7 @@ const expected = {
     'einvoice',
     'script-sdk',
     'script-sandbox',
+    'regions',
   ],
 };
 

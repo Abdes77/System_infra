@@ -59,6 +59,7 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   inbox_settings: { restore: 'restore' },
   inbox_threads: { restore: 'restore' },
   inbox_lead_state: { restore: 'restore' },
+  module_settings: { restore: 'restore' },
   // T08E: a workflow's published bodies, its runs and their approvals go back with the records and
   // the configuration they act on; schedules are armed from the configuration (`workflows.arm`
   // arms anew a row whose job is no longer pending). Pages of at most about 10 MB: a body is at
@@ -84,6 +85,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   connector_calls: { restore: 'keep' },
   push_subscriptions: { restore: 'keep' },
   device_settings: { restore: 'keep' },
+  offline_settings: { restore: 'keep' },
+  offline_working_sets: { restore: 'keep' },
+  offline_devices: { restore: 'keep' },
   inbox_channels: { restore: 'keep' },
   inbox_identities: { restore: 'keep' },
   inbox_identity_keys: { restore: 'keep' },
