@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-17T23:25:02Z",
-  "runner": "01LiNex3VmwfrNWSxrP77spC",
-  "lean": true,
+  "runner": "01LiNex2P3rGQzS3cQtQrC8t",
+  "lean": false,
   "current": {
     "id": "T11DS04",
     "phase": "build",
     "attempt": 2,
     "base": "571849d397105d0f0f91ae761575574b24e8e1d7",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-18T04:44:18Z",
     "idle": 0
   },
@@ -88,7 +88,7 @@
     "T11DS07",
     "T11DS08"
   ],
-  "watchdog": "trig_01YMnhTJnjdDyrdWUhrXTCnV",
+  "watchdog": null,
   "runner_started_at": "2026-12-17T23:25:07Z",
   "last_failure": {
     "id": "T11DS04",
@@ -98,5 +98,6 @@
     "log": "autobuild/logs/T11DS04.build.1.log",
     "at": "2026-12-18T04:44:17Z"
   },
-  "reason": "verify over 1000 s on main, not own code"
+  "reason": "verify over 1000 s on main, not own code",
+  "taken_over_at": "2026-12-18T04:47:51Z"
 }
