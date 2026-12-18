@@ -654,7 +654,8 @@ describe('reports.export: the hardening pass (T10BS09)', () => {
     // The deal named like the condition is found, as the one value it equals; "Report deal",
     // which the condition would select, is not.
     expect(await named(condition)).toEqual([condition]);
-    // Other shapes of a condition: none equals a name, so the list is empty.
+    // Other shapes of a condition: none equals a name, so the list is empty (parsed, `op: true`,
+    // a field or a variable would select every deal).
     for (const label of [
       JSON.stringify({ op: 'true' }),
       JSON.stringify({ field: NAME }),
@@ -662,8 +663,7 @@ describe('reports.export: the hardening pass (T10BS09)', () => {
       'vars.label',
       JSON.stringify({ var: 'user.id' }),
     ]) {
-      expect(await named(label), label).not.toContain('Report deal');
-      expect(await named(label), label).not.toContain(condition);
+      expect(await named(label), label).toEqual([]);
     }
     // An object, an array: no value at all, refused by the input schema.
     for (const label of [{ op: 'true' }, ['Report deal'], { field: NAME }]) {
@@ -673,7 +673,7 @@ describe('reports.export: the hardening pass (T10BS09)', () => {
     // Control: the name itself finds its deal.
     expect(await named('Report deal')).toEqual(['Report deal']);
     // A deal's own record id in a text variable is a value too: no deal is named so.
-    expect(await named(deal.id)).not.toContain('Report deal');
+    expect(await named(deal.id)).toEqual([]);
   });
 
   it('writes identifiers and counts only into the audit rows and events of an export', async () => {
