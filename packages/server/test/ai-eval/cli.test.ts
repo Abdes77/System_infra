@@ -7,7 +7,14 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setMockFixtures, setModelTurnListenerForTests } from '../../src/adapters/model.ts';
 import { ArgError, parseEvalArgs } from './args.ts';
-import { buildRow, type EvalReport, type RunRecord, reportName, runEval } from './cli.ts';
+import {
+  buildRow,
+  cellOverrides,
+  type EvalReport,
+  type RunRecord,
+  reportName,
+  runEval,
+} from './cli.ts';
 
 /** The seed takes about 2 s on an idle build machine and longer beside the whole suite. */
 const SEED_TIMEOUT_MS = 60_000;
@@ -198,6 +205,27 @@ describe('buildRow', () => {
         ids.map((modelId) => run({ modelId })),
       ).modelId,
     ).toBe('claude-sonnet-5-5');
+  });
+});
+
+describe('cellOverrides', () => {
+  it('sets model and effort of the task, default meaning AI_MODEL', async () => {
+    const { AI_TASK_SETTINGS, taskSettings } = await import('../../src/ai/tasks.ts');
+    const before = process.env.AI_TASK_OVERRIDES;
+    const row = AI_TASK_SETTINGS.chat;
+    const saved = row.model;
+    try {
+      // A task row that names another model: the `default` cell must still measure AI_MODEL.
+      row.model = 'claude-sonnet-5-5';
+      process.env.AI_TASK_OVERRIDES = cellOverrides('chat', 'default', 'medium');
+      expect(taskSettings('chat')).toMatchObject({ model: 'default', effort: 'medium' });
+      process.env.AI_TASK_OVERRIDES = cellOverrides('chat', 'claude-haiku-5-5', 'low');
+      expect(taskSettings('chat')).toMatchObject({ model: 'claude-haiku-5-5', effort: 'low' });
+    } finally {
+      row.model = saved;
+      if (before === undefined) delete process.env.AI_TASK_OVERRIDES;
+      else process.env.AI_TASK_OVERRIDES = before;
+    }
   });
 });
 

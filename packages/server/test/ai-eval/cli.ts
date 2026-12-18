@@ -108,6 +108,14 @@ export function buildRow(
   };
 }
 
+/**
+ * The `AI_TASK_OVERRIDES` value of one live cell. `default` is written out as the model `default`,
+ * which the adapter resolves to `AI_MODEL`, so the cell measures `AI_MODEL` even for a task whose
+ * own row names another model.
+ */
+export const cellOverrides = (task: string, model: string, effort: string): string =>
+  JSON.stringify({ [task]: { model, effort } });
+
 /** The report's file name: `<YYYY-MM-DD>-<task>.json`, the date in UTC. */
 export const reportName = (date: string, task: string): string => `${date}-${task}.json`;
 
@@ -172,13 +180,11 @@ export async function runEval(
   const onPurpose = readOnPurpose(world.facts);
   const results: ReportRow[] = [];
   const failed: EvalRunResult['failed'] = [];
+  const operatorOverrides = process.env.AI_TASK_OVERRIDES;
   try {
     for (const model of models) {
       for (const effort of efforts) {
-        if (live) {
-          const row = { ...(model === 'default' ? {} : { model }), effort };
-          process.env.AI_TASK_OVERRIDES = JSON.stringify({ [task]: row });
-        }
+        if (live) process.env.AI_TASK_OVERRIDES = cellOverrides(task, model, effort);
         const runs: RunRecord[] = [];
         for (let at = 0; at < repeat; at++) {
           for (const c of cases) {
@@ -206,7 +212,10 @@ export async function runEval(
       }
     }
   } finally {
-    if (live) delete process.env.AI_TASK_OVERRIDES;
+    if (live) {
+      if (operatorOverrides === undefined) delete process.env.AI_TASK_OVERRIDES;
+      else process.env.AI_TASK_OVERRIDES = operatorOverrides;
+    }
   }
   const date = now.toISOString().slice(0, 10);
   const report: EvalReport = { task, date, live, cases: cases.length, repeat, results };
