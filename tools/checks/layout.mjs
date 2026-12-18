@@ -34,6 +34,7 @@ const expected = {
     'script-sandbox',
     'ai-evals',
     'regions',
+    'scheduling',
   ],
 };
 

@@ -25,6 +25,7 @@ const folders = [
   'packages/records',
   'packages/regions',
   'packages/runtime',
+  'packages/scheduling',
   'packages/script-sandbox',
   'packages/script-sdk',
   'packages/server',
@@ -65,6 +66,7 @@ const allowed = {
   // Server-only; imports the script SDK (root and /runtime, added below) and Node built-ins.
   'packages/script-sandbox': [],
   'packages/tax': [],
+  'packages/scheduling': [T('formula', { subs: ['dates'] })],
   'packages/ui': [T('i18n')],
   'packages/jobs': [T('db')],
   // `packages/workflow` (its `canonicalJson`, for the rollup definition hash) must stay free of
@@ -138,6 +140,7 @@ const allowed = {
     T('tax'),
     T('script-sandbox'),
     T('regions'),
+    T('scheduling'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [

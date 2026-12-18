@@ -59,6 +59,7 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.script_deployments': { treatment: 'keep', reason: 'sandbox copies exist outside the database; the sweep removes them, a restore must not forget them' },
   'platform.script_operations': { treatment: 'keep', reason: 'queued and finished script work is a record of what was done outside the tenant database' },
   'platform.oauth_states': { treatment: 'keep', reason: 'one-time states of OAuth flows in progress, ten minutes long; a restore must never bring a used state back' },
+  'platform.schedule_hook_routes': { treatment: 'keep', reason: 'a route maps a Calendly webhook key to the tenant connection holding it; the webhook subscription at Calendly is an outside fact a restore cannot rewind' },
 };
 
 /** A table of the catalog outside schema `tenant`; `namesTenant` when it has one of the columns. */

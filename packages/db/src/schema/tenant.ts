@@ -442,7 +442,11 @@ export const connectorCalls = tenantSchema.table(
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
-    check('connector_calls_source_check', sql`${t.source} in ('test', 'workflow')`),
+    // Re-created by tenant migration 3723 with the union of every planned source (TSCH).
+    check(
+      'connector_calls_source_check',
+      sql`${t.source} in ('test', 'workflow', 'datasource', 'import', 'script', 'inbox', 'integrations', 'schedule')`,
+    ),
     check('connector_calls_path_length', sql`char_length(${t.path}) <= 500`),
     index('connector_calls_connection_idx').on(t.tenantId, t.connectionId, t.at.desc()),
     index('connector_calls_at_idx').on(t.tenantId, t.at),
@@ -1447,6 +1451,93 @@ export const moduleSettings = tenantSchema.table(
     ),
     check('module_settings_version_check', sql`${t.version} >= 1`),
     check('module_settings_value_size', sql`octet_length(${t.value}::text) <= 32768`),
+  ],
+);
+
+// Meeting scheduling (track TSCH, docs/design/part-37.md M3 and 3; migrations 3720, 3721, 3724).
+
+/** The tenant's schedule settings, one row: the bound booking type and the meeting rules. */
+export const scheduleSettings = tenantSchema.table(
+  'schedule_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    bindings: jsonb('bindings').notNull().default({}),
+    rules: jsonb('rules').notNull().default({}),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check('schedule_settings_bindings_object', sql`jsonb_typeof(${t.bindings}) = 'object'`),
+    check('schedule_settings_bindings_size', sql`octet_length(${t.bindings}::text) <= 8192`),
+    check('schedule_settings_rules_object', sql`jsonb_typeof(${t.rules}) = 'object'`),
+    check('schedule_settings_rules_size', sql`octet_length(${t.rules}::text) <= 16384`),
+  ],
+);
+
+/**
+ * The hold of a booking record on its span of time. Overlaps are refused in code under the lock
+ * of the settings row, not by a constraint. `schedule_holds_command_idx` is `nulls not distinct`
+ * in the migration (Drizzle's index builder has no such option), so a system write without
+ * `createdBy` is found once by its `commandId` too.
+ */
+export const scheduleHolds = tenantSchema.table(
+  'schedule_holds',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    bookingId: uuid('booking_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    startsAt: at('starts_at').notNull(),
+    endsAt: at('ends_at').notNull(),
+    state: text('state').notNull(),
+    source: text('source').notNull(),
+    externalId: text('external_id'),
+    calendarEventId: text('calendar_event_id'),
+    commandId: uuid('command_id'),
+    createdBy: uuid('created_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.bookingId] }),
+    check('schedule_holds_span_check', sql`${t.endsAt} > ${t.startsAt}`),
+    check('schedule_holds_state_check', sql`${t.state} in ('held', 'confirmed', 'cancelled')`),
+    check('schedule_holds_source_check', sql`${t.source} in ('manual', 'ai', 'calendly')`),
+    check('schedule_holds_external_id_len', sql`char_length(${t.externalId}) <= 500`),
+    check('schedule_holds_calendar_event_id_len', sql`char_length(${t.calendarEventId}) <= 500`),
+    uniqueIndex('schedule_holds_external_idx')
+      .on(t.tenantId, t.externalId)
+      .where(sql`${t.externalId} is not null`),
+    uniqueIndex('schedule_holds_command_idx')
+      .on(t.tenantId, t.createdBy, t.commandId)
+      .where(sql`${t.commandId} is not null`),
+    index('schedule_holds_span_idx')
+      .on(t.tenantId, t.startsAt, t.endsAt)
+      .where(sql`${t.state} <> 'cancelled'`),
+    index('schedule_holds_state_idx').on(t.tenantId, t.state, t.createdAt),
+  ],
+);
+
+/** The tenant's Calendly link, one row: connection, webhook route key, sealed signing key. */
+export const scheduleCalendly = tenantSchema.table(
+  'schedule_calendly',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    connectionId: uuid('connection_id').notNull(),
+    routeKey: text('route_key').notNull(),
+    subscriptionUri: text('subscription_uri'),
+    signingBox: jsonb('signing_box').notNull(),
+    syncedAt: at('synced_at'),
+    errorCode: text('error_code'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check('schedule_calendly_route_key_check', sql`${t.routeKey} ~ '^[A-Za-z0-9_-]{43}$'`),
+    check('schedule_calendly_subscription_uri_len', sql`char_length(${t.subscriptionUri}) <= 500`),
+    check('schedule_calendly_error_code_len', sql`char_length(${t.errorCode}) <= 64`),
   ],
 );
 

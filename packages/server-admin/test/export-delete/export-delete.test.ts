@@ -779,4 +779,39 @@ describe('tenant export and deletion', () => {
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     expect(await statesOfB()).toEqual(before);
   });
+
+  it('deletes the Calendly routes of the tenant (TSCHS03b) and keeps those of B', async () => {
+    const subdomain = unique('xs');
+    const { tenantId } = await seedTenant({
+      subdomain,
+      plan: 'standard',
+      users: [`${unique('s')}@example.test`],
+    });
+    const route = (owner: string, key: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.schedule_hook_routes (kind, external_id, tenant_id, connection_id)
+           values ('calendly', $1, $2::uuid, $3::uuid)`,
+          [key, owner, newId()],
+        ),
+      );
+    await route(tenantId, `sroute-${tenantId}-1`);
+    await route(tenantId, `sroute-${tenantId}-2`);
+    await route(b.tenantId, `sroute-${b.tenantId}`);
+    const routesOfB = () =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          'select x::text as r from platform.schedule_hook_routes x where x.tenant_id = $1::uuid',
+          [b.tenantId],
+        ),
+      );
+    const before = await routesOfB();
+    expect(before).toHaveLength(1);
+    await deleteTenant(tenantId);
+    expect(
+      await platformCount('platform.schedule_hook_routes where tenant_id = $1::uuid', tenantId),
+    ).toBe(0);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await routesOfB()).toEqual(before);
+  });
 });
