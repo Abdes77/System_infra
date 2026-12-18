@@ -1,0 +1,71 @@
+# Public API
+
+The public API lets a customer's own software call a workspace with plain JSON. It is the same
+contract as the apps use, restricted to the procedures marked public. Design: `docs/design/part-09.md`
+sections 2.3 to 2.12; how it is built: `docs/ARCHITECTURE.md` section 10 ("Public API (track T09D)").
+
+## What it is
+
+- Plain JSON over `POST https://<workspace host>/api/v1/<group>/<name>`, for example
+  `POST /api/v1/records/list`. The input is the JSON body; the answer is the JSON output of the
+  procedure. The procedures, their rules (permissions, hidden fields, feature keys, locks) and
+  their inputs and outputs are those of the apps: nothing is written twice.
+- The operations are the procedures marked `publicApi: true` in their meta. Today these are the
+  eight of `records`: `records.create`, `records.get`, `records.labels`, `records.list`,
+  `records.remove`, `records.search`, `records.totals` and `records.update`.
+- The feature key is `api.keys`; a workspace without it gets `NOT_FOUND`, as for an unknown path.
+- The keys (creating, listing and revoking them) and the `/api/v1` handler come with track T09A.
+  Until then only the document below is served; a call to an operation answers as an unknown path.
+
+## The document
+
+- `GET /api/v1/openapi.json` answers the OpenAPI 3.1 document of the public operations. It holds no
+  tenant data, is the same for every host and is cached for five minutes
+  (`cache-control: public, max-age=300`). It is served by `packages/server/src/routes/openapi.ts`.
+- The document is committed at `packages/api-contract/openapi/v1.json` and regenerated with
+  `pnpm api:openapi`. The check `public-api` (part of `pnpm check`) fails when the committed file
+  differs from what the contract generates, so it never lags behind.
+
+## Authentication
+
+- Send `Authorization: Bearer <key>`. A key acts as its role: it sees and does what that role may,
+  and hidden fields stay hidden.
+- No cookie is accepted under `/api/v1`, and no key is accepted on `/api/rpc` (design 2.7 to 2.9).
+  The apps keep their cookie sign-in; the two doors never mix.
+
+## Errors
+
+The answer of a refused call is JSON with `code`, `status`, `message` and, for some codes, `data`.
+These are the codes of `ERROR_CODES` in `packages/api-contract/src/errors.ts`, with the statuses of
+the responses in `v1.json`.
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `UNAUTHENTICATED` | 401 | No valid key. |
+| `FORBIDDEN` | 403 | The key's role may not do this; `data.reason` may say why. |
+| `NOT_FOUND` | 404 | Unknown path, or the workspace lacks the feature. |
+| `VALIDATION` | 422 | The input is invalid; `data.issues` lists what was refused. |
+| `CONFLICT` | 409 | The write was based on an outdated state; `data.current` and `data.fields` or `data.reason`. |
+| `TENANT_LOCKED` | 402 | The workspace is locked. |
+| `TENANT_READ_ONLY` | 402 | The workspace is read-only: only reads answer. |
+| `REFRESH_REQUIRED` | 409 | An app-only answer (client build too old); `data.minBuild`. Not expected from a key. |
+| `SEAT_LIMIT` | 402 | No seat left; `data.used` and `data.limit`. |
+| `QUERY_LIMIT` | 422 | A list or total on a large record type needs an index; `data.code`, `data.typeId`, `data.field`. |
+
+## Rate limits and quota (with T06C and T09A)
+
+Limits arrive with the keys. The limit is `rate.key` (calls a minute for one key) and the quota is
+`api.calls_month` (default 100,000 calls a month for a workspace). A call over the limit answers
+`RATE_LIMITED`; a call over the quota answers `QUOTA_EXCEEDED`. These two codes are added to
+`errors.ts` by those tracks and are not in `v1.json` yet.
+
+## Versioning
+
+- Inside `v1` changes are additive: a new operation, a new optional input or output field.
+- A breaking change is made only as `/v2`, announced twelve months ahead; `v1` keeps working
+  through the notice.
+- An operation that will go is marked `deprecated: true` in the document first.
+- `pnpm contract:export` writes the `-public` export (`contracts/<date>-<build id>-public.json`) at
+  a release. `pnpm check:contract` compares today's public procedures with every `-public` export of
+  the last 365 days: a breaking change, a removed procedure or a lost `publicApi` mark fails.
+  How to make or change a public procedure: `docs/HOWTO.md`, "Make a procedure public".

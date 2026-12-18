@@ -9,6 +9,7 @@
       "!.tmp",
       "!autobuild",
       "!contracts",
+      "!packages/api-contract/openapi",
       "!docs",
       "!.claude",
       "!**/*.md",

@@ -1,0 +1,1 @@
+/items/all: path is not /<group>/<name> of a public procedure

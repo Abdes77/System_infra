@@ -35,4 +35,9 @@ export {
   procedure,
   SCOPES,
 } from './meta.ts';
+export {
+  PUBLIC_API_VERSION,
+  publicContract,
+  publicPaths,
+} from './public.ts';
 export * as schemas from './schemas/index.ts';

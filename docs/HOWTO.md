@@ -554,6 +554,7 @@ track's branch, then run `pnpm verify`.
    `node tools/checks/findings.mjs --report --write`.
 5. Never keep both sides of these generated lines in a conflict: the commands above write them
    again.
+6. Run `pnpm api:openapi` and commit `packages/api-contract/openapi/v1.json` if it changed.
 
 ## Add a job
 
@@ -1235,3 +1236,20 @@ part's number block is the one of your track.
    than naming the table there.
 
 Dropping a part is not "dropping a table": the table stays, and only an old slice of it goes.
+
+## Make a procedure public
+
+A public procedure is callable with an API key at `POST /api/v1/<group>/<name>` (`docs/API.md`).
+
+1. The rule: the procedure's scope is `tenant`; it has no `grant` (`grant !== undefined` fails, an
+   empty list too); it is not `lockExempt` (`lockExempt === true` fails). The check `public-api`
+   enforces it.
+2. Add `publicApi: true` to its meta in `packages/api-contract/src/contract/`.
+3. Run `pnpm api:openapi` and commit `packages/api-contract/openapi/v1.json`.
+4. Run `pnpm check` (`public-api`) and `pnpm check:contract`.
+5. Never remove the mark or break the procedure within 365 days of a `-public` export: add a new
+   procedure instead, or make a `/v2` (`docs/API.md`, "Versioning").
+
+Change a public procedure or `errors.ts`: run `pnpm api:openapi`. When a merge conflict arises in
+`v1.json`, resolve it by running `pnpm api:openapi` again, never by editing the file by hand.
+The `-public` exports are written by `pnpm contract:export` at a release (`docs/RUNBOOK.md`).
