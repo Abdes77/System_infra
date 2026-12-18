@@ -212,8 +212,8 @@ describe('writeRunFiles and readRunFile', () => {
     await expect(readRunFile(notJson)).rejects.toThrow(/not JSON/);
   });
 
-  // F-29: the package reads no environment variable; the caller names its secrets.
-  it('never writes a key, a header or a system prompt (F-29)', async () => {
+  // F-31: the package reads no environment variable; the caller names its secrets.
+  it('never writes a key, a header or a system prompt (F-31)', async () => {
     const dir = freshDir();
     // The bot even says the keys: the files still do not hold them.
     const result = await demoRun(true);
@@ -240,7 +240,7 @@ describe('writeRunFiles and readRunFile', () => {
     expect(JSON.stringify(result.transcripts)).toContain(FAKE_KEY);
   });
 
-  it('hides a key-shaped value even when the caller names no secret (F-29)', async () => {
+  it('hides a key-shaped value even when the caller names no secret (F-31)', async () => {
     const dir = freshDir();
     const written = await writeRunFiles(dir, await demoRun(true), {
       task: 'chat',

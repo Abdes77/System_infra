@@ -107,7 +107,7 @@ describe('imports of packages/ai-evals/src', () => {
   });
 });
 
-/** What a file under `src` uses that the package boundary forbids beyond its imports (F-29). */
+/** What a file under `src` uses that the package boundary forbids beyond its imports (F-31). */
 export function globalViolations(files: Record<string, string>): string[] {
   const errors: string[] = [];
   const forbidden: [RegExp, string][] = [
@@ -137,7 +137,7 @@ export function globalViolations(files: Record<string, string>): string[] {
   return errors;
 }
 
-describe('globals of packages/ai-evals/src (F-29)', () => {
+describe('globals of packages/ai-evals/src (F-31)', () => {
   it('reads no environment variable, calls no network and no model, takes only errors from ai', () => {
     expect(globalViolations(readTree(join(pkgRoot, 'src')))).toEqual([]);
   });

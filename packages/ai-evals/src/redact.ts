@@ -1,4 +1,4 @@
-// New in this package (TEVLS05, F-29): what keeps a key out of the files of a run and the reports.
+// New in this package (TEVLS05, F-31): what keeps a key out of the files of a run and the reports.
 // The package reads no environment variable: the caller names the secrets it holds (a live run
 // passes its model key), and a value shaped like a well-known key or bearer token is replaced
 // even when nobody named it, should a bot or a model have written one into a conversation.

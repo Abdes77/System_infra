@@ -293,8 +293,8 @@ describe('writeReports', () => {
     }
   });
 
-  // F-29: the report files hide what the run files hide.
-  it('hides a key a bot or the judge wrote, and each secret the caller names (F-29)', async () => {
+  // F-31: the report files hide what the run files hide.
+  it('hides a key a bot or the judge wrote, and each secret the caller names (F-31)', async () => {
     const key = 'sk-ant-api03-0123456789abcdefFAKE';
     const opaque = 'opaque-0123456789-secret';
     const leaky = rowWith('demo.hurried', {
