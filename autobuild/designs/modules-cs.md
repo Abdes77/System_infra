@@ -127,7 +127,7 @@ import). TCH stays last (priority 9).
 - Add the twelve tracks of the table (part 37, the needs, steps and priorities shown).
 - Add part 37 "Modules recycled from customer-support" to `docs/plan/BUILD_ORDER.md`.
 - TCH: scope reduced to "What remains"; needs gain the twelve tracks.
-- Shared files: `packages/config/src/features.ts`, `packages/server/src/jobs/index.ts`,
+- Shared files: `packages/server/src/inbox/binding.ts` and `inbox/records.ts` (TSCH, TINB3, TINB4), `packages/server/src/domain.ts` (TSCH: `tenantOrigin`), `packages/config/src/features.ts`, `packages/server/src/jobs/index.ts`,
   `packages/server/src/routes/index.ts`, `packages/server/src/connectors/types/index.ts` (TSCH,
   TSCH2, TINT, TINT2, TINB2), `system-importers.allow.json` and `docs/contracts/permissions.md`
   (TSCH, TINT, TINB), `tools/checks/no-crm-code.mjs` (TINT, TINT2), `templates/crm/objects/roles.json`
@@ -138,9 +138,16 @@ import). TCH stays last (priority 9).
 
 ## Conflicts and risks
 
-- **Connector call source.** TINB2 and TINT each widen `connector_calls_source_check`; two
-  migrations in two parts. The second to merge must include both values (its migration re-creates
-  the check with every value known on `main`).
+- **Connector call source.** TINB2 (`3612`, `inbox`), TINT (`integrations`), TSCH (`3723`,
+  `schedule`) and T09F (`datasource`, `import`, `script`) each re-create
+  `connector_calls_source_check`. The migrator applies every file not yet applied in file order, so
+  a file applied later silently drops a value an earlier one added. Every such migration therefore
+  re-creates the check with the full union: `test`, `workflow`, `datasource`, `import`, `script`,
+  `inbox`, `integrations`, `schedule` (TSCH plan review, 17 December 2026; `docs/DECISIONS.md`).
+- **Shared inbox binding (TSCH).** TSCHS04a moves the generic part of
+  `packages/server/src/inbox/binding.ts` and `inbox/records.ts` into
+  `packages/server/src/binding/by-keys.ts`; both inbox files keep their exports and delegate.
+  TINB3 and TINB4, which add keys to `INBOX_FIELD_KEYS`, keep the delegation when they merge.
 - **No-CRM check exception.** Vendor API objects (`contacts`, `deals`, `companies`) are strings in
   TINT/TINT2's vendor files. The exception is narrow (vendor files only) and reviewed; the
   alternative (building the strings from parts to dodge the check) would weaken the check.
