@@ -255,6 +255,16 @@ The rows of "Screens for later" in `autobuild/SPEC.md` of track TSET, as they st
 | TSET | TSETS07 | A generic settings form per module drawn from the declarations (kind, limits, options, units), showing which layer each value comes from (default, preset, workspace), the inherited value, with save (version check) and reset | `settings.module.get`, `settings.module.set`, `settings.module.reset` |
 | TSET | TSETS07 | Staff: presets per plan and named presets, per module, with the values validated against the declarations; give one workspace a named preset | `staff.settingPresets.list`, `.set`, `.remove`, `.assign` |
 
+### Track TSCH (scheduling), added by TSCHS10
+
+The rows of "Screens for later" in `autobuild/SPEC.md` of track TSCH (owner rule of 9 December 2026, builder rule 16). The procedures they call are built and tested.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TSCH | TSCHS10 | Scheduling settings: meeting hours by weekday, zone, lengths, buffers, limits; Calendly connection | `schedule.settings.get`, `schedule.settings.set`, `schedule.settings.bind`, `schedule.calendly.connect`, `schedule.calendly.disconnect`, `connections.*` |
+| TSCH | TSCHS10 | Book a meeting: free slots by day, pick one, customer details | `schedule.slots`, `schedule.book` |
+| TSCH | TSCHS10 | Upcoming bookings with cancel | `schedule.bookings.upcoming`, `schedule.cancel` |
+
 Design packs (track TDSN, 11 December 2026):
 
 | Track | Step | What the screen must do | API procedures |

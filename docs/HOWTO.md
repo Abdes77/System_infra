@@ -461,6 +461,7 @@ fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 | `pnpm i18n:test-language`, `pnpm test:live <name>` | regenerates `ar-XB` from `en`; one live check |
 | `pnpm email:orphans [--remove]` | lists the domains the email provider holds that no row of `platform.email_domains` holds, and with `--remove` deletes them (`docs/RUNBOOK.md`, "Orphan domains at the email provider") |
 | `pnpm test:live email-domain` | adds `LIVE_EMAIL_DOMAIN` at the provider, prints its DNS records, verifies it once they exist, sends one message to `LIVE_EMAIL_TO`, removes it; skipped without the keys |
+| `pnpm test:live schedule-calendly` | calls `current_user` and `event_types` of Calendly with `CALENDLY_LIVE_TOKEN`; skipped without it |
 | `node tools/checks/findings.mjs --report [--write]` | checks `docs/BUILD_REPORT.md` against the findings file (summary line, rows, the checklist item of an open finding); `--write` rewrites the summary line, the wrong cells and the missing rows first |
 | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
 | `pnpm secrets:key [kid]` | prints one master key `<kid>:<base64>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`) |
@@ -1107,6 +1108,25 @@ are edited through the configuration draft API (`builder.draftApply`, then publi
    recalculated) and `error`. It refetches while a value is `stale`.
 4. A list, sort, filter or total on a stored field that is not ready fails with `field_not_ready`;
    show "being calculated" and ask again. A `read` field is not offered for those.
+
+## Book from code
+
+Server code that books without a member at the keyboard (a job, the AI tools of TSCH2) uses `bookSlot` and `cancelBooking` of `packages/server/src/schedule/book.ts`, not the procedures.
+
+1. Take the store: the caller's own store when a member acts, or `scheduleRecords(tenantId)` (`schedule/records.ts`, the type-restricted system store) when the system acts. Take `bindings` from it (or `readScheduleBinding`), and `settings` from `readScheduleSettings(db)`.
+2. Make the ids first: a slot id from `scheduleSlots(...)` (or `slotIdOf`), and a `commandId` made once per booking action (a repeated call with it answers the first booking and books nothing).
+3. Call `bookSlot({ db, store, bindings, settings, actor, now, slotId, customer, title, commandId, source })` with `source: 'manual'` for a member or `'ai'` for the AI. To cancel: `cancelBooking({ db, store, bindings, actor, bookingId, commandId? })`; a booking cancelled before changes nothing.
+
+Refusals (a `ValidationError` unless noted):
+
+| Code | Meaning |
+| --- | --- |
+| `schedule_slot_unavailable` (path `slotId`) | the id is not a slot that is free now under the rules and the busy spans |
+| `schedule_day_full` (path `slotId`) | the local day already holds `maxPerDay` bookings |
+| `invalid_format` (path `commandId`) | the `commandId` is not an id |
+| `ScheduleSlotTakenError`, reason `schedule_slot_taken` | another booking took the time between the check and the hold; offer other slots |
+| `ScheduleBindingError`, `schedule_not_bound` or `schedule_binding_stale` | the tenant never bound the booking type, or it changed; `schedule.settings.bind` repairs it |
+| `ForbiddenError`, `NotFoundError` | the store's rights: no create or update right on bookings; a booking the store cannot read |
 
 ## How to add a design pack
 
