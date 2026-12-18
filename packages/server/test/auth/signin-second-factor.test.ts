@@ -8,6 +8,7 @@
 // emails "authenticator removed". `totp` and `password` count as built through the instance's seam
 // (`createAuth({ builtMethods })`) and are switched on with `SIGNIN_METHODS`.
 import { base32 } from '@better-auth/utils/base32';
+import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { findOrCreateUser } from '../../src/auth/index.ts';
@@ -32,6 +33,7 @@ import {
   STEP_SECONDS,
   stepIsFor,
 } from '../../src/auth/signin-step.ts';
+import { seedTenant, testApp } from '../../src/testing.ts';
 import {
   appHost,
   Jar,
@@ -40,7 +42,7 @@ import {
   totpCodes,
   userIdOf,
 } from './second-factor-support.ts';
-import { sql, unique } from './support.ts';
+import { post, sql, unique } from './support.ts';
 
 const PASSWORD = 'correct horse battery staple';
 
@@ -466,6 +468,51 @@ describe('the session hook where the library replaces a session', () => {
     ).rejects.toMatchObject({ body: { code: 'support_not_allowed' } });
   });
 
+  it('enrolment in a hand-off session on a workspace address: the full session keeps the tenant and host, not the hand-off', async () => {
+    const s = secondFactorSetup();
+    const email = `${unique('sf-handoff')}@example.test`;
+    const t = await seedTenant({ subdomain: unique('sfh'), plan: 'standard', users: [email] });
+    const userId = t.users[email] as string;
+    const ticket = await platformApi('client').signin_handoff_create(userId, t.tenantId, {
+      methods: ['email-code'],
+      authenticatedAt: new Date(),
+      remember: false,
+    });
+    const jar = new Jar();
+    jar.take(
+      await testApp({ auth: s.auth })
+        .as(null, t.host)
+        .get(`/api/handoff/redeem?token=${ticket.token}`),
+    );
+    const [opened] = await sessionRows(userId);
+    expect(opened?.handoff_id).not.toBeNull();
+    expect(opened?.tenant_id).toBe(t.tenantId);
+
+    const at = async (path: string, body: unknown) =>
+      jar.take(await s.router.fetch(post(t.host, path, body, jar.header())));
+    const enabled = await at('/two-factor/enable', {});
+    expect(enabled.status).toBe(200);
+    const { totpURI } = (await enabled.json()) as { totpURI: string };
+    const secret = base32.decode(
+      new URL(totpURI).searchParams.get('secret') as string,
+    ) as Uint8Array;
+    const confirmed = await at('/two-factor/verify-totp', {
+      code: (await totpCodes(secret)).right,
+    });
+    expect(confirmed.status).toBe(200);
+    const rows = await sessionRows(userId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      methods: ['email-code', 'totp'],
+      handoff_id: null,
+      support_staff_id: null,
+      tenant_id: t.tenantId,
+      host: opened?.host,
+    });
+    expect(rows[0]?.authenticated_at?.getTime()).toBe(opened?.authenticated_at?.getTime());
+    expect(s.notices).toEqual([{ email, notice: 'authenticator-added', tenantId: t.tenantId }]);
+  });
+
   it('after a challenge without a step of this person: sign in again', async () => {
     const email = `${unique('sf-nostep')}@example.test`;
     const { hooks, userId } = await hooksFor(email);
@@ -482,6 +529,8 @@ describe('the session hook where the library replaces a session', () => {
         address: addressDigest(address),
         expiresAt: new Date(Date.now() + 60_000),
       });
+    // None, another person's, an altered one, and a first factor no challenge follows (a
+    // provider): each means "sign in again".
     for (const cookie of [
       '',
       `${STEP_COOKIE}=${value('someone-else@example.test')}`,
@@ -489,7 +538,7 @@ describe('the session hook where the library replaces a session', () => {
       `${STEP_COOKIE}=${value(email, 'google')}`,
     ]) {
       await expect(hooks.before(data, at(cookie)), cookie).rejects.toMatchObject({
-        body: { code: cookie.includes('google') ? 'method_not_allowed' : 'sign_in_again' },
+        body: { code: 'sign_in_again' },
       });
     }
     const made = await hooks.before(data, at(`${STEP_COOKIE}=${value(email.toUpperCase())}`));
