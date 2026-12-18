@@ -4,7 +4,16 @@
   "started_at": "2026-12-15T16:47:52Z",
   "runner": "016VpDmneYyxFyhp4iuMspVL",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TINB2S03",
+    "phase": "review",
+    "attempt": 1,
+    "base": "6ea211e061c4285aece690d844c8b8d161c94b32",
+    "issued": false,
+    "issued_at": "2026-12-17T23:49:54Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TINB2S01": {
       "status": "done",
@@ -62,7 +71,17 @@
     },
     "TINB2S03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live inbox-meta",
+          "missing": [
+            "META_LIVE_ACCESS_TOKEN",
+            "META_LIVE_PHONE_NUMBER_ID",
+            "META_LIVE_BUSINESS_ACCOUNT_ID"
+          ]
+        }
+      ]
     },
     "TINB2S04": {
       "status": "todo",

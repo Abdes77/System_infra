@@ -9,6 +9,10 @@
 // `cleanSecrets` (the password of a `basic` header a server decodes and echoes) are cleaned here,
 // from the answer's headers and body before the operation reads it, from what it read, and from
 // the call record, with the gate's own placeholder (T08ES08).
+// An operation may read a small JSON detail of an error answer (`readError`, returned as `detail`
+// of the failed result) and may ask for the answer's bytes (`raw`, returned as `body` and
+// `contentType`); both come from the cleaned answer and neither is written to the call record
+// (TINB2S03, for the Graph API's error codes and Meta's media downloads).
 import { randomUUID } from 'node:crypto';
 import type { Json, JsonObject } from '@erp/config';
 import { type Actor, commitChange, type TenantDb } from '@erp/db';
@@ -55,8 +59,25 @@ export interface ConnectorCallInput {
 }
 
 export type ConnectorCallResult =
-  | { ok: true; status: number; output: Record<string, Json>; ms: number }
-  | { ok: false; code: string; status?: number; ms: number; transient: boolean };
+  | {
+      ok: true;
+      status: number;
+      output: Record<string, Json>;
+      ms: number;
+      /** A `raw` operation only: the answer's bytes, cleaned like the rest of the answer. */
+      body?: Uint8Array;
+      /** A `raw` operation only: the answer's `content-type` header as sent, or the default. */
+      contentType?: string;
+    }
+  | {
+      ok: false;
+      code: string;
+      status?: number;
+      ms: number;
+      transient: boolean;
+      /** An answer of status 400 or more whose operation has `readError`: its small detail. */
+      detail?: JsonObject;
+    };
 
 const IDEMPOTENCY_HEADER = 'idempotency-key';
 const MAX_PATH = 500;
@@ -70,6 +91,11 @@ const SENT_CODES: ReadonlySet<string> = new Set([
 ]);
 
 const isTransientStatus = (status: number): boolean => status === 429 || status >= 500;
+
+/** The most characters of a detail as JSON; a larger one is left out. */
+const MAX_DETAIL_CHARS = 2048;
+/** The content type of a `raw` answer that names none. */
+const DEFAULT_CONTENT_TYPE = 'application/octet-stream';
 
 /** Cleans every form of the values a connector names from a text; the identity when none. */
 type Clean = (text: string) => string;
@@ -131,6 +157,28 @@ function cleanResponse(res: EgressResponse, clean: Clean): EgressResponse {
 /** A call record with the named values cleaned from its host and path. */
 function cleanCall(call: EgressCallRecord, clean: Clean): EgressCallRecord {
   return { ...call, host: clean(call.host), path: clean(call.path) };
+}
+
+/**
+ * The detail an operation reads of an error answer, cleaned like an output; undefined when it
+ * reads none, reads one that is not a JSON object or is too large, or fails while reading.
+ */
+function errorDetail(
+  op: ConnectorOperation,
+  res: EgressResponse,
+  clean: Clean,
+): JsonObject | undefined {
+  if (op.readError === undefined) return undefined;
+  let read: JsonObject | null;
+  try {
+    read = op.readError(res);
+  } catch {
+    // An answer the operation cannot read has no detail; the failure itself is still answered.
+    return undefined;
+  }
+  if (read === null || typeof read !== 'object' || Array.isArray(read)) return undefined;
+  const detail = cleanJson(read, clean) as JsonObject;
+  return JSON.stringify(detail).length > MAX_DETAIL_CHARS ? undefined : detail;
 }
 
 function refused(code: string, started: number): ConnectorCallResult {
@@ -436,15 +484,29 @@ export async function callConnector(
     responseBytes: received.body.byteLength,
   });
   if (code !== null) {
+    const detail = errorDetail(op, res, clean);
     return {
       ok: false,
       code,
       status: res.status,
       ms: res.ms,
       transient: isTransientStatus(res.status),
+      ...(detail === undefined ? {} : { detail }),
     };
   }
   // What the operation read is cleaned again: a value it decoded (a JSON escape) is cleaned too.
   const output = cleanJson(op.read(res, c.declared), clean) as Record<string, Json>;
+  if (op.raw === true) {
+    // The bytes of the cleaned answer: the gate replaced the values it injected, `clean` the
+    // values the connector names; its size was bounded by the operation's policy.
+    return {
+      ok: true,
+      status: res.status,
+      output,
+      ms: res.ms,
+      body: res.body,
+      contentType: res.headers['content-type'] ?? DEFAULT_CONTENT_TYPE,
+    };
+  }
   return { ok: true, status: res.status, output, ms: res.ms };
 }
