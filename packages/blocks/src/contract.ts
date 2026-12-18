@@ -44,6 +44,8 @@ export interface TotalsQuery {
   typeId: string;
   filter?: Expr;
   groupBy?: RecordGroupBy;
+  /** A second grouping (records.md §6.7); needs `groupBy`. Each group then has `key2`. */
+  thenBy?: RecordGroupBy;
   measures: RecordMeasure[];
 }
 

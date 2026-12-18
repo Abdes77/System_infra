@@ -228,6 +228,16 @@ export const FEATURES = [
     description:
       'Calendly for meeting scheduling: the connection and its invitee events as bookings; off unless granted',
   },
+  {
+    key: 'reports.pages',
+    description:
+      'Report pages: parameters, tables, pivot tables, charts, comparisons and lists of totals; off unless granted',
+  },
+  {
+    key: 'reports.export',
+    description:
+      'Exports of a report page to a PDF or a spreadsheet, made in a job and kept in "My files"; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

@@ -52,6 +52,7 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.email_sends': { treatment: 'keep', reason: 'mail already sent cannot be unsent; the meter counts it' },
   'platform.email_tenant_state': { treatment: 'keep', reason: 'the platform decision on the tenant sending mail, from outside facts' },
   'platform.service_credits': { treatment: 'keep', reason: 'credits given are billing evidence' },
+  'platform.tenant_health': { treatment: 'keep', reason: 'a snapshot of measured facts that the next health pass rewrites' },
   'platform.inbox_routes': { treatment: 'keep', reason: 'a route maps a provider account to the tenant channel holding it; channels are kept live, so their routes stay with them' },
   'platform.scripts': { treatment: 'keep', reason: 'staff decisions and the code they approved live outside the tenant database; restoring the tenant data must not rewind them' },
   'platform.script_versions': { treatment: 'keep', reason: 'versions and their approvals are staff decisions kept outside the tenant database; a restore must not rewind them' },

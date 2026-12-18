@@ -382,6 +382,13 @@ explains each one in one line. Make each secret fresh, for example with
    are for the local stand-in only. Without a bucket the app runs as before and attachments answer
    `files_not_configured`.
    - Confirm: after the redeploy, `pnpm test:live files` (item 9.T03-1) passes with the same variables set in your shell.
+   - (from T11D) `ALERT_EMAILS` (comma-separated staff addresses) in the admin project, and in the
+     staff worker's environment if it runs apart: they get one email for each new warning or critical
+     alert (a tenant in bad health, a worker down, failing jobs, an isolation defect). Without it the
+     alerts are only shown in the app (`alerts.list`) and no email is sent; nothing else changes.
+     Alert emails go through the platform's email account (item 2.4, Resend). The live email was not
+     checked in the build: after setting it, stop the staff worker for 6 minutes (the `worker_down` alert)
+     and see the message arrive.
 
 5.T19A-3 (from T19AS13, track T19A) **Variables of the script sandbox.** Create a Cloudflare API token limited to
    "Workers Scripts: Edit" on the account of item 2.T19A-1. Set, in the client project, the admin project and the
