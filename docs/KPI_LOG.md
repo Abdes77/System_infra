@@ -987,3 +987,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-17 | T07DS16 | KD1 | create p95 8.81 ms with 10 save fields and 10 rules, 7.40 ms without: 1.41 ms more (300 creates each) | target met |
 | 2026-12-17 | T07DS16 | KD2 | 5622 records per second (20000 records, 3 save fields, 40 slices of 500 in 3.56 s) | target met |
 | 2026-12-17 | T07DS16 | KD3 | list p95 17.41 ms with 5 ready save fields, 17.14 ms without: 101.6 % (5000 records, 200 lists each) | target met |
+| 2026-12-18 | T08D-close | K6 | navigation p95 59.1 ms; shell 300.03 kB gzip | target met; visited p95 59.1 ms, hovered p95 38.7 ms; browser test e2e/perf/navigation.spec.ts |
