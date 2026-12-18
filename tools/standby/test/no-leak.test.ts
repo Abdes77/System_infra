@@ -3,11 +3,13 @@
 // database URL variable, a SWITCH_ value, VERCEL_TOKEN and the heartbeat address; every refusal of
 // `loadStandbyConfig`, every line through `standbyCleaner` and every error through `cleanError`
 // must then carry neither the marker (as written or percent-encoded) nor any `postgres://` text.
-// Later steps add their commands to this file; TS7AS03 added standby:check and standby:init.
+// Later steps add their commands to this file; TS7AS03 added standby:check and standby:init,
+// TS7AS04 standby:migrate.
 import { randomBytes } from 'node:crypto';
 import postgres from 'postgres';
 import { describe, expect, it } from 'vitest';
 import { loadStandbyConfig } from '../config.mjs';
+import { standbyMigrate } from '../migrate.mjs';
 import { runCheck } from '../roles.mjs';
 import { cleanError, StandbyConfigError, StandbyError, standbyCleaner } from '../secrets.mjs';
 import { runInit } from '../setup.mjs';
@@ -211,4 +213,45 @@ describe('no secret in the output of standby:check and standby:init (KSB5)', () 
     ).toBe(2);
     for (const line of lines) assertClean(line, line);
   });
+});
+
+// TS7AS04: standby:migrate with an injected migrator (no shared database is reached) that prints a
+// line holding every URL it was given and, where told, fails with them; the sync after it meets
+// the unreachable addresses of the environment. Every line it prints is clean.
+describe('no secret in the output of standby:migrate (KSB5)', () => {
+  type Options = { env: Record<string, string | undefined>; log: (l: string) => void };
+  function migrator(fail: boolean) {
+    const calls: Options[] = [];
+    const migrateFn = async (o: Options) => {
+      calls.push(o);
+      const urls = Object.values(o.env).filter((v): v is string => typeof v === 'string');
+      o.log(`migrate: applied 0001_x.sql to ${urls.join(' ')}`);
+      if (fail)
+        throw Object.assign(new Error(`connect to ${urls.join(', ')} failed`), { cause: MARKER });
+      return { applied: [], retries: 0 };
+    };
+    return { calls, migrateFn };
+  }
+
+  for (const [label, overrides, fail, calls] of [
+    ['with standbys, the sync failing on unreachable pairs', {}, false, 2],
+    ['with standbys, the standby migration failing', {}, true, 1],
+    ['without a standby, the migration failing', { STANDBY_URLS: '' }, true, 1],
+    ['with a refused configuration', { STANDBY_REPLICATOR_URLS: '' }, false, 0],
+  ] as const) {
+    it(`standby:migrate ${label} stops with a clean message and exits 1`, async () => {
+      const lines: string[] = [];
+      const m = migrator(fail);
+      expect(
+        await standbyMigrate({
+          env: env(overrides),
+          migrateFn: m.migrateFn,
+          log: (l: string) => lines.push(l),
+        }),
+      ).toBe(1);
+      expect(m.calls).toHaveLength(calls);
+      expect(lines.at(-1)).toMatch(/^standby:migrate failed at /);
+      for (const line of lines) assertClean(line, line);
+    });
+  }
 });
