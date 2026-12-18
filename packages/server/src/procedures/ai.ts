@@ -20,6 +20,7 @@ import {
   type ModelToolCall,
   type ModelToolResult,
   type ModelTools,
+  ModelUnavailableError,
 } from '../adapters/model.ts';
 import { countRequest } from '../auth/rate-limit.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
@@ -170,9 +171,12 @@ async function runTool(ctx: TenantContext, call: ModelToolCall): Promise<ModelTo
 
 export interface AskOutcome {
   answer: string;
-  stopped: 'done' | 'step_limit';
+  /** `declined`: the model declined the question, also after the fallback (`ai.ask`'s AI_DECLINED). */
+  stopped: 'done' | 'step_limit' | 'declined';
   steps: number;
   tokens: number;
+  /** The model that answered the last turn. */
+  model?: string;
 }
 
 /** Runs the tool loop for a conversation; `ask` is the model turn (the adapter's `askModel`). */
@@ -191,6 +195,15 @@ export async function runAsk(
       tools: TOOLS,
     });
     spent.tokens += turn.tokens;
+    if (turn.stop === 'refusal') {
+      return {
+        answer: '',
+        stopped: 'declined',
+        steps: step,
+        tokens: spent.tokens,
+        model: turn.model,
+      };
+    }
     if (turn.toolCalls.length === 0)
       return { answer: turn.text, stopped: 'done', steps: step, tokens: spent.tokens };
     conversation.push({ role: 'assistant', content: turn.text, toolCalls: turn.toolCalls });
@@ -245,7 +258,15 @@ export const ai = {
     ctx.usage?.add('ai_requests', 1);
     const spent = { tokens: 0 };
     try {
-      const outcome = await runAsk(ctx, input.messages, spent);
+      const outcome = await runAsk(ctx, input.messages, spent).catch((error: unknown) => {
+        if (error instanceof ModelUnavailableError) {
+          throw errors.AI_UNAVAILABLE({ data: { reason: error.reason } });
+        }
+        throw error;
+      });
+      if (outcome.stopped === 'declined') {
+        throw errors.AI_DECLINED({ data: { model: outcome.model ?? '' } });
+      }
       return { answer: outcome.answer, stopped: outcome.stopped, steps: outcome.steps };
     } finally {
       if (spent.tokens > 0) ctx.usage?.add('ai_tokens', spent.tokens);

@@ -147,6 +147,7 @@ function standIn(): void {
   for (const name of [
     'ANTHROPIC_API_KEY',
     'AI_MODEL',
+    'AI_FALLBACK_MODEL',
     'AI_TASK_OVERRIDES',
     'AI_BEDROCK_REGION',
     'AI_BEDROCK_MODEL',
@@ -391,4 +392,210 @@ describe('the live turn (T13CS01)', () => {
       expect(fetchSpy).not.toHaveBeenCalled();
     },
   );
+});
+
+/** A queue of Anthropic answers, one per request; `bodies` collects the request bodies. */
+function stubQueue(
+  bodies: Record<string, unknown>[],
+  answers: ((body: Record<string, unknown>) => Response)[],
+): ReturnType<typeof vi.fn> {
+  const spy = vi.fn(async (_url: unknown, init?: { body?: string }) => {
+    const body = JSON.parse(init?.body ?? '{}') as Record<string, unknown>;
+    bodies.push(body);
+    const next = answers.shift();
+    if (!next) throw new Error('test: no stubbed answer left');
+    return next(body);
+  });
+  vi.stubGlobal('fetch', spy);
+  return spy;
+}
+
+const reply =
+  (stop: string, text?: string, usage = { input_tokens: 30, output_tokens: 12 }) =>
+  (body: Record<string, unknown>) =>
+    new Response(
+      JSON.stringify({
+        id: 'msg_1',
+        type: 'message',
+        role: 'assistant',
+        model: body.model,
+        content: text === undefined ? [] : [{ type: 'text', text }],
+        stop_reason: stop,
+        stop_sequence: null,
+        usage,
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    );
+
+/** An overloaded provider; `retry-after-ms: 0` keeps the SDK's retries from waiting. */
+const overloaded =
+  (status = 529) =>
+  () =>
+    new Response(
+      JSON.stringify({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }),
+      { status, headers: { 'content-type': 'application/json', 'retry-after-ms': '0' } },
+    );
+
+describe('the refusal fallback (T13CS02)', () => {
+  it('on the stand-in: without AI_FALLBACK_MODEL a refusal is final', async () => {
+    standIn();
+    setMockFixtures([{ match: 'first only', steps: [{ refusal: 'primary', text: 'ok' }] }]);
+    expect(await ask('Refuse first only')).toMatchObject({ stop: 'refusal', model: 'mock' });
+  });
+
+  it('on the stand-in: the fallback answers a primary-only refusal as mock-fallback, with both asks counted', async () => {
+    standIn();
+    setMockFixtures([{ match: 'first only', steps: [{ refusal: 'primary', text: 'ok' }] }]);
+    const primaryOnly = await ask('Refuse first only');
+    vi.stubEnv('AI_FALLBACK_MODEL', 'fallback-model');
+    setMockFixtures([
+      { match: 'first only', steps: [{ refusal: 'primary', text: 'ok' }] },
+      {
+        match: 'tools after',
+        steps: [{ refusal: 'primary', toolCalls: [{ name: 'totals', input: { typeId: 't' } }] }],
+      },
+      { match: 'always', steps: [{ refusal: true }] },
+    ]);
+    const turn = await ask('Refuse first only');
+    expect(turn).toMatchObject({ stop: 'end', text: 'ok', model: 'mock-fallback' });
+    // Two asks of the same input: the input is counted twice.
+    expect(turn.usage.input).toBe(2 * primaryOnly.usage.input);
+    expect(turn.tokens).toBe(turn.usage.input + turn.usage.output);
+    const single = await ask('Refuse always');
+    const tools = await ask('Tools after');
+    expect(tools).toMatchObject({ stop: 'tool_use', model: 'mock-fallback' });
+    expect(tools.toolCalls).toEqual([{ id: 'mock-0-0', name: 'totals', input: { typeId: 't' } }]);
+    expect(single).toMatchObject({ stop: 'refusal', model: 'mock-fallback', text: '' });
+  });
+
+  it('on the stand-in: AI_FALLBACK_MODEL never serves the eu route', async () => {
+    standIn();
+    vi.stubEnv('AI_FALLBACK_MODEL', 'fallback-model');
+    setMockFixtures([{ match: 'first only', steps: [{ refusal: 'primary', text: 'ok' }] }]);
+    expect(await ask('Refuse first only', { route: 'eu' })).toMatchObject({
+      stop: 'refusal',
+      model: 'mock-eu',
+    });
+  });
+
+  it('live: without AI_FALLBACK_MODEL a refusal is not asked again', async () => {
+    live();
+    const bodies: Record<string, unknown>[] = [];
+    stubQueue(bodies, [reply('refusal')]);
+    expect(await ask('Hi')).toMatchObject({ stop: 'refusal', model: 'model-under-test' });
+    expect(bodies).toHaveLength(1);
+  });
+
+  it('live: asks the fallback model once with the same input; usage adds both calls', async () => {
+    live();
+    vi.stubEnv('AI_FALLBACK_MODEL', 'fallback-model');
+    const bodies: Record<string, unknown>[] = [];
+    stubQueue(bodies, [
+      reply('refusal', undefined, { input_tokens: 30, output_tokens: 0 }),
+      reply('end_turn', 'ok', { input_tokens: 40, output_tokens: 5 }),
+    ]);
+    const turn = await ask('Hi');
+    expect(bodies.map((b) => b.model)).toEqual(['model-under-test', 'fallback-model']);
+    expect(bodies[1]?.messages).toEqual(bodies[0]?.messages);
+    expect(bodies[1]?.system).toEqual(bodies[0]?.system);
+    expect(bodies[1]?.tools).toEqual(bodies[0]?.tools);
+    expect(turn).toMatchObject({ stop: 'end', text: 'ok', model: 'fallback-model', tokens: 75 });
+    expect(turn.usage).toEqual({ input: 70, output: 5, cacheRead: 0, cacheWrite: 0 });
+  });
+
+  it('live: when the fallback declines too, stop stays refusal and model names the fallback', async () => {
+    live();
+    vi.stubEnv('AI_FALLBACK_MODEL', 'fallback-model');
+    const bodies: Record<string, unknown>[] = [];
+    stubQueue(bodies, [reply('refusal'), reply('refusal')]);
+    expect(await ask('Hi')).toMatchObject({ stop: 'refusal', model: 'fallback-model' });
+    expect(bodies).toHaveLength(2);
+  });
+
+  it('askText uses the fallback too, live and on the stand-in', async () => {
+    live();
+    vi.stubEnv('AI_FALLBACK_MODEL', 'fallback-model');
+    const bodies: Record<string, unknown>[] = [];
+    stubQueue(bodies, [reply('refusal'), reply('end_turn', 'fb text')]);
+    const answer = await askText({ task: 'chat', system: 's', user: 'Hi' });
+    expect(answer).toMatchObject({ text: 'fb text', model: 'fallback-model', stop: 'end' });
+    expect(answer.tokens).toBe(84);
+    expect(bodies.map((b) => b.model)).toEqual(['model-under-test', 'fallback-model']);
+
+    standIn();
+    vi.stubEnv('AI_FALLBACK_MODEL', 'fallback-model');
+    setMockFixtures([{ match: 'first only', steps: [{ refusal: 'primary', text: 'ok' }] }]);
+    expect(await askText({ task: 'chat', system: 's', user: 'Refuse first only' })).toMatchObject({
+      text: 'ok',
+      model: 'mock-fallback',
+      stop: 'end',
+    });
+  });
+});
+
+describe('provider failures (T13CS02)', () => {
+  const failure = async (): Promise<unknown> => ask('Hi').catch((e: unknown) => e);
+
+  it.each([529, 503, 500, 429])(
+    'turns status %i, after the SDK retries, into ModelUnavailableError(provider)',
+    async (status) => {
+      live();
+      const spy = stubQueue(
+        [],
+        Array.from({ length: 6 }, () => overloaded(status)),
+      );
+      const error = await failure();
+      expect(error).toBeInstanceOf(ModelUnavailableError);
+      expect((error as ModelUnavailableError).reason).toBe('provider');
+      // The SDK's default retries stay: three calls in all.
+      expect(spy).toHaveBeenCalledTimes(3);
+      expect((error as Error).message).not.toContain('sk-test');
+      expect((error as Error).message).not.toContain('Hi');
+      expect((error as Error).message).not.toContain('anthropic.com');
+    },
+  );
+
+  it('turns a network failure the SDK rethrows raw into ModelUnavailableError(provider)', async () => {
+    live();
+    stubQueue(
+      [],
+      Array.from({ length: 6 }, () => () => {
+        throw new TypeError('fetch failed');
+      }),
+    );
+    const error = await failure();
+    expect(error).toBeInstanceOf(ModelUnavailableError);
+    expect((error as ModelUnavailableError).reason).toBe('provider');
+    expect((error as Error).message).not.toContain('sk-test');
+  });
+
+  it('keeps a refused request (400) and a programming error as they are', async () => {
+    live();
+    stubQueue(
+      [],
+      [
+        () =>
+          new Response(
+            JSON.stringify({
+              type: 'error',
+              error: { type: 'invalid_request_error', message: 'bad' },
+            }),
+            { status: 400, headers: { 'content-type': 'application/json' } },
+          ),
+      ],
+    );
+    const refused = await failure();
+    expect(refused).not.toBeInstanceOf(ModelUnavailableError);
+    stubQueue(
+      [],
+      [
+        () => {
+          throw new TypeError('x is not a function');
+        },
+      ],
+    );
+    const bug = await failure();
+    expect(bug).not.toBeInstanceOf(ModelUnavailableError);
+    expect(bug).toBeInstanceOf(TypeError);
+  });
 });

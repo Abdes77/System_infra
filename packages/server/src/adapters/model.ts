@@ -8,14 +8,21 @@
 // those settings a scripted stand-in answers: it replays tool calls and texts from fixtures, so tests
 // and a local run need no account.
 //
+// A turn the model declines (stop `refusal`) is asked once more, same input and route, of the
+// fallback model when the route has one (design part 13, 2.17): `AI_FALLBACK_MODEL` on the default
+// route. A provider that is overloaded or out of reach after the SDK's own retries becomes
+// `ModelUnavailableError('provider')`; any other error stays what it is.
+//
 // The adapter runs ONE turn and never executes a tool: the tools are declared without an
 // `execute`, the caller (procedures/ai.ts) runs them through the record store and calls again.
 import { createAnthropic } from '@ai-sdk/anthropic';
 import {
+  APICallError,
   type FinishReason,
   generateText,
   jsonSchema,
   type LanguageModelUsage,
+  RetryError,
   type ModelMessage as SdkMessage,
   type SystemModelMessage,
   type ToolSet,
@@ -121,12 +128,14 @@ interface TurnRequest extends AskModelInput {
 
 /**
  * One scripted turn: tool calls to make, or the final text. `{{last}}` is the last tool output.
- * `refusal: true` declines: no text, no tool calls, stop `refusal`.
+ * `refusal: true` declines on every ask: no text, no tool calls, stop `refusal`. `refusal:
+ * 'primary'` declines on the first ask only, so the fallback model answers the step's text or
+ * tool calls.
  */
 export interface MockStep {
   text?: string;
   toolCalls?: { name: string; input: unknown }[];
-  refusal?: boolean;
+  refusal?: boolean | 'primary';
 }
 /** A fixture: the steps replayed for a conversation whose last user message contains `match`. */
 export interface MockFixture {
@@ -198,7 +207,9 @@ function scriptedStep(input: TurnRequest): { step: number; scripted: MockStep } 
     if (!fixture) return { step: 0, scripted: { text: `[mock] ${user.slice(0, 200)}` } };
     return {
       step: 0,
-      scripted: first?.refusal ? { refusal: true } : { text: first?.text ?? '' },
+      scripted: first?.refusal
+        ? { refusal: first.refusal, text: first.text ?? '' }
+        : { text: first?.text ?? '' },
     };
   }
   const step = stepIndex(input.messages);
@@ -208,12 +219,16 @@ function scriptedStep(input: TurnRequest): { step: number; scripted: MockStep } 
   return { step, scripted };
 }
 
-function mockTurn(input: TurnRequest, route: AiRoute): ModelTurn {
+/** Which ask of a turn this is: the route's model, or its fallback after a refusal. */
+type Attempt = 'primary' | 'fallback';
+
+function mockTurn(input: TurnRequest, route: AiRoute, attempt: Attempt): ModelTurn {
   const { step, scripted } = scriptedStep(input);
   const last = lastToolResults(input.messages)
     .map((r) => JSON.stringify(r.output))
     .join(' ');
-  const refused = scripted.refusal === true;
+  const refused =
+    scripted.refusal === true || (scripted.refusal === 'primary' && attempt === 'primary');
   const text = refused ? '' : (scripted.text ?? '').replaceAll('{{last}}', last);
   const toolCalls = refused
     ? []
@@ -235,7 +250,7 @@ function mockTurn(input: TurnRequest, route: AiRoute): ModelTurn {
     toolCalls,
     tokens: usage.input + usage.output,
     usage,
-    model: route === 'eu' ? 'mock-eu' : 'mock',
+    model: attempt === 'fallback' ? 'mock-fallback' : route === 'eu' ? 'mock-eu' : 'mock',
     stop: refused ? 'refusal' : toolCalls.length > 0 ? 'tool_use' : 'end',
   };
 }
@@ -313,8 +328,40 @@ function stopOf(finishReason: FinishReason, rawFinishReason: string | undefined)
   return 'end';
 }
 
-/** A live turn on the default route (Anthropic). */
-async function anthropicTurn(input: TurnRequest): Promise<ModelTurn> {
+/** Network failures the SDK rethrows as they came (the messages fetch implementations use). */
+const NETWORK_FAILURE = /^(fetch failed|failed to fetch|network ?error)/i;
+
+/**
+ * A provider that is overloaded (429, 5xx, 529) or out of reach, after the SDK's own retries, as
+ * `ModelUnavailableError('provider')`; anything else (a programming error, a refused request) is
+ * returned unchanged. The message names only the status or the kind: never the key, the URL or
+ * the prompt the SDK's error may carry.
+ */
+function providerFailure(error: unknown): unknown {
+  if (RetryError.isInstance(error)) {
+    const status = APICallError.isInstance(error.lastError)
+      ? error.lastError.statusCode
+      : undefined;
+    return new ModelUnavailableError(
+      'provider',
+      `model: the provider failed after retries (${error.reason}${status ? `, status ${status}` : ''})`,
+    );
+  }
+  if (APICallError.isInstance(error)) {
+    const status = error.statusCode;
+    if (status !== undefined && (status === 429 || status >= 500)) {
+      return new ModelUnavailableError('provider', `model: the provider answered status ${status}`);
+    }
+    return error;
+  }
+  if (error instanceof TypeError && NETWORK_FAILURE.test(error.message)) {
+    return new ModelUnavailableError('provider', 'model: the provider is out of reach (network)');
+  }
+  return error;
+}
+
+/** A live turn on the default route (Anthropic), of the task's model or of `modelOverride`. */
+async function anthropicTurn(input: TurnRequest, modelOverride?: string): Promise<ModelTurn> {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) {
     throw new ModelUnavailableError(
@@ -323,7 +370,8 @@ async function anthropicTurn(input: TurnRequest): Promise<ModelTurn> {
     );
   }
   const settings = taskSettings(input.task);
-  const modelId = settings.model === 'default' ? process.env.AI_MODEL : settings.model;
+  const modelId =
+    modelOverride ?? (settings.model === 'default' ? process.env.AI_MODEL : settings.model);
   if (!modelId) throw new Error('model: AI_MODEL is required when ANTHROPIC_API_KEY is set');
   const anthropic = createAnthropic({ apiKey: key });
   const system: SystemModelMessage = {
@@ -331,6 +379,7 @@ async function anthropicTurn(input: TurnRequest): Promise<ModelTurn> {
     content: input.system,
     providerOptions: CACHED,
   };
+  // The SDK's default retries stay; what is still failing after them is the provider's.
   const result = await generateText({
     model: anthropic(modelId),
     instructions: system,
@@ -339,6 +388,8 @@ async function anthropicTurn(input: TurnRequest): Promise<ModelTurn> {
     maxOutputTokens: input.maxOutputTokens ?? settings.maxOutputTokens,
     // The provider sends it as `output_config.effort`. No `thinking`: the model always thinks.
     providerOptions: { anthropic: { effort: settings.effort } },
+  }).catch((error: unknown) => {
+    throw providerFailure(error);
   });
   const usage = usageOf(result.usage);
   return {
@@ -366,16 +417,46 @@ function liveMode(): boolean {
   );
 }
 
-/** The one path of every turn: the task's settings, then the live route or the stand-in. */
+/**
+ * The model a declined turn is asked of once more: `AI_FALLBACK_MODEL` serves the default route
+ * only (the eu route gets its own with T13CS08). Not the API's server-side `fallbacks`: Bedrock has
+ * none, and one rule serves both routes.
+ */
+function fallbackModel(route: AiRoute): string | undefined {
+  return route === 'default' ? process.env.AI_FALLBACK_MODEL || undefined : undefined;
+}
+
+/** The second ask after a refusal: its answer, model and stop, with the tokens of both asks. */
+function afterFallback(first: ModelTurn, second: ModelTurn): ModelTurn {
+  const usage: ModelUsage = {
+    input: first.usage.input + second.usage.input,
+    output: first.usage.output + second.usage.output,
+    cacheRead: first.usage.cacheRead + second.usage.cacheRead,
+    cacheWrite: first.usage.cacheWrite + second.usage.cacheWrite,
+  };
+  return { ...second, usage, tokens: usage.input + usage.output };
+}
+
+/** One ask of a turn on its route: the stand-in, or the live provider. */
+async function askOnce(input: TurnRequest, route: AiRoute, attempt: Attempt): Promise<ModelTurn> {
+  if (!liveMode()) return mockTurn(input, route, attempt);
+  if (route === 'eu') {
+    throw new ModelUnavailableError('route', 'model: the eu route is not configured');
+  }
+  return anthropicTurn(input, attempt === 'fallback' ? fallbackModel(route) : undefined);
+}
+
+/**
+ * The one path of every turn: the task's settings, then the live route or the stand-in; a
+ * refusal is asked once more of the route's fallback model when it has one.
+ */
 async function runTurn(input: TurnRequest): Promise<ModelTurn> {
   const route = input.route ?? 'default';
   // Read on every turn, so a malformed AI_TASK_OVERRIDES fails the stand-in as it fails live.
   taskSettings(input.task);
-  if (!liveMode()) return mockTurn(input, route);
-  if (route === 'eu') {
-    throw new ModelUnavailableError('route', 'model: the eu route is not configured');
-  }
-  return anthropicTurn(input);
+  const first = await askOnce(input, route, 'primary');
+  if (first.stop !== 'refusal' || !fallbackModel(route)) return first;
+  return afterFallback(first, await askOnce(input, route, 'fallback'));
 }
 
 /** One model turn of a task, with tools. */

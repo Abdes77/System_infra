@@ -188,7 +188,18 @@ describe('error codes', () => {
       REFRESH_REQUIRED: 409,
       SEAT_LIMIT: 402,
       QUERY_LIMIT: 422,
+      AI_DECLINED: 422,
+      AI_UNAVAILABLE: 503,
     });
+  });
+
+  it('carries the model on AI_DECLINED and the reason, route or provider, on AI_UNAVAILABLE', () => {
+    expect(ERRORS.AI_DECLINED.data.parse({ model: 'm' })).toEqual({ model: 'm' });
+    expect(ERRORS.AI_DECLINED.data.safeParse({}).success).toBe(false);
+    for (const reason of ['route', 'provider']) {
+      expect(ERRORS.AI_UNAVAILABLE.data.parse({ reason })).toEqual({ reason });
+    }
+    expect(ERRORS.AI_UNAVAILABLE.data.safeParse({ reason: 'other' }).success).toBe(false);
   });
 
   it('carries the code, the type and the field on QUERY_LIMIT, and never a count', () => {
