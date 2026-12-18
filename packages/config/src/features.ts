@@ -190,6 +190,11 @@ export const FEATURES = [
       'Staff may restore this one tenant to a past moment (preview, start, the staff job, the command); off unless staff switch it on for the tenant',
   },
   {
+    key: 'integrations.core',
+    description:
+      'Sync rules that push records to outside systems: planning, delivery and the journal; off unless granted',
+  },
+  {
     key: 'integrations.hubspot',
     description:
       'The hubspot connector: pushes mapped record fields to HubSpot contacts and deals with a private app token; off unless granted',

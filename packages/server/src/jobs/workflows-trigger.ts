@@ -39,7 +39,9 @@ const sharedRuntime = runtimeReader();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VERSION_MAX = 2_147_483_647;
 
-function payloadOf(payload: unknown): { typeId: string; id: string; version: number } | null {
+export function payloadOf(
+  payload: unknown,
+): { typeId: string; id: string; version: number } | null {
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null;
   const { typeId, id, version } = payload as Record<string, unknown>;
   if (typeof typeId !== 'string' || !UUID.test(typeId)) return null;
