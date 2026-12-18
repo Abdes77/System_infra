@@ -12,6 +12,12 @@ export {
 export { createStripeClient, customerOfTenant, stripeClient } from './billing/index.ts';
 export { brandingOf, type TenantBranding } from './branding.ts';
 export {
+  DESIGN_PACKS_FEATURE,
+  designOf,
+  platformDesignPack,
+  tenantDesignPack,
+} from './design.ts';
+export {
   adminHost,
   appDomain,
   DEPLOY_MODE_INVALID,

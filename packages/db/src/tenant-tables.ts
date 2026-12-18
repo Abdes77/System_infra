@@ -76,6 +76,10 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // `formula.reconcile`, which compares each field's formula hash anew.
   computed_fields: { restore: 'restore' },
   formula_links: { restore: 'restore' },
+  // TSCH: the schedule's bindings and meeting rules (configuration, as inbox_settings), and the
+  // holds of the booking records, restored with those records.
+  schedule_settings: { restore: 'restore' },
+  schedule_holds: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },
@@ -93,6 +97,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   connector_calls: { restore: 'keep' },
   push_subscriptions: { restore: 'keep' },
   device_settings: { restore: 'keep' },
+  // TDSN: the workspace's chosen design pack (appearance setting), kept like the device settings.
+  design_settings: { restore: 'keep' },
   offline_settings: { restore: 'keep' },
   offline_working_sets: { restore: 'keep' },
   offline_devices: { restore: 'keep' },
@@ -106,6 +112,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   workflow_hooks: { restore: 'keep' },
   workflow_hook_receipts: { restore: 'keep' },
   workflow_usage: { restore: 'keep' },
+  // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
+  // not undo them.
+  schedule_calendly: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.

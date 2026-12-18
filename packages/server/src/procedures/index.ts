@@ -8,6 +8,7 @@ import { comments } from './comments.ts';
 import { config } from './config.ts';
 import { connections } from './connections.ts';
 import { csvProcedures } from './csv.ts';
+import { design } from './design.ts';
 import { device } from './device.ts';
 import { domains } from './domains.ts';
 import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions } from './email.ts';
@@ -25,6 +26,7 @@ import { print } from './print.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
 import { uniqueProcedures } from './records-unique.ts';
+import { schedule } from './schedule.ts';
 import { searchProcedures } from './search.ts';
 import { settings } from './settings.ts';
 import { signup } from './signup.ts';
@@ -51,11 +53,13 @@ export const procedures = {
   emailLog,
   emailSuppressions,
   device,
+  design,
   offline,
   files,
   formulas,
   inbox,
   limits,
+  schedule,
   records: { ...records, ...csvProcedures, ...searchProcedures, ...uniqueProcedures },
   members,
   org,

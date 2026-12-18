@@ -46,7 +46,12 @@ export interface ConnectorOperation {
   input: ConnectorField[];
   /** 'declared': the step declares JSON pointers (http). */
   output: ConnectorOutputField[] | 'declared';
-  /** Throws `ConnectorInputError` for an input it refuses. Secrets only as placeholders. */
+  /**
+   * Throws `ConnectorInputError` for an input it refuses. Secrets only as placeholders: the gate
+   * fills none in a body. A value the server made and an operation must put in a body (a webhook
+   * signing key) comes as input and is named in `ConnectorCallInput.clean`, so `callConnector`
+   * cleans it from the answer and the call record.
+   */
   build(
     conn: ConnectionView,
     input: JsonObject,

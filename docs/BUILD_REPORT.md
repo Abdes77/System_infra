@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 32 findings, 26 closed by a test, 5 accepted, 1 open (F-18).
+- Security: 33 findings, 27 closed by a test, 5 accepted, 1 open (F-18).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -338,6 +338,7 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-30 | low | staff.settingPresets.remove and the cursor of staff.settingPresets.list passed text the table cannot hold (a NUL character) to the database: a 500 | closed by TSETS09 (`packages/server-admin/test/settings-presets/setting-presets.test.ts`) |
 | F-31 | low | Evaluation run files read every secret of the environment, and the report files kept a key a bot wrote | closed by TEVLS05 (`packages/ai-evals/test/files.test.ts`) |
 | F-32 | low | The OAuth finish could run on the app host when a preview tenant made it answer for a workspace | closed by TOAUS10 (`packages/server/test/isolation/oauth.test.ts`) |
+| F-33 | low | The holds sweep could delete the hold of a booking being made, leaving its time free | closed by TSCHS12 (`packages/server/test/schedule/sweep.test.ts`) |
 
 ## Skipped live checks
 
@@ -3040,6 +3041,74 @@ Frozen files changed, each with its `- CONTRACT` line in `docs/DECISIONS.md` and
 | `docs/contracts/configuration.md` | §5.5, §5.8 | `autobuild/reports/T07DS15.review.md` |
 
 Not met or not verified: the screens of Q7.68 to Q7.71 and the browser proof of Q7.73 are deferred by owner rule 16 (`autobuild/UI_DEFERRED.md`). No real tenant has the feature `records.formulas`; the plan entry is `docs/HUMAN_TODO.md` item 12.T07D-1.
+
+## Final build, track TSCH
+
+Track TSCH builds meeting scheduling: the package `@erp/scheduling` (the availability engine, ported with its cases and the DST cases), the record type `schedule_booking` of the CRM template, three tenant tables and one platform table (tenant 3720, 3721, 3723 and 3724, platform 3722), the shared binding by keys, the booking flow with a lock instead of an exclusion constraint, the system store of the schedule, the Calendly connector with connect, disconnect, the signed route `POST /api/schedule/hooks/calendly/<key>` and the daily sync, the hold sweep, and nine procedures (`schedule.*`). No screen and no browser test (`autobuild/UI_DEFERRED.md`).
+
+Reused instead of ported (the `TSCH…: reuse existing` lines of `docs/DECISIONS.md`): the zone-safe date helpers of `@erp/formula`; `verifyWebhookSignature` and `generateSigningSecret`; the connector registry, `callConnector`, the outgoing-call gate and the secret box; the inbox's binding by keys and type-restricted store (moved into `binding/by-keys.ts`, shared); the job queue and schedules of `@erp/jobs`; the test server and gate fakes; the record store, `commitChange` and the command log for bookings; the open-route pattern of `inbox-hooks.ts` and the workflow hooks' endpoint origin (`tenantOrigin`); the platform's own tables, not `platform.inbox_routes`.
+
+Readings of TSCHS13 (`autobuild/reports/TSCHS13.md`, in `docs/KPI_LOG.md`):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| verify | pass, 756.5 s | exit 0 | pass |
+| test:e2e | 184 passed, 0 failed, 0 flaky, 1999.2 s; e2e diff empty | no new test | pass |
+| K1 | 0 leaks, 1573 cases; tenant tables 68 of 68, procedures 140 of 140, jobs 34 of 34 | 0 leaks | pass |
+| K2 | 100 % (12177 of 12177) | 100 % | pass |
+| K3 | list p95 51.6 ms, grouped total 535.3 ms (machine load; earlier 31.6 / 443.8) | 300 / 1000 ms | pass |
+| K4 | 0 failed of 5110; tenants 3720, 3721, 3723, 3724, platform 3722 | 0 failed | pass |
+| K5 | signup 5.67 s, provisioning 2.73 s | 60 s / 5 s | pass |
+| K6 | navigation p95 55.3 ms, shell 298.88 kB gzip | 150 ms / 350 kB | pass |
+| K7 | 68 of 68 | 100 % | pass |
+| KS1 slots | 0 differences (29 tests) | 0 | pass |
+| KS2 double booking | 10 bookings, 0 overlaps | 0 overlaps | pass |
+
+Not verified: live Calendly. No Calendly account or token exists, so `pnpm test:live schedule-calendly` was never run (`docs/HUMAN_TODO.md`, 12.TSCHS06-1). The connector's request and answer shapes are Calendly's API v2 as known; they were not checked against Calendly's documentation (the owner's repository and the documentation were not reachable from the build network; one OpenAPI read at TSCHS07a for the signing key). The connector is proven against a fake only.
+
+Reviews: every security-relevant step was reviewed by an agent that did not see the work, on Opus at `high` (TSCHS03a, 03b, 04a, 07a, 07b, 09, 12; `autobuild/reports/TSCHS*.review.md`). Fable second looks are owed for all seven (`autobuild/archive/TSCH/FABLE_OWED.md`).
+
+For the chain session: TINB2's `3612`, TINT's and T09F's re-creations of `connector_calls_source_check` must carry the eight-value union (`test`, `workflow`, `datasource`, `import`, `script`, `inbox`, `integrations`, `schedule`); `tools/checks/connector-call-sources.mjs` enforces it on every branch that merges `main`.
+
+## Final build, track TDSN
+
+Track TDSN made the look of the app data: design packs, a provider that applies the chosen pack live, two shell layouts, a check that keeps colours in tokens, and a way for a workspace and for staff to choose a pack. On resume it added QDSN.8: the `/` and `/p/` pages keep the previous content until their data is there. The acceptance (TDSNS14b, blocked on the shallow checkout; repeated as TDSNS14c on a full clone and accepted) ran the short suites on the final code; the long ones (K4, `pnpm test:pwa`, the browser suite) are measured by the gate.
+
+What the track adds:
+
+- Design packs as data: `@erp/config/design` (schema version 1, registry), with the two packs `default` (today's look, token for token) and `compact-dark-topbar` (TDSNS01, TDSNS02, TDSNS11).
+- The provider (`AppliedDesign`, `data-design`) that applies a pack and a layout live without reload or remount, and the shell layouts `sidebar` and `topbar` (TDSNS03, TDSNS04). Components read tokens only (TDSNS05).
+- The `design-colors` check with its allow list and six selftest fixtures (TDSNS06).
+- The feature `design.packs` (off by default) with the four procedures `design.settingsGet`, `design.settingsSet`, `design.platformGet` and `design.platformSet`, the permission `design.manage` for staff, the table `tenant.design_settings`, `platform.design_settings` with `platform_api.design_default`, and the `/api/design/default` routes (TDSNS07 to TDSNS09). Both apps apply the chosen pack live (TDSNS12).
+- QDSN.8, added on resume: TDSNS15's loaders of `/` and `/p/`, with TDSNS14a's repair. A start from the device copy waits for no read, so the stored rows show again before `me.get` and `config.resolved`.
+
+What changes for people using the app:
+
+- No look changes until staff choose another default, or a workspace with `design.packs` chooses a pack.
+- No new screen (the pickers are deferred, `autobuild/UI_DEFERRED.md`).
+- `/` with a home page and the `/p/` pages keep the previous page until their data is there, instead of an empty area or the blocks' loading texts.
+- A start from the device copy draws the stored rows at once, as before.
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KDSN1 pack default equals today's look | token snapshot equal to `styles.css`, every token read, old/new class pairs equal; browser suite unchanged | design tests part of `pnpm verify` (927 files, 32,626 tests, 0 failed); suite files unchanged since the last merge of main | pass; the browser suite is measured by the gate |
+| KDSN2 switch without reload or remount | design-switch tests in `@erp/ui` and both apps | pass in `pnpm verify` | pass |
+| KDSN4 (QDSN.8) previous content kept | `apps/client/test/page-data-pages.test.tsx`; guards unchanged | pass in `pnpm verify` | pass |
+| K1 isolation leaks | 0 leaks over at least 40 cases | 0 leaks, 1,514 cases, 66 of 66 tables, 133 of 133 procedures, 32 of 32 jobs | pass |
+| K2 permission matrix | 100% of at least 500 cases | 100%, 12,134 of 12,134 | pass |
+| K6 navigation p95 / shell | p95 at most 150 ms and main + 15 ms; shell at most 350 kB and main + 5 kB gzip | 64.6 ms and 302.45 kB gzip; main (15 December 2026): 57 ms and 297.79 kB, so +7.6 ms and +4.66 kB | pass |
+| `pnpm verify` | exit 0 | exit 0 in 844.0 s on the first run of TDSNS14c (TDSNS14b's first run had failed on one test file, `packages/server/test/record-jobs/fields-reconcile.test.ts`, `deadlock detected` while purging its test tenant, under load; it passed when run again) | pass |
+| K4 requests failed during an upgrade | 0 failed of at least 5,000 | measured by the gate (`pnpm kpi:k4 --gate`, key `K4` of `autobuild/kpi.json`) | gate |
+| `pnpm test:pwa` | exit 0 | measured by the gate | gate |
+| `pnpm test:e2e` | at least `minPassed` of `tools/accept/suites.json`, nothing failed, flaky or skipped, at most 35.0 minutes | measured by the gate, log `.tmp/tdsn-e2e-gate.log` | gate |
+
+The steps done: TDSNS01 to TDSNS13, TDSNS15, TDSNS14a, TDSNS14b and TDSNS14c. TDSNS14 was blocked: the three tests of `e2e/device/warm-start.spec.ts` failed because TDSNS15's `/p/` loader waited for the page's reads on a start from the device copy. TDSNS14a repaired the loader (no wait when no shell holds the runtime client yet and a device boot exists), and TDSNS14b replaced TDSNS14 as the acceptance but was blocked only because the checkout was shallow (`frozen.mjs --reviewed` could not find old merge commits); TDSNS14c repeated it on a full clone, where `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed` pass.
+
+The independent reviews: TDSNS10 reviewed TDSNS07 to TDSNS09 and the merge's isolation lines (the tenant table's RLS and grants, the definer function, the feature gate, support sessions, the shut stage, the restore kind). It found one real problem, repaired with a test that failed before: the audit's `previous` of `design.platformSet` could name the wrong pack under concurrent writes; the insert now runs first and the row is locked before it is read. No high or medium finding remains and no frozen contract changed. The review of TDSNS14a found no change needed, and confirmed by mutation that the three warm-start tests of the unit file fail without the repair.
+
+Not verified: the look of `compact-dark-topbar` in a real browser, since no browser test was added (colours and switching are proven in component tests only); the pickers for a workspace and for staff, deferred until the owner's mockups. K4, `pnpm test:pwa` and the full browser suite were not run by this step.
+
+Left to the chain session: the Fable second look of TDSNS10 (`autobuild/FABLE_OWED.md`), quoting the gate's K4 (`kpi.json` key `K4`), `pnpm test:pwa` and browser-suite (`.tmp/tdsn-e2e-gate.log`) results.
 
 ## Final build, track T06C
 

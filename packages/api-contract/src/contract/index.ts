@@ -9,6 +9,7 @@ import { builder } from './builder.ts';
 import { comments } from './comments.ts';
 import { config } from './config.ts';
 import { connections } from './connections.ts';
+import { design } from './design.ts';
 import { device } from './device.ts';
 import { domains } from './domains.ts';
 import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions } from './email.ts';
@@ -25,6 +26,7 @@ import { people } from './people.ts';
 import { print } from './print.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
+import { schedule } from './schedule.ts';
 import { settings } from './settings.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
@@ -60,10 +62,12 @@ export const contract = {
   workflowHooks,
   approvals,
   device,
+  design,
   offline,
   files,
   inbox,
   limits,
+  schedule,
   print,
   settings,
   billing,

@@ -49,6 +49,17 @@ export function tenantDomain(fallback = ''): string {
   return domain === '' ? appDomain(fallback) : domain;
 }
 
+/**
+ * The origin of a tenant's own endpoints, `https://<subdomain>.<tenantDomain()>`: the host the
+ * open routes (workflow hooks, Calendly deliveries) resolve the tenant from. The subdomain is the
+ * tenant's registered one (`email_tenant_info` of the platform), never a request's host, which
+ * may be a custom domain.
+ */
+export async function tenantOrigin(tenantId: string): Promise<string> {
+  const { subdomain } = await platformApi().email_tenant_info(tenantId);
+  return `https://${subdomain}.${tenantDomain()}`;
+}
+
 /** Whether `inner` is a name under `outer` (`a.b.c` is under `b.c`). */
 const isUnder = (inner: string, outer: string): boolean => inner.endsWith(`.${outer}`);
 

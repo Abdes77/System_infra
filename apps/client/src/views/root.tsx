@@ -1,10 +1,19 @@
-// The outermost layout: the tenant's colours, the refresh prompt and the way back to sign-in.
+// The outermost layout: the tenant's colours and design pack, the refresh prompt and the way back
+// to sign-in.
+import { appliedDesign, DEFAULT_DESIGN_PACK_KEY, designPack } from '@erp/config/design';
 import { useTranslation } from '@erp/i18n';
-import { directionOf, ThemeProvider, Toaster, toast } from '@erp/ui';
+import { type AppliedDesign, directionOf, ThemeProvider, Toaster, toast } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useRouter } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
-import { brandingQuery, type LimitsRefusal, limitsTextKey, onAppEvent, queryClient } from '../api';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  brandingQuery,
+  designDefaultQuery,
+  type LimitsRefusal,
+  limitsTextKey,
+  onAppEvent,
+  queryClient,
+} from '../api';
 import { isAppHost } from '../host';
 import { applyInstallMeta, RefreshPrompt } from '../pwa';
 
@@ -22,18 +31,35 @@ export function toastPlacement(lang: string): {
   return { dir, position: dir === 'rtl' ? 'bottom-left' : 'bottom-right' };
 }
 
+/**
+ * The design of a pack key: the pack, or `default` for a key no pack has (also a branding copy
+ * stored on the device before packs existed, which has no key).
+ */
+export function designOfKey(key: string | undefined): AppliedDesign | undefined {
+  const pack = (key ? designPack(key) : undefined) ?? designPack(DEFAULT_DESIGN_PACK_KEY);
+  return pack ? appliedDesign(pack) : undefined;
+}
+
 export function Root() {
   const { t, i18n } = useTranslation(['shell', 'billing', 'limits']);
   const defaultTitle = t('appTitle');
   const router = useRouter();
   const appHost = isAppHost();
   const branding = useQuery({ ...brandingQuery(), enabled: !appHost });
+  // The app host shows no workspace's branding: its design pack is the platform default.
+  const designDefault = useQuery({ ...designDefaultQuery(), enabled: appHost });
+  const awaited = appHost ? designDefault : branding;
   // The first answer (or failure) of the branding is awaited, so the page does not flash the
-  // default colours; a later refetch, or a failure while offline, never takes the shell away.
+  // default colours or pack; a later refetch, or a failure while offline, never takes the shell
+  // away.
   const [brandingSettled, setBrandingSettled] = useState(false);
   useEffect(() => {
-    if (!branding.isPending) setBrandingSettled(true);
-  }, [branding.isPending]);
+    if (!awaited.isPending) setBrandingSettled(true);
+  }, [awaited.isPending]);
+  // A new answer (a refetch, or `['branding']` invalidated) applies its pack in place: the same
+  // `ThemeProvider` and tree below it, so nothing remounts and the page does not reload.
+  const designKey = appHost ? designDefault.data : branding.data?.design;
+  const design = useMemo(() => designOfKey(designKey), [designKey]);
 
   // The page's title, Apple icon and theme colour follow the branding (none on the app host).
   const brandingData = appHost ? undefined : branding.data;
@@ -72,9 +98,9 @@ export function Root() {
     [t],
   );
 
-  if (!appHost && branding.isPending && !brandingSettled) return null;
+  if (awaited.isPending && !brandingSettled) return null;
   return (
-    <ThemeProvider colors={branding.data?.colors} lang={i18n.language}>
+    <ThemeProvider colors={branding.data?.colors} design={design} lang={i18n.language}>
       <RefreshPrompt />
       <Toaster {...toastPlacement(i18n.language)} />
       <Outlet />

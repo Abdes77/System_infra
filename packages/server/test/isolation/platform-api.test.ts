@@ -5,6 +5,9 @@
 // a function without an entry fails. A swapped call answers nothing of B, or refuses, unless the
 // contract has the function trust that id (tenancy.md §3); nothing of B changes either way.
 // A function erp_client may not execute has no entry; `branding_set` (F-02) has its own case.
+// A function that takes no argument (`design_default`) can be given no id of B: its entry is
+// `args: []`, and its case calls it as erp_client, which must succeed (so the function really
+// takes no argument), answer nothing of B and change nothing of B.
 import './faults.ts';
 import { withConn } from '@erp/db/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -13,15 +16,15 @@ import type { PlatformArg } from '../isolation-inputs/types.ts';
 import { platformInputs } from './registry.ts';
 import { changed, createWorld, fingerprint, leaksOf, type World } from './world.ts';
 
-const catalog = (
-  await withConn('migrator', 'platform', (c) =>
-    c.query(
-      `select p.proname::text as name from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-        where n.nspname = 'platform_api'
-          and has_function_privilege('erp_client', p.oid, 'EXECUTE') order by 1`,
-    ),
-  )
-).map((r) => String(r.name));
+const signatures = await withConn('migrator', 'platform', (c) =>
+  c.query<{ name: string; nargs: number }>(
+    `select p.proname::text as name, p.pronargs::int as nargs
+       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'platform_api'
+        and has_function_privilege('erp_client', p.oid, 'EXECUTE') order by 1, 2`,
+  ),
+);
+const catalog = signatures.map((r) => String(r.name));
 
 let w: World;
 let before: Record<string, string>;
@@ -58,8 +61,9 @@ describe('the platform functions, as erp_client', () => {
     expect(catalog.length).toBeGreaterThan(10);
     expect(Object.keys(platformInputs).filter((n) => !catalog.includes(n))).toEqual([]);
     // An entry that swaps no id would make no case: the function would be covered in name only.
+    // An entry without arguments has its own case below.
     const swapless = Object.entries(platformInputs)
-      .filter(([, e]) => !e.args.some((a) => (a.swap ?? []).length > 0))
+      .filter(([, e]) => e.args.length > 0 && !e.args.some((a) => (a.swap ?? []).length > 0))
       .map(([n]) => n);
     expect(swapless, 'functions whose entry swaps no id of B').toEqual([]);
   });
@@ -71,6 +75,20 @@ describe('the platform functions, as erp_client', () => {
         expect.fail(`no isolation input for platform_api.${name}`);
       });
       continue;
+    }
+    if (entry.args.length === 0) {
+      it(`platform function ${name}: takes no argument, answers nothing of B and changes nothing of B`, async () => {
+        // Every form of it in the catalog takes no argument: an entry `args: []` cannot hide a
+        // function whose arguments all have defaults (TDSNS10).
+        expect(
+          signatures.filter((s) => s.name === name).map((s) => s.nargs),
+          'the argument counts of its forms in the catalog',
+        ).toEqual(signatures.filter((s) => s.name === name).map(() => 0));
+        const answer = await callAsClient(name, [], []);
+        expect(answer.code, 'the call without arguments succeeds').toBeNull();
+        expect(leaksOf(answer.rows, w.b), JSON.stringify(answer)).toEqual([]);
+        expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+      });
     }
     entry.args.forEach((arg, index) => {
       for (const kind of arg.swap ?? []) {

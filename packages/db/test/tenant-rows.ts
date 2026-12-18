@@ -374,6 +374,7 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   device_settings: (tenantId) => ({ row: { tenant_id: tenantId, mode: 'memory' } }),
+  design_settings: (tenantId) => ({ row: { tenant_id: tenantId, pack: 'compact-dark-topbar' } }),
   computed_fields: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -474,6 +475,27 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       module: 'test',
       key: `test.k${newId().replaceAll('-', '').slice(-12)}`,
       value: { n: 1 },
+    },
+  }),
+  // Meeting scheduling (TSCH, migrations 3720, 3721 and 3724).
+  schedule_settings: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  schedule_holds: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      booking_id: newId(),
+      type_id: newId(),
+      starts_at: '2030-01-07T09:00:00Z',
+      ends_at: '2030-01-07T09:30:00Z',
+      state: 'held',
+      source: 'manual',
+    },
+  }),
+  schedule_calendly: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      connection_id: newId(),
+      route_key: 'k'.repeat(43),
+      signing_box: { v: 1 },
     },
   }),
   print_outputs: (tenantId) => ({

@@ -8,6 +8,7 @@ import { outboxHandlers } from '../cron.ts';
 import { registerInboxJobs } from '../inbox/jobs.ts';
 import { over } from '../limits/mode.ts';
 import { reportError } from '../middleware/report.ts';
+import { registerScheduleJobs } from '../schedule/jobs.ts';
 import { registerWorkflowJobs } from '../workflows/index.ts';
 import { registerCommentsNotifyJob } from './comments-notify.ts';
 import { registerConnectionsOAuthRefreshJob } from './connections-oauth-refresh.ts';
@@ -72,6 +73,7 @@ export function registerServerJobs(): void {
   registerNotificationsCleanupJob();
   registerWorkflowJobs();
   registerInboxJobs();
+  registerScheduleJobs();
   registerCommentsNotifyJob();
   registerFormulaReconcileJob();
   registerFormulaRecalcJob();

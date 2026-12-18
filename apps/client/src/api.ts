@@ -3,6 +3,7 @@
 // listens to (the refresh prompt, the way back to the sign-in page). Signing out and any
 // `UNAUTHENTICATED` answer wipe every device copy of the address (docs/design/part-13.md 2.9).
 import type { TenantContract } from '@erp/api-contract';
+import { DEFAULT_DESIGN_PACK_KEY, isDesignPackKey } from '@erp/config/design';
 import { wipeAllDeviceCopies } from '@erp/runtime';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
@@ -213,6 +214,8 @@ export type Branding = {
   /** `/api/files/<id>` of the 192 pixel app icon, when the theme has icons. */
   iconUrl?: string;
   colors: { primary?: string; accent?: string };
+  /** Key of the design pack the workspace shows (`default` when the answer names no known pack). */
+  design: string;
 };
 
 const COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
@@ -223,22 +226,60 @@ const COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
  * Only plain hex colours are accepted.
  */
 async function loadBranding(): Promise<Branding> {
-  const [base, colors] = await Promise.all([
+  type Answer = { colors?: Record<string, unknown>; design?: unknown };
+  const [base, answer] = await Promise.all([
     api.branding.get(),
     fetch('/api/branding/colors', { headers: { 'x-build-id': __BUILD_ID__ } })
-      .then((r) => (r.ok ? (r.json() as Promise<{ colors?: Record<string, unknown> }>) : {}))
-      .catch(() => ({}) as { colors?: Record<string, unknown> }),
+      .then((r) => (r.ok ? (r.json() as Promise<Answer>) : {}))
+      .catch(() => ({}) as Answer),
   ]);
-  const given = (colors as { colors?: Record<string, unknown> }).colors ?? {};
+  const given = (answer as Answer).colors ?? {};
   const pick = (key: string): string | undefined => {
     const value = given[key];
     return typeof value === 'string' && COLOR.test(value) ? value : undefined;
   };
-  return { ...base, colors: { primary: pick('primary'), accent: pick('accent') } };
+  return {
+    ...base,
+    colors: { primary: pick('primary'), accent: pick('accent') },
+    design: designKeyOf(answer),
+  };
 }
 
 export const brandingQuery = () =>
   queryOptions({ queryKey: ['branding'], queryFn: loadBranding, staleTime: 5 * 60_000 });
+
+/** The pack key of an answer `{ design }`; `default` for anything that is not a known pack. */
+function designKeyOf(answer: unknown): string {
+  const design = (answer as { design?: unknown } | null)?.design;
+  return isDesignPackKey(design) ? design : DEFAULT_DESIGN_PACK_KEY;
+}
+
+/**
+ * The platform's default design pack, for the app host (where no workspace's branding is read):
+ * `GET /api/design/default`. A failed or late read, or an unknown key, gives `default`.
+ */
+async function loadDesignDefault(): Promise<string> {
+  try {
+    const res = await fetch('/api/design/default', {
+      headers: { 'x-build-id': __BUILD_ID__ },
+      signal: AbortSignal.timeout(3000),
+    });
+    return res.ok ? designKeyOf(await res.json()) : DEFAULT_DESIGN_PACK_KEY;
+  } catch {
+    return DEFAULT_DESIGN_PACK_KEY;
+  }
+}
+
+/**
+ * Under the `branding` key, so a sign-out keeps it (`forgetSession`) and invalidating `['branding']`
+ * reads it again too.
+ */
+export const designDefaultQuery = () =>
+  queryOptions({
+    queryKey: ['branding', 'design-default'],
+    queryFn: loadDesignDefault,
+    staleTime: 5 * 60_000,
+  });
 
 // ---------- sign-in (the email-code endpoints of the client instance) ----------
 

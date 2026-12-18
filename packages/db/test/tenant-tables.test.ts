@@ -80,12 +80,15 @@ describe('the kinds of design part 38, 2.4', () => {
   // tables at its merge (docs/DECISIONS.md, "Track T07D: merge of main"). T21BS01 adds the three
   // offline tables, all `keep`; TSET's `module_settings` (tenant configuration, `restore`) by
   // TSETS03. TOAUS01 adds the keep table `integration_oauth` (OAuth token metadata, kept with the
-  // tokens of its connection). T06C adds the two `restore` tables of CSV import jobs, `imports`
-  // and `import_chunks` (merged at "T06C merge of main").
-  it('has 45 restore, 25 keep, two counters, two transient and one guard', () => {
-    expect(of('restore')).toHaveLength(45);
-    expect(of('keep')).toHaveLength(25);
+  // tokens of its connection); TDSN's `design_settings` at its merge (docs/DECISIONS.md, "TDSN
+  // merge of main (restore manifest)"). TSCH's three schedule tables by TSCHS03a (docs/DECISIONS.md,
+  // "TSCHS03a (restore manifest)"). T06C adds the two `restore` tables of CSV import jobs, `imports`
+  // and `import_chunks` (merged at "T06C merge of main" and again at "T06C second merge of main").
+  it('has 47 restore, 27 keep, two counters, two transient and one guard', () => {
+    expect(of('restore')).toHaveLength(47);
+    expect(of('keep')).toHaveLength(27);
     expect(TENANT_TABLES.integration_oauth?.restore).toBe('keep');
+    expect(TENANT_TABLES.design_settings?.restore).toBe('keep');
     expect(TENANT_TABLES.imports?.restore).toBe('restore');
     expect(TENANT_TABLES.import_chunks?.restore).toBe('restore');
     expect(of('counter')).toEqual(['record_counters', 'record_counter_scopes']);
@@ -126,5 +129,12 @@ describe('the kinds of design part 38, 2.4', () => {
       'restore',
       'restore',
     ]);
+    // The schedule's rules and binding and the holds of the booking records go back with the
+    // records; the live Calendly route and its sealed signing key are never rewound.
+    expect(
+      ['schedule_settings', 'schedule_holds', 'schedule_calendly'].map(
+        (t) => TENANT_TABLES[t]?.restore,
+      ),
+    ).toEqual(['restore', 'restore', 'keep']);
   });
 });

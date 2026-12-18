@@ -127,6 +127,9 @@ const SURFACE: Record<string, Surface> = {
   email_send_find: at('CF-8'),
   email_tenant_info: at('CF-8'),
   email_tenant_pause: at('CF-8'),
+  // CF-8 too: the platform's default design pack (track TDSNS, migration 0060): no argument, one
+  // pack key, the same for every caller.
+  design_default: at('CF-8'),
   // CF-8 too: the inbox routes of track TINB (migration 3600; pg_temp last), claimed, released
   // and listed by the tenant id the server passes; found by the provider's account id alone.
   inbox_route_claim: at('CF-8'),
@@ -142,6 +145,11 @@ const SURFACE: Record<string, Surface> = {
   // platform data of no tenant read by name, and the tenant's assigned preset name by tenant id.
   module_setting_presets_of: at('CF-8'),
   module_setting_preset_name: at('CF-8'),
+  // CF-8 too: the Calendly routes of track TSCH (migration 3722; pg_temp last), claimed and
+  // released by the tenant id the server passes; found by the route key alone.
+  schedule_route_claim: at('CF-8'),
+  schedule_route_release: at('CF-8'),
+  schedule_route_find: at('CF-8'),
 };
 
 /** The functions of `platform_api` and `platform`: settings, owner, body and who may run them. */
@@ -903,6 +911,10 @@ describe('the chain, as erp_client, from no id at all', () => {
       const [stage] = await rowsOf(q, 'billing_stage', ['uuid'], [w.b.ids.tenantId]);
       expect(stage?.stage).toBe('ok');
       expect(await rowsOf(q, 'handoff_staff', ['uuid'], [newId()])).toEqual([]);
+      const [design] = await rowsOf(q, 'design_default', [], []);
+      expect(Object.values(design ?? {})).toEqual([
+        expect.stringMatching(/^[a-z][a-z0-9-]{1,39}$/),
+      ]);
     });
   });
 
@@ -915,6 +927,7 @@ describe('the chain, as erp_client, from no id at all', () => {
         'select * from platform.tenants',
         'select * from platform.handoffs',
         'select * from platform.signups',
+        'select * from platform.design_settings',
         'select * from staff."user"',
         `update auth.session set expires_at = now() where tenant_id = '${w.b.ids.tenantId}'`,
         `select platform_api.branding_set('${w.b.ids.tenantId}'::uuid, '{}'::jsonb)`,

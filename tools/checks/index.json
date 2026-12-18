@@ -10,6 +10,7 @@
   "no-eval",
   "staff-jobs",
   "logical-css",
+  "design-colors",
   "literal-text",
   "no-crm-code",
   "claude-md",
@@ -29,5 +30,6 @@
   "settings-docs",
   "record-tables",
   "deploy-build",
+  "connector-call-sources",
   "selftest"
 ]

@@ -780,6 +780,51 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // Calendly routes (TSCHS03b). The world plants for each tenant the route `test` /
+  // `k1-sroute-<tenant id>` of a connection with the id of its record. With B's tenant id and A's
+  // key the claim is ROUTE_TAKEN and the release finds no row of B's; with A's tenant id and B's
+  // key the same: B's route is neither claimed nor released as A's. An id of B that names no
+  // tenant is TENANT_NOT_FOUND, or names a key no tenant holds (A may claim it as its own).
+  schedule_route_claim: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'test' },
+      {
+        type: 'text',
+        value: (t) => `k1-sroute-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'uuid', value: (t) => t.recordId },
+    ],
+  },
+  schedule_route_release: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'test' },
+      {
+        type: 'text',
+        value: (t) => `k1-sroute-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  // The open webhook route finds the route by its key alone (design part 37, 5), read from the
+  // unproven request only to find the route and the secret, like `inbox_route_find`: B's key
+  // answers B's tenant and connection, nothing else.
+  schedule_route_find: {
+    args: [
+      { type: 'text', value: () => 'test' },
+      {
+        type: 'text',
+        value: (t) => `k1-sroute-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+    trusted: ['tenantId'],
+  },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the
   // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,
   // fx_rates_on: UNKNOWN_PROVIDER), so each swap proves a call carrying B's id changes and
@@ -796,4 +841,8 @@ export const functions: PlatformInputs = {
       { type: 'date', value: () => '2026-01-02' },
     ],
   },
+  // The platform's default design pack (migration 0060): no argument, so no id of B to swap; it
+  // answers one pack key, the same for every caller. Its case is the no-argument case of
+  // isolation/platform-api.test.ts.
+  design_default: { args: [] },
 };
