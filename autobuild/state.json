@@ -99,11 +99,22 @@
     },
     "T06CS11": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "T06CS12": {
       "status": "todo",
       "attempts": 0
+    },
+    "T06CS11a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "T06CS11b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -118,9 +129,18 @@
     "T06CS08",
     "T06CS09",
     "T06CS10",
-    "T06CS11",
+    "T06CS11a",
+    "T06CS11b",
     "T06CS12"
   ],
   "watchdog": "trig_012ACe9nVWTC1MNCoGMpdr6M",
-  "runner_started_at": "2026-12-17T13:33:24Z"
+  "runner_started_at": "2026-12-17T13:33:24Z",
+  "last_failure": {
+    "id": "T06CS11",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T06CS11.md) says:\nTwo Done-when items fail; no repair attempted (product code, tests and tools are protected).\n\nSuites: (pnpm accept:run --only ... --strict, docs/acceptance/suites.json)\n- verify pass (684.5 s); test:e2e pass (1959 s); check:selftest pass (13.5 s); kpi:k1 pass (88 s); kpi:k2 pass (43 s); kpi:k4 pass (181 s)\n- frozen:reviewed FAIL (0.2 s)\nK1: 0 leaks, pass (1539 cases, 0 failed)\nK2: 100% (12134 of 12134), pass\nK4: 0 failed of 5109 requests, 0 jobs lost or run twice, pass\nKL1: FAIL. 15.27 (B list p95 27.54 ms alone, 420.44 ms beside A; target 1.5). Same cause as recorded in the T06CS10 DECISIONS line (ratio 14.82/12.67 there): outside the limit code. Same miss on the gate's own run.\nKL2: 600, pass (600 of 1200 accepted in 59.95 s)\nKL3: 0.014 (limiter overhead on me.get p95 -0.122 ms), pass\nKL4: 5000 distinct rows, 0 twice, 5 SIGKILLs, pass\nKL5: 0 refusals, over.* counted, pass\n`pnpm kpi:limits --gate` exits 1 because of KL1.\nK3: list p95 45.6 ms, grouped total 452.4 ms (target met). Compare vs start 363f031c: branch median 479.9 ms, base 479.2 ms, ratio 1.001; \"not worse\"; docs/acceptance/k3-vs-base.json written.\nK5: 3.85 s signup, provisioning 0.73 s; start 3.37 s. +14% (outside the ",
+    "log": null,
+    "at": "2026-12-18T05:43:55Z"
+  }
 }
