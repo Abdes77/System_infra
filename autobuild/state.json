@@ -4,16 +4,7 @@
   "started_at": "2026-12-17T11:18:14Z",
   "runner": "016VpDmnLmuDPZEVFLkCUh1H",
   "lean": true,
-  "current": {
-    "id": "TINTS06",
-    "phase": "review",
-    "attempt": 1,
-    "base": "90b2e274738e206a33f7a479e6d858aadf94979f",
-    "issued": false,
-    "issued_at": "2026-12-18T11:50:57Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TINTS01": {
       "status": "done",
@@ -64,7 +55,7 @@
       "review": "applied"
     },
     "TINTS06": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "skipped_checks": [
         {
@@ -74,7 +65,11 @@
             "LIVE_GOHIGHLEVEL_LOCATION_ID"
           ]
         }
-      ]
+      ],
+      "done_at": "2026-12-18T12:48:41Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TINTS07": {
       "status": "todo",

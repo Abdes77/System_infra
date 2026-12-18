@@ -105,16 +105,26 @@ function readId(key: 'contact' | 'opportunity' | 'location') {
   };
 }
 
-/** `{ total, ids }` of an opportunity search: only ids, never a field of the vendor's objects. */
+/**
+ * `{ total, ids }` of an opportunity search: only ids, never a field of the vendor's objects.
+ * As the source's recovery does, an opportunity whose `status` is not `open` is left out (and
+ * not counted) even though the query asks for open ones only: a closed opportunity is never
+ * adopted should HighLevel ignore the filter.
+ */
 function readSearch(res: EgressResponse): Record<string, Json> {
   const answer = answerOf(res);
   const list = Array.isArray(answer.opportunities) ? answer.opportunities : [];
-  const ids = list.map((o) => idText(objectAt(o).id)).filter((id): id is string => id !== null);
+  const open = list.filter((o) => {
+    const status = objectAt(o).status;
+    return status === undefined || status === null || status === 'open';
+  });
+  const closed = list.length - open.length;
+  const ids = open.map((o) => idText(objectAt(o).id)).filter((id): id is string => id !== null);
   const total = objectAt(answer.meta).total;
   return {
     total:
-      typeof total === 'number' && Number.isSafeInteger(total) && total >= ids.length
-        ? total
+      typeof total === 'number' && Number.isSafeInteger(total) && total - closed >= ids.length
+        ? total - closed
         : ids.length,
     ids,
   };

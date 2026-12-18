@@ -1358,6 +1358,46 @@ describe('GoHighLevel', () => {
     await expectNoToken(result);
   });
 
+  it('GoHighLevel: recovering never adopts a closed opportunity, even when HighLevel ignores the status filter', async () => {
+    const contact = seedContact({ email: 'pat.lee@example.com' });
+    const search = /^\/opportunities\/search$/;
+    // HighLevel answers with a won opportunity despite `status=open`: it is not adopted.
+    fake.failNext(G, search, {
+      status: 200,
+      body: { opportunities: [{ id: 'opp_won', status: 'won' }], meta: { total: 1 } },
+    });
+    const created = await push('opportunities', opportunityPayload(), undefined, true);
+    expect(created.created).toBe(true);
+    expect(created.externalId).not.toBe('opp_won');
+    expect(sent()).toEqual([
+      ['POST', '/contacts/upsert'],
+      ['GET', '/opportunities/search'],
+      ['POST', '/opportunities/'],
+    ]);
+
+    // One open and one lost: the open one is the only candidate and is adopted.
+    fake.server.requests.length = 0;
+    const open = seedOpportunity(contact);
+    fake.failNext(G, search, {
+      status: 200,
+      body: {
+        opportunities: [
+          { id: 'opp_lost', status: 'lost' },
+          { id: open, status: 'open' },
+        ],
+        meta: { total: 2 },
+      },
+    });
+    const adopted = await push('opportunities', opportunityPayload(), undefined, true);
+    expect(adopted).toEqual({ externalId: open, created: false });
+    expect(sent()).toEqual([
+      ['POST', '/contacts/upsert'],
+      ['GET', '/opportunities/search'],
+      ['PUT', `/opportunities/${open}`],
+    ]);
+    await expectNoToken([created, adopted]);
+  });
+
   it("GoHighLevel: the longest opportunity push makes exactly the object's maxCalls calls", async () => {
     // The contact upsert, a known id HighLevel lost, the recovery search that finds nothing, the create.
     const result = await push(
