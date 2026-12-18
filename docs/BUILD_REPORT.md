@@ -3007,3 +3007,75 @@ Readings of TSETS10 (`autobuild/reports/TSETS10.md`, in `docs/KPI_LOG.md`):
 Not verified: no live check is outstanding (no account is involved). `pnpm test:e2e` was left to the closing step of the track (`autobuild/CHAIN.md` step 6c). K3 was not measured on main again in this run. Nothing declares a setting yet, so the registry is proven by fixtures and the attack suite, not by a real module. Two findings, F-29 and F-30 (both low), were closed in TSETS09.
 
 Reviews: the security-relevant steps TSETS03, 04, 05, 06 and 09 were reviewed by an agent that did not see the work, on Opus (`autobuild/reports/TSETS*.review.md`; TSETS08 is reviewed inside TSETS09). Fable second looks are owed for TSETS03, 04, 05, 06, 08 and 09 (`autobuild/FABLE_OWED.md`).
+
+## Final build, track T07D
+
+Track T07D added computed fields (modes `save`, `read`, `job`), defaults, show-when conditions, record rules and number patterns behind the feature `records.formulas` (off, in no plan): three tenant tables (migrations `0740`, `0741`, `0742`), the store functions of `computed.ts` and `numbering.ts`, `effectivePolicy`, the jobs `formula.reconcile`, `formula.recalc` and `formula.recompute`, six procedures and `BlockRuntime.formulas`. The design is in `docs/ARCHITECTURE.md`, "Computed fields, validation rules and number patterns (track T07D)". `config.resolved` was repaired by T07DS15 (configuration.md §5.5 and §5.8): it no longer lists a computed field over a hidden input.
+
+Requirements of `autobuild/SPEC.md`:
+
+| Requirement | Status | Proof |
+| --- | --- | --- |
+| Q7.53 | met (T07DS01, T07DS02) | `packages/config/test/formula-members.test.ts`, `packages/records/test/formula/issues.test.ts` |
+| Q7.54 | met (T07DS01) | `packages/records/test/formula/issues.test.ts`, `packages/server/test/procedures/builder-formulas.test.ts` |
+| Q7.55 | met (T07DS01) | `packages/records/test/formula/plans-of.test.ts`, `packages/records/test/formula/plans.test.ts` |
+| Q7.56 | met (T07DS01) | `packages/records/test/formula/plans.test.ts`, `packages/records/test/formula/issues.test.ts` |
+| Q7.57 | met (T07DS03, T07DS15) | `packages/records/test/formula/classify.test.ts`, `packages/permissions/test/matrix/part-07d.test.ts`, `packages/config/test/resolve-computed.test.ts` |
+| Q7.58 | met (T07DS04) | `packages/records/test/store/not-ready.test.ts`, `packages/records/test/store/computed.test.ts` |
+| Q7.59 | met (T07DS05) | `packages/records/test/store/computed.test.ts`, `packages/records/test/store/computed-write-copying.test.ts` |
+| Q7.60 | met (T07DS06) | `packages/records/test/store/defaults.test.ts` |
+| Q7.61 | met (T07DS07) | `packages/records/test/store/rules.test.ts` |
+| Q7.62 | met (T07DS08) | `packages/server/test/background/records-formula-reconcile.test.ts`, `packages/server/test/background/records-formula-recalc.test.ts` |
+| Q7.63 | met (T07DS09) | `packages/records/test/store/computed-read.test.ts`, `packages/records/test/store/computed-job.test.ts` |
+| Q7.64 | met (T07DS10a, T07DS10b, T07DS12a) | `packages/server/test/background/records-formula-recompute.test.ts`, `packages/server/test/background/records-formula-flow.test.ts` |
+| Q7.65 | met (T07DS11) | `packages/records/test/store/numbers.test.ts` |
+| Q7.66 | met (T07DS12) | `packages/server/test/procedures/formulas.test.ts` |
+| Q7.67 | met (T07DS13) | `packages/runtime/test/formulas.test.tsx` |
+| Q7.68 | deferred (owner rule 16, `autobuild/UI_DEFERRED.md`) | none: no `packages/blocks/test/form-formula.test.tsx` |
+| Q7.69 | deferred (owner rule 16, `autobuild/UI_DEFERRED.md`) | none: list, detail and board stay as they were |
+| Q7.70 | deferred (owner rule 16, `autobuild/UI_DEFERRED.md`) | none: no `packages/builder/test/formula-editor.test.tsx` |
+| Q7.71 | deferred (owner rule 16, `autobuild/UI_DEFERRED.md`) | none |
+| Q7.72 | met (T07DS14) | `packages/server/test/formulas-with-features.test.ts` |
+| Q7.73 | deferred (owner rule 16, `autobuild/UI_DEFERRED.md`) | none: no `e2e/formulas.spec.ts`, no `e2e/a11y/formula-editor.spec.ts` |
+| Q7.74 | met (T07DS15) | `packages/server/test/isolation/formulas.test.ts` (attacks 1 to 8), `packages/server/test/isolation/formulas.slow.test.ts`, `packages/permissions/test/matrix/part-07d.test.ts` (225 cases, both storage settings) |
+| Q7.75 | met | the frozen files below; `node tools/checks/frozen.mjs --reviewed`: "frozen ok: 52 frozen files match the manifest and are reviewed" |
+
+Job tests are in `packages/server/test/background/records-formula-{reconcile,recalc,recompute,flow}.test.ts`; `packages/server/test/jobs/` holds only `formula-recalc-kpi.test.ts`. The store tests also include `packages/records/test/store/computed-job.test.ts` and `computed-write-copying.test.ts`.
+
+Measures (readings of `autobuild/reports/T07DS16.md`; base is main without this track, plan commit `102794ccdda8`):
+
+| Measure | Target | Before (base) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| K1 tenant isolation | 0 leaks | not applicable | 0 leaks, 1543 cases; tables 68 of 68, procedures 137 of 137, jobs 35 of 35 | pass |
+| K2 permission matrix | 100 % of >= 500 cases | not recorded | 100 %, 12359 of 12359 | pass |
+| K3 list and total speed | list p95 <= 300 ms, grouped <= 1000 ms | 31.6 ms, 443.8 ms | list p95 55.2 ms, grouped 701.3 ms | passes its target; numerically slower on a loaded machine |
+| K4 migration under load | 0 failed of >= 5000; 0 jobs lost | not applicable | 0 failed of 5104 requests, 1531 events, 0 jobs lost, 0 run twice; p95 2783 ms | pass (one run) |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | 3.37 s, 0.68 s | 5.93 s, 1.09 s | within targets |
+| K6 navigation and shell | nav p95 <= 150 ms, shell <= 350 kB gzip | 57 ms, 297.79 kB | 78.3 ms, 299.18 kB | within targets |
+| K7 template fixtures | 100 % | 68 of 68 | 68 of 68 | not worse |
+| KD1 create with 10 save fields and 10 rules | met | 7.80 ms p95 | 9.61 ms p95 (1.82 ms more) | met |
+| KD2 recalculation rate | met | not applicable | 5066 records per second (20,000 records) | met |
+| KD3 list with 5 ready save fields | met | 20.62 ms p95 | 19.74 ms p95 (95.8 %) | met |
+
+The targets of KD1 to KD3 (`autobuild/SPEC.md`), for the rows above that say "met" in the target
+column: KD1 p95 at most 5 ms more than without; KD2 at least 1,000 records per second; KD3 p95 not
+worse than the same type without.
+
+Other readings: `pnpm test:e2e` 184 passed, 0 failed, 0 flaky; `pnpm test:a11y` 29 passed.
+
+Frozen files changed, each with its `- CONTRACT` line in `docs/DECISIONS.md` and review report:
+
+| File | Clause | Review |
+| --- | --- | --- |
+| `docs/contracts/records.md` | §3.1, §3.2 | `autobuild/reports/T07DS01.review.md` |
+| `docs/contracts/configuration.md` | §2.2, §2.3, §3.6, §4.2 | `autobuild/reports/T07DS02.review.md` |
+| `docs/contracts/permissions.md`, `docs/contracts/records.md` | permissions §3.10, records §3.5 | `autobuild/reports/T07DS03.review.md` |
+| `docs/contracts/records.md` | §2.4 | `autobuild/reports/T07DS04.review.md` |
+| `docs/contracts/permissions.md`, `docs/contracts/records.md` | permissions §4.1, §4.2; records §6.8, §6.9 | `autobuild/reports/T07DS05.review.md` |
+| `docs/contracts/permissions.md`, `docs/contracts/records.md` | permissions §4.1, §4.2; records §6.8 | `autobuild/reports/T07DS06.review.md` |
+| `docs/contracts/permissions.md`, `docs/contracts/records.md`, `packages/permissions/test/contract/system-importers.allow.json`, `packages/permissions/test/contract/system-importers.test.ts` | permissions §6.1, §6.2; records §6.8, §6.9 | `autobuild/reports/T07DS07.review.md` |
+| `docs/contracts/records.md` | §6.15 (new) | `autobuild/reports/T07DS08.review.md` |
+| `docs/contracts/records.md` | §1.9 (new) | `autobuild/reports/T07DS09.review.md` |
+| `docs/contracts/configuration.md` | §5.5, §5.8 | `autobuild/reports/T07DS15.review.md` |
+
+Not met or not verified: the screens of Q7.68 to Q7.71 and the browser proof of Q7.73 are deferred by owner rule 16 (`autobuild/UI_DEFERRED.md`). No real tenant has the feature `records.formulas`; the plan entry is `docs/HUMAN_TODO.md` item 12.T07D-1.

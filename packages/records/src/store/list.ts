@@ -27,6 +27,7 @@ import {
 import { fits, isMoney } from '../expr/check.ts';
 import { parseExpr } from '../expr/schema.ts';
 import { compileExpr } from '../sql/compile.ts';
+import { FieldNotReadyError, overlayFilling, readinessOf, withReadiness } from './computed.ts';
 import { decodeCursor, encodeCursor, invalidCursor, queryFingerprint } from './cursor.ts';
 import {
   type ReadAccess,
@@ -123,6 +124,7 @@ function sortKeys(access: ReadAccess, sort: unknown, params: unknown[]): SortKey
       f = access.resolve(field);
     } catch (e) {
       if (e instanceof ExprError) throw issue('sort', e.reason);
+      if (e instanceof FieldNotReadyError) throw e.at('sort');
       throw e;
     }
     if (!FIELD_TYPES[f.type].sortable && field !== 'id') throw issue('sort', 'not_sortable');
@@ -290,7 +292,9 @@ function listParts(
 /** records.md §6.2 to §6.5. */
 export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult> {
   const type = typeOf(ctx, q?.typeId);
-  const access = readAccess(ctx, type);
+  // The states of the type's stored computed fields are read once, before the query is resolved:
+  // a `read` field is unknown here, a stored one being recalculated is `field_not_ready` (§2.4).
+  const access = withReadiness(readAccess(ctx, type), await readinessOf(ctx, type));
   const limit = limitOf(q.limit);
   // The refusals, before the database is touched; the SQL text of this call is not used.
   const checked = listParts(ctx, q, type, access, 'check');
@@ -315,7 +319,7 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
   // the guard: nothing a caller is told names a field because the read condition names it.
   const scope = scopeStepOf(type, (ctx.policy.types[type.id] ?? ctx.policy.all)?.read);
 
-  const answer: Answer = await ctx.db.read(async (tx) => {
+  const page = async (tx: TenantReadTx): Promise<Answer> => {
     await readSettings(tx);
     // Every statement below is built here, in the transaction that runs it.
     const parts = listParts(ctx, q, type, access);
@@ -384,11 +388,16 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
     };
     if (scope && readyAll.has(scope.field.id)) return scopedAttempt(tx, choice, scope, run);
     return attempt(tx, choice, run);
+  };
+  const { answer, rows } = await ctx.db.read(async (tx) => {
+    const answer = await page(tx);
+    // A stored computed field being recalculated shows the value computed from the row (4.7).
+    const shown = answer.raw.slice(0, limit).map((r) => toRow(type, r, access));
+    return { answer, rows: await overlayFilling(ctx, tx, type, shown) };
   });
   countIndexPlan(answer.path, answer.fallback);
   const raw = answer.raw;
 
-  const rows = raw.slice(0, limit).map((r) => toRow(type, r, access));
   const last = rows.at(-1);
   const nextCursor =
     raw.length > limit && last

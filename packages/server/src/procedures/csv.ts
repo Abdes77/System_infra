@@ -11,6 +11,10 @@
 // id by the store. The value of a field with `autoNumber` is given by the store, never by the file.
 // Each export writes the audit action and event `records.exported` `{ typeId, rows, truncated }`
 // (design part 10, 2.27).
+// Computed fields (docs/design/part-07.md 2.21, 2.25): the export has a column for each stored one
+// (`save`, `job`) the caller sees, never for one computed on read, which has no stored value; the
+// import drops the column of every computed field the caller sees and names it in `notices`, as
+// the store would drop the value anyway.
 import { commitChange, ForbiddenError, type TenantDb, ValidationError } from '@erp/db';
 import {
   ConflictError,
@@ -23,7 +27,8 @@ import {
   type TypePolicy,
   withoutNumberedRequired,
 } from '@erp/records';
-import { validateValues } from '@erp/records/model';
+import { plansOf } from '@erp/records/formula/server';
+import { type SchemaView, validateValues } from '@erp/records/model';
 import { tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 import { mapped } from './records.ts';
@@ -126,6 +131,17 @@ function visibleFields(type: RecordTypeDef, rule: TypePolicy | undefined): Field
   return type.fields.filter((f) => !hidden.has(f.id));
 }
 
+/** A field whose value is a formula's (any mode): the file never sets it. */
+const isComputed = (field: FieldDef): boolean =>
+  field.computed !== undefined && field.computed !== null;
+
+/** The fields of `fields` without those computed on read (mode `read`): they hold no value. */
+function storedFields(schema: SchemaView, type: RecordTypeDef, fields: FieldDef[]): FieldDef[] {
+  const plans = plansOf(schema).types.get(type.id);
+  if (plans === undefined) return fields;
+  return fields.filter((f) => plans.computed.get(f.id)?.mode !== 'read');
+}
+
 function columnsOf(fields: readonly FieldDef[]): Column[] {
   return fields.flatMap((field): Column[] =>
     field.type === 'money'
@@ -218,7 +234,9 @@ export const csvProcedures = {
       });
       const type = schema.types.find((t) => t.id === input.typeId);
       if (!type) throw new NotFoundError();
-      const columns = columnsOf(visibleFields(type, policyOf(policy, type.id)));
+      const columns = columnsOf(
+        storedFields(schema, type, visibleFields(type, policyOf(policy, type.id))),
+      );
       const lines = [csvLine(['id', ...columns.map((c) => c.header)])];
       let count = 0;
       let truncated = false;
@@ -284,6 +302,7 @@ export const csvProcedures = {
       }
 
       const found: ImportError[] = [];
+      const notices: ImportNotice[] = [];
       let failed = 0;
       const fail = (row: number, field: string | null, message: string) => {
         if (found.length < IMPORT_MAX_ERRORS) found.push({ row, field, message });
@@ -295,9 +314,11 @@ export const csvProcedures = {
         updated,
         failed,
         errors: found,
+        ...(notices.length > 0 ? { notices } : {}),
       });
 
-      // The header: only the columns of visible fields. A hidden field is as unknown as any.
+      // The header: only the columns of visible fields. A hidden field is as unknown as any. The
+      // column of a visible computed field is dropped and named once in `notices`.
       const visible = visibleFields(type, rule);
       const byHeader = new Map<string, Column>();
       for (const column of columnsOf(visible)) byHeader.set(column.header, column);
@@ -318,6 +339,12 @@ export const csvProcedures = {
           ok = false;
         }
         if (!ok) headerBad = true;
+        if (ok && column !== undefined && column !== 'id' && isComputed(column.field)) {
+          if (!notices.some((n) => n.field === column.field.key)) {
+            notices.push({ field: column.field.key, code: 'computed' });
+          }
+          return null;
+        }
         return ok ? (column ?? null) : null;
       });
       if (headerBad) return { ...result(0, 0), failed: 1 };
@@ -365,6 +392,12 @@ export interface ImportError {
   row: number;
   field: string | null;
   message: string;
+}
+
+/** A column the import did not take: `computed`, the column of a computed field. */
+export interface ImportNotice {
+  field: string;
+  code: 'computed';
 }
 
 type Cell = { field: string | null; message: string };
