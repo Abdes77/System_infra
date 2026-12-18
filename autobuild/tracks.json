@@ -694,7 +694,7 @@
     "T02B"
    ],
    "steps_estimate": 11,
-   "state": "running",
+   "state": "merged",
    "branch": "claude/final-build-t10b",
    "session": "session_016VpDmobM2i6AWTcFaR34bm",
    "pr": null,
