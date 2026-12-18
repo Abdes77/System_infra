@@ -133,3 +133,7 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TOBX | TOBXS01 | second look at the review of the scrub patterns (done on Opus at high) | `9467e8e`, `826b93a` |
 | TOBX | TOBXS02 | second look at the independent review (section 12) of the route limiter and `clientIp`, the track session's extra review of the review commit, and the closing repair (done on Opus at high) | `autobuild/archive/TOBX/FABLE_OWED.md` |
 | TOBX | TOBXS04 | second look at the independent review (section 12) of `GET /api/health/ready` (done on Opus at high) | `1df521a`, `5e72599` |
+| TS7A | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TS7A/PLAN_REVIEW.md` |
+| TS7A | TS7AS03 | independent review of roles and `standby:init` (role attributes, publication; spec named Fable; done on Opus at high) | commits of TS7AS03 on `claude/final-build-ts7a` |
+| TS7A | TS7AS06 | independent review of the switch-over database stages (fence, open; spec named Fable; done on Opus at high) | commits of TS7AS06 on `claude/final-build-ts7a` |
+| TS7A | TS7AS11 | end-to-end security review of the standby (roles, publication list, fence, switch order, secrets; spec named Fable; done on Opus at high) | commits of TS7AS11 on `claude/final-build-ts7a` |
