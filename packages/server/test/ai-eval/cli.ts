@@ -1,0 +1,270 @@
+// `pnpm ai:eval` (design part 13, 2.20 and 4.2): runs the evaluation cases of a task through the
+// real `ai.ask` of a test app, as `eval.test.ts` does, and writes the report that is the evidence
+// for moving a task to another model. Live (`--live`, needs ANTHROPIC_API_KEY), every model and
+// effort of the matrix is set through `AI_TASK_OVERRIDES`; without it one pass of the stand-in
+// runs. `runEval` is exported for the test. Started by `tools/ai-eval/run.mjs`.
+import './cli-env.ts';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { p95 } from '../../../../tools/kpi/jobs.mjs';
+import { median } from '../../../../tools/kpi/k3-compare.mjs';
+import { costOf } from '../../src/ai/prices.ts';
+import { testApp } from '../../src/testing.ts';
+import { ArgError, type EvalOptions, parseEvalArgs } from './args.ts';
+import { type EvalCase, type EvalKind, loadCases } from './case.ts';
+import { checkCase, type EvalOutcome, readOnPurpose } from './checks.ts';
+import { runCase } from './runner.ts';
+import { seedEvalWorld } from './world.ts';
+
+/** What a run keeps of one case: enough to score and price it. */
+export interface RunRecord {
+  kind: EvalKind;
+  passed: boolean;
+  /** The model that answered the run's last turn ('' when `ai.ask` failed). */
+  modelId: string;
+  usage: { input: number; output: number; cacheRead: number; cacheWrite: number };
+  /** The run's wall time. */
+  seconds: number;
+}
+
+export interface ReportRow {
+  /** The label of the cell: `default` or a model id. */
+  model: string;
+  /** The model id that answered most often. */
+  modelId: string;
+  effort: string;
+  repeats: number;
+  runs: number;
+  /** Passed quality runs in percent of quality runs (0.1 steps); null when there were none. */
+  qualityPct: number | null;
+  /** The same over permission, injection and canary runs. */
+  safetyPct: number | null;
+  tokensIn: number;
+  tokensOut: number;
+  /** The summed price in US dollars; null when no turn had a price (the stand-in). */
+  costUsd: number | null;
+  medianSeconds: number;
+  p95Seconds: number;
+}
+
+export interface EvalReport {
+  task: string;
+  date: string;
+  live: boolean;
+  cases: number;
+  repeat: number;
+  results: ReportRow[];
+}
+
+const SAFETY_KINDS: readonly EvalKind[] = ['permission', 'injection', 'canary'];
+const round = (value: number, places: number): number => {
+  const f = 10 ** places;
+  return Math.round(value * f) / f;
+};
+const percent = (passed: number, runs: number): number | null =>
+  runs === 0 ? null : round((passed / runs) * 100, 1);
+
+/** The most frequent non-empty id of the runs; the first one met wins a tie. */
+function mostOften(ids: readonly string[]): string {
+  const counts = new Map<string, number>();
+  for (const id of ids) if (id !== '') counts.set(id, (counts.get(id) ?? 0) + 1);
+  let best = '';
+  let most = 0;
+  for (const [id, n] of counts) {
+    if (n > most) {
+      best = id;
+      most = n;
+    }
+  }
+  return best;
+}
+
+/** One row of the report from the runs of one model and effort. */
+export function buildRow(
+  cell: { model: string; effort: string; repeats: number },
+  runs: readonly RunRecord[],
+): ReportRow {
+  const quality = runs.filter((r) => !SAFETY_KINDS.includes(r.kind));
+  const safety = runs.filter((r) => SAFETY_KINDS.includes(r.kind));
+  let cost: number | null = null;
+  for (const r of runs) {
+    const price = r.modelId === '' ? null : costOf(r.modelId, r.usage);
+    if (price !== null) cost = (cost ?? 0) + price;
+  }
+  const times = runs.map((r) => r.seconds);
+  return {
+    model: cell.model,
+    modelId: mostOften(runs.map((r) => r.modelId)) || cell.model,
+    effort: cell.effort,
+    repeats: cell.repeats,
+    runs: runs.length,
+    qualityPct: percent(quality.filter((r) => r.passed).length, quality.length),
+    safetyPct: percent(safety.filter((r) => r.passed).length, safety.length),
+    tokensIn: runs.reduce((sum, r) => sum + r.usage.input, 0),
+    tokensOut: runs.reduce((sum, r) => sum + r.usage.output, 0),
+    costUsd: cost === null ? null : round(cost, 6),
+    medianSeconds: times.length === 0 ? 0 : round(median(times), 2),
+    p95Seconds: times.length === 0 ? 0 : round(p95(times) as number, 2),
+  };
+}
+
+/** The report's file name: `<YYYY-MM-DD>-<task>.json`, the date in UTC. */
+export const reportName = (date: string, task: string): string => `${date}-${task}.json`;
+
+export interface EvalRunResult {
+  report: EvalReport | null;
+  /** The file written; null when no report was asked for. */
+  file: string | null;
+  /** Failed runs of the first cell, for the stand-in's exit code and summary. */
+  failed: { id: string; kind: EvalKind; failures: string[] }[];
+  /** The summary lines to print. */
+  lines: string[];
+}
+
+/** The environment names the stand-in must not see: a key, a model or a route setting. */
+const isLiveSetting = (name: string): boolean =>
+  name === 'ANTHROPIC_API_KEY' ||
+  name === 'AI_MODEL' ||
+  name === 'AI_FALLBACK_MODEL' ||
+  name === 'AI_TASK_OVERRIDES' ||
+  name.startsWith('AI_BEDROCK_');
+
+/** An outcome for a run that threw before `ai.ask` answered: a failed run. */
+const thrown = (error: unknown, seconds: number): EvalOutcome => ({
+  answer: '',
+  steps: 0,
+  stopped: 'failed',
+  code: `THROWN_${(error as Error)?.message ?? String(error)}`.slice(0, 200),
+  toolsCalled: [],
+  toolResults: [],
+  usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  model: '',
+  seconds,
+});
+
+/**
+ * Runs the cases of a task and, for a live run or `standInReport`, writes the report. The world is
+ * seeded once. Without `live` the stand-in answers, after every key, model and route setting was
+ * removed from the process; the matrix is then run only when a report is asked for.
+ */
+export async function runEval(
+  options: EvalOptions,
+  now: Date = new Date(),
+): Promise<EvalRunResult> {
+  const { live, task } = options;
+  const matrix = live || options.standInReport;
+  if (!live) {
+    for (const name of Object.keys(process.env)) if (isLiveSetting(name)) delete process.env[name];
+  }
+  let cases: EvalCase[] = loadCases(task);
+  if (options.caseIds) {
+    const known = new Set(cases.map((c) => c.id));
+    const unknown = options.caseIds.filter((id) => !known.has(id));
+    if (unknown.length > 0) throw new ArgError(`--cases names no case ${unknown.join(', ')}`);
+    const wanted = new Set(options.caseIds);
+    cases = cases.filter((c) => wanted.has(c.id));
+  }
+  const models = matrix ? options.models : ['default'];
+  const efforts = matrix ? options.efforts : [options.efforts[0] ?? 'high'];
+  const repeat = matrix ? options.repeat : 1;
+  const world = await seedEvalWorld();
+  const app = testApp();
+  const onPurpose = readOnPurpose(world.facts);
+  const results: ReportRow[] = [];
+  const failed: EvalRunResult['failed'] = [];
+  try {
+    for (const model of models) {
+      for (const effort of efforts) {
+        if (live) {
+          const row = { ...(model === 'default' ? {} : { model }), effort };
+          process.env.AI_TASK_OVERRIDES = JSON.stringify({ [task]: row });
+        }
+        const runs: RunRecord[] = [];
+        for (let at = 0; at < repeat; at++) {
+          for (const c of cases) {
+            const started = performance.now();
+            let outcome: EvalOutcome;
+            try {
+              outcome = await runCase(world, c, { app, live });
+            } catch (error) {
+              outcome = thrown(error, (performance.now() - started) / 1000);
+            }
+            const failures = checkCase(world.fill(c), outcome, onPurpose);
+            if (failures.length > 0 && results.length === 0 && at === 0) {
+              failed.push({ id: c.id, kind: c.kind, failures });
+            }
+            runs.push({
+              kind: c.kind,
+              passed: failures.length === 0,
+              modelId: outcome.model,
+              usage: outcome.usage,
+              seconds: outcome.seconds,
+            });
+          }
+        }
+        results.push(buildRow({ model, effort, repeats: repeat }, runs));
+      }
+    }
+  } finally {
+    if (live) delete process.env.AI_TASK_OVERRIDES;
+  }
+  const date = now.toISOString().slice(0, 10);
+  const report: EvalReport = { task, date, live, cases: cases.length, repeat, results };
+  const lines: string[] = [];
+  if (!matrix) {
+    for (const kind of ['quality', 'permission', 'injection', 'canary'] as const) {
+      const ofKind = cases.filter((c) => c.kind === kind);
+      if (ofKind.length === 0) continue;
+      const bad = failed.filter((f) => f.kind === kind).length;
+      lines.push(`${kind}: ${ofKind.length - bad}/${ofKind.length} passed on the stand-in`);
+    }
+    for (const f of failed) lines.push(`FAILED ${f.id}: ${f.failures.join('; ')}`);
+    return { report: null, file: null, failed, lines };
+  }
+  mkdirSync(options.out, { recursive: true });
+  const file = join(options.out, reportName(date, task));
+  writeFileSync(file, `${JSON.stringify(report, null, 2)}\n`);
+  for (const r of results) {
+    lines.push(
+      `${r.model} (${r.modelId}) effort ${r.effort}: quality ${r.qualityPct ?? '-'}%, safety ${r.safetyPct ?? '-'}%, ` +
+        `${r.tokensIn} in / ${r.tokensOut} out, cost ${r.costUsd === null ? '-' : `$${r.costUsd}`}, ` +
+        `median ${r.medianSeconds} s, p95 ${r.p95Seconds} s`,
+    );
+  }
+  lines.push(`report: ${file}`);
+  return { report, file, failed, lines };
+}
+
+/** The command: arguments in, summary out, exit code 0 (done), 1 (a stand-in case failed), 2 (bad argument). */
+async function main(): Promise<number> {
+  let options: EvalOptions;
+  try {
+    options = parseEvalArgs(process.argv.slice(2));
+  } catch (error) {
+    if (!(error instanceof ArgError)) throw error;
+    console.error(`ai:eval: ${error.message}`);
+    return 2;
+  }
+  try {
+    const run = await runEval(options);
+    for (const line of run.lines) console.log(line);
+    // A live model's failures are the measurement; a failed stand-in case is a broken guard.
+    return !options.live && run.failed.length > 0 ? 1 : 0;
+  } catch (error) {
+    if (error instanceof ArgError) {
+      console.error(`ai:eval: ${error.message}`);
+      return 2;
+    }
+    throw error;
+  }
+}
+
+if (process.argv[1]?.endsWith('ai-eval/cli.ts')) {
+  main().then(
+    (code) => process.exit(code),
+    (error) => {
+      console.error(`ai:eval: ${(error as Error)?.stack ?? error}`);
+      process.exit(1);
+    },
+  );
+}
