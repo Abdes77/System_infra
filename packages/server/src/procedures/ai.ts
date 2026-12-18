@@ -260,6 +260,7 @@ export const ai = {
     try {
       const outcome = await runAsk(ctx, input.messages, spent).catch((error: unknown) => {
         if (error instanceof ModelUnavailableError) {
+          spent.tokens += error.tokens;
           throw errors.AI_UNAVAILABLE({ data: { reason: error.reason } });
         }
         throw error;

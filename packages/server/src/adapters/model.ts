@@ -110,10 +110,13 @@ export interface TextAnswer {
 /** The route cannot be used (not configured), or the provider is out of reach. */
 export class ModelUnavailableError extends Error {
   readonly reason: 'route' | 'provider';
-  constructor(reason: 'route' | 'provider', message?: string) {
+  /** Tokens spent before the failure: a declined first ask whose fallback ask then failed. */
+  readonly tokens: number;
+  constructor(reason: 'route' | 'provider', message?: string, tokens = 0) {
     super(message ?? `model: the ${reason} is unavailable`);
     this.name = 'ModelUnavailableError';
     this.reason = reason;
+    this.tokens = tokens;
   }
 }
 
@@ -456,7 +459,15 @@ async function runTurn(input: TurnRequest): Promise<ModelTurn> {
   taskSettings(input.task);
   const first = await askOnce(input, route, 'primary');
   if (first.stop !== 'refusal' || !fallbackModel(route)) return first;
-  return afterFallback(first, await askOnce(input, route, 'fallback'));
+  try {
+    return afterFallback(first, await askOnce(input, route, 'fallback'));
+  } catch (error) {
+    // The declined first ask was spent: a failing fallback carries its tokens to the count.
+    if (error instanceof ModelUnavailableError) {
+      throw new ModelUnavailableError(error.reason, error.message, error.tokens + first.tokens);
+    }
+    throw error;
+  }
 }
 
 /** One model turn of a task, with tools. */

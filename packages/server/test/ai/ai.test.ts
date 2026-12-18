@@ -389,6 +389,60 @@ describe('a declined question and an unreachable provider (T13CS02)', () => {
       vi.unstubAllEnvs();
     }
   });
+  it('counts the tokens of a declined first ask when the fallback cannot be reached', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-test');
+    vi.stubEnv('AI_MODEL', 'model-under-test');
+    vi.stubEnv('AI_FALLBACK_MODEL', 'fallback-model');
+    const answers = [
+      () =>
+        new Response(
+          JSON.stringify({
+            id: 'msg_1',
+            type: 'message',
+            role: 'assistant',
+            model: 'model-under-test',
+            content: [],
+            stop_reason: 'refusal',
+            stop_sequence: null,
+            usage: { input_tokens: 30, output_tokens: 2 },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      ...Array.from(
+        { length: 3 },
+        () => () =>
+          new Response(
+            JSON.stringify({
+              type: 'error',
+              error: { type: 'overloaded_error', message: 'Overloaded' },
+            }),
+            {
+              status: 529,
+              headers: { 'content-type': 'application/json', 'retry-after-ms': '0' },
+            },
+          ),
+      ),
+    ];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        const next = answers.shift();
+        if (!next) throw new Error('test: no stubbed answer left');
+        return next();
+      }),
+    );
+    try {
+      const res = await ask(ws.members.admin, 'How many deals do we have?');
+      expect(res.status).toBe(503);
+      expect(res.data.data).toEqual({ reason: 'provider' });
+      expect(answers).toHaveLength(0);
+      expect(metric('ai_requests')).toBe(1);
+      expect(metric('ai_tokens')).toBe(32);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
 });
 
 describe('the tenant of the request is the only one reachable', () => {

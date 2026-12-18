@@ -569,6 +569,26 @@ describe('provider failures (T13CS02)', () => {
     expect((error as Error).message).not.toContain('sk-test');
   });
 
+  it('carries the tokens of a declined first ask when the fallback ask fails on the provider', async () => {
+    live();
+    vi.stubEnv('AI_FALLBACK_MODEL', 'fallback-model');
+    const bodies: Record<string, unknown>[] = [];
+    stubQueue(bodies, [
+      reply('refusal', undefined, { input_tokens: 30, output_tokens: 2 }),
+      ...Array.from({ length: 3 }, () => overloaded(529)),
+    ]);
+    const error = await failure();
+    expect(error).toBeInstanceOf(ModelUnavailableError);
+    expect((error as ModelUnavailableError).reason).toBe('provider');
+    expect((error as ModelUnavailableError).tokens).toBe(32);
+    expect(bodies.map((b) => b.model)).toEqual([
+      'model-under-test',
+      'fallback-model',
+      'fallback-model',
+      'fallback-model',
+    ]);
+  });
+
   it('keeps a refused request (400) and a programming error as they are', async () => {
     live();
     stubQueue(
