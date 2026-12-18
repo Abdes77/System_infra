@@ -696,6 +696,9 @@ runs no online steps.
    are tested.
    - Confirm: you know these screens come after your mockups.
 
+11.T09D-1 (from T09DS02, track T09D) **Check the oRPC OpenAPI packages.** Check `@orpc/openapi` and `@orpc/zod` (version, licence, the default route of a procedure without `.route()`) against the oRPC documentation. The build read the installed 1.17.3 packages (both MIT; `dist` of `@orpc/openapi`: `POST` and `/<group>/<name>` by default) but could not reach the documentation.
+   - Confirm: the documentation agrees, or the difference is written down.
+
 ## 12. Before the first paying customer
 
 12.1 **Owner: the live secret key, only when the first real customer is to pay** (the Stripe
