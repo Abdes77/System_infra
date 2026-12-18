@@ -11,6 +11,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { type DbRole, SealError, UnknownDatabaseError } from '../../src/contract.ts';
 import { DbEnvError, type Env, loadDbEnv } from '../../src/env.ts';
 import * as entry from '../../src/index.ts';
+import { LOCAL_SUPERUSER } from '../../src/local-superuser.ts';
 import {
   CREDENTIAL_TTL_MS,
   databaseUrl,
@@ -22,6 +23,8 @@ import {
   tenantDatabaseIds,
 } from '../../src/registry.ts';
 import { credentialAad, loadSecretKeys, type RingKey, sealSecret } from '../../src/seal.ts';
+import { describeFailure } from '../../src/snapshot-fake.ts';
+import { scrubUrlError, scrubUrlText } from '../../src/url-scrub.ts';
 import {
   createScratch,
   dropScratch,
@@ -357,6 +360,16 @@ describe('no URL and no password in any failure', () => {
     }
   });
 
+  it('scrubs with one rule: scrubUrlError, scrubUrlText and the fake source share it', () => {
+    const { url, password } = madeUrl('client', 'scrub');
+    const text = `connect to ${url} failed; password ${password}`;
+    expect(scrubUrlText(text, [password, ''])).toBe('connect to <url> failed; password <secret>');
+    const error = scrubUrlError(new Error(text), url) as Error;
+    expect(error.message).toBe('connect to <url> failed; password <secret>');
+    const local = `postgresql://u:${LOCAL_SUPERUSER.password}@localhost/x said ${LOCAL_SUPERUSER.password}`;
+    expect(describeFailure(new Error(local))).toBe('<url> said <secret>');
+  });
+
   it('exports the lookups but not databaseUrl or the seams from @erp/db', () => {
     expect(typeof entry.listDatabases).toBe('function');
     expect(typeof entry.tenantDatabaseIds).toBe('function');
@@ -367,6 +380,7 @@ describe('no URL and no password in any failure', () => {
       'resetRegistryCaches',
       'setRegistryClock',
       'scrubUrlError',
+      'scrubUrlText',
     ]) {
       expect(Object.keys(entry)).not.toContain(name);
     }
