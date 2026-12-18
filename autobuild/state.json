@@ -115,7 +115,8 @@
     },
     "T06BS09": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 4,
+      "rescued": true
     },
     "T06BS11": {
       "status": "todo",
@@ -132,6 +133,16 @@
     "T06BS14": {
       "status": "todo",
       "attempts": 0
+    },
+    "T06BS09a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "T06BS09b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -148,12 +159,21 @@
     "T06BS10",
     "T06BS08a",
     "T06BS08b",
-    "T06BS09",
+    "T06BS09a",
+    "T06BS09b",
     "T06BS11",
     "T06BS12",
     "T06BS13",
     "T06BS14"
   ],
   "watchdog": "trig_0173jXZNPPEaMPrKuGiHeRcx",
-  "runner_started_at": "2026-12-17T13:33:21Z"
+  "runner_started_at": "2026-12-17T13:33:21Z",
+  "last_failure": {
+    "id": "T06BS09",
+    "phase": "build",
+    "attempt": 4,
+    "summary": "\"grep -q 'billingAdvanceJob' packages/server/src/cron.ts && test -f packages/server/src/billing/advance-job.ts && test -f packages/server/src/jobs/billing-notice.ts && grep -q 'billing-mail' packages/server/src/emails/locales/en.json && grep -q 'billing-notice:' packages/server/src/jobs/billing-notice.ts\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/T06BS09.build.4.log",
+    "at": "2026-12-18T11:43:52Z"
+  }
 }
