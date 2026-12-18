@@ -190,6 +190,11 @@ export const FEATURES = [
       'Staff may restore this one tenant to a past moment (preview, start, the staff job, the command); off unless staff switch it on for the tenant',
   },
   {
+    key: 'offline.use',
+    description:
+      "Use the app without a connection: an enrolled device keeps the tenant's working sets and the user's changes for a set number of days and sends the changes when the connection returns; off unless granted",
+  },
+  {
     key: 'settings.module',
     description:
       'Module settings: read and change the typed settings modules declare, per workspace; off unless granted',

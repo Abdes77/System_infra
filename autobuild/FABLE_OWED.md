@@ -107,10 +107,22 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TRST1 | merge-fix review | second look at the independent review of the merge review's fixes (record-layout guard and swap recheck, per-page layout recheck in the count) (done on Opus at high) | cbb05d80, 67a4ca9f |
 | TPERF | TPERFS03 | second look at the independent review (`docs/REQUIREMENTS.md` section 12) of the scoped-read change: `orgUnit` reads served through the record index (done on Opus at high; Fable second look owed) | `7f29831d`, `9eeefb1f` |
 | TPERF | TPERFS06a (review) | second look at the review of the change to the isolation test CF-9 (`packages/server/test/isolation/client-functions.test.ts`; reviewed on Opus at high) | `6f962166`, `6fc8ca9b` |
-| TSET | plan review | completeness and architecture critic of the plan ran on Opus at high instead of Fable | `autobuild/archive/TSET/PLAN_REVIEW.md` |
+| T21B | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/T21B/PLAN_REVIEW.md` |
+| T21B | T21BS01 | independent review (section 12, tenant isolation and permissions) planned on Fable, run on Opus at high; Fable second look owed | `653a6fdc`, `5fb1c815` |
+| T21B | T21BS02 | independent review (section 12, tenant isolation and permissions) planned on Fable, run on Opus at high; Fable second look owed | `a184fbc8`, `d9833fcf` |
+| T21B | T21BS03 | independent review (section 12, tenant isolation and permissions) planned on Fable, run on Opus at high; Fable second look owed | `41b83510`, `acafbe46` |
+| T21B | T21BS04 | independent review (section 12, tenant isolation and permissions) planned on Fable, run on Opus at high; Fable second look owed | `cc87e3c4`, `8dd8ea6b` |
+| T21B | T21BS05 | independent review (section 12, tenant isolation and permissions) planned on Fable, run on Opus at high; Fable second look owed | `1f697cd9`, `8b449e62` |
 | TVSP | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/archive/TVSP/PLAN_REVIEW.md` |
 | TVSP | TVSPS04 | review of the shared test setup (`packages/db/src/testing.ts`, `tools/db/global-setup.mjs`, `tools/db/lib.mjs`, `vitest.config.ts`): no review passed its gate (the split test run timed out), so the step is "not reviewed"; a first review is owed, then the Fable look | `git log --oneline --grep '^TVSPS04'`: 7fa01cb1, 09e06ec4 |
 | TVSP | TVSPS05a | second look at the review of the changed isolation and permission test helpers (`packages/server/test/isolation/world.ts`, `packages/server/test/permissions/support.ts`, `packages/permissions/test/matrix/part-03.test.ts`, `packages/server/test/email/tenant-support.ts`; no product code; reviewed on Opus at high, K1 and K2 pass) | 8288033f, f95aecb4 |
+| TS7D | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TS7D/PLAN_REVIEW.md` |
+| TS7D | TS7DS01 | independent review of design part 31, 5.2 (signed bytes, header parsing, constant-time checks, key loading) of `@erp/regions`, done on Opus at high; Fable second look owed | `git log --oneline --grep '^TS7DS01'`: 10e3f71e, 11a2745b |
+| TOBX | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/archive/TOBX/PLAN_REVIEW.md` |
+| TOBX | TOBXS01 | second look at the review of the scrub patterns (done on Opus at high) | `9467e8e`, `826b93a` |
+| TOBX | TOBXS02 | second look at the independent review (section 12) of the route limiter and `clientIp`, the track session's extra review of the review commit, and the closing repair (done on Opus at high) | `autobuild/archive/TOBX/FABLE_OWED.md` |
+| TOBX | TOBXS04 | second look at the independent review (section 12) of `GET /api/health/ready` (done on Opus at high) | `1df521a`, `5e72599` |
+| TSET | plan review | completeness and architecture critic of the plan ran on Opus at high instead of Fable | `autobuild/archive/TSET/PLAN_REVIEW.md` |
 | TSET | TSETS03 | independent review of tenant.module_settings, platform.module_setting_presets and platform_api.module_setting_* (tenant isolation) done on Opus at high; Fable second look owed | autobuild/archive/TSET/FABLE_OWED.md |
 | TSET | TSETS04 | independent review of the settings store and per-request resolver (tenant data path) done on Opus at high; Fable second look owed | autobuild/archive/TSET/FABLE_OWED.md |
 | TSET | TSETS05 | independent review of settings.module.get/set/reset (permissions, grant customize) done on Opus at high; Fable second look owed | autobuild/archive/TSET/FABLE_OWED.md |

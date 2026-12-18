@@ -22,6 +22,7 @@ const folders = [
   'packages/permissions',
   'packages/print',
   'packages/records',
+  'packages/regions',
   'packages/runtime',
   'packages/server',
   'packages/server-admin',
@@ -59,6 +60,7 @@ const allowed = {
   'packages/ui': [T('i18n')],
   'packages/jobs': [T('db')],
   'packages/records': [T('db'), T('formula'), T('money')],
+  'packages/regions': [T('db', { subs: idOnly })],
   'packages/permissions': [T('records', { subs: exprModel }), T('db', { fromSub: 'server' })],
   'packages/config': [
     T('records', { subs: ['expr', 'model', 'formula'] }),
@@ -124,6 +126,7 @@ const allowed = {
     T('einvoice'),
     T('settings-registry'),
     T('tax'),
+    T('regions'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
@@ -137,6 +140,7 @@ const allowed = {
     T('api-contract'),
     T('api-contract-admin'),
     T('settings-registry'),
+    T('regions'),
   ],
   'packages/blocks-staff': [T('blocks')],
   // Browser-safe settings declarations (design part 37, M6): money, and only the canonical JSON
@@ -155,7 +159,7 @@ const staff = [
   'apps/admin',
 ];
 // No app imports the worker entry, nor a server-only package (browser code).
-const serverOnly = ['apps/worker', 'packages/egress', 'packages/einvoice'];
+const serverOnly = ['apps/worker', 'packages/egress', 'packages/einvoice', 'packages/regions'];
 for (const f of folders) {
   if (f === 'apps/client') {
     allowed[f] = folders
