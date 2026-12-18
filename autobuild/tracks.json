@@ -2517,7 +2517,7 @@
    "groups": "part 37 recycled modules (owner, 10 December 2026)",
    "needs": [],
    "steps_estimate": 14,
-   "state": "running",
+   "state": "merged",
    "priority": 4,
    "branch": "claude/final-build-tsch",
    "session": "session_016VpDmnubc6Uf4fWBo5w83n",
