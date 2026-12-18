@@ -54,7 +54,10 @@ export const records = {
     mapped(errors, () => tenantContext(context).store.get(input.typeId, input.id)),
   ),
   totals: impl.records.totals.handler(({ input, context, errors }) =>
-    mapped(errors, () => tenantContext(context).store.totals(input)),
+    mapped(errors, () => {
+      const { fresh, ...query } = input;
+      return tenantContext(context).store.totals(query, fresh === undefined ? {} : { fresh });
+    }),
   ),
   labels: impl.records.labels.handler(({ input, context, errors }) =>
     mapped(errors, () => tenantContext(context).store.labels(input.typeId, input.ids)),
