@@ -300,8 +300,8 @@
       }
     },
     {
-      "id": "T21AS03",
-      "title": "Order, rebasing, outcomes and old items",
+      "id": "T21AS03a",
+      "title": "Order, rebasing, outcomes and old items (replan)",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
@@ -318,7 +318,8 @@
         "pnpm test packages/runtime/test/offline",
         "for m in next markSending settle resolveConflict discard retry counts subscribe; do grep -qE \"\\b$m\\(\" packages/runtime/src/offline/queue.ts || { echo \"queue.ts lacks $m\"; exit 1; }; done && test -f packages/runtime/test/offline/queue-order.test.ts",
         "! grep -rnE \"indexedDB|IDBDatabase|XMLHttpRequest|fetch\\(|from 'react'|@tanstack|@erp/api-contract|localStorage\" packages/runtime/src/offline && ! grep -rnE \"locales/|en\\.json\" packages/runtime/src/offline && test -z \"$(find packages/runtime/src/offline -name '*.tsx')\"",
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T21A\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':(exclude)docs/acceptance' THIRD_PARTY.md | awk '$2 != 0 { print \"lines removed: \" $3; bad = 1 } END { exit bad }'"
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T21A\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':(exclude)docs/acceptance' THIRD_PARTY.md | awk '$2 != 0 { print \"lines removed: \" $3; bad = 1 } END { exit bad }'",
+        "test \"$(git show HEAD:packages/runtime/test/offline/queue-merge.test.ts | grep -cE '^\\s*(it|test)(\\.each)?\\(')\" -le \"$(grep -cE '^\\s*(it|test)(\\.each)?\\(' packages/runtime/test/offline/queue-merge.test.ts)\""
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -396,7 +397,6 @@
         "packages/i18n",
         "packages/runtime/src/index.ts",
         "packages/runtime/test/offline/storage.test.ts",
-        "packages/runtime/test/offline/queue-merge.test.ts",
         "packages/runtime/test/offline/texts.test.ts"
       ],
       "review": {
@@ -526,7 +526,7 @@
       "effort": "high",
       "why": "Timers, a time-out race, one-send-at-a-time, the verify follow-up and the stop/pause/resume paths are concurrency work that fake-clock tests can prove but a weaker model tends to get subtly wrong, so opus at high with an opus review at high.",
       "depends_on": [
-        "T21AS03",
+        "T21AS03a",
         "T21AS04"
       ],
       "covers": [
@@ -636,7 +636,7 @@
       "why": "Extracting insertRow's placement rule without changing it and laying the queue over records, lists and labels without mutating input need judgment, so opus at high with an opus review at high.",
       "depends_on": [
         "T21AS01",
-        "T21AS03"
+        "T21AS03a"
       ],
       "covers": [
         "Q21.9"

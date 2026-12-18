@@ -27,7 +27,8 @@
     },
     "T21AS03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "T21AS04": {
       "status": "todo",
@@ -60,12 +61,17 @@
     "T21AS10": {
       "status": "todo",
       "attempts": 0
+    },
+    "T21AS03a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
     "T21AS01",
     "T21AS02",
-    "T21AS03",
+    "T21AS03a",
     "T21AS04",
     "T21AS05",
     "T21AS06a",
@@ -76,5 +82,13 @@
     "T21AS10"
   ],
   "watchdog": "trig_01LLwCBafDTyPiCoQNucPqqJ",
-  "runner_started_at": "2026-12-18T08:04:40Z"
+  "runner_started_at": "2026-12-18T08:04:40Z",
+  "last_failure": {
+    "id": "T21AS03",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T21AS03.md) says:\nT21AS03 \"Order, rebasing, outcomes and old items\" is built completely, but one \"Done when\" item cannot hold. The frozen T21AS02 test `packages/runtime/test/offline/queue-merge.test.ts` (listed under \"Do not change\") contradicts two rules that this brief requires. As long as that file stays frozen, `pnpm test packages/runtime/test/offline` cannot pass \"with T21AS02's tests unchanged\".\n\n## What is wrong with the frozen file\n\n1. **Every item it builds is already old.** Line 19 sets `const T0 = Date.UTC(2026, 11, 1, 9, 0, 0);` and line 20 sets `NOW = Date.UTC(2026, 11, 18, 12, 0, 0)`. `item()` gives every item `madeAt: T0`, which is 17 days before `NOW`. This brief (Q21.5, design 2.11) says a `pending` or `held` item more than `QUEUE_SEND_AFTER_DAYS` (13) days old must be shown as `old` by `items()`, may not be merged into by `enqueue`, and holds the later items of its record. The file expects these 17-day-old items to be `pending`, to take merges, and to come back unchanged from `items()`. That gives 45 failures, including the merge table, \"a merge at 1000 items succeeds\", \"items() answers copies\" and the reload case.\n   **Fix:** set `T0` inside the 13 days, for example `Date.UTC(2026",
+    "log": null,
+    "at": "2026-12-18T09:28:37Z"
+  }
 }
