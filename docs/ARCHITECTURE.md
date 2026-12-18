@@ -1632,6 +1632,19 @@ Compatibility (S078): `pnpm contract:export` writes `contracts/<date>-<buildId>.
 `pnpm check:contract` fails when the current contract removes or renames a procedure or
 field, or adds a required input, relative to any export of the last 30 days.
 
+Public API (track T09D): a procedure whose meta has `publicApi: true` is public; the rule (scope
+`tenant`, no `grant`, not `lockExempt`) is in `packages/api-contract/src/meta.ts`. `src/public.ts`
+holds `PUBLIC_API_VERSION` (`v1`), `publicPaths` (the dotted paths of the marked procedures) and
+`publicContract` (the contract cut down to them, with the same leaf objects). The check `public-api`
+(`tools/checks/public-api.mjs`) fails on a mark that breaks the rule, on a committed document that
+differs from the generated one, and on a path that is not `POST /<group>/<name>`. `pnpm api:openapi`
+(`tools/api/openapi.mjs`, `@orpc/openapi`) writes `packages/api-contract/openapi/v1.json`. The route
+`GET /api/v1/openapi.json` (`packages/server/src/routes/openapi.ts`, stage `open`) serves it,
+imported through the subpath `@erp/api-contract/openapi/v1.json`, never from the package index.
+`pnpm contract:export` also writes `contracts/<date>-<build id>-public.json`, and `pnpm check:contract`
+keeps the public procedures for 365 days from such an export. The feature key is `api.keys`; the keys
+and the `/api/v1` handler come with track T09A. Policy for callers: `docs/API.md`.
+
 Track T07A adds three feature keys, `notifications.inbox`, `notifications.email` and `notifications.push`: all off, in no plan until the owner decides (`docs/HUMAN_TODO.md`, T07AS15). The rows of `notifications`, `people` and `push` above were added by the procedure steps; section 23 describes them.
 
 Device procedures (feature `device.copy`, track T13A; `packages/api-contract/src/contract/device.ts`):
@@ -2216,6 +2229,7 @@ codes and totals only.
 - **API compatibility.** `pnpm contract:export` writes `contracts/<date>-<build id>.json` and
   `…-admin.json`; `pnpm check` (contract) compares the current contracts with every export of
   the last 30 days (section 10).
+  `-public.json` exports hold the public procedures and are compared for 365 days (section 10).
 
 ## 15. Migrations and rehearsals
 

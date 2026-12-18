@@ -2767,3 +2767,16 @@ T02BS16: catalog key records.count.capped is "{{count}}+" (double braces as the 
 - T09DS04: the route serves `JSON.stringify(doc)` computed once at module load, imported through the new subpath export `@erp/api-contract/openapi/v1.json` (never from the package index), so the one esbuild function bundle carries it and the client bundle does not.
 - T09DS04: `OPENAPI_HEADERS` is exported (as `MANIFEST_HEADERS` is): content-type `application/json`, `cache-control: public, max-age=300`, `x-content-type-options: nosniff`; no `vary`, since the answer does not differ by hostname; no row in `OPEN_ROUTE_LIMITS` and no feature key, as the brief says.
 - T09DS04: the test uses the full `routes` list without a database; the POST test only asserts the document is not answered (status not 200 and no document text), as the status depends on app-level method handling.
+- T09D plan: the public API is plain JSON at `/api/v1/<group>/<name>`, made from the same contract as the apps, not a second one (design 2.3).
+- T09D plan: only procedures marked `publicApi: true` are public, and the mark has a rule: scope `tenant`, no `grant`, not `lockExempt` (design 2.4).
+- T09D plan: the routes are fixed as `POST /<group>/<name>`, and the OpenAPI document is committed at `packages/api-contract/openapi/v1.json` and checked by `public-api` (design 2.5).
+- T09D plan: public procedures are kept for 365 days by the existing contract check, through the `-public` export (design 2.6).
+- T09D plan: `frozen:reviewed` stays out of the acceptance `accept:run` list; T09DS05 runs `frozen.mjs --reviewed` itself and has a fallback if it cannot.
+- T09D plan: the reference page (Q9.8) is deferred to the owner's mockups (`autobuild/UI_DEFERRED.md`).
+- T09D plan: no `-public` export is committed by the track; the first is written on main after the merge, so parallel tracks are not bound to today's contract for 365 days.
+- T09D plan: the document is imported through the subpath export `@erp/api-contract/openapi/v1.json`, never from the package index, so the client bundle does not carry it.
+- T09D plan: the `pins.mjs` lines for `@orpc/openapi` and `@orpc/zod` and the `biome.json` exclusion of `packages/api-contract/openapi` are part of the track (the file is generated, never reformatted).
+- T09D plan: `api.keys` stays out of the test plans in T09DS01 (granted by override, like the other keys added later).
+- T09DS06: the documents are written from the code as built: the error table lists the ten `ERROR_CODES` of `errors.ts` with the statuses of `v1.json`; `RATE_LIMITED` and `QUOTA_EXCEEDED` are described as arriving with T06C and T09A and are not in `v1.json` yet.
+- T09DS06: the HOWTO "After merging main" item is number 6 and the RUNBOOK release item is number 7, after the existing items, so no existing line changed.
+- T09DS06: the BUILD_REPORT readings come from `docs/acceptance/suites.json` (last gate run of T09DS05); no step review was dropped (`autobuild/state.json`).

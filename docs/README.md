@@ -35,6 +35,7 @@ The launch checklist, `docs/HUMAN_TODO.md`, is work to do that follows from leve
 | `ARCHITECTURE.md` | How the built platform works. |
 | `FORMULAS.md` | The formula language as built: syntax, types, functions, money, limits and error codes. |
 | `contracts/` | The exact rules of tenancy, records, permissions and configuration, pinned by frozen tests. |
+| `API.md` | The public API: operations, authentication, limits, errors and the versioning rule. |
 | `BLOCKS.md` | The block types and their settings. |
 | `WORKFLOWS.md` | The workflow format: every member, what formulas may name, templates, limits and issue codes. |
 | `DECISIONS.md` | Choices made while building, one line each; the owner's launch decisions at the end. |
