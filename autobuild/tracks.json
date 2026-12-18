@@ -1922,7 +1922,7 @@
         "T04"
       ],
       "steps_estimate": 9,
-      "state": "ready",
+      "state": "merged",
       "branch": "claude/final-build-t19w",
       "session": "session_01LiNex3vzVmr3w7MDV5PY5s",
       "pr": null,
@@ -1931,7 +1931,8 @@
       "ui_only": true,
       "prev_state": "prepared",
       "owner": "chain-b",
-      "started": "2026-12-17T10:37Z"
+      "started": "2026-12-17T10:37Z",
+      "merged": "c6e12610 (PR #54)"
     },
     {
       "id": "T20A",

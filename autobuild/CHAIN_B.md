@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-18 01:22: T19W merged (PR #54, c6e12610) after its re-run gate passed (autobuild/merge-checks/T19W.md). T09B asked to merge main once more; its gate is next.
+
 - 2026-12-18 00:10: T19W gate (main 7eb22a96 + 47944dc): verify failed on one test that T19W does not touch, `tools/db/prune-test-tenants.test.ts` "touches no tenant inside a cutoff ... (d)" (expected `second.failed` 0, got 1). The file passed 3 of 3 runs alone in the same clean copy. Decision: count it as a flake of main under full-suite load (T19W reported a similar 40P01 deadlock in connectors/call.test.ts) and re-run the whole gate. Neither test is changed or skipped. If it fails again, T19W waits and the flake is reported to the owner as a repair for main.
 
 - 2026-12-17 23:50: T21B merged (PR #55, 7eb22a96) after two full clean-copy gates and a verify of its readings-only head (autobuild/merge-checks/T21B.md). T09D started (session_01LiNex2fcFnq5Je3BApFgHH). T19W (PR #54) and T09B (PR #56) passed their static checks; both merge main again and wait for their gate, T19W first. Decision: one gate at a time, because two clean copies would fight over ports and CPU and slow verify toward 1,000 s; tracks are told to push nothing after "ready to merge".
