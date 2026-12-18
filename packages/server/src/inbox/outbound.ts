@@ -20,17 +20,41 @@
 //      `inbox.send { messageId }` and, for a member's send, the lead's `unread_count` set to 0.
 // A crash after step 1 leaves a `queued` row without a record (the sweeper of TINBS12 deletes
 // it); after step 2 a `queued` row with its record and no event (the sweeper queues it again).
+// TINB3S06: an optional last argument `{ within: { check, apply, events? } }` runs more of the
+// caller's work inside step 1's change (the reply job's checks and turn row), for drafts too;
+// without it nothing changes for the callers before it.
+// TINB3S07 (QINB.47, QINB.53, KINB7): a member's message holds the lead in step 1's change, the
+// one that writes its row: `pauseLead` (reason `member`, by the member) on every open thread of
+// the lead, and the conversation's `handled_through_seq` set to its `message_seq`, so a later
+// release does not answer what the member answered. A record the store refuses undoes the hold
+// with the row (when nothing changed it since). The bound `ai_state` shows `paused` after the
+// call when the tenant's AI is on.
+// TINB3S09 (the open point of the S07 review): a member's call that gives its `policy` is refused
+// (`ForbiddenError`) before step 1 when the policy grants no create right on messages at all, so a
+// member who reads the conversation but may not write messages never holds the lead, not even for
+// the moment before the store refuses the record (a crash then would leave the hold).
 // The conversation's and the lead's `last_message_*` and `last_channel` are not written here (a
 // member's store may not update system-owned fields): the send job writes them through
 // `inboxRecords`. No message text reaches an error, an audit row or an event.
-import { type Actor, commitChange, type Json, type TenantDb, ValidationError } from '@erp/db';
+import {
+  type Actor,
+  commitChange,
+  ForbiddenError,
+  type Json,
+  type OutboxEvent,
+  type TenantDb,
+  type TenantWriteTx,
+  ValidationError,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { jobEvent } from '@erp/jobs';
-import { NotFoundError, type RecordStore, type ValuesPatch } from '@erp/records';
+import { type AccessPolicy, NotFoundError, type RecordStore, type ValuesPatch } from '@erp/records';
+import { readAiSettings } from './ai/settings.ts';
 import type { InboxBindings } from './binding.ts';
 import { readBinding } from './binding.ts';
+import { mirrorAiStates, type PauseResult, pauseLead } from './handoff/locks.ts';
 import { MAX_OUTBOUND_PER_CHANNEL_PER_DAY } from './limits.ts';
-import { InboxBindingError } from './records.ts';
+import { InboxBindingError, inboxRecords } from './records.ts';
 import { MAX_PAYLOAD_BYTES } from './stage.ts';
 import { inboxText } from './text.ts';
 
@@ -80,6 +104,34 @@ export interface QueuedOutbound {
   state: 'queued' | 'draft';
   /** True when `input.commandId` named an earlier message, which is answered unchanged. */
   replayed?: boolean;
+}
+
+/**
+ * More of the caller's work in step 1's transaction (TINB3S06: the reply job's turn). `check`
+ * runs in `validate`, after the input checks: it may lock rows and throws to write nothing.
+ * `apply` runs in `apply`, after the row is inserted, with its message id and state. `events`,
+ * when given, adds events to step 1's. Used for drafts too.
+ */
+export interface OutboundWithin {
+  check(tx: TenantWriteTx): Promise<void>;
+  apply(tx: TenantWriteTx, row: { messageId: string; state: 'queued' | 'draft' }): Promise<void>;
+  events?(): OutboxEvent[];
+}
+
+export interface QueueOutboundOptions {
+  within?: OutboundWithin;
+  /**
+   * The policy `store` was built with (a member's `ctx.policy`). Given, a policy without the create
+   * right on the message type is refused before anything is written (no row, no hold); a create
+   * rule with a condition is the store's to decide in step 2.
+   */
+  policy?: AccessPolicy;
+}
+
+/** Whether `policy` lets its holder create a record of `typeId` at all (a condition aside). */
+function mayCreateAny(policy: AccessPolicy, typeId: string): boolean {
+  const rule = policy.types[typeId] ?? policy.all;
+  return rule?.create?.allow === true;
 }
 
 /** Thrown inside step 1 when the command id is taken by an earlier row: nothing is written. */
@@ -153,8 +205,10 @@ export async function queueOutbound(
   actor: Actor,
   input: QueueOutboundInput,
   store: RecordStore,
+  options: QueueOutboundOptions = {},
 ): Promise<QueuedOutbound> {
   const { conversationId, author, text, draft } = checkInput(actor, input);
+  const within = options.within;
   const binding = await readBinding(db);
   if (!binding.bindings) {
     throw binding.issues.length > 0
@@ -167,6 +221,10 @@ export async function queueOutbound(
   // The writer must see the conversation: a member's store answers only what they may read.
   if (!(await store.get(bindings.inbox_conversation.typeId, conversationId))) {
     throw new NotFoundError();
+  }
+  // A writer without the create right on messages writes nothing, a member's hold included.
+  if (options.policy && !mayCreateAny(options.policy, bindings.inbox_message.typeId)) {
+    throw new ForbiddenError();
   }
 
   const given = input.commandId;
@@ -182,6 +240,8 @@ export async function queueOutbound(
   const messageId = newId();
   const commandId = given ?? newId();
   const state = draft === undefined ? 'queued' : 'draft';
+  /** A member's hold of the lead, written in step 1 (undone with the row if the store refuses). */
+  let hold: MemberHold | null = null;
 
   // 1. The row with its ids, before the record.
   try {
@@ -214,7 +274,10 @@ export async function queueOutbound(
             throw new ValidationError([{ path: 'draft', code: 'too_large' }]);
           }
         }
-        if (state === 'draft') return;
+        if (state === 'draft') {
+          await within?.check(tx);
+          return;
+        }
         // One writer per channel at a time, so two sends cannot both pass the last free place.
         await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
           `inbox.outbound:${tx.tenantId}:${thread.channelId}`,
@@ -237,6 +300,7 @@ export async function queueOutbound(
             },
           ]);
         }
+        await within?.check(tx);
       },
       apply: async (tx) => {
         await tx.query(
@@ -256,10 +320,21 @@ export async function queueOutbound(
             draft === undefined ? null : JSON.stringify(draft),
           ],
         );
+        if (author === 'member' && actor.userId) {
+          hold = await holdForMember(tx, conversationId, actor.userId);
+        }
+        await within?.apply(tx, { messageId, state });
       },
-      audit: () => ({ conversationId, channelId: thread.channelId, author, state }),
+      audit: () => ({
+        conversationId,
+        channelId: thread.channelId,
+        author,
+        state,
+        ...(hold ? { pausedAt: hold.pause.pausedAt } : {}),
+      }),
       events: () => [
         { topic: INBOX_MESSAGE_RESERVED, payload: { messageId, conversationId, state } },
+        ...(within?.events?.() ?? []),
       ],
     });
   } catch (error) {
@@ -279,7 +354,7 @@ export async function queueOutbound(
   } catch (error) {
     // The record exists all the same (the store answered a replay): that is success.
     if (!(await existing(store, typeId, messageId))) {
-      await release(db, actor, messageId);
+      await release(db, actor, messageId, hold);
       throw error;
     }
   }
@@ -305,7 +380,95 @@ export async function queueOutbound(
       events: () => [jobEvent(INBOX_SEND_JOB, { messageId })],
     });
   }
+  if (hold) await mirrorHold(db, actor, (hold as MemberHold).pause);
   return { messageId, commandId, state };
+}
+
+/** A member's hold of the lead and the conversation's `handled_through_seq` before and after. */
+interface MemberHold {
+  pause: PauseResult;
+  conversationId: string;
+  handledBefore: number;
+  handledAfter: number;
+}
+
+/**
+ * Step 1, a member's message: holds the lead (`pauseLead`, reason `member`) and marks the
+ * conversation answered through its `message_seq` (the thread is locked by `pauseLead`).
+ */
+async function holdForMember(
+  tx: TenantWriteTx,
+  conversationId: string,
+  userId: string,
+): Promise<MemberHold> {
+  const pause = await pauseLead(tx, { conversationId, reason: 'member', by: userId });
+  const [row] = await tx.query<{ before: number; after: number }>(
+    `update tenant.inbox_threads t
+        set handled_through_seq = greatest(t.handled_through_seq, t.message_seq),
+            updated_at = now()
+       from (select handled_through_seq from tenant.inbox_threads
+              where tenant_id = $1::uuid and conversation_id = $2::uuid) o
+      where t.tenant_id = $1::uuid and t.conversation_id = $2::uuid
+      returning o.handled_through_seq as before, t.handled_through_seq as after`,
+    [tx.tenantId, conversationId],
+  );
+  return {
+    pause,
+    conversationId,
+    handledBefore: Number(row?.before ?? 0),
+    handledAfter: Number(row?.after ?? 0),
+  };
+}
+
+/**
+ * Undoes a member's hold whose message row is removed again, inside that change: each thread
+ * gets its hold back, and the conversation its `handled_through_seq`, where nothing changed
+ * them since the hold was written.
+ */
+async function undoHold(tx: TenantWriteTx, hold: MemberHold): Promise<void> {
+  const before = new Map(hold.pause.before.map((h) => [h.conversationId, h]));
+  for (const after of hold.pause.after) {
+    const was = before.get(after.conversationId);
+    if (!was) continue;
+    await tx.query(
+      `update tenant.inbox_threads
+          set ai_paused_until = $3::timestamptz, ai_paused_reason = $4, ai_paused_by = $5::uuid,
+              updated_at = now()
+        where tenant_id = $1::uuid and conversation_id = $2::uuid
+          and ai_paused_until = $6::timestamptz and ai_paused_reason is not distinct from $7
+          and ai_paused_by is not distinct from $8::uuid`,
+      [
+        tx.tenantId,
+        after.conversationId,
+        was.until,
+        was.reason,
+        was.by,
+        after.until,
+        after.reason,
+        after.by,
+      ],
+    );
+  }
+  await tx.query(
+    `update tenant.inbox_threads set handled_through_seq = $3, updated_at = now()
+      where tenant_id = $1::uuid and conversation_id = $2::uuid and handled_through_seq = $4`,
+    [tx.tenantId, hold.conversationId, hold.handledBefore, hold.handledAfter],
+  );
+}
+
+/**
+ * After a member's hold: the bound `ai_state` shows `paused`, when the tenant's AI is on. Also
+ * used by `inbox.conversations.takeOver` (`./ai/drafts.ts`).
+ */
+export async function mirrorHold(db: TenantDb, actor: Actor, pause: PauseResult): Promise<void> {
+  if (pause.conversationIds.length === 0) return;
+  try {
+    if (!(await readAiSettings(db)).settings.enabled) return;
+    const records = await inboxRecords(db.tenantId, { requestId: actor.requestId });
+    await mirrorAiStates(records, pause.conversationIds, 'paused');
+  } catch {
+    // Best effort: the thread rows hold the truth.
+  }
 }
 
 /** The input checked; the text trimmed. Nothing of the text is put in an issue. */
@@ -382,10 +545,18 @@ function messageValues(
     [f.kind]: 'text',
     [f.body]: text,
   };
-  const preview = cut(text.replace(/\s+/gu, ' ').trim(), PREVIEW_MAX);
+  const preview = outboundPreview(text);
   if (preview) values[f.preview] = preview;
   if (author === 'member' && actor.userId) values[f.author_user] = actor.userId;
   return values as ValuesPatch;
+}
+
+/**
+ * The record's `preview` of an outbound text: its white space folded, cut to `PREVIEW_MAX`
+ * characters (also for an approved draft whose text a member edited, `./ai/drafts.ts`).
+ */
+export function outboundPreview(text: string): string {
+  return cut(text.replace(/\s+/gu, ' ').trim(), PREVIEW_MAX);
 }
 
 /** Whether the store answers the record; a read it refuses counts as none. */
@@ -402,7 +573,12 @@ async function existing(store: RecordStore, typeId: string, id: string): Promise
  * A failure here leaves the row to the sweeper (it deletes a `queued` row without a record); the
  * store's refusal is what the caller gets either way.
  */
-async function release(db: TenantDb, actor: Actor, messageId: string): Promise<void> {
+async function release(
+  db: TenantDb,
+  actor: Actor,
+  messageId: string,
+  hold: MemberHold | null,
+): Promise<void> {
   try {
     await commitChange(db, {
       actor,
@@ -411,12 +587,14 @@ async function release(db: TenantDb, actor: Actor, messageId: string): Promise<v
       authorize: async () => {},
       validate: async () => {},
       apply: async (tx) => {
-        await tx.query(
+        const removed = await tx.query(
           `delete from tenant.inbox_messages
             where tenant_id = $1::uuid and message_id = $2::uuid and direction = 'out'
-              and state in ('queued', 'draft')`,
+              and state in ('queued', 'draft')
+            returning message_id`,
           [tx.tenantId, messageId],
         );
+        if (hold && removed.length > 0) await undoHold(tx, hold);
       },
       audit: () => ({}),
       events: () => [{ topic: INBOX_MESSAGE_RELEASED, payload: { messageId } }],

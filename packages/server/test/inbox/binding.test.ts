@@ -25,6 +25,7 @@ import {
   readBinding,
   resolveBinding,
   staleKeys,
+  withoutGoneOptional,
 } from '../../src/inbox/binding.ts';
 import { seedTenant } from '../../src/testing.ts';
 
@@ -35,6 +36,7 @@ const MESSAGE = `${P}000000036002`;
 const LEAD = `${P}000000036003`;
 const DEAL = `${P}000000000103`;
 const LEAD_PHONE = `${P}000000036303`;
+const AI_STATE = `${P}000000036110`;
 const actor = { userId: null, staffId: null, requestId: 'inbox-binding-test' };
 const unique = (p: string) => `${p}${Math.random().toString(36).slice(2, 8)}`;
 
@@ -134,6 +136,32 @@ describe('resolveBinding', () => {
     ]);
   });
 
+  it('binds the optional ai_state when the type has a choice field of that key (TINB3S01)', () => {
+    const { bindings, issues } = resolveBinding(crmSchema());
+    expect(issues).toEqual([]);
+    expect(bindings?.inbox_conversation.fields.ai_state).toBe(AI_STATE);
+  });
+
+  it('leaves ai_state unbound without an issue when it is missing', () => {
+    const schema = changed((s) => {
+      const conversation = typeOf(s, 'inbox_conversation');
+      conversation.fields = conversation.fields.filter((f) => f.key !== 'ai_state');
+    });
+    const { bindings, issues } = resolveBinding(schema);
+    expect(issues).toEqual([]);
+    expect(bindings?.inbox_conversation.fields).not.toHaveProperty('ai_state');
+    expect(bindings?.inbox_conversation.fields.subject).toBe(`${P}000000036101`);
+  });
+
+  it('leaves an ai_state of another field type unbound without an issue', () => {
+    const schema = changed((s) => {
+      fieldOf(s, 'inbox_conversation', 'ai_state').type = 'text';
+    });
+    const { bindings, issues } = resolveBinding(schema);
+    expect(issues).toEqual([]);
+    expect(bindings?.inbox_conversation.fields).not.toHaveProperty('ai_state');
+  });
+
   it('finds the types by key, wherever they are and whatever else the type has', () => {
     const schema = changed((s) => {
       s.types.reverse();
@@ -145,6 +173,29 @@ describe('resolveBinding', () => {
 
 describe('staleKeys', () => {
   const bindings = resolveBinding(crmSchema()).bindings as InboxBindings;
+
+  it('a binding without ai_state, or with its field gone or retyped, is not stale', () => {
+    const before = structuredClone(bindings);
+    delete before.inbox_conversation.fields.ai_state;
+    expect(staleKeys(before, crmSchema())).toEqual([]);
+    const gone = changed((s) => {
+      const conversation = typeOf(s, 'inbox_conversation');
+      conversation.fields = conversation.fields.filter((f) => f.key !== 'ai_state');
+    });
+    expect(staleKeys(bindings, gone)).toEqual([]);
+    expect(withoutGoneOptional(bindings, gone).inbox_conversation.fields).not.toHaveProperty(
+      'ai_state',
+    );
+    const retyped = changed((s) => {
+      fieldOf(s, 'inbox_conversation', 'ai_state').type = 'text';
+    });
+    expect(staleKeys(bindings, retyped)).toEqual([]);
+    expect(withoutGoneOptional(bindings, retyped).inbox_conversation.fields).not.toHaveProperty(
+      'ai_state',
+    );
+    // Still bound while it fits.
+    expect(withoutGoneOptional(bindings, crmSchema())).toEqual(bindings);
+  });
 
   it('compares ids only: renamed keys and labels change nothing', () => {
     const renamed = changed((s) => {
@@ -300,6 +351,31 @@ describe('bindInbox and readBinding', () => {
     expect((refused as ValidationError).issues).toEqual([
       { path: 'lead.phone', code: 'inbox_field_missing' },
     ]);
+  });
+
+  it('a binding stored before ai_state stays valid, and a gone ai_state is unbound, not stale', async () => {
+    const bindings = structuredClone(resolveBinding(crmSchema()).bindings) as InboxBindings;
+    const before = structuredClone(bindings);
+    delete before.inbox_conversation.fields.ai_state;
+    await asMigrator(
+      'update tenant.inbox_settings set bindings = $2::jsonb where tenant_id = $1::uuid',
+      [db.tenantId, JSON.stringify(before)],
+    );
+    expect(await readBinding(db, crmSchema())).toEqual({
+      bindings: before,
+      stored: before,
+      issues: [],
+    });
+    await asMigrator(
+      'update tenant.inbox_settings set bindings = $2::jsonb where tenant_id = $1::uuid',
+      [db.tenantId, JSON.stringify(bindings)],
+    );
+    expect((await readBinding(db, crmSchema())).bindings).toEqual(bindings);
+    const gone = changed((s) => {
+      const conversation = typeOf(s, 'inbox_conversation');
+      conversation.fields = conversation.fields.filter((f) => f.key !== 'ai_state');
+    });
+    expect(await readBinding(db, gone)).toEqual({ bindings: before, stored: bindings, issues: [] });
   });
 
   it('a stored binding that lacks a key of INBOX_FIELD_KEYS is stale at that key', async () => {

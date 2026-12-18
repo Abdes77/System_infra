@@ -5,7 +5,9 @@
 // stores the ids in the module's settings row (`tenant.<module>_settings.bindings`). From then on
 // only the stored ids are used: a renamed label or key changes nothing, and an id that is gone
 // from the published schema makes the binding stale, which stops the module's writes until an
-// administrator binds again.
+// administrator binds again. A field rule marked `optional` (the inbox's `ai_state`, TINB3) is
+// bound when the type has a field of its key and type, and is otherwise left out without an issue;
+// it never makes a binding stale, and `readByKeys` drops it when its stored id no longer fits.
 //
 // The module is generic over the type keys, the field rules and the prefix of the issue codes
 // (`inbox` gives `inbox_type_missing`, `inbox_field_missing`, `inbox_field_type`,
@@ -29,6 +31,8 @@ import type {
 export interface FieldRule<K extends string = string> {
   type: FieldTypeKey;
   target?: K;
+  /** Bound when present and fitting; missing, of another type or gone: unbound, no issue. */
+  optional?: true;
 }
 
 /** Per type key: field key → the rule the field must meet. */
@@ -117,7 +121,11 @@ export function resolveByKeys<K extends string, P extends string>(
     for (const [fieldKey, rule] of fieldRules(spec, typeKey)) {
       const field = type.fields.find((f) => f.key === fieldKey);
       const key = `${typeKey}.${fieldKey}`;
-      if (!field) {
+      if (rule.optional) {
+        if (field && fits(field, rule, (target) => types.get(target)?.id)) {
+          fields[fieldKey] = field.id;
+        }
+      } else if (!field) {
         issues.push({ code: `${spec.prefix}_field_missing`, key });
       } else if (rule.target !== undefined && !types.has(rule.target)) {
         // The target type is missing: `<prefix>_type_missing` names it already.
@@ -159,7 +167,8 @@ export async function publishedSchema(tenantId: string): Promise<SchemaView> {
 
 /**
  * The stored binding as a value of `Bindings<K>`, or the keys at which it is not one. A binding
- * stored before the rules gained a key lacks that key: it is stale until bound again.
+ * stored before the rules gained a key lacks that key: it is stale until bound again, unless the
+ * key is optional.
  */
 export function parseStored<K extends string>(
   spec: BindingSpec<K, string>,
@@ -176,10 +185,10 @@ export function parseStored<K extends string>(
     }
     const stored = entry.fields;
     const fields: Record<string, string> = {};
-    for (const [fieldKey] of fieldRules(spec, typeKey)) {
+    for (const [fieldKey, rule] of fieldRules(spec, typeKey)) {
       const id = stored[fieldKey];
       if (isId(id)) fields[fieldKey] = id;
-      else missing.push(`${typeKey}.${fieldKey}`);
+      else if (!rule.optional) missing.push(`${typeKey}.${fieldKey}`);
     }
     out[typeKey] = { typeId: entry.typeId, fields };
   }
@@ -207,6 +216,8 @@ export function staleKeysByKeys<K extends string>(
     }
     const fields = bound.fields;
     for (const [fieldKey, rule] of fieldRules(spec, typeKey)) {
+      // An optional field never makes the binding stale (`readByKeys` drops it when gone).
+      if (rule.optional) continue;
       const field = type.fields.find((f) => f.id === fields[fieldKey]);
       if (!field || !fits(field, rule, (target) => bindings[target].typeId)) {
         stale.push(`${typeKey}.${fieldKey}`);
@@ -236,18 +247,42 @@ export async function readByKeys<K extends string, P extends string>(
   const parsed = parseStored(spec, row?.bindings);
   if (!parsed) return { bindings: null, stored: null, issues: [] };
   const missing = parsed.missing;
-  const stale =
-    missing.length > 0
-      ? missing
-      : staleKeysByKeys(spec, parsed.bindings, schema ?? (await publishedSchema(db.tenantId)));
+  const view = missing.length > 0 ? undefined : (schema ?? (await publishedSchema(db.tenantId)));
+  const stale = view === undefined ? missing : staleKeysByKeys(spec, parsed.bindings, view);
   const issues = stale.map(
     (key): BindingIssue<P> => ({ code: `${spec.prefix}_binding_stale`, key }),
   );
   return {
-    bindings: issues.length === 0 ? parsed.bindings : null,
+    bindings:
+      view !== undefined && issues.length === 0
+        ? withoutGoneOptionalByKeys(spec, parsed.bindings, view)
+        : null,
     stored: parsed.bindings,
     issues,
   };
+}
+
+/**
+ * `bindings` without the optional fields whose stored id no longer fits `schema` (gone, or of
+ * another type): such a field is unbound, not stale.
+ */
+export function withoutGoneOptionalByKeys<K extends string>(
+  spec: BindingSpec<K, string>,
+  bindings: Bindings<K>,
+  schema: SchemaView,
+): Bindings<K> {
+  const out = structuredClone(bindings);
+  const byId = new Map(schema.types.map((t) => [t.id, t]));
+  for (const typeKey of spec.typeKeys) {
+    const type = byId.get(out[typeKey].typeId);
+    const fields = out[typeKey].fields;
+    for (const [fieldKey, rule] of fieldRules(spec, typeKey)) {
+      if (!rule.optional || fields[fieldKey] === undefined) continue;
+      const field = type?.fields.find((f) => f.id === fields[fieldKey]);
+      if (!field || !fits(field, rule, (target) => out[target].typeId)) delete fields[fieldKey];
+    }
+  }
+  return out;
 }
 
 /**
