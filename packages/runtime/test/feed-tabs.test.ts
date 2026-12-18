@@ -8,6 +8,7 @@
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  FEED_HANDOVER_MS,
   type FeedAnswer,
   type FeedApi,
   type FeedFocus,
@@ -358,6 +359,63 @@ describe('one poller for the tabs of a profile, tenant and user', () => {
     expect(b.applied()).toBe(2);
   });
 
+  it('a holder hidden during a poll that hangs gives the lock back after FEED_HANDOVER_MS', async () => {
+    const a = tab('a');
+    const b = tab('b');
+    await flush();
+    server.slow(600_000);
+    await tick(60_000);
+    // A's second poll hangs.
+    expect(server.of('a')).toHaveLength(2);
+    a.focus.set(false);
+    server.slow(0);
+    await tick(FEED_HANDOVER_MS - 100);
+    expect(server.of('b')).toHaveLength(0);
+    await tick(200);
+    // B took the lock and asks from the last cursor any tab saw (A's hanging poll's own).
+    expect(locks.granted.map((g) => g.tab)).toEqual(['a', 'b']);
+    expect(server.of('b')).toEqual([expect.objectContaining({ cursor: 'u1-1' })]);
+    // The hanging answer (`u1-2`), when it comes, is neither applied nor posted.
+    await tick(600_000);
+    expect(server.of('a')).toHaveLength(2);
+    expect(server.of('b')[1]?.cursor).toBe('u1-3');
+    // Each tab applied A's first answer and B's answers only.
+    expect(a.applied()).toBe(1 + server.of('b').length);
+    expect(b.applied()).toBe(1 + server.of('b').length);
+  });
+
+  it('a new tab that polls from no cursor makes the tabs that saw one read everything again', async () => {
+    const a = tab('a');
+    let reads = 0;
+    const unwatch = new QueryObserver(a.client, {
+      queryKey: ['records', T, 'deal', 'list', {}],
+      queryFn: async () => {
+        reads += 1;
+        return [];
+      },
+    }).subscribe(() => {});
+    await flush();
+    expect(reads).toBe(1);
+    // A new tab opens in front before any answer reached it: it takes the lock from no cursor.
+    const c = tab('c');
+    a.focus.set(false);
+    await flush();
+    expect(server.of('c')).toEqual([expect.objectContaining({ cursor: null })]);
+    expect(c.applied()).toBe(1);
+    // A cannot know what changed between `u1-1` and C's cursor: back in front, it reads again.
+    a.focus.set(true);
+    await flush();
+    expect(a.applied()).toBe(2);
+    expect(reads).toBe(2);
+    // From then on the cursors join up and an answer that names nothing re-reads nothing.
+    c.focus.set(false);
+    await flush();
+    expect(server.of('a').map((p) => p.cursor)).toEqual([null, 'u1-2']);
+    await tick(60_000);
+    expect(reads).toBe(2);
+    unwatch();
+  });
+
   it('a hidden tab never holds the lock; a tab that becomes visible takes it', async () => {
     const a = tab('a', { visible: false });
     const b = tab('b');
@@ -430,13 +488,20 @@ describe('one poller for the tabs of a profile, tenant and user', () => {
       'text',
       42,
       { tenantId: T, userId: 'u1' },
-      { tenantId: T, userId: 'u1', answer: { ...good, cursor: 7 } },
-      { tenantId: T, userId: 'u1', answer: { ...good, types: [{ typeId: 'x', ids: [1] }] } },
-      { tenantId: T, userId: 'u1', answer: { ...good, subjects: 'inbox' } },
-      { tenantId: T, userId: 'u1', answer: { ...good, pollSeconds: Number.NaN } },
-      { tenantId: T, userId: 'u2', answer: good },
-      { tenantId: 't2', userId: 'u1', answer: good },
-      { answer: good },
+      { tenantId: T, userId: 'u1', since: 'u1-1', answer: { ...good, cursor: 7 } },
+      {
+        tenantId: T,
+        userId: 'u1',
+        since: 'u1-1',
+        answer: { ...good, types: [{ typeId: 'x', ids: [1] }] },
+      },
+      { tenantId: T, userId: 'u1', since: 'u1-1', answer: { ...good, subjects: 'inbox' } },
+      { tenantId: T, userId: 'u1', since: 'u1-1', answer: { ...good, pollSeconds: Number.NaN } },
+      { tenantId: T, userId: 'u1', since: 7, answer: good },
+      { tenantId: T, userId: 'u1', answer: good },
+      { tenantId: T, userId: 'u2', since: 'u1-1', answer: good },
+      { tenantId: 't2', userId: 'u1', since: 'u1-1', answer: good },
+      { since: 'u1-1', answer: good },
     ]) {
       intruder.postMessage(message);
     }
@@ -457,7 +522,9 @@ describe('one poller for the tabs of a profile, tenant and user', () => {
     listener.addEventListener('message', (event) => heard.push(event.data));
     tab('a');
     await flush();
-    expect(heard).toEqual([{ tenantId: T, userId: 'u1', answer: answer({ cursor: 'u1-1' }) }]);
+    expect(heard).toEqual([
+      { tenantId: T, userId: 'u1', since: null, answer: answer({ cursor: 'u1-1' }) },
+    ]);
     expect(readFeedAnswer({ ...answer(), extra: 'value' })).toEqual(answer());
     listener.close();
   });

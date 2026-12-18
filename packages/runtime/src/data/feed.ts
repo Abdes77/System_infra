@@ -32,6 +32,12 @@ export const FEED_BACKOFF_MS = [30_000, 60_000, 120_000] as const;
 export const FEED_JITTER = 0.1;
 /** A total is re-read by the feed at most once per this many milliseconds per query. */
 export const FEED_TOTALS_MS = 60_000;
+/**
+ * The longest a tab that became hidden keeps the feed's lock while its poll in flight is
+ * answered; then it gives the lock back anyway (that answer is dropped, the next holder asks again
+ * from the last cursor any tab saw), so a hanging request cannot stop the visible tabs' polling.
+ */
+export const FEED_HANDOVER_MS = 10_000;
 /** Error codes that mean the feed is no longer the caller's (key taken away, session ended). */
 export const FEED_REFUSED_CODES = ['NOT_FOUND', 'FORBIDDEN', 'UNAUTHENTICATED'] as const;
 export type FeedRefusedCode = (typeof FEED_REFUSED_CODES)[number];
@@ -538,8 +544,8 @@ const noop = (): void => {};
  * One poller per profile, tenant and user: a visible tab asks for the lock and, while it holds
  * it, polls and posts each answer on the channel; every tab applies the answers it hears. A tab
  * that becomes hidden lets its poll in flight finish (its answer is posted) and then gives the
- * lock back; `stop()` gives it back at once. The tab that takes the lock next starts from the last
- * cursor any tab saw. Returns `stop()`.
+ * lock back, at the latest after `FEED_HANDOVER_MS`; `stop()` gives it back at once. The tab that
+ * takes the lock next starts from the last cursor any tab saw. Returns `stop()`.
  */
 function joinTabs(options: TabsOptions): () => void {
   const { tenantId, userId, locks, channel, focus } = options;
@@ -555,10 +561,13 @@ function joinTabs(options: TabsOptions): () => void {
   let alone: (() => void) | null = null;
   /** Settles once the latest poll's answer (or error) has been handled. */
   let settled: Promise<void> = Promise.resolve();
+  /** The cursor this tab's latest poll was asked from. */
+  let askedFrom: string | null = null;
 
   const wanted = (): boolean => !stopped && focus.isFocused();
 
   const since = ((...args: Parameters<FeedApi['changes']['since']>) => {
+    askedFrom = args[0]?.cursor ?? null;
     const asked = options.api.changes.since(...args);
     // The poller handles an answer in the microtasks after it; a macrotask later it is done.
     settled = asked.then(noop, noop).then(() => new Promise<void>((r) => setTimeout(r, 0)));
@@ -568,7 +577,9 @@ function joinTabs(options: TabsOptions): () => void {
 
   const onAnswer = (answer: FeedAnswer): void => {
     cursor = answer.cursor;
-    const message = { tenantId, userId, answer: readFeedAnswer(answer) };
+    // `since`: the cursor the poll was asked from, so a tab that saw another one knows it missed
+    // what changed in between.
+    const message = { tenantId, userId, since: askedFrom, answer: readFeedAnswer(answer) };
     if (message.answer) safely(() => channel.postMessage(message));
     options.handle(answer);
   };
@@ -579,10 +590,15 @@ function joinTabs(options: TabsOptions): () => void {
     if (typeof data !== 'object' || data === null) return;
     const message = data as Record<string, unknown>;
     if (message.tenantId !== tenantId || message.userId !== userId) return;
+    const from = message.since;
+    if (from !== null && typeof from !== 'string') return;
     const answer = readFeedAnswer(message.answer);
     if (!answer) return;
+    // Asked from another cursor than the last this tab saw (a new tab polled from none, or a
+    // message was lost): what changed in between is not named, so everything is read again.
+    const gap = cursor !== null && from !== cursor;
     cursor = answer.cursor;
-    options.handle(answer);
+    options.handle(gap ? { ...answer, all: true, types: [] } : answer);
   });
 
   const ask = (): void => {
@@ -614,7 +630,7 @@ function joinTabs(options: TabsOptions): () => void {
           if (controller.signal.aborted || stopped || alone) return;
           // A lock manager that refuses (not an abort): this tab polls alone.
           console.warn('the feed lock cannot be had; this tab polls alone', error);
-          alone = options.poll(options.api, cursor, onAnswer);
+          alone = options.poll(tracked, cursor, onAnswer);
         },
       );
   };
@@ -631,11 +647,19 @@ function joinTabs(options: TabsOptions): () => void {
     }
     const give = release;
     if (!give) return;
-    if (stopped) give();
-    else
-      void settled.then(() => {
-        if (!wanted()) give();
-      });
+    if (stopped) {
+      give();
+      return;
+    }
+    // After the poll in flight was handled and posted, at the latest after `FEED_HANDOVER_MS`.
+    let cap: ReturnType<typeof setTimeout> | undefined;
+    const capped = new Promise<void>((resolve) => {
+      cap = setTimeout(resolve, FEED_HANDOVER_MS);
+    });
+    void Promise.race([settled, capped]).then(() => {
+      clearTimeout(cap);
+      if (!wanted()) give();
+    });
   }
 
   const unsubscribeFocus = focus.subscribe(update);
