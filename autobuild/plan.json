@@ -891,6 +891,73 @@
       }
     },
     {
+      "id": "TS10AS14",
+      "title": "Repair a test race: the guard case of no-generated-in-test.test.ts on its own scratch database",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Found by TS10AS12: a case of TS10AS01 asserts the exact rt_m_ list on the shared moved database while apply.test.ts keeps real generated tables there; the repair must remove the race by cause without loosening the assertion. Small, but it touches the guard of Q33.10, so opus at high with an independent opus-high review.",
+      "depends_on": [
+        "TS10AS06"
+      ],
+      "covers": [
+        "Q33.10"
+      ],
+      "checks": [
+        {
+          "cmd": "for i in 1 2 3 4 5 6; do pnpm test packages/db/test/generated || exit 1; done",
+          "timeout_s": 1800
+        },
+        "f=packages/db/test/generated/no-generated-in-test.test.ts; grep -qF \"expect(names).toEqual(['rt_m_review_p', 'rt_m_review_r'])\" $f && test \"$(grep -cE '^\\s*it\\(' $f)\" -ge 4 && ! grep -nE '\\.skip|\\.only|\\.todo|skipIf|retry|timeout' $f",
+        "grep -q '^- TS10AS14' docs/DECISIONS.md"
+      ],
+      "protect": [
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/accept/test",
+        "tools/contract",
+        "tools/kpi",
+        "tools/test/under-load.mjs",
+        "tools/test/count.mjs",
+        "tools/test/count-baseline.json",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        ".env.test",
+        ".env.test.split",
+        "tools/db/global-setup.mjs",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        ".github",
+        "packages/db/migrations",
+        "tools/checks",
+        "vitest.config.ts",
+        "packages/db/test/generated/plan.test.ts",
+        "packages/db/test/generated/render.test.ts",
+        "packages/db/test/generated/render-check.test.ts",
+        "packages/db/test/generated/placements.test.ts",
+        "packages/db/test/generated/apply.test.ts",
+        "packages/db/src/generated/render.ts",
+        "packages/db/src/generated/plan.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
       "id": "TS10AS12",
       "title": "System-column parity and replay of generated migrations",
       "milestone": "M3",
@@ -899,7 +966,8 @@
       "effort": "high",
       "why": "Parity runs DDL from catalog data and replay runs stored SQL on another database, both as the migrator; each must take tenant and type only from verified places and re-check every statement, so opus at high; an independent opus-high review (the spec's Fable review of the phase, owed for this part too).",
       "depends_on": [
-        "TS10AS06"
+        "TS10AS06",
+        "TS10AS14"
       ],
       "covers": [
         "Q33.7",
@@ -915,7 +983,11 @@
           "timeout_s": 1200
         },
         "pnpm check:record-tables && pnpm check:db-access && pnpm check:migrations",
-        "test -f packages/db/src/generated/replay.ts && grep -q 'replayGeneratedMigrations' packages/db/src/index.ts && grep -q 'checkRenderedSql' packages/db/src/generated/replay.ts && test -f packages/db/test/generated/parity.test.ts && test -f packages/db/test/generated/replay.test.ts"
+        "test -f packages/db/src/generated/replay.ts && grep -q 'replayGeneratedMigrations' packages/db/src/index.ts && grep -q 'checkRenderedSql' packages/db/src/generated/replay.ts && test -f packages/db/test/generated/parity.test.ts && test -f packages/db/test/generated/replay.test.ts",
+        {
+          "cmd": "for i in 1 2 3 4 5 6; do pnpm test packages/db/test/generated || exit 1; done",
+          "timeout_s": 1800
+        }
       ],
       "protect": [
         "packages/db/online",
