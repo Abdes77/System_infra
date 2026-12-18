@@ -493,17 +493,28 @@ async function inTenantTransaction<T>(
 ): Promise<T> {
   const { role, env } = context;
   const databaseId = await databaseIdOf(tenantId, role, env);
+  // The refusal of this attempt's own `enter` statement: only that one is retried, never one that
+  // reached here from `fn` (say a nested transaction's), since `fn` has run then.
+  const entered: Entered = {};
   try {
-    return await onDatabase(databaseId, tenantId, context, mode, fn);
+    return await onDatabase(databaseId, tenantId, context, mode, fn, entered);
   } catch (failure) {
-    if (!(failure instanceof TenantMovedError || failure instanceof TenantNotHostedError)) {
+    if (
+      failure !== entered.refusal ||
+      !(failure instanceof TenantMovedError || failure instanceof TenantNotHostedError)
+    ) {
       throw failure;
     }
     forgetDatabaseId(tenantId, databaseId, role, env);
     const now = await databaseIdOf(tenantId, role, env);
     if (now === databaseId) throw failure;
-    return onDatabase(now, tenantId, context, mode, fn);
+    return onDatabase(now, tenantId, context, mode, fn, {});
   }
+}
+
+/** Set by a transaction to the error its `hosting.enter` statement was refused with. */
+interface Entered {
+  refusal?: Error;
 }
 
 /**
@@ -519,13 +530,14 @@ async function onDatabase<T>(
   context: TenantContext,
   mode: 'read only' | 'read write',
   fn: (tx: TenantWriteTx) => Promise<T>,
+  entered: Entered,
 ): Promise<T> {
   const { role, env } = context;
   const sql = await openTenantPool(databaseId, role, env);
   const attempt = { started: false };
   let again: Sql | undefined;
   try {
-    return await transactionOn(sql, attempt, databaseId, tenantId, context, mode, fn);
+    return await transactionOn(sql, attempt, databaseId, tenantId, context, mode, fn, entered);
   } catch (failure) {
     // A rotated password refused a new connection of a sealed pool before the transaction began,
     // so `fn` has not run: the credential is read once more and the transaction runs once more.
@@ -533,7 +545,7 @@ async function onDatabase<T>(
     again = await poolAfterAuthFailure(sql, failure, databaseId, role, env);
     if (!again) throw failure;
   }
-  return transactionOn(again, { started: false }, databaseId, tenantId, context, mode, fn);
+  return transactionOn(again, { started: false }, databaseId, tenantId, context, mode, fn, entered);
 }
 
 /**
@@ -548,6 +560,7 @@ async function transactionOn<T>(
   { role }: TenantContext,
   mode: 'read only' | 'read write',
   fn: (tx: TenantWriteTx) => Promise<T>,
+  entered: Entered,
 ): Promise<T> {
   const limitMs = transactionLimitMs(role);
   // Set once the transaction holds its connection; `timedOut` once its deadline has passed.
@@ -665,7 +678,10 @@ async function transactionOn<T>(
             try {
               await query(text, values);
             } catch (failure) {
-              throw hostingRefusal(failure, tenantId, databaseId) ?? failure;
+              const refusal = hostingRefusal(failure, tenantId, databaseId);
+              if (!refusal) throw failure;
+              entered.refusal = refusal;
+              throw refusal;
             }
           };
           const locks = enters && mode === 'read write';

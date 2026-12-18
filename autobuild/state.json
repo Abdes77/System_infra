@@ -4,16 +4,7 @@
   "started_at": "2026-12-17T20:41:11Z",
   "runner": "016VpDmmYUaty63GoAJrArpd",
   "lean": true,
-  "current": {
-    "id": "TS6AS06",
-    "phase": "review",
-    "attempt": 1,
-    "base": "2c092eb490e920ba018731943540ed990ad442a0",
-    "issued": false,
-    "issued_at": "2026-12-18T05:02:25Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS6AS01": {
       "status": "done",
@@ -72,8 +63,15 @@
       "review": "applied"
     },
     "TS6AS06": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:split"
+      ],
+      "done_at": "2026-12-18T08:14:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS6AS07": {
       "status": "todo",

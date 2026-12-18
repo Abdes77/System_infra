@@ -203,6 +203,22 @@ describe('a tenant that moved from main to b', () => {
     expect(calls.read).toBe(1);
   });
 
+  it('a refusal that reaches the transaction from its function is thrown, the function never runs twice', async () => {
+    const t = await writtenOnMain();
+    // The route changed while the read ran on main, and its function ends with a refusal it got
+    // elsewhere (as a nested transaction's would reach it): the read is not run again on b.
+    const e = await rejection(
+      handle(t, 'client').read(async (tx) => {
+        await seen(tx);
+        await route(t, 'b');
+        throw new TenantMovedError(t.tenantId, 'main', 'b');
+      }),
+    );
+    expect(e).toBeInstanceOf(TenantMovedError);
+    expect(calls.read).toBe(1);
+    expect(lookups.n).toBe(0);
+  });
+
   it('never tries a third time: a refusal on the new database is thrown', async () => {
     const t = await writtenOnMain();
     await setState('main', t, 'moved', 'b');
