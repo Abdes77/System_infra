@@ -801,7 +801,11 @@ describe('structured output with tasks, routes and the refusal fallback (merge o
     vi.stubEnv('AI_TASK_OVERRIDES', '{"chat":{"effort":"low","maxOutputTokens":10,"model":"x"}}');
     const bodies: Record<string, unknown>[] = [];
     stubAnthropic(bodies, { stop: 'end_turn', content: [{ type: 'text', text: 'ok' }] });
-    const turn = await askModel({ system: 's', messages: [{ role: 'user', content: 'Hi' }], tools: {} });
+    const turn = await askModel({
+      system: 's',
+      messages: [{ role: 'user', content: 'Hi' }],
+      tools: {},
+    });
     expect(bodies[0]).toMatchObject({
       model: 'model-under-test',
       max_tokens: 1024,
