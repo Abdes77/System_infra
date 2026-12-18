@@ -152,7 +152,7 @@ export async function readCalendly(db: TenantDb): Promise<CalendlyRow | null> {
 }
 
 /** The id of a subscription URI Calendly answered, or null when it is not one. */
-function subscriptionIdOf(uri: unknown): string | null {
+export function subscriptionIdOf(uri: unknown): string | null {
   if (typeof uri !== 'string' || uri.length > MAX_SUBSCRIPTION_URI) return null;
   if (!uri.startsWith(SUBSCRIPTION_PREFIX)) return null;
   const id = uri.slice(SUBSCRIPTION_PREFIX.length);
