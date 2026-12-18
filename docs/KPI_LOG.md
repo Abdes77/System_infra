@@ -878,3 +878,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-17 | TSETS10 | K7 | 100 % (68 of 68 fixture cases open, 0 fail) | target met; not worse than main |
 | 2026-12-17 | TSETS10 | KT1 | KT1 median 0.395 ms (200 settings, one tenant, after the first read, median of 20) | target met (at most 5 ms); KT1=1 pnpm test packages/server/test/settings-module/resolver.test.ts; ported tests: 10 files, 190 tests pass |
 | 2026-12-17 | TSETS10 | Browser suite | 0 new tests: git diff --stat origin/main...HEAD -- e2e and git status --porcelain e2e print nothing | target met; the 2,100 s cap untouched; pnpm test:e2e left to the closing (CHAIN step 6c) |
+| 2026-12-18 | S083 | K4 | 0 failed of 5102; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 27 ms, p95 676 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | TSET close | K1 | 0 leaks (1593 cases, 0 failed; tenant tables covered 69 of 69; tenant procedures covered 143 of 143; tenant jobs covered 32 of 32) | target met after the merge of main (T21B, TS7D, TOBX); pnpm kpi:k1 --gate |
+| 2026-12-18 | TSET close | K2 | 100 % (12134 of 12134 matrix cases pass, 0 fail) | target met after the merge of main; pnpm kpi:k2 --gate |
+| 2026-12-18 | TSET close | KT1 | KT1 median 0.622 ms (200 settings, one tenant, after the first read, median of 20) | target met (at most 5 ms); KT1=1 pnpm test packages/server/test/settings-module/resolver.test.ts; ported tests 10 files, 190 tests pass |
+| 2026-12-18 | TSET close | Browser suite | 184 passed, 0 failed in 33.2 min (2,001 s); git diff --stat origin/main...HEAD -- e2e prints nothing | target met; pnpm test:e2e after the merge of main |
