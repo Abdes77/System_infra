@@ -188,14 +188,3 @@ Order: TS7ES01, TS7ES02, then TS7ES03 (independent of both), TS7ES04 (after TS7E
 TS7ES07), TS7ES09 (after TS7ES05 and TS7ES07), TS7ES10 (after TS7ES06, TS7ES08, TS7ES09), then
 TS7ES11, TS7ES12, TS7ES13. `docs/contracts/tenancy.md` is changed in TS7ES02, TS7ES03, TS7ES06,
 TS7ES07 and TS7ES08, each with its own record line.
-
-## From the independent review of TS7D (17 December 2026), MUST for this track
-
-1. Bind the key to the sender: keep one public-key list per sender region (or have `@erp/regions`
-   tie the header key id to the envelope's `from`), so region A's key can never verify a message
-   claiming `from: "b"` (`packages/regions/src/sign.ts` 183–187, 201). Test it.
-2. The seen-message table keys on (sender, id), not id alone, so one sender cannot get another
-   sender's message refused as a replay (`packages/regions/src/seen.ts` 10–13). Record the id in
-   the same transaction that applies the message.
-3. `readLimited` refuses a `maxBytes` that is not a positive integer instead of reading the whole
-   stream (`packages/regions/src/read.ts` 7–10).

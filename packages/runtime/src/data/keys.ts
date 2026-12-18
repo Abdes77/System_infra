@@ -27,7 +27,13 @@ export const totalsKey = (tenantId: string, q: TotalsQuery) =>
   [
     ...typeKey(tenantId, q.typeId),
     'totals',
-    { filter: q.filter ?? null, groupBy: q.groupBy ?? null, measures: q.measures },
+    {
+      filter: q.filter ?? null,
+      groupBy: q.groupBy ?? null,
+      // Only a two-level total carries `thenBy`, so a one-level total keeps the key it had.
+      ...(q.thenBy ? { thenBy: q.thenBy } : {}),
+      measures: q.measures,
+    },
   ] as const;
 
 export const labelsKey = (tenantId: string, typeId: string, ids: readonly string[]) =>

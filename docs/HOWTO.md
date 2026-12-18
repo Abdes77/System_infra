@@ -29,6 +29,20 @@ Use this when a background job or a part of the server needs a PDF or an e-mail 
 3. Pass `strict: true` for a document that must be whole (an invoice): a field the person may not see (`print_hidden_field`) or an image that could not be inlined (`print_image_missing`) throws `PrintStrictError` with the field ids instead of printing blank.
 4. For an e-mail call `renderEmailTemplate`; it gives the subject, HTML and text of a page whose root is `email.document`, built for the recipient.
 5. To keep the file for a person, call `createOutput` inside your change and queue the job `print.render` with the output id (see `procedures/print.ts` for how `print.render` does it); the job writes the file, the audit row and the event, and the person finds it under `print.outputList`. Do not write to `tenant.print_outputs` any other way.
+
+## How to build a report page
+
+A report is an ordinary page with `report.*` blocks; there is no report object (track T10B, `docs/ARCHITECTURE.md`, "Report pages and exports"). The screens for it are deferred (`autobuild/UI_DEFERRED.md`), so today a page is written as configuration data and tested through the API and the print path.
+
+1. **Variables.** In the page body declare the parameters as `vars` (`PageVariable`: `name`, `type` of `text`, `number`, `boolean`, `date` or `id`, optional `initial`). A period is two `date` variables (for example `from` and `to`). The block `report.params` sets them (items of kind `period`, `record`, `choice`, `user`, `text` or `number`; a period item names `fromVar`, `toVar` and an `initial` period such as `last12Months`, which applies only while both are null). The export sends the values of these variables and nothing else.
+2. **Blocks.** Put the blocks under the page root: `report.table` (`groupBy`, optional `thenBy`, `measures` of `count`, `sum` or `avg` with a `key`, `calculated` columns, `sort`, `totalRow`), `report.pivot` (`groupBy`, `thenBy`, one `measure`, `maxColumns`, at most 50), `report.chart`, `report.compare` (this period against the earlier one), `report.list` and `report.export`. Each names a `typeId` and an optional `filter` (JSON, never code). Every settings property has a title and a label key; use the settings files in `packages/print/src/report/settings/` as the list of what a block accepts.
+3. **Range.** To limit a block by a period, set its `range` to `{ fieldId, fromVar, toVar }`: a `date` or `date-time` field and the two variables. Both days are included. The block adds the two conditions after its own filter; do not write them into `filter`. `report.compare` reads the same range and compares it with the earlier one (`comparisonRange`).
+4. **Measures and calculated columns.** A measure is `{ key, fn, field?, label? }` as the block `figure` has it. A calculated column is `{ key, label, formula, format }` (`number`, `money` or `percent`) and its formula uses the measure keys as names (lower case with digits and underscores: a key with capitals cannot be named). A column that is wrong prints empty and the export counts it.
+5. **Export block.** `report.export` lists `formats` (`pdf`, `xlsx`) and the paper of the PDF (`A4` by default, or `Letter`; `orientation`). It prints nothing; it is what the screen offers, and the export reads the page's paper from it.
+6. **Export from code.** Call the procedure `reports.export` with `{ pageId, vars, format }` (feature `reports.export`); it queues the job `reports.export.pdf` or `reports.export.xlsx` and answers `{ outputId }`; the person is told by the notification `report.ready` or `report.failed` and finds the file in their files. From a block use `useReports().exportPage({ format })`. From server code you may create the output row (`source = 'report'`) and queue the job in your own change, as part 8 may; never write `tenant.print_outputs` any other way, and never call `exportReport` as the system.
+7. **Texts.** The words a report prints come from the paper catalog (`reports` in `packages/server/src/print/locales/en.json`) and its settings labels, notices and errors from the screen catalog (`reports` and `records:report.<name>.settings.<key>` under `records.report` of `packages/i18n/locales/en.json`); add both for a new setting. `packages/print/test/report/labels.test.ts` fails on a missing one.
+8. **Tests to copy.** `packages/print/test/report/table.test.ts` (settings, needs, print, sheet, hidden column), `range.test.ts`, `calc.test.ts` and `sheets.test.ts`, built on the fake context of `packages/print/test/blocks/fake-ctx.ts` and `packages/print/test/report/fixtures.ts`; for the server side `packages/server/test/reports/export.test.ts` and `support.ts`. Then run `pnpm verify`.
+
 ## Add a record type to the CRM template
 
 1. Add `templates/crm/objects/<type>.json` next to `company.json` and `deal.json`: fields, with
@@ -262,6 +276,13 @@ of its `StepOutcome`, and fails only with a code of `RUN_ERROR_CODES` (`src/work
 text is in the catalog namespace `workflows`. A step type that changes anything is also added to
 `WRITING_STEP_TYPES` in `steps/index.ts`, so its run waits as `paused` while the tenant cannot write.
 Add one import line to `steps/index.ts`. End with `pnpm test packages/workflow` and `pnpm verify`.
+The editor's logic (`@erp/workflow/editor`, track T08D) needs the new type too: give it its fresh
+step in `workflowStarterStep` (`packages/workflow/src/editor/starters.ts`); the starter test loops
+over `stepTypes()` and fails for a type without one. Its sample in the generator `test/gen.ts` is
+what the random edits of `test/editor/tree-random.test.ts` insert, so the edit model is covered for
+it as well. The lanes of a branching type follow from its outcomes in `src/next.ts` (`outcomesOf`):
+a new outcome name changes `StepOutcome`, and with it `WorkflowTreeLaneMember` of
+`src/editor/tree.ts`, besides the files named above.
 
 ## Call a workflow from outside
 
@@ -1019,6 +1040,41 @@ Rotation, one key at a time:
 3. Switch the private key to the new value in the signing environment variable.
 4. Remove the old public key from the lists once no message signed with it can still arrive (more than the 300 s skew).
 
+## Add an alert rule
+
+A rule (track T11D; `docs/ARCHITECTURE.md`, "The fleet tick, health and alerts") says which
+conditions are true now; the engine opens, updates and resolves alerts and emails the serious ones.
+Put the rule in `packages/server-admin/src/fleet/alert-rules.ts` (or a file of your track next to it).
+
+1. Declare it with `defineAlertRule({ code, severity, subjectKind, everySeconds, params, evaluate })`.
+   The `code` starts with the subject of your work group and is one word in lower case with
+   underscores; `severity` is `info` (shown only), `warning` or `critical` (both are emailed to
+   `ALERT_EMAILS`); `subjectKind` is `platform`, `database`, `tenant`, `rollout` or `operation`;
+   `everySeconds` is the interval of one evaluation (the part claims each interval once, however many
+   processes tick).
+2. `evaluate(ctx)` returns the conditions that are true now: `{ key, subjectId, params }`. The `key`
+   identifies the thing (`<code>` alone for the platform, `<code>:<id>` otherwise): one open alert
+   exists per key. Every param is declared in `params` with a kind, and only these are allowed:
+   numbers (`count`, `number`), `day`, `month`, `time`, ids (`uuid`, `databaseId`) and codes from a
+   closed list (an array of strings). Never put a name, an address, a message, a subdomain or any
+   record value in a param or a key: `raiseAlert` throws a `TypeError` and writes nothing. Read only
+   what the platform may read (platform tables, queue counts, snapshots), never tenant records.
+3. Add the texts to `packages/server-admin/src/fleet/locales/en.json` under `alerts.<code>.title` and
+   `alerts.<code>.body`; use `{{name}}` only for params the rule declares. The text is never stored
+   with the alert: `alertText` fills it when it is read or mailed, and an unknown code gets a generic
+   text.
+4. Add the rule to the list of the `rules` part (`FLEET_RULES`, evaluated in that order). The part
+   runs each rule once per interval and only when the tick's budget has the margin left.
+5. Tests, in `packages/server-admin/test/fleet/`: use a rule code and a cursor prefix of your test
+   file only, and your own tenants (`tenantIds`) and databases, so parallel files do not meet. Plant
+   rows, run `evaluateRules` (or `rulesPart` with its deps `queueOf`, `databaseIds`, `workerIds`,
+   `alert.env` for `ALERT_EMAILS`), and check: the condition at the threshold and none below it; the
+   key and params; the text has no unfilled placeholder; one email per address for `warning` and
+   `critical` and none for `info`; and that the alert resolves when the condition goes away. Delete
+   what the test wrote.
+6. An alert is resolved when its rule no longer returns the key (or the rule's interval passes with no
+   condition); a rule that throws resolves nothing. If a condition needs a screen, name it in the
+   step report for `autobuild/UI_DEFERRED.md`.
 ## Declare a module setting
 
 1. Declare it in the module's own folder with `defineSetting` of `@erp/settings-registry`: `module`, `key` (dotted lower-case segments, at most 64 characters), `labelKey` and optional `helpKey` as catalog keys (`namespace:path`, never text), a `field` built with `f` (`f.text`, `f.number`, `f.boolean`, `f.choice`, `f.list`, `f.object`, `f.money`, `f.duration`, `f.time`, `f.nullable`), a valid `default`, `scopes` (`preset`, `tenant`) and `tenantEditable: true` only when a workspace administrator may change it. Mark `sensitive: true` when the value must stay out of the audit detail.

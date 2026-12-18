@@ -692,6 +692,9 @@ importers:
       '@erp/ui':
         specifier: workspace:*
         version: link:../ui
+      '@erp/workflow':
+        specifier: workspace:*
+        version: link:../workflow
       '@orpc/contract':
         specifier: 'catalog:'
         version: 1.17.3(@opentelemetry/api@1.10.0)
@@ -867,6 +870,9 @@ importers:
       '@erp/config':
         specifier: workspace:*
         version: link:../config
+      '@erp/formula':
+        specifier: workspace:*
+        version: link:../formula
       '@erp/records':
         specifier: workspace:*
         version: link:../records
@@ -1101,6 +1107,9 @@ importers:
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.4(@opentelemetry/api@1.10.0)(kysely@0.29.9)(pg@8.23.1)(postgres@4.2.0)
+      fflate:
+        specifier: 'catalog:'
+        version: 0.8.4
       imapkit:
         specifier: 'catalog:'
         version: 5.3.2(smtp-server@3.21.7)

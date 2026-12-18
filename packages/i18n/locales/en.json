@@ -708,6 +708,136 @@
           "preheader": "Preheader"
         }
       }
+    },
+    "report": {
+      "params": {
+        "settings": {
+          "items": "Parameters",
+          "items.kind": "Kind",
+          "items.fromVar": "From variable",
+          "items.toVar": "To variable",
+          "items.label": "Label",
+          "items.initial": "Initial period",
+          "items.var": "Variable",
+          "items.typeId": "Record type",
+          "items.fieldId": "Field"
+        }
+      },
+      "table": {
+        "settings": {
+          "typeId": "Record type",
+          "filter": "Filter",
+          "range": "Date range",
+          "range.fieldId": "Date field",
+          "range.fromVar": "From variable",
+          "range.toVar": "To variable",
+          "groupBy": "Group by",
+          "groupBy.field": "Field",
+          "groupBy.period": "Period",
+          "thenBy": "Then group by",
+          "thenBy.field": "Field",
+          "thenBy.period": "Period",
+          "measures": "Measures",
+          "measures.key": "Measure key",
+          "measures.fn": "Measure",
+          "measures.field": "Field",
+          "measures.label": "Heading",
+          "calculated": "Calculated columns",
+          "calculated.key": "Column key",
+          "calculated.label": "Heading",
+          "calculated.formula": "Formula",
+          "calculated.format": "Format",
+          "totalRow": "Total row",
+          "sort": "Sort",
+          "sort.by": "Sort by",
+          "sort.dir": "Direction",
+          "limit": "Most rows",
+          "title": "Title"
+        }
+      },
+      "pivot": {
+        "settings": {
+          "typeId": "Record type",
+          "filter": "Filter",
+          "range": "Date range",
+          "range.fieldId": "Date field",
+          "range.fromVar": "From variable",
+          "range.toVar": "To variable",
+          "rows": "Rows",
+          "rows.field": "Field",
+          "rows.period": "Period",
+          "columns": "Columns",
+          "columns.field": "Field",
+          "columns.period": "Period",
+          "measure": "Measure",
+          "measure.fn": "Measure",
+          "measure.field": "Field",
+          "rowTotals": "Row totals",
+          "columnTotals": "Column totals",
+          "maxColumns": "Most columns",
+          "title": "Title"
+        }
+      },
+      "chart": {
+        "settings": {
+          "typeId": "Record type",
+          "filter": "Filter",
+          "range": "Date range",
+          "range.fieldId": "Date field",
+          "range.fromVar": "From variable",
+          "range.toVar": "To variable",
+          "groupBy": "Group by",
+          "groupBy.field": "Field",
+          "groupBy.period": "Period",
+          "seriesBy": "Series by",
+          "seriesBy.field": "Field",
+          "seriesBy.period": "Period",
+          "measure": "Measure",
+          "measure.fn": "Measure",
+          "measure.field": "Field",
+          "kind": "Chart type",
+          "title": "Title",
+          "heightPx": "Height (pixels)"
+        }
+      },
+      "compare": {
+        "settings": {
+          "typeId": "Record type",
+          "filter": "Filter",
+          "dateFieldId": "Date field",
+          "fromVar": "From variable",
+          "toVar": "To variable",
+          "measure": "Measure",
+          "measure.fn": "Measure",
+          "measure.field": "Field",
+          "compareWith": "Compare with",
+          "label": "Label",
+          "format": "Number format"
+        }
+      },
+      "list": {
+        "settings": {
+          "typeId": "Record type",
+          "filter": "Filter",
+          "range": "Date range",
+          "range.fieldId": "Date field",
+          "range.fromVar": "From variable",
+          "range.toVar": "To variable",
+          "sort": "Sort",
+          "sort.field": "Field",
+          "sort.dir": "Direction",
+          "columns": "Columns",
+          "limit": "Rows per page",
+          "title": "Title"
+        }
+      },
+      "export": {
+        "settings": {
+          "formats": "Formats",
+          "paper": "Paper",
+          "orientation": "Orientation"
+        }
+      }
     }
   },
   "builder": {
@@ -1883,6 +2013,14 @@
         "label": "Manage background jobs",
         "description": "Retry or discard background jobs that failed."
       },
+      "fleet.read": {
+        "label": "Read fleet health",
+        "description": "See the health of every tenant, the alerts and the isolation checks."
+      },
+      "alerts.manage": {
+        "label": "Manage alerts",
+        "description": "Acknowledge alerts and run the isolation check now."
+      },
       "staff.manage": {
         "label": "Manage staff",
         "description": "Create and change staff roles and staff users."
@@ -2671,5 +2809,57 @@
     "myFiles": "My files",
     "emailSubject": "{{name}}",
     "emailText": "Your document \"{{name}}\" is attached."
+  },
+  "reports": {
+    "notice": {
+      "firstRows": "{{count}} lists show their first rows only",
+      "firstRows_one": "{{count}} list shows its first rows only",
+      "hidden": "{{count}} fields you may not see are left empty",
+      "hidden_one": "{{count}} field you may not see is left empty",
+      "calculated": "{{count}} calculated columns could not be computed and are left empty",
+      "calculated_one": "{{count}} calculated column could not be computed and is left empty",
+      "tooSlow": "{{count}} parts took too long to read and are left empty",
+      "tooSlow_one": "{{count}} part took too long to read and is left empty",
+      "refused": "{{count}} parts could not be read and are left empty",
+      "refused_one": "{{count}} part could not be read and is left empty",
+      "groupsTruncated": "{{count}} totals have more groups than a file holds and show the first ones",
+      "groupsTruncated_one": "{{count}} total has more groups than a file holds and shows the first ones"
+    },
+    "error": {
+      "timeZone": {
+        "invalid": "The time zone is not valid."
+      },
+      "pageId": {
+        "print_preview": "Reports cannot be exported in a preview.",
+        "print_unavailable": "Exporting is not available.",
+        "too_many": "Too many exports are waiting. Try again later."
+      },
+      "vars": {
+        "invalid": "A value of the page is not valid.",
+        "too_large": "The values of the page are too large."
+      },
+      "commandId": {
+        "invalid_format": "The request is not valid.",
+        "key_reused": "This request was already used for another export."
+      },
+      "report_too_large": "The report is too large to export.",
+      "report_feature_off": "Reports are not switched on for this workspace.",
+      "renderer_refused": "The document could not be made from this page.",
+      "renderer_missing": "Making documents is not available.",
+      "print_template_missing": "This page is not available.",
+      "print_member_missing": "Your access to this workspace has ended.",
+      "print_unavailable": "Exporting is not available.",
+      "renderer_failed": "The report could not be made. Try again.",
+      "renderer_timeout": "Making the report took too long. Try again.",
+      "print_failed": "The report could not be made. Try again.",
+      "print_timeout": "Making the report took too long. Try again."
+    },
+    "export": {
+      "pdf": "Export PDF",
+      "xlsx": "Export spreadsheet",
+      "queued": "The export is waiting to start.",
+      "done": "The export is ready.",
+      "failed": "The export failed."
+    }
   }
 }
