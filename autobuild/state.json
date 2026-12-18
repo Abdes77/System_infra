@@ -4,16 +4,7 @@
   "started_at": "2026-12-17T11:13:18Z",
   "runner": "01LiNex3uxz24tnDYcJnwiMn",
   "lean": true,
-  "current": {
-    "id": "T05S16",
-    "phase": "review",
-    "attempt": 2,
-    "base": "6117fe54ef24b200ff9ecdfcd981db7cee4e0f88",
-    "issued": false,
-    "issued_at": "2026-12-18T21:02:07Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T05S01": {
       "status": "done",
@@ -185,8 +176,12 @@
       "review": "none"
     },
     "T05S16": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-18T21:05:54Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "T05S07a": {
       "status": "done",
@@ -221,13 +216,5 @@
     "T05S16"
   ],
   "watchdog": "trig_01HJx9PbJohgnTt42Pr7Xq2t",
-  "runner_started_at": "2026-12-17T13:33:08Z",
-  "last_failure": {
-    "id": "T05S16",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T05\" | head -1); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md docs/HOWTO.md docs/RUNBOOK.md docs/THREAT_MODEL.md docs/BUILD_REPORT.md | awk '$2 != 0 { bad = 1 } END { exit bad }' && git diff --numstat ${base:-HEAD} -- docs/HUMAN_TODO.md docs/DECISIONS.md | awk '$2 > 3 { bad = 1 } END { exit bad }'\" exited with code 1 (twice in a row). Last output:\n",
-    "log": "autobuild/logs/T05S16.build.1.log",
-    "at": "2026-12-18T21:02:07Z"
-  }
+  "runner_started_at": "2026-12-17T13:33:08Z"
 }
