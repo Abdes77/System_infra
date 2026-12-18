@@ -204,6 +204,10 @@ describe('no record data in a staff answer', () => {
       'tenantRestore.cancel': { runId: newId() },
       'tenantRestore.get': { runId: newId() },
       'tenantRestore.list': { tenantId },
+      // The platform default is read; the change is refused (an unknown key), so the shared row
+      // other files assert is never written here.
+      'design.platformGet': undefined,
+      'design.platformSet': { pack: 'no-such-pack' },
       // Presets of module settings hold no record data; `set` names no declared module and is
       // refused, `remove` of a value that is not there and `assign` succeed.
       'staff.settingPresets.list': { preset: 'sentinel-test' },
@@ -262,6 +266,10 @@ describe('no record data in a staff answer', () => {
     });
     expect(refusal('credits.hold')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
     expect(refusal('credits.waive')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    expect(refusal('design.platformSet')).toMatchObject({
+      status: 422,
+      data: issue('pack', 'unknown_pack'),
+    });
 
     // The export is the one answer with record data: the archive holds the sentinel.
     const exported = await staff.fetch(

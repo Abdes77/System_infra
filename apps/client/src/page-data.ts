@@ -1,6 +1,10 @@
 // What the route loaders of the pages share (QNAV2.1; the pattern of TNAV2S01 and TNAV2S02).
-import type { QueryKey } from '@tanstack/react-query';
-import { errorCode, meQuery, queryClient } from './api';
+import type { BlockRegistry } from '@erp/blocks';
+import { createRuntimeQueryClient, loadPage, openablePages } from '@erp/runtime';
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
+import { api, configQuery, errorCode, meQuery, queryClient } from './api';
+import { deviceBootFor } from './device';
+import { isAppHost } from './host';
 
 /**
  * The `me` the sign-in check has put in the cache, or none (the app host never fetches it, so a
@@ -19,4 +23,93 @@ export async function loadFresh(queryKey: QueryKey, prefetch: () => Promise<void
   if (errorCode(queryClient.getQueryState(queryKey)?.error) === 'UNAUTHENTICATED') {
     queryClient.removeQueries({ queryKey, exact: true });
   }
+}
+
+// ---------- the runtime's pages (QDSN.8, TDSNS15) ----------
+
+/** The runtime's query client, shared by the shell and the page route, and whose cache it is. */
+let runtime: { client: QueryClient; owner: string } | undefined;
+const ownerOf = (me: { tenant: { id: string }; user: { id: string } }) =>
+  `${me.tenant.id} ${me.user.id}`;
+
+/**
+ * The query client of the page runtime for this user: the one `TenantShell` hands to `AppRuntime`
+ * and the page route's loader reads into, so a page's blocks find what the loader read. Created
+ * when there is none, or when it was another user's; one client at a time, never a second cache.
+ */
+export function runtimeClient(me: { tenant: { id: string }; user: { id: string } }): QueryClient {
+  if (runtime?.owner !== ownerOf(me)) {
+    runtime = { client: createRuntimeQueryClient(), owner: ownerOf(me) };
+  }
+  return runtime.client;
+}
+
+/**
+ * Keeps `client` as the runtime's client while a shell shows it for `me` (`TenantShell`; again
+ * after the second mount of a strict render). The returned function lets it go when the shell
+ * goes, so the next shell starts with a client of its own and an empty cache, as before.
+ */
+export function holdRuntimeClient(
+  client: QueryClient,
+  me: { tenant: { id: string }; user: { id: string } },
+): () => void {
+  runtime = { client, owner: ownerOf(me) };
+  return () => {
+    if (runtime?.client === client) runtime = undefined;
+  };
+}
+
+/** The resolved configuration the sign-in check cached; none on the app host. */
+const cachedConfig = () =>
+  isAppHost() ? undefined : queryClient.getQueryData(configQuery().queryKey)?.config;
+
+/**
+ * The loader of `/p/<pageId>` on a workspace: waits until the page's blocks have their code and
+ * the data they declare, read into the runtime's client (`loadPage`), so the router keeps the
+ * previous page on screen and then draws this one with its data (QDSN.8). It reads with the
+ * configuration and the `me` the sign-in check cached, and reads nothing without them, on the app
+ * host, for a workspace that only opens its payment page, or for a page that does not open (the
+ * page shows `PageNotFound`). It never throws: a failed read is the block's own error state.
+ * A start from the device copy (T13A) waits for nothing: before a shell holds the runtime's client
+ * there is no previous content to keep, and with a boot for the cached `me` (`deviceBootFor`) the
+ * runtime draws the stored rows the boot confirmed (or the blocks' own loading state) in its first
+ * render (TDSNS14a).
+ */
+export async function loadRuntimePage(registry: BlockRegistry, href: string): Promise<void> {
+  const me = cachedMe();
+  const config = cachedConfig();
+  if (!me || me.locked || !config || (!runtime && deviceBootFor(me))) return;
+  const openable = openablePages(config);
+  await loadPage({ config, registry, api, openable }, runtimeClient(me), href, me);
+}
+
+/**
+ * The page `/` of a workspace goes to: the configured home page (`config.homePageId`), read from
+ * the configuration the sign-in check cached; none on the app host or without one.
+ */
+export const homePageId = (): string | undefined => cachedConfig()?.homePageId;
+
+/** The latest in-app navigation of the runtime; an earlier one that is still loading is dropped. */
+let latestNavigation = 0;
+
+/**
+ * How the runtime goes to `href` (a sidebar link, an action, a drawer): the page behind it is
+ * loaded first (`loadRuntimePage`), then the address changes with `push`. The address and the open
+ * page then change together, so the address never names a page that is not on screen yet; the
+ * route's loader finds the answers in the cache and does not wait again. A newer navigation drops
+ * an older one that is still loading, and so does any other change of the address meanwhile (back,
+ * forward, a link of the router): `where` is the address now, read again once the page loaded.
+ * Never throws: a failed read is the block's own error state.
+ */
+export function navigateWhenLoaded(
+  registry: BlockRegistry,
+  href: string,
+  push: (href: string) => void,
+  where: () => string,
+): void {
+  const mine = ++latestNavigation;
+  const from = where();
+  void loadRuntimePage(registry, href).then(() => {
+    if (mine === latestNavigation && where() === from) push(href);
+  });
 }
