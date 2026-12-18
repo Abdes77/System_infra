@@ -6,12 +6,27 @@ import { subscriptionSeats } from './store.ts';
 import type { BillingDeps } from './types.ts';
 
 export {
+  type AppliedChange,
+  applyPlanChange,
+  type CheckedChange,
+  type CurrentSubscription,
+  checkPlanChange,
+  currentSubscription,
+  PlanChangeError,
+  type PlanChangeRefusal,
+  type PlanChangeRequest,
+  previewPlanChange,
+  prorationOf,
+  yearlyAmount,
+} from './change.ts';
+export {
   BillingError,
   type BillingRefusal,
   type CheckoutInput,
   checkoutParams,
   createCheckout,
   createPortalLink,
+  priceObjectOf,
   priceOf,
   TRIAL_DAYS_MAX,
 } from './checkout.ts';
@@ -28,7 +43,13 @@ export {
   stageOf,
 } from './grace.ts';
 export { onPaid } from './hooks.ts';
-export { billingPlugin, PLAN_KEY } from './plugin.ts';
+export {
+  billingPlugin,
+  PLAN_KEY,
+  PLAN_LIST_TTL_MS,
+  type PluginPlan,
+  pluginPlans,
+} from './plugin.ts';
 export {
   applyReadOnly,
   applyTrial,

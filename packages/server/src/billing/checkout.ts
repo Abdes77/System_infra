@@ -77,22 +77,32 @@ export function checkoutParams(input: CheckoutParamsInput): Stripe.Checkout.Sess
 }
 
 const PRICE_TTL_MS = 5 * 60_000;
-const prices = new WeakMap<Stripe, Map<string, { id: string; at: number }>>();
+const prices = new WeakMap<Stripe, Map<string, { price: Stripe.Price; at: number }>>();
 
-/** The active Stripe price whose lookup key is the plan key (cached five minutes). */
-export async function priceOf(stripe: Stripe, planKey: string): Promise<string> {
+/**
+ * The active Stripe price whose lookup key is the plan key (cached five minutes), or null when
+ * the plan has none. A missing price is asked again on the next call.
+ */
+export async function priceObjectOf(stripe: Stripe, planKey: string): Promise<Stripe.Price | null> {
   let known = prices.get(stripe);
   if (!known) {
     known = new Map();
     prices.set(stripe, known);
   }
   const cached = known.get(planKey);
-  if (cached && Date.now() - cached.at < PRICE_TTL_MS) return cached.id;
+  if (cached && Date.now() - cached.at < PRICE_TTL_MS) return cached.price;
   const found = await stripe.prices.list({ lookup_keys: [planKey], active: true, limit: 1 });
-  const id = found.data[0]?.id;
-  if (!id) throw new BillingError('no_price');
-  known.set(planKey, { id, at: Date.now() });
-  return id;
+  const price = found.data[0];
+  if (!price) return null;
+  known.set(planKey, { price, at: Date.now() });
+  return price;
+}
+
+/** The id of the active Stripe price whose lookup key is the plan key (cached five minutes). */
+export async function priceOf(stripe: Stripe, planKey: string): Promise<string> {
+  const price = await priceObjectOf(stripe, planKey);
+  if (!price) throw new BillingError('no_price');
+  return price.id;
 }
 
 /** A Checkout session for a started signup; its `url` is where the browser goes next. */

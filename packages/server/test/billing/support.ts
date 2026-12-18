@@ -17,7 +17,7 @@ import {
   findOrCreateUser,
   provisionOrganization,
 } from '../../src/auth/index.ts';
-import { createStripeClient } from '../../src/billing/index.ts';
+import { createCheckout, createStripeClient } from '../../src/billing/index.ts';
 import { testApp } from '../../src/testing.ts';
 import { APP_HOST, unique } from '../request-path/support.ts';
 
@@ -34,7 +34,7 @@ export async function ensureStandardPlan(): Promise<void> {
       `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict do nothing`,
     );
     // A helper plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), this one does not; nor does it have `org.units`, which no plan has.
-    // A feature added later starts off: no plan has it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `connectors.*`, `device.copy`, the three `notifications.*` keys, the two `print.*` keys `inbox.*` and `access.rules` are granted by override).
+    // A feature added later starts off: no plan has it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `connectors.*`, `device.copy`, the three `notifications.*` keys, the two `print.*` keys `inbox.*`, `access.rules` and `billing.self_service` are granted by override).
     for (const key of FEATURE_KEYS.filter(
       (k) =>
         k !== 'admin.core' &&
@@ -63,7 +63,8 @@ export async function ensureStandardPlan(): Promise<void> {
         k !== 'records.comments' &&
         !k.startsWith('print.') &&
         !k.startsWith('inbox.') &&
-        k !== 'tenant_restore',
+        k !== 'tenant_restore' &&
+        k !== 'billing.self_service',
     )) {
       await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
         key,
@@ -173,4 +174,118 @@ export async function recorded(eventId: string): Promise<boolean> {
     c.query('select 1 from platform.billing_events where event_id = $1', [eventId]),
   );
   return rows.length > 0;
+}
+
+/** A tenant that paid for `seats` seats of plan `standard` at the stand-in, its owner the billing user. */
+export interface PaidTenant {
+  tenantId: string;
+  host: string;
+  subscriptionId: string;
+  ownerEmail: string;
+  ownerId: string;
+}
+
+/** A signup for `standard` paid through the stand-in's Checkout page; provisioning makes the tenant. */
+export async function paidTenant(rig: BillingRig, seats = 2): Promise<PaidTenant> {
+  const signup = await startSignup(seats);
+  const checkout = await createCheckout(
+    {
+      signupId: signup.id,
+      seats,
+      successUrl: 'https://app.erp.test/done',
+      cancelUrl: 'https://app.erp.test/cancel',
+    },
+    { stripe: rig.stripe },
+  );
+  await fetch(`${rig.mock.url}/checkout/${checkout.id}/pay`, {
+    method: 'POST',
+    redirect: 'manual',
+  });
+  const tenantId = (await platformApi().signup_get(signup.id))?.tenantId;
+  const subscriptionId = rig.mock.state.sessions.get(checkout.id)?.subscription;
+  if (!tenantId || !subscriptionId) throw new Error('paidTenant: the payment made no tenant');
+  return {
+    tenantId,
+    host: `${signup.subdomain}.${DOMAIN}`,
+    subscriptionId,
+    ownerEmail: signup.email,
+    ownerId: signup.userId as string,
+  };
+}
+
+/** Grants the tenant `billing.self_service` by override (the key is on no plan). */
+export async function grantSelfService(tenantId: string, on = true): Promise<void> {
+  const patch = JSON.stringify({ 'billing.self_service': on });
+  await withConn('migrator', 'platform', async (c) => {
+    await c.query(
+      `insert into platform.features (key) values ('billing.self_service') on conflict do nothing`,
+    );
+    await c.query(
+      `insert into platform.tenant_overrides (tenant_id, features) values ($1::uuid, $2::jsonb)
+       on conflict (tenant_id) do update
+         set features = platform.tenant_overrides.features || $2::jsonb`,
+      [tenantId, patch],
+    );
+  });
+}
+
+export interface TestPlanOptions {
+  features?: readonly string[];
+  public?: boolean;
+  status?: 'active' | 'retired';
+  seatMin?: number;
+  seatMax?: number | null;
+  /** A per-seat monthly price at the stand-in (minor units, EUR), lookup key = the plan key. */
+  unitAmount?: number;
+}
+
+/** A plan of a test (key `prefix` + a random part) with its features and, optionally, a price at the stand-in. */
+export async function testPlan(
+  rig: BillingRig,
+  prefix: string,
+  options: TestPlanOptions = {},
+): Promise<string> {
+  const key = unique(prefix);
+  const features = options.features ?? ['core', 'builder'];
+  await withConn('migrator', 'platform', async (c) => {
+    await c.query(
+      `insert into platform.plans (key, name, public, status, seat_min, seat_max, description)
+       values ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
+      [
+        key,
+        `Plan ${key}`,
+        options.public ?? true,
+        options.status ?? 'active',
+        options.seatMin ?? 1,
+        options.seatMax ?? null,
+        JSON.stringify({ en: `The plan ${key}` }),
+      ],
+    );
+    for (const feature of features) {
+      await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
+        feature,
+      ]);
+      await c.query('insert into platform.plan_features (plan_key, feature_key) values ($1, $2)', [
+        key,
+        feature,
+      ]);
+    }
+  });
+  if (options.unitAmount !== undefined) {
+    const res = await fetch(`${rig.mock.url}/mock/prices`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ lookup_key: key, unit_amount: options.unitAmount }),
+    });
+    if (!res.ok) throw new Error(`testPlan: the stand-in refused the price (${res.status})`);
+  }
+  return key;
+}
+
+/** The tenant's plan as `platform.tenants.plan_key` holds it. */
+export async function planKeyOf(tenantId: string): Promise<string> {
+  const [row] = await withConn('migrator', 'platform', (c) =>
+    c.query('select plan_key from platform.tenants where id = $1::uuid', [tenantId]),
+  );
+  return row?.plan_key as string;
 }

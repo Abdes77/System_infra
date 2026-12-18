@@ -1,8 +1,20 @@
-// Isolation inputs of `billing.*`: no input carries an id; the tenant comes from the host.
+// Isolation inputs of `billing.*`: no input carries an id; the tenant comes from the host, and the
+// subscription of `preview` and `change` is the one the server finds for that tenant (the input
+// schemas are strict: a body naming a subscription is refused).
 import type { ProcedureInputs } from './types.ts';
 
 export const procedures: ProcedureInputs = {
   'billing.status': { input: () => undefined, swap: {} },
   // The owner is the billing user, but the seeded tenant has no Stripe customer: "not found".
   'billing.portal': { input: () => undefined, swap: {}, valid: [404] },
+  // The isolation plan holds every tenant key, `billing.self_service` too; the owner pays.
+  'billing.plans': { input: () => undefined, swap: {} },
+  // The seeded subscription row has no Stripe subscription and the tenant no Stripe customer:
+  // `VALIDATION` `no_subscription`, after the guard and the feature passed.
+  'billing.preview': { input: () => ({ planKey: 'standard', seats: 100 }), swap: {}, valid: [422] },
+  'billing.change': {
+    input: () => ({ planKey: 'standard', seats: 100, prorationDate: 1_700_000_000 }),
+    swap: {},
+    valid: [422],
+  },
 };

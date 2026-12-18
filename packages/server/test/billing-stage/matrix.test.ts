@@ -137,11 +137,13 @@ describe('the classification of the contract', () => {
       comments.list print.templates print.preview print.emailPreview print.outputGet
       print.outputList print.outputDownload inbox.settings.get
       inbox.channels.list inbox.conversations.list inbox.conversations.get inbox.messages.list
-      inbox.leads.list inbox.leads.timeline`.split(/\s+/);
+      inbox.leads.list inbox.leads.timeline billing.plans billing.preview`.split(/\s+/);
+    // What costs money: the AI, and a plan or seat change (design part 6, 4.3).
+    const spends = ['ai.ask', 'billing.change'];
     for (const name of reads) expect(effectOf[name], name).toBe('read');
-    expect(effectOf['ai.ask']).toBe('spend');
+    for (const name of spends) expect(effectOf[name], name).toBe('spend');
     for (const p of all) {
-      if (!reads.includes(p.name) && p.name !== 'ai.ask')
+      if (!reads.includes(p.name) && !spends.includes(p.name))
         expect(p.meta.effect, p.name).toBe('change');
     }
   });

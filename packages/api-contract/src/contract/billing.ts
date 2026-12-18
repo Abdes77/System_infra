@@ -48,8 +48,78 @@ export const billingStatusSchema = z.object({
   payer: z.object({ name: z.string(), email: z.string() }).nullable().optional(),
 });
 
+/**
+ * The plan and seat changes of the billing user (docs/design/part-06.md 2.16 and 4.3): lock-exempt,
+ * so a read-only or shut workspace can still change what it pays for.
+ */
+const selfService = { feature: 'billing.self_service', scope: 'tenant', lockExempt: true } as const;
+
+const planKeySchema = z.string().min(1).max(64);
+const seatCountSchema = z.number().int().min(1).max(100_000);
+
+/** An amount in minor units with its currency (lower case, as Stripe writes it). */
+export const moneySchema = z.object({ amount: z.number().int(), currency: z.string() });
+
+/** A public, active plan with its per-seat price; `price` is null when the plan has no Stripe price. */
+export const billingPlanSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  /** A language map. */
+  description: z.record(z.string(), z.string()),
+  price: z
+    .object({
+      /** Per seat and interval, in minor units. */
+      unitAmount: z.number().int(),
+      currency: z.string(),
+      interval: z.enum(['month', 'year']),
+    })
+    .nullable(),
+  seatMin: z.number().int(),
+  seatMax: z.number().int().nullable(),
+  /** The feature keys of the plan, sorted. */
+  features: z.array(z.string()),
+});
+
+export const billingPlansSchema = z.object({
+  current: z.object({
+    planKey: z.string(),
+    /** The seats of the current subscription; null without one. */
+    seats: z.number().int().nullable(),
+    state: billingStateNameSchema,
+  }),
+  plans: z.array(billingPlanSchema),
+});
+
+export const billingPreviewSchema = z.object({
+  /** What the change invoices at once (an increase); 0 for a decrease. */
+  dueNow: moneySchema,
+  /** The next regular invoice, a decrease's credit taken off; `at` is its date (ISO). */
+  next: moneySchema.extend({ at: z.string() }),
+  /** The second (Unix time) the amounts were prorated for; `billing.change` takes it back. */
+  prorationDate: z.number().int(),
+});
+
 export const billing = {
   status: procedure({ ...exempt, effect: 'read' }).output(billingStatusSchema),
   /** A billing portal session; only for the billing user. */
   portal: procedure({ ...exempt, effect: 'change' }).output(z.object({ url: z.string() })),
+  /** The current plan and the public plans with their prices; only for the billing user. */
+  plans: procedure({ ...selfService, effect: 'read' }).output(billingPlansSchema),
+  /** What a change of plan and seats would cost; changes nothing. Only for the billing user. */
+  preview: procedure({ ...selfService, effect: 'read' })
+    .input(z.strictObject({ planKey: planKeySchema, seats: seatCountSchema }))
+    .output(billingPreviewSchema),
+  /**
+   * Changes the plan and seats of the workspace's own subscription (the server finds it; a body
+   * naming another field is refused). Only for the billing user.
+   */
+  change: procedure({ ...selfService, effect: 'spend' })
+    .input(
+      z.strictObject({
+        planKey: planKeySchema,
+        seats: seatCountSchema,
+        prorationDate: z.number().int().positive(),
+      }),
+    )
+    .output(z.object({ planKey: z.string(), seats: z.number().int() })),
 };

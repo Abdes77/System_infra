@@ -8,6 +8,8 @@
 //   GET  /v1/prices?lookup_keys[]=&active=&limit=   GET /v1/prices/:id
 //   POST /v1/checkout/sessions                       GET /v1/checkout/sessions/:id
 //   GET  /v1/subscriptions/:id                       POST /v1/customers   GET|POST /v1/customers/:id
+//   GET  /v1/subscriptions?customer=&status=&limit=&starting_after=   newest first; without
+//        `status` every subscription but a `canceled` one (as Stripe), `status=all` every one
 //   POST /v1/billing_portal/sessions
 // Subscription changes (T06BS05; the calls of packages/server/src/billing/stripe.ts):
 //   POST   /v1/subscriptions/:id   items[0][id|price|quantity], proration_behavior, proration_date:
@@ -759,6 +761,19 @@ export async function startStripeMock(options = {}) {
     return listPage(items, params, '/v1/invoices', 'invoice');
   }
 
+  /** GET /v1/subscriptions: Stripe leaves `canceled` ones out unless `status` names them or is `all`. */
+  function listSubscriptions(params) {
+    if (params.customer !== undefined) customerOf(params.customer);
+    const status = params.status;
+    const items = [...state.subscriptions.values()].filter(
+      (sub) =>
+        (params.customer === undefined || sub.customer === params.customer) &&
+        (status === 'all' ||
+          (status === undefined ? sub.status !== 'canceled' : sub.status === status)),
+    );
+    return listPage(items, params, '/v1/subscriptions', 'subscription');
+  }
+
   /** The same key with the same parameters answers the first answer; other parameters: 400. */
   function idempotent(req, params, path, make) {
     const key = req.headers['idempotency-key'];
@@ -1157,6 +1172,9 @@ export async function startStripeMock(options = {}) {
     if (m) {
       const session = state.sessions.get(m[1]);
       if (session) return json(res, 200, publicSession(session, params.expand ?? []));
+    }
+    if (req.method === 'GET' && path === '/v1/subscriptions') {
+      return json(res, 200, listSubscriptions(params));
     }
     m = req.method === 'GET' ? path.match(/^\/v1\/subscriptions\/([^/]+)$/) : null;
     if (m) {

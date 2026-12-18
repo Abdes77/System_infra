@@ -8,8 +8,12 @@
 //   checkout.session.async_payment_succeeded   the same, once that delayed payment arrived
 //   invoice.payment_failed          billing_set_past_due(tenant, when the event happened)
 //   invoice.paid                    billing_set_past_due(tenant, null)
-//   customer.subscription.updated   the subscription's status and seat quantity (the seat limit)
+//   customer.subscription.updated   the subscription's status and seat quantity (the seat limit),
+//                                   and the tenant's plan: the price's lookup key, when a plan
+//                                   with that key exists (tenant_set_plan; design 2.16)
 //   customer.subscription.deleted   the same: a cancelled subscription holds no seats
+// The plan lives only in `platform.tenants.plan_key`: the `plan` of `auth.subscription` is written
+// once, when the row is made, and never followed.
 import { type PlatformApi, PlatformApiError, platformApi } from '@erp/db';
 import type Stripe from 'stripe';
 import { noteBillingChange } from './grace.ts';
@@ -17,6 +21,7 @@ import { onPaid as defaultOnPaid } from './hooks.ts';
 import {
   findSubscription,
   organizationExists,
+  SEATED_STATUSES,
   type SubscriptionFields,
   saveSubscription,
   tenantOfCustomer,
@@ -99,6 +104,24 @@ async function tenantOfSubscription(
   return customerId ? tenantOfCustomer(customerId, deps.db) : null;
 }
 
+/**
+ * The tenant's plan follows a current subscription (active, trialing or past due): the plan whose
+ * key is the lookup key of its price. A key no plan has leaves the plan as it is; so does a
+ * subscription that ended (a newer one may name another plan). A retired plan is still followed.
+ */
+async function followPlan(
+  api: PlatformApi,
+  tenantId: string,
+  sub: Stripe.Subscription,
+): Promise<void> {
+  if (!(SEATED_STATUSES as readonly string[]).includes(sub.status)) return;
+  const lookupKey = sub.items.data[0]?.price.lookup_key;
+  if (!lookupKey) return;
+  await unless(['UNKNOWN_PLAN', 'TENANT_NOT_FOUND'], () =>
+    api.tenant_set_plan(tenantId, lookupKey),
+  );
+}
+
 /** Keeps a Stripe subscription as the tenant's, once its organization exists. */
 async function keepSubscription(
   api: PlatformApi,
@@ -109,8 +132,10 @@ async function keepSubscription(
   if (!(await organizationExists(tenantId, deps.db))) return;
   const signup = signupOf(sub.metadata);
   const planKey = (signup && (await api.signup_get(signup))?.planKey) || DEFAULT_PLAN;
-  // The seat limit comes from the subscription: the request path reads it afresh.
+  // The seat limit comes from the subscription: the request path reads it afresh, and the plan's
+  // features with it.
   if (await saveSubscription(tenantId, planKey, subscriptionFields(sub), deps.db)) {
+    await followPlan(api, tenantId, sub);
     noteBillingChange();
   }
 }

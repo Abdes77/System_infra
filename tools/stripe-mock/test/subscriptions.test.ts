@@ -329,3 +329,34 @@ describe('POST /mock/prices', () => {
     expect(taken.status).toBe(400);
   });
 });
+
+describe('GET /v1/subscriptions', () => {
+  it("lists a customer's subscriptions newest first, canceled ones only when asked", async () => {
+    const first = await subscribe(2);
+    const customer = first.session.customer as string;
+    // A second subscription of the same customer: a Checkout made for it.
+    const price = (await standardPrice()).id;
+    const session = await stripe.checkout.sessions.create({
+      mode: 'subscription',
+      line_items: [{ price, quantity: 1 }],
+      customer,
+      success_url: 'https://app.erp.test/done',
+    });
+    await mock.pay(session.id);
+    const second = (await stripe.checkout.sessions.retrieve(session.id)).subscription as string;
+    const listed = await stripe.subscriptions.list({ customer });
+    expect(listed.data.map((s) => s.id)).toEqual([second, first.sub.id]);
+    expect(listed.data.every((s) => s.customer === customer)).toBe(true);
+
+    await stripe.subscriptions.cancel(first.sub.id);
+    expect((await stripe.subscriptions.list({ customer })).data.map((s) => s.id)).toEqual([second]);
+    const all = await stripe.subscriptions.list({ customer, status: 'all' });
+    expect(all.data.map((s) => s.id)).toEqual([second, first.sub.id]);
+    const canceled = await stripe.subscriptions.list({ customer, status: 'canceled' });
+    expect(canceled.data.map((s) => s.id)).toEqual([first.sub.id]);
+    expect((await stripe.subscriptions.list({ customer, limit: 1 })).has_more).toBe(false);
+
+    const unknown = await refusal(stripe.subscriptions.list({ customer: 'cus_unknown' }));
+    expect(unknown.code).toBe('resource_missing');
+  });
+});
