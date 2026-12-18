@@ -164,7 +164,7 @@
     "TDSNS14a",
     "TDSNS14b"
   ],
-  "watchdog": null,
+  "watchdog": "trig_011MG97bH3DkkjDiQKBjHTe6",
   "runner_started_at": "2026-12-11T10:33:54Z",
   "taken_over_at": "2026-12-18T04:53:14Z",
   "last_failure": {
