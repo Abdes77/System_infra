@@ -120,6 +120,9 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TS9M | TS9MS08 | second look at the exact reduction (`toConstraints`, `intersect`, `holds`, TS9MS01) and its generated proof (TS9MS08); section-12 review done on Opus at high (commits 76c0926d, 7a0dc991, e5f8baee) | `autobuild/archive/TS9M/FABLE_OWED.md` |
 | TS9M | TS9MS02 | second look at `matchRollup` (who gets an answer from stored totals) and `defHash`; section-12 review done on Opus at high (commits e186181d, bd83f6da) | `autobuild/archive/TS9M/FABLE_OWED.md` |
 | TS9M | TS9MS02 | build attempt 3, which the retry ladder sent to Fable, ran on Opus at high | `autobuild/archive/TS9M/FABLE_OWED.md` |
+| T09B | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/archive/T09B/PLAN_REVIEW.md` |
+| T09B | T09BS02 | second look at the keep rule of views in `resolveConfig` and the `views.core` feature rule of `draftApply` (review done on Opus at high) | `autobuild/archive/T09B/FABLE_OWED.md` |
+| T09B | T09BS04 | second look at every path by which a view reaches a user or a draft, and the view expansion (review done on Opus at high) | `autobuild/archive/T09B/FABLE_OWED.md` |
 | T19W | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/T19W/PLAN_REVIEW.md` |
 | T19W | T19WS01 | second look at the independent review of the host alias (`createApp` option `workspace`, only its host, only a tenant with `staff`), done on Opus at high | `autobuild/archive/T19W/FABLE_OWED.md` |
 | T19W | T19WS02 | second look at the independent review of sessions on the workspace host (foreign sessions and hand-offs refused), done on Opus at high | `autobuild/archive/T19W/FABLE_OWED.md` |

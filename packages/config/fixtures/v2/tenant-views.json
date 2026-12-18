@@ -1,0 +1,91 @@
+{
+  "about": "A tenant document on version 2 of the apps template with views only: a list of the urgent open tickets (a filter, two sort keys and columns), the totals of the tickets by status (a count and the sum of the priority), a queue for the role agent, and the tickets grouped by the month they were created in, then by status.",
+  "on": ["apps-template-v2.json"],
+  "doc": {
+    "schemaVersion": 2,
+    "objects": [
+      {
+        "id": "0190f109-0000-7000-8000-000000000201",
+        "kind": "view",
+        "key": "x_urgent_open",
+        "rev": 1,
+        "body": {
+          "name": { "en": "Urgent open tickets", "de": "Dringende offene Tickets" },
+          "typeId": "0190f100-0000-7000-8000-000000003101",
+          "filter": {
+            "v": 1,
+            "root": {
+              "op": "and",
+              "args": [
+                {
+                  "op": "eq",
+                  "left": { "field": "0190f100-0000-7000-8000-000000003202" },
+                  "right": { "value": "open" }
+                },
+                {
+                  "op": "gte",
+                  "left": { "field": "0190f100-0000-7000-8000-000000003203" },
+                  "right": { "value": 3 }
+                }
+              ]
+            }
+          },
+          "sort": [
+            { "field": "0190f100-0000-7000-8000-000000003203", "dir": "desc" },
+            { "field": "createdAt", "dir": "asc" }
+          ],
+          "columns": [
+            "0190f100-0000-7000-8000-000000003201",
+            "0190f100-0000-7000-8000-000000003203",
+            "0190f100-0000-7000-8000-000000003202",
+            "createdAt"
+          ]
+        }
+      },
+      {
+        "id": "0190f109-0000-7000-8000-000000000202",
+        "kind": "view",
+        "key": "x_tickets_by_status",
+        "rev": 1,
+        "body": {
+          "name": { "en": "Tickets by status" },
+          "typeId": "0190f100-0000-7000-8000-000000003101",
+          "groupBy": { "field": "0190f100-0000-7000-8000-000000003202" },
+          "measures": [
+            { "fn": "count" },
+            { "fn": "sum", "field": "0190f100-0000-7000-8000-000000003203" }
+          ]
+        }
+      },
+      {
+        "id": "0190f109-0000-7000-8000-000000000203",
+        "kind": "view",
+        "key": "x_agent_queue",
+        "rev": 1,
+        "body": {
+          "name": { "en": "Agent queue" },
+          "typeId": "0190f100-0000-7000-8000-000000003101",
+          "sort": [{ "field": "updatedAt", "dir": "desc" }],
+          "columns": [
+            "0190f100-0000-7000-8000-000000003201",
+            "0190f100-0000-7000-8000-000000003202"
+          ],
+          "roles": ["0190f100-0000-7000-8000-000000003502"]
+        }
+      },
+      {
+        "id": "0190f109-0000-7000-8000-000000000204",
+        "kind": "view",
+        "key": "x_monthly_by_status",
+        "rev": 1,
+        "body": {
+          "name": { "en": "Tickets per month and status" },
+          "typeId": "0190f100-0000-7000-8000-000000003101",
+          "groupBy": { "field": "createdAt", "period": "month" },
+          "thenBy": { "field": "0190f100-0000-7000-8000-000000003202" },
+          "measures": [{ "fn": "count" }]
+        }
+      }
+    ]
+  }
+}
