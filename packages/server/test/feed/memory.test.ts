@@ -363,6 +363,28 @@ describe('changes.since from memory', () => {
   );
 
   it(
+    'a cursor above the horizon takes the database way and gets its reset (2.2), not "nothing new"',
+    async () => {
+      const app = testApp();
+      const admin = ws.members.admin;
+      const first = await poll(app, admin, null);
+      const memory = await untilMemory(app, admin, first.cursor);
+      const parts = parseCursor(memory.cursor);
+      if (!parts) throw new Error('unreadable cursor');
+      // Same database, epoch and time as the memory cursor, but a transaction number no database
+      // horizon reaches (as after a restore, or a forged cursor): no tick of the tenant lies at or
+      // above it, yet the database way refuses it.
+      const ahead = formatCursor({ ...parts, txid: 2n ** 62n });
+      const answer = await costed(app, admin, ahead);
+      expect(answer.cost).toBeGreaterThan(0);
+      expect(answer.answer.reset).toBe(true);
+      expect(answer.answer.cursor).not.toBe(ahead);
+      expect(await costed(app, admin, memory.cursor)).toEqual({ answer: memory, cost: 0 });
+    },
+    CASE_MS,
+  );
+
+  it(
     "another tenant's ticks never change this tenant's answer",
     async () => {
       const admin = ws.members.admin;

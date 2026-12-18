@@ -208,11 +208,12 @@ export interface PollOptions {
  * The versions of a memory answer, or null when the poll must take the database way. Memory
  * answers only when every one of these holds: no preview header; a readable cursor of the
  * caller's database, issued at most 300 seconds ago and not in the future; versions remembered
- * for the user; the heads of the database read (no failure) with `txid >= base`; no tick of the
- * tenant at or above the cursor (a tenant with no head counts as below); the remembered versions
- * built at least `FEED_VERSIONS_SETTLE_MS` after the tenant's last seen change, or that change
- * less than `FEED_VERSIONS_SETTLE_MS` ago (the caches' own lag); the cursor of the tenant's
- * kept epoch. Only the epoch can cost a read (once per 60 s); everything else is memory.
+ * for the user; the heads of the database read (no failure) with `base <= txid <= horizon`
+ * (the horizon of their last read); no tick of the tenant at or above the cursor (a tenant with
+ * no head counts as below); the remembered versions built at least `FEED_VERSIONS_SETTLE_MS`
+ * after the tenant's last seen change, or that change less than `FEED_VERSIONS_SETTLE_MS` ago
+ * (the caches' own lag); the cursor of the tenant's kept epoch. Only the epoch can cost a read
+ * (once per 60 s); everything else is memory.
  */
 async function fromMemory(
   caller: PollCaller,
@@ -229,7 +230,9 @@ async function fromMemory(
   const remembered = versions.get(caller.tenantId, caller.userId);
   if (remembered === null) return null;
   const view = await heads.fresh(caller.databaseId);
-  if (view === null || cursor.txid < view.base) return null;
+  // A cursor above the horizon the heads last read is beyond what they can vouch for: the
+  // database way answers it (with `reset: true` when it is above the database's horizon, 2.2).
+  if (view === null || cursor.txid < view.base || cursor.txid > view.horizon) return null;
   const head = view.heads.get(caller.tenantId);
   if (head !== undefined && head >= cursor.txid) return null;
   const changedAt = view.changedAt(caller.tenantId);
