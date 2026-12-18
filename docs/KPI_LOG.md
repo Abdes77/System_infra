@@ -1010,6 +1010,26 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | S083 | K4 | 1 failed of 5116; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 2087 ms, p95 4416 ms; queue empty after 2 s | target missed; pnpm rehearse:upgrade |
 | 2026-12-18 | S083 | K4 | 0 failed of 5102; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 202 ms, p95 3686 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-18 | manual | K4 p95 | head median 3572 ms (3572, 2926, 4848); base fbd8125 median 3634 ms (3634, 4988, 2399) | at level; limit 3997 ms; 0.6 s not met; node tools/kpi/k4-compare.mjs |
+| 2026-12-17 | TSCHS03a | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 40 ms, p95 1874 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | TSCHS03a | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 805 ms, p95 3452 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | TSCHS03a | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 529 ms, p95 3579 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | TSCHS03a | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 46 ms, p95 1505 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | TSCHS03b | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 1055 ms, p95 4676 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | TSCHS03b | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 1418 ms, p95 5449 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | TSCHS03b | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 35 ms, p95 745 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | TSCHS13 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 160 ms, p95 2770 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | TSCHS13 | K3 | list p95 51.6 ms; total 535.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | TSCHS13 | K5 | signup 5.67 s; provisioning 2.73 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-18 | TSCHS13 | K6 | navigation p95 55.3 ms; shell 298.88 kB gzip | target met; visited p95 55.3 ms, hovered p95 39.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TSCHS13 | K1 | 0 leaks; 1573 cases, 0 failed; tenant tables covered 68 of 68; tenant procedures 140 of 140; tenant jobs 34 of 34 | target met; route and platform table proven by TSCH attack 1 to 6 of packages/server/test/isolation/schedule.test.ts |
+| 2026-12-18 | TSCHS13 | K2 | 100 %: 12177 of 12177 matrix cases (includes part-37.test.ts) | target met |
+| 2026-12-18 | TSCHS13 | K7 | 68 of 68 fixture cases open, 0 fail | target met |
+| 2026-12-18 | TSCHS13 | KS1 | pnpm test packages/scheduling: 2 files, 29 tests passed (source cases and DST cases) | 0 differences |
+| 2026-12-18 | TSCHS13 | KS2 | pnpm test packages/server/test/schedule/book.test.ts: 13 passed, KS2 case: 10 bookings, 0 overlaps | target met |
+| 2026-12-18 | TSCHS13 | K4 | 0 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 18 ms, p95 483 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | TSCHS13 | K3 | list p95 33.1 ms; total 460.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | TSCHS13 | K5 | signup 3.84 s; provisioning 0.61 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-18 | TSCHS13 | K6 | navigation p95 37.9 ms; shell 298.88 kB gzip | target met; visited p95 37.9 ms, hovered p95 32.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-17 | S081 | K6 | navigation p95 62.6 ms; shell 302.15 kB gzip | target met; visited p95 62.6 ms, hovered p95 53.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-17 | S081 | K6 | navigation p95 48.5 ms; shell 302.15 kB gzip | target met; visited p95 48.5 ms, hovered p95 46.2 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-17 | S081 | K6 | navigation p95 59.4 ms; shell 302.13 kB gzip | target met; visited p95 55.1 ms, hovered p95 59.4 ms; browser test e2e/perf/navigation.spec.ts |

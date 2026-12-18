@@ -352,13 +352,24 @@
     "closedBy": "packages/server/test/isolation/oauth.test.ts"
   },
   {
-    "id": "F-35",
+    "id": "F-33",
+    "title": "The holds sweep could delete the hold of a booking being made, leaving its time free",
+    "severity": "low",
+    "boundary": "Meeting scheduling: the slot race (part 37)",
+    "where": "packages/server/src/schedule/sweep.ts (sweepHolds, rule 1), packages/server/src/schedule/book.ts (replay)",
+    "fix": "Closed in the independent whole-track review of TSCH (TSCHS12): a `held` hold's age is counted from its `updated_at`, the moment it became `held`, in the read and in the re-checked delete of `schedule.holds.sweep` (rule 1); a confirmed hold keeps its `created_at`. A refused `schedule.book` sent again more than 10 minutes later moves its old hold back to `held` through `writeHold` (which sets `updated_at`), so the sweep no longer deletes the hold of a booking whose record is being written, and the record is never left without the hold that keeps its time. A half-done `schedule.book` (its hold still `held`, no record) sent again likewise takes its hold again through `writeHold` before its record is written (review of TSCHS12).",
+    "test": "packages/server/test/schedule/sweep.test.ts (F-33: a refused book sent again after 20 minutes, the sweep run between the hold and the record, keeps one confirmed hold of the booking; a half-done book sent again after 20 minutes, the same; a hold made an hour ago and held again a minute ago is not deleted)",
+    "step": "TSCHS12",
+    "closedBy": "packages/server/test/schedule/sweep.test.ts"
+  },
+  {
+    "id": "F-34",
     "title": "A failed AI turn turned a member's hold into the AI's own, so an AI message queued before the takeover was sent",
     "severity": "medium",
     "boundary": "The inbox's AI acting on a conversation (TINB3)",
     "where": "packages/server/src/inbox/ai/reply/commit.ts (handOver, recordFailure)",
     "fix": "The AI's handover (`handOver` of the reply commit) set the thread's hold to reason `ai`, by nobody, whatever hold it found. `recordFailure` (a turn's last attempt failed) hands over without the turn's pause check, so a member's live hold on the same thread, written while the model ran, became the AI's own; the send-time withhold ignores a hold of reason `ai`, so an AI message queued before the member took over was sent after the member's hold committed (QINB.47, D13, KINB7). `handOver` now keeps the reason and the member of a live hold that is not the AI's and only sets its end to 'infinity'.",
-    "test": "packages/server/test/inbox/ai/takeover.test.ts (F-35: an AI message is queued, the customer writes again, the member holds the lead while the model runs and the model fails on the last attempt: the turn is recorded failed, the hold stays the member's until released, and the send job withholds the AI message with the code takeover; nothing is delivered)",
+    "test": "packages/server/test/inbox/ai/takeover.test.ts (F-34: an AI message is queued, the customer writes again, the member holds the lead while the model runs and the model fails on the last attempt: the turn is recorded failed, the hold stays the member's until released, and the send job withholds the AI message with the code takeover; nothing is delivered)",
     "step": "TINB3S10",
     "closedBy": "packages/server/test/inbox/ai/takeover.test.ts"
   }

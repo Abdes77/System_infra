@@ -1,0 +1,223 @@
+{
+  "objects": [
+    {
+      "id": "0190f200-0000-7000-8000-000000037201",
+      "kind": "record_type",
+      "key": "schedule_booking",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Booking"
+        },
+        "pluralName": {
+          "en": "Bookings"
+        },
+        "storage": "json",
+        "labelFieldId": "0190f200-0000-7000-8000-000000372101"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000372101",
+      "kind": "field",
+      "key": "title",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000037201",
+        "type": "text",
+        "name": {
+          "en": "Title"
+        },
+        "order": 10,
+        "required": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000372102",
+      "kind": "field",
+      "key": "starts_at",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000037201",
+        "type": "dateTime",
+        "name": {
+          "en": "Starts at"
+        },
+        "order": 20,
+        "required": true,
+        "indexed": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000372103",
+      "kind": "field",
+      "key": "ends_at",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000037201",
+        "type": "dateTime",
+        "name": {
+          "en": "Ends at"
+        },
+        "order": 30,
+        "required": true,
+        "indexed": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000372104",
+      "kind": "field",
+      "key": "status",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000037201",
+        "type": "choice",
+        "name": {
+          "en": "Status"
+        },
+        "order": 40,
+        "required": true,
+        "indexed": true,
+        "options": [
+          {
+            "id": "held",
+            "label": {
+              "en": "Held"
+            }
+          },
+          {
+            "id": "confirmed",
+            "label": {
+              "en": "Confirmed"
+            }
+          },
+          {
+            "id": "cancelled",
+            "label": {
+              "en": "Cancelled"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000372105",
+      "kind": "field",
+      "key": "customer_name",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000037201",
+        "type": "text",
+        "name": {
+          "en": "Customer name"
+        },
+        "order": 50
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000372106",
+      "kind": "field",
+      "key": "customer_email",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000037201",
+        "type": "email",
+        "name": {
+          "en": "Customer email"
+        },
+        "order": 60
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000372107",
+      "kind": "field",
+      "key": "customer_phone",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000037201",
+        "type": "phone",
+        "name": {
+          "en": "Customer phone"
+        },
+        "order": 70
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000372108",
+      "kind": "field",
+      "key": "location",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000037201",
+        "type": "text",
+        "name": {
+          "en": "Location"
+        },
+        "order": 80
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000372109",
+      "kind": "field",
+      "key": "notes",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000037201",
+        "type": "longText",
+        "name": {
+          "en": "Notes"
+        },
+        "order": 90
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000372110",
+      "kind": "field",
+      "key": "assignee",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000037201",
+        "type": "user",
+        "name": {
+          "en": "Assignee"
+        },
+        "order": 100,
+        "indexed": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000372111",
+      "kind": "field",
+      "key": "source",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000037201",
+        "type": "choice",
+        "name": {
+          "en": "Source"
+        },
+        "order": 110,
+        "indexed": true,
+        "options": [
+          {
+            "id": "manual",
+            "label": {
+              "en": "Manual"
+            }
+          },
+          {
+            "id": "ai",
+            "label": {
+              "en": "AI"
+            }
+          },
+          {
+            "id": "calendly",
+            "label": {
+              "en": "Calendly"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

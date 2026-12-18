@@ -1,5 +1,7 @@
 VERDICT: PASS
 
+Note (third merge of main, 18 December 2026): TINB3's finding, F-35 when this review was written, is renumbered F-35 -> F-34, because TSCH took F-33 on main and F-34 is the next free id (docs/DECISIONS.md, "TINB3 third merge of main (findings)"). This review now names it F-34 throughout.
+
 Independent review of merge 0ca96b40, the second merge of `main` into TINB3. Its first parent is a61f24d8 (the track); its second parent is e93fa277 (main, with TOAU and TDSN). I reviewed it under docs/REQUIREMENTS.md section 12 because it touches tenant isolation tests and a frozen contract test. I did not see the work being done. I read `git show --remerge-diff 0ca96b40`, `git diff 0ca96b40^2 0ca96b40` and the two "TINB3 second merge of main" lines at the end of `docs/DECISIONS.md`.
 
 ## Findings
@@ -10,7 +12,7 @@ No MUST.
   - The first merge (d38d4c63) caused it. On main the row had moved down and gained "(isolation cases 1 to 11 in `print.test.ts`)". That merge resolved the move's conflict by "keeping both sides", which kept the old copy as well.
   - TINB3 never edits THREAT_MODEL, so the only effect was that the branch appeared to add a stale row to main's threat model.
   - I removed the stale copy at line 168. `git diff 0ca96b40^2 -- docs/THREAT_MODEL.md` is now empty, and `findings.mjs --schema` still passes.
-- **SHOULD, fixed as asked: a stale finding id.** `autobuild/reports/TINB3mergemain.review.md` still named TINB3's finding F-32. Both places now say F-35, each with a note that it was renumbered F-32 -> F-35 at the second merge (TOAU took F-32; F-33 and F-34 are reserved for TKNW).
+- **SHOULD, fixed as asked: a stale finding id.** `autobuild/reports/TINB3mergemain.review.md` still named TINB3's finding F-32. Both places said F-35 (F-34 since the third merge), each with a note that it was renumbered F-32 -> F-35 at the second merge (TOAU took F-32; F-33 and F-34 were then reserved for TKNW).
 
 ## What I checked
 
@@ -32,10 +34,10 @@ No MUST.
 - Main's `design.settingsGet` is kept, and so is every other token of both sides.
 
 **Findings.**
-- `findings.json` and `findings.lock.json` differ from main only by the added F-35 entry (TINB3S10, medium, closed by `takeover.test.ts`).
+- `findings.json` and `findings.lock.json` differ from main only by the added F-34 entry (TINB3S10, medium, closed by `takeover.test.ts`).
 - Main's F-1 to F-32 are byte-identical to main, including F-32 (TOAUS10).
-- F-33 and F-34 appear nowhere outside `docs/DECISIONS.md`, which notes them as reserved.
-- F-35 appears in:
+- F-33 and F-34 appeared nowhere outside `docs/DECISIONS.md`, which noted them as reserved (at this merge; since the third merge F-33 is TSCH's and F-34 is TINB3's).
+- F-34 appears in:
   - `docs/BUILD_REPORT.md`: the table row, and the TINB3 section in two places;
   - `docs/ARCHITECTURE.md`: the TINB3 section;
   - `packages/server/src/inbox/ai/reply/commit.ts`: two comments;
@@ -43,7 +45,7 @@ No MUST.
 - No F-32 is left that refers to TINB3, outside the frozen archive and the historical DECISIONS line.
 - The security line reads "33 findings, 27 closed by a test, 5 accepted, 1 open", which is main's figures plus one closed finding.
 
-**Conflicted files.** All 15 were checked hunk by hunk in the remerge diff. Every resolution only removes markers and keeps both sides, apart from the intended changes (the feature-key order, the recount, F-35):
+**Conflicted files.** All 15 were checked hunk by hunk in the remerge diff. Every resolution only removes markers and keeps both sides, apart from the intended changes (the feature-key order, the recount, F-34):
 - THIRD_PARTY: TINB3's AI rows and TOAU's pkce and flow rows.
 - `autobuild/FINDINGS.md`, plus two new lines from this merge.
 - UI_DEFERRED: the TINB3 and TOAU sections.
@@ -58,7 +60,7 @@ The auto-merged `.env.example` and `kpi.test.ts` changes are TINB3's own. Typech
 ## What I changed
 
 - `docs/THREAT_MODEL.md`: removed the stale duplicate row described above. It is documentation only, so there is no code test; `findings.mjs --schema` and `client-functions.test.ts` both read this file, and both pass.
-- `autobuild/reports/TINB3mergemain.review.md`: F-32 -> F-35 in two places, with the renumbering note.
+- `autobuild/reports/TINB3mergemain.review.md`: F-32 -> F-35 in two places (F-34 since the third merge), with the renumbering note.
 - `autobuild/kpi.json` was rewritten by the K1 and K2 runs.
 
 ## Commands run

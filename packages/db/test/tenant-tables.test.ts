@@ -81,10 +81,11 @@ describe('the kinds of design part 38, 2.4', () => {
   // offline tables, all `keep`; TSET's `module_settings` (tenant configuration, `restore`) by
   // TSETS03. TOAUS01 adds the keep table `integration_oauth` (OAuth token metadata, kept with the
   // tokens of its connection); TDSN's `design_settings` at its merge (docs/DECISIONS.md, "TDSN
-  // merge of main (restore manifest)"); TINB3's `inbox_ai_turns` (model calls already made) is `keep`.
-  it('has 43 restore, 27 keep, two counters, two transient and one guard', () => {
-    expect(of('restore')).toHaveLength(43);
-    expect(of('keep')).toHaveLength(27);
+  // merge of main (restore manifest)"). TSCH's three schedule tables by TSCHS03a (docs/DECISIONS.md,
+  // "TSCHS03a (restore manifest)"); TINB3's `inbox_ai_turns` (model calls already made) is `keep`.
+  it('has 45 restore, 28 keep, two counters, two transient and one guard', () => {
+    expect(of('restore')).toHaveLength(45);
+    expect(of('keep')).toHaveLength(28);
     expect(TENANT_TABLES.integration_oauth?.restore).toBe('keep');
     expect(TENANT_TABLES.design_settings?.restore).toBe('keep');
     expect(TENANT_TABLES.inbox_ai_turns?.restore).toBe('keep');
@@ -126,5 +127,12 @@ describe('the kinds of design part 38, 2.4', () => {
       'restore',
       'restore',
     ]);
+    // The schedule's rules and binding and the holds of the booking records go back with the
+    // records; the live Calendly route and its sealed signing key are never rewound.
+    expect(
+      ['schedule_settings', 'schedule_holds', 'schedule_calendly'].map(
+        (t) => TENANT_TABLES[t]?.restore,
+      ),
+    ).toEqual(['restore', 'restore', 'keep']);
   });
 });
