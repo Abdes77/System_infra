@@ -657,6 +657,66 @@ export class DatabaseIdentityError extends Error {
   }
 }
 
+/**
+ * The database a tenant transaction was routed to refuses the tenant: it left for `movedTo`
+ * (`hosting.tenants` state `moved`; docs/design/part-30.md 2.4). Raised before the caller's
+ * function ran; `getTenantDb` looks the tenant up once more and runs the transaction there when
+ * the platform's route changed. Names ids only.
+ */
+export class TenantMovedError extends Error {
+  readonly code = 'TENANT_MOVED';
+  constructor(
+    readonly tenantId: string,
+    /** The database that refused the tenant. */
+    readonly databaseId: string,
+    /** The id of the database the tenant moved to. */
+    readonly movedTo: string,
+  ) {
+    super(`tenant ${tenantId} moved from database "${databaseId}" to "${movedTo}"`);
+    this.name = 'TenantMovedError';
+  }
+}
+/** A write of a tenant whose database is read-only for a move (state `read_only`); never retried. */
+export class TenantMovingError extends Error {
+  readonly code = 'TENANT_MOVING';
+  constructor(
+    readonly tenantId: string,
+    readonly databaseId: string,
+  ) {
+    super(`tenant ${tenantId} is being moved: database "${databaseId}" refuses its writes`);
+    this.name = 'TenantMovingError';
+  }
+}
+/**
+ * The database does not serve the tenant (state `incoming` or `restored`); raised before the
+ * caller's function ran and retried once, like `TenantMovedError`.
+ */
+export class TenantNotHostedError extends Error {
+  readonly code = 'TENANT_NOT_HOSTED';
+  constructor(
+    readonly tenantId: string,
+    readonly databaseId: string,
+  ) {
+    super(`database "${databaseId}" does not serve tenant ${tenantId}`);
+    this.name = 'TenantNotHostedError';
+  }
+}
+/**
+ * The database a transaction was routed to by id `routedId` holds another own id, `ownId`
+ * (`hosting.settings`): a wrong URL in the registry or the environment. Raised before any row of
+ * the tenant is read; never retried. Names the two ids only.
+ */
+export class DatabaseMismatchError extends Error {
+  readonly code = 'DATABASE_MISMATCH';
+  constructor(
+    readonly routedId: string,
+    readonly ownId: string,
+  ) {
+    super(`the database routed as "${routedId}" is database "${ownId}"`);
+    this.name = 'DatabaseMismatchError';
+  }
+}
+
 // ---------- test helpers of @erp/db/testing (tenancy.md §9) ----------
 
 /** `platform`, the default tenant database (`tenant`), or a further one (`tenant:<id>`). */

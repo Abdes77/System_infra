@@ -5,7 +5,9 @@
 // through `tenant_runtime` and is cached for a short time. A transaction of an app role has a
 // deadline (design part-02 2.10): 5 s in an API process, 30 s in a worker, none for the migrator.
 // Every transaction reads the tenant's storage state in its prologue; a write of an app role
-// first takes the tenant's shared records lock (design part-02 2.15).
+// first takes the tenant's shared records lock (design part-02 2.15). Every transaction of an app
+// role is checked by the database it lands in, `hosting.enter` (design part-30 2.4), in a
+// statement it sends anyway; a tenant that moved is looked up and tried once more.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import postgres from 'postgres';
 import type {
@@ -18,7 +20,15 @@ import type {
   TenantStorage,
   TenantWriteTx,
 } from './contract.ts';
-import { TenantNotFoundError, TransactionTimeoutError, UnknownDatabaseError } from './contract.ts';
+import {
+  DatabaseMismatchError,
+  TenantMovedError,
+  TenantMovingError,
+  TenantNotFoundError,
+  TenantNotHostedError,
+  TransactionTimeoutError,
+  UnknownDatabaseError,
+} from './contract.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
 import { platformApi } from './platform-api.ts';
@@ -357,6 +367,13 @@ export async function databaseIdOf(tenantId: string, role: DbRole, env?: Env): P
   return runtime.databaseId;
 }
 
+/** Drops the cached `database_id` of a tenant while it still names `databaseId` (a refusal). */
+function forgetDatabaseId(tenantId: string, databaseId: string, role: DbRole, env?: Env): void {
+  const { platformUrl } = loadDbEnv(role, commandEnv(undefined, env));
+  const key = `${platformUrl}|${tenantId}`;
+  if (databaseIds.get(key)?.databaseId === databaseId) databaseIds.delete(key);
+}
+
 /**
  * The admin role's pool of one tenant's database, found by the tenant's `database_id`. Internal
  * to this package (restore.ts): the database id and URL never leave it.
@@ -385,6 +402,35 @@ const STORAGE_COLUMNS = `(select s.value from tenant.storage_state s
  */
 const sharedRecordsLock = (n: number): string =>
   `pg_advisory_xact_lock_shared(hashtextextended('erp.records:' || ($${n}::uuid)::text, 0))`;
+
+/**
+ * The error of design part-30 2.4 for a failure of the statement that calls `hosting.enter`: its
+ * `raise exception '<CODE>'` (SQLSTATE P0001, the code as the whole message, a detail for two of
+ * them); undefined for any other failure. Only that statement's failures are passed here, so the
+ * same text raised later by the caller's own SQL stays the driver's error.
+ */
+function hostingRefusal(failure: unknown, tenantId: string, databaseId: string): Error | undefined {
+  if (typeof failure !== 'object' || failure === null) return undefined;
+  const { code, message, detail } = failure as {
+    code?: unknown;
+    message?: unknown;
+    detail?: unknown;
+  };
+  if (code !== 'P0001') return undefined;
+  const said = typeof detail === 'string' ? detail : '';
+  switch (message) {
+    case 'TENANT_MOVED':
+      return new TenantMovedError(tenantId, databaseId, said);
+    case 'TENANT_MOVING':
+      return new TenantMovingError(tenantId, databaseId);
+    case 'TENANT_NOT_HOSTED':
+      return new TenantNotHostedError(tenantId, databaseId);
+    case 'DATABASE_MISMATCH':
+      return new DatabaseMismatchError(databaseId, said);
+    default:
+      return undefined;
+  }
+}
 
 /** The state from the prologue's row; an unknown or missing value throws. */
 function storageOf(row: Row | undefined): TenantStorage {
@@ -431,12 +477,13 @@ interface TenantContext {
 const contexts = new WeakMap<TenantDb, TenantContext>();
 
 /**
- * One transaction of the tenant, `read only` or `read write`, with `app.tenant_id` set. With a
- * limit, its deadline starts once it holds its connection (after `begin`, so not while it waits
- * for the pool). When the deadline passes, the statements it is running are cancelled, every
- * later `tx.query` rejects with `TransactionTimeoutError`, and so does the call once the
- * transaction is rolled back; the settings end with it, so the connection goes back to the pool
- * without a tenant and with the server's settings.
+ * One transaction of the tenant, `read only` or `read write`, with `app.tenant_id` set, on the
+ * database `platform.tenants.database_id` names. When that database refuses the tenant as moved
+ * or not hosted (`TenantMovedError`, `TenantNotHostedError`, raised by `hosting.enter` before the
+ * caller's function ran), the cached database id is dropped and `tenant_runtime` read again: the
+ * whole transaction runs once more on the new database when the id changed, else the refusal is
+ * thrown. There is never a third attempt; `TenantMovingError` and `DatabaseMismatchError` are
+ * never retried.
  */
 async function inTenantTransaction<T>(
   tenantId: string,
@@ -446,11 +493,39 @@ async function inTenantTransaction<T>(
 ): Promise<T> {
   const { role, env } = context;
   const databaseId = await databaseIdOf(tenantId, role, env);
+  try {
+    return await onDatabase(databaseId, tenantId, context, mode, fn);
+  } catch (failure) {
+    if (!(failure instanceof TenantMovedError || failure instanceof TenantNotHostedError)) {
+      throw failure;
+    }
+    forgetDatabaseId(tenantId, databaseId, role, env);
+    const now = await databaseIdOf(tenantId, role, env);
+    if (now === databaseId) throw failure;
+    return onDatabase(now, tenantId, context, mode, fn);
+  }
+}
+
+/**
+ * `inTenantTransaction` on the database `databaseId`. With a limit, its deadline starts once it holds its connection (after `begin`, so not while it waits
+ * for the pool). When the deadline passes, the statements it is running are cancelled, every
+ * later `tx.query` rejects with `TransactionTimeoutError`, and so does the call once the
+ * transaction is rolled back; the settings end with it, so the connection goes back to the pool
+ * without a tenant and with the server's settings.
+ */
+async function onDatabase<T>(
+  databaseId: string,
+  tenantId: string,
+  context: TenantContext,
+  mode: 'read only' | 'read write',
+  fn: (tx: TenantWriteTx) => Promise<T>,
+): Promise<T> {
+  const { role, env } = context;
   const sql = await openTenantPool(databaseId, role, env);
   const attempt = { started: false };
   let again: Sql | undefined;
   try {
-    return await transactionOn(sql, attempt, tenantId, context, mode, fn);
+    return await transactionOn(sql, attempt, databaseId, tenantId, context, mode, fn);
   } catch (failure) {
     // A rotated password refused a new connection of a sealed pool before the transaction began,
     // so `fn` has not run: the credential is read once more and the transaction runs once more.
@@ -458,13 +533,17 @@ async function inTenantTransaction<T>(
     again = await poolAfterAuthFailure(sql, failure, databaseId, role, env);
     if (!again) throw failure;
   }
-  return transactionOn(again, { started: false }, tenantId, context, mode, fn);
+  return transactionOn(again, { started: false }, databaseId, tenantId, context, mode, fn);
 }
 
-/** `inTenantTransaction` on one pool; `attempt.started` once the transaction holds its connection. */
+/**
+ * `inTenantTransaction` on one pool of the database `databaseId`; `attempt.started` once the
+ * transaction holds its connection.
+ */
 async function transactionOn<T>(
   sql: Sql,
   attempt: { started: boolean },
+  databaseId: string,
   tenantId: string,
   { role }: TenantContext,
   mode: 'read only' | 'read write',
@@ -576,7 +655,20 @@ async function transactionOn<T>(
               );
             }
           }
-          const locks = role !== 'migrator' && mode === 'read write';
+          // Every transaction of an app role is checked by the database it lands in,
+          // `hosting.enter(tenant, the database id it was routed by, write)` (design part-30
+          // 2.4), before any read of tenant rows and before `fn`; the migrator skips it (tools
+          // know which database they address). Only a failure of that statement is mapped to the
+          // errors of 2.4.
+          const enters = role !== 'migrator';
+          const entering = async (text: string, values: readonly unknown[]): Promise<void> => {
+            try {
+              await query(text, values);
+            } catch (failure) {
+              throw hostingRefusal(failure, tenantId, databaseId) ?? failure;
+            }
+          };
+          const locks = enters && mode === 'read write';
           let stateRow: Row | undefined;
           if (locks) {
             // A write of an app role takes the tenant's shared records lock in its second
@@ -584,15 +676,28 @@ async function transactionOn<T>(
             // before it waits for the lock, so only a later one sees a state committed meanwhile.
             // Its limits are set with the tenant, in the first statement: the server arms the
             // statement timeout when a statement starts, so a timeout set beside the lock would
-            // leave the wait for the lock without the server's backstop.
+            // leave the wait for the lock without the server's backstop. `hosting.enter` rides
+            // the second statement for the same reason: it takes the hosting lock a move holds
+            // exclusively, and reads the tenant's hosting row after that wait.
             const setTenant = `set_config('app.tenant_id', $${params.length + 1}, true)`;
             await query(`select ${[setTenant, ...settings].join(', ')}`, [...params, tenantId]);
-            await query(`select ${sharedRecordsLock(1)}`, [tenantId]);
+            await entering(`select hosting.enter($1::uuid, $2, true), ${sharedRecordsLock(1)}`, [
+              tenantId,
+              databaseId,
+            ]);
             [stateRow] = await query(`select ${STORAGE_COLUMNS}`);
           } else {
             // Every other transaction reads the state in its second statement, after the tenant
-            // is set, beside its limits.
-            await query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+            // is set, beside its limits; a read of an app role calls `hosting.enter` with the
+            // tenant (`set_config` comes first, so `$1` is text and `$1::uuid` a cast).
+            if (enters) {
+              await entering(
+                `select set_config('app.tenant_id', $1, true), hosting.enter($1::uuid, $2, false)`,
+                [tenantId, databaseId],
+              );
+            } else {
+              await query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+            }
             [stateRow] = await query(`select ${[...settings, STORAGE_COLUMNS].join(', ')}`, params);
           }
           const storage = storageOf(stateRow);
