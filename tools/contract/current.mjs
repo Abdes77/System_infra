@@ -12,7 +12,10 @@ export function tenantContractModule(root) {
   );
 }
 
-/** `{ tenant, admin }`: the ContractJson of the tenant contract and of the staff contract. */
+/**
+ * `{ tenant, admin, public }`: the ContractJson of the tenant contract, of the staff contract and
+ * of the public procedures (`publicContract` of the tenant contract).
+ */
 export async function currentContracts(root) {
   const load = (rel) => tsImport(pathToFileURL(join(root, rel)).href, import.meta.url);
   const tenant = await tenantContractModule(root);
@@ -20,5 +23,6 @@ export async function currentContracts(root) {
   return {
     tenant: tenant.contractToJson(tenant.contract),
     admin: admin.contractToJson(admin.adminContract),
+    public: tenant.contractToJson(tenant.publicContract(tenant.contract)),
   };
 }
