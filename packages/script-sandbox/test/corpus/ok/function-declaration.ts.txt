@@ -1,0 +1,7 @@
+import type { Json, ScriptContext } from '@erp/script-sdk';
+
+// A function declaration as the default export.
+export default async function main(ctx: ScriptContext): Promise<Json> {
+  const page = await ctx.records.get('invoice', 'inv-1');
+  return { found: page !== null };
+}

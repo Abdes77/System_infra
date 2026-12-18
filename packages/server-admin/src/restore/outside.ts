@@ -55,6 +55,11 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.service_credits': { treatment: 'keep', reason: 'credits given are billing evidence' },
   'platform.tenant_health': { treatment: 'keep', reason: 'a snapshot of measured facts that the next health pass rewrites' },
   'platform.inbox_routes': { treatment: 'keep', reason: 'a route maps a provider account to the tenant channel holding it; channels are kept live, so their routes stay with them' },
+  'platform.scripts': { treatment: 'keep', reason: 'staff decisions and the code they approved live outside the tenant database; restoring the tenant data must not rewind them' },
+  'platform.script_versions': { treatment: 'keep', reason: 'versions and their approvals are staff decisions kept outside the tenant database; a restore must not rewind them' },
+  'platform.script_tenant_policy': { treatment: 'keep', reason: 'a staff block on the tenant scripts is a staff decision a tenant moment does not change' },
+  'platform.script_deployments': { treatment: 'keep', reason: 'sandbox copies exist outside the database; the sweep removes them, a restore must not forget them' },
+  'platform.script_operations': { treatment: 'keep', reason: 'queued and finished script work is a record of what was done outside the tenant database' },
   'platform.oauth_states': { treatment: 'keep', reason: 'one-time states of OAuth flows in progress, ten minutes long; a restore must never bring a used state back' },
   'platform.schedule_hook_routes': { treatment: 'keep', reason: 'a route maps a Calendly webhook key to the tenant connection holding it; the webhook subscription at Calendly is an outside fact a restore cannot rewind' },
 };

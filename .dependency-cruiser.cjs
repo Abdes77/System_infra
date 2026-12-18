@@ -28,6 +28,8 @@ const folders = [
   'packages/regions',
   'packages/runtime',
   'packages/scheduling',
+  'packages/script-sandbox',
+  'packages/script-sdk',
   'packages/server',
   'packages/server-admin',
   'packages/settings-registry',
@@ -63,6 +65,9 @@ const allowed = {
   'packages/formula': [],
   'packages/i18n': [],
   'packages/money': [],
+  'packages/script-sdk': [],
+  // Server-only; imports the script SDK (root and /runtime, added below) and Node built-ins.
+  'packages/script-sandbox': [],
   'packages/tax': [],
   'packages/scheduling': [T('formula', { subs: ['dates'] })],
   'packages/ui': [T('i18n')],
@@ -147,6 +152,7 @@ const allowed = {
     T('einvoice'),
     T('settings-registry'),
     T('tax'),
+    T('script-sandbox'),
     T('regions'),
     T('scheduling'),
     T('knowledge'),
@@ -162,6 +168,7 @@ const allowed = {
     T('config'),
     T('api-contract'),
     T('api-contract-admin'),
+    T('script-sandbox'),
     T('settings-registry'),
     T('regions'),
   ],
@@ -187,6 +194,7 @@ const serverOnly = [
   'apps/worker',
   'packages/egress',
   'packages/einvoice',
+  'packages/script-sandbox',
   'packages/ai-evals',
   'packages/regions',
 ];
@@ -210,6 +218,14 @@ for (const f of folders) {
   } else if (f === 'apps/admin') {
     allowed[f] = folders.filter((x) => x !== f && !serverOnly.includes(x)).map((x) => [x, any]);
   }
+}
+
+// `@erp/script-sdk` imports no workspace package (`allowed` above) and every folder may import it;
+// the one named rule `script-sdk-runtime-only-sandbox` below keeps all but its root types
+// (`@erp/script-sdk`, `packages/script-sdk/src/index.ts`) for `packages/script-sandbox`.
+for (const f of folders) {
+  if (f === 'packages/script-sdk') continue;
+  allowed[f] = [...(allowed[f] ?? []), T('script-sdk')];
 }
 
 const fromPattern = (f) => (f.startsWith('apps/') ? `^${esc(f)}/` : `^${esc(f)}/(?!test/)`);
@@ -317,6 +333,19 @@ forbidden.push({
   to: {
     path: '^(packages/server/src/(connectors/(secret-box|call|store)|adapters/egress)([/.]|$)|@erp/server/(connectors/(secret-box|call|store)|adapters/egress)(/|$))',
   },
+});
+
+// Only the sandbox adapters read the runtime files of the script SDK (design part 19, 4.1): nothing
+// else imports `@erp/script-sdk/runtime`, `packages/script-sdk/src/runtime.ts` or
+// `packages/script-sdk/runtime/**`; the root types are open to every folder. Holds before and after
+// `packages/script-sandbox` (T19AS04) exists; the SDK's own tests may reach its own files.
+forbidden.push({
+  name: 'script-sdk-runtime-only-sandbox',
+  comment:
+    'only packages/script-sandbox imports the runtime of @erp/script-sdk; everyone else its root types',
+  severity: 'error',
+  from: { path: '^(apps|packages|tools)/', pathNot: '^packages/(script-sdk|script-sandbox)/' },
+  to: { path: '^(@erp/script-sdk/.+|packages/script-sdk/(?!src/index\\.ts$).+)' },
 });
 
 // Blocks reach data only through the hook context.
