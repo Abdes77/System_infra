@@ -2,6 +2,7 @@
 // (planning, which loads the parser; loading through the record store). An addition to design
 // 4.4, which names one entry.
 export * from './index.ts';
+export { formulaIssues } from './issues.ts';
 export {
   type EvalOnRecordsOptions,
   evalOnRecords,
@@ -16,10 +17,21 @@ export {
   ROLLUP_LIST_PAGES_MAX,
 } from './load.ts';
 export {
+  COMPUTED_FIELD_TYPES,
+  type ComputedPlan,
+  FORMULA_COUNT_LIMITS,
   FORMULA_PURPOSES,
+  type FormulaMode,
+  type FormulaPlans,
   type FormulaPurpose,
+  type FormulaSource,
+  formulaHash,
+  formulaMode,
   type PlanFormulaOptions,
   type PlanFormulaResult,
   PURPOSE_RULES,
   planFormula,
+  plansOf,
+  type RulePlan,
+  type TypeFormulaPlans,
 } from './plans.ts';
