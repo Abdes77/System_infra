@@ -36,7 +36,7 @@ None are MUST.
   - A slower drain can only raise the measured latency, so the 8 s target is not eased. The p95 is 6.8–6.9 s.
   - 500 matches the workflow suites.
 - **Finding renumbering: consistent.**
-  - Main's F-29 and F-30 (TSET) and F-31 (TEVL) are unchanged, and TINB3's finding is now F-32.
+  - Main's F-29 and F-30 (TSET) and F-31 (TEVL) are unchanged, and TINB3's finding is now F-35. (Renumbered F-32 -> F-35 at the second merge of main, because TOAU took F-32 and F-33 and F-34 are reserved for TKNW; docs/DECISIONS.md, "TINB3 second merge of main (findings)".)
   - These all agree: `findings.json`, `findings.lock.json`, the BUILD_REPORT table and TINB3 section, the ARCHITECTURE TINB3 section, `commit.ts` and `takeover.test.ts`.
   - No F-29 that refers to TINB3 is left.
   - `findings.mjs --report` and `--schema` pass.
@@ -46,7 +46,7 @@ None are MUST.
   - Every file either side added since the merge base is in the merge, except one: TINB3's archive copy of another track's `T08EMC.review.md`. Identical copies (same blob) are in the T07D, T21B and TS9M archives.
   - Directory-rename detection had moved main's four new `autobuild/reports/T07D*.review.md` into TINB3's archive. The resolution put them back where main has them, and nothing else was placed into `autobuild/archive/TINB3`.
 - **SHOULD (not fixed here):** after the merge, main's record-event jobs run on every inbox record write. Verify time rises to about 1,040 s on a 4-CPU container. `autobuild/FINDINGS.md` already records this, along with a flaky TSET `resolver.test.ts`. I did not write those FINDINGS lines; they appeared in the working tree during my run. Both are outside this merge's scope.
-- **SHOULD (cosmetic, not changed):** the F-32 test in `takeover.test.ts` still builds its test ids with the prefix `unique('f29-')`. It is only a string prefix and has no effect.
+- **SHOULD (cosmetic, not changed):** the F-35 test (renumbered from F-32 at the second merge of main) in `takeover.test.ts` still builds its test ids with the prefix `unique('f29-')`. It is only a string prefix and has no effect.
 
 ## What I changed
 
