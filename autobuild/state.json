@@ -164,8 +164,16 @@
       "review": "applied"
     },
     "T05S15": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 2,
+      "flaky_checks": [
+        "pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,signin:takeover,signin:routes,signin:existing-sessions,signin:library-facts --strict",
+        "pnpm kpi:k3 && base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T05\" | head -1) && node tools/kpi/k3-compare.mjs --base \"${base:-HEAD}~1\" --rounds 3"
+      ],
+      "done_at": "2026-12-18T20:58:14Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     },
     "T05S16": {
       "status": "todo",
@@ -204,13 +212,5 @@
     "T05S16"
   ],
   "watchdog": "trig_01HJx9PbJohgnTt42Pr7Xq2t",
-  "runner_started_at": "2026-12-17T13:33:08Z",
-  "last_failure": {
-    "id": "T05S07",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T05S07.md) says:\n# T05S07: Password, set only by emailed code, with equal answers, limits and the first notice email\n\n## What blocks\n\nOne \"Done when\" item cannot be met without editing frozen files: \"`BUILT_METHODS` holds `'password'`\".\nThe brief freezes \"tests of T05S01 and T05S03a, `signin-routes.test.ts`\" and \"every frozen file\". Those\ntests assert that `BUILT_METHODS` is empty and that a deployment with no built list stays dormant.\nTo check this I added `'password'` for one trial run of `pnpm test packages/server/test/auth packages/server/test/contract packages/server/test/security`.\n11 cases in 4 frozen files failed, so I reverted the change:\n\n- `packages/server/test/auth/signin-methods.test.ts` (T05S03a):\n  - \"BUILT_METHODS is an empty array in this build\"\n  - \"with the real BUILT_METHODS (empty) every name is dropped: the deployment is dormant\"\n- `packages/server/test/auth/signin-routes.test.ts`:\n  - \"nothing is built in this release: the methods are built per instance only\" (`expect(BUILT_METHODS).toEqual([])`)\n  - \"dormant … every method switched on, none built\"\n  - \"the shared default and createAuth({}) keep every new route closed\" (with `SIGNIN_METHODS=password`)\n- `packages/server/test/",
-    "log": null,
-    "at": "2026-12-18T04:29:32Z"
-  }
+  "runner_started_at": "2026-12-17T13:33:08Z"
 }
