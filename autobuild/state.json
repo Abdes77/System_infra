@@ -39,8 +39,12 @@
       "review": "applied"
     },
     "T09DS05": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-18T06:38:36Z",
+      "model": "haiku",
+      "effort": "high",
+      "review": "none"
     },
     "T09DS06": {
       "status": "todo",
