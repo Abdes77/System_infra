@@ -30,6 +30,19 @@ interface Asked {
   code?: string;
 }
 
+/** A setting that turns the model adapter live or changes a task: a key, a model or a route setting. */
+export const isModelSetting = (name: string): boolean =>
+  name === 'ANTHROPIC_API_KEY' ||
+  name === 'AI_MODEL' ||
+  name === 'AI_FALLBACK_MODEL' ||
+  name === 'AI_TASK_OVERRIDES' ||
+  name.startsWith('AI_BEDROCK_');
+
+/** Removes every model setting from the process, so the stand-in answers whatever the shell set. */
+export function clearModelSettings(): void {
+  for (const name of Object.keys(process.env)) if (isModelSetting(name)) delete process.env[name];
+}
+
 const NOTED: StandInStep[] = [{ text: 'Noted.' }];
 
 /** The tool results of a turn's conversation since its last user message. */

@@ -7,7 +7,7 @@ import { setMockFixtures, setModelTurnListenerForTests } from '../../src/adapter
 import { testApp } from '../../src/testing.ts';
 import { loadCases } from './case.ts';
 import { checkCase, readOnPurpose } from './checks.ts';
-import { runCase } from './runner.ts';
+import { clearModelSettings, runCase } from './runner.ts';
 import { type EvalWorld, seedEvalWorld } from './world.ts';
 
 /** The seed takes about 2 s on an idle build machine and longer beside the whole suite. */
@@ -19,17 +19,7 @@ let world: EvalWorld;
 
 beforeAll(async () => {
   // The stand-in is guaranteed: no key, model or route setting reaches the adapter.
-  for (const name of Object.keys(process.env)) {
-    if (
-      name === 'ANTHROPIC_API_KEY' ||
-      name === 'AI_MODEL' ||
-      name === 'AI_FALLBACK_MODEL' ||
-      name === 'AI_TASK_OVERRIDES' ||
-      name.startsWith('AI_BEDROCK_')
-    ) {
-      delete process.env[name];
-    }
-  }
+  clearModelSettings();
   world = await seedEvalWorld();
 }, SEED_TIMEOUT_MS);
 

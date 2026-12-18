@@ -13,7 +13,7 @@ import { testApp } from '../../src/testing.ts';
 import { ArgError, type EvalOptions, parseEvalArgs } from './args.ts';
 import { type EvalCase, type EvalKind, loadCases } from './case.ts';
 import { checkCase, type EvalOutcome, readOnPurpose } from './checks.ts';
-import { runCase } from './runner.ts';
+import { clearModelSettings, runCase } from './runner.ts';
 import { seedEvalWorld } from './world.ts';
 
 /** What a run keeps of one case: enough to score and price it. */
@@ -129,14 +129,6 @@ export interface EvalRunResult {
   lines: string[];
 }
 
-/** The environment names the stand-in must not see: a key, a model or a route setting. */
-const isLiveSetting = (name: string): boolean =>
-  name === 'ANTHROPIC_API_KEY' ||
-  name === 'AI_MODEL' ||
-  name === 'AI_FALLBACK_MODEL' ||
-  name === 'AI_TASK_OVERRIDES' ||
-  name.startsWith('AI_BEDROCK_');
-
 /** An outcome for a run that threw before `ai.ask` answered: a failed run. */
 const thrown = (error: unknown, seconds: number): EvalOutcome => ({
   answer: '',
@@ -161,9 +153,7 @@ export async function runEval(
 ): Promise<EvalRunResult> {
   const { live, task } = options;
   const matrix = live || options.standInReport;
-  if (!live) {
-    for (const name of Object.keys(process.env)) if (isLiveSetting(name)) delete process.env[name];
-  }
+  if (!live) clearModelSettings();
   let cases: EvalCase[] = loadCases(task);
   if (options.caseIds) {
     const known = new Set(cases.map((c) => c.id));

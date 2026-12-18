@@ -1049,3 +1049,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | S066 | K5 | signup 5.54 s; provisioning 1.13 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-18 | S081 | K6 | navigation p95 77.4 ms; shell 303.84 kB gzip | target met; visited p95 77.4 ms, hovered p95 39.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | manual | K3 | list p95 42.8 ms; total 554.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | manual | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | manual | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
