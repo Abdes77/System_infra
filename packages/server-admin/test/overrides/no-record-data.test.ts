@@ -183,6 +183,7 @@ describe('no record data in a staff answer', () => {
       'emailOps.pause': { tenantId, reason: `sentinel test` },
       'emailOps.resume': { tenantId, reason: `sentinel test` },
       'support.start': { tenantId, userId: member.members[0]?.userId, reason: 'sentinel test' },
+      'signin.authenticatorRemove': { tenantId, userId: member.members[0]?.userId },
       'jobs.overview': undefined,
       'jobs.failures': { tenantId },
       'jobs.retry': { id: newId() },

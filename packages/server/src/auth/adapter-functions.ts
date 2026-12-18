@@ -26,7 +26,7 @@ import {
   createAdapterFactory,
   type DBAdapterDebugLogOption,
 } from 'better-auth/adapters';
-import { keyUuid, snakeCase, UUID_COLUMNS } from './adapter.ts';
+import { FIELD_COLUMNS, keyUuid, snakeCase, UUID_COLUMNS } from './adapter.ts';
 import { type AuthKey, type AuthModelKeys, authModel, recordAuthCall } from './keys.ts';
 
 type Clause = {
@@ -69,11 +69,8 @@ const FUNCTION = /^auth_[a-z_]+$/;
 
 const camelCase = (name: string): string => name.replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase());
 
-/**
- * Library fields whose column is not their snake case: the passkey plugin's `credentialID` would
- * be `credential_i_d` (docs/research/sign-in-methods.md, "Fields"); its column is `credential_id`.
- */
-const FIELD_COLUMNS: Readonly<Record<string, string>> = { credentialID: 'credential_id' };
+// Library fields whose column is not their snake case (`credentialID`): FIELD_COLUMNS of
+// ./adapter.ts, shared with the SQL adapter of the staff instance.
 const COLUMN_FIELDS: Readonly<Record<string, string>> = Object.fromEntries(
   Object.entries(FIELD_COLUMNS).map(([field, column]) => [column, field]),
 );

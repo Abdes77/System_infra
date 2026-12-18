@@ -401,6 +401,9 @@ describe('every caller chooses (T09CS13, design 2.23)', () => {
   // admins), never with text a tenant wrote nor to a list a tenant compiled.
   const expected: Record<string, string[]> = {
     'packages/server-admin/src/auth/instance.ts': ['platform:signInCodeMessage'],
+    // T05S10: the security notice "removed by support" to the person whose authenticator staff
+    // removed is platform mail like the client's own notices.
+    'packages/server-admin/src/procedures/signin.ts': ['platform:securityNoticeMessage'],
     // The invitation left the request for the job `auth.invitation.email` (T02A, merged later).
     // T05S07: the code call also builds the code that sets a password (`passwordCodeMessage`),
     // and the security notice about the person's own sign-in is platform mail like the codes.

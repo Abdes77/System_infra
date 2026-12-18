@@ -155,7 +155,7 @@ export class SoftwareAuthenticator {
     const attestationObject = isoCBOR.encode(
       new Map<string, string | Uint8Array | Map<string, never>>([
         ['fmt', 'none'],
-        ['attStmt', new Map()],
+        ['attStmt', new Map<string, never>()],
         ['authData', authData],
       ]),
     );
@@ -191,7 +191,10 @@ export class SoftwareAuthenticator {
       sha256(Buffer.from(clientDataJSON, 'base64url')),
     ]);
     const signature = signData('sha256', signed, this.privateKey);
-    if (overrides.breakSignature) signature[signature.length - 1] ^= 0x01;
+    if (overrides.breakSignature) {
+      const last = signature.length - 1;
+      signature[last] = (signature[last] as number) ^ 0x01;
+    }
     const id = overrides.credentialId ?? this.credentialId;
     return {
       id,
