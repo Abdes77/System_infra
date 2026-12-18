@@ -30,6 +30,7 @@ const expected = {
     'tax',
     'einvoice',
     'ai-evals',
+    'regions',
   ],
 };
 
