@@ -72,6 +72,17 @@ export interface TenantIds {
   staffAccessId: string;
   /** An `http` connection of this tenant alone, with a secret (`connections.*`). */
   connectionId: string;
+  /** A `hubspot` connection of this tenant alone, with a token (`integrations.rules.*`). */
+  integrationConnectionId: string;
+  /**
+   * A sync rule of this tenant alone (`integrations.rules.create` as the owner): records of
+   * `sharedTypeId` to HubSpot contacts of `integrationConnectionId`, read as the shared role.
+   */
+  integrationRuleId: string;
+  /** The role the world's rules read as: the shared role (same id in every tenant). */
+  integrationRoleId: string;
+  /** Read again before every call: the `version` of `integrationRuleId` (1 when it is gone). */
+  integrationRuleVersion: number;
   /** A test channel of this tenant alone (`inbox.channels.*`), its route claimed, its secret sealed. */
   inboxChannelId: string;
   /** Read again before every call: the `version` of `inboxChannelId`. */

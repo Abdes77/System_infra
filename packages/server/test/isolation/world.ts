@@ -2,9 +2,9 @@
 // the way the product builds them. Both share one record type with its fields and one role (same
 // ids, as two tenants on one template have) and each has a record type, a field, a page, a role,
 // records, an invitation, a subscription, a signup, a logo, an uploaded attachment, a staff access
-// row, an `http` connection with a secret, an org unit, a group, a sending domain, a noted email
-// send, a notification, a push subscription, a comment, a print template and a queued print
-// output of its own. Both pin the CRM template (the same ids in both, as two tenants on one
+// row, an `http` connection with a secret, a `hubspot` connection with a sync rule (track TINT),
+// an org unit, a group, a sending domain, a noted email send, a notification, a push
+// subscription, a comment, a print template and a queued print output of its own. Both pin the CRM template (the same ids in both, as two tenants on one
 // template have), so each binds its inbox to the template's inbox types and has a test channel
 // whose route is claimed (track TINB), and a lead with a conversation and an inbound message
 // stored by the ingest and a failed outbound message (TINBS17); the shared role reads and writes
@@ -678,6 +678,36 @@ async function buildTenant(
     },
     { features: FEATURE_KEYS },
   );
+  // A `hubspot` connection and a sync rule of it (track TINT), the rule made the way
+  // `integrations.rules.create` makes it: the owner's records of the shared type to HubSpot
+  // contacts, read as the shared role.
+  const integrationConnection = await createConnection(
+    db,
+    actor,
+    {
+      id: newId(),
+      key: `x_${sentinel}_hubspot`,
+      name: `${sentinel} hubspot connection`,
+      connector: 'hubspot',
+      settings: {},
+      secrets: { token: `${sentinel}-hubspot-token` },
+    },
+    { features: FEATURE_KEYS },
+  );
+  const integrationRuleId = newId();
+  const ruled = await as.call('integrations.rules.create', {
+    id: integrationRuleId,
+    name: `${sentinel} rule`,
+    connectionId: integrationConnection.id,
+    object: 'contacts',
+    typeId: shared.sharedTypeId,
+    events: ['created', 'updated'],
+    roleId: shared.roleId,
+    mapping: [{ source: shared.nameFieldId, target: 'firstname' }],
+  });
+  if (ruled.status !== 200) {
+    throw new Error(`world: integrations.rules.create answered ${ruled.status}`);
+  }
   // The inbox bound to the published types, and a test channel made the way
   // `inbox.channels.create` makes it (its route claimed, its signing secret sealed).
   await bindInbox(db, actor, await publishedSchema(seeded.tenantId));
@@ -919,6 +949,10 @@ async function buildTenant(
     staleFileId,
     staffAccessId,
     connectionId: connection.id,
+    integrationConnectionId: integrationConnection.id,
+    integrationRuleId,
+    integrationRoleId: shared.roleId,
+    integrationRuleVersion: 1,
     inboxChannelId: inboxChannel.id,
     inboxChannelVersion: inboxChannel.version,
     inboxLeadId: inbox.leadId,
@@ -979,6 +1013,8 @@ async function buildTenant(
       ids.staleFileId,
       ids.staffAccessId,
       ids.connectionId,
+      ids.integrationConnectionId,
+      ids.integrationRuleId,
       ids.inboxChannelId,
       ids.inboxLeadId,
       ids.inboxConversationId,
@@ -1134,6 +1170,10 @@ export async function refresh(t: Tenant): Promise<void> {
     const conversations = await c.query(`select version from ${records} where id = $1::uuid`, [
       t.ids.inboxConversationId,
     ]);
+    const rules = await c.query(
+      'select version from tenant.integration_sync_rules where id = $1::uuid',
+      [t.ids.integrationRuleId],
+    );
     await c.query('commit');
     if (!rows[0]) return [];
     return [
@@ -1141,6 +1181,7 @@ export async function refresh(t: Tenant): Promise<void> {
         ...rows[0],
         channelVersion: channels[0]?.version,
         conversationVersion: conversations[0]?.version,
+        ruleVersion: rules[0]?.version,
       },
     ];
   });
@@ -1152,6 +1193,7 @@ export async function refresh(t: Tenant): Promise<void> {
   t.ids.recordVersion = Number(row.version);
   t.ids.inboxChannelVersion = Number(row.channelVersion ?? 1);
   t.ids.inboxConversationVersion = Number(row.conversationVersion ?? 1);
+  t.ids.integrationRuleVersion = Number(row.ruleVersion ?? 1);
   const unit = (await listOrgUnits(t.db)).find((u) => u.id === t.ids.orgUnitId);
   const group = (await listGroups(t.db)).find((g) => g.id === t.ids.groupId);
   t.ids.orgUnitVersion = unit?.version ?? 1;

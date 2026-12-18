@@ -13,6 +13,7 @@ import { domains } from './domains.ts';
 import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions } from './email.ts';
 import { files } from './files.ts';
 import { inbox } from './inbox.ts';
+import { integrations } from './integrations.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
 import { notifications } from './notifications.ts';
@@ -49,6 +50,7 @@ export const procedures = {
   device,
   files,
   inbox,
+  integrations,
   records: { ...records, ...csvProcedures, ...searchProcedures, ...uniqueProcedures },
   members,
   org,

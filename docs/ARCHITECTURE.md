@@ -1593,6 +1593,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `workflows` (feature `workflows.core`, any member) | `start` (`workflowId`, `recordId?`, `commandId`; `{ runId }`) |
 | `approvals` (feature `workflows.approvals`, any member) | `list`, `get`, `decide` |
 | `workflowHooks` (feature `workflows.incoming`, grant `config.edit.workflows`) | `list`, `create`, `rotate`, `remove` |
+| `integrations.rules` (feature `integrations.core`, grant `config.edit.workflows`) | `list`, `create`, `update`, `remove` (track TINT, TINTS10, autobuild/SPEC.md Q37.76: a tenant's sync rules, no secret and no record value in any answer; `create` and `update` run the save check: the connection is the tenant's with an adapter, the object and the vendor's feature on, the type and a live role that reads it, a mapping and conditions naming no field hidden from the saver or the role (`unknown_field`, the conditions through the record store's own checker), and the saver holds all of the role (`coverIssues` and `conditionIssues`, else `run_as_exceeds`); `update` takes `{ id, version }` and never a connection, object or type; `remove` keeps the journal rows) |
 
 The theme (T04S21, design part 4, 2.11 and 2.12): `brandingOf` (`packages/server/src/branding.ts`)
 gives the host's tenant's name, short name, logo, colours and icons from its published theme
