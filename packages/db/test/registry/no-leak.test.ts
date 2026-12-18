@@ -23,6 +23,7 @@ import {
 } from '../../src/registry.ts';
 import { credentialAad, loadSecretKeys, openSecret, sealSecret } from '../../src/seal.ts';
 import { endTenantPools, openTenantPool } from '../../src/tenant-db.ts';
+import { passwordsOf, scrubUrlText } from '../../src/url-scrub.ts';
 import {
   createScratch,
   dropScratch,
@@ -512,4 +513,17 @@ describe('the functions of the registry', () => {
     expect(own.value).toBeDefined();
     await endTenantPools();
   }, 60_000);
+});
+
+describe('the password rule the command scrubs with', () => {
+  it('keeps the written password of a URL whose password holds a malformed escape', () => {
+    // The command collects passwords with `passwordsOf` of url-scrub.ts; its earlier own copy
+    // dropped a password that `decodeURIComponent` refuses, so such a password went unscrubbed.
+    const password = `%zz${marker}`;
+    const url = `postgres://erp_client:${password}@db.example.test/x`;
+    expect(passwordsOf(url)).toContain(password);
+    const scrubbed = scrubUrlText(`authentication failed with ${password}`, passwordsOf(url));
+    expect(scrubbed).not.toContain(marker);
+    expect(scrubbed).toBe('authentication failed with <secret>');
+  });
 });

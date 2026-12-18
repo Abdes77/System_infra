@@ -15,8 +15,11 @@ export const URL_CREDENTIALS = /(?<![A-Za-z0-9+.-])([A-Za-z0-9+.-]+:\/\/)[^\s/@:
 /** A whole database URL, up to the first blank or quote. */
 const DATABASE_URL = /postgre(?:s|sql):\/\/[^\s'"`]*/gi;
 
-/** The password of `url` as written and decoded; none for a URL that does not parse. */
-function passwordsOf(url: string): string[] {
+/**
+ * The password of `url` as written and decoded; none for a URL that does not parse. Also used by
+ * `pnpm db:databases` (tools/db/databases.mjs) to collect the passwords it scrubs.
+ */
+export function passwordsOf(url: string): string[] {
   let password = '';
   try {
     password = new URL(url).password;

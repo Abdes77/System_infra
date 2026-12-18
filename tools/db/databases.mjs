@@ -20,7 +20,7 @@ import {
   openSecret,
   sealSecret,
 } from '../../packages/db/src/seal.ts';
-import { scrubUrlText } from '../../packages/db/src/url-scrub.ts';
+import { passwordsOf, scrubUrlText } from '../../packages/db/src/url-scrub.ts';
 
 const ID = /^[a-z][a-z0-9_]{0,30}$/;
 const ROLE = /^[a-z]{2,16}$/;
@@ -278,14 +278,9 @@ async function migratorUrl(sql, id, vars, keys, secrets) {
   return url;
 }
 
-/** Adds the password of `url`, as written and decoded, to `secrets`. */
+/** Adds the password of `url`, as written and decoded, to `secrets` (the rule of url-scrub.ts). */
 function rememberPasswords(url, secrets) {
-  try {
-    const { password } = new URL(url);
-    for (const p of [password, decodeURIComponent(password)]) if (p) secrets.push(p);
-  } catch {
-    // Not a URL, or a malformed escape: nothing more to remember.
-  }
+  secrets.push(...passwordsOf(url));
 }
 
 /**
