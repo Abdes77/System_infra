@@ -1,0 +1,7 @@
+// expect: export_shape line 7 column 1
+import type { Json, ScriptContext } from '@erp/script-sdk';
+
+const main = async (ctx: ScriptContext): Promise<Json> => {
+  return { tenant: ctx.tenant.id };
+};
+export = main;

@@ -147,6 +147,8 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | egress:attacks | `pnpm test packages/egress/test/attacks.test.ts` | pass | 2.4 | KW1: 221 attack cases against the outgoing-call gate (every special-purpose address range, spellings of an IP, a DNS answer that changes, redirects, ports, credentials, private names, proxy, oversize and silent servers); each asserts that no connection was opened |
 | connectors:leak | `pnpm test packages/server/test/connectors/leak.test.ts` | pass | 5.5 | KW2: a planted connector secret appears 0 times in every output, log line, audit detail, outbox payload, call record and error report, each encoded form included |
 | records:index-plan | `pnpm test packages/records/test/index-plan.test.ts` | pass | 30.1 | KD: `list` with the record index returns what it returns with `RECORD_INDEX=off` (track T01B) |
+| script-sandbox:compile | `pnpm test packages/script-sandbox/test/compile.test.ts` | pass | 3 | the script compiler: 57 cases, every refusal code and its line and column (track T19A) |
+| script-sandbox:limits | `pnpm test packages/script-sandbox/test/local.test.ts packages/script-sandbox/test/config.test.ts` | pass | 6.1 | run limits and the local stand-in: 53 cases (CPU, wall clock, calls, output, memory, logs, configuration) (track T19A) |
 
 ## Requirements
 
@@ -2774,6 +2776,33 @@ Not verified: verify on a 2-CPU machine is correct but slow (2,601.8 s with the 
 For the chain session: this track settles the FINDINGS lines of 10 December 2026 (the shared local test database accumulates closed test tenants, which slows verify; `prune-test-tenants` now deletes them, and the acceptance runs it first) and of 14 December 2026 (full verify of main and a track took about 1,311 s and two tests timed out at 5 s under that load: verify is now about 700 s, and the two tests pass within 5 s in 20 of 20 runs under full load). One local fact: the first attempt of the acceptance stopped because the local `erp_test` held three tenants with open restore runs that the prune refuses to delete; the local test database was dropped and rebuilt (`pnpm db:setup`, `pnpm db:migrate --target test`) and the three runs started clean.
 
 Owed reviews: `packages/server/test/isolation/world.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/permissions/support.ts` (TVSPS05, kept by TVSPS05a), `packages/permissions/test/matrix/part-03.test.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/email/tenant-support.ts` (TVSPS05a), `docs/DECISIONS.md` (named in TVSPS02's line; a document, no review needed)
+
+## Final build, track T19A
+
+Track T19A builds what runs a staff script, without any screen: `@erp/script-sdk` (types, four type-checked examples, the runtime files `core.mjs`, `worker.mjs`, `node.mjs`), `@erp/script-sandbox` (the compiler on `@swc/core`, the limits, `sandboxFromEnv` with the kinds `unavailable`, `local` and `cloudflare`, the local stand-in, the Cloudflare adapter), the two Cloudflare Workers `dispatch.mjs` and `outbound.mjs` in `tools/script-sandbox/cloudflare/`, a fake dispatch server for tests, six platform tables and two `platform_api` functions (migrations 1900 and 1901), `tenant.script_invocations` (1910), the import rules, the suites `script-sandbox:compile` and `script-sandbox:limits` and `pnpm test:live scripts`. The sections "Staff scripts" of `docs/ARCHITECTURE.md` and "Write and run a script locally" of `docs/HOWTO.md` describe it.
+
+Readings of T19AS12 (`autobuild/reports/T19AS12.md`; from `docs/acceptance/suites.json` and `autobuild/kpi.json`):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| verify | pass, 847.0 s (T19AS12's third run; the suites.json reading of 17 December is 735.5 s) | exit 0 | pass |
+| test:e2e | pass, 1996.9 s (18 December); `git diff --stat origin/main...HEAD -- e2e` empty | no new test, 2,100 s cap | pass |
+| K1 | 0 leaks, 1515 cases; tenant tables 66 of 66, procedures 131 of 131, jobs 32 of 32 | 0 leaks | pass |
+| K2 | 100 % (12134 of 12134); suite last run 12 December | 100 % | pass |
+| K3 | list p95 31.6 ms, grouped total 443.8 ms; suite last run 11 December | list 300 ms, grouped 1,000 ms | pass |
+| K4 | 0 failed of 5104; 1531 job events, 0 lost, 0 twice | 0 failed of at least 5000 | pass |
+| K5 | signup 3.37 s, provisioning 0.68 s; suite last run 12 December | 60 s, 5 s | pass |
+| K6 | navigation p95 57 ms, shell 297.79 kB gzip; suite last run 11 December | 150 ms, 350 kB | pass |
+| K7 | 68 of 68 (suite 12.7 s) | 100 % | pass |
+| `script-sandbox:compile` | pass, 3 s (earlier 3.3 s, 3.0 s); limit 15 s | pass | pass |
+| `script-sandbox:limits` | pass, 6.1 s (earlier 6.8 s, 6.0 s); limit 15 s | pass | pass |
+| track tests | `pnpm test packages/script-sdk packages/script-sandbox tools/script-sandbox` 10.8 s | none | not judged |
+
+`kpi:k7`'s limit was lowered from 120 s to 60 s to keep the sum of the extras under its cap (T19AS12, `docs/DECISIONS.md`). One run of `pnpm verify` of T19AS12 failed once in `packages/server/test/connectors/call.test.ts` (a lock probe deadlock under full-suite load, outside this track); the next full run passed.
+
+Not verified: against a real Cloudflare account. No account exists, so `pnpm test:live scripts` was never run (`docs/HUMAN_TODO.md`, 9.T19A-2). The request shapes of `packages/script-sandbox/src/cloudflare.ts` (path, `metadata` part, module parts) were checked against Cloudflare's published code (the npm packages `cloudflare` 7.5.0 and `wrangler` 4.175.0), not against a live account and not against the documentation pages (not reachable); the vendor facts of decision 018 are re-read by the owner (9.T19A-4). The two Workers were tested only against their rules (`tools/script-sandbox/test/`), not deployed. Workers Logs staying off and the `cf` fetch options (`resolveOverride`) a script may pass are left to the owner's live check.
+
+Reviews: the steps T19AS01 to T19AS11 and T19AS14 each have an independent review report (`autobuild/reports/T19AS*.review.md`). Fable second looks are owed for T19AS02, 06, 07, 08, 09, 10 and 11 (`autobuild/FABLE_OWED.md`).
 
 ## Final build, track T06A
 
