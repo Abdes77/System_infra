@@ -14,6 +14,12 @@ import { holdsGrant, withAccess } from '../context.ts';
 import { usageOf } from '../usage.ts';
 import { type AppEnv, noGrants, type RequestContext, type TenantState } from './context.ts';
 import { fail } from './errors.ts';
+import {
+  hostingRefusal,
+  hostingRefusalError,
+  logDatabaseMismatch,
+  withRetryAfter,
+} from './hosting.ts';
 import type { ErrorReporter } from './report.ts';
 import { authenticate } from './session.ts';
 import type { RuntimeReader } from './tenant-state.ts';
@@ -107,6 +113,10 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
         try {
           return await options.next();
         } catch (error) {
+          // The tenant's database refuses the request: an answer to retry, not a failure.
+          const refusal = hostingRefusal(error);
+          if (refusal) throw new ORPCError(...hostingRefusalError(options.context, refusal));
+          logDatabaseMismatch(error);
           const report = deps.report;
           if (report !== undefined && reportable(error)) {
             const { requestId } = options.context;
@@ -193,7 +203,7 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
     });
     if (!matched) return fail(c, 'NOT_FOUND');
     response.headers.set('x-request-id', requestId);
-    return response;
+    return withRetryAfter(ctx, response);
   };
   return async (c, next) => {
     const response = await stage(c, next);

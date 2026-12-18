@@ -188,6 +188,7 @@ describe('error codes', () => {
       REFRESH_REQUIRED: 409,
       SEAT_LIMIT: 402,
       QUERY_LIMIT: 422,
+      TENANT_MOVING: 503,
     });
   });
 

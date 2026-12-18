@@ -21,6 +21,11 @@ import { buildCheck } from './middleware/build-check.ts';
 import type { AppEnv, RequestContext } from './middleware/context.ts';
 import { errorResponse, fail, internalError, tooLarge } from './middleware/errors.ts';
 import { hostnameOf, hostStage } from './middleware/host.ts';
+import {
+  hostingRefusal,
+  hostingRefusalResponse,
+  logDatabaseMismatch,
+} from './middleware/hosting.ts';
 import { type ErrorReporter, reportError } from './middleware/report.ts';
 import { RPC_PREFIX, rpcStage } from './middleware/rpc.ts';
 import { type RuntimeReader, runtimeReader } from './middleware/tenant-state.ts';
@@ -145,6 +150,9 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   });
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? newId();
+    // The tenant's database refuses the request (a move or restore): an answer to retry, not a failure.
+    if (hostingRefusal(error)) return hostingRefusalResponse(requestId);
+    logDatabaseMismatch(error);
     Promise.resolve(report(error, { requestId })).catch(() => {});
     return internalError(requestId);
   });

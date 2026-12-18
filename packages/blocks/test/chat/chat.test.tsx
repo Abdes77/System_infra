@@ -182,6 +182,7 @@ describe('chat conversation helpers', () => {
     expect(errorKey('FORBIDDEN')).toBe('error.forbidden');
     expect(errorKey('TENANT_LOCKED')).toBe('error.locked');
     expect(errorKey('TENANT_READ_ONLY')).toBe('error.readOnly');
+    expect(errorKey('TENANT_MOVING')).toBe('error.moving');
     expect(errorKey(undefined)).toBe('error.failed');
   });
 });

@@ -17,6 +17,7 @@ export const ERROR_CODES = [
   'REFRESH_REQUIRED',
   'SEAT_LIMIT',
   'QUERY_LIMIT',
+  'TENANT_MOVING',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -49,6 +50,12 @@ export const queryLimitDataSchema = z.object({
   typeId: z.string(),
   field: z.string().optional(),
 });
+/**
+ * `TENANT_MOVING`: the workspace's database refuses the request for a move or a restore (design
+ * part 30, 4.1); the same request works again in `retryAfterSeconds` (also the `Retry-After`
+ * header).
+ */
+export const tenantMovingDataSchema = z.object({ retryAfterSeconds: z.number().int() });
 
 export const ERRORS = {
   UNAUTHENTICATED: { status: 401, message: 'Sign-in required' },
@@ -62,6 +69,11 @@ export const ERRORS = {
   REFRESH_REQUIRED: { status: 409, message: 'Reload required', data: refreshRequiredDataSchema },
   SEAT_LIMIT: { status: 402, message: 'No seat left', data: seatLimitDataSchema },
   QUERY_LIMIT: { status: 422, message: 'The query needs an index', data: queryLimitDataSchema },
+  TENANT_MOVING: {
+    status: 503,
+    message: 'The workspace is being moved',
+    data: tenantMovingDataSchema,
+  },
 } as const satisfies Record<ErrorCode, { status: number; message: string; data?: z.ZodType }>;
 
 /** The HTTP status of each code. */
@@ -74,3 +86,4 @@ export type ConflictData = z.infer<typeof conflictDataSchema>;
 export type RefreshRequiredData = z.infer<typeof refreshRequiredDataSchema>;
 export type SeatLimitData = z.infer<typeof seatLimitDataSchema>;
 export type QueryLimitData = z.infer<typeof queryLimitDataSchema>;
+export type TenantMovingData = z.infer<typeof tenantMovingDataSchema>;

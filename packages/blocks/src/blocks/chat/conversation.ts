@@ -23,6 +23,8 @@ export function errorKey(code: string | undefined): string {
       return 'error.locked';
     case 'TENANT_READ_ONLY':
       return 'error.readOnly';
+    case 'TENANT_MOVING':
+      return 'error.moving';
     default:
       return 'error.failed';
   }

@@ -40,6 +40,14 @@ export type {
   UserInfo,
 } from './middleware/context.ts';
 export { tenantContext, tenantOf } from './middleware/context.ts';
+export {
+  hostingRefusal,
+  hostingRefusalError,
+  hostingRefusalResponse,
+  logDatabaseMismatch,
+  TENANT_MOVING_RETRY_SECONDS,
+  withRetryAfter,
+} from './middleware/hosting.ts';
 export { type ErrorReporter, reportError } from './middleware/report.ts';
 export { procedures } from './procedures/index.ts';
 export {
