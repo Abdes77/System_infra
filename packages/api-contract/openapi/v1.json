@@ -1,6 +1,32 @@
 {
   "components": {
     "schemas": {
+      "AiDeclinedData": {
+        "properties": {
+          "model": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "model"
+        ],
+        "type": "object"
+      },
+      "AiUnavailableData": {
+        "properties": {
+          "reason": {
+            "enum": [
+              "route",
+              "provider"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
       "ConflictData": {
         "properties": {
           "current": {
@@ -1260,6 +1286,34 @@
                     {
                       "properties": {
                         "code": {
+                          "const": "AI_DECLINED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/AiDeclinedData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The assistant declined",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 422
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
                           "type": "string"
                         },
                         "data": {},
@@ -1286,6 +1340,69 @@
               }
             },
             "description": "422"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "AI_UNAVAILABLE"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/AiUnavailableData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The assistant is not available",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
           }
         },
         "x-feature": "core"
@@ -1784,6 +1901,34 @@
                     {
                       "properties": {
                         "code": {
+                          "const": "AI_DECLINED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/AiDeclinedData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The assistant declined",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 422
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
                           "type": "string"
                         },
                         "data": {},
@@ -1810,6 +1955,69 @@
               }
             },
             "description": "422"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "AI_UNAVAILABLE"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/AiUnavailableData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The assistant is not available",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
           }
         },
         "x-feature": "core"
@@ -2310,6 +2518,34 @@
                     {
                       "properties": {
                         "code": {
+                          "const": "AI_DECLINED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/AiDeclinedData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The assistant declined",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 422
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
                           "type": "string"
                         },
                         "data": {},
@@ -2336,6 +2572,69 @@
               }
             },
             "description": "422"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "AI_UNAVAILABLE"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/AiUnavailableData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The assistant is not available",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
           }
         },
         "x-feature": "core"
@@ -2998,6 +3297,34 @@
                     {
                       "properties": {
                         "code": {
+                          "const": "AI_DECLINED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/AiDeclinedData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The assistant declined",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 422
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
                           "type": "string"
                         },
                         "data": {},
@@ -3024,6 +3351,69 @@
               }
             },
             "description": "422"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "AI_UNAVAILABLE"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/AiUnavailableData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The assistant is not available",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
           }
         },
         "x-feature": "core"
@@ -3533,6 +3923,34 @@
                     {
                       "properties": {
                         "code": {
+                          "const": "AI_DECLINED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/AiDeclinedData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The assistant declined",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 422
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
                           "type": "string"
                         },
                         "data": {},
@@ -3559,6 +3977,69 @@
               }
             },
             "description": "422"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "AI_UNAVAILABLE"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/AiUnavailableData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The assistant is not available",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
           }
         },
         "x-feature": "core"
@@ -4070,6 +4551,34 @@
                     {
                       "properties": {
                         "code": {
+                          "const": "AI_DECLINED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/AiDeclinedData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The assistant declined",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 422
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
                           "type": "string"
                         },
                         "data": {},
@@ -4096,6 +4605,69 @@
               }
             },
             "description": "422"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "AI_UNAVAILABLE"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/AiUnavailableData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The assistant is not available",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
           }
         },
         "x-feature": "records.search"
@@ -4858,6 +5430,34 @@
                     {
                       "properties": {
                         "code": {
+                          "const": "AI_DECLINED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/AiDeclinedData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The assistant declined",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 422
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
                           "type": "string"
                         },
                         "data": {},
@@ -4884,6 +5484,69 @@
               }
             },
             "description": "422"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "AI_UNAVAILABLE"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/AiUnavailableData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The assistant is not available",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
           }
         },
         "x-feature": "core"
@@ -5433,6 +6096,34 @@
                     {
                       "properties": {
                         "code": {
+                          "const": "AI_DECLINED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/AiDeclinedData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The assistant declined",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 422
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
                           "type": "string"
                         },
                         "data": {},
@@ -5459,6 +6150,69 @@
               }
             },
             "description": "422"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "AI_UNAVAILABLE"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/AiUnavailableData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "The assistant is not available",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "data": {},
+                        "defined": {
+                          "const": false
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "503"
           }
         },
         "x-feature": "core"

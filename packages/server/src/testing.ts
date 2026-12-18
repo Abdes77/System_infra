@@ -103,7 +103,7 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     !key.startsWith('schedule.') &&
     !key.startsWith('reports.') &&
     !key.startsWith('knowledge.') &&
-    key !== 'changes.feed',
+    key !== 'changes.feed' &&
     key !== 'ai.route_eu',
 );
 
