@@ -940,3 +940,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | manual | K3 | list p95 71.4 ms; total 772.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-18 | manual | K3 | list p95 52 ms; total 618.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-18 | manual | K3 | list p95 60.6 ms; total 889.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | S081 | K6 | navigation p95 58.6 ms; shell 299.83 kB gzip | target met; visited p95 58.6 ms, hovered p95 41.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | manual | K3 | list p95 54.1 ms; total 648 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | S081 | K6 | navigation p95 63.6 ms; shell 299.83 kB gzip | target met; visited p95 63.6 ms, hovered p95 46.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | manual | K3 | list p95 53.9 ms; total 613.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
