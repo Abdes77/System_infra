@@ -10,6 +10,7 @@ export {
   createConnection,
 } from './connection.ts';
 export { QueueFullError, QueueRecordGoneError } from './errors.ts';
+export { answerLabels, answerList, answerRecord, compareRows } from './local.ts';
 export { memoryQueueStorage, queueItemBytes } from './memory-storage.ts';
 export {
   overlayLabels,
