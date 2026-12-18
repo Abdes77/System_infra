@@ -248,6 +248,11 @@ export const FEATURES = [
     description: "Reading the workspace's own website into knowledge facts; off unless granted",
   },
   {
+    key: 'inbox.ai.reply',
+    description:
+      'AI replies in the inbox: the AI answers or drafts replies on the channels set to it, within the AI settings; off unless granted',
+  },
+  {
     key: 'ai.route_eu',
     description:
       'AI requests of this workspace are processed in the EU (Amazon Bedrock, Frankfurt); off unless granted',

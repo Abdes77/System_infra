@@ -23,10 +23,20 @@
 // `askModel` as its `ModelPort` without a wrapper, so a turn may name no task and then runs with
 // `UNTASKED_SETTINGS` (AI_MODEL, effort high, 1,024 output tokens), on either route.
 //
-// The adapter runs ONE turn and never executes a tool: the tools are declared without an
+// `askModel` runs ONE turn and never executes a tool: the tools are declared without an
 // `execute`, the caller (procedures/ai.ts) runs them through the record store and calls again.
 // Optional bounds (a forced tool, the output cap, a signal, a timeout, the SDK's retries) go to
 // `generateText` as given; the mock ignores them.
+//
+// `runModelSteps` (QINB.42; owner, 14 December 2026: no own AI harness) is the other way: one
+// AI SDK `generateText` call with tools that carry their own `execute` and `stopWhen:
+// stepCountIs(maxSteps)`, so the SDK runs the steps, the tool calls and the retries; the last
+// step may not call a tool, so a turn always ends with text. Its model is `modelHooks.languageModel`
+// when a test set it, the Anthropic model of `AI_MODEL` with a key, and otherwise a stand-in built
+// with the SDK's `MockLanguageModelV4` that answers the text of the fixtures above. It takes the
+// same optional bounds as `askModel` (the output cap, signals, a timeout, the SDK's retries), and
+// the same `route`: on `eu` its model is the eu route's Bedrock model (`bedrockModel`, the same
+// settings and checks as an `askModel` turn), never the default route's (third closing merge).
 import { createAnthropic } from '@ai-sdk/anthropic';
 import {
   APICallError,
@@ -40,9 +50,11 @@ import {
   RetryError,
   type ModelMessage as SdkMessage,
   type SystemModelMessage,
+  stepCountIs,
   type ToolSet,
   tool,
 } from 'ai';
+import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
 import { type AiTask, type AiTaskSettings, taskSettings } from '../ai/tasks.ts';
 
@@ -388,8 +400,11 @@ function outputCap(asked: number | undefined, fallback: number): number {
   return Math.min(MAX_OUTPUT_TOKENS_CAP, Math.max(1, Math.floor(wanted)));
 }
 
+/** The cancelling bounds of a turn; `askModel` and `runModelSteps` take the same. */
+type CallBounds = Pick<TurnRequest, 'abortSignal' | 'signal' | 'deadline'>;
+
 /** The caller's signals, the turn's deadline, or all combined; nothing when the caller gave none. */
-function callSignal(input: TurnRequest): { abortSignal?: AbortSignal } {
+function callSignal(input: CallBounds): { abortSignal?: AbortSignal } {
   const signals: AbortSignal[] = [];
   if (input.abortSignal) signals.push(input.abortSignal);
   if (input.signal) signals.push(input.signal);
@@ -568,8 +583,13 @@ async function anthropicTurn(input: TurnRequest, modelOverride?: string): Promis
   const settings = turnSettings(input.task);
   const modelId =
     modelOverride ?? (settings.model === 'default' ? process.env.AI_MODEL : settings.model);
+  return sdkTurn(input, anthropicModel(key, modelId));
+}
+
+/** An Anthropic model, `AI_MODEL` unless named; required as soon as a key is set, no default in code. */
+function anthropicModel(key: string, modelId = process.env.AI_MODEL): LanguageModel {
   if (!modelId) throw new Error('model: AI_MODEL is required when ANTHROPIC_API_KEY is set');
-  return sdkTurn(input, createAnthropic({ apiKey: key })(modelId));
+  return createAnthropic({ apiKey: key })(modelId);
 }
 
 // ---------- the eu route (Amazon Bedrock) ----------
@@ -608,15 +628,22 @@ function loadBedrock(): Promise<BedrockAnthropic | null> {
   return bedrockProvider;
 }
 
+/** The eu route's settings, every one checked; a missing or non-EU one is `route`. */
+interface EuSettings {
+  region: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  primary: string;
+  fallback: string | undefined;
+}
+
 /**
- * A live turn on the eu route: AI_BEDROCK_MODEL, or AI_BEDROCK_FALLBACK_MODEL for the fallback
- * ask, in AI_BEDROCK_REGION with AI_BEDROCK_ACCESS_KEY_ID and AI_BEDROCK_SECRET_ACCESS_KEY.
- * Every setting, the fallback model too when it is set, is checked before any request; a missing
- * or non-EU one is `route`. The region, the endpoint, an empty API key and the credentials are all
- * given, so the provider reads no AWS_* variable (no AWS_REGION, AWS_ENDPOINT_URL*,
- * AWS_BEARER_TOKEN_BEDROCK or AWS_SESSION_TOKEN).
+ * The eu route's settings: AI_BEDROCK_MODEL (and AI_BEDROCK_FALLBACK_MODEL when set) in
+ * AI_BEDROCK_REGION with AI_BEDROCK_ACCESS_KEY_ID and AI_BEDROCK_SECRET_ACCESS_KEY. Every setting,
+ * the fallback model too when it is set, is checked before any request; a missing or non-EU one
+ * throws `route`.
  */
-async function bedrockTurn(input: TurnRequest, attempt: Attempt): Promise<ModelTurn> {
+function euSettings(): EuSettings {
   const region = process.env.AI_BEDROCK_REGION;
   const accessKeyId = process.env.AI_BEDROCK_ACCESS_KEY_ID;
   const secretAccessKey = process.env.AI_BEDROCK_SECRET_ACCESS_KEY;
@@ -629,6 +656,17 @@ async function bedrockTurn(input: TurnRequest, attempt: Attempt): Promise<ModelT
   // rather than after a refusal (T13CS09).
   const fallbackId = process.env.AI_BEDROCK_FALLBACK_MODEL;
   const fallback = fallbackId ? euModel(fallbackId, 'AI_BEDROCK_FALLBACK_MODEL') : undefined;
+  return { region, accessKeyId, secretAccessKey, primary, fallback };
+}
+
+/**
+ * The eu route's Bedrock model for an ask: the primary, or the fallback after a refusal. The
+ * region, the endpoint, an empty API key and the credentials are all given, so the provider reads
+ * no AWS_* variable (no AWS_REGION, AWS_ENDPOINT_URL*, AWS_BEARER_TOKEN_BEDROCK or
+ * AWS_SESSION_TOKEN). `askModel`'s turns and `runModelSteps` take their eu model from here.
+ */
+async function bedrockModel(attempt: Attempt): Promise<LanguageModel> {
+  const { region, accessKeyId, secretAccessKey, primary, fallback } = euSettings();
   const modelId = attempt === 'fallback' ? fallback : primary;
   if (!modelId) throw notConfigured('AI_BEDROCK_FALLBACK_MODEL is not set');
   const provider = await loadBedrock();
@@ -639,7 +677,12 @@ async function bedrockTurn(input: TurnRequest, attempt: Attempt): Promise<ModelT
     apiKey: '',
     credentialProvider: async () => ({ accessKeyId, secretAccessKey }),
   });
-  return sdkTurn(input, bedrock(modelId));
+  return bedrock(modelId);
+}
+
+/** A live turn on the eu route, of `bedrockModel`; never the default route. */
+async function bedrockTurn(input: TurnRequest, attempt: Attempt): Promise<ModelTurn> {
+  return sdkTurn(input, await bedrockModel(attempt));
 }
 
 /** Live when a key or any route setting is set; the stand-in only when none is. */
@@ -747,5 +790,178 @@ export async function askText(input: AskTextInput): Promise<TextAnswer> {
     usage: turn.usage,
     model: turn.model,
     stop: turn.stop,
+  };
+}
+
+// ---------- several steps through the AI SDK ----------
+
+/** The seam of the tests: the language model of `runModelSteps`; null outside tests. */
+export const modelHooks: { languageModel: LanguageModel | null } = { languageModel: null };
+
+/**
+ * The note of the last step (the source engine's `LAST_STEP_NOTE`), added to the instructions of
+ * the step that may not call a tool any more.
+ */
+export const LAST_STEP_NOTE =
+  'You have used every step available for this reply. Write the reply to the customer now. No tool can be called any more.';
+
+/** The stand-in's answer when no fixture matches the last customer text. */
+const STAND_IN_TEXT = 'Thank you for your message.';
+
+export type { SdkMessage as StepsMessage };
+
+export interface ModelStepsInput {
+  system: string;
+  /** The conversation in the AI SDK's form. */
+  messages: SdkMessage[];
+  /** AI SDK tools, each with its `execute`; the SDK runs them between the steps. */
+  tools: ToolSet;
+  /** The most model steps; the last one may not call a tool (`toolChoice: 'none'`). */
+  maxSteps: number;
+  /** As `askModel`: the most tokens a step may write, `MAX_OUTPUT_TOKENS` when absent, capped. */
+  maxOutputTokens?: number;
+  /** As `askModel`: cancels the turn; combined with `signal` and `timeoutMs` when several are given. */
+  abortSignal?: AbortSignal;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+  /** As `askModel`: retries of the AI SDK on a failed call; the SDK's default when absent. */
+  maxRetries?: number;
+  /** Tokens spent so far, added to after every step, so a failed call still reports them. */
+  spent?: { tokens: number };
+  /**
+   * As `askModel`: where the turn is processed, the tenant's route (`routeOf` of its features).
+   * `eu` is the eu route's Bedrock model or `ModelUnavailableError('route')`, never the default
+   * route. The default route when absent.
+   */
+  route?: AiRoute;
+}
+
+export interface ModelStepsResult {
+  /** The text of the last step. */
+  text: string;
+  /** How many model steps ran. */
+  steps: number;
+  /** Every tool call of every step, in order. */
+  toolCalls: ModelToolCall[];
+  tokens: number;
+  modelId: string;
+}
+
+type StandInResult = Awaited<ReturnType<MockLanguageModelV4['doGenerate']>>;
+type StandInPrompt = Parameters<MockLanguageModelV4['doGenerate']>[0]['prompt'];
+
+/** The text of the last user message of a prompt in the SDK's provider form. */
+function lastPromptUserText(prompt: StandInPrompt): string {
+  for (let at = prompt.length - 1; at >= 0; at--) {
+    const message = prompt[at];
+    if (message?.role !== 'user') continue;
+    return message.content.map((part) => (part.type === 'text' ? part.text : '')).join(' ');
+  }
+  return '';
+}
+
+/** The answer of the stand-in: the last text of the matching fixture, never a tool call. */
+function standInAnswer(question: string): string {
+  const lower = question.toLowerCase();
+  const fixture = fixtures.find((f) => lower.includes(f.match.toLowerCase()));
+  if (!fixture) return STAND_IN_TEXT;
+  const texts = fixture.steps.map((step) => step.text).filter((t): t is string => !!t);
+  return (texts[texts.length - 1] ?? STAND_IN_TEXT).replaceAll('{{last}}', '');
+}
+
+/** The no-key model: the SDK's mock language model answering from the fixtures, no network. */
+function standInModel(): LanguageModel {
+  return new MockLanguageModelV4({
+    provider: 'stand-in',
+    modelId: 'stand-in',
+    doGenerate: async (options): Promise<StandInResult> => {
+      const text = standInAnswer(lastPromptUserText(options.prompt));
+      const input = estimateTokens(JSON.stringify(options.prompt));
+      const output = estimateTokens(text);
+      return {
+        content: [{ type: 'text', text }],
+        finishReason: { unified: 'stop', raw: 'stop' },
+        usage: {
+          inputTokens: { total: input, noCache: input, cacheRead: 0, cacheWrite: 0 },
+          outputTokens: { total: output, text: output, reasoning: 0 },
+        },
+        warnings: [],
+      };
+    },
+  });
+}
+
+/** Whether the eu route's settings are all set and all in the EU (no request is made). */
+function euConfigured(): boolean {
+  try {
+    euSettings();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether `runModelSteps` has a real model to ask on `route`: a test language model installed
+ * through `modelHooks.languageModel`, or on the default route `ANTHROPIC_API_KEY` with `AI_MODEL`,
+ * on `eu` the eu route's settings (never the default route's key). False means it would answer
+ * with the scripted stand-in, whose text must never reach a customer (TINB3S09), or that an eu
+ * turn would be refused: the inbox's reply job makes no turn then.
+ */
+export function stepsModelReady(route: AiRoute = 'default'): boolean {
+  if (modelHooks.languageModel) return true;
+  if (route === 'eu') return euConfigured();
+  return Boolean(process.env.ANTHROPIC_API_KEY && process.env.AI_MODEL);
+}
+
+/**
+ * The model of a `runModelSteps` turn: the test's, else the route's. An eu turn in live mode takes
+ * the eu route's Bedrock model or throws `route`; it never uses `ANTHROPIC_API_KEY`.
+ */
+async function stepsModel(route: AiRoute): Promise<LanguageModel> {
+  if (modelHooks.languageModel) return modelHooks.languageModel;
+  if (route === 'eu') return liveMode() ? bedrockModel('primary') : standInModel();
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (key) return anthropicModel(key);
+  return standInModel();
+}
+
+const modelIdOf = (model: LanguageModel): string =>
+  typeof model === 'string' ? model : model.modelId;
+
+/** One model turn of several steps: the SDK's loop, tool calls and retries, at most `maxSteps`. */
+export async function runModelSteps(input: ModelStepsInput): Promise<ModelStepsResult> {
+  const model = await stepsModel(input.route ?? 'default');
+  const spent = input.spent ?? { tokens: 0 };
+  const before = spent.tokens;
+  const result = await generateText({
+    model,
+    instructions: input.system,
+    messages: input.messages,
+    tools: input.tools,
+    stopWhen: stepCountIs(input.maxSteps),
+    maxOutputTokens: outputCap(input.maxOutputTokens, UNTASKED_SETTINGS.maxOutputTokens),
+    ...callSignal({
+      ...(input.abortSignal ? { abortSignal: input.abortSignal } : {}),
+      ...(input.signal ? { signal: input.signal } : {}),
+      ...(input.timeoutMs === undefined ? {} : { deadline: AbortSignal.timeout(input.timeoutMs) }),
+    }),
+    ...(input.maxRetries === undefined ? {} : { maxRetries: input.maxRetries }),
+    prepareStep: ({ stepNumber }) =>
+      stepNumber >= input.maxSteps - 1
+        ? { toolChoice: 'none', instructions: `${input.system}\n\n${LAST_STEP_NOTE}` }
+        : undefined,
+    onStepEnd: (step) => {
+      spent.tokens += step.usage.totalTokens ?? 0;
+    },
+  });
+  return {
+    text: result.text,
+    steps: result.steps.length,
+    toolCalls: result.steps.flatMap((step) =>
+      step.toolCalls.map((c) => ({ id: c.toolCallId, name: c.toolName, input: c.input })),
+    ),
+    tokens: spent.tokens - before,
+    modelId: modelIdOf(model),
   };
 }
