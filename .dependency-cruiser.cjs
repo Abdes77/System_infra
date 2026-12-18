@@ -22,6 +22,7 @@ const folders = [
   'packages/permissions',
   'packages/print',
   'packages/records',
+  'packages/regions',
   'packages/runtime',
   'packages/server',
   'packages/server-admin',
@@ -57,7 +58,10 @@ const allowed = {
   'packages/tax': [],
   'packages/ui': [T('i18n')],
   'packages/jobs': [T('db')],
-  'packages/records': [T('db'), T('formula'), T('money')],
+  // `packages/workflow` (its `canonicalJson`, for the rollup definition hash) must stay free of
+  // workspace imports: it is allowed below records, and below config, which records may not reach.
+  'packages/records': [T('db'), T('formula'), T('money'), T('workflow')],
+  'packages/regions': [T('db', { subs: idOnly })],
   'packages/permissions': [T('records', { subs: exprModel }), T('db', { fromSub: 'server' })],
   'packages/config': [
     T('records', { subs: ['expr', 'model', 'formula'] }),
@@ -122,6 +126,7 @@ const allowed = {
     T('egress'),
     T('einvoice'),
     T('tax'),
+    T('regions'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
@@ -134,6 +139,7 @@ const allowed = {
     T('config'),
     T('api-contract'),
     T('api-contract-admin'),
+    T('regions'),
   ],
   'packages/blocks-staff': [T('blocks')],
   'packages/workflow': [],
@@ -149,7 +155,7 @@ const staff = [
   'apps/admin',
 ];
 // No app imports the worker entry, nor a server-only package (browser code).
-const serverOnly = ['apps/worker', 'packages/egress', 'packages/einvoice'];
+const serverOnly = ['apps/worker', 'packages/egress', 'packages/einvoice', 'packages/regions'];
 for (const f of folders) {
   if (f === 'apps/client') {
     allowed[f] = folders
@@ -265,6 +271,35 @@ forbidden.push({
   to: {
     path: `^(${inFolder('packages/api-contract')}|${inFolder('packages/runtime')}|@orpc/|axios(/|$)|ky(/|$)|ofetch(/|$)|node-fetch(/|$)|cross-fetch(/|$)|undici(/|$)|got(/|$)|superagent(/|$)|swr(/|$)|@tanstack/(react-)?query(/|$))`,
   },
+});
+
+// The rollup module stays browser-safe (design part 32, 4.2): no `@erp/db`, no other workspace
+// package but `@erp/workflow` and `@erp/formula/eval`, nothing of the store, SQL or server half
+// of records. `src/contract.ts`, `src/expr/` and `src/model/` stay allowed (type-only `@erp/db`).
+const rollupFrom = { path: '^packages/records/src/rollup/' };
+forbidden.push({
+  name: 'records-rollup-browser',
+  comment:
+    'packages/records/src/rollup is browser code (design part 32, 4.2): no @erp/db, server package, store, SQL or formula half of records',
+  severity: 'error',
+  from: rollupFrom,
+  to: {
+    path: `^(${folders
+      .filter((f) => f !== 'packages/records')
+      .map(inFolder)
+      .join(
+        '|',
+      )}|@erp/records($|/(testing|system|formula)(/|$))|packages/records/src/(store|sql|formula)/|packages/records/src/(testing|index|index-fill|system)\\.ts$)`,
+    pathNot: `^(${inFolder('packages/workflow')}|${subpaths('packages/formula', ['eval'])})`,
+  },
+});
+// The same module imports no Node built-in (design part 32, 4.2).
+forbidden.push({
+  name: 'records-rollup-browser-core',
+  comment: 'packages/records/src/rollup is browser code (design part 32, 4.2): no Node built-in',
+  severity: 'error',
+  from: rollupFrom,
+  to: { dependencyTypes: ['core'] },
 });
 
 const ruleSet = {

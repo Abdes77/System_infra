@@ -360,6 +360,21 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   device_settings: (tenantId) => ({ row: { tenant_id: tenantId, mode: 'memory' } }),
+  // Offline use (T21B, migration 2100). `role_ids` and `filter` may be null.
+  offline_settings: (tenantId) => ({
+    row: { tenant_id: tenantId, allowed: true, max_days: 5, role_ids: [newId()] },
+  }),
+  offline_working_sets: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      type_id: newId(),
+      filter: { v: 1, root: { op: 'true' } },
+      max_rows: 100,
+    },
+  }),
+  offline_devices: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), user_id: newId(), label: 'Chrome on Android' },
+  }),
   // Unified inbox (TINB, migrations 3600 to 3606).
   inbox_settings: (tenantId) => ({ row: { tenant_id: tenantId } }),
   inbox_channels: (tenantId) => {

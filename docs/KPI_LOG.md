@@ -869,3 +869,39 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | TOAUS11 | K3 | list p95 35.6 ms; total 578.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-18 | TOAUS11 | K5 | signup 4.75 s; provisioning 0.87 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-18 | TOAUS11 | K6 | navigation p95 49.8 ms; shell 298.86 kB gzip | target met; visited p95 49.8 ms, hovered p95 35.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | S066 | K5 | signup 5.37 s; provisioning 0.81 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-17 | S081 | K6 | navigation p95 51 ms; shell 298.81 kB gzip | target met; visited p95 51 ms, hovered p95 37.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | TS9M | - | track TS9M acceptance, readings against start commit 829192a1 | rows below |
+| 2026-12-17 | TS9MS09 | KM1 | 55024 pairs, 0 differences | track TS9M; KM1 coverage: 65 cells, min 46 true and 262 false per cell, 1822 boundary hits; MATCH: 1791 plans, 42984 pairs, 0 differences |
+| 2026-12-17 | TS9MS09 | K1 | unchanged at target (accept kpi:k1 pass, 97.8 s; validate ok) | no data path changed |
+| 2026-12-17 | TS9MS09 | K2 | unchanged at target (accept kpi:k2 pass, 51.1 s; validate ok) | no data path changed |
+| 2026-12-17 | TS9MS09 | K5 | signup 5.37 s; provisioning 0.81 s | start commit 829192a1: 6.76 s, 1.25 s; not worse |
+| 2026-12-17 | TS9MS09 | K6 | navigation p95 51 ms; shell 298.81 kB gzip | start commit 829192a1: 49.4 ms, 298.8 kB; not worse (within 25 % + 5 ms and 0.5 kB) |
+| 2026-12-17 | TS9MS09 | K7 | 100% (68 of 68 fixture cases) | start commit 829192a1: 100% (68 of 68); not worse |
+| 2026-12-17 | S066 | K5 | signup 5.08 s; provisioning 1 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-17 | S081 | K6 | navigation p95 51.9 ms; shell 298.81 kB gzip | target met; visited p95 51.9 ms, hovered p95 44 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | S066 | K5 | signup 4.01 s; provisioning 0.66 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-17 | S081 | K6 | navigation p95 54.2 ms; shell 299.44 kB gzip | target met; visited p95 48.1 ms, hovered p95 54.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | T09BS05 | KS2 | split of 2000000 records in 3.1 min; longest lock 5 ms | target met; 1001 tenants moved |
+| 2026-12-17 | T09BS05 | K3 | list p95 56 ms; total 506.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-17 | TS7DS03 | KRG1 | 100 % (60 of 60) | target met; every case of design part 31, 5.2 refused with its code, a rotated key list accepted, the test vector checked (autobuild/steps/ts7d-checks.mjs krg1 --seen; pnpm test packages/regions) |
+| 2026-12-17 | S081 | K6 | navigation p95 43.8 ms; shell 299.44 kB gzip | target met; visited p95 43.8 ms, hovered p95 32.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | manual | K3 | list p95 38.6 ms; total 482.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-17 | S066 | K5 | signup 4.52 s; provisioning 0.76 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-17 | S083 | K4 | 0 failed of 5106; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 16 ms, p95 193 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | S083 | K4 | 0 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 17 ms, p95 200 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 27 ms, p95 349 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | S083 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 15 ms, p95 86 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | T21BS06 | KS2 | split of 2000000 records in 2.7 min; longest lock 4 ms | target met; 1001 tenants moved |
+| 2026-12-17 | T21BS06 | K3 | list p95 27.2 ms; total 420.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-17 | S066 | K5 | signup 3.51 s; provisioning 0.64 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-17 | S081 | K6 | navigation p95 41.6 ms; shell 298.89 kB gzip | target met; visited p95 41.6 ms, hovered p95 29.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | TS7DS03 | KRG1 | 100 % (60 of 60) | target met; every case of design part 31, 5.2 refused with its code, a rotated key list accepted, the test vector checked (autobuild/steps/ts7d-checks.mjs krg1 --seen; pnpm test packages/regions) |
+| 2026-12-17 | S083 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 14 ms, p95 184 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | S083 | K4 | 0 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 16 ms, p95 305 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S066 | K5 | signup 4.78 s; provisioning 0.87 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 48.5 ms; shell 298.89 kB gzip | target met; visited p95 48.5 ms, hovered p95 33.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S066 | K5 | signup 5.12 s; provisioning 1.06 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 42.4 ms; shell 298.89 kB gzip | target met; visited p95 42.4 ms, hovered p95 41.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S066 | K5 | signup 4.82 s; provisioning 0.76 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 51.8 ms; shell 299.52 kB gzip | target met; visited p95 51.8 ms, hovered p95 49 ms; browser test e2e/perf/navigation.spec.ts |

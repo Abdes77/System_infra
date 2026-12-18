@@ -5,9 +5,12 @@ import type { ConfigIssue, ConfigIssueCode, PatchEntry } from '../contract.ts';
 export class IssueList {
   private readonly seen = new Map<string, ConfigIssue>();
 
-  add(path: string, code: ConfigIssueCode): void {
+  /** One issue per path and code: a later `add` of the pair changes nothing, its message included. */
+  add(path: string, code: ConfigIssueCode, message?: string): void {
     const key = `${path}\u0000${code}`;
-    if (!this.seen.has(key)) this.seen.set(key, { path, code });
+    if (!this.seen.has(key)) {
+      this.seen.set(key, message === undefined ? { path, code } : { path, code, message });
+    }
   }
 
   get size(): number {
