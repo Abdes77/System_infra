@@ -6,9 +6,10 @@
 // (2) The reset rules of 2.2: an unreadable cursor, another database id, another epoch, a cursor
 //     issued more than 13 days ago (the log keeps 14) or one whose transaction number is above the
 //     horizon gives `reset: true` and a new cursor at the present horizon, empty lists.
-// (3) The memory answer ("nothing changed" from the shared heads, design 2.3) is T06AS05's: the
-//     seam is `SinceOptions.unchanged`, called only for a cursor that passed the checks that need
-//     no database read; nothing in this step passes it.
+// (3) The memory answer ("nothing changed" from the shared heads, design 2.3, T06AS05) is
+//     `pollChanges`, the procedure's entry: it answers before the caller's access is built and
+//     calls `changesSince` (the database way) only when memory cannot answer. `changesSince` keeps
+//     the seam `SinceOptions.unchanged` for its own tests; the procedure does not pass it.
 // (4) Otherwise `readChanges` in a read transaction of the tenant: more rows than the reader
 //     returns give `all: true` and no types; else `visibleChanges`. The new cursor is the horizon.
 //
@@ -16,8 +17,10 @@
 // `pollSeconds`. Every read is one read transaction of the tenant's own `TenantDb`
 // (`getTenantDb`), so row security holds it to the caller's tenant whatever the cursor says.
 import { readChanges, type TenantDb } from '@erp/db';
+import { ATTRIBUTE_CACHE_TTL_MS, ROLE_CACHE_TTL_MS } from '@erp/permissions';
 import { FEED_TXID_MAX, type FeedCursor, formatCursor, parseCursor } from './cursor.ts';
 import { type FeedCaller, type FeedTypeChanges, visibleChanges } from './filter.ts';
+import { FEED_HEADS_MS, type FeedHeads, feedHeads } from './heads.ts';
 
 /** A cursor issued longer ago than this is refused (`reset`): the log keeps 14 days. */
 export const FEED_CURSOR_MAX_AGE_SECONDS = 13 * 24 * 60 * 60;
@@ -122,4 +125,164 @@ export async function changesSince(
   }
   const visible = await visibleChanges(read.rows, caller);
   return { ...base, ...visible, cursor: next, reset: false };
+}
+
+// ---------- (3) the memory answer (design 2.3, 4.1 `since.ts` item 3; T06AS05) ----------
+
+/** A memory answer only for a cursor issued at most this long ago (the safety net of 2.3). */
+export const FEED_MEMORY_MAX_AGE_SECONDS = 300;
+/**
+ * How long versions built through the role and attribute caches (30 s each) may lag a change the
+ * heads saw: the database way reads roles and attributes through those caches, so versions it
+ * built less than this after a change of the tenant may be the old ones.
+ */
+export const FEED_VERSIONS_SETTLE_MS =
+  Math.max(ROLE_CACHE_TTL_MS, ATTRIBUTE_CACHE_TTL_MS) + FEED_HEADS_MS;
+/** The most (tenant, user) pairs whose versions the process keeps; the oldest goes first. */
+export const FEED_VERSIONS_MAX = 10_000;
+
+/** The two versions a database answer sent a user, and when (ms) its access began to be built. */
+export interface RememberedVersions {
+  permissionsVersion: number;
+  configVersion: number;
+  at: number;
+}
+
+/** The versions each database answer sent, per tenant and user, in the process. */
+export interface FeedVersions {
+  get(tenantId: string, userId: string): RememberedVersions | null;
+  set(tenantId: string, userId: string, versions: RememberedVersions): void;
+}
+
+export function createFeedVersions(options: { max?: number } = {}): FeedVersions {
+  const max = options.max ?? FEED_VERSIONS_MAX;
+  const entries = new Map<string, RememberedVersions>();
+  const keyOf = (tenantId: string, userId: string) => JSON.stringify([tenantId, userId]);
+  return {
+    get(tenantId, userId) {
+      const kept = entries.get(keyOf(tenantId, userId));
+      return kept ? { ...kept } : null;
+    },
+    set(tenantId, userId, versions) {
+      const key = keyOf(tenantId, userId);
+      entries.delete(key);
+      entries.set(key, { ...versions });
+      while (entries.size > max) {
+        const oldest = entries.keys().next().value;
+        if (oldest === undefined) break;
+        entries.delete(oldest);
+      }
+    },
+  };
+}
+
+/** The process's one memory of remembered versions. */
+export const feedVersions: FeedVersions = createFeedVersions();
+
+/** The caller of a poll before their access is built (the procedure's lazy access). */
+export interface PollCaller {
+  tenantId: string;
+  userId: string;
+  /** The id of the tenant's database (`ctx.tenant.databaseId`). */
+  databaseId: string;
+  /** The caller's tenant database (`getTenantDb(tenantId)`); read only on the database way. */
+  db: TenantDb;
+  /** The poll carries a preview header: always the database way, and nothing is remembered. */
+  preview: boolean;
+  /** The caller with their access, for the database way (`ctx.buildAccess`). */
+  access: () => Promise<SinceCaller>;
+}
+
+export interface PollOptions {
+  /** The clock, in milliseconds since 1970; default `Date.now`. */
+  now?: () => number;
+  /** Where `FEED_POLL_SECONDS` is read; default `process.env`, at call time. */
+  env?: Readonly<Record<string, string | undefined>>;
+  /** The heads; default the process's `feedHeads`. */
+  heads?: FeedHeads;
+  /** The remembered versions; default the process's `feedVersions`. */
+  versions?: FeedVersions;
+}
+
+/**
+ * The versions of a memory answer, or null when the poll must take the database way. Memory
+ * answers only when every one of these holds: no preview header; a readable cursor of the
+ * caller's database, issued at most 300 seconds ago and not in the future; versions remembered
+ * for the user; the heads of the database read (no failure) with `txid >= base`; no tick of the
+ * tenant at or above the cursor (a tenant with no head counts as below); the remembered versions
+ * built at least `FEED_VERSIONS_SETTLE_MS` after the tenant's last seen change, or that change
+ * less than `FEED_VERSIONS_SETTLE_MS` ago (the caches' own lag); the cursor of the tenant's
+ * kept epoch. Only the epoch can cost a read (once per 60 s); everything else is memory.
+ */
+async function fromMemory(
+  caller: PollCaller,
+  cursorText: string | null,
+  nowMs: number,
+  heads: FeedHeads,
+  versions: FeedVersions,
+): Promise<RememberedVersions | null> {
+  if (caller.preview || cursorText === null) return null;
+  const cursor = parseCursor(cursorText);
+  if (cursor === null || cursor.databaseId !== caller.databaseId) return null;
+  const age = Math.floor(nowMs / 1000) - cursor.issuedAt;
+  if (age < 0 || age > FEED_MEMORY_MAX_AGE_SECONDS) return null;
+  const remembered = versions.get(caller.tenantId, caller.userId);
+  if (remembered === null) return null;
+  const view = await heads.fresh(caller.databaseId);
+  if (view === null || cursor.txid < view.base) return null;
+  const head = view.heads.get(caller.tenantId);
+  if (head !== undefined && head >= cursor.txid) return null;
+  const changedAt = view.changedAt(caller.tenantId);
+  const settled = remembered.at - changedAt >= FEED_VERSIONS_SETTLE_MS;
+  if (!settled && nowMs - changedAt >= FEED_VERSIONS_SETTLE_MS) return null;
+  if ((await heads.epochOf(caller.databaseId, caller.db)) !== cursor.epoch) return null;
+  return remembered;
+}
+
+/**
+ * `changes.since`: a memory answer when memory knows nothing changed for the tenant since the
+ * cursor (the same cursor, not renewed, `reset: false`, `all: false`, empty lists, the remembered
+ * versions, `pollSeconds`), with no statement on the tenant database; otherwise the caller's
+ * access is built and `changesSince` answers from the database, and its versions (without a
+ * preview header) and the epoch of its cursor are remembered. A memory answer says nothing about
+ * another tenant: it is the caller's own cursor and versions.
+ */
+export async function pollChanges(
+  caller: PollCaller,
+  cursorText: string | null,
+  options: PollOptions = {},
+): Promise<SinceAnswer> {
+  const now = options.now ?? Date.now;
+  const heads = options.heads ?? feedHeads;
+  const versions = options.versions ?? feedVersions;
+  const startedAt = now();
+  const remembered = await fromMemory(caller, cursorText, startedAt, heads, versions);
+  if (remembered !== null) {
+    return {
+      cursor: cursorText as string,
+      reset: false,
+      all: false,
+      types: [],
+      subjects: [],
+      permissionsVersion: remembered.permissionsVersion,
+      configVersion: remembered.configVersion,
+      pollSeconds: pollSeconds(options.env),
+    };
+  }
+  const at = now();
+  const full = await caller.access();
+  const answer = await changesSince(full, cursorText, {
+    now,
+    ...(options.env ? { env: options.env } : {}),
+  });
+  if (!caller.preview) {
+    versions.set(caller.tenantId, caller.userId, {
+      permissionsVersion: answer.permissionsVersion,
+      configVersion: answer.configVersion,
+      at,
+    });
+  }
+  const issued = parseCursor(answer.cursor);
+  if (issued !== null) heads.rememberEpoch(caller.databaseId, caller.tenantId, issued.epoch);
+  return answer;
 }

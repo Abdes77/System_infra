@@ -38,6 +38,14 @@ export interface ProcedureMeta {
    * means "any of them"; an empty list refuses everyone.
    */
   grant?: GrantKey | readonly GrantKey[];
+  /**
+   * `lazy`: the handler builds the member's access itself, only when it needs it (configuration,
+   * policy and record store are not loaded before it runs; the session, the tenant's state, its
+   * stage and the feature are checked as for any procedure). Only `changes.since` sets it
+   * (docs/design/part-06.md 2.3): the request path refuses at startup a lazy procedure with a
+   * `grant` (the grant check reads the access), outside scope `tenant`, or of any other path.
+   */
+  access?: 'lazy';
 }
 
 /** The start of every procedure: its meta and the error codes of `errors.ts`. */

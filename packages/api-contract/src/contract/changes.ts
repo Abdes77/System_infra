@@ -40,9 +40,11 @@ export const changes = {
   /**
    * What changed in the caller's tenant since `cursor`, filtered by the caller's own rights. No
    * cursor: a cursor at the present and empty lists. An unusable cursor (unreadable, another
-   * database or epoch, older than 13 days, ahead of the database): `reset: true`.
+   * database or epoch, older than 13 days, ahead of the database): `reset: true`. `access:
+   * 'lazy'`: a poll that finds nothing new is answered from the process's memory, without loading
+   * the caller's access (docs/design/part-06.md 2.3).
    */
-  since: procedure({ feature: 'changes.feed', scope: 'tenant', effect: 'read' })
+  since: procedure({ feature: 'changes.feed', scope: 'tenant', effect: 'read', access: 'lazy' })
     .input(changesSinceInputSchema)
     .output(changesSinceOutputSchema),
 };
