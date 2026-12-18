@@ -76,12 +76,21 @@ describe('the kinds of design part 38, 2.4', () => {
 
   // The tables of the tracks merged into main before TRST1 (T02B, T07C, T10A, TINB) are classified
   // at TRST1's merge of main (docs/DECISIONS.md, "TRST1 merge of main"); T08E's nine workflow
-  // tables at its merge (docs/DECISIONS.md, "T08E (restore manifest)").
-  it('has 42 restore, 21 keep, one counter, two transient and one guard', () => {
-    expect(of('restore')).toHaveLength(42);
-    expect(of('keep')).toHaveLength(21);
-    expect(of('counter')).toEqual(['record_counters']);
+  // tables at its merge (docs/DECISIONS.md, "T08E (restore manifest)"); T07D's three formula
+  // tables at its merge (docs/DECISIONS.md, "Track T07D: merge of main"). T21BS01 adds the three
+  // offline tables, all `keep`; TSET's `module_settings` (tenant configuration, `restore`) by
+  // TSETS03. TOAUS01 adds the keep table `integration_oauth` (OAuth token metadata, kept with the
+  // tokens of its connection). T06C adds the two `restore` tables of CSV import jobs, `imports`
+  // and `import_chunks` (merged at "T06C merge of main").
+  it('has 45 restore, 25 keep, two counters, two transient and one guard', () => {
+    expect(of('restore')).toHaveLength(45);
+    expect(of('keep')).toHaveLength(25);
+    expect(TENANT_TABLES.integration_oauth?.restore).toBe('keep');
+    expect(TENANT_TABLES.imports?.restore).toBe('restore');
+    expect(TENANT_TABLES.import_chunks?.restore).toBe('restore');
+    expect(of('counter')).toEqual(['record_counters', 'record_counter_scopes']);
     expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);
+    expect(TENANT_TABLES.record_counter_scopes?.columns).toEqual(['next_value']);
     expect(of('transient')).toEqual(['restore_stage', 'records_copy_dirty']);
     expect(of('guard')).toEqual(['storage_state']);
     expect(TENANT_TABLES.files?.pageRows).toBe(20);
@@ -111,5 +120,11 @@ describe('the kinds of design part 38, 2.4', () => {
         (t) => TENANT_TABLES[t]?.restore,
       ),
     ).toEqual(['keep', 'keep', 'keep']);
+    // The state of the stored computed fields and the rollup links go back with the records and
+    // the configuration they are derived from.
+    expect(['computed_fields', 'formula_links'].map((t) => TENANT_TABLES[t]?.restore)).toEqual([
+      'restore',
+      'restore',
+    ]);
   });
 });

@@ -26,6 +26,7 @@
   "findings --report",
   "notify-only",
   "egress-only",
+  "settings-docs",
   "record-tables",
   "deploy-build",
   "selftest"

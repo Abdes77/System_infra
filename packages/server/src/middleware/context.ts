@@ -34,6 +34,11 @@ export interface HostInfo {
   hostname: string;
   scope: 'tenant' | 'app';
   tenant: TenantInfo | null;
+  /**
+   * Whether the request came on the staff workspace's host (`createApp`'s option `workspace`,
+   * design part 19, 2.36); false on every host of an app without the option.
+   */
+  workspace: boolean;
 }
 
 /**

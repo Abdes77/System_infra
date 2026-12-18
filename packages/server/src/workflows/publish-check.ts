@@ -39,7 +39,13 @@ import {
   type UserAttributes,
 } from '@erp/permissions';
 import { type Expr, type ExprNode, type Operand, parseExpr } from '@erp/records/expr';
-import type { AccessBranch, AccessPolicy, AccessRule, SchemaView } from '@erp/records/model';
+import {
+  type AccessBranch,
+  type AccessPolicy,
+  type AccessRule,
+  effectivePolicy,
+  type SchemaView,
+} from '@erp/records/model';
 import { workflowBodySchema, workflowRefs } from '@erp/workflow';
 import { DEFAULT_WORKFLOW_LIMITS, WORKFLOW_LIMIT_KEYS } from './limits.ts';
 
@@ -477,16 +483,17 @@ const readKey = (r: TriggerReadIssue): string => JSON.stringify(r);
 
 /**
  * The reads beyond the holder (`triggerReadIssues`) that `body` has against `schema` and did not
- * have against `prevSchema`: what a change of the schema made an unchanged workflow read.
+ * have against `prevSchema`: what a change of the schema made an unchanged workflow read. Each
+ * side is judged with the holder's policy as the store applies it on that schema (`holderIn`).
  */
 function newReadIssues(
-  holder: PublishHolder,
+  holderIn: (schema: SchemaView) => PublishHolder,
   prevSchema: SchemaView,
   schema: SchemaView,
   body: unknown,
 ): TriggerReadIssue[] {
-  const was = new Set(triggerReadIssues(holder, prevSchema, body).map(readKey));
-  return triggerReadIssues(holder, schema, body).filter((r) => !was.has(readKey(r)));
+  const was = new Set(triggerReadIssues(holderIn(prevSchema), prevSchema, body).map(readKey));
+  return triggerReadIssues(holderIn(schema), schema, body).filter((r) => !was.has(readKey(r)));
 }
 
 /**
@@ -544,6 +551,23 @@ export function hiddenNameIssues(holder: PublishHolder, body: unknown): string[]
   return hiddenNames(holder, body).map((n) => n.path);
 }
 
+/**
+ * The names of `body` hidden from the holder (`hiddenNameIssues`) against `schema` that were not
+ * hidden against `prevSchema`, each judged with the holder's policy as the store applies it on
+ * that schema (`holderIn`): a computed field the body names that a change of the schema made read
+ * a field hidden from the holder (T07D merge of main). With the built policy alone a schema change
+ * never hides a name.
+ */
+function newHiddenNames(
+  holderIn: (schema: SchemaView) => PublishHolder,
+  prevSchema: SchemaView,
+  schema: SchemaView,
+  body: unknown,
+): string[] {
+  const was = new Set(hiddenNameIssues(holderIn(prevSchema), body));
+  return hiddenNameIssues(holderIn(schema), body).filter((path) => !was.has(path));
+}
+
 export interface WorkflowPublishInput {
   /** The acting user's published rights; not read when `staff`. */
   holder: PublishHolder;
@@ -561,20 +585,28 @@ export interface WorkflowPublishInput {
 const formulaKey = (i: { path: string; code: string; from?: number; to?: number }): string =>
   JSON.stringify([i.path, i.code, i.from ?? null, i.to ?? null]);
 
+/** The hidden-field predicate of one schema: the holder's policy as the store applies it there. */
+type HiddenIn = (schema: SchemaView) => (typeId: string, fieldId: string) => boolean;
+
 /**
- * The formula issues `body` has against `schema` with `hidden` that it does not have against
- * `prevSchema` with the same `hidden`: the names of an unchanged workflow that a change of the
- * schema (a reference retargeted, a field removed and another added under its key) made name
+ * The formula issues `body` has against `schema` that it does not have against `prevSchema`, each
+ * with the holder's policy as the store applies it on that schema (`hiddenIn`): the names of an
+ * unchanged workflow that a change of the schema (a reference retargeted, a field removed and
+ * another added under its key, a computed field that now reads a hidden field) made name
  * something hidden from the holder.
  */
 function newFormulaIssues(
   prevSchema: SchemaView,
   schema: SchemaView,
   body: unknown,
-  hidden: (typeId: string, fieldId: string) => boolean,
+  hiddenIn: HiddenIn,
 ) {
-  const was = new Set(workflowFormulaIssues(prevSchema, body, { hidden }).map(formulaKey));
-  return workflowFormulaIssues(schema, body, { hidden }).filter((i) => !was.has(formulaKey(i)));
+  const was = new Set(
+    workflowFormulaIssues(prevSchema, body, { hidden: hiddenIn(prevSchema) }).map(formulaKey),
+  );
+  return workflowFormulaIssues(schema, body, { hidden: hiddenIn(schema) }).filter(
+    (i) => !was.has(formulaKey(i)),
+  );
 }
 
 /**
@@ -593,8 +625,10 @@ function newFormulaIssues(
  * of `after` makes one of its formulas name what the holder cannot see and that of `before` did
  * not: the write changes what the formula means; run as the triggering user, it is
  * `run_as_exceeds` the same way for a read beyond the holder that the schema of `before` did not
- * give. So is an unchanged template workflow, unless the template layers alone already give that
- * issue (staff's work). Staff skip all of these. Then, for everyone,
+ * give; and it is `missing_ref` for a name that the schema of `after` hides from the holder and
+ * that of `before` did not (a computed field it names that now reads a hidden field). So is an
+ * unchanged template workflow, unless the template layers alone already give that issue (staff's
+ * work). Staff skip all of these. Then, for everyone,
  * `too_many_active` when more workflows of `after` are live and enabled (templates included) than
  * `activeLimit`.
  */
@@ -608,6 +642,10 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
     if (found.length > 0) {
       issues.push({ path, code: 'run_as_exceeds', message: JSON.stringify(found) });
     }
+  };
+  const missingIssue = (path: string, found: string[]): void => {
+    if (found.length > 0)
+      issues.push({ path, code: 'missing_ref', message: JSON.stringify(found) });
   };
   const formulaIssue = (path: string, found: { path: string; code: string }[]): void => {
     if (found.length === 0) return;
@@ -626,7 +664,25 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
     const schema = toSchemaView(next);
     const prevSchema = toSchemaView(prev);
     const schemaChanged = !isDeepStrictEqual(prevSchema, schema);
-    const hidden = hiddenFor(holder);
+    // The holder's policy as the record store applies it on a schema (permissions.md §3.10): a
+    // computed field that reads a field hidden from the holder is hidden from them too, in a
+    // formula, in a service role's condition, and in what a run as the triggering user reads or
+    // names (`triggerReadIssues`, `hiddenNameIssues`). `coverIssues` keeps the policy as built: the
+    // inheritance only adds to `hidden` and adds every computed field to `readonly` on both
+    // sides alike, so comparing the built policies decides the same, and comparing effective
+    // ones would report the computed fields every writing role has read-only; so does
+    // `triggerWriteIssues`, for the same reason (the store drops a value sent for a computed field).
+    const effective = new Map<SchemaView, PublishHolder>();
+    const seenIn = (s: SchemaView): PublishHolder => {
+      let found = effective.get(s);
+      if (found === undefined) {
+        found = { ...holder, policy: effectivePolicy(holder.policy, s) };
+        effective.set(s, found);
+      }
+      return found;
+    };
+    const hiddenIn: HiddenIn = (s) => hiddenFor(seenIn(s));
+    const hidden = hiddenIn(schema);
     /** The schema of the template layers of `after` alone: staff's work, without the tenant's. */
     let templateSchema: SchemaView | undefined;
     for (const w of enabled) {
@@ -646,18 +702,25 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
             }),
           );
           const staffs = new Set(
-            workflowFormulaIssues(templateSchema, w.body, { hidden }).map(formulaKey),
+            workflowFormulaIssues(templateSchema, w.body, {
+              hidden: hiddenIn(templateSchema),
+            }).map(formulaKey),
           );
           if (runAs?.kind === 'trigger') {
             const staffReads = new Set(
-              triggerReadIssues(holder, templateSchema, w.body).map(readKey),
+              triggerReadIssues(seenIn(templateSchema), templateSchema, w.body).map(readKey),
             );
-            const reads = newReadIssues(holder, prevSchema, schema, w.body).filter(
+            const reads = newReadIssues(seenIn, prevSchema, schema, w.body).filter(
               (r) => !staffReads.has(readKey(r)),
             );
             exceedsIssue(`objects.${w.id}`, reads);
           }
-          const found = newFormulaIssues(prevSchema, schema, w.body, hidden).filter(
+          const staffNames = new Set(hiddenNameIssues(seenIn(templateSchema), w.body));
+          missingIssue(
+            `objects.${w.id}`,
+            newHiddenNames(seenIn, prevSchema, schema, w.body).filter((p) => !staffNames.has(p)),
+          );
+          const found = newFormulaIssues(prevSchema, schema, w.body, hiddenIn).filter(
             (i) => !staffs.has(formulaKey(i)),
           );
           formulaIssue(`objects.${w.id}`, found);
@@ -673,28 +736,26 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
       if (!changed) {
         if (schemaChanged) {
           if (runAs?.kind === 'trigger') {
-            exceedsIssue(path, newReadIssues(holder, prevSchema, schema, w.body));
+            exceedsIssue(path, newReadIssues(seenIn, prevSchema, schema, w.body));
           }
-          formulaIssue(path, newFormulaIssues(prevSchema, schema, w.body, hidden));
+          missingIssue(path, newHiddenNames(seenIn, prevSchema, schema, w.body));
+          formulaIssue(path, newFormulaIssues(prevSchema, schema, w.body, hiddenIn));
         }
         continue;
       }
       if (role !== undefined) {
         const def = roleDefOf(role);
-        const exceeds = [...coverIssues(holder, def), ...conditionIssues(holder, def)];
+        const exceeds = [...coverIssues(holder, def), ...conditionIssues(seenIn(schema), def)];
         if (exceeds.length > 0) {
           issues.push({ path, code: 'run_as_exceeds', message: JSON.stringify(exceeds) });
         }
       } else if (runAs?.kind === 'trigger') {
         exceedsIssue(path, [
           ...triggerWriteIssues(holder, w.body),
-          ...triggerReadIssues(holder, schema, w.body),
+          ...triggerReadIssues(seenIn(schema), schema, w.body),
         ]);
       }
-      const hiddenNames = hiddenNameIssues(holder, w.body);
-      if (hiddenNames.length > 0) {
-        issues.push({ path, code: 'missing_ref', message: JSON.stringify(hiddenNames) });
-      }
+      missingIssue(path, hiddenNameIssues(seenIn(schema), w.body));
       formulaIssue(path, workflowFormulaIssues(schema, w.body, { hidden }));
     }
   }

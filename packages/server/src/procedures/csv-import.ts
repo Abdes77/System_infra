@@ -151,20 +151,32 @@ export interface ImportError {
   message: string;
 }
 
+/** A column the import did not take: `computed`, the column of a computed field. */
+export interface ImportNotice {
+  field: string;
+  code: 'computed';
+}
+
+/** A field whose value is a formula's (any mode): the file never sets it. */
+export const isComputed = (field: FieldDef): boolean =>
+  field.computed !== undefined && field.computed !== null;
+
 /**
  * The header of an import: only the columns of visible fields and `id`. A hidden field is as
  * unknown as any. The errors (row 1) name each duplicate or unknown column; any error refuses
- * the whole file.
+ * the whole file. The column of a visible computed field (docs/design/part-07.md 2.21, 2.25) is
+ * dropped and named once in `notices`, as the store would drop the value anyway.
  */
 export function readHeader(
   type: RecordTypeDef,
   rule: TypePolicy | undefined,
   header: readonly string[],
-): { columns: HeaderColumn[]; errors: ImportError[] } {
+): { columns: HeaderColumn[]; errors: ImportError[]; notices: ImportNotice[] } {
   const byHeader = new Map<string, Column>();
   for (const column of columnsOf(visibleFields(type, rule))) byHeader.set(column.header, column);
   const seen = new Set<string>();
   const errors: ImportError[] = [];
+  const notices: ImportNotice[] = [];
   const columns = header.map((raw): HeaderColumn => {
     const name = raw.trim();
     let ok = true;
@@ -178,9 +190,15 @@ export function readHeader(
       errors.push({ row: 1, field: name, message: 'unknown_column' });
       ok = false;
     }
+    if (ok && column !== undefined && column !== 'id' && isComputed(column.field)) {
+      if (!notices.some((n) => n.field === column.field.key)) {
+        notices.push({ field: column.field.key, code: 'computed' });
+      }
+      return null;
+    }
     return ok ? (column ?? null) : null;
   });
-  return { columns, errors };
+  return { columns, errors, notices };
 }
 
 // ---------- rows ----------

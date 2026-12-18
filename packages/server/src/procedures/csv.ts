@@ -14,11 +14,23 @@
 // (each row with the command id its write will claim) and the job's event in one `commitChange`.
 // `importStatus` and `importCancel` answer only the importer. The pieces both imports and the job
 // share (parser, header, rows, the write of one row) are in `csv-import.ts`.
+// Computed fields (docs/design/part-07.md 2.21, 2.25): the export has a column for each stored one
+// (`save`, `job`) the caller sees, never for one computed on read, which has no stored value; the
+// import drops the column of every computed field the caller sees and names it in `notices`, as
+// the store would drop the value anyway.
 import { fairUseOf } from '@erp/config';
 import { commitChange, ForbiddenError, type TenantDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { jobEvent } from '@erp/jobs';
-import { type Money, NotFoundError, type RecordRow, type RecordTypeDef } from '@erp/records';
+import {
+  type FieldDef,
+  type Money,
+  NotFoundError,
+  type RecordRow,
+  type RecordTypeDef,
+} from '@erp/records';
+import { plansOf } from '@erp/records/formula/server';
+import type { SchemaView } from '@erp/records/model';
 import { limitsMode, over } from '../limits/mode.ts';
 import { checkQuota } from '../limits/quota.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
@@ -34,6 +46,7 @@ import {
   IMPORT_MAX_ROWS,
   type ImportError,
   type ImportMode,
+  type ImportNotice,
   isBlankRow,
   LIST_SEPARATOR,
   lockedFields,
@@ -61,6 +74,7 @@ export {
   IMPORT_MAX_ERRORS,
   IMPORT_MAX_ROWS,
   type ImportError,
+  type ImportNotice,
   neutralise,
   parseCsv,
   restore,
@@ -83,6 +97,13 @@ export function csvLine(cells: readonly string[]): string {
 }
 
 // ---------- columns ----------
+
+/** The fields of `fields` without those computed on read (mode `read`): they hold no value. */
+function storedFields(schema: SchemaView, type: RecordTypeDef, fields: FieldDef[]): FieldDef[] {
+  const plans = plansOf(schema).types.get(type.id);
+  if (plans === undefined) return fields;
+  return fields.filter((f) => plans.computed.get(f.id)?.mode !== 'read');
+}
 
 function isMoney(value: unknown): value is Money {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -165,7 +186,9 @@ export const csvProcedures = {
       });
       const type = schema.types.find((t) => t.id === input.typeId);
       if (!type) throw new NotFoundError();
-      const columns = columnsOf(visibleFields(type, policyOf(policy, type.id)));
+      const columns = columnsOf(
+        storedFields(schema, type, visibleFields(type, policyOf(policy, type.id))),
+      );
       const lines = [csvLine(['id', ...columns.map((c) => c.header)])];
       let count = 0;
       let truncated = false;
@@ -206,6 +229,7 @@ export const csvProcedures = {
       if (!input.dryRun && body.length > IMPORT_INLINE_MAX_ROWS) await inlineLimit(ctx);
 
       const found: ImportError[] = [];
+      const notices: ImportNotice[] = [];
       let failed = 0;
       const fail = (row: number, field: string | null, message: string) => {
         if (found.length < IMPORT_MAX_ERRORS) found.push({ row, field, message });
@@ -217,9 +241,13 @@ export const csvProcedures = {
         updated,
         failed,
         errors: found,
+        ...(notices.length > 0 ? { notices } : {}),
       });
 
-      const { columns, errors: refused } = readHeader(type, rule, header);
+      // The header: only the columns of visible fields. A hidden field is as unknown as any. The
+      // column of a visible computed field is dropped and named once in `notices`.
+      const { columns, errors: refused, notices: dropped } = readHeader(type, rule, header);
+      notices.push(...dropped);
       if (refused.length > 0) {
         for (const e of refused) fail(e.row, e.field, e.message);
         return { ...result(0, 0), failed: 1 };

@@ -57,6 +57,7 @@ import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
 import { createOutput } from '../../src/print/outputs.ts';
 import { seedTenant, signInAs, type TestApp, type TestSession } from '../../src/testing.ts';
 import { definitionHash } from '../../src/workflows/runs.ts';
+import { defineFakeOAuthConnector } from '../connectors/oauth-fake.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 
 export const APP_DOMAIN = process.env.APP_DOMAIN ?? 'erp.test';
@@ -680,6 +681,19 @@ async function buildTenant(
     },
     { features: FEATURE_KEYS },
   );
+  // A connection of the fake code-flow connector `oauth_probe` (`connections.oauth.*`), no secret.
+  const oauthConnection = await createConnection(
+    db,
+    actor,
+    {
+      id: newId(),
+      key: `o_${sentinel}`,
+      name: `${sentinel} oauth connection`,
+      connector: OAUTH_PROBE.key,
+      settings: {},
+    },
+    { features: FEATURE_KEYS },
+  );
   // The inbox bound to the published types, and a test channel made the way
   // `inbox.channels.create` makes it (its route claimed, its signing secret sealed).
   await bindInbox(db, actor, await publishedSchema(seeded.tenantId));
@@ -720,6 +734,19 @@ async function buildTenant(
       `insert into platform.inbox_routes (kind, external_id, tenant_id, channel_id)
        values ('test', $1, $2::uuid, $3::uuid)`,
       [`k1-route-${seeded.tenantId}`, seeded.tenantId, recordId],
+    );
+    // An OAuth flow in progress of the tenant (TOAUS01): a state stored under the SHA-256 of
+    // `k1-state-<tenant id>`, so the swapped calls of `oauth_state_put` meet it (never
+    // overwritten); its verifier box carries the sentinel, so a peek or take of it would leak.
+    await c.query(
+      `insert into platform.oauth_states (state_hash, tenant_id, connection_id, code_verifier_box)
+       values ($1, $2::uuid, $3::uuid, $4::jsonb)`,
+      [
+        createHash('sha256').update(`k1-state-${seeded.tenantId}`).digest('hex'),
+        seeded.tenantId,
+        recordId,
+        JSON.stringify({ v: 1, data: `${sentinel} verifier` }),
+      ],
     );
     return String(row?.id);
   });
@@ -911,6 +938,37 @@ async function buildTenant(
       },
     },
   ]);
+  // Offline use allowed for every member (part 21) and one active device of the owner, its label
+  // the sentinel's, written as `offline.settingsSet` and `offline.enroll` write them.
+  const offlineDeviceId = newId();
+  await commitChange(db, {
+    actor: { userId: user(ownerEmail), staffId: null, requestId: actor.requestId },
+    action: 'offline.device_enroll',
+    object: { kind: 'offline_device', id: offlineDeviceId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await tx.query(
+        `insert into tenant.offline_settings
+           (tenant_id, allowed, max_days, role_ids, consent_at, consent_by, updated_by)
+         values ($1::uuid, true, 3, null, now(), $2::uuid, $2::uuid)`,
+        [tx.tenantId, user(ownerEmail)],
+      );
+      await tx.query(
+        `insert into tenant.offline_devices (tenant_id, id, user_id, label)
+         values ($1::uuid, $2::uuid, $3::uuid, $4)`,
+        [tx.tenantId, offlineDeviceId, user(ownerEmail), `${sentinel} device`],
+      );
+      return { deviceId: offlineDeviceId, label: `${sentinel} device` };
+    },
+    audit: (result) => result,
+    events: (result) => [
+      {
+        topic: 'offline.device_enrolled',
+        payload: { deviceId: result.deviceId, userId: user(ownerEmail) },
+      },
+    ],
+  });
   const ids: TenantIds = {
     tenantId: seeded.tenantId,
     host: seeded.host,
@@ -944,6 +1002,7 @@ async function buildTenant(
     staleFileId,
     staffAccessId,
     connectionId: connection.id,
+    oauthConnectionId: oauthConnection.id,
     inboxChannelId: inboxChannel.id,
     inboxChannelVersion: inboxChannel.version,
     inboxLeadId: inbox.leadId,
@@ -972,6 +1031,7 @@ async function buildTenant(
     printEmailPageId: own.printEmailPageId,
     printOutputId,
     importId,
+    offlineDeviceId,
   };
   const tenant: Tenant = {
     ids,
@@ -1006,6 +1066,7 @@ async function buildTenant(
       ids.staleFileId,
       ids.staffAccessId,
       ids.connectionId,
+      ids.oauthConnectionId,
       ids.inboxChannelId,
       ids.inboxLeadId,
       ids.inboxConversationId,
@@ -1027,6 +1088,7 @@ async function buildTenant(
       ids.printEmailPageId,
       ids.printOutputId,
       ids.importId,
+      ids.offlineDeviceId,
     ],
     draftTypeId: draftType.id,
   };
@@ -1187,6 +1249,23 @@ export async function refresh(t: Tenant): Promise<void> {
 }
 
 /**
+ * The fake code-flow connector of the suite (`connections.oauth.*`) and its client id and secret,
+ * so `connections.oauth.start` of A's own connection answers its URL.
+ */
+const OAUTH_PROBE = defineFakeOAuthConnector({
+  key: 'oauth_probe',
+  host: 'oauth-probe.example.test',
+  flow: 'code',
+});
+function configureOAuth(): void {
+  const oauth = OAUTH_PROBE.oauth;
+  if (oauth === undefined) throw new Error('the connector oauth_probe has no oauth');
+  // The variables the connector names (`OAUTH_FAKE_OAUTH_PROBE_*`), test values only.
+  process.env[oauth.clientIdEnv] = 'k1-oauth-probe-client';
+  process.env[oauth.clientSecretEnv] = 'k1-oauth-probe-secret';
+}
+
+/**
  * Push for the suite: a VAPID pair, the fake push service in a temp folder (no push leaves the
  * process), and the adapter's lookup seam answering a public address for every host.
  */
@@ -1202,6 +1281,7 @@ function configurePush(): void {
 /** Builds the world: A with one published version, B with three, both with an open draft. */
 export async function createWorld(app: TestApp): Promise<World> {
   configurePush();
+  configureOAuth();
   await ensurePlan();
   const run = hex(10);
   const shared = {
@@ -1322,6 +1402,7 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
       'platform.email_tenant_state x where x.tenant_id = $1::uuid',
     ],
     'platform.inbox_routes': ['x::text', 'platform.inbox_routes x where x.tenant_id = $1::uuid'],
+    'platform.oauth_states': ['x::text', 'platform.oauth_states x where x.tenant_id = $1::uuid'],
   };
   // One statement for all entries, each with its own parameters: an entry's `$1` and `$2` are
   // renumbered to its place in the list.

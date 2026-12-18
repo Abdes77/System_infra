@@ -4,6 +4,8 @@
 //   4 /api/auth/* (allow-list)             5 session + membership   6 tenant state (closed, locked)
 //   7 the oRPC router, feature keys and grants per procedure `meta`
 //   9 usage: one usage_add call when a request of a tenant ends (after the host stage)
+// With the option `workspace` (the staff workspace's address, design part 19, 2.36) the app serves
+// that one hostname as an alias of one tenant's host: see middleware/workspace.ts.
 import { TenantBusyError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
@@ -15,7 +17,8 @@ import {
   localObjectStore,
   MAX_ATTACHMENT_BYTES,
 } from './adapters/object-store.ts';
-import { authRouter, type ClientAuth } from './auth/index.ts';
+import { authRouter, authWorkspaceOf, type ClientAuth, createAuth } from './auth/index.ts';
+import { routeOf } from './auth/router.ts';
 import { billingChanges } from './billing/index.ts';
 import { domainSettingsResponse, settingsRefusal, workspaceResolver } from './domain.ts';
 import { type FrontDoor, frontDoor, frontDoorStage } from './limits/front-door.ts';
@@ -31,15 +34,32 @@ import {
 } from './middleware/errors.ts';
 import { hostnameOf, hostStage } from './middleware/host.ts';
 import { type ErrorReporter, reportError } from './middleware/report.ts';
+import {
+  OPEN_ROUTE_LIMITS,
+  type OpenRouteLimit,
+  routeLimiter,
+} from './middleware/route-limiter.ts';
 import { RPC_PREFIX, rpcStage } from './middleware/rpc.ts';
 import { type RuntimeReader, runtimeReader } from './middleware/tenant-state.ts';
 import { usageStage } from './middleware/usage.ts';
+import {
+  otherHostRefusal,
+  servesOpenRoute,
+  staffGate,
+  type WorkspaceAlias,
+  type WorkspaceOption,
+  workspaceAlias,
+} from './middleware/workspace.ts';
 import { procedures } from './procedures/index.ts';
 import { type RouteModule, routes } from './routes/index.ts';
 import { defaultUsageWriter, type UsageWriter } from './usage.ts';
 
 export interface AppDeps {
-  /** The sign-in instance; default: the shared one. */
+  /**
+   * The sign-in instance; default: the shared one, or with `workspace` one made for that address
+   * (`createAuth({ workspace })`). An instance made for another address, or for none while
+   * `workspace` is set, makes `createApp` throw.
+   */
   auth?: ClientAuth;
   /** The route modules; default: `routes` of `routes/index.ts`. */
   routes?: readonly RouteModule[];
@@ -70,7 +90,23 @@ export interface AppDeps {
    * fresh one per app.
    */
   frontDoor?: FrontDoor;
+  /**
+   * The staff workspace's address (design part 19, 2.36): `host` is served as an alias of the
+   * tenant host `tenantHost`, and no other hostname is. Only the workspace deployment sets it,
+   * from its WORKSPACE_HOST and WORKSPACE_TENANT_HOST; unset, nothing changes. `createApp` throws
+   * when either is blank or not a hostname, when both are one host, or when `host` is a platform
+   * address.
+   */
+  workspace?: WorkspaceOption;
+  /**
+   * The per-address limits in memory in front of the open routes; default `OPEN_ROUTE_LIMITS`.
+   * Each app makes its own limiters, so two apps of one process never share counts.
+   */
+  openRouteLimits?: readonly OpenRouteLimit[];
 }
+
+/** The Stripe webhook below the sign-in base path, as the auth router names it. */
+const STRIPE_WEBHOOK_ROUTE = 'POST /stripe/webhook';
 
 const REQUEST_ID = /^[\w.-]{8,64}$/;
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
@@ -108,10 +144,37 @@ function foreignOrigin(origin: string, hostname: string): boolean {
   }
 }
 
+/**
+ * The sign-in instance of an app: on the workspace's address one made for that alias (design part
+ * 19, 2.36), so sessions, codes and invitations there belong to the alias's tenant and host; else
+ * the given one or (undefined) the shared one. Throws on an instance of another address, or of an
+ * address where the app serves none or none where it serves one.
+ */
+function appAuth(
+  given: ClientAuth | undefined,
+  alias: WorkspaceAlias | null,
+): ClientAuth | undefined {
+  const made = given ? authWorkspaceOf(given) : null;
+  if (!alias) {
+    if (made) throw new Error('createApp: the sign-in instance was made for a workspace address');
+    return given;
+  }
+  if (!given) return createAuth({ workspace: alias });
+  if (!made || made.host !== alias.host || made.tenantHost !== alias.tenantHost) {
+    throw new Error('createApp: the sign-in instance was not made for this workspace address');
+  }
+  return given;
+}
+
 export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   const report = deps.reportError ?? reportError;
   const modules = deps.routes ?? routes;
+  const alias = deps.workspace ? workspaceAlias(deps.workspace) : null;
+  // 4 and 5: one sign-in instance for /api/auth/*, the session stage and `ctx.auth`.
+  const auth = appAuth(deps.auth, alias);
+  // One tenant-state reader for the staff gate and the oRPC stage, so one clock moves both.
+  const runtime = paymentAwareReader(deps.now);
 
   // 1. request id and error mapping.
   app.use('/api/*', async (c, next) => {
@@ -141,6 +204,8 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
     if (refused !== null) return domainSettingsResponse(c.get('requestId'), refused.reason);
     return next();
   });
+  // The workspace's address: every other hostname answers 404 on every path.
+  if (alias) app.use('*', otherHostRefusal(alias));
   // State-changing calls started from another hostname are refused before anything runs (F-08);
   // a request without `origin` (Stripe, cron, tests) passes. Ports are ignored.
   app.use('/api/*', async (c, next) => {
@@ -180,11 +245,24 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   // 2. build check.
   app.use('/api/*', buildCheck());
 
-  for (const m of modules) if (m.stage === 'open') m.mount(app);
+  // 2a. the open routes' limits per address, in memory, for every method: before the host stage,
+  // any database read and the route's handler (route-limiter.ts). On the workspace's address
+  // they run after the other-host refusal above, so another hostname is never counted.
+  for (const limit of deps.openRouteLimits ?? OPEN_ROUTE_LIMITS) {
+    app.use(limit.route, routeLimiter(limit));
+  }
+
+  // On the workspace's address only `/api/health` of the open routes.
+  for (const m of modules) if (servesOpenRoute(m, alias)) m.mount(app);
 
   // 3. host.
-  // The tenant of a hostname is kept a few seconds (`workspaceResolver`, `HOST_CACHE_MS`).
-  app.use('/api/*', hostStage(workspaceResolver(deps.now)));
+  // The tenant of a hostname is kept a few seconds (`workspaceResolver`, `HOST_CACHE_MS`); the
+  // workspace's address reads its tenant on every request.
+  app.use('/api/*', hostStage(alias, workspaceResolver(deps.now)));
+
+  // The workspace's address serves a tenant only while it is active and holds `staff`; a refused
+  // request writes no usage.
+  if (alias) app.use('/api/*', staffGate(runtime));
 
   // The app's own request buckets, when it was given some, for `chargeRate`.
   const rate = deps.rateStore;
@@ -198,7 +276,6 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   // The front door (design part 6, 2.9; docs/DECISIONS.md T06CS11a): each tenant's requests of
   // `/api/rpc` in flight in this app are capped. Before the usage stage, so a place is held until
   // the request's usage is written, and a request refused there is still counted.
-  const runtime = paymentAwareReader(deps.now);
   app.use('/api/*', frontDoorStage(deps.frontDoor ?? frontDoor(), runtime));
 
   // Usage (item 9): one `usage_add` call when the request ends, for requests of a tenant.
@@ -207,7 +284,12 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   for (const m of modules) if (m.stage === 'host') m.mount(app);
 
   // 4. sign-in: only the allow-listed paths reach the library.
-  const auth = deps.auth;
+  if (alias) {
+    // No Stripe event is taken on the workspace's address (the allow-list itself is frozen).
+    app.all('/api/auth/*', (c, next) =>
+      routeOf(c.req.raw) === STRIPE_WEBHOOK_ROUTE ? fail(c, 'NOT_FOUND') : next(),
+    );
+  }
   app.all('/api/auth/*', (c) => authRouter(auth).fetch(c.req.raw));
 
   // 5 to 7. session, membership, tenant state, feature, the oRPC router.

@@ -67,3 +67,23 @@ export function tooLarge(requestId: string): Response {
     headers: { 'content-type': 'application/json', 'x-request-id': requestId },
   });
 }
+
+/**
+ * `429`: too many calls; `retry-after` says in how many seconds to come back. The webhook
+ * endpoint's database counter (`routes/hooks.ts`) and the open routes' limiter in memory
+ * (`route-limiter.ts`) both answer with it.
+ */
+export function tooManyRequests(requestId: string, retryAfterSeconds: number): Response {
+  const body = {
+    json: { defined: false, code: 'TOO_MANY_REQUESTS', status: 429, message: 'Too many requests' },
+    meta: [],
+  };
+  return new Response(JSON.stringify(body), {
+    status: 429,
+    headers: {
+      'content-type': 'application/json',
+      'retry-after': String(retryAfterSeconds),
+      'x-request-id': requestId,
+    },
+  });
+}

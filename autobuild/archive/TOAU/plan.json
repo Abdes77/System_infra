@@ -1,0 +1,807 @@
+{
+  "version": 1,
+  "project": "erp-final-TOAU",
+  "branch": "claude/final-build-toau",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmjQucwnvfpwLGDq18",
+  "requirements": {
+    "Q37.60": "ConnectorDef.oauth { flow 'code'|'client_credentials', authorizeUrl?, tokenUrl, scopes, clientIdEnv, clientSecretEnv, extraParams?, revokeUrl? }; defineConnector checks the token, authorize and revoke hosts are among the connector's fixed hosts; docs/HOWTO.md 'Add a connector' says how",
+    "Q37.61": "Tenant 3740_integration_oauth (token metadata; tokens in the connection's secret box as oauthAccessToken, oauthRefreshToken) and platform 3741_oauth_states with platform_api.oauth_state_put, oauth_state_peek (consumes nothing) and oauth_state_take (one use); peek and take answer only a row under 10 minutes old of an active tenant; only a SHA-256 of the state stored",
+    "Q37.62": "connections.oauth.start({ connectionId }) (grant config.edit.workflows): a 32-byte state and a PKCE verifier stored, the vendor's URL returned with redirect_uri = https://<app host>/api/connections/oauth/callback",
+    "Q37.63": "GET /api/connections/oauth/callback (app host, state looked up, not consumed) forwards to /api/connections/oauth/finish on the tenant's host, which needs the starter's session and grant; one-use state names the tenant; code exchanged through egress() with the connector's policy; tokens sealed into that connection; expiry and scopes recorded; redirect to the tenant's own host /settings/connections?oauth=ok|failed; a bad state answers 400 and changes nothing; the vendor's error only as a code",
+    "Q37.64": "callConnector refreshes a token expiring within 60 s, one refresh at a time per connection; schedule connections.oauth.refresh every 30 minutes for tokens expiring within the hour; a refused refresh sets refresh_failed_at and notifies the administrators (connections.oauth.failed); client-credentials tokens fetched without a person",
+    "Q37.65": "connections.oauth.status (connected, expires, scopes, failure); removing a connection calls the vendor's revoke URL when it has one",
+    "Q37.66": "Attack cases: tenant-bound state whatever the host, one use, 10-minute age, verifier never leaves the server, tokens in no answer, log, audit row, outbox payload or error, no start without the grant, the refresh job of A touches nothing of B",
+    "Q37.67": "No screen and no browser test (UI_DEFERRED row); feature key connectors.oauth starts off; THIRD_PARTY rows for anything ported"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation",
+      "target": "0 leaks; k1.mjs counts the tenant table integration_oauth, the procedures connections.oauth.start and .status and the job connections.oauth.refresh (n of n); the two routes are proven by named TOAU attack cases and the platform table by the oauth_state_put, oauth_state_peek and oauth_state_take isolation inputs (k1.mjs counts neither)",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TOAUS11"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TOAUS11"
+    },
+    {
+      "id": "K4",
+      "name": "Upgrade",
+      "target": "passes with tenant 3740 and platform 3741",
+      "how": "pnpm kpi:k4 --gate",
+      "step": "TOAUS11"
+    },
+    {
+      "id": "K3-K7",
+      "name": "K3, K5, K6, K7",
+      "target": "not worse than main",
+      "how": "pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
+      "step": "TOAUS11"
+    },
+    {
+      "id": "KO1",
+      "name": "OAuth flow against the fake vendor",
+      "target": "code flow with PKCE, refresh, revoke and client credentials pass; every forged, reused and expired state refused",
+      "how": "pnpm test packages/server/test/connectors/oauth.test.ts",
+      "step": "TOAUS11"
+    },
+    {
+      "id": "KE2E",
+      "name": "Browser suite",
+      "target": "0 new tests; e2e untouched",
+      "how": "git diff --stat origin/main -- e2e is empty",
+      "step": "TOAUS11"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Tables, registry member, token store"
+    },
+    {
+      "id": "M2",
+      "title": "Start, status and the callback"
+    },
+    {
+      "id": "M3",
+      "title": "Refresh, client credentials, schedule, revoke"
+    },
+    {
+      "id": "M4",
+      "title": "Hardening, independent review, acceptance, documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TOAUS01",
+      "title": "Tables: tenant 3740 integration_oauth, platform 3741 oauth_states with oauth_state_put, oauth_state_peek and oauth_state_take",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two tables and three definer functions under the strict definer rules, the restore manifest, the outside-restore list and the tenant deletion; opus at high because a wrong grant or check is copied by every later step; it changes tenant isolation, so an independent opus review at high (Fable owed).",
+      "depends_on": [],
+      "covers": [
+        "Q37.61"
+      ],
+      "checks": [
+        "pnpm db:migrate && pnpm db:migrate",
+        "pnpm db:migrate --target test && pnpm db:migrate --target test",
+        "pnpm check:migrations",
+        "pnpm test packages/db/test/oauth-tables.test.ts packages/db/test/security packages/db/test/tenant-tables.test.ts packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/tables.test.ts packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/export-delete/export-delete.test.ts",
+        "pnpm test:contract packages/db/test/contract/client-role.test.ts packages/db/test/contract/platform-api.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "K4_STEP=TOAUS01 pnpm kpi:k4 --gate",
+          "timeout_s": 1800
+        },
+        "test $(grep -c 'TOAUS01.*reuse existing' docs/DECISIONS.md) -ge 2"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps",
+        "tools/kpi",
+        "tools/accept",
+        "tools/checks"
+      ]
+    },
+    {
+      "id": "TOAUS02",
+      "title": "ConnectorDef.oauth, the feature key connectors.oauth and the pure flow code (PKCE, state, token requests) with a fake vendor",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The registry member and the pure request builders and answer parsers decide what every later step sends to a vendor (PKCE S256, client authentication, which host a token may go to); opus at high with unit tests through the real gate against a local fake vendor; an independent opus review at high because the code handles client secrets and tokens (Fable owed).",
+      "depends_on": [],
+      "covers": [
+        "Q37.60",
+        "Q37.67"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps",
+        "tools/kpi",
+        "tools/accept",
+        "tools/checks",
+        "packages/server/src/connectors/call.ts"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/connectors/oauth-flow.test.ts packages/server/test/connectors/registry.test.ts packages/server/test/connectors/call.test.ts",
+        "node tools/checks/egress-only.mjs",
+        "node tools/checks/feature-keys.mjs",
+        "node tools/checks/env-example.mjs",
+        "pnpm check:licences",
+        "test $(grep -c 'TOAUS02.*reuse existing' docs/DECISIONS.md) -ge 3"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TOAUS03",
+      "title": "Token store: tokens sealed into the connection's box, the integration_oauth row, the refresh lease",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "One transaction that opens, merges and reseals a connection's secret box for its boxOwner under the OAuth row's lock, never writes stale tokens back, and claims a lease (an upsert) without holding a transaction across a call; opus at high; an independent opus review at high because it is token handling (Fable owed).",
+      "depends_on": [
+        "TOAUS01",
+        "TOAUS02"
+      ],
+      "covers": [
+        "Q37.61",
+        "Q37.64"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps",
+        "tools/kpi",
+        "tools/accept",
+        "tools/checks",
+        "packages/server/src/connectors/call.ts"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/connectors/oauth-store.test.ts packages/server/test/procedures/connections.test.ts packages/server/test/connectors/call.test.ts packages/server/test/connectors/leak.test.ts packages/server/test/isolation/connectors.test.ts",
+        "grep -q 'TOAUS03.*reuse existing' docs/DECISIONS.md",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TOAUS04",
+      "title": "Procedures connections.oauth.start and connections.oauth.status",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two procedures on a contract fixed by this brief, but the start of a sign-in-like flow (what is sealed and bound to the state) and a change to the shared isolation world; opus at high; an independent opus review at high because they add grant-guarded procedures (Fable owed).",
+      "depends_on": [
+        "TOAUS03"
+      ],
+      "covers": [
+        "Q37.62",
+        "Q37.65"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/procedures/connections-oauth.test.ts packages/api-contract/test/contract.test.ts",
+        "pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/billing-stage/matrix.test.ts",
+        "grep -q 'TOAUS04.*reuse existing' docs/DECISIONS.md",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps",
+        "tools/kpi",
+        "tools/accept",
+        "tools/checks"
+      ]
+    },
+    {
+      "id": "TOAUS05",
+      "title": "Callback on the app host, finish on the tenant host under the starter's session, and the KO1 code-flow test",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two routes: an open callback that only looks a state up and forwards to the tenant's host, and a finish that needs the starter's session and grant before it takes the state and writes credentials; opus at high; an independent opus review at high because it is sign-in-like (docs/REQUIREMENTS.md section 12; Fable owed).",
+      "depends_on": [
+        "TOAUS04"
+      ],
+      "covers": [
+        "Q37.63",
+        "Q37.66"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps",
+        "tools/kpi",
+        "tools/accept",
+        "tools/checks",
+        "packages/server/src/connectors/call.ts"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/connectors/oauth.test.ts packages/server/test/procedures/connections-oauth.test.ts",
+        "node tools/checks/egress-only.mjs",
+        "grep -q 'TOAUS05.*reuse existing' docs/DECISIONS.md",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TOAUS06",
+      "title": "Refresh before a call in callConnector, client credentials, one refresh at a time",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A change to the one call function every workflow uses: the feature rule, refresh within 60 seconds of expiry through the lease, client-credentials tokens without a person, refresh tokens that rotate never lost to a race, failures not retried in a loop; opus at high; an independent opus review at high because it is token handling (Fable owed).",
+      "depends_on": [
+        "TOAUS05"
+      ],
+      "covers": [
+        "Q37.64"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/connectors/oauth.test.ts packages/server/test/connectors/oauth-refresh.test.ts packages/server/test/connectors/call.test.ts packages/server/test/connectors/leak.test.ts packages/server/test/procedures/connections.test.ts",
+        "pnpm test packages/server/test/isolation/connectors.test.ts",
+        "grep -q 'TOAUS06.*reuse existing' docs/DECISIONS.md",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps",
+        "tools/kpi",
+        "tools/accept",
+        "tools/checks",
+        "packages/server/test/connectors/call.test.ts",
+        "packages/server/test/connectors/leak.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TOAUS07",
+      "title": "Schedule connections.oauth.refresh and the notification kind connections.oauth.failed",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A scheduled job over the refresh function of TOAUS06 plus one notification kind, both after named exemplars (inbox.email.poll, inbox.channel.error) with an isolation entry; sonnet at high; an independent opus review at high checks the slice, the once-per-failure notification and the isolation case (Fable owed).",
+      "depends_on": [
+        "TOAUS06"
+      ],
+      "covers": [
+        "Q37.64"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/connectors/oauth-job.test.ts packages/server/test/notifications/kinds.test.ts",
+        "pnpm test packages/server/test/isolation/jobs.test.ts",
+        "node tools/checks/notify-only.mjs",
+        "grep -q 'TOAUS07.*reuse existing' docs/DECISIONS.md",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps",
+        "tools/kpi",
+        "tools/accept",
+        "tools/checks",
+        "packages/server/test/isolation/jobs.test.ts",
+        "packages/server/src/connectors/call.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TOAUS08",
+      "title": "Revoke at the vendor when a connection is removed",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A small change to the connections.remove handler over the store of TOAUS03 and the request builder of TOAUS02, proven against the fake vendor; sonnet at high; an independent opus review at high because the token is sent to the vendor (Fable owed).",
+      "depends_on": [
+        "TOAUS05"
+      ],
+      "covers": [
+        "Q37.65"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/connectors/oauth.test.ts packages/server/test/procedures/connections.test.ts packages/server/test/connectors/oauth-store.test.ts",
+        "pnpm test packages/server/test/isolation/connectors.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps",
+        "tools/kpi",
+        "tools/accept",
+        "tools/checks",
+        "packages/server/src/connectors/call.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TOAUS09",
+      "title": "Hardening: the attack cases of Q37.66 and of the session binding, threat-model rows, K1",
+      "milestone": "M4",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Writing twenty attacks against the track's own code (including the session binding), proving each by one mutation script and reading the combined diff for seams is judgment; opus at high; its review is the independent whole-track review TOAUS10, which spot-checks these cases by mutation.",
+      "depends_on": [
+        "TOAUS07",
+        "TOAUS08"
+      ],
+      "covers": [
+        "Q37.66"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/isolation/oauth.test.ts",
+        "test $(grep -cE \"it\\(['\\\"\\`]TOAU attack ([1-9]|1[0-9]|20):\" packages/server/test/isolation/oauth.test.ts) -ge 20",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        "node tools/checks/findings.mjs --schema",
+        "pnpm check:selftest"
+      ],
+      "review": null,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps",
+        "tools/kpi",
+        "tools/accept",
+        "tools/checks"
+      ]
+    },
+    {
+      "id": "TOAUS10",
+      "title": "Independent review of the whole track: state, PKCE, redirect, token handling, refresh races",
+      "milestone": "M4",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The independent review docs/REQUIREMENTS.md section 12 requires, by a fresh agent that saw none of the work, with a mutation spot-check of three attack cases it chooses; Fable at high would do it, it runs on opus at high under the owner's rule (Fable owed); its own repairs get a fresh opus review at high.",
+      "depends_on": [
+        "TOAUS09"
+      ],
+      "covers": [
+        "Q37.66"
+      ],
+      "checks": [
+        "node tools/checks/findings.mjs --closed TOAUS10",
+        "node tools/checks/findings.mjs --schema",
+        "node tools/checks/findings.mjs --report",
+        "pnpm test packages/server/test/isolation/oauth.test.ts packages/server/test/connectors",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        "grep -q '| TOAU | TOAUS10 |' autobuild/FABLE_OWED.md",
+        "test $(grep -cE '^#+ *[1-9]\\.' autobuild/reports/TOAUS10.md) -ge 9 && grep -q 'For the chain session:' autobuild/reports/TOAUS10.md",
+        "if ls packages/db/migrations/*/374[23]_*.sql >/dev/null 2>&1; then pnpm db:migrate --target test && pnpm check:migrations; fi"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps",
+        "tools/kpi",
+        "tools/accept",
+        "tools/checks"
+      ]
+    },
+    {
+      "id": "TOAUS11",
+      "title": "Acceptance: accept:run of the track, K1-K7, KO1, no browser test",
+      "milestone": "M4",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Running commands and recording their readings; sonnet at high is enough because a red suite in the track's own code is not repaired here (those paths are protected and a failure becomes an open finding); no review, because every reading is a command the gate repeats and a repair in the track's isolation, route, token or migration code is protected here and becomes an open finding instead.",
+      "depends_on": [
+        "TOAUS10"
+      ],
+      "covers": [
+        "Q37.60",
+        "Q37.61",
+        "Q37.62",
+        "Q37.63",
+        "Q37.64",
+        "Q37.65",
+        "Q37.66",
+        "Q37.67"
+      ],
+      "checks": [
+        {
+          "cmd": "K4_STEP=TOAUS11 pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,egress:attacks,connectors:leak,findings:schema,kpi:k1,kpi:k2,kpi:k4 --strict",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "K3_STEP=TOAUS11 K5_STEP=TOAUS11 K6_STEP=TOAUS11 pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
+          "timeout_s": 3600
+        },
+        "pnpm test packages/server/test/connectors/oauth.test.ts packages/server/test/isolation/oauth.test.ts",
+        "test -z \"$(git diff --stat origin/main -- e2e)\"",
+        "node tools/checks/frozen.mjs --reviewed",
+        "node tools/checks/findings.mjs --schema",
+        "for i in 01 02 03 04 05 06 07 08 10; do test -s autobuild/reports/TOAUS$i.review.md && grep -q \"| TOAU | TOAUS$i |\" autobuild/FABLE_OWED.md || { echo \"missing review of TOAUS$i\"; exit 1; }; done"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps",
+        "tools/kpi",
+        "tools/accept",
+        "tools/checks",
+        "packages/server/test/isolation/oauth.test.ts",
+        "packages/server/src/connectors",
+        "packages/server/src/routes/oauth-callback.ts",
+        "packages/server/src/procedures/connections.ts",
+        "packages/egress/src",
+        "packages/db/migrations",
+        "packages/server/test/connectors/oauth-fake.ts",
+        "packages/server/test/connectors/oauth-flow.test.ts",
+        "packages/server/test/connectors/oauth-store.test.ts",
+        "packages/server/test/connectors/oauth.test.ts",
+        "packages/server/test/connectors/oauth-refresh.test.ts",
+        "packages/server/test/connectors/oauth-job.test.ts",
+        "packages/server/src/jobs/connections-oauth-refresh.ts",
+        "packages/server/src/notifications/kinds.ts",
+        "packages/api-contract/src/contract/connections.ts"
+      ],
+      "review": null
+    },
+    {
+      "id": "TOAUS12",
+      "title": "Documents: HOWTO Add a connector with OAuth, architecture, runbook, build report, env example, UI_DEFERRED row",
+      "milestone": "M4",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections whose content the brief lists and greps check; sonnet at medium; an opus review at high checks the documents against the code; the code is protected.",
+      "depends_on": [
+        "TOAUS10"
+      ],
+      "covers": [
+        "Q37.60",
+        "Q37.67"
+      ],
+      "checks": [
+        "! grep -q 'OAuth is not supported' docs/HOWTO.md && grep -q '^## Add a connector with OAuth' docs/HOWTO.md",
+        "grep -q '^## Final build, track TOAU' docs/BUILD_REPORT.md && grep -q '^## OAuth connections (track TOAU)' docs/ARCHITECTURE.md",
+        "grep -q '| TOAU | TOAUS04 |' autobuild/UI_DEFERRED.md && grep -q '^## Connections: an OAuth refresh failed' docs/RUNBOOK.md && grep -q 'OAUTH_' .env.example",
+        "node tools/checks/report.mjs --extras",
+        "node tools/checks/owner-docs.mjs",
+        "node tools/checks/findings.mjs --report",
+        "node tools/checks/env-example.mjs",
+        "pnpm check:licences",
+        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/RUNBOOK.md docs/HUMAN_TODO.md docs/BUILD_REPORT.md | awk '$2 != 0 {bad=1} END {exit bad}'"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps",
+        "tools/kpi",
+        "tools/accept",
+        "tools/checks",
+        "packages",
+        "templates"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    }
+  ]
+}
