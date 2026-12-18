@@ -23,6 +23,9 @@ const allowedMajor = {
   '@orpc/server': '1',
   '@orpc/contract': '1',
   '@orpc/client': '1',
+  // The OpenAPI generator and its Zod 4 converter of pnpm api:openapi (T09DS02, design part 9 2.3; MIT).
+  '@orpc/openapi': '1',
+  '@orpc/zod': '1',
   zod: '4',
   'drizzle-orm': '0.45',
   'drizzle-kit': '0.31',
@@ -115,6 +118,9 @@ const allowedMajor = {
   // MIT-0 and MIT).
   'postal-mime': '4',
   htmlparser2: '12',
+  // robots.txt rules of the knowledge base crawl, packages/knowledge/src/robots.ts only (TKNWS01,
+  // design part 37 M1; MIT).
+  'robots-parser': '3',
   // Normalizes a phone number to E.164 for lead resolution (TINBS07, design part 36 13 L2; MIT).
   'libphonenumber-js': '1',
   // Passkeys of the client and staff sign-in, the Better Auth plugin (T05S01, design part 5 2.1; MIT).
@@ -127,6 +133,9 @@ const allowedMajor = {
   '@better-auth/utils': '0.5',
   // Signs the identity tokens of the Google and Microsoft stand-ins in the server tests (T05S01; MIT, development only).
   jose: '6',
+  // SHA-256 of the rollup definition hash of @erp/records, browser-safe (TS9MS02, design part 32
+  // 2.7; MIT, no dependencies), and of the value hash of @erp/settings-registry (TSETS01).
+  '@noble/hashes': '2',
 };
 
 const errors = [];

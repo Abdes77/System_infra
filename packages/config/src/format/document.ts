@@ -189,6 +189,11 @@ function bodyIssues(kind: ObjectKind, body: unknown, add: Add): void {
     return;
   }
   if (kind === 'role') roleConditions(body as Record<string, unknown>, add);
+  // Part 9 (§4.1): a view's `filter` is an expression `parseExpr` accepts, as a `visibleWhen`.
+  if (kind === 'view') {
+    const { filter } = body as Record<string, unknown>;
+    if (filter !== undefined && !conditionOk(filter)) add('invalid_condition');
+  }
 }
 
 const ENTRY_MEMBERS = new Set(['id', 'kind', 'key', 'rev', 'base', 'removed', 'body', 'patch']);

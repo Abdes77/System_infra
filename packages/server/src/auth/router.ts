@@ -8,7 +8,7 @@
 // letter case, a percent-encoded character or a trailing slash is another path, so never allowed.
 import { SIGNIN_FIRST_FACTORS } from '@erp/api-contract';
 import { normaliseHost } from '@erp/db';
-import { platformAppHost, resolveWorkspace } from '../domain.ts';
+import { platformAppHost } from '../domain.ts';
 import {
   AUTH_ALLOWED,
   AUTH_BASE_PATH,
@@ -16,7 +16,7 @@ import {
   AUTH_ROUTE_METHOD,
   type AuthRoute,
 } from './allow-list.ts';
-import { depsOf } from './instance.ts';
+import { depsOf, tenantOfHostFor } from './instance.ts';
 import { deployedMethods } from './signin-methods.ts';
 import { policyOf } from './signin-policy.ts';
 import type { AuthRouter, ClientAuth } from './types.ts';
@@ -67,7 +67,7 @@ async function methodOpen(route: string, request: Request, auth: ClientAuth): Pr
     return true;
   }
   if (onPlatformAddress(request)) return true;
-  const tenantId = (await resolveWorkspace(new URL(request.url).host))?.tenantId ?? null;
+  const tenantId = await tenantOfHostFor(auth)(new URL(request.url).host);
   if (tenantId === null) return true;
   const { policy } = await policyOf(tenantId, deps);
   return first.some((m) => policy.methods.includes(m));

@@ -1,0 +1,103 @@
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index bb3d3c9b..38d9f566 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -24,19 +24,19 @@
+     "detail": "0 failed of 5105 requests (60/s over 85 s; A 471, B 4634; latency p50 17 ms, p95 152 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 1 open request(s) in 30 ms; jobs: 1531 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 190 rows, 0301_record_links 258 rows"
+   },
+   "K5": {
+-    "value": 3.37,
++    "value": 6.96,
+     "target": "signup <= 60 s, provisioning <= 5 s",
+     "pass": true,
+-    "detail": "signup 3.37 s end to end, provisioning 0.68 s (mock payment, e2e/signup.spec.ts)"
++    "detail": "signup 6.96 s end to end, provisioning 1.11 s (mock payment, e2e/signup.spec.ts)"
+   },
+   "K6": {
+     "value": {
+-      "navP95Ms": 57,
+-      "shellKb": 297.79
++      "navP95Ms": 46.9,
++      "shellKb": 298.81
+     },
+     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
+     "pass": true,
+-    "detail": "navigation p95 57 ms (visited 57 ms over 60, hovered 51.3 ms over 20, 7 pages); shell 297.79 kB gzip (production build)"
++    "detail": "navigation p95 46.9 ms (visited 46.9 ms over 60, hovered 38.9 ms over 20, 7 pages); shell 298.81 kB gzip (production build)"
+   },
+   "K7": {
+     "value": 100,
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index ecdc3a13..729d54bd 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -852,3 +852,14 @@ fails unless this table has a row for that KPI.
+ | 2026-12-17 | TVSP close | KVSP1 | 898.3 s warm, 973.0 s cold (TURBO_FORCE=true), 903.6 s warm; 3 test workers on 4 CPUs | under the 1,000 s limit after the closing repair (one CPU left to PostgreSQL); the readings of TVSPS06 had 4 workers |
+ | 2026-12-17 | TVSP close | KVSP1 | GitHub verify of the pull request: 741.7 s (typecheck 38.8, lint 4.0, check 50.1; job 50048232145, 4 vCPUs) | main's last GitHub verify 1,036 s (run 48975262326): not slower |
+ | 2026-12-17 | TVSP close | KVSP2 | 905 files, 32,444 tests (30 skipped) | 2 more than TVSPS06: the pins of workersFor and lanesFor; none of the baseline lost |
++| 2026-12-17 | S066 | K5 | signup 6.96 s; provisioning 1.11 s | target met; mock payment; browser test e2e/signup.spec.ts |
++| 2026-12-17 | S081 | K6 | navigation p95 46.9 ms; shell 298.81 kB gzip | target met; visited p95 46.9 ms, hovered p95 38.9 ms; browser test e2e/perf/navigation.spec.ts |
++
++## Track TS9M
++
++| 2026-12-17 | TS9MS06 | KM1 | 55024 pairs, 0 differences | track TS9M; `pnpm test packages/records/test/rollup` (8,000 seeds, generated.test.ts); KM1 coverage: 65 cells, min 46 true and 262 false per cell, 1822 boundary hits; target 20,000 pairs met; MATCH (match-generated) 42,984 pairs, 0 differences |
++| 2026-12-17 | TS9MS06 | K1 | 0 leaks over 1497 cases | track TS9M; unchanged at target (0); 65 of 65 tables, 131 of 131 procedures, 32 of 32 jobs covered |
++| 2026-12-17 | TS9MS06 | K2 | 100% of 12134 matrix cases, 0 fail | track TS9M; unchanged at target (100%) |
++| 2026-12-17 | TS9MS06 | K5 | signup 6.96 s; provisioning 1.11 s | worse: before 3.37 s and 0.68 s; still within the targets (60 s, 5 s); `pnpm kpi:k5 --gate` passes |
++| 2026-12-17 | TS9MS06 | K6 | navigation p95 46.9 ms; shell 298.81 kB gzip | worse: before p95 57 ms and shell 297.79 kB; shell +1.02 kB, navigation p95 better; both within the targets (150 ms, 350 kB); `pnpm kpi:k6 --gate` passes |
++| 2026-12-17 | TS9MS06 | K7 | 100% of 68 fixture cases open, 0 fail | not worse: before 100% of 68 |
+diff --git a/docs/acceptance/suites.json b/docs/acceptance/suites.json
+index cdebdcb8..645e3f66 100644
+--- a/docs/acceptance/suites.json
++++ b/docs/acceptance/suites.json
+@@ -63,9 +63,9 @@
+     "command": "pnpm check:selftest",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 17,
+-    "at": "2026-12-17T07:55:05.282Z",
+-    "tail": "selftest: egress-only/global-fetch fails as expected\nselftest: egress-only/globalthis-fetch fails as expected\nselftest: egress-only/imapflow-import fails as expected\nselftest: egress-only/ky-import fails as expected\nselftest: egress-only/node-https-import fails as expected\nselftest: egress-only/seam-outside-test fails as expected\nselftest: egress-only/testing-import-in-src fails as expected\nselftest: egress-only/testing-import-in-src-test-folder fails as expected\nselftest: egress-only/undici-import fails as expected\nselftest: egress-only/websocket fails as expected\nselftest: record-tables/db-src fails as expected\nselftest: record-tables/index-v2 fails as expected\nselftest: record-tables/mixed fails as expected\nselftest: record-tables/server-src fails as expected\nselftest: record-tables/sql fails as expected\nselftest: record-tables/tools-src fails as expected\nselftest: deploy-build/startup-throw fails as expected\nselftest: deploy-build/ts-import fails as expected\nselftest: deploy-build/unresolved-erp fails as expected\nselftest ok: 157 fixtures of 28 checks"
++    "seconds": 16.6,
++    "at": "2026-12-17T22:00:54.859Z",
++    "tail": "selftest: egress-only/global-fetch fails as expected\nselftest: egress-only/globalthis-fetch fails as expected\nselftest: egress-only/imapflow-import fails as expected\nselftest: egress-only/ky-import fails as expected\nselftest: egress-only/node-https-import fails as expected\nselftest: egress-only/seam-outside-test fails as expected\nselftest: egress-only/testing-import-in-src fails as expected\nselftest: egress-only/testing-import-in-src-test-folder fails as expected\nselftest: egress-only/undici-import fails as expected\nselftest: egress-only/websocket fails as expected\nselftest: record-tables/db-src fails as expected\nselftest: record-tables/index-v2 fails as expected\nselftest: record-tables/mixed fails as expected\nselftest: record-tables/server-src fails as expected\nselftest: record-tables/sql fails as expected\nselftest: record-tables/tools-src fails as expected\nselftest: deploy-build/startup-throw fails as expected\nselftest: deploy-build/ts-import fails as expected\nselftest: deploy-build/unresolved-erp fails as expected\nselftest ok: 159 fixtures of 28 checks"
+   },
+   {
+     "id": "rehearse:restore",
+@@ -81,20 +81,20 @@
+     "command": "pnpm kpi:k1",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 67.3,
+-    "at": "2026-12-12T09:14:36.296Z",
++    "seconds": 94.4,
++    "at": "2026-12-17T22:02:29.216Z",
+     "kpi": "K1",
+-    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-VLjnSs/report.json\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK1: 0 leaks (1231 cases, 0 failed; tenant tables covered 47 of 47; tenant procedures covered 100 of 100; tenant jobs covered 20 of 20)"
++    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-VynWpL/report.json\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK1: 0 leaks (1497 cases, 0 failed; tenant tables covered 65 of 65; tenant procedures covered 131 of 131; tenant jobs covered 32 of 32)"
+   },
+   {
+     "id": "kpi:k2",
+     "command": "pnpm kpi:k2",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 38.4,
+-    "at": "2026-12-12T09:15:14.743Z",
++    "seconds": 44.7,
++    "at": "2026-12-17T22:03:13.891Z",
+     "kpi": "K2",
+-    "tail": "\n> erp@ kpi:k2 /home/user/System_infra\n> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts packages/permissions/test/preview-matrix.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/permissions/test/matrix/part-03.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/permissions/test/matrix/part-10a.test.ts packages/permissions/test/matrix/scopes.test.ts --reporter=json --outputFile=/tmp/kpi-suite-YUQ9F7/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-YUQ9F7/report.json\nK2: 100% (12007 of 12007 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, matrix folder 4392))"
++    "tail": "\n> erp@ kpi:k2 /home/user/System_infra\n> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts packages/permissions/test/preview-matrix.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/permissions/test/matrix/part-03.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/permissions/test/matrix/part-10a.test.ts packages/permissions/test/matrix/part-36.test.ts packages/permissions/test/matrix/scopes.test.ts --reporter=json --outputFile=/tmp/kpi-suite-7dgHZu/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.6 s (closed 154, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-7dgHZu/report.json\nK2: 100% (12134 of 12134 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, matrix folder 4519))"
+   },
+   {
+     "id": "kpi:k3",
+@@ -442,8 +442,8 @@
+     "command": "node tools/checks/frozen.mjs --reviewed",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 0.2,
+-    "at": "2026-12-12T09:18:12.618Z",
++    "seconds": 0.3,
++    "at": "2026-12-17T22:03:14.168Z",
+     "tail": "frozen ok: 52 frozen files match the manifest and are reviewed"
+   },
+   {

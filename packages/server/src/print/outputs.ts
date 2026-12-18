@@ -35,8 +35,15 @@ import type { TenantContext } from '../middleware/context.ts';
 export const OUTPUT_KEEP_DAYS = 7;
 /** The file kind of a print output in `tenant.file_objects`. */
 export const PRINT_OUTPUT_KIND = 'print_output';
+/** The file kind of a report export (a report's PDF or spreadsheet) in `tenant.file_objects`. */
+export const REPORT_EXPORT_KIND = 'report_export';
+/** The file kinds of made files: the cleanup removes both alike. */
+export type OutputFileKind = typeof PRINT_OUTPUT_KIND | typeof REPORT_EXPORT_KIND;
 /** The content type of a print output. */
 export const PDF_CONTENT_TYPE = 'application/pdf';
+/** The content type of a spreadsheet output (report exports). */
+export const XLSX_CONTENT_TYPE =
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 export type OutputSource = 'print' | 'report';
 export type OutputFormat = 'pdf' | 'xlsx';
@@ -232,8 +239,10 @@ export interface StoredOutputFile {
 
 /**
  * The result of a run: the person's `running` row with this `file_id` becomes `done` with the
- * size and `finished_at`, and the file's `file_objects` row is written (kind `print_output`,
- * status `clean`, uploaded by the person; a row written by a run before stays as it is).
+ * size and `finished_at`, and the file's `file_objects` row is written (kind `kind`, default
+ * `print_output`; a report's file is `report_export`; status `clean`, uploaded by the person; a
+ * row written by a run before stays as it is). `notices` (catalog keys and counts) replace the
+ * row's when given.
  * `permVersion` is the `permissionsVersion` of the access the file was built with (design 2.19:
  * the one "recorded when it was made"); it replaces the one of the request, which the person's
  * roles or a publish may have changed before the job ran. Without it the row keeps its own.
@@ -242,17 +251,33 @@ export interface StoredOutputFile {
  */
 export async function finishOutput(
   tx: TenantWriteTx,
-  input: { outputId: string; userId: string; file: StoredOutputFile; permVersion?: number },
+  input: {
+    outputId: string;
+    userId: string;
+    file: StoredOutputFile;
+    permVersion?: number;
+    kind?: OutputFileKind;
+    notices?: { key: string; count: number }[];
+  },
 ): Promise<OutputRow | null> {
   const { file } = input;
   const rows = await tx.query(
     `update tenant.print_outputs
         set state = 'done', size = $5::bigint, finished_at = now(), error = null,
-            perm_version = coalesce($6::int, perm_version)
+            perm_version = coalesce($6::int, perm_version),
+            notices = coalesce($7::text::jsonb, notices)
       where tenant_id = $1::uuid and id = $2::uuid and user_id = $3::uuid
         and file_id = $4::uuid and state in ('queued', 'running')
       returning ${COLUMNS}`,
-    [tx.tenantId, input.outputId, input.userId, file.fileId, file.size, input.permVersion ?? null],
+    [
+      tx.tenantId,
+      input.outputId,
+      input.userId,
+      file.fileId,
+      file.size,
+      input.permVersion ?? null,
+      input.notices === undefined ? null : JSON.stringify(input.notices),
+    ],
   );
   if (!rows[0]) return null;
   await tx.query(
@@ -263,7 +288,7 @@ export async function finishOutput(
     [
       tx.tenantId,
       file.fileId,
-      PRINT_OUTPUT_KIND,
+      input.kind ?? PRINT_OUTPUT_KIND,
       file.name,
       file.contentType,
       file.size,

@@ -140,5 +140,8 @@
     "button": "Open your inbox",
     "reason": "You get this email because your notification settings ask for a daily summary.",
     "settings": "Change your notification settings"
+  },
+  "platformNotice": {
+    "linkHint": "Or open this link: {{link}}"
   }
 }

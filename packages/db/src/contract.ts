@@ -310,6 +310,11 @@ export interface PlatformApi {
    */
   fx_rates_on(provider: 'ecb', day: string): Promise<FxRateRow[]>;
   /**
+   * The platform's default design pack key (`platform.design_settings`), or `default` when none is
+   * stored (QDSN.3). The caller checks the key against the registry.
+   */
+  design_default(): Promise<string>;
+  /**
    * Adds a pending sending domain to an active tenant (`platform.email_domains`) and returns it.
    * `INVALID_DOMAIN` (not a lower-case DNS name), `DOMAIN_TAKEN` (a tenant, this one included,
    * holds it), `TOO_MANY_DOMAINS` (5 per tenant), `TENANT_NOT_FOUND`. The platform's own domains
@@ -362,6 +367,75 @@ export interface PlatformApi {
   inbox_route_find(kind: string, externalId: string): Promise<InboxRouteTarget | null>;
   /** The tenant's routes, by kind and account id (the reconcile job). */
   inbox_routes_of(tenantId: string): Promise<InboxRoute[]>;
+  /**
+   * Stores a new OAuth state of the tenant's connection: its SHA-256 (hex) and the sealed PKCE
+   * verifier. Removes the tenant's states older than 10 minutes first. `TENANT_NOT_FOUND` for an
+   * unknown or closed tenant, `OAUTH_STATE_LIMIT` when it holds 20 live states; a stored hash is
+   * never overwritten (the unique violation, 23505).
+   */
+  oauth_state_put(
+    stateHash: string,
+    tenantId: string,
+    connectionId: string,
+    box: JsonObject,
+  ): Promise<void>;
+  /**
+   * The state of that hash when it is less than 10 minutes old and its tenant active, else null.
+   * Consumes nothing.
+   */
+  oauth_state_peek(stateHash: string): Promise<OAuthState | null>;
+  /**
+   * Deletes the state of that hash and answers it when it was less than 10 minutes old and its
+   * tenant active, else null (an expired state is deleted all the same). Answers a state once.
+   */
+  oauth_state_take(stateHash: string): Promise<OAuthState | null>;
+  /**
+   * Every setting of one preset (`plan:<plan key>` or a named preset), ordered by module and key;
+   * an unknown preset has none. Presets are platform data of no tenant (track TSET).
+   */
+  module_setting_presets_of(preset: string): Promise<ModuleSettingPresetRow[]>;
+  /**
+   * The named preset staff assigned to the tenant (`tenant_overrides.setting_preset`); null when
+   * none, or for an unknown tenant. A plan's preset is never assigned: the caller builds
+   * `plan:<plan key>` from the tenant runtime.
+   */
+  module_setting_preset_name(tenantId: string): Promise<string | null>;
+  /**
+   * Claims a Calendly route key (`kind`, `externalId`) for the tenant's scheduling connection.
+   * Held already by the same tenant and connection: nothing changes. `ROUTE_TAKEN` when another
+   * tenant, or another connection of this one, holds it; `TENANT_NOT_FOUND` for an unknown or
+   * closed tenant.
+   */
+  schedule_route_claim(
+    tenantId: string,
+    kind: string,
+    externalId: string,
+    connectionId: string,
+  ): Promise<void>;
+  /** Releases the tenant's own route: true when it was there; another tenant's stays. */
+  schedule_route_release(tenantId: string, kind: string, externalId: string): Promise<boolean>;
+  /** The tenant and connection holding a route key; null for an unknown one. */
+  schedule_route_find(kind: string, externalId: string): Promise<ScheduleRouteTarget | null>;
+}
+
+/** What `oauth_state_peek` and `oauth_state_take` answer: the verifier stays sealed. */
+export interface OAuthState {
+  tenantId: string;
+  connectionId: string;
+  codeVerifierBox: JsonObject;
+}
+
+/** One setting of a preset (`platform.module_setting_presets`), as `module_setting_presets_of` answers it. */
+export interface ModuleSettingPresetRow {
+  module: string;
+  key: string;
+  value: Json;
+}
+
+/** What `schedule_route_find` answers: the tenant and connection of a route key, nothing else. */
+export interface ScheduleRouteTarget {
+  tenantId: string;
+  connectionId: string;
 }
 
 /** What `inbox_route_find` answers: the tenant and channel of an account id, nothing else. */
@@ -488,7 +562,8 @@ export type PlatformErrorCode =
   | 'DOMAIN_NOT_FOUND'
   | 'UNKNOWN_PROVIDER'
   | 'ROUTE_TAKEN'
-  | 'SIGNIN_POLICY_INVALID';
+  | 'SIGNIN_POLICY_INVALID'
+  | 'OAUTH_STATE_LIMIT';
 
 // ---------- write path (tenancy.md §5) ----------
 
@@ -619,6 +694,9 @@ export interface ValidationIssue {
   path: string;
   code: string;
   message?: string;
+  /** The rule of a record type that refused the save (`rule_failed`, `rule_error`; design
+   * part-07 2.24): the client shows the configuration's message of that rule. */
+  ruleId?: string;
 }
 export class ValidationError extends Error {
   readonly code = 'VALIDATION';

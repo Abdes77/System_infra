@@ -207,6 +207,40 @@
       }
     },
     {
+      "id": "0190f200-0000-7000-8000-000000036110",
+      "kind": "field",
+      "key": "ai_state",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036001",
+        "type": "choice",
+        "name": {
+          "en": "AI replies"
+        },
+        "order": 100,
+        "options": [
+          {
+            "id": "off",
+            "label": {
+              "en": "Off"
+            }
+          },
+          {
+            "id": "on",
+            "label": {
+              "en": "On"
+            }
+          },
+          {
+            "id": "paused",
+            "label": {
+              "en": "Paused"
+            }
+          }
+        ]
+      }
+    },
+    {
       "id": "0190f200-0000-7000-8000-000000036111",
       "kind": "field",
       "key": "lead",

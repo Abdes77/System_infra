@@ -175,6 +175,7 @@ const SEEN_MS = 60_000;
 export function sessionCreateHooks(
   deps: Pick<AuthDeps, 'tenantFeatures' | 'builtMethods'>,
   adapterOf: () => Promise<SessionAdapter>,
+  tenantOf: (host: string) => Promise<string | null> = tenantOfHost,
 ) {
   const seen = new Map<string, Seen>();
   const remember = (token: string | undefined, entry: Omit<Seen, 'at'>): void => {
@@ -205,7 +206,7 @@ export function sessionCreateHooks(
       tenantId = replacing.tenantId ?? null;
       host = replacing.host ?? null;
     } else {
-      tenantId = requestHost ? await tenantOfHost(requestHost) : (given.tenantId ?? null);
+      tenantId = requestHost ? await tenantOf(requestHost) : (given.tenantId ?? null);
       const named = requestHost ?? given.host ?? null;
       host = named ? normaliseHost(named) || null : null;
     }
@@ -717,6 +718,7 @@ export async function gateSession(ctx: SessionLookupContext): Promise<void> {
 export async function guardPasskey(
   ctx: SessionLookupContext,
   deployed: readonly string[],
+  tenantOf: (host: string) => Promise<string | null> = tenantOfHost,
 ): Promise<void> {
   if (ctx.path === undefined || !PASSKEY_SESSION_ROUTES.includes(ctx.path)) return;
   const session = await cookieSession(ctx);
@@ -725,7 +727,7 @@ export async function guardPasskey(
     throw refuse('support_not_allowed', 'a support session cannot change the passkeys');
   }
   const host = hostOf(ctx);
-  if (host === null || (session.tenantId ?? null) !== (await tenantOfHost(host))) {
+  if (host === null || (session.tenantId ?? null) !== (await tenantOf(host))) {
     throw new APIError('UNAUTHORIZED', { message: 'the session was issued for another address' });
   }
   if (!survivesMethodCut(readSessionSignin(session).methods, null, deployed)) {
@@ -764,6 +766,7 @@ export async function passkeyAfter(
     notice: SecurityNotice;
     tenantId: string | null;
   }) => Promise<void>,
+  tenantOf: (host: string) => Promise<string | null> = tenantOfHost,
 ): Promise<void> {
   if (ctx.path !== PASSKEY_REGISTER_ROUTE && ctx.path !== PASSKEY_DELETE_ROUTE) return;
   if (!succeeded(ctx.context?.returned)) return;
@@ -777,7 +780,7 @@ export async function passkeyAfter(
     ctx.path === PASSKEY_REGISTER_ROUTE ? 'passkey-added' : 'passkey-removed';
   try {
     const host = hostOf(ctx);
-    const tenantId = host ? await tenantOfHost(host) : null;
+    const tenantId = host ? await tenantOf(host) : null;
     await send({ email: email.trim().toLowerCase(), notice, tenantId });
   } catch (error) {
     console.error(`[auth] security notice ${notice} not sent: ${scrubError(error)}`);
@@ -807,7 +810,10 @@ export async function hasAuthenticator(
  * These are checked before the library changes anything, so a refusal never leaves an
  * authenticator half enabled.
  */
-export async function guardSecondFactor(ctx: SessionLookupContext): Promise<void> {
+export async function guardSecondFactor(
+  ctx: SessionLookupContext,
+  tenantOf: (host: string) => Promise<string | null> = tenantOfHost,
+): Promise<void> {
   if (ctx.path === undefined || !SESSION_TWO_FACTOR_ROUTES.includes(ctx.path)) return;
   const session = await cookieSession(ctx);
   if (!session) return;
@@ -815,7 +821,7 @@ export async function guardSecondFactor(ctx: SessionLookupContext): Promise<void
     throw refuse('support_not_allowed', 'a support session cannot change the authenticator');
   }
   const host = hostOf(ctx);
-  if (host !== null && (session.tenantId ?? null) !== (await tenantOfHost(host))) {
+  if (host !== null && (session.tenantId ?? null) !== (await tenantOf(host))) {
     throw new APIError('UNAUTHORIZED', { message: 'the session was issued for another address' });
   }
   if (!FRESH_TWO_FACTOR_ROUTES.includes(ctx.path)) return;
@@ -877,6 +883,7 @@ export async function sendSecurityNotice(
     notice: SecurityNotice;
     tenantId: string | null;
   }) => Promise<void>,
+  tenantOf: (host: string) => Promise<string | null> = tenantOfHost,
 ): Promise<void> {
   if (ctx.path !== PASSWORD_RESET_ROUTE) return;
   const returned = ctx.context?.returned as { success?: unknown } | Error | undefined;
@@ -885,7 +892,7 @@ export async function sendSecurityNotice(
   if (typeof email !== 'string') return;
   const host = hostOf(ctx);
   try {
-    const tenantId = host ? await tenantOfHost(host) : null;
+    const tenantId = host ? await tenantOf(host) : null;
     await send({ email: email.trim().toLowerCase(), notice: 'password-set', tenantId });
   } catch (error) {
     console.error(`[auth] security notice password-set not sent: ${scrubError(error)}`);
@@ -937,6 +944,7 @@ export async function secondFactorAfter(
     notice: SecurityNotice;
     tenantId: string | null;
   }) => Promise<void>,
+  tenantOf: (host: string) => Promise<string | null> = tenantOfHost,
 ): Promise<void> {
   const returned = ctx.context?.returned;
   const created = ctx.context?.newSession ?? null;
@@ -959,7 +967,7 @@ export async function secondFactorAfter(
     if (typeof email !== 'string' || email === '') return;
     const host = hostOf(ctx);
     try {
-      const tenantId = host ? await tenantOfHost(host) : null;
+      const tenantId = host ? await tenantOf(host) : null;
       await send({ email: email.trim().toLowerCase(), notice, tenantId });
     } catch (error) {
       console.error(`[auth] security notice ${notice} not sent: ${scrubError(error)}`);

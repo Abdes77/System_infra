@@ -18,8 +18,17 @@ import {
   creditsWaive,
 } from './credits.ts';
 import { tenantsDelete } from './delete.ts';
+import { designPlatformGet, designPlatformSet } from './design.ts';
 import { emailOpsDomains, emailOpsPause, emailOpsPaused, emailOpsResume } from './email.ts';
 import { tenantsExport } from './export.ts';
+import {
+  alertsAcknowledge,
+  alertsList,
+  fleetHealth,
+  fleetOverview,
+  isolationChecks,
+  isolationRun,
+} from './fleet.ts';
 import { jobsDiscard, jobsFailures, jobsOverview, jobsRetry } from './jobs.ts';
 import {
   overridesGet,
@@ -29,6 +38,12 @@ import {
   overridesSetPlan,
 } from './overrides.ts';
 import { recordStorageTenant } from './record-storage.ts';
+import {
+  settingPresetsAssign,
+  settingPresetsList,
+  settingPresetsRemove,
+  settingPresetsSet,
+} from './setting-presets.ts';
 import { signinAuthenticatorRemove } from './signin.ts';
 import { staffMe } from './staff-me.ts';
 import { staffRolesList, staffRolesRemove, staffRolesSave } from './staff-roles.ts';
@@ -71,7 +86,15 @@ type Tree = { [key: string]: Tree | unknown };
 
 /** The handlers written so far, in the shape of the contract. */
 export const implemented: Tree = {
-  staff: { me: staffMe },
+  staff: {
+    me: staffMe,
+    settingPresets: {
+      list: settingPresetsList,
+      set: settingPresetsSet,
+      remove: settingPresetsRemove,
+      assign: settingPresetsAssign,
+    },
+  },
   staffRoles: { list: staffRolesList, save: staffRolesSave, remove: staffRolesRemove },
   staffUsers: {
     list: staffUsersList,
@@ -154,6 +177,10 @@ export const implemented: Tree = {
     get: tenantRestoreGet,
     list: tenantRestoreList,
   },
+  fleet: { overview: fleetOverview, health: fleetHealth },
+  alerts: { list: alertsList, acknowledge: alertsAcknowledge },
+  isolation: { checks: isolationChecks, run: isolationRun },
+  design: { platformGet: designPlatformGet, platformSet: designPlatformSet },
 };
 
 type Implementer = {

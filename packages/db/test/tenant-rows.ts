@@ -141,6 +141,9 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       host: 'api.example.com',
     },
   }),
+  integration_oauth: (tenantId) => ({
+    row: { tenant_id: tenantId, connection_id: newId(), flow: 'code' },
+  }),
   connector_calls: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -368,6 +371,42 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       absolute_hours: 2160,
     },
   }),
+  design_settings: (tenantId) => ({ row: { tenant_id: tenantId, pack: 'compact-dark-topbar' } }),
+  computed_fields: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      field_id: newId(),
+      type_id: newId(),
+      formula_hash: createHash('sha256').update('save:1').digest('hex'),
+      state: 'filling',
+    },
+  }),
+  formula_links: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      field_id: newId(),
+      source_record_id: newId(),
+      target_record_id: newId(),
+    },
+  }),
+  record_counter_scopes: (tenantId) => ({
+    row: { tenant_id: tenantId, field_id: newId(), scope: '2026|', type_id: newId() },
+  }),
+  // Offline use (T21B, migration 2100). `role_ids` and `filter` may be null.
+  offline_settings: (tenantId) => ({
+    row: { tenant_id: tenantId, allowed: true, max_days: 5, role_ids: [newId()] },
+  }),
+  offline_working_sets: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      type_id: newId(),
+      filter: { v: 1, root: { op: 'true' } },
+      max_rows: 100,
+    },
+  }),
+  offline_devices: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), user_id: newId(), label: 'Chrome on Android' },
+  }),
   // Unified inbox (TINB, migrations 3600 to 3606).
   inbox_settings: (tenantId) => ({ row: { tenant_id: tenantId } }),
   inbox_channels: (tenantId) => {
@@ -427,6 +466,79 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   inbox_lead_state: (tenantId) => ({
     row: { tenant_id: tenantId, lead_id: newId(), type_id: newId() },
   }),
+  // AI replies of the inbox (TINB3, migration 3621).
+  inbox_ai_turns: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      conversation_id: newId(),
+      seq: 1,
+      task: 'inbox.reply',
+      outcome: 'replied',
+    },
+  }),
+  module_settings: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      module: 'test',
+      key: `test.k${newId().replaceAll('-', '').slice(-12)}`,
+      value: { n: 1 },
+    },
+  }),
+  // Meeting scheduling (TSCH, migrations 3720, 3721 and 3724).
+  schedule_settings: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  schedule_holds: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      booking_id: newId(),
+      type_id: newId(),
+      starts_at: '2030-01-07T09:00:00Z',
+      ends_at: '2030-01-07T09:30:00Z',
+      state: 'held',
+      source: 'manual',
+    },
+  }),
+  schedule_calendly: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      connection_id: newId(),
+      route_key: 'k'.repeat(43),
+      signing_box: { v: 1 },
+    },
+  }),
+  // Knowledge base (TKNW, migrations 3700 to 3702).
+  knowledge_sources: (tenantId) => {
+    const id = newId();
+    return {
+      row: {
+        tenant_id: tenantId,
+        id,
+        url: `https://${id}.example.test/`,
+        host: `${id}.example.test`,
+      },
+    };
+  },
+  knowledge_items: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      origin: 'manual',
+      category: 'services',
+      title: 'Boiler repair',
+      content: 'We repair gas boilers of every brand.',
+    },
+  }),
+  knowledge_crawl_pages: (tenantId) => {
+    const url = `https://example.test/${newId()}`;
+    return {
+      row: {
+        tenant_id: tenantId,
+        source_id: newId(),
+        url_hash: createHash('sha256').update(url).digest('hex'),
+        url,
+      },
+    };
+  },
   print_outputs: (tenantId) => ({
     row: {
       tenant_id: tenantId,

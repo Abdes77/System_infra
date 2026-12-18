@@ -28,6 +28,29 @@ describe('the kinds', () => {
     expect(getKind('no.such.kind')).toBeUndefined();
   });
 
+  it('defines connections.oauth.failed with its defaults, feature, link and its four texts', () => {
+    const kind = getKind('connections.oauth.failed');
+    expect(kind).toMatchObject({
+      key: 'connections.oauth.failed',
+      feature: 'connectors.oauth',
+      defaults: { inbox: true, email: 'instant', push: false },
+      titleKey: 'connections.oauth.failed.title',
+      bodyKey: 'connections.oauth.failed.body',
+    });
+    expect(kind?.link?.({ id: '', kind: '', typeId: null, recordId: null, subject: {} })).toBe(
+      '/settings/connections',
+    );
+    for (const key of [
+      'connections.oauth.failed.title',
+      'connections.oauth.failed.title.noRecord',
+      'connections.oauth.failed.body',
+      'connections.oauth.failed.label',
+    ]) {
+      expect(hasNotificationText(key), key).toBe(true);
+    }
+    expect(notificationText('connections.oauth.failed.body')).toMatch(/refused to renew/);
+  });
+
   it('gives every defined kind its title, title without a record, body and label', () => {
     for (const kind of notificationKinds()) {
       expect(hasNotificationText(kind.titleKey), kind.titleKey).toBe(true);

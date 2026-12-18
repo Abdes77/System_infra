@@ -1,6 +1,7 @@
 // Isolation inputs of the functions of schema `platform_api` that `erp_client` may execute
 // (tenancy.md §3). Each argument that carries an id is swapped for ids of tenant B, among them
 // its member, invitation and subscription ids, which name no tenant, signup or host anywhere.
+import { createHash } from 'node:crypto';
 import { newId } from '@erp/db/id';
 import type { IdKind, PlatformInputs } from './types.ts';
 
@@ -10,6 +11,8 @@ const FOREIGN: IdKind[] = ['memberRowId', 'invitationId', 'subscriptionId'];
 const HOUR = 3_600_000;
 const later = (ms: number): string => new Date(Date.now() + ms).toISOString();
 const k1Email = (): string => `k1.${newId().slice(-12)}@example.test`;
+/** The SHA-256 (hex) of a text, as OAuth states are stored. */
+const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
 
 export const functions: PlatformInputs = {
   resolve_host: {
@@ -883,6 +886,110 @@ export const functions: PlatformInputs = {
       { type: 'text', value: (t) => t.ownerEmail },
     ],
   },
+  // OAuth states (TOAUS01). The world stores for each tenant a state under the SHA-256 of
+  // `k1-state-<tenant id>`, its verifier box carrying the sentinel. `oauth_state_put` is keyed by
+  // the tenant id the server passes (tenancy.md §3): with B's tenant id and A's stored hash the
+  // insert meets A's stored state and is refused (23505), so B gets no row and nothing of B's is
+  // removed; an id of B that names no tenant is TENANT_NOT_FOUND. A state's hash cannot carry an
+  // id (64 hex digits): a real one is the SHA-256 of 32 random bytes only the flow's browser holds,
+  // which no id of B derives. So `oauth_state_peek` and `oauth_state_take` get A's guess built
+  // from the swapped id (`k1-state-<id>`, not a stored hash) and must neither answer nor consume
+  // anything of B. The own-hash cases (once only, ten minutes, active tenant, a stored hash never
+  // overwritten by another tenant) are packages/db/test/oauth-tables.test.ts.
+  oauth_state_put: {
+    args: [
+      { type: 'text', value: (t) => sha256(`k1-state-${t.tenantId}`) },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'uuid', value: (t) => t.recordId },
+      { type: 'jsonb', value: () => ({ v: 1, data: 'k1 verifier' }) },
+    ],
+  },
+  oauth_state_peek: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-state-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  oauth_state_take: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-state-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  // Module settings (TSETS03). A preset is platform data of no tenant, read by name: the named
+  // preset `k1-<tenant id>` (a valid preset name) carries A's id, and with B's id in its place the
+  // call answers only the rows of the preset so named, none of B's. The tenant's assigned preset
+  // name is read by the tenant id the server passes (tenancy.md §3): B's id gives B's name, never
+  // A's; an id of B that names no tenant gives null.
+  module_setting_presets_of: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  module_setting_preset_name: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // Calendly routes (TSCHS03b). The world plants for each tenant the route `test` /
+  // `k1-sroute-<tenant id>` of a connection with the id of its record. With B's tenant id and A's
+  // key the claim is ROUTE_TAKEN and the release finds no row of B's; with A's tenant id and B's
+  // key the same: B's route is neither claimed nor released as A's. An id of B that names no
+  // tenant is TENANT_NOT_FOUND, or names a key no tenant holds (A may claim it as its own).
+  schedule_route_claim: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'test' },
+      {
+        type: 'text',
+        value: (t) => `k1-sroute-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'uuid', value: (t) => t.recordId },
+    ],
+  },
+  schedule_route_release: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'test' },
+      {
+        type: 'text',
+        value: (t) => `k1-sroute-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  // The open webhook route finds the route by its key alone (design part 37, 5), read from the
+  // unproven request only to find the route and the secret, like `inbox_route_find`: B's key
+  // answers B's tenant and connection, nothing else.
+  schedule_route_find: {
+    args: [
+      { type: 'text', value: () => 'test' },
+      {
+        type: 'text',
+        value: (t) => `k1-sroute-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+    trusted: ['tenantId'],
+  },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the
   // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,
   // fx_rates_on: UNKNOWN_PROVIDER), so each swap proves a call carrying B's id changes and
@@ -899,4 +1006,8 @@ export const functions: PlatformInputs = {
       { type: 'date', value: () => '2026-01-02' },
     ],
   },
+  // The platform's default design pack (migration 0060): no argument, so no id of B to swap; it
+  // answers one pack key, the same for every caller. Its case is the no-argument case of
+  // isolation/platform-api.test.ts.
+  design_default: { args: [] },
 };

@@ -21,6 +21,7 @@
     "@erp/permissions": "workspace:*",
     "@erp/records": "workspace:*",
     "@erp/server": "workspace:*",
+    "@erp/settings-registry": "workspace:*",
     "@orpc/contract": "catalog:",
     "@orpc/server": "catalog:",
     "better-auth": "catalog:",

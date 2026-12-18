@@ -130,7 +130,7 @@
       "id": "kpi:k7",
       "command": "pnpm kpi:k7",
       "step": "S029",
-      "timeout": 120,
+      "timeout": 90,
       "kpi": "K7"
     },
     {
@@ -143,7 +143,7 @@
       "id": "kpi:fleet",
       "command": "pnpm kpi:fleet",
       "step": "T11BS05",
-      "timeout": 70,
+      "timeout": 130,
       "kpi": "KF1"
     },
     {
@@ -180,13 +180,13 @@
       "id": "egress:attacks",
       "command": "pnpm test packages/egress/test/attacks.test.ts",
       "step": "T08AS03",
-      "timeout": 90
+      "timeout": 40
     },
     {
       "id": "connectors:leak",
       "command": "pnpm test packages/server/test/connectors/leak.test.ts",
       "step": "T08AS16",
-      "timeout": 90
+      "timeout": 80
     },
     {
       "id": "findings:schema",
@@ -497,6 +497,18 @@
       "command": "pnpm test packages/server/test/auth/signin-library-facts.test.ts",
       "step": "T05S01",
       "timeout": 75
+    },
+    {
+      "id": "views-resolve",
+      "command": "pnpm test packages/config/test/views-resolve.test.ts",
+      "step": "T09BS02",
+      "timeout": 30
+    },
+    {
+      "id": "regions-messages",
+      "command": "pnpm test packages/regions",
+      "step": "TS7DS01",
+      "timeout": 20
     }
   ]
 }

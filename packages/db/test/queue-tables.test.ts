@@ -368,6 +368,32 @@ describe('failures', () => {
     expect(await queue.failures.get(recent.id)).not.toBeNull();
     await expect(queue.failures.deleteOlderThan(0)).rejects.toThrow(TypeError);
   });
+
+  it('openCounts counts the open rows of the named tenants in one grouped query (T11DS02)', async () => {
+    const [a, b, none] = [newTenant(), newTenant(), newTenant()];
+    for (const row of [failure(a), failure(a), failure(a), failure(b)]) {
+      await queue.failures.add(row);
+    }
+    const done = failure(b);
+    await queue.failures.add(done);
+    await queue.failures.resolve(done.id, 'discarded', randomUUID());
+    const counts = await queue.failures.openCounts([a, b, none]);
+    expect(counts.total).toBe(4);
+    expect([...counts.byTenant].sort()).toEqual(
+      [
+        [a, 3],
+        [b, 1],
+      ].sort(),
+    );
+    // Only the named tenants: another tenant's open row is not counted.
+    expect(await queue.failures.openCounts([b])).toEqual({ total: 1, byTenant: new Map([[b, 1]]) });
+    expect(await queue.failures.openCounts([])).toEqual({ total: 0, byTenant: new Map() });
+    // Without names: every open row of the table, so at least these.
+    const all = await queue.failures.openCounts();
+    expect(all.total).toBeGreaterThanOrEqual(4);
+    expect(all.byTenant.get(a)).toBe(3);
+    await expect(queue.failures.openCounts(['x'])).rejects.toThrow(TypeError);
+  });
 });
 
 // `jobs.due` and `jobs.failures` are shared by every test file running at the same time: their

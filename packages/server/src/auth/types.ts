@@ -67,6 +67,19 @@ export interface AuthDeps {
    * `BUILT_METHODS`.
    */
   builtMethods?: readonly string[];
+  /**
+   * The staff workspace's address this instance serves (design part 19, 2.36), as `createApp`'s
+   * option `workspace` names it. With it the instance gives a hostname a tenant only when it is
+   * `host` (the tenant of `tenantHost`), and shows, accepts invitations in and is signed in to by
+   * sessions issued on `host` only. Unset: every hostname of the product, as before.
+   */
+  workspace?: AuthWorkspace;
+}
+
+/** The workspace host an instance serves and the tenant host it stands for. */
+export interface AuthWorkspace {
+  host: string;
+  tenantHost: string;
 }
 
 export interface AuthRouter {
@@ -99,4 +112,6 @@ export interface AuthSession {
   remember: boolean;
   /** `second-factor` for an enrolment-only session (rule R-B), else null. */
   pending: 'second-factor' | null;
+  /** The normalised hostname the session was issued on (`auth.session.host`); null without one. */
+  host: string | null;
 }

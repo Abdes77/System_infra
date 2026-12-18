@@ -8,6 +8,7 @@ import {
   instanceOf,
   provisioning,
   SUPPORT_SESSION_SECONDS,
+  workspaceOf,
 } from './instance.ts';
 import { routerOver } from './router.ts';
 import { deployedMethods } from './signin-methods.ts';
@@ -54,6 +55,12 @@ export {
   SIGNIN_FRESH_SECONDS,
   SUPPORT_SESSION_SECONDS,
 } from './instance.ts';
+
+/**
+ * The staff workspace's address an instance was made for (`AuthDeps.workspace`, normalised), or
+ * null for an instance of every hostname (the shared one among them).
+ */
+export const authWorkspaceOf = workspaceOf;
 export {
   countSeats,
   findMember,
@@ -103,7 +110,14 @@ export {
   signinRequired,
   touchIfDue,
 } from './signin-session.ts';
-export type { AuthDeps, AuthEndpoint, AuthRouter, AuthSession, ClientAuth } from './types.ts';
+export type {
+  AuthDeps,
+  AuthEndpoint,
+  AuthRouter,
+  AuthSession,
+  AuthWorkspace,
+  ClientAuth,
+} from './types.ts';
 
 let shared: ClientAuth | undefined;
 const sharedAuth = (): ClientAuth => {
@@ -111,7 +125,10 @@ const sharedAuth = (): ClientAuth => {
   return shared;
 };
 
-/** Builds the client instance. Without arguments the other functions share one instance. */
+/**
+ * Builds the client instance. Without arguments the other functions share one instance; with
+ * `workspace` the instance serves only that address (design part 19, 2.36).
+ */
 export function createAuth(deps?: AuthDeps): ClientAuth {
   if (deps === undefined) return sharedAuth();
   return createClientAuth(deps);
@@ -133,6 +150,7 @@ export function authRouter(auth?: ClientAuth): AuthRouter {
  * second layer: tenancy.md §6.6). A session past its total limit is absent too. When the row just
  * read shows less than 90 % of its idle limit left (or no total limit yet, a row from before the
  * release), `touchIfDue` extends it; otherwise the read costs no statement beyond the library's.
+ * The workspace's instance shows no session issued on another host than its own.
  */
 export async function getSession(request: Request, auth?: ClientAuth): Promise<AuthSession | null> {
   const instance = instanceOf(auth ?? sharedAuth());
@@ -141,7 +159,11 @@ export async function getSession(request: Request, auth?: ClientAuth): Promise<A
   const found = await instance.api.getSession({ headers, query: { disableRefresh: true } });
   if (!found) return null;
   const session = found.session as typeof found.session &
-    SessionRowLike & { tenantId?: string | null; supportStaffId?: string | null };
+    SessionRowLike & {
+      tenantId?: string | null;
+      supportStaffId?: string | null;
+      host?: string | null;
+    };
   const supportStaffId = session.supportStaffId ?? null;
   const now = new Date();
   let expiresAt = new Date(session.expiresAt);
@@ -170,6 +192,7 @@ export async function getSession(request: Request, auth?: ClientAuth): Promise<A
     authenticatedAt: signin.authenticatedAt,
     remember: signin.remember,
     pending: signin.pending,
+    host: session.host ?? null,
   };
 }
 
