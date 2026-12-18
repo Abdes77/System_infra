@@ -75,6 +75,7 @@ import { openChannelSecrets } from '../channels/secrets.ts';
 import type { TestChannelTransport } from '../channels/test/transport.ts';
 import { INBOX_SEND_JOB } from '../outbound.ts';
 import { inboxRecords } from '../records.ts';
+import { markConnectionRevoked, revokesConnection } from '../signals.ts';
 import { applyHeldStatuses, recordParts, type SentPart } from './deliveries.ts';
 import { type SendFailureInfo, SendRetryError, safeCode } from './failures.ts';
 import { prepareSend, type SendPlan, type SendTargetInfo } from './prepare.ts';
@@ -276,6 +277,11 @@ export async function runSend(ctx: JobContext, options: SendOptions = {}): Promi
     await sendHooks.afterPart?.(index, messageId);
   }
   if (failure) {
+    // A revoked token (Graph code 190 and the other auth codes, `inbox/meta/errors.ts`): the
+    // channel `error` with `connection_revoked` and the administrators told once (TINB2S06).
+    if (revokesConnection(plan.channel.kind, failure.code)) {
+      await markConnectionRevoked(ctx.db, plan.channel.id, { requestId: ctx.actor.requestId });
+    }
     if (failure.retryable && !ctx.lastAttempt) {
       await releaseClaim(ctx.db, ctx.actor, messageId, failure.code);
       throw new SendRetryError(failure);
