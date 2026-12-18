@@ -14,6 +14,7 @@
   "requirements": {
     "REP.1": "implies.test.ts \"over 4,000 generated rules\" repaired by its cause (each rule checked once), same rounds, seed and assertions, under 5 s under load",
     "REP.2": "packages/server/test/security runs in the isolated node project; pnpm verify stays under 1,000 s",
+    "REP.3": "tools/tenant-restore/test/cli.test.ts \"capture needs the fake source\" repaired by its cause (chain session, 18 December): passes 10 of 10 under load, no assertion lost, no timeout raised",
     "Q33.1": "Migration 3300: platform.record_type_moves, record_type_move_settings, platform_api.record_type_move_report and record_type_moves_for (design 3.1)",
     "Q33.2": "Migration 3301: tenant.record_type_placements, record_type_columns, record_type_move_dirty, protected, with row factories and extras; frozen catalog tests pass unchanged",
     "Q33.3": "The database enforces the transitions of design 2.10 and the migrator-only changes, and bumps rev on every placement or column change",
@@ -707,6 +708,74 @@
       }
     },
     {
+      "id": "TS10AS13",
+      "title": "Test repair by cause: tools/tenant-restore/test/cli.test.ts under load (chain session, 18 December)",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A flaky test under load must be repaired by its cause (owner rule of 17 December, chain message of 18 December), which needs diagnosis across the restore CLI, its capture and the fake source; opus at high for quality, an independent opus-high review checks the cause is real and nothing was weakened.",
+      "depends_on": [
+        "TS10AS00"
+      ],
+      "covers": [
+        "REP.3"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test tools/tenant-restore",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/test/under-load.mjs --runs 10 --file tools/tenant-restore/test/cli.test.ts --name 'capture needs the fake source; sweep removes nothing young'",
+          "timeout_s": 3000
+        },
+        "f=tools/tenant-restore/test/cli.test.ts; test \"$(grep -c 'expect(' $f)\" -ge 71 && test \"$(grep -cE '^\\s*it\\(' $f)\" -ge 13 && test \"$(grep -oE 'timeout: [0-9_]+' $f | sort -u)\" = 'timeout: 60_000' && test \"$(grep -cE 'timeout: [0-9_]+' $f)\" -eq 2 && ! grep -nE '\\.skip|\\.only|\\.todo|skipIf|retry' $f",
+        "grep -q '^- TS10AS13' docs/DECISIONS.md && grep -Eq 'Verify time: [0-9]+(\\.[0-9]+)? s' autobuild/reports/TS10AS13.md"
+      ],
+      "protect": [
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/accept/test",
+        "tools/contract",
+        "tools/kpi",
+        "tools/test/under-load.mjs",
+        "tools/test/count.mjs",
+        "tools/test/count-baseline.json",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        ".env.test",
+        ".env.test.split",
+        "tools/db/global-setup.mjs",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        ".github",
+        "packages/db/migrations",
+        "tools/checks",
+        "package.json",
+        "vitest.config.ts",
+        "tools/db",
+        "packages/db/src/generated",
+        "packages/db/test/generated"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
       "id": "TS10AS06",
       "title": "Applying generated migrations: the phase in db:migrate, the ledger, create, columns and index, restarts",
       "milestone": "M2",
@@ -719,7 +788,8 @@
         "TS10AS02",
         "TS10AS03",
         "TS10AS04",
-        "TS10AS05"
+        "TS10AS05",
+        "TS10AS13"
       ],
       "covers": [
         "Q33.7",
