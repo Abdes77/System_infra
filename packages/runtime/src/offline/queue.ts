@@ -79,7 +79,10 @@ export interface OfflineQueue {
   ): Promise<QueueItem | null>;
   /** Removes an item; `TypeError` while it is `sending`. */
   discard(seq: number): Promise<void>;
-  /** Sends a `refused` or `old` item again; answers it. `TypeError` for another state. */
+  /**
+   * Sends a `refused` or `old` item again (attempts kept); answers it. `TypeError` for another
+   * state.
+   */
   retry(seq: number): Promise<QueueItem>;
   /** `attention`: items in `conflict`, `refused` or `old`; `waiting`: every other item. */
   counts(): { waiting: number; attention: number };
@@ -376,17 +379,21 @@ export async function createOfflineQueue(options: OfflineQueueOptions): Promise<
       throw new TypeError(`queue item ${seq}: only a refused or old item can be sent again`);
     }
     // A refused write left no claim, so its command id is free again (design 2.12); an old one
-    // may have landed and been forgotten by the server, so it is a new command, made now.
+    // may have landed and been forgotten by the server, so it is a new command, made now. Both
+    // keep `attempts`: an earlier send of the item without an answer (under this command id or
+    // an earlier one) may have landed, so no later change may merge into it (T21AS07). An old
+    // item that still names a refused or discarded create stays held for it (T21AS07).
+    const dependent = item.state === 'old' && item.problem?.waitReason === DEPENDS_ON_REFUSED;
     const again: QueueItem =
       item.state === 'refused'
-        ? { ...item, state: 'pending', attempts: 0, nextAttemptAt: null, problem: null }
+        ? { ...item, state: 'pending', nextAttemptAt: null, problem: null }
         : {
             ...item,
             commandId: newId(),
             madeAt: new Date(at).toISOString(),
-            state: 'pending',
+            state: dependent ? 'held' : 'pending',
             nextAttemptAt: null,
-            problem: null,
+            problem: dependent ? dependsProblem() : null,
           };
     let next = replaceOne(items, again);
     if (item.kind === 'create') next = releaseDependants(next, again);
@@ -501,18 +508,30 @@ function waitsForReference(items: readonly QueueItem[], item: QueueItem): boolea
  * An applied item leaves; the items queued after it are sent next, with a base that is safe
  * (Q21.4, records.md §6.9, §6.14). After a create the later change was made on the created row,
  * version 1. After an update or remove the answered version is taken only when it is the
- * applied base plus one: nobody else wrote in between. Otherwise (a colleague wrote, or a
- * repeated command answered the row as it is now) the later item keeps the base the user saw,
- * so the server compares it with what changed since and shows any clash.
+ * applied base plus one (nobody else wrote in between) and the later item was made on that same
+ * base: a base the applied command took from a resolved conflict (`current.version`) jumps over
+ * a colleague's writes the later item never saw, so it must not move. Otherwise (a colleague
+ * wrote, a repeated command answered the row as it is now, or the later item was made on another
+ * version) the later item keeps the base the user saw, so the server compares it with what
+ * changed since and shows any clash. Every later item of the record made on that same base moves
+ * with it (after a create: every one made on the unsent row), so a chain of the user's own
+ * commands does not clash with its own earlier writes.
  */
 function applied(items: QueueItem[], item: QueueItem, version: number | null): QueueItem[] {
+  const ours =
+    item.kind !== 'create' && version !== null && item.base !== null && version === item.base + 1;
   return items
     .filter((i) => i.seq !== item.seq)
     .map((i) => {
-      if (i.after !== item.seq) return i;
+      if (!sameRecord(i, item) || i.seq < item.seq) return i;
       let base = i.base;
-      if (item.kind === 'create') base = 1;
-      else if (version !== null && item.base !== null && version === item.base + 1) base = version;
+      if (item.kind === 'create') {
+        // Made on the row before it existed: version 1 once it does.
+        if (i.after === item.seq || i.base === null || i.base < 1) base = 1;
+      } else if (ours && i.base === item.base) {
+        base = version;
+      }
+      if (i.after !== item.seq) return base === i.base ? i : { ...i, base };
       return { ...i, after: null, base, state: unheld(i) };
     });
 }
@@ -539,8 +558,8 @@ function needsAttention(
 
 /**
  * Removes `item`. A create takes the later items of its record with it (the record never
- * existed) and holds what names it; any other item hands its base and `after` to the items
- * queued after it.
+ * existed) and holds what names it; any other item hands its base (`takenBase`) and `after` to
+ * the items queued after it.
  */
 function discarded(items: QueueItem[], item: QueueItem): QueueItem[] {
   if (item.kind === 'create') {
@@ -550,37 +569,60 @@ function discarded(items: QueueItem[], item: QueueItem): QueueItem[] {
   return items
     .filter((i) => i.seq !== item.seq)
     .map((i) =>
-      i.after === item.seq ? { ...i, base: item.base, after: item.after, state: unheld(i) } : i,
+      i.after === item.seq
+        ? { ...i, base: takenBase(item.base, i.base), after: item.after, state: unheld(i) }
+        : i,
     );
 }
 
-/** Every waiting item that names the refused or discarded `create` is held with that reason. */
+/**
+ * The base a later item takes from the discarded one (design 2.11): the discarded base, unless
+ * the later item was made on an older version. A discarded base can come from a resolved conflict
+ * (`current.version`), past a colleague's writes the later item never saw; taking it would hide
+ * that clash (records.md §6.9), so the older base is kept.
+ */
+function takenBase(discardedBase: number | null, own: number | null): number | null {
+  if (discardedBase === null || own === null) return discardedBase;
+  return Math.min(discardedBase, own);
+}
+
+/**
+ * Every unsent item that names the refused or discarded `create` is held with that reason; an old
+ * one too, so the reason survives its age (`derive` keeps it) and "send again" keeps it held
+ * (T21AS07: an old item that named a discarded create was otherwise sent naming a record that
+ * will never exist).
+ */
 function holdDependants(items: QueueItem[], create: QueueItem): QueueItem[] {
   return items.map((i) => {
-    if (i.seq <= create.seq || (i.state !== 'pending' && i.state !== 'held')) return i;
+    if (i.seq <= create.seq || !UNSENT.has(i.state)) return i;
     if (i.kind === 'remove' || !i.values || !namedIds(i.values).has(create.recordId)) return i;
-    return {
-      ...i,
-      state: 'held',
-      problem: {
-        code: 'DEPENDS_ON_REFUSED',
-        message: OFFLINE_QUEUE_TEXT.dependsOnRefused,
-        waitReason: DEPENDS_ON_REFUSED,
-      },
-    };
+    return { ...i, state: 'held', problem: dependsProblem() };
   });
+}
+
+/** States of an item that waits to be sent (or sent again) as it is. */
+const UNSENT: ReadonlySet<QueueState> = new Set(['pending', 'held', 'old']);
+
+function dependsProblem(): QueueProblem {
+  return {
+    code: 'DEPENDS_ON_REFUSED',
+    message: OFFLINE_QUEUE_TEXT.dependsOnRefused,
+    waitReason: DEPENDS_ON_REFUSED,
+  };
 }
 
 /**
  * A create sent again: the items held because they name it wait as usual again, unless they
- * also name another create that is still refused.
+ * also name another create that is still refused. An old one loses the reason (it is `old` again
+ * when read, and "send again" then lets it wait for the create as usual).
  */
 function releaseDependants(items: QueueItem[], create: QueueItem): QueueItem[] {
   const refused = new Set(
     items.filter((i) => i.kind === 'create' && i.state === 'refused').map((i) => i.recordId),
   );
   return items.map((i) => {
-    if (i.state !== 'held' || i.problem?.waitReason !== DEPENDS_ON_REFUSED || !i.values) return i;
+    if (i.state !== 'held' && i.state !== 'old') return i;
+    if (i.problem?.waitReason !== DEPENDS_ON_REFUSED || !i.values) return i;
     const named = namedIds(i.values);
     if (!named.has(create.recordId) || [...named].some((id) => refused.has(id))) return i;
     return { ...i, state: 'pending', problem: null };
@@ -615,8 +657,9 @@ function normalize(items: QueueItem[]): QueueItem[] {
 /**
  * The items as they stand at `at` (Q21.5, design 2.11): a `pending` or `held` item made more
  * than `QUEUE_SEND_AFTER_DAYS` days before is `old` (the server forgets command ids after 14
- * days), and a `pending` item behind a command of its record in `conflict`, `refused` or `old`
- * is `held`. Pure: answers new objects for the items it changes.
+ * days; one held for a refused or discarded create keeps that `waitReason`), and a `pending`
+ * item behind a command of its record in `conflict`, `refused` or `old` is `held`. Pure: answers
+ * new objects for the items it changes.
  */
 function derive(items: readonly QueueItem[], at: number): QueueItem[] {
   const limit = at - QUEUE_SEND_AFTER_DAYS * DAY_MS;
@@ -624,7 +667,11 @@ function derive(items: readonly QueueItem[], at: number): QueueItem[] {
   return items.map((i) => {
     let next = i;
     if ((i.state === 'pending' || i.state === 'held') && Date.parse(i.madeAt) < limit) {
-      next = { ...i, state: 'old', problem: { code: 'OLD', message: OFFLINE_QUEUE_TEXT.old } };
+      // An item held for a refused or discarded create keeps that reason when it turns old.
+      const waitReason = i.problem?.waitReason === DEPENDS_ON_REFUSED ? DEPENDS_ON_REFUSED : null;
+      const problem: QueueProblem = { code: 'OLD', message: OFFLINE_QUEUE_TEXT.old };
+      if (waitReason) problem.waitReason = waitReason;
+      next = { ...i, state: 'old', problem };
     } else if (i.state === 'pending' && holding.has(recordKey(i))) {
       next = { ...i, state: 'held' };
     }

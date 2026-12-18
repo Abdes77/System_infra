@@ -441,18 +441,67 @@ describe('rebasing: the version a later command is sent with (Q21.4, records.md 
     expect(stored).toEqual([item(2, { base: 4 })]);
   });
 
-  it('only the items right after it are rebased; the next one waits behind its own', async () => {
+  it('only the items right after it leave their wait; the next one waits behind its own', async () => {
     const { queue, storage } = await open([
       item(1, { base: 4 }),
       item(2, { after: 1, base: 4, attempts: 1 }),
       item(3, { after: 2, base: 4, values: { link: 'q' } }),
+      item(4, { recordId: 's', base: 4 }),
     ]);
     await queue.markSending(1);
     await queue.settle(1, { kind: 'applied', row: row('r', 5) });
+    // Item 3 was made on version 4 too and only the user's own write came since: it moves with
+    // item 2, so the chain never clashes with its own writes. Another record is not touched.
     expect(await storage.load()).toEqual([
       item(2, { base: 5, attempts: 1 }),
-      item(3, { after: 2, base: 4, values: { link: 'q' } }),
+      item(3, { after: 2, base: 5, values: { link: 'q' } }),
+      item(4, { recordId: 's', base: 4 }),
     ]);
+    await queue.markSending(2);
+    await queue.settle(2, { kind: 'applied', row: row('r', 6) });
+    expect(await storage.load()).toEqual([
+      item(3, { base: 6, values: { link: 'q' } }),
+      item(4, { recordId: 's', base: 4 }),
+    ]);
+  });
+
+  it('after a resolved conflict: a later item made on an older version keeps its base', async () => {
+    // The user saw version 4; a colleague wrote 5 to 8; the conflict of item 1 was resolved on 8.
+    const problem: QueueProblem = { code: 'CONFLICT', message: 'c', current: row('r', 8) };
+    const { queue, storage } = await open([
+      item(1, { state: 'conflict', problem, attempts: 1 }),
+      item(2, { after: 1, state: 'held', base: 4, values: { d: 'w' } }),
+    ]);
+    await queue.resolveConflict(1, { a: 'mine', b: 'mine' });
+    await queue.markSending(1);
+    await queue.settle(1, { kind: 'applied', row: row('r', 9) });
+    // 9 is 8 + 1, but item 2 never saw 5 to 8: base 9 would hide the colleague's clash.
+    expect(await storage.load()).toEqual([item(2, { base: 4, values: { d: 'w' } })]);
+  });
+
+  it('a later item made on a newer version than the applied base keeps it', async () => {
+    const { stored } = await applyFirst(item(1, { base: 4 }), item(2, { after: 1, base: 6 }), {
+      kind: 'applied',
+      row: row('r', 5),
+    });
+    expect(stored).toEqual([item(2, { base: 6 })]);
+  });
+
+  it('after a create: a later item of the record made on the unsent row gets base 1 too', async () => {
+    const { queue, storage } = await open([
+      create(1, 'r'),
+      item(2, { after: 1, base: 0, attempts: 1 }),
+      item(3, { after: 2, base: 0, values: { link: 'q' } }),
+    ]);
+    await queue.markSending(1);
+    await queue.settle(1, { kind: 'applied', row: row('r', 1) });
+    expect(await storage.load()).toEqual([
+      item(2, { base: 1, attempts: 1 }),
+      item(3, { after: 2, base: 1, values: { link: 'q' } }),
+    ]);
+    await queue.markSending(2);
+    await queue.settle(2, { kind: 'applied', row: row('r', 2) });
+    expect(await storage.load()).toEqual([item(3, { base: 2, values: { link: 'q' } })]);
   });
 
   it('a later item made more than 13 days ago is stored old when it is rebased', async () => {
@@ -510,6 +559,17 @@ describe('discard', () => {
       item(1, { state: 'conflict', problem: conflict }),
       item(3, { after: 1, base: 4, state: 'held', values: { l: 'q' } }),
     ]);
+  });
+
+  it('of a resolved update: an item made on an older version keeps its own base', async () => {
+    // The user saw version 4; item 1 was resolved on a colleague's version 8, then refused.
+    const { queue, storage } = await open([
+      item(1, { base: 8, commandId: 'new1', state: 'refused', problem: refused }),
+      item(2, { after: 1, base: 4, state: 'held', values: { d: 'w' } }),
+    ]);
+    await queue.discard(1);
+    // Base 8 would hide the colleague's writes 5 to 8 from item 2's fields.
+    expect(await storage.load()).toEqual([item(2, { base: 4, values: { d: 'w' } })]);
   });
 
   it('of a create: later items of the record go, what names it is held', async () => {
@@ -649,7 +709,9 @@ describe('resolveConflict (design 2.12, Q21.5)', () => {
 describe('retry', () => {
   const refused: QueueProblem = { code: 'VALIDATION', message: 'no' };
 
-  it('a refused item: pending with the same command id, no attempts; its dependants released', async () => {
+  // T21AS07: `attempts` is kept (it was reset to 0): an earlier send without an answer may have
+  // landed, so nothing may merge into the item (see "no change merges into a refused item ...").
+  it('a refused item: pending with the same command id, attempts kept; its dependants released', async () => {
     const { queue, storage, calls, heard } = await open([
       create(1, 'r1', { state: 'refused', problem: refused, attempts: 3 }),
       item(2, { recordId: 'r1', after: 1, base: 1, state: 'held' }),
@@ -658,9 +720,9 @@ describe('retry', () => {
       create(5, 'r5', { values: { links: ['r1', 'r4'] }, state: 'held', problem: DEPENDS }),
     ]);
     const answer = await queue.retry(1);
-    expect(answer).toEqual(create(1, 'r1'));
+    expect(answer).toEqual(create(1, 'r1', { attempts: 3 }));
     expect(await storage.load()).toEqual([
-      create(1, 'r1'),
+      create(1, 'r1', { attempts: 3 }),
       item(2, { recordId: 'r1', after: 1, base: 1 }),
       create(3, 'r3', { values: { link: 'r1' } }),
       create(4, 'r4', { state: 'refused', problem: refused }),
@@ -891,5 +953,114 @@ describe('counts and subscribe', () => {
     await queue.markSending(1);
     await queue.settle(1, { kind: 'applied', row: row('r', 5) });
     expect(seen).toEqual(['sending', 'none']);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Repairs the reference model found (T21AS07, model.test.ts); each failed before its repair.
+
+describe('repairs found by the reference model (T21AS07)', () => {
+  const refused: QueueProblem = { code: 'FORBIDDEN', message: 'no' };
+  const OLD_DEPENDS: QueueProblem = { ...OLD_PROBLEM, waitReason: 'depends_on_refused' };
+
+  it('discarding a create holds an old item that names it; send again keeps it held', async () => {
+    // Seed 786: the old dependant was left alone, sent again, and reached the server naming a
+    // record that will never exist.
+    const { queue, storage } = await open([
+      create(1, 'r1', { state: 'refused', problem: refused }),
+      create(2, 'r2', { values: { link: 'r1' }, madeAt: STALE }),
+    ]);
+    await queue.discard(1);
+    expect(await storage.load()).toEqual([
+      create(2, 'r2', { values: { link: 'r1' }, madeAt: STALE, state: 'held', problem: DEPENDS }),
+    ]);
+    expect(queue.items()).toEqual([
+      create(2, 'r2', {
+        values: { link: 'r1' },
+        madeAt: STALE,
+        state: 'old',
+        problem: OLD_DEPENDS,
+      }),
+    ]);
+    const again = await queue.retry(2);
+    expect(again).toEqual(
+      create(2, 'r2', {
+        values: { link: 'r1' },
+        commandId: 'new1',
+        madeAt: new Date(NOW).toISOString(),
+        state: 'held',
+        problem: DEPENDS,
+      }),
+    );
+    expect(queue.next(NOW, { ignoreBackoff: true })).toBeNull();
+  });
+
+  it('an item held for a refused create keeps the reason when it turns old', async () => {
+    // Seed 506: the reason was replaced by "old", and send again released the item.
+    const { queue } = await open([
+      create(1, 'r1', { state: 'refused', problem: refused }),
+      create(2, 'r2', { values: { link: 'r1' }, state: 'held', problem: DEPENDS, madeAt: STALE }),
+    ]);
+    expect(queue.items()[1]).toMatchObject({ state: 'old', problem: OLD_DEPENDS });
+    expect(await queue.retry(2)).toMatchObject({
+      state: 'held',
+      problem: DEPENDS,
+      commandId: 'new1',
+    });
+    await queue.discard(1);
+    expect(queue.items()).toEqual([
+      create(2, 'r2', {
+        values: { link: 'r1' },
+        commandId: 'new1',
+        madeAt: new Date(NOW).toISOString(),
+        state: 'held',
+        problem: DEPENDS,
+      }),
+    ]);
+    expect(queue.next(NOW)).toBeNull();
+  });
+
+  it('sending the create again releases an old dependant: sent again, it waits for the create', async () => {
+    const { queue, storage } = await open([
+      create(1, 'r1', { state: 'refused', problem: refused }),
+      create(2, 'r2', { values: { link: 'r1' }, state: 'held', problem: DEPENDS, madeAt: STALE }),
+    ]);
+    await queue.retry(1);
+    expect((await storage.load())[1]).toMatchObject({ state: 'pending', problem: null });
+    expect(queue.items()[1]).toMatchObject({ state: 'old', problem: OLD_PROBLEM });
+    expect(await queue.retry(2)).toMatchObject({ state: 'pending', problem: null });
+    expect(queue.next(NOW)?.seq).toBe(1);
+    await queue.markSending(1);
+    await queue.settle(1, { kind: 'applied', row: row('r1', 1) });
+    expect(queue.next(NOW)?.seq).toBe(2);
+  });
+
+  it('no change merges into a refused item sent again after a send without an answer', async () => {
+    // Seed 1043: the create had landed under an earlier command id, was refused under a new one
+    // and sent again with attempts 0; an update merged into it, the server answered `id_taken`,
+    // the create was verified as applied, and the update was lost.
+    const { queue, storage } = await open([
+      create(1, 'r1', { state: 'refused', problem: refused, attempts: 1 }),
+    ]);
+    await queue.retry(1);
+    const answer = await queue.enqueue({
+      kind: 'update',
+      typeId: 'deal',
+      recordId: 'r1',
+      base: 0,
+      values: { b: 'z' },
+    });
+    expect(answer).toMatchObject({ seq: 2, after: 1, kind: 'update', values: { b: 'z' } });
+    expect(await storage.load()).toEqual([
+      create(1, 'r1', { attempts: 1 }),
+      item(2, {
+        commandId: 'new1',
+        recordId: 'r1',
+        base: 0,
+        after: 1,
+        values: { b: 'z' },
+        madeAt: new Date(NOW).toISOString(),
+      }),
+    ]);
   });
 });
