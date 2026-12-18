@@ -115,6 +115,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // T19A: a run records what was done outside the database and holds a run token hash; never
   // rewound.
   script_invocations: { restore: 'keep' },
+  // Model calls already made and paid (TINB3, 3621): never rewound, like `inbox_messages`.
+  inbox_ai_turns: { restore: 'keep' },
   // T08E: hook signing secrets (credentials), the receipts that refuse a replayed call, and the
   // usage that the limits count (runs started, calls made and mails sent stay done).
   workflow_hooks: { restore: 'keep' },

@@ -990,6 +990,19 @@ A staff script is a TypeScript module whose default export is `async (ctx) => ou
 
 The hosted sandbox (`SCRIPT_SANDBOX=cloudflare`) is set up by the owner: `docs/HUMAN_TODO.md`, items 2.T19A-1,
 5.T19A-3 and 9.T19A-2.
+
+## Switch on AI replies for a channel
+
+The AI answers only where the tenant has the feature, the AI is switched on in its settings, and the channel's mode allows it. Do the steps in this order.
+
+1. **Feature.** Switch the feature key `inbox.ai.reply` on for the tenant (it starts off; in the admin app or `overrides.setFeature`, see the runbook). The inbox itself (`inbox.core`) and the channel's own key must be on already.
+2. **Settings.** Call `inbox.ai.settings.set` with `expectedVersion` (from `inbox.ai.settings.get`) and `settings` with `enabled: true`, plus the persona, hours, prices, topics to avoid and handoff rules. A value that does not parse answers `VALIDATION` with its path; a stale version answers `CONFLICT`. It needs the grant `customize`.
+3. **Channel mode.** Call `inbox.channels.update` with `aiMode: "draft"` first: the AI writes a draft that a member approves (`inbox.messages.approveDraft`, optionally with edited text) or discards (`inbox.messages.discardDraft`). Read a few drafts, then set `aiMode: "auto"` so the AI sends its replies. `"off"` stops it on that channel.
+4. **A member takes over.** `inbox.conversations.takeOver` holds the lead's conversations for `handoff.autoReleaseMinutes` (default 24 hours) or, with `until: "released"`, until a member gives them back. Sending a message as a member does the same by itself. The caller must be able to read and update the conversation.
+5. **Give back.** `inbox.conversations.release` lifts the hold; where a customer message is unanswered a turn starts. A hold held by someone whose conversation the caller cannot update stays.
+6. **STOP and START.** A customer who writes one of the `optOut.stopWords` (default includes STOP) gets one confirmation and no more AI replies; one of the `startWords` (START) lifts it.
+
+Test it with the test channel (`inbox.test.receive`); no model account is needed in tests, they use the AI SDK's mock model.
 ## Evaluate an AI feature with @erp/ai-evals
 
 1. Bot: write a `BotPort` (`{ label, reply({ scenario, conversation, now }) }` returning `{ text, actions, facts?, outcome? }`) that calls the feature. It lives in a server test folder (for example `packages/server/test/<feature>/eval/`), because `@erp/ai-evals` cannot import the server.

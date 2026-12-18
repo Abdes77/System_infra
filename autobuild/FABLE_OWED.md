@@ -142,6 +142,15 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TVSP | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/archive/TVSP/PLAN_REVIEW.md` |
 | TVSP | TVSPS04 | review of the shared test setup (`packages/db/src/testing.ts`, `tools/db/global-setup.mjs`, `tools/db/lib.mjs`, `vitest.config.ts`): no review passed its gate (the split test run timed out), so the step is "not reviewed"; a first review is owed, then the Fable look | `git log --oneline --grep '^TVSPS04'`: 7fa01cb1, 09e06ec4 |
 | TVSP | TVSPS05a | second look at the review of the changed isolation and permission test helpers (`packages/server/test/isolation/world.ts`, `packages/server/test/permissions/support.ts`, `packages/permissions/test/matrix/part-03.test.ts`, `packages/server/test/email/tenant-support.ts`; no product code; reviewed on Opus at high, K1 and K2 pass) | 8288033f, f95aecb4 |
+| TINB3 | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TINB3/PLAN_REVIEW.md` |
+| TINB3 | TINB3S01 (attempt 3) | build retry the script sent to fable, run on Opus at high instead | step commits of TINB3S01 |
+| TINB3 | TINB3S01 | independent review of tables 3620 and 3621 and the AI settings schema (tenant isolation) done on Opus at high; Fable second look owed | autobuild/archive/TINB3/FABLE_OWED.md |
+| TINB3 | TINB3S02 (attempt 3) | build retry the script sent to fable, run on Opus at high instead | step commits of TINB3S02 |
+| TINB3 | TINB3S06 | independent review of the reply job and queueOutbound's within (tenant isolation) done on Opus at high; Fable second look owed | autobuild/archive/TINB3/FABLE_OWED.md |
+| TINB3 | TINB3S07 | independent review of takeover, signals, opt-out, the send-time withhold and inbox.handoff recipients (permissions) done on Opus at high; Fable second look owed | autobuild/archive/TINB3/FABLE_OWED.md |
+| TINB3 | TINB3S08 | independent review of the inbox AI procedures and draft rights (permissions) done on Opus at high; Fable second look owed | autobuild/archive/TINB3/FABLE_OWED.md |
+| TINB3 | TINB3S09 | independent review of the hardening repairs and the ai_state matrix rows (tenant isolation, permissions) done on Opus at high; Fable second look owed | autobuild/archive/TINB3/FABLE_OWED.md |
+| TINB3 | TINB3S10 | independent whole-track review (AI reach, customer text as data, takeover order, limit, drafts) done on Opus at high; Fable second look owed | autobuild/archive/TINB3/FABLE_OWED.md |
 | TS9M | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/archive/TS9M/PLAN_REVIEW.md` |
 | TS9M | TS9MS08 | second look at the exact reduction (`toConstraints`, `intersect`, `holds`, TS9MS01) and its generated proof (TS9MS08); section-12 review done on Opus at high (commits 76c0926d, 7a0dc991, e5f8baee) | `autobuild/archive/TS9M/FABLE_OWED.md` |
 | TS9M | TS9MS02 | second look at `matchRollup` (who gets an answer from stored totals) and `defHash`; section-12 review done on Opus at high (commits e186181d, bd83f6da) | `autobuild/archive/TS9M/FABLE_OWED.md` |
