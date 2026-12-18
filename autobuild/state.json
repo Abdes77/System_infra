@@ -24,7 +24,11 @@
     },
     "TS9AS03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 4,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "rescued": true
     },
     "TS9AS04": {
       "status": "todo",
@@ -49,12 +53,17 @@
     "TS9AS09": {
       "status": "todo",
       "attempts": 0
+    },
+    "TS9AS03a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
     "TS9AS01",
     "TS9AS02",
-    "TS9AS03",
+    "TS9AS03a",
     "TS9AS04",
     "TS9AS05",
     "TS9AS06",
@@ -63,5 +72,13 @@
     "TS9AS09"
   ],
   "watchdog": "trig_01P4JiBWKYyceY6BHvzSJovY",
-  "runner_started_at": "2026-12-18T06:35:03Z"
+  "runner_started_at": "2026-12-18T06:35:03Z",
+  "last_failure": {
+    "id": "TS9AS03",
+    "phase": "build",
+    "attempt": 4,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS9AS03.md) says:\nThe step's work is complete and every \"Done when\" item of the brief holds (proof below). The step is\nBLOCKED only because one check in `autobuild/plan.json` (step TS9AS03, frozen; I may not edit it) has\na shell-quoting defect and can never pass, whatever the repository holds.\n\n## The defective check\n\n```\nbash -c 'grep -qF \"TS9AS03: reuse existing record store\" docs/DECISIONS.md || { ...; exit 1; }; grep -qF \"TS9AS03: the export's asOf is the earliest tx.asOf\" docs/DECISIONS.md || { echo \"...: TS9AS03: the export's asOf is the earliest tx.asOf\"; exit 1; }'\n```\n\nThe apostrophe in `export's` closes the single-quoted `bash -c '...'` argument early. The script bash\nreceives ends inside an open `\"`, so bash stops with exit 2:\n`asOf: -c: line 1: unexpected EOF while looking for matching '\"'`. This is a syntax error, so the\nresult does not depend on the files. Run from `/tmp`, where there is no `docs/DECISIONS.md` at all,\nit gives the same exit 2 and the same message. I extracted the command verbatim from `plan.json` with\nnode and ran it through `spawnSync(cmd, { shell: true })`.\n\nFix for the plan (any one of these):\n- grep for a fragment without the apostrophe, e.g. `grep -qF \"asOf is the",
+    "log": null,
+    "at": "2026-12-18T11:05:03Z"
+  }
 }

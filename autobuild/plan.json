@@ -272,13 +272,13 @@
       }
     },
     {
-      "id": "TS9AS03",
+      "id": "TS9AS03a",
       "title": "The CSV export reads the reporting copy through the record store, with asOf",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "medium",
-      "why": "A small change whose risk is the caller's policy on the copy; the brief fixes the route (a second store with the request's deps, the earliest-asOf wrapper), so opus at medium; the independent section-12 review on opus at high checks that no read skips the store and no dep differs from the request's store (Fable second look owed).",
+      "why": "A small change whose risk is the caller's policy on the copy; the brief fixes the route (a second store with the request's deps, the earliest-asOf wrapper), so opus at medium; the independent section-12 review on opus at high checks that no read skips the store and no dep differs from the request's store (Fable second look owed). Rescue replacement of TS9AS03 (18 December 2026): TS9AS03's work was complete, but one check had a shell-quoting defect (the apostrophe of \"export's\" inside a single-quoted bash -c) and could never pass; this step re-applies the parked work and proves it with the corrected check.",
       "depends_on": [
         "TS9AS01"
       ],
@@ -292,8 +292,8 @@
         },
         "bash -c 'f=packages/server/src/procedures/csv.ts; grep -qE \"copy: .reporting.\" $f && grep -q \"createRecordStore\" $f || { echo \"the export must build its store with createRecordStore on getTenantDb(..., { copy: reporting })\"; exit 1; }; if awk \"/importCsv:/,0\" $f | grep -qE \"copy: .reporting.\"; then echo \"the import must not use the reporting copy\"; exit 1; fi; grep -qE \"asOf: z\\.string\\(\\)(\\.[a-z]+\\([^)]*\\))*\\.optional\\(\\)\" packages/api-contract/src/contract/records.ts || { echo \"the exportCsv output misses the optional asOf\"; exit 1; }'",
         "git diff --quiet HEAD -- packages/server/test/csv/csv.test.ts packages/server/test/csv/csv-attachments.test.ts packages/server/test/csv/csv-dry-numbered.test.ts packages/server/test/csv/csv-multi-reference.test.ts packages/server/test/csv/csv-org-unit.test.ts packages/server/test/csv/csv-record-index.test.ts",
-        "bash -c 'grep -q \"UI_DEFERRED\" autobuild/reports/TS9AS03.md || { echo \"the report misses the UI_DEFERRED line\"; exit 1; }'",
-        "bash -c 'grep -qF \"TS9AS03: reuse existing record store\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md misses the line: TS9AS03: reuse existing record store\"; exit 1; }; grep -qF \"TS9AS03: the export's asOf is the earliest tx.asOf\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md misses the line: TS9AS03: the export's asOf is the earliest tx.asOf\"; exit 1; }'"
+        "bash -c 'grep -q \"UI_DEFERRED\" autobuild/reports/TS9AS03a.md || { echo \"the report misses the UI_DEFERRED line\"; exit 1; }'",
+        "bash -c 'grep -qF \"TS9AS03: reuse existing record store\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md misses the line: TS9AS03: reuse existing record store\"; exit 1; }; grep -qF \"TS9AS03: the export'\\''s asOf is the earliest tx.asOf\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md misses the line: TS9AS03: the export'\\''s asOf is the earliest tx.asOf\"; exit 1; }'"
       ],
       "protect": [
         ".github",
@@ -432,7 +432,7 @@
       "why": "Finding a path by which the copy could cross a tenant needs judgment, and a leak found is fixed and recorded as a finding in the same step, so opus at high; tenant isolation needs the independent opus-high review by an agent that did not see the work (docs/REQUIREMENTS.md section 12; Fable second look owed).",
       "depends_on": [
         "TS9AS02",
-        "TS9AS03"
+        "TS9AS03a"
       ],
       "covers": [
         "Q32.5"
@@ -521,7 +521,7 @@
       "effort": "medium",
       "why": "A timing harness that follows tools/perf/writes.ts with the row format and the rules written in the brief, proven by running it and its unit test, so sonnet at medium; the opus-high review (owner rule) enforces reuse of the existing harness (a duplicate is a MUST finding), equal warm-up and alternation, and proof that each copy export ran on the copy.",
       "depends_on": [
-        "TS9AS03"
+        "TS9AS03a"
       ],
       "covers": [
         "Q32.9"
@@ -591,7 +591,7 @@
       "why": "Running every part together, one environment line in stack.mjs, a measured decision and seam repairs with tests, so opus at medium; its review is the independent whole-track section-12 review on opus at high with an explicit isolation remit (Fable second look owed).",
       "depends_on": [
         "TS9AS02",
-        "TS9AS03",
+        "TS9AS03a",
         "TS9AS04",
         "TS9AS05",
         "TS9AS06"
@@ -670,7 +670,7 @@
       "depends_on": [
         "TS9AS01",
         "TS9AS02",
-        "TS9AS03",
+        "TS9AS03a",
         "TS9AS04",
         "TS9AS05",
         "TS9AS06",
