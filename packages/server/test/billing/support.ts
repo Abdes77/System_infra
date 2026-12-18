@@ -62,6 +62,7 @@ export async function ensureStandardPlan(): Promise<void> {
         k !== 'notifications.email' &&
         k !== 'notifications.push' &&
         k !== 'records.comments' &&
+        k !== 'records.formulas' &&
         !k.startsWith('print.') &&
         !k.startsWith('inbox.') &&
         k !== 'api.keys' &&

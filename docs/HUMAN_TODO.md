@@ -862,3 +862,9 @@ runs no online steps.
    The timeline block and its composer are not built yet (`autobuild/UI_DEFERRED.md`), so until then
    comments are reachable over the API only.
    - Confirm: a customer with the key calls `comments.list` on a record they can open and gets an answer; one without it gets `NOT_FOUND`.
+12.T07D-1 (from T07DS17; Claude at go-live, not owner work) **Put `records.formulas` in the plans**: the key starts off and is in no plan; Claude adds it at go-live as a staff-app setting (owner rule: the owner gives only keys and the spending yes).
+   Add it to a plan in `tools/seed/platform.mjs` (or grant it to one customer in the admin app, item
+   12.13). The formula editor and the builder forms are not built yet (`autobuild/UI_DEFERRED.md`),
+   so until then formulas are edited through the configuration draft API. Reading computed values
+   (`formulas.plans`, `records.computed`) does not need the key.
+   - Confirm: a customer with the key adds a computed field through `builder.draftApply` and publishes; one without it gets `feature_off`.

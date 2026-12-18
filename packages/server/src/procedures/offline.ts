@@ -40,7 +40,9 @@ function refuseWrite(t: TenantContext, errors: unknown): void {
  * filter still checks against the type as the caller sees it (`filterIssue` with the caller's
  * hidden fields, as `records.list` checks it). A filter stored before one of its fields became
  * hidden from the caller, or was removed, is left out (T21BS05): it would name that field to the
- * caller, and `records.list` refuses it to their device anyway.
+ * caller, and `records.list` refuses it to their device anyway. `ctx.policy` is the policy as the
+ * store applies it (`effectivePolicy`), so a computed field over a hidden input counts as hidden,
+ * and `filterIssue` answers a field computed on read as `records.list` does (T07D merge of main).
  */
 function readableWorkingSets(t: TenantContext, settings: OfflineSettings) {
   const types = new Map(t.schema.types.map((type) => [type.id, type]));
@@ -48,7 +50,9 @@ function readableWorkingSets(t: TenantContext, settings: OfflineSettings) {
     const type = types.get(ws.typeId);
     const policy = type ? readablePolicy(t, ws.typeId) : null;
     if (!type || !policy) return false;
-    return ws.filter === null || filterIssue(type, ws.filter, new Set(policy.hidden)) === null;
+    return (
+      ws.filter === null || filterIssue(t.schema, type, ws.filter, new Set(policy.hidden)) === null
+    );
   });
 }
 

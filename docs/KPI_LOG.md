@@ -926,6 +926,33 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | TSET close (round 4) | K2 | 100 % (12299 of 12299 matrix cases pass, 0 fail) | target met after the merge of main 7b85c570; pnpm kpi:k2 --gate |
 | 2026-12-18 | TSET close (round 4) | KT1 | KT1 median 0.604 ms (200 settings, one tenant, after the first read, median of 20) | target met (at most 5 ms); KT1=1 pnpm test packages/server/test/settings-module/resolver.test.ts; ported tests 10 files, 190 tests pass |
 | 2026-12-18 | TSET close (round 4) | Browser suite | 184 passed, 0 failed in 33.1 min (1,994 s); git diff --stat origin/main...HEAD -- e2e prints nothing | target met; pnpm test:e2e after the merge of main 7b85c570 |
+| 2026-12-17 | T07DS14a | KD1 | create p95 10.30 ms with 10 save fields and 10 rules, 8.56 ms without: 1.74 ms more (300 creates each) | target met |
+| 2026-12-17 | T07DS14a | KD2 | 5025 records per second (20000 records, 3 save fields, 40 slices of 500 in 3.98 s) | target met |
+| 2026-12-17 | T07DS14a | KD3 | list p95 17.83 ms with 5 ready save fields, 17.94 ms without: 99.4 % (5000 records, 200 lists each) | target met |
+| 2026-12-17 | T07DS14a | K4 | 0 failed of 5106; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 29 ms, p95 1395 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | T07DS14a | KD1 | create p95 7.25 ms with 10 save fields and 10 rules, 6.65 ms without: 0.60 ms more (300 creates each) | target met |
+| 2026-12-17 | T07DS14a | KD2 | 5837 records per second (20000 records, 3 save fields, 40 slices of 500 in 3.43 s) | target met |
+| 2026-12-17 | T07DS14a | KD3 | list p95 16.64 ms with 5 ready save fields, 16.21 ms without: 102.6 % (5000 records, 200 lists each) | target met |
+| 2026-12-17 | T07DS14a | K4 | 0 failed of 5102; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 27 ms, p95 1184 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | T07DS14a | KD1 | create p95 8.62 ms with 10 save fields and 10 rules, 6.53 ms without: 2.09 ms more (300 creates each) | target met |
+| 2026-12-17 | T07DS14a | KD2 | 6048 records per second (20000 records, 3 save fields, 40 slices of 500 in 3.31 s) | target met |
+| 2026-12-17 | T07DS14a | KD3 | list p95 15.75 ms with 5 ready save fields, 16.34 ms without: 96.4 % (5000 records, 200 lists each) | target met |
+| 2026-12-17 | T07DS14a | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 27 ms, p95 1534 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | T07DS16 | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 42 ms, p95 2783 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | T07DS16 | KS2 | split of 2000000 records in 4.8 min; longest lock 6 ms | target met; 1001 tenants moved |
+| 2026-12-17 | T07DS16 | K3 | list p95 55.2 ms; total 701.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-17 | S066 | K5 | signup 5.93 s; provisioning 1.09 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-17 | S081 | K6 | navigation p95 78.3 ms; shell 299.18 kB gzip | target met; visited p95 78.3 ms, hovered p95 44.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | T07DS16 | KD1 | create p95 9.61 ms with 10 save fields and 10 rules, 7.80 ms without: 1.82 ms more (300 creates each) | target met |
+| 2026-12-17 | T07DS16 | KD2 | 5066 records per second (20000 records, 3 save fields, 40 slices of 500 in 3.95 s) | target met |
+| 2026-12-17 | T07DS16 | KD3 | list p95 19.74 ms with 5 ready save fields, 20.62 ms without: 95.8 % (5000 records, 200 lists each) | target met |
+| 2026-12-17 | T07DS16 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 35 ms, p95 1914 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | T07DS16 | K3 | list p95 40.1 ms; total 635.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-17 | S066 | K5 | signup 4.79 s; provisioning 1 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-17 | S081 | K6 | navigation p95 52.8 ms; shell 299.18 kB gzip | target met; visited p95 52.8 ms, hovered p95 31.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-17 | T07DS16 | KD1 | create p95 8.81 ms with 10 save fields and 10 rules, 7.40 ms without: 1.41 ms more (300 creates each) | target met |
+| 2026-12-17 | T07DS16 | KD2 | 5622 records per second (20000 records, 3 save fields, 40 slices of 500 in 3.56 s) | target met |
+| 2026-12-17 | T07DS16 | KD3 | list p95 17.41 ms with 5 ready save fields, 17.14 ms without: 101.6 % (5000 records, 200 lists each) | target met |
 | 2026-12-18 | T09DS05 | K6 | navigation p95 45.7 ms; shell 298.94 kB gzip | target met; visited p95 45.7 ms, hovered p95 42 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | T09DS05 | KS2 | split of 2000000 records in 4.4 min; longest lock 7 ms | target met; 1001 tenants moved |
 | 2026-12-18 | T09DS05 | K3 | list p95 60.3 ms; total 650.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |

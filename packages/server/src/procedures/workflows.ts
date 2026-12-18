@@ -42,7 +42,7 @@ import { ForbiddenError, type Json, type TenantDb, ValidationError } from '@erp/
 import { grantsOf } from '@erp/permissions';
 import { getUserRoleIds } from '@erp/permissions/server';
 import { NotFoundError } from '@erp/records';
-import type { SchemaView } from '@erp/records/model';
+import { effectivePolicy, type SchemaView } from '@erp/records/model';
 import {
   type LocalizedText,
   type WorkflowBody,
@@ -175,7 +175,10 @@ export function workflowCheck(input: WorkflowCheckInput): {
   const effective = effectiveConfig(draft);
   const whole = toSchemaView(effective);
   const exempt = holder === null || unchangedTemplate(draft, effective, id, body);
-  const hidden = hiddenFor(holder ?? NOBODY);
+  // The holder's policy as the record store and the publish check apply it on this schema
+  // (permissions.md §3.10): a computed field over a field hidden from the holder is hidden too.
+  const seen = holder ?? NOBODY;
+  const hidden = hiddenFor({ policy: effectivePolicy(seen.policy, whole) });
   const schema = exempt ? whole : visibleSchema(whole, hidden);
   const issues: WorkflowIssue[] = workflowFormulaIssues(schema, body, exempt ? {} : { hidden });
 

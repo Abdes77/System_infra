@@ -109,8 +109,17 @@ const fullField = {
   targetTypeId: TYPE,
   unique: true,
   onDelete: 'block' as const,
-  autoNumber: { prefix: 'INV-', digits: 6 },
+  autoNumber: {
+    prefix: 'INV-',
+    digits: 6,
+    pattern: '{YYYY}-{####}',
+    dateFieldId: FIELD,
+    perFieldId: FIELD,
+  },
   orgUnitDefault: 'creator' as const,
+  computed: { formula: 'amount * 2', stored: true },
+  defaultValue: { formula: 'TODAY()' },
+  showWhen: { formula: 'amount > 0' },
 };
 const condition = {
   v: 1,
@@ -123,6 +132,7 @@ const FULL = {
     storage: 'table',
     table: 'invoices',
     labelFieldId: FIELD,
+    rules: [{ id: id(5), check: 'amount >= 0', message: { en: 'Not negative' }, fieldId: FIELD }],
   },
   field: fullField,
   nav_item: {
