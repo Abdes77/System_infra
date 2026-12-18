@@ -95,12 +95,18 @@
       "review": "applied"
     },
     "TKNWS12": {
-      "status": "todo",
-      "attempts": 0
+      "status": "blocked",
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "partial_work": "autobuild/failed/TKNWS12.patch",
+      "reason": "it failed every attempt and its one rescue. Last failure: \"test -z \"$(git diff --stat origin/main -- e2e apps packages/blocks packages/blocks-staff packages/ui packages/builder)\"\" exited with code 1 (twice in a row). Last output:",
+      "blocked_at": "2026-12-18T05:39:55Z"
     },
     "TKNWS13": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TKNWS12, which was not built"
     }
   },
   "known": [
@@ -119,5 +125,13 @@
     "TKNWS13"
   ],
   "watchdog": "trig_012TjoDa5K7PK9ENYvgJKbqq",
-  "runner_started_at": "2026-12-17T11:10:00Z"
+  "runner_started_at": "2026-12-17T11:10:00Z",
+  "last_failure": {
+    "id": "TKNWS12",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "\"test -z \"$(git diff --stat origin/main -- e2e apps packages/blocks packages/blocks-staff packages/ui packages/builder)\"\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/TKNWS12.build.2.log",
+    "at": "2026-12-18T05:39:55Z"
+  }
 }
