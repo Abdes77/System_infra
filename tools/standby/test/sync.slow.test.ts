@@ -1,0 +1,219 @@
+// Keeping a standby in step (tools/standby/sync.mjs, docs/design/part-31.md 2.5) on two private
+// clusters set up by `standbyInit`: a range-partitioned parent made on both sides, as a migration
+// would, is published by a sync and its rows copied; a part made on the primary appears on the
+// standby after a sync, with the primary part's row security, and a part the primary dropped
+// disappears; a sequence advanced on the primary is at least as far on the standby after a sync;
+// a table that cannot be published stops the sync before the publication changes; a sync with
+// nothing to do changes nothing.
+import postgres from 'postgres';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { loadStandbyConfig } from '../config.mjs';
+import { waitFor } from '../pg-local.mjs';
+import { standbyInit } from '../setup.mjs';
+import { publishedTables, standbySync, subscriptionName } from '../sync.mjs';
+import { tableDigests } from '../tables.mjs';
+import { usePair } from './support.ts';
+
+const CASE_MS = 180_000;
+const INIT_MS = 180_000;
+const COPY_MS = 120_000;
+const pair = usePair();
+
+function config() {
+  const p = pair();
+  return loadStandbyConfig({ ...p.primaryEnv, ...p.standbyVars });
+}
+
+function mainPair() {
+  const c = config();
+  const p = c.pairs.find((x) => x.name === 'main');
+  if (!p) throw new Error('no pair main');
+  return { p, clean: c.clean };
+}
+
+async function withSql<T>(url: string, run: (sql: postgres.Sql) => Promise<T>): Promise<T> {
+  const sql = postgres(url, { max: 1, connect_timeout: 5, prepare: false, onnotice: () => {} });
+  try {
+    return await run(sql);
+  } finally {
+    await sql.end({ timeout: 1 });
+  }
+}
+
+/** Runs `text` as erp_migrator (as a migration does) on `side`. */
+async function asMigrator(side: 'a' | 'b', text: string) {
+  return pair()[side].query('erp', `set role erp_migrator; ${text}; reset role`);
+}
+
+async function digestOf(side: 'a' | 'b', table: string) {
+  return withSql(pair()[side].url('erp', 'replicator'), (sql) => tableDigests(sql, [table]));
+}
+
+async function partsOf(side: 'a' | 'b') {
+  const rows = await pair()[side].query(
+    'erp',
+    `select c.relname as name, pg_get_expr(c.relpartbound, c.oid) as bound,
+            c.relrowsecurity as rls, c.relforcerowsecurity as force,
+            (select count(*)::int from pg_policy p where p.polrelid = c.oid) as policies
+       from pg_inherits i join pg_class c on c.oid = i.inhrelid
+      where i.inhparent = 'synth.events'::regclass order by 1`,
+  );
+  return rows.map((r) => ({ ...r }));
+}
+
+async function sequenceValue(side: 'a' | 'b', name: string): Promise<bigint> {
+  const [row] = await pair()[side].query(
+    'erp',
+    `select coalesce(last_value, 0)::text as v from pg_sequences
+      where schemaname || '.' || sequencename = '${name}'`,
+  );
+  return BigInt(row?.v ?? '-1');
+}
+
+beforeAll(async () => {
+  const { p, clean } = mainPair();
+  await standbyInit({ pairs: [p], clean }, { log: () => {}, timeoutMs: COPY_MS });
+  const migration = `
+    create schema synth;
+    create table synth.events (
+      tenant_id uuid not null,
+      id bigint generated always as identity,
+      at timestamptz not null,
+      note text,
+      primary key (tenant_id, id, at)
+    ) partition by range (at);
+    create table synth.events_2026_01 partition of synth.events
+      for values from ('2026-01-01 00:00+00') to ('2026-02-01 00:00+00');
+    create sequence synth.tickets`;
+  await Promise.all([asMigrator('a', migration), asMigrator('b', migration)]);
+  await asMigrator(
+    'a',
+    `insert into synth.events (tenant_id, at, note)
+       select gen_random_uuid(), timestamptz '2026-01-01 00:00+00' + i * interval '1 hour', 'n' || i
+         from generate_series(1, 30) i`,
+  );
+}, INIT_MS);
+
+describe('standbySync', () => {
+  it(
+    'publishes a new partitioned parent and copies the rows it holds',
+    async () => {
+      const { p, clean } = mainPair();
+      const lines: string[] = [];
+      const result = await standbySync(p, { log: (l: string) => lines.push(l), clean });
+      expect(result).toEqual({
+        partsCreated: [],
+        partsDropped: [],
+        tablesAdded: ['synth.events'],
+        sequencesSet: ['synth.events_id_seq'],
+      });
+      expect(lines).toEqual([
+        'standby sync main: 0 part(s) created, 0 dropped, 1 table(s) added, 1 sequence(s) set',
+      ]);
+      expect(await withSql(p.primaryUrl, (sql) => publishedTables(sql))).toContain('synth.events');
+      const want = await digestOf('a', 'synth.events');
+      expect(want['synth.events']?.rows).toBe(30);
+      await waitFor(
+        async () => JSON.stringify(await digestOf('b', 'synth.events')) === JSON.stringify(want),
+        { timeoutMs: COPY_MS, label: 'the rows of synth.events on the standby' },
+      );
+      expect(await sequenceValue('b', 'synth.events_id_seq')).toBe(30n);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'makes a part the primary made, with its row security, and drops one the primary dropped',
+    async () => {
+      const { p, clean } = mainPair();
+      await asMigrator(
+        'a',
+        `create table synth.events_2026_02 partition of synth.events
+           for values from ('2026-02-01 00:00+00') to ('2026-03-01 00:00+00');
+         alter table synth.events_2026_02 enable row level security;
+         alter table synth.events_2026_02 force row level security;
+         create policy only_one on synth.events_2026_02 for all to public
+           using (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)`,
+      );
+      const created = await standbySync(p, { clean });
+      expect(created.partsCreated).toEqual(['synth.events_2026_02']);
+      expect(created.partsDropped).toEqual([]);
+      expect(created.tablesAdded).toEqual([]);
+      expect(await partsOf('b')).toEqual(await partsOf('a'));
+      const [policy] = await pair().b.query(
+        'erp',
+        `select polname, pg_get_expr(polqual, polrelid) as qual from pg_policy
+          where polrelid = 'synth.events_2026_02'::regclass`,
+      );
+      expect(policy?.polname).toBe('only_one');
+      expect(policy?.qual).toMatch(/app\.tenant_id/);
+
+      // A row of the new part streams into it.
+      await asMigrator(
+        'a',
+        `insert into synth.events (tenant_id, at, note)
+           values (gen_random_uuid(), '2026-02-10 00:00+00', 'feb')`,
+      );
+      await waitFor(
+        async () =>
+          (await pair().b.query('erp', "select 1 from synth.events_2026_02 where note = 'feb'"))
+            .length === 1,
+        { timeoutMs: COPY_MS, label: 'the February row on the standby' },
+      );
+
+      await asMigrator('a', 'drop table synth.events_2026_01');
+      const dropped = await standbySync(p, { clean });
+      expect(dropped.partsCreated).toEqual([]);
+      expect(dropped.partsDropped).toEqual(['synth.events_2026_01']);
+      expect((await partsOf('b')).map((r) => r.name)).toEqual(['events_2026_02']);
+      // The hash parts of tenant.records_v2 are left alone.
+      const [v2] = await pair().b.query(
+        'erp',
+        "select count(*)::int as n from pg_inherits where inhparent = 'tenant.records_v2'::regclass",
+      );
+      expect(v2?.n).toBe(32);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'sets a sequence the primary advanced, and only when the primary is further',
+    async () => {
+      const { p, clean } = mainPair();
+      await pair().a.query('erp', "select setval('synth.tickets', 5000)");
+      await pair().b.query('erp', "select setval('synth.events_id_seq', 900)");
+      const result = await standbySync(p, { clean });
+      expect(result.sequencesSet).toEqual(['synth.tickets']);
+      expect(await sequenceValue('b', 'synth.tickets')).toBeGreaterThanOrEqual(5000n);
+      expect(await sequenceValue('b', 'synth.events_id_seq')).toBe(900n);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'stops before the publication changes when a table cannot be published, and changes nothing with nothing to do',
+    async () => {
+      const { p, clean } = mainPair();
+      await asMigrator('a', 'create table synth.keyless (v text)');
+      const before = await withSql(p.primaryUrl, (sql) => publishedTables(sql));
+      try {
+        await expect(standbySync(p, { clean })).rejects.toThrow(/synth\.keyless: no primary key/);
+        expect(await withSql(p.primaryUrl, (sql) => publishedTables(sql))).toEqual(before);
+      } finally {
+        await asMigrator('a', 'drop table synth.keyless');
+      }
+      expect(await standbySync(p, { clean })).toEqual({
+        partsCreated: [],
+        partsDropped: [],
+        tablesAdded: [],
+        sequencesSet: [],
+      });
+      const [sub] = await pair().b.query(
+        'erp',
+        `select subenabled from pg_subscription where subname = '${subscriptionName('main')}'`,
+      );
+      expect(sub?.subenabled).toBe(true);
+    },
+    CASE_MS,
+  );
+});

@@ -3,12 +3,14 @@
 // database URL variable, a SWITCH_ value, VERCEL_TOKEN and the heartbeat address; every refusal of
 // `loadStandbyConfig`, every line through `standbyCleaner` and every error through `cleanError`
 // must then carry neither the marker (as written or percent-encoded) nor any `postgres://` text.
-// Later steps add their commands to this file.
+// Later steps add their commands to this file; TS7AS03 added standby:check and standby:init.
 import { randomBytes } from 'node:crypto';
 import postgres from 'postgres';
 import { describe, expect, it } from 'vitest';
 import { loadStandbyConfig } from '../config.mjs';
+import { runCheck } from '../roles.mjs';
 import { cleanError, StandbyConfigError, StandbyError, standbyCleaner } from '../secrets.mjs';
+import { runInit } from '../setup.mjs';
 
 const hex = randomBytes(8).toString('hex');
 /** The marker as a password: with characters that a URL must percent-encode. */
@@ -162,5 +164,51 @@ describe('no secret in the output of the standby configuration (KSB5)', () => {
       expect((out as Error & { cause?: unknown }).cause).toBeUndefined();
       expect(out.code).toBe(e instanceof StandbyError ? 'SYNC' : 'FAILED');
     }
+  });
+});
+
+// TS7AS03: the two commands against unreachable databases (127.0.0.1:1 and :2 refuse at once), every
+// URL carrying the marker password. Each prints why it stopped, and nothing of a URL or password.
+describe('no secret in the output of standby:check and standby:init (KSB5)', () => {
+  it('standby:check names every unreachable side without a secret and exits 1', async () => {
+    const lines: string[] = [];
+    expect(await runCheck({ env: env(), log: (l: string) => lines.push(l) })).toBe(1);
+    expect(lines).toHaveLength(6);
+    for (const name of ['platform', 'main', 'b']) {
+      for (const side of ['primary', 'standby']) {
+        expect(lines.some((l) => l.startsWith(`${name} ${side}: not reachable`))).toBe(true);
+      }
+    }
+    for (const line of lines) assertClean(line, line);
+  });
+
+  for (const argv of [
+    [],
+    ['--names', 'main'],
+    ['--names=main,b', '--rebuild'],
+    ['--names', 'zz'],
+  ]) {
+    it(`standby:init ${argv.join(' ')} stops with a clean message and exits 1`, async () => {
+      const lines: string[] = [];
+      expect(await runInit({ argv, env: env(), log: (l: string) => lines.push(l) })).toBe(1);
+      expect(lines.length).toBeGreaterThan(0);
+      expect(lines.at(-1)).toMatch(/^standby:init failed: /);
+      for (const line of lines) assertClean(line, line);
+    });
+  }
+
+  it('standby:init with a bad option prints the usage only and exits 2', async () => {
+    const lines: string[] = [];
+    expect(
+      await runInit({
+        argv: [`--names`, '--x', ENCODED],
+        env: env(),
+        log: (l: string) => lines.push(l),
+      }),
+    ).toBe(2);
+    expect(
+      await runInit({ argv: [`--pw=${MARKER}`], env: env(), log: (l: string) => lines.push(l) }),
+    ).toBe(2);
+    for (const line of lines) assertClean(line, line);
   });
 });
