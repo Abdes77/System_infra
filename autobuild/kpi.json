@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "1877 cases, 0 failed; tenant tables covered 81 of 81; tenant procedures covered 174 of 174; tenant jobs covered 38 of 38"
+    "detail": "1728 cases, 0 failed; tenant tables covered 74 of 74; tenant procedures covered 153 of 153; tenant jobs covered 36 of 36"
   },
   "K2": {
     "value": 100,
@@ -12,31 +12,31 @@
     "detail": "12524 of 12524 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 4744)"
   },
   "K3": {
-    "value": 44.6,
+    "value": 47.7,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 44.6 ms, grouped total 631.8 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 44.6 ms; page 21 p95 44.4 ms; count and money sum by status 631.8 ms; count by month 475.8 ms; pages found by walk1 231)"
+    "detail": "list p95 47.7 ms, grouped total 487.4 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 47.7 ms; page 21 p95 43.5 ms; count and money sum by status 487.4 ms; count by month 441.9 ms; pages found by walk1 231)"
   },
   "K4": {
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5106 requests (60/s over 85 s; A 741, B 4365; latency p50 28 ms, p95 1351 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 67 open request(s) in 692 ms; jobs: 1531 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 190 rows, 0301_record_links 258 rows"
+    "detail": "0 failed of 5113 requests (60/s over 85 s; A 842, B 4271; latency p50 54 ms, p95 1642 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 102 open request(s) in 1055 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 190 rows, 0301_record_links 258 rows"
   },
   "K5": {
-    "value": 5.03,
+    "value": 5.87,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 5.03 s end to end, provisioning 0.99 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 5.87 s end to end, provisioning 3.23 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 80.5,
-      "shellKb": 303.7
+      "navP95Ms": 58.8,
+      "shellKb": 303.71
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 80.5 ms (visited 80.5 ms over 60, hovered 43.9 ms over 20, 7 pages); shell 303.7 kB gzip (production build)"
+    "detail": "navigation p95 58.8 ms (visited 58.8 ms over 60, hovered 40.3 ms over 20, 7 pages); shell 303.71 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -51,10 +51,10 @@
     "notBuilt": "S065"
   },
   "KF1": {
-    "value": 23.3,
+    "value": 19.7,
     "target": "p95 <= 200 ms at 5,000 tenants",
     "pass": true,
-    "detail": "p95 at 5,000: first page 3.4 ms, search 23.3 ms, filtered next page 4.3 ms; at 50,000 (no target): first page 7 ms, search 128.7 ms, filtered next page 9.9 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 28 at 5,000; page 50"
+    "detail": "p95 at 5,000: first page 3.2 ms, search 19.7 ms, filtered next page 4.6 ms, health next page 7.4 ms; at 50,000 (no target): first page 5.7 ms, search 138 ms, filtered next page 10.2 ms, health next page 21.9 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 28 at 5,000; page 50"
   },
   "KJ1": {
     "value": {
@@ -107,5 +107,11 @@
         "seconds": 1.4
       }
     }
+  },
+  "KF2": {
+    "value": 2,
+    "target": "all 5,000 tenants refreshed within 10 ticks of one minute; no tick over its budget",
+    "pass": true,
+    "detail": "3599 of 3599 active tenants refreshed in 2 ticks (2 simulated minutes); slowest tick 1 6074.6 ms of its 8000 ms budget (isolation+rules+credits+health); no tick over its budget; isolation check on tick 1: probe 129 ms (part 149.3 ms, 1 database(s)); pages per tick 32/14, rows per tick 3200/1400; configurations: every fleet tenant holds a real published configuration copied from one provisioned by commitVersion, 3599 snapshots carry its version"
   }
 }

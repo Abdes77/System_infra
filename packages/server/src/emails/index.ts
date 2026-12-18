@@ -20,6 +20,11 @@ import {
   type NotificationEmailProps,
   notificationSubject,
 } from './notification.tsx';
+import {
+  PlatformNoticeEmail,
+  type PlatformNoticeEmailProps,
+  platformNoticeSubject,
+} from './platform-notice.tsx';
 import { PortalCodeEmail, type PortalCodeEmailProps, portalCodeSubject } from './portal-code.tsx';
 import {
   PortalInvitationEmail,
@@ -39,8 +44,10 @@ import {
 } from './staff-access.tsx';
 import { TestEmail, type TestEmailProps, testSubject } from './test-message.tsx';
 
+/** The address check of the sending code (tenant mail, workflow emails), for other senders. */
+export { plausibleAddress } from '../email/sender.ts';
 export { serviceCreditText } from './service-credit.tsx';
-export { emailText } from './text.ts';
+export { catalogText, emailText, type TextCatalog } from './text.ts';
 export type {
   DigestEmailProps,
   DomainFailedEmailProps,
@@ -48,6 +55,7 @@ export type {
   DomainNoticeKind,
   InvitationEmailProps,
   NotificationEmailProps,
+  PlatformNoticeEmailProps,
   PortalCodeEmailProps,
   PortalInvitationEmailProps,
   SendingPausedEmailProps,
@@ -135,6 +143,17 @@ export function domainNoticeMessage(
   props: DomainNoticeEmailProps,
 ): Promise<EmailContent> {
   return message(to, domainNoticeSubject(props), createElement(DomainNoticeEmail, props));
+}
+
+/**
+ * A notice to platform staff (an alert), ready for `sendEmail` as platform mail; every word but
+ * the "or open this link" line is the caller's.
+ */
+export function platformNoticeMessage(
+  to: string,
+  props: PlatformNoticeEmailProps,
+): Promise<EmailContent> {
+  return message(to, platformNoticeSubject(props.title), createElement(PlatformNoticeEmail, props));
 }
 
 /** The sign-in code email of a portal, ready for `sendEmail`. */

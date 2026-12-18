@@ -4,7 +4,7 @@
 //
 // - outputs `done` past `expires_at` and not attached to a record: the bytes first, then the
 //   rows. `objectStore().remove` of each file, then one `ctx.commit` sets `deleted_at` on their
-//   `file_objects` rows and the state `expired`. A removal that fails leaves its row `done`, so
+//   `file_objects` rows (kind `print_output` or `report_export`) and the state `expired`. A removal that fails leaves its row `done`, so
 //   the next run tries again; a row is never `expired` while its bytes may still be stored;
 // - `failed` rows that still hold a `file_id` (a run may have written the object before it
 //   failed, or a stuck run was failed below): the bytes removed, the `file_objects` row (if any)
@@ -25,7 +25,7 @@
 import type { Json, TenantReadTx, TenantWriteTx } from '@erp/db';
 import { defineJob, defineSchedule, type JobContext, type JobResult, jobByName } from '@erp/jobs';
 import { objectStore } from '../adapters/object-store.ts';
-import { ATTACHMENT_KIND, PRINT_OUTPUT_KIND } from '../print/outputs.ts';
+import { ATTACHMENT_KIND, PRINT_OUTPUT_KIND, REPORT_EXPORT_KIND } from '../print/outputs.ts';
 
 export const PRINT_OUTPUTS_CLEANUP_JOB = 'print.outputs.cleanup';
 /** The most rows one run changes. */
@@ -36,6 +36,9 @@ export const OUTPUT_STUCK_SECONDS = 3600;
 export const PRINT_TIMEOUT_CODE = 'print_timeout';
 /** An attach whose first step is older than this many seconds and held by no record is undone. */
 export const ATTACH_STUCK_SECONDS = 3600;
+
+/** The kinds of a made file: a print's PDF and a report's export, removed alike. */
+const MADE_FILE_KINDS: readonly string[] = [PRINT_OUTPUT_KIND, REPORT_EXPORT_KIND];
 
 /** What one run changed, per rule. */
 export interface OutputsCleanupCounts {
@@ -236,9 +239,9 @@ async function applySlice(
   if (removedFiles.length > 0) {
     await tx.query(
       `update tenant.file_objects set deleted_at = now()
-        where tenant_id = $1::uuid and id = any($2::uuid[]) and kind = $3
+        where tenant_id = $1::uuid and id = any($2::uuid[]) and kind = any($3::text[])
           and deleted_at is null`,
-      [tx.tenantId, removedFiles, PRINT_OUTPUT_KIND],
+      [tx.tenantId, removedFiles, MADE_FILE_KINDS],
     );
   }
   if (expired.length > 0) {
