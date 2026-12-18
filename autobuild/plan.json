@@ -367,8 +367,8 @@
       }
     },
     {
-      "id": "TS6AS07",
-      "title": "TENANT_MOVING in both APIs and its catalog text",
+      "id": "TS6AS07a",
+      "title": "TENANT_MOVING in both APIs and its catalog text (corrected protect list)",
       "milestone": "M3",
       "kind": "build",
       "model": "sonnet",
@@ -382,11 +382,11 @@
       ],
       "checks": [
         "test -z \"$(git status --porcelain -- apps)\"",
-        "! (git status --porcelain -- packages | grep -E '\\.tsx$' | grep -v '/test/' | grep -v 'packages/runtime/src/render/OpenPageProvider.tsx' | grep -q .)"
+        "! (git status --porcelain -- packages | grep -E '\\.tsx$' | grep -v '/test/' | grep -v 'packages/runtime/src/render/OpenPageProvider.tsx' | grep -q .)",
+        "test -z \"$(git diff -U0 -- packages/api-contract/test | grep -E '^-[^-]' )\""
       ],
       "protect": [
         "packages/db",
-        "packages/api-contract/test",
         "packages/server/test/contract",
         "apps"
       ],
@@ -438,7 +438,7 @@
       "why": "The integrate step of the track: seams across eight steps and repairs on the credential path need judgment; it reads only the review reports and the open items, which keeps it short; Opus review at high.",
       "depends_on": [
         "TS6AS06",
-        "TS6AS07",
+        "TS6AS07a",
         "TS6AS08"
       ],
       "covers": [
@@ -480,7 +480,7 @@
       "depends_on": [
         "TS6AS02",
         "TS6AS06",
-        "TS6AS07"
+        "TS6AS07a"
       ],
       "covers": [
         "Q30.12"
