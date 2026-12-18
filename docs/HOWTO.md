@@ -384,6 +384,69 @@ server code: check `egress-only` fails on them. A new vendor adapter at a fixed 
 platform itself chooses is an entry with a reason in `tools/checks/egress-allow.json`. Test with the
 fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 
+## Add an integration adapter
+
+An integration adapter pushes a record's mapped fields to an outside CRM (design part 37 M2). It
+is two files on a connector, and HubSpot is the example to copy
+(`packages/server/src/connectors/types/hubspot.ts` and
+`packages/server/src/integrations/adapters/hubspot.ts`). Do these steps.
+
+1. **The connector.** Write `packages/server/src/connectors/types/<vendor>.ts` as in "Add a
+   connector": a fixed host, a feature key `integrations.<vendor>` (new in
+   `packages/config/src/features.ts`, off; add it to the key list of
+   `packages/api-contract/test/contract.test.ts`; the test plans of `packages/server/src/testing.ts`
+   and `packages/server/test/billing/support.ts` already leave out `integrations.*`), the token as a
+   secret sent only as `{{secret:<name>}}`, and one operation per vendor call the adapter makes
+   (search, create, update, and the account call as the connector's `test`). Each `build` writes
+   its body with `JSON.stringify`, puts ids in the path with `encodeURIComponent` after checking
+   their shape, and names `policy: { timeoutMs }`. Each `read` returns ids only (`{ id }` or
+   `{ total, ids }`), never a vendor's text or a property of its objects. Add one line to
+   `connectors/types/index.ts` and its export to `connectors/index.ts`. Labels are catalog keys
+   `connectors:<vendor>.*` in `packages/i18n/locales/en.json` (then `pnpm i18n:test-language`):
+   the connector's name, settings, secrets, operations and their inputs, and the adapter's objects
+   and fields; `packages/server/test/connectors/registry.test.ts` checks them and lists the
+   registered connectors.
+2. **The adapter.** Write `packages/server/src/integrations/adapters/<vendor>.ts` with
+   `defineAdapter({ key, connector, objects, push })` and add one import line to
+   `integrations/adapters/index.ts` (the only way production code and tests reach adapters). Each
+   object (`AdapterObject` of `integrations/adapter.ts`) names its `fields` (`required` ones
+   included), `customTargets` (an anchored pattern of the vendor's own field names a mapping may
+   target, data not code), `match` (`email_or_phone` for a person found by address,
+   `external_id` for an object found only by the id an earlier push stored) and, for an object
+   that needs another first (a deal its contact), `parent: { prefix, object }`: targets
+   `<prefix>.<field>` belong to the parent, and `push` upserts it first (`splitPrefixed` of
+   `integrations/common.ts`). `maxCalls` is the most calls one push of the object can make, its
+   parent's included; each operation's `timeoutMs` keeps `maxCalls × timeoutMs ≤ 15000`.
+3. **`push`.** A person goes through `upsertByEmailOrPhone` of `integrations/common.ts` (known id,
+   a 404 falls back to the search, exact match only, else create). A vendor's own conflict answer
+   (HubSpot's 409 on a create) is handled around it: search again and update the hit, never
+   create a second object. An object matched by `external_id` updates the known id; only when
+   `options.recovering` is true (an earlier attempt may have created it) may it search and adopt
+   an exact single hit, never on a first push. Every failure is `failureOf(result)` (or
+   `outputOf`), so its code is `http_<status>` or a gate code, lasting or passing, and never the
+   vendor's text.
+4. **The fake.** Add the vendor's routes to `ROUTES` of
+   `packages/server/test/integrations/fake-vendors.ts`, keyed by its host: its answers, its
+   conflict and not-found answers, and a `401` without the bearer header. Tests use `failNext`,
+   `seedExisting`, `setOffline` and `requestsTo`.
+5. **The tests.** Add a `describe('<Vendor>')` to
+   `packages/server/test/integrations/adapters.test.ts`, every case titled `<Vendor>: …` (the plan
+   counts them): create, update by match, a later push by known id, a known id answered 404, the
+   vendor's failures (401, 403, 404, 422, 429 with `retry-after`, 503, offline), the connection test
+   call, each object's own rules, and `maxCalls × timeoutMs ≤ 15000` for every operation. Each case
+   asserts the requests the fake received (method, path, body, the bearer header the gate filled)
+   and that the token is in no result and no `connector_calls` row.
+6. **The live test.** Write `packages/server/test/live/integrations-<vendor>.live.test.ts` on the
+   shape of `slack.live.test.ts`, skipped without `LIVE_<VENDOR>_TOKEN` (add it to `.env.example`),
+   and a line in `docs/HUMAN_TODO.md` section 9: the test account, the token's scopes, the variable
+   and `pnpm test:live integrations-<vendor>`.
+7. **Records.** A file ported from the owner's Customer-Support repository gets a `THIRD_PARTY.md`
+   row (file, source URL and branch, commit, "owner's own code", changes); vendor words such as
+   `contact`, `deal` and `company` are allowed only in the files `tools/checks/no-crm-code.mjs`
+   excepts (TINTS04: `packages/server/src/integrations/adapters/**` and
+   `packages/server/src/connectors/types/{hubspot,gohighlevel,housecall-pro}.ts`); a new vendor
+   file elsewhere needs that check changed first, with its own review.
+
 ## Commands
 
 | Command | Does |

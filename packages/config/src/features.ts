@@ -189,6 +189,11 @@ export const FEATURES = [
     description:
       'Staff may restore this one tenant to a past moment (preview, start, the staff job, the command); off unless staff switch it on for the tenant',
   },
+  {
+    key: 'integrations.hubspot',
+    description:
+      'The hubspot connector: pushes mapped record fields to HubSpot contacts and deals with a private app token; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

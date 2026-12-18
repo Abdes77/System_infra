@@ -2,6 +2,7 @@
 // each registers its adapter, and re-exports the registry's reading side. Production code
 // (`integrations/jobs.ts`, `procedures/integrations.ts`) and tests import the adapters from here
 // only. TINTS05 to TINTS07 add one import line each.
+import './hubspot.ts';
 
 export {
   adapterForConnector,

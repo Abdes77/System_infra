@@ -2069,6 +2069,83 @@
         }
       }
     },
+    "hubspot": {
+      "name": "HubSpot",
+      "settings": {
+        "portalId": "Account ID (optional)"
+      },
+      "secrets": {
+        "token": "Private app token"
+      },
+      "outputs": {
+        "id": "HubSpot ID",
+        "total": "Number found"
+      },
+      "operations": {
+        "search_contacts": {
+          "label": "Find a contact",
+          "property": "Search by",
+          "value": "Value"
+        },
+        "create_contact": {
+          "label": "Create a contact",
+          "properties": "Properties (JSON)"
+        },
+        "update_contact": {
+          "label": "Update a contact",
+          "id": "Contact ID",
+          "properties": "Properties (JSON)"
+        },
+        "search_deals": {
+          "label": "Find a deal",
+          "property": "Property name",
+          "value": "Value"
+        },
+        "create_deal": {
+          "label": "Create a deal",
+          "properties": "Properties (JSON)"
+        },
+        "update_deal": {
+          "label": "Update a deal",
+          "id": "Deal ID",
+          "properties": "Properties (JSON)"
+        },
+        "account": {
+          "label": "Read the account"
+        }
+      },
+      "objects": {
+        "contacts": {
+          "label": "Contacts",
+          "fields": {
+            "email": "Email",
+            "firstname": "First name",
+            "lastname": "Last name",
+            "phone": "Phone number",
+            "mobilephone": "Mobile phone number",
+            "address": "Street address",
+            "city": "City",
+            "state": "State or region",
+            "zip": "Postal code",
+            "country": "Country",
+            "company": "Company name",
+            "website": "Website URL",
+            "jobtitle": "Job title"
+          }
+        },
+        "deals": {
+          "label": "Deals",
+          "fields": {
+            "dealname": "Deal name",
+            "amount": "Amount",
+            "closedate": "Close date",
+            "pipeline": "Pipeline",
+            "dealstage": "Deal stage",
+            "description": "Description"
+          }
+        }
+      }
+    },
     "menu": "Connections",
     "title": "Connections",
     "intro": "Connections let this workspace talk to outside systems. Add a connection, set its secrets and test it. Secrets can be set or cleared but never read back.",

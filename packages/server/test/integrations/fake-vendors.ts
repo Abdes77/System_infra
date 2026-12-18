@@ -34,8 +34,90 @@ export interface VendorState {
 /** Answers one request to a vendor host. */
 export type VendorRoute = (req: RecordedRequest, vendor: VendorState) => TestReply;
 
+// ---------- HubSpot (TINTS05) ----------
+// Ported from the HubSpot part of the source's `testing/fake-crms.ts` (`hubspotRoute`): the
+// account call, the contact search (one `EQ` filter, the first hit and the total), the create
+// that answers `409` "Contact already exists. Existing ID: <n>" for an email it has, and the
+// update that answers `404` for an id it does not have. Deals are new: search, create and update
+// on the same pattern. Objects are kept as `{ properties }` under the kinds `contacts` and `deals`
+// (`seedExisting(HUBSPOT_FAKE_HOST, 'contacts', { properties: { email } })`). Not ported: the
+// OAuth token answer and notes.
+
+export const HUBSPOT_FAKE_HOST = 'api.hubapi.com';
+/** The portal id the fake's account call answers with. */
+export const HUBSPOT_FAKE_PORTAL = 4242;
+
+const propsOf = (object: Body | undefined): Body =>
+  object?.properties !== null && typeof object?.properties === 'object'
+    ? (object.properties as Body)
+    : {};
+
+const hubspotRoute: VendorRoute = (req, vendor) => {
+  // HubSpot refuses a call without a bearer token as the source's fake answered for a bad one.
+  if (!/^Bearer \S+$/.test(req.headers.authorization ?? '')) {
+    return json(401, {
+      status: 'error',
+      message: 'Authentication credentials not found.',
+      category: 'INVALID_AUTHENTICATION',
+    });
+  }
+  const path = req.path;
+  const body = bodyOf(req) ?? {};
+  if (req.method === 'GET' && path === '/account-info/v3/details') {
+    return json(200, {
+      portalId: HUBSPOT_FAKE_PORTAL,
+      accountType: 'STANDARD',
+      timeZone: 'US/Central',
+    });
+  }
+  const search = /^\/crm\/v3\/objects\/(contacts|deals)\/search$/.exec(path);
+  if (req.method === 'POST' && search !== null) {
+    const groups = Array.isArray(body.filterGroups) ? (body.filterGroups as Body[]) : [];
+    const filters = Array.isArray(groups[0]?.filters) ? (groups[0]?.filters as Body[]) : [];
+    const filter = filters[0] ?? {};
+    const found = [...vendor.objects(search[1] ?? '').entries()].filter(
+      ([, object]) => propsOf(object)[String(filter.propertyName)] === filter.value,
+    );
+    const limit = typeof body.limit === 'number' ? body.limit : 10;
+    return json(200, {
+      total: found.length,
+      results: found.slice(0, limit).map(([id, object]) => ({ id, ...object })),
+    });
+  }
+  const kind = /^\/crm\/v3\/objects\/(contacts|deals)$/.exec(path)?.[1];
+  if (req.method === 'POST' && kind !== undefined) {
+    const props = propsOf(body);
+    const objects = vendor.objects(kind);
+    if (kind === 'contacts' && props.email !== undefined) {
+      const clash = [...objects.entries()].find(([, c]) => propsOf(c).email === props.email);
+      if (clash !== undefined) {
+        return json(409, {
+          status: 'error',
+          message: `Contact already exists. Existing ID: ${clash[0]}`,
+          category: 'CONFLICT',
+        });
+      }
+    }
+    const id = vendor.nextId();
+    objects.set(id, { properties: props });
+    return json(201, { id, properties: props, createdAt: '2026-11-12T15:00:00Z', archived: false });
+  }
+  const one = /^\/crm\/v3\/objects\/(contacts|deals)\/(\d+)$/.exec(path);
+  if (req.method === 'PATCH' && one !== null) {
+    const existing = vendor.objects(one[1] ?? '').get(one[2] ?? '');
+    if (existing === undefined) {
+      return json(404, { status: 'error', message: 'resource not found' });
+    }
+    existing.properties = { ...propsOf(existing), ...propsOf(body) };
+    return json(200, { id: one[2], ...existing });
+  }
+  return json(404, { status: 'error', message: `No route ${req.method} ${path}` });
+};
+
 /** The vendors' routes by host. TINTS05 to TINTS07 add one entry (or a few) each. */
-const ROUTES: Record<string, VendorRoute> = {};
+const ROUTES: Record<string, VendorRoute> = {
+  [HUBSPOT_FAKE_HOST]: hubspotRoute,
+};
 
 export interface CannedFailure {
   status: number;

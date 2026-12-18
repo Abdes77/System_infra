@@ -627,6 +627,20 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - Confirm: you looked at each file and say which layout is wrong (a cut line, a wrong order,
      Arabic not joined or not right to left), or that none is.
 
+9.TINT-1 (from TINTS05, track TINT) **Live HubSpot check.** Needs a HubSpot developer test account
+   (free, at developers.hubspot.com) with a private app (Settings, Integrations, Private apps) that has
+   the scopes `crm.objects.contacts.read`, `crm.objects.contacts.write`, `crm.objects.deals.read` and
+   `crm.objects.deals.write`. Set `LIVE_HUBSPOT_TOKEN` to the app's token, then run
+   `pnpm test:live integrations-hubspot`: it reads the account, then creates or updates the contact
+   `erp-live-check+test@example.com` and reads it back. Skipped in the build because no account exists.
+   The contact and account endpoints (`/crm/v3/objects/contacts`, its `/search`,
+   `/account-info/v3/details`) come from the owner's Customer-Support code (read from HubSpot's
+   documentation in November 2026); the deal endpoints (`/crm/v3/objects/deals`, its `/search`) follow
+   the same CRM v3 pattern. None was checked against HubSpot's documentation in the build (only the
+   npm registry and GitHub are reachable there); compare them when you set this up.
+   - Confirm: the command passes and the contact shows in the test account with the first name
+     "Live check".
+
 ## 10. CI workflow
 
 (from T01A) After a release that adds an online step, Claude Code runs `pnpm db:online` against

@@ -46,4 +46,5 @@ export {
   readDeclared,
   readPointer,
 } from './types/http.ts';
+export { HUBSPOT_HOST, HUBSPOT_PROPERTY, HUBSPOT_TIMEOUT_MS, hubspot } from './types/hubspot.ts';
 export { isSlackWebhookPath, SLACK_HOST, slack } from './types/slack.ts';
