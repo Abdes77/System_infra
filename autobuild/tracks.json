@@ -626,7 +626,7 @@
         "T04"
       ],
       "steps_estimate": 6,
-      "state": "ready",
+      "state": "merged",
       "branch": "claude/final-build-t09b",
       "session": "session_01LiNex19D8qaxZKrtZ6LqYw",
       "pr": null,
@@ -634,7 +634,8 @@
       "order_before_9dec": 2,
       "prev_state": "prepared",
       "owner": "chain-b",
-      "started": "2026-12-17T10:37Z"
+      "started": "2026-12-17T10:37Z",
+      "merged": "d7e5fb28 (PR #56)"
     },
     {
       "id": "T09F",
