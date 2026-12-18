@@ -485,10 +485,19 @@ function seal(
 const isUniqueViolation = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23505';
 
-/** Releases the tenant's route of the account; a failure is logged (codes only), never thrown. */
-async function releaseRoute(tenantId: string, kind: string, externalId: string): Promise<void> {
+/**
+ * Releases the tenant's route of the account while it still names `channelId` (the claim this
+ * call made), so a route claimed meanwhile for another channel stays (TINB2S12; the release of
+ * `inbox_route_release_channel`, TINB2S15a). A failure is logged (codes only), never thrown.
+ */
+async function releaseRoute(
+  tenantId: string,
+  kind: string,
+  externalId: string,
+  channelId: string,
+): Promise<void> {
   try {
-    await platformApi().inbox_route_release(tenantId, kind, externalId);
+    await platformApi().inbox_route_release_channel(tenantId, kind, externalId, channelId);
   } catch (error) {
     console.error(`inbox: route_release_failed kind=${kind} ${scrubError(error)}`);
   }
@@ -883,7 +892,7 @@ export async function createChannel(
     try {
       accountClaimed = await claimAccountRoute(db.tenantId, account.businessAccountId, id);
     } catch (error) {
-      await releaseRoute(db.tenantId, kind, externalId);
+      await releaseRoute(db.tenantId, kind, externalId, id);
       throw error;
     }
   }
@@ -943,7 +952,7 @@ export async function createChannel(
       ],
     });
   } catch (error) {
-    await releaseRoute(db.tenantId, kind, externalId);
+    await releaseRoute(db.tenantId, kind, externalId, id);
     if (accountClaimed && account?.kind === 'whatsapp') {
       await releaseAccountRoute(db.tenantId, account.businessAccountId, id);
     }

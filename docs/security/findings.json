@@ -306,5 +306,38 @@
     "test": "packages/server/test/workflows/trigger-reads.test.ts (F-28: a note mailing its ticket reference, a connector template input and the trigger ticket's id are refused; a hidden label field is refused with the path alone; a reference copied or passed as a formula input still publishes)",
     "step": "T08ES15",
     "closedBy": "packages/server/test/workflows/trigger-reads.test.ts"
+  },
+  {
+    "id": "F-34",
+    "title": "A channel create whose write failed gave back its route claim without checking the claim was still its own",
+    "severity": "low",
+    "boundary": "Webhook routes to tenants (platform.inbox_routes)",
+    "where": "packages/server/src/inbox/channels/store.ts (createChannel, releaseRoute)",
+    "fix": "Found in the independent isolation review of TINB2 (TINB2S12). inbox.channels.create claims the account's route before its row is written and released it with the channel-blind inbox_route_release when the write (or the claim of a WhatsApp business account's route) failed, so a route released meanwhile by a reconcile run and claimed for another channel of the tenant was released under that channel (its messages then dropped until the daily reconcile). releaseRoute now takes the new channel's id and calls inbox_route_release_channel, which releases the route only while it names that channel, as remove, the reconcile run and the mailbox proof do since TINB2S15a (must-close item 4).",
+    "test": "packages/server/test/inbox/channels-release.test.ts (F-34: with the create's claim released and the account claimed for another channel of the tenant before the write fails, the route still names that channel; a plain failed write still releases its own claim)",
+    "step": "TINB2S12",
+    "closedBy": "packages/server/test/inbox/channels-release.test.ts"
+  },
+  {
+    "id": "F-35",
+    "title": "K1 attack case TINB2 9 passed with either widget origin check left out",
+    "severity": "low",
+    "boundary": "Website chat visitors to tenants (widget tokens and origins)",
+    "where": "packages/server/test/isolation/inbox.test.ts (TINB2 attack 9)",
+    "fix": "Found in the independent isolation review of TINB2 (TINB2S12). Every origin case 9 tried was outside the channel's allowed origins and also not the session's, so the case passed with the session-origin check of isLive left out, and with the allowed-origins check of authed left out (inbox/widget/service.ts). The case now also sends the token from a second origin the channel allows (refused: not the session's), and from the session's own origin once the channel no longer allows it (refused), with the session row unchanged; each check alone left out now fails the case.",
+    "test": "With `session.origin === origin` removed from isLive, or the isOriginAllowed check removed from authed, TINB2 attack 9 fails; with the code as it is, it passes.",
+    "step": "TINB2S12",
+    "closedBy": "packages/server/test/isolation/inbox.test.ts"
+  },
+  {
+    "id": "F-36",
+    "title": "K1 attack case TINB2 7 passed with the WhatsApp account proof left out",
+    "severity": "low",
+    "boundary": "Channel accounts to tenants (route claims of Meta channels)",
+    "where": "packages/server/test/isolation/inbox.test.ts (TINB2 attack 7)",
+    "fix": "Found in the independent isolation review of TINB2 (TINB2S12). Case 7 accepted inbox_account_unproven or inbox_route_taken for both of B's connections, so with the number check of proveAccount left out (inbox/channels/store.ts) the route claim still refused A's number and the case passed. For B's own business account, which does not list A's number, the case now requires exactly inbox_account_unproven: the proof refuses before any route is tried.",
+    "test": "With `if (!listed) return unproven();` removed from proveAccount, TINB2 attack 7 fails (inbox_route_taken instead of inbox_account_unproven); with the code as it is, it passes.",
+    "step": "TINB2S12",
+    "closedBy": "packages/server/test/isolation/inbox.test.ts"
   }
 ]

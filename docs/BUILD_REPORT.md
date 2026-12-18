@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 28 findings, 22 closed by a test, 5 accepted, 1 open (F-18).
+- Security: 31 findings, 25 closed by a test, 5 accepted, 1 open (F-18).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -334,6 +334,9 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-26 | low | Concurrent jobs could pass the per-tenant limits of runs, connector calls and emails | closed by T08ES15 (`packages/server/test/workflows/limits-concurrent.test.ts`) |
 | F-27 | low | A read-only preview could decide approvals, retry and cancel runs | closed by T08ES15 (`packages/server/test/workflows/preview-guard.test.ts`) |
 | F-28 | medium | A runAs trigger workflow's placeholder could draw the label of a record its publisher cannot read | closed by T08ES15 (`packages/server/test/workflows/trigger-reads.test.ts`) |
+| F-34 | low | A channel create whose write failed gave back its route claim without checking the claim was still its own | closed by TINB2S12 (`packages/server/test/inbox/channels-release.test.ts`) |
+| F-35 | low | K1 attack case TINB2 9 passed with either widget origin check left out | closed by TINB2S12 (`packages/server/test/isolation/inbox.test.ts`) |
+| F-36 | low | K1 attack case TINB2 7 passed with the WhatsApp account proof left out | closed by TINB2S12 (`packages/server/test/isolation/inbox.test.ts`) |
 
 ## Skipped live checks
 

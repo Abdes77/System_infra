@@ -1752,6 +1752,11 @@ describe('the new channel kinds across tenants (TINB2: design part 36, 6 "TINB2 
         codes.some((code) => code === 'inbox_account_unproven' || code === 'inbox_route_taken'),
         JSON.stringify(codes),
       ).toBe(true);
+      if (waba !== meta.aWaba) {
+        // B's own business account does not list A's number: the proof refuses it, before any
+        // route is tried (F-36, TINB2S12: the case now fails when the proof is left out).
+        expect(codes).toEqual(['inbox_account_unproven']);
+      }
       expect(res.raw).not.toContain(a.sentinel);
     }
     expect(itemsOf(await asOwner(b, 'inbox.channels.list'))).toHaveLength(before);
@@ -1854,6 +1859,41 @@ describe('the new channel kinds across tenants (TINB2: design part 36, 6 "TINB2 
     }
     expect(changed(before, await fingerprint(a)), 'what of tenant A changed').toEqual([]);
     // Control: the session's own site.
+    expect((await listed(token, meta.aSite)).status).toBe(200);
+
+    // F-35 (TINB2S12): the token is bound to the origin its session started on, and that origin must
+    // still be allowed. Another origin the channel allows is refused too, and the session's own
+    // origin once the channel no longer allows it (each check alone now fails the case).
+    const second = `https://k1-second.${a.sentinel}.example.test`;
+    const setOrigins = async (origins: string[]) => {
+      const row = await channelRow(a.ids.tenantId, a.ids.inboxWidgetChannelId);
+      const res = await asOwner(a, 'inbox.channels.update', {
+        id: row.id,
+        expectedVersion: Number(row.version),
+        settings: { ...(row.settings as Record<string, unknown>), allowedOrigins: origins },
+      });
+      expect(res.status, res.raw).toBe(200);
+      expect(
+        (res.data as { settings: { allowedOrigins: string[] } }).settings.allowedOrigins,
+      ).toEqual(origins);
+    };
+    const refusedFrom = async (origin: string) => {
+      const sessionBefore = await sessionRow(a.ids.tenantId, claimsOf(token).sid);
+      const read = await getMessages(app, APP_HOST, token, null, { origin });
+      expect(read.status, origin).toBe(401);
+      expect(read.headers.get('access-control-allow-origin')).toBeNull();
+      const posted = await postMessages(app, APP_HOST, token, { text: 'K1 moved' }, { origin });
+      expect(posted.status, origin).toBe(401);
+      expect(await sessionRow(a.ids.tenantId, claimsOf(token).sid)).toEqual(sessionBefore);
+    };
+    await setOrigins([meta.aSite, second]);
+    try {
+      await refusedFrom(second);
+      await setOrigins([second]);
+      await refusedFrom(meta.aSite);
+    } finally {
+      await setOrigins([meta.aSite]);
+    }
     expect((await listed(token, meta.aSite)).status).toBe(200);
   });
 

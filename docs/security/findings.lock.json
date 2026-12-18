@@ -166,5 +166,23 @@
     "step": "T08ES15",
     "severity": "medium",
     "fix": "Closed in the independent review of the T08E merge-check fixes: a template placeholder whose value is a record (a reference, `id`, a list of records) is drawn by that record's label read in the run's principal's store (`render.ts`), so `workflowFormulaReads` notes the label field of the record's type as a read of that placeholder; a `runAs: trigger` workflow whose placeholder draws a record of a type the publisher reads only under a condition is `run_as_exceeds` `{ path, typeId, field }`, and one whose label field is hidden from the publisher `{ path }` (configuration.md §7.14, §10.7). A reference copied into a record or passed as a formula input is not drawn and reads no label."
+  },
+  {
+    "id": "F-34",
+    "step": "TINB2S12",
+    "severity": "low",
+    "fix": "Found in the independent isolation review of TINB2 (TINB2S12). inbox.channels.create claims the account's route before its row is written and released it with the channel-blind inbox_route_release when the write (or the claim of a WhatsApp business account's route) failed, so a route released meanwhile by a reconcile run and claimed for another channel of the tenant was released under that channel (its messages then dropped until the daily reconcile). releaseRoute now takes the new channel's id and calls inbox_route_release_channel, which releases the route only while it names that channel, as remove, the reconcile run and the mailbox proof do since TINB2S15a (must-close item 4)."
+  },
+  {
+    "id": "F-35",
+    "step": "TINB2S12",
+    "severity": "low",
+    "fix": "Found in the independent isolation review of TINB2 (TINB2S12). Every origin case 9 tried was outside the channel's allowed origins and also not the session's, so the case passed with the session-origin check of isLive left out, and with the allowed-origins check of authed left out (inbox/widget/service.ts). The case now also sends the token from a second origin the channel allows (refused: not the session's), and from the session's own origin once the channel no longer allows it (refused), with the session row unchanged; each check alone left out now fails the case."
+  },
+  {
+    "id": "F-36",
+    "step": "TINB2S12",
+    "severity": "low",
+    "fix": "Found in the independent isolation review of TINB2 (TINB2S12). Case 7 accepted inbox_account_unproven or inbox_route_taken for both of B's connections, so with the number check of proveAccount left out (inbox/channels/store.ts) the route claim still refused A's number and the case passed. For B's own business account, which does not list A's number, the case now requires exactly inbox_account_unproven: the proof refuses before any route is tried."
   }
 ]
