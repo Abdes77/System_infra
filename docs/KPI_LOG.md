@@ -947,3 +947,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | manual | K3 | list p95 54.1 ms; total 648 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-18 | S081 | K6 | navigation p95 63.6 ms; shell 299.83 kB gzip | target met; visited p95 63.6 ms, hovered p95 46.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | manual | K3 | list p95 53.9 ms; total 613.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | S081 | K6 | navigation p95 54.7 ms; shell 299.83 kB gzip | target met; visited p95 54.7 ms, hovered p95 48.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | manual | K3 | list p95 54.8 ms; total 561.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | S081 | K6 | navigation p95 52 ms; shell 299.83 kB gzip | target met; visited p95 52 ms, hovered p95 37.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | manual | K3 | list p95 59.4 ms; total 605.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |

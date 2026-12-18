@@ -4,9 +4,9 @@
     "command": "pnpm verify",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 967.4,
-    "at": "2026-12-18T06:40:16.829Z",
-    "tail": "push live check skipped: no keys\n ↓ |node-isolated| packages/server/test/live/push.live.test.ts (1 test | 1 skipped)\n ↓ |node-isolated| packages/jobs/test/split.test.ts (2 tests | 2 skipped)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ↓ |node-isolated| packages/server/test/print/kpi.test.ts (1 test | 1 skipped)\n ✓ |node-alone| packages/db/test/contract/sql-isolation.test.ts (5 tests) 8501ms\n   ✓ plain SQL on schema tenant (5)\n     ✓ with no tenant set, on a fresh connection, only rows of that tenant are reached (§2.4, R29) 1822ms\n     ✓ with no tenant set, on a connection that just served a tenant, only rows of that tenant are reached (§2.4, R29) 1753ms\n     ✓ with tenant A set, only rows of that tenant are reached (§2.4, R29) 1766ms\n     ✓ with a tenant without rows set, only rows of that tenant are reached (§2.4, R29) 1694ms\n\n Test Files  943 passed | 17 skipped (960)\n      Tests  33684 passed | 30 skipped (33714)\n   Start at  06:24:10\n   Duration  965.58s (tests 79%, import 17%, environment 2%, transform 1%)\n\nJSON report written to /home/user/System_infra/.tmp/verify/vitest.json\nverify: pnpm test ok in 966.9 s\nverify: ok in 967.1 s"
+    "seconds": 919.6,
+    "at": "2026-12-18T09:03:41.296Z",
+    "tail": " ✓ |browser| apps/client/test/search.test.ts (3 tests) 4ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ↓ |node-isolated| packages/server/test/print/kpi.test.ts (1 test | 1 skipped)\n ↓ |node-isolated| packages/server/test/reports/kpi.test.ts (1 test | 1 skipped)\n ✓ |node-alone| packages/db/test/contract/sql-isolation.test.ts (5 tests) 10757ms\n   ✓ plain SQL on schema tenant (5)\n     ✓ with no tenant set, on a fresh connection, only rows of that tenant are reached (§2.4, R29) 2324ms\n     ✓ with no tenant set, on a connection that just served a tenant, only rows of that tenant are reached (§2.4, R29) 2166ms\n     ✓ with tenant A set, only rows of that tenant are reached (§2.4, R29) 2391ms\n     ✓ with a tenant without rows set, only rows of that tenant are reached (§2.4, R29) 1988ms\n\n Test Files  988 passed | 19 skipped (1007)\n      Tests  34685 passed | 32 skipped (34717)\n   Start at  08:48:24\n   Duration  916.20s (tests 81%, import 16%, environment 2%, transform 1%)\n\nJSON report written to /home/user/System_infra/.tmp/verify/vitest.json\nverify: pnpm test ok in 919.1 s\nverify: ok in 919.3 s"
   },
   {
     "id": "test:e2e",
@@ -81,30 +81,30 @@
     "command": "pnpm kpi:k1",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 100.9,
-    "at": "2026-12-18T03:23:56.200Z",
+    "seconds": 127.7,
+    "at": "2026-12-18T09:05:54.304Z",
     "kpi": "K1",
-    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-FGZRU1/report.json\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK1: 0 leaks (1558 cases, 0 failed; tenant tables covered 68 of 68; tenant procedures covered 140 of 140; tenant jobs covered 32 of 32)"
+    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-SFRUwd/report.json\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK1: 0 leaks (1612 cases, 0 failed; tenant tables covered 69 of 69; tenant procedures covered 144 of 144; tenant jobs covered 34 of 34)"
   },
   {
     "id": "kpi:k2",
     "command": "pnpm kpi:k2",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 50.4,
-    "at": "2026-12-18T03:24:46.598Z",
+    "seconds": 62.6,
+    "at": "2026-12-18T09:06:57.172Z",
     "kpi": "K2",
-    "tail": "\n> erp@ kpi:k2 /home/user/System_infra\n> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts packages/permissions/test/preview-matrix.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/config/test/views-resolve.test.ts packages/permissions/test/matrix/part-03.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/permissions/test/matrix/part-10a.test.ts packages/permissions/test/matrix/part-36.test.ts packages/permissions/test/matrix/scopes.test.ts --reporter=json --outputFile=/tmp/kpi-suite-Zx7w1C/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.5 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-Zx7w1C/report.json\nK2: 100% (12299 of 12299 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 4519))"
+    "tail": "\n> erp@ kpi:k2 /home/user/System_infra\n> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts packages/permissions/test/preview-matrix.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/config/test/views-resolve.test.ts packages/permissions/test/matrix/part-03.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/permissions/test/matrix/part-10a.test.ts packages/permissions/test/matrix/part-10b.test.ts packages/permissions/test/matrix/part-36.test.ts packages/permissions/test/matrix/scopes.test.ts --reporter=json --outputFile=/tmp/kpi-suite-n8mqaT/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.8 s (closed 201, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-n8mqaT/report.json\nK2: 100% (12652 of 12652 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 4872))"
   },
   {
     "id": "kpi:k3",
     "command": "pnpm kpi:k3",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 257.5,
-    "at": "2026-12-11T09:46:04.527Z",
+    "seconds": 94.3,
+    "at": "2026-12-18T09:10:52.097Z",
     "kpi": "K3",
-    "tail": "records-split: tenant 01a26389-e1b1-73cb-8598-177f6a7ed684: 200 rows in 20 ms, longest lock 2 ms, repaired 0\nrecords-split: tenant 01a26389-e1b1-73cc-b756-d0c2bb9a67ad: 200 rows in 24 ms, longest lock 1 ms, repaired 0\nrecords-split: tenant 01a26389-e1b1-73cd-a1ee-a56b33400645: 200 rows in 19 ms, longest lock 1 ms, repaired 0\nrecords-split: tenant 01a26389-e1b1-73ce-8bda-69d864620cd8: 200 rows in 20 ms, longest lock 1 ms, repaired 0\nrecords-split: tenant 01a26389-e1b1-73cf-9dc5-5a6cff690e35: 200 rows in 20 ms, longest lock 1 ms, repaired 0\nrecords-split: tenant 01a26389-e1b1-73d0-b032-5537cf6f7431: 200 rows in 20 ms, longest lock 1 ms, repaired 0\nrecords-split: tenant 01a26389-e1b1-73d1-9478-47febdc82df7: 200 rows in 17 ms, longest lock 1 ms, repaired 0\nrecords-split: tenant 01a26389-e1b1-73d2-a3a9-827cd69f30d5: 200 rows in 17 ms, longest lock 1 ms, repaired 0\nrecords-split: tenant 01a26389-e1b1-73d3-b63b-eaab58c57d1c: 200 rows in 18 ms, longest lock 2 ms, repaired 0\nrecords-split: tenant 01a26389-e1b1-73d4-b4fa-8aaac41f8ae8: 200 rows in 16 ms, longest lock 1 ms, repaired 0\nrecords-split: tenant 01a26389-e1b1-73d5-a845-ef9185234f85: 200 rows in 17 ms, longest lock 1 ms, repaired 0\nrecords-split: tenant 01a26389-e1b1-73d6-b569-2253c13fdd4a: 200 rows in 17 ms, longest lock 1 ms, repaired 0\nrecords-split: tenant 01a26389-e1b1-73d7-9b38-947b3a45e16e: 200 rows in 17 ms, longest lock 1 ms, repaired 0\nrecords-split: database main: default split after walk 2\nrecords-split: done: 1001 tenants, 2200000 rows in 216908 ms, longest lock 4 ms, repaired 0\nonline: ok on erp_perf, 1 step(s) run, 7 already done\nKS2: | 2026-12-11 | manual | KS2 | split of 2000000 records in 3.3 min; longest lock 4 ms | target met; 1001 tenants moved |\nk3: warmed tenant_part.records_v2_p12, tenant_part.record_index_v2_p12 as the migrator: 264662 of 264662 heap pages in 918 ms\nK3_RESULT {\"conditionApplied\":true,\"listP95Ms\":33,\"totalMs\":447.3,\"records\":2000000,\"pageSize\":50,\"layout\":\"split\",\"index\":{\"fields\":3,\"readyFields\":3,\"entries\":6000000,\"needed\":6000000},\"paths\":{\"walk1\":231},\"list\":{\"page 1\":{\"p95Ms\":29.6,\"maxMs\":37.1,\"runs\":100},\"page 21\":{\"p95Ms\":33,\"maxMs\":38.7,\"runs\":100}},\"totals\":{\"count and money sum by status\":{\"maxMs\":447.3,\"runs\":5,\"groups\":8},\"count by month\":{\"maxMs\":369.1,\"runs\":5,\"groups\":73}}}\nK3: list p95 33 ms, grouped total 447.3 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 29.6 ms; page 21 p95 33 ms; count and money sum by status 447.3 ms; count by month 369.1 ms; pages found by walk1 231); target met"
+    "tail": "\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\nperf:seed: already done (2000000 records), nothing to do\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\n\n> erp@ db:online /home/user/System_infra\n> tsx packages/db/src/online.ts --target perf\n\nonline: ok on erp_perf, 0 step(s) run, 8 already done\nk3: warmed tenant_part.records_v2_p25, tenant_part.record_index_v2_p25 as the migrator: 264710 of 264710 heap pages in 12170 ms\ntx.slow {\"tenantId\":\"01a286dc-cf14-70c1-a34e-03aef46a6050\",\"role\":\"client\",\"mode\":\"read only\",\"ms\":2706,\"limitMs\":5000}\nK3_RESULT {\"conditionApplied\":true,\"listP95Ms\":54.8,\"totalMs\":561.1,\"records\":2000000,\"pageSize\":50,\"layout\":\"split\",\"index\":{\"fields\":3,\"readyFields\":3,\"entries\":6000000,\"needed\":6000000},\"paths\":{\"walk1\":231},\"list\":{\"page 1\":{\"p95Ms\":47.2,\"maxMs\":61,\"runs\":100},\"page 21\":{\"p95Ms\":54.8,\"maxMs\":58.3,\"runs\":100}},\"totals\":{\"count and money sum by status\":{\"maxMs\":561.1,\"runs\":5,\"groups\":8},\"count by month\":{\"maxMs\":507.1,\"runs\":5,\"groups\":73}}}\nK3: list p95 54.8 ms, grouped total 561.1 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 47.2 ms; page 21 p95 54.8 ms; count and money sum by status 561.1 ms; count by month 507.1 ms; pages found by walk1 231); target met"
   },
   {
     "id": "kpi:k4",
@@ -131,10 +131,10 @@
     "command": "pnpm kpi:k6",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 131.8,
-    "at": "2026-12-11T09:34:33.303Z",
+    "seconds": 140,
+    "at": "2026-12-18T09:09:17.464Z",
     "kpi": "K6",
-    "tail": "       0.43 kB  assets/chunk-LSWL2VF2-DCsBozgu.js\n       0.43 kB  assets/loaded-GLSVWQPW-n1X6TH-i.js\n       0.42 kB  assets/loaded-Y7QGLXJS-qyUoIYSK.js\n       0.34 kB  assets/chunk-GINYEIHX-CeWn9XAq.js\n       0.33 kB  assets/Component-BCFjHx-7.js\n       0.27 kB  assets/push-CPTdGMXh.js\n       0.19 kB  assets/chunk-H635BA2V-nc1Goiuh.js\n       0.12 kB  assets/__vite-browser-external-Cfm9xW0J.js\n(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n  - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\nSet `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[plugin builtin:vite-reporter] \n(!) Some chunks are larger than 500 kB after minification. Consider:\n- Using dynamic import() to code-split the application\n- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\n\n WARN  inlineDynamicImports option is deprecated, please use codeSplitting: false instead.\n\nK6: navigation p95 53.2 ms (visited 53.2 ms over 60, hovered 39.6 ms over 20, 7 pages); shell 297.18 kB gzip (production build); target met"
+    "tail": "       0.43 kB  assets/chunk-LSWL2VF2-DCsBozgu.js\n       0.43 kB  assets/loaded-GLSVWQPW-n1X6TH-i.js\n       0.42 kB  assets/loaded-Y7QGLXJS-qyUoIYSK.js\n       0.34 kB  assets/chunk-GINYEIHX-CeWn9XAq.js\n       0.33 kB  assets/Component-DWSfNzSw.js\n       0.27 kB  assets/push-CPTdGMXh.js\n       0.19 kB  assets/chunk-H635BA2V-nc1Goiuh.js\n       0.12 kB  assets/__vite-browser-external-Cfm9xW0J.js\n(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n  - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\nSet `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[plugin builtin:vite-reporter] \n(!) Some chunks are larger than 500 kB after minification. Consider:\n- Using dynamic import() to code-split the application\n- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\n\n WARN  inlineDynamicImports option is deprecated, please use codeSplitting: false instead.\n\nK6: navigation p95 54.7 ms (visited 54.7 ms over 60, hovered 48.3 ms over 20, 7 pages); shell 299.83 kB gzip (production build); target met"
   },
   {
     "id": "kpi:k7",
@@ -442,8 +442,8 @@
     "command": "node tools/checks/frozen.mjs --reviewed",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 0.3,
-    "at": "2026-12-18T03:24:46.865Z",
+    "seconds": 0.5,
+    "at": "2026-12-18T09:10:52.940Z",
     "tail": "frozen ok: 52 frozen files match the manifest and are reviewed"
   },
   {
@@ -452,7 +452,7 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 0,
-    "at": "2026-12-17T17:16:32.655Z",
+    "at": "2026-12-18T09:10:53.326Z",
     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
   },
   {
