@@ -194,6 +194,11 @@ export const FEATURES = [
     description:
       'The hubspot connector: pushes mapped record fields to HubSpot contacts and deals with a private app token; off unless granted',
   },
+  {
+    key: 'integrations.gohighlevel',
+    description:
+      'The gohighlevel connector: pushes mapped record fields to GoHighLevel contacts and opportunities with a private integration token; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

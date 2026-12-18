@@ -4,7 +4,16 @@
   "started_at": "2026-12-17T11:18:14Z",
   "runner": "016VpDmnLmuDPZEVFLkCUh1H",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TINTS06",
+    "phase": "review",
+    "attempt": 1,
+    "base": "90b2e274738e206a33f7a479e6d858aadf94979f",
+    "issued": false,
+    "issued_at": "2026-12-18T11:50:57Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TINTS01": {
       "status": "done",
@@ -56,7 +65,16 @@
     },
     "TINTS06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live integrations-gohighlevel",
+          "missing": [
+            "LIVE_GOHIGHLEVEL_TOKEN",
+            "LIVE_GOHIGHLEVEL_LOCATION_ID"
+          ]
+        }
+      ]
     },
     "TINTS07": {
       "status": "todo",

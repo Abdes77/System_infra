@@ -37,6 +37,16 @@ export {
 } from './store.ts';
 export { connectorText } from './text.ts';
 export {
+  GHL_API_VERSION,
+  GHL_CUSTOM_PREFIX,
+  GHL_CUSTOM_TARGET,
+  GHL_OPPORTUNITY_STATUSES,
+  GHL_STANDARD_FIELDS,
+  GOHIGHLEVEL_HOST,
+  GOHIGHLEVEL_TIMEOUT_MS,
+  gohighlevel,
+} from './types/gohighlevel.ts';
+export {
   buildUrl,
   convertOutput,
   HTTP_AUTH,

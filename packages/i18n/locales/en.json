@@ -2146,6 +2146,88 @@
         }
       }
     },
+    "gohighlevel": {
+      "name": "GoHighLevel",
+      "settings": {
+        "locationId": "Location ID",
+        "pipelineId": "Pipeline ID (for opportunities)",
+        "pipelineStageId": "Pipeline stage ID (for opportunities)"
+      },
+      "secrets": {
+        "token": "Private integration token"
+      },
+      "outputs": {
+        "id": "GoHighLevel ID",
+        "new": "Created by this call",
+        "total": "Number found"
+      },
+      "operations": {
+        "upsert_contact": {
+          "label": "Create or update a contact by email or phone",
+          "fields": "Contact fields (JSON)"
+        },
+        "create_contact": {
+          "label": "Create a contact",
+          "fields": "Contact fields (JSON)"
+        },
+        "update_contact": {
+          "label": "Update a contact",
+          "id": "Contact ID",
+          "fields": "Contact fields (JSON)"
+        },
+        "create_opportunity": {
+          "label": "Create an opportunity",
+          "contactId": "Contact ID",
+          "name": "Name",
+          "status": "Status",
+          "monetaryValue": "Value"
+        },
+        "update_opportunity": {
+          "label": "Update an opportunity",
+          "id": "Opportunity ID",
+          "name": "Name",
+          "status": "Status",
+          "monetaryValue": "Value"
+        },
+        "search_opportunities": {
+          "label": "Find a contact's open opportunities",
+          "contactId": "Contact ID"
+        },
+        "location": {
+          "label": "Read the location"
+        }
+      },
+      "objects": {
+        "contacts": {
+          "label": "Contacts",
+          "fields": {
+            "firstName": "First name",
+            "lastName": "Last name",
+            "name": "Full name",
+            "email": "Email",
+            "phone": "Phone number",
+            "address1": "Street address",
+            "city": "City",
+            "state": "State or region",
+            "postalCode": "Postal code",
+            "country": "Country",
+            "companyName": "Company name",
+            "website": "Website URL",
+            "source": "Source",
+            "timezone": "Time zone",
+            "tags": "Tags (comma separated)"
+          }
+        },
+        "opportunities": {
+          "label": "Opportunities",
+          "fields": {
+            "name": "Opportunity name",
+            "monetaryValue": "Value",
+            "status": "Status (open, won, lost or abandoned)"
+          }
+        }
+      }
+    },
     "menu": "Connections",
     "title": "Connections",
     "intro": "Connections let this workspace talk to outside systems. Add a connection, set its secrets and test it. Secrets can be set or cleared but never read back.",

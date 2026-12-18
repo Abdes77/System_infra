@@ -114,9 +114,93 @@ const hubspotRoute: VendorRoute = (req, vendor) => {
   return json(404, { status: 'error', message: `No route ${req.method} ${path}` });
 };
 
+// ---------- GoHighLevel (TINTS06) ----------
+// Ported from the GoHighLevel part of the source's `testing/fake-crms.ts` (`ghlRoute`): the
+// location call, the contact upsert (matches on email or phone, answers `new`), the create of a
+// contact at `/contacts/` (never matches), the contact update with its `404`, the opportunity
+// create, and the opportunity search by contact and pipeline. Opportunity update (`404` for an
+// id it does not have) and the `status` filter of the search are new. Objects are kept as the
+// body that wrote them under the kinds `contacts` and `opportunities`
+// (`seedExisting(GOHIGHLEVEL_FAKE_HOST, 'contacts', { email })`). Not ported: the OAuth token
+// answer and notes.
+
+export const GOHIGHLEVEL_FAKE_HOST = 'services.leadconnectorhq.com';
+/** The location the fake's location call knows. */
+export const GOHIGHLEVEL_FAKE_LOCATION = 'loc_123';
+
+const ghlRoute: VendorRoute = (req, vendor) => {
+  // HighLevel refuses a call without a bearer token.
+  if (!/^Bearer \S+$/.test(req.headers.authorization ?? '')) {
+    return json(401, { statusCode: 401, message: 'Invalid token: access token is invalid' });
+  }
+  const path = req.path;
+  const body = bodyOf(req) ?? {};
+  const contacts = vendor.objects('contacts');
+  const opportunities = vendor.objects('opportunities');
+  const location = /^\/locations\/([^/]+)$/.exec(path);
+  if (req.method === 'GET' && location !== null) {
+    const id = decodeURIComponent(location[1] ?? '');
+    return id === GOHIGHLEVEL_FAKE_LOCATION
+      ? json(200, { location: { id, name: 'Summit Roofing' } })
+      : json(404, { statusCode: 404, message: 'Location not found' });
+  }
+  if (req.method === 'POST' && (path === '/contacts/upsert' || path === '/contacts/')) {
+    const match =
+      path === '/contacts/upsert' && body.createNewIfDuplicateAllowed !== true
+        ? [...contacts.entries()].find(
+            ([, c]) =>
+              (body.email !== undefined && c.email === body.email) ||
+              (body.phone !== undefined && c.phone === body.phone),
+          )
+        : undefined;
+    if (match !== undefined) {
+      Object.assign(match[1], body);
+      return json(200, { new: false, contact: { id: match[0], ...match[1] }, traceId: 't-1' });
+    }
+    const id = vendor.nextId('ghl_');
+    contacts.set(id, { ...body });
+    return json(201, { new: true, contact: { id, ...body }, traceId: 't-2' });
+  }
+  const contact = /^\/contacts\/([^/]+)$/.exec(path);
+  if (req.method === 'PUT' && contact !== null) {
+    const existing = contacts.get(decodeURIComponent(contact[1] ?? ''));
+    if (existing === undefined) return json(404, { message: 'Contact not found' });
+    Object.assign(existing, body);
+    return json(200, { succeded: true, contact: { id: contact[1], ...existing } });
+  }
+  if (req.method === 'POST' && path === '/opportunities/') {
+    const id = vendor.nextId('opp_');
+    opportunities.set(id, { ...body });
+    return json(201, { opportunity: { id, ...body } });
+  }
+  const opportunity = /^\/opportunities\/([^/]+)$/.exec(path);
+  if (req.method === 'PUT' && opportunity !== null && opportunity[1] !== 'search') {
+    const existing = opportunities.get(decodeURIComponent(opportunity[1] ?? ''));
+    if (existing === undefined) return json(404, { message: 'Opportunity not found' });
+    Object.assign(existing, body);
+    return json(200, { opportunity: { id: opportunity[1], ...existing } });
+  }
+  if (req.method === 'GET' && path === '/opportunities/search') {
+    const q = req.query;
+    const found = [...opportunities.entries()].filter(
+      ([, item]) =>
+        item.locationId === q.location_id &&
+        item.contactId === q.contact_id &&
+        item.pipelineId === q.pipeline_id &&
+        (q.status === undefined || q.status === 'all' || item.status === q.status),
+    );
+    return json(200, {
+      opportunities: found.map(([id, item]) => ({ id, ...item })),
+      meta: { total: found.length },
+    });
+  }
+  return json(404, { message: `No route ${req.method} ${path}` });
+};
+
 /** The vendors' routes by host. TINTS05 to TINTS07 add one entry (or a few) each. */
 const ROUTES: Record<string, VendorRoute> = {
   [HUBSPOT_FAKE_HOST]: hubspotRoute,
+  [GOHIGHLEVEL_FAKE_HOST]: ghlRoute,
 };
 
 export interface CannedFailure {

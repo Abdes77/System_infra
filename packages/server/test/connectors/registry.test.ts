@@ -1,4 +1,4 @@
-// The registry: the built-in connectors (http, slack and hubspot), what defineConnector refuses at load, hostOf,
+// The registry: the built-in connectors (http, slack, hubspot and gohighlevel), what defineConnector refuses at load, hostOf,
 // policyFor (port 443 only), settingIssues, and the package export for server-admin.
 import { readFileSync } from 'node:fs';
 import { FEATURE_KEYS } from '@erp/config';
@@ -8,6 +8,7 @@ import {
   connectorTypes,
   defineConnector,
   getConnector,
+  gohighlevel,
   hostOf,
   http,
   hubspot,
@@ -37,17 +38,19 @@ const def = (over: Partial<ConnectorDef>): ConnectorDef => ({
 });
 
 describe('registry', () => {
-  it('holds http, slack and hubspot, each with a known feature key, and the four keys exist', () => {
-    expect(connectorTypes().map((c) => c.key)).toEqual(['http', 'slack', 'hubspot']);
+  it('holds http, slack, hubspot and gohighlevel, each with a known feature key, and the five keys exist', () => {
+    expect(connectorTypes().map((c) => c.key)).toEqual(['http', 'slack', 'hubspot', 'gohighlevel']);
     expect(getConnector('http')).toBe(http);
     expect(getConnector('slack')).toBe(slack);
     expect(getConnector('hubspot')).toBe(hubspot);
+    expect(getConnector('gohighlevel')).toBe(gohighlevel);
     expect(getConnector('nope')).toBeUndefined();
     for (const key of [
       'connectors.core',
       'connectors.http',
       'connectors.slack',
       'integrations.hubspot',
+      'integrations.gohighlevel',
     ]) {
       expect(FEATURE_KEYS).toContain(key);
     }
@@ -64,7 +67,7 @@ describe('registry', () => {
     expect(() =>
       defineConnector(def({ key: 'probe3', test: { operation: 'missing', input: {} } })),
     ).toThrow(/tests a missing operation/);
-    expect(connectorTypes().map((c) => c.key)).toEqual(['http', 'slack', 'hubspot']);
+    expect(connectorTypes().map((c) => c.key)).toEqual(['http', 'slack', 'hubspot', 'gohighlevel']);
   });
 
   it('labels are catalog keys of the connectors namespace present in the client catalog', () => {
@@ -146,7 +149,12 @@ describe('registry', () => {
   });
 
   it('the package export registers the built-in connectors and holds no secret, call, store or adapter code', () => {
-    expect(published.connectorTypes().map((c) => c.key)).toEqual(['http', 'slack', 'hubspot']);
+    expect(published.connectorTypes().map((c) => c.key)).toEqual([
+      'http',
+      'slack',
+      'hubspot',
+      'gohighlevel',
+    ]);
     expect(published.getConnector('slack')).toBe(slack);
     const pkg = JSON.parse(readFileSync('packages/server/package.json', 'utf8')) as {
       exports: Record<string, string>;
@@ -158,6 +166,7 @@ describe('registry', () => {
       'types/http.ts',
       'types/slack.ts',
       'types/hubspot.ts',
+      'types/gohighlevel.ts',
       'registry.ts',
       'text.ts',
     ]) {

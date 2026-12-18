@@ -7,13 +7,17 @@
 // The HubSpot cases port the HubSpot cases of the owner's
 // `packages/integrations/src/connectors/connectors.test.ts` (https://github.com/Abdes77/customer-
 // support branch claude/autobuild, owner's own code, see THIRD_PARTY.md), without OAuth and notes;
-// the deal cases are new.
+// the deal cases are new. The GoHighLevel cases port the GoHighLevel cases of the same file (lines
+// 256 to 433) the same way, without OAuth, notes and `customFieldId`; the opportunity cases that
+// the source has not (update, 404, the settings) are new.
 
 import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
 import type { RecordRow, RecordTypeDef } from '@erp/records';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
+  GOHIGHLEVEL_HOST,
   getConnector,
+  gohighlevel,
   HUBSPOT_HOST,
   hubspot,
   policyFor,
@@ -33,6 +37,8 @@ import {
   type Body,
   bodyOf,
   type FakeVendors,
+  GOHIGHLEVEL_FAKE_HOST,
+  GOHIGHLEVEL_FAKE_LOCATION,
   HUBSPOT_FAKE_HOST,
   HUBSPOT_FAKE_PORTAL,
   startFakeVendors,
@@ -679,5 +685,787 @@ describe('HubSpot', () => {
     });
     expect(sent()).toEqual([]);
     await expectNoToken(built);
+  });
+});
+
+// ---------- GoHighLevel ----------
+
+describe('GoHighLevel', () => {
+  const TOKEN = 'pit-planted-4f8a2c7e-91d3-4b60';
+  const VENDOR_TEXT = 'Contact pat.lee@example.com is not valid here';
+  const FEATURES = ['integrations.gohighlevel'];
+  const G = GOHIGHLEVEL_FAKE_HOST;
+  const LOCATION = GOHIGHLEVEL_FAKE_LOCATION;
+  const SETTINGS = { locationId: LOCATION, pipelineId: 'pipe_1', pipelineStageId: 'stage_1' };
+  let connectionId: string;
+  let bareConnectionId: string;
+  let adapter: IntegrationAdapter;
+
+  const id = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const F = {
+    name: id(1),
+    email: id(2),
+    phone: id(3),
+    street: id(4),
+    amount: id(5),
+    title: id(6),
+    source: id(7),
+    tags: id(8),
+    timeline: id(9),
+    score: id(10),
+  };
+  const type: RecordTypeDef = {
+    id: id(100),
+    key: 'lead',
+    storage: 'json',
+    fields: [
+      { id: F.name, key: 'name', type: 'text' },
+      { id: F.email, key: 'email', type: 'email' },
+      { id: F.phone, key: 'phone', type: 'phone' },
+      { id: F.street, key: 'street', type: 'text' },
+      { id: F.amount, key: 'amount', type: 'money' },
+      { id: F.title, key: 'title', type: 'text' },
+      { id: F.source, key: 'source', type: 'text' },
+      { id: F.tags, key: 'tags', type: 'text' },
+      { id: F.timeline, key: 'timeline', type: 'text' },
+      { id: F.score, key: 'score', type: 'number' },
+    ],
+  };
+  const row = (values: RecordRow['values']): RecordRow => ({
+    id: id(200),
+    typeId: type.id,
+    ownerId: id(300),
+    createdAt: '2026-11-12T15:00:00.000Z',
+    createdBy: id(301),
+    updatedAt: '2026-11-12T15:00:00.000Z',
+    updatedBy: id(302),
+    version: 1,
+    values,
+  });
+  /** The source's default mapping, on this record type's fields; source and tags are mapped. */
+  const CONTACT_MAPPING: MappingEntry[] = [
+    { source: F.name, target: 'firstName', transform: 'first_name' },
+    { source: F.name, target: 'lastName', transform: 'last_name' },
+    { source: F.email, target: 'email', transform: 'email' },
+    { source: F.phone, target: 'phone', transform: 'phone_e164', country: 'US' },
+    { source: F.street, target: 'address1' },
+    { source: F.source, target: 'source' },
+    { source: F.tags, target: 'tags' },
+  ];
+  /** An opportunity with its contact's fields under `contact.`. */
+  const OPPORTUNITY_MAPPING: MappingEntry[] = [
+    { source: F.title, target: 'name' },
+    { source: F.amount, target: 'monetaryValue' },
+    { source: F.name, target: 'contact.firstName', transform: 'first_name' },
+    { source: F.name, target: 'contact.lastName', transform: 'last_name' },
+    { source: F.email, target: 'contact.email', transform: 'email' },
+    { source: F.phone, target: 'contact.phone', transform: 'phone_e164', country: 'US' },
+  ];
+  const LEAD = {
+    [F.name]: 'Pat Lee',
+    [F.email]: 'Pat.Lee@Example.com',
+    [F.phone]: '(512) 555-0199',
+    [F.street]: '1200 Elm St, Austin, TX 78704',
+    [F.amount]: { amount: 125050, currency: 'USD' },
+    [F.title]: 'roof leak repair (Summit Roofing)',
+    [F.source]: 'AI assistant',
+    [F.tags]: 'ai-assistant',
+  };
+  const contactPayload = (): PushPayload => applyMapping(type, row(LEAD), CONTACT_MAPPING).fields;
+  const opportunityPayload = (values: RecordRow['values'] = LEAD): PushPayload =>
+    applyMapping(type, row(values), OPPORTUNITY_MAPPING).fields;
+
+  beforeAll(async () => {
+    const found = getAdapter('gohighlevel');
+    if (found === undefined) throw new Error('gohighlevel adapter missing');
+    adapter = found;
+    connectionId = await addConnection(db, actor, {
+      connector: 'gohighlevel',
+      settings: SETTINGS,
+      secrets: { token: TOKEN },
+    });
+    bareConnectionId = await addConnection(db, actor, {
+      connector: 'gohighlevel',
+      settings: { locationId: LOCATION },
+      secrets: { token: TOKEN },
+    });
+  }, 60_000);
+
+  const connect = (
+    source: 'integrations' | 'test' = 'integrations',
+    key = `k-${tag()}`,
+    connection = connectionId,
+  ) =>
+    adapterConnection(db, actor, {
+      connectionId: connection,
+      features: FEATURES,
+      source,
+      idempotencyKey: key,
+    });
+
+  const push = async (
+    object: string,
+    payload: PushPayload,
+    known?: { externalId: string },
+    recovering = false,
+    connection = connectionId,
+  ) =>
+    adapter.push(
+      await connect('integrations', `k-${tag()}`, connection),
+      object,
+      payload,
+      'key',
+      known,
+      {
+        recovering,
+      },
+    );
+
+  const pushError = async (
+    object: string,
+    payload: PushPayload,
+    known?: { externalId: string },
+    connection = connectionId,
+  ): Promise<IntegrationError> => {
+    try {
+      await push(object, payload, known, false, connection);
+    } catch (error) {
+      if (error instanceof IntegrationError) return error;
+      throw error;
+    }
+    throw new Error('the push did not fail');
+  };
+
+  /** The requests the fake received, each with the bearer and `version` the connector sets. */
+  function sent(): [string, string][] {
+    const requests = fake.requestsTo(G);
+    for (const req of requests) {
+      expect(req.headers.authorization).toBe(`Bearer ${TOKEN}`);
+      expect(req.headers.version).toBe('v3');
+      expect(req.headers.host).toBe(GOHIGHLEVEL_HOST);
+    }
+    return requests.map((r) => [r.method, r.path]);
+  }
+
+  const bodies = (): (Body | null)[] => fake.requestsTo(G).map(bodyOf);
+
+  const CONTACT_BODY = {
+    firstName: 'Pat',
+    lastName: 'Lee',
+    email: 'pat.lee@example.com',
+    phone: '+15125550199',
+    address1: '1200 Elm St, Austin, TX 78704',
+    source: 'AI assistant',
+    tags: ['ai-assistant'],
+  };
+
+  async function expectNoToken(result: unknown, connection = connectionId): Promise<void> {
+    expect(JSON.stringify(result ?? null)).not.toContain(TOKEN);
+    const rows = await callRowsText(connection);
+    expect(rows).not.toContain(TOKEN);
+    expect(rows).not.toContain('pit-planted');
+  }
+
+  const seedContact = (body: Body) => fake.seedExisting(G, 'contacts', { ...body }, 'ghl_');
+  const seedOpportunity = (contactId: string, over: Body = {}) =>
+    fake.seedExisting(
+      G,
+      'opportunities',
+      {
+        locationId: LOCATION,
+        pipelineId: 'pipe_1',
+        pipelineStageId: 'stage_1',
+        contactId,
+        status: 'open',
+        name: 'roof leak repair (Summit Roofing)',
+        ...over,
+      },
+      'opp_',
+    );
+
+  it('GoHighLevel: the connector and the adapter are registered with their host, key, settings and objects', async () => {
+    expect(getConnector('gohighlevel')).toBe(gohighlevel);
+    expect(gohighlevel.feature).toBe('integrations.gohighlevel');
+    expect(gohighlevel.hosts).toEqual({ fixed: ['services.leadconnectorhq.com'] });
+    expect(policyFor(gohighlevel, {})).toEqual({
+      hosts: ['services.leadconnectorhq.com'],
+      ports: [443],
+    });
+    expect(gohighlevel.secrets.map((s) => s.name)).toEqual(['token']);
+    expect(gohighlevel.settings.map((f) => [f.name, f.required === true])).toEqual([
+      ['locationId', true],
+      ['pipelineId', false],
+      ['pipelineStageId', false],
+    ]);
+    expect(settingIssues(gohighlevel, {})).toEqual([
+      { path: 'settings.locationId', code: 'invalid_setting' },
+    ]);
+    expect(settingIssues(gohighlevel, SETTINGS)).toEqual([]);
+    expect(settingIssues(gohighlevel, { locationId: 'a/b' })).toEqual([
+      { path: 'settings.locationId', code: 'invalid_setting' },
+    ]);
+    expect(gohighlevel.operations.map((o) => o.key)).toEqual([
+      'upsert_contact',
+      'create_contact',
+      'update_contact',
+      'create_opportunity',
+      'update_opportunity',
+      'search_opportunities',
+      'location',
+    ]);
+    expect(gohighlevel.test?.operation).toBe('location');
+    expect(adapter.connector).toBe('gohighlevel');
+    expect(adapterForConnector('gohighlevel')).toBe(adapter);
+    expect(adapter.objects.map((o) => [o.key, o.match, o.maxCalls])).toEqual([
+      ['contacts', 'email_or_phone', 2],
+      ['opportunities', 'external_id', 4],
+    ]);
+    expect(adapter.objects[1]?.parent).toEqual({ prefix: 'contact', object: 'contacts' });
+    for (const object of adapter.objects) {
+      expect(object.labelKey).toMatch(/^connectors:gohighlevel\.objects\./);
+      for (const f of object.fields) {
+        expect(f.labelKey).toMatch(/^connectors:gohighlevel\.objects\./);
+      }
+    }
+    // A mapping is checked against the objects: a custom field is `customField.<key>`, the
+    // opportunity's contact fields have the `contact.` prefix, the name is required.
+    const hidden = () => false;
+    expect(
+      mappingIssues({ type, adapter, object: 'contacts', hidden, mapping: CONTACT_MAPPING }),
+    ).toEqual([]);
+    expect(
+      mappingIssues({
+        type,
+        adapter,
+        object: 'contacts',
+        hidden,
+        mapping: [
+          { source: F.timeline, target: 'customField.timeline' },
+          { source: F.score, target: 'customField.Bad-Key' },
+          { source: F.street, target: 'notAField' },
+        ],
+      }),
+    ).toEqual([
+      { path: '1.target', code: 'unknown_target' },
+      { path: '2.target', code: 'unknown_target' },
+    ]);
+    expect(
+      mappingIssues({
+        type,
+        adapter,
+        object: 'opportunities',
+        hidden,
+        mapping: OPPORTUNITY_MAPPING,
+      }),
+    ).toEqual([]);
+    expect(
+      mappingIssues({
+        type,
+        adapter,
+        object: 'opportunities',
+        hidden,
+        mapping: [
+          { source: F.amount, target: 'monetaryValue' },
+          { source: F.timeline, target: 'contact.customField.timeline' },
+          { source: F.street, target: 'contact.notAField' },
+        ],
+      }),
+    ).toEqual([
+      { path: '2.target', code: 'unknown_target' },
+      { path: 'required.name', code: 'missing_required' },
+    ]);
+    expect(sent()).toEqual([]);
+  });
+
+  it('GoHighLevel: upserts the contact with the mapped fields, source and tags included', async () => {
+    const key = `k-${tag()}`;
+    const result = await adapter.push(
+      await connect('integrations', key),
+      'contacts',
+      contactPayload(),
+      key,
+    );
+    expect(result).toEqual({ externalId: expect.stringMatching(/^ghl_\d+$/), created: true });
+    expect(sent()).toEqual([['POST', '/contacts/upsert']]);
+    expect(bodies()).toEqual([
+      { ...CONTACT_BODY, locationId: LOCATION, createNewIfDuplicateAllowed: false },
+    ]);
+    const request = fake.requestsTo(G)[0];
+    expect(request?.headers['idempotency-key']).toBe(key);
+    expect(request?.headers['content-type']).toBe('application/json');
+    expect(fake.objects(G, 'contacts').size).toBe(1);
+
+    // A contact the location already has (same email) is updated by the upsert, not duplicated.
+    fake.server.requests.length = 0;
+    const again = await push('contacts', { ...contactPayload(), lastName: 'Lee-Park' });
+    expect(again).toEqual({ externalId: result.externalId, created: false });
+    expect(sent()).toEqual([['POST', '/contacts/upsert']]);
+    expect(fake.objects(G, 'contacts').size).toBe(1);
+    expect(fake.objects(G, 'contacts').get(result.externalId)).toMatchObject({
+      lastName: 'Lee-Park',
+    });
+    await expectNoToken([result, again]);
+  });
+
+  it('GoHighLevel: sends custom fields by key and leaves unknown targets out', async () => {
+    const result = await push('contacts', {
+      email: 'pat.lee@example.com',
+      'customField.timeline': 'this_week',
+      'customField.score': 82,
+      'customField.urgent': true,
+      notAField: 'x',
+      'customFieldId.Xyz123': 'y',
+    });
+    expect(result.created).toBe(true);
+    const body = bodies()[0];
+    expect(body?.customFields).toEqual([
+      { key: 'timeline', field_value: 'this_week' },
+      { key: 'score', field_value: 82 },
+      { key: 'urgent', field_value: true },
+    ]);
+    expect(body).toMatchObject({ email: 'pat.lee@example.com', locationId: LOCATION });
+    expect(body).not.toHaveProperty('notAField');
+    expect(JSON.stringify(body)).not.toContain('Xyz123');
+    // A name that is no key of the customField pattern is refused, never sent.
+    fake.server.requests.length = 0;
+    expect(
+      await pushError('contacts', { email: 'a@example.com', 'customField.Bad-Key': 'x' }),
+    ).toMatchObject({
+      code: 'invalid_input',
+      lasting: true,
+    });
+    expect(sent()).toEqual([]);
+    await expectNoToken(result);
+  });
+
+  it('GoHighLevel: creates (not upserts) a contact with neither email nor phone', async () => {
+    const result = await push('contacts', {
+      firstName: 'Pat',
+      lastName: 'Lee',
+      source: 'AI assistant',
+    });
+    expect(result).toEqual({ externalId: expect.stringMatching(/^ghl_\d+$/), created: true });
+    expect(sent()).toEqual([['POST', '/contacts/']]);
+    expect(bodies()).toEqual([
+      { firstName: 'Pat', lastName: 'Lee', source: 'AI assistant', locationId: LOCATION },
+    ]);
+    // A blank email is none: still a create.
+    fake.server.requests.length = 0;
+    await push('contacts', { email: '  ', firstName: 'Kim' });
+    expect(sent()).toEqual([['POST', '/contacts/']]);
+    await expectNoToken(result);
+  });
+
+  it('GoHighLevel: a later push updates the same contact by its id, and a known id answered 404 falls back to the upsert', async () => {
+    const first = await push('contacts', contactPayload());
+    fake.server.requests.length = 0;
+    const second = await push(
+      'contacts',
+      { ...contactPayload(), lastName: 'Lee-Park' },
+      { externalId: first.externalId },
+    );
+    expect(second).toEqual({ externalId: first.externalId, created: false });
+    expect(sent()).toEqual([['PUT', `/contacts/${first.externalId}`]]);
+    // An update carries no `locationId` and no upsert flag.
+    expect(bodies()).toEqual([{ ...CONTACT_BODY, lastName: 'Lee-Park' }]);
+    expect(fake.objects(G, 'contacts').size).toBe(1);
+
+    fake.reset();
+    const lost = await push('contacts', contactPayload(), { externalId: 'ghl_gone' });
+    expect(lost.created).toBe(true);
+    expect(lost.externalId).not.toBe('ghl_gone');
+    expect(sent()).toEqual([
+      ['PUT', '/contacts/ghl_gone'],
+      ['POST', '/contacts/upsert'],
+    ]);
+    // The longest contact push: the object's maxCalls.
+    expect(sent()).toHaveLength(adapter.objects.find((o) => o.key === 'contacts')?.maxCalls ?? 0);
+    await expectNoToken([second, lost]);
+  });
+
+  it("GoHighLevel: maps HighLevel's failures to lasting or passing codes, never its text", async () => {
+    const payload = { email: 'pat.lee@example.com' };
+    const upsert = /^\/contacts\/upsert$/;
+    fake.failNext(G, upsert, {
+      status: 429,
+      body: { message: 'Too many requests' },
+      retryAfter: 10,
+    });
+    expect(await pushError('contacts', payload)).toMatchObject({
+      code: 'http_429',
+      lasting: false,
+      retryAfterSeconds: 10,
+    });
+    const lasting: [number, unknown][] = [
+      [401, { statusCode: 401, message: VENDOR_TEXT }],
+      [403, { statusCode: 403, message: VENDOR_TEXT }],
+      [404, { statusCode: 404, message: VENDOR_TEXT }],
+      [422, { statusCode: 422, message: ['phone must be a valid phone number', VENDOR_TEXT] }],
+    ];
+    for (const [status, body] of lasting) {
+      fake.failNext(G, upsert, { status, body });
+      const error = await pushError('contacts', payload);
+      expect(error).toMatchObject({
+        code: `http_${status}`,
+        lasting: true,
+        retryAfterSeconds: null,
+      });
+      expect(error.message).not.toContain(VENDOR_TEXT);
+    }
+    fake.failNext(G, upsert, { status: 503, body: null, retryAfter: 30 });
+    expect(await pushError('contacts', payload)).toMatchObject({
+      code: 'http_503',
+      lasting: false,
+      retryAfterSeconds: 30,
+    });
+    fake.failNext(G, upsert, { status: 500, body: { message: VENDOR_TEXT } });
+    expect(await pushError('contacts', payload)).toMatchObject({
+      code: 'http_500',
+      lasting: false,
+    });
+    // A refusal of the opportunity create after the contact was made is the failure.
+    fake.failNext(
+      G,
+      /^\/opportunities\/$/,
+      { status: 422, body: { message: VENDOR_TEXT } },
+      'POST',
+    );
+    const refused = await pushError('opportunities', opportunityPayload());
+    expect(refused).toMatchObject({ code: 'http_422', lasting: true });
+    expect(sent().slice(-2)).toEqual([
+      ['POST', '/contacts/upsert'],
+      ['POST', '/opportunities/'],
+    ]);
+    expect(fake.objects(G, 'opportunities').size).toBe(0);
+    // An unreachable vendor is the passing `connect_failed`, for a push and for the test call.
+    fake.setOffline(true);
+    const before = fake.requestsTo(G).length;
+    expect(await pushError('contacts', payload)).toMatchObject({
+      code: 'connect_failed',
+      lasting: false,
+    });
+    const conn = await connect('test');
+    expect(await conn.call('location', {})).toMatchObject({ ok: false, code: 'connect_failed' });
+    expect(fake.requestsTo(G)).toHaveLength(before);
+    fake.setOffline(false);
+    await expectNoToken(refused);
+  });
+
+  it('GoHighLevel: tests the connection with the location call', async () => {
+    const test = gohighlevel.test;
+    if (test === undefined) throw new Error('gohighlevel has no test');
+    const conn = await connect('test');
+    const result = await conn.call(test.operation, test.input);
+    expect(result).toMatchObject({ ok: true, status: 200, output: { id: LOCATION } });
+    expect(JSON.stringify(result)).not.toContain('Summit Roofing');
+    expect(test.ok?.(200)).toBe(true);
+    expect(test.ok?.(401)).toBe(false);
+    expect(sent()).toEqual([['GET', `/locations/${LOCATION}`]]);
+    expect(fake.requestsTo(G)[0]?.body).toBe('');
+    const rows = await db.read((tx) =>
+      tx.query<{ source: string; path: string; status: number }>(
+        `select source, path, status from tenant.connector_calls
+          where connection_id = $1::uuid and path = $2`,
+        [connectionId, `/locations/${LOCATION}`],
+      ),
+    );
+    expect(rows).toContainEqual({ source: 'test', path: `/locations/${LOCATION}`, status: 200 });
+    // A token HighLevel refuses fails the test with the lasting 401.
+    fake.failNext(G, /^\/locations\//, { status: 401, body: { message: VENDOR_TEXT } });
+    expect(await conn.call('location', {})).toMatchObject({ ok: false, code: 'http_401' });
+    await expectNoToken(result);
+  });
+
+  it('GoHighLevel: creates an opportunity for its contact, upserted first, and a later push updates it', async () => {
+    const result = await push('opportunities', opportunityPayload());
+    expect(result).toEqual({ externalId: expect.stringMatching(/^opp_\d+$/), created: true });
+    const [contactId] = [...fake.objects(G, 'contacts').keys()];
+    expect(contactId).toMatch(/^ghl_\d+$/);
+    expect(sent()).toEqual([
+      ['POST', '/contacts/upsert'],
+      ['POST', '/opportunities/'],
+    ]);
+    expect(bodies()).toEqual([
+      {
+        firstName: 'Pat',
+        lastName: 'Lee',
+        email: 'pat.lee@example.com',
+        phone: '+15125550199',
+        locationId: LOCATION,
+        createNewIfDuplicateAllowed: false,
+      },
+      {
+        locationId: LOCATION,
+        pipelineId: 'pipe_1',
+        pipelineStageId: 'stage_1',
+        contactId,
+        status: 'open',
+        name: 'roof leak repair (Summit Roofing)',
+        monetaryValue: 1250.5,
+      },
+    ]);
+    expect(fake.objects(G, 'opportunities').size).toBe(1);
+
+    // A later push: the contact upserted again, the opportunity updated by its id, none created.
+    fake.server.requests.length = 0;
+    const later = await push(
+      'opportunities',
+      { ...opportunityPayload(), status: 'won', monetaryValue: 1400 },
+      { externalId: result.externalId },
+    );
+    expect(later).toEqual({ externalId: result.externalId, created: false });
+    expect(sent()).toEqual([
+      ['POST', '/contacts/upsert'],
+      ['PUT', `/opportunities/${result.externalId}`],
+    ]);
+    expect(bodies()[1]).toEqual({
+      name: 'roof leak repair (Summit Roofing)',
+      monetaryValue: 1400,
+      status: 'won',
+    });
+    expect(fake.objects(G, 'opportunities').size).toBe(1);
+    expect(fake.objects(G, 'contacts').size).toBe(1);
+    expect(fake.objects(G, 'opportunities').get(result.externalId)).toMatchObject({
+      status: 'won',
+      pipelineId: 'pipe_1',
+    });
+
+    // Without email or phone a known opportunity is updated alone: its contact is not made again.
+    fake.server.requests.length = 0;
+    const alone = await push(
+      'opportunities',
+      { name: 'new name', 'contact.firstName': 'Pat' },
+      { externalId: result.externalId },
+    );
+    expect(alone.created).toBe(false);
+    expect(sent()).toEqual([['PUT', `/opportunities/${result.externalId}`]]);
+    expect(fake.objects(G, 'contacts').size).toBe(1);
+
+    // A known id HighLevel lost: a first push creates a new one and never searches.
+    fake.server.requests.length = 0;
+    const gone = await push('opportunities', opportunityPayload(), { externalId: 'opp_gone' });
+    expect(gone.created).toBe(true);
+    expect(sent()).toEqual([
+      ['POST', '/contacts/upsert'],
+      ['PUT', '/opportunities/opp_gone'],
+      ['POST', '/opportunities/'],
+    ]);
+    await expectNoToken([result, later, alone, gone]);
+  });
+
+  it('GoHighLevel: an opportunity needs its pipeline and stage and a contact, and sends nothing without them', async () => {
+    // Without `pipelineId` and `pipelineStageId` nothing is sent, not even the contact.
+    expect(
+      await pushError('opportunities', opportunityPayload(), undefined, bareConnectionId),
+    ).toMatchObject({ code: 'settings_missing', lasting: true, retryAfterSeconds: null });
+    expect(sent()).toEqual([]);
+    // A contact is not a pipeline matter: it is pushed on the same connection.
+    const contact = await push('contacts', contactPayload(), undefined, false, bareConnectionId);
+    expect(contact.created).toBe(true);
+    fake.server.requests.length = 0;
+    // No contact field mapped: there is nobody to link the opportunity to.
+    expect(await pushError('opportunities', { name: 'Roof repair' })).toMatchObject({
+      code: 'contact_missing',
+      lasting: true,
+    });
+    expect(await pushError('opportunities', { 'contact.email': 'a@example.com' })).toMatchObject({
+      code: 'invalid_value',
+      lasting: true,
+    });
+    expect(sent()).toEqual([]);
+    // The connector refuses what the adapter cannot send: a status HighLevel has not got.
+    expect(
+      await pushError('opportunities', { ...opportunityPayload(), status: 'maybe' }),
+    ).toMatchObject({ code: 'invalid_input', lasting: true });
+    expect(
+      await pushError('opportunities', { ...opportunityPayload(), monetaryValue: 'lots' }),
+    ).toMatchObject({ code: 'invalid_value', lasting: true });
+    await expectNoToken(contact, bareConnectionId);
+  });
+
+  it('GoHighLevel: recovering a lost opportunity push adopts the one made instead of creating another', async () => {
+    // The first push went through at HighLevel, but its answer never reached us.
+    const lost = await push('opportunities', opportunityPayload());
+    expect(lost.created).toBe(true);
+    const [contactId] = [...fake.objects(G, 'contacts').keys()];
+    fake.server.requests.length = 0;
+
+    const recovered = await push(
+      'opportunities',
+      { ...opportunityPayload(), monetaryValue: 1500 },
+      undefined,
+      true,
+    );
+    expect(recovered).toEqual({ externalId: lost.externalId, created: false });
+    expect(sent()).toEqual([
+      ['POST', '/contacts/upsert'],
+      ['GET', '/opportunities/search'],
+      ['PUT', `/opportunities/${lost.externalId}`],
+    ]);
+    expect(fake.requestsTo(G, /^\/opportunities\/search$/)[0]?.query).toEqual({
+      location_id: LOCATION,
+      contact_id: contactId,
+      pipeline_id: 'pipe_1',
+      status: 'open',
+    });
+    expect(fake.requestsTo(G, /^\/opportunities\/search$/)[0]?.body).toBe('');
+    expect(fake.requestsTo(G, /^\/opportunities\/$/)).toHaveLength(0);
+    expect(fake.objects(G, 'opportunities').size).toBe(1);
+    expect(fake.objects(G, 'contacts').size).toBe(1);
+    expect(fake.objects(G, 'opportunities').get(lost.externalId)).toMatchObject({
+      monetaryValue: 1500,
+    });
+
+    // Two open opportunities of the contact: none is adopted, the push creates its own.
+    fake.reset();
+    const contact = seedContact({ email: 'pat.lee@example.com' });
+    seedOpportunity(contact);
+    seedOpportunity(contact);
+    const ambiguous = await push('opportunities', opportunityPayload(), undefined, true);
+    expect(ambiguous.created).toBe(true);
+    expect(sent()).toEqual([
+      ['POST', '/contacts/upsert'],
+      ['GET', '/opportunities/search'],
+      ['POST', '/opportunities/'],
+    ]);
+    expect(fake.objects(G, 'opportunities').size).toBe(3);
+
+    // A won opportunity, or one of another pipeline, is not adopted.
+    fake.reset();
+    const other = seedContact({ email: 'pat.lee@example.com' });
+    seedOpportunity(other, { status: 'won' });
+    seedOpportunity(other, { pipelineId: 'pipe_2' });
+    const none = await push('opportunities', opportunityPayload(), undefined, true);
+    expect(none.created).toBe(true);
+    expect(fake.objects(G, 'opportunities').size).toBe(3);
+    await expectNoToken([lost, recovered, ambiguous, none]);
+  });
+
+  it('GoHighLevel: a first push for a contact with an open opportunity creates its own', async () => {
+    const contact = seedContact({ email: 'pat.lee@example.com' });
+    const other = seedOpportunity(contact);
+    const result = await push('opportunities', opportunityPayload());
+    expect(result.created).toBe(true);
+    expect(result.externalId).not.toBe(other);
+    // Never a search on a first push.
+    expect(sent()).toEqual([
+      ['POST', '/contacts/upsert'],
+      ['POST', '/opportunities/'],
+    ]);
+    expect(fake.objects(G, 'opportunities').size).toBe(2);
+    expect(fake.objects(G, 'contacts').size).toBe(1);
+    expect(bodies()[1]).toMatchObject({ contactId: contact });
+    await expectNoToken(result);
+  });
+
+  it("GoHighLevel: the longest opportunity push makes exactly the object's maxCalls calls", async () => {
+    // The contact upsert, a known id HighLevel lost, the recovery search that finds nothing, the create.
+    const result = await push(
+      'opportunities',
+      opportunityPayload(),
+      { externalId: 'opp_gone' },
+      true,
+    );
+    expect(result.created).toBe(true);
+    const calls = sent();
+    expect(calls).toEqual([
+      ['POST', '/contacts/upsert'],
+      ['PUT', '/opportunities/opp_gone'],
+      ['GET', '/opportunities/search'],
+      ['POST', '/opportunities/'],
+    ]);
+    expect(calls).toHaveLength(
+      adapter.objects.find((o) => o.key === 'opportunities')?.maxCalls ?? 0,
+    );
+    await expectNoToken(result);
+  });
+
+  it('GoHighLevel: maxCalls × policy.timeoutMs ≤ 15000 for every operation of both objects', () => {
+    const view = { host: GOHIGHLEVEL_HOST, settings: SETTINGS };
+    const contactOps: Record<string, Body> = {
+      upsert_contact: { fields: { email: 'pat@example.com' } },
+      create_contact: { fields: { firstName: 'Pat' } },
+      update_contact: { id: 'ghl_1', fields: { email: 'pat@example.com' } },
+    };
+    const inputs: Record<string, Record<string, Body>> = {
+      contacts: contactOps,
+      // An opportunity's push makes contact calls too: every operation counts for it.
+      opportunities: {
+        ...contactOps,
+        create_opportunity: { contactId: 'ghl_1', name: 'Roof' },
+        update_opportunity: { id: 'opp_1', name: 'Roof' },
+        search_opportunities: { contactId: 'ghl_1' },
+      },
+    };
+    for (const object of adapter.objects) {
+      const ops = inputs[object.key];
+      if (ops === undefined) throw new Error(`no operations listed for ${object.key}`);
+      for (const [key, input] of Object.entries(ops)) {
+        const op = gohighlevel.operations.find((o) => o.key === key);
+        const timeoutMs = op?.build(view, input as never).policy?.timeoutMs;
+        expect(timeoutMs, key).toBeGreaterThan(0);
+        expect(object.maxCalls * (timeoutMs ?? Number.POSITIVE_INFINITY), key).toBeLessThanOrEqual(
+          15_000,
+        );
+      }
+    }
+    // The location call is made alone.
+    const location = gohighlevel.operations.find((o) => o.key === 'location');
+    expect(location?.build(view, {}).policy?.timeoutMs).toBeLessThanOrEqual(15_000);
+    expect(sent()).toEqual([]);
+  });
+
+  it('GoHighLevel: ids are encoded and checked, the token is only a placeholder, and a refused input sends nothing', async () => {
+    const view = { host: GOHIGHLEVEL_HOST, settings: SETTINGS };
+    const op = (key: string) => gohighlevel.operations.find((o) => o.key === key);
+    const update = op('update_opportunity')?.build(view, { id: 'opp_123', name: 'Roof' });
+    expect(update?.method).toBe('PUT');
+    expect(update?.url).toBe('https://services.leadconnectorhq.com/opportunities/opp_123');
+    expect(update?.headers?.authorization).toBe('Bearer {{secret:token}}');
+    expect(update?.headers?.version).toBe('v3');
+    expect(JSON.stringify(update)).not.toContain(TOKEN);
+    const search = op('search_opportunities')?.build(view, { contactId: 'ghl_1' });
+    expect(search?.url).toBe(
+      'https://services.leadconnectorhq.com/opportunities/search?location_id=loc_123&contact_id=ghl_1&pipeline_id=pipe_1&status=open',
+    );
+    expect(op('location')?.build(view, {}).url).toBe(
+      'https://services.leadconnectorhq.com/locations/loc_123',
+    );
+    const conn = await connect();
+    const refused: [string, Body][] = [
+      ['update_contact', { id: '../1', fields: {} }],
+      ['update_contact', { id: '12/34', fields: {} }],
+      ['update_opportunity', { id: '%2e%2e', name: 'x' }],
+      ['update_opportunity', { id: 'opp_1', status: 'maybe' }],
+      ['update_opportunity', { id: 'opp_1', monetaryValue: 'x' }],
+      ['create_opportunity', { contactId: 'ghl_1' }],
+      ['create_opportunity', { contactId: '../', name: 'x' }],
+      ['search_opportunities', { contactId: 'a/b' }],
+      ['upsert_contact', { fields: ['email'] }],
+      ['upsert_contact', { fields: { email: { nested: true } } }],
+      ['upsert_contact', { fields: { 'customField.Bad-Key': 'x' } }],
+      ['create_contact', {}],
+    ];
+    for (const [operation, input] of refused) {
+      expect(await conn.call(operation, input as never), operation).toMatchObject({
+        ok: false,
+        code: 'invalid_input',
+      });
+    }
+    // A connection without pipeline settings cannot build an opportunity call.
+    const bare = await connect('integrations', `k-${tag()}`, bareConnectionId);
+    expect(await bare.call('create_opportunity', { contactId: 'ghl_1', name: 'x' })).toMatchObject({
+      ok: false,
+      code: 'invalid_input',
+    });
+    expect(
+      await pushError('contacts', { email: 'pat@example.com' }, { externalId: 'x/../1' }),
+    ).toMatchObject({ code: 'invalid_input', lasting: true });
+    expect(await pushError('leads', { email: 'pat@example.com' })).toMatchObject({
+      code: 'unknown_object',
+      lasting: true,
+    });
+    expect(sent()).toEqual([]);
+    await expectNoToken(update);
   });
 });

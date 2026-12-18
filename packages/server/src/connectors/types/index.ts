@@ -4,6 +4,7 @@
 import './http.ts';
 import './slack.ts';
 import './hubspot.ts';
+import './gohighlevel.ts';
 
 export {
   type ConnectionView,

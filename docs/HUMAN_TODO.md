@@ -641,6 +641,24 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - Confirm: the command passes and the contact shows in the test account with the first name
      "Live check".
 
+9.TINT-2 (from TINTS06, track TINT) **Live GoHighLevel check.** Needs a GoHighLevel sandbox location
+   (sub-account) and a private integration token for it (Settings, Private Integrations) with the scopes
+   `contacts.write`, `contacts.readonly`, `opportunities.write`, `opportunities.readonly` and
+   `locations.readonly`. Set `LIVE_GOHIGHLEVEL_TOKEN` to the token and `LIVE_GOHIGHLEVEL_LOCATION_ID` to
+   the location's id, then run `pnpm test:live integrations-gohighlevel`: it reads the location, upserts
+   the contact `erp-live-check+test@example.com` and reads it back. Skipped in the build because no
+   account exists. The contact endpoints (`POST /contacts/upsert`, `POST /contacts/`, `PUT
+   /contacts/{id}`) come from the owner's Customer-Support code (read from HighLevel's marketplace
+   documentation on 2026-11-12); `/opportunities/` (create, `PUT /opportunities/{id}`, `GET
+   /opportunities/search` with its `status` filter), the `version` header value (`v3`, the source's
+   `GHL_API_VERSION`; HighLevel's public examples for the contacts and opportunities endpoints use a
+   date such as `2021-07-28`) and `GET /locations/{id}` are from the source's memory notes or follow
+   them, and none was checked here (only the npm registry and GitHub are reachable in the build);
+   the contact custom field body `{ key, field_value }` is the brief's. Compare them when you set this
+   up; the header value is one line (`GHL_API_VERSION` in `packages/server/src/connectors/types/gohighlevel.ts`).
+   - Confirm: the command passes and the contact shows in the sandbox location with the first name
+     "Live check".
+
 ## 10. CI workflow
 
 (from T01A) After a release that adds an online step, Claude Code runs `pnpm db:online` against
