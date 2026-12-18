@@ -111,8 +111,12 @@
       "review": "applied"
     },
     "TSCHS10": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T03:11:48Z",
+      "model": "haiku",
+      "effort": "low",
+      "review": "none"
     },
     "TSCHS11": {
       "status": "todo",
