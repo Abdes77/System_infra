@@ -61,6 +61,7 @@ that touches the code named, which repairs the cause with a test and never loose
 
 - 14 Dec 2026 (chain, from T07D): full `pnpm verify` of main + a track now takes ~1,311 s on a 4-CPU container (acceptance limit 1,000 s); under that load main's custom-domains-safety "email the admins…" and permissions service.test "union of several roles" time out at 5 s. Verify time is the next bottleneck: candidate priority-1 track after the reset (split or parallelise verify, find the slowest suites by measurement; never drop or loosen a test).
 
+- 2026-12-17 (chain, TOBX pull request 53): `packages/records/test/scope-index-review/implies.test.ts` hit its 5 s TestTimeoutError on GitHub's verify (run 50158988632, head 415a763), passed on rerun. Same family as the 5 s GitHub timeouts TVSP's close left open. Needs a by-cause repair (no timeout raise) in a later track.
 - 18 Dec 2026 (T10B closing):
   1. `docs/contracts/records.md` §2.4 lists the not-ready paths as filter, sort, groupBy, measures; since the T07D merge the code also answers `{ path: 'thenBy', code: 'field_not_ready' }` (SHOULD, autobuild/reports/T10BmergeT07D.review.md): the next track that changes records.md adds `thenBy` there with its record line and review.
   2. `packages/runtime/src/data/views.ts` `expandView` still drops a view's `thenBy` for `records.totals` although two-level totals now exist: the next track that touches views.

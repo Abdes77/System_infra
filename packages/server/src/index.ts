@@ -56,6 +56,7 @@ export {
   provision,
 } from './provision.ts';
 export {
+  CRON_BUDGET_MS,
   type CronDrain,
   type CronDrainSummary,
   DRAIN_BUDGET_MS,

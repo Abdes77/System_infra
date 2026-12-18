@@ -3012,6 +3012,60 @@ Not verified: no workspace deployment exists, so the alias was proven only throu
 
 For the chain session: Fable owed (rows written into `autobuild/FABLE_OWED.md`, each done on Opus at high): T19WS01 (second look at the review of the host alias), T19WS02 (sessions on the workspace host, foreign sessions and hand-offs refused), T19WS03 (the whole track: host alias, sessions, K1 case 11). Left for later: the residual risks of the `Workspace alias (track T19W)` row of `docs/THREAT_MODEL.md`: (a) a session issued on the workspace host is accepted on the tenant's own host by the frozen §6.2 rule (host-only cookie, so only a stolen cookie could be carried); (b) the connector egress guard refuses only hosts that resolve to a tenant, so in the client deployment `WORKSPACE_HOST` is not refused as a connector target (give the guard the alias); (c) in production the workspace host is same-site with `app.` and `admin.` and the session cookies are not `__Host-` cookies; (d) the DNS of `WORKSPACE_HOST` is the owner's; (e) what the reviews accepted (the gate and the rpc stage share one tenant-state reader, proven by reading; the K1 fault `workspace-host` reads through the shared instance). Also left: everything in `autobuild/UI_DEFERRED.md` for T19W (above), and the owner's hosting project `workspace` with its variables and domain (no `docs/HUMAN_TODO.md` line yet, as nothing reads `WORKSPACE_HOST` or `WORKSPACE_TENANT_HOST` before `apps/workspace`). Track TF14 names T19W in its needs; the `staffws` namespace waits with the screens.
 
+## Final build, track T11D
+
+Track T11D built the platform's fleet work of part 11: a health snapshot of every active tenant
+(refreshed every 15 minutes), five alert rules with an alert engine and an email to `ALERT_EMAILS`
+for warning and critical alerts, the hourly isolation check with its stored results, the daily call
+of the monthly credits run (the "no cron calls it yet" of track T11C is no longer true), six staff
+procedures with the permissions `fleet.read` and `alerts.manage`, and the health filter and field
+of `tenants.list`. It all runs in one fleet tick: the admin cron route after its drain and the staff
+worker every 30 seconds (`docs/ARCHITECTURE.md`, "The fleet tick, health and alerts"; alerts and
+the check in `docs/RUNBOOK.md`; adding a rule in `docs/HOWTO.md`).
+
+| Step | Title | State | Review |
+| --- | --- | --- | --- |
+| T11DS01 | Tables, cursors and the fleet tick | done | applied |
+| T11DS02 | Health snapshot | done | applied |
+| T11DS03 | Alert engine, alert text and alert email | done | applied |
+| T11DS03b | The five alert rules and the hourly isolation check | done | applied |
+| T11DS04 | Staff procedures and permissions | done | applied |
+| T11DS04b | Health in `tenants.list` | done | applied |
+| T11DS05 | Isolation cases of the fleet (K1) | done | applied |
+| T11DS05b | Fleet seed and the KF1 and KF2 measurements | done | applied |
+| T11DS06 | Integration: planted failures and defects raise, mail and resolve their alerts | done | none |
+| T11DS07 | Acceptance | done | none |
+| T11DS08 | Documents | this step | none |
+
+Readings of T11DS07 (`autobuild/reports/T11DS07.md`; start readings from the plan commit):
+
+| Suite or KPI | Result | Note |
+| --- | --- | --- |
+| K1 (track T11D) | pass | 0 leaks over 1573 cases (start 1498); tables 68 of 68, procedures 140 of 140, jobs 32 of 32 |
+| K2 (track T11D) | pass | 100 % (12299 of 12299 matrix cases; start 12134) |
+| K2 staff rows (track T11D) | pass | `packages/server-admin/test/fleet/permissions.test.ts` 10 of 10; 7 453 tests in 23 files and 118 in 2 files |
+| K4 (track T11D) | pass | 0 failed of 5108 requests, 0 jobs lost or run twice; online steps 0300 and 0301 under load (start 0 of 5105) |
+| KF1 (track T11D) | pass | search 16.3 ms p95 at 5,000 tenants (first page 5 ms, health next page 7.6 ms), target 200 ms; start 23.3 ms |
+| KF2 (track T11D) | pass | 4500 of 4500 active tenants refreshed in 2 ticks, slowest tick 6180.9 ms of its 8000 ms budget; new in this track, no start reading |
+| K3 (track T11D) | pass | list p95 47.6 ms, grouped total 661.5 ms (targets 300 / 1000 ms); same machine against `3a84d9ca`, 3 rounds: branch median 562 ms, base 546.7 ms, ratio 1.028, not worse |
+| K5 (track T11D) | pass | signup 4.76 s, provisioning 1.21 s (start 3.37 / 0.68 s) |
+| K6 (track T11D) | pass | navigation p95 54.7 ms, shell 299.53 kB gzip (start 57 ms / 297.79 kB) |
+| K7 (track T11D) | pass | 100 % (69 of 69 fixtures; start 68) |
+| browser suite (track T11D) | pass | `pnpm test:e2e`: 184 passed, 0 failed, 0 flaky; the floor `minPassed` stays 184 (no browser test added) |
+| views-resolve | `pnpm test packages/config/test/views-resolve.test.ts` | pass | 2.6 | 165 tests, run by the K2 command of T11DS07 and recorded in `docs/acceptance/suites.json` |
+
+- Not verified: the live alert email. There is no `ALERT_EMAILS` and no email account in the build;
+  the email is proven only against the fake inbox. `docs/HUMAN_TODO.md` section 5 holds the variable
+  (`ALERT_EMAILS`, "(from T11D)").
+- Reviews owed to Fable (all run on Opus at high, recorded in `autobuild/FABLE_OWED.md` by the track
+  session): the plan review's completeness critic, and the independent reviews of T11DS02, T11DS03b,
+  T11DS04, T11DS04b and T11DS05.
+- Screens deferred to `autobuild/UI_DEFERRED.md` (the T11D line is there): the fleet overview and
+  health of a tenant, the alerts list and the alert page, the isolation checks and the run-now
+  action. They call `fleet.overview`, `fleet.health`, `alerts.list`, `alerts.acknowledge`,
+  `isolation.checks`, `isolation.run` and `tenants.list` with `health`.
+  - Q11.49: the alert email's link `/alerts?id=<id>` points at the deferred alert page; until it is
+    built the link opens nothing useful and the alert is read through `alerts.list`.
 ## Final build, track TSET
 
 Track TSET builds the module settings registry: the package `@erp/settings-registry` (field builders, declarations, validation, resolution over the layers default, preset and tenant, the value hash, generated documentation), the tenant table `tenant.module_settings` (migration 3790) and the platform table `platform.module_setting_presets` with the column `tenant_overrides.setting_preset` and two `platform_api.module_setting_*` functions (migration 3791), the store and the per-request reader in `packages/server/src/settings-module/`, the three tenant procedures `settings.module.get`, `set` and `reset`, the four staff procedures `staff.settingPresets.*`, the `settings-docs` check with `pnpm settings:docs`, and an isolation suite with fourteen attack cases. The feature key `settings.module` is off for every tenant, no module declares a setting yet and no screen was built (rows in `autobuild/UI_DEFERRED.md`). Design: `docs/ARCHITECTURE.md`, "Module settings registry (track TSET)"; declaring a setting: `docs/HOWTO.md`.
