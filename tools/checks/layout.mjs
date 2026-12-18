@@ -32,6 +32,7 @@ const expected = {
     'einvoice',
     'script-sdk',
     'script-sandbox',
+    'ai-evals',
     'regions',
   ],
 };

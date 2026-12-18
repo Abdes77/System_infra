@@ -517,6 +517,28 @@ importers:
         specifier: 'catalog:'
         version: 7.0.2
 
+  packages/ai-evals:
+    dependencies:
+      '@erp/print':
+        specifier: workspace:*
+        version: link:../print
+      ai:
+        specifier: 'catalog:'
+        version: 7.1.1(zod@4.6.7)
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.20.7
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(happy-dom@21.0.4)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
+
   packages/api-contract:
     dependencies:
       '@erp/config':
