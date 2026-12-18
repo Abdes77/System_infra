@@ -54,6 +54,7 @@ server        -> db, records, permissions, config, api-contract, workflow, print
               + tax (T15T), einvoice (T15X)
 api-contract-admin -> api-contract, config
 server-admin  -> server, db, records, permissions, config, api-contract, api-contract-admin
+settings-registry -> money, workflow (only /canonical)   (track TSET; server, server-admin and the apps import it)
 blocks-staff  -> blocks
 jobs          -> db                (track T02A, section 20; `server` and `server-admin` also import it)
 regions       -> db (/id only)   (track TS7D; server and server-admin may import it)
@@ -110,6 +111,10 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/regions` (track TS7D) imports only `@erp/db/id` and `node:crypto`; `server` and `server-admin` may import it; it is server-only (`serverOnly`),
   like `egress` and `einvoice`, so `apps/client` and `apps/admin` may not; `src/send.ts` is in tools/checks/egress-allow.json
   (`.dependency-cruiser.cjs`, track TS7D); no package imports it yet (track TS7E is the first).
+- `packages/settings-registry` imports only `@erp/money` and the `canonical` subpath of `@erp/workflow`
+  (plus `zod` and `@noble/hashes`); it is browser-safe (no database, network or `node:` module), and
+  `server`, `server-admin`, `apps/client` and `apps/admin` may import it (`.dependency-cruiser.cjs`,
+  `packages/settings-registry/test/entry.test.ts`, track TSET).
 
 ## 3. Databases, schemas and roles
 
@@ -1614,6 +1619,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `inbox.conversations` (feature `inbox.core`, no grant) | `list`, `get`, `setStatus`, `assign` (TINBS17, design part 36 §5: records only through the caller's `ctx.store`, each row with its thread's `channelKind` and `state` for the ids the store returned; a conversation the caller may not read is `NOT_FOUND`, a write without the update right `FORBIDDEN`, a stale `expectedVersion` `CONFLICT`) |
 | `inbox.messages` (feature `inbox.core`, no grant) | `list`, `send`, `retry` (TINBS17: `list` answers one readable conversation's messages, newest first, with each message's delivery state; `send` takes `leadId`, optional `conversationId` or `channel`, `text`, `commandId` and replies in the conversation of the lead's latest inbound message, or the lead's on `channel`, `inbox_no_channel` otherwise, recorded with the member's own store through `queueOutbound`, the same `commandId` answering the first message; `retry` queues a readable `failed` outbound message again, `inbox_not_failed` otherwise) |
 | `inbox.leads` (feature `inbox.core`, no grant) | `list`, `timeline`, `markRead` (TINBS17, design part 36 §13 L4, `packages/server/src/inbox/leads.ts`: `list` answers readable leads by `last_message_at` desc, at most 50, filters `channel`, `assignee`, `unreadOnly` (a keyset page over `inbox_lead_state` re-checked by `getMany`), with `unreadCount` and `lastInboundAt` for the returned ids; `timeline` answers one readable lead's messages across its readable conversations, `sent_at` desc, at most 100, its filter built from the conversation ids the store returned; `markRead` needs the read right on the lead and sets unread to 0 with `last_read_at`, `last_read_by`) |
+| `settings.module` (feature `settings.module`, grant `customize`) | `get`, `set`, `reset` (track TSET, design part 37 §4: `get` answers a module's settings in declaration order with `value`, `source` (`default`, `preset` or `tenant`), `inherited`, the tenant's own row and `tenantVersion`, the module's `hash` and the skipped stored values as `issues` without values; `set` and `reset` change only a `tenantEditable` setting through the store of `packages/server/src/settings-module`, naming `expectedVersion`; `NOT_FOUND` for an unknown module or key, `FORBIDDEN` for a setting a tenant may not change, `VALIDATION` per problem at `value.<path>`, `CONFLICT` for a stale version) |
 | `workflows` (feature `workflows.core`, grant `config.edit.workflows`) | `list`, `runs`, `runGet`, `cancel`, `retry` |
 | `workflows` (feature `workflows.core`, any member) | `start` (`workflowId`, `recordId?`, `commandId`; `{ runId }`) |
 | `approvals` (feature `workflows.approvals`, any member) | `list`, `get`, `decide` |
@@ -4934,3 +4940,58 @@ and `packages/server/test/isolation/workspace.test.ts`.
 
 Deferred (`autobuild/UI_DEFERRED.md`): the client app entry, the workspace blocks, `apps/workspace` and the
 bundle boundary.
+
+## Module settings registry (track TSET)
+
+A module declares its settings once, as code; the platform validates them, resolves the value in force for a tenant, stores the tenant's own values, lets staff keep presets, and generates the documentation. Built by track TSET (`autobuild/SPEC.md` Q37.120 to Q37.126, design `docs/design/part-37.md`). No screen exists yet (`autobuild/UI_DEFERRED.md`). No module declares a setting yet: `MODULE_SETTINGS` is empty and `docs/SETTINGS.md` says so.
+
+### The package `@erp/settings-registry`
+
+Pure code (`zod`, `@noble/hashes`, `@erp/money`, `@erp/workflow/canonical`; no database, no `node:` module; `test/entry.test.ts` reads the import graph). Exports of `packages/settings-registry/src/index.ts`:
+
+- Declaring: `defineSetting(spec)` (module, key, catalog `labelKey` and `helpKey`, a field from `f`, a default that must be valid, `scopes` of `preset` and `tenant`, `tenantEditable`, `sensitive`), `defineModule(module, settings)`, `createRegistry(modules)`; the field builders `f.text`, `f.number`, `f.boolean`, `f.choice`, `f.list`, `f.object`, `f.money`, `f.duration`, `f.time`, `f.nullable`; `describeField`, `blankValue`, `walkField`, the name patterns `MODULE_PATTERN`, `KEY_PATTERN`, `LABEL_KEY_PATTERN` and `SettingDeclarationError`. A broken declaration throws when the module loads.
+- Checking: `validateSetting(declaration, value)` returns a tidied value or problems that carry a path and a zod code, never text for a person; `summarizeProblems`; `MAX_VALUE_BYTES` (16,384 bytes of canonical JSON).
+- Resolving: `resolveSetting`, `resolveModule` and `moduleView` take the stored layers and give the value in force, its source, the inherited value and the issues (a stored row that was skipped: `unknown_key`, `scope_not_allowed`, `invalid_value`; never carrying the value). `hashValue` (sha-256 of the canonical JSON) changes exactly when a value in force changes.
+- Documenting: `renderSettingsDocs(registry)` renders `docs/SETTINGS.md`.
+
+### Layers
+
+The value in force is the first of: the tenant's own value (only for a `tenantEditable` setting), the preset, the declared default. A value replaces the whole value below it. The preset is `plan:<planKey>` (the plan from the tenant runtime) unless staff assigned the tenant a named preset (`platform.tenant_overrides.setting_preset`, assigned by `staff.settingPresets.assign`), which then takes the plan preset's place. A stored value that no longer validates is skipped with an issue and the layer below applies.
+
+### Tables and platform functions
+
+| Object | Migration | Content |
+| --- | --- | --- |
+| `tenant.module_settings` | tenant `3790_module_settings` | One row per tenant, module and key: `value` jsonb, `version`, `updated_by`, `updated_at`. A reset keeps a tombstone row (`value` null, `cleared_at` set, version bumped), so versions keep counting. Primary key starts with `tenant_id`; `tenant_fn.protect`. |
+| `platform.module_setting_presets` | platform `3791_module_setting_presets` | One row per preset, module and key. `erp_client` has no privilege on it. |
+| `platform.tenant_overrides.setting_preset` | platform `3791` | The named preset staff assigned; null means the plan's. |
+| `platform_api.module_setting_presets_of(preset)` | platform `3791` | The rows of one preset (module, key, value) and nothing else. |
+| `platform_api.module_setting_preset_name(tenant_id)` | platform `3791` | The assigned preset name or null; no other column of the overrides row. |
+
+### Server: `packages/server/src/settings-module/`
+
+- `registry.ts`: `registerModuleSettings`, `moduleSettingsRegistry` (registers every entry of `modules.ts` when it loads; a module twice is refused). `modules.ts`: `MODULE_SETTINGS`, the one list a module adds itself to; it imports only the registry package and the modules' declaration files. The test seam `unregisterModuleSettings` is exported only from `packages/server/src/testing.ts`.
+- `store.ts`: `readTenantValues`, `setTenantValue`, `resetTenantValue`, all through `commitChange` (audit `settings.module.set` or `.reset`, object `<module>.<key>`, detail `{ module, key, version, before, after }`; for a `sensitive` setting only `changed: true`). The first value is an insert that must not conflict; later writes are versioned (`expectedVersion`); a lost race or stale version is `SettingConflictError`; a setting that is not `tenantEditable` is `SettingNotEditableError`; an unknown module or key is `SettingNotFoundError`.
+- `resolver.ts`: `createModuleSettingsReader({ db, planKey })` reads the preset name once, the preset rows once and each module's tenant rows once, and resolves over them; `moduleSettingsFor(ctx)` is the reader cached per request context and refuses a context whose `db` changed. `presetNameOf`. A live tenant row of a setting that is not `tenantEditable` is skipped with `scope_not_allowed`.
+
+### Procedures
+
+| Procedure | Feature | Grant or staff permission | Input | Output |
+| --- | --- | --- | --- | --- |
+| `settings.module.get` | `settings.module` | `customize` | `{ module }` | `{ module, hash, settings[], issues[] }`; each setting has `key`, `labelKey`, `helpKey`, `field`, `default`, `scopes`, `tenantEditable`, `value`, `source`, `inherited`, `tenant`, `tenantVersion` |
+| `settings.module.set` | `settings.module` | `customize` | `{ module, key, value, expectedVersion \| null }` | `{ version, changed }` |
+| `settings.module.reset` | `settings.module` | `customize` | `{ module, key, expectedVersion }` | `{ removed }` |
+| `staff.settingPresets.list` | staff | `tenants.read` | `{ preset, cursor?, limit? }` | `{ rows[], nextCursor, presets[] }` |
+| `staff.settingPresets.set` | staff | `plans.write` | `{ preset, module, key, value }` | `{ preset, module, key }` |
+| `staff.settingPresets.remove` | staff | `plans.write` | `{ preset, module, key }` | `{ removed }` |
+| `staff.settingPresets.assign` | staff | `plans.write` | `{ tenantId, preset \| null }` | `{ tenantId, preset }` |
+
+`settings.module` starts off for every tenant. The tenant always comes from the request. A `plan:` preset cannot be assigned. Staff writes are validated against the declaration and audited in the staff audit.
+
+### Documentation and checks
+
+`pnpm settings:docs` (`tools/settings/docs.mjs`) writes `docs/SETTINGS.md` from `MODULE_SETTINGS`; the check `settings-docs` of `pnpm check` fails when the file differs. K1 covers `tenant.module_settings` and the three tenant procedures (`packages/server/test/isolation/settings-module.test.ts`); the platform table and the two functions are proven by `client-functions.test.ts` and the TSET attack cases.
+
+### Not on the registry yet
+
+The inbox's settings (`tenant.inbox_settings` and the channel `settings` as `jsonb`) are not moved onto the registry; design part 37 M6 has each module declare its own settings when its track is next changed. Nothing is converted and existing tenants get an empty table.

@@ -1346,6 +1346,37 @@ export const inboxLeadState = tenantSchema.table(
   ],
 );
 
+// Module settings (track TSET, docs/design/part-37.md section 3; migration 3790).
+
+/**
+ * The tenant's own value of one declared setting. A reset keeps the row as a tombstone (`value`
+ * null, `clearedAt` set, `version` bumped) so versions keep counting.
+ */
+export const moduleSettings = tenantSchema.table(
+  'module_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    module: text('module').notNull(),
+    key: text('key').notNull(),
+    value: jsonb('value'),
+    clearedAt: at('cleared_at'),
+    version: integer('version').notNull().default(1),
+    updatedBy: uuid('updated_by'),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.module, t.key] }),
+    check('module_settings_tombstone', sql`(${t.value} is null) = (${t.clearedAt} is not null)`),
+    check('module_settings_module_check', sql`${t.module} ~ '^[a-z][a-z0-9_]{0,39}$'`),
+    check(
+      'module_settings_key_check',
+      sql`char_length(${t.key}) <= 64 and ${t.key} ~ '^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)*$'`,
+    ),
+    check('module_settings_version_check', sql`${t.version} >= 1`),
+    check('module_settings_value_size', sql`octet_length(${t.value}::text) <= 32768`),
+  ],
+);
+
 // Comments and timeline entries (part 7, migrations 0720 and 0721).
 export const comments = tenantSchema.table(
   'comments',
