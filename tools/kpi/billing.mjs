@@ -606,9 +606,16 @@ async function measureKb3() {
       if (did === 'idle') break;
       await sleep(200 + Math.floor(Math.random() * 1800));
       const left = unsentCount(ids);
+      // A worker that had exited on its own before the kill is not a landed kill.
+      const before = worker.proc.exitCode === null && worker.proc.signalCode === null;
       worker.proc.kill('SIGKILL');
-      await worker.exited;
-      const kill = { pid, gone: !alive(pid), done: doneOf(worker), left };
+      const { signal } = await worker.exited;
+      const kill = {
+        pid,
+        gone: before && signal === 'SIGKILL' && !alive(pid),
+        done: doneOf(worker),
+        left,
+      };
       kill.counted = kill.gone && kill.done > 0 && kill.left > 0;
       kills.push(kill);
       log(
