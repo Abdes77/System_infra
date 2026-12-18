@@ -169,6 +169,18 @@
   },
   {
     "id": "F-29",
+    "step": "TSETS09",
+    "severity": "low",
+    "fix": "Closed in the independent whole-track review TSETS09: the text field refuses half a surrogate pair (a high half without its low half, or a low half alone) with the issue code `custom` and token `unsavable_character`, as it already refused U+0000, so `validateSetting` refuses what `jsonb` cannot hold; `settings.module.set` and `staff.settingPresets.set` answer 422 VALIDATION with path `value` and write nothing, where the database refused the write before (an INTERNAL 500 whose PostgreSQL error context quoted the start of the value)."
+  },
+  {
+    "id": "F-30",
+    "step": "TSETS09",
+    "severity": "low",
+    "fix": "Closed in the independent whole-track review TSETS09: remove checks the module and key against the patterns of the table (`MODULE_PATTERN`, `KEY_PATTERN` of @erp/settings-registry; not the registry, so a row of a setting no longer declared can still be removed) and answers 422 VALIDATION `invalid_module` or `invalid_key`; a list cursor whose module or key does not match those patterns is `invalid_cursor`."
+  },
+  {
+    "id": "F-31",
     "step": "TOAUS10",
     "severity": "low",
     "fix": "Closed in the independent review of track TOAU (TOAUS10): the finish route answers 404 and takes nothing on the platform app host (`platformAppHost()`), not only when the host has no tenant, so a preview tenant (`?__tenant=` or `x-tenant`, outside production, tenancy.md §4.2) no longer lets the app host finish a flow. The callback never forwarded there; the flow stayed bound to the starter's session, so nothing could be finished by another person. A host that answers for the workspace only through a preview tenant (the app host with a trailing dot, another workspace's host) is refused the same way: the finish runs only where `resolveWorkspace` of the hostname alone names the tenant (review of TOAUS10)."

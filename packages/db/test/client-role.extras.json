@@ -18,6 +18,8 @@
   "EXECUTE on platform_api.oauth_state_put",
   "EXECUTE on platform_api.oauth_state_peek",
   "EXECUTE on platform_api.oauth_state_take",
+  "EXECUTE on platform_api.module_setting_presets_of",
+  "EXECUTE on platform_api.module_setting_preset_name",
   "EXECUTE on platform_api.billing_stage",
   "SELECT, INSERT, UPDATE, DELETE on tenant.search_index",
   "EXECUTE on platform_api.handoff_staff",
@@ -87,6 +89,7 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.inbox_message_parts",
   "SELECT, INSERT, UPDATE, DELETE on tenant.inbox_identity_keys",
   "SELECT, INSERT, UPDATE, DELETE on tenant.inbox_lead_state",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.module_settings",
   "SELECT, INSERT, UPDATE, DELETE on tenant.comments",
   "SELECT, INSERT on tenant.activity",
   "SELECT, INSERT, UPDATE on tenant.print_outputs"

@@ -199,6 +199,11 @@ export const FEATURES = [
     description: 'Saved views over one record type, used by blocks; off unless granted',
   },
   {
+    key: 'settings.module',
+    description:
+      'Module settings: read and change the typed settings modules declare, per workspace; off unless granted',
+  },
+  {
     key: 'connectors.oauth',
     description:
       'OAuth 2 sign-in of connections to outside systems (authorization code with PKCE, client credentials, refresh); off unless granted',
