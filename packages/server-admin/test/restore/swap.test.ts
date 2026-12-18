@@ -34,10 +34,15 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
-import { withConn } from '@erp/db/testing';
+import { pollUntil, withConn } from '@erp/db/testing';
 import { defineJob, onEvent } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
+import { createRecordStore } from '@erp/records';
+import { systemPolicy } from '@erp/records/system';
+import { sampleSchema } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { formatCursor } from '../../../server/src/feed/cursor.ts';
+import { changesSince } from '../../../server/src/feed/since.ts';
 import {
   type AdvanceOptions,
   advanceRun,
@@ -666,6 +671,65 @@ describe('A real run of A', () => {
     onEvent(MAIL_TOPIC, job);
     await runJobsUntilIdle({ tenantIds: [a.tenantId] });
     expect(delivered).toEqual([A.e1]);
+  });
+
+  it('T06AS04b: writes one feed.all subject row in the swap transaction; an old cursor answers all', async () => {
+    const rowsOf = (tenantId: string) =>
+      onTenant(tenantId, (qa) =>
+        qa(
+          `select subject, user_id, txid::text as txid from tenant.change_log
+            where tenant_id = $1::uuid and subject = 'feed.all'`,
+          [tenantId],
+        ),
+      );
+    const rows = await rowsOf(a.tenantId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.user_id).toBeNull();
+    const txid = BigInt(String(rows[0]?.txid));
+    const ticks = await onTenant(a.tenantId, (qa) =>
+      qa(
+        `select txid::text as txid from feed.ticks where tenant_id = $1::uuid and txid = $2::bigint`,
+        [a.tenantId, txid.toString()],
+      ),
+    );
+    expect(ticks).toHaveLength(1);
+    expect(await rowsOf(b.tenantId)).toEqual([]);
+
+    const [epochRow] = await onTenant(a.tenantId, (qa) =>
+      qa(`select epoch::int as epoch from tenant.change_feed_epoch where tenant_id = $1::uuid`, [
+        a.tenantId,
+      ]),
+    );
+    const db = getTenantDb(a.tenantId);
+    const schema = sampleSchema();
+    const policy = systemPolicy();
+    const userId = a.ownerId;
+    const caller = {
+      db,
+      databaseId: 'main',
+      schema,
+      policy,
+      userId,
+      store: createRecordStore({
+        db,
+        schema,
+        policy,
+        actor: { userId, staffId: null, requestId: 'swap-feed-all' },
+      }),
+      permissionsVersion: 1,
+      configVersion: 1,
+    };
+    const cursor = formatCursor({
+      databaseId: 'main',
+      epoch: Number(epochRow?.epoch ?? 1),
+      txid: txid - 1n,
+      issuedAt: Math.floor(Date.now() / 1000),
+    });
+    const answer = await pollUntil(async () => {
+      const got = await changesSince(caller, cursor);
+      return got.all ? got : undefined;
+    }, 10_000);
+    expect(answer).toMatchObject({ all: true, reset: false, types: [], subjects: [] });
   });
 });
 

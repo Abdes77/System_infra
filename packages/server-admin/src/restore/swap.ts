@@ -359,7 +359,10 @@ function swapChange(ctx: PhaseContext): Change<SwapOutcome> {
     },
     audit: (o: SwapOutcome): Json => o.detail,
     events: (o: SwapOutcome): OutboxEvent[] => {
-      const events: OutboxEvent[] = [{ topic: APPLIED_ACTION, payload: o.detail }];
+      // The restored rows have no change-log row each: open pages re-read everything (T06AS04b).
+      const events: OutboxEvent[] = [
+        { topic: APPLIED_ACTION, payload: o.detail, feed: { subject: 'feed.all' } },
+      ];
       // As every new published version: the configuration store's own event.
       if (o.config !== null) {
         events.push({

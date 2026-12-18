@@ -3,14 +3,16 @@
 // (`rate.tenant`, design part 6, 2.8), then scope, session and membership, the user's bucket
 // (`rate.user`), tenant state (closed, the non-payment stage), feature key, the access of the
 // member (configuration, policy, record store) and grant, the quota of a procedure that grows one
-// (`meta.quota`, `402 QUOTA_EXCEEDED`), then the oRPC router with the base context. Every
-// procedure of the contract passes through here whether or not a handler exists yet, so a
+// (`meta.quota`, `402 QUOTA_EXCEEDED`), then the oRPC router with the base context. A procedure
+// with `meta.access: 'lazy'` (only `changes.since`) gets the way to build the access instead of
+// the access (`ctx.buildAccess`); it is charged, capped and refused by the limits as any other.
+// Every procedure of the contract passes through here whether or not a handler exists yet, so a
 // handler written later cannot skip a step. Every answer on a tenant host carries the
 // `RateLimit-*` headers of the bucket with the least left. Once the tenant state is known the
 // tenant's cap on database work is set (design part 6, 2.9); a transaction refused by it
-// (`TenantBusyError`, in the access loading or in a handler) answers `429 TENANT_BUSY` and is
-// never reported, and what the cap counted in observe is added to the request's usage as
-// `over.db.concurrent`.
+// (`TenantBusyError`, in the access loading, a lazy `buildAccess` or a handler) answers
+// `429 TENANT_BUSY` and is never reported, and what the cap counted in observe is added to the
+// request's usage as `over.db.concurrent`.
 import { contract, contractToJson, type ErrorCode, type ProcedureMeta } from '@erp/api-contract';
 import {
   type BillingStageName,
@@ -46,8 +48,39 @@ const METAS: ReadonlyMap<string, ProcedureMeta> = new Map(
   ]),
 );
 
+/**
+ * The only procedures that may set `meta.access: 'lazy'` (docs/design/part-06.md 2.3): a poll of
+ * the change feed that finds nothing new is answered from memory, without the member's access.
+ */
+export const LAZY_ACCESS_PROCEDURES: ReadonlySet<string> = new Set(['changes/since']);
+
+/**
+ * The startup check of `meta.access`: throws when a procedure is lazy and has a `grant` (the
+ * grant check reads the access, which a lazy procedure does not load first), is not of scope
+ * `tenant`, or is not in `LAZY_ACCESS_PROCEDURES`. `rpcStage` runs it when the app is made.
+ */
+export function checkLazyAccess(metas: ReadonlyMap<string, ProcedureMeta>): void {
+  for (const [path, meta] of metas) {
+    if (meta.access === undefined) continue;
+    if (meta.access !== 'lazy') {
+      throw new Error(`procedure ${path}: unknown access "${String(meta.access)}"`);
+    }
+    if (meta.grant !== undefined) {
+      throw new Error(`procedure ${path}: a lazy access procedure cannot have a grant`);
+    }
+    if (meta.scope !== 'tenant') {
+      throw new Error(`procedure ${path}: only a procedure of scope tenant can be lazy`);
+    }
+    if (!LAZY_ACCESS_PROCEDURES.has(path)) {
+      throw new Error(`procedure ${path}: only ${[...LAZY_ACCESS_PROCEDURES]} may be lazy`);
+    }
+  }
+}
+
 export interface RpcDeps {
   router: Router<never, RequestContext>;
+  /** The meta of each procedure by its path (`records/list`); default the contract's. */
+  metas?: ReadonlyMap<string, ProcedureMeta> | undefined;
   auth?: ClientAuth | undefined;
   runtime: RuntimeReader;
   /** Whether the user holds a grant; default: the grants of the user's roles. */
@@ -145,6 +178,8 @@ async function retryAfterOfBusy(response: Response): Promise<void> {
 }
 
 export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
+  const metas = deps.metas ?? METAS;
+  checkLazyAccess(metas);
   // The oRPC handler turns an error of a handler into its 500 answer itself, so the app's
   // `onError` never sees it: the interceptor hands it to the reporter first (never awaited, a
   // failing reporter changes no answer). A refusal of the database cap is turned into the
@@ -172,7 +207,7 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
     ],
   });
   const stage: MiddlewareHandler<AppEnv> = async (c) => {
-    const meta = METAS.get(procedurePath(c.req.raw));
+    const meta = metas.get(procedurePath(c.req.raw));
     const host = c.get('host');
     const requestId = c.get('requestId');
 
@@ -279,8 +314,18 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
       };
     }
 
-    // Item 8: configuration, schema, policy and record store of the member.
-    ctx = await withAccess(ctx, c.req.raw, { roles: deps.roles, attributes: deps.attributes });
+    // Item 8: configuration, schema, policy and record store of the member. A lazy procedure
+    // (`changes.since`, checked at startup to have no grant) gets the way to build them instead,
+    // the same `withAccess` with the same request and caches, run only when its handler asks.
+    const access = (base: RequestContext): Promise<RequestContext> =>
+      withAccess(base, c.req.raw, { roles: deps.roles, attributes: deps.attributes });
+    if (meta.access === 'lazy') {
+      const base = ctx;
+      let built: Promise<RequestContext> | undefined;
+      ctx = { ...ctx, buildAccess: () => (built ??= access(base)) };
+    } else {
+      ctx = await access(ctx);
+    }
 
     if (
       meta.grant !== undefined &&

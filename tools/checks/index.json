@@ -21,6 +21,7 @@
   "feature-keys",
   "quota-sites",
   "contract",
+  "public-api",
   "pending --none",
   "frozen",
   "e2e-gate",

@@ -99,6 +99,58 @@ export async function purgeTenant(tenantId: string): Promise<void> {
   }
 }
 
+const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Resolves once the horizon of the change feed in one tenant database (the lowest transaction
+ * still running there) is above `txid`, so a poll returns what that transaction wrote. The
+ * horizon is shared by the whole database: another test file's open transaction holds it back,
+ * so a test waits here instead of asserting its first poll. Polls every 50 ms on one connection
+ * of the migrator, outside any transaction; rejects after `timeoutMs`.
+ */
+export async function waitForHorizonPast(
+  databaseId: string,
+  txid: bigint | string,
+  timeoutMs = 10_000,
+): Promise<void> {
+  const wanted = BigInt(txid);
+  const db = tenantDatabases().find((d) => d.id === databaseId.toLowerCase());
+  if (!db) throw new Error(`no tenant database "${databaseId}" is configured`);
+  const deadline = Date.now() + timeoutMs;
+  await withConn('migrator', db.target, async (conn) => {
+    for (;;) {
+      const [row] = await conn.query<{ horizon: string }>(
+        'select pg_snapshot_xmin(pg_current_snapshot())::text as horizon',
+      );
+      const horizon = BigInt(String(row?.horizon));
+      if (horizon > wanted) return;
+      if (Date.now() >= deadline) {
+        throw new Error(
+          `waitForHorizonPast: the horizon of "${databaseId}" stayed at ${horizon}, not above ${wanted}, for ${timeoutMs} ms`,
+        );
+      }
+      await pause(50);
+    }
+  });
+}
+
+/**
+ * Calls `fn` every 50 ms until it answers a value other than `undefined`, `null` or `false`, and
+ * resolves to that value; rejects after `timeoutMs`, or at once when `fn` throws.
+ */
+export async function pollUntil<T>(
+  fn: () => Promise<T | undefined | null | false> | T | undefined | null | false,
+  timeoutMs = 10_000,
+): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = await fn();
+    if (value !== undefined && value !== null && value !== false) return value as T;
+    if (Date.now() >= deadline) throw new Error(`pollUntil: nothing within ${timeoutMs} ms`);
+    await pause(50);
+  }
+}
+
 /** The plan `createTestTenant` uses when the test names none; created when missing. */
 const TEST_PLAN = 'testing';
 

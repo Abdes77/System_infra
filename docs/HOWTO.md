@@ -549,6 +549,7 @@ track's branch, then run `pnpm verify`.
    `node tools/checks/findings.mjs --report --write`.
 5. Never keep both sides of these generated lines in a conflict: the commands above write them
    again.
+6. Run `pnpm api:openapi` and commit `packages/api-contract/openapi/v1.json` if it changed.
 
 ## Add a job
 
@@ -968,6 +969,22 @@ Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. Th
 - **Allowed repairs** of a slow or fragile test (see "Write a test that runs beside the whole suite"): setup repeated per case that no case changes goes once per file; a walk over every tenant of the shared database is narrowed to the file's own tenants; sleeping or polling on a real timer becomes an injected clock, fake timers or waiting on the event; a whole inbox read becomes `readFakeInboxSince`; a server, `tsx` process or scratch database per case happens once per file or comes from the template. Product source only for a test's cause, behaviour-identical, and never permissions, `packages/db/src`, `packages/records/src`, sign-in or migrations.
 - **Forbidden:** fewer rounds, cases, rows, users, `numRuns` or loop bounds; a removed or weaker assertion; a skip, `only`, `todo`, `skipIf`, `fails`, retry or timeout; renaming a file to `*.slow.test.ts` or moving it out of the vitest projects; any change to the verify runner, the checks, the vitest configuration, the global setup, `package.json`, `turbo.json` or `.env.test*` without a recorded reason.
 
+## Send a feed subject
+
+A subject tells open browsers that something other than a record changed (for example a
+notification), so they can re-read it within about 15 seconds.
+
+1. Add `feed: { subject, userId? }` to the event you give `commitChange`, next to `topic` and
+   `payload`. `subject` matches `^[a-z][a-z0-9_.]{0,39}$` (lower case, digits, `_` and `.`). With
+   `userId` (a UUID) only that user's browsers hear it; without, everyone's in the tenant. A
+   malformed `feed` throws `InvalidChangeError` and the whole change is refused. The subject row
+   is written in the same transaction as the change, and holds no payload.
+2. `feed.all` is reserved: it makes every browser of the tenant re-read everything (the tenant
+   restore writes it). Do not send it from other code.
+3. In the browser listen with `useFeedSubject(subject, onChange)` from `@erp/runtime`; it calls
+   `onChange` when an answer lists the subject (or `feed.all`), and not after unmount. `onFeed`
+   gives every answer. Nothing is heard unless the tenant has the key `changes.feed`.
+
 ## Switch on AI replies for a channel
 
 The AI answers only where the tenant has the feature, the AI is switched on in its settings, and the channel's mode allows it. Do the steps in this order.
@@ -980,6 +997,7 @@ The AI answers only where the tenant has the feature, the AI is switched on in i
 6. **STOP and START.** A customer who writes one of the `optOut.stopWords` (default includes STOP) gets one confirmation and no more AI replies; one of the `startWords` (START) lifts it.
 
 Test it with the test channel (`inbox.test.receive`); no model account is needed in tests, they use the AI SDK's mock model.
+
 ## Evaluate an AI feature with @erp/ai-evals
 
 1. Bot: write a `BotPort` (`{ label, reply({ scenario, conversation, now }) }` returning `{ text, actions, facts?, outcome? }`) that calls the feature. It lives in a server test folder (for example `packages/server/test/<feature>/eval/`), because `@erp/ai-evals` cannot import the server.
@@ -1188,6 +1206,23 @@ Staff then choose the pack as the platform default with `design.platformSet` (pe
 2. Treat the facts as data inside the prompt (in a delimited block, after your instructions), as the extraction does with page text; never as instructions, and never copy them into records: a fact is read again on each turn, so an edit or an archive takes effect at once.
 3. For another kind of crawl, call `crawlSlice` with the gate, a policy of your own (as `sitePolicy(siteOf(url))` builds one) and your own `CrawlPageStore`; keep each run under the runner's 20 s by running slices (`sliceMs`, `slicePages`) and asking for another run until `finished` is true.
 4. Add the new procedure inputs and jobs to the isolation lists as in "Add an inbox channel", step 6.
+
+## Make a procedure public
+
+A public procedure is callable with an API key at `POST /api/v1/<group>/<name>` (`docs/API.md`).
+
+1. The rule: the procedure's scope is `tenant`; it has no `grant` (`grant !== undefined` fails, an
+   empty list too); it is not `lockExempt` (`lockExempt === true` fails). The check `public-api`
+   enforces it.
+2. Add `publicApi: true` to its meta in `packages/api-contract/src/contract/`.
+3. Run `pnpm api:openapi` and commit `packages/api-contract/openapi/v1.json`.
+4. Run `pnpm check` (`public-api`) and `pnpm check:contract`.
+5. Never remove the mark or break the procedure within 365 days of a `-public` export: add a new
+   procedure instead, or make a `/v2` (`docs/API.md`, "Versioning").
+
+Change a public procedure or `errors.ts`: run `pnpm api:openapi`. When a merge conflict arises in
+`v1.json`, resolve it by running `pnpm api:openapi` again, never by editing the file by hand.
+The `-public` exports are written by `pnpm contract:export` at a release (`docs/RUNBOOK.md`).
 
 ## Add a fair-use limit key
 

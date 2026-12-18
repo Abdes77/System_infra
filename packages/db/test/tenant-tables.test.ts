@@ -85,10 +85,19 @@ describe('the kinds of design part 38, 2.4', () => {
   // "TSCHS03a (restore manifest)"); TKNWS03 adds the three knowledge tables as `restore`; TINB3's
   // `inbox_ai_turns` (model calls already made) is `keep`. T06C adds the two `restore` tables of
   // CSV import jobs, `imports` and `import_chunks` (merged at "T06C merge of main", again at "T06C
-  // second merge of main", at "T06C merge of main (TKNW)" and at "T06C merge of main (TINB3)").
+  // second merge of main", at "T06C merge of main (TKNW)", at "T06C merge of main (TINB3)" and at
+  // "T06C merge of main (T09D, T06A)").
+  // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
+  const FEED_KEEP = ['change_log', 'change_feed_epoch'];
+  it('keeps the change log and the feed epoch, 30 keep in all (T06A)', () => {
+    expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
+    expect(of('keep')).toHaveLength(30);
+  });
+
   it('has 50 restore, 28 keep, two counters, two transient and one guard', () => {
     expect(of('restore')).toHaveLength(50);
-    expect(of('keep')).toHaveLength(28);
+    // T06A's two tables are counted by the case before this one.
+    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(28);
     expect(TENANT_TABLES.integration_oauth?.restore).toBe('keep');
     expect(TENANT_TABLES.design_settings?.restore).toBe('keep');
     expect(TENANT_TABLES.inbox_ai_turns?.restore).toBe('keep');

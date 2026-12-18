@@ -2,6 +2,16 @@
 // their own files and are re-exported from here.
 
 export {
+  bumpFeedEpoch,
+  expireFeed,
+  FEED_ROW_LIMIT,
+  type FeedRead,
+  type FeedRow,
+  readChanges,
+  readFeedHeads,
+  tenantDatabaseIds,
+} from './change-feed.ts';
+export {
   type ClaimResult,
   COMMAND_ID,
   COMMAND_LOG_DAYS,

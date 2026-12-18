@@ -9,6 +9,7 @@ export {
   isFeatureKey,
 } from '@erp/config';
 export { ORG_UNIT_KINDS } from '@erp/permissions';
+export { FEED_CURSOR_MAX } from './contract/changes.ts';
 export {
   COMMENT_BODY_MAX,
   COMMENTS_CURSOR_MAX,
@@ -35,5 +36,10 @@ export {
   procedure,
   SCOPES,
 } from './meta.ts';
+export {
+  PUBLIC_API_VERSION,
+  publicContract,
+  publicPaths,
+} from './public.ts';
 export { QUOTA_KEYS, QUOTA_SITES, type QuotaKey } from './quota.ts';
 export * as schemas from './schemas/index.ts';
