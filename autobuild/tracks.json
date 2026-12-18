@@ -320,7 +320,7 @@
         "T02A"
       ],
       "steps_estimate": 12,
-      "state": "ready",
+      "state": "merged",
       "branch": "claude/final-build-t06a",
       "session": "session_01LiNex33pk38p6sd7L9yEQg",
       "pr": null,
@@ -328,7 +328,8 @@
       "order_before_9dec": 3,
       "prev_state": "prepared",
       "owner": "chain-b",
-      "started": "2026-12-17T10:37Z"
+      "started": "2026-12-17T10:37Z",
+      "merged": "022739db"
     },
     {
       "id": "T06B",
