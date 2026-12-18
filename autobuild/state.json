@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-18T19:16:25Z",
+  "runner": "016VpDmmLwnyxet4GLjQL6Qy",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TKNW2S01",
+    "TKNW2S02",
+    "TKNW2S03",
+    "TKNW2S05a",
+    "TKNW2S05",
+    "TKNW2S05b",
+    "TKNW2S06",
+    "TKNW2S07",
+    "TKNW2S08",
+    "TKNW2S09",
+    "TKNW2S10"
+  ],
+  "watchdog": null
+}

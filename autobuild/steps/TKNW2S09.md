@@ -1,0 +1,87 @@
+# TKNW2S09 · Acceptance run of the track
+
+## Outcome
+
+The track meets "A track is finished when" of `autobuild/CHAIN.md` and every KPI of
+`autobuild/SPEC.md` on this branch, and the readings are recorded. This step has `skip_verify`
+(the accept run below runs `verify` itself). Run each accept run once, in the background, and
+wait; write its readings down. The gate then runs this step's checks again, and that gate run is
+the proof (it does not read your results from `docs/acceptance/suites.json`).
+
+Order: the cheap checks first, so a missing row fails in seconds, then the long runs.
+
+1. History: `git rev-parse --is-shallow-repository | grep -qx false || git fetch --unshallow
+   origin` (the `e2e` diff and the frozen check need the merge base).
+2. Cheap checks: `git diff --stat origin/main...HEAD -- e2e` is empty and `git status --porcelain
+   e2e` prints nothing (no new browser test; the 2,100 s cap untouched); `node
+   tools/checks/frozen.mjs --reviewed` and `node tools/checks/findings.mjs --schema` exit 0 and no
+   finding of the track is open at high; each independent review happened:
+   `autobuild/reports/<id>.review.md` exists and is not empty for TKNW2S01, S02, S06, S07, S08,
+   and `autobuild/FABLE_OWED.md` has the rows of TKNW2S01, S02, S06, S07, S08 and S08 (review).
+3. KK4: `pnpm test packages/server/test/inbox/ai/knowledge.test.ts` passes; the printed `KK4 reach`
+   is at least 90 %. KK5: `pnpm test packages/server-admin/test/playbooks.test.ts` passes; the
+   printed KK5 line says every fixture document passes and 0 money figures outside price norms.
+4. `K4_STEP=TKNW2S09 pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`
+   (the spec's command). K1: 0 leaks, `tenant.knowledge_playbook_overrides` and the three
+   `knowledge.playbook.*` procedures covered (`k1.mjs` counts no platform table: the platform table
+   and its function are proven by `client-functions.test.ts` and `TKNW2 attack 8`; the generation
+   is the staff worker's runner, not a job, `docs/DECISIONS.md` TKNW2S05b). K2: 100 %. K4: passes
+   with tenant `3710` and platform `3711`. `test:e2e`: passes with its count.
+5. `K3_STEP=TKNW2S09 K5_STEP=TKNW2S09 K6_STEP=TKNW2S09 pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7`:
+   not worse than `main` (a K3 reading without a ready record index is "not measured", never a
+   reading).
+6. This track adds no suite to `tools/accept/suites.json`, so no timeout changes ("Room in the
+   acceptance time budget").
+7. Each requirement Q37.20 to Q37.26: one line in the report naming the test or file that proves it.
+
+Write each reading, with target and verdict, as rows of `docs/KPI_LOG.md` (added lines only),
+including a row naming `TKNW2S09`, `KK4` and `KK5`. A missed KPI target is reported, not hidden,
+and does not stop the documents step. A failure caused by this track's isolation, permission or
+migration code is not repaired here (those paths are protected for this step): record it as an
+open finding in `docs/security/findings.json` (the next free id in the branch's file as of the last
+merge of main; never reuse one) with its `docs/HUMAN_TODO.md` item and report the step as not done.
+
+Keep going (`autobuild/CHAIN.md`): a flaky test outside this track, a timing near a limit or a
+minor note is one row in `autobuild/FINDINGS.md` and a line in your report, then go on. A failure
+of an accept suite whose only cause is `verify` or `test:e2e` timing out is a timing near a limit:
+one FINDINGS row, the run is made again, nothing is raised or repaired.
+
+## Read
+
+- `autobuild/CHAIN.md` "A track is finished when", "Room in the acceptance time budget", "Keep going"
+- `autobuild/SPEC.md` "Requirements", "KPIs of this track"
+- `tools/accept/run.mjs` lines 1–30 (options)
+
+## Owns
+
+- `docs/KPI_LOG.md` (lines); `autobuild/kpi.json` and `docs/acceptance/suites.json` (written by the
+  measurements); small repairs of this track's non-protected tests; `docs/security/findings.json`,
+  `findings.lock.json`, `docs/HUMAN_TODO.md` (open findings only); `autobuild/FINDINGS.md` (rows)
+
+## Do not change
+
+- Every frozen file; `tools/accept/**`, `tools/kpi/**`, `tools/checks/**`, `playwright*.ts`,
+  `e2e/**`; the track's code, migrations and tests (protected for this step).
+
+## Done when
+
+- every cheap check of item 2 passes
+- the KK4 and KK5 commands of item 3 pass with their printed lines at target
+- the `--strict` accept run of item 4 exits 0, and the run of item 5 has `pass` or `missed` for
+  `kpi:k3`, `kpi:k5`, `kpi:k6`, `kpi:k7`
+- the report has the readings of K1, K2, K3–K7, K4, KK4, KK5, the browser-suite line and the
+  requirement lines, and `docs/KPI_LOG.md` has their rows
+
+## For the reviewer
+
+Do not run `pnpm accept:run`, `pnpm test:e2e` or `pnpm verify` again: the gate has. Compare the
+readings in `docs/acceptance/suites.json` (written in the last 36 hours) and the rows of
+`docs/KPI_LOG.md` with the targets of `autobuild/SPEC.md` and the report's claims; a reading the
+report calls met that misses its target is a finding. Check that no protected file changed
+(`git diff` of this step against its base touches only the files under "Owns"), and that every
+requirement line names a real test. Flag as MUST any duplicate of code main already has (builder
+rule 15) that this step introduced.
+
+## Out of scope
+
+- The documents (TKNW2S10); merging `main` (the closing of the track session).
