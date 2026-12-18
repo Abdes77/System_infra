@@ -199,6 +199,7 @@ type Tick = {
   rows: number;
   unreadable: number;
   parts: string[];
+  errors?: string[];
 };
 
 function kf2(over: Record<string, unknown> = {}) {
@@ -213,6 +214,7 @@ function kf2(over: Record<string, unknown> = {}) {
       rows: 2900,
       unreadable: 0,
       parts: ['isolation', 'rules', 'credits', 'health'],
+      errors: [],
     },
     {
       tick: 2,
@@ -223,6 +225,7 @@ function kf2(over: Record<string, unknown> = {}) {
       rows: 1600,
       unreadable: 0,
       parts: ['rules', 'health', 'sweep'],
+      errors: [],
     },
   ];
   return {
@@ -291,6 +294,17 @@ describe('KF2', () => {
         activeFleet: 4500,
       }),
     ).toMatch(/no probe time/);
+  });
+
+  it('refuses a tick in which a part failed or that reports no error list', () => {
+    const failed = kf2();
+    (failed.ticks[0] as Tick).errors = ['credits:error'];
+    expect(kf2Refusal(failed, { activeFleet: 4500 })).toMatch(
+      /tick 1 had failed parts \(credits:error\)/,
+    );
+    const unlisted = kf2();
+    delete (unlisted.ticks[1] as Tick).errors;
+    expect(kf2Refusal(unlisted, { activeFleet: 4500 })).toMatch(/tick 2 reports no error list/);
   });
 
   it('refuses unreadable tenants and snapshots without a configuration', () => {

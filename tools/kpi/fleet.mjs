@@ -13,7 +13,8 @@
 // once measured (with `--gate`, 1 when a target is missed); exits 1 and records nothing when a
 // measurement cannot be trusted (a short page, a wrong total, too few runs, a plan that sorts
 // every tenant; for KF2 too few tenants, a tick without a wall time or with another budget, no
-// isolation tick, a tenant whose reads failed or whose configuration was not read).
+// isolation tick, a part that failed, a tenant whose reads failed or whose configuration was not
+// read).
 import { spawn } from 'node:child_process';
 import { psql } from '../db/lib.mjs';
 import { logRow } from './k3.mjs';
@@ -187,6 +188,10 @@ export function kf2Refusal(r, { activeFleet }) {
     }
     if (!Array.isArray(t.parts)) return `${at}: tick ${i + 1} names no parts`;
     if (t.unreadable > 0) return `${at}: tick ${i + 1} could not read ${t.unreadable} tenants`;
+    // A part that threw did less than the product would: the tick's time says nothing.
+    if (!Array.isArray(t.errors)) return `${at}: tick ${i + 1} reports no error list`;
+    if (t.errors.length > 0)
+      return `${at}: tick ${i + 1} had failed parts (${t.errors.join(', ')})`;
   }
   const isolation = r.ticks.find((t) => t.parts.includes('isolation'));
   if (!isolation || !r.isolation) return `${at}: no tick ran the isolation check`;
