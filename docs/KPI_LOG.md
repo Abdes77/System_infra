@@ -892,3 +892,10 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | T11AS10 | KS1 | 0 failed of 10759, 9347 after the last flip; 3 of 3 tenants split, 0 repaired; 0 of 1103 records differ; longest lock 17 ms | target met; pnpm rehearse:split |
 | 2026-12-18 | T11AS10 | KL1 | 0 failed of 8146 (6508 during the switch); audit 0 lost, 0 doubled (2443 rows of 2443 writes, 866 rows before the switch); events 0 lost of 2444; mismatched 0; copied 1977, deleted 1977 | target met; pnpm rehearse:logs |
 | 2026-12-18 | T11AS10 | KL2 | p95 v2 16.5 ms against legacy 17 ms (-2.9 %); p50 v2 12.4 ms, legacy 12.4 ms; 200 saves each, interleaved save by save after 20 untimed, on one database | target met; pnpm kpi:logs |
+| 2026-12-18 | T11AS11 | KS2 | split of 2000000 records in 3.7 min; longest lock 10 ms | target met; 1001 tenants moved |
+| 2026-12-18 | T11AS11 | K3 | list p95 67.8 ms; total 855.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | S066 | K5 | signup 6.97 s; provisioning 1.4 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 60.2 ms; shell 298.81 kB gzip | target met; visited p95 60.2 ms, hovered p95 48.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S083 | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 2407 ms, p95 5806 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | T11AS11 | KL1 | 0 failed of 7979 (6509 during the switch); audit 0 lost, 0 doubled (2394 rows of 2394 writes, 846 rows before the switch); events 0 lost of 2395; mismatched 0; copied 1999, deleted 1999 | target met; pnpm rehearse:logs |
+| 2026-12-18 | T11AS11 | KL2 | p95 v2 15.2 ms against legacy 14.6 ms (+4.1 %); p50 v2 12.4 ms, legacy 12.1 ms; 200 saves each, interleaved save by save after 20 untimed, on one database | target met; pnpm kpi:logs |
