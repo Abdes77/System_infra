@@ -2095,6 +2095,7 @@ describe('the new channel kinds across tenants (TINB2: design part 36, 6 "TINB2 
 
   it('TINB2 attack 14: refusals of the test hook and the widget are identical for known and unknown accounts and wait for the real floor', async () => {
     const { a } = w;
+    const floorBefore = refusalHooks.floorMs;
     refusalHooks.floorMs = null;
     try {
       const timed = async (send: () => Promise<Response>) => {
@@ -2132,7 +2133,7 @@ describe('the new channel kinds across tenants (TINB2: design part 36, 6 "TINB2 
       expect(forgedToken.shape).toEqual(widgetKnown.shape);
       expect(widgetKnown.shape).toEqual(hookKnown.shape);
     } finally {
-      refusalHooks.floorMs = 0;
+      refusalHooks.floorMs = floorBefore;
     }
   });
 
