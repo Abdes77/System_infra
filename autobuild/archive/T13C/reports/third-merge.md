@@ -109,3 +109,46 @@ The two extras need +200 s; 140 s were free (all 16,060 s of 16,200), the other 
 `docs/KPI_LOG.md` and `autobuild/kpi.json` were reverted. The core `kpi:k1` suite (240 s, main's
 value, unchanged by T13C) is below 1.5 x 175.4 s too; it is left as main has it for the chain
 session, since T13C did not change it.
+
+## Sixth merge (T20A, PR #73)
+
+What T20A (client portal) changed in the conflicted code files, and how it was combined:
+
+- `packages/server/src/app.ts`: T20A moved the request-id, security-header, settings-refusal,
+  origin and body-limit middleware into `middleware/common.ts` (shared with the new portal app,
+  `portal/app.ts`). Main's `settingsRefusalStage()` is taken; it calls `settingsRefusal()` of
+  `domain.ts`, which still ends with T13C's `ai-task-overrides-invalid`, so the start-up refusal
+  for a malformed `AI_TASK_OVERRIDES` stays (client API and portal API alike). The comment names
+  `AI_TASK_OVERRIDES` again.
+- `packages/config/src/features.ts`, `packages/api-contract/test/contract.test.ts` (list and
+  title), `packages/server/src/testing.ts`, `packages/server/test/billing/support.ts`: main's
+  `portal`, then `ai.route_eu` (exclusions joined `key !== 'portal' && key !== 'ai.route_eu'`).
+- Shared documents (`docs/ARCHITECTURE.md`, `BUILD_REPORT.md`, `DECISIONS.md`, `HOWTO.md`,
+  `HUMAN_TODO.md`, `KPI_LOG.md`, `RUNBOOK.md`, `autobuild/FABLE_OWED.md`): main's appended lines
+  first, then T13C's; in `HUMAN_TODO.md` T13C's loose lines got their own heading so they do not
+  read as part of main's new "Portals" section.
+- `tools/accept/suites.json`: main's `portal:signin` and `portal:containment`, then `kpi:ai`.
+  Totals core 11,580 s (≤ 12,600), all 16,140 s (≤ 16,200); nothing lowered.
+- `autobuild/kpi.json`: main's readings (the auto-merge had kept T13C's older K2 detail) plus KX1
+  and KX2.
+
+Route addition: none. T20A adds no caller of `askModel`, `askText` or `runModelSteps`.
+
+Commands (this 4-CPU container; by the chain session's change of plan `pnpm verify` and
+`pnpm test:e2e` were not run here, chain B's clean-copy gate runs both):
+
+| Command | Exit | Time | Result |
+| --- | --- | --- | --- |
+| `pnpm install` | 0 | 1.4 s | lockfile from main |
+| `pnpm db:setup`, `pnpm db:migrate` | 0 | – | tenant/2000_portal_identities.sql applied |
+| `node tools/checks/findings.mjs --report --write` | 0 | <1 s | unchanged |
+| `pnpm check` | 0 | 50 s | public-api ok (no `api:openapi` needed), frozen ok (no `contract:record` needed), ai-tasks ok |
+| `pnpm lint` | 0 | 2 s | warnings only |
+| `pnpm typecheck` | 0 | 34 s | 33 tasks |
+| `pnpm test` ai, ai-eval, inbox/ai, knowledge, api-contract, billing, portal, tenant-domain, custom-domains-safety, config/test/server | 0 | 66 s | 65 files, 1,208 tests |
+| `node tools/checks/frozen.mjs --reviewed` | 0 | 1 s | 52 files |
+| `node tools/checks/e2e-gate.mjs --reviewed` | 0 | <1 s | ok |
+| `pnpm check:selftest` | 0 | 20 s | 195 fixtures of 34 checks |
+| `pnpm kpi:ai --gate` | 0 | 18 s | KX1 18 of 18, KX2 12 of 12 (log rows of the run reverted) |
+
+No test flaked; no code repair was needed.
