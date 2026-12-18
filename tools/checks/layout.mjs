@@ -35,6 +35,7 @@ const expected = {
     'ai-evals',
     'regions',
     'scheduling',
+    'knowledge',
   ],
 };
 

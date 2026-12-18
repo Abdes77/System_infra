@@ -288,3 +288,13 @@ Design packs (track TDSN, 11 December 2026):
 | --- | --- | --- | --- |
 | TDSN | TDSNS09 | Admin app: a Design page for staff holding design.manage that lists the built-in packs by their catalog names with a preview of their colours, shows and sets the platform default, and applies it live. | design.platformGet, design.platformSet |
 | TDSN | TDSNS08 | Client app: Settings, Design, for members with customize in a workspace with design.packs: choose a pack or "the platform default", optionally its light or dark mode; the app switches live by refetching `['branding']`. | design.settingsGet, design.settingsSet |
+
+### Track TKNW (knowledge base), added by TKNWS13b
+
+The rows of "Screens for later" in `autobuild/SPEC.md` of track TKNW (owner rule of 9 December 2026, builder rule 16). The procedures they call are built and tested.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TKNW | TKNWS13b | Knowledge page: the facts by category, edit, archive, pin, reorder, add by hand; each website fact with its quote and page | `knowledge.items.list`, `knowledge.items.create`, `knowledge.items.update`, `knowledge.items.archive`, `knowledge.items.pin` (`knowledge.items.*`) |
+| TKNW | TKNWS13b | Website source: address, "Read the site now", status, last run, pages found, error | `knowledge.sources.list`, `knowledge.sources.add`, `knowledge.sources.crawl`, `knowledge.sources.remove` (`knowledge.sources.*`) |
+| TKNW | TKNWS13b | A search box to try what the AI would find for a question | `knowledge.search` |

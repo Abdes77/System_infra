@@ -82,9 +82,10 @@ describe('the kinds of design part 38, 2.4', () => {
   // TSETS03. TOAUS01 adds the keep table `integration_oauth` (OAuth token metadata, kept with the
   // tokens of its connection); TDSN's `design_settings` at its merge (docs/DECISIONS.md, "TDSN
   // merge of main (restore manifest)"). TSCH's three schedule tables by TSCHS03a (docs/DECISIONS.md,
-  // "TSCHS03a (restore manifest)"); T19A adds script_invocations (keep).
-  it('has 45 restore, 28 keep, two counters, two transient and one guard', () => {
-    expect(of('restore')).toHaveLength(45);
+  // "TSCHS03a (restore manifest)"); TKNWS03 adds the three knowledge tables as `restore`; T19A adds
+  // script_invocations (keep).
+  it('has 48 restore, 28 keep, two counters, two transient and one guard', () => {
+    expect(of('restore')).toHaveLength(48);
     expect(of('keep')).toHaveLength(28);
     expect(TENANT_TABLES.integration_oauth?.restore).toBe('keep');
     expect(TENANT_TABLES.script_invocations?.restore).toBe('keep');

@@ -19,6 +19,7 @@ const folders = [
   'packages/formula',
   'packages/i18n',
   'packages/jobs',
+  'packages/knowledge',
   'packages/money',
   'packages/permissions',
   'packages/print',
@@ -59,6 +60,7 @@ const allowed = {
   'packages/db': [],
   'packages/egress': [],
   'packages/einvoice': [],
+  'packages/knowledge': [],
   'packages/formula': [],
   'packages/i18n': [],
   'packages/money': [],
@@ -87,7 +89,14 @@ const allowed = {
     T('config'),
     T('formula', { subs: ['parse', 'check', 'eval'] }),
   ],
-  'packages/api-contract': [T('records', { subs: exprModel }), T('permissions'), T('config')],
+  'packages/api-contract': [
+    T('records', { subs: exprModel }),
+    T('permissions'),
+    T('config'),
+    // The knowledge categories only (TKNWS09): the file imports nothing, so no parser reaches
+    // the contract or the browser bundle.
+    T('knowledge', { subs: ['categories'] }),
+  ],
   'packages/blocks': [
     T('formula', browserFormula),
     T('ui'),
@@ -145,6 +154,7 @@ const allowed = {
     T('script-sandbox'),
     T('regions'),
     T('scheduling'),
+    T('knowledge'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
