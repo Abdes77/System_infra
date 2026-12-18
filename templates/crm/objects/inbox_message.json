@@ -263,6 +263,20 @@
         },
         "order": 120
       }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036215",
+      "kind": "field",
+      "key": "attachments",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036002",
+        "type": "attachment",
+        "name": {
+          "en": "Attachments"
+        },
+        "order": 55
+      }
     }
   ]
 }

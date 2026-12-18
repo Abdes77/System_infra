@@ -10,7 +10,9 @@
 // field of the key and type, and otherwise left out without an issue: a binding stored before the
 // key existed keeps working, and the feature that needs the key refuses on its own
 // (`inbox_template_unbound`). A bound optional field that no longer fits is left out the same way,
-// never stale (docs/DECISIONS.md, TINB2S07).
+// never stale (docs/DECISIONS.md, TINB2S07). The message's `attachments` (TINB2S08b) is optional by
+// the same rule: a message whose binding lacks it gets the catalog note instead of attachments
+// (`media.ts`).
 import { ConfigConflictError, effectiveConfig } from '@erp/config';
 import { loadConfigInput, toSchemaView } from '@erp/config/server';
 import { type Actor, commitChange, type TenantDb, ValidationError } from '@erp/db';
@@ -55,6 +57,8 @@ export const INBOX_FIELD_KEYS = {
     template_name: { type: 'text', optional: true },
     template_language: { type: 'text', optional: true },
     template_params: { type: 'longText', optional: true },
+    // The customer's pictures and files, stored by `inbox.media.fetch` (TINB2S08b).
+    attachments: { type: 'attachment', optional: true },
   },
   lead: {
     name: { type: 'text' },

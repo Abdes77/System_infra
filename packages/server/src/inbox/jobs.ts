@@ -6,10 +6,13 @@
 // `inbox.routes.reconcile` (daily, `routes.ts`) run for every tenant with `inbox.core` on the
 // queue `automation`. The job `inbox.whatsapp.templates.sync` (TINB2S07, `whatsapp/templates.ts`)
 // runs on its own event `job.inbox.whatsapp.templates.sync { channelId }` (queued by the sync
-// procedure) and daily for every tenant with `inbox.whatsapp`, on the queue `automation`.
+// procedure) and daily for every tenant with `inbox.whatsapp`, on the queue `automation`. The job
+// `inbox.media.fetch` (TINB2S08b, `media.ts`) runs on its own event `job.inbox.media.fetch`, which
+// the ingest writes for a stored message with attachments, on the queue `bulk`.
 import { defineJob, defineSchedule, jobByName, onEvent } from '@erp/jobs';
 import { INBOX_EMAIL_POLL_JOB, POLL_EVERY_SECONDS, pollEmail } from './email/poll.ts';
 import { INBOX_INGEST_JOB, INBOX_MESSAGE_STAGED, ingestStaged } from './ingest.ts';
+import { fetchMedia, INBOX_MEDIA_FETCH_JOB } from './media.ts';
 import { INBOX_ROUTES_RECONCILE_JOB, RECONCILE_EVERY_SECONDS, reconcileRoutes } from './routes.ts';
 import { INBOX_SEND_JOB, sendJob } from './send/job.ts';
 import { INBOX_SWEEP_JOB, SWEEP_EVERY_SECONDS, sweepInbox } from './sweep.ts';
@@ -22,6 +25,7 @@ import {
 export {
   INBOX_EMAIL_POLL_JOB,
   INBOX_INGEST_JOB,
+  INBOX_MEDIA_FETCH_JOB,
   INBOX_ROUTES_RECONCILE_JOB,
   INBOX_SEND_JOB,
   INBOX_SWEEP_JOB,
@@ -50,6 +54,15 @@ export function registerInboxJobs(): void {
   }
   // Queue `interactive`, feature `inbox.core`; started by its own topic `job.inbox.send`.
   sendJob();
+  // Started by its own topic `job.inbox.media.fetch` (the ingest writes it).
+  if (!jobByName(INBOX_MEDIA_FETCH_JOB)) {
+    defineJob({
+      name: INBOX_MEDIA_FETCH_JOB,
+      queue: 'bulk',
+      feature: 'inbox.core',
+      handler: (ctx) => fetchMedia(ctx),
+    });
+  }
   if (!jobByName(INBOX_SWEEP_JOB)) {
     const sweep = defineJob({
       name: INBOX_SWEEP_JOB,

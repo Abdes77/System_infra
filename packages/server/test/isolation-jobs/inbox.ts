@@ -33,6 +33,14 @@
 // What it writes is A's rows of `tenant.inbox_wa_templates`, A's connector call records and A's
 // audit rows; A's channels in this case have none, so it produces nothing outside the tenant
 // tables.
+//
+// `inbox.media.fetch` (TINB2S08b) runs on its queued topic `job.inbox.media.fetch`, which names a
+// message id, a command id and the items to fetch. It reads the inbound row of that id in the
+// run's tenant only: an id of A without a stored row ends without a write, and the same event
+// naming B's record id (with B's tenant id beside it), B's file ids as stored items, or C's tenant
+// id finds nothing in A, so no row or file of B or C is read, downloaded, stored or attached. Its
+// downloads go through A's own channel connections only, and the files it stores are A's
+// (`tenant.file_objects` and the object store under A's tenant id); with no row there is none.
 import { platformApi } from '@erp/db';
 import type { JobInputs } from './types.ts';
 
@@ -42,6 +50,35 @@ const SEND_TOPIC = 'job.inbox.send';
 const SWEEP_TOPIC = 'job.inbox.sweep';
 const RECONCILE_TOPIC = 'job.inbox.routes.reconcile';
 const TEMPLATES_TOPIC = 'job.inbox.whatsapp.templates.sync';
+const MEDIA_TOPIC = 'job.inbox.media.fetch';
+
+/** The items of a media event: a stored file of `fileId`, a WhatsApp media id and a Meta URL. */
+const mediaItems = (fileId: string) => [
+  {
+    index: 0,
+    kind: 'image',
+    type: 'image/png',
+    name: 'roof.png',
+    size: 33,
+    source: { type: 'storage', fileId },
+  },
+  {
+    index: 1,
+    kind: 'image',
+    type: 'image/jpeg',
+    name: null,
+    size: null,
+    source: { type: 'provider_media', mediaId: '1003383421387256' },
+  },
+  {
+    index: 2,
+    kind: 'image',
+    type: null,
+    name: null,
+    size: null,
+    source: { type: 'url', url: 'https://scontent.xx.fbcdn.net/v/roof.png?oh=1' },
+  },
+];
 
 export const jobs: JobInputs = {
   'inbox.ingest': {
@@ -81,6 +118,43 @@ export const jobs: JobInputs = {
       { topic: RECONCILE_TOPIC, payload: { tenantId: c.tenantId } },
     ],
     produced: ({ a }) => platformApi().inbox_routes_of(a.tenantId),
+  },
+  'inbox.media.fetch': {
+    events: ({ a, b, c }) => [
+      {
+        topic: MEDIA_TOPIC,
+        payload: {
+          messageId: a.recordId,
+          commandId: a.spareRecordId,
+          items: mediaItems(a.unscannedFileId),
+        },
+      },
+      {
+        topic: MEDIA_TOPIC,
+        payload: {
+          messageId: b.recordId,
+          commandId: a.spareRecordId,
+          items: mediaItems(b.attachmentFileId),
+        },
+      },
+      {
+        topic: MEDIA_TOPIC,
+        payload: {
+          messageId: b.spareRecordId,
+          commandId: a.spareRecordId,
+          items: mediaItems(b.unscannedFileId),
+          tenantId: b.tenantId,
+        },
+      },
+      {
+        topic: MEDIA_TOPIC,
+        payload: {
+          messageId: c.tenantId,
+          commandId: a.spareRecordId,
+          items: mediaItems(c.tenantId),
+        },
+      },
+    ],
   },
   'inbox.whatsapp.templates.sync': {
     events: ({ a, b, c }) => [

@@ -1,7 +1,12 @@
 // Ported from the owner's repository (packages/channels/email/src/normalize.ts, THIRD_PARTY.md).
-// Inbound attachments are not stored in this track: the message carries none, its kind is `media`
-// when the email has only attachments, and the text says how many were left out.
-import type { AttachmentKind, NormalizedInbound } from '../channels/contract.ts';
+// Inbound attachments (TINB2S08b): the poll writes each kept attachment (`selectAttachments`) with
+// `storeSystemAttachment`, the one writer of system files (`keepAttachments`), and the message
+// carries it as a reference `{ type: 'storage', fileId }`; `inbox.media.fetch` adds it to the
+// message record. One the writer refuses (a type the inbox does not keep) is a catalog note in
+// the text. The kind is `media` when the email has only attachments.
+import type { Actor, TenantDb } from '@erp/db';
+import { storeSystemAttachment } from '../../files/system-file.ts';
+import type { AttachmentKind, InboundAttachment, NormalizedInbound } from '../channels/contract.ts';
 import { inboxText } from '../text.ts';
 import type { CleanedBody } from './body/clean.ts';
 import type { ParsedAddress, ParsedAttachment, ParsedEmail } from './mime/parse.ts';
@@ -48,6 +53,44 @@ export function selectAttachments(email: ParsedEmail): ParsedAttachment[] {
   return kept;
 }
 
+/** The kept attachments of an email as stored: their references, and how many were refused. */
+export interface KeptAttachments {
+  readonly attachments: readonly InboundAttachment[];
+  readonly notStored: number;
+}
+
+/**
+ * Writes each kept attachment of an email (`selectAttachments`) with `storeSystemAttachment` in
+ * the tenant of `db`, its scan queued; answers their references and the number refused.
+ */
+export async function keepAttachments(
+  db: TenantDb,
+  actor: Actor,
+  kept: readonly ParsedAttachment[],
+): Promise<KeptAttachments> {
+  const attachments: InboundAttachment[] = [];
+  let notStored = 0;
+  for (const attachment of kept.slice(0, MAX_ATTACHMENTS)) {
+    const stored = await storeSystemAttachment(db, actor, {
+      bytes: attachment.bytes,
+      name: attachment.fileName ?? '',
+      declaredType: attachment.mimeType,
+    });
+    if ('refused' in stored) {
+      notStored += 1;
+      continue;
+    }
+    attachments.push({
+      kind: attachmentKind(attachment.mimeType),
+      mimeType: attachment.mimeType,
+      fileName: attachment.fileName,
+      sizeBytes: attachment.bytes.byteLength,
+      source: { type: 'storage', fileId: stored.fileId },
+    });
+  }
+  return { attachments, notStored };
+}
+
 export interface InboundEmailInput {
   readonly email: ParsedEmail;
   /** The inbox address: the connection's external account id. */
@@ -57,18 +100,19 @@ export interface InboundEmailInput {
   /** Who the bot answers (`replyAddressOf`). */
   readonly sender: ParsedAddress;
   readonly body: CleanedBody;
-  /** The attachments of the email worth keeping (`selectAttachments`); they are counted, not stored. */
-  readonly attachments: readonly ParsedAttachment[];
+  /** The kept attachments as stored (`keepAttachments`): references to their files. */
+  readonly attachments: readonly InboundAttachment[];
+  /** How many kept attachments the writer refused; each is a note in the text. */
+  readonly notStored?: number;
   /** When the provider received it; used when the Date header is missing or unreadable. */
   readonly receivedAt: Date;
   readonly metadata: Readonly<Record<string, unknown>>;
 }
 
-/** The note that says how many attachments were left out. */
-function attachmentsNote(count: number): string {
-  return count === 1
-    ? inboxText('message.attachmentLeftOut')
-    : inboxText('message.attachmentsLeftOut', { count });
+/** One catalog note per attachment that was not stored. */
+function notStoredNotes(count: number): string | null {
+  if (count <= 0) return null;
+  return Array.from({ length: count }, () => inboxText('message.attachmentNotStored')).join('\n');
 }
 
 /**
@@ -79,9 +123,9 @@ function attachmentsNote(count: number): string {
 export function toInboundMessage(input: InboundEmailInput): NormalizedInbound {
   const { email } = input;
   const body = input.body.text.length > 0 ? input.body.text : null;
-  const count = input.attachments.length;
-  const text =
-    count === 0 ? body : [body, attachmentsNote(count)].filter((x) => x !== null).join('\n\n');
+  const notes = notStoredNotes(input.notStored ?? 0);
+  const count = input.attachments.length + (input.notStored ?? 0);
+  const text = notes === null ? body : [body, notes].filter((x) => x !== null).join('\n\n');
   const headerDate = email.date === null ? null : new Date(email.date);
   // A Date header in the future (a wrong clock) never moves the conversation ahead.
   const sentAt =
@@ -102,7 +146,10 @@ export function toInboundMessage(input: InboundEmailInput): NormalizedInbound {
     sentAt: sentAt.toISOString(),
     kind: body === null && count > 0 ? 'media' : 'text',
     text,
-    attachments: [],
+    attachments: input.attachments.map((attachment) => ({
+      ...attachment,
+      source: { ...attachment.source },
+    })),
     location: null,
     interactiveReply: null,
     reaction: null,

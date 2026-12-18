@@ -34,7 +34,9 @@
 //      `inbox.message.stored` and the notification `inbox.message.received` (QINB.16, TINBS12)
 //      for the conversation's assignee, else the lead's, when that member may read the
 //      conversation now (`recipientAccess`, read before the change with no transaction open);
-//      one per conversation and hour (`dedupeKey`).
+//      one per conversation and hour (`dedupeKey`). A message with attachments gets the job event
+//      `job.inbox.media.fetch` in the same change (`mediaFetchEvent`, `media.ts`, TINB2S08b), so
+//      its media are fetched once, after the record exists.
 // Every write before step 5 uses `commitChange(ctx.db, …)`: the runner records an event-triggered
 // run done at its first `ctx.commit`, so a retry after an earlier `ctx.commit` would stop there.
 // A blocked identity's message ends `skipped`; a closed conversation is never reopened (the
@@ -44,6 +46,7 @@
 import {
   commitChange,
   type Json,
+  type OutboxEvent,
   type TenantDb,
   type TenantWriteTx,
   ValidationError,
@@ -78,6 +81,7 @@ import {
   provenKeys,
   resolveLead,
 } from './leads-resolve.ts';
+import { mediaFetchEvent } from './media.ts';
 import { inboxRecords } from './records.ts';
 import { tenantFeatures } from './send/job.ts';
 import { INBOX_MESSAGE_STAGED } from './stage.ts';
@@ -244,7 +248,8 @@ async function ingestOnce(
 
   // 5. The run's one `ctx.commit`.
   checkCut(ctx);
-  await finish(ctx, messageId, conversationId, leadId, bindings.lead.typeId, at, notice);
+  const media = mediaFetchEvent(messageId, message.attachments);
+  await finish(ctx, messageId, conversationId, leadId, bindings.lead.typeId, at, notice, media);
 }
 
 /** The member to notify of a received message, and the key that keeps it to one an hour. */
@@ -666,6 +671,7 @@ async function finish(
   leadTypeId: string,
   at: string,
   notice: ReceivedNotice | null,
+  media: OutboxEvent | null,
 ): Promise<void> {
   try {
     await ctx.commit({
@@ -720,6 +726,7 @@ async function finish(
           topic: INBOX_MESSAGE_STORED,
           payload: { conversationId, messageId, direction: 'in', author: 'customer' },
         },
+        ...(media ? [media] : []),
       ],
     });
   } catch (error) {

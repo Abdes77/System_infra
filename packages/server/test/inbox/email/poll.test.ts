@@ -15,7 +15,7 @@ import { commitChange, type Json, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { JobContext, JobResult } from '@erp/jobs';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setMailSocketForTests } from '../../../src/adapters/mail-socket.ts';
 import { listTenantMembers } from '../../../src/auth/index.ts';
 import { channelLoopToken } from '../../../src/inbox/email/adapter.ts';
@@ -24,6 +24,7 @@ import { setMailTransportForTests } from '../../../src/inbox/email/mailbox.ts';
 import {
   INBOX_EMAIL_POLL_JOB,
   POLL_BATCH,
+  POLL_BUDGET_MS,
   type PollOptions,
   pollEmail,
   pollHooks,
@@ -33,6 +34,8 @@ import {
   ROUTE_TAKEN_CODE,
   reconcileRoutes,
 } from '../../../src/inbox/routes.ts';
+import { inboxText } from '../../../src/inbox/text.ts';
+import { useLocalStore } from '../../files/support.ts';
 import {
   addVerifiedEmailChannel,
   grantFeatures,
@@ -583,6 +586,101 @@ describe('the email poll', () => {
     deliver(customerMail(1, new Date()).raw);
     expect(await poll(t)).toBeUndefined();
     expect(await channelOf(t, channelId)).toMatchObject({ status: 'paused', cursor: {} });
+  });
+});
+
+// TINB2S08b: the poll keeps references instead of a count. Each kept attachment is written with
+// `storeSystemAttachment` (a system file: no uploader, its scan queued, held by no record until
+// `inbox.media.fetch` attaches it) and staged as `{ type: 'storage', fileId }`; one the writer
+// refuses is a catalog note; a message read again stores nothing again.
+describe('the email poll keeps attachment references', () => {
+  /** A PNG of one pixel's header: signature and IHDR. */
+  const PNG = new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1f, 0x15, 0xc4, 0x89,
+  ]);
+  /** The start of a Windows program (`MZ`, the DOS header). */
+  const PROGRAM = new Uint8Array([0x4d, 0x5a, 0x90, 0, 3, 0, 0, 0, 4, 0, 0, 0, 0xff, 0xff, 0, 0]);
+
+  interface StagedPayload {
+    kind: string;
+    text: string | null;
+    attachments: {
+      kind: string;
+      fileName: string | null;
+      source: { type: string; fileId?: string };
+    }[];
+  }
+  const systemFiles = (t: InboxTenant) =>
+    rows<{ id: string; status: string; uploaded_by: string | null; record_id: string | null }>(
+      t,
+      `select id::text as id, status, uploaded_by::text as uploaded_by,
+              record_id::text as record_id
+         from tenant.file_objects where tenant_id = $1::uuid order by created_at, id`,
+    );
+
+  beforeEach(() => {
+    useLocalStore();
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('stores ten attachments within its slice and stages them as references; a refused one is a note; nothing is stored twice', async () => {
+    const t = await emailTenant();
+    const channelId = await addEmailChannel(t);
+    expect(await poll(t)).toBeUndefined(); // the cursor of an empty folder
+    const ten = Array.from({ length: 10 }, (_, i) => ({
+      fileName: `photo-${i + 1}.png`,
+      mimeType: 'image/png',
+      bytes: PNG,
+    }));
+    deliver(rawEmail({ messageId: '<ten@example.com>', attachments: ten }));
+    deliver(
+      rawEmail({
+        messageId: '<refused@example.com>',
+        text: '',
+        attachments: [
+          { fileName: 'roof.png', mimeType: 'image/png', bytes: PNG },
+          { fileName: 'setup.exe', mimeType: 'application/x-msdownload', bytes: PROGRAM },
+        ],
+      }),
+    );
+
+    const started = Date.now();
+    expect(await poll(t)).toBeUndefined();
+    expect(Date.now() - started).toBeLessThan(POLL_BUDGET_MS);
+
+    const [tenMail, refusedMail] = (await messagesOf(t, channelId)).map(
+      (m) => m.payload as unknown as StagedPayload,
+    );
+    expect(tenMail?.attachments).toHaveLength(10);
+    expect(tenMail?.attachments.map((a) => a.fileName)).toEqual(ten.map((a) => a.fileName));
+    expect(tenMail?.text).toMatch(/Can someone take a look this week\?/);
+    expect(tenMail?.text).not.toMatch(/left out|could not be stored/);
+    expect(refusedMail?.kind).toBe('media');
+    expect(refusedMail?.attachments.map((a) => a.fileName)).toEqual(['roof.png']);
+    expect(refusedMail?.text).toBe(inboxText('message.attachmentNotStored'));
+
+    // Each reference names a system file of the tenant: no uploader, being scanned, unclaimed.
+    const files = await systemFiles(t);
+    expect(files).toHaveLength(11);
+    const refs = [...(tenMail?.attachments ?? []), ...(refusedMail?.attachments ?? [])];
+    for (const ref of refs) expect(ref.source.type).toBe('storage');
+    expect(refs.map((r) => r.source.fileId).sort()).toEqual(files.map((f) => f.id).sort());
+    for (const file of files) {
+      expect(file).toMatchObject({ status: 'scanning', uploaded_by: null, record_id: null });
+    }
+
+    // Nothing new, then the folder renumbered (both read again): no file is written again.
+    expect(await poll(t)).toBeUndefined();
+    fake.folder.uidValidity = '2';
+    fake.folder.messages.forEach((message, index) => {
+      message.uid = 1 + index;
+    });
+    await pollUntilDone(t);
+    expect(await messagesOf(t, channelId)).toHaveLength(2);
+    expect(await systemFiles(t)).toHaveLength(11);
   });
 });
 

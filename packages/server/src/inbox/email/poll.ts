@@ -35,7 +35,9 @@
 // Ported from the owner's customer-support repository (THIRD_PARTY.md):
 // `packages/channels/email/src/server/sync.ts` (`imapBatch`, `syncBatch`, `saveState`, `load`;
 // Gmail and Graph left out) and `process.ts` (`processEmail`, `resolveThread`, `storedMessageId`,
-// `uuidFrom`, `ownSentCopy`; attachments are not stored by this track).
+// `uuidFrom`, `ownSentCopy`). The kept attachments of a customer's email (TINB2S08b) are written
+// with `storeSystemAttachment` (`keepAttachments`) before the message is staged, and staged as
+// references `{ type: 'storage', fileId }`; a message staged before stores nothing again.
 import { createHash, timingSafeEqual } from 'node:crypto';
 import {
   type Actor,
@@ -76,7 +78,7 @@ import {
   openChannelMailbox,
 } from './mailbox.ts';
 import { type ParsedEmail, parseEmail } from './mime/parse.ts';
-import { selectAttachments, toInboundMessage } from './normalize.ts';
+import { keepAttachments, selectAttachments, toInboundMessage } from './normalize.ts';
 import { threadKeyOf } from './thread.ts';
 
 export const INBOX_EMAIL_POLL_JOB = 'inbox.email.poll';
@@ -382,6 +384,7 @@ async function readMailbox(
   }
   const context: ProcessContext = {
     db: ctx.db,
+    actor: ctx.actor,
     channelId: channel.id,
     inbox: inboxOf(channel, settings),
     loopToken: channelLoopToken({ channelId: channel.id, settings: channel.settings }),
@@ -519,6 +522,7 @@ async function takeMessage(
     receivedAt: run.receivedAt,
   });
   if (outcome.kind === 'skip') return skip(outcome.externalId, outcome.code);
+  if (outcome.kind === 'seen') return false;
   try {
     const staged = await stageInbound(ctx.db, { id: channelId, kind: 'email' }, outcome.message, {
       requestId: ctx.actor.requestId,
@@ -1079,6 +1083,8 @@ async function recordProof(
 
 export interface ProcessContext {
   readonly db: TenantDb;
+  /** Who writes the email's attachments (`keepAttachments`): the run's system actor. */
+  readonly actor: Actor;
   readonly channelId: string;
   /** The inbox address, lower case. */
   readonly inbox: string;
@@ -1096,7 +1102,9 @@ export interface FetchedEmail {
 
 export type ProcessOutcome =
   | { readonly kind: 'stage'; readonly message: NormalizedInbound }
-  | { readonly kind: 'skip'; readonly externalId: string; readonly code: SkipCode };
+  | { readonly kind: 'skip'; readonly externalId: string; readonly code: SkipCode }
+  /** Staged (or skipped) before: nothing is stored or staged again. */
+  | { readonly kind: 'seen'; readonly externalId: string };
 
 /** A stable UUID from text (the id of a message without a Message-ID). */
 export function uuidFrom(text: string): string {
@@ -1279,6 +1287,11 @@ export async function processEmail(
   const sender = replyAddressOf(email);
   if (sender === null) return skipOf(messageId, 'no_reply_sender');
   const thread = await resolveThread(context.db, context.channelId, email);
+  // A message read again (a restart, a new UIDVALIDITY) writes no second copy of its files.
+  if (await stagedBefore(context.db, context.channelId, messageId)) {
+    return { kind: 'seen', externalId: messageId };
+  }
+  const kept = await keepAttachments(context.db, context.actor, selectAttachments(email));
   const message = toInboundMessage({
     email,
     inboxAddress: context.inbox,
@@ -1286,7 +1299,8 @@ export async function processEmail(
     threadKey: thread.key,
     sender,
     body: cleanBody(email),
-    attachments: selectAttachments(email),
+    attachments: kept.attachments,
+    notStored: kept.notStored,
     receivedAt: fetched.receivedAt,
     metadata: {
       uid: `${fetched.uidValidity}:${fetched.uid}`,
