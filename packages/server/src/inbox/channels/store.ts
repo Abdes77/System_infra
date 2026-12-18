@@ -97,6 +97,10 @@ export const channelStoreHooks: {
   beforeWrite: ((action: 'create' | 'update' | 'remove', channelId: string) => unknown) | null;
 } = { beforeWrite: null };
 
+/** The channel's `ai_mode` (migration 3620). */
+export const CHANNEL_AI_MODES = ['off', 'draft', 'auto'] as const;
+export type ChannelAiMode = (typeof CHANNEL_AI_MODES)[number];
+
 /** One row of `tenant.inbox_channels`, its columns in camelCase. */
 export interface ChannelRow {
   id: string;
@@ -109,6 +113,8 @@ export interface ChannelRow {
   secretNames: string[];
   lastOkAt: Date | null;
   lastErrorCode: string | null;
+  /** What the AI does on the channel (TINB3): nothing, a draft a member approves, or a reply. */
+  aiMode: ChannelAiMode;
   version: number;
   createdAt: Date;
   updatedAt: Date;
@@ -125,13 +131,14 @@ export interface ChannelSummary {
   secretNames: string[];
   lastOkAt: string | null;
   lastErrorCode: string | null;
+  aiMode: ChannelAiMode;
   version: number;
   createdAt: string;
   updatedAt: string;
 }
 
 const COLUMNS = `id::text, kind, name, status, external_id, settings, secret_box, secret_names,
-  last_ok_at, last_error_code, version, created_at, updated_at`;
+  last_ok_at, last_error_code, ai_mode, version, created_at, updated_at`;
 
 type ChannelSqlRow = {
   id: string;
@@ -144,6 +151,7 @@ type ChannelSqlRow = {
   secret_names: string[] | null;
   last_ok_at: Date | null;
   last_error_code: string | null;
+  ai_mode: ChannelAiMode;
   version: number;
   created_at: Date;
   updated_at: Date;
@@ -161,6 +169,7 @@ function toRow(r: ChannelSqlRow): ChannelRow {
     secretNames: [...(r.secret_names ?? [])].sort(),
     lastOkAt: r.last_ok_at,
     lastErrorCode: r.last_error_code,
+    aiMode: r.ai_mode,
     version: Number(r.version),
     createdAt: r.created_at,
     updatedAt: r.updated_at,
@@ -179,6 +188,7 @@ export function channelSummary(row: ChannelRow): ChannelSummary {
     secretNames: [...row.secretNames],
     lastOkAt: row.lastOkAt?.toISOString() ?? null,
     lastErrorCode: row.lastErrorCode,
+    aiMode: row.aiMode,
     version: row.version,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -504,6 +514,8 @@ export interface UpdateChannelInput {
   settings?: Record<string, unknown> | undefined;
   /** Per name: a value sets it; an absent name keeps it. */
   secrets?: Record<string, string> | undefined;
+  /** What the AI does on the channel (TINB3S08); the caller checks the feature `inbox.ai.reply`. */
+  aiMode?: ChannelAiMode | undefined;
 }
 
 /** The names of the settings whose values differ. */
@@ -592,9 +604,11 @@ export async function updateChannel(
 
   const name = input.name === undefined ? row.name : input.name.trim();
   const status = input.status ?? row.status;
+  const aiMode = input.aiMode ?? row.aiMode;
   const changed = [
     ...(name !== row.name ? ['name'] : []),
     ...(status !== row.status ? ['status'] : []),
+    ...(aiMode !== row.aiMode ? ['aiMode'] : []),
   ];
   return commitChange(db, {
     actor,
@@ -615,8 +629,8 @@ export async function updateChannel(
       const [updated] = await tx.query<ChannelSqlRow>(
         `update tenant.inbox_channels
             set name = $3, status = $4, settings = $5::jsonb, secret_box = $6::jsonb,
-                secret_names = $7::text[], version = version + 1, updated_at = now(),
-                updated_by = $8::uuid
+                secret_names = $7::text[], ai_mode = $9, version = version + 1,
+                updated_at = now(), updated_by = $8::uuid
           where tenant_id = $1::uuid and id = $2::uuid
           returning ${COLUMNS}`,
         [
@@ -628,6 +642,7 @@ export async function updateChannel(
           box === null ? null : JSON.stringify(box),
           secretNames,
           actor.userId,
+          aiMode,
         ],
       );
       if (updated === undefined) throw new ChannelNotFoundError();

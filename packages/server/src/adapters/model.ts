@@ -3,12 +3,30 @@
 // then, no default in code). Without a key a scripted mock answers: it replays tool calls and
 // texts from fixtures, so tests and a local run need no account.
 //
-// The adapter runs ONE turn and never executes a tool: the tools are declared without an
+// `askModel` runs ONE turn and never executes a tool: the tools are declared without an
 // `execute`, the caller (procedures/ai.ts) runs them through the record store and calls again.
 // Optional bounds (a forced tool, the output cap, a signal, a timeout, the SDK's retries) go to
 // `generateText` as given; the mock ignores them.
+//
+// `runModelSteps` (QINB.42; owner, 14 December 2026: no own AI harness) is the other way: one
+// AI SDK `generateText` call with tools that carry their own `execute` and `stopWhen:
+// stepCountIs(maxSteps)`, so the SDK runs the steps, the tool calls and the retries; the last
+// step may not call a tool, so a turn always ends with text. Its model is `modelHooks.languageModel`
+// when a test set it, the Anthropic model of `AI_MODEL` with a key, and otherwise a stand-in built
+// with the SDK's `MockLanguageModelV4` that answers the text of the fixtures above. It takes the
+// same optional bounds as `askModel` (the output cap, signals, a timeout, the SDK's retries).
 import { createAnthropic } from '@ai-sdk/anthropic';
-import { generateText, jsonSchema, Output, type ModelMessage as SdkMessage, tool } from 'ai';
+import {
+  generateText,
+  jsonSchema,
+  type LanguageModel,
+  Output,
+  type ModelMessage as SdkMessage,
+  stepCountIs,
+  type ToolSet,
+  tool,
+} from 'ai';
+import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
 
 /** A tool the model may call: its description and the Zod schema of its input. */
@@ -222,8 +240,11 @@ function outputCap(asked: number | undefined): number {
   return Math.min(MAX_OUTPUT_TOKENS_CAP, Math.max(1, Math.floor(asked)));
 }
 
+/** The cancelling bounds a caller may give; `askModel` and `runModelSteps` take the same. */
+type CallBounds = Pick<AskModelInput, 'abortSignal' | 'signal' | 'timeoutMs'>;
+
 /** The caller's signals, its timeout, or all combined; nothing when the caller gave none. */
-function callSignal(input: AskModelInput): { abortSignal?: AbortSignal } {
+function callSignal(input: CallBounds): { abortSignal?: AbortSignal } {
   const signals: AbortSignal[] = [];
   if (input.abortSignal) signals.push(input.abortSignal);
   if (input.signal) signals.push(input.signal);
@@ -232,10 +253,15 @@ function callSignal(input: AskModelInput): { abortSignal?: AbortSignal } {
   return { abortSignal: signals.length === 1 ? signals[0] : AbortSignal.any(signals) };
 }
 
-async function liveTurn(input: AskModelInput, key: string): Promise<ModelTurn> {
+/** The Anthropic model of `AI_MODEL`; required as soon as a key is set, no default in code. */
+function anthropicModel(key: string): LanguageModel {
   const modelId = process.env.AI_MODEL;
   if (!modelId) throw new Error('model: AI_MODEL is required when ANTHROPIC_API_KEY is set');
-  const anthropic = createAnthropic({ apiKey: key });
+  return createAnthropic({ apiKey: key })(modelId);
+}
+
+async function liveTurn(input: AskModelInput, key: string): Promise<ModelTurn> {
+  const model = anthropicModel(key);
   const tools = Object.fromEntries(
     Object.entries(input.tools).map(([name, spec]) => [
       name,
@@ -247,7 +273,7 @@ async function liveTurn(input: AskModelInput, key: string): Promise<ModelTurn> {
     ]),
   );
   const result = await generateText({
-    model: anthropic(modelId),
+    model,
     system: input.system,
     messages: toSdkMessages(input.messages),
     tools,
@@ -284,4 +310,150 @@ export async function askModel(input: AskModelInput): Promise<ModelTurn> {
   const key = process.env.ANTHROPIC_API_KEY;
   if (key) return liveTurn(input, key);
   return mockTurn(input);
+}
+
+// ---------- several steps through the AI SDK ----------
+
+/** The seam of the tests: the language model of `runModelSteps`; null outside tests. */
+export const modelHooks: { languageModel: LanguageModel | null } = { languageModel: null };
+
+/**
+ * The note of the last step (the source engine's `LAST_STEP_NOTE`), added to the instructions of
+ * the step that may not call a tool any more.
+ */
+export const LAST_STEP_NOTE =
+  'You have used every step available for this reply. Write the reply to the customer now. No tool can be called any more.';
+
+/** The stand-in's answer when no fixture matches the last customer text. */
+const STAND_IN_TEXT = 'Thank you for your message.';
+
+export type { SdkMessage as StepsMessage };
+
+export interface ModelStepsInput {
+  system: string;
+  /** The conversation in the AI SDK's form. */
+  messages: SdkMessage[];
+  /** AI SDK tools, each with its `execute`; the SDK runs them between the steps. */
+  tools: ToolSet;
+  /** The most model steps; the last one may not call a tool (`toolChoice: 'none'`). */
+  maxSteps: number;
+  /** As `askModel`: the most tokens a step may write, `MAX_OUTPUT_TOKENS` when absent, capped. */
+  maxOutputTokens?: number;
+  /** As `askModel`: cancels the turn; combined with `signal` and `timeoutMs` when several are given. */
+  abortSignal?: AbortSignal;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+  /** As `askModel`: retries of the AI SDK on a failed call; the SDK's default when absent. */
+  maxRetries?: number;
+  /** Tokens spent so far, added to after every step, so a failed call still reports them. */
+  spent?: { tokens: number };
+}
+
+export interface ModelStepsResult {
+  /** The text of the last step. */
+  text: string;
+  /** How many model steps ran. */
+  steps: number;
+  /** Every tool call of every step, in order. */
+  toolCalls: ModelToolCall[];
+  tokens: number;
+  modelId: string;
+}
+
+type StandInResult = Awaited<ReturnType<MockLanguageModelV4['doGenerate']>>;
+type StandInPrompt = Parameters<MockLanguageModelV4['doGenerate']>[0]['prompt'];
+
+/** The text of the last user message of a prompt in the SDK's provider form. */
+function lastPromptUserText(prompt: StandInPrompt): string {
+  for (let at = prompt.length - 1; at >= 0; at--) {
+    const message = prompt[at];
+    if (message?.role !== 'user') continue;
+    return message.content.map((part) => (part.type === 'text' ? part.text : '')).join(' ');
+  }
+  return '';
+}
+
+/** The answer of the stand-in: the last text of the matching fixture, never a tool call. */
+function standInAnswer(question: string): string {
+  const lower = question.toLowerCase();
+  const fixture = fixtures.find((f) => lower.includes(f.match.toLowerCase()));
+  if (!fixture) return STAND_IN_TEXT;
+  const texts = fixture.steps.map((step) => step.text).filter((t): t is string => !!t);
+  return (texts[texts.length - 1] ?? STAND_IN_TEXT).replaceAll('{{last}}', '');
+}
+
+/** The no-key model: the SDK's mock language model answering from the fixtures, no network. */
+function standInModel(): LanguageModel {
+  return new MockLanguageModelV4({
+    provider: 'stand-in',
+    modelId: 'stand-in',
+    doGenerate: async (options): Promise<StandInResult> => {
+      const text = standInAnswer(lastPromptUserText(options.prompt));
+      const input = estimateTokens(JSON.stringify(options.prompt));
+      const output = estimateTokens(text);
+      return {
+        content: [{ type: 'text', text }],
+        finishReason: { unified: 'stop', raw: 'stop' },
+        usage: {
+          inputTokens: { total: input, noCache: input, cacheRead: 0, cacheWrite: 0 },
+          outputTokens: { total: output, text: output, reasoning: 0 },
+        },
+        warnings: [],
+      };
+    },
+  });
+}
+
+/**
+ * Whether `runModelSteps` has a real model to ask: a test language model installed through
+ * `modelHooks.languageModel`, or `ANTHROPIC_API_KEY` with `AI_MODEL`. False means it would answer
+ * with the scripted stand-in, whose text must never reach a customer (TINB3S09): the inbox's reply
+ * job makes no turn then.
+ */
+export function stepsModelReady(): boolean {
+  if (modelHooks.languageModel) return true;
+  return Boolean(process.env.ANTHROPIC_API_KEY && process.env.AI_MODEL);
+}
+
+function stepsModel(): LanguageModel {
+  if (modelHooks.languageModel) return modelHooks.languageModel;
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (key) return anthropicModel(key);
+  return standInModel();
+}
+
+const modelIdOf = (model: LanguageModel): string =>
+  typeof model === 'string' ? model : model.modelId;
+
+/** One model turn of several steps: the SDK's loop, tool calls and retries, at most `maxSteps`. */
+export async function runModelSteps(input: ModelStepsInput): Promise<ModelStepsResult> {
+  const model = stepsModel();
+  const spent = input.spent ?? { tokens: 0 };
+  const before = spent.tokens;
+  const result = await generateText({
+    model,
+    instructions: input.system,
+    messages: input.messages,
+    tools: input.tools,
+    stopWhen: stepCountIs(input.maxSteps),
+    maxOutputTokens: outputCap(input.maxOutputTokens),
+    ...callSignal(input),
+    ...(input.maxRetries === undefined ? {} : { maxRetries: input.maxRetries }),
+    prepareStep: ({ stepNumber }) =>
+      stepNumber >= input.maxSteps - 1
+        ? { toolChoice: 'none', instructions: `${input.system}\n\n${LAST_STEP_NOTE}` }
+        : undefined,
+    onStepEnd: (step) => {
+      spent.tokens += step.usage.totalTokens ?? 0;
+    },
+  });
+  return {
+    text: result.text,
+    steps: result.steps.length,
+    toolCalls: result.steps.flatMap((step) =>
+      step.toolCalls.map((c) => ({ id: c.toolCallId, name: c.toolName, input: c.input })),
+    ),
+    tokens: spent.tokens - before,
+    modelId: modelIdOf(model),
+  };
 }
