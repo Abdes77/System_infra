@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-18 23:25: T20A merged (PR #73, a4b11da4; verify 1,295 s, e2e 2,081 s). Started T20E (session_01LiNex2ctZ7JDHaHoboN3uX; needs only T20A). T06C merging main again (T19A, T20A); its T09D/T06A resolution was independently reviewed and approved (limits now reach changes.since, records.totals fresh and the public procedures).
+
 - 2026-12-18 22:30: T19A merged (PR #64, b1021351; first gate stopped at lint on an unformatted line of its merge, chain B formatted it; then verify 1,149 s, e2e 2,034 s). Chain B merged main into T20A: tenant-tables 33 keep without the feed tables, 35 in all; tenancy.md merge record line from contract:record (frozen --reviewed ok); kpi.json and suites.json main's; db contract and tenant-tables tests 1,509 ok; head c8d811fa; T20A gate started. T06C still merging main.
 
 - 2026-12-18 21:25: T06A merged (PR #72, 022739db; verify 1,214 s, e2e 1,990 s). T06C, T20A and T19A all conflict with the new main in code (T06C in the request-path middleware, against T06A's lazy access; T20A in the contract export tools; T19A in tenant-table tests); all three asked to merge it, T06C with an independent review of the request-path resolution. The first of them to be ready is gated first. No track is startable yet (T21C also needs T21A).
