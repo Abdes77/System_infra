@@ -58,6 +58,8 @@ export function grantOfKind(kind: string): GrantKey | null {
     case 'page':
     case 'nav_item':
     case 'theme':
+    // Part 9 (configuration.md §7.3): a view is edited with the pages.
+    case 'view':
       return 'config.edit.pages';
     case 'record_type':
     case 'field':
@@ -138,6 +140,8 @@ export const ROLE_APPS_FEATURE = 'builder.role_apps';
 export const THEME_FEATURE = 'builder.theme';
 /** The feature a tenant needs to touch a `workflow` object at all (design part 8, 2.29). */
 export const WORKFLOWS_FEATURE = 'workflows.core';
+/** The feature a tenant needs to touch a `view` object (design part 9, 4.5). */
+export const VIEWS_FEATURE = 'views.core';
 /**
  * The feature a tenant needs to write role variables, link rules and `orgUnit` fields (design
  * part 12, 4.1).
@@ -148,7 +152,7 @@ type Before = { kind: string; body: unknown };
 
 /**
  * The index of the first operation the tenant's features do not allow, or null (design part 4,
- * 4.5, and part 8, 2.29). Three rules, each operation judged by all of them in turn:
+ * 4.5, part 8, 2.29, and part 9, 4.5). Five rules, each operation judged by all of them in turn:
  *
  * Without `builder.theme` an operation may not touch a `theme` object. The kind is read as
  * `forbiddenOp` reads it, never from what the request states about an existing id: an `add`
@@ -174,6 +178,11 @@ type Before = { kind: string; body: unknown };
  * workflow. A `remove` needs `workflows.core` only. Every key is read from the body the operation
  * writes or shows, never from what an earlier operation of the call wrote, so a key cannot be
  * avoided by splitting a change over two operations.
+ *
+ * Without `views.core` (design part 9, 4.5) an operation may not touch a `view` object. The kind
+ * is read exactly as for themes and workflows: an `add` touches a view when it adds one, or when
+ * its id is a view in the draft, live below or added as one by an earlier `add` of the call; an
+ * `update`, `remove` or `restore` when its id is one of those.
  *
  * Without `access.rules` (design part 12, 4.1) an operation may not give its object other
  * `accessRuleUnits` than the object had before the call: a role's action rules that name a role
@@ -220,20 +229,16 @@ export function featureIssue(
   }
   /** The kinds of the ids an `add` of this call added. */
   const added = new Map<string, string>();
-  const isTheme = (kind: string | undefined): boolean => kind === 'theme';
-  const touchesTheme = (op: DraftOp): boolean => {
+  /**
+   * Whether an operation touches an object of `kind`: an `add` of one, or an id that is one in
+   * the draft, live below, or added as one by an earlier `add` of the call.
+   */
+  const touches = (op: DraftOp, kind: string): boolean => {
     const id = op.op === 'add' ? op.object.id : op.id;
-    if (op.op === 'add' && isTheme(op.object.kind)) return true;
-    return isTheme(entryKinds.get(id)) || isTheme(belowKinds.get(id)) || isTheme(added.get(id));
+    if (op.op === 'add' && op.object.kind === kind) return true;
+    return entryKinds.get(id) === kind || belowKinds.get(id) === kind || added.get(id) === kind;
   };
   const isWorkflow = (kind: string | undefined): boolean => kind === 'workflow';
-  const touchesWorkflow = (op: DraftOp): boolean => {
-    const id = op.op === 'add' ? op.object.id : op.id;
-    if (op.op === 'add' && isWorkflow(op.object.kind)) return true;
-    return (
-      isWorkflow(entryKinds.get(id)) || isWorkflow(belowKinds.get(id)) || isWorkflow(added.get(id))
-    );
-  };
   /** Whether the features hold every key the workflow operation needs. */
   const workflowAllowed = (op: DraftOp): boolean => {
     if (!on(WORKFLOWS_FEATURE)) return false;
@@ -249,8 +254,9 @@ export function featureIssue(
     (!roleApps && !isDeepStrictEqual(roleAppUnits(kind, from), roleAppUnits(kind, to))) ||
     (!accessRules && !isDeepStrictEqual(accessRuleUnits(kind, from), accessRuleUnits(kind, to)));
   for (const [index, op] of ops.entries()) {
-    if (!themes && touchesTheme(op)) return index;
-    if (touchesWorkflow(op) && !workflowAllowed(op)) return index;
+    if (!themes && touches(op, 'theme')) return index;
+    if (touches(op, 'workflow') && !workflowAllowed(op)) return index;
+    if (!on(VIEWS_FEATURE) && touches(op, 'view')) return index;
     if (op.op === 'add') {
       if (changes(op.object.kind, undefined, op.object.body)) return index;
       added.set(op.object.id, op.object.kind);

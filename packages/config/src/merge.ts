@@ -191,6 +191,18 @@ const MEMBERS: Record<ObjectKind, Record<string, Member>> = {
     start: 'whole',
     steps: 'steps',
   },
+  // Part 9 (§2.11): a view's name is a text (a unit per language); every other member one unit.
+  view: {
+    name: 'text',
+    typeId: 'whole',
+    filter: 'whole',
+    sort: 'whole',
+    columns: 'whole',
+    groupBy: 'whole',
+    thenBy: 'whole',
+    measures: 'whole',
+    roles: 'whole',
+  },
 };
 const COLOR_KEYS: readonly string[] = ['primary', 'accent'];
 const ACTIONS: readonly string[] = RULE_ACTIONS;
