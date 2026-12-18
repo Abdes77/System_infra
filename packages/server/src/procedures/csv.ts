@@ -14,6 +14,8 @@
 // (each row with the command id its write will claim) and the job's event in one `commitChange`.
 // `importStatus` and `importCancel` answer only the importer. The pieces both imports and the job
 // share (parser, header, rows, the write of one row) are in `csv-import.ts`.
+// Each export writes the audit action and event `records.exported` `{ typeId, rows, truncated }`
+// (design part 10, 2.27).
 // Computed fields (docs/design/part-07.md 2.21, 2.25): the export has a column for each stored one
 // (`save`, `job`) the caller sees, never for one computed on read, which has no stored value; the
 // import drops the column of every computed field the caller sees and names it in `notices`, as
@@ -176,7 +178,7 @@ function cellOf(column: Column, row: RecordRow, names: FileNames): string {
 export const csvProcedures = {
   exportCsv: impl.records.exportCsv.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
-      const { store, schema, policy, db } = tenantContext(context);
+      const { store, schema, policy, db, actor } = tenantContext(context);
       // The first page also refuses an unknown or unreadable type.
       let page = await store.list({
         typeId: input.typeId,
@@ -211,7 +213,22 @@ export const csvProcedures = {
           limit: PAGE,
         });
       }
-      return { csv: `${lines.join('\r\n')}\r\n`, rows: count, truncated };
+      const csv = `${lines.join('\r\n')}\r\n`;
+      // The export is recorded (design part 10, 2.27): identifiers and counts only, never record
+      // data. A refused export (an unknown or unreadable type, a query over the limits) threw
+      // above and records nothing. The procedure stays a read for the read-only billing stage.
+      const detail = { typeId: type.id, rows: count, truncated };
+      await commitChange(db, {
+        actor,
+        action: 'records.exported',
+        object: { kind: 'type', id: type.id },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: async () => detail,
+        audit: () => detail,
+        events: () => [{ topic: 'records.exported', payload: detail }],
+      });
+      return { csv, rows: count, truncated };
     }),
   ),
 

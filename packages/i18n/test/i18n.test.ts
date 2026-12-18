@@ -34,6 +34,7 @@ describe('catalogs', () => {
       'device',
       'workflows',
       'print',
+      'reports',
       'limits',
     ]);
   });

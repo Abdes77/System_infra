@@ -18,6 +18,7 @@ export const NAMESPACES = [
   'device',
   'workflows',
   'print',
+  'reports',
   'limits',
 ] as const;
 

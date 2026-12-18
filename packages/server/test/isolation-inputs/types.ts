@@ -140,6 +140,16 @@ export interface TenantIds {
   /** A `running` CSV import of the owner into `sharedTypeId`, with one chunk (`tenant.imports`). */
   importId: string;
   /**
+   * A report page of this tenant alone (part 10, T10B): variables `from` and `to` (dates), a
+   * `report.params` period, a `report.table` of `sharedTypeId` grouped by `nameFieldId` and ranged
+   * on `createdAt`, and a `report.export`; its title carries the sentinel.
+   */
+  reportPageId: string;
+  /** A `queued` report output of the owner from `reportPageId`, format `pdf`. */
+  reportPdfOutputId: string;
+  /** A `queued` report output of the owner from `reportPageId`, format `xlsx`. */
+  reportXlsxOutputId: string;
+  /**
    * An active offline device of the owner (`tenant.offline_devices`, part 21); its label carries
    * the sentinel. The tenant allows offline use (`tenant.offline_settings`).
    */

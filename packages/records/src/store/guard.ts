@@ -109,9 +109,13 @@ export function listNeedsGuard(filter: Expr | null, sort: readonly { field: stri
   return false;
 }
 
-/** True for every `totals` query with a filter or a grouping. */
-export function totalsNeedsGuard(q: { filter?: unknown; groupBy?: unknown }): boolean {
-  return q.filter !== undefined || q.groupBy !== undefined;
+/** True for every `totals` query with a filter or a grouping (`groupBy` or `thenBy`). */
+export function totalsNeedsGuard(q: {
+  filter?: unknown;
+  groupBy?: unknown;
+  thenBy?: unknown;
+}): boolean {
+  return q.filter !== undefined || q.groupBy !== undefined || q.thenBy !== undefined;
 }
 
 /** What the guard does at a live count: nothing, stop after the time limit, or also refuse. */
