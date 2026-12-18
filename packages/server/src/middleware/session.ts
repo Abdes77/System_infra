@@ -1,6 +1,7 @@
 // Items 4 and 5 of the request path: the session of the host-only cookie and membership.
 // The session row carries the tenant it was issued for; a session whose tenant differs from the
-// host's is refused with 401 before membership is looked at (tenancy.md §6.2).
+// host's is refused with 401 before membership is looked at (tenancy.md §6.2). On the staff
+// workspace's host (design part 19, 2.36) the session must also have been issued on that host.
 import type { Actor } from '@erp/db';
 import { type AuthSession, type ClientAuth, createAuth, getSession } from '../auth/index.ts';
 import type { HostInfo, UserInfo } from './context.ts';
@@ -61,6 +62,12 @@ export async function authenticate(
   const instance = auth ?? createAuth();
   const session = await getSession(request, instance);
   if (!session) return { ok: false, status: 'UNAUTHENTICATED' };
+  // The workspace host serves sessions issued there only: one of the tenant's own host (same
+  // tenant), of app.<domain> or of another tenant is no session here. `hostname` is normalised
+  // by the host stage, as the session hook normalised the session's host.
+  if (host.workspace && session.host !== host.hostname) {
+    return { ok: false, status: 'UNAUTHENTICATED' };
+  }
   // Both are null on app.<domain>.
   if (session.tenantId !== (host.tenant?.id ?? null)) {
     return { ok: false, status: 'UNAUTHENTICATED' };

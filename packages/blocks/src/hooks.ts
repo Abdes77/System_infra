@@ -1,7 +1,7 @@
 // The only way a block reaches data (docs/ARCHITECTURE.md §9, SPEC R41): hooks that read the
 // React context `@erp/runtime` provides. Blocks import no API client; the runtime supplies the
 // implementations (TanStack Query, actions, page state) through `BlockRuntimeContext`.
-import type { ResolvedRecordType } from '@erp/config';
+import type { ResolvedRecordType, ResolvedView } from '@erp/config';
 import type { Expr } from '@erp/records/expr';
 import type { RecordRow, Values, ValuesPatch } from '@erp/records/model';
 import { createContext, useContext, useMemo } from 'react';
@@ -13,6 +13,8 @@ import type {
   Scope,
   ScopeValue,
   TotalsQuery,
+  ViewRecordsQuery,
+  ViewTotalsQuery,
 } from './contract.ts';
 
 export type LoadStatus = 'pending' | 'success' | 'error';
@@ -349,9 +351,16 @@ export interface PageScope {
 export interface BlockRuntime {
   /** The tenant's feature keys; a block whose feature is not among them renders nothing. */
   features: readonly string[];
-  useRecords(query: RecordsQuery): RecordsState;
+  /**
+   * The views of the user's configuration (`ResolvedConfig.views`); absent when the runtime has
+   * none. A query with a `viewId` reads only a view listed here.
+   */
+  views?: readonly ResolvedView[];
+  /** A query with a `viewId` is expanded to the view's `records.list` query first. */
+  useRecords(query: RecordsQuery | ViewRecordsQuery): RecordsState;
   useRecord(typeId: string, id: string | null): RecordState;
-  useTotals(query: TotalsQuery): TotalsState;
+  /** A query with a `viewId` is expanded to the view's `records.totals` query first. */
+  useTotals(query: TotalsQuery | ViewTotalsQuery): TotalsState;
   useLabels(typeId: string, ids: readonly string[]): LabelsState;
   useAction(): ActionRunner;
   usePageScope(): PageScope;
@@ -383,17 +392,29 @@ export function useBlockRuntime(hook = 'useBlockRuntime'): BlockRuntime {
   return runtime;
 }
 
-/** Records of one type, page by page. */
-export function useRecords(query: RecordsQuery): RecordsState {
+/**
+ * Records of one type, page by page; with a `viewId`, the records of that view (its type, filter
+ * and sort, with the block's own filter joined by `and`). A view not in the user's configuration
+ * gives the error `NOT_FOUND` (reason `view_unavailable`) and no call.
+ */
+export function useRecords(query: RecordsQuery | ViewRecordsQuery): RecordsState {
   return useBlockRuntime('useRecords').useRecords(query);
 }
 /** One record; `id` null reads nothing. */
 export function useRecord(typeId: string, id: string | null): RecordState {
   return useBlockRuntime('useRecord').useRecord(typeId, id);
 }
-/** Totals computed on the server. */
-export function useTotals(query: TotalsQuery): TotalsState {
+/**
+ * Totals computed on the server; with a `viewId`, the totals of that view (its type, filter,
+ * grouping and measures, with the block's own filter joined by `and`).
+ */
+export function useTotals(query: TotalsQuery | ViewTotalsQuery): TotalsState {
   return useBlockRuntime('useTotals').useTotals(query);
+}
+/** A view of the user's configuration by its id; null when the runtime has no such view. */
+export function useView(viewId: string): ResolvedView | null {
+  const views = useBlockRuntime('useView').views;
+  return views?.find((v) => v.id === viewId) ?? null;
 }
 /** The labels of records of one type (reference fields). */
 export function useLabels(typeId: string, ids: readonly string[]): LabelsState {

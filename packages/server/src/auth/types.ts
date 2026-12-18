@@ -34,6 +34,19 @@ export interface AuthDeps {
   seatLimit?(tenantId: string): Promise<number>;
   /** The Stripe client, webhook secret and paid hook of the billing plugin; default: billing's. */
   billing?: BillingDeps;
+  /**
+   * The staff workspace's address this instance serves (design part 19, 2.36), as `createApp`'s
+   * option `workspace` names it. With it the instance gives a hostname a tenant only when it is
+   * `host` (the tenant of `tenantHost`), and shows, accepts invitations in and is signed in to by
+   * sessions issued on `host` only. Unset: every hostname of the product, as before.
+   */
+  workspace?: AuthWorkspace;
+}
+
+/** The workspace host an instance serves and the tenant host it stands for. */
+export interface AuthWorkspace {
+  host: string;
+  tenantHost: string;
 }
 
 export interface AuthRouter {
@@ -49,4 +62,6 @@ export interface AuthSession {
   tenantId: string | null;
   expiresAt: Date;
   supportStaffId: string | null;
+  /** The normalised hostname the session was issued on (`auth.session.host`); null without one. */
+  host: string | null;
 }

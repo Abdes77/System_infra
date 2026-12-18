@@ -59,7 +59,7 @@ export interface TestApp {
 /** The staff feature `admin.core` and the tenant entitlement `staff` belong to no test plan. */
 // `email.domains` is left out like `domains.custom`: a test switches it on through an override.
 // A test plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), a helper plan does not; nor does it have `org.units`, which no plan has.
-// A feature added later starts off, so a test plan does not have it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `connectors.*`, `workflows.*`, `print.*`, `device.copy`, the three `notifications.*` keys, `inbox.*` and `access.rules`, which a test grants by override; `tenant_restore` of part 38, which staff switch on per tenant).
+// A feature added later starts off, so a test plan does not have it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `connectors.*`, `workflows.*`, `print.*`, `device.copy`, the three `notifications.*` keys, `inbox.*` and `access.rules`, which a test grants by override; `offline.use` of part 21; `tenant_restore` of part 38, which staff switch on per tenant; `views.core` of part 9, which a test grants by override).
 const TENANT_FEATURES = FEATURE_KEYS.filter(
   (key) =>
     key !== 'admin.core' &&
@@ -77,6 +77,7 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     key !== 'records.history' &&
     key !== 'files.attachments' &&
     key !== 'device.copy' &&
+    key !== 'offline.use' &&
     key !== 'staff' &&
     !key.startsWith('connectors.') &&
     !key.startsWith('workflows.') &&
@@ -88,7 +89,8 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     key !== 'notifications.push' &&
     key !== 'records.comments' &&
     !key.startsWith('inbox.') &&
-    key !== 'tenant_restore',
+    key !== 'tenant_restore' &&
+    key !== 'views.core',
 );
 
 /**
@@ -172,13 +174,14 @@ function authRequest(host: string, path: string, body: unknown): Request {
 }
 
 /**
- * Signs in by email code on a hostname, through `authRouter()` and the fake inbox. The code is
- * looked for only among the messages written since the send began: the shared inbox holds the
- * mail of every test file of a run, and reading all of it at each sign-in made a workspace of
- * five members take longer than a test's limit late in a full run.
+ * Signs in by email code on a hostname, through `authRouter()` and the fake inbox; given `via`, a
+ * test app, through its `fetch` instead (the app's own sign-in instance, for example the staff
+ * workspace's). The code is looked for only among the messages written since the send began: the
+ * shared inbox holds the mail of every test file of a run, and reading all of it at each sign-in
+ * made a workspace of five members take longer than a test's limit late in a full run.
  */
-export async function signInAs(email: string, host: string): Promise<TestSession> {
-  const router = authRouter();
+export async function signInAs(email: string, host: string, via?: TestApp): Promise<TestSession> {
+  const router = via ?? authRouter();
   const since = Date.now();
   const send = await router.fetch(
     authRequest(host, '/email-otp/send-verification-otp', { email, type: 'sign-in' }),

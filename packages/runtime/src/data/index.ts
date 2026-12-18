@@ -18,3 +18,4 @@ export {
   type TimelinePage,
   timelineLimit,
 } from './timeline.ts';
+export { expandView, type ViewExpandError, type ViewsSource } from './views.ts';

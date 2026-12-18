@@ -969,6 +969,37 @@ async function buildTenant(
   };
   const reportPdfOutputId = await reportOutput('pdf');
   const reportXlsxOutputId = await reportOutput('xlsx');
+  // Offline use allowed for every member (part 21) and one active device of the owner, its label
+  // the sentinel's, written as `offline.settingsSet` and `offline.enroll` write them.
+  const offlineDeviceId = newId();
+  await commitChange(db, {
+    actor: { userId: user(ownerEmail), staffId: null, requestId: actor.requestId },
+    action: 'offline.device_enroll',
+    object: { kind: 'offline_device', id: offlineDeviceId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await tx.query(
+        `insert into tenant.offline_settings
+           (tenant_id, allowed, max_days, role_ids, consent_at, consent_by, updated_by)
+         values ($1::uuid, true, 3, null, now(), $2::uuid, $2::uuid)`,
+        [tx.tenantId, user(ownerEmail)],
+      );
+      await tx.query(
+        `insert into tenant.offline_devices (tenant_id, id, user_id, label)
+         values ($1::uuid, $2::uuid, $3::uuid, $4)`,
+        [tx.tenantId, offlineDeviceId, user(ownerEmail), `${sentinel} device`],
+      );
+      return { deviceId: offlineDeviceId, label: `${sentinel} device` };
+    },
+    audit: (result) => result,
+    events: (result) => [
+      {
+        topic: 'offline.device_enrolled',
+        payload: { deviceId: result.deviceId, userId: user(ownerEmail) },
+      },
+    ],
+  });
   const ids: TenantIds = {
     tenantId: seeded.tenantId,
     host: seeded.host,
@@ -1032,6 +1063,7 @@ async function buildTenant(
     reportPageId: own.reportPageId,
     reportPdfOutputId,
     reportXlsxOutputId,
+    offlineDeviceId,
   };
   const tenant: Tenant = {
     ids,
@@ -1088,6 +1120,7 @@ async function buildTenant(
       ids.reportPageId,
       ids.reportPdfOutputId,
       ids.reportXlsxOutputId,
+      ids.offlineDeviceId,
     ],
     draftTypeId: draftType.id,
   };

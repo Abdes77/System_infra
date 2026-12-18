@@ -2829,3 +2829,134 @@ Repairs: none
 Finding: K3's list p95 and grouped total are slower than at the start of the track, as every timing of the sessions was (the list path is untouched by the track); both stay far inside their targets. The first acceptance attempt (T10BS10) read navigation p95 at 57.7 ms against a bound of 49 ms taken from an early reading and ended BLOCKED; it found no cause in the track's code (shell 299.06 kB, unchanged), and the bound was corrected by the orchestrator (T10BS10a).
 
 Not verified: the screens (none built: `autobuild/UI_DEFERRED.md`, rows T10B); the real renderer (Gotenberg; reports were exported only with the fake renderer and the local stand-in); how a report PDF looks and Arabic joined by the real renderer (the owner, `docs/HUMAN_TODO.md`); GitHub's checks `verify` and `e2e` (none ran on this branch); the Fable second looks owed for the track (`autobuild/FABLE_OWED.md`, rows T10B, commits filled at closing).
+## Final build, track TS9M
+
+Track TS9M built the pure matcher of stored totals and nothing that calls it: the entry `@erp/records/rollup-plan` (types, constants, `toConstraints`, `intersect`, `holds`, `matchRollup`, `defHash`, `scopeFieldsOf`, `planRollups`), the shapes of `figure` and `chart` blocks in `packages/server/src/totals/shapes.ts`, the browser-safe import rules and the generated KM1 comparison. No migration, table, job or screen. Track TS9B is the first to use it.
+
+| Requirement | Result | Evidence |
+| --- | --- | --- |
+| Q32.10 | Module and entry `@erp/records/rollup-plan`, browser-safe import rules | `packages/records/src/rollup/`, `.dependency-cruiser.cjs` (`records-rollup-browser`, `records-rollup-browser-core`), `autobuild/reports/TS9MS01.md`, `TS9MS05.md` |
+| Q32.11 | Exact reduction; generated comparison with `evaluate`, 0 differences | `packages/records/test/rollup/constraints.test.ts`, `generated.test.ts`; KM1 |
+| Q32.12 | `matchRollup`: five rules, alignment, advice order | `packages/records/test/rollup/match.test.ts`, `match-generated.test.ts`; `autobuild/reports/TS9MS02.md` |
+| Q32.13 | `defHash` over canonical JSON and SHA-256 | `packages/records/test/rollup/def-hash.test.ts` |
+| Q32.14 | `scopeFieldsOf` | `packages/records/test/rollup/plan.test.ts`; `autobuild/reports/TS9MS03.md` |
+| Q32.15 | `planRollups`, design 2.17 steps 1 to 7, shuffle test | `packages/records/test/rollup/plan.test.ts` |
+| Q32.16 | `defineTotalsShapes`, `totalsShapesOf` | `packages/server/test/totals/shapes.test.ts`; `autobuild/reports/TS9MS04.md` |
+| Q32.17 | Section "Stored totals: the matcher (track TS9M)" in `docs/ARCHITECTURE.md`, this section | `autobuild/reports/TS9MS07.md` |
+
+KPI readings (TS9MS09, `docs/KPI_LOG.md`, against start commit 829192a1): KM1 55,024 pairs, 0 differences (match: 1,791 plans, 42,984 pairs, 0 differences). K1 and K2 unchanged at target (97.8 s, 51.1 s). K5 signup 5.37 s, provisioning 0.81 s (start 6.76 s, 1.25 s). K6 navigation p95 51 ms, shell 298.81 kB gzip (start 49.4 ms, 298.8 kB). K7 100% (68 of 68).
+
+Not verified: nothing calls the matcher yet, so no stored answer has been compared with a live one on a real database (TS9B does it); the `totals.plan` job that expands role rules with `expandRoleVars` does not exist yet.
+
+Owed reviews: `autobuild/FABLE_OWED.md` has no row for a `TS9MS` step when this section is written; the track session lists them at closing for TS9MS01, TS9MS08 and TS9MS02 (second look at the exact reduction and `matchRollup` with `defHash`, which Fable does when the owner allows).
+
+## Final build, track T21B
+
+Track T21B adds the server side of offline use, with no screen: three tenant tables (`tenant.offline_settings`, `tenant.offline_working_sets`, `tenant.offline_devices`, migration `2100_offline.sql`, restore kind `keep`) and nine procedures under the feature `offline.use` (`offline.settingsGet`, `offline.settingsSet`, `offline.workingSetSet`, `offline.workingSetRemove`, `offline.policy`, `offline.enroll`, `offline.devices`, `offline.devicesAll`, `offline.deviceRevoke`). A tenant's admin records the consent, the window, the roles and the working sets; members enrol devices within eligibility rules the server computes itself (`offlineEligibility`); a lost device can be revoked even while the workspace is locked. What changes for people using the app: nothing at the release, because `offline.use` is in no plan. When staff switch it on for a tenant, nothing in the app calls the procedures until track T21C; the settings page is deferred (`autobuild/UI_DEFERRED.md`, row of T21B, step T21BS05).
+
+| KPI or suite | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation | 0 leaks; the three tables and nine procedures covered; the 8 cases of design 5.2 | 0 leaks: 1549 cases, 0 failed; tenant tables covered 68 of 68 (65 before); tenant procedures covered 140 of 140 (131 before); tenant jobs covered 32 of 32; the nine cases of `packages/server/test/isolation/offline.test.ts` pass | pass |
+| K2 permission matrix | 100 % | 12134 of 12134 matrix cases pass (the same as before: no matrix of procedure grants exists, the grants are the case "T21B grants:") | pass |
+| K3 list speed | list p95 at most 300 ms, grouped total at most 1000 ms | list p95 27.2 ms, grouped total 420.8 ms (before 31.6 ms and 443.8 ms) | pass |
+| K4 upgrade under load | 0 failed of at least 5000 | 0 failed of 5101 requests, p95 86 ms; jobs 1531 events, 0 lost, 0 run twice | pass |
+| K5 signup | signup at most 60 s, provisioning at most 5 s | signup 3.51 s, provisioning 0.64 s | pass |
+| K6 navigation and shell | navigation p95 at most 150 ms, shell at most 350 kB gzip | navigation p95 41.6 ms, shell 298.89 kB gzip | pass |
+| K7 fixtures | 100 % | 68 of 68 fixture cases open | pass |
+| Browser suite (`pnpm test:e2e`) | 100 % pass, none skipped | 184 passed, 0 failed, 0 flaky, 0 skipped | pass |
+| Accessibility (`pnpm test:a11y`) | 100 % pass, 0 serious or critical | 29 passed, 0 failed, 0 flaky, 0 skipped | pass |
+
+Steps: T21BS01 (the three tables, grants, restore kind), T21BS02 (settings and working-set procedures), T21BS03 (eligibility, enrolment, device list and revocation), T21BS04 (attack cases and grant cases), T21BS05 (hardening: three repairs and the findings), T21BS06 (readings), T21BS07 (documents). The one deferred screen, `/settings/offline`, is in `autobuild/UI_DEFERRED.md`.
+
+Not verified: no device uses enrolment until track T21C, so `offline.enroll`, `offline.policy` and the device rows are proven by server and isolation tests only (no client, no `offline.check`). Device rows outlive a member's removal, and switching the feature `offline.use` off revokes nothing; T21C's check must refuse them. No browser test or accessibility scan covers an offline page (deferred by the owner, 9 December 2026). The phone check of offline use is T21C's. Five second looks by Fable are owed, one per step T21BS01 to T21BS05; their independent reviews ran on Opus at high.
+
+## Final build, track TS7D
+
+Track TS7D added `packages/regions` (`@erp/regions`): Ed25519 signatures for the messages between the control plane and the regions (envelope, key loading, `signEnvelope`, `verifyEnvelope`, `sendEnvelope`, `readLimited`, `MemorySeenStore`, `pnpm regions:keygen`), a committed test vector, and the documents. Nothing calls it until track TS7E, so nothing changes for people using the app.
+
+| Requirement | Result | Files | Proof | Step |
+| --- | --- | --- | --- | --- |
+| Q31.20 | package in the workspace, typed, linted; `server` and `server-admin` may import it, it imports only `@erp/db/id` | `packages/regions`, `.dependency-cruiser.cjs` | `pnpm verify` | TS7DS01 |
+| Q31.21 | `generateKeyPair`, `loadPrivateKey`, `loadPublicKeys`, `RegionKeyError`; `pnpm regions:keygen` | `packages/regions/src/keys.ts`, `packages/regions/scripts/keygen.ts` | `packages/regions/test/keys.test.ts`, `packages/regions/test/keygen.test.ts` | TS7DS01, TS7DS02 |
+| Q31.22 | `signEnvelope` and `verifyEnvelope` with the codes of design 2.21 and `wrong_sender`, every case of design 5.2 refused | `packages/regions/src/sign.ts`, `packages/regions/src/envelope.ts` | `packages/regions/test/sign.test.ts` | TS7DS01 |
+| Q31.23 | `sendEnvelope`, `readLimited`, `SeenStore`, `MemorySeenStore` | `packages/regions/src/send.ts`, `packages/regions/src/read.ts`, `packages/regions/src/seen.ts` | `packages/regions/test/send.test.ts`, `packages/regions/test/read.test.ts`, `packages/regions/test/seen.test.ts` | TS7DS02 |
+| Q31.24 | KRG1: every case of design 5.2 refused with its code, a rotated key list accepted, a fixed vector checked | `packages/regions/test/` | `pnpm test packages/regions` (suite `regions-messages`) | TS7DS03 |
+| Q31.25 | added lines in four documents | `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/THREAT_MODEL.md`, `docs/BUILD_REPORT.md` | `node autobuild/steps/ts7d-checks.mjs docs` | TS7DS04 |
+
+| Reading | Result |
+| --- | --- |
+| KRG1 (`docs/KPI_LOG.md`) | 100 % (60 of 60); every case of design part 31, 5.2 refused with its code, a rotated key list accepted, the test vector checked |
+| K1 (`autobuild/kpi.json`) | 0 leaks (1497 cases, 0 failed; tenant tables covered 65 of 65; tenant procedures covered 131 of 131; tenant jobs covered 32 of 32) |
+| K2 (`autobuild/kpi.json`) | 100 % (12134 of 12134 matrix cases pass, 0 fail) |
+| `pnpm test:e2e` | pass, 184 passed, 0 failed, 0 flaky, 0 skipped |
+| regions-messages | pass |
+
+Not verified: no hosted region exists, so no signed message crossed a real network; nothing sends or receives envelopes until TS7E; the Fable look at the signing review is owed, done on Opus.
+
+## Final build, track TOBX
+
+Track TOBX added a first line in front of the open routes and a readiness route: a per-address, in-memory route limiter (`routeLimiter`, `OPEN_ROUTE_LIMITS`, `clientIp`) that answers `429` with `retry-after` on the webhook prefixes and the widget's session and config calls; the added patterns of `scrubSecrets`; and `GET /api/health/ready` with its readiness codes (database, role, migrations, queue lag, dead jobs, configuration), shown only to the holder of `CRON_SECRET`. Nothing visible in the app changed: no screen, no migration, no change under `e2e`.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TOBXS01 | Scrub patterns the platform lacks, added to adapters/scrub.ts with tests | done |
+| TOBXS02 | Route limiter: port the fixed-window limiter and clientIp, mount them in front of the open webhook and widget routes | done |
+| TOBXS03 | Readiness rules: the pure verdict from facts, its codes and the evaluation cache | done |
+| TOBXS04 | Readiness route GET /api/health/ready: facts from the database, the queue and the settings, codes for the token holder, with its K1 case | done |
+| TOBXS05 | Acceptance of track TOBX: browser suite untouched, no migration, reviews applied, KX1, K1 case, suites | done |
+| TOBXS06 | Documents: readiness codes in the runbook, architecture, HOWTO for open routes, build report, THIRD_PARTY rows | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (suite verify) | pass, exit 0, 795.5 s, 2026-12-17T17:36:13Z (TOBXS05's gate, `pnpm accept:run --only verify,test:e2e,check:selftest,kpi:k1 --strict`, committed in 6dd8651) |
+| `pnpm test:e2e` (suite test:e2e) | pass, exit 0, 1957.3 s, 2026-12-17T18:08:51Z: 184 passed, 0 failed (the same gate run) |
+| `pnpm check:selftest` (suite check:selftest) | pass, exit 0, 12.7 s, 2026-12-17T18:09:03Z (the same gate run) |
+| `pnpm kpi:k1` (suite kpi:k1) | pass, exit 0, 80.3 s, 2026-12-17T18:10:24Z: 0 leaks (1498 cases, 0 failed) |
+| TOBXS05: browser suite, no migration, frozen contracts and e2e gate (checks 1 to 3) | exit 0, outputs empty / `frozen ok: 52 frozen files match the manifest` |
+| TOBXS05: reviews of TOBXS01 to TOBXS04 applied (check 4) | exit 0 |
+| TOBXS05: readiness route by hand, all six codes (check 5) | exit 0 |
+| TOBXS05: the server test files of the track, 18 files (check 6) | exit 0: 189 tests passed |
+| TOBXS05: `pnpm test:contract packages/server/test/isolation/health-ready.test.ts` (check 7) | exit 0: 1 test passed |
+
+Isolation (K1 reading, pnpm kpi:k1): 0 leaks over 1498 cases
+
+Readiness (KX1): 37 tests passed
+
+Browser suite: git diff --stat origin/main...HEAD -- e2e is empty
+
+Not verified: a real queue lag or dead jobs on a hosted database (the facts were proven with seams and the local database only), the limiter behind the host's proxy (the real `x-forwarded-for` chain and `TRUSTED_PROXY_HOPS` of Vercel), and GitHub's checks on the pull request.
+
+Left to the chain session: the F-12 "failed cron job" case of `packages/server/test/security/F-12-scrub.test.ts` fails when that file runs alone on a database with no active tenant (it passes in the combined run); `looksLikeSecret` leaves a part readable when it is letters followed by a 32-character hex id; `basic`/`token` followed by a word of 8 or more characters becomes `[secret]` and bare 10- and 11-digit numbers become `[phone]`; `keyByHost` on `/api/hooks/*` can be dodged by changing the hostname under a wildcard tenant domain (the database counter still bounds it); 100 or more open failures in the `staff` queue can fill the one `failures.list` page and hide client failures from the dead-job count. No `FABLE_OWED` line was written by the track session.
+
+## Final build, track T19W
+
+Track T19W built the server side of the staff workspace host, with no screen. `createApp` takes the option `workspace { host, tenantHost }` (the host alias, T19WS01): on `WORKSPACE_HOST` the tenant is resolved only as `tenantHost` (never by a preview name), every other hostname answers 404 on every route, of the open routes only `/api/health` is served, the Stripe webhook is refused, a host that is itself a tenant's address answers 404, and every later route answers 404 unless the tenant is active and holds the feature `staff`. Without the option nothing changes. Sessions on the workspace host (T19WS02) come from an alias instance of the sign-in library: the email code (the only client sign-in method on main) creates a session for that host and tenant; a session issued on the tenant's own host, on `app.<domain>` or for another tenant is refused there (401, `get-session` null), and no hand-off is redeemed there. `docs/contracts/tenancy.md` got one sentence in §6.1, the new §4.4 and one sentence in §7 (T19WS04, record line in `docs/DECISIONS.md`, independent review `T19WS04.review.md`). K1 case 11 of design part 19 section 5 is an API-level isolation test, `packages/server/test/isolation/workspace.test.ts`, with its self-test fault `workspace-host` (T19WS03); the architecture and threat-model text (row `Workspace alias (track T19W)`) was added in T19WS05. People using the app notice nothing yet: no deployment sets the option until `apps/workspace` exists. Deferred with the screens (`autobuild/UI_DEFERRED.md`, rows unchanged; `docs/DECISIONS.md`, line `T19W scope`): the client app entry and `RegistryProvider`, the `blocks-staff/workspace` entry and the block `staffws.note`, `apps/workspace`, the bundle boundary check (it needs the app's build), the workspace sign-in page text and `e2e/workspace/workspace.spec.ts` (no new browser tests). T19WS06, the acceptance by the gate, was blocked by the run's own file guard, not by the code (it reported every protected path as changed though the builder changed none; see the `T19WS06` lines of `docs/DECISIONS.md`), so T19WS07 was skipped in the run; the acceptance commands were run again at closing, after merging main, and this section was written then.
+
+| Requirement | What changed | Files | Proof | Step |
+| --- | --- | --- | --- | --- |
+| Q19.83 | `createApp` option `workspace`: host stage, other-host 404, only `/api/health` open, no Stripe webhook, tenant resolved as `tenantHost` only, 404 on a tenant's own address, staff gate (active tenant holding `staff`); `isHostname` exported for the hostname check | `packages/server/src/app.ts`, `packages/server/src/middleware/workspace.ts`, `packages/server/src/domain.ts` | `packages/server/test/workspace/host.test.ts` | T19WS01 |
+| Q19.84 | Email-code sign-in on the workspace host gives a session for that host and tenant (`auth.session.host`); foreign sessions refused on rpc, `get-session` and the invitation hook; no hand-off redeemed; tenancy §6.1, §4.4 and §7 with record line and review | `packages/server/src/auth/index.ts`, `packages/server/src/middleware/authenticate.ts`, `docs/contracts/tenancy.md` | `packages/server/test/workspace/session.test.ts` (13 tests), `autobuild/archive/T19W/reports/T19WS02.review.md`, `T19WS04.review.md`, `node tools/checks/frozen.mjs --reviewed` | T19WS02, T19WS04 |
+| Q19.87 | K1 case 11 as an API-level test (8 cases) with the self-test fault `workspace-host`; the reviews of T19WS01 and T19WS02 left no finding open, so no repair was made | `packages/server/test/isolation/workspace.test.ts`, `tools/kpi/k1-selftest.mjs` | `pnpm test packages/server/test/isolation/workspace.test.ts`, `pnpm kpi:k1`, `pnpm kpi:k1:selftest` (the fault goes red on a `part 19 case 11: ` case), `T19WS03.review.md` | T19WS03 |
+| Q19.88 | Added lines only: the `workspace` option and the alias rule in `docs/ARCHITECTURE.md`; the row `Workspace alias (track T19W)` in `docs/THREAT_MODEL.md`; no `docs/HUMAN_TODO.md` line until `apps/workspace` exists; this section | `docs/ARCHITECTURE.md`, `docs/THREAT_MODEL.md`, `docs/BUILD_REPORT.md` | `node tools/checks/report.mjs` | T19WS05, T19WS07 (written at closing) |
+
+| Command | Result |
+| --- | --- |
+| `pnpm accept:run --only verify,test:e2e,frozen:reviewed,e2e-gate:reviewed,kpi:k1 --strict` | pass (run at closing, 17 December 2026) |
+| `pnpm verify` | pass, 789.1 s, 17 December 2026; 898 files and 32,528 tests passed |
+| `pnpm test:e2e` | pass, 1,978.2 s, 17 December 2026; 184 passed, 0 failed, 0 flaky, 0 skipped |
+| `node tools/checks/frozen.mjs --reviewed` | pass, 0.3 s, 17 December 2026 |
+| `node tools/checks/e2e-gate.mjs --reviewed` | pass, 0 s, 17 December 2026 |
+| `pnpm kpi:k1` | pass, 76.1 s, 17 December 2026 |
+| `node tools/accept/run.mjs --floor` and `node tools/kpi/validate.mjs --pass K1` | exit 0 |
+
+K1: isolation (K1 reading): 0 leaks over 1,505 cases, part 19 case 11 included (8 cases); tenant tables covered 65 of 65, procedures 131 of 131, jobs 32 of 32 (`autobuild/kpi.json`, `autobuild/archive/T19W/reports/T19WS03.md`).
+
+KA: acceptance by `pnpm accept:run --strict` over the five suites above, all `pass` in `docs/acceptance/suites.json`; T19WS06 itself was blocked by the run's guard and the acceptance was run at closing.
+
+Frozen: guard: `docs/contracts/tenancy.md` recorded and reviewed (T19WS04); `node tools/checks/frozen.mjs --reviewed` passes.
+
+Verify: `pnpm verify` exit 0, 789.1 s, 898 files passed (17 skipped), 32,528 tests passed (30 skipped).
+
+Not verified: no workspace deployment exists, so the alias was proven only through `createApp` in tests; no browser test of it exists (it waits with the screens); GitHub's checks of the pull request.
+
+For the chain session: Fable owed (rows written into `autobuild/FABLE_OWED.md`, each done on Opus at high): T19WS01 (second look at the review of the host alias), T19WS02 (sessions on the workspace host, foreign sessions and hand-offs refused), T19WS03 (the whole track: host alias, sessions, K1 case 11). Left for later: the residual risks of the `Workspace alias (track T19W)` row of `docs/THREAT_MODEL.md`: (a) a session issued on the workspace host is accepted on the tenant's own host by the frozen §6.2 rule (host-only cookie, so only a stolen cookie could be carried); (b) the connector egress guard refuses only hosts that resolve to a tenant, so in the client deployment `WORKSPACE_HOST` is not refused as a connector target (give the guard the alias); (c) in production the workspace host is same-site with `app.` and `admin.` and the session cookies are not `__Host-` cookies; (d) the DNS of `WORKSPACE_HOST` is the owner's; (e) what the reviews accepted (the gate and the rpc stage share one tenant-state reader, proven by reading; the K1 fault `workspace-host` reads through the shared instance). Also left: everything in `autobuild/UI_DEFERRED.md` for T19W (above), and the owner's hosting project `workspace` with its variables and domain (no `docs/HUMAN_TODO.md` line yet, as nothing reads `WORKSPACE_HOST` or `WORKSPACE_TENANT_HOST` before `apps/workspace`). Track TF14 names T19W in its needs; the `staffws` namespace waits with the screens.

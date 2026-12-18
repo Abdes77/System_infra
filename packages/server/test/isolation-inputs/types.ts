@@ -142,6 +142,11 @@ export interface TenantIds {
   reportPdfOutputId: string;
   /** A `queued` report output of the owner from `reportPageId`, format `xlsx`. */
   reportXlsxOutputId: string;
+  /**
+   * An active offline device of the owner (`tenant.offline_devices`, part 21); its label carries
+   * the sentinel. The tenant allows offline use (`tenant.offline_settings`).
+   */
+  offlineDeviceId: string;
 }
 export type IdKind = keyof TenantIds;
 
