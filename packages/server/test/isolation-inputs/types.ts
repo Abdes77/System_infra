@@ -1,7 +1,7 @@
 // The registries of the isolation suite (packages/server/test/isolation): what the generator
 // cannot derive from the contract and the catalog. One file per procedure group of the tenant
-// contract (`records.ts` for `records.*`, ...) exports `procedures`, and `platform-api.ts`
-// exports `functions`. The suite loads every file of this folder, so a later step adds a file
+// contract (`records.ts` for `records.*`, ...) exports `procedures`, `platform-api.ts`
+// exports `functions`, and `portal.ts` exports `portalProcedures` (the portal contract). The suite loads every file of this folder, so a later step adds a file
 // or an entry here without touching the suite; a procedure or function without an entry fails it.
 
 /** The ids of one tenant of the isolation world, as the suite seeded it. */
@@ -136,12 +136,22 @@ export interface TenantIds {
   portalUserId: string;
   /** Read again before every `portalUsers.update` (its entry's `prepare`): the `version` of `portalUserId`, 1 as seeded. */
   portalUserVersion: number;
+  /** The tenant's default portal host, `portalHostFor(subdomain)`: `<subdomain>.<portal domain>` (T20AS14). */
+  portalHost: string;
+  /**
+   * An `active` portal user of the tenant, signed in on `portalHost` as the world was built (its
+   * session is the tenant's `portal`); its name and address carry the sentinel (T20AS14).
+   */
+  portalActiveUserId: string;
   /** A `queued` print output of the owner for `recordId` from `printPageId` (`tenant.print_outputs`). */
   printOutputId: string;
 }
 export type IdKind = keyof TenantIds;
 
-/** One procedure of the tenant contract. */
+/**
+ * One procedure of the tenant contract; in `portal.ts`, which exports `portalProcedures`, one
+ * procedure of the portal contract, called as the tenant's signed-in portal user on its portal host.
+ */
 export interface ProcedureEntry {
   /** A valid call as the tenant whose ids are given (undefined for a procedure without input). */
   input: (ids: TenantIds) => unknown;
