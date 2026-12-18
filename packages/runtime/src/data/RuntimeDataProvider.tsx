@@ -611,6 +611,8 @@ function MeGate({
 
   // The change feed: for a tenant with the feature, when the client can call `changes.since`.
   const meTenant = me.data?.tenant.id;
+  // The user keys the one poller of the profile's tabs (`erp.feed.<tenant id>.<user id>`).
+  const meUser = me.data?.user.id;
   const hasFeedKey = me.data?.features.includes(FEED_FEATURE) ?? false;
   const feedRuns = hasFeedKey && api.changes !== undefined && meTenant !== undefined;
   const meKnown = me.data !== undefined;
@@ -636,6 +638,7 @@ function MeGate({
       api: { changes },
       client,
       tenantId: meTenant,
+      ...(meUser !== undefined ? { userId: meUser } : {}),
       onVersions(permissionsVersion, configVersion) {
         const now = held.current;
         if (
@@ -650,7 +653,7 @@ function MeGate({
       onRefused: rereadMe,
       ...(hasDependents ? { dependentsOf: (typeId) => dependents.current?.(typeId) ?? [] } : {}),
     });
-  }, [api, client, feedRuns, meTenant, hasDependents]);
+  }, [api, client, feedRuns, meTenant, meUser, hasDependents]);
 
   const tenantId = me.data?.tenant.id;
   const permissionsVersion = me.data?.permissionsVersion;

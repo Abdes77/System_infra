@@ -1,9 +1,11 @@
 // The browser's side of the change feed (docs/design/part-06.md 2.7, 4.1 "Browser", 10.2). Two
 // parts that know nothing of React: the poller (`createFeedPoller`: when to ask `changes.since`,
 // back-off, the cursor) and the answer handler (`createFeedAnswers`: what an answer re-reads in
-// the query client). `startFeed` joins them; T06AS08 puts a lock in front of the poller and a
-// channel behind the handler. `onFeed` and `useFeedSubject` let other code hear every answer.
-// Visibility and network come from TanStack Query's `focusManager` and `onlineManager`.
+// the query client). `startFeed` joins them with one poller per browser profile, tenant and user:
+// the tab that holds the Web Lock polls and sends each answer to the other tabs over the
+// `BroadcastChannel` of the same name (`joinTabs`). `onFeed` and `useFeedSubject` let other code
+// hear every answer. Visibility and network come from TanStack Query's `focusManager` and
+// `onlineManager`.
 
 import type { TenantContract } from '@erp/api-contract';
 import type { ContractRouterClient } from '@orpc/contract';
@@ -33,6 +35,12 @@ export const FEED_TOTALS_MS = 60_000;
 /** Error codes that mean the feed is no longer the caller's (key taken away, session ended). */
 export const FEED_REFUSED_CODES = ['NOT_FOUND', 'FORBIDDEN', 'UNAUTHENTICATED'] as const;
 export type FeedRefusedCode = (typeof FEED_REFUSED_CODES)[number];
+
+/** The tab's visibility: TanStack Query's `focusManager` unless a test gives its own. */
+export interface FeedFocus {
+  isFocused(): boolean;
+  subscribe(listener: (focused: boolean) => void): () => void;
+}
 
 const INPUT_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'touchstart', 'scroll'] as const;
 
@@ -130,6 +138,8 @@ export interface FeedAnswersOptions {
    * it); their data on screen is re-read with it. Without it only the named type is.
    */
   dependentsOf?(typeId: string): readonly string[];
+  /** The tab's visibility; `focusManager` by default. */
+  focus?: FeedFocus;
 }
 
 export interface FeedAnswers {
@@ -150,6 +160,7 @@ const isTotals = (q: Query): boolean => q.queryKey[0] === 'records' && q.queryKe
  */
 export function createFeedAnswers(options: FeedAnswersOptions): FeedAnswers {
   const { client, tenantId } = options;
+  const focus = options.focus ?? focusManager;
   const cache = client.getQueryCache();
   /** When the feed last re-read each total. */
   const totalsReadAt = new Map<string, number>();
@@ -174,7 +185,7 @@ export function createFeedAnswers(options: FeedAnswersOptions): FeedAnswers {
   /** Re-reads the queries of `hashes` that are on screen now: totals through their mark. */
   const reread = (hashes: Iterable<string>): void => {
     const now = Date.now();
-    const visible = focusManager.isFocused();
+    const visible = focus.isFocused();
     const toRead = new Set<string>();
     for (const hash of hashes) {
       const query = cache.get(hash);
@@ -256,8 +267,8 @@ export function createFeedAnswers(options: FeedAnswersOptions): FeedAnswers {
     };
   };
 
-  const onVisible = focusManager.subscribe((visible) => {
-    if (!visible || onReturn.size === 0) return;
+  const onVisible = focus.subscribe(() => {
+    if (!focus.isFocused() || onReturn.size === 0) return;
     const hashes = [...onReturn];
     onReturn.clear();
     reread(hashes);
@@ -291,6 +302,10 @@ export interface FeedPollerOptions {
   onRefused?(code: FeedRefusedCode): void;
   /** A number in [0, 1) for the back-off spread; `Math.random` by default. */
   random?(): number;
+  /** The cursor of the first poll; none by default. */
+  cursor?: string | null;
+  /** The tab's visibility; `focusManager` by default. */
+  focus?: FeedFocus;
 }
 
 /** The wait after `errors` errors in a row (1 = the first), with its ±10 % spread. */
@@ -310,12 +325,14 @@ const refusedCode = (error: unknown): FeedRefusedCode | null => {
  * Asks `changes.since` on its own clock: every 15 seconds while there was input in the last 2
  * minutes, else every 60, never faster than the answer's `pollSeconds`; never while the tab is
  * hidden; at once when it becomes visible or the network returns; after errors 30, 60, then 120
- * seconds ±10 %. The first poll has no cursor; each answer's cursor is used for the next.
+ * seconds ±10 %. The first poll sends `options.cursor` (none by default); each answer's cursor
+ * is used for the next.
  * Returns `stop()`.
  */
 export function createFeedPoller(options: FeedPollerOptions): () => void {
   const random = options.random ?? Math.random;
-  let cursor: string | null = null;
+  const focus = options.focus ?? focusManager;
+  let cursor: string | null = options.cursor ?? null;
   let pollMs = 0;
   let errors = 0;
   let lastInput = Number.NEGATIVE_INFINITY;
@@ -326,7 +343,7 @@ export function createFeedPoller(options: FeedPollerOptions): () => void {
   /** When the pending timer fires, and whether it is a back-off wait. */
   let due = Number.POSITIVE_INFINITY;
   let backingOff = false;
-  let visible = focusManager.isFocused();
+  let visible = focus.isFocused();
 
   const clear = (): void => {
     if (timer !== undefined) clearTimeout(timer);
@@ -392,8 +409,8 @@ export function createFeedPoller(options: FeedPollerOptions): () => void {
     if (next < due) schedule(Math.max(0, next - now), false);
   };
 
-  const unsubscribeFocus = focusManager.subscribe(() => {
-    const now = focusManager.isFocused();
+  const unsubscribeFocus = focus.subscribe(() => {
+    const now = focus.isFocused();
     if (now === visible) return;
     visible = now;
     if (visible) void poll();
@@ -419,6 +436,222 @@ export function createFeedPoller(options: FeedPollerOptions): () => void {
 }
 
 // ---------------------------------------------------------------------------------------------
+// One poller for all tabs.
+
+/** The part of the Web Locks API (`navigator.locks`) the feed uses. */
+export interface FeedLocks {
+  request(
+    name: string,
+    options: { signal?: AbortSignal },
+    callback: (lock: unknown) => Promise<void> | undefined,
+  ): Promise<unknown>;
+}
+
+/** The part of a `BroadcastChannel` the feed uses. */
+export interface FeedChannel {
+  postMessage(message: unknown): void;
+  addEventListener(type: 'message', listener: (event: MessageEvent) => void): void;
+  close(): void;
+}
+
+/**
+ * The name of the Web Lock and the `BroadcastChannel` of the feed of `tenantId` for `userId`. The
+ * design names it by tenant only; the user id keeps one user's answer (filtered for their rights)
+ * from the tabs of another user of the same tenant in the same profile (docs/DECISIONS.md).
+ */
+export const feedTabsName = (tenantId: string, userId: string): string =>
+  `erp.feed.${tenantId}.${userId}`;
+
+const isStrings = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string');
+const isNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+
+/**
+ * `value` as a well-formed answer of `changes.since`, holding only the fields of the answer; null
+ * when it is not one. What goes over the channel is read through it on both ends.
+ */
+export function readFeedAnswer(value: unknown): FeedAnswer | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const a = value as Record<string, unknown>;
+  const { cursor, reset, all, subjects, permissionsVersion, configVersion, pollSeconds } = a;
+  if (typeof cursor !== 'string' || typeof reset !== 'boolean' || typeof all !== 'boolean') {
+    return null;
+  }
+  if (!isStrings(subjects) || !isNumber(permissionsVersion) || !isNumber(configVersion)) {
+    return null;
+  }
+  if (!isNumber(pollSeconds) || !Array.isArray(a.types)) return null;
+  const types: FeedAnswer['types'] = [];
+  for (const item of a.types as unknown[]) {
+    if (typeof item !== 'object' || item === null) return null;
+    const { typeId, ids, partial } = item as Record<string, unknown>;
+    if (typeof typeId !== 'string' || !isStrings(ids) || typeof partial !== 'boolean') return null;
+    types.push({ typeId, ids: [...ids], partial });
+  }
+  return {
+    cursor,
+    reset,
+    all,
+    types,
+    subjects: [...subjects],
+    permissionsVersion,
+    configVersion,
+    pollSeconds,
+  };
+}
+
+/** The page's lock manager, when the browser has one. */
+function pageLocks(): FeedLocks | undefined {
+  const locks = (globalThis.navigator as { locks?: Partial<FeedLocks> } | undefined)?.locks;
+  return typeof locks?.request === 'function' ? (locks as FeedLocks) : undefined;
+}
+
+/** A channel of `name`, when the browser has `BroadcastChannel`. */
+function pageChannel(name: string): FeedChannel | undefined {
+  const Channel = (globalThis as { BroadcastChannel?: new (name: string) => FeedChannel })
+    .BroadcastChannel;
+  if (typeof Channel !== 'function') return undefined;
+  try {
+    return new Channel(name);
+  } catch {
+    return undefined;
+  }
+}
+
+interface TabsOptions {
+  tenantId: string;
+  userId: string;
+  locks: FeedLocks;
+  channel: FeedChannel;
+  api: FeedApi;
+  focus: FeedFocus;
+  /** Applies one answer in this tab. */
+  handle(answer: FeedAnswer): void;
+  /** Starts this tab's poller from `cursor`; returns `stop()`. */
+  poll(api: FeedApi, cursor: string | null, onAnswer: (answer: FeedAnswer) => void): () => void;
+}
+
+const noop = (): void => {};
+
+/**
+ * One poller per profile, tenant and user: a visible tab asks for the lock and, while it holds
+ * it, polls and posts each answer on the channel; every tab applies the answers it hears. A tab
+ * that becomes hidden lets its poll in flight finish (its answer is posted) and then gives the
+ * lock back; `stop()` gives it back at once. The tab that takes the lock next starts from the last
+ * cursor any tab saw. Returns `stop()`.
+ */
+function joinTabs(options: TabsOptions): () => void {
+  const { tenantId, userId, locks, channel, focus } = options;
+  const name = feedTabsName(tenantId, userId);
+  /** The last cursor this tab saw: of its own answers and of those it heard. */
+  let cursor: string | null = null;
+  let stopped = false;
+  /** Waiting for the lock. */
+  let asking: AbortController | null = null;
+  /** Holding the lock: gives it back. */
+  let release: (() => void) | null = null;
+  /** The lock cannot be had: this tab polls alone. */
+  let alone: (() => void) | null = null;
+  /** Settles once the latest poll's answer (or error) has been handled. */
+  let settled: Promise<void> = Promise.resolve();
+
+  const wanted = (): boolean => !stopped && focus.isFocused();
+
+  const since = ((...args: Parameters<FeedApi['changes']['since']>) => {
+    const asked = options.api.changes.since(...args);
+    // The poller handles an answer in the microtasks after it; a macrotask later it is done.
+    settled = asked.then(noop, noop).then(() => new Promise<void>((r) => setTimeout(r, 0)));
+    return asked;
+  }) as FeedApi['changes']['since'];
+  const tracked: FeedApi = { changes: { since } };
+
+  const onAnswer = (answer: FeedAnswer): void => {
+    cursor = answer.cursor;
+    const message = { tenantId, userId, answer: readFeedAnswer(answer) };
+    if (message.answer) safely(() => channel.postMessage(message));
+    options.handle(answer);
+  };
+
+  channel.addEventListener('message', (event) => {
+    if (stopped) return;
+    const data: unknown = event.data;
+    if (typeof data !== 'object' || data === null) return;
+    const message = data as Record<string, unknown>;
+    if (message.tenantId !== tenantId || message.userId !== userId) return;
+    const answer = readFeedAnswer(message.answer);
+    if (!answer) return;
+    cursor = answer.cursor;
+    options.handle(answer);
+  });
+
+  const ask = (): void => {
+    const controller = new AbortController();
+    asking = controller;
+    locks
+      .request(name, { signal: controller.signal }, () => {
+        if (asking === controller) asking = null;
+        // Granted after the tab was hidden or stopped: given back at once.
+        if (controller.signal.aborted || !wanted()) return undefined;
+        return new Promise<void>((resolve) => {
+          const stopPoller = options.poll(tracked, cursor, onAnswer);
+          const give = (): void => {
+            if (release !== give) return;
+            release = null;
+            stopPoller();
+            resolve();
+          };
+          release = give;
+        });
+      })
+      .then(
+        () => {
+          // Given back while visible again (hidden, then back before the release ran): ask again.
+          if (!stopped && release === null && asking === null) update();
+        },
+        (error: unknown) => {
+          if (asking === controller) asking = null;
+          if (controller.signal.aborted || stopped || alone) return;
+          // A lock manager that refuses (not an abort): this tab polls alone.
+          console.warn('the feed lock cannot be had; this tab polls alone', error);
+          alone = options.poll(options.api, cursor, onAnswer);
+        },
+      );
+  };
+
+  function update(): void {
+    if (alone) return;
+    if (wanted()) {
+      if (release === null && asking === null) ask();
+      return;
+    }
+    if (asking) {
+      asking.abort();
+      asking = null;
+    }
+    const give = release;
+    if (!give) return;
+    if (stopped) give();
+    else
+      void settled.then(() => {
+        if (!wanted()) give();
+      });
+  }
+
+  const unsubscribeFocus = focus.subscribe(update);
+  update();
+
+  return () => {
+    stopped = true;
+    unsubscribeFocus();
+    update();
+    alone?.();
+    alone = null;
+    channel.close();
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
 // The feed.
 
 export interface StartFeedOptions {
@@ -431,23 +664,63 @@ export interface StartFeedOptions {
   onRefused?(code: FeedRefusedCode): void;
   /** The types whose fields show data of `typeId`; see `FeedAnswersOptions.dependentsOf`. */
   dependentsOf?(typeId: string): readonly string[];
+  /**
+   * The signed-in user (`me.user.id`). With it, and with `navigator.locks` and
+   * `BroadcastChannel`, one tab per profile, tenant and user polls for all; without, this tab
+   * polls alone.
+   */
+  userId?: string;
+  /** The tab's visibility; `focusManager` by default. */
+  focus?: FeedFocus;
 }
 
-/** Starts this tab's feed for `tenantId`; returns `stop()`. */
+/**
+ * Starts this tab's feed for `tenantId`; returns `stop()`. With `userId`, `navigator.locks` and
+ * `BroadcastChannel` the tab that holds the lock `erp.feed.<tenant id>.<user id>` polls and the
+ * others apply what it sends; else the tab polls alone.
+ */
 export function startFeed(options: StartFeedOptions): () => void {
+  const focus = options.focus ?? focusManager;
   const answers = createFeedAnswers({
     client: options.client,
     tenantId: options.tenantId,
     onVersions: options.onVersions,
+    focus,
     ...(options.dependentsOf ? { dependentsOf: options.dependentsOf } : {}),
   });
-  const stopPoller = createFeedPoller({
-    api: options.api,
-    onAnswer: (answer) => answers.handle(answer),
-    ...(options.onRefused ? { onRefused: options.onRefused } : {}),
-  });
+  const handle = (answer: FeedAnswer): void => answers.handle(answer);
+  const poll = (
+    api: FeedApi,
+    cursor: string | null,
+    onAnswer: (answer: FeedAnswer) => void,
+  ): (() => void) =>
+    createFeedPoller({
+      api,
+      cursor,
+      focus,
+      onAnswer,
+      ...(options.onRefused ? { onRefused: options.onRefused } : {}),
+    });
+  const locks = pageLocks();
+  const channel =
+    options.userId !== undefined && locks
+      ? pageChannel(feedTabsName(options.tenantId, options.userId))
+      : undefined;
+  const stopPolling =
+    options.userId !== undefined && locks && channel
+      ? joinTabs({
+          tenantId: options.tenantId,
+          userId: options.userId,
+          locks,
+          channel,
+          api: options.api,
+          focus,
+          handle,
+          poll,
+        })
+      : poll(options.api, null, handle);
   return () => {
-    stopPoller();
+    stopPolling();
     answers.stop();
   };
 }
