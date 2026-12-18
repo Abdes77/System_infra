@@ -133,6 +133,44 @@ describe('the lazy changes.since path under the tenant limits', () => {
   );
 
   it(
+    "enforce: a poll is charged to the tenant's own bucket, refused 429 RATE_LIMITED scope tenant; another tenant's poll is not",
+    async () => {
+      // Independent review of the merge (T06CmergeT06A): the case above empties `rate.user`
+      // only, so it passed with the `rate.tenant` step of `chargeRate` skipped for the poll.
+      const { tenant, cookie } = await feedTenant({
+        'rate.tenant': 2,
+        'rate.user': 100,
+        'limits.enforce': 1,
+      });
+      const other = await feedTenant({ 'rate.tenant': 2, 'rate.user': 100, 'limits.enforce': 1 });
+      const batches: UsageItem[][] = [];
+      const app = testApp({
+        rateStore: memoryRateStore(),
+        usage: async (b) => void batches.push(b),
+      });
+      const poll = (host: string, c: string) =>
+        app.fetch(post(host, USAGE_EXEMPT_PATH, { cursor: null }, c));
+      const first = await poll(tenant.host, cookie);
+      expect(first.status).toBe(200);
+      expect(rateHeaders(first)).toEqual({ limit: '2', remaining: '1' });
+      expect((await poll(tenant.host, cookie)).status).toBe(200);
+      const refused = await poll(tenant.host, cookie);
+      expect(refused.status).toBe(429);
+      expect(refused.headers.get('Retry-After')).not.toBeNull();
+      expect(await codeOf(refused)).toMatchObject({
+        code: 'RATE_LIMITED',
+        data: { scope: 'tenant' },
+      });
+      // The other tenant's bucket is its own: its first poll is answered with its full bucket.
+      const theirs = await poll(other.tenant.host, other.cookie);
+      expect(theirs.status).toBe(200);
+      expect(rateHeaders(theirs)).toEqual({ limit: '2', remaining: '1' });
+      expect(batches).toEqual([]);
+    },
+    CASE_MS,
+  );
+
+  it(
     'observe: nothing is refused, over.rate.user is written for the tenant, api_calls is not',
     async () => {
       const { tenant, cookie } = await feedTenant({ 'rate.user': 1, 'limits.enforce': 0 });
