@@ -212,6 +212,11 @@ describe.each(STORAGES)('named actions on the store, %s storage', (storage) => {
     expect(await allowedOn(q, 'read')).toEqual(['C1', 'C3', 'C6']);
     expect(await allowedOn(q, 'export')).toEqual(['C3', 'C6']);
     expect(await listed(q, 'export')).toEqual(['C3', 'C6']);
+    // Read through a branch, no `export` rule: the export is that read, record for record.
+    const r = policy({ read: branches });
+    expect(await allowedOn(r, 'export')).toEqual(['C1', 'C3', 'C6']);
+    expect(await listed(r, 'export')).toEqual(['C1', 'C3', 'C6']);
+    expect(await pages(r, 'export')).toEqual(await pages(r));
   });
 
   it('keeps hidden fields out of an export list', async () => {

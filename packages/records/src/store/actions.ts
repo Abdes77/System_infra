@@ -49,6 +49,17 @@ function ruleOf(policy: TypePolicy, action: string): AccessRule | undefined {
 /** True when `action` is a named action (not one of the four): it needs `read` as well. */
 const isNamed = (action: string): boolean => !RULE_ACTIONS.includes(action);
 
+/**
+ * True when `action`'s rule on `type` is the type's `read` rule itself (`read`, or an absent
+ * `export`): its condition is already among the read conditions, so it is not added twice (the
+ * same rows, without testing the read condition and its branches a second time on every row).
+ */
+function isReadRule(ctx: StoreContext, type: RecordTypeDef, action: unknown): boolean {
+  if (typeof action !== 'string') return false;
+  const policy = ctx.policy.types[type.id] ?? ctx.policy.all;
+  return policy !== undefined && ruleOf(policy, action) === policy.read;
+}
+
 /** The compiled rule of `action` on `type` under the store's policy; null when it never allows. */
 function actionRule(ctx: StoreContext, type: RecordTypeDef, action: unknown): CompiledRule {
   if (typeof action !== 'string') return null;
@@ -73,7 +84,7 @@ export function actionAccess(
   const rule = actionRule(ctx, type, action);
   if (rule === null) throw new ForbiddenError();
   const condition = rule.condition;
-  if (condition === null) return access;
+  if (condition === null || isReadRule(ctx, type, action)) return access;
   return {
     ...access,
     conditions: (params) => [...access.conditions(params), condition(params)],
@@ -108,6 +119,7 @@ export async function allows(
   if (read === null && isNamed(action)) return false;
   if (recordId === undefined) return true;
   if (read === null || typeof recordId !== 'string' || !UUID.test(recordId)) return false;
+  const own = isReadRule(ctx, type, action) ? null : rule.condition;
   return ctx.db.read(async (tx) => {
     await readSettings(tx);
     // Built here, in the transaction that runs it (tableOf, get.ts).
@@ -117,7 +129,7 @@ export async function allows(
       'r.id = $2::uuid',
       'r.deleted_at is null',
       ...read.conditions(params),
-      ...(rule.condition ? [rule.condition(params)] : []),
+      ...(own ? [own(params)] : []),
     ];
     const rows = await tx.query(
       `select 1 from ${tableOf(type)} r where ${where.join(' and ')}`,
