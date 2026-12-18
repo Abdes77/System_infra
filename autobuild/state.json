@@ -4,16 +4,7 @@
   "started_at": "2026-12-18T08:04:36Z",
   "runner": "01LiNewz3fEXLSJVcNYBTDut",
   "lean": true,
-  "current": {
-    "id": "T21AS03a",
-    "phase": "review",
-    "attempt": 3,
-    "base": "89718122db579a0e398c2c13ff961dd6af534b77",
-    "issued": false,
-    "issued_at": "2026-12-18T09:50:42Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T21AS01": {
       "status": "done",
@@ -72,12 +63,16 @@
       "attempts": 0
     },
     "T21AS03a": {
-      "status": "todo",
+      "status": "done",
       "attempts": 3,
       "rescue_child": true,
       "flaky_checks": [
         "pnpm verify"
-      ]
+      ],
+      "done_at": "2026-12-18T11:31:23Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "dropped"
     }
   },
   "known": [
@@ -94,13 +89,5 @@
     "T21AS10"
   ],
   "watchdog": "trig_01LLwCBafDTyPiCoQNucPqqJ",
-  "runner_started_at": "2026-12-18T08:04:40Z",
-  "last_failure": {
-    "id": "T21AS03a",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "The builder changed files but wrote no report at autobuild/reports/T21AS03a.md.",
-    "log": null,
-    "at": "2026-12-18T09:50:42Z"
-  }
+  "runner_started_at": "2026-12-18T08:04:40Z"
 }
