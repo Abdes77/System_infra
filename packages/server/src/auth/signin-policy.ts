@@ -99,7 +99,7 @@ export function effectivePolicy(
           absoluteSeconds: row.absolute_hours * HOUR,
         }
       : { ...DEFAULT_POLICY, methods: [...DEFAULT_POLICY.methods] };
-  const allowed = new Set<string>(['email-code', ...(withMethods ? deployedFirst : [])]);
+  const allowed = new Set<string>(acceptableFirstFactors(features, deployed));
   let methods = base.methods.filter((m) => allowed.has(m));
   if (methods.length === 0) methods = ['email-code'];
   const canRequire = deployed.includes('totp') || deployed.includes('passkey');
@@ -108,6 +108,37 @@ export function effectivePolicy(
     methods,
     secondFactor: base.secondFactor === 'required' && canRequire ? 'required' : 'optional',
   };
+}
+
+/**
+ * The method cut of `effectivePolicy`: the first factors a host can accept at all, whatever the
+ * tenant's stored row says. `features` null is the platform address: `email-code` plus the deployed
+ * first factors. A tenant: `email-code`, plus the deployed first factors only while it holds
+ * `signin.methods` (a tenant with neither key accepts the emailed code only, as `LEGACY_POLICY`).
+ */
+export function acceptableFirstFactors(
+  features: readonly string[] | null,
+  deployed: readonly string[],
+): string[] {
+  const open = features === null || features.includes(FEATURE_SIGNIN_METHODS);
+  return unique(['email-code', ...(open ? deployed.filter((m) => FIRST_FACTORS.includes(m)) : [])]);
+}
+
+/**
+ * Whether a session proven by `methods` survives the method cut of its host (finding T05S14a F1):
+ * one of its first factors is still among `acceptableFirstFactors`. A method switched off for the
+ * deployment (`SIGNIN_METHODS`), or a tenant that lost `signin.methods`, makes a session proven
+ * only by that method fail here; the request path then treats it as absent. The part of the policy
+ * kept in the tenant's row is `signin_sessions_apply_policy`'s (after `signin.policySet`). Pure: no
+ * statement is sent.
+ */
+export function survivesMethodCut(
+  methods: readonly string[],
+  features: readonly string[] | null,
+  deployed: readonly string[],
+): boolean {
+  const open = acceptableFirstFactors(features, deployed);
+  return methods.some((m) => open.includes(m));
 }
 
 /**

@@ -30,6 +30,7 @@ import { receiveWebhook, STRIPE_WEBHOOK_PATH, WebhookError } from '../billing/we
 import { appDomain as domainOf, platformAppHost } from '../domain.ts';
 import { passwordCodeMessage, securityNoticeMessage, signInCodeMessage } from '../emails/index.ts';
 import { functionAdapter, sweepExpiredVerifications } from './adapter-functions.ts';
+import { afterAnswer } from './after-answer.ts';
 import { AUTH_BASE_PATH } from './allow-list.ts';
 import { type RequestActor, recordChange } from './changes.ts';
 import {
@@ -512,7 +513,10 @@ function build(deps: AuthDeps) {
         passwordRules(ctx);
         await gateSession(ctx as unknown as SessionLookupContext);
         await guardSecondFactor(ctx as unknown as SessionLookupContext);
-        await guardPasskey(ctx as unknown as SessionLookupContext);
+        await guardPasskey(
+          ctx as unknown as SessionLookupContext,
+          deployedMethods(process.env, deps.builtMethods),
+        );
         await limitCodeRequests(ctx, limitsDb, 'auth');
         await limitPasswordTries(ctx, limitsDb, 'auth');
         if (CODE_ROUTES.includes(ctx.path)) await sweepExpiredVerifications(limitsDb);
@@ -572,12 +576,15 @@ function build(deps: AuthDeps) {
           if (type !== 'sign-in' && !passwordCode) return;
           const host = hostOf(ctx as HookContext | undefined);
           const tenantId = host ? await tenantOfHost(host) : null;
-          await sendCode({
-            email,
-            code: otp,
-            tenantId,
-            kind: passwordCode ? 'password' : 'sign-in',
-          });
+          const kind = passwordCode ? 'password' : 'sign-in';
+          // The password code goes to a known address only: its delivery never holds the answer,
+          // so the answer's time does not tell a known address from an unknown one (T05S14a F3).
+          // The sign-in code goes to every address and is awaited as before.
+          if (passwordCode) {
+            afterAnswer('password code', () => sendCode({ email, code: otp, tenantId, kind }));
+            return;
+          }
+          await sendCode({ email, code: otp, tenantId, kind });
         },
       }),
       organization({

@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { platformOrigin } from '../../src/auth/instance.ts';
 import { platformAppHost } from '../../src/domain.ts';
 import { seedTenant, signInAs, type TestSession, testApp } from '../../src/testing.ts';
+import { features } from '../auth/passkey-support.ts';
 import { sql, unique } from '../auth/support.ts';
 
 interface SignIn {
@@ -46,6 +47,10 @@ beforeAll(async () => {
     users: [owner],
   });
   host = tenant.host;
+  // A password session exists only where the tenant accepts the deployed methods: since T05S14b
+  // (finding T05S14a F1) the request path treats any other as absent, so the case that stores
+  // `password` below needs `signin.methods` on this tenant.
+  await features(tenant.tenantId, ['signin.methods']);
   session = await signInAs(owner, host);
 }, 60_000);
 

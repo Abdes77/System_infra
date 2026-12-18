@@ -175,7 +175,15 @@ describe('a password is set only with the emailed code', () => {
         (await router.fetch(post(appHost(), '/email-otp/request-password-reset', { email })))
           .status,
       ).toBe(200);
-      const [codeMail] = await readFakeInboxSince(email, since);
+      // The code is mailed after the answer (T05S14a F3: the answer does not wait for the mail).
+      const [codeMail] = await vi.waitFor(
+        async () => {
+          const mails = await readFakeInboxSince(email, since);
+          expect(mails).toHaveLength(1);
+          return mails;
+        },
+        { timeout: 5000, interval: 25 },
+      );
       const otp = /(\d{6})/.exec(codeMail?.subject ?? '')?.[1] ?? '';
       expect(codeMail?.subject).toBe(emailText('passwordCode.subject', 'en', { code: otp }));
       expect(codeMail?.text).toContain(emailText('passwordCode.sessions', 'en'));

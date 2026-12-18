@@ -2,8 +2,16 @@
 // createAuth builds it; authRouter is the only way an outside request reaches it; getSession reads
 // the session of a request; provisionOrganization is the only creator of organizations.
 
-import { createClientAuth, instanceOf, provisioning, SUPPORT_SESSION_SECONDS } from './instance.ts';
+import {
+  createClientAuth,
+  depsOf,
+  instanceOf,
+  provisioning,
+  SUPPORT_SESSION_SECONDS,
+} from './instance.ts';
 import { routerOver } from './router.ts';
+import { deployedMethods } from './signin-methods.ts';
+import { survivesMethodCut } from './signin-policy.ts';
 import {
   readSessionSignin,
   type SessionRowLike,
@@ -75,6 +83,7 @@ export {
 export { LOCAL_PATH_MAX_LENGTH, localPath } from './signin-hooks.ts';
 export { deployedMethods, dormant } from './signin-methods.ts';
 export {
+  acceptableFirstFactors,
   effectivePolicy,
   FEATURE_SIGNIN_METHODS,
   FEATURE_SIGNIN_POLICY,
@@ -83,6 +92,7 @@ export {
   type SigninPolicy,
   type SigninPolicyRow,
   satisfies,
+  survivesMethodCut,
 } from './signin-policy.ts';
 export { assertSigninConfig } from './signin-providers.ts';
 export {
@@ -161,6 +171,31 @@ export async function getSession(request: Request, auth?: ClientAuth): Promise<A
     remember: signin.remember,
     pending: signin.pending,
   };
+}
+
+/**
+ * Whether the request path treats `session` as absent because none of its first factors survives
+ * the method cut of its host any more (finding T05S14a F1; tenancy §6.5, design 2.4): the method was
+ * switched off for the deployment (`SIGNIN_METHODS`), or the tenant lost `signin.methods`. The
+ * session is not deleted: switched on again, it works again within its own limits. `features` are
+ * the tenant's features as the request path already read them (`tenant_runtime`), null on the
+ * platform address, so an ordinary request sends no statement more. An instance made with its own
+ * `tenantFeatures` (tests) is asked through it, so the cut is the one its session hook applies. A
+ * support session is outside the policy and never switched off.
+ */
+export async function signinSwitchedOff(
+  session: Pick<AuthSession, 'methods' | 'supportStaffId' | 'tenantId'>,
+  features: readonly string[] | null,
+  auth?: ClientAuth,
+): Promise<boolean> {
+  if (session.supportStaffId) return false;
+  const deps = depsOf(auth ?? sharedAuth());
+  const deployed = deployedMethods(process.env, deps.builtMethods);
+  if (session.tenantId === null) return !survivesMethodCut(session.methods, null, deployed);
+  const tenantFeatures = deps.tenantFeatures
+    ? await deps.tenantFeatures(session.tenantId)
+    : (features ?? []);
+  return !survivesMethodCut(session.methods, tenantFeatures, deployed);
 }
 
 /**

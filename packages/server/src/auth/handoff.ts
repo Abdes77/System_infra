@@ -232,12 +232,17 @@ export const FOUNDER_PROOF_METHODS: readonly string[] = ['passkey', 'google', 'm
  * verified, the hand-off carries `email-code` in front of the proof's own methods (sign-in time
  * and choice unchanged). Otherwise the proof as it is: the acceptance rule itself
  * (`handoffRefusal`, the session hook, R-A) is not changed and still applies at the redemption.
+ * Only while the workspace keeps the policy its signup gave it (`version` 0, no stored row): once
+ * an admin stored a policy, the proof goes as it is and that policy decides, so a founder never
+ * carries an `email-code` they did not prove past a policy written later (T05S14a F2).
  */
 export function founderProof(
   policy: SigninPolicy,
   proof: SigninProof,
   verified: boolean,
+  version = 0,
 ): SigninProof {
+  if (version !== 0) return proof;
   const accepted = proof.methods.some(
     (m) => firstFactorOf([m]) !== null && policy.methods.includes(m),
   );

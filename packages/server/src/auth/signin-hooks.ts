@@ -51,7 +51,7 @@ import { ORPCError } from '@orpc/server';
 import { APIError } from 'better-auth/api';
 import { scrubError } from '../adapters/scrub.ts';
 import { resolveWorkspace } from '../domain.ts';
-import { limitsFor, policyOf } from './signin-policy.ts';
+import { limitsFor, policyOf, survivesMethodCut } from './signin-policy.ts';
 import {
   assertFreshSignIn,
   BACKUP_CODES_ROUTE,
@@ -709,9 +709,15 @@ export async function gateSession(ctx: SessionLookupContext): Promise<void> {
  * passkeys; a session issued for another address than the request's (a tenant's session on the
  * platform address) is refused (401), as on the authenticator's routes. The router lets these
  * routes through on the platform address only, so only a session of the platform address passes.
- * A request without a session is left to the library (401).
+ * A session none of whose first factors is still switched on for the platform address (`deployed`,
+ * the result of `deployedMethods()`) is refused (401 `method_switched_off`), as the request path
+ * treats it as absent (finding T05S14a F1): registering a passkey would give it a first factor that
+ * survives the switch. A request without a session is left to the library (401).
  */
-export async function guardPasskey(ctx: SessionLookupContext): Promise<void> {
+export async function guardPasskey(
+  ctx: SessionLookupContext,
+  deployed: readonly string[],
+): Promise<void> {
   if (ctx.path === undefined || !PASSKEY_SESSION_ROUTES.includes(ctx.path)) return;
   const session = await cookieSession(ctx);
   if (!session) return;
@@ -721,6 +727,12 @@ export async function guardPasskey(ctx: SessionLookupContext): Promise<void> {
   const host = hostOf(ctx);
   if (host === null || (session.tenantId ?? null) !== (await tenantOfHost(host))) {
     throw new APIError('UNAUTHORIZED', { message: 'the session was issued for another address' });
+  }
+  if (!survivesMethodCut(readSessionSignin(session).methods, null, deployed)) {
+    throw new APIError('UNAUTHORIZED', {
+      code: 'method_switched_off',
+      message: 'the method of this sign-in is switched off: sign in again',
+    });
   }
 }
 

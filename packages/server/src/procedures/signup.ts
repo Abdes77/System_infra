@@ -160,10 +160,13 @@ export const signup = {
     // The hand-off carries the sign-in of this session (docs/design/part-05.md 2.9).
     const proof = sessionProof(context.session);
     if (!proof) throw errors.UNAUTHENTICATED();
-    // A founder signed in with a passkey reaches the new workspace, whose policy accepts the
-    // emailed code only (`founderProof`).
-    const { policy } = await handoffPolicy(found.tenantId, context.auth);
-    const carried = founderProof(policy, proof, await addressVerified(user.id, context.auth));
+    // A founder signed in with a passkey, Google or Microsoft reaches the new workspace, whose
+    // policy accepts the emailed code only (`founderProof`), but only while the workspace keeps
+    // the policy the signup gave it: once an admin stored a policy (version 1 or more), the
+    // hand-off carries the founder's proof as it is, and that policy decides (T05S14a F2).
+    const { policy, version } = await handoffPolicy(found.tenantId, context.auth);
+    const verified = await addressVerified(user.id, context.auth);
+    const carried = founderProof(policy, proof, verified, version);
     const ticket = await platform.signin_handoff_create(user.id, found.tenantId, carried);
     return {
       status: 'provisioned' as const,
