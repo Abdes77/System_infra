@@ -24,6 +24,7 @@ import { print } from './print.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
 import { reports } from './reports.ts';
+import { settings } from './settings.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
@@ -62,6 +63,7 @@ export const contract = {
   inbox,
   print,
   reports,
+  settings,
   billing,
 };
 export type TenantContract = typeof contract;

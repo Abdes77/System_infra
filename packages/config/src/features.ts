@@ -199,6 +199,11 @@ export const FEATURES = [
     description: 'Saved views over one record type, used by blocks; off unless granted',
   },
   {
+    key: 'settings.module',
+    description:
+      'Module settings: read and change the typed settings modules declare, per workspace; off unless granted',
+  },
+  {
     key: 'reports.pages',
     description:
       'Report pages: parameters, tables, pivot tables, charts, comparisons and lists of totals; off unless granted',
