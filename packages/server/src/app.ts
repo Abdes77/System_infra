@@ -10,7 +10,6 @@ import { newId } from '@erp/db/id';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import type { Router } from '@orpc/server';
 import { Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import {
   LOCAL_UPLOAD_PATH,
   localObjectStore,
@@ -19,11 +18,17 @@ import {
 import { authRouter, authWorkspaceOf, type ClientAuth, createAuth } from './auth/index.ts';
 import { routeOf } from './auth/router.ts';
 import { billingChanges } from './billing/index.ts';
-import { domainSettingsResponse, settingsRefusal } from './domain.ts';
 import { buildCheck } from './middleware/build-check.ts';
+import {
+  bodyLimitStage,
+  originStage,
+  requestIdStage,
+  securityHeadersStage,
+  settingsRefusalStage,
+} from './middleware/common.ts';
 import type { AppEnv, RequestContext } from './middleware/context.ts';
-import { errorResponse, fail, internalError, tooLarge } from './middleware/errors.ts';
-import { hostnameOf, hostStage } from './middleware/host.ts';
+import { errorResponse, fail, internalError } from './middleware/errors.ts';
+import { hostStage } from './middleware/host.ts';
 import { type ErrorReporter, reportError } from './middleware/report.ts';
 import {
   OPEN_ROUTE_LIMITS,
@@ -89,7 +94,6 @@ export interface AppDeps {
 /** The Stripe webhook below the sign-in base path, as the auth router names it. */
 const STRIPE_WEBHOOK_ROUTE = 'POST /stripe/webhook';
 
-const REQUEST_ID = /^[\w.-]{8,64}$/;
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 /** A CSV import is the one request of up to 5 MB of text (and the JSON around it). */
 const IMPORT_PATH = '/api/rpc/records/importCsv';
@@ -104,22 +108,12 @@ const isLocalUpload = (method: string, path: string): boolean =>
   path.startsWith(LOCAL_UPLOAD_PATH) &&
   /^[^/]+$/.test(path.slice(LOCAL_UPLOAD_PATH.length)) &&
   localObjectStore() !== null;
-const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-/** Headers every answer of the API carries unless a handler set them (F-07). */
-const SECURITY_HEADERS: readonly (readonly [string, string])[] = [
-  ['x-content-type-options', 'nosniff'],
-  ['x-frame-options', 'DENY'],
-  ['referrer-policy', 'no-referrer'],
-];
-
-/** Whether the `origin` of a request names another hostname than the request itself (F-08). */
-function foreignOrigin(origin: string, hostname: string): boolean {
-  try {
-    return new URL(origin).hostname.toLowerCase() !== hostname;
-  } catch {
-    return true;
-  }
+/** No body of more than 2 MB is read (F-09); a CSV import 12 MB, the stand-in upload 25 MB. */
+function bodyLimitOf(method: string, path: string): number {
+  if (path === IMPORT_PATH) return IMPORT_BODY_BYTES;
+  if (isLocalUpload(method, path)) return MAX_ATTACHMENT_BYTES;
+  return MAX_BODY_BYTES;
 }
 
 /**
@@ -155,59 +149,25 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   const runtime = paymentAwareReader(deps.now);
 
   // 1. request id and error mapping.
+  app.use('/api/*', requestIdStage());
+  app.use('/api/*', securityHeadersStage());
+  // No answer of a procedure is ever cached (design part 13, 4.1; the device key travels in
+  // one): also a refusal written before the procedure stage (foreign origin, body too large,
+  // build check, unknown host) and a 500 of `onError` for an error thrown outside a handler.
   app.use('/api/*', async (c, next) => {
-    const given = c.req.header('x-request-id');
-    const requestId = given && REQUEST_ID.test(given) ? given : newId();
-    c.set('requestId', requestId);
     await next();
-    c.res.headers.set('x-request-id', requestId);
-    for (const [name, value] of SECURITY_HEADERS) {
-      if (!c.res.headers.has(name)) c.res.headers.set(name, value);
-    }
-    // No answer of a procedure is ever cached (design part 13, 4.1; the device key travels in
-    // one): also a refusal written before the procedure stage (foreign origin, body too large,
-    // build check, unknown host) and a 500 of `onError` for an error thrown outside a handler.
     if (c.req.path.startsWith(`${RPC_PREFIX}/`) && !c.res.headers.has('cache-control')) {
       c.res.headers.set('cache-control', 'no-store');
     }
   });
-  // Settings unfit for production (`settingsRefusal`: the test hosting mode `DEPLOY_MODE`, QDEP.2,
-  // the tenant domain, item 1.11, and the hosting's CNAME target): the API serves
-  // nothing, every route answers 503 and `/api/health` gives the reason. Read per request, so the
-  // first request after a start with a bad setting is already refused.
-  const refusal = settingsRefusal();
-  if (refusal) console.error(`api: refusing to serve: ${refusal.problem}`);
-  app.use('*', async (c, next) => {
-    const refused = settingsRefusal();
-    if (refused !== null) return domainSettingsResponse(c.get('requestId'), refused.reason);
-    return next();
-  });
+  // Settings unfit for production (the test hosting mode `DEPLOY_MODE`, QDEP.2, the tenant
+  // domain, item 1.11, and the hosting's CNAME target): see `settingsRefusalStage`.
+  app.use('*', settingsRefusalStage());
   // The workspace's address: every other hostname answers 404 on every path.
   if (alias) app.use('*', otherHostRefusal(alias));
-  // State-changing calls started from another hostname are refused before anything runs (F-08);
-  // a request without `origin` (Stripe, cron, tests) passes. Ports are ignored.
-  app.use('/api/*', async (c, next) => {
-    const origin = c.req.header('origin');
-    if (
-      origin !== undefined &&
-      !SAFE_METHODS.has(c.req.method) &&
-      foreignOrigin(origin, hostnameOf(c.req.raw))
-    ) {
-      return errorResponse('FORBIDDEN', undefined, c.get('requestId'));
-    }
-    return next();
-  });
-  // No body of more than 2 MB is read (F-09); a CSV import 12 MB, the stand-in upload 25 MB.
-  const limited = (maxSize: number) =>
-    bodyLimit({ maxSize, onError: (c) => tooLarge(c.get('requestId')) });
-  const general = limited(MAX_BODY_BYTES);
-  const csvImport = limited(IMPORT_BODY_BYTES);
-  const attachment = limited(MAX_ATTACHMENT_BYTES);
-  app.use('/api/*', (c, next) => {
-    if (c.req.path === IMPORT_PATH) return csvImport(c, next);
-    if (isLocalUpload(c.req.method, c.req.path)) return attachment(c, next);
-    return general(c, next);
-  });
+  // State-changing calls started from another hostname are refused before anything runs (F-08).
+  app.use('/api/*', originStage());
+  app.use('/api/*', bodyLimitStage(bodyLimitOf));
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? newId();
     Promise.resolve(report(error, { requestId })).catch(() => {});

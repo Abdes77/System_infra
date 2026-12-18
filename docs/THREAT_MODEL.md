@@ -267,6 +267,59 @@ What the package cannot enforce, so the receiver (TS7E's routes) must keep:
 
 Residual risks, accepted: a stolen control plane private key signs any order until it is rotated (rotation in `docs/HOWTO.md`); a region's key wrongly placed in `CONTROL_PLANE_PUBLIC_KEYS` would let that region order other regions; until TS7E builds the receivers, nothing sends or receives these messages.
 
+## Portal sign-in and sessions (track T20A)
+
+Added by T20AS15, the security pass over track T20A (design `docs/design/part-20.md`, sections
+2.1 to 2.8, 4.2, 5.2 and 5.4). What is new: a second kind of principal, the **portal user**, a
+row of `tenant.portal_users` of one tenant that is never a member (tenancy.md §6.4: no row of
+schema `auth` names them, their id is never in `tenant.user_roles`, the member API never reads
+their cookie and the portal API never reads the member's); a second sign-in path, a six-digit
+code sent by email (tenancy.md §7.4), built without the sign-in library; and a second API,
+`createPortalApp`, deployed as its own hosting project and serving portal hosts
+`<label>.<PORTAL_DOMAIN>` only. Actors: a visitor on any portal host (guesses addresses, codes,
+challenge ids and tokens, floods starts), a portal user of tenant A who wants B's data or a
+member's power, a member of A holding `manageMembers`, and code of another process that still
+holds a cached portal state. Every T20A case of design 5.2 is in the isolation suite
+(`pnpm kpi:k1`); the independent review of this pass reads the flow from the start route to a
+signed-out session.
+
+| Portal host to tenant (track T20A) | a portal host reaches another tenant, a closed or unknown one, or a platform host, through case, a port, trailing dots, extra labels, punycode or the preview name in production | `portalLabelOf` takes exactly one label (letters, digits, hyphens) directly before the portal domain, after case, a port and one trailing dot; the label is resolved as the workspace host `<label>.<tenant domain>` by `resolveWorkspace` (the frozen `resolveTenant`, and never a platform host of test hosting); the preview name counts only under `previewAllowed()` and only on a portal host; a host that is not a portal host, a closed or unknown tenant: 404 on every route | `packages/server/test/portal/domain.test.ts`, `packages/server/test/portal/host.test.ts`, `packages/server/test/isolation/portal.test.ts` |
+| Portal user to member (track T20A) | a portal user acts as a member, a member's cookie works on a portal host, or a portal cookie works on a workspace host or on another tenant's portal host | separate tables, a separate cookie `erp_portal` (host-only), a separate app; the portal session is read only in the tenant of the portal host; no procedure writes a portal user into `user_roles` | `packages/server/test/portal/containment.test.ts`, `packages/server/test/isolation/portal.test.ts` |
+| The portal API's surface (track T20A) | a member procedure, a `/api/auth/*` route of the sign-in library, or the library itself is reachable or loaded on a portal host | only the paths of `portalContract` are served, everything else 404; the dependency rule `portal-no-member-path` (`.dependency-cruiser.cjs`): `packages/server/src/portal/` imports nothing of `auth/`, `billing/` or `procedures/`; the deploy-build metafile scan (`PORTAL_FORBIDDEN_INPUT`, `tools/checks/deploy-build.mjs`, in `pnpm verify`) fails a portal bundle that holds `better-auth` or the member path (its two fixtures prove both halves in `pnpm check:selftest`); `app.test.ts` bundles `@erp/server/portal` the same way | `packages/server/test/portal/app.test.ts`, `packages/server/test/portal/shared-path.test.ts`, `packages/server/test/portal/containment.test.ts`, `packages/server/test/isolation/portal.test.ts`, `tools/checks/fixtures/deploy-build/portal-imports-better-auth/expect.txt`, `tools/checks/fixtures/deploy-build/portal-imports-member-path/expect.txt` |
+| Emailed code (track T20A) | a visitor guesses a code, replays one, or uses a challenge of another user or tenant | six digits from `crypto.randomInt`, only the SHA-256 of `<challengeId>:<code>` stored, compared with `timingSafeEqual`; valid 10 minutes; every try is counted by a guarded `update` that is committed also for a wrong code, 5 tries; at most 5 codes per user and 200 per tenant an hour (so at most 25 guesses per user an hour); a code is used once; the challenge is looked up only in the host's tenant and signs in only its own user | `packages/server/test/portal/signin.test.ts`, `packages/server/test/isolation/portal.test.ts` |
+| Enumeration of portal users (track T20A) | the start, or the verify of the challenge id the start answered, tells whether an address is a portal user, by status, body, headers, time, a log line or a written row | the start answers `200 { challengeId }` with a fresh id when no code is made, not before 800 ms (`PORTAL_START_MIN_MS`) for a known, unknown, disabled and throttled address, logs nothing and writes only for an issued code; the verify of every JSON object answers not before the same floor (T20AS15), so a challenge without a code row (an unknown address) is not answered sooner than a real one | `packages/server/test/portal/signin.test.ts`, `packages/server/test/isolation/portal.test.ts` |
+| Concurrent sign-in writes (track T20A) | two verifies of one code make two sessions, concurrent wrong tries pass 5, concurrent starts pass a limit, or a verify deadlocks with a disabling or with the portal switched off and one side fails | every portal write takes its locks in one order: the settings row, the user row, then codes and sessions (T20AS15); the start locks the settings row `for update` before it counts; a refused verify (no row to count) rolls back and writes nothing | `packages/server/test/portal/signin.test.ts` |
+| Portal session token and cookie (track T20A) | a token is guessed, read from a database copy, sent to another host, or kept alive by use | 32 random bytes, base64url, only their SHA-256 in `tenant.portal_sessions`; cookie host-only, `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` (plain `http` only on `localhost`); `Max-Age` only with "stay signed in"; the row's `expires_at` decides and a request never writes; sign-out deletes the row | `packages/server/test/portal/session.test.ts` |
+| Ending portal access (track T20A) | a disabled, removed or re-addressed portal user, or a portal switched off, keeps a session or a code, also in another process whose cached state still says on, or finishes a write after their session ended | disabling, a new address and switching off delete the sessions and codes in the same `commitChange`; removal cascades; the session read joins an `active` user; start and verify read the settings row themselves under a lock; `portal.profileSet` writes only while the session row it was let in by still lasts (T20AS15); a member ends sessions with `portalUsers.sessionsEnd` | `packages/server/test/procedures/portal-users.test.ts`, `packages/server/test/procedures/portal-settings.test.ts`, `packages/server/test/portal/signin.test.ts`, `packages/server/test/portal/containment.test.ts`, `packages/server/test/isolation/portal.test.ts` |
+| Addresses and codes in records (track T20A) | an address or a code reaches an audit detail, an outbox payload or a log line | audit details and payloads hold ids (`{ portalUserId }`, `ok`, versions); log lines pass `scrubError` and `withoutSecrets` (the code, the address, its encoded form and the invitation link removed, T20AS15); audit rows of portal requests carry the portal's `p-` request id | `packages/server/test/portal/signin.test.ts`, `packages/server/test/portal/session.test.ts`, `packages/server/test/portal/emails.test.ts`, `packages/server/test/portal/containment.test.ts`, `packages/server/test/procedures/portal-users.test.ts` |
+| Portal invitations (track T20A) | a member, or concurrent calls of one, mails an address more than 5 invitations a day | `portalUsers.resendInvitation` counts the `portal.user.invited` events of the last 24 hours under the user's row lock (T20AS15); the tenant's `email.external` limit still applies | `packages/server/test/procedures/portal-users.test.ts` |
+| Portal lock states (track T20A) | a portal that is off, of a tenant without the feature, closed or shut, still signs in or answers; a `restricted` tenant's portal user still writes | the state gate (404, or 402 `TENANT_LOCKED` but on the bootstrap); `stageRefusal` answers `TENANT_READ_ONLY` to `portal.profileSet` | `packages/server/test/portal/app.test.ts`, `packages/server/test/portal/containment.test.ts`, `packages/server/test/isolation/portal.test.ts` |
+
+What a stolen code or cookie gives, and how it ends. A code read from the person's mailbox within
+its 10 minutes gives one session of that portal user, on that tenant's portal only, with what the
+portal user may do (in T20A: `portal.me` and their own name); it never gives a member session or
+another tenant. A stolen `erp_portal` cookie gives the same until the row's `expires_at` (at most
+`session_hours`, or `remember_days` with "stay signed in"), and no request extends it. A member
+holding `manageMembers` ends it at once with `portalUsers.sessionsEnd`, `portalUsers.disable`,
+`portalUsers.remove`, a new address (`portalUsers.update`), or by switching the portal off
+(`portalSettings.set`); shorter limits cut existing sessions; the portal user ends their own with
+sign-out.
+
+Residual risks of the portal sign-in, accepted:
+
+- The timing signal of the start (design 2.5 rule 2): the floor hides the work of a known address
+  only while that work takes less than 800 ms; a slow code email, or a wait for the tenant's
+  settings lock under heavy start traffic, makes a known address answer later. The same holds for
+  the verify floor. A per-address or per-network throttle of the sign-in routes is track T20C's
+  (design 2.18).
+- The code email is platform mail (never held, so portal users of a tenant in its trial can sign
+  in) and names the portal by a title the tenant chose; the throttles bound how much of it a tenant
+  can cause (5 per user, 200 per tenant an hour).
+- A request that read a valid session just before the session ended may still finish a read; a
+  write (`portal.profileSet`) checks the session row again in its transaction.
+- The audit rows of `portal.profileSet` name the portal user in `actor_user_id`, a column that
+  otherwise holds members (DECISIONS, T20AS10); readers that resolve it to a member find nobody.
+
 ## What is accepted
 
 - F-01: the owner decided on 7 December 2026 to fix it before launch, changing the frozen
