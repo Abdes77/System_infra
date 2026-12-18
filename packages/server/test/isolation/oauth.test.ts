@@ -1185,7 +1185,7 @@ it('TOAU attack 20: a finish with no session: oauth_not_signed_in, the state lef
   expect(await stateLeft(A, s.state)).toBe(true);
 });
 
-it('TOAU attack 21: F-31, the finish never runs on the app host, not even under a preview tenant', async () => {
+it('TOAU attack 21: F-32, the finish never runs on the app host, not even under a preview tenant', async () => {
   // Outside production a preview tenant (`?__tenant=` or `x-tenant`) makes the app host answer for
   // a workspace (tenancy.md §4.2); the finish still answers 404 there and takes nothing.
   const id = await newConnection(A);
@@ -1211,7 +1211,7 @@ it('TOAU attack 21: F-31, the finish never runs on the app host, not even under 
   expect(await connectAudits(A, id)).toBe(1);
 });
 
-it('TOAU attack 22: F-31, the finish never runs where only a preview tenant names the workspace', async () => {
+it('TOAU attack 22: F-32, the finish never runs where only a preview tenant names the workspace', async () => {
   // A preview tenant (`?__tenant=` or `x-tenant`, outside production, tenancy.md §4.2) replaces
   // the hostname: the app host with a trailing dot or B's host would answer for A. The finish runs
   // only where the hostname alone names A, so each answers 404 and takes nothing.

@@ -869,6 +869,9 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | TOAUS11 | K3 | list p95 35.6 ms; total 578.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-18 | TOAUS11 | K5 | signup 4.75 s; provisioning 0.87 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-18 | TOAUS11 | K6 | navigation p95 49.8 ms; shell 298.86 kB gzip | target met; visited p95 49.8 ms, hovered p95 35.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TEVLS06 | KE1 | `pnpm test packages/ai-evals` took 6 s in all (vitest duration 4.00 s): 17 files, 186 tests passed; the 20-scenario stand-in run in `test/suite.test.ts` asserts at most 30,000 ms and measured 50 ms | target at most 30 s: met |
+| 2026-12-18 | TEVLS06 | KE2 | `pnpm test packages/ai-evals/test/baseline.test.ts`: 16 tests passed, exit 0; an equal run gives verdict exit code 0, a run worse beyond tolerance exit code 1 (through `decideVerdict` and through `pnpm ai-evals compare`) | target equal run passes, worse run exits 1: met |
+| 2026-12-18 | TEVLS06 | KEB | `git diff --stat $(git merge-base origin/main HEAD) -- e2e` prints nothing: 0 new browser tests; `test:e2e` of `accept:run` passed 184 of 184 in 2045.5 s | target 0 new tests: met |
 | 2026-12-17 | S066 | K5 | signup 5.37 s; provisioning 0.81 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-17 | S081 | K6 | navigation p95 51 ms; shell 298.81 kB gzip | target met; visited p95 51 ms, hovered p95 37.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-17 | TS9M | - | track TS9M acceptance, readings against start commit 829192a1 | rows below |

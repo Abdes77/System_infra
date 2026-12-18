@@ -78,7 +78,7 @@ export const oauthCallbackRoute: RouteModule = {
     app.get(OAUTH_FINISH_PATH, async (c) => {
       const host = c.get('host');
       // Only a workspace's own host: never the app host, not even when a preview tenant (outside
-      // production, tenancy.md §4.2) makes it answer for a workspace (F-31); and never a host that
+      // production, tenancy.md §4.2) makes it answer for a workspace (F-32); and never a host that
       // answers for this tenant only through a preview tenant (the app host with a trailing dot,
       // another workspace's host), so the hostname alone must name the tenant.
       if (host.tenant === null || host.hostname === platformAppHost()) {
