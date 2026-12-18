@@ -18,6 +18,7 @@ import {
   findOrCreateUser,
   getSession,
 } from '../../src/auth/index.ts';
+import { instanceOf } from '../../src/auth/instance.ts';
 import { platformAppHost } from '../../src/domain.ts';
 import { emailText } from '../../src/emails/index.ts';
 import { cookieOf, get, post, sql, unique } from './support.ts';
@@ -356,6 +357,28 @@ describe('the limits', () => {
       );
     }
     expect((await send('/email-otp/request-password-reset', { email: unknown })).status).toBe(429);
+  });
+
+  it('a right password forgets the wrong tries before it: ten wrong ones after it are still checked', async () => {
+    const s = instance();
+    const email = `${unique('pw-forget')}@example.test`;
+    await findOrCreateUser(email, s.auth);
+    await setPassword(s, appHost(), email);
+    const verify = vi.spyOn((await instanceOf(s.auth).$context).password, 'verify');
+    for (let i = 1; i <= 9; i += 1) {
+      expect((await signInWithPassword(s, appHost(), email, `wrong password ${i}`)).status).toBe(
+        401,
+      );
+    }
+    // The tenth try is the right one: it is checked, signs in and forgets the nine before it.
+    expect((await signInWithPassword(s, appHost(), email)).status).toBe(200);
+    for (let i = 1; i <= 10; i += 1) {
+      expect((await signInWithPassword(s, appHost(), email, `again wrong ${i}`)).status).toBe(401);
+    }
+    expect(verify).toHaveBeenCalledTimes(20);
+    // The eleventh wrong try since the right one is refused without a check, even when right.
+    expect((await signInWithPassword(s, appHost(), email)).status).toBe(401);
+    expect(verify).toHaveBeenCalledTimes(20);
   });
 });
 
