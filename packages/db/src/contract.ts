@@ -280,6 +280,24 @@ export interface PlatformApi {
   inbox_route_find(kind: string, externalId: string): Promise<InboxRouteTarget | null>;
   /** The tenant's routes, by kind and account id (the reconcile job). */
   inbox_routes_of(tenantId: string): Promise<InboxRoute[]>;
+  /**
+   * Every setting of one preset (`plan:<plan key>` or a named preset), ordered by module and key;
+   * an unknown preset has none. Presets are platform data of no tenant (track TSET).
+   */
+  module_setting_presets_of(preset: string): Promise<ModuleSettingPresetRow[]>;
+  /**
+   * The named preset staff assigned to the tenant (`tenant_overrides.setting_preset`); null when
+   * none, or for an unknown tenant. A plan's preset is never assigned: the caller builds
+   * `plan:<plan key>` from the tenant runtime.
+   */
+  module_setting_preset_name(tenantId: string): Promise<string | null>;
+}
+
+/** One setting of a preset (`platform.module_setting_presets`), as `module_setting_presets_of` answers it. */
+export interface ModuleSettingPresetRow {
+  module: string;
+  key: string;
+  value: Json;
 }
 
 /** What `inbox_route_find` answers: the tenant and channel of an account id, nothing else. */
@@ -536,6 +554,9 @@ export interface ValidationIssue {
   path: string;
   code: string;
   message?: string;
+  /** The rule of a record type that refused the save (`rule_failed`, `rule_error`; design
+   * part-07 2.24): the client shows the configuration's message of that rule. */
+  ruleId?: string;
 }
 export class ValidationError extends Error {
   readonly code = 'VALIDATION';

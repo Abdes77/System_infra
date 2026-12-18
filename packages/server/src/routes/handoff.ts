@@ -5,7 +5,9 @@
 // hand-off (made by the staff API's `support.start`) opens a session as that user which names the
 // staff member and ends one hour after redemption (docs/ARCHITECTURE.md section 11). Before that
 // session exists, the tenant's own database gets its row of `tenant.staff_access` (docs/design/
-// part-01.md 2.10): no row, no session.
+// part-01.md 2.10): no row, no session. On the staff workspace's host (design part 19, 2.36) no
+// hand-off is redeemed: they go to the tenant's own host, so the answer is 404 and the token is
+// not spent.
 import { createHash } from 'node:crypto';
 import { commitChange, getTenantDb, type Handoff, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -162,9 +164,10 @@ export const handoffRoute: RouteModule = {
   stage: 'host',
   mount(app) {
     app.get('/api/handoff/redeem', async (c) => {
-      const tenant = c.get('host').tenant;
+      const host = c.get('host');
+      const tenant = host.tenant;
       const token = c.req.query('token') ?? '';
-      if (!tenant || !TOKEN.test(token)) return fail(c, 'NOT_FOUND');
+      if (host.workspace || !tenant || !TOKEN.test(token)) return fail(c, 'NOT_FOUND');
       const handoff = await platformApi().handoff_redeem(sha256(token));
       if (!handoff) return fail(c, 'NOT_FOUND');
       if (handoff.kind === 'support') return redeemSupport(c, tenant, handoff);

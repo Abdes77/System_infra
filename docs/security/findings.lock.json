@@ -169,6 +169,24 @@
   },
   {
     "id": "F-29",
+    "step": "TSETS09",
+    "severity": "low",
+    "fix": "Closed in the independent whole-track review TSETS09: the text field refuses half a surrogate pair (a high half without its low half, or a low half alone) with the issue code `custom` and token `unsavable_character`, as it already refused U+0000, so `validateSetting` refuses what `jsonb` cannot hold; `settings.module.set` and `staff.settingPresets.set` answer 422 VALIDATION with path `value` and write nothing, where the database refused the write before (an INTERNAL 500 whose PostgreSQL error context quoted the start of the value)."
+  },
+  {
+    "id": "F-30",
+    "step": "TSETS09",
+    "severity": "low",
+    "fix": "Closed in the independent whole-track review TSETS09: remove checks the module and key against the patterns of the table (`MODULE_PATTERN`, `KEY_PATTERN` of @erp/settings-registry; not the registry, so a row of a setting no longer declared can still be removed) and answers 422 VALIDATION `invalid_module` or `invalid_key`; a list cursor whose module or key does not match those patterns is `invalid_cursor`."
+  },
+  {
+    "id": "F-31",
+    "step": "TEVLS05",
+    "severity": "low",
+    "fix": "Closed in the independent review TEVLS05: `writeRunFiles` no longer reads `process.env` (the package reads no environment variable, design M1/M4); it and `writeReports` replace each secret the caller names (`redact`, a live run passes its model key) and every value shaped like a well-known key or bearer token (`hideSecrets`, packages/ai-evals/src/redact.ts) by `[redacted]`, so the Markdown and HTML reports no longer keep a key a bot or the judge wrote while the JSON files hid it."
+  },
+  {
+    "id": "F-32",
     "step": "TINB3S10",
     "severity": "medium",
     "fix": "The AI's handover (`handOver` of the reply commit) set the thread's hold to reason `ai`, by nobody, whatever hold it found. `recordFailure` (a turn's last attempt failed) hands over without the turn's pause check, so a member's live hold on the same thread, written while the model ran, became the AI's own; the send-time withhold ignores a hold of reason `ai`, so an AI message queued before the member took over was sent after the member's hold committed (QINB.47, D13, KINB7). `handOver` now keeps the reason and the member of a live hold that is not the AI's and only sets its end to 'infinity'."

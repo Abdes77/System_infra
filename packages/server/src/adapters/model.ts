@@ -17,6 +17,7 @@ import {
   generateText,
   jsonSchema,
   type LanguageModel,
+  Output,
   type ModelMessage as SdkMessage,
   stepCountIs,
   type ToolSet,
@@ -55,12 +56,23 @@ export interface AskModelInput {
   system: string;
   messages: readonly ModelMessage[];
   tools: ModelTools;
+  /** Asks for a structured answer: the turn's `object` matches this schema (AI SDK `Output.object`). */
+  output?: z.ZodType;
+  /** Output-token limit of the turn; the default is `MAX_OUTPUT_TOKENS`. */
+  maxOutputTokens?: number;
+  /** Cancels the live request. */
+  signal?: AbortSignal;
 }
 /** One model turn: a text, tool calls, or both, and the tokens it cost. */
 export interface ModelTurn {
   text: string;
   toolCalls: ModelToolCall[];
   tokens: number;
+  /** The structured answer when the input named an `output` schema. */
+  object?: unknown;
+  usage?: { input: number; output: number };
+  /** The model that answered. */
+  model?: string;
 }
 
 const MAX_OUTPUT_TOKENS = 1024;
@@ -71,6 +83,8 @@ const MAX_OUTPUT_TOKENS = 1024;
 export interface MockStep {
   text?: string;
   toolCalls?: { name: string; input: unknown }[];
+  /** The structured answer, returned as `object` when the input named an `output` schema. */
+  object?: unknown;
 }
 /** A fixture: the steps replayed for a conversation whose last user message contains `match`. */
 export interface MockFixture {
@@ -148,12 +162,22 @@ function mockTurn(input: AskModelInput): ModelTurn {
     name: c.name,
     input: c.input,
   }));
-  const spent =
+  const object = input.output ? scripted.object : undefined;
+  const spentIn =
     estimateTokens(input.system) +
-    input.messages.reduce((n, m) => n + estimateTokens(JSON.stringify(m)), 0) +
+    input.messages.reduce((n, m) => n + estimateTokens(JSON.stringify(m)), 0);
+  const spentOut =
     estimateTokens(text) +
-    estimateTokens(JSON.stringify(toolCalls));
-  return { text, toolCalls, tokens: spent };
+    estimateTokens(JSON.stringify(toolCalls)) +
+    (object === undefined ? 0 : estimateTokens(JSON.stringify(object)));
+  return {
+    text,
+    toolCalls,
+    tokens: spentIn + spentOut,
+    ...(object === undefined ? {} : { object }),
+    usage: { input: spentIn, output: spentOut },
+    model: 'mock',
+  };
 }
 
 // ---------- real model ----------
@@ -215,8 +239,15 @@ async function liveTurn(input: AskModelInput, key: string): Promise<ModelTurn> {
     system: input.system,
     messages: toSdkMessages(input.messages),
     tools,
-    maxOutputTokens: MAX_OUTPUT_TOKENS,
+    maxOutputTokens: input.maxOutputTokens ?? MAX_OUTPUT_TOKENS,
+    ...(input.output ? { output: Output.object({ schema: input.output }) } : {}),
+    ...(input.signal ? { abortSignal: input.signal } : {}),
   });
+  // A reply that does not match the schema makes `generateText` reject with
+  // `NoObjectGeneratedError`. A turn that ends in tool calls has no structured answer yet
+  // (`result.output` would throw `NoOutputGeneratedError`): its tool calls go back to the caller.
+  const object =
+    input.output && result.toolCalls.length === 0 ? (result.output as unknown) : undefined;
   return {
     text: result.text,
     toolCalls: result.toolCalls.map((c) => ({
@@ -225,6 +256,12 @@ async function liveTurn(input: AskModelInput, key: string): Promise<ModelTurn> {
       input: c.input,
     })),
     tokens: result.usage.totalTokens ?? 0,
+    ...(object === undefined ? {} : { object }),
+    usage: {
+      input: result.usage.inputTokens ?? 0,
+      output: result.usage.outputTokens ?? 0,
+    },
+    model: result.response.modelId,
   };
 }
 

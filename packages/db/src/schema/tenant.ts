@@ -855,6 +855,26 @@ export const recordCounters = tenantSchema.table(
   ],
 );
 
+/**
+ * The next number of an auto-number field with a pattern, per scope `<period>|<per>` (part 7,
+ * migration 0742; docs/design/part-07.md 2.27, 3.3).
+ */
+export const recordCounterScopes = tenantSchema.table(
+  'record_counter_scopes',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fieldId: uuid('field_id').notNull(),
+    scope: text('scope').notNull(),
+    typeId: uuid('type_id').notNull(),
+    nextValue: bigint('next_value', { mode: 'number' }).notNull().default(1),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.fieldId, t.scope] }),
+    check('record_counter_scopes_scope_max', sql`char_length(${t.scope}) <= 120`),
+    check('record_counter_scopes_next_min', sql`${t.nextValue} >= 1`),
+  ],
+);
+
 /** Commands already carried out, so a repeated command is answered and not run again. */
 export const commandLog = tenantSchema.table(
   'command_log',
@@ -927,6 +947,72 @@ export const deviceSettings = tenantSchema.table(
   (t) => [
     primaryKey({ columns: [t.tenantId] }),
     check('device_settings_mode_check', sql`${t.mode} in ('device', 'memory')`),
+  ],
+);
+
+// Offline use (part 21, migration 2100). No `offline_settings` row means "not allowed".
+/** The tenant's consent to offline use: one row. `roleIds` null: every member. */
+export const offlineSettings = tenantSchema.table(
+  'offline_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    allowed: boolean('allowed').notNull().default(false),
+    maxDays: integer('max_days').notNull().default(3),
+    roleIds: uuid('role_ids').array(),
+    consentAt: at('consent_at'),
+    consentBy: uuid('consent_by'),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check('offline_settings_max_days_check', sql`${t.maxDays} between 1 and 13`),
+    check(
+      'offline_settings_role_ids_check',
+      sql`${t.roleIds} is null or cardinality(${t.roleIds}) <= 100`,
+    ),
+  ],
+);
+
+/** The record types a device may keep: an optional filter (an expression document) and a row cap. */
+export const offlineWorkingSets = tenantSchema.table(
+  'offline_working_sets',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    filter: jsonb('filter'),
+    maxRows: integer('max_rows').notNull().default(500),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.typeId] }),
+    check('offline_working_sets_max_rows_check', sql`${t.maxRows} between 1 and 2000`),
+  ],
+);
+
+/** The devices users enrolled for offline use; a revoked device keeps its row. */
+export const offlineDevices = tenantSchema.table(
+  'offline_devices',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    userId: uuid('user_id').notNull(),
+    label: text('label').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    lastCheckAt: at('last_check_at').notNull().defaultNow(),
+    revokedAt: at('revoked_at'),
+    revokedBy: uuid('revoked_by'),
+    revokedReason: text('revoked_reason'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('offline_devices_label_check', sql`char_length(${t.label}) between 1 and 80`),
+    check(
+      'offline_devices_revoked_reason_check',
+      sql`${t.revokedReason} is null or ${t.revokedReason} in ('user', 'admin', 'settings')`,
+    ),
+    index('offline_devices_user_idx').on(t.tenantId, t.userId).where(sql`${t.revokedAt} is null`),
   ],
 );
 
@@ -1340,6 +1426,37 @@ export const inboxAiTurns = tenantSchema.table(
   ],
 );
 
+// Module settings (track TSET, docs/design/part-37.md section 3; migration 3790).
+
+/**
+ * The tenant's own value of one declared setting. A reset keeps the row as a tombstone (`value`
+ * null, `clearedAt` set, `version` bumped) so versions keep counting.
+ */
+export const moduleSettings = tenantSchema.table(
+  'module_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    module: text('module').notNull(),
+    key: text('key').notNull(),
+    value: jsonb('value'),
+    clearedAt: at('cleared_at'),
+    version: integer('version').notNull().default(1),
+    updatedBy: uuid('updated_by'),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.module, t.key] }),
+    check('module_settings_tombstone', sql`(${t.value} is null) = (${t.clearedAt} is not null)`),
+    check('module_settings_module_check', sql`${t.module} ~ '^[a-z][a-z0-9_]{0,39}$'`),
+    check(
+      'module_settings_key_check',
+      sql`char_length(${t.key}) <= 64 and ${t.key} ~ '^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)*$'`,
+    ),
+    check('module_settings_version_check', sql`${t.version} >= 1`),
+    check('module_settings_value_size', sql`octet_length(${t.value}::text) <= 32768`),
+  ],
+);
+
 // Comments and timeline entries (part 7, migrations 0720 and 0721).
 export const comments = tenantSchema.table(
   'comments',
@@ -1384,6 +1501,44 @@ export const activity = tenantSchema.table(
     check('activity_data_size', sql`octet_length(${t.data}::text) <= 2000`),
     check('activity_data_object', sql`jsonb_typeof(${t.data}) = 'object'`),
     index('activity_record_idx').on(t.tenantId, t.typeId, t.recordId, t.at.desc(), t.id),
+  ],
+);
+
+// The state of a stored computed field (part 7, migration 0740; docs/design/part-07.md 3.3).
+export const computedFields = tenantSchema.table(
+  'computed_fields',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fieldId: uuid('field_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    formulaHash: text('formula_hash').notNull(),
+    state: text('state').notNull(),
+    cursor: uuid('cursor'),
+    done: bigint('done', { mode: 'number' }).notNull().default(0),
+    total: bigint('total', { mode: 'number' }),
+    error: text('error'),
+    startedAt: at('started_at').notNull().defaultNow(),
+    finishedAt: at('finished_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.fieldId] }),
+    check('computed_fields_state_check', sql`${t.state} in ('filling', 'ready', 'failed')`),
+  ],
+);
+
+// The record each source row of a stored rollup last counted for (part 7, migration 0741;
+// docs/design/part-07.md 3.3).
+export const formulaLinks = tenantSchema.table(
+  'formula_links',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fieldId: uuid('field_id').notNull(),
+    sourceRecordId: uuid('source_record_id').notNull(),
+    targetRecordId: uuid('target_record_id').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.fieldId, t.sourceRecordId] }),
+    index('formula_links_target_idx').on(t.tenantId, t.fieldId, t.targetRecordId),
   ],
 );
 

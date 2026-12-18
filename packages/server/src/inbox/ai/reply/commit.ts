@@ -53,7 +53,7 @@ type Actor = JobContext['actor'];
  * Every AI handover goes through here (the handoff tool, `end_conversation` `stop_replying`,
  * `mark_not_a_fit`, a failed guard, the reply limit, the last failure): the thread is paused
  * until a member releases it (`'infinity'`, reason `ai`, by nobody; a live hold of a member or of
- * the provider's app keeps its reason and member, F-29), inside the caller's transaction, and
+ * the provider's app keeps its reason and member, F-32), inside the caller's transaction, and
  * the members of `notice` (worked out before the change, `handoffRecipients`) get the
  * notification `inbox.handoff`. Answers the event the caller's change adds.
  */
@@ -67,7 +67,7 @@ export async function handOver(
   },
 ): Promise<OutboxEvent> {
   if (input.notice) await notifyHandoff(tx, input.notice, input.conversationId);
-  // A live hold of a member or of the provider's app stays theirs (TINB3S10, F-29): the send-time
+  // A live hold of a member or of the provider's app stays theirs (TINB3S10, F-32): the send-time
   // withhold ignores a hold of reason `ai`, so turning a member's hold into the AI's would let an
   // AI message queued before it leave after the member took over. Only its end becomes 'infinity'.
   await tx.query(

@@ -156,7 +156,10 @@ describe(`KINB9 (${FULL ? '200' : '20'} conversations)`, () => {
         const message = testMessage({ from: `kinb9-visitor-${n}`, text: `My roof leaks (${n}).` });
         staged.push((await stageInbound(t.db, channel, message)).messageId);
       }
-      const ran = await runJobsUntilIdle({ tenantIds: [t.tenantId] });
+      // Main's record-event jobs (`workflows.trigger`, `formula.recompute`) run for every record
+      // an inbound message writes, so a batch takes more passes than the harness's default 200
+      // (docs/DECISIONS.md, "TINB3 merge of main (KINB9 passes)"); the workflow suites use 500.
+      const ran = await runJobsUntilIdle({ tenantIds: [t.tenantId], maxPasses: 500 });
       // Every first run of the reply job came by the event and waits for the debounce; a delayed
       // run of an earlier batch that came due meanwhile finds its conversation answered.
       const replies = ran.filter((r) => r.job === INBOX_REPLY_JOB);

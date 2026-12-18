@@ -4,6 +4,7 @@
 //                    per finding its id, step, severity and fix exactly as the findings file, and
 //                    every proof in the boundary table of docs/THREAT_MODEL.md (columns boundary,
 //                    threat, control, proof) is a test path that exists or a finding id that exists
+//                    (a test path names one file: a folder, or a path with a note after it, fails)
 //   --closed <step>  every finding of the step has `closedBy` naming a test file that exists and
 //                    contains the finding's id, and nothing but `closedBy` differs from the lock;
 //                    <step> is S089, S090 or a step id of the chain (P00S10, T01S03, T02AS03,
@@ -202,7 +203,11 @@ export function tablesOf(text) {
   return tables;
 }
 
-/** The items of a cell that lists proofs or tests: split on commas, semicolons and <br>. */
+/**
+ * The items of a cell that lists proofs or tests: split on commas, semicolons and <br>. An item is
+ * its whole text without the outer backticks, so a note after a path, or a second path in the
+ * same item, makes it no path and it fails (docs/DECISIONS.md, T07D review repair).
+ */
 export const itemsOf = (cell) =>
   cell
     .split(/,|;|<br\s*\/?>/i)
@@ -233,6 +238,7 @@ function threatModelProblems(root, findings, errors) {
     const proofs = itemsOf(row[3] ?? '');
     if (proofs.length === 0) errors.push(`${THREAT_MODEL}: "${row[0]}" names no proof`);
     for (const proof of proofs) {
+      // A proof is one test file that exists: a folder is no proof (docs/DECISIONS.md).
       const ok = ID.test(proof) ? ids.has(proof) : isFile(root, proof);
       if (!ok) {
         errors.push(

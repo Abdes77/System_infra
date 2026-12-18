@@ -122,7 +122,7 @@ export function listRuntime(
   };
   out.runtime = {
     features: ['core'],
-    useRecords(query) {
+    useRecords(query: RecordsQuery) {
       out.records.push(query);
       return {
         status: out.state.status,
@@ -133,7 +133,7 @@ export function listRuntime(
         refetch: () => {},
       };
     },
-    useTotals(query) {
+    useTotals(query: TotalsQuery) {
       out.totals.push(query);
       return out.totalsState;
     },

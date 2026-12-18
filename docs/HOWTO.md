@@ -815,6 +815,20 @@ Keep a totals statement parallel safe and its per-row work small: `totals` runs 
 6. Isolation: add the new procedure inputs to `packages/server/test/isolation-inputs/inbox.ts`, a job to `packages/server/test/isolation-jobs/inbox.ts`, attack cases to `packages/server/test/isolation/inbox.test.ts` (a webhook naming A's account lands only in A; B's secret fails), the new table (if any) to `packages/db/test/client-role.extras.json`, and the permission cases to `part-36.test.ts`. Run `pnpm kpi:k1 --gate`.
 7. Text and docs: error texts go in the catalog (`inbox/locales/en.json`); a ported file gets its `THIRD_PARTY.md` row; a live check with an account that does not exist yet goes in `docs/HUMAN_TODO.md` with its `pnpm test:live` command.
 
+## Put the route limiter in front of a new open route
+
+A route without a session that takes traffic from outside (a provider's webhook, a visitor's
+browser call) needs a limit in front of it. The listed prefixes are covered already; for a new one:
+
+1. Add a row to `OPEN_ROUTE_LIMITS` in `packages/server/src/middleware/route-limiter.ts`: `route`
+   (the Hono path), `windowSeconds` and `max`. Use 600 a minute for a provider that posts for every
+   tenant; a low limit only for a browser call made once per visit, never for polling. Set
+   `keyByHost: true` when the route names its tenant by hostname.
+2. Add a case in `packages/server/test/request-path/route-limiter.test.ts`: the limit passes, the
+   next call answers `429` with `retry-after`.
+3. Take the address from `clientIp` (`packages/server/src/middleware/client-ip.ts`), never from a
+   parser of your own.
+
 ## Add a tenant table
 
 A new table of schema `tenant` (the migration of "Add a migration", with `tenant_id` first in the
@@ -870,6 +884,16 @@ A table of the platform database (`platform`, `auth`, `staff`) or of a tenant da
    fingerprints every row of every schema of both databases, so the new table is covered for
    "other tenants are untouched" without more work.
 
+## Use a view in a block
+
+A view is a saved query of the configuration (ARCHITECTURE.md, "Views in the configuration (track T09B)"). A block reads it only through the hooks of `@erp/blocks`:
+
+- `useRecords({ viewId, filter?, limit? })` gives the pages of the view's records: its type, filter and sort, with your `filter` joined by `and` and your `limit` as page size.
+- `useTotals({ viewId, filter? })` gives the view's totals: its grouping and measures, with your `filter` joined by `and`.
+- `useView(viewId)` gives the resolved view (`columns`, `groupBy`, `thenBy`, `measures`, `name`, `typeId`) or null. Take the columns, grouping and measures from it; the hooks do not repeat them.
+
+The block binds its own filter first (`bindScope`, `page.<name>` and `vars.<name>`); the view's filter is already bound and is never edited by the block. When the view is not given to the user (removed, limited to other roles, naming a field hidden from them, or `views.core` off), the hook answers the error `NOT_FOUND` with `reason: 'view_unavailable'`: show an empty or "not available" state, never fall back to an unfiltered query. Test it with a fake `views` list on the runtime, as `packages/runtime/test/data/views-provider.test.tsx` does.
+
 ## Keep pnpm verify under its limit
 
 Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. The limit is 1,000 s: it is the `verify` entry of `tools/accept/suites.json` (and the gate of every step that runs verify). Never raise it; repair the slow test instead.
@@ -893,3 +917,129 @@ The AI answers only where the tenant has the feature, the AI is switched on in i
 6. **STOP and START.** A customer who writes one of the `optOut.stopWords` (default includes STOP) gets one confirmation and no more AI replies; one of the `startWords` (START) lifts it.
 
 Test it with the test channel (`inbox.test.receive`); no model account is needed in tests, they use the AI SDK's mock model.
+## Evaluate an AI feature with @erp/ai-evals
+
+1. Bot: write a `BotPort` (`{ label, reply({ scenario, conversation, now }) }` returning `{ text, actions, facts?, outcome? }`) that calls the feature. It lives in a server test folder (for example `packages/server/test/<feature>/eval/`), because `@erp/ai-evals` cannot import the server.
+2. World: describe `Suite`s (what the bot serves), `Persona`s (what the customer knows, wants and does) and `Profile`s (the tenant's settings). `DEMO_SUITE`, `DEMO_PERSONA` and `DEMO_PROFILE` from `@erp/ai-evals/testing` are a small world to start from.
+3. Matrix: `buildMatrix({ suites, personas, profiles, channels, date, defaultStart, decide })`; `decide` is the feature's own rule, so each scenario expects an outcome. Never copy the rule: call the code the feature uses.
+4. Grading: choose checks (`GENERIC_CHECKS` or your own `CheckDefinition`s) and a rubric (`GENERIC_RUBRIC` or `defineRubric({ version, criteria, rules })`). Run `calibrateJudge` with probes to prove the judge catches known faults.
+   `defineRubric` also needs `systemPrompt`, the judge's instructions; optional are `thresholds` (default `DEFAULT_THRESHOLDS`), `ruleCriterion`, `claimCriterion` and `claimKinds`.
+5. Run with stand-ins in a test (no key, no network); the example below is proven by `packages/ai-evals/test/howto-example.test.ts`:
+
+```ts
+const scenarios = buildMatrix({
+  suites: [DEMO_SUITE],
+  personas: [DEMO_PERSONA],
+  profiles: [DEMO_PROFILE],
+  channels: ['chat'],
+  date: '2026-11-03',
+  defaultStart: '10:15',
+});
+const bot = scriptedBot(Array.from({ length: 20 }, () => 'Thank you, we will confirm soon.'));
+const result = await runSuite({
+  scenarios,
+  bot,
+  customer: standInCustomerModel(),
+  judge: standInJudgeModel(),
+  rubric: GENERIC_RUBRIC,
+  mode: 'stand-in',
+  clock: fixedClock('2026-11-03T08:00:00Z', 10),
+});
+const verdict = decideVerdict({
+  mode: result.mode,
+  summary: result.summary,
+  scenarios: aggregateScenarios(result.rows, GENERIC_RUBRIC),
+  comparison: null,
+  baselineStatus: 'skipped',
+});
+const when = { task: 'chat', date: '2026-11-03' };
+await writeRunFiles(dir, result, { ...when, verdict });
+await writeReports(dir, { result, comparison: null, verdict, rubric: GENERIC_RUBRIC }, when);
+```
+
+6. Live, outside CI: run `runSuite` with `judge` and `customer` set to `{ label: 'askModel', turn: askModel }` (from `packages/server/src/adapters/model.ts`), `mode: 'live'` and your real bot, with `ANTHROPIC_API_KEY` and `AI_MODEL` set. Pass the key in `redact` to `writeRunFiles` and `writeReports`.
+7. Files and reports: `writeRunFiles` and `writeReports` write `<date>-<task>.json`, the transcripts file and the Markdown and HTML reports to a folder you name.
+8. Baseline: from a passing, complete live run call `saveBaseline(file, baselineFrom({ result, rubric, now }), rubric)`; stand-in runs cannot be saved. Compare a later run with `pnpm ai-evals compare <run.json> <baseline.json>`; exit 0 passed, 1 worse than the tolerance, 3 incomplete, 2 usage or file error.
+
+## How a tenant allows offline use
+
+Offline use (track T21B) is data and procedures only: no page calls them until track T21C, and the settings page waits for the owner's mockups (`autobuild/UI_DEFERRED.md`). The steps, in order:
+
+1. Staff switch the feature `offline.use` on for the tenant (`docs/RUNBOOK.md`, "Offline use: switching it on for a tenant, and revoking a lost device"). It is off for everyone otherwise.
+2. An admin who holds `customize` shows the consent text (the text of the settings page, once it exists), then calls `offline.settingsSet` with `allowed: true`, the window `maxDays` (1 to 13, default 3) and, if wanted, `roleIds` (null means every member; an empty list means nobody). With no settings row, offline use is not allowed.
+3. The same admin calls `offline.workingSetSet` once per record type the devices may keep, with `typeId`, `maxRows` (1 to 2,000) and `filter`: `null` for every record the member may read, or the expression of "records the user owns" (docs/design/part-21.md 2.7; a JSON expression, never code). A filter may not name a field hidden from any reader of the type. `offline.workingSetRemove` takes a type out again.
+4. Members enrol their device through `offline.enroll` once track T21C ships the device page; `offline.policy` tells them what they may keep, and `offline.devices` lists their own devices.
+5. Admins with `manageMembers` see every device with `offline.devicesAll` and revoke one with `offline.deviceRevoke`.
+
+Turning `allowed` off through `offline.settingsSet` revokes every active device of the tenant at once (reason `settings`) and clears the consent. A support session and a preview cannot change the settings.
+## Make and rotate the region signing keys
+
+Signed messages between the control plane and the regions use Ed25519 key pairs (design part 31, 2.21; package `packages/regions`). Nothing reads the variables below yet: they are read from track TS7E on.
+
+- **Make a pair:** `pnpm regions:keygen --kid <id>` prints `private=<kid>:<base64url PKCS#8>` and `public=<kid>:<base64url SPKI>` and stores nothing. A key id is `[a-z0-9-]{1,32}`; use `cp1` for the control plane and `na1` for North America (`--kid` left out gives `key-<yyyymmdd>`).
+- **Where the values go:** the control plane's private value goes into `CONTROL_PLANE_SIGNING_KEY` (EU projects) and its public ones into `CONTROL_PLANE_PUBLIC_KEYS` (every region). Each region's private value goes into its own `REGION_SIGNING_KEY` and its public ones into `REGION_PUBLIC_KEYS` of the control plane, kept per region as design 2.29 has it (`REGION_PUBLIC_KEYS[from]`); the receiver passes `expectFrom` with that region's list. A region's public key never goes into `CONTROL_PLANE_PUBLIC_KEYS`.
+- **Format:** a public list is comma-separated and read by `loadPublicKeys`; a private key is one entry read by `loadPrivateKey`. Keep a copy in the password manager, never in a file. A malformed value fails with `RegionKeyError` naming the variable, never its value.
+- **Test vector:** `packages/regions/test/vector.json` is a test vector only; its key signs nothing outside `packages/regions/test` and is never a deployment key.
+
+Rotation, one key at a time:
+
+1. Make a pair with a new kid (`pnpm regions:keygen --kid cp2`).
+2. Add the new public key to every list that verifies it (after the old one, comma-separated), and deploy that everywhere first.
+3. Switch the private key to the new value in the signing environment variable.
+4. Remove the old public key from the lists once no message signed with it can still arrive (more than the 300 s skew).
+
+## Declare a module setting
+
+1. Declare it in the module's own folder with `defineSetting` of `@erp/settings-registry`: `module`, `key` (dotted lower-case segments, at most 64 characters), `labelKey` and optional `helpKey` as catalog keys (`namespace:path`, never text), a `field` built with `f` (`f.text`, `f.number`, `f.boolean`, `f.choice`, `f.list`, `f.object`, `f.money`, `f.duration`, `f.time`, `f.nullable`), a valid `default`, `scopes` (`preset`, `tenant`) and `tenantEditable: true` only when a workspace administrator may change it. Mark `sensitive: true` when the value must stay out of the audit detail.
+2. Group the module's declarations with `defineModule('<module>', [...])`.
+3. Add the module to `MODULE_SETTINGS` in `packages/server/src/settings-module/modules.ts`. Nothing else registers it.
+4. Add every label and help text to the catalog: `packages/i18n/locales/en.json` and the test language (`ar-XB.json`), under the namespace of the label key.
+5. Read it where it is used: in a request `await moduleSettingsFor(ctx).value('<module>', '<key>')` (cached per request context; `ctx` holds `db` and `runtime.planKey`); in a job `createModuleSettingsReader({ db, planKey }).value(...)`, with the plan key of `platformApi().tenant_runtime`. The value is already validated and frozen.
+6. Never put a secret in a setting: a setting is plain data that staff presets and the settings procedures return. Secrets stay in the sealed secrets of their own module.
+7. Run `pnpm settings:docs` and commit `docs/SETTINGS.md`. `pnpm check` (`settings-docs`) fails with "docs/SETTINGS.md is stale" when the file differs from what the declarations generate, and the module refuses to load (`SettingDeclarationError`) when a declaration is broken: a default that is not valid, a label that is not a catalog key, `tenantEditable` without the `tenant` scope, a key declared twice.
+8. A new module also needs a feature key if it has a screen or procedure (new keys start off); the three `settings.module.*` procedures work for any registered module.
+
+## How to add a computed field to a template
+
+1. The tenant needs the feature `records.formulas` (off, in no plan); without it a draft that adds
+   or changes one of the members below is refused with `feature_off`.
+2. In the field body of the template add the members you need (`packages/config/src/format/schema.ts`):
+   - `computed: { formula, stored? }`: the field's `type` is the result type (`text`, `number`,
+     `money`, `boolean`, `date`, `dateTime`). The mode is derived: only own fields gives `save`;
+     `NOW()`, `TODAY()`, `CURRENT_USER()` or other records gives `read`; other records with
+     `stored: true` gives `job`. `stored: true` on any other formula is `invalid_setting`.
+   - `defaultValue: { formula }`: fills a new record's field when no value is sent.
+   - `showWhen: { formula }`: a boolean; a field that is not shown keeps its value.
+   - `autoNumber: { pattern, dateFieldId?, perFieldId? }`, for example `INV-{YYYY}-{seq:5}`.
+   - On the record type body: `rules: [{ id, check, message, fieldId? }]`; `check` must be true.
+3. A rollup into a `job` field (`SUM(x_invoice_line.x_amount)`) needs the reference field on the
+   source type to be `indexed: true`, else `needs_index`.
+4. Look at the state with `formulas.status` (`filling`, `ready`, `failed`, `done`, `total`) and
+   check a single formula with `formulas.check`. The language is in `docs/FORMULAS.md`.
+
+Three traps the flow test (`packages/server/test/background/records-formula-flow.test.ts`) met:
+
+- A money comparison needs a money operand: `x_total >= MONEY(0, "EUR")`. A number never compares
+  with money (`type_mismatch`).
+- A rule over a `job` field must allow an empty value: `ISBLANK(x_total) OR x_total >= MONEY(0, "EUR")`,
+  because the value comes after the save, so a new record would be refused otherwise.
+- A rollup's type is named by its key: `SUM(x_invoice_line.x_amount)`, over an `indexed` reference.
+
+The builder forms for these members are not built yet (`autobuild/UI_DEFERRED.md`); until then they
+are edited through the configuration draft API (`builder.draftApply`, then publish).
+
+## How to read a computed value in a block
+
+1. A block reads plans and computed values only through the hooks of `@erp/blocks`.
+2. `useFormulaPlans(typeId)` returns the plans the caller may see (`computed` with each field's
+   `mode`, `defaults`, `showWhen`, `rules`) or null. Evaluate a plan in the browser with
+   `@erp/formula/eval`. A rule with `plan: null` reads something hidden: only the server can check
+   it, and its message comes with the `rule_failed` refusal.
+   More precisely: the message is in the plans answer; the `rule_failed` refusal names the rule by
+   `ruleId` and carries no message or value.
+3. `save` fields are in the record's values; show them read-only. `read` fields and `job` fields
+   still being recalculated come from `useComputed(typeId, ids)`: `values[recordId][fieldId]` has
+   `value`, `partial` (something the user may not see was left out), `stale` (a `job` value being
+   recalculated) and `error`. It refetches while a value is `stale`.
+4. A list, sort, filter or total on a stored field that is not ready fails with `field_not_ready`;
+   show "being calculated" and ask again. A `read` field is not offered for those.

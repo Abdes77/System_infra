@@ -130,14 +130,16 @@ describe('the classification of the contract', () => {
       branding.get signup.status tenants.mine me.get billing.status staffAccess.list
       org.unitsList org.groupsList org.membershipGet connections.types connections.list
       connections.calls emailDomains.list emailSenders.list emailSettings.get emailLog.list
-      emailSuppressions.check device.open device.settingsGet people.list notifications.list
+      emailSuppressions.check device.open device.settingsGet offline.settingsGet people.list notifications.list
       notifications.prefsGet notifications.defaultsGet workflows.check records.history
       records.uniqueStatus files.pending files.info files.download approvals.list
       approvals.get workflowHooks.list workflows.list workflows.runs workflows.runGet
       comments.list print.templates print.preview print.emailPreview print.outputGet
       print.outputList print.outputDownload inbox.settings.get
       inbox.channels.list inbox.conversations.list inbox.conversations.get inbox.messages.list
-      inbox.leads.list inbox.leads.timeline inbox.ai.settings.get`.split(/\s+/);
+      inbox.leads.list inbox.leads.timeline inbox.ai.settings.get records.computed formulas.check
+      formulas.functions formulas.plans formulas.status offline.policy offline.devices
+      offline.devicesAll settings.module.get`.split(/\s+/);
     for (const name of reads) expect(effectOf[name], name).toBe('read');
     expect(effectOf['ai.ask']).toBe('spend');
     for (const p of all) {
