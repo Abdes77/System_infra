@@ -512,7 +512,7 @@
         "T07A"
       ],
       "steps_estimate": 11,
-      "state": "running",
+      "state": "ready",
       "branch": "claude/final-build-t08d",
       "session": "session_01LiNewysvqpXLL4idgaVkmx",
       "pr": null,
@@ -737,14 +737,15 @@
         "T07D"
       ],
       "steps_estimate": 7,
-      "state": "external",
+      "state": "running",
       "branch": "claude/final-build-t10d",
-      "session": null,
+      "session": "session_01LiNex3aH4TZbjoyyhLcBrw",
       "pr": null,
       "priority": 2,
       "order_before_9dec": 2,
       "prev_state": "prepared",
-      "owner": "chain-b"
+      "owner": "chain-b",
+      "started": "2026-12-18T11:33Z"
     },
     {
       "id": "T11A",
