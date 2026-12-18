@@ -4,7 +4,7 @@
 // oRPC router with the base context. Every procedure of the contract passes through here whether
 // or not a handler exists yet, so a handler written later cannot skip a step.
 import { contract, contractToJson, type ErrorCode, type ProcedureMeta } from '@erp/api-contract';
-import { type BillingStageName, getTenantDb } from '@erp/db';
+import { type BillingStageName, getTenantDb, isDbUnavailable } from '@erp/db';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import { ORPCError, type Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
@@ -13,7 +13,7 @@ import type { ClientAuth } from '../auth/index.ts';
 import { holdsGrant, withAccess } from '../context.ts';
 import { usageOf } from '../usage.ts';
 import { type AppEnv, noGrants, type RequestContext, type TenantState } from './context.ts';
-import { fail } from './errors.ts';
+import { fail, serviceUnavailableError, withRetryAfter } from './errors.ts';
 import type { ErrorReporter } from './report.ts';
 import { authenticate } from './session.ts';
 import type { RuntimeReader } from './tenant-state.ts';
@@ -100,7 +100,8 @@ export async function holdsAnyGrant(
 export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
   // The oRPC handler turns an error of a handler into its 500 answer itself, so the app's
   // `onError` never sees it: the interceptor hands it to the reporter first (never awaited, a
-  // failing reporter changes no answer).
+  // failing reporter changes no answer). A connection failure of the database becomes
+  // `SERVICE_UNAVAILABLE` (design part 31, 2.10); one inside a started transaction stays a 500.
   const handler = new RPCHandler(deps.router as Router<never, RequestContext>, {
     interceptors: [
       async (options) => {
@@ -115,6 +116,9 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
             } catch {
               // A reporter that throws at once changes no answer either.
             }
+          }
+          if (isDbUnavailable(error)) {
+            throw serviceUnavailableError();
           }
           throw error;
         }
@@ -193,7 +197,7 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
     });
     if (!matched) return fail(c, 'NOT_FOUND');
     response.headers.set('x-request-id', requestId);
-    return response;
+    return withRetryAfter(response);
   };
   return async (c, next) => {
     const response = await stage(c, next);

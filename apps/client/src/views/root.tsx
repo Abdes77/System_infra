@@ -23,7 +23,7 @@ export function toastPlacement(lang: string): {
 }
 
 export function Root() {
-  const { t, i18n } = useTranslation(['shell', 'billing']);
+  const { t, i18n } = useTranslation(['shell', 'billing', 'common']);
   const defaultTitle = t('appTitle');
   const router = useRouter();
   const appHost = isAppHost();
@@ -56,6 +56,16 @@ export function Root() {
     () =>
       onAppEvent('read-only-refused', () =>
         toast.error(t('billing:readOnly.refused'), { id: 'tenant-read-only' }),
+      ),
+    [t],
+  );
+
+  // A call the API answered with SERVICE_UNAVAILABLE (the database is briefly unreachable): one
+  // toast the same way, however many calls failed at once.
+  useEffect(
+    () =>
+      onAppEvent('service-unavailable', () =>
+        toast.error(t('common:serviceUnavailable'), { id: 'service-unavailable' }),
       ),
     [t],
   );

@@ -190,7 +190,18 @@ describe('error codes', () => {
       REFRESH_REQUIRED: 409,
       SEAT_LIMIT: 402,
       QUERY_LIMIT: 422,
+      SERVICE_UNAVAILABLE: 503,
     });
+  });
+
+  it('carries the seconds to wait on SERVICE_UNAVAILABLE, a whole number', () => {
+    expect(ERRORS.SERVICE_UNAVAILABLE.data.parse({ retryAfterSeconds: 60 })).toEqual({
+      retryAfterSeconds: 60,
+    });
+    expect(ERRORS.SERVICE_UNAVAILABLE.data.safeParse({ retryAfterSeconds: 1.5 }).success).toBe(
+      false,
+    );
+    expect(ERRORS.SERVICE_UNAVAILABLE.data.safeParse({}).success).toBe(false);
   });
 
   it('carries the code, the type and the field on QUERY_LIMIT, and never a count', () => {

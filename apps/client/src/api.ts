@@ -13,7 +13,8 @@ export type AppEventName =
   | 'refresh-required'
   | 'unauthenticated'
   | 'signed-out'
-  | 'read-only-refused';
+  | 'read-only-refused'
+  | 'service-unavailable';
 
 const events = new EventTarget();
 
@@ -44,6 +45,8 @@ const interceptors = [
       if (code === 'UNAUTHENTICATED') emitAppEvent('unauthenticated');
       // A change refused because the workspace is read-only (non-payment): one toast, see Root.
       if (code === 'TENANT_READ_ONLY') emitAppEvent('read-only-refused');
+      // The database refused the connection for a moment (design part 31, 2.10): one toast.
+      if (code === 'SERVICE_UNAVAILABLE') emitAppEvent('service-unavailable');
       throw error;
     }
   },

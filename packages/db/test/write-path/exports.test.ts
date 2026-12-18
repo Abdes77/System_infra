@@ -41,6 +41,9 @@ const ENTRY_FUNCTIONS = [
   'currentTenantStorage',
   'failEvent',
   'getTenantDb',
+  // TS7AS08 (part 31, 2.10): a pure check of an error the driver raised (a refused or lost
+  // connection, not one inside a started transaction); it reaches no database.
+  'isDbUnavailable',
   // T01AS06: a pure check of a name against the reserved list; it reaches no database.
   'isReservedSubdomain',
   'markEventDone',

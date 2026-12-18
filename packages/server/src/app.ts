@@ -6,6 +6,7 @@
 //   9 usage: one usage_add call when a request of a tenant ends (after the host stage)
 // With the option `workspace` (the staff workspace's address, design part 19, 2.36) the app serves
 // that one hostname as an alias of one tenant's host: see middleware/workspace.ts.
+import { isDbUnavailable } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import type { Router } from '@orpc/server';
@@ -22,7 +23,13 @@ import { billingChanges } from './billing/index.ts';
 import { domainSettingsResponse, settingsRefusal } from './domain.ts';
 import { buildCheck } from './middleware/build-check.ts';
 import type { AppEnv, RequestContext } from './middleware/context.ts';
-import { errorResponse, fail, internalError, tooLarge } from './middleware/errors.ts';
+import {
+  errorResponse,
+  fail,
+  internalError,
+  serviceUnavailable,
+  tooLarge,
+} from './middleware/errors.ts';
 import { hostnameOf, hostStage } from './middleware/host.ts';
 import { type ErrorReporter, reportError } from './middleware/report.ts';
 import {
@@ -208,10 +215,12 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
     if (isLocalUpload(c.req.method, c.req.path)) return attachment(c, next);
     return general(c, next);
   });
+  // A connection failure of the database before a procedure ran (host stage, session, tenant
+  // state, access) is `SERVICE_UNAVAILABLE` (design part 31, 2.10); every other error a 500.
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? newId();
     Promise.resolve(report(error, { requestId })).catch(() => {});
-    return internalError(requestId);
+    return isDbUnavailable(error) ? serviceUnavailable(requestId) : internalError(requestId);
   });
   app.notFound((c) => errorResponse('NOT_FOUND', undefined, c.get('requestId')));
 

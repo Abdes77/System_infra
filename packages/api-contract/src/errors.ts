@@ -17,6 +17,7 @@ export const ERROR_CODES = [
   'REFRESH_REQUIRED',
   'SEAT_LIMIT',
   'QUERY_LIMIT',
+  'SERVICE_UNAVAILABLE',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -56,6 +57,14 @@ export const queryLimitDataSchema = z.object({
   field: z.string().optional(),
 });
 
+/**
+ * `SERVICE_UNAVAILABLE`: the database refused or lost the connection (a planned switch, the first
+ * minutes of a disaster; docs/design/part-31.md 2.10); the answer also carries the header
+ * `Retry-After` with the same number of seconds. Never the answer to a failure inside a
+ * transaction that had started.
+ */
+export const serviceUnavailableDataSchema = z.object({ retryAfterSeconds: z.number().int() });
+
 export const ERRORS = {
   UNAUTHENTICATED: { status: 401, message: 'Sign-in required' },
   FORBIDDEN: { status: 403, message: 'Not allowed', data: forbiddenDataSchema },
@@ -68,6 +77,11 @@ export const ERRORS = {
   REFRESH_REQUIRED: { status: 409, message: 'Reload required', data: refreshRequiredDataSchema },
   SEAT_LIMIT: { status: 402, message: 'No seat left', data: seatLimitDataSchema },
   QUERY_LIMIT: { status: 422, message: 'The query needs an index', data: queryLimitDataSchema },
+  SERVICE_UNAVAILABLE: {
+    status: 503,
+    message: 'Service briefly unavailable',
+    data: serviceUnavailableDataSchema,
+  },
 } as const satisfies Record<ErrorCode, { status: number; message: string; data?: z.ZodType }>;
 
 /** The HTTP status of each code. */
@@ -81,3 +95,4 @@ export type ConflictData = z.infer<typeof conflictDataSchema>;
 export type RefreshRequiredData = z.infer<typeof refreshRequiredDataSchema>;
 export type SeatLimitData = z.infer<typeof seatLimitDataSchema>;
 export type QueryLimitData = z.infer<typeof queryLimitDataSchema>;
+export type ServiceUnavailableData = z.infer<typeof serviceUnavailableDataSchema>;

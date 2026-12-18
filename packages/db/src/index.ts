@@ -13,6 +13,7 @@ export {
   completeCommand,
   sweepCommands,
 } from './command-log.ts';
+export { isDbUnavailable } from './connection-failure.ts';
 export * from './contract.ts';
 
 export { currentDbRole, setDbRole } from './db-role.ts';

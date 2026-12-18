@@ -40,6 +40,12 @@ export type {
   UserInfo,
 } from './middleware/context.ts';
 export { tenantContext, tenantOf } from './middleware/context.ts';
+export {
+  SERVICE_RETRY_AFTER_SECONDS,
+  serviceUnavailable,
+  serviceUnavailableError,
+  withRetryAfter,
+} from './middleware/errors.ts';
 export { type ErrorReporter, reportError } from './middleware/report.ts';
 export { procedures } from './procedures/index.ts';
 export {
