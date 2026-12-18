@@ -79,8 +79,15 @@
       "review": "applied"
     },
     "T21AS09": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 2,
+      "flaky_checks": [
+        "pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed --strict"
+      ],
+      "done_at": "2026-12-18T21:36:09Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     },
     "T21AS10": {
       "status": "todo",

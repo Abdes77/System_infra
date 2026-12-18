@@ -4,17 +4,17 @@
     "command": "pnpm verify",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 967.4,
-    "at": "2026-12-18T06:40:16.829Z",
-    "tail": "push live check skipped: no keys\n ↓ |node-isolated| packages/server/test/live/push.live.test.ts (1 test | 1 skipped)\n ↓ |node-isolated| packages/jobs/test/split.test.ts (2 tests | 2 skipped)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ↓ |node-isolated| packages/server/test/print/kpi.test.ts (1 test | 1 skipped)\n ✓ |node-alone| packages/db/test/contract/sql-isolation.test.ts (5 tests) 8501ms\n   ✓ plain SQL on schema tenant (5)\n     ✓ with no tenant set, on a fresh connection, only rows of that tenant are reached (§2.4, R29) 1822ms\n     ✓ with no tenant set, on a connection that just served a tenant, only rows of that tenant are reached (§2.4, R29) 1753ms\n     ✓ with tenant A set, only rows of that tenant are reached (§2.4, R29) 1766ms\n     ✓ with a tenant without rows set, only rows of that tenant are reached (§2.4, R29) 1694ms\n\n Test Files  943 passed | 17 skipped (960)\n      Tests  33684 passed | 30 skipped (33714)\n   Start at  06:24:10\n   Duration  965.58s (tests 79%, import 17%, environment 2%, transform 1%)\n\nJSON report written to /home/user/System_infra/.tmp/verify/vitest.json\nverify: pnpm test ok in 966.9 s\nverify: ok in 967.1 s"
+    "seconds": 979.4,
+    "at": "2026-12-18T20:49:59.756Z",
+    "tail": "push live check skipped: no keys\n ↓ |node-isolated| packages/server/test/live/push.live.test.ts (1 test | 1 skipped)\n ✓ |browser| apps/client/test/search.test.ts (3 tests) 4ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ↓ |node-isolated| packages/server/test/print/kpi.test.ts (1 test | 1 skipped)\n ✓ |node-alone| packages/db/test/contract/sql-isolation.test.ts (5 tests) 9189ms\n   ✓ plain SQL on schema tenant (5)\n     ✓ with no tenant set, on a fresh connection, only rows of that tenant are reached (§2.4, R29) 1848ms\n     ✓ with no tenant set, on a connection that just served a tenant, only rows of that tenant are reached (§2.4, R29) 1833ms\n     ✓ with tenant A set, only rows of that tenant are reached (§2.4, R29) 2035ms\n     ✓ with a tenant without rows set, only rows of that tenant are reached (§2.4, R29) 1804ms\n\n Test Files  969 passed | 17 skipped (986)\n      Tests  34406 passed | 30 skipped (34436)\n   Start at  20:33:43\n   Duration  976.25s (tests 81%, import 16%, environment 2%)\n\nJSON report written to /home/user/System_infra/.tmp/verify/vitest.json\nverify: pnpm test ok in 978.9 s\nverify: ok in 979.0 s"
   },
   {
     "id": "test:e2e",
     "command": "pnpm test:e2e",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 2040,
-    "at": "2026-12-18T06:23:30.818Z",
+    "seconds": 2040.3,
+    "at": "2026-12-18T21:24:00.099Z",
     "counts": {
       "passed": 184,
       "failed": 0,
@@ -22,15 +22,15 @@
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "[WebServer] stripe-mock: invoice.paid evt_mock47f127fe878198c848 -> 200\n[WebServer] stripe-mock: checkout.session.completed evt_mock91fadbf75ae70c62f8 -> 200\nK5_RESULT {\"signupMs\":3002,\"provisionMs\":681}\n  ✓  171 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (3.1s)\n  ✓  172 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (2.1s)\n  ✓  173 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (1.1s)\n  ✓  174 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (732ms)\n  ✓  175 [chromium] › e2e/skeleton.spec.ts:46:1 › gallery: member signs in and the sidebar shows what the role allows (2.6s)\n  ✓  176 [chromium] › e2e/skeleton.spec.ts:81:1 › acme: sales signs in and records.list returns the ten seeded companies (1.1s)\n  ✓  177 [chromium] › e2e/skeleton.spec.ts:97:1 › acme: viewer gets the deals without the amount field (1.1s)\n  ✓  178 [chromium] › e2e/skeleton.spec.ts:106:1 › a signed-in globex user calling the API on acme gets 403 (866ms)\n  ✓  179 [chromium] › e2e/smoke.spec.ts:8:1 › the API answers through the client app (4ms)\n  ✓  180 [chromium] › e2e/smoke.spec.ts:13:1 › the start page loads (685ms)\n  ✓  181 [chromium] › e2e/smoke.spec.ts:19:1 › sign-in works and me.get returns the tenant (171ms)\n  ✓  182 [chromium] › e2e/smoke.spec.ts:33:1 › a record created by an earlier run is gone (277ms)\n[WebServer] fx.fetch { days: 5, inserted: 150 }\n  ✓  183 [chromium] › e2e/support.spec.ts:102:1 › staff start a support session; the browser lands with the banner, edits an item and ends it (4.4s)\n  ✓  184 [chromium] › e2e/support.spec.ts:221:1 › a user without manageMembers gets the not-found page on the staff access page (989ms)\n\n  184 passed (33.9m)"
+    "tail": "[WebServer] stripe-mock: invoice.paid evt_mocka0afa69ea8447f3c38 -> 200\n[WebServer] stripe-mock: checkout.session.completed evt_mock90fdee8de2866e66be -> 200\nK5_RESULT {\"signupMs\":3198,\"provisionMs\":705}\n  ✓  171 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (3.3s)\n  ✓  172 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (2.2s)\n  ✓  173 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (1.3s)\n  ✓  174 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (713ms)\n  ✓  175 [chromium] › e2e/skeleton.spec.ts:46:1 › gallery: member signs in and the sidebar shows what the role allows (3.0s)\n  ✓  176 [chromium] › e2e/skeleton.spec.ts:81:1 › acme: sales signs in and records.list returns the ten seeded companies (1.4s)\n  ✓  177 [chromium] › e2e/skeleton.spec.ts:97:1 › acme: viewer gets the deals without the amount field (1.3s)\n  ✓  178 [chromium] › e2e/skeleton.spec.ts:106:1 › a signed-in globex user calling the API on acme gets 403 (1.1s)\n  ✓  179 [chromium] › e2e/smoke.spec.ts:8:1 › the API answers through the client app (10ms)\n  ✓  180 [chromium] › e2e/smoke.spec.ts:13:1 › the start page loads (896ms)\n  ✓  181 [chromium] › e2e/smoke.spec.ts:19:1 › sign-in works and me.get returns the tenant (234ms)\n  ✓  182 [chromium] › e2e/smoke.spec.ts:33:1 › a record created by an earlier run is gone (323ms)\n[WebServer] fx.fetch { days: 5, inserted: 150 }\n  ✓  183 [chromium] › e2e/support.spec.ts:102:1 › staff start a support session; the browser lands with the banner, edits an item and ends it (5.0s)\n  ✓  184 [chromium] › e2e/support.spec.ts:221:1 › a user without manageMembers gets the not-found page on the staff access page (1.0s)\n\n  184 passed (33.9m)"
   },
   {
     "id": "test:a11y",
     "command": "pnpm test:a11y",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 335.4,
-    "at": "2026-12-11T09:54:14.067Z",
+    "seconds": 365.6,
+    "at": "2026-12-18T21:30:05.686Z",
     "counts": {
       "passed": 29,
       "failed": 0,
@@ -38,7 +38,7 @@
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "[WebServer]     at Lazy (http://acme.ws.localhost:3000/node_modules/.vite/deps/@tanstack_react-router.js?v=7282b74a:6061:18)\n[WebServer]     at Object.react_stack_bottom_frame (http://acme.ws.localhost:3000/node_modules/.vite/deps/react-dom_client.js?v=7282b74a:14133:12)\n[WebServer]     at renderWithHooks (http://acme.ws.localhost:3000/node_modules/.vite/deps/react-dom_client.js?v=7282b74a:4398:19)\n[WebServer]     at updateFunctionComponent (http://acme.ws.localhost:3000/node_modules/.vite/deps/react-dom_client.js?v=7282b74a:5769:16)\n[WebServer]     at beginWork (http://acme.ws.localhost:3000/node_modules/.vite/deps/react-dom_client.js?v=7282b74a:6385:20)\n[WebServer]     at runWithFiberInDEV (http://acme.ws.localhost:3000/node_modules/.vite/deps/react-dom_client.js?v=7282b74a:942:66)\n  ✓  18 [chromium] › e2e/a11y/email-settings.spec.ts:13:1 › the five tabs of the Email page (52.1s)\n  ✓  19 [chromium] › e2e/a11y/org-units.spec.ts:21:1 › organisation, groups and the units-and-groups dialog (1.0m)\n  ✓  20 [chromium] › e2e/a11y/role-apps.spec.ts:22:1 › upgrade review with units (3.0s)\n  ✓  21 [chromium] › e2e/a11y/role-apps.spec.ts:133:1 › page settings with the role picker open (4.0s)\n  ✓  22 [chromium] › e2e/a11y/role-apps.spec.ts:157:1 › block panel with \"Visible to roles\" (5.9s)\n  ✓  23 [chromium] › e2e/a11y/role-apps.spec.ts:179:1 › roles editor with order, home page, the seven grants and the copy dialog (5.8s)\n  ✓  24 [chromium] › e2e/a11y/role-apps.spec.ts:207:1 › preview bar with \"Live actions\" and \"View as\" open (5.9s)\n  ✓  25 [chromium] › e2e/a11y/role-apps.spec.ts:233:1 › the open modal window on the gallery tenant (3.0s)\n  ✓  26 [chromium] › e2e/a11y/role-apps.spec.ts:260:1 › the theme section on globex (3.3s)\n  ✓  27 [chromium] › e2e/a11y/scan.spec.ts:17:1 › a search input with aria-expanded gives an aria-allowed-attr finding (325ms)\n  ✓  28 [chromium] › e2e/a11y/scan.spec.ts:25:1 › the same page without aria-expanded gives no finding (1.0s)\n  ✓  29 [chromium] › e2e/a11y/search.spec.ts:17:1 › the search box: a combobox whose results are a dialog, with its keys (3.0s)\n\n  29 passed (5.5m)"
+    "tail": "[WebServer] 9:27:13 PM [vite] (client) [console.warn] Warning: Error in route match: /auth/p/$pageId/p/0190f200-0000-7000-8000-000000003004\n  ✓  16 [chromium] › e2e/a11y/client.spec.ts:154:1 › a read-only workspace with its banner, and the payment page of a shut one (36.7s)\n[WebServer] schedules.run {\"databaseId\":\"main\",\"schedules\":[\"inbox.email.poll\"],\"claimed\":1,\"sent\":0,\"waiting\":0}\n  ✓  17 [chromium] › e2e/a11y/connections.spec.ts:12:1 › connections: list, add, edit and calls (11.0s)\n  ✓  18 [chromium] › e2e/a11y/email-settings.spec.ts:13:1 › the five tabs of the Email page (50.3s)\n[WebServer] schedules.run {\"databaseId\":\"main\",\"schedules\":[\"inbox.email.poll\"],\"claimed\":1,\"sent\":0,\"waiting\":0}\n[WebServer] schedules.run {\"databaseId\":\"main\",\"schedules\":[\"inbox.email.poll\",\"inbox.sweep\"],\"claimed\":2,\"sent\":0,\"waiting\":0}\n  ✓  19 [chromium] › e2e/a11y/org-units.spec.ts:21:1 › organisation, groups and the units-and-groups dialog (1.0m)\n  ✓  20 [chromium] › e2e/a11y/role-apps.spec.ts:22:1 › upgrade review with units (4.4s)\n  ✓  21 [chromium] › e2e/a11y/role-apps.spec.ts:133:1 › page settings with the role picker open (5.2s)\n  ✓  22 [chromium] › e2e/a11y/role-apps.spec.ts:157:1 › block panel with \"Visible to roles\" (7.6s)\n  ✓  23 [chromium] › e2e/a11y/role-apps.spec.ts:179:1 › roles editor with order, home page, the seven grants and the copy dialog (8.0s)\n  ✓  24 [chromium] › e2e/a11y/role-apps.spec.ts:207:1 › preview bar with \"Live actions\" and \"View as\" open (7.4s)\n  ✓  25 [chromium] › e2e/a11y/role-apps.spec.ts:233:1 › the open modal window on the gallery tenant (4.3s)\n  ✓  26 [chromium] › e2e/a11y/role-apps.spec.ts:260:1 › the theme section on globex (4.3s)\n  ✓  27 [chromium] › e2e/a11y/scan.spec.ts:17:1 › a search input with aria-expanded gives an aria-allowed-attr finding (456ms)\n  ✓  28 [chromium] › e2e/a11y/scan.spec.ts:25:1 › the same page without aria-expanded gives no finding (1.2s)\n  ✓  29 [chromium] › e2e/a11y/search.spec.ts:17:1 › the search box: a combobox whose results are a dialog, with its keys (4.4s)\n\n  29 passed (6.0m)"
   },
   {
     "id": "test:pwa",
@@ -63,9 +63,9 @@
     "command": "pnpm check:selftest",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 20.5,
-    "at": "2026-12-18T06:23:51.320Z",
-    "tail": "selftest: egress-only/global-fetch fails as expected\nselftest: egress-only/globalthis-fetch fails as expected\nselftest: egress-only/imapflow-import fails as expected\nselftest: egress-only/ky-import fails as expected\nselftest: egress-only/node-https-import fails as expected\nselftest: egress-only/seam-outside-test fails as expected\nselftest: egress-only/testing-import-in-src fails as expected\nselftest: egress-only/testing-import-in-src-test-folder fails as expected\nselftest: egress-only/undici-import fails as expected\nselftest: egress-only/websocket fails as expected\nselftest: record-tables/db-src fails as expected\nselftest: record-tables/index-v2 fails as expected\nselftest: record-tables/mixed fails as expected\nselftest: record-tables/server-src fails as expected\nselftest: record-tables/sql fails as expected\nselftest: record-tables/tools-src fails as expected\nselftest: deploy-build/startup-throw fails as expected\nselftest: deploy-build/ts-import fails as expected\nselftest: deploy-build/unresolved-erp fails as expected\nselftest ok: 161 fixtures of 28 checks"
+    "seconds": 23.5,
+    "at": "2026-12-18T21:30:29.165Z",
+    "tail": "selftest: egress-only/imapflow-import fails as expected\nselftest: egress-only/ky-import fails as expected\nselftest: egress-only/node-https-import fails as expected\nselftest: egress-only/seam-outside-test fails as expected\nselftest: egress-only/testing-import-in-src fails as expected\nselftest: egress-only/testing-import-in-src-test-folder fails as expected\nselftest: egress-only/undici-import fails as expected\nselftest: egress-only/websocket fails as expected\nselftest: settings-docs/missing fails as expected\nselftest: settings-docs/stale fails as expected\nselftest: record-tables/db-src fails as expected\nselftest: record-tables/index-v2 fails as expected\nselftest: record-tables/mixed fails as expected\nselftest: record-tables/server-src fails as expected\nselftest: record-tables/sql fails as expected\nselftest: record-tables/tools-src fails as expected\nselftest: deploy-build/startup-throw fails as expected\nselftest: deploy-build/ts-import fails as expected\nselftest: deploy-build/unresolved-erp fails as expected\nselftest ok: 163 fixtures of 29 checks"
   },
   {
     "id": "rehearse:restore",
@@ -442,8 +442,8 @@
     "command": "node tools/checks/frozen.mjs --reviewed",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 0.3,
-    "at": "2026-12-18T03:24:46.865Z",
+    "seconds": 0.4,
+    "at": "2026-12-18T21:30:29.575Z",
     "tail": "frozen ok: 52 frozen files match the manifest and are reviewed"
   },
   {
@@ -452,7 +452,7 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 0,
-    "at": "2026-12-17T17:16:32.655Z",
+    "at": "2026-12-18T21:30:29.611Z",
     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
   },
   {
