@@ -2,14 +2,18 @@
 // real database, run through the job queue (`runJobsUntilIdle`), as `docs/HOWTO.md` "Add a job"
 // says. Holds are written as rows and their records through the schedule's system store.
 
-import { commitChange, type TenantDb } from '@erp/db';
+import { commitChange, ForbiddenError, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { jobByName, jobEvent, registeredSchedules } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
+import type { RecordStore } from '@erp/records';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
+import { bookSlot } from '../../src/schedule/book.ts';
 import { ScheduleBindingError, scheduleRecords } from '../../src/schedule/records.ts';
+import { readScheduleSettings } from '../../src/schedule/settings.ts';
+import { scheduleSlots } from '../../src/schedule/slots.ts';
 import {
   HELD_AFTER_SECONDS,
   RECHECK_AFTER_SECONDS,
@@ -393,5 +397,85 @@ describe('schedule.holds.sweep: the batch and the tenant', () => {
     expect((await holdMap(a)).has(own)).toBe(false);
     expect((await holdMap(b)).get(stray)?.state).toBe('held');
     expect(await sweepAudits(b)).toHaveLength(0);
+  });
+});
+
+describe('schedule.holds.sweep: a book in progress (step TSCHS12)', () => {
+  // F-29: a refused book sent again more than 10 minutes later moves its old hold back to
+  // `held` through `writeHold`. The sweep counted a `held` hold's age from `created_at`, so a run
+  // between that hold and the booking record deleted the hold of a booking being made: the record
+  // was written and the time it books was free for anyone else.
+  it('F-29: a refused book sent again after 10 minutes keeps its hold when the sweep runs before its record', async () => {
+    const t = await fresh();
+    const sys = await scheduleRecords(t.tenantId);
+    const settings = await readScheduleSettings(t.db);
+    const now = new Date();
+    const [slot] = await scheduleSlots({ store: sys.store, bindings: sys.bindings, settings, now });
+    if (!slot) throw new Error('no free slot ahead');
+    const commandId = newId();
+    const book = (store: RecordStore) =>
+      bookSlot({
+        db: t.db,
+        store,
+        bindings: sys.bindings,
+        settings,
+        actor,
+        now,
+        slotId: slot.id,
+        customer: { name: 'Ada' },
+        title: 'Intro call',
+        commandId,
+        source: 'ai',
+      });
+
+    // The record write is refused: the hold is released.
+    const refusing: RecordStore = {
+      ...sys.store,
+      create: async () => {
+        throw new ForbiddenError();
+      },
+    };
+    await expect(book(refusing)).rejects.toBeInstanceOf(ForbiddenError);
+    const [first] = await holdsOf(t.tenantId);
+    expect(first?.state).toBe('cancelled');
+
+    // Twenty minutes later the same command is sent again; the sweep runs after the hold is taken
+    // again and before the record is written.
+    await asMigrator(
+      t.tenantId,
+      `update tenant.schedule_holds
+          set created_at = now() - interval '20 minutes', updated_at = now() - interval '20 minutes'
+        where tenant_id = $1::uuid`,
+      [t.tenantId],
+    );
+    let runs = 0;
+    const sweepFirst: RecordStore = {
+      ...sys.store,
+      create: async (typeId, input) => {
+        runs += (await sweep(t)).length;
+        return sys.store.create(typeId, input);
+      },
+    };
+    const record = await book(sweepFirst);
+    expect(runs).toBe(1);
+    expect(record.id).toBe(first?.booking_id);
+    const holds = await holdsOf(t.tenantId);
+    expect(holds.map((h) => [h.booking_id, h.state])).toEqual([[record.id, 'confirmed']]);
+  });
+
+  it('F-29: a held hold that became held again less than 10 minutes ago is not deleted, however old it is', async () => {
+    const t = await fresh();
+    const id = await addHold(t, { state: 'held', startsAt: at(2), ageSeconds: 3600 });
+    await asMigrator(
+      t.tenantId,
+      `update tenant.schedule_holds set updated_at = now() - interval '1 minute'
+        where tenant_id = $1::uuid and booking_id = $2::uuid`,
+      [t.tenantId, id],
+    );
+    const gone = await addHold(t, { state: 'held', startsAt: at(3), ageSeconds: 3600 });
+    await sweep(t);
+    const after = await holdMap(t);
+    expect(after.has(gone)).toBe(false);
+    expect(after.get(id)?.state).toBe('held');
   });
 });

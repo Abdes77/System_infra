@@ -116,3 +116,4 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TSCH | TSCHS07a | independent review of the Calendly connect flow (route claim, sealed key, subscription) done on Opus at high; Fable second look owed | autobuild/archive/TSCH/FABLE_OWED.md |
 | TSCH | TSCHS07b | independent review of the Calendly webhook route (signature first, route to one tenant) and the events, done on Opus at high; Fable second look owed | autobuild/archive/TSCH/FABLE_OWED.md |
 | TSCH | TSCHS09 | independent review of the schedule procedures (grants, features, store rights) done on Opus at high; Fable second look owed | autobuild/archive/TSCH/FABLE_OWED.md |
+| TSCH | TSCHS12 | independent whole-track review (route, signature, system store, slot race) done on Opus at high; Fable second look owed | autobuild/archive/TSCH/FABLE_OWED.md |

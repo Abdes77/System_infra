@@ -9,7 +9,10 @@
 // holds' booking ids (`getMany`, 200 ids a call) through the schedule's system store
 // (`scheduleRecords`); nothing is listed. The rules:
 //   1. `held` for more than 10 minutes and its record does not exist: deleted (the crash case of
-//      `bookSlot`). A younger `held` hold without a record is not touched by anything.
+//      `bookSlot`). A younger `held` hold without a record is not touched by anything. A `held`
+//      hold's age is counted from its `updated_at`, the moment it became `held` (step TSCHS12): a
+//      refused book sent again re-holds its old hold (`writeHold` moves it back to `held`), and
+//      counted from `created_at` that hold would look abandoned while its record is being written.
 //   2. `held` and its record exists and is not cancelled: `confirmed`.
 //   3. `confirmed`, ends in the future, its record is `cancelled` (or gone, see below): `cancelled`.
 //   4. `confirmed`, ends in the future, the record's `starts_at` or `ends_at` differ: the hold
@@ -55,7 +58,10 @@ interface HoldCandidate {
   endsAt: Date;
   state: 'held' | 'confirmed';
   source: HoldSource;
-  /** Older than `HELD_AFTER_SECONDS`. */
+  /**
+   * Older than `HELD_AFTER_SECONDS`: a `held` hold counted from the moment it became `held`, any
+   * other from the moment it was made.
+   */
   old: boolean;
 }
 
@@ -103,7 +109,9 @@ export async function sweepHolds(ctx: JobContext): Promise<JobResult> {
       old: boolean;
     }>(
       `select booking_id as "bookingId", starts_at as "startsAt", ends_at as "endsAt", state,
-              source, created_at <= now() - make_interval(secs => $3) as old
+              source,
+              (case when state = 'held' then updated_at else created_at end)
+                <= now() - make_interval(secs => $3) as old
          from tenant.schedule_holds
         where tenant_id = $1::uuid and type_id = $2::uuid
           and (state = 'held'
@@ -181,7 +189,7 @@ export async function sweepHolds(ctx: JobContext): Promise<JobResult> {
       const deleted = await tx.query<{ booking_id: string }>(
         `delete from tenant.schedule_holds
           where tenant_id = $1::uuid and booking_id = any($2::uuid[]) and state = 'held'
-            and created_at <= now() - make_interval(secs => $3)
+            and updated_at <= now() - make_interval(secs => $3)
           returning booking_id`,
         [tx.tenantId, del, HELD_AFTER_SECONDS],
       );
