@@ -1,10 +1,18 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-17T23:25:02Z",
   "runner": "01LiNex3VmwfrNWSxrP77spC",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T11DS04",
+    "phase": "build",
+    "attempt": 2,
+    "base": "571849d397105d0f0f91ae761575574b24e8e1d7",
+    "issued": true,
+    "issued_at": "2026-12-18T04:44:18Z",
+    "idle": 0
+  },
   "steps": {
     "T11DS01": {
       "status": "done",
@@ -40,7 +48,7 @@
     },
     "T11DS04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T11DS04b": {
       "status": "todo",
@@ -81,5 +89,14 @@
     "T11DS08"
   ],
   "watchdog": "trig_01YMnhTJnjdDyrdWUhrXTCnV",
-  "runner_started_at": "2026-12-17T23:25:07Z"
+  "runner_started_at": "2026-12-17T23:25:07Z",
+  "last_failure": {
+    "id": "T11DS04",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n… ✓ |browser| packages/runtime/test/nav/warm.test.tsx (17 tests) 74ms\n ✓ |browser| packages/formula/test/corpus-shape.test.ts (17 tests) 57ms\n ✓ |browser| packages/print/test/blocks/barcode.test.ts (13 tests) 86ms\n ✓ |browser| packages/money/test/fiscal.test.ts (124 tests) 61ms\n ✓ |browser| packages/builder/test/roles-editor/scoped-roles.test.ts (5 tests) 79ms\n ✓ |browser| packages/workflow/test/issues.test.ts (4 tests) 88ms\n ✓ |browser| packages/tax/test/calc.test.ts (210 tests) 66ms\n ✓ |browser| packages/print/test/svg.test.ts (72 tests) 82ms\n ✓ |browser| packages/blocks/test/fields/org-unit.test.tsx (5 tests) 59ms\n ✓ |browser| packages/formula/test/eval.test.ts (30 tests) 85ms\n ✓ |node-isolated| packages/server/test/adapters/fake-inbox.test.ts (4 tests) 39ms\nstderr | packages/runtime/test/add-block.test.tsx > renders a block type defined outside the runtime with data from useRecords\nreact-i18next:: useTranslation: You will need to pass in an i18next instance by using initReactI18next or by passing it via props or context. In monorepo setups, make sure there is only one instance of react-i18next. { code: 'NO_I18NEXT_INSTANCE' }\n\n ✓ |browser| packages/runtime/test/add-block.test.tsx (1 test) 66ms\n ✓ |node-isolated| packages/server/test/domains/hosting.test.ts (10 tests) 44ms\n ✓ |browser| packages/regions/test/keys.test.ts (16 tests) 46ms\n ✓ |browser| packages/runtime/test/data/reads.test.tsx (6 tests) 81ms\n ✓ |browser| packages/runtime/test/data/clear.test.tsx (4 tests) 73ms",
+    "log": "autobuild/logs/T11DS04.build.1.log",
+    "at": "2026-12-18T04:44:17Z"
+  },
+  "reason": "verify over 1000 s on main, not own code"
 }
