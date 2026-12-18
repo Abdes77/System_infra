@@ -33,6 +33,7 @@ import {
   TENANT_WORK_WAIT_MS,
   TenantBusyError,
   tenantWorkInUse,
+  tenantWorkSettingsOf,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setTenantWorkWaitMs, withConn } from '@erp/db/testing';
@@ -124,6 +125,9 @@ afterEach(async () => {
   delete importOptions.batchRows;
   vi.unstubAllEnvs();
   setTenantWorkWaitMs(null);
+  // A case may leave a tenant's cap enforced or lowered (case 7 sets 1): back to the default of
+  // the limits `{}` (observe, 4 places), so no later case depends on the order of the cases.
+  for (const t of [w.a, w.b]) setTenantWorkLimit(t.ids.tenantId, tenantWorkSettingsOf({}));
   expect(changed(bBefore, await fingerprint(w.b)), 'B changed').toEqual([]);
 });
 
