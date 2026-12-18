@@ -3,8 +3,10 @@
 // - preview: the document of a template for one record, built in the request with the request's
 //   own access (so the builder's preview header is honoured exactly as `withAccess` decided) and
 //   the logo of `brandingOf`; `strictProblems` are the hidden used fields of a `legal` template.
-// - render: asks for the PDF. Refused under an honoured preview header (a kept file is a copy, so
-//   it comes only from the published configuration) and without a renderer or file storage. One
+// - render: asks for the PDF. `FORBIDDEN` for a record the caller reads but may not export (design
+//   part 12, 2.14); the job builds the document under the caller's export rules. Refused under an
+//   honoured preview header (a kept file is a copy, so it comes only from the published
+//   configuration) and without a renderer or file storage. One
 //   `commitChange` locks the caller's requests (`pg_advisory_xact_lock` on tenant and user),
 //   claims the `commandId` (a repeat answers the first output), counts the caller's `queued` and
 //   `running` outputs (10 at most), creates the row with the caller's `permissionsVersion`, and
@@ -12,6 +14,7 @@
 // - outputGet, outputList: the caller's own rows only (`user_id` in every statement).
 // - outputDownload: `outputForDownload` (the copy rule of permissions.md §5.2, judged on the
 //   caller's own published access: refused with `print_preview` under an honoured preview header),
+//   `FORBIDDEN` when the caller may no longer export the output's record (design part 12, 2.14),
 //   then a link signed for 60 seconds, as a download, named from the page title and the record's
 //   label read now.
 // - outputAttach (T10AS07, design 2.21): one of the caller's own outputs that the copy rule still
@@ -31,6 +34,7 @@ import {
   claimCommand,
   commitChange,
   completeCommand,
+  ForbiddenError,
   type Json,
   type TenantWriteTx,
   ValidationError,
@@ -348,6 +352,9 @@ export const print = {
       const typeId = found.settings.typeId;
       const record = await readable(ctx.store, typeId, input.recordId);
       if (!record) throw new NotFoundError('unknown record');
+      // A server PDF is an export (design part 12, 2.14): a record the caller reads but may not
+      // export is `FORBIDDEN`. The job builds the document under the caller's export rules.
+      if (!(await ctx.store.allows(typeId, 'export', record.id))) throw new ForbiddenError();
       if (pdfRendererMode() === null || objectStore() === null) {
         throw refuse('pageId', 'print_unavailable');
       }
@@ -441,6 +448,15 @@ export const print = {
     mapped(errors, async () => {
       const ctx = tenantContext(context);
       const row = await outputForDownload(ctx, input.outputId);
+      // The file of one record is an export of it (design part 12, 2.14): the caller, who still
+      // reads it (`outputForDownload`), must still be allowed to export it.
+      if (
+        row.typeId !== null &&
+        row.recordId !== null &&
+        !(await ctx.store.allows(row.typeId, 'export', row.recordId))
+      ) {
+        throw new ForbiddenError();
+      }
       const store = objectStore();
       if (!store) throw refuse('outputId', 'print_unavailable');
       let label = '';

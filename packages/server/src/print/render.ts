@@ -1,5 +1,5 @@
 // `renderDocumentPdf` (design part 10, 2.13, 2.14 and 10.1): the PDF of one print template for one
-// record, exactly as one person may see it. The person's access is built by `printAccess` (T07A's
+// record, exactly as one person may export it (design part 12, 2.14: `exportAccess`). The person's access is built by `printAccess` (T07A's
 // `recipientAccess`: null for someone who is no longer a member, `print_member_missing`), the
 // document by `buildPrint` with the person's store (`print_template_missing`,
 // `print_record_missing`, and with `strict` `PrintStrictError`), and the bytes by `renderPdf` of
@@ -11,7 +11,7 @@ import type { TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { renderPdf } from '../adapters/pdf.ts';
 import { permissionsVersion } from '../context.ts';
-import { printAccess } from './access.ts';
+import { exportAccess, printAccess } from './access.ts';
 import { buildPrint } from './build.ts';
 import { PrintRenderError } from './load.ts';
 
@@ -73,11 +73,16 @@ export async function renderDocumentPdf(
     throw new Error('renderDocumentPdf: the database is not of the tenant');
   }
   // The design's signature carries no request id: each render is a request of its own.
-  const found = await printAccess(db, tenantId, userId, newId());
+  const requestId = newId();
+  const found = await printAccess(db, tenantId, userId, requestId);
   if (!found) throw new PrintRenderError('print_member_missing');
+  // A server PDF is an export (design part 12, 2.14): the document is built with the person's
+  // access under their `export` rules, so a record (the printed one, a related or a child one)
+  // whose type they may read but not export is not in it.
+  const exporting = exportAccess(db, found.access, { userId, staffId: null, requestId });
   const built = await buildPrint({
-    access: found.access,
-    store: found.store,
+    access: { ...found.access, policy: exporting.policy },
+    store: exporting.store,
     db,
     tenantId,
     userId,

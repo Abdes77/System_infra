@@ -403,6 +403,12 @@ export interface ListQuery {
   cursor?: string;
   limit?: number;
   scope?: QueryScope;
+  /**
+   * §6.2 (design part 12, 2.14): a named action, `export` for a CSV export; absent is `read`. The
+   * list then holds the records on which `read` and this action both hold; a type on which the
+   * action is not allowed is `ForbiddenError`. The cursor belongs to the action too.
+   */
+  action?: string;
 }
 /** §6.13: on a guarded list that finished, the fields whose index would help it. */
 export interface ListNotice {
@@ -529,6 +535,13 @@ export interface RecordStore {
    * fields the caller may see now. An unknown or unreadable record is `NotFoundError`.
    */
   history(typeId: string, id: string, options?: HistoryOptions): Promise<HistoryPage>;
+  /**
+   * records.md §6.16 (design part 12, 2.14): whether the caller may do `action` (one of the four
+   * actions or a named key such as `export`). Without `recordId`, on the type; with it, on that
+   * record, which must exist and be readable by the caller. A named action always needs `read`.
+   * An unknown type is `NotFoundError`; every other refusal is `false`.
+   */
+  allows(typeId: string, action: string, recordId?: string): Promise<boolean>;
   /**
    * records.md §1.9, docs/design/part-07.md 2.21, 4.7: for at most `GET_MANY_IDS_MAX` ids, the
    * values of the type's fields computed on read (`read`), and of its `job` fields that are not

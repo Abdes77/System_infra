@@ -29,9 +29,22 @@ function canonical(x: unknown): string {
   return JSON.stringify(x) ?? 'null';
 }
 
-/** `q` of a cursor: a fingerprint of the type, the parsed filter and the checked sort. */
-export function queryFingerprint(typeId: string, filter: Expr | null, sort: Sort[]): string {
-  const text = canonical({ typeId, filter, sort: sort.map(({ field, dir }) => ({ field, dir })) });
+/**
+ * `q` of a cursor: a fingerprint of the type, the parsed filter, the checked sort and the list's
+ * named action (absent for a read list, so its cursors are as before; records.md §6.2).
+ */
+export function queryFingerprint(
+  typeId: string,
+  filter: Expr | null,
+  sort: Sort[],
+  action?: string,
+): string {
+  const text = canonical({
+    typeId,
+    filter,
+    sort: sort.map(({ field, dir }) => ({ field, dir })),
+    action,
+  });
   return createHash('sha256').update(text).digest('base64url').slice(0, 22);
 }
 
