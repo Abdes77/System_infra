@@ -52,3 +52,7 @@ and cost, C = completeness and step design); every one was applied.
 | C20 | more K1 cases | applied: TS10AS09 cases 6 (`erp_dispatch`, purge on `moved`, note on probe and purge) and 8 (guard query on a scratch database) |
 
 Result: `node autobuild/ab.mjs validate` reports valid, 13 steps, 0 errors, 1 warning (above).
+
+## After the review: one step added (18 December 2026)
+
+TS10AS13, a third test repair by cause (`tools/tenant-restore/test/cli.test.ts`, "capture needs the fake source", `source_failed` under load), asked by the chain session on 18 December 2026 (FINDINGS 2026-12-18). Added by replan after TS10AS05, before TS10AS06; opus at high, reviewed on opus at high.
