@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-18T19:23:51Z",
+  "runner": "016VpDmn71B6eCykWV8NqTL5",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TSCH2S01",
+    "TSCH2S02",
+    "TSCH2S03",
+    "TSCH2S04",
+    "TSCH2S05a",
+    "TSCH2S05b",
+    "TSCH2S05c",
+    "TSCH2S06",
+    "TSCH2S06b",
+    "TSCH2S07a",
+    "TSCH2S07b",
+    "TSCH2S08a",
+    "TSCH2S08b",
+    "TSCH2S09",
+    "TSCH2S10"
+  ],
+  "watchdog": null
+}
