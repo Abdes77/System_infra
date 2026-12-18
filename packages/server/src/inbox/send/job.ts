@@ -43,7 +43,13 @@
 //
 // The channel's secrets are opened in this job only, just before the parts are sent, and never
 // leave it: no code, event, audit row or log holds a secret, an address or a message's text.
-import { type Actor, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
+// A channel whose row names a connection (WhatsApp, Messenger, Instagram; TINB2S04) opens no
+// secret here: its adapter gets a `ConnectorTransport` bound to `callConnector` with that
+// connection, the source `inbox` and the tenant's feature keys, and passes each part's key
+// `inbox.send:<message_id>:<part>` as the call's idempotency key; the connection's token is opened
+// by `callConnector` for the outgoing-call gate only, and each call is one `tenant.connector_calls`
+// row.
+import { type Actor, commitChange, platformApi, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { defineJob, type JobContext, type JobDef, type JobResult, jobByName } from '@erp/jobs';
 import {
   ConflictError,
@@ -55,6 +61,7 @@ import {
 } from '@erp/records';
 import { SecretsUnavailableError } from '../../connectors/secret-box.ts';
 import type { InboxBindings } from '../binding.ts';
+import { connectorTransport } from '../channels/connector-transport.ts';
 import {
   CHANNEL_CAPABILITIES,
   type ChannelAdapter,
@@ -206,7 +213,14 @@ export async function runSend(ctx: JobContext, options: SendOptions = {}): Promi
 
   // 6. The parts.
   let credentials: unknown = {};
-  if (plan.channel.secretBox !== null && plan.channel.secretBox !== undefined) {
+  if (plan.channel.connectionId) {
+    // A channel with a connection sends through `callConnector`: the adapter gets a transport,
+    // never a token, and each part's call carries the part's key and the source `inbox`.
+    credentials = connectorTransport(ctx.db, ctx.actor, {
+      connectionId: plan.channel.connectionId,
+      features: await tenantFeatures(ctx.tenantId),
+    });
+  } else if (plan.channel.secretBox !== null && plan.channel.secretBox !== undefined) {
     try {
       credentials = openChannelSecrets(ctx.tenantId, plan.channel);
     } catch (error) {
@@ -274,6 +288,12 @@ export async function runSend(ctx: JobContext, options: SendOptions = {}): Promi
   await touchRecords(ctx, records, plan, at);
   // 8. The finish.
   await markSent(ctx, messageId, plan, sent, at);
+}
+
+/** The tenant's feature keys that are on now (`callConnector` refuses a connector that is off). */
+async function tenantFeatures(tenantId: string): Promise<readonly string[]> {
+  const runtime = await platformApi().tenant_runtime(tenantId);
+  return runtime?.features ?? [];
 }
 
 /** The test channel's transport, when a test set one, else the registered adapter. */

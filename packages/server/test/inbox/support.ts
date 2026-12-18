@@ -20,6 +20,7 @@ import type { RecordRow, SchemaView } from '@erp/records';
 import { testIndexTable, testRecordTable } from '@erp/records/testing';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import { readFakeInboxSince, type StoredEmail } from '../../src/adapters/email.ts';
+import { createConnection, metaMessaging, whatsappCloud } from '../../src/connectors/index.ts';
 import { bindInbox, type InboxBindings, publishedSchema } from '../../src/inbox/binding.ts';
 import type { ChannelKind, NormalizedInbound } from '../../src/inbox/channels/contract.ts';
 import { sealChannelSecrets } from '../../src/inbox/channels/secrets.ts';
@@ -230,8 +231,8 @@ export async function addChannel(t: InboxTenant, kind: ChannelKind): Promise<Sta
 
 // ---- verified mailboxes (TINB2S16) ----
 
-/** The routes `addVerifiedEmailChannel` claimed, for `releaseFixtureRoutes`. */
-const fixtureRoutes: { tenantId: string; externalId: string }[] = [];
+/** The routes `addVerifiedEmailChannel` and `metaChannel` claimed, for `releaseFixtureRoutes`. */
+const fixtureRoutes: { tenantId: string; kind: ChannelKind; externalId: string }[] = [];
 
 /**
  * An email channel as a finished mailbox proof leaves it (TINB2S16): `active`, its passwords
@@ -258,7 +259,7 @@ export async function addVerifiedEmailChannel(
   );
   if (input.route !== false) {
     await platformApi().inbox_route_claim(t.tenantId, 'email', address, id);
-    fixtureRoutes.push({ tenantId: t.tenantId, externalId: address });
+    fixtureRoutes.push({ tenantId: t.tenantId, kind: 'email', externalId: address });
   }
   await inChange(t.db, (tx) =>
     tx.query(
@@ -279,11 +280,94 @@ export async function addVerifiedEmailChannel(
   return id;
 }
 
-/** Releases the routes `addVerifiedEmailChannel` claimed (a file's `afterAll`). */
+/** Releases the routes `addVerifiedEmailChannel` and `metaChannel` claimed (a file's `afterAll`). */
 export async function releaseFixtureRoutes(): Promise<void> {
   for (const route of fixtureRoutes.splice(0)) {
-    await platformApi().inbox_route_release(route.tenantId, 'email', route.externalId);
+    await platformApi().inbox_route_release(route.tenantId, route.kind, route.externalId);
   }
+}
+
+// ---- Meta channels (TINB2S04) ----
+
+/** The kinds of channel that send through a Meta connection. */
+export type MetaKind = 'whatsapp' | 'messenger' | 'instagram';
+
+/** A channel `metaChannel` made: the stage channel, its account id and its connection. */
+export interface MetaChannel extends StageChannel {
+  kind: MetaKind;
+  externalId: string;
+  connectionId: string;
+}
+
+/** The token sealed in a fixture connection: planted, so a test can look for it anywhere. */
+export const META_FIXTURE_TOKEN = 'EAAGplantedFixtureToken7c41d09e';
+
+/** A Graph account id (digits) no other test uses: the account ids are routes of one platform. */
+export const uniqueGraphId = (): string =>
+  `9${Date.now().toString().slice(-8)}${Math.floor(Math.random() * 1e6)
+    .toString()
+    .padStart(6, '0')}`;
+
+/**
+ * A Meta channel as the later procedures (TINB2S10) make it: a connection of the kind's connector
+ * (`whatsapp_cloud`, or `meta_messaging` for Messenger and Instagram) with the account ids in its
+ * settings and the token sealed (`createConnection`), the connector's feature granted, the channel
+ * row with `connection_id` and `external_id` the account id (the phone number id, the Page id or
+ * the Instagram account id), its settings repeating no account id, and its route claimed. The
+ * routes are released by `releaseFixtureRoutes`.
+ */
+export async function metaChannel(
+  t: { tenantId: string; db: TenantDb },
+  kind: MetaKind,
+  input: {
+    externalId: string;
+    /** WhatsApp: the business account (default a new id). */
+    businessAccountId?: string;
+    /** Instagram: the Page the account is linked to (default a new id). */
+    pageId?: string;
+    token?: string;
+    name?: string;
+  },
+): Promise<MetaChannel> {
+  const connector = kind === 'whatsapp' ? whatsappCloud : metaMessaging;
+  const token = input.token ?? META_FIXTURE_TOKEN;
+  const settings =
+    kind === 'whatsapp'
+      ? {
+          phoneNumberId: input.externalId,
+          businessAccountId: input.businessAccountId ?? uniqueGraphId(),
+        }
+      : kind === 'messenger'
+        ? { pageId: input.externalId }
+        : { pageId: input.pageId ?? uniqueGraphId(), instagramAccountId: input.externalId };
+  const secrets = kind === 'whatsapp' ? { accessToken: token } : { pageAccessToken: token };
+  await grantFeatures(t.tenantId, [connector.feature]);
+  const connectionId = newId();
+  await createConnection(
+    t.db,
+    { ...actor, requestId: newId() },
+    {
+      id: connectionId,
+      key: unique(`${kind}_`),
+      name: `${kind} connection`,
+      connector: connector.key,
+      settings,
+      secrets,
+    },
+    { features: [connector.feature] },
+  );
+  const id = newId();
+  await platformApi().inbox_route_claim(t.tenantId, kind, input.externalId, id);
+  fixtureRoutes.push({ tenantId: t.tenantId, kind, externalId: input.externalId });
+  await inChange(t.db, (tx) =>
+    tx.query(
+      `insert into tenant.inbox_channels
+         (tenant_id, id, kind, name, status, external_id, connection_id)
+       values ($1::uuid, $2::uuid, $3, $4, 'active', $5, $6::uuid)`,
+      [tx.tenantId, id, kind, input.name ?? `${kind} channel`, input.externalId, connectionId],
+    ),
+  );
+  return { id, kind, externalId: input.externalId, connectionId };
 }
 
 /** The verification messages the platform sent to `address` since `since` (the test provider). */

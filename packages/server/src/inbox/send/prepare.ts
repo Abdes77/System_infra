@@ -38,6 +38,8 @@ export interface SendChannel {
   kind: ChannelKind;
   status: string;
   externalId: string;
+  /** The connection the channel sends through (WhatsApp, Messenger, Instagram); else null. */
+  connectionId: string | null;
   settings: unknown;
   secretBox: unknown;
 }
@@ -245,10 +247,12 @@ async function readChannel(db: TenantDb, channelId: string): Promise<SendChannel
       kind: ChannelKind;
       status: string;
       external_id: string;
+      connection_id: string | null;
       settings: unknown;
       secret_box: unknown;
     }>(
-      `select kind, status, external_id, settings, secret_box from tenant.inbox_channels
+      `select kind, status, external_id, connection_id, settings, secret_box
+         from tenant.inbox_channels
         where tenant_id = $1::uuid and id = $2::uuid`,
       [tx.tenantId, channelId],
     ),
@@ -259,6 +263,7 @@ async function readChannel(db: TenantDb, channelId: string): Promise<SendChannel
         kind: row.kind,
         status: row.status,
         externalId: row.external_id,
+        connectionId: row.connection_id,
         settings: row.settings,
         secretBox: row.secret_box,
       }

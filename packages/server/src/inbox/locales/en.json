@@ -76,5 +76,24 @@
   },
   "widget": {
     "greeting": "Hi! How can we help you today?"
+  },
+  "whatsapp": {
+    "listButton": "Choose",
+    "listSection": "Options",
+    "contactUnnamed": "Contact",
+    "sharedContact": "Shared a contact: {list}",
+    "sharedContacts": "Shared contacts: {list}",
+    "notDelivered": "The message could not be delivered.",
+    "failure": {
+      "missing_credentials": "The WhatsApp number has no connection to send through.",
+      "media_unavailable": "Files cannot be sent on WhatsApp yet.",
+      "unsupported_message": "WhatsApp cannot send an email.",
+      "no_message_id": "WhatsApp took the message but named no message id.",
+      "connection_revoked": "WhatsApp refused the connection's token: connect the number again.",
+      "window_closed": "More than 24 hours have passed since the customer's last message: only an approved template may be sent.",
+      "passing": "WhatsApp could not take the message now; it is tried again.",
+      "lasting": "WhatsApp refused the message.",
+      "no_answer": "The message could not be sent through the number's connection."
+    }
   }
 }

@@ -3,6 +3,7 @@
 
 import { emailAdapter } from '../email/adapter.ts';
 import { inboxText } from '../text.ts';
+import { whatsappAdapter } from '../whatsapp/adapter.ts';
 import type { ChannelAdapter, ChannelKind } from './contract.ts';
 import { testChannelAdapter } from './test/adapter.ts';
 
@@ -33,3 +34,4 @@ export function resetChannelRegistryForTests(): void {
 // The built-in adapters.
 registerChannel(emailAdapter);
 registerChannel(testChannelAdapter);
+registerChannel(whatsappAdapter);
