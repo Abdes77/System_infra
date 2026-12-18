@@ -81,10 +81,10 @@
     "command": "pnpm kpi:k1",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 100.9,
-    "at": "2026-12-18T03:23:56.200Z",
+    "seconds": 121.6,
+    "at": "2026-12-18T07:52:18.445Z",
     "kpi": "K1",
-    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-FGZRU1/report.json\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK1: 0 leaks (1558 cases, 0 failed; tenant tables covered 68 of 68; tenant procedures covered 140 of 140; tenant jobs covered 32 of 32)"
+    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-qGCKv3/report.json\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK1: 0 leaks (1619 cases, 0 failed; tenant tables covered 70 of 70; tenant procedures covered 143 of 143; tenant jobs covered 32 of 32)"
   },
   {
     "id": "kpi:k2",
@@ -651,16 +651,16 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 3,
-    "at": "2026-12-18T06:06:57.170Z",
-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/script-sandbox/test/compile.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.7 s (closed 0, deleted 0 stale test tenants)\n\n Test Files  1 passed (1)\n      Tests  57 passed (57)\n   Start at  06:06:54\n   Duration  2.18s (tests 81%, import 12%, transform 5%, worker 1%)"
+    "at": "2026-12-18T07:52:21.455Z",
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/script-sandbox/test/compile.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.7 s (closed 182, deleted 0 stale test tenants)\n\n Test Files  1 passed (1)\n      Tests  57 passed (57)\n   Start at  07:52:19\n   Duration  2.18s (tests 81%, import 13%, transform 5%, worker 1%)"
   },
   {
     "id": "script-sandbox:limits",
     "command": "pnpm test packages/script-sandbox/test/local.test.ts packages/script-sandbox/test/config.test.ts",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 6.1,
-    "at": "2026-12-18T06:07:03.304Z",
-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/script-sandbox/test/local.test.ts packages/script-sandbox/test/config.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.7 s (closed 0, deleted 0 stale test tenants)\n\n Test Files  2 passed (2)\n      Tests  53 passed (53)\n   Start at  06:06:58\n   Duration  5.25s (tests 96%, import 3%, transform 1%)"
+    "seconds": 6,
+    "at": "2026-12-18T07:52:27.491Z",
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/script-sandbox/test/local.test.ts packages/script-sandbox/test/config.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.6 s (closed 0, deleted 0 stale test tenants)\n\n Test Files  2 passed (2)\n      Tests  53 passed (53)\n   Start at  07:52:22\n   Duration  5.19s (tests 96%, import 3%, transform 1%)"
   }
 ]
