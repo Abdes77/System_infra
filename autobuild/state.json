@@ -79,8 +79,14 @@
       "review": "none"
     },
     "T11DS07": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "done_at": "2026-12-18T11:44:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "T11DS08": {
       "status": "todo",
