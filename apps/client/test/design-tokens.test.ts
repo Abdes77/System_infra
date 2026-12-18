@@ -3,7 +3,7 @@
 // pack can change it on the root element at run time; and each shadow utility, with its
 // `--design-shadow-*` variable read as the pack's value, is exactly what a plain Tailwind build gives.
 // `compileStyles` and `utilityRule` are exported for later steps (TDSNS05).
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { compile } from 'tailwindcss';
 import { describe, expect, it } from 'vitest';
@@ -128,9 +128,11 @@ function sourceCandidates(): string[] {
     join(repoRoot, 'packages', 'blocks', 'src'),
     join(repoRoot, 'packages', 'blocks-staff', 'src'),
     join(repoRoot, 'packages', 'runtime', 'src'),
+    // An app without `src` (the API-only portal, T20A) compiles no screen source.
     ...readdirSync(appsDir, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
-      .map((entry) => join(appsDir, entry.name, 'src')),
+      .map((entry) => join(appsDir, entry.name, 'src'))
+      .filter((dir) => existsSync(dir)),
   ];
   const files = (dir: string): string[] =>
     readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
