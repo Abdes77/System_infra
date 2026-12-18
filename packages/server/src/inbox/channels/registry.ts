@@ -5,6 +5,7 @@ import { emailAdapter } from '../email/adapter.ts';
 import { instagramAdapter, messengerAdapter } from '../messenger/adapter.ts';
 import { inboxText } from '../text.ts';
 import { whatsappAdapter } from '../whatsapp/adapter.ts';
+import { widgetAdapter } from '../widget/adapter.ts';
 import type { ChannelAdapter, ChannelKind } from './contract.ts';
 import { testChannelAdapter } from './test/adapter.ts';
 
@@ -38,3 +39,4 @@ registerChannel(testChannelAdapter);
 registerChannel(whatsappAdapter);
 registerChannel(messengerAdapter);
 registerChannel(instagramAdapter);
+registerChannel(widgetAdapter);
