@@ -1620,3 +1620,51 @@ A field stays `filling` for long on a large record type.
 4. What users see meanwhile: new values at once in records they open and in lists; "field_not_ready"
    (shown as "being calculated") for filter, sort, grouping and totals on that field; `job` values
    with `stale: true`. Publishing and saving are not held back.
+
+## Tenant limits
+
+The fair-use limits of track T06C (`docs/ARCHITECTURE.md`, "Tenant limits (track T06C)") start in
+`observe`: they refuse nothing and count what they would have refused as `over.<key>` metrics in
+`platform.usage_daily`. The staff screens are not built yet (`autobuild/UI_DEFERRED.md`); the
+procedures below are.
+
+**Read the limits report.**
+
+1. Staff procedure `limits.report { days }` (admin API, permission `usage.read`; `days` a whole
+   number 1 to 30): one row per tenant and limit key with `over` (the sum of the days), `lastDay`,
+   the tenant's `name` and `planKey`, most first, at most 500 rows. `days` outside 1 to 30 answers
+   `VALIDATION`.
+2. For one tenant, `usage.daily` lists every metric of each day, the `over.*` ones included.
+3. Read `over.db.concurrent` with care: in `observe` one request that would have waited can be
+   counted twice (once by the front door, once by the database cap).
+
+**Raise one tenant's limit.**
+
+1. `overrides.setLimit { tenantId, key, value }` (permission `plans.write`) with one of the keys
+   `rate.tenant`, `rate.user`, `rate.key`, `rate.portal`, `db.concurrent`, `records.count`,
+   `storage.bytes`, `ai.tokens_month`, `import.rows` and a whole number above zero (a `storage.bytes`
+   value above 2 GiB is accepted).
+2. The change reaches the request path within the tenant-state cache time (30 s) and the job runner
+   at the tenant's next run.
+3. `value: null` takes the override off; the plan's value (or the default) applies again.
+
+**Spare or enforce one tenant.** `overrides.setLimit` with key `limits.enforce`: `1` enforces that
+tenant's limits, `0` keeps it in `observe` even after `LIMITS_ENFORCE=1`; `null` leaves it to
+`LIMITS_ENFORCE` again.
+
+**Switch everyone to `enforce`.** Set `LIMITS_ENFORCE=1` in the client API and the worker hosting
+projects and redeploy. Do it only after the `docs/HUMAN_TODO.md` items of track T06C (the two weeks
+of readings, the import dialog, the front-door decision). What then changes, for each tenant
+without its own `limits.enforce`:
+
+- a request over `rate.tenant` or `rate.user` answers `429 RATE_LIMITED` with `Retry-After` and
+  the `RateLimit-*` headers;
+- a transaction or request over `db.concurrent` waits up to 2 s, then answers `429 TENANT_BUSY`
+  (`Retry-After: 1`); a job refused so is queued again after 1 s without using an attempt;
+- a procedure that would pass a quota with a value (`records.count`, `storage.bytes`,
+  `ai.tokens_month`) answers `402 QUOTA_EXCEEDED` `{ key, used, limit }`;
+- `records.importCsv` refuses a file of more than 200 rows with `use_import_start`
+  (`records.importStart` must be used);
+- the client app retries a refused read twice and shows one toast for a refused write.
+
+To go back, unset `LIMITS_ENFORCE` (or set it to anything but `1`) and redeploy.
