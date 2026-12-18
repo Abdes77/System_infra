@@ -486,6 +486,8 @@ const BEFORE: Record<string, string> = {
     'c12b30782eab915baca84310f42c189da20606f5c32399264020bd11ccff41fe',
   'v2/tenant-theme-modal.json': 'cde27ebff6135ce29cb1a38a1c2996ee0cf01d6f204f7f3ebc5c8e892b3d7e49',
   'v2/tenant-workflows.json': '4dae959f5d9325e2a4b65dc241b9e685f4ea083acd022ac2f3041619547b8c72',
+  // Part 9: views only, and no feature is on, so it resolves as its template.
+  'v2/tenant-views.json': '4dae959f5d9325e2a4b65dc241b9e685f4ea083acd022ac2f3041619547b8c72',
 };
 const BEFORE_USER = '0190f12c-0000-7000-8000-0000000000aa';
 

@@ -199,6 +199,10 @@ export const FEATURES = [
     description:
       "Use the app without a connection: an enrolled device keeps the tenant's working sets and the user's changes for a set number of days and sends the changes when the connection returns; off unless granted",
   },
+  {
+    key: 'views.core',
+    description: 'Saved views over one record type, used by blocks; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

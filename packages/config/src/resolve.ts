@@ -20,6 +20,7 @@ import {
   effectivePolicy,
   type FormulaPlace,
   formulaReadsHidden,
+  SYSTEM_FIELDS,
   type TypePolicy,
 } from '@erp/records/model';
 import type {
@@ -34,10 +35,11 @@ import type {
   ResolvedPage,
   ResolvedRecordType,
   ResolvedRole,
+  ResolvedView,
 } from './contract.ts';
 import { effectiveConfig, rolesOf, toSchemaView } from './format/index.ts';
 import { byCodeUnit } from './format/issues.ts';
-import { conditionFields } from './format/refs.ts';
+import { conditionFields, viewFieldRefs } from './format/refs.ts';
 
 type Of<K extends LiveObject['kind']> = Extract<LiveObject, { kind: K }>;
 
@@ -265,6 +267,49 @@ const hasFormulas = (objects: readonly LiveObject[]): boolean =>
       : o.kind === 'record_type' && (o.body.rules?.length ?? 0) > 0,
   );
 
+/** The feature without which no view is given (§5.11, design part 9, 2.36). */
+const VIEWS_FEATURE = 'views.core';
+
+/**
+ * §5.11 (design part 9, 2.36): the views a user is given, by key, then id. A live view is kept when
+ * its `roles`, if any, name a held role, its `typeId` is a record type kept for the user (§5.8), and
+ * every field `viewFieldRefs` lists for it (sort, columns, grouping, measures, the filter's
+ * operands) is a system field or one of that type's `fields`: live, of that type and not hidden
+ * from the user. A view that names a hidden field is not given at all, so its condition never
+ * tells what such a field holds. A kept view is its body as stored, without `roles`.
+ */
+function resolveViews(
+  views: readonly Of<'view'>[],
+  recordTypes: readonly ResolvedRecordType[],
+  held: ReadonlySet<string>,
+): ResolvedView[] {
+  const shownOf = new Map(recordTypes.map((t) => [t.id, new Set(t.fields.map((f) => f.id))]));
+  const kept: ResolvedView[] = [];
+  for (const view of [...views].sort(byKeyThenId)) {
+    const { name, typeId, filter, sort, columns, groupBy, thenBy, measures, roles } = view.body;
+    if (roles !== undefined && !roles.some((r) => held.has(r))) continue;
+    const shown = shownOf.get(typeId);
+    if (shown === undefined) continue;
+    const named = viewFieldRefs(view.body);
+    if (!named.every(({ field }) => Object.hasOwn(SYSTEM_FIELDS, field) || shown.has(field))) {
+      continue;
+    }
+    kept.push({
+      id: view.id,
+      key: view.key,
+      name,
+      typeId,
+      ...(filter === undefined ? {} : { filter }),
+      ...(sort === undefined ? {} : { sort }),
+      ...(columns === undefined ? {} : { columns }),
+      ...(groupBy === undefined ? {} : { groupBy }),
+      ...(thenBy === undefined ? {} : { thenBy }),
+      ...(measures === undefined ? {} : { measures }),
+    });
+  }
+  return kept;
+}
+
 /** configuration.md §5: what one user sees. */
 export function resolveConfig(
   input: ConfigInput,
@@ -339,6 +384,11 @@ export function resolveConfig(
     .sort(byKeyThenId)
     .map((r) => ({ id: r.id, key: r.key, name: r.body.name }));
 
+  // §5.11
+  const views = features.has(VIEWS_FEATURE)
+    ? resolveViews(ofKind(objects, 'view'), recordTypes, held)
+    : [];
+
   return {
     recordTypes,
     navigation,
@@ -347,5 +397,6 @@ export function resolveConfig(
     heldRoleIds,
     grants,
     ...(homePageId === undefined ? {} : { homePageId }),
+    ...(views.length === 0 ? {} : { views }),
   };
 }
