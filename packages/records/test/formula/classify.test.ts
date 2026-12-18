@@ -7,11 +7,12 @@
 // input unchanged; and through `createRecordStore` on both storage settings: a hidden computed
 // field is absent from `get` and `list` rows, a filter or a sort on it is `unknown_field`, and a
 // value sent for a computed field is dropped, also under `systemPolicy()`.
+// T07D close: a field whose number pattern is dated by, or counted per, a hidden field is hidden.
 import { getTenantDb, type TenantDb, type TestTenant, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import * as dbTesting from '@erp/db/testing';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type {
   AccessPolicy,
   AccessRule,
@@ -23,9 +24,22 @@ import type {
 import { effectivePolicy as fromClassify } from '../../src/formula/classify.ts';
 import { formulaHash, plansOf } from '../../src/formula/server.ts';
 import { createRecordStore, type RecordStore } from '../../src/index.ts';
-import { effectivePolicy } from '../../src/model/index.ts';
+import { effectivePolicy, formulaReadsHidden } from '../../src/model/index.ts';
 import { systemPolicy } from '../../src/system.ts';
 import { insertRawRecord, sampleSchema } from '../../src/testing.ts';
+
+/** The calls of `plansOf` (the real one, counted): number patterns alone are no formula work. */
+const planCalls = vi.hoisted(() => ({ n: 0 }));
+vi.mock('../../src/formula/plans.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/formula/plans.ts')>();
+  return {
+    ...real,
+    plansOf: (schema: SchemaView) => {
+      planCalls.n += 1;
+      return real.plansOf(schema);
+    },
+  };
+});
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const f = (n: number, key: string, type: string, more: Partial<FieldDef> = {}): FieldDef =>
@@ -273,6 +287,117 @@ describe('effectivePolicy: hidden is inherited (§3.10)', () => {
     const out = effectivePolicy(policy, plain);
     expect(out).toEqual(policy);
     expect(out).not.toBe(policy);
+  });
+
+  it('T07D close: a number pattern dated by or counted per a hidden field hides its number field', () => {
+    const issued = id(70);
+    const kind = id(71);
+    const byIssued = id(72);
+    const byKind = id(73);
+    const plain = id(74);
+    const overNumber = id(75);
+    const numbered = (withComputed: boolean): SchemaView => ({
+      types: SCHEMA.types.map((t) =>
+        t.id !== INVOICE
+          ? { ...t, fields: t.fields.filter((x) => !x.computed) }
+          : {
+              ...t,
+              fields: [
+                ...t.fields.filter((x) => !x.computed),
+                f(70, 'issued', 'date'),
+                f(71, 'kind', 'choice', { options: [{ id: 'a' }, { id: 'b' }] }),
+                f(72, 'by_issued', 'text', {
+                  autoNumber: { pattern: 'I-{YYYY}-{seq}', dateFieldId: issued },
+                }),
+                f(73, 'by_kind', 'text', { autoNumber: { pattern: 'K-{seq}', perFieldId: kind } }),
+                f(74, 'plain', 'text', { autoNumber: { pattern: 'P-{YYYY}-{seq}' } }),
+                ...(withComputed ? [computed(75, 'c_num', 'number', 'LEN(by_issued)')] : []),
+              ],
+            },
+      ),
+    });
+    // Without a computed field in the schema too.
+    const schema = numbered(false);
+    expect(addedOnInvoice(policyOf(), schema)).toEqual([]);
+    expect(addedOnInvoice(policyOf({ [INVOICE]: { hidden: [issued] } }), schema)).toEqual([
+      byIssued,
+    ]);
+    expect(addedOnInvoice(policyOf({ [INVOICE]: { hidden: [kind] } }), schema)).toEqual([byKind]);
+    expect(addedOnInvoice(policyOf({ [INVOICE]: { read: DENY } }), schema)).toEqual(
+      sorted(byIssued, byKind),
+    );
+    // A computed field over such a number is hidden in turn; the number is not read-only.
+    const withComputed = numbered(true);
+    const out = effectivePolicy(policyOf({ [INVOICE]: { hidden: [issued] } }), withComputed);
+    expect(out.types[INVOICE]?.hidden).toEqual([issued, byIssued, overNumber]);
+    expect(out.types[INVOICE]?.readonly).toEqual([overNumber]);
+    expect(out.types[INVOICE]?.hidden).not.toContain(plain);
+    // `systemPolicy()` hides nothing.
+    expect(effectivePolicy(systemPolicy(), withComputed).all?.hidden).toEqual([]);
+  });
+
+  it("T07D close: number patterns alone are no formula work, and only a field of the number's own type counts", () => {
+    const issued = id(80);
+    const lineDate = id(81);
+    const byIssued = id(82);
+    const byLine = id(83);
+    const schema: SchemaView = {
+      types: SCHEMA.types.map((t) => {
+        const plain = t.fields.filter((x) => !x.computed);
+        if (t.id === LINE) return { ...t, fields: [...plain, f(81, 'line_date', 'date')] };
+        if (t.id !== INVOICE) return { ...t, fields: plain };
+        return {
+          ...t,
+          fields: [
+            ...plain,
+            f(80, 'issued', 'date'),
+            f(82, 'by_issued', 'text', {
+              autoNumber: { pattern: 'I-{YYYY}-{seq}', dateFieldId: issued },
+            }),
+            // Names a field of another type: the store dates it by creation (`patternDay` reads
+            // the record's own values), so that field's value never reaches this number.
+            f(83, 'by_line', 'text', {
+              autoNumber: { pattern: 'L-{YYYY}-{seq}', dateFieldId: lineDate },
+            }),
+          ],
+        };
+      }),
+    };
+    const hidesBoth = policyOf({ [INVOICE]: { hidden: [issued] }, [LINE]: { hidden: [lineDate] } });
+    const before = planCalls.n;
+    expect(addedOnInvoice(hidesBoth, schema)).toEqual([byIssued]);
+    expect(effectivePolicy(hidesBoth, schema).types[INVOICE]?.hidden).not.toContain(byLine);
+    expect(addedOnInvoice(policyOf({ [LINE]: { read: DENY } }), schema)).toEqual([]);
+    // `resolveConfig` builds this for such a stack and asks it nothing: no plan is made.
+    const ask = formulaReadsHidden(effectivePolicy(hidesBoth, schema), schema);
+    expect(planCalls.n - before, 'plansOf calls').toBe(0);
+    // The counter sees formula work: the first question plans.
+    expect(ask(INVOICE, 'default', issued)).toBe(true);
+    expect(planCalls.n - before).toBeGreaterThan(0);
+
+    // A number dated by a computed date over the hidden date is hidden in the fixpoint, also when
+    // it comes before that computed field in the list.
+    const byComputed = id(84);
+    const dueC = id(85);
+    const withComputedDate: SchemaView = {
+      types: schema.types.map((t) =>
+        t.id !== INVOICE
+          ? t
+          : {
+              ...t,
+              fields: [
+                f(84, 'by_due_c', 'text', {
+                  autoNumber: { pattern: 'C-{YYYY}-{MM}-{seq}', dateFieldId: dueC },
+                }),
+                ...t.fields,
+                computed(85, 'due_c', 'date', 'issued'),
+              ],
+            },
+      ),
+    };
+    expect(plansOf(withComputedDate).types.get(INVOICE)?.computed.get(dueC)).toBeDefined();
+    expect(addedOnInvoice(hidesBoth, withComputedDate)).toEqual(sorted(byIssued, byComputed, dueC));
+    expect(addedOnInvoice(policyOf(), withComputedDate)).toEqual([]);
   });
 
   it('a formula that does not plan hides its field from every policy that hides something', () => {

@@ -3,6 +3,8 @@
 // it is hidden for a policy when one of its inputs is hidden for it, directly, through another
 // computed field or through a relation (a `via` path or a rollup) whose target field is hidden
 // or whose target type the policy may not read. Every computed field is read-only for everyone.
+// A field whose number pattern is dated by, or counted per, a hidden field (`autoNumber.dateFieldId`,
+// `perFieldId`) is hidden in the same way, since the number shows parts of that value.
 // `createRecordStore` applies it to the policy it is given, so every read, filter, sort, total,
 // export, search and history call sees the same result. Row conditions (`read.when`) of the
 // records a formula reads are never inherited (decision 017): only type-level and field-level
@@ -88,6 +90,18 @@ function withAdded(list: unknown, more: Iterable<string>): string[] {
     out.push(id);
   }
   return out;
+}
+
+/**
+ * The fields a number pattern reads (records.md §3.1): the `dateFieldId` its date parts come from
+ * and the `perFieldId` whose value scopes its counter. Their values show through the number (the
+ * year, month or day of the date; where the counter restarts), so a field whose `autoNumber` names
+ * a hidden one is hidden with it (permissions.md §3.10).
+ */
+function numberReads(field: SchemaView['types'][number]['fields'][number]): string[] {
+  const auto = field.autoNumber;
+  if (typeof auto !== 'object' || auto === null) return [];
+  return [auto.dateFieldId, auto.perFieldId].filter((id): id is string => typeof id === 'string');
 }
 
 /** What a formula that does not plan reads: unknown, so hidden from a policy that hides anything. */
@@ -176,8 +190,12 @@ export function formulaReadsHidden(
   schema: SchemaView,
 ): (typeId: string, place: FormulaPlace, id: string) => boolean {
   const seen = visibilityOf(policy, schema.types);
-  const plans = plansOf(schema);
+  // Planned on the first question only: `resolveConfig` asks for this whenever a stack has a
+  // formula or a number pattern that names a field, and a stack whose only such settings are
+  // number patterns asks no question, so it does no formula work (T07D close).
+  let plans: ReturnType<typeof plansOf> | undefined;
   return (typeId, place, id) => {
+    plans ??= plansOf(schema);
     const typePlans = plans.types.get(typeId);
     const plan =
       place === 'rule'
@@ -189,7 +207,8 @@ export function formulaReadsHidden(
 
 /**
  * The policy as the record store applies it (permissions.md §3.10): for every type policy (the
- * entries of `types` and `all`) every computed field that reads a hidden field joins `hidden`,
+ * entries of `types` and `all`) every computed field that reads a hidden field, and every field
+ * whose `autoNumber` names a hidden field as `dateFieldId` or `perFieldId`, joins `hidden`,
  * and every computed field joins `readonly`. A new object; `policy` is not changed; applying it
  * twice gives the same result. It only ever adds to `hidden` and `readonly`, so it never widens a
  * policy. A computed field whose formula does not plan is hidden from every policy that hides
@@ -198,10 +217,12 @@ export function formulaReadsHidden(
 export function effectivePolicy(policy: AccessPolicy, schema: SchemaView): AccessPolicy {
   const types = schema.types;
   const hasComputed = types.some((t) => t.fields.some((f) => f.computed !== undefined));
-  if (!hasComputed) return { ...policy, types: { ...policy.types } };
+  const hasNumberReads = types.some((t) => t.fields.some((f) => numberReads(f).length > 0));
+  if (!hasComputed && !hasNumberReads) return { ...policy, types: { ...policy.types } };
 
   const { ownerOf, hiddenOf, entryOf, readsHidden, targetOf } = visibilityOf(policy, types);
-  const plans = plansOf(schema);
+  // A schema whose only reads are number patterns needs no plan.
+  const plans = hasComputed ? plansOf(schema) : undefined;
 
   // A fixpoint: a computed field over a hidden computed field (on any type) is hidden in turn.
   const added = new Map<TypePolicy, string[]>();
@@ -212,14 +233,22 @@ export function effectivePolicy(policy: AccessPolicy, schema: SchemaView): Acces
       const entry = entryOf(type.id);
       if (entry === undefined) continue;
       const set = hiddenOf(entry);
-      const typePlans = plans.types.get(type.id);
+      const typePlans = plans?.types.get(type.id);
       for (const field of type.fields) {
-        if (field.computed === undefined || set.has(field.id)) continue;
-        if (ownerOf.get(field.id) !== type.id) continue;
-        const planned = typePlans?.computed.get(field.id);
-        const hide = readsHidden(
-          planned === undefined ? UNPLANNED : readsOf(planned.plan, targetOf),
-        );
+        if (set.has(field.id) || ownerOf.get(field.id) !== type.id) continue;
+        let hide: boolean;
+        if (field.computed !== undefined) {
+          const planned = typePlans?.computed.get(field.id);
+          hide = readsHidden(planned === undefined ? UNPLANNED : readsOf(planned.plan, targetOf));
+        } else {
+          // A number pattern dated by, or counted per, a hidden field of its own type (T07D
+          // close): the store reads both on the record's own values, so an id of another type,
+          // or of no field, never reaches the number (it is dated by creation).
+          const named = numberReads(field).filter((id) => ownerOf.get(id) === type.id);
+          hide =
+            named.length > 0 &&
+            readsHidden({ fields: new Set(named), types: new Set(), opaque: false });
+        }
         if (!hide) continue;
         set.add(field.id);
         const list = added.get(entry) ?? [];

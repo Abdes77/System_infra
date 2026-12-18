@@ -344,3 +344,121 @@ describe('resolveConfig with computed fields (configuration.md §5.5, §5.8)', (
     expect(resolveConfig(input, roles, user)).toEqual(second);
   });
 });
+
+// T07D close: a number pattern dated by, or counted per, a field hidden from the user
+// (`autoNumber.dateFieldId`, `perFieldId`; records.md §3.1) shows parts of that field's value in
+// the number. The number field is hidden from that user exactly like a computed field over a hidden
+// input (permissions.md §3.10), so neither the hidden field's id nor the number reaches the browser.
+const INV = id('600');
+const N = {
+  issued: id('601'),
+  due: id('602'),
+  region: id('603'),
+  byIssued: id('604'),
+  byRegion: id('605'),
+  byDue: id('606'),
+  plain: id('607'),
+  numLen: id('608'),
+};
+const NROLE = { noDate: id('650'), noRegion: id('651'), admin: id('652') };
+const invRole = (roleId: string, key: string, fields: Record<string, string>) =>
+  ({
+    id: roleId,
+    kind: 'role',
+    key,
+    rev: 1,
+    body: { name: name(key), grants: {}, rules: { [INV]: { ...ALL, fields } } },
+  }) as ConfigObject;
+/** A stack whose only formula-like settings are number patterns; `more` adds objects. */
+const numberObjects = (more: ConfigObject[] = []): ConfigObject[] => [
+  recordType(INV, 'invoice'),
+  field(N.issued, INV, 'issued', { type: 'date' }),
+  field(N.due, INV, 'due', { type: 'date' }),
+  field(N.region, INV, 'region', {
+    type: 'choice',
+    options: [
+      { id: 'north', label: name('North') },
+      { id: 'south', label: name('South') },
+    ],
+  }),
+  field(N.byIssued, INV, 'by_issued', {
+    type: 'text',
+    autoNumber: { pattern: 'INV-{YYYY}-{MM}-{seq:4}', dateFieldId: N.issued },
+  }),
+  field(N.byRegion, INV, 'by_region', {
+    type: 'text',
+    autoNumber: { pattern: 'R-{seq:4}', perFieldId: N.region },
+  }),
+  field(N.byDue, INV, 'by_due', {
+    type: 'text',
+    autoNumber: { pattern: 'D-{YYYY}-{seq:4}', dateFieldId: N.due },
+  }),
+  field(N.plain, INV, 'plain', { type: 'text', autoNumber: { pattern: 'P-{YYYY}-{seq:4}' } }),
+  invRole(NROLE.noDate, 'no_date', { [N.issued]: 'hidden' }),
+  invRole(NROLE.noRegion, 'no_region', { [N.region]: 'hidden' }),
+  {
+    id: NROLE.admin,
+    kind: 'role',
+    key: 'inv_admin',
+    rev: 1,
+    body: { name: name('inv_admin'), grants: { customize: true }, rules: { [INV]: ALL } },
+  } as ConfigObject,
+  ...more,
+];
+
+describe('resolveConfig with number patterns over hidden fields (T07D close)', () => {
+  it('a number dated by a hidden date field is in no field list, and no string names the date field', () => {
+    const r = resolve([NROLE.noDate], inputOf(numberObjects()));
+    const inv = typeOf(r, INV);
+    expect(fieldIds(inv)).toEqual([N.due, N.region, N.byRegion, N.byDue, N.plain]);
+    const text = JSON.stringify(r.recordTypes);
+    for (const gone of [N.issued, N.byIssued]) expect(text, gone).not.toContain(gone);
+    // The numbers over visible fields keep their pattern as stored.
+    expect(inv.fields.find((f) => f.id === N.byDue)?.autoNumber).toEqual({
+      pattern: 'D-{YYYY}-{seq:4}',
+      dateFieldId: N.due,
+    });
+    expect(inv.fields.find((f) => f.id === N.byRegion)?.autoNumber).toEqual({
+      pattern: 'R-{seq:4}',
+      perFieldId: N.region,
+    });
+  });
+
+  it('a number counted per a hidden field is in no field list, and no string names that field', () => {
+    const r = resolve([NROLE.noRegion], inputOf(numberObjects()));
+    const inv = typeOf(r, INV);
+    expect(fieldIds(inv)).toEqual([N.issued, N.due, N.byIssued, N.byDue, N.plain]);
+    const text = JSON.stringify(r.recordTypes);
+    for (const gone of [N.region, N.byRegion]) expect(text, gone).not.toContain(gone);
+  });
+
+  it('the administrator sees every number field with its pattern as stored', () => {
+    const inv = typeOf(resolve([NROLE.admin], inputOf(numberObjects())), INV);
+    expect(fieldIds(inv)).toEqual([
+      N.issued,
+      N.due,
+      N.region,
+      N.byIssued,
+      N.byRegion,
+      N.byDue,
+      N.plain,
+    ]);
+    expect(inv.fields.find((f) => f.id === N.byIssued)).toMatchObject({
+      readonly: false,
+      autoNumber: { pattern: 'INV-{YYYY}-{MM}-{seq:4}', dateFieldId: N.issued },
+    });
+  });
+
+  it('a computed field over a number hidden in turn is hidden too; one over a visible number is kept', () => {
+    const more = [
+      field(N.numLen, INV, 'num_len', computed('LEN(by_issued)')),
+      field(id('609'), INV, 'due_len', computed('LEN(by_due)')),
+    ];
+    const hiddenView = typeOf(resolve([NROLE.noDate], inputOf(numberObjects(more))), INV);
+    expect(fieldIds(hiddenView)).not.toContain(N.numLen);
+    expect(JSON.stringify(hiddenView)).not.toContain(N.numLen);
+    expect(fieldIds(hiddenView)).toContain(id('609'));
+    const regionView = typeOf(resolve([NROLE.noRegion], inputOf(numberObjects(more))), INV);
+    expect(fieldIds(regionView)).toEqual(expect.arrayContaining([N.byIssued, N.numLen]));
+  });
+});

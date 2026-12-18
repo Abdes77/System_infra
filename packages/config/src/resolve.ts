@@ -4,7 +4,8 @@
 // Step T07DS15: the policy is made effective (`effectivePolicy`, permissions.md §3.10) before the
 // record types are resolved, so a computed field over a hidden input is in no field list, every
 // computed field is read-only, and no default, show-when condition or rule whose formula reads a
-// hidden field or a type the policy may not read reaches the browser (§5.5, §5.8).
+// hidden field or a type the policy may not read reaches the browser (§5.5, §5.8). A field whose
+// number pattern is dated by, or counted per, a hidden field is hidden in the same way (T07D close).
 import {
   buildAccessPolicy,
   grantsOf,
@@ -249,13 +250,18 @@ function resolveNavigation(
   return (childrenOf.get(undefined) ?? []).map(build);
 }
 
-/** Whether a live field has a formula (computed, default, show-when) or a type has rules. */
+/**
+ * Whether a live field has a formula (computed, default, show-when) or a number pattern that names
+ * another field (`autoNumber.dateFieldId`, `perFieldId`), or a type has rules.
+ */
 const hasFormulas = (objects: readonly LiveObject[]): boolean =>
   objects.some((o) =>
     o.kind === 'field'
       ? o.body.computed !== undefined ||
         o.body.defaultValue !== undefined ||
-        o.body.showWhen !== undefined
+        o.body.showWhen !== undefined ||
+        o.body.autoNumber?.dateFieldId !== undefined ||
+        o.body.autoNumber?.perFieldId !== undefined
       : o.kind === 'record_type' && (o.body.rules?.length ?? 0) > 0,
   );
 
@@ -276,7 +282,8 @@ export function resolveConfig(
   // Only the id: the result is cached per held roles (`loader.ts`), so it never depends on a
   // user's attributes; a rule that uses them is opaque (§5.8).
   // Then made effective (permissions.md §3.10) when the stack has formulas: a computed field over a
-  // hidden input is hidden, every computed field read-only. Without formulas it is the same.
+  // hidden input is hidden, every computed field read-only, and a number pattern over a hidden
+  // field hides its number field. Without formulas it is the same.
   const built = buildAccessPolicy(heldRoles, { id: user.id });
   const schema = hasFormulas(objects) ? toSchemaView(effective) : undefined;
   const policy = schema === undefined ? built : effectivePolicy(built, schema);
