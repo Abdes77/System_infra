@@ -2,7 +2,7 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-11T10:33:43Z",
-  "runner": "016VpDmoJZyfZKKA7Kx7JMrm",
+  "runner": "016VpDmmVVFCQm8fLGDx3LCA",
   "lean": true,
   "current": {
     "id": "TDSNS14a",
@@ -164,9 +164,9 @@
     "TDSNS14a",
     "TDSNS14b"
   ],
-  "watchdog": "trig_011MG97bH3DkkjDiQKBjHTe6",
+  "watchdog": null,
   "runner_started_at": "2026-12-11T10:33:54Z",
-  "taken_over_at": "2026-12-18T04:53:14Z",
+  "taken_over_at": "2026-12-18T05:15:16Z",
   "last_failure": {
     "id": "TDSNS14a",
     "phase": "build",
