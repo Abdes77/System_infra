@@ -142,7 +142,7 @@ already checked out. Before any database command: `pg_ctlcluster 16 main start`.
    file's "Rules that keep parallel tracks from colliding" and "What never happens",
    `autobuild/kit/plan.example.json`, `autobuild/kit/step-brief.md`, and the code it will
    change. It writes `autobuild/plan.json` (`project` `erp-final-<track id>`, `branch` the
-   track's branch, `verify` `pnpm verify`, `verify_timeout_s` 900, `max_attempts` 4, `models`
+   track's branch, `verify` `pnpm verify`, `verify_timeout_s` 1000, `max_attempts` 4, `models`
    the four tiers) and one brief per step in `autobuild/steps/`. It does not edit
    `autobuild/RULES.md`. It runs `node autobuild/ab.mjs validate` until there are no errors.
    Rules on top of the planning guide:
@@ -459,3 +459,18 @@ requests into main. Its tracks have state `external` and `owner: "chain-b"` in `
 chain never starts, plans or merges them. Chain B cannot message this chain: coordinate only
 through git. When main contains a chain B track's work, set that track to `merged` here so the
 needs of other tracks see it. None of the 15 December scope needs a chain B track.
+
+## Start before TVSP merges (owner, 17 December 2026)
+
+The part 37 modules start without waiting for TVSP. Each plans and builds, merges main before its
+first verify gate, and if TVSP is still not in main at that gate pauses cleanly (no retries used,
+no limit raised, nothing skipped), keeps the step's work as a patch and tells the chain session. It
+resumes as soon as TVSP merges. This replaces the section "Part 37 modules wait for TVSP".
+
+## Scope from 17 December 2026 (owner)
+
+The scope is the 15 December list plus the scaling groups TS6A–TS6E, TS7A–TS7F, TS9A, TS9M,
+TS9B, TS9C, TS10A, TS10S and TS10B, started as needs are met and places free (`max_running` 14).
+Accounting (parts 14–18), the chain B tracks and TCH stay out. Tracks that need a chain B track
+(T06A, T11A, T11F) wait until main has it. Order among the startable scaling tracks: TS7D, TS9M,
+TS6A, TS7A, TS9A, TS10A.

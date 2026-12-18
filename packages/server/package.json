@@ -49,7 +49,8 @@
     "imapflow": "catalog:",
     "nodemailer": "catalog:",
     "postal-mime": "catalog:",
-    "libphonenumber-js": "catalog:"
+    "libphonenumber-js": "catalog:",
+    "@erp/settings-registry": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "catalog:",

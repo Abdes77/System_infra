@@ -6,8 +6,8 @@ I reviewed the track on Opus at high. I started fresh and saw none of the earlie
 
 The review found two defects. Both are low and both are now repaired. Each has a test that fails without its repair:
 
-- **F-29:** a person's edit or archive could be overwritten by an extraction running at the same moment.
-- **F-30:** a crawl slice could read past its 16 MiB.
+- **F-32:** a person's edit or archive could be overwritten by an extraction running at the same moment.
+- **F-33:** a crawl slice could read past its 16 MiB.
 
 There is no duplicate of code that already exists on main, so there is no MUST. No finding of medium or higher was left open.
 
@@ -49,14 +49,14 @@ All three cases assert what their titles say. None needed changing.
    - A source left `queued` or `crawling` for 30 minutes counts as dead in both the SQL and the procedure.
    - The daily cap is keyed by `siteHosts(host)[0]`.
    - `again` creates a new queue job with fresh attempts (`packages/jobs/src/run.ts`), so a long crawl never reaches its last attempt by accident.
-   - **Defect F-30 (low), repaired.** The byte limit counted the whole per-call answer limit only for `response_too_large`. A call cut off by `timeout` or `connect_failed` after reading part of its answer counted nothing, so a slice could read past 16 MiB. Those codes now count the whole limit (`BYTES_READ_ON_ERROR`).
+   - **Defect F-33 (low), repaired.** The byte limit counted the whole per-call answer limit only for `response_too_large`. A call cut off by `timeout` or `connect_failed` after reading part of its answer counted nothing, so a slice could read past 16 MiB. Those codes now count the whole limit (`BYTES_READ_ON_ERROR`).
 4. **Quote checks and store rules.**
    - `verifyFacts` keeps a fact only when its quote is on the page, it does not read as an instruction, and its money figures are on the page.
    - It also enforces the table's limits on title, content and quote. With the 84-character key and the 300-character page URL, no table check can break.
    - Manual and import facts win by category and title; any fact wins by its text.
    - The 500 cap is held by the knowledge lock in every write that adds an active fact.
    - Extraction codes stay on the page row.
-   - **Defect F-29 (low), repaired.** `storeWebsiteFacts` read `edited_by` and later updated the fact by id alone. A person's edit or archive that committed between the read and the update was overwritten by the crawl's text. The update now repeats `edited_by is null` and returns the row, so PostgreSQL re-checks the newest version after waiting; when no row comes back the fact counts as `kept`.
+   - **Defect F-32 (low), repaired.** `storeWebsiteFacts` read `edited_by` and later updated the fact by id alone. A person's edit or archive that committed between the read and the update was overwritten by the crawl's text. The update now repeats `edited_by is null` and returns the row, so PostgreSQL re-checks the newest version after waiting; when no row comes back the fact counts as `kept`.
 5. **Prompt text as data.**
    - The page text, title, description and URL appear only inside the one `<page>` block, with `<` and `>` neutralised and the URL's `"` replaced.
    - The system prompt is fixed, there is one forced tool `record_facts`, and `askForFacts` makes one call with no loop of its own.
@@ -98,26 +98,26 @@ Other low observations, not repaired and recorded in `docs/DECISIONS.md`:
 - **`pnpm verify` exits 0.** Run in the background after the repairs:
   - `Test Files 905 passed | 17 skipped (922)`, `Tests 32690 passed | 30 skipped`, `verify: ok in 708.1 s`, `verify exit=0`.
   - `pnpm check` was run again after the last document edits: `check ok: layout, pins, … findings, notify-only, egress-only, …`, exit 0.
-- **The three findings checks exit 0** (after `node tools/checks/findings.mjs --report --write`, which wrote `Security: 30 findings, 24 closed by a test, 5 accepted, 1 open (F-18)` and the F-29 and F-30 rows into `docs/BUILD_REPORT.md`):
+- **The three findings checks exit 0** (after `node tools/checks/findings.mjs --report --write`, which wrote `Security: 30 findings, 24 closed by a test, 5 accepted, 1 open (F-18)` and the F-32 and F-33 rows into `docs/BUILD_REPORT.md`):
   - `--closed TKNWS11`: `findings ok: every finding of TKNWS11 is closed by its test`
   - `--schema`: `findings ok: docs/security/findings.json, docs/security/findings.lock.json and docs/THREAT_MODEL.md agree`
   - `--report`: `findings ok: docs/BUILD_REPORT.md tells what docs/security/findings.json says`
 - **`pnpm test packages/server/test/isolation/knowledge.test.ts packages/server/test/knowledge`:** `Test Files 7 passed (7)`, `Tests 84 passed (84)`.
 - **Each repair's test fails without the repair:**
-  - Without the extended `BYTES_READ_ON_ERROR`, the F-30 test in `packages/server/test/knowledge/crawl.test.ts` fails with `expected [ '/page-0', '/page-1', …(6) ] to have a length of 3 but got 8`.
-  - Without `and edited_by is null`, the F-29 test in `packages/server/test/knowledge/extract.test.ts` fails: the person's content was replaced by `"Replacements carry a 12-year workmanship warranty."`, version 3.
+  - Without the extended `BYTES_READ_ON_ERROR`, the F-33 test in `packages/server/test/knowledge/crawl.test.ts` fails with `expected [ '/page-0', '/page-1', …(6) ] to have a length of 3 but got 8`.
+  - Without `and edited_by is null`, the F-32 test in `packages/server/test/knowledge/extract.test.ts` fails: the person's content was replaced by `"Replacements carry a 12-year workmanship warranty."`, version 3.
 - **`pnpm kpi:k1 --gate`** (run in the background): `K1: 0 leaks (1560 cases, 0 failed; tenant tables covered 68 of 68; tenant procedures covered 141 of 141; tenant jobs covered 34 of 34)`, exit 0.
 - **`autobuild/FABLE_OWED.md` has the `| TKNW | TKNWS11 |` row:** `grep -c "| TKNW | TKNWS11 |"` returns 1.
 - **This report** lists the eight points, the spot-checks and the chain section.
 
 ## Repairs (diff of this step)
 
-- `packages/server/src/knowledge/extract.ts`: the in-place update in `storeWebsiteFacts` has `and edited_by is null` with `returning id`; when no row comes back the fact counts as `kept`. Covers F-29.
-- `packages/server/src/knowledge/crawl.ts`: `BYTES_READ_ON_ERROR` (`response_too_large`, `timeout`, `connect_failed`) counts the whole answer limit against the slice's bytes. Covers F-30.
+- `packages/server/src/knowledge/extract.ts`: the in-place update in `storeWebsiteFacts` has `and edited_by is null` with `returning id`; when no row comes back the fact counts as `kept`. Covers F-32.
+- `packages/server/src/knowledge/crawl.ts`: `BYTES_READ_ON_ERROR` (`response_too_large`, `timeout`, `connect_failed`) counts the whole answer limit against the slice's bytes. Covers F-33.
 - Tests:
-  - `F-29: keeps a person's edit and archive that land while the store runs`, in `extract.test.ts`. A person's transaction is held open until the store's update waits on it, which is detected through `pg_blocking_pids`, so the test is deterministic.
-  - `F-30: counts the whole answer limit for a call cut off mid-answer…`, in `crawl.test.ts`.
-- `docs/security/findings.json` and `findings.lock.json`: F-29 and F-30, `"step": "TKNWS11"`, with `closedBy` set to the test files.
+  - `F-32: keeps a person's edit and archive that land while the store runs`, in `extract.test.ts`. A person's transaction is held open until the store's update waits on it, which is detected through `pg_blocking_pids`, so the test is deterministic.
+  - `F-33: counts the whole answer limit for a call cut off mid-answer…`, in `crawl.test.ts`.
+- `docs/security/findings.json` and `findings.lock.json`: F-32 and F-33, `"step": "TKNWS11"`, with `closedBy` set to the test files.
 - `docs/BUILD_REPORT.md`: written by the findings script only.
 - `autobuild/FINDINGS.md`: one row. `autobuild/FABLE_OWED.md`: one row. `docs/DECISIONS.md`: three lines at the end.
 
@@ -129,8 +129,8 @@ Other low observations, not repaired and recorded in `docs/DECISIONS.md`:
 
   The rows' meaning is unchanged. This is recorded in DECISIONS and in a row of `autobuild/FINDINGS.md`. It was the only way to make that Done-when item pass without touching `tools/checks/**`.
 - **Severities:** both findings are rated low. Neither crosses tenants or the gate:
-  - F-29 needs a commit inside the store's few-millisecond transaction.
-  - F-30 can pass the slice's bytes by only a few MiB, because each call is still capped at 2 MiB and the slice by time and pages.
+  - F-32 needs a commit inside the store's few-millisecond transaction.
+  - F-33 can pass the slice's bytes by only a few MiB, because each call is still capped at 2 MiB and the slice by time and pages.
 
 ## Skipped
 
@@ -139,5 +139,5 @@ None. No live check is involved.
 ## For the chain session
 
 - `node tools/checks/findings.mjs --schema` fails on `main` because of the two `docs/THREAT_MODEL.md` proof cells above. They are repaired on `claude/final-build-tknw`, and the fix reaches `main` when TKNW merges. Any other track that runs `--schema` before then will hit the same failure.
-- Finding ids are one global sequence (`F-29`, `F-30` here). A track merging in parallel that also took F-29 or F-30 will collide (`appears twice`), and one side must renumber at merge, in the findings, the lock, the closing test's id and the build report.
+- Finding ids are one global sequence (`F-32`, `F-33` here). A track merging in parallel that also took F-32 or F-33 will collide (`appears twice`), and one side must renumber at merge, in the findings, the lock, the closing test's id and the build report.
 - Not reviewed here, and left to the next track that touches it: the inbox email body's `isHidden` (already in `autobuild/FINDINGS.md` from the TKNWS10 review).

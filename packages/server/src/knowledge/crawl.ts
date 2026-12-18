@@ -336,7 +336,7 @@ export async function crawlSlice(
       } catch (error) {
         // The gate may have read up to the limit before it gave up on the answer: too large, cut
         // off by the call's timeout or by the connection mid-body. The slice counts the whole
-        // limit, so its bytes stay within `maxBytes` whatever the calls ended with (F-30).
+        // limit, so its bytes stay within `maxBytes` whatever the calls ended with (F-33).
         if (error instanceof EgressError && BYTES_READ_ON_ERROR.has(error.code)) {
           bytes += answerBytes;
         }

@@ -739,9 +739,9 @@ describe('knowledge.extract on the source fixture pages (KK2)', () => {
     expect(audit?.detail).toMatchObject({ created: 1, overLimit: 1 });
   });
 
-  // F-29 (TKNWS11): the store read a website fact as unedited, then a person's edit or archive
+  // F-32 (TKNWS11): the store read a website fact as unedited, then a person's edit or archive
   // committed before the store's update of that row ran; the update overwrote the person's text.
-  it('F-29: keeps a person’s edit and archive that land while the store runs', async () => {
+  it('F-32: keeps a person’s edit and archive that land while the store runs', async () => {
     const t = await knowledgeTenant('kx');
     const site = await seedSite(t);
     useModel(scripted(ANSWERS));

@@ -12,11 +12,13 @@ import { device } from './device.ts';
 import { domains } from './domains.ts';
 import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions } from './email.ts';
 import { files } from './files.ts';
+import { formulas } from './formulas.ts';
 import { inbox } from './inbox.ts';
 import { knowledge } from './knowledge.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
 import { notifications } from './notifications.ts';
+import { offline } from './offline.ts';
 import { org } from './org.ts';
 import { people } from './people.ts';
 import { print } from './print.ts';
@@ -24,6 +26,7 @@ import { push } from './push.ts';
 import { records } from './records.ts';
 import { uniqueProcedures } from './records-unique.ts';
 import { searchProcedures } from './search.ts';
+import { settings } from './settings.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
@@ -48,7 +51,9 @@ export const procedures = {
   emailLog,
   emailSuppressions,
   device,
+  offline,
   files,
+  formulas,
   inbox,
   knowledge,
   records: { ...records, ...csvProcedures, ...searchProcedures, ...uniqueProcedures },
@@ -56,6 +61,7 @@ export const procedures = {
   org,
   people,
   print,
+  settings,
   notifications,
   push,
   signup,

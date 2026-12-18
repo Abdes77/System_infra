@@ -88,10 +88,10 @@ describe('the adapter options', () => {
     expect((signal.reason as Error).name).toBe('TimeoutError');
   });
 
-  it('caps the output at 8192 tokens', async () => {
+  it('caps the output at 16,000 tokens (the ceiling admits the evaluation judge)', async () => {
     answerWith([]);
     await askModel({ ...extractionInput({ page, url, known: [] }), maxOutputTokens: 100_000 });
-    expect(lastCall().maxOutputTokens).toBe(8192);
+    expect(lastCall().maxOutputTokens).toBe(16_000);
   });
 
   it("ai.ask's call receives none of them: 1024 tokens, the model's choice, SDK retries", async () => {

@@ -169,12 +169,30 @@
   },
   {
     "id": "F-29",
+    "step": "TSETS09",
+    "severity": "low",
+    "fix": "Closed in the independent whole-track review TSETS09: the text field refuses half a surrogate pair (a high half without its low half, or a low half alone) with the issue code `custom` and token `unsavable_character`, as it already refused U+0000, so `validateSetting` refuses what `jsonb` cannot hold; `settings.module.set` and `staff.settingPresets.set` answer 422 VALIDATION with path `value` and write nothing, where the database refused the write before (an INTERNAL 500 whose PostgreSQL error context quoted the start of the value)."
+  },
+  {
+    "id": "F-30",
+    "step": "TSETS09",
+    "severity": "low",
+    "fix": "Closed in the independent whole-track review TSETS09: remove checks the module and key against the patterns of the table (`MODULE_PATTERN`, `KEY_PATTERN` of @erp/settings-registry; not the registry, so a row of a setting no longer declared can still be removed) and answers 422 VALIDATION `invalid_module` or `invalid_key`; a list cursor whose module or key does not match those patterns is `invalid_cursor`."
+  },
+  {
+    "id": "F-31",
+    "step": "TEVLS05",
+    "severity": "low",
+    "fix": "Closed in the independent review TEVLS05: `writeRunFiles` no longer reads `process.env` (the package reads no environment variable, design M1/M4); it and `writeReports` replace each secret the caller names (`redact`, a live run passes its model key) and every value shaped like a well-known key or bearer token (`hideSecrets`, packages/ai-evals/src/redact.ts) by `[redacted]`, so the Markdown and HTML reports no longer keep a key a bot or the judge wrote while the JSON files hid it."
+  },
+  {
+    "id": "F-32",
     "step": "TKNWS11",
     "severity": "low",
     "fix": "Closed in the independent whole-track review TKNWS11: the in-place update of a website fact by the extraction repeats `edited_by is null` in its own WHERE and returns the row, so PostgreSQL re-checks the row's newest version after waiting for a person's transaction; a fact a person edited or archived meanwhile is kept (`kept` in the audit) and never changed by the crawl (autobuild/SPEC.md Q37.4)."
   },
   {
-    "id": "F-30",
+    "id": "F-33",
     "step": "TKNWS11",
     "severity": "low",
     "fix": "Closed in the independent whole-track review TKNWS11: a call the gate ends after it may have read part of the answer (`timeout`, `connect_failed`, as before `response_too_large`) counts the whole per-call answer limit against the slice's `maxBytes`, so no call starts whose answer could pass the slice's bytes whatever the earlier calls ended with."
