@@ -174,6 +174,21 @@ export const INBOX_MESSAGE_RECEIVED = defineNotificationKind({
   bodyKey: 'inbox.message.received.body',
 });
 
+/**
+ * The AI handed a conversation over to the team (docs/design/part-36.md D14; QINB.47, TINB3S07):
+ * raised in the change that hands over (`inbox/ai/reply/commit.ts` `handOver`: the handoff tool, a
+ * failed guard, the reply limit, the last failure) and, once a UTC day (`dedupeKey`
+ * `inbox.handoff:ai_limit:<day>`), when the tenant's daily AI limit stopped a turn. For the
+ * conversation's assignee when they may read it now, else the members with the update right on
+ * conversations who may read it. The record is the conversation; the subject holds its id only.
+ */
+export const INBOX_HANDOFF = defineNotificationKind({
+  key: 'inbox.handoff',
+  feature: 'inbox.ai.reply',
+  defaults: { inbox: true, email: 'instant', push: true },
+  titleKey: 'inbox.handoff.title',
+  bodyKey: 'inbox.handoff.body',
+});
 // The kinds of comments (docs/design/part-07.md 4.5, T07C): a comment's people are told once each,
 // with the first kind that fits them (`../comments/recipients.ts`). The notification holds the
 // comment's id only; its text never leaves the timeline (2.4).
