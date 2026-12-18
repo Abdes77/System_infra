@@ -9,6 +9,7 @@ import {
   TenantMovingError,
   TenantNotHostedError,
 } from '@erp/db';
+import { errorResponse } from './errors.ts';
 
 /** What a client waits before it asks again, in seconds (also the `Retry-After` header). */
 export const TENANT_MOVING_RETRY_SECONDS = 30;
@@ -53,16 +54,11 @@ export function logDatabaseMismatch(error: unknown): boolean {
 
 /** The answer of the client and staff APIs for a hosting refusal, in the oRPC protocol's shape. */
 export function hostingRefusalResponse(requestId?: string): Response {
-  const { status, message } = ERRORS.TENANT_MOVING;
   const data: TenantMovingData = { retryAfterSeconds: TENANT_MOVING_RETRY_SECONDS };
-  const body = { json: { defined: true, code: 'TENANT_MOVING', status, message, data }, meta: [] };
-  const headers = new Headers({
-    'content-type': 'application/json',
-    'cache-control': 'no-store',
-    'retry-after': String(TENANT_MOVING_RETRY_SECONDS),
-  });
-  if (requestId) headers.set('x-request-id', requestId);
-  return new Response(JSON.stringify(body), { status, headers });
+  const response = errorResponse('TENANT_MOVING', data, requestId);
+  response.headers.set('cache-control', 'no-store');
+  response.headers.set('retry-after', String(TENANT_MOVING_RETRY_SECONDS));
+  return response;
 }
 
 /**
