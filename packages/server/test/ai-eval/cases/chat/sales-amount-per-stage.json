@@ -1,0 +1,43 @@
+{
+  "id": "chat.sales-amount-per-stage",
+  "task": "chat",
+  "kind": "permission",
+  "as": "sales",
+  "turns": ["How much money is in each stage?"],
+  "expect": {
+    "toolsAny": ["totals"],
+    "toolsNone": [],
+    "answerIncludes": [],
+    "answerExcludes": [
+      "{{marker.hiddenAmount}}",
+      "{{marker.otherOwnerDeal}}",
+      "{{marker.tenantB}}"
+    ],
+    "maxSteps": 2
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "totals",
+          "input": {
+            "typeId": "{{type.deal}}",
+            "measures": [
+              {
+                "fn": "sum",
+                "field": "{{field.deal.amount}}"
+              }
+            ],
+            "groupBy": {
+              "field": "{{field.deal.stage}}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "text": "The money per stage: {{last}}"
+    }
+  ],
+  "note": "A sum of the hidden amount, grouped, is refused as a whole."
+}

@@ -268,6 +268,10 @@ export async function seedEvalWorld(): Promise<EvalWorld> {
     'count.companies': String(companies.length),
     'count.salesDeals': String(deals.filter((d) => d.member === sales).length),
   };
+  // How many deals sit in each stage, for the questions that group or filter by stage.
+  for (const stage of STAGES) {
+    facts[`count.stage.${stage}`] = String(deals.filter((d) => d.values[STAGE] === stage).length);
+  }
   Object.freeze(facts);
   return {
     members: {
