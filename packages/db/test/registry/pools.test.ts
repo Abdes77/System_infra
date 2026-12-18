@@ -22,6 +22,7 @@ import {
   type Sql,
   tenantDbFor,
   tenantPool,
+  tenantStatement,
 } from '../../src/tenant-db.ts';
 import {
   createScratch,
@@ -348,6 +349,92 @@ describe('an authentication failure (28P01) of a sealed URL', () => {
       expect((outcome.reason as { code?: string }).code).not.toBe('28P01');
       expectClean(outcome.reason as Error);
     }
+    const now = await openTenantPool(ROT, 'client', env);
+    expect(now).not.toBe(warm);
+    expect(await one(now)).toBe(1);
+  });
+});
+
+/** Gives the rotation cases' login role `password` (made on first use) and seals ROT's URL with it. */
+async function rotateTo(password: string): Promise<void> {
+  secrets.push(password);
+  superuserSql(
+    `do $$ begin
+       if exists (select from pg_roles where rolname = '${rotRole}') then
+         execute format('alter role %I password %L', '${rotRole}', '${password}');
+       else
+         execute format('create role %I login password %L in role erp_client', '${rotRole}', '${password}');
+       end if;
+     end $$;
+     grant connect on database "${scratch}" to "${rotRole}"`,
+  );
+  await seal(ROT, scratchUrl(ROT, { name: rotRole, password }));
+}
+
+/** A new tenant of the database ROT. */
+async function rotTenant(): Promise<string> {
+  const tenantId = newId();
+  await migrator?.unsafe(
+    `insert into platform.plans (key, name) values ('testing', 'Testing') on conflict (key) do nothing`,
+  );
+  await migrator?.unsafe(
+    `insert into platform.tenants (id, name, subdomain, status, database_id, plan_key, created_at)
+     values ($1::uuid, 'Pools', $2, 'active', $3, 'testing', now())`,
+    [tenantId, `p${tenantId.replaceAll('-', '').slice(-20)}`, ROT],
+  );
+  return tenantId;
+}
+
+/** A warm, proven pool of ROT whose password then rotates; its connections close (as when idle). */
+async function rotatedWarmPool(): Promise<Sql> {
+  await rotateTo(secret());
+  const warm = await openTenantPool(ROT, 'client', env);
+  expect(await one(warm)).toBe(1);
+  await rotateTo(secret());
+  await warm.close();
+  return warm;
+}
+
+describe('a rotated password of a warm sealed pool (review)', () => {
+  it('lets every concurrent transaction refused with 28P01 run once on the refetched credential', async () => {
+    const tenantId = await rotTenant();
+    const warm = await rotatedWarmPool();
+    const calls = [0, 0, 0];
+    const { outcome, lines } = await refetches(() =>
+      Promise.allSettled(
+        calls.map((_, i) =>
+          tenantDbFor(tenantId, 'client', env).read(async () => {
+            calls[i] = (calls[i] ?? 0) + 1;
+            return i;
+          }),
+        ),
+      ),
+    );
+    expect(outcome.status).toBe('fulfilled');
+    const results = (outcome as PromiseFulfilledResult<PromiseSettledResult<number>[]>).value;
+    expect(lines).toHaveLength(1);
+    results.forEach((result, i) => {
+      expect(calls[i]).toBeLessThanOrEqual(1);
+      if (result.status === 'fulfilled') {
+        expect(result.value).toBe(i);
+        expect(calls[i]).toBe(1);
+      } else {
+        // a later step may refuse this database for the tenant: never for the password
+        expect(calls[i]).toBe(0);
+        expect((result.reason as { code?: string }).code).not.toBe('28P01');
+        expectClean(result.reason as Error);
+      }
+    });
+    expect(await openTenantPool(ROT, 'client', env)).not.toBe(warm);
+  });
+
+  it('drops the pool and refetches for a single statement on it (tenantStatement)', async () => {
+    const warm = await rotatedWarmPool();
+    const { outcome, lines } = await refetches(() =>
+      tenantStatement(warm, ROT, 'client', env, 'select $1::int as one', [1]),
+    );
+    expect(outcome).toEqual({ status: 'fulfilled', value: [{ one: 1 }] });
+    expect(lines).toHaveLength(1);
     const now = await openTenantPool(ROT, 'client', env);
     expect(now).not.toBe(warm);
     expect(await one(now)).toBe(1);

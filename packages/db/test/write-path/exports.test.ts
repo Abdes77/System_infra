@@ -206,8 +206,6 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         // TRST1S03: the snapshot reads (read only) and the fake source's superuser connection.
         'snapshot-fake.ts',
         'snapshot.ts',
-        // The default of one tenant database (`storage.defaults`), as the migrator (T02BS01).
-        'storage.ts',
         'tenant-db.ts',
         'testing.ts',
       ].filter((f) => files.includes(f)),

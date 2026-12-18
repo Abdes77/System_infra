@@ -116,6 +116,8 @@ interface Pool {
 const pools = new Map<string, Pool>();
 /** A sealed URL's pool while its first connection is being proven, so it is opened once. */
 const openings = new Map<string, Promise<Sql>>();
+/** Every pool of a sealed URL, also once it left the map (a concurrent caller's 28P01, review). */
+const sealedPools = new WeakSet<Sql>();
 
 /** Ends a pool that left the map: running queries get 5 s, then its connections are closed. */
 function endPool(sql: Sql): void {
@@ -137,6 +139,7 @@ function usePool(url: string): Sql | undefined {
  * driver's connection error; a later statement on it is refused (CONNECTION_ENDED).
  */
 function keepPool(url: string, pool: Pool): Sql {
+  if (pool.sealed) sealedPools.add(pool.sql);
   pools.delete(url);
   pools.set(url, pool);
   const max = poolMax();
@@ -278,26 +281,56 @@ export async function openTenantPool(databaseId: string, role: DbRole, env?: Env
 }
 
 /**
- * After `failure` on `sql`: when it is an authentication failure on a pool of a sealed URL, drops
- * the pool and the cached credential, so the next `openTenantPool` reads it again; true then.
+ * After `failure` on `sql` before any statement of the caller reached the server: when it is an
+ * authentication failure (28P01) on a pool of a sealed URL, drops the pool and the cached
+ * credential and answers the pool of the credential read once more; else undefined. A pool a
+ * concurrent caller already dropped (or one evicted meanwhile) is not dropped twice: this caller
+ * gets the pool of the credential as it is now, itself read once more on another 28P01.
  */
-function dropAfterAuthFailure(
+async function poolAfterAuthFailure(
   sql: Sql,
   failure: unknown,
   databaseId: string,
-  { role, env }: TenantContext,
-): boolean {
-  if (!isAuthFailure(failure)) return false;
+  role: DbRole,
+  env: Env | undefined,
+): Promise<Sql | undefined> {
+  if (!isAuthFailure(failure) || !sealedPools.has(sql)) return undefined;
+  let dropped = false;
   for (const [url, pool] of pools) {
     if (pool.sql !== sql) continue;
-    if (!pool.sealed) return false;
     pools.delete(url);
     endPool(sql);
     forgetCredential(databaseId, role, env);
     logRefetch(databaseId, role);
-    return true;
+    dropped = true;
+    break;
   }
-  return false;
+  return sealedPool(databaseId, role, env, !dropped);
+}
+
+/**
+ * One statement on `sql`, the pool `openTenantPool(databaseId, role, env)` answered, outside any
+ * transaction. When a rotated password refuses a new connection of a warm sealed pool (28P01), the
+ * statement has not reached the server: the pool and the credential are dropped and it runs once
+ * more on the credential read once more. Internal to this package (storage.ts, testing.ts,
+ * `purgeTenantData`).
+ */
+export async function tenantStatement(
+  sql: Sql,
+  databaseId: string,
+  role: DbRole,
+  env: Env | undefined,
+  text: string,
+  params: readonly unknown[] = [],
+): Promise<postgres.Row[]> {
+  let again: Sql | undefined;
+  try {
+    return await sql.unsafe(text, params as never[]);
+  } catch (failure) {
+    again = await poolAfterAuthFailure(sql, failure, databaseId, role, env);
+    if (!again) throw failure;
+  }
+  return again.unsafe(text, params as never[]);
 }
 
 /** Ends every pool of this process (a tool before it exits; tests). */
@@ -415,14 +448,16 @@ async function inTenantTransaction<T>(
   const databaseId = await databaseIdOf(tenantId, role, env);
   const sql = await openTenantPool(databaseId, role, env);
   const attempt = { started: false };
+  let again: Sql | undefined;
   try {
     return await transactionOn(sql, attempt, tenantId, context, mode, fn);
   } catch (failure) {
     // A rotated password refused a new connection of a sealed pool before the transaction began,
     // so `fn` has not run: the credential is read once more and the transaction runs once more.
-    if (attempt.started || !dropAfterAuthFailure(sql, failure, databaseId, context)) throw failure;
+    if (attempt.started) throw failure;
+    again = await poolAfterAuthFailure(sql, failure, databaseId, role, env);
+    if (!again) throw failure;
   }
-  const again = await sealedPool(databaseId, role, env, false);
   return transactionOn(again, { started: false }, tenantId, context, mode, fn);
 }
 
@@ -634,7 +669,12 @@ export async function purgeTenantData(tenantId: string): Promise<void> {
     throw new TypeError('purgeTenantData: the tenant id must be a UUID');
   }
   const databaseId = await databaseIdOf(tenantId, 'admin', undefined);
-  await (await openTenantPool(databaseId, 'admin')).unsafe(
+  const sql = await openTenantPool(databaseId, 'admin');
+  await tenantStatement(
+    sql,
+    databaseId,
+    'admin',
+    undefined,
     'select tenant_fn.purge_tenant($1::uuid)',
     [tenantId],
   );

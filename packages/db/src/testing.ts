@@ -21,7 +21,7 @@ import { newId } from './id.ts';
 import { LOCAL_SUPERUSER } from './local-superuser.ts';
 import { openQueue, type Queue, type QueueOverrides } from './queue.ts';
 import { configuredDomains } from './resolve-tenant.ts';
-import { openTenantPool } from './tenant-db.ts';
+import { openTenantPool, tenantStatement } from './tenant-db.ts';
 
 /** The connection URL of one role to one target, from the environment of the run. */
 function urlOf(role: DbRole, target: DbTarget): string {
@@ -199,7 +199,14 @@ export async function poolProbe<R extends Row = Row>(
   role?: DbRole,
 ): Promise<R[]> {
   // The same default as `getTenantDb`: the process role.
-  const rows = await (await openTenantPool(databaseId, role ?? currentDbRole())).unsafe(text);
+  const as = role ?? currentDbRole();
+  const rows = await tenantStatement(
+    await openTenantPool(databaseId, as),
+    databaseId,
+    as,
+    undefined,
+    text,
+  );
   return rows.map((row) => ({ ...row })) as unknown as R[];
 }
 
