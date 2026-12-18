@@ -880,3 +880,19 @@ Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. Th
 - **A test under load:** `node tools/test/under-load.mjs --runs 20 --file <test file> --name '<test name>'` runs it 20 times with typecheck, lint, check and the whole vitest suite beside it; every run must pass in under 5 s.
 - **Allowed repairs** of a slow or fragile test (see "Write a test that runs beside the whole suite"): setup repeated per case that no case changes goes once per file; a walk over every tenant of the shared database is narrowed to the file's own tenants; sleeping or polling on a real timer becomes an injected clock, fake timers or waiting on the event; a whole inbox read becomes `readFakeInboxSince`; a server, `tsx` process or scratch database per case happens once per file or comes from the template. Product source only for a test's cause, behaviour-identical, and never permissions, `packages/db/src`, `packages/records/src`, sign-in or migrations.
 - **Forbidden:** fewer rounds, cases, rows, users, `numRuns` or loop bounds; a removed or weaker assertion; a skip, `only`, `todo`, `skipIf`, `fails`, retry or timeout; renaming a file to `*.slow.test.ts` or moving it out of the vitest projects; any change to the verify runner, the checks, the vitest configuration, the global setup, `package.json`, `turbo.json` or `.env.test*` without a recorded reason.
+
+## Send a feed subject
+
+A subject tells open browsers that something other than a record changed (for example a
+notification), so they can re-read it within about 15 seconds.
+
+1. Add `feed: { subject, userId? }` to the event you give `commitChange`, next to `topic` and
+   `payload`. `subject` matches `^[a-z][a-z0-9_.]{0,39}$` (lower case, digits, `_` and `.`). With
+   `userId` (a UUID) only that user's browsers hear it; without, everyone's in the tenant. A
+   malformed `feed` throws `InvalidChangeError` and the whole change is refused. The subject row
+   is written in the same transaction as the change, and holds no payload.
+2. `feed.all` is reserved: it makes every browser of the tenant re-read everything (the tenant
+   restore writes it). Do not send it from other code.
+3. In the browser listen with `useFeedSubject(subject, onChange)` from `@erp/runtime`; it calls
+   `onChange` when an answer lists the subject (or `feed.all`), and not after unmount. `onFeed`
+   gives every answer. Nothing is heard unless the tenant has the key `changes.feed`.

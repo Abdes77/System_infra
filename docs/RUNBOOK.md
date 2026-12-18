@@ -1502,3 +1502,20 @@ Variables (`docs/ARCHITECTURE.md` section 18): `RESTORE_SOURCE` (`none`, `fake`,
 `NEON_PROJECT_ID` (and `NEON_PROJECT_ID_<DATABASE ID>` for another tenant database), `NEON_API_URL`
 (empty: Neon's own) and the secret `NEON_API_KEY`. The live check on Neon is
 `docs/HUMAN_TODO.md` item 12.TRST1-1.
+
+## Live updates: after a restore or failover
+
+The change feed (`changes.feed`, `docs/ARCHITECTURE.md` "Live updates: the change feed") hands out
+cursors that name a database and an epoch per tenant. After a restore or a failover the database
+may be at an earlier point than the browsers' cursors.
+
+After every restore or failover run `pnpm feed:reset -- --all`.
+
+It raises `tenant.change_feed_epoch` of every tenant (`--target <name>` picks another database) as
+the migrator through `commitChange`, so every cursor in a browser is refused with `reset: true` at
+its next poll and the page re-reads what is on screen. It is safe to run again. `pnpm
+rehearse:restore` runs it on the copy and checks that every epoch is above the source's.
+
+`FEED_POLL_SECONDS` (environment of the API, default 15, never below 15) lengthens the poll period
+of the browsers that are active, for everyone, without a release. Set it when the polling load
+needs to go down; idle tabs already poll every 60 s.

@@ -4788,3 +4788,117 @@ This section supersedes the "about three minutes" row of `pnpm verify` in the co
 - **`tools/test/count.mjs`.** The test-count guard: `--write`, `--show`, `--compare <baseline> <reports>` (every baseline test present by file and full name, none newly skipped or failed; the added tests are listed), `--moves`, `--slowest <n>`. The baseline is `tools/test/count-baseline.json`; tests in `tools/test/count.test.ts`.
 - **`tools/test/under-load.mjs`.** Runs one named test again and again while typecheck, lint, check and the whole vitest suite run beside it, and counts a run only when the test passes in under 5,000 ms (KVSP3); tests in `tools/test/under-load.test.ts`.
 - **The licence check's engine.** `tools/checks/licences.mjs` reads every installed package from one `pnpm ls -r --depth Infinity --parseable` pass and follows `dependencies`, optional dependencies and peers from each workspace project (the proof is in `docs/DECISIONS.md`, TVSPS03); results are cached in `node_modules/.cache/erp-licences`.
+
+## Live updates: the change feed (track T06A)
+
+With the feature key `changes.feed` a browser hears of other people's changes within about 15
+seconds, without a reload and without a read of the tenant database on an idle poll. The key is
+off, in no plan; with it off nothing described here runs in the browser. The tables and the write
+are always there (the log is written for every tenant, so switching the key on needs no backfill).
+
+**Tables (migration `0600_change_feed`).**
+- `tenant.change_log`: one row per record change (`created`, `updated`, `deleted`, `restored`;
+  type id, record id, `version`) or per subject (`kind = 'subject'`, a `subject` text of the form
+  `^[a-z][a-z0-9_.]{0,39}$`, optional `user_id`), with `txid` (the writing transaction's number) and
+  `at`. Never a field value. It is a ring of 16 list partitions in schema `feed_part`, chosen by
+  `feed_part` slot = day number mod 16 (column `slot`, default from the clock). Primary key
+  `(tenant_id, slot, id)`, protected with `tenant_fn.protect`; `erp_client` and `erp_admin` can
+  insert and select, never update or delete.
+- `feed.ticks` (`slot` = hour number mod 4, `txid`, `tenant_id`, `at`): one row per committed
+  change of a tenant, in 4 partitions. It has no tenant-isolating row-level security on reading, on
+  purpose: the process reads the heads of every tenant of a database in one statement with no
+  tenant set (`readFeedHeads`), which is what keeps an idle poll free of tenant statements. It holds
+  only tenant ids and transaction numbers, so a reader learns that a tenant wrote, never what.
+  Row-level security applies to inserting: a row must name the caller's own tenant, the
+  transaction's own `txid` and the current slot, so a tenant cannot forge another's tick.
+  Pinned by the K1 cases of `packages/server/test/isolation/changes.test.ts`, and recorded as
+  FD-1 to FD-8 in `docs/THREAT_MODEL.md`.
+- `tenant.change_feed_epoch` (one row per tenant, `epoch` starting at 1): written only by the
+  migrator role through `commitChange` (`bumpFeedEpoch`); clients cannot write it.
+- `feed.expire()` (security definer, `lock_timeout` 1 s) empties the two slots ahead of today
+  (log) and of this hour (ticks), so the ring keeps 14 days of log and 2 hours of ticks. The
+  job `feedExpireJob` (`packages/server/src/feed/expire-job.ts`, in `jobs` of
+  `packages/server/src/cron.ts`) runs it every 10 minutes.
+
+**Writing.** `writeFeed` in `packages/db/src/write-path.ts` runs inside `commitChange`, after
+`writeOutbox`, in the same transaction, and writes the record rows of events whose topic is
+`record.created|updated|deleted|restored` and whose payload carries the UUID strings `typeId` and
+`id`, one row per event with a `feed: { subject, userId? }`, and exactly one `feed.ticks` row, in
+one statement. A malformed `feed` throws `InvalidChangeError` and nothing is stored. Nothing else
+writes either table.
+
+**Reading and the epoch** (`packages/db/src/change-feed.ts`). `readChanges` reads the rows of a
+tenant above a transaction number (at most `FEED_ROW_LIMIT` 2,000), `readFeedHeads` reads the
+ticks of a whole database with no tenant set, `bumpFeedEpoch(tenantId)` raises the epoch. After
+every restore or failover `pnpm feed:reset -- --all` bumps every tenant's epoch
+(`tools/db/feed-reset.mjs`; `pnpm rehearse:restore` checks it).
+
+**The cursor** is text: `v1.<database id>.<epoch>.<txid>.<issued at, seconds>` (at most 120
+characters, `packages/server/src/feed/cursor.ts`). It is neither secret nor signed: a forged one
+only makes the server read older rows of the caller's own tenant, filtered by the caller's own
+rights. **Reset rules:** an unreadable cursor, another database id, another epoch, a cursor above
+the database's horizon, or one issued more than 13 days ago gives `reset: true`, empty lists and a
+new cursor at the present horizon, and the browser re-reads everything on screen. The first poll
+(no cursor) is not a reset.
+
+**`changes.since` and `visibleChanges`** (`packages/server/src/procedures/changes.ts`,
+`feed/since.ts`, `feed/filter.ts`). The procedure names the feature key `changes.feed` and is a
+read. The answer is `{ cursor, reset, all, partial, types, subjects, versions… }`. Rules of
+`visibleChanges`: a record type is named only to a caller whose policy allows `read` on it; ids
+are named only after `getMany` of the caller's own store returned them (so row rules and hidden
+fields apply), at most `FEED_IDS_MAX`; when some ids are not visible or there are too many,
+`partial: true` tells the browser to re-read the type's lists; above 2,000 rows `all: true`
+re-reads everything; subject rows are listed for everyone (no `user_id`) or for their user only.
+The reserved subject `feed.all`, written for a tenant restore (`swap.ts`), makes the answer `all`.
+The rule is in `docs/contracts/permissions.md` §5.2 and `tenancy.md` §5.1.
+
+**The answer from memory** (`packages/server/src/feed/heads.ts`, `since.ts`). `FeedHeads` keeps, per
+database id, `base` (the lowest transaction number it has seen), the horizon and the head of every
+tenant, refreshed by `fresh` at most once a second and only when a poll asks. `changes.since`
+answers with no tenant statement when: no preview header, the cursor is readable, of this database
+and issued 0 to 300 s ago (the 300 s rule), the user's versions are remembered (`FEED_VERSIONS_MAX`
+10,000), the cursor's `txid >= base`, the tenant's head is below the cursor, the epoch is the
+remembered one (kept 60 s) and the versions have settled. Anything else takes the database way.
+The procedure is the only one with `access: 'lazy'` in `ProcedureMeta`
+(`packages/api-contract/src/meta.ts`): the middleware skips `withAccess` and gives the handler
+`ctx.buildAccess()`, run only on the database way; a lazy procedure may have no grant, must be of
+scope `tenant` and must be in `LAZY_ACCESS_PROCEDURES` (checked when the stage is made). The
+memory answer carries the remembered `permissionsVersion` and `configVersion`, so a role change is
+seen at the next tick. **Usage exemption:** `changes.since` is not counted as a request by the
+usage and limits code (`background/usage`), as it would otherwise count every idle poll.
+
+**Totals memory** (`packages/records/src/store/totals-memory.ts`, `totals.ts`). `records.totals`
+keeps a computed total for at most 60 s (`ttlMs`), at most 2,000 entries, and drops it once the
+tenant's head moved and the entry is 5 s old (`minMs`). Equal requests in flight share one
+computation. The key is `<tenant>:<type id>:<configuration version>:sha256(canonical JSON)` of the
+filter, the compiled read condition, columns, group key, measures, bound parameters, caps and the
+sorted hidden fields, so a total is shared only between callers with the same access rule and
+hidden fields, per tenant and record type. Only `withAccess` gives the memory, only with
+`changes.feed` on and never for a preview or a job. `records.totals` takes `fresh: true`, which
+computes anew (the browser sends it within 5 s of its own write and on the settle re-read).
+
+**The browser** (`packages/runtime/src/data/feed.ts`, `cache.ts`, `RuntimeDataProvider.tsx`).
+`startFeed` runs the poller, which polls every 60 s, every 15 s while the user gave input in the
+last 2 minutes (key, touch, scroll); none while the tab is hidden, and one at once when it shows
+or the network returns. After errors in a row the wait is 30, 60, then 120 s, each with ±10 %
+jitter. `FEED_POLL_SECONDS` of the server (default 15, never below 15) lengthens the period.
+`NOT_FOUND`, `FORBIDDEN` and `UNAUTHENTICATED` stop the feed and bring back the old 30-second
+polling. One tab per profile, tenant and user polls: the others ask for the Web Lock
+`erp.feed.<tenant id>.<user id>` and hear the answers on a `BroadcastChannel` of the same name; if
+either is missing a tab polls alone. **Answer rules:** the named type's lists, totals and records
+whose ids are named are re-read; with `partial` every record of the type on screen; types named by
+`dependentsOf` too; a total at most once per 60 s; in a hidden tab queries are only marked old and
+are re-read when the tab shows; `all` and `reset` re-read everything on screen. While the feed is
+on, the 30-second interval and the re-read on focus are off, and `me.get` is read every 300 s or
+when an answer carries another `configVersion` or `permissionsVersion`. `useFeedSubject(subject,
+onChange)` and `onFeed(listener)` (exported from `@erp/runtime`) let other code hear subjects.
+
+**The feature key `changes.feed`** is in `FEATURES`, off, and in no plan; staff add it to plans
+in the admin app (Plans). Test plans leave it out.
+
+**Readings** (`pnpm kpi:feed`, `tools/kpi/feed.mjs`, rows in `docs/KPI_LOG.md`, entries in
+`autobuild/kpi.json`; the targets of design part 6 section 9): KFD1 a change is in the next poll
+(p99 from commit to the poll that named it, 99 % in time); KFD2 no change missed or delivered twice
+over 50 pollers and 20,000 changes with transactions held up to 20 s; KFD3 0 tenant statements
+and 0 writes over 1,000 idle polls; KFD4 p95 of a poll over 50,000 new rows; KFD5 one computation
+for 500 equal totals requests. The isolation side is measured by K1 and the permission side by K2.

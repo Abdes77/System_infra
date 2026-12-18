@@ -2766,3 +2766,42 @@ Not verified: verify on a 2-CPU machine is correct but slow (2,601.8 s with the 
 For the chain session: this track settles the FINDINGS lines of 10 December 2026 (the shared local test database accumulates closed test tenants, which slows verify; `prune-test-tenants` now deletes them, and the acceptance runs it first) and of 14 December 2026 (full verify of main and a track took about 1,311 s and two tests timed out at 5 s under that load: verify is now about 700 s, and the two tests pass within 5 s in 20 of 20 runs under full load). One local fact: the first attempt of the acceptance stopped because the local `erp_test` held three tenants with open restore runs that the prune refuses to delete; the local test database was dropped and rebuilt (`pnpm db:setup`, `pnpm db:migrate --target test`) and the three runs started clean.
 
 Owed reviews: `packages/server/test/isolation/world.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/permissions/support.ts` (TVSPS05, kept by TVSPS05a), `packages/permissions/test/matrix/part-03.test.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/email/tenant-support.ts` (TVSPS05a), `docs/DECISIONS.md` (named in TVSPS02's line; a document, no review needed)
+
+## Final build, track T06A
+
+**What the track adds.** A change feed: the tables `tenant.change_log`, `feed.ticks` and
+`tenant.change_feed_epoch` (migration 0600), `writeFeed` inside `commitChange`, the reader, the
+expiry job and `pnpm feed:reset`; the procedure `changes.since` filtered by the caller's rights,
+answered from memory when nothing changed; a short-lived memory for totals shared only between equal
+access rules; the browser poller with one polling tab per user, `useFeedSubject` and `onFeed`; the
+feature key `changes.feed`. Design: `docs/ARCHITECTURE.md` "Live updates: the change feed".
+
+**What changes for people using the app:** nothing until `changes.feed` is given to a plan. Then a
+colleague's change shows within about 15 seconds without a reload, figures within about a minute, and
+lists re-read only when something of their type changed.
+
+**Readings (T06AS11, 18 Dec 2026).**
+
+| ID | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KFD1 | 99 % of changes in the next poll | p99 1.06 s, 240 of 240 in time | pass |
+| KFD2 | 0 missed, 0 twice | 0 and 0 over 50 pollers, 20,000 changes | pass |
+| KFD3 | 0 tenant statements and writes when idle | 0 and 0 over 1,000 idle polls | pass |
+| KFD4 | p95 over 50,000 new rows | 44.5 ms | pass |
+| KFD5 | one computation | 1 for 500 equal requests | pass |
+| K1 | 0 leaks | 0 of 1,497 cases | pass |
+| K2 | 100 % | 12,163 of 12,163 | pass |
+| K3 | list p95 <= 300 ms, total <= 1,000 ms | 54.9 ms and 638.5 ms (not worse than the base: 0.918) | pass |
+| K4 | 0 failed of >= 5,000 | 0 of 5,108, 0 jobs lost or twice | pass |
+| K5, K6, K7 | within their margins | 5.32 s and 1.21 s; 49.6 ms and 301.99 kB; 68 of 68 | pass |
+
+K3's grouped total is the nearest to its limit. The K rows of the table in section 9 keep their
+verdicts, which equal `autobuild/kpi.json`.
+
+**Not verified:** the browser half of the freshness KPI (KFD1 is measured to the poll that named the
+change, through the request path; the time to the repaint in a real browser is not), and staging
+(everything was measured on the build machine; `docs/HUMAN_TODO.md` has the line for `pnpm kpi:feed
+--gate` against staging).
+
+**Fable second looks owed:** T06AS01, T06AS02, T06AS03, T06AS04, T06AS05, T06AS06; T06AS09 and
+T06AS10b only where their reports carry a `Fable owed:` line (they have none).
