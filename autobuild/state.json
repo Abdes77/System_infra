@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "finished",
   "started_at": "2026-12-17T11:17:34Z",
   "runner": "01LiNewzQBWYZr8iQJPdef4J",
   "lean": true,
@@ -153,5 +153,6 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T06CS11b.md) says:\nTwo readings are worse than the start by the tolerance, though every target is met: K3 compare (command 3) and K5 (command 4). All else passed. Nothing was repaired (protected). Start = 363f031ce3807478308a9b669b12726fc52d312c (parent of the \"T06C: plan\" commit).\n\nSuites: verify pass (799.7 s, 909 files passed, 32662 tests); test:e2e pass (1992 s); check:selftest pass; frozen:reviewed pass; kpi:k1 pass; kpi:k2 pass; kpi:k4 missed in the first run (1 failed of 5109 requests), pass on a second run (0 failed of 5103) recorded in docs/acceptance/suites.json with `pnpm accept:run --only kpi:k4 --strict`. All `at` are later than the newest code commit (2026-12-18T08:56:33Z). Flaky: kpi:k4 once.\nK1: pass (98.1 s run; `node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4` prints ok).\nK2: pass.\nK4: 0 failed of 5103 requests (60/s over 85 s; latency p50 25 ms, p95 468 ms); first run 1 failed of 5109 (p95 979 ms), flaky.\nKL1: 1.24 (B list p95 30.96 ms alone, 38.41 ms beside A), pass.\nKL2: 600 of 1200 accepted, 600 refused with 429, pass.\nKL3: 0.116 ms (me.get p95 15.311 vs 15.208 ms), pass.\nKL4: 5000 distinct rows, 5 SIGKILLs, pass.\nKL5: 0 refusals, pass. `pnpm kpi:limits --gate` exit 0.",
     "log": null,
     "at": "2026-12-18T10:13:24Z"
-  }
+  },
+  "finished_at": "2026-12-18T10:13:44Z"
 }
