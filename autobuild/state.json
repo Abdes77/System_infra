@@ -4,16 +4,7 @@
   "started_at": "2026-12-17T23:15:03Z",
   "runner": "01LiNex1Qh461Ns8HtFFoqWD",
   "lean": true,
-  "current": {
-    "id": "T13CS08",
-    "phase": "review",
-    "attempt": 1,
-    "base": "b073881d3144021510ce6ce981c45b18a5d290b5",
-    "issued": false,
-    "issued_at": "2026-12-18T07:35:22Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T13CS01": {
       "status": "done",
@@ -75,7 +66,7 @@
       "review": "applied"
     },
     "T13CS08": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "skipped_checks": [
         {
@@ -87,7 +78,11 @@
             "AI_BEDROCK_SECRET_ACCESS_KEY"
           ]
         }
-      ]
+      ],
+      "done_at": "2026-12-18T08:58:23Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T13CS09": {
       "status": "todo",

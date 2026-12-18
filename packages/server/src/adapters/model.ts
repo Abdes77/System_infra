@@ -429,15 +429,25 @@ async function anthropicTurn(input: TurnRequest, modelOverride?: string): Promis
 /** An AWS region in the EU, as a plain region name (it becomes part of the endpoint's host). */
 const EU_REGION = /^eu-[a-z]+-\d{1,2}$/;
 /** Inference profiles that may process outside the EU: never on the eu route. */
-const OUTSIDE_EU_PROFILE = /^(global|us|apac)\./;
+const OUTSIDE_EU_PROFILE = /^(global|us|apac)\./i;
+/** A Bedrock ARN given as the model id, with its region (`arn:aws:bedrock:<region>:…`). */
+const BEDROCK_ARN = /^arn:[^:]*:bedrock:([^:]*):/;
 
 const notConfigured = (why: string) =>
   new ModelUnavailableError('route', `model: the eu route is not configured (${why})`);
 
-/** A Bedrock model id the eu route may use: set, and not a profile that leaves the EU. */
+/**
+ * A Bedrock model id the eu route may use: set, and not a profile that leaves the EU. An ARN is
+ * read too: its region must be an EU one, and the profile it names (after the last `/`, e.g.
+ * `…:inference-profile/global.anthropic…`) is held to the same rule as a plain id.
+ */
 function euModel(id: string | undefined, name: string): string {
   if (!id) throw notConfigured(`${name} is not set`);
-  if (OUTSIDE_EU_PROFILE.test(id)) throw notConfigured(`${name} names a profile outside the EU`);
+  const arn = BEDROCK_ARN.exec(id);
+  if (arn && !EU_REGION.test(arn[1] ?? '')) throw notConfigured(`${name} is an ARN outside the EU`);
+  if (OUTSIDE_EU_PROFILE.test(id.slice(id.lastIndexOf('/') + 1))) {
+    throw notConfigured(`${name} names a profile outside the EU`);
+  }
   return id;
 }
 

@@ -212,6 +212,18 @@ describe('the eu route is refused before any request', () => {
     expect(seen).toHaveLength(0);
   });
 
+  it.each([
+    'arn:aws:bedrock:eu-central-1:123456789012:inference-profile/global.anthropic.claude-opus-5-5',
+    'arn:aws:bedrock:eu-central-1:123456789012:inference-profile/us.anthropic.claude-opus-5-5',
+    'arn:aws:bedrock:us-east-1:123456789012:inference-profile/eu.anthropic.claude-opus-5-5',
+    'arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-opus-5-5',
+  ])('with AI_BEDROCK_MODEL as the ARN %s, outside the EU', async (model) => {
+    configure({ AI_BEDROCK_MODEL: model });
+    const seen = stubFetch([]);
+    await refusedRoute(() => ask('Hi', 'eu'));
+    expect(seen).toHaveLength(0);
+  });
+
   it('when @ai-sdk/amazon-bedrock is not installed', async () => {
     vi.resetModules();
     vi.doMock('@ai-sdk/amazon-bedrock/anthropic', () => {
@@ -289,6 +301,15 @@ describe('the live eu route', () => {
       'https://bedrock-runtime.eu-west-3.amazonaws.com/model/anthropic.claude-opus-5-5/invoke',
     );
     expect(seen[0]?.headers.authorization).toContain('/eu-west-3/bedrock/');
+  });
+
+  it('accepts the ARN of an EU inference profile in an EU region', async () => {
+    const arn =
+      'arn:aws:bedrock:eu-central-1:123456789012:inference-profile/eu.anthropic.claude-opus-5-5';
+    configure({ AI_BEDROCK_MODEL: arn });
+    const seen = stubFetch([reply('end_turn', 'arn ok')]);
+    expect((await ask('Hi', 'eu')).text).toBe('arn ok');
+    expect(seen[0]?.url).toBe(`${ENDPOINT}/model/${encodeURIComponent(arn)}/invoke`);
   });
 
   it('reads the refusal and does not ask again with only AI_FALLBACK_MODEL (it belongs to the default route)', async () => {
