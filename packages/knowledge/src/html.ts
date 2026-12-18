@@ -71,6 +71,18 @@ const VOID = new Set(['br', 'hr', 'img', 'input', 'link', 'meta', 'area', 'base'
 const MAX_JSON_LD_CHARS = 100_000;
 const MAX_LINKS = 400;
 
+/** A zero as CSS writes it: `0`, `00`, `0.0`, `.0`. */
+const ZERO = String.raw`(?:0+(?:\.0*)?|\.0+)`;
+/**
+ * `opacity` and `font-size` of zero, as whole declarations of a style without white space: with
+ * or without a unit and `!important` (`opacity:0!important`, `opacity:0.0`, `font-size:0px`), but
+ * not a value that merely starts with a zero (`font-size:0.9em`, `opacity:0.5`).
+ */
+const ZERO_OPACITY = new RegExp(String.raw`(?:^|;)opacity:${ZERO}%?(?:!important)?(?:;|$)`);
+const ZERO_FONT_SIZE = new RegExp(
+  String.raw`(?:^|;)font-size:${ZERO}(?:[a-z]+|%)?(?:!important)?(?:;|$)`,
+);
+
 function isHidden(attributes: Readonly<Record<string, string>>): boolean {
   if ('hidden' in attributes) return true;
   if ((attributes['aria-hidden'] ?? '').toLowerCase() === 'true') return true;
@@ -78,9 +90,8 @@ function isHidden(attributes: Readonly<Record<string, string>>): boolean {
   return (
     style.includes('display:none') ||
     style.includes('visibility:hidden') ||
-    style.includes('font-size:0') ||
-    style.includes('opacity:0;') ||
-    style.endsWith('opacity:0')
+    ZERO_FONT_SIZE.test(style) ||
+    ZERO_OPACITY.test(style)
   );
 }
 

@@ -83,6 +83,25 @@ describe('extractPage', () => {
     }
   });
 
+  it('leaves out text of zero opacity or font size however the style writes it (TKNWS10), and keeps small visible text', () => {
+    const styled = extractPage(
+      `<html><body>
+        <p style="opacity: 0 !important">hidden one</p>
+        <p style="color: red; opacity: 0.0">hidden two</p>
+        <p style="opacity:.0;color:red">hidden three</p>
+        <p style="OPACITY: 0%">hidden four</p>
+        <p style="font-size: 0px !important">hidden five</p>
+        <p style="font-size:0">hidden six</p>
+        <p style="font-size: 0.9em">visible one</p>
+        <p style="opacity: 0.5">visible two</p>
+        <p style="font-size:10px">visible three</p>
+      </body></html>`,
+      'https://summitroofing.example.com/',
+    );
+    expect(styled.text).not.toContain('hidden');
+    expect(styled.text.split('\n')).toEqual(['visible one', 'visible two', 'visible three']);
+  });
+
   it('collects web links as absolute addresses, once each, without fragments', () => {
     expect(page.links).toEqual([
       'https://summitroofing.example.com/',
