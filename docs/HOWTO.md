@@ -276,6 +276,13 @@ of its `StepOutcome`, and fails only with a code of `RUN_ERROR_CODES` (`src/work
 text is in the catalog namespace `workflows`. A step type that changes anything is also added to
 `WRITING_STEP_TYPES` in `steps/index.ts`, so its run waits as `paused` while the tenant cannot write.
 Add one import line to `steps/index.ts`. End with `pnpm test packages/workflow` and `pnpm verify`.
+The editor's logic (`@erp/workflow/editor`, track T08D) needs the new type too: give it its fresh
+step in `workflowStarterStep` (`packages/workflow/src/editor/starters.ts`); the starter test loops
+over `stepTypes()` and fails for a type without one. Its sample in the generator `test/gen.ts` is
+what the random edits of `test/editor/tree-random.test.ts` insert, so the edit model is covered for
+it as well. The lanes of a branching type follow from its outcomes in `src/next.ts` (`outcomesOf`):
+a new outcome name changes `StepOutcome`, and with it `WorkflowTreeLaneMember` of
+`src/editor/tree.ts`, besides the files named above.
 
 ## Call a workflow from outside
 

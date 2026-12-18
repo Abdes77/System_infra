@@ -959,6 +959,11 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | TSET close (round 4) | K2 | 100 % (12299 of 12299 matrix cases pass, 0 fail) | target met after the merge of main 7b85c570; pnpm kpi:k2 --gate |
 | 2026-12-18 | TSET close (round 4) | KT1 | KT1 median 0.604 ms (200 settings, one tenant, after the first read, median of 20) | target met (at most 5 ms); KT1=1 pnpm test packages/server/test/settings-module/resolver.test.ts; ported tests 10 files, 190 tests pass |
 | 2026-12-18 | TSET close (round 4) | Browser suite | 184 passed, 0 failed in 33.1 min (1,994 s); git diff --stat origin/main...HEAD -- e2e prints nothing | target met; pnpm test:e2e after the merge of main 7b85c570 |
+| 2026-12-18 | T08DS06 | K6 | navigation p95 41.8 ms; shell 299.57 kB gzip | target met; visited p95 41.8 ms, hovered p95 31.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | T08DS06 | K1 | 0 leaks (1601 cases, 0 failed; tenant tables covered 69 of 69; tenant procedures covered 143 of 143; tenant jobs covered 32 of 32) | target met, unchanged (this track adds no table or procedure); pnpm accept:run --only kpi:k1,kpi:k2 --strict |
+| 2026-12-18 | T08DS06 | K2 | 100 % (12299 of 12299 matrix cases pass, 0 fail) | target met, unchanged; pnpm accept:run --only kpi:k1,kpi:k2 --strict |
+| 2026-12-18 | T08DS06 | K6 | navigation p95 41.8 ms (visited 41.8 ms over 60, hovered 31.2 ms over 20, 7 pages); shell 299.57 kB gzip (before: 51.8 ms, 299.52 kB) | target met, not worse in navigation; shell +0.05 kB is noise (no screen imports the new modules); K6_STEP=T08DS06 pnpm accept:run --only kpi:k6 |
+| 2026-12-18 | T08DS06 | KT | editor tests 114 of 114 pass in 11 files (packages/workflow/test/editor 84, packages/builder/test/workflow-editor 30); tree-random.test.ts 21 of 21 (20 seeded chains of 50 edits = 1,000 random edits, plus coverage test) in 872 ms | target met (100 % pass, the 1,000 random edits included); .tmp/verify/vitest.json of the T08DS04 gate verify; workflow-format run 491 of 491 |
 | 2026-12-18 | S081 | K6 | navigation p95 48.8 ms; shell 299.77 kB gzip | target met; visited p95 48.8 ms, hovered p95 36.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | S081 | K6 | navigation p95 50.2 ms; shell 299.78 kB gzip | target met; visited p95 50.2 ms, hovered p95 45.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | manual | K3 | list p95 71.4 ms; total 772.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
@@ -1007,6 +1012,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-17 | T07DS16 | KD1 | create p95 8.81 ms with 10 save fields and 10 rules, 7.40 ms without: 1.41 ms more (300 creates each) | target met |
 | 2026-12-17 | T07DS16 | KD2 | 5622 records per second (20000 records, 3 save fields, 40 slices of 500 in 3.56 s) | target met |
 | 2026-12-17 | T07DS16 | KD3 | list p95 17.41 ms with 5 ready save fields, 17.14 ms without: 101.6 % (5000 records, 200 lists each) | target met |
+| 2026-12-18 | T08D-close | K6 | navigation p95 59.1 ms; shell 300.03 kB gzip | target met; visited p95 59.1 ms, hovered p95 38.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | S081 | K6 | navigation p95 67.3 ms; shell 300.22 kB gzip | target met; visited p95 67.3 ms, hovered p95 40 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | manual | K3 | list p95 45.9 ms; total 565.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-18 | S081 | K6 | navigation p95 86.2 ms; shell 300.23 kB gzip | target met; visited p95 86.2 ms, hovered p95 48.1 ms; browser test e2e/perf/navigation.spec.ts |

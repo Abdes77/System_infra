@@ -335,6 +335,15 @@ forbidden.push({
   to: { dependencyTypes: ['core'] },
 });
 
+// The workflow format and its editor model are browser code (design part 8, 4.2a): no Node built-in.
+forbidden.push({
+  name: 'workflow-browser-core',
+  comment: 'packages/workflow/src is browser code (design part 8, 4.2a): no Node built-in',
+  severity: 'error',
+  from: { path: '^packages/workflow/src/' },
+  to: { dependencyTypes: ['core'] },
+});
+
 const ruleSet = {
   forbidden,
   options: {
