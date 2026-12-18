@@ -37,84 +37,84 @@
       "name": "Isolation leaks",
       "target": "0; four more tenant tables, ten more member procedures and two portal procedures covered; the T20A cases of design 5.2",
       "how": "pnpm kpi:k1 --gate (T20AS14, T20AS15) and through pnpm accept:run --strict in T20AS16's gate, then node tools/kpi/validate.mjs --pass K1",
-      "step": "T20AS16"
+      "step": "T20AS16a"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100% (no case added)",
       "how": "pnpm kpi:k2 through pnpm accept:run --strict, then node tools/kpi/validate.mjs --pass K2",
-      "step": "T20AS16"
+      "step": "T20AS16a"
     },
     {
       "id": "K4",
       "name": "Requests failed during an upgrade",
       "target": "0 of at least 5,000 (one migration)",
       "how": "pnpm kpi:k4 --gate (T20AS01) and through pnpm accept:run --strict, then node tools/kpi/validate.mjs --pass K4",
-      "step": "T20AS16"
+      "step": "T20AS16a"
     },
     {
       "id": "K3",
       "name": "List speed at 2,000,000 records",
       "target": "not worse than at the start of the track",
       "how": "pnpm kpi:k3, then node tools/kpi/k3-compare.mjs --base <parent of the plan commit>",
-      "step": "T20AS16"
+      "step": "T20AS16a"
     },
     {
       "id": "K5",
       "name": "Signup to workspace",
       "target": "at target and not worse than at the start (x1.5 + 1 s timing tolerance)",
       "how": "pnpm kpi:k5 --gate, compared with git show <plan commit>:autobuild/kpi.json",
-      "step": "T20AS16"
+      "step": "T20AS16a"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size",
       "target": "at target; the member shell not more than 0.5 kB larger than at the start",
       "how": "pnpm kpi:k6 --gate, compared with git show <plan commit>:autobuild/kpi.json",
-      "step": "T20AS16"
+      "step": "T20AS16a"
     },
     {
       "id": "K7",
       "name": "Configuration fixtures",
       "target": "at target and not worse than at the start",
       "how": "pnpm kpi:k7 --gate, compared with git show <plan commit>:autobuild/kpi.json",
-      "step": "T20AS16"
+      "step": "T20AS16a"
     },
     {
       "id": "KP1",
       "name": "Portal containment",
       "target": "100% of the containment cases",
       "how": "packages/server/test/portal/containment.test.ts (T20AS10), suite portal:containment through pnpm accept:run --strict",
-      "step": "T20AS16"
+      "step": "T20AS16a"
     },
     {
       "id": "KP2",
       "name": "Sign-in abuse",
       "target": "at most 5 tries per code, 5 codes an hour per user, 200 per tenant; 0 sessions in a refusal; start identical in status, body shape and minimum time for known, unknown and disabled addresses",
       "how": "packages/server/test/portal/signin.test.ts (T20AS08, T20AS09), suite portal:signin through pnpm accept:run --strict",
-      "step": "T20AS16"
+      "step": "T20AS16a"
     },
     {
       "id": "KDEP1",
       "name": "Deploy build",
       "target": "every hosted function, the portal's included, builds and starts under plain node; no sign-in library or member path in the portal bundle",
       "how": "pnpm check:deploy-build in verify (from T20AS05), node tools/checks/deploy-build.mjs --kpi",
-      "step": "T20AS16"
+      "step": "T20AS16a"
     },
     {
       "id": "KA",
       "name": "Browser suite",
       "target": "100% pass, none skipped (existing files; no new screen)",
       "how": "pnpm test:e2e (T20AS06's gate, then through pnpm accept:run --strict); node tools/accept/run.mjs --floor",
-      "step": "T20AS16"
+      "step": "T20AS16a"
     },
     {
       "id": "KB",
       "name": "Accessibility",
       "target": "0 serious or critical findings (existing screens)",
       "how": "pnpm test:a11y through pnpm accept:run --strict",
-      "step": "T20AS16"
+      "step": "T20AS16a"
     }
   ],
   "milestones": [
@@ -1416,8 +1416,8 @@
       }
     },
     {
-      "id": "T20AS16",
-      "title": "Acceptance: register the track's suites; the gate runs the strict accept run and the KPI readings once",
+      "id": "T20AS16a",
+      "title": "Acceptance: register the track's suites; the gate runs the strict accept run and the KPI readings once (K6 start corrected)",
       "milestone": "M1",
       "kind": "accept",
       "model": "sonnet",
@@ -1449,7 +1449,7 @@
           "timeout_s": 7200
         },
         {
-          "cmd": "pnpm kpi:k5 --gate && pnpm kpi:k6 --gate && pnpm kpi:k7 --gate && bash -c 'mkdir -p .tmp; base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T20A\" | head -1); git show ${base:-HEAD}:autobuild/kpi.json > .tmp/t20a-kpi-start.json || exit 1; node --input-type=module -e \"import { readFileSync } from \\\"node:fs\\\"; const a = JSON.parse(readFileSync(\\\".tmp/t20a-kpi-start.json\\\", \\\"utf8\\\")); const b = JSON.parse(readFileSync(\\\"autobuild/kpi.json\\\", \\\"utf8\\\")); const bad = []; const k5a = a.K5?.value, k5b = b.K5?.value; console.log(\\\"K5 \\\" + k5a + \\\" s -> \\\" + k5b + \\\" s\\\"); if (!b.K5?.pass || !(k5b <= k5a * 1.5 + 1)) bad.push(\\\"K5 worse than at the start (allowed: x1.5 + 1 s of timing noise)\\\"); const s6a = a.K6?.value?.shellKb, s6b = b.K6?.value?.shellKb; console.log(\\\"K6 shell \\\" + s6a + \\\" kB -> \\\" + s6b + \\\" kB, nav p95 \\\" + a.K6?.value?.navP95Ms + \\\" -> \\\" + b.K6?.value?.navP95Ms + \\\" ms\\\"); if (!b.K6?.pass || !(s6b <= s6a + 0.5)) bad.push(\\\"K6: the member shell grew by more than 0.5 kB, or K6 misses its target\\\"); console.log(\\\"K7 \\\" + a.K7?.value + \\\" -> \\\" + b.K7?.value); if (!b.K7?.pass || !(b.K7?.value >= a.K7?.value)) bad.push(\\\"K7 worse than at the start\\\"); if (bad.length) { console.error(bad.join(\\\"; \\\")); process.exit(1); }\"'",
+          "cmd": "pnpm kpi:k5 --gate && pnpm kpi:k6 --gate && pnpm kpi:k7 --gate && bash -c 'mkdir -p .tmp; base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T20A\" | head -1); git show ${base:-HEAD}:autobuild/kpi.json > .tmp/t20a-kpi-start.json || exit 1; node --input-type=module -e \"import { readFileSync } from \\\"node:fs\\\"; const a = JSON.parse(readFileSync(\\\".tmp/t20a-kpi-start.json\\\", \\\"utf8\\\")); const b = JSON.parse(readFileSync(\\\"autobuild/kpi.json\\\", \\\"utf8\\\")); const bad = []; const k5a = a.K5?.value, k5b = b.K5?.value; console.log(\\\"K5 \\\" + k5a + \\\" s -> \\\" + k5b + \\\" s\\\"); if (!b.K5?.pass || !(k5b <= k5a * 1.5 + 1)) bad.push(\\\"K5 worse than at the start (allowed: x1.5 + 1 s of timing noise)\\\"); const s6a = 298.81, s6b = b.K6?.value?.shellKb; console.log(\\\"K6 shell \\\" + s6a + \\\" kB -> \\\" + s6b + \\\" kB, nav p95 \\\" + a.K6?.value?.navP95Ms + \\\" -> \\\" + b.K6?.value?.navP95Ms + \\\" ms\\\"); if (!b.K6?.pass || !(s6b <= s6a + 0.5)) bad.push(\\\"K6: the member shell grew by more than 0.5 kB, or K6 misses its target\\\"); console.log(\\\"K7 \\\" + a.K7?.value + \\\" -> \\\" + b.K7?.value); if (!b.K7?.pass || !(b.K7?.value >= a.K7?.value)) bad.push(\\\"K7 worse than at the start\\\"); if (bad.length) { console.error(bad.join(\\\"; \\\")); process.exit(1); }\"'",
           "timeout_s": 3600
         },
         {

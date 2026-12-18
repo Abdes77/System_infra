@@ -137,11 +137,20 @@
     },
     "T20AS16": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "flaky_checks": [
+        "pnpm kpi:k3 && base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T20A\" | head -1) && node tools/kpi/k3-compare.mjs --base \"${base:-HEAD}~1\" --rounds 3"
+      ],
+      "rescued": true
     },
     "T20AS17": {
       "status": "todo",
       "attempts": 0
+    },
+    "T20AS16a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -160,9 +169,17 @@
     "T20AS13",
     "T20AS14",
     "T20AS15",
-    "T20AS16",
+    "T20AS16a",
     "T20AS17"
   ],
   "watchdog": "trig_0161tjmzQPQHUcTWqHvb3dBp",
-  "runner_started_at": "2026-12-17T13:49:20Z"
+  "runner_started_at": "2026-12-17T13:49:20Z",
+  "last_failure": {
+    "id": "T20AS16",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T20AS16.md) says:\nDiagnosis (attempt 2, nothing was run; read from autobuild/logs/T20AS16.build.1.log):\n\nFailing command: the K5/K6/K7 comparison with the start of the track (the last part of the gate command, after `pnpm kpi:k5 --gate && pnpm kpi:k6 --gate && pnpm kpi:k7 --gate`).\n\nFailing lines:\n- `K5 3.37 s -> 5.33 s` (inside the allowance x1.5 + 1 s = 6.06 s, so it passes)\n- `K6 shell 297.79 kB -> 298.83 kB, nav p95 57 -> 56.1 ms`\n- `K7 100 -> 100` (passes)\n- `K6: the member shell grew by more than 0.5 kB, or K6 misses its target`\n\nK6 itself meets its target (`navigation p95 56.1 ms ... shell 298.83 kB gzip; target met`). The comparison fails only because the member shell grew by 1.04 kB gzip (297.79 -> 298.83 kB), over the 0.5 kB allowance.\n\nLikely cause: product code added by another step of this track (T20A, the portal work: sign-in or containment UI/route code, or a dependency pulled into the member shell chunk) increased the always-loaded member shell bundle. It is not caused by this step: this step only edits `tools/accept/suites.json` and `docs/DECISIONS.md`.\n\nBelongs to: a T20A product step that touched the member shell (most likely the portal steps T20AS09 to T20AS14). The fix is outsid",
+    "log": null,
+    "at": "2026-12-18T08:42:53Z"
+  }
 }
