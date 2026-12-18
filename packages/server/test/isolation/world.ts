@@ -20,7 +20,9 @@
 // hook and a schedule row of the workflow (T08ES03). Each tenant's schedule is bound to the CRM
 // booking type (the shared role reads and writes bookings), has meeting rules with a slot every 30
 // minutes, one meeting its owner booked through `schedule.book`, and a `calendly` connection with
-// its token sealed, not linked (TSCHS09).
+// its token sealed, not linked (TSCHS09). Each tenant has a customer portal: an enabled
+// settings row, an invited portal user, and an active one signed in on the tenant's portal host
+// (`portalHostFor`) the way a person signs in, by an emailed code (T20AS11, T20AS12, T20AS14).
 import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -57,10 +59,17 @@ import { inboxRecords } from '../../src/inbox/records.ts';
 import { INBOX_MESSAGE_STAGED, stageInbound } from '../../src/inbox/stage.ts';
 import { commitNotify } from '../../src/notifications/notify.ts';
 import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
+import { portalHostFor } from '../../src/portal/domain.ts';
 import { createOutput } from '../../src/print/outputs.ts';
 import { bindSchedule } from '../../src/schedule/binding.ts';
 import { readScheduleSettings, setScheduleSettings } from '../../src/schedule/settings.ts';
-import { seedTenant, signInAs, type TestApp, type TestSession } from '../../src/testing.ts';
+import {
+  portalSignIn,
+  seedTenant,
+  signInAs,
+  type TestApp,
+  type TestSession,
+} from '../../src/testing.ts';
 import { definitionHash } from '../../src/workflows/runs.ts';
 import { defineFakeOAuthConnector } from '../connectors/oauth-fake.ts';
 import { SCHEDULE_WORLD_RULES } from '../isolation-inputs/schedule.ts';
@@ -102,6 +111,11 @@ export interface Tenant {
   ownIds: string[];
   /** A record type that exists only in the tenant's open draft. */
   draftTypeId: string;
+  /**
+   * The active portal user `ids.portalActiveUserId`, signed in on `ids.portalHost`: the `cookie`
+   * request header of its session (`erp_portal=<token>`) and its address.
+   */
+  portal: { cookie: string; portalUserId: string; email: string };
 }
 export interface World {
   a: Tenant;
@@ -990,6 +1004,46 @@ async function buildTenant(
     { table: 'workflow_hooks', values: { id: wf.hookId, workflow_id: own.workflowId } },
     { table: 'workflow_schedules', values: { workflow_id: own.workflowId } },
   ]);
+  // The customer portal's settings (T20AS11): an enabled row (version 1) whose title carries the
+  // sentinel, so an answer that holds it shows it.
+  await seedWorkflowRows(seeded.tenantId, [
+    { table: 'portal_settings', values: { enabled: true, title: en(`${sentinel} portal`) } },
+  ]);
+  // One invited portal user (T20AS12) whose name and address carry the sentinel.
+  const portalUserId = newId();
+  await seedWorkflowRows(seeded.tenantId, [
+    {
+      table: 'portal_users',
+      values: {
+        id: portalUserId,
+        email: `portal.${sentinel}@example.test`,
+        name: `${sentinel} portal user`,
+        status: 'invited',
+      },
+    },
+  ]);
+  // An active portal user (T20AS14) whose name and address carry the sentinel, signed in on the
+  // tenant's portal host through the sign-in routes (a code by email, then its check), as a
+  // person signs in: the portal session of isolation/portal.test.ts. The plan `isolation` has the
+  // feature `portal` and the settings row above is enabled.
+  const portalHost = portalHostFor(sentinel);
+  const portalEmail = `portal.active.${sentinel}@example.test`;
+  const portalActiveUserId = newId();
+  await seedWorkflowRows(seeded.tenantId, [
+    {
+      table: 'portal_users',
+      values: {
+        id: portalActiveUserId,
+        email: portalEmail,
+        name: `${sentinel} portal member`,
+        status: 'invited',
+      },
+    },
+  ]);
+  const portalSession = await portalSignIn(portalEmail, portalHost);
+  if (portalSession.portalUserId !== portalActiveUserId) {
+    throw new Error('world: the portal sign-in signed in another portal user');
+  }
   // A print output the owner asked for (part 10), `queued`: the job `print.render` makes it.
   const printOutputId = newId();
   await commitChange(db, {
@@ -1178,6 +1232,11 @@ async function buildTenant(
     scheduleSlotId: schedule.slotId,
     scheduleSettingsVersion: 0,
     scheduleCalendlyConnectionId: schedule.calendlyConnectionId,
+    portalSettingsVersion: 1,
+    portalUserId,
+    portalUserVersion: 1,
+    portalHost,
+    portalActiveUserId,
   };
   const tenant: Tenant = {
     ids,
@@ -1242,8 +1301,13 @@ async function buildTenant(
       ids.offlineDeviceId,
       ids.scheduleBookingId,
       ids.scheduleCalendlyConnectionId,
+      ids.portalUserId,
+      ids.portalActiveUserId,
+      // The token of the portal session: an answer to A that holds B's shows it.
+      portalSession.cookie.slice(portalSession.cookie.indexOf('=') + 1),
     ],
     draftTypeId: draftType.id,
+    portal: { cookie: portalSession.cookie, portalUserId: portalActiveUserId, email: portalEmail },
   };
   await refresh(tenant);
   return { tenant, draftTypeId: draftType.id, dualId: user(plan.dualEmail) };

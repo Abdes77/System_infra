@@ -147,6 +147,8 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | egress:attacks | `pnpm test packages/egress/test/attacks.test.ts` | pass | 2.4 | KW1: 221 attack cases against the outgoing-call gate (every special-purpose address range, spellings of an IP, a DNS answer that changes, redirects, ports, credentials, private names, proxy, oversize and silent servers); each asserts that no connection was opened |
 | connectors:leak | `pnpm test packages/server/test/connectors/leak.test.ts` | pass | 5.5 | KW2: a planted connector secret appears 0 times in every output, log line, audit detail, outbox payload, call record and error report, each encoded form included |
 | records:index-plan | `pnpm test packages/records/test/index-plan.test.ts` | pass | 30.1 | KD: `list` with the record index returns what it returns with `RECORD_INDEX=off` (track T01B) |
+| portal:signin | `pnpm test packages/server/test/portal/signin.test.ts` | pass | 11.6 | KP2: the sign-in by emailed code (start, verify, sign-out, floor, throttles, session cookie) |
+| portal:containment | `pnpm test packages/server/test/portal/containment.test.ts` | pass | 8.1 | KP1: a portal user is never a member, a portal cookie never opens the member API or another tenant's portal |
 | script-sandbox:compile | `pnpm test packages/script-sandbox/test/compile.test.ts` | pass | 3 | the script compiler: 57 cases, every refusal code and its line and column (track T19A) |
 | script-sandbox:limits | `pnpm test packages/script-sandbox/test/local.test.ts packages/script-sandbox/test/config.test.ts` | pass | 6.1 | run limits and the local stand-in: 53 cases (CPU, wall clock, calls, output, memory, logs, configuration) (track T19A) |
 
@@ -3389,6 +3391,27 @@ Not verified: no live model call. There is no Anthropic key in the build, so eve
 Reviews: TINB3S01 to S10 were each reviewed by an agent that did not see the work, on Opus at `high` (`autobuild/reports/TINB3S*.review.md`); the review of S10 found F-36 (`handOver` held for a limited time), repaired in the same step. Fable second looks are owed for them (`autobuild/FABLE_OWED.md`, rows of TINB3).
 
 More precisely (review of TINB3S12): TINB3S10 is the independent whole-track review; F-36 is medium (a failed turn's handover turned a member's hold into the AI's own, so an AI message queued before the takeover was sent), recorded in `docs/security/findings.json` and closed by `packages/server/test/inbox/ai/takeover.test.ts`. The Fable second looks owed are for the reviews of tenant isolation and permissions (TINB3S01 and S06 to S10) and for the plan review and the build retries of S01 and S02 run on Opus instead (`autobuild/FABLE_OWED.md`, rows of TINB3).
+
+## Final build, track T20A
+
+Track T20A built the first part of the customer portal: the portal API on its own hosts (`portal.<tenant-domain>`), sign-in by emailed code, portal sessions, `portal.me` and `portal.profileSet`, the member procedures to switch the portal on and invite its users, and the hosting project `apps/portal` (API only). "Portals: sign-in and address (track T20A)" in `docs/ARCHITECTURE.md` describes the code. Readings are from the gate's run of T20AS16a (`docs/acceptance/suites.json`, `autobuild/kpi.json`). Start values of K5 and K6 are the ones measured afresh at the plan commit (6.74 s and 298.81 kB, DECISIONS "T20A rescue"); the stored start readings were stale.
+
+| KPI | Target | Reading (start to now) | Verdict |
+| KP1 | containment: 100 % of the containment cases (member cookie on a portal host, portal cookie on a workspace host and on another tenant's portal host, member paths and `/api/auth/*` on a portal host, portal paths on a workspace host) | suite `portal:containment`, 8.1 s | pass |
+| KP2 | sign-in abuse: at most 5 tries per code, 5 codes an hour per user, 200 per tenant; 0 sessions in a refusal; `start` identical in status, body shape and minimum time for a known, unknown and disabled address | suite `portal:signin`, 11.6 s | pass |
+| KP5 | portal size: deferred with the portal screens (owner, 9 December 2026; the screens' target was 250 kB gzip) | not measured: deferred with the portal screens (rows T20A of `autobuild/UI_DEFERRED.md`) | deferred |
+| K1 | 0 leaks over >= 40 cases | 1585 cases, 0 failed; tenant tables 69 of 69, procedures 143 of 143 (portal procedures counted with them), jobs 32 of 32 | pass |
+| K2 | 100% of >= 500 cases | 12134 of 12134 | pass |
+| K3 | list p95 <= 300 ms, total <= 1000 ms | list p95 61.9 ms, total 716 ms (stored start 31.6 and 443.8 ms; `docs/KPI_LOG.md`, this reading's comparison with base 0298e911: median total 584.7 against 607.1 ms, not worse; a first comparison read 664.6 against 609 ms) | pass |
+| K4 | 0 failed of >= 5000 | 0 failed of 5115 | pass |
+| K5 | signup <= 60 s, provisioning <= 5 s | 6.74 s to 5.37 s signup, provisioning 0.98 s | pass |
+| K6 | navigation p95 <= 150 ms, shell <= 350 kB | shell 298.81 kB to 298.84 kB, navigation p95 61.2 ms | pass |
+| K7 | 100% of fixtures | 68 of 68 to 68 of 68 | pass |
+| KDEP1 | every app with a `vercel.json` builds and answers | 3 apps (admin, client, portal) passed | pass |
+
+Suites of this track: `portal:signin` pass 11.6 s and `portal:containment` pass 8.1 s (rows in "Suites"); `test:e2e` pass (184 passed, 2036.9 s), `test:a11y` pass 369.3 s, `verify` pass 931 s.
+
+Deferred: the portal screens (sign-in, home, profile), the settings page `/settings/portal` and the browser suites for them (rows T20A of `autobuild/UI_DEFERRED.md`; KP5 with them). Not verified: the provider details of the wildcard portal domain (`docs/HUMAN_TODO.md`, "Portals"), and the live code email (`pnpm test:live portal`, skipped without keys). Reviews by Fable (second looks) are owed for T20AS02, T20AS08, T20AS09, T20AS10, T20AS11, T20AS12, T20AS14 and T20AS15 (their reports, "Fable owed").
 
 ## Final build, track T06C
 

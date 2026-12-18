@@ -5,6 +5,7 @@
 const folders = [
   'apps/client',
   'apps/admin',
+  'apps/portal',
   'apps/worker',
   'packages/ai-evals',
   'packages/api-contract',
@@ -180,6 +181,7 @@ const allowed = {
   'apps/worker': [T('db'), T('jobs'), T('server')],
   'apps/client': [], // filled below
   'apps/admin': [], // filled below
+  'apps/portal': [], // filled below
 };
 const staff = [
   'packages/blocks-staff',
@@ -201,6 +203,18 @@ for (const f of folders) {
     allowed[f] = folders
       .filter((x) => x !== f && !serverOnly.includes(x) && !staff.includes(x))
       .map((x) => [x, any]);
+  } else if (f === 'apps/portal') {
+    // The portal API entry (design part 20, 4.7): contract, blocks and runtime for its screens to
+    // come, the database package, the server and the UI kit; no builder, no staff package.
+    allowed[f] = [
+      'packages/api-contract',
+      'packages/blocks',
+      'packages/db',
+      'packages/i18n',
+      'packages/runtime',
+      'packages/server',
+      'packages/ui',
+    ].map((x) => [x, any]);
   } else if (f === 'apps/admin') {
     allowed[f] = folders.filter((x) => x !== f && !serverOnly.includes(x)).map((x) => [x, any]);
   }
@@ -381,6 +395,29 @@ forbidden.push({
   severity: 'error',
   from: { path: '^packages/workflow/src/' },
   to: { dependencyTypes: ['core'] },
+});
+
+// The portal function never loads the member path (design part 20, 4.2): nothing of
+// `packages/server/src/portal/` imports `auth/` (the sign-in library), `billing/` (it re-exports
+// the Stripe plugin) or `procedures/`; what it shares with the member API lives in `middleware/`.
+forbidden.push({
+  name: 'portal-no-member-path',
+  comment:
+    'packages/server/src/portal/ imports nothing of packages/server/src/auth, billing or procedures, so the portal function never loads the sign-in library',
+  severity: 'error',
+  from: { path: '^packages/server/src/portal/' },
+  to: { path: '^packages/server/src/(auth|billing|procedures)/' },
+});
+
+// The portal is a third hosting project for people outside the workspace: it reaches no staff
+// package and no builder (design part 20, 4.7).
+forbidden.push({
+  name: 'portal-reaches-staff',
+  comment:
+    'apps/portal may not import blocks-staff, api-contract-admin, server-admin, apps/admin or packages/builder',
+  severity: 'error',
+  from: { path: '^apps/portal/' },
+  to: { path: `^(${[...staff, 'packages/builder'].map(inFolder).join('|')})` },
 });
 
 const ruleSet = {

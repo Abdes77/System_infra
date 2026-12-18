@@ -933,3 +933,28 @@ runs no online steps.
    - Confirm: `LIMITS_ENFORCE=1` is set in the client API and worker projects, and `limits.status` of a tenant answers `mode: "enforce"`.
 - [ ] Autobuild could not build step T06CS11b "Acceptance: run the track's commands and record the readings": its builder reported BLOCKED again after a rescue. Two readings are worse than the start by the tolerance, though every target is met: K3 compare (command 3) and K5 (command 4). All else passed. Nothing was repaired (protected). Start = 363f031ce3807478308a9b669b12726fc52d312c (parent of the "T06C: plan" commit). Left out because they depend on it: T06CS12. Brief: autobuild/steps/T06CS11b.md. Its partial work is saved as autobuild/failed/T06CS11b.patch (apply with "git apply").
    - Closed at the track's closing (owner, 18 December 2026: a step stopped only by timing is closed with a note): every target was met; the documents of T06CS12 were written and K3, K5, K6 and K7 were measured again against main (`docs/BUILD_REPORT.md`, "Final build, track T06C"). The paths above are now under `autobuild/archive/T06C/`.
+
+## Portals
+
+Track T20A (design `docs/design/part-20.md`, section 8; line 4 belongs to T20E). The provider details
+below (wildcard domains need the provider's name servers; a project accepts a wildcard of a
+subdomain) are from memory: **not verified**, the build reaches only npm and GitHub.
+
+1. **Create the hosting project `portal`** from `apps/portal` (region Frankfurt) with the client
+   project's database settings, `RESEND_API_KEY`, `EMAIL_FROM`, `APP_DOMAIN`, `TENANT_DOMAIN`,
+   `SENTRY_DSN` and `PORTAL_DOMAIN=portal.<tenant-domain>` (or leave `PORTAL_DOMAIN` unset: the default
+   is the same). A value under `APP_DOMAIN` that is not under the tenant domain is refused in
+   production (`portalDomainProblem()`), so do not use `portal.<app domain>` when the two differ.
+   - Confirm: `https://acme.portal.<tenant-domain>/api/health` answers 200.
+2. **Add the wildcard domain `*.portal.<tenant-domain>`** to that project (DNS of the tenant domain
+   must allow it; not verified).
+   - Confirm: `https://acme.portal.<tenant-domain>/api/portal/bootstrap` answers 200 once tenant
+     one's portal is on (there is no sign-in page until the screens are built).
+3. **Set `PORTAL_DOMAIN` on the client project too** (invitation links), to the same value.
+5. **Switch on for tenant one first**: the feature `portal` (`overrides.setFeature`); add it to a plan
+   when ready (prices are the owner's, C10).
+   - Confirm: `portalSettings.set` with `enabled: true` then works for tenant one's admin.
+6. **Live check:** `LIVE_EMAIL_TO=<your address> RESEND_API_KEY=… pnpm test:live portal` sends one real
+   code email.
+   - Confirm: the test passes and the email arrives.
+- [x] Step T20AS17 (documents) was closed at track closing as done: its documents were re-applied from autobuild/failed/T20AS17.patch; every document check passed and `pnpm verify` exited 0 (950-1010 s on the build machine, over the 900 s step gate only; owner rule of 18 December 2026).

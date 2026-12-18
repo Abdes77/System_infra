@@ -16,7 +16,7 @@ import {
   type ReadinessVerdict,
   readinessVerdict,
 } from '../health/readiness.ts';
-import { givenSecret, secretMatches } from './cron.ts';
+import { givenSecret, secretMatches } from './cron-secret.ts';
 import type { RouteModule } from './types.ts';
 
 export const HEALTH_TTL_MS = 60_000;
