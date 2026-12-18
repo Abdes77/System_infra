@@ -329,7 +329,7 @@
       "id": "S097:kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S097",
-      "timeout": 300,
+      "timeout": 170,
       "extras": true,
       "kpi": "K1"
     },
@@ -386,7 +386,7 @@
       "id": "S099:kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S099",
-      "timeout": 300,
+      "timeout": 170,
       "extras": true,
       "kpi": "K1"
     },
@@ -479,6 +479,12 @@
       "command": "pnpm test packages/regions",
       "step": "TS7DS01",
       "timeout": 20
+    },
+    {
+      "id": "kpi:ai",
+      "command": "pnpm kpi:ai --gate",
+      "step": "T13CS07",
+      "timeout": 120
     }
   ]
 }

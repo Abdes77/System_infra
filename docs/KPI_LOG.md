@@ -853,3 +853,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-17 | TVSP close | KVSP1 | GitHub verify of the pull request: 741.7 s (typecheck 38.8, lint 4.0, check 50.1; job 50048232145, 4 vCPUs) | main's last GitHub verify 1,036 s (run 48975262326): not slower |
 | 2026-12-17 | TVSP close | KVSP2 | 905 files, 32,444 tests (30 skipped) | 2 more than TVSPS06: the pins of workersFor and lanesFor; none of the baseline lost |
 | 2026-12-17 | TS7DS03 | KRG1 | 100 % (60 of 60) | target met; every case of design part 31, 5.2 refused with its code, a rotated key list accepted, the test vector checked (autobuild/steps/ts7d-checks.mjs krg1 --seen; pnpm test packages/regions) |
+| 2026-12-18 | T13CS07 | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | T13CS07 | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | T13CS07 | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | T13CS07 | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |

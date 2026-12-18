@@ -27,5 +27,6 @@
   "egress-only",
   "record-tables",
   "deploy-build",
+  "ai-tasks",
   "selftest"
 ]
