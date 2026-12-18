@@ -844,3 +844,49 @@ describe('KINB7: no AI message after a member took over', () => {
     expect(seen.lost + seen.withheld + seen.sentBefore).toBe(RACES);
   }, 600_000);
 });
+
+describe("TINB3S10 review: the AI's handover never takes a member's hold over", () => {
+  it("F-29: a turn that fails on its last attempt after a member's hold keeps the hold the member's; the AI message queued before it is withheld", async () => {
+    const w = await world();
+    const from = unique('f29-');
+    scripted([textStep(REPLY)]);
+    const conversationId = await inbound(w, testMessage({ from, text: 'Hello?' }));
+    await run(w.t, conversationId);
+    const [ai] = await outOf(w.t, conversationId);
+    expect(ai?.state).toBe('queued');
+
+    // The customer writes again; the turn claims it, the member takes over while the model
+    // thinks, and the model call fails on the run's last attempt.
+    expect(await inbound(w, testMessage({ from, text: 'Are you there?' }))).toBe(conversationId);
+    scripted([
+      async () => {
+        await inChange(w.t.db, (tx) =>
+          pauseLead(tx, { conversationId, reason: 'member', by: w.member.userId }),
+        );
+        throw new Error('the model is down');
+      },
+    ]);
+    await expect(
+      runReply({ ...replyContext(w.t, conversationId), lastAttempt: true }),
+    ).rejects.toThrow('the model is down');
+    const failed = await rows<{ outcome: string }>(
+      w.t,
+      `select outcome from tenant.inbox_ai_turns
+        where tenant_id = $1::uuid and conversation_id = $2::uuid order by created_at`,
+      [conversationId],
+    );
+    expect(failed.map((r) => r.outcome)).toEqual(['replied', 'failed']);
+
+    // The hold is still the member's (now until released), so the withhold holds the AI message.
+    expect(await threadOf(w.t, conversationId)).toMatchObject({
+      paused_until: 'infinity',
+      reason: 'member',
+      by: w.member.userId,
+    });
+    await sendAll(w.t, conversationId);
+    expect(
+      (await outOf(w.t, conversationId)).find((r) => r.message_id === ai?.message_id),
+    ).toMatchObject({ state: 'skipped', error_code: 'takeover' });
+    expect(transport.deliveries).toEqual([]);
+  });
+});

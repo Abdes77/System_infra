@@ -166,5 +166,11 @@
     "step": "T08ES15",
     "severity": "medium",
     "fix": "Closed in the independent review of the T08E merge-check fixes: a template placeholder whose value is a record (a reference, `id`, a list of records) is drawn by that record's label read in the run's principal's store (`render.ts`), so `workflowFormulaReads` notes the label field of the record's type as a read of that placeholder; a `runAs: trigger` workflow whose placeholder draws a record of a type the publisher reads only under a condition is `run_as_exceeds` `{ path, typeId, field }`, and one whose label field is hidden from the publisher `{ path }` (configuration.md §7.14, §10.7). A reference copied into a record or passed as a formula input is not drawn and reads no label."
+  },
+  {
+    "id": "F-29",
+    "step": "TINB3S10",
+    "severity": "medium",
+    "fix": "The AI's handover (`handOver` of the reply commit) set the thread's hold to reason `ai`, by nobody, whatever hold it found. `recordFailure` (a turn's last attempt failed) hands over without the turn's pause check, so a member's live hold on the same thread, written while the model ran, became the AI's own; the send-time withhold ignores a hold of reason `ai`, so an AI message queued before the member took over was sent after the member's hold committed (QINB.47, D13, KINB7). `handOver` now keeps the reason and the member of a live hold that is not the AI's and only sets its end to 'infinity'."
   }
 ]

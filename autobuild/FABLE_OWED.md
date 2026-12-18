@@ -118,3 +118,4 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TINB3 | TINB3S07 | independent review of takeover, signals, opt-out, the send-time withhold and inbox.handoff recipients (permissions) done on Opus at high; Fable second look owed | autobuild/archive/TINB3/FABLE_OWED.md |
 | TINB3 | TINB3S08 | independent review of the inbox AI procedures and draft rights (permissions) done on Opus at high; Fable second look owed | autobuild/archive/TINB3/FABLE_OWED.md |
 | TINB3 | TINB3S09 | independent review of the hardening repairs and the ai_state matrix rows (tenant isolation, permissions) done on Opus at high; Fable second look owed | autobuild/archive/TINB3/FABLE_OWED.md |
+| TINB3 | TINB3S10 | independent whole-track review (AI reach, customer text as data, takeover order, limit, drafts) done on Opus at high; Fable second look owed | autobuild/archive/TINB3/FABLE_OWED.md |

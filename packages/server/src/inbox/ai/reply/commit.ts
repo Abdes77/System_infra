@@ -66,9 +66,18 @@ export async function handOver(
   },
 ): Promise<OutboxEvent> {
   if (input.notice) await notifyHandoff(tx, input.notice, input.conversationId);
+  // A live hold of a member or of the provider's app stays theirs (TINB3S10, F-29): the send-time
+  // withhold ignores a hold of reason `ai`, so turning a member's hold into the AI's would let an
+  // AI message queued before it leave after the member took over. Only its end becomes 'infinity'.
   await tx.query(
     `update tenant.inbox_threads
-        set ai_paused_until = 'infinity', ai_paused_reason = 'ai', ai_paused_by = null,
+        set ai_paused_until = 'infinity',
+            ai_paused_reason = case when ai_paused_until > now()
+                                     and ai_paused_reason is distinct from 'ai'
+                                    then ai_paused_reason else 'ai' end,
+            ai_paused_by = case when ai_paused_until > now()
+                                 and ai_paused_reason is distinct from 'ai'
+                                then ai_paused_by end,
             updated_at = now()
       where tenant_id = $1::uuid and conversation_id = $2::uuid`,
     [tx.tenantId, input.conversationId],
