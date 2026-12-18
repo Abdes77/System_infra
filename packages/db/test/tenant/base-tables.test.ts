@@ -316,7 +316,8 @@ describe('tenant.files (§2.3)', () => {
 
 describe('the Drizzle definitions of packages/db/src/schema/tenant.ts', () => {
   // [name, type, not null, has a default] per column, as JSON text. The type is spelled as
-  // PostgreSQL prints it (`format_type`); a default is one the database fills in.
+  // PostgreSQL prints it (`format_type`); a default is one the database fills in (a generated
+  // column too: PostgreSQL keeps its expression as the column's default).
   const CATALOG = `
     select c.relname::text as name,
            (select json_agg(json_build_array(a.attname, format_type(a.atttypid, a.atttypmod),
@@ -351,7 +352,12 @@ describe('the Drizzle definitions of packages/db/src/schema/tenant.ts', () => {
         expect(real, `${db.id}: tenant.${t.name} does not exist`).toBeDefined();
         const described = {
           columns: t.columns
-            .map((c) => [c.name, c.getSQLType(), c.notNull, c.default !== undefined])
+            .map((c) => [
+              c.name,
+              c.getSQLType(),
+              c.notNull,
+              c.default !== undefined || c.generated !== undefined,
+            ])
             .sort((x, y) => String(x[0]).localeCompare(String(y[0]))),
           key: t.primaryKeys.map((k) => k.columns.map((c) => c.name).join(',')).join(';'),
           checks: t.checks

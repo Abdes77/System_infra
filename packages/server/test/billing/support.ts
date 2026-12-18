@@ -71,6 +71,7 @@ export async function ensureStandardPlan(): Promise<void> {
         k !== 'settings.module' &&
         !k.startsWith('schedule.') &&
         !k.startsWith('reports.') &&
+        !k.startsWith('knowledge.') &&
         k !== 'changes.feed',
     )) {
       await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [

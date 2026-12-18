@@ -3,7 +3,7 @@
 // not be the one a block finds in the cache.
 import type { RecordsQuery, TotalsQuery } from '@erp/blocks';
 import type { RecordRow } from '@erp/records/model';
-import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
+import { infiniteQueryOptions, type QueryClient, queryOptions } from '@tanstack/react-query';
 import { isFresh } from './cache.ts';
 import { listKey, recordKey, totalsKey } from './keys.ts';
 import type { ListPage } from './optimistic.ts';
@@ -39,13 +39,17 @@ export const recordOptions = (api: RuntimeApi, tenantId: string, typeId: string,
 export const totalsOptions = (api: RuntimeApi, tenantId: string, query: TotalsQuery) =>
   queryOptions({
     queryKey: totalsKey(tenantId, query),
-    queryFn: ({ client }) =>
+    // A caller outside React Query (a test, a prefetch helper) may call this without the
+    // context; with no client there is no own-write window, so the server's memory may answer.
+    queryFn: (context?: { client?: QueryClient }) =>
       api.records.totals({
         typeId: query.typeId,
         ...(query.filter ? { filter: query.filter } : {}),
         ...(query.groupBy ? { groupBy: query.groupBy } : {}),
         ...(query.thenBy ? { thenBy: query.thenBy } : {}),
         measures: query.measures,
-        ...(isFresh(client, tenantId, query.typeId) ? { fresh: true } : {}),
+        ...(context?.client && isFresh(context.client, tenantId, query.typeId)
+          ? { fresh: true }
+          : {}),
       }),
   });
