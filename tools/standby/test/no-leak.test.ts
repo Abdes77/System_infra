@@ -4,16 +4,21 @@
 // `loadStandbyConfig`, every line through `standbyCleaner` and every error through `cleanError`
 // must then carry neither the marker (as written or percent-encoded) nor any `postgres://` text.
 // Later steps add their commands to this file; TS7AS03 added standby:check and standby:init,
-// TS7AS04 standby:migrate, TS7AS05 standby:status, standby:watch and standby:resume.
+// TS7AS04 standby:migrate, TS7AS05 standby:status, standby:watch and standby:resume, TS7AS06
+// standby:switch (its plan, refusals, stops, report and state file).
 import { randomBytes } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import postgres from 'postgres';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { loadStandbyConfig } from '../config.mjs';
 import { standbyMigrate } from '../migrate.mjs';
 import { runCheck } from '../roles.mjs';
 import { cleanError, StandbyConfigError, StandbyError, standbyCleaner } from '../secrets.mjs';
 import { runInit } from '../setup.mjs';
 import { runStatus } from '../status.mjs';
+import { DEFAULT_STATE_FILE, runSwitch } from '../switch.mjs';
 import { runResume, runWatch, standbyWatch } from '../watch.mjs';
 
 const hex = randomBytes(8).toString('hex');
@@ -381,4 +386,94 @@ describe('no secret in the output of standby:status, standby:watch and standby:r
       for (const line of lines) assertClean(line, line);
     });
   }
+});
+
+// TS7AS06: standby:switch against the unreachable addresses. The plan, every refusal and every stop
+// is clean; so is a state file a run wrote (a disaster fence that reaches nothing records its clean
+// reason) and the report printed from it.
+describe('no secret in the output or the state file of standby:switch (KSB5)', () => {
+  const sources = {
+    STANDBY_SOURCE_URLS: `platform=${url('erp_replicator', 1, 'erp_platform')},main=${url('erp_replicator', 1, 'erp_tenant')},b=${url('erp_replicator', 1, 'erp_tenant_b')}`,
+  };
+  const folders: string[] = [];
+  afterAll(() => {
+    for (const dir of folders) rmSync(dir, { recursive: true, force: true });
+  });
+  const folder = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'standby-switch-leak-'));
+    folders.push(dir);
+    return dir;
+  };
+  const injected = {
+    preflight: async () => ({
+      dataUpTo: '2026-12-18T10:00:00.000Z',
+      lagSeconds: 0,
+      state: 'unreachable',
+      subscription: 'enabled',
+    }),
+    detach: async () => ({ result: 'detached', slotLeft: 'erp_standby_x' }),
+    sequences: async () => ({ owned: 0, unowned: 0, margin: 1000 }),
+    open: async () => ({ result: 'opened', checked: ['erp_client', 'erp_admin'] }),
+  };
+
+  for (const [label, argv, overrides, exit] of [
+    ['the disaster plan', ['--disaster'], {}, 1],
+    ['the planned plan', ['--planned', '--names', 'main'], sources, 1],
+    ['a planned switch without a source', ['--planned', '--confirm', 'platform,main,b'], {}, 1],
+    ['another confirmation', ['--disaster', '--confirm', 'zz'], {}, 1],
+    ['an unknown pair', ['--disaster', '--names', 'zz', '--confirm', 'zz'], {}, 1],
+    ['a refused configuration', ['--disaster'], { STANDBY_REPLICATOR_URLS: '' }, 1],
+    ['a resume without a state file', ['--disaster', '--resume', '--confirm', 'main'], {}, 1],
+    ['a dry run', ['--disaster', '--dry-run'], {}, 1],
+    ['a confirmed disaster switch', ['--disaster', '--confirm', 'platform,main,b'], {}, 1],
+    ['a confirmed planned switch', ['--planned', '--confirm', 'platform,main,b'], sources, 1],
+    ['a bad option', ['--disaster', `--x=${MARKER}`], {}, 2],
+    ['a bad state value', ['--disaster', '--state'], {}, 2],
+  ] as const) {
+    it(`standby:switch with ${label} prints clean lines and writes no state file`, async () => {
+      const cwd = folder();
+      const lines: string[] = [];
+      expect(
+        await runSwitch({
+          argv: [...argv],
+          env: env(overrides),
+          cwd,
+          root: cwd,
+          log: (l: string) => lines.push(l),
+        }),
+      ).toBe(exit);
+      expect(lines.length).toBeGreaterThan(0);
+      for (const line of lines) assertClean(line, line);
+      expect(existsSync(join(cwd, DEFAULT_STATE_FILE))).toBe(false);
+    });
+  }
+
+  it('the state file and the report of a disaster switch that fenced nothing are clean', async () => {
+    const cwd = folder();
+    const lines: string[] = [];
+    const run = (argv: string[], stopAfter?: string) =>
+      runSwitch({
+        argv,
+        env: env(),
+        cwd,
+        root: cwd,
+        stageFns: injected,
+        stopAfter,
+        log: (l: string) => lines.push(l),
+      });
+    expect(await run(['--disaster', '--confirm', 'platform,main,b'], 'fence')).toBe(0);
+    const file = join(cwd, DEFAULT_STATE_FILE);
+    const half = readFileSync(file, 'utf8');
+    assertClean(half, 'the state file after the fence');
+    const fence = JSON.parse(half).stages.find((s: { id: string }) => s.id === 'fence');
+    expect(Object.values(fence.result).map((r) => (r as { result: string }).result)).toEqual([
+      'unreachable',
+      'unreachable',
+      'unreachable',
+    ]);
+    expect(await run(['--disaster', '--resume', '--confirm', 'platform,main,b'])).toBe(0);
+    assertClean(readFileSync(file, 'utf8'), 'the finished state file');
+    expect(lines.join('\n')).toMatch(/Lost data/);
+    for (const line of lines) assertClean(line, line);
+  });
 });

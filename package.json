@@ -81,6 +81,7 @@
     "standby:migrate": "tsx tools/standby/migrate.mjs",
     "standby:resume": "tsx tools/standby/watch.mjs resume",
     "standby:status": "tsx tools/standby/status.mjs",
+    "standby:switch": "tsx tools/standby/switch.mjs",
     "standby:watch": "tsx tools/standby/watch.mjs",
     "rehearse:recovery": "tsx tools/rehearse/recovery.mjs",
     "rehearse:hosted-restore": "tsx tools/rehearse/hosted-restore.mjs",

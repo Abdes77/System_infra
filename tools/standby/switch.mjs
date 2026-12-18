@@ -1,0 +1,967 @@
+// The switch-over to the standby (docs/design/part-31.md 2.7): `pnpm standby:switch --disaster|--planned
+// [--names a,b] [--confirm a,b] [--state <file>] [--resume] [--dry-run] [--driver <name>] [--log]`
+// points the platform's data at the standbys of the named pairs (default: every pair). Stages, by
+// their id in the state file:
+//   preflight   erp_migrator and erp_replicator reach each standby (one database, assertSameDatabase);
+//               `standby.state.role` is `standby` of the pair; the subscription exists and its first
+//               copy has finished. Planned: the roles of 2.3 (`checkPairRoles`), one `standby.beat()`
+//               on each primary (as erp_replicator, `requireSource`) that reaches the standby within
+//               the deadline, then a lag of at most 5 s on every pair. `dataUpTo` per pair from
+//               `standbyStatus`. Read only, but for the planned beat.
+//   fence       on each old primary as erp_migrator: `revoke connect … from public` and from every
+//               other holder, `grant connect` to erp_migrator, erp_replicator and erp_backup, a check
+//               that no application role can still connect, then `pg_terminate_backend` for every
+//               backend of erp_client, erp_admin, erp_dispatch, erp_ops on that database until none
+//               is left. Disaster: best effort, 10 s per pair, `fenced` or `unreachable`. Planned:
+//               required.
+//   final-beat  planned only: one beat after the fence, waited for at most 120 s; then nothing
+//               written on the primary is missing on the standby.
+//   detach      on each standby as erp_replicator: `disable`, `set (slot_name = none)`, `drop
+//               subscription`; the slot stays on the old primary for `standby:cleanup` (TS7AS09).
+//   sequences   on each standby as erp_replicator (BYPASSRLS, so no row is hidden from the maxima):
+//               an owned sequence to the greater of its value and its column's maximum plus
+//               STANDBY_SEQUENCE_MARGIN, an unowned one to its value plus 100,000.
+//   open        on each standby as erp_migrator, in one transaction: no subscription left (and, when
+//               planned, the old primary still fenced), `grant connect … to public`,
+//               `standby.state.role = 'primary'`, and the check of `assertSafeDbRole` for erp_client
+//               and erp_admin (`unsafeRoleReason`); an unsafe role rolls the opening back.
+//   report      per pair the mode, `dataUpTo`, the fence, each stage's time and the total; in disaster
+//               mode the warning "Lost data" of 2.7. `--log` appends a KSB2 (disaster) or KSB3
+//               (planned) row to docs/KPI_LOG.md.
+// The hosting stages of 2.8 (`hosting`, `after`, `health`) come between `open` and `report` once
+// they exist; with no hosting target the runner goes from `open` to `report`.
+//
+// Without `--confirm` repeating exactly the names of the run, the plan is printed and nothing is
+// opened or changed; `--dry-run` also runs the read-only preflight. Every finished stage is written
+// to the state file (`--state`, default `standby-switch.json` in the working folder; names, times
+// and results only, never a URL or password), created when the preflight has passed; `--resume`
+// continues after the last finished stage with the recorded mode and names. Every line goes through
+// the cleaner of the standby's environment (KSB5).
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { unsafeRoleReason } from '../../packages/db/src/role-safety.ts';
+import { root as repoRoot } from '../db/lib.mjs';
+import { logRow, stepTag } from '../kpi/k3.mjs';
+import { loadStandbyConfig, requireSource } from './config.mjs';
+import { waitFor } from './pg-local.mjs';
+import { checkPairRoles, closeDb, connectDb, StandbyRoleError } from './roles.mjs';
+import { cleanError, StandbyError, standbyCleaner } from './secrets.mjs';
+import { APPLICATION_ROLES, FENCE_ALLOWED, selectPairs } from './setup.mjs';
+import { parseStandbyArgs, standbyStatus } from './status.mjs';
+import { assertSameDatabase, quoteIdent, subscriptionExists, subscriptionName } from './sync.mjs';
+
+export const DEFAULT_STATE_FILE = 'standby-switch.json';
+/** The state file's format; a file of another kind or version is refused by `--resume`. */
+const STATE_KIND = 'standby-switch';
+const STATE_VERSION = 1;
+const APP = 'erp-standby-switch';
+
+/** The highest lag a planned switch accepts after its preflight beat (design 2.7). */
+export const PLANNED_LAG_LIMIT_SECONDS = 5;
+/** An unowned sequence moves this far past its value. */
+export const UNOWNED_SEQUENCE_STEP = 100_000n;
+/** The application roles the fence keeps out: those of `standby:init`, and erp_ops. */
+export const SWITCH_APPLICATION_ROLES = Object.freeze([...APPLICATION_ROLES, 'erp_ops']);
+/** The roles whose safety the opening checks, with the kind of `assertSafeDbRole`. */
+export const OPEN_CHECKED_ROLES = Object.freeze([
+  ['erp_client', 'client'],
+  ['erp_admin', 'admin'],
+]);
+/** The deadlines, in milliseconds; tests may shorten them. */
+export const DEFAULT_WAITS = Object.freeze({
+  preflightBeatMs: 30_000,
+  fenceMs: 10_000,
+  terminateMs: 10_000,
+  finalBeatMs: 120_000,
+});
+/** KSB2: a disaster switch's scripted stages take at most this long (design section 9). */
+export const DISASTER_TARGET_SECONDS = 300;
+/** KSB3: a planned switch pauses the platform (stages 2 to 7) at most this long. */
+export const PLANNED_PAUSE_TARGET_SECONDS = 120;
+
+/** The stages of a mode, in order; `report` is last. */
+export function stagesFor(mode) {
+  return mode === 'planned'
+    ? ['preflight', 'fence', 'final-beat', 'detach', 'sequences', 'open', 'report']
+    : ['preflight', 'fence', 'detach', 'sequences', 'open', 'report'];
+}
+
+/** The stages during which a planned switch pauses the platform: from the fence to the opening. */
+const PAUSE_STAGES = new Set(['fence', 'final-beat', 'detach', 'sequences', 'open']);
+
+export const SWITCH_USAGE =
+  'pnpm standby:switch --disaster|--planned [--names a,b] [--confirm a,b] [--state <file>] ' +
+  '[--resume] [--dry-run] [--driver <name>] [--log]';
+
+const iso = (d) => (d instanceof Date && !Number.isNaN(d.getTime()) ? d.toISOString() : null);
+const seconds = (ms) => Math.round(ms / 100) / 10;
+const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+const splitNames = (value) =>
+  String(value)
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+// ---------- the options ----------
+
+/**
+ * The options of `standby:switch`: `{ mode, names, confirm, state, resume, dryRun, log, driver }`,
+ * or undefined after printing the usage (an unknown option, a missing value, no mode or both).
+ */
+export function parseSwitchArgs(argv, log = console.error) {
+  const parsed = parseStandbyArgs(argv, {
+    flags: ['--disaster', '--planned', '--resume', '--dry-run', '--log'],
+    values: ['--confirm', '--state', '--driver'],
+    usage: SWITCH_USAGE,
+    log,
+  });
+  if (!parsed) return undefined;
+  const disaster = parsed.flags.has('--disaster');
+  const planned = parsed.flags.has('--planned');
+  if (disaster === planned) {
+    log('give one mode: --disaster or --planned');
+    log(`usage: ${SWITCH_USAGE}`);
+    return undefined;
+  }
+  const confirm = parsed.values['--confirm'];
+  return {
+    mode: planned ? 'planned' : 'disaster',
+    names: parsed.names,
+    confirm: confirm === undefined ? undefined : splitNames(confirm),
+    state: parsed.values['--state'],
+    resume: parsed.flags.has('--resume'),
+    dryRun: parsed.flags.has('--dry-run'),
+    log: parsed.flags.has('--log'),
+    driver: parsed.values['--driver'],
+  };
+}
+
+// ---------- the state file ----------
+
+/** A new state of a switch of `mode` over `names`. */
+export function newState(mode, names, now = new Date()) {
+  return {
+    kind: STATE_KIND,
+    version: STATE_VERSION,
+    mode,
+    names: [...names],
+    startedAt: now.toISOString(),
+    dataUpTo: {},
+    stages: [],
+  };
+}
+
+/**
+ * The state of `path`, checked: its kind, version and mode, its names a list, its stages known
+ * stages of the mode in their order, each once. Throws a StandbyError naming what is wrong.
+ */
+export function readState(path, mode) {
+  const refuse = (why) => new StandbyError('STATE', `the state file ${path} ${why}`);
+  if (!existsSync(path)) throw refuse('does not exist; there is no switch to resume');
+  let state;
+  try {
+    state = JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    throw refuse('cannot be read as JSON');
+  }
+  if (state?.kind !== STATE_KIND || state.version !== STATE_VERSION) {
+    throw refuse('is not a state file of this version of standby:switch');
+  }
+  if (state.mode !== mode) {
+    throw refuse(
+      `records a ${state.mode} switch, not a ${mode} one; run it with --${state.mode} --resume, or give another --state`,
+    );
+  }
+  if (!Array.isArray(state.names) || !state.names.every((n) => typeof n === 'string')) {
+    throw refuse('has no list of names');
+  }
+  if (!Array.isArray(state.stages)) throw refuse('has no list of stages');
+  const ids = stagesFor(mode);
+  let last = -1;
+  for (const stage of state.stages) {
+    const at = ids.indexOf(stage?.id);
+    if (at < 0) throw refuse(`records the unknown stage "${String(stage?.id).slice(0, 20)}"`);
+    if (at <= last) throw refuse('records its stages out of order or twice');
+    last = at;
+  }
+  if (typeof state.dataUpTo !== 'object' || state.dataUpTo === null) state.dataUpTo = {};
+  return state;
+}
+
+/** The index in `stagesFor(mode)` of the stage after the last one `state` finished. */
+function nextStage(state) {
+  const ids = stagesFor(state.mode);
+  const last = state.stages.at(-1);
+  return last ? ids.indexOf(last.id) + 1 : 0;
+}
+
+/**
+ * Writes `state` to `path`: the first time with `create` (fails when the file exists, so two runs
+ * never share one), then through a temporary file and a rename, so a stop never leaves half a file.
+ */
+function writeState(path, state, { create }) {
+  const text = `${JSON.stringify(state, null, 2)}\n`;
+  if (create) {
+    writeFileSync(path, text, { flag: 'wx', mode: 0o600 });
+    return;
+  }
+  const tmp = `${path}.${process.pid}.tmp`;
+  try {
+    writeFileSync(tmp, text, { mode: 0o600 });
+    renameSync(tmp, path);
+  } finally {
+    rmSync(tmp, { force: true });
+  }
+}
+
+// ---------- helpers of the stages ----------
+
+/** Runs `run()`; after `ms` it calls `abort()` and rejects. */
+async function withDeadline(ms, label, run, abort) {
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      Promise.resolve(abort?.()).catch(() => {});
+      reject(new StandbyError('TIMEOUT', `${label} did not finish within ${ms / 1000} s`));
+    }, ms);
+  });
+  try {
+    return await Promise.race([run(), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** One `standby.beat()` on the primary of `pair` as erp_replicator: `{ seq, beatAt }`. */
+async function beat(pair, ctx) {
+  const sql = ctx.connect(requireSource(pair), APP);
+  try {
+    const [row] =
+      await sql`select seq::pg_catalog.text as seq, beat_at as "beatAt" from standby.beat()`;
+    if (!row) throw new StandbyError('BEAT', `the primary of "${pair.name}" has no heartbeat row`);
+    return { seq: BigInt(row.seq), beatAt: row.beatAt };
+  } finally {
+    await closeDb(sql);
+  }
+}
+
+/** Waits until the standby's heartbeat has reached `seq`; the heartbeat row it then holds. */
+async function waitForBeat(replicator, pair, seq, timeoutMs, what) {
+  try {
+    return await waitFor(
+      async () => {
+        const [row] = await replicator`
+          select seq::pg_catalog.text as seq, beat_at as "beatAt" from standby.heartbeat where id = 1`;
+        return row && BigInt(row.seq) >= seq ? row : false;
+      },
+      { timeoutMs, intervalMs: 100, label: `${what} of "${pair.name}" to reach the standby` },
+    );
+  } catch (e) {
+    throw new StandbyError('TIMEOUT', e instanceof Error ? e.message : String(e));
+  }
+}
+
+async function subscriptionProgress(replicator, pairName) {
+  const [row] = await replicator`
+    select s.subenabled as enabled,
+           count(r.srrelid)::pg_catalog.int4 as total,
+           count(r.srrelid) filter (where r.srsubstate = 'r')::pg_catalog.int4 as ready
+      from pg_catalog.pg_subscription s
+      left join pg_catalog.pg_subscription_rel r on r.srsubid = s.oid
+     where s.subname = ${subscriptionName(pairName)}
+       and s.subdbid = (select oid from pg_catalog.pg_database where datname = pg_catalog.current_database())
+     group by s.subenabled`;
+  return row ?? null;
+}
+
+/** Refuses unless `standby.state` read over `sql` is role `standby` (or one of `roles`) of `pair`. */
+async function assertRole(sql, pair, roles, what) {
+  const [state] = await sql`select role, pair from standby.state where id = 1`;
+  if (state && roles.includes(state.role) && state.pair === pair.name) return state;
+  throw new StandbyError(
+    'NOT_A_STANDBY',
+    `the standby of "${pair.name}" is not this pair's ${what} (standby.state.role is ` +
+      `${state?.role ?? 'none'}${state?.pair ? ` of "${state.pair}"` : ''}); nothing was changed there`,
+  );
+}
+
+/**
+ * The fence of the database of `tx` (a transaction as its owner, erp_migrator): `CONNECT` revoked
+ * from `public` and from every holder but FENCE_ALLOWED, granted to those of them that exist, then
+ * a refusal (which rolls it all back) when an application role could still connect, through a
+ * membership or as a superuser.
+ */
+export async function fenceDatabase(tx, label) {
+  const [{ db }] = await tx`select pg_catalog.current_database() as db`;
+  const database = quoteIdent(db);
+  await tx.unsafe(`revoke connect on database ${database} from public`);
+  const holders = await tx`
+    select a.rolname as role
+      from pg_catalog.pg_database d
+      cross join lateral pg_catalog.aclexplode(d.datacl) x
+      join pg_catalog.pg_roles a on a.oid = x.grantee
+     where d.datname = pg_catalog.current_database() and x.privilege_type = 'CONNECT'`;
+  for (const { role } of holders) {
+    if (!FENCE_ALLOWED.includes(role)) {
+      await tx.unsafe(`revoke connect on database ${database} from ${quoteIdent(role)}`);
+    }
+  }
+  const allowed = await tx`
+    select rolname from pg_catalog.pg_roles where rolname = any(${[...FENCE_ALLOWED]}::pg_catalog.text[])`;
+  if (allowed.length > 0) {
+    await tx.unsafe(
+      `grant connect on database ${database} to ${allowed.map((r) => quoteIdent(r.rolname)).join(', ')}`,
+    );
+  }
+  const open = await openApplicationRoles(tx);
+  if (open.length > 0) {
+    throw new StandbyError(
+      'FENCE',
+      `the fence of ${label} leaves ${open.join(', ')} able to connect (through a membership or as a superuser)`,
+    );
+  }
+}
+
+/** The application roles that may connect to the database of `sql`. */
+async function openApplicationRoles(sql) {
+  const rows = await sql`
+    select rolname from pg_catalog.pg_roles
+     where rolname = any(${[...SWITCH_APPLICATION_ROLES]}::pg_catalog.text[])
+       and pg_catalog.has_database_privilege(oid, pg_catalog.current_database(), 'CONNECT')
+     order by rolname`;
+  return rows.map((r) => r.rolname);
+}
+
+/** The backends of the application roles on the database of `sql`, ended; how many were ended. */
+async function endApplicationBackends(sql, label, timeoutMs) {
+  const ended = new Set();
+  try {
+    await waitFor(
+      async () => {
+        const rows = await sql`
+          select pid, pg_catalog.pg_terminate_backend(pid) as signalled
+            from pg_catalog.pg_stat_activity
+           where datname = pg_catalog.current_database()
+             and usename = any(${[...SWITCH_APPLICATION_ROLES]}::pg_catalog.name[])
+             and pid <> pg_catalog.pg_backend_pid()`;
+        for (const r of rows) ended.add(r.pid);
+        return rows.length === 0;
+      },
+      { timeoutMs, intervalMs: 100, label: `the application connections of ${label} to end` },
+    );
+  } catch (e) {
+    throw new StandbyError('FENCE', e instanceof Error ? e.message : String(e));
+  }
+  return ended.size;
+}
+
+// ---------- the stages ----------
+
+/** Stage `preflight` of one pair; with `ctx.readOnly` (`--dry-run`) it does not beat. */
+async function preflight(pair, ctx) {
+  const standby = ctx.connect(pair.standbyUrl, APP);
+  const replicator = ctx.connect(pair.replicatorUrl, APP);
+  try {
+    await assertSameDatabase(pair.name, standby, replicator);
+    await assertRole(standby, pair, ['standby'], 'standby');
+    const sub = await subscriptionProgress(replicator, pair.name);
+    if (!sub) {
+      throw new StandbyError(
+        'PREFLIGHT',
+        `the standby of "${pair.name}" has no subscription ${subscriptionName(pair.name)}; it holds no copy to switch to`,
+      );
+    }
+    if (sub.total === 0 || sub.ready < sub.total) {
+      throw new StandbyError(
+        'PREFLIGHT',
+        `the first copy of "${pair.name}" has not finished (${sub.ready} of ${sub.total} tables); the standby is incomplete`,
+      );
+    }
+    let status;
+    if (ctx.mode === 'planned' && !ctx.readOnly) {
+      const items = await checkPairRoles(pair, ctx.clean);
+      if (items.length > 0) throw new StandbyRoleError(items);
+      const { seq } = await beat(pair, ctx);
+      await waitForBeat(replicator, pair, seq, ctx.waits.preflightBeatMs, 'the preflight beat');
+      status = await standbyStatus(pair, { clean: ctx.clean, beatIntervalSeconds: 0 });
+    } else {
+      status = await standbyStatus(pair, { clean: ctx.clean });
+    }
+    if (ctx.mode === 'planned') {
+      if (status.state !== 'streaming') {
+        throw new StandbyError(
+          'PREFLIGHT',
+          `the pair "${pair.name}" is ${status.state}, not streaming${status.error ? ` (${status.error})` : ''}; a planned switch needs both sides`,
+        );
+      }
+      if (
+        !ctx.readOnly &&
+        (status.lagSeconds === null || status.lagSeconds > PLANNED_LAG_LIMIT_SECONDS)
+      ) {
+        throw new StandbyError(
+          'LAG',
+          `the lag of "${pair.name}" is ${status.lagSeconds ?? 'unknown'} s, over the ${PLANNED_LAG_LIMIT_SECONDS} s of a planned switch`,
+        );
+      }
+    }
+    return {
+      dataUpTo: status.dataUpTo,
+      lagSeconds: status.lagSeconds,
+      state: status.state,
+      subscription: sub.enabled ? 'enabled' : 'disabled',
+    };
+  } finally {
+    await Promise.all([closeDb(standby), closeDb(replicator)]);
+  }
+}
+
+/** Stage `fence` of one pair: `{ result: 'fenced', ended }`, or in disaster mode `unreachable`. */
+async function fence(pair, ctx) {
+  const label = `the old primary of "${pair.name}"`;
+  const sql = ctx.connect(pair.primaryUrl, APP);
+  const work = async () => {
+    await sql.begin((tx) => fenceDatabase(tx, label));
+    const ended = await endApplicationBackends(sql, label, ctx.waits.terminateMs);
+    return { result: 'fenced', ended };
+  };
+  try {
+    if (ctx.mode === 'planned') return await work();
+    try {
+      return await withDeadline(ctx.waits.fenceMs, `the fence of ${label}`, work, () =>
+        closeDb(sql),
+      );
+    } catch (e) {
+      return { result: 'unreachable', reason: cleanError(e, ctx.clean).message };
+    }
+  } finally {
+    await closeDb(sql);
+  }
+}
+
+/** Stage `final-beat` of one pair (planned): one beat after the fence, waited for. */
+async function finalBeat(pair, ctx) {
+  const started = Date.now();
+  const { seq, beatAt } = await beat(pair, ctx);
+  const replicator = ctx.connect(pair.replicatorUrl, APP);
+  try {
+    await waitForBeat(replicator, pair, seq, ctx.waits.finalBeatMs, 'the final beat');
+  } finally {
+    await closeDb(replicator);
+  }
+  return {
+    seq: String(seq),
+    dataUpTo: iso(beatAt),
+    arrivedAfterSeconds: seconds(Date.now() - started),
+  };
+}
+
+/** Stage `detach` of one pair: the subscription dropped without its slot. */
+async function detach(pair, ctx) {
+  const replicator = ctx.connect(pair.replicatorUrl, APP);
+  try {
+    await assertRole(replicator, pair, ['standby'], 'standby');
+    const slot = subscriptionName(pair.name);
+    if (!(await subscriptionExists(replicator, pair.name))) {
+      return { result: 'detached', slotLeft: slot, already: true };
+    }
+    const name = quoteIdent(slot);
+    await replicator.unsafe(`alter subscription ${name} disable`).simple();
+    await replicator.unsafe(`alter subscription ${name} set (slot_name = none)`).simple();
+    await replicator.unsafe(`drop subscription ${name}`).simple();
+    return { result: 'detached', slotLeft: slot };
+  } finally {
+    await closeDb(replicator);
+  }
+}
+
+/** The new value of a sequence (design 2.7): past its column's values and its own by the margin. */
+export function nextSequenceValue(
+  { value, start, increment, columnMax, columnMin, owned },
+  margin,
+) {
+  const step = BigInt(increment);
+  const up = step > 0n;
+  // BigInt values: Math.max and Math.min do not take them. The further of two, in the direction.
+  const pick = (a, b) => {
+    if (a === null) return b;
+    if (b === null) return a;
+    const bFurther = up ? b > a : b < a;
+    return bFurther ? b : a;
+  };
+  const current = value === null ? null : BigInt(value);
+  // A sequence never used has issued nothing: it counts as one step before its start.
+  const own = current ?? BigInt(start) - step;
+  if (!owned) return up ? own + UNOWNED_SEQUENCE_STEP : own - UNOWNED_SEQUENCE_STEP;
+  const column = up ? columnMax : columnMin;
+  const base = pick(own, column === null ? null : BigInt(column));
+  const m = BigInt(margin);
+  return up ? base + m : base - m;
+}
+
+/** Stage `sequences` of one pair, on the standby as erp_replicator. */
+async function sequences(pair, ctx) {
+  const replicator = ctx.connect(pair.replicatorUrl, APP);
+  try {
+    await assertRole(replicator, pair, ['standby'], 'standby');
+    const rows = await replicator`
+      select pg_catalog.quote_ident(s.schemaname) || '.' || pg_catalog.quote_ident(s.sequencename) as ident,
+             s.last_value::pg_catalog.text as value, s.start_value::pg_catalog.text as start,
+             s.increment_by::pg_catalog.text as increment,
+             case when a.attname is null then null
+                  else pg_catalog.quote_ident(tn.nspname) || '.' || pg_catalog.quote_ident(t.relname) end as "tableIdent",
+             case when a.attname is null then null else pg_catalog.quote_ident(a.attname) end as "columnIdent"
+        from pg_catalog.pg_sequences s
+        join pg_catalog.pg_namespace sn on sn.nspname = s.schemaname
+        join pg_catalog.pg_class c on c.relnamespace = sn.oid and c.relname = s.sequencename and c.relkind = 'S'
+        left join pg_catalog.pg_depend d
+          on d.classid = 'pg_catalog.pg_class'::pg_catalog.regclass and d.objid = c.oid
+         and d.refclassid = 'pg_catalog.pg_class'::pg_catalog.regclass and d.refobjsubid > 0
+         and d.deptype in ('a', 'i')
+        left join pg_catalog.pg_class t on t.oid = d.refobjid
+        left join pg_catalog.pg_namespace tn on tn.oid = t.relnamespace
+        left join pg_catalog.pg_attribute a on a.attrelid = d.refobjid and a.attnum = d.refobjsubid
+       where s.schemaname not in ('pg_catalog', 'information_schema')
+       order by 1`;
+    let owned = 0;
+    let unowned = 0;
+    for (const row of rows) {
+      let columnMax = null;
+      let columnMin = null;
+      if (row.columnIdent) {
+        // Row security off: an error, never a silently smaller maximum, if any row were hidden.
+        const [range] = await replicator.begin(async (tx) => {
+          await tx`set local row_security = off`;
+          return tx.unsafe(
+            `select max(${row.columnIdent})::pg_catalog.text as max, min(${row.columnIdent})::pg_catalog.text as min from ${row.tableIdent}`,
+          );
+        });
+        columnMax = range?.max ?? null;
+        columnMin = range?.min ?? null;
+        owned += 1;
+      } else {
+        unowned += 1;
+      }
+      const target = nextSequenceValue(
+        { ...row, columnMax, columnMin, owned: Boolean(row.columnIdent) },
+        ctx.sequenceMargin,
+      );
+      await replicator`select pg_catalog.setval(${row.ident}::pg_catalog.regclass, ${String(target)}::pg_catalog.int8, true)`;
+    }
+    return { owned, unowned, margin: ctx.sequenceMargin };
+  } finally {
+    await closeDb(replicator);
+  }
+}
+
+/** Stage `open` of one pair, in one transaction on the standby as erp_migrator. */
+async function open(pair, ctx) {
+  if (ctx.mode === 'planned') {
+    // The fence cannot have been skipped: the old primary still refuses every application role.
+    const primary = ctx.connect(pair.primaryUrl, APP);
+    try {
+      const still = await openApplicationRoles(primary);
+      if (still.length > 0) {
+        throw new StandbyError(
+          'FENCE',
+          `the old primary of "${pair.name}" lets ${still.join(', ')} connect again; the standby was not opened`,
+        );
+      }
+    } finally {
+      await closeDb(primary);
+    }
+  }
+  const standby = ctx.connect(pair.standbyUrl, APP);
+  try {
+    await standby.begin(async (tx) => {
+      const [state] = await tx`select role, pair from standby.state where id = 1 for update`;
+      if (!state || state.pair !== pair.name || !['standby', 'primary'].includes(state.role)) {
+        throw new StandbyError(
+          'NOT_A_STANDBY',
+          `the standby of "${pair.name}" is not this pair's standby (standby.state.role is ${state?.role ?? 'none'}); it was not opened`,
+        );
+      }
+      if (await subscriptionExists(tx, pair.name)) {
+        throw new StandbyError(
+          'OPEN',
+          `the standby of "${pair.name}" still has its subscription; it was not opened`,
+        );
+      }
+      const [{ db }] = await tx`select pg_catalog.current_database() as db`;
+      await tx.unsafe(`grant connect on database ${quoteIdent(db)} to public`);
+      await tx`
+        update standby.state set role = 'primary', pair = ${pair.name}, changed_at = now() where id = 1`;
+      for (const [role, kind] of OPEN_CHECKED_ROLES) {
+        const [found] = await tx`select 1 from pg_catalog.pg_roles where rolname = ${role}`;
+        if (!found) {
+          throw new StandbyError(
+            'UNSAFE_ROLE',
+            `the role ${role} does not exist at the standby of "${pair.name}"; it was not opened`,
+          );
+        }
+        const reason = await unsafeRoleReason(tx, role, kind);
+        if (reason) {
+          throw new StandbyError(
+            'UNSAFE_ROLE',
+            `${role} is not a safe ${kind} role at the standby of "${pair.name}" (${reason}); it was not opened`,
+          );
+        }
+      }
+    });
+    return { result: 'opened', checked: OPEN_CHECKED_ROLES.map(([role]) => role) };
+  } finally {
+    await closeDb(standby);
+  }
+}
+
+/** The stage functions, by id; `runSwitch({ stageFns })` replaces any of them (tests). */
+export const STAGE_FNS = Object.freeze({
+  preflight,
+  fence,
+  'final-beat': finalBeat,
+  detach,
+  sequences,
+  open,
+});
+
+// ---------- the plan and the report ----------
+
+/** The lines of the plan of a switch; no connection is needed. */
+export function planLines({ mode, names, statePath, sequenceMargin, resumeAt, driver }) {
+  const each = {
+    preflight:
+      mode === 'planned'
+        ? `erp_migrator and erp_replicator reach each standby, which is a standby with its subscription; one beat on each primary reaches its standby and the lag is at most ${PLANNED_LAG_LIMIT_SECONDS} s`
+        : 'erp_migrator and erp_replicator reach each standby, which is a standby with its subscription; data up to the last beat each holds',
+    fence:
+      mode === 'planned'
+        ? 'each old primary refuses erp_client, erp_admin, erp_dispatch and erp_ops and their connections end (required)'
+        : `each old primary refuses the application roles and their connections end (best effort, ${DEFAULT_WAITS.fenceMs / 1000} s a pair)`,
+    'final-beat': `one beat after the fence reaches each standby (at most ${DEFAULT_WAITS.finalBeatMs / 1000} s)`,
+    detach: 'each standby drops its subscription; the slot stays on the old primary',
+    sequences: `each sequence moves past its column's maximum plus ${sequenceMargin} (unowned: its value plus ${UNOWNED_SEQUENCE_STEP})`,
+    open: 'each standby accepts the application roles and becomes the primary; erp_client and erp_admin pass the role safety check',
+    report: 'the data each pair holds, the fence and the time of each stage',
+  };
+  const ids = stagesFor(mode);
+  const lines = [`standby:switch: the plan of a ${mode} switch of ${names.join(', ')}`];
+  ids.forEach((id, i) => {
+    const done = resumeAt !== undefined && i < resumeAt ? ' (done)' : '';
+    lines.push(`  ${i + 1}. ${id}${done}: ${each[id]}`);
+  });
+  if (driver) lines.push(`  hosting driver: ${String(driver).slice(0, 20)} (no hosting target)`);
+  if (mode === 'disaster') {
+    lines.push(
+      '  Lost data: changes made on the old primary after its data-up-to time are not on the standby',
+    );
+  }
+  lines.push(`  state file: ${statePath}`);
+  return lines;
+}
+
+/** One line per pair, the totals and the warnings of a finished switch. */
+export function reportOf(state) {
+  const timed = state.stages.filter((s) => s.id !== 'report');
+  const totalSeconds = seconds(timed.reduce((sum, s) => sum + (s.ms ?? 0), 0));
+  const pauseSeconds = seconds(
+    timed.filter((s) => PAUSE_STAGES.has(s.id)).reduce((sum, s) => sum + (s.ms ?? 0), 0),
+  );
+  const fenceStage = state.stages.find((s) => s.id === 'fence');
+  const lines = [`standby:switch report: ${state.mode} switch of ${state.names.join(', ')}`];
+  const unfenced = [];
+  for (const name of state.names) {
+    const fenced = fenceStage?.result?.[name]?.result ?? 'not run';
+    if (fenced !== 'fenced') unfenced.push(name);
+    const times = timed.map((s) => `${s.id} ${seconds(s.ms ?? 0)} s`).join(', ');
+    lines.push(
+      `  ${name}: mode ${state.mode}, data up to ${state.dataUpTo[name] ?? 'unknown'}, fence ${fenced}; ${times}; total ${totalSeconds} s`,
+    );
+  }
+  lines.push(
+    state.mode === 'planned'
+      ? `  total ${totalSeconds} s; the platform paused ${pauseSeconds} s (fence to open)`
+      : `  total ${totalSeconds} s`,
+  );
+  if (state.mode === 'disaster') {
+    lines.push(
+      '  Lost data: changes made on the old primary after its data-up-to time may be lost, and a gap-free counter ' +
+        '(an invoice series) may issue again a number issued after that time; compare the documents sent after it ' +
+        "with the provider's copies (email, e-invoicing) before resuming numbered work.",
+    );
+  }
+  for (const name of unfenced) {
+    lines.push(
+      `  The old primary of "${name}" was not fenced: keep it from taking writes when it comes back, and clean it up before it serves again.`,
+    );
+  }
+  for (const name of state.names) {
+    lines.push(
+      `  The replication slot ${subscriptionName(name)} stays on the old primary of "${name}" until it is cleaned up.`,
+    );
+  }
+  return { lines, totalSeconds, pauseSeconds, unfenced };
+}
+
+/** The KPI_LOG row of a finished switch: KSB2 (disaster) or KSB3 (planned). */
+export function kpiRow(state, report, date, tag) {
+  const names = state.names.join(', ');
+  const upTo = state.names.map((n) => `${n} ${state.dataUpTo[n] ?? 'unknown'}`).join('; ');
+  if (state.mode === 'planned') {
+    const met =
+      report.pauseSeconds <= PLANNED_PAUSE_TARGET_SECONDS ? 'target met' : 'target missed';
+    return `| ${date} | ${tag} | KSB3 | planned switch of ${names}: pause ${report.pauseSeconds} s, total ${report.totalSeconds} s | ${met} (at most ${PLANNED_PAUSE_TARGET_SECONDS} s); data up to ${upTo} |`;
+  }
+  const met = report.totalSeconds <= DISASTER_TARGET_SECONDS ? 'target met' : 'target missed';
+  const fence =
+    report.unfenced.length === 0
+      ? 'every old primary fenced'
+      : `unfenced: ${report.unfenced.join(', ')}`;
+  return `| ${date} | ${tag} | KSB2 | disaster switch of ${names}: stages ${report.totalSeconds} s | ${met} (at most ${DISASTER_TARGET_SECONDS} s); data up to ${upTo}; ${fence} |`;
+}
+
+/** A short line of one stage's result of one pair. */
+function describe(id, r) {
+  if (r === null || typeof r !== 'object') return String(r);
+  if (id === 'preflight') {
+    return `data up to ${r.dataUpTo ?? 'unknown'}${r.lagSeconds === null || r.lagSeconds === undefined ? '' : `, lag ${r.lagSeconds} s`}`;
+  }
+  if (id === 'fence') {
+    return r.result === 'fenced'
+      ? `fenced, ${r.ended ?? 0} connection(s) ended`
+      : `${r.result}${r.reason ? ` (${r.reason})` : ''}`;
+  }
+  if (id === 'final-beat') return `beat ${r.seq} arrived after ${r.arrivedAfterSeconds} s`;
+  if (id === 'sequences') return `${r.owned} owned and ${r.unowned} unowned sequence(s) moved`;
+  return r.result ?? 'done';
+}
+
+// ---------- the command ----------
+
+/**
+ * `pnpm standby:switch` as a function. `options`: `argv` (the command line), `env`, `log` (one line
+ * a call), `connect(url, application)` (the connector of every connection a stage opens; default
+ * `connectDb`), `stageFns` (stage functions by id, replacing the real ones), `targets` (the hosting
+ * targets; only `[]` is handled by this version), `stopAfter` (a stage id: stop once it is
+ * recorded, as if the run had been interrupted), `cwd` (where the default state file is), `root`
+ * (whose docs/KPI_LOG.md `--log` appends to), `waits` (deadlines, see DEFAULT_WAITS). Returns the
+ * exit code: 0 when the switch finished (or the dry run passed, or the switch recorded was finished
+ * already), 1 when it was refused, not confirmed or stopped, 2 for bad options.
+ */
+export async function runSwitch(options = {}) {
+  const {
+    argv = [],
+    env = process.env,
+    log = console.log,
+    connect = connectDb,
+    stageFns = {},
+    targets = [],
+    stopAfter,
+    cwd = process.cwd(),
+    root = repoRoot,
+    waits = {},
+  } = options;
+  const clean = standbyCleaner(env);
+  const say = (line) => log(clean(String(line)));
+  const args = parseSwitchArgs(argv, say);
+  if (!args) return 2;
+  const { mode } = args;
+  let state;
+  let statePath;
+  try {
+    if (args.resume && args.dryRun) {
+      throw new StandbyError('OPTIONS', '--dry-run and --resume do not go together');
+    }
+    const config = loadStandbyConfig(env);
+    if (targets.length > 0) {
+      throw new StandbyError(
+        'HOSTING',
+        'hosting targets were given, but this version switches no hosting; nothing was changed',
+      );
+    }
+    statePath = resolve(cwd, args.state ?? DEFAULT_STATE_FILE);
+    if (args.resume) {
+      state = readState(statePath, mode);
+      if (args.names && !sameSet(args.names, state.names)) {
+        throw new StandbyError(
+          'STATE',
+          `the state file ${statePath} records a switch of ${state.names.join(', ')}, not of ${args.names.join(', ')}`,
+        );
+      }
+    } else if (existsSync(statePath)) {
+      throw new StandbyError(
+        'STATE',
+        `the state file ${statePath} exists: continue that switch with --resume, or give another --state`,
+      );
+    }
+    const pairs = selectPairs(config, args.names ?? state?.names);
+    const names = pairs.map((p) => p.name);
+    if (state && !sameSet(names, state.names)) {
+      throw new StandbyError(
+        'STATE',
+        `the state file ${statePath} records a switch of ${state.names.join(', ')}, not of ${names.join(', ')}`,
+      );
+    }
+    if (mode === 'planned') for (const pair of pairs) requireSource(pair);
+    const resumeAt = state ? nextStage(state) : undefined;
+    for (const line of planLines({
+      mode,
+      names,
+      statePath,
+      sequenceMargin: config.sequenceMargin,
+      resumeAt,
+      driver: args.driver,
+    })) {
+      say(line);
+    }
+
+    const ctx = {
+      mode,
+      clean,
+      connect,
+      log: say,
+      waits: { ...DEFAULT_WAITS, ...waits },
+      sequenceMargin: config.sequenceMargin,
+      readOnly: false,
+    };
+    const fns = { ...STAGE_FNS, ...stageFns };
+
+    if (args.dryRun) {
+      let failed = false;
+      for (const pair of pairs) {
+        try {
+          const r = await fns.preflight(pair, { ...ctx, readOnly: true });
+          say(`standby:switch --dry-run preflight ${pair.name}: ${describe('preflight', r)}`);
+        } catch (e) {
+          failed = true;
+          say(`standby:switch --dry-run preflight ${pair.name}: ${cleanError(e, clean).message}`);
+        }
+      }
+      say(
+        failed
+          ? 'standby:switch --dry-run: the preflight failed; nothing was changed'
+          : 'standby:switch --dry-run: the preflight passed; nothing was changed',
+      );
+      return failed ? 1 : 0;
+    }
+
+    if (!args.confirm || !sameSet(args.confirm, names)) {
+      say(
+        args.confirm
+          ? `standby:switch: --confirm names ${args.confirm.join(', ') || 'nothing'}, not the pairs of this switch (${names.join(', ')}); nothing was changed`
+          : `standby:switch: nothing was changed; run again with --confirm ${names.join(',')} to switch`,
+      );
+      return 1;
+    }
+
+    if (state && resumeAt >= stagesFor(mode).length) {
+      say(`standby:switch: the switch recorded in ${statePath} is finished; nothing to do`);
+      return 0;
+    }
+    return await execute({
+      mode,
+      pairs,
+      names,
+      state,
+      statePath,
+      ctx,
+      fns,
+      stopAfter,
+      args,
+      root,
+      env,
+      say,
+    });
+  } catch (e) {
+    const message = e instanceof StandbyRoleError ? clean(e.message) : cleanError(e, clean).message;
+    say(`standby:switch refused: ${message}`);
+    return 1;
+  }
+}
+
+async function execute({
+  mode,
+  pairs,
+  names,
+  state: resumed,
+  statePath,
+  ctx,
+  fns,
+  stopAfter,
+  args,
+  root,
+  env,
+  say,
+}) {
+  const ids = stagesFor(mode);
+  const state = resumed ?? newState(mode, names);
+  let written = Boolean(resumed);
+  for (let i = resumed ? nextStage(resumed) : 0; i < ids.length; i++) {
+    const id = ids[i];
+    const startedAt = new Date();
+    let result;
+    if (id === 'report') {
+      const report = reportOf(state);
+      for (const line of report.lines) say(line);
+      if (args.log) {
+        logRow(
+          root,
+          kpiRow(state, report, startedAt.toISOString().slice(0, 10), stepTag(root, env)),
+        );
+        say(
+          `standby:switch: ${mode === 'planned' ? 'KSB3' : 'KSB2'} row appended to docs/KPI_LOG.md`,
+        );
+      }
+      result = { totalSeconds: report.totalSeconds, pauseSeconds: report.pauseSeconds };
+    } else {
+      result = {};
+      for (const pair of pairs) {
+        try {
+          result[pair.name] = await fns[id](pair, ctx);
+        } catch (e) {
+          const message =
+            e instanceof StandbyRoleError ? ctx.clean(e.message) : cleanError(e, ctx.clean).message;
+          say(`standby:switch stopped at ${id} of "${pair.name}": ${message}`);
+          say(
+            written
+              ? `standby:switch: the finished stages are in ${statePath}; fix the cause, then run again with --resume`
+              : 'standby:switch: nothing was changed',
+          );
+          return 1;
+        }
+        say(`standby:switch ${id} ${pair.name}: ${describe(id, result[pair.name])}`);
+      }
+      for (const [name, r] of Object.entries(result)) {
+        if (r && typeof r === 'object' && typeof r.dataUpTo === 'string')
+          state.dataUpTo[name] = r.dataUpTo;
+      }
+    }
+    const finishedAt = new Date();
+    state.stages.push({
+      id,
+      startedAt: startedAt.toISOString(),
+      finishedAt: finishedAt.toISOString(),
+      ms: finishedAt.getTime() - startedAt.getTime(),
+      result,
+    });
+    if (id === 'report') state.finishedAt = finishedAt.toISOString();
+    try {
+      writeState(statePath, state, { create: !written });
+    } catch (e) {
+      say(
+        `standby:switch: the state file ${statePath} could not be written (${cleanError(e, ctx.clean).message}); stopped after ${id}`,
+      );
+      return 1;
+    }
+    written = true;
+    if (stopAfter === id && id !== 'report') {
+      say(`standby:switch: stopped after ${id} as asked; run again with --resume`);
+      return 0;
+    }
+  }
+  say(`standby:switch: the ${mode} switch of ${names.join(', ')} is done (${statePath})`);
+  return 0;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  process.exit(await runSwitch({ argv: process.argv.slice(2) }));
+}
