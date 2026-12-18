@@ -52,9 +52,10 @@ type Actor = JobContext['actor'];
 /**
  * Every AI handover goes through here (the handoff tool, `end_conversation` `stop_replying`,
  * `mark_not_a_fit`, a failed guard, the reply limit, the last failure): the thread is paused
- * until a member releases it (`'infinity'`, reason `ai`, by nobody), inside the caller's
- * transaction, and the members of `notice` (worked out before the change, `handoffRecipients`)
- * get the notification `inbox.handoff`. Answers the event the caller's change adds.
+ * until a member releases it (`'infinity'`, reason `ai`, by nobody; a live hold of a member or of
+ * the provider's app keeps its reason and member, F-29), inside the caller's transaction, and
+ * the members of `notice` (worked out before the change, `handoffRecipients`) get the
+ * notification `inbox.handoff`. Answers the event the caller's change adds.
  */
 export async function handOver(
   tx: TenantWriteTx,

@@ -7,14 +7,17 @@
 // answers `again` (the debounce). `runJobsUntilIdle` never waits for a delayed job, so the test
 // moves `replyHooks.now` past the wait and runs the handler again with the same event
 // (`jobContext`-style), as the queue would after `afterSeconds`. Reading per conversation: the
-// wall time from the stored message to the first run's `again` (the end of `runJobsUntilIdle`),
-// plus the second run's time to the queued reply, plus the wait seconds.
+// wall time from the stored message to its own first run's `again` (taken when that run of the
+// registered `inbox.reply` returns; TINB3S10 review: the end of `runJobsUntilIdle` charged every
+// conversation with the harness's one-at-a-time run of the later reply runs and of the
+// `workflows.trigger` runs that follow), plus the second run's time to the queued reply, plus the
+// wait seconds.
 // `pnpm test` runs 20 conversations; `INBOX_KPI=1` runs 200 and fails over the target.
 import { performance } from 'node:perf_hooks';
 import { commitChange, type Json } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import type { JobContext } from '@erp/jobs';
+import { type JobContext, jobByName } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -52,10 +55,22 @@ function p95(samples: readonly number[]): number {
 
 let t: InboxTenant;
 let channel: StageChannel;
+/** Stored event id -> wall time its first `inbox.reply` run returned `again` (the debounce). */
+const firstAgainAt = new Map<string, number>();
 
 beforeAll(async () => {
   resetJobs();
   registerServerJobs();
+  const reply = jobByName(INBOX_REPLY_JOB);
+  if (!reply) throw new Error(`${INBOX_REPLY_JOB} is not registered`);
+  const handler = reply.handler;
+  reply.handler = async (ctx) => {
+    const result = await handler(ctx);
+    if (result && 'again' in result && ctx.event && !firstAgainAt.has(ctx.event.id)) {
+      firstAgainAt.set(ctx.event.id, Date.now());
+    }
+    return result;
+  };
   t = await inboxTenant('kinb9');
   await grantFeatures(t.tenantId, ['inbox.core', 'inbox.test', 'inbox.ai.reply']);
   const ai = {
@@ -142,7 +157,6 @@ describe(`KINB9 (${FULL ? '200' : '20'} conversations)`, () => {
         staged.push((await stageInbound(t.db, channel, message)).messageId);
       }
       const ran = await runJobsUntilIdle({ tenantIds: [t.tenantId] });
-      const firstRunDone = Date.now();
       // Every first run of the reply job came by the event and waits for the debounce; a delayed
       // run of an earlier batch that came due meanwhile finds its conversation answered.
       const replies = ran.filter((r) => r.job === INBOX_REPLY_JOB);
@@ -158,7 +172,8 @@ describe(`KINB9 (${FULL ? '200' : '20'} conversations)`, () => {
               and payload->>'messageId' = $2`,
           [messageId],
         );
-        if (!event) {
+        const firstRunDone = event ? firstAgainAt.get(event.id) : undefined;
+        if (!event || firstRunDone === undefined) {
           missing += 1;
           continue;
         }
