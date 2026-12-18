@@ -1200,3 +1200,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | T11AS11 | KL2 | p95 v2 15.2 ms against legacy 14.6 ms (+4.1 %); p50 v2 12.4 ms, legacy 12.1 ms; 200 saves each, interleaved save by save after 20 untimed, on one database | target met; pnpm kpi:logs |
 | 2026-12-18 | manual | KL1 | 0 failed of 7893 (6355 during the switch); audit 0 lost, 0 doubled (2367 rows of 2367 writes, 917 rows before the switch); events 0 lost of 2368; mismatched 0; copied 2148, deleted 2148 | target met; pnpm rehearse:logs |
 | 2026-12-18 | manual | KL2 | p95 v2 14.4 ms against legacy 15.2 ms (-5.3 %); p50 v2 11 ms, legacy 10.9 ms; 200 saves each, interleaved save by save after 20 untimed, on one database | target met; pnpm kpi:logs |
+| 2026-12-18 | manual | K3 | list p95 65.6 ms; total 770.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
