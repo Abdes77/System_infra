@@ -137,7 +137,8 @@ describe('the classification of the contract', () => {
       comments.list print.templates print.preview print.emailPreview print.outputGet
       print.outputList print.outputDownload inbox.settings.get
       inbox.channels.list inbox.conversations.list inbox.conversations.get inbox.messages.list
-      inbox.leads.list inbox.leads.timeline offline.policy offline.devices
+      inbox.leads.list inbox.leads.timeline records.computed formulas.check formulas.functions
+      formulas.plans formulas.status offline.policy offline.devices
       offline.devicesAll settings.module.get`.split(/\s+/);
     for (const name of reads) expect(effectOf[name], name).toBe('read');
     expect(effectOf['ai.ask']).toBe('spend');

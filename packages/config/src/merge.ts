@@ -141,6 +141,8 @@ const MEMBERS: Record<ObjectKind, Record<string, Member>> = {
     storage: 'whole',
     table: 'whole',
     labelFieldId: 'whole',
+    // Part 7, 4.6: the rules of a record type are one unit.
+    rules: 'whole',
   },
   field: {
     typeId: 'whole',
@@ -156,6 +158,10 @@ const MEMBERS: Record<ObjectKind, Record<string, Member>> = {
     onDelete: 'whole',
     autoNumber: 'whole',
     orgUnitDefault: 'whole',
+    // Part 7, 4.6: each formula member of a field is one unit.
+    computed: 'whole',
+    defaultValue: 'whole',
+    showWhen: 'whole',
   },
   nav_item: {
     label: 'text',
