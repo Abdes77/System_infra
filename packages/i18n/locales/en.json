@@ -2080,6 +2080,45 @@
         }
       }
     },
+    "calendly": {
+      "name": "Calendly",
+      "secrets": {
+        "token": "Personal access token"
+      },
+      "operations": {
+        "current_user": {
+          "label": "Read the connected user"
+        },
+        "event_types": {
+          "label": "List event types"
+        },
+        "scheduling_link": {
+          "label": "Make a one-time booking link"
+        },
+        "webhook_subscribe": {
+          "label": "Subscribe to booking events"
+        },
+        "webhook_get": {
+          "label": "Read a subscription"
+        },
+        "webhook_delete": {
+          "label": "Delete a subscription"
+        },
+        "fields": {
+          "userUri": "User address",
+          "organizationUri": "Organization address",
+          "eventTypeUri": "Event type address",
+          "schedulingUrl": "Scheduling page",
+          "timezone": "Time zone",
+          "bookingUrl": "Booking link",
+          "url": "Callback URL",
+          "signingKey": "Signing key",
+          "uri": "Subscription address",
+          "state": "State",
+          "callbackUrl": "Callback URL"
+        }
+      }
+    },
     "menu": "Connections",
     "title": "Connections",
     "intro": "Connections let this workspace talk to outside systems. Add a connection, set its secrets and test it. Secrets can be set or cleared but never read back.",
