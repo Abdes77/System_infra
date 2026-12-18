@@ -239,6 +239,15 @@ export const FEATURES = [
       'Exports of a report page to a PDF or a spreadsheet, made in a job and kept in "My files"; off unless granted',
   },
   {
+    key: 'knowledge.core',
+    description:
+      'The knowledge base: facts about the business kept by administrators and read by AI features; off unless granted',
+  },
+  {
+    key: 'knowledge.crawl',
+    description: "Reading the workspace's own website into knowledge facts; off unless granted",
+  },
+  {
     key: 'api.keys',
     description:
       'The API reference page and, with T09A, API keys, the public API under /api/v1 and the apiKeys.* procedures; off unless granted',

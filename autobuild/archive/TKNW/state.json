@@ -1,0 +1,156 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-17T11:09:47Z",
+  "runner": "016VpDmma3avvqpNFZM22Zaw",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TKNWS01": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-17T14:07:48Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TKNWS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T15:04:17Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TKNWS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T16:26:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TKNWS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T17:50:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TKNWS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T19:00:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TKNWS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T20:03:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TKNWS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T21:13:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TKNWS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T22:22:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TKNWS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T23:36:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TKNWS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T01:13:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TKNWS11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T02:36:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TKNWS12": {
+      "status": "blocked",
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "partial_work": "autobuild/failed/TKNWS12.patch",
+      "reason": "it failed every attempt and its one rescue. Last failure: \"test -z \"$(git diff --stat origin/main -- e2e apps packages/blocks packages/blocks-staff packages/ui packages/builder)\"\" exited with code 1 (twice in a row). Last output:",
+      "blocked_at": "2026-12-18T05:39:55Z"
+    },
+    "TKNWS13": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TKNWS12, which was not built"
+    },
+    "TKNWS12b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T09:05:31Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TKNWS13b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T10:09:32Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TKNWS01",
+    "TKNWS02",
+    "TKNWS03",
+    "TKNWS04",
+    "TKNWS05",
+    "TKNWS06",
+    "TKNWS07",
+    "TKNWS08",
+    "TKNWS09",
+    "TKNWS10",
+    "TKNWS11",
+    "TKNWS12",
+    "TKNWS13",
+    "TKNWS12b",
+    "TKNWS13b"
+  ],
+  "watchdog": "trig_012TjoDa5K7PK9ENYvgJKbqq",
+  "runner_started_at": "2026-12-17T11:10:00Z",
+  "last_failure": {
+    "id": "TKNWS12",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "\"test -z \"$(git diff --stat origin/main -- e2e apps packages/blocks packages/blocks-staff packages/ui packages/builder)\"\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/TKNWS12.build.2.log",
+    "at": "2026-12-18T05:39:55Z"
+  },
+  "finished_at": "2026-12-18T10:09:39Z"
+}

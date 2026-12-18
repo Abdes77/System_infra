@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 33 findings, 27 closed by a test, 5 accepted, 1 open (F-18).
+- Security: 35 findings, 29 closed by a test, 5 accepted, 1 open (F-18).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -339,6 +339,8 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-31 | low | Evaluation run files read every secret of the environment, and the report files kept a key a bot wrote | closed by TEVLS05 (`packages/ai-evals/test/files.test.ts`) |
 | F-32 | low | The OAuth finish could run on the app host when a preview tenant made it answer for a workspace | closed by TOAUS10 (`packages/server/test/isolation/oauth.test.ts`) |
 | F-33 | low | The holds sweep could delete the hold of a booking being made, leaving its time free | closed by TSCHS12 (`packages/server/test/schedule/sweep.test.ts`) |
+| F-34 | low | A person's edit or archive of a website fact that committed during an extraction's store could be overwritten by the crawl | closed by TKNWS11 (`packages/server/test/knowledge/extract.test.ts`) |
+| F-35 | low | A crawl slice could read more than its 16 MiB when calls were cut off mid-answer | closed by TKNWS11 (`packages/server/test/knowledge/crawl.test.ts`) |
 
 ## Skipped live checks
 
@@ -3226,6 +3228,34 @@ The independent reviews: TDSNS10 reviewed TDSNS07 to TDSNS09 and the merge's iso
 Not verified: the look of `compact-dark-topbar` in a real browser, since no browser test was added (colours and switching are proven in component tests only); the pickers for a workspace and for staff, deferred until the owner's mockups. K4, `pnpm test:pwa` and the full browser suite were not run by this step.
 
 Left to the chain session: the Fable second look of TDSNS10 (`autobuild/FABLE_OWED.md`), quoting the gate's K4 (`kpi.json` key `K4`), `pnpm test:pwa` and browser-suite (`.tmp/tdsn-e2e-gate.log`) results.
+
+## Final build, track TKNW
+
+Track TKNW builds the knowledge base of design part 37: the package `@erp/knowledge` (pure parts), three tenant tables (migrations 3700 to 3702), the website crawl through the outgoing-call gate (job `knowledge.crawl`), the extraction of facts with quotes through the model adapter (job `knowledge.extract`), retrieval (`coreFacts`, `retrieveKnowledge`) and ten procedures (`knowledge.sources.*`, `knowledge.items.*`, `knowledge.search`). Description: `docs/ARCHITECTURE.md`, "Knowledge base (track TKNW)".
+
+Steps: TKNWS01 package and robots, page reading, frontier, categories, ranking; TKNWS02 text helpers and fact checks; TKNWS03 tables; TKNWS04 feature keys, catalog, items store; TKNWS05 site policy, sources and crawl job; TKNWS06 model seam; TKNWS07 extraction job and AI allowance; TKNWS08 retrieval; TKNWS09 procedures; TKNWS10 attack cases; TKNWS11 whole-track review and repairs (F-34, F-35); TKNWS12 and TKNWS12b acceptance (TKNWS12 was blocked by two checks that compared with a moving `origin/main`; TKNWS12b repeated it); TKNWS13b documents.
+
+Readings of TKNWS12b (`autobuild/reports/TKNWS12b.md`, all in `docs/KPI_LOG.md`, not re-measured here):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| verify | 654.3 s (32690 tests passed, 30 skipped) | 1,000 s | pass |
+| K1 | 0 leaks, 1560 cases; tables 68 of 68, procedures 141 of 141, jobs 34 of 34 | 0 leaks | pass |
+| K2 | 100 % (12134 of 12134) | 100 % | pass |
+| K3 | list p95 28.1 ms, total 502.8 ms (builder's run); later runs of the same commit 44.9 ms / 693.5 ms and 40.7 ms / 578.1 ms | within target | pass; the track changes no list code (see the KPI log note) |
+| K4 | 0 failed of 5113 requests; 1534 job events, 0 lost, 0 twice | 0 failed of at least 5000 | pass |
+| K5 | signup 3.48 s, provisioning 0.71 s | 60 s, 5 s | pass |
+| K6 | navigation p95 33 ms, shell 298.88 kB gzip | not worse than main | pass |
+| K7 | 68 of 68 | 100 % | pass |
+| KK1 crawl | 11 of 11 tests on a 40-page fixture site | pass | pass |
+| KK2 extraction | 12 of 12 tests with a scripted model | pass | pass |
+| KK3 retrieval | expected fact in the first 5 for 36 of 36 questions; p95 3.0 ms over 500 facts | at least 90 %, p95 at most 30 ms | pass |
+
+Reuse decisions (`docs/DECISIONS.md`, "reuse existing ... instead of port"): TKNWS01 `robots-parser` and `htmlparser2`; TKNWS04 `commitChange`, audit, `getTenantDb` and the feature keys; TKNWS05 the `egress()` gate and its check, and the job queue with `again` slices; TKNWS06 the model adapter `askModel`; TKNWS07 `countDaily`, `UsageCounters`, `writeUsage`, `limits.aiRequests` and the billing stage (so the first outline's limits step was dropped); TKNWS09 `countRequest` and the procedure meta. Steps of the first outline folded into others: limits into the extraction and procedures steps, screens and licences into TKNWS13b (the screens are in `autobuild/UI_DEFERRED.md`; each porting step wrote its `THIRD_PARTY.md` rows).
+
+Reviews: TKNWS03 (tenant isolation), TKNWS05 (outgoing-call gate), TKNWS09 (permissions) and TKNWS11 with its repairs were reviewed by an agent that did not see the work, on Opus at `high` (`autobuild/reports/TKNWS*.review.md`, `TKNWS11.md`). Fable second looks are owed for all five rows (`autobuild/FABLE_OWED.md`: TKNWS03, TKNWS05, TKNWS09, TKNWS11, TKNWS11 (review)).
+
+Left for TKNW2: the lead-data import (`origin` `import` exists in the table and the contract, nothing writes it), reading pages other than HTML, more than one source per workspace, a scheduled re-crawl, and part 39's `crawlSite`, which can wrap `crawlSlice`. No screen exists; the screens are deferred until the owner's mockups. Not verified live: no real model key and no real site were used; the crawl is proven against a fixture site and the extraction against a scripted model.
 
 ## Final build, track T09D
 
