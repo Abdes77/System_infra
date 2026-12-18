@@ -122,3 +122,4 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TINB2 | TINB2S08a | independent review of the records.md attachment clauses and the system-file writer done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S08a:'`: 4c12a68e |
 | TINB2 | TINB2S09 | independent review of widget tokens, origins and sessions (visitor credential, tenant binding) done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S09:'`: 2a7e741f |
 | TINB2 | TINB2S18 | independent review of the widget routes (F-08 exemption, CORS, limits, signed uploads, token refusals) done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S18:'`: 516bbf6c |
+| TINB2 | TINB2S10 | independent review of the channel procedures (connections of the same tenant, account proof before the claim, templates, rotateKey) done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S10:'`: 1fd66061 |

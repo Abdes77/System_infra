@@ -10,11 +10,15 @@
 import { commitChange, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { createTestEgress, startTestServer, type TestServer } from '@erp/egress/testing';
 import { type JobContext, jobByName, registeredSchedules } from '@erp/jobs';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { listTenantMembers } from '../../src/auth/index.ts';
+import { readConnection, updateConnection } from '../../src/connectors/store.ts';
 import type { ChannelKind } from '../../src/inbox/channels/contract.ts';
 import { registerInboxJobs } from '../../src/inbox/jobs.ts';
+import { GRAPH_HOST } from '../../src/inbox/meta/graph.ts';
 import {
   INBOX_ROUTES_RECONCILE_JOB,
   ORPHAN_AFTER_SECONDS,
@@ -296,9 +300,41 @@ describe('inbox.routes.reconcile', () => {
 });
 
 describe('inbox.routes.reconcile: the route of a WhatsApp business account (TINB2S10)', () => {
+  /** The numbers each business account lists on the fake Graph API (the account proof). */
+  const graphNumbers = new Map<string, string[]>();
+  let graph: TestServer | undefined;
+  beforeAll(async () => {
+    graph = await startTestServer((req) => {
+      const listed = /^\/(\d+)\/phone_numbers$/.exec(req.path.replace(/^\/v\d+\.\d+/, ''));
+      return {
+        status: listed ? 200 : 400,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(
+          listed
+            ? { data: (graphNumbers.get(listed[1] as string) ?? []).map((id) => ({ id })) }
+            : { error: { message: 'Unknown path', code: 100 } },
+        ),
+      };
+    });
+    setEgressForTests(
+      createTestEgress({
+        resolve: { [GRAPH_HOST]: ['127.0.0.1'] },
+        allowAddresses: ['127.0.0.1'],
+        connect: { [GRAPH_HOST]: { address: '127.0.0.1', port: graph.port } },
+      }),
+    );
+  });
+  afterAll(async () => {
+    setEgressForTests(null);
+    await graph?.close();
+  });
+
   /** A WhatsApp channel of the business account `waba` (its number route claimed, no account route). */
-  const number = (t: InboxTenant, waba: string) =>
-    metaChannel(t, 'whatsapp', { externalId: uniqueGraphId(), businessAccountId: waba });
+  const number = async (t: InboxTenant, waba: string) => {
+    const externalId = uniqueGraphId();
+    graphNumbers.set(waba, [...(graphNumbers.get(waba) ?? []), externalId]);
+    return metaChannel(t, 'whatsapp', { externalId, businessAccountId: waba });
+  };
   const accountRoute = (waba: string) =>
     platformApi().inbox_route_find(WHATSAPP_ACCOUNT_ROUTE, waba);
   const removeRow = (t: InboxTenant, id: string) =>
@@ -361,6 +397,38 @@ describe('inbox.routes.reconcile: the route of a WhatsApp business account (TINB
         where tenant_id = $1::uuid and topic = 'inbox.routes.reconciled' order by id`,
     );
     expect(JSON.stringify(events)).not.toContain(waba);
+    await releaseAll(t);
+  });
+
+  it('never claims the route of an account its connection now names but does not prove (review)', async () => {
+    const t = await fresh();
+    const waba = uniqueGraphId();
+    const one = await number(t, waba);
+    await platformApi().inbox_route_claim(t.tenantId, WHATSAPP_ACCOUNT_ROUTE, waba, one.id);
+    // The administrator edits the connection to name another business's account, which does not
+    // list this number for this token.
+    const victim = uniqueGraphId();
+    graphNumbers.set(victim, [uniqueGraphId()]);
+    const conn = await readConnection(t.db, one.connectionId);
+    await updateConnection(
+      t.db,
+      { userId: null, staffId: null, requestId: newId() },
+      {
+        id: one.connectionId,
+        expectedVersion: conn?.version as number,
+        settings: { phoneNumberId: one.externalId, businessAccountId: victim },
+      },
+    );
+    await ageRoutes(t.tenantId, ORPHAN_AFTER_SECONDS + 1);
+    await reconcile(t);
+    // The old account's route left with the channel; the other account was not claimed.
+    expect(await accountRoute(waba)).toBeNull();
+    expect(await accountRoute(victim)).toBeNull();
+    expect(await channelState(t, one.id)).toEqual({ status: 'active', last_error_code: null });
+    // Once the account does list the number, the next run claims it.
+    graphNumbers.set(victim, [one.externalId]);
+    await reconcile(t);
+    expect(await accountRoute(victim)).toEqual({ tenantId: t.tenantId, channelId: one.id });
     await releaseAll(t);
   });
 

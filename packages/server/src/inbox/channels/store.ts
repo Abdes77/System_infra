@@ -704,6 +704,33 @@ async function provenAccount(
   return account;
 }
 
+/**
+ * Whether the WhatsApp number `phoneNumberId` is proven to be a number of the business account
+ * `businessAccountId` now: the connection is this tenant's, `whatsapp_cloud`, active, names both
+ * ids, and its `account_check` lists the number (the proof of `createChannel`, no transaction
+ * open). The daily reconcile asks this before it claims an account's route again, so a
+ * connection whose settings were edited to name another business account never claims that
+ * account's route unproven (review of TINB2S10).
+ */
+export async function whatsappAccountProven(
+  db: TenantDb,
+  actor: Actor,
+  input: { connectionId: string; phoneNumberId: string; businessAccountId: string },
+  features: readonly string[],
+): Promise<boolean> {
+  try {
+    const account = await metaAccountOf(db, 'whatsapp', input.connectionId, input.phoneNumberId);
+    if (account.kind !== 'whatsapp' || account.businessAccountId !== input.businessAccountId) {
+      return false;
+    }
+    await proveAccount(db, actor, account, features);
+    return true;
+  } catch (error) {
+    if (error instanceof ValidationError) return false;
+    throw error;
+  }
+}
+
 // ---------- create ----------
 
 export interface CreateChannelInput {

@@ -35,8 +35,11 @@
 // on the account (removed, or moved to another connection) and is older than
 // `ORPHAN_AFTER_SECONDS` is released with `inbox_route_release_channel` and claimed again for the
 // account's first channel when one is left (the hooks need the route to name a WhatsApp channel);
-// an account with a receiving channel and no route claims it again, and `ROUTE_TAKEN` sets its
-// receiving channels `error` with `inbox_route_taken` as above. `settleAccountRoutes` does the
+// an account with a receiving channel and no route claims it again once the account is proven
+// again (`whatsappAccountProven`: a receiving channel's connection lists its number among the
+// account's numbers with its own token, no transaction open; a connection edited to name another
+// business account claims nothing), and `ROUTE_TAKEN` sets its receiving channels `error` with
+// `inbox_route_taken` as above. `settleAccountRoutes` does the
 // same at once for one channel when `inbox.channels.remove` or `.update` moves it off its account.
 import { type Json, PlatformApiError, platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -44,6 +47,7 @@ import type { JobContext, JobResult } from '@erp/jobs';
 import { INBOX_CHANNEL_ERROR } from '../notifications/kinds.ts';
 import { notify } from '../notifications/notify.ts';
 import { tenantAdmins } from '../tenant-admins.ts';
+import { whatsappAccountProven } from './channels/store.ts';
 import { whatsappChannelsOfAccount } from './signals.ts';
 
 export const INBOX_ROUTES_RECONCILE_JOB = 'inbox.routes.reconcile';
@@ -73,6 +77,8 @@ interface ChannelRow {
   lastErrorCode: string | null;
   /** A WhatsApp channel's business account, from its connection's settings. */
   businessAccountId: string | null;
+  /** The connection a Meta channel sends through. */
+  connectionId: string | null;
 }
 
 export interface ReconcileOutcome {
@@ -181,9 +187,34 @@ export async function reconcileRoutes(ctx: JobContext): Promise<JobResult> {
     ([account, holders]) =>
       !heldAccounts.has(account) && holders.some((c) => RECEIVING.includes(c.status)),
   );
+  let features: readonly string[] | null = null;
   for (const [account, holders] of missingAccounts.slice(0, RECONCILE_BATCH)) {
     const receiving = holders.filter((c) => RECEIVING.includes(c.status));
-    const first = receiving[0] as ChannelRow;
+    // Proven again before it is claimed: the connection's settings name the account, and an
+    // administrator may have edited them since the channel's own proof.
+    features ??= (await platformApi().tenant_runtime(tenantId))?.features ?? [];
+    let first: ChannelRow | undefined;
+    for (const channel of receiving) {
+      if (channel.connectionId === null) continue;
+      const proven = await whatsappAccountProven(
+        ctx.db,
+        ctx.actor,
+        {
+          connectionId: channel.connectionId,
+          phoneNumberId: channel.externalId,
+          businessAccountId: account,
+        },
+        features,
+      );
+      if (proven) {
+        first = channel;
+        break;
+      }
+    }
+    if (first === undefined) {
+      console.error(`inbox: route_claim_skipped kind=${WHATSAPP_ACCOUNT_ROUTE} code=unproven`);
+      continue;
+    }
     try {
       await platformApi().inbox_route_claim(tenantId, WHATSAPP_ACCOUNT_ROUTE, account, first.id);
       accountClaimed.push(first.id);
@@ -281,10 +312,12 @@ async function readChannels(db: TenantDb): Promise<ChannelRow[]> {
       status: string;
       last_error_code: string | null;
       business_account_id: string | null;
+      connection_id: string | null;
     }>(
       `select c.id, c.kind, c.external_id, c.status, c.last_error_code,
               case when c.kind = 'whatsapp' and k.connector = 'whatsapp_cloud'
-                   then k.settings ->> 'businessAccountId' end as business_account_id
+                   then k.settings ->> 'businessAccountId' end as business_account_id,
+              c.connection_id::text as connection_id
          from tenant.inbox_channels c
          left join tenant.integration_connections k
            on k.tenant_id = c.tenant_id and k.id = c.connection_id
@@ -299,6 +332,7 @@ async function readChannels(db: TenantDb): Promise<ChannelRow[]> {
     status: r.status,
     lastErrorCode: r.last_error_code,
     businessAccountId: r.business_account_id,
+    connectionId: r.connection_id,
   }));
 }
 

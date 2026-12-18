@@ -4,16 +4,7 @@
   "started_at": "2026-12-15T16:47:52Z",
   "runner": "016VpDmneYyxFyhp4iuMspVL",
   "lean": true,
-  "current": {
-    "id": "TINB2S10",
-    "phase": "review",
-    "attempt": 1,
-    "base": "64a5a739398bf0db7d515f100bbc1a11fd8131c2",
-    "issued": false,
-    "issued_at": "2026-12-18T13:35:04Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TINB2S01": {
       "status": "done",
@@ -152,8 +143,12 @@
       "review": "applied"
     },
     "TINB2S10": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T15:06:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TINB2S11": {
       "status": "todo",
