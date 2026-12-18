@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-18 22:30: T19A merged (PR #64, b1021351; first gate stopped at lint on an unformatted line of its merge, chain B formatted it; then verify 1,149 s, e2e 2,034 s). Chain B merged main into T20A: tenant-tables 33 keep without the feed tables, 35 in all; tenancy.md merge record line from contract:record (frozen --reviewed ok); kpi.json and suites.json main's; db contract and tenant-tables tests 1,509 ok; head c8d811fa; T20A gate started. T06C still merging main.
+
 - 2026-12-18 21:25: T06A merged (PR #72, 022739db; verify 1,214 s, e2e 1,990 s). T06C, T20A and T19A all conflict with the new main in code (T06C in the request-path middleware, against T06A's lazy access; T20A in the contract export tools; T19A in tenant-table tests); all three asked to merge it, T06C with an independent review of the request-path resolution. The first of them to be ready is gated first. No track is startable yet (T21C also needs T21A).
 
 - 2026-12-18 20:30: T09D merged (PR #63, 8565b472; verify 1,382 s, e2e 2,031 s after a container restart). Chain B merged main into T06A itself: records.totals keeps publicApi and the optional fresh flag (v1.json regenerated, only fresh added; check:contract ok), meta.ts has access and publicApi, feature keys api.keys then changes.feed, test-plan comments name both; pnpm check and api-contract/config tests ok; head ebfc288a; T06A gate started. Static: change_log and change_feed_epoch protected with tenant_id first; feed.ticks outside schema tenant with forced RLS (T06A plan review); definer search_path ends with pg_temp. T06C (163f47a6), T20A (56c1e2e2), T19A (3e45bec8) ready on a9432d0e.

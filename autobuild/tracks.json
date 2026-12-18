@@ -1845,7 +1845,7 @@
       "groups": "F18",
       "needs": [],
       "steps_estimate": 13,
-      "state": "ready",
+      "state": "merged",
       "branch": "claude/final-build-t19a",
       "session": "session_01LiNex3UuMZrMRpkmqw1JB8",
       "pr": null,
@@ -1853,7 +1853,8 @@
       "order_before_9dec": 4,
       "prev_state": "prepared",
       "owner": "chain-b",
-      "started": "2026-12-17T10:37Z"
+      "started": "2026-12-17T10:37Z",
+      "merged": "b1021351"
     },
     {
       "id": "T19B",
