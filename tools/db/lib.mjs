@@ -24,6 +24,9 @@ export const databases = [
   'erp_test_platform',
   'erp_test_tenant',
   'erp_test_tenant_b',
+  // The target `moved`: tests that make generated tables (design part 33, 2.3).
+  'erp_moved_platform',
+  'erp_moved_tenant',
 ];
 
 export function hasCommand(name) {

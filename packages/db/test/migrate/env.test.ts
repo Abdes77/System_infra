@@ -125,6 +125,18 @@ describe('loadDbEnv', () => {
     expect(tenantUrls('dispatch')).toEqual({ main: 'postgres://dispatch/main' });
   });
 
+  it('gives the moved target its own two databases, apart from test', () => {
+    expect(dbTargets).toContain('moved');
+    const moved = loadDbEnv('migrator', localDbEnv('moved'));
+    expect(new URL(moved.platformUrl).pathname).toBe('/erp_moved_platform');
+    expect(Object.keys(moved.tenantUrls)).toEqual(['main']);
+    expect(new URL(moved.tenantUrls.main ?? '').pathname).toBe('/erp_moved_tenant');
+    const test = loadDbEnv('migrator', localDbEnv('test'));
+    expect(moved.platformUrl).not.toBe(test.platformUrl);
+    expect(moved.tenantUrls.main).not.toBe(test.tenantUrls.main);
+    expect(commandEnv('moved', {})).toEqual(localDbEnv('moved'));
+  });
+
   it('gives the split target three databases', () => {
     const split = loadDbEnv('migrator', localDbEnv('split'));
     expect(Object.keys(split.tenantUrls)).toEqual(['main', 'b']);
