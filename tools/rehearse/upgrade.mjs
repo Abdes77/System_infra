@@ -48,6 +48,18 @@
 // of `rehearsal.probe.b`, either topic without `processed_at`); `twice` (events with more than
 // one audit row of a probe). They go into `K4_RESULT` as `jobs`.
 //
+// Hold mode (T06BS07a, KPI K4 of a track's own migrations): on a branch whose migration files
+// `main` does not have (`heldMigrations`: added since `git merge-base HEAD origin/main`, else
+// `main`, committed or not), those files are held back from step 1 and applied in step 4,
+// together with the rehearsal migration, while the load runs. The release before is then `main`'s
+// tree at that merge base (`git archive` into .tmp/rehearse-base, `pnpm install --offline`): step
+// 1 migrates, seeds, publishes the overrides and runs the earlier online steps with its code, and
+// build A, API A and worker A are made from it, because the branch's own code may need the held
+// migrations (its seed and its request path do). Builds B and the steps after 4 are the branch's.
+// The rehearsal fails when a held file was applied before step 4 or is missing after it;
+// `K4_RESULT.held` names the files (`base`, `files`). On `main` itself nothing is held and the
+// rehearsal is the one of before. `--split` never holds.
+//
 // Exits 0 when the script ran to the end, whatever the failure count; 1 when a step of the
 // rehearsal itself failed (no result line then).
 //
@@ -104,6 +116,10 @@ const BROWSER_USER = 'admin@acme.test';
 const WORK = join(root, '.tmp', 'rehearse');
 const INBOX = join(WORK, 'inbox');
 const MIGRATION = 'tools/rehearse/migrations/9999_rehearsal.sql';
+/** Hold mode: the tree of the release before (`main` at the merge base), with its packages. */
+const BASE_DIR = join(root, '.tmp', 'rehearse-base');
+/** The migration files of a branch, as `git` names them. */
+const MIGRATION_FILE = /^packages\/db\/migrations\/(platform|tenant)\/[^/]+\.sql$/;
 /** The topics the load writes (packages/records/src/store/write.ts). */
 export const TOPICS = ['record.created', 'record.updated'];
 /** How long a worker may take to stop after SIGTERM, and the queue to empty after the load. */
@@ -165,9 +181,89 @@ const log = (line) => console.log(`rehearse: ${line}`);
 const started = Date.now();
 const since = () => `${((Date.now() - started) / 1000).toFixed(1)} s`;
 
-function run(command, args, extra = {}) {
-  const r = spawnSync(command, args, { cwd: root, env: { ...env, ...extra }, stdio: 'inherit' });
+function run(command, args, extra = {}, cwd = root) {
+  const r = spawnSync(command, args, { cwd, env: { ...env, ...extra }, stdio: 'inherit' });
   if (r.status !== 0) throw new Error(`"${command} ${args.join(' ')}" failed (${r.status})`);
+}
+
+/** The lines `git` prints in the repository; throws when it fails. */
+function gitLines(args) {
+  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${(r.stderr ?? '').trim()}`);
+  return r.stdout
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l !== '');
+}
+
+/**
+ * Hold mode: the migration files of this branch that `main` does not have. `base` is
+ * `git merge-base HEAD origin/main` (else `main`; null when neither is known, and then nothing is
+ * held); `files` are those `git diff --name-only --diff-filter=A <base>` names under
+ * packages/db/migrations (committed or only in the working tree) and the untracked new ones there,
+ * sorted. On `main` itself the list is empty.
+ */
+export function heldMigrations(git = gitLines) {
+  let base = null;
+  for (const ref of ['origin/main', 'main']) {
+    try {
+      const [sha] = git(['merge-base', 'HEAD', ref]);
+      if (sha && /^[0-9a-f]{40,64}$/.test(sha)) {
+        base = sha;
+        break;
+      }
+    } catch {
+      // that ref is not known here: try the next
+    }
+  }
+  if (!base) return { base: null, files: [] };
+  const added = git([
+    'diff',
+    '--name-only',
+    '--diff-filter=A',
+    base,
+    '--',
+    'packages/db/migrations',
+  ]);
+  const untracked = git([
+    'ls-files',
+    '--others',
+    '--exclude-standard',
+    '--',
+    'packages/db/migrations',
+  ]);
+  const files = [...new Set([...added, ...untracked])].filter((f) => MIGRATION_FILE.test(f)).sort();
+  return { base, files };
+}
+
+/** `kind/name` of a held file, as the ledger `meta.schema_migrations` keeps it. */
+export const ledgerName = (file) => file.split('/').slice(-2).join('/');
+
+/** The held files (`kind/name`) the rehearsal database's ledger lists as applied. */
+function appliedOf(held) {
+  if (held.length === 0) return [];
+  const names = `array[${held.map((f) => literal(ledgerName(f))).join(', ')}]::text[]`;
+  const text = sql(
+    `select string_agg(kind || '/' || name, ',' order by kind, name) from meta.schema_migrations
+      where kind || '/' || name = any(${names})`,
+  );
+  return text === '' ? [] : text.split(',');
+}
+
+/**
+ * Hold mode: `main`'s tree at `base` in BASE_DIR, its packages installed from the store (the
+ * lockfile is the branch's or older, so nothing is fetched). Returns the folder.
+ */
+function prepareBase(base) {
+  rmSync(BASE_DIR, { recursive: true, force: true });
+  mkdirSync(BASE_DIR, { recursive: true });
+  const r = spawnSync('sh', ['-c', `git archive ${base} | tar -x -C "${BASE_DIR}"`], {
+    cwd: root,
+    stdio: 'inherit',
+  });
+  if (r.status !== 0) throw new Error(`could not extract the tree of ${base} (${r.status})`);
+  run('pnpm', ['install', '--offline', '--frozen-lockfile'], {}, BASE_DIR);
+  return BASE_DIR;
 }
 
 /**
@@ -226,15 +322,15 @@ async function waitFor(what, test, timeoutMs = 120_000) {
   throw new Error(`${what}: not ready after ${timeoutMs / 1000} s`);
 }
 
-function startApi(name, id) {
+function startApi(name, id, cwd = root) {
   const child = track(
     spawn(process.execPath, ['--import', 'tsx', 'apps/client/server/index.ts'], {
-      cwd: root,
+      cwd,
       env: {
         ...env,
         PORT: String(API_PORT[name]),
         BUILD_ID: id,
-        TSX_TSCONFIG_PATH: join(root, 'tools/dev/tsconfig.json'),
+        TSX_TSCONFIG_PATH: join(cwd, 'tools/dev/tsconfig.json'),
       },
       stdio: ['ignore', 'inherit', 'inherit'],
     }),
@@ -243,15 +339,15 @@ function startApi(name, id) {
 }
 
 /** The worker beside API `name` (tools/rehearse/worker.ts); its lines are passed on, prefixed. */
-function startJobWorker(name, id) {
+function startJobWorker(name, id, cwd = root) {
   const child = track(
     spawn(process.execPath, ['--import', 'tsx', 'tools/rehearse/worker.ts'], {
-      cwd: root,
+      cwd,
       env: {
         ...env,
         BUILD_ID: id,
         REHEARSAL_BUILD: name,
-        TSX_TSCONFIG_PATH: join(root, 'tools/dev/tsconfig.json'),
+        TSX_TSCONFIG_PATH: join(cwd, 'tools/dev/tsconfig.json'),
       },
       stdio: ['ignore', 'pipe', 'inherit'],
     }),
@@ -731,12 +827,24 @@ async function rehearse() {
   const ids = { A: buildId({}), B: '' };
   log(`build A has id ${ids.A}`);
 
-  // 1. The database, build A, its API and the proxy.
+  // 1. The database, build A, its API and the proxy. Hold mode: all of it from `main`'s tree.
   await freePorts([PORT, API_PORT.A, API_PORT.B]);
   run(process.execPath, [join(root, 'tools/db/ensure.mjs')]);
+  const hold = SPLIT ? { base: null, files: [] } : heldMigrations();
+  const prior = hold.files.length > 0 ? prepareBase(hold.base) : root;
+  if (hold.files.length > 0) {
+    log(
+      `hold mode: ${hold.files.length} migration file(s) main does not have wait for step 4 ` +
+        `(${hold.files.map(ledgerName).join(', ')}); the release before is main at ${hold.base}`,
+    );
+  }
   psql(`drop database if exists ${DATABASE} with (force)`);
   psql(`create database ${DATABASE} owner erp_migrator`);
-  run('pnpm', ['db:migrate', '--target', 'rehearsal']);
+  run('pnpm', ['db:migrate', '--target', 'rehearsal'], {}, prior);
+  {
+    const early = appliedOf(hold.files);
+    if (early.length > 0) throw new Error(`held migrations applied in step 1: ${early.join(', ')}`);
+  }
   if (SPLIT) {
     asMigrator(
       `update storage.defaults set value = 'legacy', updated_at = now() where key = 'records'`,
@@ -745,13 +853,23 @@ async function rehearse() {
     if (value !== 'legacy') throw new Error(`storage.defaults says "${value}", not legacy`);
     log('records default set to legacy before the seed');
   }
-  run('pnpm', ['seed', '--target', 'rehearsal', '--storage', '1']);
+  run('pnpm', ['seed', '--target', 'rehearsal', '--storage', '1'], {}, prior);
   const preT03 = makePreT03();
   log(
     `pre-T03 data: ${preT03.versions} history and ${preT03.links} link rows of the seeded records removed`,
   );
-  run('pnpm', ['exec', 'tsx', 'tools/rehearse/overrides.ts', '--publish', '--target', 'rehearsal']);
-  run('pnpm', ['exec', 'tsx', 'tools/rehearse/online-earlier.ts', '--target', 'rehearsal']);
+  run(
+    'pnpm',
+    ['exec', 'tsx', 'tools/rehearse/overrides.ts', '--publish', '--target', 'rehearsal'],
+    {},
+    prior,
+  );
+  run(
+    'pnpm',
+    ['exec', 'tsx', 'tools/rehearse/online-earlier.ts', '--target', 'rehearsal'],
+    {},
+    prior,
+  );
   {
     const rows = readOnlineSteps(DATABASE);
     const earlier = earlierSteps(rows.map((r) => r.id));
@@ -768,11 +886,14 @@ async function rehearse() {
   rmSync(WORK, { recursive: true, force: true });
   mkdirSync(INBOX, { recursive: true });
 
-  run(process.execPath, ['tools/rehearse/build.mjs', '--out', join(WORK, 'A')], {
-    BUILD_ID: ids.A,
-  });
-  const apiA = startApi('A', ids.A);
-  const workerA = startJobWorker('A', ids.A);
+  run(
+    process.execPath,
+    ['tools/rehearse/build.mjs', '--out', join(WORK, 'A')],
+    { BUILD_ID: ids.A },
+    prior,
+  );
+  const apiA = startApi('A', ids.A, prior);
+  const workerA = startJobWorker('A', ids.A, prior);
   await apiReady('A');
   await firstBeat('A', ids.A);
   log(`worker A (build ${ids.A}) beats at ${since()}`);
@@ -794,6 +915,12 @@ async function rehearse() {
   run('pnpm', ['db:migrate', '--target', 'rehearsal', '--extra', `tenant=${MIGRATION}`]);
   const migrationMs = Date.now() - t4;
   log(`migration applied in ${migrationMs} ms at ${since()}`);
+  if (hold.files.length > 0) {
+    const applied = appliedOf(hold.files);
+    const missing = hold.files.map(ledgerName).filter((f) => !applied.includes(f));
+    if (missing.length > 0) throw new Error(`held migrations not applied in step 4: ${missing}`);
+    log(`held migrations applied under load: ${applied.join(', ')}`);
+  }
 
   // 5. Build B, its API, the switch, A stops after its open requests.
   ids.B = nextBuildId(ids.A);
@@ -916,6 +1043,7 @@ async function rehearse() {
     openOnAAtSwitch: openOnA,
     drainMs,
     migrationMs,
+    held: { base: hold.base, files: hold.files.map(ledgerName) },
     online: {
       ms: onlineMs,
       requests: duringOnline,
@@ -992,11 +1120,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       process.exit(1);
     });
   }
+  // Hold mode: `main`'s tree is only for this run.
+  const dropBase = () => rmSync(BASE_DIR, { recursive: true, force: true });
   rehearse().then(
-    (code) => process.exit(code),
+    (code) => {
+      dropBase();
+      process.exit(code);
+    },
     (error) => {
       console.error(`rehearse: ${error instanceof Error ? error.stack : error}`);
       stopAll();
+      dropBase();
       process.exit(1);
     },
   );

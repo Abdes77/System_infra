@@ -181,7 +181,8 @@ export interface TemplateVersion {
   doc: Json;
   publishedAt: Date;
 }
-export type SignupStatus = 'started' | 'paid' | 'provisioned';
+/** `trial`: a trial without card whose address was proven (`signup_mark_trial`, migration 0643). */
+export type SignupStatus = 'started' | 'paid' | 'trial' | 'provisioned';
 export interface SignupInput {
   id: string;
   email: string;
@@ -232,7 +233,12 @@ export interface UsageItem {
   /** True replaces the counter (daily gauges); otherwise the value is added. */
   set?: boolean;
 }
-export type FunnelEvent = 'signup_started' | 'payment_completed' | 'workspace_first_opened';
+export type FunnelEvent =
+  | 'signup_started'
+  | 'payment_completed'
+  | 'workspace_first_opened'
+  | 'trial_started'
+  | 'trial_refused';
 
 /** One method per function of schema `platform_api`, under the SQL name. */
 export interface PlatformApi {
@@ -280,6 +286,13 @@ export interface PlatformApi {
    * `SIGNUP_NOT_STARTED`, `OFFER_NOT_VALID`.
    */
   signup_set_offer(signupId: string, offerId: string): Promise<Signup>;
+  /**
+   * Makes a started signup whose offer needs no card a `trial` (its address was proven): true
+   * once; false, the signup unchanged, when it is not started, its offer needs a card or is no
+   * longer active, in time or with uses left, the address had a card-less trial before (a
+   * prospect offer excepted), or 3 card-less trials came from `ipHash` in the last 24 hours.
+   */
+  signup_mark_trial(signupId: string, ipHash: string): Promise<boolean>;
   provision_tenant(
     signupId: string,
     tenantId: string,

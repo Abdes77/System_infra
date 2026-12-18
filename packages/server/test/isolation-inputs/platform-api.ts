@@ -115,6 +115,15 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: () => newId() },
     ],
   },
+  // The trial without card (migration 0643): B's signup id marks nothing (B's signup is
+  // provisioned, so the answer is false and nothing changes); B's ids of another kind name no
+  // signup. The network address hash names no tenant.
+  signup_mark_trial: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+      { type: 'text', value: () => `k1ip${newId().slice(-12)}` },
+    ],
+  },
   provision_tenant: {
     args: [
       { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: FOREIGN },

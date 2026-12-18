@@ -3,7 +3,13 @@
 // the trial offer it is entitled to (docs/design/part-06.md 4.3) and returns the Checkout URL;
 // `status` follows the signup until its workspace exists and then offers the hand-off into it.
 // Both are for the signed-in user, who becomes the owner; another user's signup is "not found".
-import { isReservedSubdomain, type PlatformApi, PlatformApiError, platformApi } from '@erp/db';
+import {
+  isReservedSubdomain,
+  type PlatformApi,
+  PlatformApiError,
+  platformApi,
+  type SignupStatus,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { isMember } from '../auth/index.ts';
 import { BillingError, createCheckout, PLAN_KEY } from '../billing/index.ts';
@@ -101,8 +107,11 @@ async function cardTrial(
   return { days: offer.days };
 }
 
-/** The answer while the workspace is not ready; a provisioned tenant without its owner is `paid`. */
-const waiting = (status: 'started' | 'paid' | 'provisioned') => ({
+/**
+ * The answer while the workspace is not ready; a provisioned tenant without its owner is `paid`,
+ * and so is a `trial` (migration 0643) until T06BS07b gives it its own answer.
+ */
+const waiting = (status: SignupStatus) => ({
   status: status === 'started' ? ('started' as const) : ('paid' as const),
   host: null,
   handoffUrl: null,

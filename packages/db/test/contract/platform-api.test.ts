@@ -23,7 +23,7 @@ const FUNCTIONS = words(`resolve_host tenant_runtime template_version latest_tem
   billing_set_past_due handoff_create handoff_redeem branding_set usage_add funnel_track
   sweep_tenants job_cursor_get job_cursor_set billing_stage billing_state tenant_set_plan
   plans_public billing_advance billing_notices_claim billing_notice_sent trial_offer_resolve
-  signup_set_offer`).sort();
+  signup_set_offer signup_mark_trial`).sort();
 const TABLES = words(`databases tenants tenant_domains features plans plan_features
   tenant_overrides tenant_billing signups funnel_events handoffs usage_daily templates
   template_versions staff_audit job_cursors billing_policy trial_offers trial_uses
@@ -412,6 +412,54 @@ describe('platform_api (§3, R30)', () => {
       expect(await read()).toEqual(want);
     });
 
+    it('provisions a trial signup without payment: trial end and offer on the billing row, its trial_uses row gets the tenant, once', async () => {
+      const offer = uuid();
+      const code = `c-${RUN}-free`;
+      await sql(
+        `insert into platform.trial_offers (id, scope, code, plan_key, days, card_required, created_by)
+         values ($1::uuid, 'campaign', $2, $3, 21, false, $4::uuid)`,
+        [offer, code, PLAN, uuid()],
+      );
+      // An address of its own: one card-less trial per address ever.
+      const started = await pa().signup_create(input({ email: `trial-${RUN}@example.test` }));
+      await pa().signup_set_offer(started.id, offer);
+      const [tenantId, owner] = [uuid(), uuid()];
+      const host = `${started.subdomain}.${DOMAIN}`;
+      // Still started: not paid, not a trial.
+      expect(await failure(pa().provision_tenant(started.id, tenantId, owner, host))).toBe(
+        'SIGNUP_NOT_PAID',
+      );
+      const ip = sha256(`ip-${RUN}`);
+      expect(await pa().signup_mark_trial(started.id, ip)).toBe(true);
+      expect(await pa().signup_get(started.id)).toEqual({ ...started, status: 'trial' });
+      const before = Date.now();
+      expect(await pa().provision_tenant(started.id, tenantId, owner, host)).toBe(tenantId);
+      const read = async () =>
+        (
+          await sql(
+            `select b.trial_offer_id::text as offer, b.billing_user_id::text as owner,
+                    extract(epoch from b.trial_ends_at) * 1000 as ends,
+                    (select uses from platform.trial_offers where id = $2::uuid) as uses,
+                    (select json_agg(json_build_array(offer_id, email_hash, ip_hash, card_required))
+                       from platform.trial_uses where tenant_id = $1::uuid)::text as used
+               from platform.tenant_billing b where b.tenant_id = $1::uuid`,
+            [tenantId, offer],
+          )
+        ).map((r) => ({ ...r, ends: Number(r.ends), used: JSON.parse(String(r.used)) }));
+      const [row] = await read();
+      const used = [[offer, sha256(started.email), ip, false]];
+      expect(row).toMatchObject({ offer, owner, uses: 1, used });
+      expect(row?.ends).toBeGreaterThanOrEqual(before + 21 * 86_400_000 - 5_000);
+      expect(row?.ends).toBeLessThanOrEqual(Date.now() + 21 * 86_400_000 + 5_000);
+      expect(await pa().signup_get(started.id)).toEqual({
+        ...started,
+        status: 'provisioned',
+        tenantId,
+      });
+      expect(await pa().provision_tenant(started.id, uuid(), uuid(), host)).toBe(tenantId);
+      expect(await read()).toEqual([row]);
+    });
+
     it('is idempotent per signup: again it returns the tenant id and changes nothing', async () => {
       const { signup, tenantId } = await provisioned();
       const [before, other] = [await snapshot(tenantId), uuid()];
@@ -738,9 +786,19 @@ describe('platform_api (§3, R30)', () => {
       expect(await pa().funnel_track(s.id, tenantId, 'payment_completed')).toBe(false);
       expect(await events(s.id)).toEqual([{ event: 'payment_completed', tenant_id: tenantId }]);
     });
+    it('accepts the trial events trial_started and trial_refused', async () => {
+      const s = await pa().signup_create(input());
+      expect(await pa().funnel_track(s.id, null, 'trial_started')).toBe(true);
+      expect(await pa().funnel_track(s.id, null, 'trial_refused')).toBe(true);
+      expect(await pa().funnel_track(s.id, null, 'trial_refused')).toBe(false);
+      const rows = ['trial_refused', 'trial_started'].map((event) => ({ event, tenant_id: null }));
+      expect(await events(s.id)).toEqual(rows);
+    });
     it('UNKNOWN_EVENT', async () => {
       const call = pa().funnel_track(fx.paid.id, null, 'signup_finished' as 'signup_started');
       expect(await failure(call)).toBe('UNKNOWN_EVENT');
+      const trial = pa().funnel_track(fx.paid.id, null, 'trial_ended' as 'trial_started');
+      expect(await failure(trial)).toBe('UNKNOWN_EVENT');
     });
   });
 

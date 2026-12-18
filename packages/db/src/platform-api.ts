@@ -400,6 +400,13 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       return signupOf(r as Row);
     },
+    async signup_mark_trial(signupId, ipHash) {
+      const r = await first('select platform_api.signup_mark_trial($1::uuid, $2::text) as marked', [
+        signupId,
+        ipHash,
+      ]);
+      return (r as Row).marked as boolean;
+    },
     async provision_tenant(signupId, tenantId, ownerUserId, hostname) {
       const r = await first(
         'select platform_api.provision_tenant($1::uuid, $2::uuid, $3::uuid, $4::text) as id',
