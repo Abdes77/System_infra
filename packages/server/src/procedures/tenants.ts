@@ -5,7 +5,7 @@
 // of the calling session; it is made for a member, or for a person who holds an open invitation
 // to the tenant for their own verified address, and only when the tenant's policy and limits
 // accept that sign-in (else `SIGNIN_REQUIRED` says what is missing).
-import { PlatformApiError, platformApi } from '@erp/db';
+import { normaliseHost, PlatformApiError, platformApi } from '@erp/db';
 import {
   handoffPolicy,
   handoffRefusal,
@@ -52,14 +52,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A hostname as a workspace's is written: lower-case labels, an optional port. */
 const HOSTNAME = /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::\d{1,5})?$/;
 
-/** The workspace's hostname when it is `tenantId`'s, active and confirmed by `resolve_host`. */
+/**
+ * The workspace's hostname when it is `tenantId`'s, active and confirmed by `resolve_host`. It is
+ * returned as it resolves (no port): the hand-off URL carries no port (docs/ARCHITECTURE.md).
+ */
 async function confirmedHost(tenantId: string, host: string | null): Promise<string | null> {
   if (!host) return null;
   const name = host.trim().toLowerCase();
   if (!HOSTNAME.test(name)) return null;
   const ref = await resolveWorkspace(name);
   if (!ref || ref.tenantId !== tenantId || ref.status !== 'active') return null;
-  return name;
+  return normaliseHost(name);
 }
 
 /**

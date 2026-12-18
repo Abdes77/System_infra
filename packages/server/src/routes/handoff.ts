@@ -90,6 +90,7 @@ async function redeemSelf(
   // The rule of design 2.9: the carried methods satisfy the tenant's policy, the sign-in is
   // within the idle limit of its choice and within the total limit.
   const carried = carriedSignin(proof);
+  if (!carried) return fail(c, 'FORBIDDEN');
   const { policy } = await handoffPolicy(tenant.id, auth);
   if (handoffRefusal(policy, carried) !== null) return fail(c, 'FORBIDDEN');
   let session: Awaited<ReturnType<typeof createHandoffSession>>;

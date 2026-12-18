@@ -123,10 +123,13 @@ export function isHookRefusal(error: unknown): boolean {
 /**
  * The sign-in a hand-off carries. A hand-off without methods (made by `handoff_create`, as code
  * from before part 5 does during the release) counts as an emailed-code sign-in made when the
- * hand-off was created (`expires_at` minus 60 seconds), without "Stay signed in".
+ * hand-off was created (`expires_at` minus 60 seconds), without "Stay signed in". A hand-off that
+ * carries methods but no usable sign-in (no method, or no sign-in time) carries nothing the rule
+ * can accept: null, and the redeem route refuses it rather than count it as a fresh sign-in.
  */
-export function carriedSignin(proof: HandoffProof): SigninProof {
-  if (proof.methods && proof.methods.length > 0 && proof.authenticatedAt) {
+export function carriedSignin(proof: HandoffProof): SigninProof | null {
+  if (proof.methods !== null) {
+    if (proof.methods.length === 0 || !proof.authenticatedAt) return null;
     return {
       methods: [...proof.methods],
       authenticatedAt: new Date(proof.authenticatedAt),

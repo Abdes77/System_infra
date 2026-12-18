@@ -293,6 +293,13 @@ describe('the acceptance rule of design 2.9 (pure)', () => {
     expect(
       carriedSignin({ methods: ['passkey'], authenticatedAt: made, remember: true, expiresAt }),
     ).toEqual({ methods: ['passkey'], authenticatedAt: made, remember: true });
+    // Methods without a usable sign-in are not a legacy hand-off: nothing to accept.
+    expect(
+      carriedSignin({ methods: [], authenticatedAt: made, remember: false, expiresAt }),
+    ).toBeNull();
+    expect(
+      carriedSignin({ methods: ['email-code'], authenticatedAt: null, remember: false, expiresAt }),
+    ).toBeNull();
   });
 
   it('next: a path on this host only, else /', () => {
@@ -363,6 +370,9 @@ describe('tenants.handoff', () => {
     const onApp = await signIn(appHost, owner);
     const url = await handoffUrl(onApp, { tenantId: t.tenantId, host: t.host.toUpperCase() });
     expect(REDEEM.exec(url)?.[1]).toBe(t.host);
+    // The URL carries no port, whatever port the given host names.
+    const ported = await handoffUrl(onApp, { tenantId: t.tenantId, host: `${t.host}:8443` });
+    expect(REDEEM.exec(ported)?.[1]).toBe(t.host);
     const before = await handoffsOf(onApp.userId);
     for (const host of [
       other.host,
@@ -604,6 +614,15 @@ describe('GET /api/handoff/redeem', () => {
       strictUser,
       strict.tenantId,
     );
+  });
+
+  it('a hand-off that carries an empty list of methods is refused, not taken as a fresh emailed code', async () => {
+    const t = await workspace();
+    const userId = Object.values(t.users)[0] as string;
+    const url = await carried(userId, t, proofAgo(13 * HOUR, []));
+    expect((await handoffRow(tokenOf(url))).methods).toEqual([]);
+    const res = await expectRefused(url, t.host, userId, t.tenantId);
+    expect(res.status).toBe(403);
   });
 
   it('the session hook’s refusal (a person with an authenticator) is a 4xx, never a 500', async () => {
