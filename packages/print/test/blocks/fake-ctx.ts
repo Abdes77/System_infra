@@ -1,5 +1,6 @@
 // A fake `PrintCtx` for the print block tests: record types, records, formulas, labels and
-// catalog texts come from maps; values are formatted with `formatValue`.
+// catalog texts come from maps; values are formatted with `formatValue`. The report tests add
+// totals, record types, people and a time zone of their own.
 import type { ResolvedField, ResolvedRecordType } from '@erp/config';
 import type { Scope } from '@erp/records/expr';
 import type { RecordRow } from '@erp/records/model';
@@ -11,6 +12,8 @@ import {
   type PrintCtx,
   type PrintImageRef,
   type PrintListNeed,
+  type PrintTotalsNeed,
+  type PrintTotalsResult,
   type PrintWalk,
 } from '../../src/walk.ts';
 
@@ -142,6 +145,16 @@ export interface FakeOptions {
   images?: Record<string, ImageData>;
   labels?: Record<string, string>;
   catalog?: Record<string, string>;
+  /** The paper text for an empty value; '' by default. */
+  empty?: string;
+  /** The answer to a totals need; without it every totals need gives `null`. */
+  totals?: (need: PrintTotalsNeed) => PrintTotalsResult | null;
+  /** The person's record types; `RECORD_TYPES` by default. */
+  recordTypes?: ResolvedRecordType[];
+  /** People's names by user id. */
+  people?: Record<string, string>;
+  /** The person's time zone; `Europe/Amsterdam` by default. */
+  timeZone?: string;
 }
 
 /** What the fake answered, for the tests that check the calls. */
@@ -149,6 +162,7 @@ export interface FakeCalls {
   formulas: { typeId: string; id: string; formula: string }[];
   lists: PrintListNeed[];
   images: PrintImageRef[];
+  totals: PrintTotalsNeed[];
 }
 
 export function fakeCtx(opts: FakeOptions = {}): PrintCtx & { calls: FakeCalls } {
@@ -156,23 +170,28 @@ export function fakeCtx(opts: FakeOptions = {}): PrintCtx & { calls: FakeCalls }
   const records = opts.records ?? RECORDS;
   const labels = opts.labels ?? { [`${COMPANY}:${ACME}`]: 'Acme B.V.' };
   const catalog = opts.catalog ?? { 'print:pageNumber': 'Page {page} of {pages}' };
-  const calls: FakeCalls = { formulas: [], lists: [], images: [] };
+  const calls: FakeCalls = { formulas: [], lists: [], images: [], totals: [] };
   const label = (typeId: string, id: string) => labels[`${typeId}:${id}`];
+  const person = (userId: string) => opts.people?.[userId];
+  const timeZone = opts.timeZone ?? 'Europe/Amsterdam';
   return {
     calls,
     lang,
-    timeZone: 'Europe/Amsterdam',
+    timeZone,
     dir: 'ltr',
     scope: opts.scope ?? SCOPE,
-    recordTypes: RECORD_TYPES,
+    recordTypes: opts.recordTypes ?? RECORD_TYPES,
     record: (typeId, id) => records.find((r) => r.typeId === typeId && r.id === id) ?? null,
     list: (need) => {
       calls.lists.push(need);
       return opts.lists?.[need.typeId] ?? null;
     },
-    totals: () => null,
+    totals: (need) => {
+      calls.totals.push(need);
+      return opts.totals ? opts.totals(need) : null;
+    },
     label,
-    person: () => undefined,
+    person,
     formula: (typeId, id, formula) => {
       calls.formulas.push({ typeId, id, formula });
       return opts.rowFormulas?.[`${id}:${formula}`] ?? opts.formulas?.[formula] ?? null;
@@ -190,11 +209,12 @@ export function fakeCtx(opts: FakeOptions = {}): PrintCtx & { calls: FakeCalls }
     format: (f, value) =>
       formatValue(f, value, {
         lang,
-        timeZone: 'Europe/Amsterdam',
-        empty: '',
+        timeZone,
+        empty: opts.empty ?? '',
         yes: 'Yes',
         no: 'No',
         label,
+        person,
       }),
   };
 }

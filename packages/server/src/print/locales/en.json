@@ -7,5 +7,76 @@
     "logo": "Logo",
     "filesOne": "{{count}} file",
     "filesOther": "{{count}} files"
+  },
+  "reports": {
+    "other": "Other",
+    "total": "Total",
+    "asOf": "As of {time}",
+    "calculatedInvalid": "{count} calculated columns could not be computed and are left empty",
+    "measure": {
+      "count": "Count",
+      "sum": "Sum of {field}",
+      "avg": "Average of {field}"
+    },
+    "period": {
+      "week": "Week of {date}",
+      "quarter": "Q{quarter} {year}"
+    },
+    "field": {
+      "id": "Record",
+      "ownerId": "Owner",
+      "createdAt": "Created",
+      "createdBy": "Created by",
+      "updatedAt": "Updated",
+      "updatedBy": "Updated by",
+      "version": "Version"
+    },
+    "sheet": {
+      "table": "Table",
+      "parameters": "Parameters",
+      "figures": "Figures",
+      "parameter": "Parameter",
+      "value": "Value",
+      "figure": "Figure",
+      "earlier": "Earlier value",
+      "change": "Change",
+      "changePercent": "Change (%)",
+      "pivot": "Pivot",
+      "chart": "Chart",
+      "list": "List"
+    },
+    "firstRows": "First {count} rows",
+    "chart": {
+      "alt": "{measure} by {group}",
+      "altSeries": "{measure} by {group} and {series}"
+    },
+    "compare": {
+      "earlier": "Earlier value",
+      "change": "Change",
+      "changePercent": "Change (%)",
+      "up": "Up",
+      "down": "Down",
+      "same": "No change",
+      "percent": "{value}%"
+    },
+    "params": {
+      "period": "Period",
+      "from": "from",
+      "to": "to",
+      "record": "Record",
+      "choice": "Choice",
+      "user": "Person",
+      "text": "Text",
+      "number": "Number"
+    },
+    "notice": {
+      "leftOut": "{count} blocks of the page are not part of the file",
+      "firstRows": "{count} lists show their first rows only",
+      "hidden": "{count} fields you may not see are left empty",
+      "calculated": "{count} calculated columns could not be computed and are left empty",
+      "tooSlow": "{count} parts took too long to read and are left empty",
+      "refused": "{count} parts could not be read and are left empty",
+      "groupsTruncated": "{count} totals have more groups than a file holds and show the first ones"
+    }
   }
 }

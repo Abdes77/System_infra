@@ -39,6 +39,12 @@
   "comment.on_owned.title": "{actor} commented on {record}",
   "comment.on_owned.title.noRecord": "{actor} commented on a record you own",
   "comment.on_owned.label": "Comments on records I own",
+  "report.ready.title": "Your report is ready",
+  "report.ready.title.noRecord": "Your report is ready",
+  "report.ready.label": "Report exports made",
+  "report.failed.title": "Your report could not be made",
+  "report.failed.title.noRecord": "Your report could not be made",
+  "report.failed.label": "Report exports that could not be made",
   "unknown.title": "You have a notification",
   "actor.unknown": "Someone"
 }

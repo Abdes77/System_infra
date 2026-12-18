@@ -229,6 +229,16 @@ export const FEATURES = [
       'Calendly for meeting scheduling: the connection and its invitee events as bookings; off unless granted',
   },
   {
+    key: 'reports.pages',
+    description:
+      'Report pages: parameters, tables, pivot tables, charts, comparisons and lists of totals; off unless granted',
+  },
+  {
+    key: 'reports.export',
+    description:
+      'Exports of a report page to a PDF or a spreadsheet, made in a job and kept in "My files"; off unless granted',
+  },
+  {
     key: 'inbox.ai.reply',
     description:
       'AI replies in the inbox: the AI answers or drafts replies on the channels set to it, within the AI settings; off unless granted',
