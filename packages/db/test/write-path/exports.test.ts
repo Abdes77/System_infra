@@ -43,6 +43,10 @@ const ENTRY_FUNCTIONS = [
   'completeCommand',
   'currentDbRole',
   'currentTenantStorage',
+  // T11AS08: the tenant database ids with an admin URL, from the environment; reaches no database.
+  'datedPartsDatabaseIds',
+  // T11AS08: a pure reading of the rows of `datedPartsStatus` (ends, estimates, warnings).
+  'datedPartsReport',
   // T11AS02a (part 11, 4.1): one fixed read-only definer call on the admin pool, no transaction.
   'datedPartsStatus',
   'failEvent',
@@ -84,6 +88,9 @@ const ENTRY_FUNCTIONS = [
   'snapshotPlatformDb',
   'snapshotTenantDb',
   'sweepCommands',
+  // T11AS08 (design 2.8): fixed deletes (or, with `look`, counts) of the given transaction's
+  // tenant on the old outbox and jobs_done; opens nothing.
+  'sweepOldLogs',
   // TRST1S02 (part 38, 2.4): a pure comparison of catalog table names with the restore manifest;
   // it reaches no database.
   'tenantTableIssues',

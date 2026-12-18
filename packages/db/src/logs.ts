@@ -7,6 +7,7 @@
 // the rows of the old table without a twin in v2), the outbox by id, v2 first, then the old table.
 // Every helper acts for `tx.tenantId` only, and row-level security keeps it to that tenant too.
 import type { Json, Row, SqlRunner } from './contract.ts';
+import type { DatedPartStatus } from './dated-parts.ts';
 import { transactionDatabaseKey } from './tenant-db.ts';
 
 export type AuditTable = 'tenant.audit_log' | 'tenant.audit_log_v2';
@@ -298,4 +299,169 @@ export async function settleOutboxRows(tx: LogTx, ids: readonly string[]): Promi
   if (ids.length === 0) return [];
   const rows = await tx.query<{ id: string }>(SETTLE, [tx.tenantId, JSON.stringify(ids)]);
   return rows.map((r) => r.id);
+}
+
+// ---------- the daily sweep of the old tables (design 2.8, T11AS08) ----------
+
+/** Rows of the old `tenant.outbox` older than this many days are swept once processed or failed. */
+export const SWEEP_OUTBOX_DAYS = 14;
+/** Rows of `tenant.jobs_done` older than this many days are swept once their event is gone. */
+export const SWEEP_JOBS_DONE_DAYS = 15;
+/** An outbox row with this many attempts or more has failed for good. */
+const FAILED_ATTEMPTS = 10;
+
+/** What one sweep removed (or, with `look`, found), per table. */
+export interface LogSweepCounts {
+  /** Rows of the old outbox. */
+  outbox: number;
+  /** Rows of `tenant.jobs_done`. */
+  jobsDone: number;
+}
+
+export interface LogSweepOptions {
+  /** The most rows, both tables together, one call removes or finds. */
+  limit: number;
+  /** The clock the ages are measured from (default: the database's `now()`). */
+  now?: Date;
+  /** Only count what a sweep would remove now, with selects (for a read transaction). */
+  look?: boolean;
+}
+
+const OLD_OUTBOX_ROWS = `select o.id from tenant.outbox o
+   where o.tenant_id = $1::uuid
+     and o.created_at < coalesce($2::timestamptz, now()) - make_interval(days => ${SWEEP_OUTBOX_DAYS})
+     and (o.processed_at is not null or o.attempts >= ${FAILED_ATTEMPTS})
+   limit $3`;
+const OLD_JOBS_DONE_ROWS = `select j.outbox_id, j.job from tenant.jobs_done j
+   where j.tenant_id = $1::uuid
+     and j.done_at < coalesce($2::timestamptz, now()) - make_interval(days => ${SWEEP_JOBS_DONE_DAYS})
+     and not exists (select from tenant.outbox_v2 v where v.tenant_id = $1::uuid and v.id = j.outbox_id)
+     and not exists (select from tenant.outbox o where o.tenant_id = $1::uuid and o.id = j.outbox_id)
+   limit $3`;
+const SWEEP_OUTBOX = `with gone as (
+    delete from tenant.outbox where tenant_id = $1::uuid and id in (${OLD_OUTBOX_ROWS})
+    returning 1)
+  select count(*)::int as n from gone`;
+const SWEEP_JOBS_DONE = `with gone as (
+    delete from tenant.jobs_done where tenant_id = $1::uuid
+       and (outbox_id, job) in (${OLD_JOBS_DONE_ROWS})
+    returning 1)
+  select count(*)::int as n from gone`;
+const countOf = (sql: string) => `select count(*)::int as n from (${sql}) x`;
+
+/**
+ * The daily sweep of the transaction's tenant (design 2.8): deletes, at most `limit` rows in all,
+ * rows of the old `tenant.outbox` older than 14 days that are processed or failed (`attempts >=
+ * 10`), then rows of `tenant.jobs_done` older than 15 days whose event is in neither outbox table
+ * (rows freed by the first statement included). Every statement names the transaction's tenant.
+ * With `look`, nothing is deleted: the same rows are counted with selects (the second count does
+ * not see the rows the first would free; the sweep that follows takes them).
+ */
+export async function sweepOldLogs(tx: LogTx, options: LogSweepOptions): Promise<LogSweepCounts> {
+  const { limit, now, look = false } = options;
+  if (!Number.isInteger(limit) || limit < 1) {
+    throw new TypeError('sweepOldLogs: limit is a whole number of at least 1');
+  }
+  if (now !== undefined && (!(now instanceof Date) || Number.isNaN(now.getTime()))) {
+    throw new TypeError('sweepOldLogs: now must be a valid Date');
+  }
+  const at = now === undefined ? null : now.toISOString();
+  const run = async (sql: string, left: number): Promise<number> => {
+    if (left <= 0) return 0;
+    const rows = await tx.query<{ n: number }>(sql, [tx.tenantId, at, left]);
+    return rows[0]?.n ?? 0;
+  };
+  const outbox = await run(look ? countOf(OLD_OUTBOX_ROWS) : SWEEP_OUTBOX, limit);
+  const jobsDone = await run(look ? countOf(OLD_JOBS_DONE_ROWS) : SWEEP_JOBS_DONE, limit - outbox);
+  return { outbox, jobsDone };
+}
+
+// ---------- the hourly look at the parts (design 4.1, T11AS08) ----------
+
+/** The last part of `tenant.outbox_v2` must end at least this many days ahead. */
+export const PARTS_OUTBOX_AHEAD_DAYS = 14;
+/** The last part of `tenant.audit_log_v2` must end at least this many months ahead. */
+export const PARTS_AUDIT_AHEAD_MONTHS = 3;
+/** A part of `tenant.outbox_v2` that ended more than this many days ago should be dropped. */
+export const PARTS_DROP_LATE_DAYS = 16;
+
+/** One warning of `datedPartsReport`. */
+export interface DatedPartsWarning {
+  code: 'horizon_short' | 'overflow' | 'drops_late';
+  /** The registered table. */
+  table: string;
+  /** `drops_late`: the oldest part that should be gone. */
+  part?: string;
+  /** `horizon_short`: where the last part ends (null: the table has no part). */
+  end?: string | null;
+  /** `overflow`: the estimated rows of the default part. */
+  estRows?: number;
+}
+
+/** Per registered table: where its last part ends and the default part's estimated rows. */
+export interface DatedPartsTableReport {
+  table: string;
+  end: string | null;
+  defaultEstRows: number | null;
+}
+
+export interface DatedPartsReport {
+  tables: DatedPartsTableReport[];
+  warnings: DatedPartsWarning[];
+}
+
+const DAY = 86_400_000;
+const WATCHED: Readonly<Record<string, (now: Date) => Date>> = Object.freeze({
+  'tenant.outbox_v2': (now: Date) => new Date(now.getTime() + PARTS_OUTBOX_AHEAD_DAYS * DAY),
+  'tenant.audit_log_v2': (now: Date) => {
+    const at = new Date(now.getTime());
+    at.setUTCMonth(at.getUTCMonth() + PARTS_AUDIT_AHEAD_MONTHS);
+    return at;
+  },
+});
+
+/**
+ * What the rows of `datedPartsStatus` say at `now`: per table the end of its last part and the
+ * default part's estimate, and the warnings that the owner run (`pnpm db:parts`, `pnpm
+ * db:migrate`) has stopped: `horizon_short` when the last part of `tenant.outbox_v2` ends less
+ * than 14 days ahead or that of `tenant.audit_log_v2` less than 3 months ahead (or the table has
+ * no part); `overflow` when a default part's estimate is above 0; `drops_late` when a part of
+ * `tenant.outbox_v2` ended more than 16 days ago (naming the oldest). Pure: reads nothing.
+ */
+export function datedPartsReport(rows: readonly DatedPartStatus[], now: Date): DatedPartsReport {
+  const byTable = new Map<string, DatedPartStatus[]>();
+  for (const table of Object.keys(WATCHED)) byTable.set(table, []);
+  for (const row of rows) {
+    const list = byTable.get(row.parent) ?? [];
+    list.push(row);
+    byTable.set(row.parent, list);
+  }
+  const tables: DatedPartsTableReport[] = [];
+  const warnings: DatedPartsWarning[] = [];
+  for (const [table, parts] of [...byTable].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const ranged = parts.filter((p) => p.upperAt !== null);
+    const last = ranged.reduce<Date | null>(
+      (max, p) => (max === null || (p.upperAt as Date) > max ? (p.upperAt as Date) : max),
+      null,
+    );
+    const defaultPart = parts.find((p) => p.lowerId === null && p.upperId === null);
+    const defaultEstRows = defaultPart?.estRows ?? null;
+    const end = last === null ? null : last.toISOString();
+    tables.push({ table, end, defaultEstRows });
+    const horizon = WATCHED[table];
+    if (horizon && (last === null || last < horizon(now))) {
+      warnings.push({ code: 'horizon_short', table, end });
+    }
+    if (defaultEstRows !== null && defaultEstRows > 0) {
+      warnings.push({ code: 'overflow', table, estRows: defaultEstRows });
+    }
+    if (table === 'tenant.outbox_v2') {
+      const late = new Date(now.getTime() - PARTS_DROP_LATE_DAYS * DAY);
+      const oldest = ranged
+        .filter((p) => (p.upperAt as Date) < late)
+        .sort((a, b) => (a.upperAt as Date).getTime() - (b.upperAt as Date).getTime())[0];
+      if (oldest) warnings.push({ code: 'drops_late', table, part: oldest.part });
+    }
+  }
+  return { tables, warnings };
 }

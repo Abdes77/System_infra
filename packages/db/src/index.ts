@@ -20,6 +20,7 @@ export {
   type DatedPartAction,
   type DatedPartStatus,
   type DatedPartsOptions,
+  datedPartsDatabaseIds,
   datedPartsStatus,
 } from './dated-parts.ts';
 export { currentDbRole, setDbRole } from './db-role.ts';
@@ -38,8 +39,14 @@ export {
   AUDIT_LOG_SOURCE,
   AUDIT_TABLES,
   type AuditTable,
+  type DatedPartsReport,
+  type DatedPartsTableReport,
+  type DatedPartsWarning,
+  datedPartsReport,
   LOG_FLAG_CACHE_MS,
   type LogFlag,
+  type LogSweepCounts,
+  type LogSweepOptions,
   type LogTables,
   type LogTx,
   logTables,
@@ -50,7 +57,10 @@ export {
   type OutboxTable,
   outboxRow,
   resetLogFlagCache,
+  SWEEP_JOBS_DONE_DAYS,
+  SWEEP_OUTBOX_DAYS,
   settleOutboxRows,
+  sweepOldLogs,
   updateOutboxRow,
 } from './logs.ts';
 export { processOutbox } from './outbox.ts';

@@ -22,7 +22,7 @@
 // `maintainDatedParts` (the migrator pool of one tenant database) is not exported from the
 // package entry: app processes hold no migrator URL; owner code imports this file by path.
 import type postgres from 'postgres';
-import type { Env } from './env.ts';
+import { commandEnv, type Env, loadDbEnv } from './env.ts';
 import { quoteIdent } from './migrate.ts';
 import { tenantPool } from './tenant-db.ts';
 
@@ -445,6 +445,15 @@ export async function maintainDatedParts(
   assertDatabaseId('maintainDatedParts', databaseId);
   const { from, env } = opts;
   return maintainDatedPartsOn(tenantPool(databaseId, 'migrator', env), { from });
+}
+
+/**
+ * The tenant database ids `datedPartsStatus` can read: those with an `erp_admin` URL in `env`
+ * (default: the process environment), lower case. Reads no database (T11AS08: the admin cron route
+ * skips an id of `platform.databases` without one).
+ */
+export function datedPartsDatabaseIds(opts: Pick<DatedPartsOptions, 'env'> = {}): string[] {
+  return Object.keys(loadDbEnv('admin', commandEnv(undefined, opts.env)).tenantUrls).sort();
 }
 
 /** Every part of every registered table of tenant database `databaseId`, read as `erp_admin`. */

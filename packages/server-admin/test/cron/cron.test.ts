@@ -26,6 +26,9 @@ import {
 const SECRET = 'admin-cron-secret';
 const HOUR_AHEAD = new Date(Date.now() + 60 * 60 * 1000);
 const PATH = '/api/internal/cron';
+// T11AS08: the route's hourly look at the dated parts has its own file (parts.test.ts); here it
+// looks at no database.
+const NO_PARTS: AdminDeps['cronPartsSeams'] = { databaseIds: async () => [] };
 
 const cronRequest = (headers: Record<string, string> = {}, method = 'POST') =>
   new Request(`https://${ADMIN_TEST_HOST}${PATH}`, { method, headers });
@@ -122,7 +125,11 @@ describe('the cron route of the admin API', () => {
     };
 
     it('no secret, a wrong secret, a wrong bearer', async () => {
-      const app = adminTestApp({ session: null, cronDrainSeams: seams() });
+      const app = adminTestApp({
+        session: null,
+        cronPartsSeams: NO_PARTS,
+        cronDrainSeams: seams(),
+      });
       await expect401(await app.fetch(cronRequest()));
       await expect401(await app.fetch(cronRequest({}, 'GET')));
       await expect401(await app.fetch(cronRequest({ 'x-cron-secret': 'wrong' })));
@@ -131,7 +138,11 @@ describe('the cron route of the admin API', () => {
     });
 
     it('an unset or empty CRON_SECRET refuses everyone', async () => {
-      const app = adminTestApp({ session: null, cronDrainSeams: seams() });
+      const app = adminTestApp({
+        session: null,
+        cronPartsSeams: NO_PARTS,
+        cronDrainSeams: seams(),
+      });
       try {
         vi.stubEnv('CRON_SECRET', '');
         await expect401(await app.fetch(cronRequest({ 'x-cron-secret': '' })));
@@ -146,7 +157,7 @@ describe('the cron route of the admin API', () => {
     });
 
     it('a valid staff session without the secret is refused, and no session is read', async () => {
-      const staff = staffApp({ cronDrainSeams: seams() });
+      const staff = staffApp({ cronPartsSeams: NO_PARTS, cronDrainSeams: seams() });
       // The cookie is a valid owner session.
       expect((await staff.call('staff.me', undefined, owner.cookie)).status).toBe(200);
       await expect401(await staff.fetch(cronRequest({ cookie: owner.cookie }, 'GET')));
@@ -157,7 +168,11 @@ describe('the cron route of the admin API', () => {
         roleKey: 'owner',
         secondFactor: true as const,
       }));
-      const app = createAdminApp({ getStaffSession: reader, cronDrainSeams: seams() });
+      const app = createAdminApp({
+        getStaffSession: reader,
+        cronPartsSeams: NO_PARTS,
+        cronDrainSeams: seams(),
+      });
       await expect401(await app.fetch(cronRequest({ cookie: owner.cookie })));
       expect(reader).not.toHaveBeenCalled();
     });
@@ -167,7 +182,11 @@ describe('the cron route of the admin API', () => {
     const staffId = await send(staffJob);
     await send(clientJob);
     const reader = vi.fn(async () => null);
-    const app = createAdminApp({ getStaffSession: reader, cronDrainSeams: seams() });
+    const app = createAdminApp({
+      getStaffSession: reader,
+      cronPartsSeams: NO_PARTS,
+      cronDrainSeams: seams(),
+    });
     const res = await app.fetch(cronRequest({ authorization: `Bearer ${SECRET}` }, 'GET'));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ drain: { ran: true, jobs: 1, failed: 0 } });
@@ -192,17 +211,21 @@ describe('the cron route of the admin API', () => {
     ran.length = 0;
     await send(staffJob);
     const staffBeat = await beat('staff');
-    const live = await adminTestApp({ session: null, cronDrainSeams: seams([staffBeat]) }).fetch(
-      cronRequest({ 'x-cron-secret': SECRET }),
-    );
+    const live = await adminTestApp({
+      session: null,
+      cronPartsSeams: NO_PARTS,
+      cronDrainSeams: seams([staffBeat]),
+    }).fetch(cronRequest({ 'x-cron-secret': SECRET }));
     expect(live.status).toBe(200);
     expect(await live.json()).toEqual({ drain: { ran: false, jobs: 0, failed: 0 } });
     expect(ran).toEqual([]);
 
     const workerBeat = await beat('worker');
-    const res = await adminTestApp({ session: null, cronDrainSeams: seams([workerBeat]) }).fetch(
-      cronRequest({ 'x-cron-secret': SECRET }),
-    );
+    const res = await adminTestApp({
+      session: null,
+      cronPartsSeams: NO_PARTS,
+      cronDrainSeams: seams([workerBeat]),
+    }).fetch(cronRequest({ 'x-cron-secret': SECRET }));
     expect(await res.json()).toEqual({ drain: { ran: true, jobs: 1, failed: 0 } });
     expect(ran).toEqual([`staff:${t.tenantId}`]);
   }, 30_000);
@@ -213,7 +236,11 @@ describe('the cron route of the admin API', () => {
     ran.length = 0;
     const waitingId = await send(staffJob);
     const reader = vi.fn(async () => null);
-    const app = createAdminApp({ getStaffSession: reader, cronDrainSeams: seams() });
+    const app = createAdminApp({
+      getStaffSession: reader,
+      cronPartsSeams: NO_PARTS,
+      cronDrainSeams: seams(),
+    });
     const secret = { 'x-cron-secret': SECRET, authorization: `Bearer ${SECRET}` };
     const answer = async (method: string, path: string) => {
       const res = await app.fetch(

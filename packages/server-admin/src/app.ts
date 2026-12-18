@@ -4,7 +4,9 @@
 //     nothing else runs
 //   2 health (the domain settings, the database role is safe)
 //   2b the scheduled call /api/internal/cron: opened by CRON_SECRET only, never by a session; it
-//      drains queue `staff` as `erp_admin` while no staff worker is alive (design 2.7)
+//      drains queue `staff` as `erp_admin` while no staff worker is alive (design 2.7), then,
+//      within the same time, looks at the dated parts once per hour per database (part 11 4.1,
+//      lifecycle/parts-tick.ts)
 //   3 staff sign-in at /api/auth (auth/, allow-listed routes only)
 //   4 the staff session (getStaffSession) and the permission gate (gate.ts)
 //   5 the oRPC router (procedures/), with the staff audit of every procedure that changes
@@ -51,6 +53,7 @@ import {
   type StaffSessionReader,
 } from './gate.ts';
 import { registerStaffJobs } from './jobs/index.ts';
+import { type CronPartsSeams, partsTick } from './lifecycle/parts-tick.ts';
 import type { AdminContext } from './procedures/base.ts';
 import { exportResponse } from './procedures/export.ts';
 import { procedures } from './procedures/index.ts';
@@ -84,6 +87,12 @@ export interface AdminDeps {
     DrainOptions,
     'now' | 'workerIds' | 'schema' | 'databaseIds' | 'tenantIds' | 'superviseIntervalSeconds'
   >;
+  /**
+   * Test seams of the cron route's hourly look at the dated parts: the database list, the status
+   * call, the clock. Without a database list the ids of `cronDrainSeams.databaseIds` are looked
+   * at when given, else every id of `platform.databases`.
+   */
+  cronPartsSeams?: CronPartsSeams;
 }
 
 export const HEALTH_TTL_MS = 60_000;
@@ -252,6 +261,12 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     return c.json(cached.outcome, 200);
   });
 
+  const drainIds = deps.cronDrainSeams?.databaseIds;
+  const partsSeams: CronPartsSeams = {
+    ...(drainIds ? { databaseIds: async () => [...drainIds] } : {}),
+    ...deps.cronPartsSeams,
+  };
+
   // 2b. the scheduled call: the secret opens it, nothing else does. It reads no cookie and no
   // session and is mounted before the sign-in and the gate, which it does not pass through.
   app.on(['GET', 'POST'], '/api/internal/cron', async (c) => {
@@ -259,6 +274,8 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     if (!secretMatches(givenSecret((name) => c.req.header(name)))) {
       return adminErrorResponse('UNAUTHENTICATED', requestId);
     }
+    const clock = partsSeams.now ?? (() => new Date());
+    const deadline = clock().getTime() + DRAIN_BUDGET_MS;
     let drain: CronDrainSummary = { ran: false, jobs: 0, failed: 0 };
     if (dispatchConfigured()) {
       try {
@@ -282,6 +299,8 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
         );
       }
     }
+    // After the drain, within what is left of the route's time; it never throws.
+    await partsTick({ seams: partsSeams, deadline, report, requestId });
     await settleReports();
     return c.json({ drain });
   });

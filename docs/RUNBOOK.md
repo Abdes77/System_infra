@@ -1502,3 +1502,25 @@ Variables (`docs/ARCHITECTURE.md` section 18): `RESTORE_SOURCE` (`none`, `fake`,
 `NEON_PROJECT_ID` (and `NEON_PROJECT_ID_<DATABASE ID>` for another tenant database), `NEON_API_URL`
 (empty: Neon's own) and the secret `NEON_API_KEY`. The live check on Neon is
 `docs/HUMAN_TODO.md` item 12.TRST1-1.
+
+## Dated parts: the hourly warnings
+
+The admin cron route looks at the parts of `tenant.outbox_v2` and `tenant.audit_log_v2` once per
+hour per tenant database (T11AS08) and never changes them: only the owner run makes parts and drops
+old outbox days (`pnpm db:migrate` at every release, the daily `pnpm db:parts`). Each look writes
+one log line `lifecycle.parts` (database id, where the last parts end, the default parts'
+estimated rows, the warnings). A warning reaches the error reports as
+`lifecycle.parts: <warning> on database <id>: …`:
+
+- `horizon_short`: the last part of the outbox ends less than 14 days ahead, or that of the audit
+  log less than 3 months ahead; the owner run has not run for about a month.
+- `overflow`: a default part holds rows (saves beyond the last part); the next owner run moves them.
+- `drops_late`: an outbox day that ended more than 16 days ago is still there (the warning names
+  it); the owner run drops days at 14 unless a row is still to deliver.
+
+For each: run the owner run with the direct `erp_migrator` URLs,
+`MIGRATOR_PLATFORM_DATABASE_URL=<direct erp_migrator URL> MIGRATOR_TENANT_DATABASE_URL=<direct erp_migrator URL> pnpm db:parts`
+(add `MIGRATOR_TENANT_DATABASE_URL_<ID>` for further tenant databases), and find out why the daily
+schedule stopped. A `drops_late` that stays after the run means a day still holds a row to
+deliver: see "Failed jobs". An error of the look itself is reported as
+`admin cron: lifecycle.parts failed` and retried the next hour.
