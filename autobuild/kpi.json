@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "1550 cases, 0 failed; tenant tables covered 68 of 68; tenant procedures covered 140 of 140; tenant jobs covered 32 of 32"
+    "detail": "1558 cases, 0 failed; tenant tables covered 68 of 68; tenant procedures covered 140 of 140; tenant jobs covered 32 of 32"
   },
   "K2": {
     "value": 100,
@@ -24,19 +24,19 @@
     "detail": "0 failed of 5103 requests (60/s over 85 s; A 483, B 4620; latency p50 16 ms, p95 305 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 6 open request(s) in 96 ms; jobs: 1531 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 190 rows, 0301_record_links 258 rows"
   },
   "K5": {
-    "value": 3.37,
+    "value": 5.12,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 3.37 s end to end, provisioning 0.68 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 5.12 s end to end, provisioning 1.06 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 57,
-      "shellKb": 297.79
+      "navP95Ms": 42.4,
+      "shellKb": 298.89
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 57 ms (visited 57 ms over 60, hovered 51.3 ms over 20, 7 pages); shell 297.79 kB gzip (production build)"
+    "detail": "navigation p95 42.4 ms (visited 42.4 ms over 60, hovered 41.3 ms over 20, 7 pages); shell 298.89 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
