@@ -223,3 +223,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-18 11:50 UTC: TDSN merged (e93fa277, PR 65).
 - 2026-12-18 13:10 UTC: TSCH PR 69 ready, merge request sent. Finding-id rule added to CHAIN.md.
 - 2026-12-18 13:12 UTC: TSCH merged (3ef3e066, PR 69). Worker tenant-claim check sent to TS10A as MUST.
+- 2026-12-18 15:20 UTC: merge lock set for T10B (until 17:18 UTC); other merge requests held.

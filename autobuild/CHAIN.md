@@ -493,3 +493,10 @@ run again. Limits are unchanged.
 
 A track takes finding ids at its last merge of main: the next free id after what main then has,
 with a DECISIONS line if it renumbers. Ids are never reserved across tracks.
+
+## Merge lock (merge session, 18 December 2026)
+
+When a track has re-merged main for 2 or more rounds without landing, the chain session tells the
+owner's conversation, which sets a merge lock for chain B (file MERGE_LOCK on its branch, with a
+holder and an expiry) and merges that track as soon as its request arrives. Meanwhile the chain
+session sends no other merge request.
