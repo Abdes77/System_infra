@@ -4807,3 +4807,5 @@ This section supersedes the "about three minutes" row of `pnpm verify` in the co
 **Tests.** Stand-ins only (`@erp/ai-evals/testing`: `scriptedBot`, `scriptedModel`, `standInCustomerModel`, `standInJudgeModel`, `fakeJudgeModel`, `DEMO_*`), no model and no key: `pnpm test packages/ai-evals`. KE1: the 20-scenario stand-in run in `test/suite.test.ts` finishes within 30 s (measured 50 ms). KE2: `test/baseline.test.ts`, an equal run exits 0 and a run worse beyond tolerance exits 1. `test/howto-example.test.ts` proves the example in `docs/HOWTO.md`.
 
 **What TEVL2 adds.** The inbox fixtures, the inbox checks and rubric, and the `--live` run against a real model.
+
+**How to use it.** `docs/HOWTO.md`, "Evaluate an AI feature with @erp/ai-evals", is the recipe: a `BotPort` in a server test folder, the matrix from the feature's own `decide` rule, checks and a rubric, a stand-in run in a test, then a live run with `{ label: 'askModel', turn: askModel }` (`askModel(input: AskModelInput): Promise<ModelTurn>` fits `ModelPort.turn`), a baseline from a passing live run and `pnpm ai-evals compare`.

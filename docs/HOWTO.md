@@ -887,6 +887,7 @@ Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. Th
 2. World: describe `Suite`s (what the bot serves), `Persona`s (what the customer knows, wants and does) and `Profile`s (the tenant's settings). `DEMO_SUITE`, `DEMO_PERSONA` and `DEMO_PROFILE` from `@erp/ai-evals/testing` are a small world to start from.
 3. Matrix: `buildMatrix({ suites, personas, profiles, channels, date, defaultStart, decide })`; `decide` is the feature's own rule, so each scenario expects an outcome. Never copy the rule: call the code the feature uses.
 4. Grading: choose checks (`GENERIC_CHECKS` or your own `CheckDefinition`s) and a rubric (`GENERIC_RUBRIC` or `defineRubric({ version, criteria, rules })`). Run `calibrateJudge` with probes to prove the judge catches known faults.
+   `defineRubric` also needs `systemPrompt`, the judge's instructions; optional are `thresholds` (default `DEFAULT_THRESHOLDS`), `ruleCriterion`, `claimCriterion` and `claimKinds`.
 5. Run with stand-ins in a test (no key, no network); the example below is proven by `packages/ai-evals/test/howto-example.test.ts`:
 
 ```ts

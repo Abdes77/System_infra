@@ -2788,3 +2788,4 @@ Rule 14: the evaluation libraries on npm (`autoevals`, `vitest-evals`, `evalite`
 Not verified: a live run against a real model (no key; TEVL2 adds `--live`).
 
 Reviews: every review of the track ran on Opus (TEVLS01, 01b, 02, 03, 03b, 04, 04b, 04c, 05; `autobuild/reports/TEVLS*.review.md`), none on Fable, and nothing is owed.
+The reviews of TEVLS06 and TEVLS07 also ran on Opus (`autobuild/reports/TEVLS06.review.md`, `TEVLS07.review.md`).
