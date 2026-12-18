@@ -2774,6 +2774,69 @@ For the chain session: this track settles the FINDINGS lines of 10 December 2026
 
 Owed reviews: `packages/server/test/isolation/world.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/permissions/support.ts` (TVSPS05, kept by TVSPS05a), `packages/permissions/test/matrix/part-03.test.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/email/tenant-support.ts` (TVSPS05a), `docs/DECISIONS.md` (named in TVSPS02's line; a document, no review needed)
 
+## Final build, track T10B
+
+Track T10B adds report pages and their exports: the seven report definitions of `@erp/print/report` (`report.params`, `report.table`, `report.pivot`, `report.chart`, `report.compare`, `report.list`, `report.export`; feature keys `reports.pages` and `reports.export`, both off for every plan), date ranges and calculated columns, the two-level totals `thenBy` and `key2` of `store.totals`, the loader's report flag, `exportReport` and the jobs `reports.export.pdf` and `reports.export.xlsx` (file kind `report_export`, notifications `report.ready` and `report.failed`), the procedure `reports.export`, the audit `records.exported` of `records.exportCsv`, `BlockRuntime.reports` and `useReports()`, the `reports` catalog, the permission matrix of part 10B, the hardening and isolation proofs, and the harnesses KB1 and KB2. Nothing changes on a screen: the screens of the track are deferred to the owner's mockups (`autobuild/UI_DEFERRED.md`, rows T10B). The architecture is in `docs/ARCHITECTURE.md`, "Report pages and exports (track T10B)".
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T10BS01 | Two-level totals: `thenBy` on `store.totals`, through the API, the blocks contract and the runtime | done |
+| T10BS02 | Report definitions, part 1: ranges, the walk's types, the feature keys, both entries, `report.table` and `buildReportSheets` (the exemplar) | done |
+| T10BS12 | Report definitions, part 2: `report.pivot`, `chart`, `compare`, `list`, `params` and `export`, following the exemplar | done |
+| T10BS03 | Calculated columns: `planCalculated` over the measures of a report row | done |
+| T10BS13 | The loader for reports: `thenBy`, hidden measures, exact counts, key labels, a deadline and why a need came back empty | done |
+| T10BS04 | Export jobs: `buildPrint`'s report root, `exportReport`, `reports.export.pdf` and `.xlsx`, notifications, the file kind `report_export` | done |
+| T10BS05 | Procedure `reports.export` and the audit of `records.exportCsv` | done |
+| T10BS06 | Reports hook: `BlockRuntime.reports` and `useReports()` | done |
+| T10BS07 | Texts and direction: the `reports` catalog, settings labels, the test language, right-to-left charts | done |
+| T10BS08 | Permission matrix of part 10B: what report totals, lists and exports show, on both storages | done |
+| T10BS14 | KPI harnesses KB1 and KB2: a pivot's totals over 100,000 records, a 10,000-row spreadsheet export | done |
+| T10BS09 | Hardening: the review list of design 5 over the whole track, attack case 3, the threat-model row, and the KPIs tuned on a miss | done |
+| T10BS10 | Acceptance of track T10B: the suites, K1 to K7, KB1, KB2 and the GitHub job | todo, rescued (state.json): replaced by T10BS10a (ended BLOCKED on a wrong K6 bound; docs/DECISIONS.md, orchestrator rescue) |
+| T10BS10a | Acceptance of track T10B: the suites, K1 to K7, KB1, KB2 and the GitHub job | done |
+| T10BS11 | Documents: what track T10B built, the decisions of design 11, the screens for later | this step (todo in state.json while this section was written) |
+
+The suites of the acceptance steps (copied from `docs/acceptance/suites.json`; the orchestrator ran `verify`, the browser suites and the KPI suites again after the acceptance step, so their times are later than the report of T10BS10a):
+
+| Suite | Command | Result |
+| --- | --- | --- |
+| verify | `pnpm verify` | pass (884 s, 2026-12-18T03:38:18.248Z) |
+| test:e2e | `pnpm test:e2e` | pass (2029.6 s, 2026-12-18T04:12:07.886Z, 184 passed) |
+| test:a11y | `pnpm test:a11y` | pass (359.6 s, 2026-12-18T04:18:07.513Z, 29 passed) |
+| check:selftest | `pnpm check:selftest` | pass (15.3 s, 2026-12-18T04:18:22.861Z) |
+| frozen:reviewed | `node tools/checks/frozen.mjs --reviewed` | pass (0.3 s, 2026-12-18T04:23:19.421Z) |
+| e2e-gate:reviewed | `node tools/checks/e2e-gate.mjs --reviewed` | pass (0 s, 2026-12-18T04:23:19.459Z) |
+| kpi:k1 | `pnpm kpi:k1` | pass (106.6 s, 2026-12-18T04:20:09.506Z) |
+| kpi:k2 | `pnpm kpi:k2` | pass (54.7 s, 2026-12-18T04:21:04.210Z) |
+| kpi:k3 | `pnpm kpi:k3` | pass (25 s, 2026-12-18T04:23:44.725Z) |
+| kpi:k4 | `pnpm kpi:k4` | pass (182.1 s, 2026-12-18T04:26:46.787Z) |
+| kpi:k5 | `pnpm kpi:k5` | pass (25.3 s, 2026-12-18T04:27:12.064Z) |
+| kpi:k6 | `pnpm kpi:k6` | pass (134.9 s, 2026-12-18T04:23:19.100Z) |
+| kpi:k7 | `pnpm kpi:k7` | pass (23 s, 2026-12-18T04:27:35.059Z) |
+
+The KPI table below is the one of `autobuild/reports/T10BS10a.md`, copied as it stands. The K6 navigation bound is the larger of 49 ms and 1.15 times `main`'s committed reading (57 ms), that is 65.55 ms (`docs/DECISIONS.md`, the orchestrator's rescue line). The later reruns of the suites wrote their own readings into `autobuild/kpi.json` (K3 list p95 43.5 ms, grouped total 516.8 ms; K4 0 failed of 5102, p95 1590 ms; K5 signup 4.88 s, provisioning 1.05 s; K6 navigation p95 45.2 ms, shell 299.06 kB); every verdict is still pass.
+
+| KPI | Start | Now | Bound | Verdict |
+| --- | --- | --- | --- | --- |
+| K1 | 0 leaks (1508 cases; tables 65/65, procedures 132/132, jobs 34/34) | 0 leaks (1508 cases, 0 failed; tables 65 of 65, procedures 132 of 132, jobs 34 of 34) | 0 leaks; coverage at least tables 47, procedures 101, jobs 22 | pass |
+| K2 | 100 % (12487 of 12487; matrix folder 4872) | 100 % (12487 of 12487, 0 fail; frozen 737, preview 5890, workflow principal 988, matrix folder 4872, which includes `packages/permissions/test/matrix/part-10b.test.ts`) | 100 %; matrix folder at least 948 | pass |
+| K3 | list p95 31.6 ms, grouped total 443.8 ms (brief: 33 ms, 447.3 ms) | list p95 49.5 ms, grouped total 549.6 ms (index ready 3 of 3, 2,000,000 records, split layout) | list p95 at most 300 ms; grouped total at most 1,000 ms | pass (finding: both slower than the start, see below) |
+| K4 | 0 failed of 5105 (p95 152 ms) | 0 failed of 5110 (p50 103 ms, p95 3676 ms); 0 jobs lost, 0 run twice | not worse: 0 failed of at least 5000; 0 lost or run twice; no migration in this track | pass |
+| K5 | signup 3.37 s, provisioning 0.68 s | signup 5.36 s, provisioning 1.07 s | signup at most 60 s; provisioning at most 5 s | pass |
+| K6 | navigation p95 48.3 ms, shell 299.06 kB | navigation p95 56.6 ms (visited 56.6, hovered 39.3), shell 299.06 kB | navigation p95 at most 65.55 ms (max of 49 and 1.15 × main's 57 ms); shell at most 299.3 kB | pass |
+| K7 | 100 % (68 of 68) | 100 % (68 of 68, 0 fail) | 100 % of fixtures | pass |
+| KB1 | p95 122 ms (T10BS14), 129 ms (T10BS09) | p95 172 ms | at most 1,000 ms | pass |
+| KB2 | slowest 656 ms (T10BS14), 710 ms (T10BS09) | slowest 1083 ms | every run under 15,000 ms | pass |
+
+KB1: 172 ms (pass)
+KB2: 1083 ms (pass)
+GITHUB_E2E: not seen (no workflow run on branch claude/final-build-t10b: the runs API returned total_count 0, both at the start and at the end of this step; the workflow runs on pull requests and pushes to main only)
+Repairs: none
+
+Finding: K3's list p95 and grouped total are slower than at the start of the track, as every timing of the sessions was (the list path is untouched by the track); both stay far inside their targets. The first acceptance attempt (T10BS10) read navigation p95 at 57.7 ms against a bound of 49 ms taken from an early reading and ended BLOCKED; it found no cause in the track's code (shell 299.06 kB, unchanged), and the bound was corrected by the orchestrator (T10BS10a).
+
+Not verified: the screens (none built: `autobuild/UI_DEFERRED.md`, rows T10B); the real renderer (Gotenberg; reports were exported only with the fake renderer and the local stand-in); how a report PDF looks and Arabic joined by the real renderer (the owner, `docs/HUMAN_TODO.md`); GitHub's checks `verify` and `e2e` (none ran on this branch); the Fable second looks owed for the track (`autobuild/FABLE_OWED.md`, rows T10B, commits filled at closing).
+
 ## Final build, track TOAU
 
 Track TOAU builds OAuth 2 sign-in for connectors: the `oauth` member of `ConnectorDef` (code flow with PKCE and client credentials), the tenant table `tenant.integration_oauth` (migration 3740) and the platform table `platform.oauth_states` with `oauth_state_put`, `oauth_state_peek` and `oauth_state_take` (3741), the two routes (callback on the app host, finish on the tenant host), the refresh before a call and the job `connections.oauth.refresh`, revoke on remove, the notification `connections.oauth.failed`, the procedures `connections.oauth.start` and `.status`, and the fake vendor for tests. The feature key `connectors.oauth` is off. No screen was built (row in `autobuild/UI_DEFERRED.md`). Design: `docs/ARCHITECTURE.md`, "OAuth connections (track TOAU)"; adding a connector: `docs/HOWTO.md`; operations: `docs/RUNBOOK.md`.

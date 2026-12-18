@@ -24,6 +24,7 @@ import { registerPrintRenderJob } from './print-render.ts';
 import { registerRecordJobs } from './record-jobs.ts';
 import { registerRecordCountsJob } from './records-counts.ts';
 import { registerRecordIndexFillJob } from './records-index-fill.ts';
+import { registerReportsExportJobs } from './reports-export.ts';
 
 /** The message every job failure and every drain error keeps in place of the error's text. */
 export const JOB_MESSAGE_WITHHELD = 'error message withheld';
@@ -65,6 +66,7 @@ export function registerServerJobs(): void {
   registerFormulaRecomputeJob();
   registerPrintRenderJob();
   registerPrintOutputsCleanupJob();
+  registerReportsExportJobs();
   registerConnectionsOAuthRefreshJob();
   registerOutboxHandlers(outboxHandlers);
 }

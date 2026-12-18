@@ -708,6 +708,136 @@
           "preheader": "⟦Þŕéĥéáðéŕ⟧"
         }
       }
+    },
+    "report": {
+      "params": {
+        "settings": {
+          "items": "⟦Þáŕáɱéţéŕš⟧",
+          "items.kind": "⟦Ķíñð⟧",
+          "items.fromVar": "⟦Ƒŕöɱ ṽáŕíáƀļé⟧",
+          "items.toVar": "⟦Ţö ṽáŕíáƀļé⟧",
+          "items.label": "⟦Ļáƀéļ⟧",
+          "items.initial": "⟦Íñíţíáļ þéŕíöð⟧",
+          "items.var": "⟦Ṽáŕíáƀļé⟧",
+          "items.typeId": "⟦Ŕéçöŕð ţýþé⟧",
+          "items.fieldId": "⟦Ƒíéļð⟧"
+        }
+      },
+      "table": {
+        "settings": {
+          "typeId": "⟦Ŕéçöŕð ţýþé⟧",
+          "filter": "⟦Ƒíļţéŕ⟧",
+          "range": "⟦Ðáţé ŕáñĝé⟧",
+          "range.fieldId": "⟦Ðáţé ƒíéļð⟧",
+          "range.fromVar": "⟦Ƒŕöɱ ṽáŕíáƀļé⟧",
+          "range.toVar": "⟦Ţö ṽáŕíáƀļé⟧",
+          "groupBy": "⟦Ĝŕöüþ ƀý⟧",
+          "groupBy.field": "⟦Ƒíéļð⟧",
+          "groupBy.period": "⟦Þéŕíöð⟧",
+          "thenBy": "⟦Ţĥéñ ĝŕöüþ ƀý⟧",
+          "thenBy.field": "⟦Ƒíéļð⟧",
+          "thenBy.period": "⟦Þéŕíöð⟧",
+          "measures": "⟦Ṁéášüŕéš⟧",
+          "measures.key": "⟦Ṁéášüŕé ķéý⟧",
+          "measures.fn": "⟦Ṁéášüŕé⟧",
+          "measures.field": "⟦Ƒíéļð⟧",
+          "measures.label": "⟦Ĥéáðíñĝ⟧",
+          "calculated": "⟦Çáļçüļáţéð çöļüɱñš⟧",
+          "calculated.key": "⟦Çöļüɱñ ķéý⟧",
+          "calculated.label": "⟦Ĥéáðíñĝ⟧",
+          "calculated.formula": "⟦Ƒöŕɱüļá⟧",
+          "calculated.format": "⟦Ƒöŕɱáţ⟧",
+          "totalRow": "⟦Ţöţáļ ŕöŵ⟧",
+          "sort": "⟦Šöŕţ⟧",
+          "sort.by": "⟦Šöŕţ ƀý⟧",
+          "sort.dir": "⟦Ðíŕéçţíöñ⟧",
+          "limit": "⟦Ṁöšţ ŕöŵš⟧",
+          "title": "⟦Ţíţļé⟧"
+        }
+      },
+      "pivot": {
+        "settings": {
+          "typeId": "⟦Ŕéçöŕð ţýþé⟧",
+          "filter": "⟦Ƒíļţéŕ⟧",
+          "range": "⟦Ðáţé ŕáñĝé⟧",
+          "range.fieldId": "⟦Ðáţé ƒíéļð⟧",
+          "range.fromVar": "⟦Ƒŕöɱ ṽáŕíáƀļé⟧",
+          "range.toVar": "⟦Ţö ṽáŕíáƀļé⟧",
+          "rows": "⟦Ŕöŵš⟧",
+          "rows.field": "⟦Ƒíéļð⟧",
+          "rows.period": "⟦Þéŕíöð⟧",
+          "columns": "⟦Çöļüɱñš⟧",
+          "columns.field": "⟦Ƒíéļð⟧",
+          "columns.period": "⟦Þéŕíöð⟧",
+          "measure": "⟦Ṁéášüŕé⟧",
+          "measure.fn": "⟦Ṁéášüŕé⟧",
+          "measure.field": "⟦Ƒíéļð⟧",
+          "rowTotals": "⟦Ŕöŵ ţöţáļš⟧",
+          "columnTotals": "⟦Çöļüɱñ ţöţáļš⟧",
+          "maxColumns": "⟦Ṁöšţ çöļüɱñš⟧",
+          "title": "⟦Ţíţļé⟧"
+        }
+      },
+      "chart": {
+        "settings": {
+          "typeId": "⟦Ŕéçöŕð ţýþé⟧",
+          "filter": "⟦Ƒíļţéŕ⟧",
+          "range": "⟦Ðáţé ŕáñĝé⟧",
+          "range.fieldId": "⟦Ðáţé ƒíéļð⟧",
+          "range.fromVar": "⟦Ƒŕöɱ ṽáŕíáƀļé⟧",
+          "range.toVar": "⟦Ţö ṽáŕíáƀļé⟧",
+          "groupBy": "⟦Ĝŕöüþ ƀý⟧",
+          "groupBy.field": "⟦Ƒíéļð⟧",
+          "groupBy.period": "⟦Þéŕíöð⟧",
+          "seriesBy": "⟦Šéŕíéš ƀý⟧",
+          "seriesBy.field": "⟦Ƒíéļð⟧",
+          "seriesBy.period": "⟦Þéŕíöð⟧",
+          "measure": "⟦Ṁéášüŕé⟧",
+          "measure.fn": "⟦Ṁéášüŕé⟧",
+          "measure.field": "⟦Ƒíéļð⟧",
+          "kind": "⟦Çĥáŕţ ţýþé⟧",
+          "title": "⟦Ţíţļé⟧",
+          "heightPx": "⟦Ĥéíĝĥţ (þíẋéļš)⟧"
+        }
+      },
+      "compare": {
+        "settings": {
+          "typeId": "⟦Ŕéçöŕð ţýþé⟧",
+          "filter": "⟦Ƒíļţéŕ⟧",
+          "dateFieldId": "⟦Ðáţé ƒíéļð⟧",
+          "fromVar": "⟦Ƒŕöɱ ṽáŕíáƀļé⟧",
+          "toVar": "⟦Ţö ṽáŕíáƀļé⟧",
+          "measure": "⟦Ṁéášüŕé⟧",
+          "measure.fn": "⟦Ṁéášüŕé⟧",
+          "measure.field": "⟦Ƒíéļð⟧",
+          "compareWith": "⟦Çöɱþáŕé ŵíţĥ⟧",
+          "label": "⟦Ļáƀéļ⟧",
+          "format": "⟦Ñüɱƀéŕ ƒöŕɱáţ⟧"
+        }
+      },
+      "list": {
+        "settings": {
+          "typeId": "⟦Ŕéçöŕð ţýþé⟧",
+          "filter": "⟦Ƒíļţéŕ⟧",
+          "range": "⟦Ðáţé ŕáñĝé⟧",
+          "range.fieldId": "⟦Ðáţé ƒíéļð⟧",
+          "range.fromVar": "⟦Ƒŕöɱ ṽáŕíáƀļé⟧",
+          "range.toVar": "⟦Ţö ṽáŕíáƀļé⟧",
+          "sort": "⟦Šöŕţ⟧",
+          "sort.field": "⟦Ƒíéļð⟧",
+          "sort.dir": "⟦Ðíŕéçţíöñ⟧",
+          "columns": "⟦Çöļüɱñš⟧",
+          "limit": "⟦Ŕöŵš þéŕ þáĝé⟧",
+          "title": "⟦Ţíţļé⟧"
+        }
+      },
+      "export": {
+        "settings": {
+          "formats": "⟦Ƒöŕɱáţš⟧",
+          "paper": "⟦Þáþéŕ⟧",
+          "orientation": "⟦Öŕíéñţáţíöñ⟧"
+        }
+      }
     }
   },
   "builder": {
@@ -2679,6 +2809,58 @@
     "myFiles": "⟦Ṁý ƒíļéš⟧",
     "emailSubject": "⟦{{name}}⟧",
     "emailText": "⟦Ýöüŕ ðöçüɱéñţ \"{{name}}\" íš áţţáçĥéð.⟧"
+  },
+  "reports": {
+    "notice": {
+      "firstRows": "⟦{{count}} ļíšţš šĥöŵ ţĥéíŕ ƒíŕšţ ŕöŵš öñļý⟧",
+      "firstRows_one": "⟦{{count}} ļíšţ šĥöŵš íţš ƒíŕšţ ŕöŵš öñļý⟧",
+      "hidden": "⟦{{count}} ƒíéļðš ýöü ɱáý ñöţ šéé áŕé ļéƒţ éɱþţý⟧",
+      "hidden_one": "⟦{{count}} ƒíéļð ýöü ɱáý ñöţ šéé íš ļéƒţ éɱþţý⟧",
+      "calculated": "⟦{{count}} çáļçüļáţéð çöļüɱñš çöüļð ñöţ ƀé çöɱþüţéð áñð áŕé ļéƒţ éɱþţý⟧",
+      "calculated_one": "⟦{{count}} çáļçüļáţéð çöļüɱñ çöüļð ñöţ ƀé çöɱþüţéð áñð íš ļéƒţ éɱþţý⟧",
+      "tooSlow": "⟦{{count}} þáŕţš ţööķ ţöö ļöñĝ ţö ŕéáð áñð áŕé ļéƒţ éɱþţý⟧",
+      "tooSlow_one": "⟦{{count}} þáŕţ ţööķ ţöö ļöñĝ ţö ŕéáð áñð íš ļéƒţ éɱþţý⟧",
+      "refused": "⟦{{count}} þáŕţš çöüļð ñöţ ƀé ŕéáð áñð áŕé ļéƒţ éɱþţý⟧",
+      "refused_one": "⟦{{count}} þáŕţ çöüļð ñöţ ƀé ŕéáð áñð íš ļéƒţ éɱþţý⟧",
+      "groupsTruncated": "⟦{{count}} ţöţáļš ĥáṽé ɱöŕé ĝŕöüþš ţĥáñ á ƒíļé ĥöļðš áñð šĥöŵ ţĥé ƒíŕšţ öñéš⟧",
+      "groupsTruncated_one": "⟦{{count}} ţöţáļ ĥáš ɱöŕé ĝŕöüþš ţĥáñ á ƒíļé ĥöļðš áñð šĥöŵš ţĥé ƒíŕšţ öñéš⟧"
+    },
+    "error": {
+      "timeZone": {
+        "invalid": "⟦Ţĥé ţíɱé žöñé íš ñöţ ṽáļíð.⟧"
+      },
+      "pageId": {
+        "print_preview": "⟦Ŕéþöŕţš çáññöţ ƀé éẋþöŕţéð íñ á þŕéṽíéŵ.⟧",
+        "print_unavailable": "⟦Éẋþöŕţíñĝ íš ñöţ áṽáíļáƀļé.⟧",
+        "too_many": "⟦Ţöö ɱáñý éẋþöŕţš áŕé ŵáíţíñĝ. Ţŕý áĝáíñ ļáţéŕ.⟧"
+      },
+      "vars": {
+        "invalid": "⟦Å ṽáļüé öƒ ţĥé þáĝé íš ñöţ ṽáļíð.⟧",
+        "too_large": "⟦Ţĥé ṽáļüéš öƒ ţĥé þáĝé áŕé ţöö ļáŕĝé.⟧"
+      },
+      "commandId": {
+        "invalid_format": "⟦Ţĥé ŕéɋüéšţ íš ñöţ ṽáļíð.⟧",
+        "key_reused": "⟦Ţĥíš ŕéɋüéšţ ŵáš áļŕéáðý üšéð ƒöŕ áñöţĥéŕ éẋþöŕţ.⟧"
+      },
+      "report_too_large": "⟦Ţĥé ŕéþöŕţ íš ţöö ļáŕĝé ţö éẋþöŕţ.⟧",
+      "report_feature_off": "⟦Ŕéþöŕţš áŕé ñöţ šŵíţçĥéð öñ ƒöŕ ţĥíš ŵöŕķšþáçé.⟧",
+      "renderer_refused": "⟦Ţĥé ðöçüɱéñţ çöüļð ñöţ ƀé ɱáðé ƒŕöɱ ţĥíš þáĝé.⟧",
+      "renderer_missing": "⟦Ṁáķíñĝ ðöçüɱéñţš íš ñöţ áṽáíļáƀļé.⟧",
+      "print_template_missing": "⟦Ţĥíš þáĝé íš ñöţ áṽáíļáƀļé.⟧",
+      "print_member_missing": "⟦Ýöüŕ áççéšš ţö ţĥíš ŵöŕķšþáçé ĥáš éñðéð.⟧",
+      "print_unavailable": "⟦Éẋþöŕţíñĝ íš ñöţ áṽáíļáƀļé.⟧",
+      "renderer_failed": "⟦Ţĥé ŕéþöŕţ çöüļð ñöţ ƀé ɱáðé. Ţŕý áĝáíñ.⟧",
+      "renderer_timeout": "⟦Ṁáķíñĝ ţĥé ŕéþöŕţ ţööķ ţöö ļöñĝ. Ţŕý áĝáíñ.⟧",
+      "print_failed": "⟦Ţĥé ŕéþöŕţ çöüļð ñöţ ƀé ɱáðé. Ţŕý áĝáíñ.⟧",
+      "print_timeout": "⟦Ṁáķíñĝ ţĥé ŕéþöŕţ ţööķ ţöö ļöñĝ. Ţŕý áĝáíñ.⟧"
+    },
+    "export": {
+      "pdf": "⟦Éẋþöŕţ ÞÐƑ⟧",
+      "xlsx": "⟦Éẋþöŕţ šþŕéáðšĥééţ⟧",
+      "queued": "⟦Ţĥé éẋþöŕţ íš ŵáíţíñĝ ţö šţáŕţ.⟧",
+      "done": "⟦Ţĥé éẋþöŕţ íš ŕéáðý.⟧",
+      "failed": "⟦Ţĥé éẋþöŕţ ƒáíļéð.⟧"
+    }
   },
   "knowledge": {
     "category": {
