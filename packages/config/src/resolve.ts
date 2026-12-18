@@ -7,8 +7,8 @@
 // hidden field or a type the policy may not read reaches the browser (§5.5, §5.8). A field whose
 // number pattern is dated by, or counted per, a hidden field is hidden in the same way (T07D close).
 // Step TS10AS15: the pages are built after the record types, and no part of a page names a field
-// that is in no resolved type's `fields` (§5.9, `pageWithout`), so the same effective policy
-// decides what a page may name.
+// that is in no resolved type's `fields`, by id or, in a formula, by key (§5.9, `pagesFor`), so
+// the same effective policy decides what a page may name.
 import {
   buildAccessPolicy,
   grantsOf,
@@ -174,14 +174,86 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> =>
 const isExpr = (v: Record<string, unknown>): boolean =>
   typeof v.v === 'number' && isPlainObject(v.root);
 
-/** Every substring of the form of an object id (`ID_PATTERN`, as `newId()` gives). */
-const ID_IN_TEXT = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
+/** What no page may name (§5.9): the ids of `H`, and their keys, by which formulas name fields. */
+interface Hidden {
+  ids: ReadonlySet<string>;
+  keys: ReadonlySet<string>;
+}
 
-/** Whether a string is, or holds (in a path or a text), an id of `hidden`. */
-function holdsHidden(text: string, hidden: ReadonlySet<string>): boolean {
-  if (hidden.has(text)) return true;
-  if (text.length <= 36) return false;
-  for (const [found] of text.matchAll(ID_IN_TEXT)) if (hidden.has(found)) return true;
+/**
+ * Every substring of the form of an object id (`ID_PATTERN`, as `newId()` gives), overlapping
+ * ones too (a lookahead), so no id hides behind a longer run of hex digits.
+ */
+const ID_IN_TEXT = /(?=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))/g;
+
+/** A quoted text of a formula (`"..."`, `""` for a quote): it names no field. */
+const FORMULA_TEXT = /"(?:[^"]|"")*"/g;
+/** A name of a formula, or one step of a path (`link.field`), as the formula lexer has it. */
+const FORMULA_WORD = /[A-Za-z_][A-Za-z0-9_]*/g;
+
+/** The index of the brace that closes a `{= ... }` segment whose formula starts at `from`, or -1. */
+function closeOf(text: string, from: number): number {
+  let depth = 0;
+  for (let k = from; k < text.length; k++) {
+    const c = text[k];
+    if (c === '"') {
+      k++;
+      for (;;) {
+        if (k >= text.length) return -1;
+        if (text[k] === '"') {
+          if (text[k + 1] === '"') {
+            k += 2;
+            continue;
+          }
+          break;
+        }
+        k++;
+      }
+    } else if (c === '{') depth++;
+    else if (c === '}') {
+      if (depth === 0) return k;
+      depth--;
+    }
+  }
+  return -1;
+}
+
+/**
+ * The formulas a string holds: the whole string when it is the value of a member `formula` (a
+ * print value, total, column or barcode), and each `{= <formula> }` segment of a text (a print
+ * text, an e-mail subject; design part 10, decision 2.16).
+ */
+function formulasIn(text: string, member: string | undefined): string[] {
+  const out = member === 'formula' ? [text] : [];
+  let at = text.indexOf('{=');
+  while (at >= 0) {
+    const end = closeOf(text, at + 2);
+    if (end < 0) break;
+    out.push(text.slice(at + 2, end));
+    at = text.indexOf('{=', end + 1);
+  }
+  return out;
+}
+
+/**
+ * Whether a string is, or holds (in a path or a text, in any letter case), an id of `hidden`, or
+ * is or holds a formula with a name that is the key of a field of `hidden` (formulas name fields
+ * by key, a path by the key of each step). `member`: the name of the member the string is the
+ * value of, if any.
+ */
+function holdsHidden(text: string, hidden: Hidden, member?: string): boolean {
+  if (hidden.ids.has(text)) return true;
+  if (text.length >= 36) {
+    for (const [, found] of text.toLowerCase().matchAll(ID_IN_TEXT)) {
+      if (hidden.ids.has(found as string)) return true;
+    }
+  }
+  if (hidden.keys.size === 0) return false;
+  for (const formula of formulasIn(text, member)) {
+    for (const [word] of formula.replace(FORMULA_TEXT, ' ').matchAll(FORMULA_WORD)) {
+      if (hidden.keys.has(word)) return true;
+    }
+  }
   return false;
 }
 
@@ -189,18 +261,18 @@ function holdsHidden(text: string, hidden: ReadonlySet<string>): boolean {
  * Whether a JSON value names an id of `hidden`: a string or a member name that is or holds one
  * (`holdsHidden`), at any depth. No recursion, so the depth is of no concern.
  */
-function namesHidden(value: unknown, hidden: ReadonlySet<string>): boolean {
-  const stack: unknown[] = [value];
+function namesHidden(value: unknown, hidden: Hidden): boolean {
+  const stack: [string | undefined, unknown][] = [[undefined, value]];
   while (stack.length > 0) {
-    const v = stack.pop();
+    const [member, v] = stack.pop() as [string | undefined, unknown];
     if (typeof v === 'string') {
-      if (holdsHidden(v, hidden)) return true;
+      if (holdsHidden(v, hidden, member)) return true;
     } else if (Array.isArray(v)) {
-      stack.push(...v);
+      for (const x of v) stack.push([undefined, x]);
     } else if (isPlainObject(v)) {
-      for (const [key, member] of Object.entries(v)) {
+      for (const [key, x] of Object.entries(v)) {
         if (holdsHidden(key, hidden)) return true;
-        stack.push(member);
+        stack.push([key, x]);
       }
     }
   }
@@ -226,7 +298,8 @@ class Frame {
 
 /**
  * §5.9: a JSON value without the ids of `hidden`. A member whose name is or holds one is removed.
- * A string that is or holds one (`holdsHidden`) removes the smallest part around it that can go: the element of the nearest array
+ * A string that is or holds one, or a formula naming the key of one (`holdsHidden`), removes the
+ * smallest part around it that can go: the element of the nearest array
  * that holds it, through any objects between. An array that loses every element so removes, in
  * turn, the element of the nearest array around it, and is kept empty when there is none (an
  * optional list such as a form's `defaults` stays valid). An expression goes as a whole when it
@@ -234,10 +307,12 @@ class Frame {
  * caller removes the node or the page. A value that names none is given back as it is. No
  * recursion; the value is not changed.
  */
-function prune(value: unknown, hidden: ReadonlySet<string>): unknown {
+function prune(value: unknown, hidden: Hidden): unknown {
   if (!namesHidden(value, hidden)) return value;
   const open = (v: unknown, key: string, parent: Frame | undefined): unknown => {
-    if (typeof v === 'string') return holdsHidden(v, hidden) ? GONE : v;
+    if (typeof v === 'string') {
+      return holdsHidden(v, hidden, parent?.array === false ? key : undefined) ? GONE : v;
+    }
     const inArray = parent !== undefined && (parent.array || parent.inArray);
     if (Array.isArray(v)) {
       return new Frame(
@@ -302,15 +377,11 @@ const NODE_PARTS = ['settings', 'on', 'visibleWhen'] as const;
  * Null when the root itself is removed. No recursion, so the depth is of no concern; the stored
  * tree is not changed.
  */
-function trimBlocks(
-  root: BlockNode,
-  held: ReadonlySet<string>,
-  hidden: ReadonlySet<string>,
-): BlockNode | null {
+function trimBlocks(root: BlockNode, held: ReadonlySet<string>, hidden: Hidden): BlockNode | null {
   const copyOf = (node: BlockNode): BlockNode | null => {
     if (node.roles !== undefined && !node.roles.some((r) => held.has(r))) return null;
     const { roles: _roles, ...rest } = node;
-    if (hidden.size === 0) return rest;
+    if (hidden.ids.size === 0) return rest;
     for (const part of NODE_PARTS) {
       if (rest[part] === undefined) continue;
       const kept = prune(rest[part], hidden);
@@ -351,9 +422,9 @@ function trimBlocks(
  */
 function pageHead(
   body: Of<'page'>['body'],
-  hidden: ReadonlySet<string>,
+  hidden: Hidden,
 ): Pick<ResolvedPage, 'title' | 'params' | 'vars'> | null {
-  if (hidden.size === 0) return { title: body.title, params: body.params, vars: body.vars };
+  if (hidden.ids.size === 0) return { title: body.title, params: body.params, vars: body.vars };
   const title = prune(body.title, hidden);
   const params = prune(body.params, hidden);
   const vars = prune(body.vars, hidden);
@@ -480,7 +551,7 @@ function resolveViews(
 }
 
 /** The ids of no field: pages as stored (`pagesAsStored`). */
-const NONE: ReadonlySet<string> = new Set();
+const NONE: Hidden = { ids: new Set(), keys: new Set() };
 
 /** The stored pages of each result of `resolveConfig`, computed when first asked. */
 const storedPages = new WeakMap<ResolvedConfig, () => readonly ResolvedPage[]>();
@@ -495,7 +566,7 @@ function pagesFor(
   objects: readonly LiveObject[],
   features: ReadonlySet<string>,
   held: ReadonlySet<string>,
-  hidden: ReadonlySet<string>,
+  hidden: Hidden,
 ): ResolvedPage[] {
   const out: ResolvedPage[] = [];
   for (const p of ofKind(objects, 'page').sort(byKeyThenId)) {
@@ -551,7 +622,10 @@ export function resolveConfig(
   // §5.9: the live fields in no type's `fields` (hidden by a field rule, by the effective policy,
   // or because the type may not be read): no page names them.
   const shownFields = new Set(recordTypes.flatMap((t) => t.fields.map((f) => f.id)));
-  const hiddenFields = new Set(fields.map((f) => f.id).filter((id) => !shownFields.has(id)));
+  const hiddenFields: Hidden = {
+    ids: new Set(fields.map((f) => f.id).filter((id) => !shownFields.has(id))),
+    keys: new Set(fields.filter((f) => !shownFields.has(f.id)).map((f) => f.key)),
+  };
 
   // §5.4, §5.6, §5.9
   const features = new Set(input.features);
@@ -590,7 +664,8 @@ export function resolveConfig(
   };
   let stored: readonly ResolvedPage[] | undefined;
   storedPages.set(result, () => {
-    stored ??= hiddenFields.size === 0 ? resolvedPages : pagesFor(objects, features, held, NONE);
+    stored ??=
+      hiddenFields.ids.size === 0 ? resolvedPages : pagesFor(objects, features, held, NONE);
     return stored;
   });
   return result;

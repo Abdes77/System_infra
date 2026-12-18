@@ -461,6 +461,113 @@ describe('config.resolved pages name no hidden field (configuration.md §5.9)', 
     },
   );
 
+  // Review of TS10AS15: formulas (print templates) name fields by key, and an id can hide behind a
+  // longer run of hex digits or in capitals; each failed on the code of the step before review.
+  const withNode = (n: BlockNode): ConfigObject[] =>
+    objectsOf(PLACES["a page variable's starting value"] as Place, F.price).map((o) =>
+      o.id === PAGE
+        ? ({
+            ...o,
+            body: {
+              ...(o.body as object),
+              vars: [],
+              root: node('root', 'stack', {}, { children: [n] }),
+            },
+          } as ConfigObject)
+        : o,
+    );
+  const rootOf = (r: ResolvedConfig) => pageOf(r).root;
+  it.each(HIDDEN_BY)(
+    'TS10A pages (review): a formula naming the key of the field hidden by %s is cleaned like its id',
+    (_how, h, key) => {
+      const lines = node('fig', 'print.lines', {
+        columns: [
+          { formula: 'deal_qty * 2' },
+          { formula: `${key} * deal_qty` },
+          { formula: '"x_secret_price" & deal_name' },
+        ],
+      });
+      const value = node('txt', 'print.value', { formula: `IF(${key} > 0, 1, 0)` });
+      const segment = node('btn', 'print.text', { text: text(`Total {= SUM(lines.${key}) } due`) });
+      const plain = node('cal', 'print.text', { text: text(`Total ${key} {= deal_name }`) });
+      const input = inputOf(
+        withNode(node('list', 'stack', {}, { children: [lines, value, segment, plain] })),
+      );
+      const clerk = resolveConfig(input, [ROLE.clerk], { id: USER });
+      const answer = JSON.stringify(clerk.pages);
+      for (const named of [`${key} * deal_qty`, `IF(${key}`, `lines.${key}`]) {
+        expect(answer).not.toContain(named);
+      }
+      expect(rootOf(clerk)).toEqual(
+        node(
+          'root',
+          'stack',
+          {},
+          {
+            children: [
+              node(
+                'list',
+                'stack',
+                {},
+                {
+                  children: [
+                    node('fig', 'print.lines', {
+                      columns: [
+                        { formula: 'deal_qty * 2' },
+                        { formula: '"x_secret_price" & deal_name' },
+                      ],
+                    }),
+                    // A key in plain text, outside a formula, names no field.
+                    plain,
+                  ],
+                },
+              ),
+            ],
+          },
+        ),
+      );
+      const admin = resolveConfig(input, [ROLE.admin], { id: USER });
+      expect(rootOf(admin)).toEqual(
+        node(
+          'root',
+          'stack',
+          {},
+          {
+            children: [node('list', 'stack', {}, { children: [lines, value, segment, plain] })],
+          },
+        ),
+      );
+    },
+  );
+
+  it.each(HIDDEN_BY)(
+    'TS10A pages (review): the id of the field hidden by %s, behind more hex digits or in capitals, is cleaned',
+    (_how, h) => {
+      const behind = node('txt', 'text', { text: text(`aaaaaaaa-aaaa-aaaa-aaaa-aaaa${h}`) });
+      const capitals = node('btn', 'text', { text: text(`See ${h.toUpperCase()}`) });
+      const kept = node('fig', 'text', { text: text(`See ${F.name.toUpperCase()}`) });
+      const input = inputOf(
+        withNode(node('list', 'stack', {}, { children: [behind, capitals, kept] })),
+      );
+      const clerk = resolveConfig(input, [ROLE.clerk], { id: USER });
+      expect(JSON.stringify(clerk.pages).toLowerCase()).not.toContain(h);
+      expect(rootOf(clerk)).toEqual(
+        node('root', 'stack', {}, { children: [node('list', 'stack', {}, { children: [kept] })] }),
+      );
+      const admin = resolveConfig(input, [ROLE.admin], { id: USER });
+      expect(rootOf(admin)).toEqual(
+        node(
+          'root',
+          'stack',
+          {},
+          {
+            children: [node('list', 'stack', {}, { children: [behind, capitals, kept] })],
+          },
+        ),
+      );
+    },
+  );
+
   it('TS10A pages: the size of the grid', () => {
     expect(CASES).toHaveLength(15 * 3 * 2);
   });
