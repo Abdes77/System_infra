@@ -143,7 +143,8 @@
     },
     "T06BS14": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "rescued": true
     },
     "T06BS09a": {
       "status": "done",
@@ -171,6 +172,11 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "T06BS14a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -192,8 +198,16 @@
     "T06BS11",
     "T06BS12a",
     "T06BS13",
-    "T06BS14"
+    "T06BS14a"
   ],
   "watchdog": "trig_0173jXZNPPEaMPrKuGiHeRcx",
-  "runner_started_at": "2026-12-17T13:33:21Z"
+  "runner_started_at": "2026-12-17T13:33:21Z",
+  "last_failure": {
+    "id": "T06BS14",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T06BS14.md) says:\nThe documents are written and every check passes except the first \"Done when\" item, which cannot hold: the history that the gate command reads already contains removed `docs/` lines that this step did not write and cannot change.\n\n## Done when\n\n- Gate command (`git log --no-merges -p <plan commit>..HEAD -- docs ...` with removed lines): FAILS, and it failed the same way before this step's work, because it only reads commits (this step's edits are uncommitted). Per commit, removed lines outside the excluded paths and outside `-| \\`` rows, plan commit `66c0a5da`:\n  - `cdedfb38` (TVSP close: leave one CPU to PostgreSQL): 4 lines of `docs/ARCHITECTURE.md`\n  - `a4125877` (TVSP close: readings after the repair): 3 lines of `docs/BUILD_REPORT.md`\n  - `a40a9cfa` (T06BS11): 1 line of `docs/BUILD_REPORT.md` (\"- Security: 28 findings, ...\")\n  - every other commit in the range: 0.\n  The TVSP commits belong to another track's work that lies between the plan commit and HEAD; T06BS11's line is the track's own earlier step. A later commit cannot take a removal out of `git log -p`; only rewriting history could, which is the orchestrator's. The gate's range or its commit selection needs correcting (",
+    "log": null,
+    "at": "2026-12-18T20:21:38Z"
+  }
 }

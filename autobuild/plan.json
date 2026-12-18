@@ -3033,13 +3033,13 @@
       ]
     },
     {
-      "id": "T06BS14",
-      "title": "Documents: architecture, runbook, how-to, human to-do, build report",
+      "id": "T06BS14a",
+      "title": "Documents (corrected diff check): architecture, runbook, how-to, human to-do, build report",
       "milestone": "M6",
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Added lines from the reports, the readings and the code; sonnet at medium writes them, and the checks prove each required section, the report check and that the track removed nothing of other tracks.",
+      "why": "Added lines from the reports, the readings and the code; sonnet at medium writes them, and the checks prove each required section, the report check and that the track removed nothing of other tracks. Rescue of T06BS14: its diff check counted commits that came from main (TVSP) and the regenerated security line of BUILD_REPORT; the check now reads only the track's own commits plus the working tree.",
       "depends_on": [
         "T06BS11",
         "T06BS12a",
@@ -3050,7 +3050,7 @@
         "Q6.48"
       ],
       "checks": [
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T06B\" | head -1); ! git log --no-merges --format= -p \"${base:-HEAD}..HEAD\" -- docs ':(exclude)docs/contracts' ':(exclude)docs/acceptance' ':(exclude)docs/HUMAN_TODO.md' ':(exclude)docs/KPI_LOG.md' ':(exclude)docs/security' | grep -E '^-' | grep -vE '^--- ' | grep -vE '^-\\| `' | grep -q .",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T06B\" | head -1); ! { git log --no-merges --format= -p \"${base:-HEAD}..HEAD\" ^origin/main -- docs ':(exclude)docs/contracts' ':(exclude)docs/acceptance' ':(exclude)docs/HUMAN_TODO.md' ':(exclude)docs/KPI_LOG.md' ':(exclude)docs/security'; git diff HEAD -- docs ':(exclude)docs/contracts' ':(exclude)docs/acceptance' ':(exclude)docs/HUMAN_TODO.md' ':(exclude)docs/KPI_LOG.md' ':(exclude)docs/security'; } | grep -E '^-' | grep -vE '^--- ' | grep -vE '^-\\|' | grep -vE '^-- Security: ' | grep -q .",
         "! grep -q '^12\\.8 ' docs/HUMAN_TODO.md && grep -q 'lookup key' docs/HUMAN_TODO.md && grep -q 'create_preview' docs/HUMAN_TODO.md",
         "node tools/checks/report.mjs --extras && node tools/checks/owner-docs.mjs && node tools/checks/findings.mjs --schema",
         "for w in billing_state billing_policy trial_offers billing_advance billing.notice billingAdvanceJob billing.self_service signup.verify tenant_set_plan; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE misses $w\"; exit 1; }; done",

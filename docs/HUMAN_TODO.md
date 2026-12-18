@@ -325,6 +325,7 @@ explains each one in one line. Make each secret fresh, for example with
      your Swedish registration and set the tax behaviour of the price to "exclusive". Checkout
      now asks for automatic tax (item 1.9); the live check of item 9.2 shows whether Stripe accepts
      the session with your settings.
+   - (from T06B, design section 8, row T06B, Stripe account) For each plan create a price with lookup key = plan key; switch off Stripe's own emails for failed payments (ours are sent); check the four calls against Stripe's API: `subscription_data[trial_period_days]`, `POST /v1/subscriptions/:id`, `POST /v1/invoices/create_preview`, `DELETE /v1/subscriptions/:id`. The build checked them only against the types of the installed `stripe` SDK 23.2.0 (`autobuild/reports/T06BS05.md`: all four match; the invoice line fields read by the preview follow the 2025 shape `line.parent.subscription_item_details.proration`; Stripe's own pages could not be reached from the build machine). Deleting a tenant now cancels its subscriptions itself, so the old manual item 12.8 is gone.
 5.4 (from S085) **Cron secret.** Vercel sends `Authorization: Bearer <CRON_SECRET>` on its own
    when the project variable `CRON_SECRET` is set; the route accepts that form (and
    `x-cron-secret`) and Vercel's `GET`. Only the client project has the every-minute cron; a
@@ -738,13 +739,6 @@ runs no online steps.
    workspace) can only be measured on real signups, from the three funnel events (signup
    started, payment completed, workspace first opened) recorded per tenant. Check it after the
    first weeks.
-12.8 (from S075) **Cancel the Stripe subscription of a deleted tenant.** Deleting a tenant
-   (`tenants.delete`) removes its data and its sign-in rows but cancels nothing at Stripe. Each
-   time a tenant is deleted, cancel its subscription (and delete or keep its customer, as the
-   accounts team decides) in the Stripe dashboard. The ids are in the archive the staff exported
-   first (`auth/organization.jsonl` holds `stripe_customer_id`, `auth/subscriptions.jsonl` holds
-   each `stripe_subscription_id`) and in the `platform.staff_audit` row of the deletion
-   (`action = 'tenants.delete'`, `detail.stripeCustomerId` and `detail.stripeSubscriptionIds`).
 12.9 **One timed restore on the hosted database.** Follow `docs/RUNBOOK.md` once against the real
    Neon project and time it against the 4-hour target (`docs/REQUIREMENTS.md` section 8). Check
    that the Neon plan keeps enough history to restore to any minute (the 5-minute target).
