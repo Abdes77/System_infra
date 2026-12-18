@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-18 17:45: T09D (98941a91), T19A (dc06258d), T20A (82040533) re-merged 51dc3a2d; T09D gate started but main moved again to 1159e0a3 (TKNW #66) four minutes in, so it was stopped. All of T09D, T19A, T20A, T06A, T06C asked to merge 1159e0a3; the first one ready on the newest main is gated first (T06A first if tied, owner rule). Finding for the owner: chain A merges into main about every 1 to 2 h and each chain B gate takes about 1 h (verify about 1,280 s plus e2e about 2,100 s), so gates are often outdated before they finish; every merge of main costs each waiting branch a new conflict round.
+
 - 2026-12-18 17:20: T06C gate passed on 888028c9 / main ed02d800 (verify re-run 1,280 s after one request-path start timeout outside the track, seen on main too; e2e 2,093 s) but main moved to 51dc3a2d (T10B #62) first; back to a). T06A (PR #72) and T20A (PR #73) reported ready. All five ready branches conflict with 51dc3a2d (T06C 8 files incl. code, T06A 11, T20A 11, T19A 3, T09D 7); all asked to merge main now. Queue: T06C, T06A, T20A, T19A, T09D.
 
 - 2026-12-18 16:00: T11D merged (PR #70, ed02d800; verify 1,297 s, e2e 2,110 s). Chain B had first kept the branch readings of suites.json in its merge; corrected to main's entries (CHAIN.md merge rule) before the gate. Started T11E (session_01LiNewzkEWftmiuANdSb4jX; needs only T11D). Chain B merged main into T06C (staff contract test title: limits plus fleet, alerts, isolation; kpi.json and k3-vs-base.json main's; KPI_LOG both; pnpm check, api-contract-admin, staff-roles, coverage, tenant-tables tests ok) at 888028c9; T06C gate started. T11F still waits on T11A.
