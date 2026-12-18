@@ -18,6 +18,7 @@ import { inbox } from './inbox.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
 import { notifications } from './notifications.ts';
+import { offline } from './offline.ts';
 import { org } from './org.ts';
 import { people } from './people.ts';
 import { print } from './print.ts';
@@ -57,6 +58,7 @@ export const contract = {
   workflowHooks,
   approvals,
   device,
+  offline,
   files,
   inbox,
   print,

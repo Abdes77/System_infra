@@ -120,8 +120,11 @@ function storedFieldsOf(schema: SchemaView, type: RecordTypeDef): string[] {
   return out;
 }
 
-/** The fields of a type computed on read. */
-function readFieldsOf(schema: SchemaView, type: RecordTypeDef): Set<string> {
+/**
+ * The fields of a type computed on read: unknown to filters, sorting, grouping and totals (also
+ * `filterIssue`, the working-set filter check of offline use).
+ */
+export function readFieldsOf(schema: SchemaView, type: RecordTypeDef): Set<string> {
   const plans = typePlans(schema, type.id);
   const out = new Set<string>();
   if (plans === undefined) return out;

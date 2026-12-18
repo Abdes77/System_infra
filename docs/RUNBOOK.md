@@ -377,6 +377,70 @@ answered (4xx); a worker's own queue or database errors (see the worker's log li
 heartbeat, "When the scheduled job stops"); jobs that expired (see `jobs.failures` in the staff
 app). To check it: `SENTRY_DSN=<dsn> pnpm test:live sentry` (`docs/HUMAN_TODO.md` item 9.3).
 
+## Readiness: GET /api/health/ready (track TOBX)
+
+`GET /api/health/ready` answers on every hostname without a session: `200` when the deployment is
+ready, `503` when it is not. Every answer carries `cache-control: no-store`. One evaluation of the
+facts answers a whole process for 15 s (a second one never starts while one is running), so a
+monitor that polls faster sees the same answer. Anyone gets `{"status":"ready"}` or
+`{"status":"not_ready"}`; the caller who sends `Authorization: Bearer <CRON_SECRET>` (or the
+header `x-cron-secret`, as the cron route accepts) also gets `{"status":…,"codes":[…]}`, the codes
+below in this order. Without the token, or with a wrong one,
+no code is shown.
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `database-unavailable` | The database did not answer the role check or `select 1` within 5 s. | Check the database host and the `CLIENT_*DATABASE_URL` settings; see "Restore a backup or a point in time" if the data is lost. |
+| `database-role-unsafe` | The client role may do more than it should (for example it is a superuser or owns tables). | Fix the connection string so the client uses the client role; `GET /api/health` names the reason. |
+| `migrations-pending` | Migration files are not applied. | Run `pnpm db:migrate` as in "Run migrations and online steps". |
+| `queue-lag` | The oldest ready job or due pointer has waited more than 600 s. | Check that the job workers run and the cron route is called; see "When the scheduled job stops" and "Run the job workers". |
+| `jobs-dead` | More than 50 jobs failed after their last attempt in the last hour. | Open the failed jobs and fix the cause; see "Failed jobs". |
+| `configuration-missing` | A setting production needs (`AUTH_SECRET`, `TENANT_SECRETS_KEYS`, `CRON_SECRET`, the job queue) is empty. | Set it in the host's environment and redeploy. The names are in the logs (`health: configuration_missing`), never in the answer. |
+
+The limits: queue lag above 600 s (the work queues of the clients and their due pointers; the
+`staff` queue is not counted); more than 50 open job failures of the last hour, `staff` not
+counted (one page of 100 failures is read). A fact that cannot be read gives no code.
+
+The client API leaves the migrations fact out: `schema_migrations` can be read only by the admin
+database role, and this track adds no grant. `migrations-pending` therefore appears only where a
+process can read it; in the client API it does not appear, so run `pnpm db:migrate` as part of
+every release.
+
+How it differs from `/api/health`: `/api/health` is liveness and the safe role (what the uptime
+monitors call); it keeps its answer. `/api/health/ready` says whether the deployment can do its
+work (queue, failed jobs, settings). When the deployment settings are unfit, every route, this one
+included, answers `503 {ok:false, reason}` first. The later uptime step (T11D) may read this
+route.
+
+## Open routes answer 429 (route limiter, track TOBX)
+
+The open routes without a session answer `429` with a `retry-after` header (seconds) when one
+address calls them too often. The limits are the rows of `OPEN_ROUTE_LIMITS` in
+`packages/server/src/middleware/route-limiter.ts`:
+
+| Route | Limit per address and minute |
+| --- | --- |
+| `/api/inbox/hooks/*`, `/api/schedule/hooks/*`, `/api/hooks/*` (webhooks) | 600 |
+| `/api/inbox/widget/session` | 20 |
+| `/api/inbox/widget/config` | 60 |
+
+Message polling of the widget is not limited here (many visitors share one address; the session
+token and the database counters bound it).
+
+The count is per process: on a serverless host each instance counts on its own. It is kept per
+address and route, and on `/api/hooks/*` also per hostname; an IPv6 address counts by its /64
+prefix. The address is the entry of `x-forwarded-for` that is `TRUSTED_PROXY_HOPS` from the right
+(a whole number from 1 to 5; anything else counts as the default 1), or the header named by
+`CLIENT_IP_HEADER` when the edge sets one (letters, digits and `-`, 2 to 64 characters, not
+`x-forwarded-for` or `forwarded`; any other value is ignored). The provider prefixes share one
+count per address across tenants (accepted, `docs/DECISIONS.md`, track TOBX). A request without
+any address header is not counted.
+
+The database counters (the sign-in limit and the webhook endpoint's 120 calls a minute) stay the
+deployment-wide limits. To change a limit, edit `middleware/route-limiter.ts` and release; there is
+no setting for it. If a caller behind a CDN is refused although it called rarely, check
+`TRUSTED_PROXY_HOPS` first: too low a count makes all visitors share the CDN's address.
+
 ## Exchange rates: the hourly fetch and repairs
 
 The scheduled job ("When the scheduled job stops") fetches the European Central Bank's reference rates once an
@@ -1502,6 +1566,15 @@ Variables (`docs/ARCHITECTURE.md` section 18): `RESTORE_SOURCE` (`none`, `fake`,
 `NEON_PROJECT_ID` (and `NEON_PROJECT_ID_<DATABASE ID>` for another tenant database), `NEON_API_URL`
 (empty: Neon's own) and the secret `NEON_API_KEY`. The live check on Neon is
 `docs/HUMAN_TODO.md` item 12.TRST1-1.
+
+
+## Offline use: switching it on for a tenant, and revoking a lost device
+
+Switch it on: in the admin app, give the tenant the feature `offline.use` through a feature override ("Turn a feature on or off for one customer"); it is in no plan. Until then every `offline.*` procedure answers `NOT_FOUND`. The tenant's own admin (grant `customize`) then allows offline use and chooses the window, the roles and the working sets (`docs/HOWTO.md`, "How a tenant allows offline use"); staff do not write those rows (`erp_admin` only reads them).
+
+A lost device: its owner, or a member with `manageMembers`, calls `offline.deviceRevoke`; turning offline use off with `offline.settingsSet` revokes every device of the tenant. A revocation marks the row (`revoked_at`, `revoked_by`, `revoked_reason`) and stops new re-checks. It does not reach into the device: a lost device keeps its sealed copy until it connects again, for at most the tenant's window (`max_days`, 1 to 13). Revoking works while the workspace is locked or read-only (`offline.deviceRevoke` is lock-exempt). Device rows are never deleted by the app, so the list shows which devices held data.
+
+What does not revoke anything: switching the feature `offline.use` off for the tenant revokes nothing (the procedures answer `NOT_FOUND` and the rows stay active until track T21C's check refuses them), and removing a member leaves their device rows unrevoked. Revoke a member's devices first (`offline.devicesAll`, then `offline.deviceRevoke`), then remove the member. Likewise, to shut offline use for a tenant, have the admin turn `allowed` off before staff switch the feature off.
 
 ## Formulas: a computed field is failed
 
