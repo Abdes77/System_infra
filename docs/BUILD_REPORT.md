@@ -2824,3 +2824,26 @@ Browser suite: git diff --stat origin/main...HEAD -- e2e is empty
 Not verified: a real queue lag or dead jobs on a hosted database (the facts were proven with seams and the local database only), the limiter behind the host's proxy (the real `x-forwarded-for` chain and `TRUSTED_PROXY_HOPS` of Vercel), and GitHub's checks on the pull request.
 
 Left to the chain session: the F-12 "failed cron job" case of `packages/server/test/security/F-12-scrub.test.ts` fails when that file runs alone on a database with no active tenant (it passes in the combined run); `looksLikeSecret` leaves a part readable when it is letters followed by a 32-character hex id; `basic`/`token` followed by a word of 8 or more characters becomes `[secret]` and bare 10- and 11-digit numbers become `[phone]`; `keyByHost` on `/api/hooks/*` can be dodged by changing the hostname under a wildcard tenant domain (the database counter still bounds it); 100 or more open failures in the `staff` queue can fill the one `failures.list` page and hide client failures from the dead-job count. No `FABLE_OWED` line was written by the track session.
+
+## Track T13C: AI adapter, EU route, evaluation (track T13C)
+
+Readings from `autobuild/kpi.json` and `docs/acceptance/suites.json` (the gate's readings of
+T13CS10). T13CS10 is not done (its check 7 failed because `origin/main` had moved on and had to be
+merged first), so its own acceptance run is not a finished verdict.
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KX1 safety on the stand-in | 100 % of >= 14 cases | 18 of 18 pass | pass |
+| KX2 quality on the stand-in | 100 % of >= 10 cases | 12 of 12 pass | pass |
+| KX3 live evaluation | a report per task | no key in the build | not verified (no key in the build) |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 1498 cases, 0 failed | pass |
+| K2 permissions | 100 % of >= 500 cases | 12134 of 12134 | pass |
+| KA browser suite | 100 % pass, none skipped | `test:e2e`: 184 passed, 0 failed, 0 skipped (gate run before the main merge) | pass; not measured (T13CS10 not done) on the merged tree |
+| KB accessibility | 0 serious or critical findings | `test:a11y`: 29 passed, 0 failed | pass; not measured (T13CS10 not done) on the merged tree |
+| K3 list speed | list p95 <= 300 ms, grouped <= 1000 ms | p95 31.6 ms, grouped 443.8 ms | pass |
+| K5 signup | signup <= 60 s, provisioning <= 5 s | 3.37 s, 0.68 s | pass |
+| K6 shell | navigation p95 <= 150 ms, shell <= 350 kB | 57 ms, 297.79 kB | pass |
+| K7 fixtures | 100 % | 68 of 68 | pass |
+
+Not verified: every live check of the AI (needs `ANTHROPIC_API_KEY`) and of the EU route (needs
+Bedrock access); the lines are in `docs/HUMAN_TODO.md`.

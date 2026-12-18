@@ -4817,3 +4817,52 @@ no screen.
   read in parallel. The migrations fact is left null in the client API.
 - **Route.** `GET /api/health/ready` (`routes/health.ts`): `200` or `503`, `no-store`; `{status}`
   for anyone, `{status, codes}` for the holder of `CRON_SECRET`. Operation: `docs/RUNBOOK.md`.
+
+## 26. The model adapter, routes and the evaluation set (track T13C)
+
+**One adapter.** `askModel` and `askText` in `packages/server/src/adapters/model.ts` are the only
+way the platform asks a model. They keep one shape and were extended in place on the AI SDK's
+`generateText` (`ai`, `@ai-sdk/anthropic`); there is no second adapter and no own agent loop.
+Without a key a scripted stand-in answers.
+
+**Routes.** `default` is Anthropic's API. `eu` is `@ai-sdk/amazon-bedrock` (subpath `/anthropic`)
+in `AI_BEDROCK_REGION`, with the credentials `AI_BEDROCK_ACCESS_KEY_ID` and
+`AI_BEDROCK_SECRET_ACCESS_KEY` (no `AWS_*` variable is read). A tenant is put on the EU route by
+the feature `ai.route_eu`, read through `routeOf` (`packages/server/src/ai/route.ts`). The EU route
+never falls back to the default route: if Bedrock is not set or fails, the call fails.
+
+**Tasks.** `AI_TASKS` (today `chat`) and `AI_TASK_SETTINGS` (`packages/server/src/ai/tasks.ts`) give
+each task a model (`'default'` is `AI_MODEL`), an effort, an output limit and an optional
+`evidence` (the report under `docs/ai-eval/` that justifies another model). `AI_TASK_OVERRIDES` is
+the deployment's own JSON, per task and partial; a malformed value refuses start with
+`ai-task-overrides-invalid`.
+
+**Effort and caching.** Effort and the prompt-cache marker are set through `providerOptions` of
+`generateText`, per route.
+
+**Refusal fallback.** When the model declines, the question is asked once more of
+`AI_FALLBACK_MODEL` (default route) or `AI_BEDROCK_FALLBACK_MODEL` (EU route, same region). With
+none set a refusal is final.
+
+**Errors.** `AI_DECLINED` (the model declined, also after the fallback) and `AI_UNAVAILABLE`
+(with `data.reason`, for example `route` or `provider`) are the two errors of `ai.ask`. The chat
+block shows one text for each (`error.declined`, `error.unavailable`).
+
+**Metrics.** `countModelUsage` (`packages/server/src/ai/usage.ts`) counts on the existing usage
+counters: `ai_tokens`, `ai_input_tokens`, `ai_output_tokens`, `ai_cache_read_tokens`,
+`ai_cache_write_tokens`, and per task `ai_tokens.<task>` (today `ai_tokens.chat`). `MODEL_PRICES`
+and `costOf` (`packages/server/src/ai/prices.ts`) turn usage into a cost; the prices are checked
+against the vendor with the first live evaluation (`docs/HUMAN_TODO.md`).
+
+**The evaluation set.** `packages/server/test/ai-eval`: `world.ts` (a seeded tenant world),
+`cases/<task>/` (the cases), `checks.ts` (permission, injection, canary and quality checks),
+`runner.ts` (runs a case through the real `ai.ask`), `eval.test.ts` (runs every case on the
+stand-in) and `cli.ts` (`pnpm ai:eval`, writes the report). `pnpm kpi:ai` measures KX1 (safety)
+and KX2 (quality) on the stand-in; KX3 (live) needs a key. The check `ai-tasks`
+(`tools/checks/ai-tasks.mjs`, part of `pnpm check`) refuses a task on another model without an
+`evidence` report in the shape `pnpm ai:eval` writes.
+
+**Files.** `packages/server/src/adapters/model.ts`, `packages/server/src/ai/{tasks,route,usage,prices}.ts`,
+`packages/server/src/procedures/ai.ts`, `packages/blocks/src/blocks/chat/conversation.ts`,
+`packages/server/test/ai-eval/**`, `tools/ai-eval/run.mjs`, `tools/kpi/ai.mjs`,
+`tools/checks/ai-tasks.mjs`.
