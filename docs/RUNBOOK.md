@@ -1509,6 +1509,7 @@ Bookings made at Calendly do not arrive. Read `tenant.schedule_calendly` for the
 
 1. No row: the tenant is not connected (`schedule.calendly.connect` with a `calendly` connection, feature `schedule.calendly`).
 2. `error_code` set: the daily job `schedule.calendly.sync` found a refusal that trying again cannot change (`http_401` or `http_403`: the token is revoked or lacks rights; `409`; a secret box that does not open). Fix the connection's token, then run the sync again or disconnect and connect.
+   The codes stored are exactly: `http_<status>` of the call (`http_401`, `http_403`, `http_409`, ...), `secrets_unavailable` (the secret box does not open) or `invalid_answer` (Calendly's answer lacked the user or the subscription URI).
 3. `synced_at` old and no `error_code`: the job is not running; check the job `schedule.calendly.sync` and its retries (a timeout, `429` or `5xx` is retried by the queue).
 4. Disconnect and connect again: `schedule.calendly.disconnect` deletes the subscription and releases the route; a transient Calendly failure answers `schedule_calendly_call_failed` and changes nothing, so repeat it. Then `schedule.calendly.connect` makes a new route key and signing key.
 5. `schedule_calendly_connected` on connect means the row still exists: disconnect first. A route key that `platform.schedule_hook_routes` holds for another tenant is refused at the claim; the key is random, so repeat the connect, and report it if it repeats. A delivery for a released route answers `401`.
