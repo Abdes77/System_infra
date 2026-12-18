@@ -123,7 +123,7 @@
       "id": "kpi:k6",
       "command": "pnpm kpi:k6",
       "step": "S081",
-      "timeout": 520,
+      "timeout": 400,
       "kpi": "K6"
     },
     {
@@ -485,6 +485,12 @@
       "command": "pnpm test packages/regions",
       "step": "TS7DS01",
       "timeout": 20
+    },
+    {
+      "id": "test:replica",
+      "command": "pnpm test:replica",
+      "step": "TS9AS04",
+      "timeout": 120
     }
   ]
 }
