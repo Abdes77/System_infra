@@ -690,6 +690,9 @@
                 },
                 "path": {
                   "type": "string"
+                },
+                "ruleId": {
+                  "type": "string"
                 }
               },
               "required": [
