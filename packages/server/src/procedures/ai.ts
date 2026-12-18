@@ -23,6 +23,7 @@ import {
   type ModelTurn,
   ModelUnavailableError,
 } from '../adapters/model.ts';
+import { routeOf } from '../ai/route.ts';
 import { countModelUsage } from '../ai/usage.ts';
 import { countRequest } from '../auth/rate-limit.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
@@ -196,6 +197,7 @@ export async function runAsk(
       system: SYSTEM_PROMPT,
       messages: conversation,
       tools: TOOLS,
+      route: routeOf(ctx.features),
     });
     spent.tokens += turn.tokens;
     onTurn?.(turn);

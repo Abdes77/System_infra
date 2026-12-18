@@ -153,6 +153,7 @@ function standIn(): void {
     'AI_BEDROCK_MODEL',
     'AI_BEDROCK_ACCESS_KEY_ID',
     'AI_BEDROCK_SECRET_ACCESS_KEY',
+    'AI_BEDROCK_FALLBACK_MODEL',
   ]) {
     vi.stubEnv(name, '');
   }

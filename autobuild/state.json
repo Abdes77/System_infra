@@ -4,7 +4,16 @@
   "started_at": "2026-12-17T23:15:03Z",
   "runner": "01LiNex1Qh461Ns8HtFFoqWD",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T13CS08",
+    "phase": "review",
+    "attempt": 1,
+    "base": "b073881d3144021510ce6ce981c45b18a5d290b5",
+    "issued": false,
+    "issued_at": "2026-12-18T07:35:22Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T13CS01": {
       "status": "done",
@@ -67,7 +76,18 @@
     },
     "T13CS08": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:live ai",
+          "missing": [
+            "AI_BEDROCK_REGION",
+            "AI_BEDROCK_MODEL",
+            "AI_BEDROCK_ACCESS_KEY_ID",
+            "AI_BEDROCK_SECRET_ACCESS_KEY"
+          ]
+        }
+      ]
     },
     "T13CS09": {
       "status": "todo",

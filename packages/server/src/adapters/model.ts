@@ -4,13 +4,18 @@
 // without its settings throws `ModelUnavailableError('route')` before any request. The default route
 // is Anthropic: the model id comes from the task's settings (`ai/tasks.ts`; `'default'` is AI_MODEL,
 // required then, no default in code), with the task's effort and output limit, and the system text
-// and the last tool marked for prompt caching. The `eu` route arrives with T13CS08. Without any of
-// those settings a scripted stand-in answers: it replays tool calls and texts from fixtures, so tests
-// and a local run need no account.
+// and the last tool marked for prompt caching. The `eu` route (T13CS08, design part 13, 2.18) is the
+// same `generateText` call with the AI SDK's Bedrock provider instead of the Anthropic one: model
+// AI_BEDROCK_MODEL in AI_BEDROCK_REGION, which must be an EU region, never a `global.`, `us.` or
+// `apac.` inference profile, with the endpoint, the region and the credentials given explicitly so
+// no AWS_* variable is ever read. An `eu` call never falls back to the default route. Without any
+// of those settings a scripted stand-in answers: it replays tool calls and texts from fixtures, so
+// tests and a local run need no account.
 //
 // A turn the model declines (stop `refusal`) is asked once more, same input and route, of the
 // fallback model when the route has one (design part 13, 2.17): `AI_FALLBACK_MODEL` on the default
-// route. A provider that is overloaded or out of reach after the SDK's own retries becomes
+// route, `AI_BEDROCK_FALLBACK_MODEL` (a Bedrock id under the same rules) on `eu`. A provider that
+// is overloaded or out of reach after the SDK's own retries becomes
 // `ModelUnavailableError('provider')`; any other error stays what it is.
 //
 // The adapter runs ONE turn and never executes a tool: the tools are declared without an
@@ -21,6 +26,7 @@ import {
   type FinishReason,
   generateText,
   jsonSchema,
+  type LanguageModel,
   type LanguageModelUsage,
   RetryError,
   type ModelMessage as SdkMessage,
@@ -253,7 +259,7 @@ function mockTurn(input: TurnRequest, route: AiRoute, attempt: Attempt): ModelTu
     toolCalls,
     tokens: usage.input + usage.output,
     usage,
-    model: attempt === 'fallback' ? 'mock-fallback' : route === 'eu' ? 'mock-eu' : 'mock',
+    model: `${route === 'eu' ? 'mock-eu' : 'mock'}${attempt === 'fallback' ? '-fallback' : ''}`,
     stop: refused ? 'refusal' : toolCalls.length > 0 ? 'tool_use' : 'end',
   };
 }
@@ -363,20 +369,13 @@ function providerFailure(error: unknown): unknown {
   return error;
 }
 
-/** A live turn on the default route (Anthropic), of the task's model or of `modelOverride`. */
-async function anthropicTurn(input: TurnRequest, modelOverride?: string): Promise<ModelTurn> {
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (!key) {
-    throw new ModelUnavailableError(
-      'route',
-      'model: ANTHROPIC_API_KEY is not set for the default route',
-    );
-  }
+/**
+ * One live turn through `generateText` with the route's provider model: the task's effort and
+ * output limit, the system text and the last tool marked for caching. Both routes take the
+ * Anthropic provider options (the Bedrock provider speaks the same Messages API).
+ */
+async function sdkTurn(input: TurnRequest, model: LanguageModel): Promise<ModelTurn> {
   const settings = taskSettings(input.task);
-  const modelId =
-    modelOverride ?? (settings.model === 'default' ? process.env.AI_MODEL : settings.model);
-  if (!modelId) throw new Error('model: AI_MODEL is required when ANTHROPIC_API_KEY is set');
-  const anthropic = createAnthropic({ apiKey: key });
   const system: SystemModelMessage = {
     role: 'system',
     content: input.system,
@@ -384,7 +383,7 @@ async function anthropicTurn(input: TurnRequest, modelOverride?: string): Promis
   };
   // The SDK's default retries stay; what is still failing after them is the provider's.
   const result = await generateText({
-    model: anthropic(modelId),
+    model,
     instructions: system,
     messages: toSdkMessages(input.messages),
     tools: input.textOnly ? undefined : toSdkTools(input.tools),
@@ -409,6 +408,79 @@ async function anthropicTurn(input: TurnRequest, modelOverride?: string): Promis
   };
 }
 
+/** A live turn on the default route (Anthropic), of the task's model or of `modelOverride`. */
+async function anthropicTurn(input: TurnRequest, modelOverride?: string): Promise<ModelTurn> {
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key) {
+    throw new ModelUnavailableError(
+      'route',
+      'model: ANTHROPIC_API_KEY is not set for the default route',
+    );
+  }
+  const settings = taskSettings(input.task);
+  const modelId =
+    modelOverride ?? (settings.model === 'default' ? process.env.AI_MODEL : settings.model);
+  if (!modelId) throw new Error('model: AI_MODEL is required when ANTHROPIC_API_KEY is set');
+  return sdkTurn(input, createAnthropic({ apiKey: key })(modelId));
+}
+
+// ---------- the eu route (Amazon Bedrock) ----------
+
+/** An AWS region in the EU, as a plain region name (it becomes part of the endpoint's host). */
+const EU_REGION = /^eu-[a-z]+-\d{1,2}$/;
+/** Inference profiles that may process outside the EU: never on the eu route. */
+const OUTSIDE_EU_PROFILE = /^(global|us|apac)\./;
+
+const notConfigured = (why: string) =>
+  new ModelUnavailableError('route', `model: the eu route is not configured (${why})`);
+
+/** A Bedrock model id the eu route may use: set, and not a profile that leaves the EU. */
+function euModel(id: string | undefined, name: string): string {
+  if (!id) throw notConfigured(`${name} is not set`);
+  if (OUTSIDE_EU_PROFILE.test(id)) throw notConfigured(`${name} names a profile outside the EU`);
+  return id;
+}
+
+type BedrockAnthropic = typeof import('@ai-sdk/amazon-bedrock/anthropic');
+let bedrockProvider: Promise<BedrockAnthropic | null> | undefined;
+
+/** The AI SDK's Bedrock provider, loaded once; null when the package is not installed. */
+function loadBedrock(): Promise<BedrockAnthropic | null> {
+  bedrockProvider ??= import('@ai-sdk/amazon-bedrock/anthropic').catch(() => null);
+  return bedrockProvider;
+}
+
+/**
+ * A live turn on the eu route: AI_BEDROCK_MODEL, or AI_BEDROCK_FALLBACK_MODEL for the fallback
+ * ask, in AI_BEDROCK_REGION with AI_BEDROCK_ACCESS_KEY_ID and AI_BEDROCK_SECRET_ACCESS_KEY.
+ * Every setting is checked before any request; a missing or non-EU one is `route`. The region,
+ * the endpoint, an empty API key and the credentials are all given, so the provider reads no
+ * AWS_* variable (no AWS_REGION, AWS_ENDPOINT_URL*, AWS_BEARER_TOKEN_BEDROCK or AWS_SESSION_TOKEN).
+ */
+async function bedrockTurn(input: TurnRequest, attempt: Attempt): Promise<ModelTurn> {
+  const region = process.env.AI_BEDROCK_REGION;
+  const accessKeyId = process.env.AI_BEDROCK_ACCESS_KEY_ID;
+  const secretAccessKey = process.env.AI_BEDROCK_SECRET_ACCESS_KEY;
+  if (!region) throw notConfigured('AI_BEDROCK_REGION is not set');
+  if (!accessKeyId) throw notConfigured('AI_BEDROCK_ACCESS_KEY_ID is not set');
+  if (!secretAccessKey) throw notConfigured('AI_BEDROCK_SECRET_ACCESS_KEY is not set');
+  if (!EU_REGION.test(region)) throw notConfigured('AI_BEDROCK_REGION is not an EU region');
+  const primary = euModel(process.env.AI_BEDROCK_MODEL, 'AI_BEDROCK_MODEL');
+  const modelId =
+    attempt === 'fallback'
+      ? euModel(process.env.AI_BEDROCK_FALLBACK_MODEL, 'AI_BEDROCK_FALLBACK_MODEL')
+      : primary;
+  const provider = await loadBedrock();
+  if (!provider) throw notConfigured('@ai-sdk/amazon-bedrock is not installed');
+  const bedrock = provider.createAmazonBedrockAnthropic({
+    region,
+    baseURL: `https://bedrock-runtime.${region}.amazonaws.com`,
+    apiKey: '',
+    credentialProvider: async () => ({ accessKeyId, secretAccessKey }),
+  });
+  return sdkTurn(input, bedrock(modelId));
+}
+
 /** Live when a key or any route setting is set; the stand-in only when none is. */
 function liveMode(): boolean {
   return Boolean(
@@ -421,12 +493,15 @@ function liveMode(): boolean {
 }
 
 /**
- * The model a declined turn is asked of once more: `AI_FALLBACK_MODEL` serves the default route
- * only (the eu route gets its own with T13CS08). Not the API's server-side `fallbacks`: Bedrock has
- * none, and one rule serves both routes.
+ * The model a declined turn is asked of once more: `AI_FALLBACK_MODEL` on the default route,
+ * `AI_BEDROCK_FALLBACK_MODEL` on eu (so the fallback stays on Bedrock; `AI_FALLBACK_MODEL` never
+ * serves eu). Not the API's server-side `fallbacks`: Bedrock has none, and one rule serves both
+ * routes.
  */
 function fallbackModel(route: AiRoute): string | undefined {
-  return route === 'default' ? process.env.AI_FALLBACK_MODEL || undefined : undefined;
+  const model =
+    route === 'eu' ? process.env.AI_BEDROCK_FALLBACK_MODEL : process.env.AI_FALLBACK_MODEL;
+  return model || undefined;
 }
 
 /** The second ask after a refusal: its answer, model and stop, with the tokens of both asks. */
@@ -443,9 +518,8 @@ function afterFallback(first: ModelTurn, second: ModelTurn): ModelTurn {
 /** One ask of a turn on its route: the stand-in, or the live provider. */
 async function askOnce(input: TurnRequest, route: AiRoute, attempt: Attempt): Promise<ModelTurn> {
   if (!liveMode()) return mockTurn(input, route, attempt);
-  if (route === 'eu') {
-    throw new ModelUnavailableError('route', 'model: the eu route is not configured');
-  }
+  // Never the default route for an eu call: its own settings, or `route`.
+  if (route === 'eu') return bedrockTurn(input, attempt);
   return anthropicTurn(input, attempt === 'fallback' ? fallbackModel(route) : undefined);
 }
 

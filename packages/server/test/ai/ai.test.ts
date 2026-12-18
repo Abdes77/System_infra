@@ -111,12 +111,15 @@ const createDeal = async (w: Workspace, values: Record<string, unknown>) => {
 };
 
 let plain: Workspace;
+let euWs: Workspace;
 beforeAll(async () => {
   delete process.env.ANTHROPIC_API_KEY;
   ws = await crmWorkspace();
   other = await crmWorkspace();
   capped = await crmWorkspace();
   plain = await crmWorkspace(await seedPlan(['core', 'builder']));
+  euWs = await crmWorkspace();
+  await grant(euWs.tenantId, { 'ai.chat': true, 'ai.route_eu': true });
   await grant(ws.tenantId, { 'ai.chat': true });
   await grant(other.tenantId, { 'ai.chat': true });
   await grant(capped.tenantId, { 'ai.chat': true }, { aiRequests: 2 });
@@ -480,6 +483,32 @@ describe('a declined question and an unreachable provider (T13CS02)', () => {
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();
     }
+  });
+});
+
+describe('the route of the tenant (T13CS08)', () => {
+  it('asks a tenant granted ai.route_eu on the eu route (stand-in mock-eu), another tenant on the default route (mock)', async () => {
+    const eu = await okAsk(euWs.members.admin, 'How many deals do we have?', euWs);
+    expect(eu.stopped).toBe('done');
+    expect(inputs().length).toBeGreaterThan(0);
+    expect(inputs().every((i) => i.route === 'eu')).toBe(true);
+    const euTurns = await Promise.all(turns.mock.results.map((r) => r.value));
+    expect(euTurns.map((t) => t.model)).toEqual(euTurns.map(() => 'mock-eu'));
+
+    turns.mockClear();
+    seen.length = 0;
+    await okAsk(ws.members.admin, 'How many deals do we have?');
+    expect(inputs().every((i) => i.route === 'default')).toBe(true);
+    const defaultTurns = await Promise.all(turns.mock.results.map((r) => r.value));
+    expect(defaultTurns.length).toBeGreaterThan(0);
+    expect(defaultTurns.map((t) => t.model)).toEqual(defaultTurns.map(() => 'mock'));
+  });
+
+  it('names mock-eu when the model declines a question of the eu tenant', async () => {
+    setMockFixtures([...fixtures, { match: 'please decline', steps: [{ refusal: true }] }]);
+    const res = await ask(euWs.members.admin, 'Please decline this', euWs);
+    expect(res.status).toBe(422);
+    expect(res.data.data).toEqual({ model: 'mock-eu' });
   });
 });
 

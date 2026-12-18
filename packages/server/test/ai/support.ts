@@ -7,14 +7,15 @@ import { overrideFeatures } from '../permissions/support.ts';
 /**
  * Turns `features` on (true) or off (false) for a tenant through `platform.tenant_overrides`, and
  * merges `limits` into its override limits. Call it before the tenant's first request: the tenant
- * state is cached by the app.
+ * state is cached by the app. `ai.route_eu` is set off unless the caller asks for it: plan rows of
+ * a local database outlive a run, so a tenant is on the default route unless a test says so.
  */
 export async function grant(
   tenantId: string,
   features: Record<string, boolean>,
   limits: Record<string, number> = {},
 ): Promise<void> {
-  await overrideFeatures(tenantId, features);
+  await overrideFeatures(tenantId, { 'ai.route_eu': false, ...features });
   if (Object.keys(limits).length === 0) return;
   await withConn('migrator', 'platform', (c) =>
     c.query(
