@@ -47,6 +47,13 @@ export {
   gohighlevel,
 } from './types/gohighlevel.ts';
 export {
+  HOUSECALL_ADDRESS_FIELDS,
+  HOUSECALL_CUSTOMER_FIELDS,
+  HOUSECALL_PRO_HOST,
+  HOUSECALL_PRO_TIMEOUT_MS,
+  housecallPro,
+} from './types/housecall-pro.ts';
+export {
   buildUrl,
   convertOutput,
   HTTP_AUTH,

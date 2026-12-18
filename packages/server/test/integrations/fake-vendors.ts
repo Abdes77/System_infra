@@ -197,10 +197,103 @@ const ghlRoute: VendorRoute = (req, vendor) => {
   return json(404, { message: `No route ${req.method} ${path}` });
 };
 
+// ---------- Housecall Pro (TINTS07) ----------
+// Ported from the Housecall Pro part of the source's `testing/fake-crms.ts` (`hcpRoute`): the
+// company call, the customer search, the create (its addresses get ids), the update with its
+// `404`, the lead create (open) and the lead list for a customer, newest first. Changed: the
+// search is loose as Housecall Pro's `q` is (a customer whose email, number or name holds the
+// text matches, up to `page_size`), leads carry `created_at`, and a call without a `Token` header
+// answers `401`. Objects are kept as the body that wrote them under the kinds `customers` and
+// `leads` (`seedExisting(HOUSECALL_PRO_FAKE_HOST, 'customers', { email })`).
+
+export const HOUSECALL_PRO_FAKE_HOST = 'api.housecallpro.com';
+
+const hcpRoute: VendorRoute = (req, vendor) => {
+  // Housecall Pro refuses a call without an API key.
+  if (!/^Token \S+$/.test(req.headers.authorization ?? '')) {
+    return json(401, { error: { message: 'Invalid API key' } });
+  }
+  const path = req.path;
+  const body = bodyOf(req) ?? {};
+  const customers = vendor.objects('customers');
+  const leads = vendor.objects('leads');
+  if (req.method === 'GET' && path === '/company') {
+    return json(200, {
+      id: 'cmp_1',
+      name: 'Summit Roofing',
+      support_email: 'office@summit.example',
+    });
+  }
+  if (req.method === 'GET' && path === '/customers') {
+    const q = (req.query.q ?? '').toLowerCase();
+    const size = Number(req.query.page_size ?? 10);
+    const found = [...customers.entries()].filter(
+      ([, customer]) =>
+        q !== '' &&
+        [
+          customer.email,
+          customer.mobile_number,
+          customer.home_number,
+          customer.work_number,
+          customer.first_name,
+          customer.last_name,
+        ].some((v) => typeof v === 'string' && v.toLowerCase().includes(q)),
+    );
+    return json(200, {
+      page: 1,
+      page_size: size,
+      total_pages: 1,
+      total_items: found.length,
+      customers: found.slice(0, size).map(([id, customer]) => ({ id, ...customer })),
+    });
+  }
+  if (req.method === 'POST' && path === '/customers') {
+    const id = vendor.nextId('cus_');
+    const addresses = (Array.isArray(body.addresses) ? (body.addresses as Body[]) : []).map(
+      (address) => ({ id: vendor.nextId('adr_'), ...address }),
+    );
+    customers.set(id, { ...body, addresses });
+    return json(201, { id, ...body, addresses });
+  }
+  const customer = /^\/customers\/([^/]+)$/.exec(path);
+  if (req.method === 'PUT' && customer !== null) {
+    const existing = customers.get(decodeURIComponent(customer[1] ?? ''));
+    if (existing === undefined) return json(404, { error: { message: 'Customer not found' } });
+    Object.assign(existing, body);
+    return json(200, { id: customer[1], ...existing });
+  }
+  if (req.method === 'POST' && path === '/leads') {
+    const id = vendor.nextId('lea_');
+    leads.set(id, { ...body, status: 'open', created_at: new Date().toISOString() });
+    return json(201, { id, ...body, status: 'open' });
+  }
+  if (req.method === 'GET' && path === '/leads') {
+    const customerId = req.query.customer_id;
+    const found = [...leads.entries()]
+      .filter(([, lead]) => customerId === undefined || lead.customer_id === customerId)
+      .sort(([, a], [, b]) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')));
+    return json(200, {
+      page: 1,
+      page_size: 10,
+      total_pages: 1,
+      total_items: found.length,
+      leads: found.slice(0, 10).map(([id, lead]) => ({
+        id,
+        status: lead.status,
+        lead_source: lead.lead_source,
+        created_at: lead.created_at,
+        customer: { id: lead.customer_id },
+      })),
+    });
+  }
+  return json(404, { error: { message: `No route ${req.method} ${path}` } });
+};
+
 /** The vendors' routes by host. TINTS05 to TINTS07 add one entry (or a few) each. */
 const ROUTES: Record<string, VendorRoute> = {
   [HUBSPOT_FAKE_HOST]: hubspotRoute,
   [GOHIGHLEVEL_FAKE_HOST]: ghlRoute,
+  [HOUSECALL_PRO_FAKE_HOST]: hcpRoute,
 };
 
 export interface CannedFailure {

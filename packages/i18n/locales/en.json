@@ -2228,6 +2228,74 @@
         }
       }
     },
+    "housecall_pro": {
+      "name": "Housecall Pro",
+      "secrets": {
+        "apiKey": "API key (Housecall Pro MAX plan)"
+      },
+      "outputs": {
+        "id": "Housecall Pro ID",
+        "total": "Number found"
+      },
+      "operations": {
+        "search_customers": {
+          "label": "Find customers",
+          "value": "Email or phone number"
+        },
+        "create_customer": {
+          "label": "Create a customer",
+          "fields": "Customer fields (JSON)"
+        },
+        "update_customer": {
+          "label": "Update a customer",
+          "id": "Customer ID",
+          "fields": "Customer fields (JSON)"
+        },
+        "create_lead": {
+          "label": "Create a lead",
+          "customerId": "Customer ID",
+          "addressId": "Address ID",
+          "leadSource": "Lead source",
+          "tags": "Tags (comma separated)",
+          "note": "Note"
+        },
+        "search_leads": {
+          "label": "Find a customer's open leads",
+          "customerId": "Customer ID"
+        },
+        "company": {
+          "label": "Read the company"
+        }
+      },
+      "objects": {
+        "customers": {
+          "label": "Customers",
+          "fields": {
+            "first_name": "First name",
+            "last_name": "Last name",
+            "email": "Email",
+            "mobile_number": "Mobile number",
+            "home_number": "Home number",
+            "work_number": "Work number",
+            "company": "Company name",
+            "street": "Street address",
+            "street_line_2": "Street address, line 2",
+            "city": "City",
+            "state": "State or region",
+            "zip": "Postal code",
+            "country": "Country"
+          }
+        },
+        "leads": {
+          "label": "Leads",
+          "fields": {
+            "lead_source": "Lead source",
+            "note": "Note",
+            "tags": "Tags (comma separated)"
+          }
+        }
+      }
+    },
     "menu": "Connections",
     "title": "Connections",
     "intro": "Connections let this workspace talk to outside systems. Add a connection, set its secrets and test it. Secrets can be set or cleared but never read back.",

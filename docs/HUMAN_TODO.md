@@ -659,6 +659,20 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - Confirm: the command passes and the contact shows in the sandbox location with the first name
      "Live check".
 
+9.TINT-3 (from TINTS07, track TINT) **Live Housecall Pro check.** Needs a Housecall Pro company on the MAX
+   plan (the API is for that plan) with API access and "API Leads" turned on (so leads show in the Job
+   Inbox), and its API key. Set `LIVE_HOUSECALL_PRO_API_KEY` to the key, then run `pnpm test:live
+   integrations-housecall-pro`: it reads the company, finds or creates the customer
+   `erp-live-check+test@example.com` and reads it back. Skipped in the build because no account exists.
+   The endpoints (`GET /customers?q=&page_size=`, `POST /customers`, `PUT /customers/{id}`, `POST /leads`,
+   `GET /leads?customer_id=&sort_by=created_at&sort_direction=desc`, `GET /company`, the `Token` header) come
+   from the owner's Customer-Support code, which read Housecall Pro's OpenAPI file in November 2026; none
+   was checked here (only the npm registry and GitHub are reachable in the build). Also compare that a
+   lead of the list answer holds `created_at` (the recovery of a lost push uses it; a lead without it is
+   adopted as the customer's newest open lead). Compare them when you set this up.
+   - Confirm: the command passes and the customer shows in Housecall Pro with the first name
+     "Live check".
+
 ## 10. CI workflow
 
 (from T01A) After a release that adds an online step, Claude Code runs `pnpm db:online` against

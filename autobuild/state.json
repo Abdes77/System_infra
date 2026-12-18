@@ -4,7 +4,16 @@
   "started_at": "2026-12-17T11:18:14Z",
   "runner": "016VpDmnLmuDPZEVFLkCUh1H",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TINTS07",
+    "phase": "review",
+    "attempt": 1,
+    "base": "200e0104b88d7b2b905ece524f1f01fd330ce2bf",
+    "issued": false,
+    "issued_at": "2026-12-18T12:48:43Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TINTS01": {
       "status": "done",
@@ -73,7 +82,15 @@
     },
     "TINTS07": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live integrations-housecall-pro",
+          "missing": [
+            "LIVE_HOUSECALL_PRO_API_KEY"
+          ]
+        }
+      ]
     },
     "TINTS08": {
       "status": "todo",

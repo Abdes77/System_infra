@@ -1,4 +1,4 @@
-// The registry: the built-in connectors (http, slack, hubspot and gohighlevel), what defineConnector refuses at load, hostOf,
+// The registry: the built-in connectors (http, slack, hubspot, gohighlevel and housecall_pro), what defineConnector refuses at load, hostOf,
 // policyFor (port 443 only), settingIssues, and the package export for server-admin.
 import { readFileSync } from 'node:fs';
 import { FEATURE_KEYS } from '@erp/config';
@@ -10,6 +10,7 @@ import {
   getConnector,
   gohighlevel,
   hostOf,
+  housecallPro,
   http,
   hubspot,
   policyFor,
@@ -38,12 +39,19 @@ const def = (over: Partial<ConnectorDef>): ConnectorDef => ({
 });
 
 describe('registry', () => {
-  it('holds http, slack, hubspot and gohighlevel, each with a known feature key, and the five keys exist', () => {
-    expect(connectorTypes().map((c) => c.key)).toEqual(['http', 'slack', 'hubspot', 'gohighlevel']);
+  it('holds http, slack, hubspot, gohighlevel and housecall_pro, each with a known feature key, and the six keys exist', () => {
+    expect(connectorTypes().map((c) => c.key)).toEqual([
+      'http',
+      'slack',
+      'hubspot',
+      'gohighlevel',
+      'housecall_pro',
+    ]);
     expect(getConnector('http')).toBe(http);
     expect(getConnector('slack')).toBe(slack);
     expect(getConnector('hubspot')).toBe(hubspot);
     expect(getConnector('gohighlevel')).toBe(gohighlevel);
+    expect(getConnector('housecall_pro')).toBe(housecallPro);
     expect(getConnector('nope')).toBeUndefined();
     for (const key of [
       'connectors.core',
@@ -51,6 +59,7 @@ describe('registry', () => {
       'connectors.slack',
       'integrations.hubspot',
       'integrations.gohighlevel',
+      'integrations.housecall_pro',
     ]) {
       expect(FEATURE_KEYS).toContain(key);
     }
@@ -67,7 +76,13 @@ describe('registry', () => {
     expect(() =>
       defineConnector(def({ key: 'probe3', test: { operation: 'missing', input: {} } })),
     ).toThrow(/tests a missing operation/);
-    expect(connectorTypes().map((c) => c.key)).toEqual(['http', 'slack', 'hubspot', 'gohighlevel']);
+    expect(connectorTypes().map((c) => c.key)).toEqual([
+      'http',
+      'slack',
+      'hubspot',
+      'gohighlevel',
+      'housecall_pro',
+    ]);
   });
 
   it('labels are catalog keys of the connectors namespace present in the client catalog', () => {
@@ -154,6 +169,7 @@ describe('registry', () => {
       'slack',
       'hubspot',
       'gohighlevel',
+      'housecall_pro',
     ]);
     expect(published.getConnector('slack')).toBe(slack);
     const pkg = JSON.parse(readFileSync('packages/server/package.json', 'utf8')) as {
@@ -167,6 +183,7 @@ describe('registry', () => {
       'types/slack.ts',
       'types/hubspot.ts',
       'types/gohighlevel.ts',
+      'types/housecall-pro.ts',
       'registry.ts',
       'text.ts',
     ]) {

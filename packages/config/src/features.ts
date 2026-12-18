@@ -199,6 +199,11 @@ export const FEATURES = [
     description:
       'The gohighlevel connector: pushes mapped record fields to GoHighLevel contacts and opportunities with a private integration token; off unless granted',
   },
+  {
+    key: 'integrations.housecall_pro',
+    description:
+      'The housecall_pro connector: pushes mapped record fields to Housecall Pro customers and leads with an API key; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

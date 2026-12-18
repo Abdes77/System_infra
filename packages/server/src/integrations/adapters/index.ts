@@ -4,6 +4,7 @@
 // only. TINTS05 to TINTS07 add one import line each.
 import './hubspot.ts';
 import './gohighlevel.ts';
+import './housecall-pro.ts';
 
 export {
   adapterForConnector,

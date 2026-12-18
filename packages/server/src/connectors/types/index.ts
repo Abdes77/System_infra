@@ -5,6 +5,7 @@ import './http.ts';
 import './slack.ts';
 import './hubspot.ts';
 import './gohighlevel.ts';
+import './housecall-pro.ts';
 
 export {
   type ConnectionView,

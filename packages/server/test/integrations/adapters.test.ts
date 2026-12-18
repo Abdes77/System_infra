@@ -9,7 +9,10 @@
 // support branch claude/autobuild, owner's own code, see THIRD_PARTY.md), without OAuth and notes;
 // the deal cases are new. The GoHighLevel cases port the GoHighLevel cases of the same file (lines
 // 256 to 433) the same way, without OAuth, notes and `customFieldId`; the opportunity cases that
-// the source has not (update, 404, the settings) are new.
+// the source has not (update, 404, the settings) are new. The Housecall Pro cases port the Housecall
+// Pro cases of the same file (lines 595 to 720) the same way, without the report note and the
+// `isKnownRecord` check; the cases for customers, maxCalls, timeouts, failures and refused inputs
+// are new.
 
 import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
 import type { RecordRow, RecordTypeDef } from '@erp/records';
@@ -18,7 +21,9 @@ import {
   GOHIGHLEVEL_HOST,
   getConnector,
   gohighlevel,
+  HOUSECALL_PRO_HOST,
   HUBSPOT_HOST,
+  housecallPro,
   hubspot,
   policyFor,
   settingIssues,
@@ -39,6 +44,7 @@ import {
   type FakeVendors,
   GOHIGHLEVEL_FAKE_HOST,
   GOHIGHLEVEL_FAKE_LOCATION,
+  HOUSECALL_PRO_FAKE_HOST,
   HUBSPOT_FAKE_HOST,
   HUBSPOT_FAKE_PORTAL,
   startFakeVendors,
@@ -1507,5 +1513,693 @@ describe('GoHighLevel', () => {
     });
     expect(sent()).toEqual([]);
     await expectNoToken(update);
+  });
+});
+
+// ---------- Housecall Pro ----------
+
+describe('Housecall Pro', () => {
+  const KEY = 'hcp-key-planted-0123456789';
+  const VENDOR_TEXT = 'Customer pat.lee@example.com is not valid here';
+  const FEATURES = ['integrations.housecall_pro'];
+  const H = HOUSECALL_PRO_FAKE_HOST;
+  let connectionId: string;
+  let adapter: IntegrationAdapter;
+
+  const id = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const F = {
+    name: id(1),
+    email: id(2),
+    phone: id(3),
+    street: id(4),
+    zip: id(5),
+    source: id(6),
+    tags: id(7),
+    note: id(8),
+  };
+  const type: RecordTypeDef = {
+    id: id(100),
+    key: 'lead',
+    storage: 'json',
+    fields: [
+      { id: F.name, key: 'name', type: 'text' },
+      { id: F.email, key: 'email', type: 'email' },
+      { id: F.phone, key: 'phone', type: 'phone' },
+      { id: F.street, key: 'street', type: 'text' },
+      { id: F.zip, key: 'zip', type: 'text' },
+      { id: F.source, key: 'source', type: 'text' },
+      { id: F.tags, key: 'tags', type: 'text' },
+      { id: F.note, key: 'note', type: 'text' },
+    ],
+  };
+  const row = (values: RecordRow['values']): RecordRow => ({
+    id: id(200),
+    typeId: type.id,
+    ownerId: id(300),
+    createdAt: '2026-11-12T15:00:00.000Z',
+    createdBy: id(301),
+    updatedAt: '2026-11-12T15:00:00.000Z',
+    updatedBy: id(302),
+    version: 1,
+    values,
+  });
+  /** The source's default mapping, on this record type's fields. */
+  const CUSTOMER_MAPPING: MappingEntry[] = [
+    { source: F.name, target: 'first_name', transform: 'first_name' },
+    { source: F.name, target: 'last_name', transform: 'last_name' },
+    { source: F.email, target: 'email', transform: 'email' },
+    { source: F.phone, target: 'mobile_number', transform: 'phone_e164', country: 'US' },
+    { source: F.street, target: 'street' },
+    { source: F.zip, target: 'zip' },
+  ];
+  /** A lead with its customer's fields under `customer.`. */
+  const LEAD_MAPPING: MappingEntry[] = [
+    { source: F.source, target: 'lead_source' },
+    { source: F.tags, target: 'tags' },
+    { source: F.note, target: 'note' },
+    { source: F.name, target: 'customer.first_name', transform: 'first_name' },
+    { source: F.name, target: 'customer.last_name', transform: 'last_name' },
+    { source: F.email, target: 'customer.email', transform: 'email' },
+    { source: F.phone, target: 'customer.mobile_number', transform: 'phone_e164', country: 'US' },
+    { source: F.street, target: 'customer.street' },
+    { source: F.zip, target: 'customer.zip' },
+  ];
+  const VALUES = {
+    [F.name]: 'Pat Lee',
+    [F.email]: 'Pat.Lee@Example.com',
+    [F.phone]: '(512) 555-0199',
+    [F.street]: '1200 Elm St, Austin, TX 78704',
+    [F.zip]: '78704',
+    [F.source]: 'AI assistant',
+    [F.tags]: 'ai-assistant, hot',
+    [F.note]: 'Roof leak after the storm',
+  };
+  const customerPayload = (): PushPayload =>
+    applyMapping(type, row(VALUES), CUSTOMER_MAPPING).fields;
+  const leadPayload = (values: RecordRow['values'] = VALUES): PushPayload =>
+    applyMapping(type, row(values), LEAD_MAPPING).fields;
+
+  beforeAll(async () => {
+    const found = getAdapter('housecall_pro');
+    if (found === undefined) throw new Error('housecall_pro adapter missing');
+    adapter = found;
+    connectionId = await addConnection(db, actor, {
+      connector: 'housecall_pro',
+      secrets: { apiKey: KEY },
+    });
+  }, 60_000);
+
+  const connect = (source: 'integrations' | 'test' = 'integrations', key = `k-${tag()}`) =>
+    adapterConnection(db, actor, {
+      connectionId,
+      features: FEATURES,
+      source,
+      idempotencyKey: key,
+    });
+
+  const push = async (
+    object: string,
+    payload: PushPayload,
+    known?: { externalId: string },
+    recovering = false,
+  ) =>
+    adapter.push(await connect('integrations', `k-${tag()}`), object, payload, 'key', known, {
+      recovering,
+    });
+
+  const pushError = async (
+    object: string,
+    payload: PushPayload,
+    known?: { externalId: string },
+    recovering = false,
+  ): Promise<IntegrationError> => {
+    try {
+      await push(object, payload, known, recovering);
+    } catch (error) {
+      if (error instanceof IntegrationError) return error;
+      throw error;
+    }
+    throw new Error('the push did not fail');
+  };
+
+  /** The requests the fake received, each with the `Token` header the gate filled in. */
+  function sent(): [string, string][] {
+    const requests = fake.requestsTo(H);
+    for (const req of requests) {
+      expect(req.headers.authorization).toBe(`Token ${KEY}`);
+      expect(req.headers.host).toBe(HOUSECALL_PRO_HOST);
+    }
+    return requests.map((r) => [r.method, r.path]);
+  }
+
+  const bodies = (): (Body | null)[] => fake.requestsTo(H).map(bodyOf);
+
+  async function expectNoKey(result: unknown): Promise<void> {
+    expect(JSON.stringify(result ?? null)).not.toContain(KEY);
+    const rows = await callRowsText(connectionId);
+    expect(rows).not.toContain(KEY);
+    expect(rows).not.toContain('hcp-key-planted');
+  }
+
+  const seedCustomer = (body: Body) => fake.seedExisting(H, 'customers', { ...body }, 'cus_');
+  const seedLead = (customerId: string, over: Body = {}) =>
+    fake.seedExisting(
+      H,
+      'leads',
+      {
+        customer_id: customerId,
+        lead_source: 'AI assistant',
+        status: 'open',
+        created_at: new Date().toISOString(),
+        ...over,
+      },
+      'lea_',
+    );
+
+  const CUSTOMER_BODY = {
+    first_name: 'Pat',
+    last_name: 'Lee',
+    email: 'pat.lee@example.com',
+    mobile_number: '+15125550199',
+    addresses: [{ street: '1200 Elm St, Austin, TX 78704', zip: '78704' }],
+    notifications_enabled: false,
+  };
+
+  it('Housecall Pro: the connector and the adapter are registered with their host, key, no settings and objects', () => {
+    expect(getConnector('housecall_pro')).toBe(housecallPro);
+    expect(housecallPro.feature).toBe('integrations.housecall_pro');
+    expect(housecallPro.hosts).toEqual({ fixed: ['api.housecallpro.com'] });
+    expect(policyFor(housecallPro, {})).toEqual({ hosts: ['api.housecallpro.com'], ports: [443] });
+    expect(housecallPro.secrets.map((s) => s.name)).toEqual(['apiKey']);
+    expect(housecallPro.settings).toEqual([]);
+    expect(settingIssues(housecallPro, {})).toEqual([]);
+    expect(housecallPro.operations.map((o) => o.key)).toEqual([
+      'search_customers',
+      'create_customer',
+      'update_customer',
+      'create_lead',
+      'search_leads',
+      'company',
+    ]);
+    expect(housecallPro.test?.operation).toBe('company');
+    expect(adapter.connector).toBe('housecall_pro');
+    expect(adapterForConnector('housecall_pro')).toBe(adapter);
+    expect(adapter.objects.map((o) => [o.key, o.match, o.maxCalls])).toEqual([
+      ['customers', 'email_or_phone', 4],
+      ['leads', 'external_id', 5],
+    ]);
+    expect(adapter.objects[1]?.parent).toEqual({ prefix: 'customer', object: 'customers' });
+    for (const object of adapter.objects) {
+      expect(object.labelKey).toMatch(/^connectors:housecall_pro\.objects\./);
+      for (const f of object.fields) {
+        expect(f.labelKey).toMatch(/^connectors:housecall_pro\.objects\./);
+      }
+    }
+    const hidden = () => false;
+    expect(
+      mappingIssues({ type, adapter, object: 'customers', hidden, mapping: CUSTOMER_MAPPING }),
+    ).toEqual([]);
+    expect(
+      mappingIssues({ type, adapter, object: 'leads', hidden, mapping: LEAD_MAPPING }),
+    ).toEqual([]);
+    expect(
+      mappingIssues({
+        type,
+        adapter,
+        object: 'leads',
+        hidden,
+        mapping: [
+          { source: F.street, target: 'customer.notAField' },
+          { source: F.street, target: 'street' },
+        ],
+      }),
+    ).toEqual([
+      { path: '0.target', code: 'unknown_target' },
+      { path: '1.target', code: 'unknown_target' },
+    ]);
+    expect(sent()).toEqual([]);
+  });
+
+  it('Housecall Pro: creates a customer (no notifications) and a lead, searched first by email then phone', async () => {
+    const key = `k-${tag()}`;
+    const result = await adapter.push(
+      await connect('integrations', key),
+      'leads',
+      leadPayload(),
+      key,
+    );
+    expect(result).toEqual({ externalId: expect.stringMatching(/^lea_\d+$/), created: true });
+    expect(sent()).toEqual([
+      ['GET', '/customers'],
+      ['GET', '/customers'],
+      ['POST', '/customers'],
+      ['POST', '/leads'],
+    ]);
+    const requests = fake.requestsTo(H);
+    // The query values are encoded and `q` carries the exact address.
+    expect(requests[0]?.url).toBe('/customers?q=pat.lee%40example.com&page_size=10');
+    expect(requests[0]?.query).toEqual({ q: 'pat.lee@example.com', page_size: '10' });
+    expect(requests[1]?.url).toBe('/customers?q=%2B15125550199&page_size=10');
+    expect(requests[1]?.query.q).toBe('+15125550199');
+    expect(requests[2]?.headers['content-type']).toBe('application/json');
+    expect(requests[2]?.headers['idempotency-key']).toBe(key);
+    expect(bodies()[2]).toEqual(CUSTOMER_BODY);
+    const [customerId, customer] = [...fake.objects(H, 'customers').entries()][0] ?? [];
+    expect(customerId).toMatch(/^cus_\d+$/);
+    const addressId = ((customer?.addresses ?? []) as { id: string }[])[0]?.id;
+    expect(addressId).toMatch(/^adr_\d+$/);
+    expect(bodies()[3]).toEqual({
+      customer_id: customerId,
+      address_id: addressId,
+      lead_source: 'AI assistant',
+      tags: ['ai-assistant', 'hot'],
+      note: 'Roof leak after the storm',
+    });
+    expect(fake.objects(H, 'customers').size).toBe(1);
+    expect(fake.objects(H, 'leads').size).toBe(1);
+    await expectNoKey(result);
+  });
+
+  it('Housecall Pro: finds the customer by email, updates it later, and reports a refused key as lasting', async () => {
+    const existing = seedCustomer({ email: 'pat.lee@example.com', first_name: 'Pat' });
+    const first = await push('leads', leadPayload());
+    expect(first.created).toBe(true);
+    // The customer was found by the first search and updated, never created again.
+    expect(sent()).toEqual([
+      ['GET', '/customers'],
+      ['PUT', `/customers/${existing}`],
+      ['POST', '/leads'],
+    ]);
+    // An update takes no addresses and no notification flag, as the source.
+    expect(bodies()[1]).toEqual({
+      first_name: 'Pat',
+      last_name: 'Lee',
+      email: 'pat.lee@example.com',
+      mobile_number: '+15125550199',
+    });
+    expect(bodies()[2]).toMatchObject({ customer_id: existing });
+    expect(fake.objects(H, 'customers').size).toBe(1);
+
+    // A later push of the lead updates the customer and leaves the lead as it is.
+    fake.server.requests.length = 0;
+    const later = await push('leads', leadPayload({ ...VALUES, [F.name]: 'Pat Lee-Park' }), {
+      externalId: first.externalId,
+    });
+    expect(later).toEqual({ externalId: first.externalId, created: false });
+    expect(sent()).toEqual([
+      ['GET', '/customers'],
+      ['PUT', `/customers/${existing}`],
+    ]);
+    expect(fake.objects(H, 'leads').size).toBe(1);
+    expect(fake.objects(H, 'customers').get(existing)).toMatchObject({ last_name: 'Lee-Park' });
+
+    // A key Housecall Pro refuses is the lasting 401, with no vendor text.
+    fake.failNext(H, /^\/customers$/, { status: 401, body: { error: { message: VENDOR_TEXT } } });
+    const refused = await pushError('leads', leadPayload());
+    expect(refused).toMatchObject({ code: 'http_401', lasting: true, retryAfterSeconds: null });
+    expect(refused.message).not.toContain(VENDOR_TEXT);
+    await expectNoKey([first, later, refused.message]);
+  });
+
+  it('Housecall Pro: never reuses a customer the loose search found for another email or number', async () => {
+    // `q` also matches names and addresses: a "Pat Lee" with other details is someone else.
+    const other = seedCustomer({
+      first_name: 'Pat',
+      last_name: 'Lee',
+      email: 'pat.lee@example.org',
+      mobile_number: '5125550100',
+    });
+    const loose = { id: 'cus_other', email: 'pat.lee@example.org', mobile_number: '5125550100' };
+    // The email search and the phone search both answer a customer of other details.
+    fake.failNext(H, /^\/customers$/, { status: 200, body: { customers: [loose] } }, 'GET');
+    fake.failNext(H, /^\/customers$/, { status: 200, body: { customers: [loose] } }, 'GET');
+    const result = await push('customers', customerPayload());
+    expect(result.created).toBe(true);
+    expect(result.externalId).not.toBe('cus_other');
+    expect(result.externalId).not.toBe(other);
+    expect(sent()).toEqual([
+      ['GET', '/customers'],
+      ['GET', '/customers'],
+      ['POST', '/customers'],
+    ]);
+    expect(fake.requestsTo(H, /^\/customers\/[^/]+$/)).toHaveLength(0);
+    // A hit that names no email and no number is never reused either.
+    fake.server.requests.length = 0;
+    fake.failNext(H, /^\/customers$/, { status: 200, body: { customers: [{ id: 'cus_bare' }] } });
+    fake.failNext(H, /^\/customers$/, { status: 200, body: { customers: [{ id: 'cus_bare' }] } });
+    const bare = await push('customers', customerPayload());
+    expect(bare.created).toBe(true);
+    expect(fake.requestsTo(H, /^\/customers\/[^/]+$/)).toHaveLength(0);
+
+    // The same customer found by another number: the exact number is reused.
+    fake.reset();
+    const same = seedCustomer({ email: 'someone@example.net', home_number: '+15125550199' });
+    const found = await push('customers', customerPayload());
+    expect(found).toEqual({ externalId: same, created: false });
+    expect(sent()).toEqual([
+      ['GET', '/customers'],
+      ['GET', '/customers'],
+      ['PUT', `/customers/${same}`],
+    ]);
+    await expectNoKey([result, bare, found]);
+  });
+
+  it('Housecall Pro: a customer is created, updated by its known id, and a known id answered 404 falls back to the search', async () => {
+    const first = await push('customers', customerPayload());
+    expect(first).toEqual({ externalId: expect.stringMatching(/^cus_\d+$/), created: true });
+    expect(bodies()[2]).toEqual(CUSTOMER_BODY);
+    fake.server.requests.length = 0;
+    const second = await push(
+      'customers',
+      { ...customerPayload(), last_name: 'Lee-Park' },
+      { externalId: first.externalId },
+    );
+    expect(second).toEqual({ externalId: first.externalId, created: false });
+    expect(sent()).toEqual([['PUT', `/customers/${first.externalId}`]]);
+    // The update leaves the addresses and the notification flag out.
+    expect(bodies()).toEqual([
+      {
+        first_name: 'Pat',
+        last_name: 'Lee-Park',
+        email: 'pat.lee@example.com',
+        mobile_number: '+15125550199',
+      },
+    ]);
+
+    // Deleted in Housecall Pro: the search finds the exact customer of the same email and updates it.
+    fake.reset();
+    const gone = await push('customers', customerPayload(), { externalId: 'cus_gone' });
+    expect(gone.created).toBe(true);
+    expect(sent()).toEqual([
+      ['PUT', '/customers/cus_gone'],
+      ['GET', '/customers'],
+      ['GET', '/customers'],
+      ['POST', '/customers'],
+    ]);
+    // The longest customer push: the object's maxCalls.
+    expect(sent()).toHaveLength(adapter.objects.find((o) => o.key === 'customers')?.maxCalls ?? 0);
+    await expectNoKey([first, second, gone]);
+  });
+
+  it("Housecall Pro: maps Housecall Pro's failures to lasting or passing codes, never its text", async () => {
+    const payload = { email: 'pat.lee@example.com' };
+    const search = /^\/customers$/;
+    fake.failNext(H, search, {
+      status: 429,
+      body: { error: { message: 'Too many requests' } },
+      retryAfter: 10,
+    });
+    expect(await pushError('customers', payload)).toMatchObject({
+      code: 'http_429',
+      lasting: false,
+      retryAfterSeconds: 10,
+    });
+    const lasting: [number, unknown][] = [
+      [401, { error: { message: VENDOR_TEXT } }],
+      [403, { error: { message: VENDOR_TEXT } }],
+      [404, { error: { message: VENDOR_TEXT } }],
+      [422, { error: { message: VENDOR_TEXT } }],
+    ];
+    for (const [status, body] of lasting) {
+      fake.failNext(H, search, { status, body });
+      const error = await pushError('customers', payload);
+      expect(error).toMatchObject({
+        code: `http_${status}`,
+        lasting: true,
+        retryAfterSeconds: null,
+      });
+      expect(error.message).not.toContain(VENDOR_TEXT);
+    }
+    fake.failNext(H, search, { status: 503, body: null, retryAfter: 30 });
+    expect(await pushError('customers', payload)).toMatchObject({
+      code: 'http_503',
+      lasting: false,
+      retryAfterSeconds: 30,
+    });
+    fake.failNext(H, search, { status: 500, body: { error: { message: VENDOR_TEXT } } });
+    expect(await pushError('customers', payload)).toMatchObject({
+      code: 'http_500',
+      lasting: false,
+    });
+    // A refusal of the lead create after the customer was made is the failure; the customer stays.
+    fake.failNext(
+      H,
+      /^\/leads$/,
+      { status: 422, body: { error: { message: VENDOR_TEXT } } },
+      'POST',
+    );
+    const refused = await pushError('leads', leadPayload());
+    expect(refused).toMatchObject({ code: 'http_422', lasting: true });
+    expect(sent().slice(-2)).toEqual([
+      ['POST', '/customers'],
+      ['POST', '/leads'],
+    ]);
+    expect(fake.objects(H, 'leads').size).toBe(0);
+    // An unreachable vendor is the passing `connect_failed`, for a push and for the test call.
+    fake.setOffline(true);
+    const before = fake.requestsTo(H).length;
+    expect(await pushError('customers', payload)).toMatchObject({
+      code: 'connect_failed',
+      lasting: false,
+    });
+    const conn = await connect('test');
+    expect(await conn.call('company', {})).toMatchObject({ ok: false, code: 'connect_failed' });
+    expect(fake.requestsTo(H)).toHaveLength(before);
+    fake.setOffline(false);
+    await expectNoKey(refused);
+  });
+
+  it('Housecall Pro: tests the connection with the company call', async () => {
+    const test = housecallPro.test;
+    if (test === undefined) throw new Error('housecall_pro has no test');
+    const conn = await connect('test');
+    const result = await conn.call(test.operation, test.input);
+    expect(result).toMatchObject({ ok: true, status: 200, output: { id: 'cmp_1' } });
+    expect(JSON.stringify(result)).not.toContain('Summit Roofing');
+    expect(test.ok?.(200)).toBe(true);
+    expect(test.ok?.(401)).toBe(false);
+    expect(sent()).toEqual([['GET', '/company']]);
+    expect(fake.requestsTo(H)[0]?.body).toBe('');
+    const rows = await db.read((tx) =>
+      tx.query<{ source: string; path: string; status: number }>(
+        `select source, path, status from tenant.connector_calls
+          where connection_id = $1::uuid and path = '/company'`,
+        [connectionId],
+      ),
+    );
+    expect(rows).toContainEqual({ source: 'test', path: '/company', status: 200 });
+    // A key Housecall Pro refuses fails the test with the lasting 401.
+    fake.failNext(H, /^\/company$/, { status: 401, body: { error: { message: VENDOR_TEXT } } });
+    expect(await conn.call('company', {})).toMatchObject({ ok: false, code: 'http_401' });
+    await expectNoKey(result);
+  });
+
+  it('Housecall Pro: recovering a lost push adopts the open lead made instead of creating another', async () => {
+    // The first push went through at Housecall Pro, but its answer never reached us.
+    const lost = await push('leads', leadPayload());
+    expect(lost.created).toBe(true);
+    const [customerId] = [...fake.objects(H, 'customers').keys()];
+    fake.server.requests.length = 0;
+
+    const recovered = await push('leads', leadPayload(), undefined, true);
+    expect(recovered).toEqual({ externalId: lost.externalId, created: false });
+    expect(sent()).toEqual([
+      ['GET', '/customers'],
+      ['PUT', `/customers/${customerId}`],
+      ['GET', '/leads'],
+    ]);
+    expect(fake.requestsTo(H, /^\/leads$/)[0]?.query).toEqual({
+      customer_id: customerId,
+      sort_by: 'created_at',
+      sort_direction: 'desc',
+    });
+    expect(fake.requestsTo(H, /^\/leads$/)[0]?.body).toBe('');
+    expect(fake.objects(H, 'leads').size).toBe(1);
+    expect(fake.objects(H, 'customers').size).toBe(1);
+
+    // Several open leads: the newest is adopted.
+    fake.reset();
+    const customer = seedCustomer({ email: 'pat.lee@example.com' });
+    seedLead(customer, { created_at: new Date(Date.now() - 3_600_000).toISOString() });
+    const newest = seedLead(customer, { created_at: new Date(Date.now() - 60_000).toISOString() });
+    seedLead(customer, { created_at: new Date(Date.now() - 7_200_000).toISOString() });
+    const adopted = await push('leads', leadPayload(), undefined, true);
+    expect(adopted).toEqual({ externalId: newest, created: false });
+    expect(fake.objects(H, 'leads').size).toBe(3);
+
+    // A closed lead, or one made before the window, is not adopted: a new one is created.
+    fake.reset();
+    const other = seedCustomer({ email: 'pat.lee@example.com' });
+    seedLead(other, { status: 'won' });
+    seedLead(other, { created_at: new Date(Date.now() - 25 * 3_600_000).toISOString() });
+    const fresh = await push('leads', leadPayload(), undefined, true);
+    expect(fresh.created).toBe(true);
+    expect(fake.objects(H, 'leads').size).toBe(3);
+    // A lead of another customer is never adopted.
+    fake.reset();
+    seedLead('cus_someone_else');
+    const alone = await push('leads', leadPayload(), undefined, true);
+    expect(alone.created).toBe(true);
+    // A customer this attempt just created had no lead before: no search.
+    expect(fake.requestsTo(H, /^\/leads$/).map((r) => r.method)).toEqual(['POST']);
+    await expectNoKey([lost, recovered, adopted, fresh, alone]);
+  });
+
+  it('Housecall Pro: a first push for a customer with an open lead creates its own', async () => {
+    const customer = seedCustomer({ email: 'pat.lee@example.com' });
+    const other = seedLead(customer);
+    const result = await push('leads', leadPayload());
+    expect(result.created).toBe(true);
+    expect(result.externalId).not.toBe(other);
+    // Never a search of the leads on a first push.
+    expect(sent()).toEqual([
+      ['GET', '/customers'],
+      ['PUT', `/customers/${customer}`],
+      ['POST', '/leads'],
+    ]);
+    expect(fake.objects(H, 'leads').size).toBe(2);
+    expect(fake.objects(H, 'customers').size).toBe(1);
+    expect(bodies()[2]).toMatchObject({ customer_id: customer });
+    await expectNoKey(result);
+  });
+
+  it("Housecall Pro: the longest lead push makes exactly the object's maxCalls calls", async () => {
+    // The email search misses, the phone search finds the customer, its update, the recovery
+    // search that finds nothing and the create.
+    const customer = seedCustomer({ email: 'old@example.net', mobile_number: '+15125550199' });
+    const result = await push('leads', leadPayload(), undefined, true);
+    expect(result.created).toBe(true);
+    const calls = sent();
+    expect(calls).toEqual([
+      ['GET', '/customers'],
+      ['GET', '/customers'],
+      ['PUT', `/customers/${customer}`],
+      ['GET', '/leads'],
+      ['POST', '/leads'],
+    ]);
+    expect(calls).toHaveLength(adapter.objects.find((o) => o.key === 'leads')?.maxCalls ?? 0);
+    await expectNoKey(result);
+  });
+
+  it('Housecall Pro: maxCalls × policy.timeoutMs ≤ 15000 for every operation of both objects', () => {
+    const view = { host: HOUSECALL_PRO_HOST, settings: {} };
+    const customerOps: Record<string, Body> = {
+      search_customers: { value: 'pat@example.com' },
+      create_customer: { fields: { email: 'pat@example.com' } },
+      update_customer: { id: 'cus_1', fields: { email: 'pat@example.com' } },
+    };
+    const inputs: Record<string, Record<string, Body>> = {
+      customers: customerOps,
+      // A lead's push makes customer calls too: every operation counts for it.
+      leads: {
+        ...customerOps,
+        create_lead: { customerId: 'cus_1' },
+        search_leads: { customerId: 'cus_1' },
+      },
+    };
+    for (const object of adapter.objects) {
+      const ops = inputs[object.key];
+      if (ops === undefined) throw new Error(`no operations listed for ${object.key}`);
+      for (const [key, input] of Object.entries(ops)) {
+        const op = housecallPro.operations.find((o) => o.key === key);
+        const timeoutMs = op?.build(view, input as never).policy?.timeoutMs;
+        expect(timeoutMs, key).toBeGreaterThan(0);
+        expect(object.maxCalls * (timeoutMs ?? Number.POSITIVE_INFINITY), key).toBeLessThanOrEqual(
+          15_000,
+        );
+      }
+    }
+    // The company call is made alone.
+    const company = housecallPro.operations.find((o) => o.key === 'company');
+    expect(company?.build(view, {}).policy?.timeoutMs).toBeLessThanOrEqual(15_000);
+    expect(sent()).toEqual([]);
+  });
+
+  it('Housecall Pro: ids and query values are encoded, the key is only a placeholder, and a refused input sends nothing', async () => {
+    const view = { host: HOUSECALL_PRO_HOST, settings: {} };
+    const op = (key: string) => housecallPro.operations.find((o) => o.key === key);
+    const update = op('update_customer')?.build(view, { id: 'cus_123', fields: { city: 'x' } });
+    expect(update?.method).toBe('PUT');
+    expect(update?.url).toBe('https://api.housecallpro.com/customers/cus_123');
+    expect(update?.headers?.authorization).toBe('Token {{secret:apiKey}}');
+    expect(JSON.stringify(update)).not.toContain(KEY);
+    const search = op('search_customers')?.build(view, { value: 'a b&c=d@e.f' });
+    expect(search?.url).toBe(
+      'https://api.housecallpro.com/customers?q=a%20b%26c%3Dd%40e.f&page_size=10',
+    );
+    expect(op('search_leads')?.build(view, { customerId: 'cus_1' }).url).toBe(
+      'https://api.housecallpro.com/leads?customer_id=cus_1&sort_by=created_at&sort_direction=desc',
+    );
+    expect(op('company')?.build(view, {}).url).toBe('https://api.housecallpro.com/company');
+    const create = op('create_lead')?.build(view, {
+      customerId: 'cus_1',
+      tags: ' a , ,b',
+      note: 'n',
+    });
+    expect(JSON.parse(String(create?.body))).toEqual({
+      customer_id: 'cus_1',
+      tags: ['a', 'b'],
+      note: 'n',
+    });
+    const conn = await connect();
+    const refused: [string, Body][] = [
+      ['update_customer', { id: '../1', fields: {} }],
+      ['update_customer', { id: '12/34', fields: {} }],
+      ['update_customer', { id: '%2e%2e', fields: {} }],
+      ['update_customer', { id: 'cus_1', fields: ['email'] }],
+      ['create_customer', { fields: { email: { nested: true } } }],
+      ['create_customer', {}],
+      ['search_customers', { value: '  ' }],
+      ['search_customers', {}],
+      ['create_lead', {}],
+      ['create_lead', { customerId: '../' }],
+      ['create_lead', { customerId: 'cus_1', addressId: 'a/b' }],
+      ['create_lead', { customerId: 'cus_1', tags: 5 }],
+      ['search_leads', { customerId: 'a/b' }],
+    ];
+    for (const [operation, input] of refused) {
+      expect(await conn.call(operation, input as never), operation).toMatchObject({
+        ok: false,
+        code: 'invalid_input',
+      });
+    }
+    expect(
+      await pushError('customers', { email: 'pat@example.com' }, { externalId: 'x/../1' }),
+    ).toMatchObject({ code: 'invalid_input', lasting: true });
+    // A lead with no mapped customer field has nobody to link; an unknown object is refused.
+    expect(await pushError('leads', { lead_source: 'AI assistant' })).toMatchObject({
+      code: 'customer_missing',
+      lasting: true,
+    });
+    expect(await pushError('contacts', { email: 'pat@example.com' })).toMatchObject({
+      code: 'unknown_object',
+      lasting: true,
+    });
+    expect(sent()).toEqual([]);
+    await expectNoKey(update);
+  });
+
+  it('Housecall Pro: a known lead without email or phone leaves its customer alone, and a customer without them is created', async () => {
+    const created = await push('leads', {
+      'customer.first_name': 'Pat',
+      lead_source: 'AI assistant',
+    });
+    expect(created.created).toBe(true);
+    expect(sent()).toEqual([
+      ['POST', '/customers'],
+      ['POST', '/leads'],
+    ]);
+    expect(bodies()[0]).toEqual({ first_name: 'Pat', notifications_enabled: false });
+    expect(bodies()[1]).toMatchObject({ lead_source: 'AI assistant' });
+    fake.server.requests.length = 0;
+    const later = await push(
+      'leads',
+      { 'customer.first_name': 'Pat' },
+      { externalId: created.externalId },
+    );
+    expect(later).toEqual({ externalId: created.externalId, created: false });
+    expect(sent()).toEqual([]);
+    expect(fake.objects(H, 'customers').size).toBe(1);
+    await expectNoKey([created, later]);
   });
 });
