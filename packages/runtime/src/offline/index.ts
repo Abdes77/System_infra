@@ -12,6 +12,14 @@ export {
 export { QueueFullError, QueueRecordGoneError } from './errors.ts';
 export { memoryQueueStorage, queueItemBytes } from './memory-storage.ts';
 export {
+  overlayLabels,
+  overlayList,
+  overlayRecord,
+  type PendingType,
+  type PendingView,
+  pendingView,
+} from './overlay.ts';
+export {
   createOfflineQueue,
   type OfflineQueue,
   type OfflineQueueOptions,

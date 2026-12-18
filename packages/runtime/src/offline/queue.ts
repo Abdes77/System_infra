@@ -15,6 +15,7 @@ import type { Values, ValuesPatch } from '@erp/records/model';
 import { applyPatch } from '../data/optimistic.ts';
 import { QueueFullError, QueueRecordGoneError } from './errors.ts';
 import { queueItemBytes } from './memory-storage.ts';
+import { type PendingView, pendingView } from './overlay.ts';
 import { OFFLINE_QUEUE_TEXT } from './texts.ts';
 import {
   QUEUE_MAX_BYTES,
@@ -82,6 +83,8 @@ export interface OfflineQueue {
   retry(seq: number): Promise<QueueItem>;
   /** `attention`: items in `conflict`, `refused` or `old`; `waiting`: every other item. */
   counts(): { waiting: number; attention: number };
+  /** The pending changes of `items()`, every state included (design 2.13, Q21.9). */
+  pending(): PendingView;
   /** Called once after every change of `items()`; answers the function that stops it. */
   subscribe(listener: () => void): () => void;
 }
@@ -425,6 +428,7 @@ export async function createOfflineQueue(options: OfflineQueueOptions): Promise<
       for (const i of items) if (HOLDING.has(i.state)) attention += 1;
       return { waiting: items.length - attention, attention };
     },
+    pending: () => pendingView(derive(cache, now())),
     subscribe: (listener) => {
       const own = () => listener();
       listeners.add(own);
