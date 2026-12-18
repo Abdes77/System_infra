@@ -295,6 +295,15 @@ describe('gateOf', () => {
     });
   });
 
+  it('throws when a tenant queue cannot be read, never passing on a count it did not get', async () => {
+    await errors(withJob, {});
+    await targets(11, [{ tenantId: withJob, state: 'applied' }]);
+    const broken = async (): Promise<Queue> => {
+      throw new Error('queue down');
+    };
+    await expect(gateOf(rollout(), 11, NOW, { queueOf: broken })).rejects.toThrow('queue down');
+  });
+
   it('writes nothing', async () => {
     await errors(withJob, { [DAY2]: 9 });
     await targets(10, [
