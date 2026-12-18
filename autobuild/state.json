@@ -3,9 +3,58 @@
   "status": "running",
   "started_at": "2026-12-18T08:04:36Z",
   "runner": "01LiNewz3fEXLSJVcNYBTDut",
-  "lean": false,
+  "lean": true,
   "current": null,
-  "steps": {},
+  "steps": {
+    "T21AS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T08:22:00Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T21AS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21AS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21AS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21AS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21AS06a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21AS06b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21AS07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21AS08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21AS09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T21AS10": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "T21AS01",
     "T21AS02",
