@@ -15,7 +15,9 @@ export {
   PlanChangeError,
   type PlanChangeRefusal,
   type PlanChangeRequest,
+  PRORATION_WINDOW,
   previewPlanChange,
+  prorationDateAllowed,
   prorationOf,
   yearlyAmount,
 } from './change.ts';

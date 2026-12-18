@@ -14,6 +14,7 @@ import {
   createSupportSession,
   findOrCreateUser,
 } from '../../src/auth/index.ts';
+import { PRORATION_WINDOW, prorationDateAllowed } from '../../src/billing/index.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
 import { unique } from '../request-path/support.ts';
 import {
@@ -393,6 +394,35 @@ describe('preview and change', () => {
     expect(res.status).toBe(422);
     expect(issuesOf(res.data)).toEqual([{ path: 'prorationDate', code: 'invalid_proration_date' }]);
     expect(await planKeyOf(paid.tenantId)).toBe(plans.small);
+  });
+
+  it('refuses a proration date inside the period but far from now (an increase made cheap), sending nothing', async () => {
+    const sub = await stripeSub();
+    const end = sub.items.data[0]?.current_period_end ?? 0;
+    const sent = updatesSent();
+    const invoices = rig.mock.state.invoices.size;
+    // A second Stripe takes (it lies in the current period), near its end: almost nothing to pay.
+    const res = await call(owner, 'billing.change', {
+      planKey: plans.big,
+      seats: 2,
+      prorationDate: end - 60,
+    });
+    expect(res.status).toBe(422);
+    expect(issuesOf(res.data)).toEqual([{ path: 'prorationDate', code: 'invalid_proration_date' }]);
+    expect(updatesSent()).toBe(sent);
+    expect(rig.mock.state.invoices.size).toBe(invoices);
+    expect((await stripeSub()).items.data[0]?.price.lookup_key).toBe(plans.small);
+    expect(await planKeyOf(paid.tenantId)).toBe(plans.small);
+  });
+
+  it('takes a proration date from an hour back to five minutes ahead', () => {
+    const now = 1_800_000_000;
+    expect(PRORATION_WINDOW).toEqual({ pastSeconds: 3600, futureSeconds: 300 });
+    expect(prorationDateAllowed(now, now)).toBe(true);
+    expect(prorationDateAllowed(now - 3600, now)).toBe(true);
+    expect(prorationDateAllowed(now - 3601, now)).toBe(false);
+    expect(prorationDateAllowed(now + 300, now)).toBe(true);
+    expect(prorationDateAllowed(now + 301, now)).toBe(false);
   });
 });
 

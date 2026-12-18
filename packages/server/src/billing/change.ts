@@ -167,6 +167,26 @@ export async function previewPlanChange(
   }
 }
 
+/**
+ * How far from now a change's `prorationDate` may lie, in seconds. The client sends back the second
+ * its preview used, a little while ago; Stripe itself takes any second of the current period, so a
+ * date near its end would make an increase cost almost nothing, and an early one would make a
+ * decrease's credit larger. The window is an hour back (time to read the preview) and five
+ * minutes ahead (clocks of different processes).
+ */
+export const PRORATION_WINDOW = { pastSeconds: 3600, futureSeconds: 300 } as const;
+
+/** True when `prorationDate` (Unix seconds) lies in `PRORATION_WINDOW` around `nowSeconds`. */
+export function prorationDateAllowed(
+  prorationDate: number,
+  nowSeconds: number = Math.floor(Date.now() / 1000),
+): boolean {
+  return (
+    prorationDate >= nowSeconds - PRORATION_WINDOW.pastSeconds &&
+    prorationDate <= nowSeconds + PRORATION_WINDOW.futureSeconds
+  );
+}
+
 /** Intervals per year, to compare a monthly price with a yearly one. */
 const PER_YEAR: Record<string, number> = { day: 365, week: 52, month: 12, year: 1 };
 
@@ -195,7 +215,8 @@ export interface AppliedChange {
 }
 
 /**
- * Makes the checked change at Stripe (`updateSubscription`), then writes the subscription's new
+ * Refuses a `prorationDate` outside `PRORATION_WINDOW`, makes the checked change at Stripe
+ * (`updateSubscription`), then writes the subscription's new
  * seats (`saveSubscription`), sets the tenant's plan (`tenant_set_plan`) and drops this process's
  * cached tenant states (`noteBillingChange`), so the new plan's features act on the next request.
  */
@@ -207,6 +228,9 @@ export async function applyPlanChange(
   prorationDate: number,
   deps: BillingDeps = {},
 ): Promise<AppliedChange> {
+  if (!prorationDateAllowed(prorationDate)) {
+    return refuse({ kind: 'validation', path: 'prorationDate', code: 'invalid_proration_date' });
+  }
   const stripe = deps.stripe ?? stripeClient();
   const proration = prorationOf(change);
   const { subscription, item } = change.current;
