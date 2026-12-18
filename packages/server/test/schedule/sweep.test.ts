@@ -306,8 +306,10 @@ describe('schedule.holds.sweep: the rules', () => {
     expect(holds.get(holdB)?.state).toBe('confirmed');
     const [audit] = await sweepAudits(t);
     expect(audit?.detail).toMatchObject({ deleted: [stray], skipped: [holdB], moved: [] });
-    // The skipped hold is read again later, not at once.
+    // The skipped hold is read again later, not at once: a second run finds nothing to do.
+    await sweep(t);
     expect(await sweepAudits(t)).toHaveLength(1);
+    expect((await holdMap(t)).get(holdB)?.starts_at.toISOString()).toBe(second.toISOString());
   });
 
   it('a confirmed hold that is as its record says is looked at once, then left for RECHECK_AFTER_SECONDS', async () => {
