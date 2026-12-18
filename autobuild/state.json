@@ -1,10 +1,18 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-11T10:33:43Z",
   "runner": "016VpDmoJZyfZKKA7Kx7JMrm",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TDSNS14a",
+    "phase": "build",
+    "attempt": 2,
+    "base": "ede43a23a053887eb0b76c1a1ec5e256e15172a4",
+    "issued": false,
+    "issued_at": "2026-12-18T04:52:46Z",
+    "idle": 0
+  },
   "steps": {
     "TDSNS01": {
       "status": "done",
@@ -129,7 +137,7 @@
     },
     "TDSNS14a": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 2,
       "rescue_child": true
     },
     "TDSNS14b": {
@@ -156,15 +164,16 @@
     "TDSNS14a",
     "TDSNS14b"
   ],
-  "watchdog": "trig_011MG97bH3DkkjDiQKBjHTe6",
+  "watchdog": null,
   "runner_started_at": "2026-12-11T10:33:54Z",
-  "taken_over_at": "2026-12-17T13:41:22Z",
+  "taken_over_at": "2026-12-18T04:53:14Z",
   "last_failure": {
-    "id": "TDSNS14",
+    "id": "TDSNS14a",
     "phase": "build",
-    "attempt": 3,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TDSNS14.md) says:\nTrack TDSN's acceptance is measured and written down. It is blocked on two things in protected code or on this machine, which I cannot repair: (1) the three T13A warm-start browser tests fail, and (2) `pnpm verify` exits 0 but takes longer than the gate's 1,000 s limit on this 4-CPU container.\n\n## Blocker 1: `e2e/device/warm-start.spec.ts` fails 3 of 3\n\nAs the track session asked, I ran the one spec before any long command (attempt 3):\n\nCommand: `pnpm test:e2e e2e/device/warm-start.spec.ts` (log `.tmp/tdsns14-warm-start.log`; server stopped by Playwright, no process left)\n\n```\n  1) [chromium] › e2e/device/warm-start.spec.ts:59:1 › T13A start: a reload shows the stored rows before me.get and config.resolved are asked\n    Error: expect(locator).toContainText(expected) failed\n    Locator: getByRole('main').locator('[data-slot=\"list-block\"]').locator('tbody tr').first()\n    Expected substring: \"Company 1\"\n    Timeout: 5000ms\n    Error: element(s) not found\n      106 |     await page.reload();\n    > 107 |     await expect(list(page).locator('tbody tr').first()).toContainText(name as string);\n  2) [chromium] › e2e/device/warm-start.spec.ts:127:1 › T13A start: a row changed on the server ",
-    "log": null,
-    "at": "2026-12-18T02:46:25Z"
-  }
+    "attempt": 1,
+    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…s_sent 1 to its tenant 1861ms\n ✓ |node-isolated| packages/server/test/files/scan-job.test.ts (10 tests) 2430ms\n   ✓ files.scan run by the queue (1)\n     ✓ settles clean and infected files and continues pending ones with again 869ms\n ✓ |node-isolated| packages/jobs/test/report.test.ts (15 tests) 1893ms\n   ✓ reports of failed jobs (5)\n     ✓ (b) one report per job name and code within the window 311ms\n     ✓ (c) a throwing and a rejecting reporter change nothing about the run 360ms\n   ✓ throttle and settle (2)\n     ✓ (f) settleReports resolves after its bound when a report never settles, and never rejects 305ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/record-jobs/fields-reconcile.test.ts (6 tests) 2538ms\n   ✓ records.fields.reconcile run by the queue (3)\n     ✓ a publish that marks a field unique leads to building and then active 1002ms\n     ✓ a publish that removes unique ends the enforcement and deletes the keys 304ms\n     ✓ a publish that marks a field with duplicates ends failed, with the keys deleted 548ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nstdout | packages/server/test/email/pause.test.ts > the pause > a paused tenant's external mail is paused while member mail is sent\nemail: paused tenant=01a2877e-cfc0-756b-990b-59f0f8138dc7 message=01a2877e-d3d1-73dd-b1a9-5f51bd77b1d7",
+    "log": "autobuild/logs/TDSNS14a.build.1.log",
+    "at": "2026-12-18T04:52:46Z"
+  },
+  "reason": "chain: pnpm verify over the 1,000 s gate limit on this container; measuring per-phase times"
 }

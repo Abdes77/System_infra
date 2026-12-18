@@ -145,7 +145,8 @@ const pageRoute = createRoute({
   // The runtime's page: the page id from the address, its parameters from the query string.
   // The blocks' code and declared data, in the runtime's client, before the page shows; the
   // previous page stays meanwhile (QDSN.8). Every visit waits; a change of the query string on
-  // the same page does not. No pending view: the previous content stays.
+  // the same page does not, nor a start from the device copy (TDSNS14a, `loadRuntimePage`). No
+  // pending view: the previous content stays.
   gcTime: 0,
   loader: ({ location }) => loadRuntimePage(registry, location.href),
   component: () => (isAppHost() ? <NotFound /> : <PageView />),

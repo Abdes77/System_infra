@@ -858,3 +858,13 @@ fails unless this table has a row for that KPI.
 | 2026-12-17 | TDSNS15 | K6 | navigation p95 56.4 ms; shell 302.74 kB gzip | target met; visited p95 56.4 ms, hovered p95 45.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-17 | S081 | K6 | navigation p95 54.4 ms; shell 302.73 kB gzip | target met; visited p95 54.4 ms, hovered p95 38.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-17 | S081 | K6 | navigation p95 50.2 ms; shell 302.75 kB gzip | target met; visited p95 50.2 ms, hovered p95 42 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TDSNS14a | K6 | navigation p95 76.4 ms; shell 302.45 kB gzip | target met; visited p95 76.4 ms, hovered p95 60.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TDSNS14a | K6 | navigation p95 82.8 ms; shell 302.45 kB gzip | target met; visited p95 82.8 ms, hovered p95 52.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TDSNS14a | K6 | navigation p95 87.6 ms; shell 302.45 kB gzip | target met; visited p95 87.6 ms, hovered p95 62.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TDSNS14a | K6 | navigation p95 72.1 ms; shell 302.45 kB gzip | target met; visited p95 72.1 ms, hovered p95 62.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TDSNS14a | K6 | navigation p95 80.6 ms; shell 302.44 kB gzip | target met; visited p95 80.6 ms, hovered p95 71.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TDSNS14a | K6 | navigation p95 79.7 ms; shell 302.44 kB gzip | target met; visited p95 79.7 ms, hovered p95 56.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TDSNS14a | K6 | navigation p95 82.3 ms; shell 302.45 kB gzip | target met; visited p95 82.3 ms, hovered p95 65.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TDSNS14a | K6 | navigation p95 98.4 ms; shell 302.45 kB gzip | target met; visited p95 74.1 ms, hovered p95 98.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TDSNS14a | K6 | navigation p95 85.6 ms; shell 302.45 kB gzip | target met; visited p95 67.7 ms, hovered p95 85.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TDSNS14a | K6 | navigation p95 61.2 ms; shell 302.45 kB gzip | target met; visited p95 61.2 ms, hovered p95 55.2 ms; browser test e2e/perf/navigation.spec.ts |

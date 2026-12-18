@@ -3,6 +3,7 @@ import type { BlockRegistry } from '@erp/blocks';
 import { createRuntimeQueryClient, loadPage, openablePages } from '@erp/runtime';
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { api, configQuery, errorCode, meQuery, queryClient } from './api';
+import { deviceBootFor } from './device';
 import { isAppHost } from './host';
 
 /**
@@ -69,11 +70,15 @@ const cachedConfig = () =>
  * configuration and the `me` the sign-in check cached, and reads nothing without them, on the app
  * host, for a workspace that only opens its payment page, or for a page that does not open (the
  * page shows `PageNotFound`). It never throws: a failed read is the block's own error state.
+ * A start from the device copy (T13A) waits for nothing: before a shell holds the runtime's client
+ * there is no previous content to keep, and with a boot for the cached `me` (`deviceBootFor`) the
+ * runtime draws the stored rows the boot confirmed (or the blocks' own loading state) in its first
+ * render (TDSNS14a).
  */
 export async function loadRuntimePage(registry: BlockRegistry, href: string): Promise<void> {
   const me = cachedMe();
   const config = cachedConfig();
-  if (!me || me.locked || !config) return;
+  if (!me || me.locked || !config || (!runtime && deviceBootFor(me))) return;
   const openable = openablePages(config);
   await loadPage({ config, registry, api, openable }, runtimeClient(me), href, me);
 }
