@@ -328,5 +328,16 @@
     "test": "packages/server-admin/test/settings-presets/setting-presets.test.ts (F-30: remove and a list cursor refuse a module or key the table cannot hold, never a 500)",
     "step": "TSETS09",
     "closedBy": "packages/server-admin/test/settings-presets/setting-presets.test.ts"
+  },
+  {
+    "id": "F-31",
+    "title": "Evaluation run files read every secret of the environment, and the report files kept a key a bot wrote",
+    "severity": "low",
+    "boundary": "Development tools: AI evaluation results written to disk (part 37, @erp/ai-evals)",
+    "where": "packages/ai-evals/src/run/files.ts (writeRunFiles), packages/ai-evals/src/report/write.ts (writeReports), packages/ai-evals/src/redact.ts",
+    "fix": "Closed in the independent review TEVLS05: `writeRunFiles` no longer reads `process.env` (the package reads no environment variable, design M1/M4); it and `writeReports` replace each secret the caller names (`redact`, a live run passes its model key) and every value shaped like a well-known key or bearer token (`hideSecrets`, packages/ai-evals/src/redact.ts) by `[redacted]`, so the Markdown and HTML reports no longer keep a key a bot or the judge wrote while the JSON files hid it.",
+    "test": "packages/ai-evals/test/files.test.ts (F-31: a key-shaped value and a caller-named secret a bot said are absent from both run files), packages/ai-evals/test/report.test.ts (F-31: absent from the Markdown and HTML reports), packages/ai-evals/test/imports.test.ts (F-31: no process.env, fetch or model call in src)",
+    "step": "TEVLS05",
+    "closedBy": "packages/ai-evals/test/files.test.ts"
   }
 ]

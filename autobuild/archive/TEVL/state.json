@@ -1,0 +1,114 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-17T11:02:16Z",
+  "runner": "016VpDmo4xBKBTBDsTxVCpHR",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TEVLS01": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-17T14:49:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TEVLS01b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T16:14:16Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TEVLS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T17:28:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TEVLS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T19:17:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TEVLS03b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T20:43:39Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TEVLS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T22:02:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TEVLS04b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T23:18:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TEVLS04c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T00:21:30Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TEVLS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T01:36:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TEVLS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T04:09:41Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TEVLS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T05:47:01Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TEVLS01",
+    "TEVLS01b",
+    "TEVLS02",
+    "TEVLS03",
+    "TEVLS03b",
+    "TEVLS04",
+    "TEVLS04b",
+    "TEVLS04c",
+    "TEVLS05",
+    "TEVLS06",
+    "TEVLS07"
+  ],
+  "watchdog": "trig_01Dj5YXktqQie2nrizADCdKM",
+  "runner_started_at": "2026-12-17T11:02:20Z",
+  "finished_at": "2026-12-18T05:47:05Z"
+}
