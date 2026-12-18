@@ -2,7 +2,13 @@
 // would break the frozen catalog tests, so any test that makes one belongs on `moved`.
 import { describe, expect, it } from 'vitest';
 import { tenantDatabases, withConn } from '../../src/testing.ts';
-import { generatedTablesIn, movedMissingMigrations } from './support.ts';
+import {
+  ensureMoved,
+  generatedTablesIn,
+  movedEnv,
+  movedMissingMigrations,
+  movedTenant,
+} from './support.ts';
 
 describe('no generated table on the databases of this run', () => {
   it('finds no tenant.rt_m_ table in any tenant database', async () => {
@@ -20,5 +26,57 @@ describe('no generated table on the databases of this run', () => {
   it('has both databases of the moved target answering, with every migration', async () => {
     // The global setup migrated them; nothing here migrates.
     expect(await movedMissingMigrations()).toEqual([]);
+  });
+
+  it('the guard query finds ordinary and partitioned rt_m_ tables only (on moved, rolled back)', async () => {
+    const names = await withConn(
+      'migrator',
+      'tenant',
+      async (conn) => {
+        await conn.query('begin');
+        try {
+          await conn.query('create table tenant.rt_m_review_r (a int)');
+          await conn.query('create table tenant.rt_m_review_p (a int) partition by list (a)');
+          // `_` is escaped: a lookalike name is no generated table; a view is no table.
+          await conn.query('create table tenant.rtxmxreview (a int)');
+          await conn.query('create view tenant.rt_m_review_v as select 1 as a');
+          return await generatedTablesIn(conn);
+        } finally {
+          await conn.query('rollback');
+        }
+      },
+      movedEnv(),
+    );
+    expect(names).toEqual(['rt_m_review_p', 'rt_m_review_r']);
+  });
+
+  it('ensureMoved finds moved ready, and movedTenant inserts a tenant on database main there', async () => {
+    await ensureMoved();
+    const id = await movedTenant();
+    try {
+      const rows = await withConn(
+        'migrator',
+        'platform',
+        (conn) =>
+          conn.query<{ database_id: string }>(
+            'select database_id from platform.tenants where id = $1',
+            [id],
+          ),
+        movedEnv(),
+      );
+      expect(rows).toEqual([{ database_id: 'main' }]);
+      // Not on the test target's platform database.
+      const onTest = await withConn('migrator', 'platform', (conn) =>
+        conn.query('select 1 from platform.tenants where id = $1', [id]),
+      );
+      expect(onTest).toEqual([]);
+    } finally {
+      await withConn(
+        'migrator',
+        'platform',
+        (conn) => conn.query('delete from platform.tenants where id = $1', [id]),
+        movedEnv(),
+      );
+    }
   });
 });
