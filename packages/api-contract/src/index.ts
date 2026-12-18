@@ -35,7 +35,13 @@ export {
   procedure,
   SCOPES,
 } from './meta.ts';
-export { type PortalContract, portalContract } from './portal/contract.ts';
+export {
+  PORTAL_NAME_MAX,
+  type PortalContract,
+  portalContract,
+  portalMeSchema,
+  portalProfileSetInputSchema,
+} from './portal/contract.ts';
 export {
   PORTAL_ACCESS,
   PORTAL_EFFECTS,

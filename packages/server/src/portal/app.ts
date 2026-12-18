@@ -29,8 +29,9 @@ import { defaultUsageWriter, type UsageWriter } from '../usage.ts';
 import type { PortalContext, PortalEnv } from './context.ts';
 import { PORTAL_DOMAIN_INVALID, portalDomainProblem } from './domain.ts';
 import { portalHostStage } from './host.ts';
+import { portalRouter } from './procedures.ts';
 import { type PortalRouteDeps, portalRoutes } from './routes/index.ts';
-import { PORTAL_RPC_PREFIX, portalRouter, portalRpcStage } from './rpc.ts';
+import { PORTAL_RPC_PREFIX, portalRpcStage } from './rpc.ts';
 import { PORTAL_START_MIN_MS } from './signin.ts';
 import { portalSettingsReader, portalStateStage } from './state.ts';
 

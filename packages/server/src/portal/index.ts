@@ -18,6 +18,14 @@ export {
 } from './domain.ts';
 export { portalHostStage, resolvePortalHost } from './host.ts';
 export {
+  PORTAL_PROFILE_ACTION,
+  PORTAL_USER_UPDATED_EVENT,
+  portalFeaturesOf,
+  portalPermissionsVersion,
+  portalProcedures,
+  portalRouter,
+} from './procedures.ts';
+export {
   PORTAL_LOGO_PATH,
   type PortalRouteDeps,
   type PortalRouteModule,
@@ -35,13 +43,7 @@ export {
   portalSignInVerifyRoute,
   portalSignOutRoute,
 } from './routes/signin.ts';
-export {
-  PORTAL_RPC_PREFIX,
-  type PortalRpcDeps,
-  portalImpl,
-  portalRouter,
-  portalRpcStage,
-} from './rpc.ts';
+export { PORTAL_RPC_PREFIX, type PortalRpcDeps, portalImpl, portalRpcStage } from './rpc.ts';
 export {
   expirePortalCookie,
   PORTAL_COOKIE,
