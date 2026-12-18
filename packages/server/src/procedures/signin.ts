@@ -8,8 +8,17 @@
 //   then the policy is applied to the tenant's sessions, the caller's own kept. The outbox handler
 //   of the event applies it again (../cron.ts), so a stop between the two loses nothing.
 // - `sessionsEnd`: one `commitChange` for the audit row, then the member's sessions of this tenant end.
+//
+// On the platform address (scope `app`, design 2.2 and 4.6), the caller's own credentials and
+// devices, always by the caller's own user id from the session, never by an id of the input:
+// - `account`: the address, the deployed methods, the facts of `../auth/account.ts`, `fresh`.
+// - `devices`: `signin_sessions_of_user` (ids, never a token), `current` for this session.
+// - `deviceEnd`: `signin_session_end_one`; another person's session id ends nothing (`ended: false`).
+// - `devicesEndOthers`: `signin_sessions_end_others`, this session's token kept.
+// No table SQL on `auth`; no token, key or secret in any answer.
 import { SIGNIN_FIRST_FACTORS } from '@erp/api-contract';
-import { commitChange, platformApi } from '@erp/db';
+import { commitChange, platformApi, type SigninSession } from '@erp/db';
+import { accountFacts } from '../auth/account.ts';
 import {
   applyInput,
   applyPolicy,
@@ -27,7 +36,14 @@ import {
   satisfies,
   signinDeps,
 } from '../auth/index.ts';
-import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { resolveWorkspace } from '../domain.ts';
+import {
+  type ContextSession,
+  type RequestContext,
+  type TenantContext,
+  tenantContext,
+  type UserInfo,
+} from '../middleware/context.ts';
 import { impl } from './base.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
@@ -206,7 +222,111 @@ async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
   }
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The signed-in person and their session on the platform address, or null. */
+function caller(context: RequestContext): { user: UserInfo; session: ContextSession } | null {
+  if (!context.user || !context.session) return null;
+  if (context.session.userId !== context.user.id) return null;
+  return { user: context.user, session: context.session };
+}
+
+/** True when the session's sign-in is no older than `SIGNIN_FRESH_SECONDS` (absent: not fresh). */
+function freshSignIn(session: ContextSession, now = new Date()): boolean {
+  try {
+    assertFreshSignIn(
+      { authenticatedAt: session.authenticatedAt ?? new Date(0) },
+      SIGNIN_FRESH_SECONDS,
+      now,
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The name of the workspace a session belongs to: the tenant its host resolves to, when that is
+ * the session's own tenant (an address now pointing elsewhere names nothing). Null on the
+ * platform address.
+ */
+async function workspaceName(device: SigninSession): Promise<string | null> {
+  if (!device.tenantId || !device.host) return null;
+  try {
+    const ref = await resolveWorkspace(device.host.toLowerCase());
+    return ref && ref.tenantId === device.tenantId ? ref.name : null;
+  } catch {
+    return null;
+  }
+}
+
 export const signin = {
+  account: impl.signin.account.handler(async ({ context, errors }) => {
+    const me = caller(context);
+    if (!me) throw errors.UNAUTHENTICATED();
+    const deps = signinDeps(context.auth);
+    const facts = await accountFacts(me.user.id, context.auth);
+    return {
+      email: me.user.email,
+      deployed: deployedMethods(process.env, deps.builtMethods),
+      password: facts.password,
+      authenticator: facts.authenticator,
+      providers: facts.providers,
+      passkeys: facts.passkeys,
+      fresh: freshSignIn(me.session),
+    };
+  }),
+
+  devices: impl.signin.devices.handler(async ({ context, errors }) => {
+    const me = caller(context);
+    if (!me) throw errors.UNAUTHENTICATED();
+    const found = await platformApi().signin_sessions_of_user(me.user.id);
+    const names = new Map<string, Promise<string | null>>();
+    const devices = await Promise.all(
+      found.map(async (d) => {
+        const key = `${d.tenantId ?? ''} ${d.host ?? ''}`;
+        if (!names.has(key)) names.set(key, workspaceName(d));
+        return {
+          id: d.id,
+          host: d.host,
+          workspace: await (names.get(key) as Promise<string | null>),
+          userAgent: d.userAgent,
+          createdAt: d.createdAt.toISOString(),
+          lastActiveAt: d.updatedAt.toISOString(),
+          expiresAt: d.expiresAt.toISOString(),
+          methods: [...d.methods],
+          current: d.id === me.session.sessionId,
+        };
+      }),
+    );
+    return { devices };
+  }),
+
+  deviceEnd: impl.signin.deviceEnd.handler(async ({ input, context, errors }) => {
+    const me = caller(context);
+    if (!me) throw errors.UNAUTHENTICATED();
+    // Staff acting as the person never end the person's sessions.
+    if (me.session.supportStaffId) throw errors.FORBIDDEN();
+    // Not an id at all: nobody's session. The function itself ends only the caller's own.
+    if (!UUID.test(input.sessionId)) return { ended: false };
+    const ended = await platformApi().signin_session_end_one(
+      me.user.id,
+      input.sessionId.toLowerCase(),
+    );
+    return { ended };
+  }),
+
+  devicesEndOthers: impl.signin.devicesEndOthers.handler(async ({ context, errors }) => {
+    const me = caller(context);
+    if (!me) throw errors.UNAUTHENTICATED();
+    if (me.session.supportStaffId) throw errors.FORBIDDEN();
+    // Without the session's own token every session would end, this one too: refuse instead.
+    const keep = me.session.token;
+    if (!keep) throw errors.UNAUTHENTICATED();
+    const ended = await platformApi().signin_sessions_end_others(me.user.id, keep);
+    return { ended };
+  }),
+
   policyGet: impl.signin.policyGet.handler(async ({ context }) => {
     const t = tenantContext(context);
     const [situation, row] = await Promise.all([situationOf(t), storedRow(t)]);

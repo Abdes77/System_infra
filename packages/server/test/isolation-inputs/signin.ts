@@ -1,6 +1,14 @@
 // Isolation inputs of `signin.*` (docs/design/part-05.md 5.2, case 2): the policy procedures carry
 // no id (the tenant is the host's), so they have only the valid call and the calls on B's host;
 // `sessionsEnd` swaps B's member in for A's, who is no member of A: a plain NOT_FOUND.
+// The account and devices procedures (scope `app`, design 4.6) take no id of a tenant: they act
+// on the caller's own user id from the session. `deviceEnd` names a session id nobody holds (case
+// 13 of cross-cutting.test.ts names another person's); `devicesEndOthers` truly ends every other
+// session of A's owner, so its `prepare` puts them back once the case has finished: the world's
+// sessions of A's owner are used by every later case.
+import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
+import { onTestFinished } from 'vitest';
 import type { ProcedureEntry, ProcedureInputs } from './types.ts';
 
 /** The stored version of A's policy, read by `prepare` before the valid call of `policySet`. */
@@ -25,7 +33,34 @@ const policySet: ProcedureEntry = {
   },
 };
 
+const platformSql = (text: string, params: unknown[] = []) =>
+  withConn('migrator', 'platform', (c) => c.query(text, params));
+
+const devicesEndOthers: ProcedureEntry = {
+  input: () => undefined,
+  swap: {},
+  prepare: async (_call, ids) => {
+    const saved = await platformSql(
+      'select coalesce(json_agg(s), $2::json) as rows from auth.session s where s.user_id = $1::uuid',
+      [ids.ownerId, '[]'],
+    );
+    const rows = JSON.stringify(saved[0]?.rows ?? []);
+    onTestFinished(async () => {
+      await platformSql(
+        `insert into auth.session
+           select * from json_populate_recordset(null::auth.session, $1::json)
+         on conflict do nothing`,
+        [rows],
+      );
+    });
+  },
+};
+
 export const procedures: ProcedureInputs = {
+  'signin.account': { input: () => undefined, swap: {} },
+  'signin.devices': { input: () => undefined, swap: {} },
+  'signin.deviceEnd': { input: () => ({ sessionId: newId() }), swap: {} },
+  'signin.devicesEndOthers': devicesEndOthers,
   'signin.policyGet': { input: () => undefined, swap: {} },
   'signin.policySet': policySet,
   'signin.sessionsEnd': {

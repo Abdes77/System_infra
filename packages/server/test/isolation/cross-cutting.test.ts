@@ -8,7 +8,8 @@
 // Sign-in methods (docs/design/part-05.md 5.2, cases 2 to 12 and 14): the tenant's policy and
 // its procedures (2 to 5), the hand-off that carries the sign-in (6 to 9), the router's host and
 // switch conditions (10), a session without its person's second factor (11), an enrolment-only
-// session (12) and the sign-in options of a host (14).
+// session (12), another person's session named to `signin.deviceEnd` (13) and the sign-in
+// options of a host (14).
 import './faults.ts';
 import { createHash } from 'node:crypto';
 import { PlatformApiError, platformApi, resolveTenant, type SigninProof } from '@erp/db';
@@ -817,6 +818,45 @@ describe('cross-cutting attacks', () => {
     }
     const what = changed(start, await fingerprint(w.b)).filter((k) => k !== 'auth.session');
     expect(what, 'what of tenant B changed besides its new session').toEqual([]);
+  });
+
+  it("signin: 13. signin.deviceEnd with another person's session id: ended false, the session lives", async () => {
+    const start = await fingerprint(w.b);
+    const onApp = { host: w.a.ownerApp.host, cookie: w.a.ownerApp.cookie };
+    const idOf = async (cookie: string): Promise<string> => {
+      const [row] = await withConn('migrator', 'platform', (c) =>
+        c.query('select id::text as id from auth.session where token = $1', [tokenOf(cookie)]),
+      );
+      return String(row?.id);
+    };
+    // B's owner's session on B, and a session of the dual member on A: neither is A's owner's.
+    const dualOnA = await signInAs(w.dual.email, w.a.ids.host);
+    const others = [
+      { id: await idOf(w.b.owner.cookie), place: { host: w.b.ids.host, cookie: w.b.owner.cookie } },
+      { id: await idOf(dualOnA.cookie), place: { host: w.a.ids.host, cookie: dualOnA.cookie } },
+    ];
+    const listed = await callAs(app, onApp, 'signin.devices');
+    expect(listed.status, JSON.stringify(listed.data)).toBe(200);
+    expect(leaksOf(listed.data, w.b)).toEqual([]);
+    const ids = (listed.data as { devices: { id: string }[] }).devices.map((d) => d.id);
+    for (const other of others) {
+      expect(ids, "another person's session is not listed").not.toContain(other.id);
+      for (const spelling of [other.id, other.id.toUpperCase()]) {
+        const answer = await callAs(app, onApp, 'signin.deviceEnd', { sessionId: spelling });
+        expect(answer, spelling).toEqual({ status: 200, data: { ended: false } });
+      }
+      expect((await callAs(app, other.place, 'me.get')).status, 'the session lives').toBe(200);
+    }
+    // Control: A's owner ends a session of their own.
+    const spare = await signInAs(w.a.ownerEmail, w.a.ownerApp.host);
+    const own = await callAs(app, onApp, 'signin.deviceEnd', {
+      sessionId: await idOf(spare.cookie),
+    });
+    expect(own).toEqual({ status: 200, data: { ended: true } });
+    expect(
+      (await callAs(app, { host: spare.host, cookie: spare.cookie }, 'tenants.mine')).status,
+    ).toBe(401);
+    expect(changed(start, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });
 
   it("signin: 14. GET /api/signin/options?workspace=<B's host> on A's host answers for A", async () => {

@@ -4,6 +4,8 @@
 // the race with a sign-in, the outbox handler after a stop between commit and apply, and ending a
 // member's sessions. Last, a table: the SQL `signin_sessions_apply_policy` keeps and deletes
 // exactly the sessions the TypeScript `satisfies` says, for every kind of session and policy.
+// Then the person's own account and devices on the platform address (`signin.account`,
+// `signin.devices`, `signin.deviceEnd`, `signin.devicesEndOthers`; step T05S11).
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, withConn } from '@erp/db/testing';
@@ -717,5 +719,268 @@ describe('the SQL apply and the TypeScript satisfies agree', () => {
       keepToken: 'keep',
       dryRun: false,
     });
+  });
+});
+
+// The person's own credentials and devices on the platform address (design 2.2, 4.6, 5.5; step
+// T05S11). The person is `plain`'s mover, the other person `plain`'s limited member: no case
+// above touches either.
+describe('account and devices on the platform address', () => {
+  let person: Workspace['mover'];
+  let otherPerson: Workspace['mover'];
+  let onApp: TestSession;
+  let otherOnApp: TestSession;
+  let workspaceName = '';
+  const mine = (path: string, input?: unknown) => call(onApp, appHost, path, input);
+  const secrets = {
+    passwordHash: `hash-${newId()}`,
+    accessToken: `access-${newId()}`,
+    publicKey: `public-key-${newId()}`,
+    credentialId: `credential-${newId()}`,
+    totpSecret: `totp-${newId()}`,
+  };
+  const passkeyId = newId();
+  const otherPasskeyId = newId();
+
+  /** Every token of a person's sessions as stored. */
+  const tokensOf = async (userId: string): Promise<string[]> =>
+    (await sql('select token from auth.session where user_id = $1::uuid', [userId])).map((r) =>
+      String(r.token),
+    );
+  const idOf = async (session: TestSession): Promise<string> =>
+    String((await sessionOf(session.cookie))?.id);
+  /** No value of the answer holds a token, a key or a secret. */
+  const expectNoSecret = async (data: unknown) => {
+    const text = JSON.stringify(data);
+    for (const token of [
+      ...(await tokensOf(person.userId)),
+      ...(await tokensOf(otherPerson.userId)),
+    ]) {
+      expect(text).not.toContain(token);
+    }
+    for (const [name, value] of Object.entries(secrets)) expect(text, name).not.toContain(value);
+    expect(text).not.toMatch(/"token"|"secret"|"publicKey"|"credentialID"|"password":"/);
+  };
+  /** A support session of the person on `plain`, as a support sign-in writes it. */
+  const supportSession = async (): Promise<string> => {
+    const id = newId();
+    await sql(
+      `insert into auth.session (id, expires_at, token, created_at, updated_at, user_id, tenant_id,
+         support_staff_id, host, methods, authenticated_at)
+       values ($1::uuid, now() + interval '1 hour', $2, now(), now(), $3::uuid, $4::uuid,
+         $5::uuid, $6, array['support'], now())`,
+      [id, `support-${newId()}`, person.userId, plain.tenantId, newId(), plain.host],
+    );
+    return id;
+  };
+
+  beforeAll(async () => {
+    person = plain.mover;
+    otherPerson = plain.members.limited;
+    [onApp, otherOnApp] = await Promise.all([
+      signInAs(person.email, appHost),
+      signInAs(otherPerson.email, appHost),
+    ]);
+    const [row] = await sql('select name from platform.tenants where id = $1::uuid', [
+      plain.tenantId,
+    ]);
+    workspaceName = String(row?.name);
+    await sql(
+      `insert into auth.account (id, account_id, provider_id, user_id, password, access_token,
+         created_at, updated_at)
+       values ($1::uuid, $2::uuid::text, 'credential', $2::uuid, $3, null, now(), now()),
+              ($4::uuid, $5, 'microsoft', $2::uuid, null, $6, now(), now()),
+              ($7::uuid, $8, 'google', $9::uuid, null, $6, now(), now())`,
+      [
+        newId(),
+        person.userId,
+        secrets.passwordHash,
+        newId(),
+        `ms-${newId()}`,
+        secrets.accessToken,
+        newId(),
+        `g-${newId()}`,
+        otherPerson.userId,
+      ],
+    );
+    await sql(
+      `insert into auth.passkey (id, user_id, name, public_key, credential_id, counter, device_type,
+         backed_up, created_at)
+       values ($1::uuid, $2::uuid, 'Phone', $3, $4, 0, 'multiDevice', true, '2026-12-01T09:00:00Z'),
+              ($5::uuid, $6::uuid, 'Theirs', $3, $7, 0, 'singleDevice', false, now())`,
+      [
+        passkeyId,
+        person.userId,
+        secrets.publicKey,
+        secrets.credentialId,
+        otherPasskeyId,
+        otherPerson.userId,
+        `${secrets.credentialId}-other`,
+      ],
+    );
+    await sql(
+      `insert into auth.two_factor (id, user_id, secret, backup_codes)
+       values ($1::uuid, $2::uuid, $3, 'codes')`,
+      [newId(), otherPerson.userId, secrets.totpSecret],
+    );
+    await sql('update auth."user" set two_factor_enabled = true where id = $1::uuid', [
+      otherPerson.userId,
+    ]);
+    // With an authenticator, the other person's sessions need their second factor to count.
+    for (const session of [otherPerson.session, otherOnApp]) {
+      await setSession(session.cookie, { methods: ['email-code', 'totp'] });
+    }
+  }, 60_000);
+
+  it('signin.account: the address, the deployed methods, each credential fact and fresh; nothing of anyone else', async () => {
+    const answer = await mine('signin.account');
+    expect(answer).toEqual({
+      status: 200,
+      data: {
+        email: person.email,
+        deployed: BUILT,
+        password: true,
+        authenticator: false,
+        providers: ['microsoft'],
+        passkeys: [
+          {
+            id: passkeyId,
+            name: 'Phone',
+            createdAt: '2026-12-01T09:00:00.000Z',
+            deviceType: 'multiDevice',
+            backedUp: true,
+          },
+        ],
+        fresh: true,
+      },
+    });
+    await expectNoSecret(answer.data);
+    // The other person sees only their own: Google, an authenticator, their passkey.
+    const theirs = await call<{
+      providers: string[];
+      authenticator: boolean;
+      passkeys: { id: string }[];
+    }>(otherOnApp, appHost, 'signin.account');
+    expect(theirs.data).toMatchObject({
+      providers: ['google'],
+      authenticator: true,
+      password: false,
+    });
+    expect(theirs.data.passkeys.map((p) => p.id)).toEqual([otherPasskeyId]);
+    await expectNoSecret(theirs.data);
+  });
+
+  it('signin.account: fresh is false for a sign-in older than 15 minutes; deployed is empty while dormant', async () => {
+    const late = await signInAs(person.email, appHost);
+    await setSession(late.cookie, { agoSeconds: 16 * 60 });
+    const old = await call<{ fresh: boolean }>(late, appHost, 'signin.account');
+    expect(old.status).toBe(200);
+    expect(old.data.fresh).toBe(false);
+    vi.stubEnv('SIGNIN_METHODS', '');
+    try {
+      const dormantAnswer = await call<{ deployed: string[] }>(late, appHost, 'signin.account');
+      expect(dormantAnswer.data.deployed).toEqual([]);
+    } finally {
+      vi.stubEnv('SIGNIN_METHODS', BUILT.join(','));
+    }
+    expect(await mine('signin.deviceEnd', { sessionId: await idOf(late) })).toEqual({
+      status: 200,
+      data: { ended: true },
+    });
+  });
+
+  it('signin.devices: the person’s own sessions by id with host, workspace and current; no support session, no token', async () => {
+    const support = await supportSession();
+    const answer = await mine('signin.devices');
+    expect(answer.status).toBe(200);
+    const devices = (answer.data as { devices: Record<string, unknown>[] }).devices;
+    const ids = devices.map((d) => d.id);
+    const own = [await idOf(onApp), await idOf(person.session)];
+    expect([...ids].sort()).toEqual([...own].sort());
+    expect(ids).not.toContain(support);
+    const here = devices.find((d) => d.id === own[0]);
+    expect(here).toMatchObject({
+      host: appHost,
+      workspace: null,
+      current: true,
+      methods: ['email-code'],
+    });
+    const there = devices.find((d) => d.id === own[1]);
+    expect(there).toMatchObject({ host: plain.host, workspace: workspaceName, current: false });
+    for (const d of devices) {
+      expect(Object.keys(d).sort()).toEqual([
+        'createdAt',
+        'current',
+        'expiresAt',
+        'host',
+        'id',
+        'lastActiveAt',
+        'methods',
+        'userAgent',
+        'workspace',
+      ]);
+    }
+    await expectNoSecret(answer.data);
+    // The other person's list holds none of the person's sessions.
+    const theirs = await call<{ devices: { id: string }[] }>(otherOnApp, appHost, 'signin.devices');
+    expect(theirs.data.devices.map((d) => d.id)).not.toContain(own[0]);
+    expect(theirs.data.devices.map((d) => d.id)).not.toContain(own[1]);
+    await sql('delete from auth.session where id = $1::uuid', [support]);
+  });
+
+  it("signin.deviceEnd: another person's session ends nothing; the person's own other session ends", async () => {
+    const theirs = await idOf(otherPerson.session);
+    for (const sessionId of [theirs, theirs.toUpperCase(), await idOf(otherOnApp), 'not-an-id']) {
+      const answer = await mine('signin.deviceEnd', { sessionId });
+      expect(answer, sessionId).toEqual({ status: 200, data: { ended: false } });
+    }
+    expect((await call(otherPerson.session, plain.host, 'me.get')).status).toBe(200);
+    expect((await call(otherOnApp, appHost, 'tenants.mine')).status).toBe(200);
+    // A support session of the person is no device of theirs either.
+    const support = await supportSession();
+    expect(await mine('signin.deviceEnd', { sessionId: support })).toEqual({
+      status: 200,
+      data: { ended: false },
+    });
+    expect(await sql('select 1 from auth.session where id = $1::uuid', [support])).toHaveLength(1);
+    await sql('delete from auth.session where id = $1::uuid', [support]);
+    // Control: the person signs another device out.
+    const spare = await signInAs(person.email, appHost);
+    expect(await mine('signin.deviceEnd', { sessionId: await idOf(spare) })).toEqual({
+      status: 200,
+      data: { ended: true },
+    });
+    expect((await call(spare, appHost, 'tenants.mine')).status).toBe(401);
+    expect((await mine('signin.devices')).status).toBe(200);
+  });
+
+  it('signin.devicesEndOthers: ends the other sessions, keeps this one and the support sessions; nobody else is touched', async () => {
+    const support = await supportSession();
+    const another = await signInAs(person.email, appHost);
+    const otherTokens = await tokensOf(otherPerson.userId);
+    const answer = await mine('signin.devicesEndOthers');
+    expect(answer).toEqual({ status: 200, data: { ended: 2 } });
+    expect((await call(another, appHost, 'tenants.mine')).status).toBe(401);
+    expect((await call(person.session, plain.host, 'me.get')).status).toBe(401);
+    expect((await mine('tenants.mine')).status).toBe(200);
+    expect(await sql('select 1 from auth.session where id = $1::uuid', [support])).toHaveLength(1);
+    expect((await tokensOf(otherPerson.userId)).sort()).toEqual(otherTokens.sort());
+    const left = (await mine('signin.devices')).data as { devices: { current: boolean }[] };
+    expect(left.devices).toEqual([expect.objectContaining({ current: true })]);
+    await sql('delete from auth.session where id = $1::uuid', [support]);
+  });
+
+  it('the four answer 404 on a workspace host and 401 without a session', async () => {
+    const calls: [string, unknown][] = [
+      ['signin.account', undefined],
+      ['signin.devices', undefined],
+      ['signin.deviceEnd', { sessionId: newId() }],
+      ['signin.devicesEndOthers', undefined],
+    ];
+    for (const [path, input] of calls) {
+      expect((await call(otherPerson.session, plain.host, path, input)).status, path).toBe(404);
+      expect(((await app.as(null, appHost).call(path, input)) as Answer).status, path).toBe(401);
+    }
+    expect((await call(otherPerson.session, plain.host, 'me.get')).status).toBe(200);
   });
 });

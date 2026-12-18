@@ -137,7 +137,8 @@ describe('the classification of the contract', () => {
       comments.list print.templates print.preview print.emailPreview print.outputGet
       print.outputList print.outputDownload inbox.settings.get
       inbox.channels.list inbox.conversations.list inbox.conversations.get inbox.messages.list
-      inbox.leads.list inbox.leads.timeline signin.policyGet`.split(/\s+/);
+      inbox.leads.list inbox.leads.timeline signin.policyGet
+      signin.account signin.devices`.split(/\s+/);
     for (const name of reads) expect(effectOf[name], name).toBe('read');
     expect(effectOf['ai.ask']).toBe('spend');
     for (const p of all) {
@@ -248,16 +249,30 @@ describe('the read-only stage', () => {
 });
 
 describe('app-scope procedures', () => {
-  it("signup.*, tenants.mine and tenants.handoff follow no tenant's stage", async () => {
+  it("signup.*, tenants.mine, tenants.handoff and the account and devices procedures follow no tenant's stage", async () => {
     expect(appScope.map((p) => p.name).sort()).toEqual(
-      ['signup.start', 'signup.status', 'tenants.handoff', 'tenants.mine'].sort(),
+      [
+        'signup.start',
+        'signup.status',
+        'tenants.handoff',
+        'tenants.mine',
+        'signin.account',
+        'signin.devices',
+        'signin.deviceEnd',
+        'signin.devicesEndOthers',
+      ].sort(),
     );
-    const session = await signInAs(ws.members.admin.email, APP_HOST);
+    // The mover, whom no other case here uses: `signin.devicesEndOthers` ends their other sessions.
+    const session = await signInAs(ws.mover.email, APP_HOST);
+    const inputs: Record<string, unknown> = {
+      'tenants.handoff': { tenantId: ws.tenantId },
+      'signin.deviceEnd': { sessionId: newId() },
+    };
     for (const stage of BILLING_STAGES) {
       await setStage(ws.tenantId, stage);
       const app = testApp();
       for (const p of appScope) {
-        const input = p.name === 'tenants.handoff' ? { tenantId: ws.tenantId } : undefined;
+        const input = inputs[p.name];
         const res = await app.as(session, APP_HOST).call(p.name, input);
         expect(STAGE_CODES, `${stage} ${p.name}`).not.toContain(codeOf(res.data));
         expect(res.status, `${stage} ${p.name}`).not.toBe(402);
