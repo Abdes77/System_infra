@@ -2780,3 +2780,5 @@ T02BS16: catalog key records.count.capped is "{{count}}+" (double braces as the 
 - T09DS06: the documents are written from the code as built: the error table lists the ten `ERROR_CODES` of `errors.ts` with the statuses of `v1.json`; `RATE_LIMITED` and `QUOTA_EXCEEDED` are described as arriving with T06C and T09A and are not in `v1.json` yet.
 - T09DS06: the HOWTO "After merging main" item is number 6 and the RUNBOOK release item is number 7, after the existing items, so no existing line changed.
 - T09DS06: the BUILD_REPORT readings come from `docs/acceptance/suites.json` (last gate run of T09DS05); no step review was dropped (`autobuild/state.json`).
+- T09D session (chain B): `plan.models` is haiku, sonnet, opus; no Fable in this run, so the plan's completeness critic ran on Opus at high and is owed a Fable look (`autobuild/FABLE_OWED.md`).
+- T09D session (chain B): one plan-review round (three Opus critics, 25 findings applied); the planner's corrections kept as `autobuild/archive/T09D/PLAN_NOTES.md`.
