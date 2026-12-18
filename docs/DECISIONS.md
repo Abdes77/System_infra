@@ -3311,3 +3311,4 @@ TSETS06: `staff.settingPresets.assign` accepts a named preset that has no rows y
 - T12DS02: a type rule's `tags` on a type the schema lacks is dropped by the expansion (no field of the schema carries it), and a malformed `fields` beside a tag that matches is replaced by the tag entries alone (stricter than ignoring it).
 - T12DS02: `coverIssues` of an unexpanded role still reports `grant` issues as always; a role that allows no action and has no grant gives no issue (it gives nothing even when expanded), so "never empty" holds for every role that allows something.
 - T12DS02: the computed-field case of `tags.test.ts` builds its schema with `withComputedTags` of `@erp/records/model` (what `toSchemaView` calls), keeping the test free of `@erp/config`.
+- T12DS02: (review) `expandTagRules` gives a type or field id that occurs twice in the schema the union of their tags, so the expansion covers every tagged field whichever definition a reader takes (fail closed).

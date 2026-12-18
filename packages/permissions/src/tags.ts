@@ -89,17 +89,20 @@ function expandRule(
  * Pure: the arguments are not changed, and equal input gives deep-equal output.
  */
 export function expandTagRules(roles: readonly RoleDef[], schema: SchemaView): RoleDef[] {
-  // The effective tags per type and field, read once for every role.
+  // The effective tags per type and field, read once for every role. A type or field id that
+  // occurs twice gets the union of their tags: whichever definition a reader takes, its tagged
+  // fields are covered (stricter, fail closed).
   const byType = new Map<string, Map<string, readonly string[]>>();
   for (const type of isObject(schema) && Array.isArray(schema.types) ? schema.types : []) {
     if (!isObject(type) || typeof type.id !== 'string' || !Array.isArray(type.fields)) continue;
-    const fields = new Map<string, readonly string[]>();
+    const fields = byType.get(type.id) ?? new Map<string, readonly string[]>();
     for (const field of type.fields) {
       if (!isObject(field) || typeof field.id !== 'string' || !Array.isArray(field.tags)) continue;
       const tags = field.tags.filter((t): t is string => typeof t === 'string');
-      if (tags.length > 0) fields.set(field.id, tags);
+      if (tags.length > 0)
+        fields.set(field.id, [...new Set([...(fields.get(field.id) ?? []), ...tags])]);
     }
-    if (!byType.has(type.id)) byType.set(type.id, fields);
+    byType.set(type.id, fields);
   }
 
   return roles.map((given) => {

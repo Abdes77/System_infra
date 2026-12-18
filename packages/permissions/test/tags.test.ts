@@ -213,6 +213,35 @@ describe('expandTagRules (§1.4)', () => {
     });
   });
 
+  it('a type or field id that occurs twice in the schema gets the union of their tags', () => {
+    const schema = {
+      types: [
+        { id: CONTACT, key: 'contact', storage: 'json', fields: [field('101', 'name')] },
+        {
+          id: CONTACT,
+          key: 'contact',
+          storage: 'json',
+          fields: [field('101', 'name', ['personal']), field('103', 'salary', ['financial'])],
+        },
+        {
+          id: DEAL,
+          key: 'deal',
+          storage: 'json',
+          fields: [field('201', 'amount', ['financial']), field('201', 'amount', ['secret'])],
+        },
+      ],
+    } as SchemaView;
+    const r = role(
+      'd',
+      { [CONTACT]: ALL, [DEAL]: ALL },
+      { personal: 'hidden', secret: 'readonly' },
+    );
+    expect(fieldsOf(r, schema)).toEqual({
+      [CONTACT]: { [NAME]: 'hidden' },
+      [DEAL]: { [AMOUNT]: 'readonly' },
+    });
+  });
+
   it('is pure: no tag rules left, the arguments unchanged, equal input deep-equal output', () => {
     const roles = deepFreeze([
       role(
