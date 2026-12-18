@@ -225,6 +225,10 @@ are **done by Claude at go-live with the stored key**, not by you, except where 
    - Confirm: item 9.T05-1 passes.
 2.T05-2 (from T05S16, track T05) **Microsoft sign-in.** In Microsoft Entra: an app registration for accounts in any organisational directory and personal Microsoft accounts; redirect address (web) `https://app.vanyretechnologies.com/api/auth/callback/microsoft`; under token configuration add the optional ID-token claims `email`, `verified_primary_email` and `verified_secondary_email`; a client secret (note its end date and renew it before); publisher verification. Result: `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` (item 5.T05-1).
    - Confirm: item 9.T05-2 passes.
+2.T19A-1 (from T19AS13, track T19A) **Cloudflare account with Workers for Platforms** for staff scripts (decision
+   018). Open a Cloudflare account, subscribe to Workers for Platforms (about $25 a month) and create the dispatch
+   namespace `erp-scripts` (item 9.T19A-2 deploys into it). Yes to spend: owner.
+   - Confirm: the dashboard lists the namespace `erp-scripts`.
 
 ## 3. Database roles and the direct URL for migrations
 
@@ -389,6 +393,15 @@ explains each one in one line. Make each secret fresh, for example with
      Alert emails go through the platform's email account (item 2.4, Resend). The live email was not
      checked in the build: after setting it, stop the staff worker for 6 minutes (the `worker_down` alert)
      and see the message arrive.
+
+5.T19A-3 (from T19AS13, track T19A) **Variables of the script sandbox.** Create a Cloudflare API token limited to
+   "Workers Scripts: Edit" on the account of item 2.T19A-1. Set, in the client project, the admin project and the
+   worker host (each its own project's form): `SCRIPT_SANDBOX=cloudflare`, `CF_ACCOUNT_ID`, `CF_API_TOKEN` (a secret),
+   `CF_DISPATCH_NAMESPACE=erp-scripts`, `SCRIPT_DISPATCH_URL` (the dispatch Worker's address) and
+   `SCRIPT_DISPATCH_SECRET` (a secret, at least 32 bytes, for example `openssl rand -base64 48`; the dispatch Worker
+   holds the same value, item 9.T19A-2). Without `SCRIPT_SANDBOX` every script run fails closed with
+   `sandbox_unavailable`.
+   - Confirm: `pnpm test:live scripts` (item 9.T19A-2) passes with these values.
 
 5.TKNW-1 (from TKNWS13b, track TKNW) **Crawler information page (optional).** Set `KNOWLEDGE_CRAWL_INFO_URL` in the
    worker's environment to a public page that describes the crawler (who runs it, how to ask for exclusion). When
@@ -639,6 +652,26 @@ Each needs an account from item 2. The commands run from a computer with the rep
    it logs in over both, sends the mailbox one message and reads it with the email poll. Skipped in the
    build because no mailbox exists.
    - Confirm: the command passes.
+9.T19A-2 (from T19AS13, track T19A) **Deploy the two script Workers.** Deploy `tools/script-sandbox/cloudflare/outbound.mjs`
+   and `dispatch.mjs` with Wrangler as `tools/script-sandbox/cloudflare/README.md` says; set the dispatch Worker's secret
+   `SCRIPT_DISPATCH_SECRET` to the value of item 5.T19A-3; turn Workers Logs off for both Workers and for the namespace
+   `erp-scripts` (decision 018: the provider keeps no console output). While there, look at the Cloudflare `cf` fetch
+   options (`resolveOverride`) a script may pass: the live check should show a call to another host refused with them too.
+   Skipped in the build because no Cloudflare account exists.
+   - Confirm: `pnpm test:live scripts` passes.
+9.T19A-4 (from T19AS07, track T19A) **Cloudflare vendor facts and the script sandbox's request shapes.** Re-read
+   decision 018's vendor facts (Workers for Platforms prices, CPU, memory and request limits, whether Dynamic
+   Workers left beta) and write the date you checked them in the decision record. The build verified the request
+   shapes of `packages/script-sandbox/src/cloudflare.ts` (the PUT and DELETE path under
+   `/accounts/<id>/workers/dispatch/namespaces/<namespace>/scripts/<name>`, the `metadata` part with
+   `main_module`, `compatibility_date`, `observability.enabled` false and `logpush` false, one part per module of
+   type `application/javascript+module`) against Cloudflare's own published code, the npm packages `cloudflare`
+   7.5.0 and `wrangler` 4.175.0, not against a live account and not against Cloudflare's documentation pages
+   (not reachable from the build). After items 1 to 3 of this part, set `CF_ACCOUNT_ID`, `CF_API_TOKEN`,
+   `CF_DISPATCH_NAMESPACE`, `SCRIPT_DISPATCH_URL` and `SCRIPT_DISPATCH_SECRET` on your computer and run
+   `pnpm test:live scripts`: it deploys a script that returns a constant, runs it, runs one that tries another
+   host, and removes both. Skipped in the build because no Cloudflare account exists.
+   - Confirm: the command passes, and the Workers Logs of the namespace show no console output of the scripts.
 
 9.23 (from T10AS15) **Look at the template samples.** Run `pnpm print:samples` and open
    `.tmp/print-samples/template-*.pdf` (English and Arabic): the invoice-like and the other template
@@ -902,6 +935,9 @@ runs no online steps.
    - Confirm: a customer with the key calls `comments.list` on a record they can open and gets an answer; one without it gets `NOT_FOUND`.
 12.T05-1 (from T05S16, track T05) **Switch the sign-in methods on.** Set `SIGNIN_METHODS=password,passkey,totp,google,microsoft` in the client project (item 5.T05-1), redeploy, then give tenant number one the feature keys `signin.methods` and `signin.policy` in the admin app, try every method (item 9.T05-1, 9.T05-2, and a passkey on a phone and a laptop), then add the keys to the plans that should have them. New keys start off. Never remove `totp` from `SIGNIN_METHODS` afterwards once anyone has enrolled (`docs/RUNBOOK.md`).
    - Confirm: you signed in with each method on tenant number one; the sign-in screens themselves wait for your mockups (`autobuild/UI_DEFERRED.md`, track T05 rows), so use the API routes until then.
+
+- Before live updates are switched on: run `pnpm kpi:feed --gate` against staging, then add `changes.feed` to the plans in the admin app (Plans).
+
 12.T07D-1 (from T07DS17; Claude at go-live, not owner work) **Put `records.formulas` in the plans**: the key starts off and is in no plan; Claude adds it at go-live as a staff-app setting (owner rule: the owner gives only keys and the spending yes).
    Add it to a plan in `tools/seed/platform.mjs` (or grant it to one customer in the admin app, item
    12.13). The formula editor and the builder forms are not built yet (`autobuild/UI_DEFERRED.md`),

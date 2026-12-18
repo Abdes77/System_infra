@@ -1011,6 +1011,45 @@ A procedure that needs this names no new feature key by itself, but add a case t
 call with a session whose `authenticatedAt` is older than the window gets `SIGNIN_REQUIRED`, one
 with a fresh session succeeds. Never compute the age from request input.
 
+## Write and run a script locally
+
+A staff script is a TypeScript module whose default export is `async (ctx) => output`; it imports nothing but
+`import type { ... } from '@erp/script-sdk'`. Examples that are type-checked: `packages/script-sdk/examples/`
+(`summarise.ts`, `create-record.ts`, `call-connector.ts`, `rows.ts`).
+
+1. Set `SCRIPT_SANDBOX=local`, `APP_ENV=development` and, if you want another folder than `.tmp/script-sandbox`,
+   `SCRIPT_SANDBOX_DIR`. The stand-in is not a security boundary (a script can reach any host, for example through
+   `process.getBuiltinModule`) and `sandboxFromEnv()` throws `ScriptSandboxConfigError` when `APP_ENV` is not
+   `development` or `test` or `VERCEL_ENV` is a deployment: it never runs in production.
+2. Compile: `const out = compileScript(source)` (from `@erp/script-sandbox`). It returns diagnostics or the compiled
+   JavaScript. The codes a script is refused with: `import_not_allowed`, `dynamic_import`, `export_shape`,
+   `eval_not_allowed`, `too_large` and `syntax`; each has a line and a column (UTF-16 units).
+3. Deploy and run with the stand-in: `const sandbox = sandboxFromEnv()` (or `createLocalSandbox({ dir })` from
+   `@erp/script-sandbox/testing`, in tests only), `await sandbox.deploy(deploymentName(versionId), js)`, then
+   `await sandbox.run({ name, input, token, apiBase, limits: effectiveLimits({}), run })`. The answer has `status`
+   (`ok`, `error`, `timeout`, `limit`), `output`, `logs`, `calls` and `wallMs`. `packages/script-sandbox/test/examples.test.ts`
+   does all of this with a fake platform API (`packages/script-sdk/test/fake-api.ts`); copy from it.
+4. Remove with `sandbox.remove(name)`. Without `SCRIPT_SANDBOX` every run fails with `sandbox_unavailable`.
+
+The hosted sandbox (`SCRIPT_SANDBOX=cloudflare`) is set up by the owner: `docs/HUMAN_TODO.md`, items 2.T19A-1,
+5.T19A-3 and 9.T19A-2.
+
+## Send a feed subject
+
+A subject tells open browsers that something other than a record changed (for example a
+notification), so they can re-read it within about 15 seconds.
+
+1. Add `feed: { subject, userId? }` to the event you give `commitChange`, next to `topic` and
+   `payload`. `subject` matches `^[a-z][a-z0-9_.]{0,39}$` (lower case, digits, `_` and `.`). With
+   `userId` (a UUID) only that user's browsers hear it; without, everyone's in the tenant. A
+   malformed `feed` throws `InvalidChangeError` and the whole change is refused. The subject row
+   is written in the same transaction as the change, and holds no payload.
+2. `feed.all` is reserved: it makes every browser of the tenant re-read everything (the tenant
+   restore writes it). Do not send it from other code.
+3. In the browser listen with `useFeedSubject(subject, onChange)` from `@erp/runtime`; it calls
+   `onChange` when an answer lists the subject (or `feed.all`), and not after unmount. `onFeed`
+   gives every answer. Nothing is heard unless the tenant has the key `changes.feed`.
+
 ## Switch on AI replies for a channel
 
 The AI answers only where the tenant has the feature, the AI is switched on in its settings, and the channel's mode allows it. Do the steps in this order.
@@ -1023,6 +1062,7 @@ The AI answers only where the tenant has the feature, the AI is switched on in i
 6. **STOP and START.** A customer who writes one of the `optOut.stopWords` (default includes STOP) gets one confirmation and no more AI replies; one of the `startWords` (START) lifts it.
 
 Test it with the test channel (`inbox.test.receive`); no model account is needed in tests, they use the AI SDK's mock model.
+
 ## Evaluate an AI feature with @erp/ai-evals
 
 1. Bot: write a `BotPort` (`{ label, reply({ scenario, conversation, now }) }` returning `{ text, actions, facts?, outcome? }`) that calls the feature. It lives in a server test folder (for example `packages/server/test/<feature>/eval/`), because `@erp/ai-evals` cannot import the server.

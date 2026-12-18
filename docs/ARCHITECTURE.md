@@ -28,6 +28,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/jobs` | the job registry, queueing, dispatcher, runner, schedules, rebuild, drain pass and worker loop (track T02A, section 20) | server |
 | `packages/regions` | signed messages between the control plane and the regions (track TS7D, design part 31, 2.21): `signEnvelope` and `verifyEnvelope` (with `expectFrom`), `sendEnvelope`, `readLimited`, `MemorySeenStore`, `generateKeyPair`, `loadPrivateKey`, `loadPublicKeys`, `pnpm regions:keygen`; `tenantId` is null for a region-wide message | server (nothing imports it until TS7E) |
 | `apps/worker` | the client job worker, `pnpm worker`; the staff worker is `apps/admin/server/worker.ts` (track T02A, section 20.7) | a long-running Node process |
+| `packages/script-sdk`, `packages/script-sandbox` | the types a staff script is written against and the runtime files that run it (`script-sdk`); the script compiler, the run limits and the sandboxes, local and Cloudflare (`script-sandbox`) (track T19A, "Staff scripts" below) | types: both; `script-sdk/runtime` and `script-sandbox`: server only |
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
 
 ## 2. Dependency rules
@@ -105,6 +106,11 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/einvoice` imports nothing and has no dependency; only `server` may import it; it is server-only,
   so, like `egress`, `apps/client` and `apps/admin` may not (`serverOnly` in `.dependency-cruiser.cjs`,
   track T15X); no package imports it yet (track T15S is the first).
+- `@erp/script-sdk` imports no workspace package; any folder may import its types (`import type ... from
+  '@erp/script-sdk'`); only `packages/script-sandbox` imports its runtime (`@erp/script-sdk/runtime` and the
+  files of `packages/script-sdk/runtime/`; the named rule `script-sdk-runtime-only-sandbox`). Only `packages/server`
+  and `packages/server-admin` import `@erp/script-sandbox`; `@erp/script-sandbox/testing` (the local stand-in) only
+  tests and development tools; `child_process` is used only in `packages/script-sandbox/src/local.ts` (track T19A).
 - `packages/ai-evals` is the AI evaluation toolkit: it imports only `@erp/print/html` (for escaping in its
   HTML report) and the `ai` and `zod` packages, and no other workspace package, no database and no
   network; it is server-only like `egress` (`serverOnly` in `.dependency-cruiser.cjs`, track TEVL).
@@ -226,6 +232,12 @@ times. A partial unique index `tenant_restore_runs_open_idx` allows one open run
 `erp_admin` holds `select, insert, update`, `erp_client` nothing; `deleteTenant` removes the
 tenant's rows and refuses (`restore_open`) while a run is open.
 
+Track T19A (part 19): six platform tables (migration `1900_scripts.sql`): `platform.scripts`,
+`platform.script_versions`, `platform.script_tenant_policy`, `platform.script_settings`,
+`platform.script_deployments` and `platform.script_operations`; written by the staff API only. Section
+"Staff scripts" says what each holds. Migrations `1901_script_api.sql` (two functions of `platform_api`) and
+`tenant/1910_script_invocations.sql` (`tenant.script_invocations`) go with them.
+
 ### Narrow functions (`platform_api`, `SECURITY DEFINER`, fixed `search_path`)
 
 The whole list the client role may execute. Arguments are named `p_<name>` in SQL (a plain
@@ -305,6 +317,10 @@ Functions added by track T01A (design part 1, sections 2 and 3.1; each `SECURITY
   `docs/THREAT_MODEL.md`, rows CF-1 to CF-9, pinned by
   `packages/server/test/isolation/client-functions.test.ts`.
 
+Track T19A: `platform_api.script_run_target(tenantId, scriptId, key)` and
+`platform_api.scripts_of_tenant(tenantId)` (migration `1901_script_api.sql`) are the tenant side's only reads of
+scripts; neither returns code.
+
 ### Tenant tables (`tenant`)
 
 Every table has `tenant_id uuid` as the first primary-key column, row-level security enabled
@@ -376,6 +392,9 @@ not the call's (`wrong_tenant`). Rows travel as `jsonb` from `to_jsonb` on the s
 `jsonb_populate_recordset` live and are never parsed in JavaScript, so big integers, numerics,
 times, `bytea` and JSON keep their exact value. `packages/db/test/restore/functions.test.ts`
 proves the refusals and a round trip of every column type.
+
+Track T19A: `tenant.script_invocations` (migration `1910_script_invocations.sql`) holds one row per run of a
+staff script, written through `commitChange`.
 
 ### IDs, money, time
 
@@ -1654,6 +1673,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `push` (feature `notifications.push`) | `subscribe`, `unsubscribe` (the caller's own devices only; an endpoint is stored only on a host of `PUSH_HOSTS` whose addresses are public, else `VALIDATION` code `push_host`, and only with the VAPID variables set, else `push_off`; an endpoint another member registered moves to the caller; a support session is refused with `FORBIDDEN`) |
 | `comments` (feature `records.comments`) | `list`, `create`, `edit`, `remove` (only when the record store's `get` answers the record for the caller, else `NOT_FOUND`; `edit` by the author, `remove` by the author or grant `customize`; a support session writes nothing) |
 | `billing` (lock-exempt) | `status`, `portal` |
+| `changes` (feature `changes.feed`, no grant) | `since` (track T06A, docs/design/part-06.md 2.2, 2.5, 4.1: `{ cursor }`, at most 120 characters; answers `cursor`, `reset`, `all`, `types` (per record type the caller may read, the changed ids `getMany` of the caller's own store returned, at most 200, with `partial`), `subjects`, `permissionsVersion`, `configVersion` and `pollSeconds`; `packages/server/src/feed/`) |
 | `connections` (feature `connectors.core`, grant `config.edit.workflows`) | `types`, `list`, `create`, `update`, `remove`, `test`, `calls` |
 | `connections` (feature `connectors.oauth`, grant `config.edit.workflows`) | `oauth.start`, `oauth.status` (track TOAU, TOAUS04: `oauth.start` takes `connectionId` and answers `{ url }`, the vendor's authorize URL with PKCE S256 and a one-time state whose SHA-256 alone is stored in `platform.oauth_states` with the verifier, the starter and the request's host sealed for that hash; `NOT_FOUND` for no connection of the tenant, `VALIDATION` at `connectionId`: `oauth_off`, `oauth_flow`, `connector_off` (also `connectors.core` or the connector's own key off), `connection_disabled`, `oauth_not_configured`, `secrets_unavailable`, `oauth_state_limit`; `oauth.status` answers `oauth`, `flow`, `connected`, `expiresAt`, `scopes`, `connectedAt`, `refreshedAt`, `refreshFailedAt`, `refreshFailedCode`, never a token) |
 | `workflows` (feature `workflows.core`, grant `config.edit.workflows`) | `check` (`id`, `body`; `{ issues, features }`) |
@@ -5111,6 +5131,184 @@ shaped as before stay valid.
 admin passkey button, catalog texts, browser specs): `autobuild/UI_DEFERRED.md`, the T05 rows. The
 procedures and routes they call exist and are tested at API level.
 
+## Staff scripts: sandbox, SDK and tables (track T19A)
+
+Track T19A builds what runs a staff script: the types authors use, the runtime, the compiler, two sandboxes and the
+tables. It builds no screen and no staff procedure (those are T19B and T19C). Where the code differs from
+`docs/design/part-19.md`, this section follows the code.
+
+**Packages.** `packages/script-sdk` holds the types (`src/index.ts`: `SDK_VERSION`, `Json`, `ScriptApiError`, the
+context), the four example scripts in `examples/` (type-checked by `pnpm typecheck`), `src/runtime.ts` (`runtimeFiles()`)
+and the runtime files in `runtime/`. `packages/script-sandbox` holds `compileScript`, the limits, `sandboxFromEnv`, the
+local and Cloudflare sandboxes and, at `./testing`, the stand-in for tests. The dependency rules are in section 2.
+
+**The runtime.** `runtime/core.mjs` is plain JavaScript used by both sandboxes, so a test against the stand-in tests the
+code that runs at Cloudflare. It builds `ctx`, wraps `fetch` (the fetch guard: only the run's API base is reachable,
+every call is counted, `redirect: 'manual'` and any 3xx or opaque redirect answer is refused, a call after the run ended
+is refused), captures `console.*` and `ctx.log`, enforces the output size and loads the script with the literal
+`await import('./script.mjs')`. `worker.mjs` is the Workers entry; `node.mjs` the stand-in's entry (one JSON request on
+standard input, one JSON answer on standard output; invalid input answers `bad_request`). `core.d.mts` declares the
+exports of `core.mjs` for TypeScript tests; it is types only and is never uploaded. `worker.mjs` runs one run at a time
+per isolate: a run holds the isolate until it settles or until its `wallMs` plus 1 s has passed (not an endless queue).
+When runs overlap, `core.mjs` restores the global `fetch` and the console only if they still hold its own guard and log
+capture. Module state of an isolate persists between runs of one script version, so nothing secret is kept in it.
+
+**Limits** (`src/limits.ts`): defaults `cpuMs` 200, `wallMs` 10,000, `calls` 50; ceilings 5,000, 15,000 and 200
+(`effectiveLimits` clamps what a version stores); fixed: 128 MB memory, 1 MB input and output, 200 log lines of at most 2
+kB and 16 kB in all, source 100 kB, compiled 200 kB. A run's end is `ok`, `error`, `timeout` or `limit`; limit codes
+include `limit_calls`, `limit_memory` and `output_too_large`.
+
+**The compiler** (`compileScript`, `@swc/core`): refuses with diagnostics `import_not_allowed` (any import but `import type
+... from '@erp/script-sdk'`), `dynamic_import` (`import()`, `require(`), `export_shape` (anything but one `export default`
+of a function), `eval_not_allowed` (`eval`, `Function`), `too_large`, and `syntax` for a parse error; then transforms to
+ES2022. Line and column of each diagnostic are 1-based and counted in UTF-16 code units, for syntax errors too. No type
+check at publish.
+
+**`sandboxFromEnv`** picks one of three kinds from `SCRIPT_SANDBOX`: unset gives `unavailable` (every call fails with
+`SandboxUnavailableError`, code `sandbox_unavailable`: fail closed); `local` gives the stand-in and throws
+`ScriptSandboxConfigError` unless `APP_ENV` is `development` or `test` and `VERCEL_ENV` is unset or `development`;
+`cloudflare` gives the adapter and checks its five variables at the first use, not at construction. An unknown value
+throws. The local stand-in writes `core.mjs`, `node.mjs` and `script.mjs` under `SCRIPT_SANDBOX_DIR/<name>/` and spawns
+Node with the permission flag, `--allow-fs-read` for that folder, a 128 MB heap and a wall-clock kill; it is not a
+security boundary.
+
+**The Cloudflare adapter** (`src/cloudflare.ts`) uploads a version with a PUT to
+`/accounts/<id>/workers/dispatch/namespaces/<namespace>/scripts/<name>` (multipart: `metadata`, `worker.mjs`, `core.mjs`,
+`script.mjs`; Logs and Logpush off), removes it with DELETE (404 is success) and sends each run, signed with
+`SCRIPT_DISPATCH_SECRET` (`x-erp-dispatch`, the format of the webhook signature), to the dispatch Worker. Redirects are
+never followed; 5xx, 429 and network failures are `SandboxUnavailableError`. The Worker sources are in
+`tools/script-sandbox/cloudflare/`: `dispatch.mjs` (checks size and signature, then runs the user Worker with the run's
+limits) and `outbound.mjs` (lets a script reach only its run's own API host); the owner deploys both
+(`docs/HUMAN_TODO.md`, 9.T19A-2). Tests use `packages/script-sandbox/test/fake-dispatch.ts`.
+
+**Tables.** `platform.scripts` and `platform.script_versions` hold scripts and their immutable versions;
+`platform.script_tenant_policy` the per-tenant rules; `platform.script_settings` the platform-wide settings (no tenant
+column); `platform.script_deployments` where a version is deployed; `platform.script_operations` the staff operations
+log. The tenant side reads them only through `platform_api.script_run_target(tenantId, scriptId, key)` and
+`platform_api.scripts_of_tenant(tenantId)`, which never return code. `tenant.script_invocations` holds one row per run; a
+run token (`erps1_...`) is kept as a hash on that row and dies with the run.
+
+**For T19B (hosting the staff side).** `@swc/core` is a native package: a hosted bundle of `@erp/script-sandbox` must keep
+it external (installed beside the bundle, not inlined). `runtimeFiles()` reads the files of `packages/script-sdk/runtime/`
+from next to the package at run time: a bundle must ship those files with it.
+
+Proof: `pnpm test packages/script-sdk packages/script-sandbox tools/script-sandbox` (10.8 s), the suites
+`script-sandbox:compile` and `script-sandbox:limits`, and `pnpm test:live scripts` (needs a Cloudflare account).
+
+## Live updates: the change feed (track T06A)
+
+With the feature key `changes.feed` a browser hears of other people's changes within about 15
+seconds, without a reload and without a read of the tenant database on an idle poll. The key is
+off, in no plan; with it off nothing described here runs in the browser. The tables and the write
+are always there (the log is written for every tenant, so switching the key on needs no backfill).
+
+**Tables (migration `0600_change_feed`).**
+- `tenant.change_log`: one row per record change (`created`, `updated`, `deleted`, `restored`;
+  type id, record id, `version`) or per subject (`kind = 'subject'`, a `subject` text of the form
+  `^[a-z][a-z0-9_.]{0,39}$`, optional `user_id`), with `txid` (the writing transaction's number) and
+  `at`. Never a field value. It is a ring of 16 list partitions in schema `feed_part`, chosen by
+  `feed_part` slot = day number mod 16 (column `slot`, default from the clock). Primary key
+  `(tenant_id, slot, id)`, protected with `tenant_fn.protect`; `erp_client` and `erp_admin` can
+  insert and select, never update or delete.
+- `feed.ticks` (`slot` = hour number mod 4, `txid`, `tenant_id`, `at`): one row per committed
+  change of a tenant, in 4 partitions. It has no tenant-isolating row-level security on reading, on
+  purpose: the process reads the heads of every tenant of a database in one statement with no
+  tenant set (`readFeedHeads`), which is what keeps an idle poll free of tenant statements. It holds
+  only tenant ids and transaction numbers, so a reader learns that a tenant wrote, never what.
+  Row-level security applies to inserting: a row must name the caller's own tenant, the
+  transaction's own `txid` and the current slot, so a tenant cannot forge another's tick.
+  Pinned by the K1 cases of `packages/server/test/isolation/changes.test.ts`, and recorded as
+  FD-1 to FD-8 in `docs/THREAT_MODEL.md`.
+- `tenant.change_feed_epoch` (one row per tenant, `epoch` starting at 1): written only by the
+  migrator role through `commitChange` (`bumpFeedEpoch`); clients cannot write it.
+- `feed.expire()` (security definer, `lock_timeout` 1 s) empties the two slots ahead of today
+  (log) and of this hour (ticks), so the ring keeps 14 days of log and 2 hours of ticks. The
+  job `feedExpireJob` (`packages/server/src/feed/expire-job.ts`, in `jobs` of
+  `packages/server/src/cron.ts`) runs it every 10 minutes.
+
+**Writing.** `writeFeed` in `packages/db/src/write-path.ts` runs inside `commitChange`, after
+`writeOutbox`, in the same transaction, and writes the record rows of events whose topic is
+`record.created|updated|deleted|restored` and whose payload carries the UUID strings `typeId` and
+`id`, one row per event with a `feed: { subject, userId? }`, and exactly one `feed.ticks` row, in
+one statement. A malformed `feed` throws `InvalidChangeError` and nothing is stored. Nothing else
+writes either table.
+
+**Reading and the epoch** (`packages/db/src/change-feed.ts`). `readChanges` reads the rows of a
+tenant above a transaction number (at most `FEED_ROW_LIMIT` 2,000), `readFeedHeads` reads the
+ticks of a whole database with no tenant set, `bumpFeedEpoch(tenantId)` raises the epoch. After
+every restore or failover `pnpm feed:reset -- --all` bumps every tenant's epoch
+(`tools/db/feed-reset.mjs`; `pnpm rehearse:restore` checks it).
+
+**The cursor** is text: `v1.<database id>.<epoch>.<txid>.<issued at, seconds>` (at most 120
+characters, `packages/server/src/feed/cursor.ts`). It is neither secret nor signed: a forged one
+only makes the server read older rows of the caller's own tenant, filtered by the caller's own
+rights. **Reset rules:** an unreadable cursor, another database id, another epoch, a cursor above
+the database's horizon, or one issued more than 13 days ago gives `reset: true`, empty lists and a
+new cursor at the present horizon, and the browser re-reads everything on screen. The first poll
+(no cursor) is not a reset.
+
+**`changes.since` and `visibleChanges`** (`packages/server/src/procedures/changes.ts`,
+`feed/since.ts`, `feed/filter.ts`). The procedure names the feature key `changes.feed` and is a
+read. The answer is `{ cursor, reset, all, partial, types, subjects, versions… }`. Rules of
+`visibleChanges`: a record type is named only to a caller whose policy allows `read` on it; ids
+are named only after `getMany` of the caller's own store returned them (so row rules and hidden
+fields apply), at most `FEED_IDS_MAX`; when some ids are not visible or there are too many,
+`partial: true` tells the browser to re-read the type's lists; above 2,000 rows `all: true`
+re-reads everything; subject rows are listed for everyone (no `user_id`) or for their user only.
+The reserved subject `feed.all`, written for a tenant restore (`swap.ts`), makes the answer `all`.
+The rule is in `docs/contracts/permissions.md` §5.2 and `tenancy.md` §5.1.
+
+**The answer from memory** (`packages/server/src/feed/heads.ts`, `since.ts`). `FeedHeads` keeps, per
+database id, `base` (the lowest transaction number it has seen), the horizon and the head of every
+tenant, refreshed by `fresh` at most once a second and only when a poll asks. `changes.since`
+answers with no tenant statement when: no preview header, the cursor is readable, of this database
+and issued 0 to 300 s ago (the 300 s rule), the user's versions are remembered (`FEED_VERSIONS_MAX`
+10,000), the cursor's `txid >= base`, the tenant's head is below the cursor, the epoch is the
+remembered one (kept 60 s) and the versions have settled. Anything else takes the database way.
+The procedure is the only one with `access: 'lazy'` in `ProcedureMeta`
+(`packages/api-contract/src/meta.ts`): the middleware skips `withAccess` and gives the handler
+`ctx.buildAccess()`, run only on the database way; a lazy procedure may have no grant, must be of
+scope `tenant` and must be in `LAZY_ACCESS_PROCEDURES` (checked when the stage is made). The
+memory answer carries the remembered `permissionsVersion` and `configVersion`, so a role change is
+seen at the next tick. **Usage exemption:** `changes.since` is not counted as a request by the
+usage and limits code (`background/usage`), as it would otherwise count every idle poll.
+
+**Totals memory** (`packages/records/src/store/totals-memory.ts`, `totals.ts`). `records.totals`
+keeps a computed total for at most 60 s (`ttlMs`), at most 2,000 entries, and drops it once the
+tenant's head moved and the entry is 5 s old (`minMs`). Equal requests in flight share one
+computation. The key is `<tenant>:<type id>:<configuration version>:sha256(canonical JSON)` of the
+filter, the compiled read condition, columns, group key, measures, bound parameters, caps and the
+sorted hidden fields, so a total is shared only between callers with the same access rule and
+hidden fields, per tenant and record type. Only `withAccess` gives the memory, only with
+`changes.feed` on and never for a preview or a job. `records.totals` takes `fresh: true`, which
+computes anew (the browser sends it within 5 s of its own write and on the settle re-read).
+
+**The browser** (`packages/runtime/src/data/feed.ts`, `cache.ts`, `RuntimeDataProvider.tsx`).
+`startFeed` runs the poller, which polls every 60 s, every 15 s while the user gave input in the
+last 2 minutes (key, touch, scroll); none while the tab is hidden, and one at once when it shows
+or the network returns. After errors in a row the wait is 30, 60, then 120 s, each with ±10 %
+jitter. `FEED_POLL_SECONDS` of the server (default 15, never below 15) lengthens the period.
+`NOT_FOUND`, `FORBIDDEN` and `UNAUTHENTICATED` stop the feed and bring back the old 30-second
+polling. One tab per profile, tenant and user polls: the others ask for the Web Lock
+`erp.feed.<tenant id>.<user id>` and hear the answers on a `BroadcastChannel` of the same name; if
+either is missing a tab polls alone. **Answer rules:** the named type's lists, totals and records
+whose ids are named are re-read; with `partial` every record of the type on screen; types named by
+`dependentsOf` too; a total at most once per 60 s; in a hidden tab queries are only marked old and
+are re-read when the tab shows; `all` and `reset` re-read everything on screen. While the feed is
+on, the 30-second interval and the re-read on focus are off, and `me.get` is read every 300 s or
+when an answer carries another `configVersion` or `permissionsVersion`. `useFeedSubject(subject,
+onChange)` and `onFeed(listener)` (exported from `@erp/runtime`) let other code hear subjects.
+
+**The feature key `changes.feed`** is in `FEATURES`, off, and in no plan; staff add it to plans
+in the admin app (Plans). Test plans leave it out.
+
+**Readings** (`pnpm kpi:feed`, `tools/kpi/feed.mjs`, rows in `docs/KPI_LOG.md`, entries in
+`autobuild/kpi.json`; the targets of design part 6 section 9): KFD1 a change is in the next poll
+(p99 from commit to the poll that named it, 99 % in time); KFD2 no change missed or delivered twice
+over 50 pollers and 20,000 changes with transactions held up to 20 s; KFD3 0 tenant statements
+and 0 writes over 1,000 idle polls; KFD4 p95 of a poll over 50,000 new rows; KFD5 one computation
+for 500 equal totals requests. The isolation side is measured by K1 and the permission side by K2.
+
 ## AI replies and takeover in the inbox (track TINB3)
 
 Track TINB3 lets the inbox answer customers with an AI model and lets members take a conversation over and give it back. Spec: `autobuild/SPEC.md` QINB.40 to QINB.53; design `docs/design/part-36.md` D12 to D14 and section 5. It extends the TINB inbox ("Unified inbox (track TINB)") and builds on main's pieces instead of a second copy: the AI SDK adapter `runModelSteps`, the daily AI counter of `ai.ask`, `queueOutbound`, the job worker's retry-after, the notifications. The `docs/DECISIONS.md` lines "TINB3 (15 December 2026)" record each "reuse existing X instead of port". The section 10 rows of the procedures (`inbox.ai.settings`, `inbox.conversations`, `inbox.messages`) are written already; this section adds prose only. The screens are not built (`autobuild/UI_DEFERRED.md`, "Track TINB3").
@@ -5144,6 +5342,7 @@ More precisely (review of TINB3S12): when `handOver` meets a live hold of a memb
 **What TINB4 relies on.** `inboxModelTurn` with task `inbox.leads` (the task is already in `INBOX_AI_TASKS` and in the check of `inbox_ai_turns.task`; it shares the daily limit), and the `extra` hook of `turnTools` for a tool such as `update_lead_fields`.
 
 **Not verified.** No live model call was made (no Anthropic key in the build); every test runs on the AI SDK's mock model through `modelHooks.languageModel`.
+
 ## OAuth connections (track TOAU)
 
 A connector with an `oauth` member (`ConnectorDef.oauth`, `packages/server/src/connectors/registry.ts`) lets a tenant connect a connection to a vendor with OAuth 2. The code is in `packages/server/src/connectors/oauth/`. Everything is behind the feature `connectors.oauth` (off) and the connector's own feature; the sign-in and the token refresh also need `connectors.core` (`oauthFlowUsable`). No screen was built.
@@ -5203,6 +5402,7 @@ TSCH2 and TINT2 rely on these exports of `packages/server/src/connectors/index.t
 **What TEVL2 adds.** The inbox fixtures, the inbox checks and rubric, and the `--live` run against a real model.
 
 **How to use it.** `docs/HOWTO.md`, "Evaluate an AI feature with @erp/ai-evals", is the recipe: a `BotPort` in a server test folder, the matrix from the feature's own `decide` rule, checks and a rubric, a stand-in run in a test, then a live run with `{ label: 'askModel', turn: askModel }` (`askModel(input: AskModelInput): Promise<ModelTurn>` fits `ModelPort.turn`), a baseline from a passing live run and `pnpm ai-evals compare`.
+
 ## Stored totals: the matcher (track TS9M)
 
 Used from track TS9B on: nothing calls it before. Track TS9M delivers only the pure code that decides

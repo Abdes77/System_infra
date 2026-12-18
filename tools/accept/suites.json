@@ -130,7 +130,7 @@
       "id": "kpi:k7",
       "command": "pnpm kpi:k7",
       "step": "S029",
-      "timeout": 90,
+      "timeout": 60,
       "kpi": "K7"
     },
     {
@@ -497,6 +497,18 @@
       "command": "pnpm test packages/server/test/auth/signin-library-facts.test.ts",
       "step": "T05S01",
       "timeout": 75
+    },
+    {
+      "id": "script-sandbox:compile",
+      "command": "pnpm test packages/script-sandbox/test/compile.test.ts",
+      "step": "T19AS04",
+      "timeout": 15
+    },
+    {
+      "id": "script-sandbox:limits",
+      "command": "pnpm test packages/script-sandbox/test/local.test.ts packages/script-sandbox/test/config.test.ts",
+      "step": "T19AS06",
+      "timeout": 15
     },
     {
       "id": "views-resolve",

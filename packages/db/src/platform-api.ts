@@ -25,6 +25,7 @@ import type {
   PlatformApi,
   PlatformErrorCode,
   Row,
+  ScriptConnection,
   SigninSession,
   Signup,
   SignupInput,
@@ -32,6 +33,7 @@ import type {
   TemplateVersion,
   TenantRef,
   TenantRuntime,
+  TenantScript,
   UsageItem,
 } from './contract.ts';
 import { PlatformApiError } from './contract.ts';
@@ -615,6 +617,45 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         externalId: r.external_id as string,
         channelId: r.channel_id as string,
         createdAt: r.created_at as Date,
+      }));
+    },
+    async script_run_target(tenantId, scriptId, key) {
+      const r = await first(
+        'select * from platform_api.script_run_target($1::uuid, $2::uuid, $3::text)',
+        [tenantId, scriptId, key],
+      );
+      if (!r) return null;
+      return {
+        scriptId: r.script_id as string,
+        key: r.key as string,
+        name: r.name as string,
+        versionId: (r.version_id as string | null) ?? null,
+        number: (r.number as number | null) ?? null,
+        deployedAs: (r.deployed_as as string | null) ?? null,
+        roleId: (r.role_id as string | null) ?? null,
+        roleKey: (r.role_key as string | null) ?? null,
+        roleHash: (r.role_hash as string | null) ?? null,
+        connections: (r.connections as ScriptConnection[] | null) ?? null,
+        limits: (r.limits as JsonObject | null) ?? null,
+        killed: r.killed as boolean,
+        blocked: r.blocked as boolean,
+      };
+    },
+    async scripts_of_tenant(tenantId) {
+      const result = await rows('select * from platform_api.scripts_of_tenant($1::uuid)', [
+        tenantId,
+      ]);
+      return result.map((r) => ({
+        key: r.key as string,
+        name: r.name as string,
+        purpose: r.purpose as string,
+        roleKey: (r.role_key as string | null) ?? null,
+        hosts: (r.hosts as string[] | null) ?? [],
+        number: (r.number as number | null) ?? null,
+        approval: (r.approval as TenantScript['approval']) ?? null,
+        activatedAt: (r.activated_at as Date | null) ?? null,
+        killed: r.killed as boolean,
+        blocked: r.blocked as boolean,
       }));
     },
     async oauth_state_put(stateHash, tenantId, connectionId, box) {

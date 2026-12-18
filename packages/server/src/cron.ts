@@ -6,6 +6,7 @@ import { applyPolicy } from './auth/index.ts';
 import { domainRecheckJob } from './custom-domains.ts';
 import { domainDeactivated, domainExpired, domainFailing } from './domain-events.ts';
 import { emailDailyJob } from './email/daily.ts';
+import { feedExpireJob } from './feed/expire-job.ts';
 import { fxFetchJob } from './money/fx-fetch.ts';
 import { staffAccessStarted } from './staff-access.ts';
 import { usageSweepJob } from './usage-sweep.ts';
@@ -67,5 +68,7 @@ export const jobs: readonly CronJob[] = [
   usageSweepJob(),
   domainRecheckJob(),
   emailDailyJob(),
+  // The rates fetch stays the last entry (packages/server/test/money/fx-fetch.test.ts).
+  feedExpireJob(),
   fxFetchJob(),
 ];

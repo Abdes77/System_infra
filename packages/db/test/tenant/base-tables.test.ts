@@ -155,8 +155,9 @@ describe('tenant_fn.purge_tenant (§2.5)', () => {
       }
       return out;
     });
-  const seed = async (c: SqlRunner, tenant: string): Promise<void> => {
+  const seed = async (c: SqlRunner, tenant: string, only?: string[]): Promise<void> => {
     for (const [table, factory] of Object.entries(tenantRows)) {
+      if (only !== undefined && !only.includes(table)) continue;
       const made = factory(tenant);
       for (const p of [...(made.parents ?? []), { table, row: made.row }]) {
         const { text, params } = insertSql(p.table, p.row);
@@ -206,6 +207,56 @@ describe('tenant_fn.purge_tenant (§2.5)', () => {
       expect(seen.setting, id).toBe(b);
       expect(seen.before, id).toBeGreaterThan(0);
       expect(seen.after, id).toBe(seen.before);
+    }
+  });
+
+  // T06AS01: the two tenant tables of the change feed (migration 0600). `change_log` is split
+  // into parts of schema `feed_part`; the purge deletes through the parent.
+  it('clears the change log and the feed epoch of that tenant, and of no other (T06A)', async () => {
+    const FEED = ['change_log', 'change_feed_epoch'];
+    const c = newTenantId();
+    const d = newTenantId();
+    const own = (conn: SqlRunner, tenant: string): Promise<number[]> =>
+      Promise.all(
+        FEED.map(async (table) => {
+          const [row] = await conn.query(
+            `select count(*)::int as n from ${tbl(table)} where tenant_id = $1::uuid`,
+            [tenant],
+          );
+          return Number(row?.n);
+        }),
+      );
+    try {
+      for (const { id, target } of tenantDatabases()) {
+        const seen = await withConn('migrator', target, async (conn) => {
+          for (const t of [c, d]) {
+            await conn.query('begin');
+            await conn.query(SET, [t]);
+            await seed(conn, t, FEED);
+            await conn.query('commit');
+          }
+          const counts = async (t: string) => {
+            await conn.query('begin');
+            await conn.query(SET, [t]);
+            const n = await own(conn, t);
+            await conn.query('commit');
+            return n;
+          };
+          const before = [await counts(c), await counts(d)];
+          await conn.query('select tenant_fn.purge_tenant($1::uuid)', [c]);
+          return { before, after: [await counts(c), await counts(d)] };
+        });
+        expect(seen.before, `${id}: seeded`).toEqual([
+          [1, 1],
+          [1, 1],
+        ]);
+        expect(seen.after, `${id}: after the purge of one tenant`).toEqual([
+          [0, 0],
+          [1, 1],
+        ]);
+      }
+    } finally {
+      for (const t of [c, d]) await purgeTenant(t);
     }
   });
 

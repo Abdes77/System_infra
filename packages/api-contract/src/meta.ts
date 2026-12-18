@@ -39,6 +39,14 @@ export interface ProcedureMeta {
    */
   grant?: GrantKey | readonly GrantKey[];
   /**
+   * `lazy`: the handler builds the member's access itself, only when it needs it (configuration,
+   * policy and record store are not loaded before it runs; the session, the tenant's state, its
+   * stage and the feature are checked as for any procedure). Only `changes.since` sets it
+   * (docs/design/part-06.md 2.3): the request path refuses at startup a lazy procedure with a
+   * `grant` (the grant check reads the access), outside scope `tenant`, or of any other path.
+   */
+  access?: 'lazy';
+  /**
    * Callable with an API key under `/api/v1` (T09A). The rule, enforced by the check `public-api`:
    * a public procedure fails when `scope !== 'tenant'`, when `grant !== undefined` (an empty list
    * too), or when `lockExempt === true`. Once exported, a public procedure is kept for 365 days
