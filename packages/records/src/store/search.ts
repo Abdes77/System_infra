@@ -90,6 +90,42 @@ export async function syncSearchIndex(
   );
 }
 
+/**
+ * `syncSearchIndex` for several records of one type at once (the recalculation of computed values,
+ * step T07DS14a): each record of `rows` (distinct ids) gets the index row of its `values`, or loses
+ * it when they give no text; at most two statements for all of them.
+ */
+export async function syncSearchIndexMany(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  rows: readonly { id: string; values: Values | null | undefined }[],
+): Promise<void> {
+  const put: [string, string][] = [];
+  const gone: string[] = [];
+  for (const row of rows) {
+    const text = indexText(searchText(type, row.values));
+    if (text === '') gone.push(row.id);
+    else put.push([row.id, text]);
+  }
+  if (gone.length > 0) {
+    await tx.query(
+      `delete from tenant.search_index
+        where tenant_id = $1::uuid and type_id = $2::uuid and record_id = any($3::uuid[])`,
+      [tx.tenantId, type.id, gone],
+    );
+  }
+  if (put.length > 0) {
+    // The texts travel as one JSON array of `[id, text]` pairs, so no text is ever SQL.
+    await tx.query(
+      `insert into tenant.search_index (tenant_id, type_id, record_id, tsv)
+       select $1::uuid, $2::uuid, (e.pair ->> 0)::uuid, to_tsvector('simple', e.pair ->> 1)
+         from jsonb_array_elements($3::jsonb) as e(pair)
+       on conflict (tenant_id, type_id, record_id) do update set tsv = excluded.tsv`,
+      [tx.tenantId, type.id, JSON.stringify(put)],
+    );
+  }
+}
+
 /** Removes the index row of a record. */
 export async function removeSearchIndex(
   tx: TenantWriteTx,

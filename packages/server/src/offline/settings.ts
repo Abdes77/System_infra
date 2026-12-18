@@ -8,7 +8,7 @@
 // `erp_client` no `delete` on the table (the client app never deletes offline rows), and `false`
 // is no expression document, so no reader can take it for a filter. Every read of working sets
 // goes through `listWorkingSets` or `LIVE`, which leave such rows out.
-import type { ConfigStack } from '@erp/config';
+import { type ConfigStack, effectiveConfig, toSchemaView } from '@erp/config';
 import { loadConfigInput } from '@erp/config/server';
 import {
   commitChange,
@@ -19,6 +19,7 @@ import {
 } from '@erp/db';
 import { filterIssue } from '@erp/records';
 import { type Expr, parseExpr } from '@erp/records/expr';
+import { effectivePolicy, type SchemaView } from '@erp/records/model';
 import type { TenantContext } from '../middleware/context.ts';
 import { knownRoles } from '../procedures/members.ts';
 import { publishedHolder } from '../workflows/publish-check.ts';
@@ -266,20 +267,31 @@ export async function writeSettings(
 /**
  * The fields of the type hidden from some reader: a field counts when any role of the published
  * configuration that may read the type lists it in its `hidden` (each role's policy as
- * `publishedHolder` builds it). A device of any member downloads the working set through
- * `records.list`, so the filter must name only fields every reader sees.
+ * `publishedHolder` builds it, made effective on the published schema as the record store
+ * applies it: a computed field over a field hidden from the role, and a number dated by or counted
+ * per one, are hidden too; T07D merge of main). A device of any member downloads the working set
+ * through `records.list`, so the filter must name only fields every reader sees. The roles, the
+ * policies and the schema all come from the one published stack read here, never partly from the
+ * request's (a publish in between would mix two versions); the schema is answered with them so
+ * the filter is checked against the same version.
  */
-async function hiddenFromSomeReader(ctx: Ctx, typeId: string): Promise<Set<string>> {
+async function hiddenFromSomeReader(
+  ctx: Ctx,
+  typeId: string,
+): Promise<{ hidden: Set<string>; schema: SchemaView }> {
   const published = await loadConfigInput(ctx.db.tenantId);
   const stack: ConfigStack = { layers: published.layers, doc: published.doc };
+  const effective = effectiveConfig(stack);
+  const schema = toSchemaView(effective);
   const hidden = new Set<string>();
-  for (const role of ctx.config.roles) {
-    const { policy } = publishedHolder(stack, [role.id], ctx.user.id, null);
+  for (const role of effective.objects.filter((o) => o.kind === 'role')) {
+    const built = publishedHolder(stack, [role.id], ctx.user.id, null).policy;
+    const policy = effectivePolicy(built, schema);
     const entry = Object.hasOwn(policy.types, typeId) ? policy.types[typeId] : policy.all;
     if (entry?.read?.allow !== true) continue;
     for (const id of Array.isArray(entry.hidden) ? entry.hidden : []) hidden.add(id);
   }
-  return hidden;
+  return { hidden, schema };
 }
 
 /** The issues of a working set that do not depend on the other working sets. */
@@ -292,8 +304,15 @@ async function workingSetIssues(ctx: Ctx, input: WorkingSetInput): Promise<Valid
     // No expression document `jsonb` can hold, so none `parseExpr` is asked about.
     issues.push({ path: 'filter', code: 'invalid_shape' });
   } else if (input.filter !== null) {
-    const reason = filterIssue(type, input.filter, await hiddenFromSomeReader(ctx, type.id));
-    if (reason !== null) issues.push({ path: 'filter', code: reason });
+    const { hidden, schema } = await hiddenFromSomeReader(ctx, type.id);
+    // The type as published now: gone after a publish in between, it is unknown.
+    const now = schema.types.find((t) => t.id === type.id);
+    if (!now) {
+      issues.push({ path: 'typeId', code: 'unknown_type' });
+    } else {
+      const reason = filterIssue(schema, now, input.filter, hidden);
+      if (reason !== null) issues.push({ path: 'filter', code: reason });
+    }
   }
   if (outside(input.maxRows, OFFLINE_ROWS_MIN, OFFLINE_ROWS_MAX)) {
     issues.push({ path: 'maxRows', code: 'out_of_range' });

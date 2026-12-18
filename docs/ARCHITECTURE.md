@@ -1604,6 +1604,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `records` (feature `records.history`) | `history` (`typeId`, `id`, `cursor?`, `limit?`; the versions of a readable record newest first, each cut to the fields the user may see now, records.md §6.13) |
 | `records` (feature `builder`, grant `customize`) | `uniqueStatus` (`typeId`; for each field of the type that the published configuration marks `unique`: `state` `none`/`building`/`active`/`failed`, `duplicates`, `sample` cut to the record ids the caller may read through `store.getMany`) |
 | `records` (feature `builder`, grant `customize`) | `uniqueRecheck` (`fieldId`; resets the state row to `building` and queues `records.unique.build` in one `commitChange`, event `records.unique.recheck`; `VALIDATION` path `fieldId` for a field that is not unique) |
+| `records` | `computed` (`typeId`, `ids` at most 200, `fieldIds?`; the `read` fields, and unready `job` fields with `stale`, of the records the caller may read, under the caller's permissions, with `partial`) |
 | `ai` (feature `ai.chat`) | `ask` |
 | `domains` (feature `domains.custom`, grant `customize`) | `list`, `request`, `verify`, `remove` |
 | `files` (feature `files.attachments`) | `uploadStart`, `uploadComplete`, `pending`, `info`, `download` (track T03, design part 3 §4.4: `uploadStart` checks name, type and size, writes a `tenant.file_objects` row `uploading` and answers a 10-minute upload link signed for exactly that file, size, type and hash; `uploadComplete`, only the uploader's unfinished upload, reads size and first 4,096 bytes from the object store outside any transaction, then sets `scanning` and queues `files.scan`, or sets `failed` and removes the object; `pending` lists the caller's unattached files of up to 20 ids; T03S17: `info` and `download` read the record through the caller's store and serve only ids found in the value of an `attachment` field the caller sees, `NOT_FOUND` otherwise; `download` signs a 60-second link only for a `clean` file, inline only for PNG, JPEG, GIF, WebP and PDF, and answers `CONFLICT` `file_not_ready` or `file_blocked` otherwise) |
@@ -1632,6 +1633,8 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `billing` (lock-exempt) | `status`, `portal` |
 | `connections` (feature `connectors.core`, grant `config.edit.workflows`) | `types`, `list`, `create`, `update`, `remove`, `test`, `calls` |
 | `workflows` (feature `workflows.core`, grant `config.edit.workflows`) | `check` (`id`, `body`; `{ issues, features }`) |
+| `formulas` (feature `records.formulas`, grant `config.edit.data`) | `check`, `functions`, `status`, `retry` (`check` against the caller's draft; `functions` needs no grant) |
+| `formulas` | `plans` (the published plans whose every input the caller may see) |
 | `print` (feature `print.templates`) | `templates`, `preview`, `render` (track T10A, design part 10, 4.2: templates are pages of the caller's resolved configuration whose root is `print.document`, any other page and a record the caller's store does not return are `NOT_FOUND`; `preview` builds in the request with the request's own access, `render` is refused under an honoured preview header with `print_preview` and without renderer or file storage with `print_unavailable`, allows 10 queued or running files per person, and queues the job `print.render` that makes the PDF as the person) |
 | `print` (feature `print.emails`) | `emailPreview` (track T10A, design part 10, 4.2: the subject, HTML and text of an e-mail template, a page whose root is `email.document`, built in the request with the request's own access and the preview header as `preview`; a hidden field is blank in all three, a page that is no e-mail template, one the caller's configuration does not hold and a record the caller's store does not return are `NOT_FOUND`; writes and sends nothing) |
 | `print` (feature `core`) | `outputGet`, `outputList`, `outputDownload` (the caller's own files only; `outputDownload` follows the copy rule of permissions.md §5.2: `print_not_ready` until done or after it expired, `print_stale` when the caller's `permissionsVersion` changed or their store no longer returns the record, else a 60-second download link) |
@@ -3541,6 +3544,23 @@ existing records without a value, oldest first, one system write each (history `
 `number`). Code: `store/numbering.ts`. Tests: `packages/records/test/numbering/`,
 `packages/server/test/record-jobs/number-fill.test.ts`.
 
+### 24.7a Number patterns (track T07D, step T07DS11)
+
+`autoNumber` may also have `pattern` (literal `A-Za-z0-9 /_.-` and the tokens `{YYYY}`, `{YY}`,
+`{MM}`, `{seq}` or `{seq:1..12}`, exactly one `seq`, at most 60 characters; `parsePattern` in the
+browser-safe `packages/records/src/model/pattern.ts`), `dateFieldId` (a `date` field of the type)
+and `perFieldId` (a `choice` or `reference` field of the type); never `pattern` with `prefix` or
+`digits`. `schemaIssues` reports those cases as `invalid_setting` at
+`types.<t>.fields.<f>.autoNumber`. `nextPatternNumber(tx, field, { typeId, values, createdAt? })`
+(`store/numbering.ts`) takes the number inside the save: the date is the `dateFieldId` value or the
+creation day in UTC, the scope `<period>|<per>` (period `YYYY-MM` with `{MM}`, `YYYY` with `{YYYY}`
+or `{YY}`, else empty; per the option id or record id, else empty), the counter the same upsert as
+T03's on `tenant.record_counter_scopes` (migration `0742`, primary key `(tenant_id, field_id,
+scope)`), locked until the save ends, so a refused or rolled-back save takes no number and two
+saves never share one. `assignNumbers` and the fill use it for a field with a pattern; a field
+without one keeps `record_counters`. Tests: `packages/records/test/store/numbers.test.ts`,
+`packages/db/test/formula-tables.test.ts`.
+
 ### 24.8 The field types and options
 
 `FIELD_TYPES` (`packages/records/src/contract.ts`) has two more types, `multiReference` (an array of
@@ -5100,3 +5120,152 @@ The value in force is the first of: the tenant's own value (only for a `tenantEd
 ### Not on the registry yet
 
 The inbox's settings (`tenant.inbox_settings` and the channel `settings` as `jsonb`) are not moved onto the registry; design part 37 M6 has each module declare its own settings when its track is next changed. Nothing is converted and existing tenants get an empty table.
+
+## Computed fields, validation rules and number patterns (track T07D)
+
+Track T07D added computed fields, defaults, show-when conditions, record rules and number patterns
+behind the feature `records.formulas` (off, in no plan), on the formula language of track T07B
+(`docs/FORMULAS.md`). Facts here are from the code and the reports of T07DS01 to T07DS16. The
+screens (form, list, editor, builder forms) are deferred by owner rule 16
+(`autobuild/UI_DEFERRED.md`); everything below is data, store, jobs, procedures and the runtime
+hooks.
+
+### Modes
+
+A computed field is a field with `computed: { formula, stored? }`, not a new field type; its `type`
+is the result type. The mode is derived by `formulaMode` (`packages/records/src/formula/plans.ts`,
+exported from `@erp/records/formula/server`), never chosen:
+
+| Mode | When | Where the value lives |
+| --- | --- | --- |
+| `save` | reads only fields of its own record, nothing volatile | in the record, written by the store in every create and update |
+| `read` | reads something volatile (`NOW()`, `TODAY()`, `CURRENT_USER()`) or other records | nowhere; computed when read, under the reader's permissions, with `partial` |
+| `job` | reads other records, nothing volatile, and `stored: true` | in the record, written by the job `formula.recompute` as the system |
+
+`stored: true` on a formula that reads only its own record, or on a volatile one, is refused with
+`invalid_setting`. A rollup in a `job` field needs an `indexed` reference on the source type
+(`needs_index`). `plansOf(schema)` returns the plans, modes and dependency order, cached by schema
+object and by the hash of the formula texts.
+
+More precisely (review of T07DS17): a formula that reads a `read` field is itself `read`; a formula
+that reads other records is `read` unless it has `stored: true`. `stored: true` is also refused with
+`invalid_setting` on a formula that reads a `read` field. The second cache of `plansOf` is keyed by
+the sha256 of the whole canonical schema, since types, targets, `indexed` and `stored` change the
+plans, not by the formula texts alone.
+
+### Tables
+
+| Table | Migration | What it holds |
+| --- | --- | --- |
+| `tenant.computed_fields` | `0740_computed_fields.sql` | one row per stored field (`save` or `job`): `type_id`, `formula_hash`, `state` (`filling`, `ready`, `failed`), `cursor`, `done`, `total`, `error`, `started_at`, `finished_at` |
+| `tenant.formula_links` | `0741_formula_links.sql` | which target record a source row last counted for, per `job` field, so that a moved line recomputes both invoices |
+| `tenant.record_counter_scopes` | `0742_record_counter_scopes.sql` | `next_value` of a number pattern per field and scope (at most 120 characters) |
+
+All three start their primary key with `tenant_id` and are protected with `tenant_fn.protect`. Their
+restore classes in `packages/db/src/tenant-tables.ts` (TRST1): `computed_fields` and
+`formula_links` are `restore`; `record_counter_scopes` is `counter` with the column `next_value`,
+as `record_counters` is, so a restored tenant never hands out a number again.
+
+### Readiness, the overlay and `field_not_ready`
+
+A stored field is ready when its `computed_fields` row has the hash of its current formula and the
+state `ready` (`fieldReady`, `readinessOf`; a positive answer is cached by hash). While it is
+`filling` or `failed`: `get`, `getMany` and `list` replace the stored value of a `save` field by
+the value computed from the row (`overlayFilling`); a `job` field shows its old value; a filter,
+sort, grouping or total on the field throws `FieldNotReadyError`, which the server maps to
+`VALIDATION` with `{ path: 'filter' | 'sort' | 'groupBy' | 'measures', code: 'field_not_ready' }`.
+A `read` field is `unknown_field` for those. Publishing never waits.
+
+### Order inside `create` and `update`
+
+`packages/records/src/store/write.ts` calls `computed.ts` and `numbering.ts` at these points:
+
+- `create`: authorize, claim the command, `dropLocked`, `dropComputed` (and `dropNumbered`),
+  `applyDefaults`, `validateValues`, the number (`nextPatternNumber` when the field has a pattern,
+  T03's counter otherwise), `computeStored`, `checkRules`, write, the sync steps, version row.
+- `update`: authorize, claim, `dropLocked`, `dropComputed`, `validateValues`, merge,
+  `computeStored` on the merged row, `checkRules`, write, the rest.
+
+`applyDefaults` runs on create only, for fields without a sent value, also for fields the creator
+may not write; an error gives no default. `computeStored` evaluates `save` fields in dependency
+order; `currency_mix` refuses the save, other value errors give an empty value. `checkRules`
+evaluates every rule as the system (`computed.ts` is on the list of files that may import
+`systemPolicy`); a result other than true refuses with `{ path, code: 'rule_failed', ruleId }`, an
+error with `rule_error`; the refusal carries no message or value. A refused save takes no number.
+Fields hidden from the saver (T07D review repair, `hiddenFieldsOf` over the store's effective
+policy): `currency_mix` of a `save` field the saver may not see gives an empty value, as in a
+system write, so no `currency_mix` refusal depends on a hidden value; a rule whose `fieldId` is
+hidden refuses with `path: ''`.
+
+### Hidden is inherited: `effectivePolicy`
+
+`effectivePolicy(policy, schema)` (`packages/records/src/formula/classify.ts`, exported from
+`@erp/records/model`) hides, for a role, every computed field that reads a hidden field directly,
+through another computed field or through a relation whose target field is hidden or whose target
+type the role may not read, and makes every computed field read-only. It is applied in
+`createRecordStore`, in the request context (`packages/server/src/context.ts`), in the workflow
+publish check (`workflows/publish-check.ts`) and in `resolveConfig` (T07DS15, configuration.md
+§5.5 and §5.8), so `config.resolved` no longer lists a computed field over a hidden input. There
+`formulaReadsHidden` (same file) also leaves out defaults, show-when conditions and rules that read
+a hidden field or an unreadable type, and removes the `fieldId` of a kept rule whose field is
+hidden. A `job` value is computed as the system; row conditions on source records are not inherited.
+
+### Recalculation
+
+`formula.reconcile` (queue `automation`, on `config.published`) compares every stored formula
+with `computed_fields`: a new or changed hash sets `filling` and queues `formula.recalc { typeId }`;
+a field that lost its formula loses its row. `formula.recalc` (queue `bulk`) does one slice per run
+(500 records for `save` fields, 100 for `job` fields) in `id` order with `writeComputed`
+(`@erp/records/system`), then `ready`, or `failed` after five failed runs. Recalculation is not an
+edit: no new version, no `updated_at`, no `record.updated` event, no history row; each slice is one
+`commitChange` with the audit action `formula.recalculated` and the event `formula.values.changed`,
+`formula.recalculated` or `formula.recalc.progress`. It keeps the record index and the search index
+right. A second change during a run restarts it. `formulas.retry` puts a `failed` field back to
+`filling`.
+
+`writeComputed` is exported from `@erp/records` (the job imports `recalcComputed` and
+`failComputed` from there), not from `@erp/records/system`. `formulas.retry` restarts the field
+from the first record: it resets `cursor`, `done`, `total` and `error` (review of T07DS17).
+
+`formula.recompute` (queue `automation`, on `record.*`) recomputes the targets of `job` fields when
+a source record is saved, moved or deleted, using `tenant.formula_links` for the old target, 200
+targets per run, continuing with its own event. `RecordStore.recompute(typeId, ids)` does the same
+at once for given ids (for invoicing). `recomputeChanged` leaves out, by `notWaiting`
+(`packages/records/src/store/computed.ts`, T07DS12a), a `job` field that waits for a computed field
+still being recalculated, so `formula.recompute` leaves it to its own recalculation instead of
+storing a half old value.
+
+`formula.recompute` also runs on `formula.values.changed { typeId, ids }`, so a recalculated
+`save` value moves on to the `job` fields that read it (`onEvent('record.*')` and
+`onEvent('formula.values.changed')` in `packages/server/src/jobs/formula-recompute.ts`).
+
+### Number patterns
+
+`autoNumber` gains `pattern`, `dateFieldId` and `perFieldId`. `parsePattern`
+(`packages/records/src/model/pattern.ts`) accepts literal characters `[A-Za-z0-9 /_.-]` and the
+tokens `{YYYY}`, `{YY}`, `{MM}`, `{seq}` and `{seq:1..12}` (exactly one `seq`, at most 60
+characters). `nextPatternNumber` (`packages/records/src/store/numbering.ts`) takes the next value
+of the scope `<period>|<per>` in `tenant.record_counter_scopes` in the create's own transaction;
+`dropNumbered` removes a sent number. A field without a pattern keeps T03's counter.
+
+### Procedures and the runtime
+
+| Procedure | Feature | Grant | Does |
+| --- | --- | --- | --- |
+| `formulas.check` | `records.formulas` | `config.edit.data` | checks a formula against the caller's draft; returns `ok`, `resultType`, `mode`, `issues`, and `expr` for purpose `showWhen` |
+| `formulas.functions` | `records.formulas` | none | the function list |
+| `formulas.plans` | `core` | none | plans the caller may see in full; a rule over something hidden comes with `plan: null` and its message |
+| `formulas.status` | `records.formulas` | `config.edit.data` | `computed_fields` states with `done`, `total`, `error` |
+| `formulas.retry` | `records.formulas` | `config.edit.data` | restarts a `failed` field |
+| `records.computed` | `core` | the read grant of the type | `read` fields (and `job` fields still `stale`) of at most 200 ids, with `partial` |
+
+`BlockRuntime.formulas` (`packages/blocks/src/hooks.ts`) has `usePlans(typeId)` and
+`useComputed(typeId, ids)`; the hooks are `useFormulaPlans` and `useComputed`. Plans are loaded
+once per `configVersion` and evaluated in the browser with `@erp/formula/eval`.
+
+### Frozen clauses changed
+
+records.md §3.1, §3.2, §3.5, §2.4, §6.8, §6.9, §6.15 (new), §1.9 (new); configuration.md §2.2,
+§2.3, §3.6, §4.2, §5.5, §5.8; permissions.md §3.10, §4.1, §4.2, §6.1, §6.2; the files
+`system-importers.allow.json` and `system-importers.test.ts`. Each has its `- CONTRACT` line in
+`docs/DECISIONS.md` and its review report.
