@@ -18,13 +18,14 @@ const inputOf = (procedure: unknown): z.ZodType =>
 const jobFailuresInput = inputOf(adminContract.jobs.failures);
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, audit, usage, recordStorage, credits, jobs, connectorTypes, emailOps, tenantRestore, fleet, alerts and isolation', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, audit, usage, recordStorage, credits, jobs, connectorTypes, emailOps, tenantRestore, fleet, alerts, isolation and design', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'alerts',
         'audit',
         'connectorTypes',
         'credits',
+        'design',
         'emailOps',
         'fleet',
         'isolation',

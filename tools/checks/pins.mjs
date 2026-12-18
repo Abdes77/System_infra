@@ -118,7 +118,7 @@ const allowedMajor = {
   // Normalizes a phone number to E.164 for lead resolution (TINBS07, design part 36 13 L2; MIT).
   'libphonenumber-js': '1',
   // SHA-256 of the rollup definition hash of @erp/records, browser-safe (TS9MS02, design part 32
-  // 2.7; MIT, no dependencies).
+  // 2.7; MIT, no dependencies), and of the value hash of @erp/settings-registry (TSETS01).
   '@noble/hashes': '2',
 };
 

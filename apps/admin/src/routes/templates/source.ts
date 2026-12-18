@@ -149,6 +149,8 @@ export function templateEditor(templateId: string, texts: EditorTexts): Template
       get: async () => null,
       totals: async () => ({ groups: [], truncated: false }),
       labels: async () => ({}),
+      // No record, so no value computed on read.
+      computed: async () => ({}),
       create: refuse,
       update: refuse,
       remove: refuse,

@@ -141,6 +141,9 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       host: 'api.example.com',
     },
   }),
+  integration_oauth: (tenantId) => ({
+    row: { tenant_id: tenantId, connection_id: newId(), flow: 'code' },
+  }),
   connector_calls: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -357,6 +360,27 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   device_settings: (tenantId) => ({ row: { tenant_id: tenantId, mode: 'memory' } }),
+  design_settings: (tenantId) => ({ row: { tenant_id: tenantId, pack: 'compact-dark-topbar' } }),
+  computed_fields: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      field_id: newId(),
+      type_id: newId(),
+      formula_hash: createHash('sha256').update('save:1').digest('hex'),
+      state: 'filling',
+    },
+  }),
+  formula_links: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      field_id: newId(),
+      source_record_id: newId(),
+      target_record_id: newId(),
+    },
+  }),
+  record_counter_scopes: (tenantId) => ({
+    row: { tenant_id: tenantId, field_id: newId(), scope: '2026|', type_id: newId() },
+  }),
   // Offline use (T21B, migration 2100). `role_ids` and `filter` may be null.
   offline_settings: (tenantId) => ({
     row: { tenant_id: tenantId, allowed: true, max_days: 5, role_ids: [newId()] },
@@ -430,6 +454,14 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   },
   inbox_lead_state: (tenantId) => ({
     row: { tenant_id: tenantId, lead_id: newId(), type_id: newId() },
+  }),
+  module_settings: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      module: 'test',
+      key: `test.k${newId().replaceAll('-', '').slice(-12)}`,
+      value: { n: 1 },
+    },
   }),
   print_outputs: (tenantId) => ({
     row: {
