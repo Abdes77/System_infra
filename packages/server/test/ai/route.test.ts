@@ -425,3 +425,69 @@ describe('provider failures on the eu route', () => {
     expect(error).toBeInstanceOf(Error);
   });
 });
+
+// Closing review of the merge of main (TEVLS01b): `@erp/ai-evals` binds askModel as its model port,
+// so its turns name no task and may ask for a structured answer. On the eu route such a turn stays
+// on Bedrock in the EU with AI_BEDROCK_* only, runs with the fixed untasked settings, and a refusal
+// goes to AI_BEDROCK_FALLBACK_MODEL, never to the default route.
+describe('a structured turn without a task on the eu route (merge of T13C and TEVLS01b)', () => {
+  const scoreSchema = z.object({ score: z.number() });
+  const judgeTurn = () =>
+    askModel({
+      system: 'judge',
+      messages: [{ role: 'user', content: 'Rate it' }],
+      tools: {},
+      output: scoreSchema,
+      route: 'eu',
+    });
+
+  it('sends it to Bedrock in the EU at effort high with 1,024 tokens and returns the object; AI_TASK_OVERRIDES does not reach it', async () => {
+    configure({ AI_TASK_OVERRIDES: '{"chat":{"effort":"low","maxOutputTokens":10}}' });
+    const seen = stubFetch([reply('end_turn', '{"score":3}')]);
+    const turn = await judgeTurn();
+    expect(seen.map((s) => s.url)).toEqual([`${ENDPOINT}/model/${MODEL}/invoke`]);
+    expect(seen[0]?.headers.authorization).toContain('Credential=AKIDTESTEU/');
+    expect(JSON.stringify(seen[0]?.headers)).not.toMatch(/wrong|bearer/i);
+    expect(seen[0]?.body).toMatchObject({ max_tokens: 1024, output_config: { effort: 'high' } });
+    expect(turn).toMatchObject({ stop: 'end', model: MODEL, object: { score: 3 } });
+  });
+
+  it('asks AI_BEDROCK_FALLBACK_MODEL on Bedrock after a refusal and returns its object', async () => {
+    configure({ AI_FALLBACK_MODEL: 'fallback-model', AI_BEDROCK_FALLBACK_MODEL: FALLBACK });
+    const seen = stubFetch([reply('refusal'), reply('end_turn', '{"score":5}')]);
+    const turn = await judgeTurn();
+    expect(seen.map((s) => s.url)).toEqual([
+      `${ENDPOINT}/model/${MODEL}/invoke`,
+      `${ENDPOINT}/model/${FALLBACK}/invoke`,
+    ]);
+    expect(turn).toMatchObject({ stop: 'end', model: FALLBACK, object: { score: 5 } });
+  });
+
+  it('reads a declined structured reply with partial text as a refusal and asks AI_BEDROCK_FALLBACK_MODEL', async () => {
+    configure({ AI_FALLBACK_MODEL: 'fallback-model', AI_BEDROCK_FALLBACK_MODEL: FALLBACK });
+    const seen = stubFetch([reply('refusal', 'I will not'), reply('end_turn', '{"score":2}')]);
+    const turn = await judgeTurn();
+    expect(seen.map((s) => s.url)).toEqual([
+      `${ENDPOINT}/model/${MODEL}/invoke`,
+      `${ENDPOINT}/model/${FALLBACK}/invoke`,
+    ]);
+    expect(turn).toMatchObject({ stop: 'end', model: FALLBACK, object: { score: 2 } });
+    expect(turn.usage.input).toBe(60);
+  });
+
+  it('gives stop refusal and no object without AI_BEDROCK_FALLBACK_MODEL, asking only Bedrock once', async () => {
+    configure({ AI_FALLBACK_MODEL: 'fallback-model' });
+    const seen = stubFetch([reply('refusal')]);
+    const turn = await judgeTurn();
+    expect(seen).toHaveLength(1);
+    expect(turn.stop).toBe('refusal');
+    expect(turn).not.toHaveProperty('object');
+  });
+
+  it('is refused before any request when the eu route is not configured, never answered by the default route', async () => {
+    configure({ AI_BEDROCK_MODEL: '' });
+    const seen = stubFetch([]);
+    await refusedRoute(judgeTurn);
+    expect(seen).toHaveLength(0);
+  });
+});

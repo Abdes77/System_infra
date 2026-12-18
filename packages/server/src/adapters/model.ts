@@ -33,6 +33,7 @@ import {
   jsonSchema,
   type LanguageModel,
   type LanguageModelUsage,
+  NoObjectGeneratedError,
   Output,
   RetryError,
   type ModelMessage as SdkMessage,
@@ -428,6 +429,27 @@ function providerFailure(error: unknown): unknown {
 }
 
 /**
+ * A structured turn the model declined after writing some text. The AI SDK parses any text of a
+ * reply that did not end in tool calls, so such a refusal rejects with `NoObjectGeneratedError`
+ * (finish reason `content-filter`, which the Anthropic and Bedrock providers give only for stop
+ * reason `refusal`) instead of returning. Read as the refusal it is, with its usage and model, so
+ * the fallback model is asked as for any declined turn; null for every other error.
+ */
+function declinedStructured(input: TurnRequest, error: unknown): ModelTurn | null {
+  if (!input.output || !NoObjectGeneratedError.isInstance(error)) return null;
+  if (error.finishReason !== 'content-filter' || !error.usage || !error.response) return null;
+  const usage = usageOf(error.usage);
+  return {
+    text: error.text ?? '',
+    toolCalls: [],
+    tokens: usage.input + usage.output,
+    usage,
+    model: error.response.modelId,
+    stop: 'refusal',
+  };
+}
+
+/**
  * One live turn through `generateText` with the route's provider model: the task's effort and
  * output limit, the system text and the last tool marked for caching. Both routes take the
  * Anthropic provider options (the Bedrock provider speaks the same Messages API).
@@ -440,23 +462,29 @@ async function sdkTurn(input: TurnRequest, model: LanguageModel): Promise<ModelT
     providerOptions: CACHED,
   };
   // The SDK's default retries stay; what is still failing after them is the provider's.
-  const result = await generateText({
-    model,
-    instructions: system,
-    messages: toSdkMessages(input.messages),
-    tools: input.textOnly ? undefined : toSdkTools(input.tools),
-    maxOutputTokens: input.maxOutputTokens ?? settings.maxOutputTokens,
-    // The provider sends it as `output_config.effort`. No `thinking`: the model always thinks.
-    providerOptions: { anthropic: { effort: settings.effort } },
-    ...(input.output ? { output: Output.object({ schema: input.output }) } : {}),
-    ...(input.signal ? { abortSignal: input.signal } : {}),
-  }).catch((error: unknown) => {
+  let result: Awaited<ReturnType<typeof generateText>>;
+  try {
+    result = await generateText({
+      model,
+      instructions: system,
+      messages: toSdkMessages(input.messages),
+      tools: input.textOnly ? undefined : toSdkTools(input.tools),
+      maxOutputTokens: input.maxOutputTokens ?? settings.maxOutputTokens,
+      // The provider sends it as `output_config.effort`. No `thinking`: the model always thinks.
+      providerOptions: { anthropic: { effort: settings.effort } },
+      ...(input.output ? { output: Output.object({ schema: input.output }) } : {}),
+      ...(input.signal ? { abortSignal: input.signal } : {}),
+    });
+  } catch (error) {
+    const declined = declinedStructured(input, error);
+    if (declined) return declined;
     throw providerFailure(error);
-  });
+  }
   const usage = usageOf(result.usage);
   const stop = stopOf(result.finishReason, result.rawFinishReason);
   // A reply that does not match the schema makes `generateText` reject with
-  // `NoObjectGeneratedError`. A turn that ends in tool calls has no structured answer yet, nor has
+  // `NoObjectGeneratedError` (a declined one with text is read as the refusal above, in
+  // `declinedStructured`). A turn that ends in tool calls has no structured answer yet, nor has
   // a refusal (`result.output` would throw `NoOutputGeneratedError`): the tool calls go back to the
   // caller, and a refusal is asked once more of the fallback model.
   const object =

@@ -782,6 +782,61 @@ describe('structured output with tasks, routes and the refusal fallback (merge o
     expect(turn.usage).toEqual({ input: 70, output: 5, cacheRead: 0, cacheWrite: 0 });
   });
 
+  // Closing review: a refusal may carry the text written before the model stopped. With an
+  // `output` schema the AI SDK then tries to parse that text and rejects with
+  // `NoObjectGeneratedError`; the adapter must still read the turn as a refusal.
+  it('live: a structured refusal with partial text is asked of the fallback, which gives the object', async () => {
+    live();
+    vi.stubEnv('AI_FALLBACK_MODEL', 'fallback-model');
+    const bodies: Record<string, unknown>[] = [];
+    stubQueue(bodies, [
+      reply('refusal', '{"score":', { input_tokens: 30, output_tokens: 3 }),
+      reply('end_turn', '{"score":4}', { input_tokens: 40, output_tokens: 5 }),
+    ]);
+    const turn = await askModel({
+      task: 'chat',
+      system: 'judge',
+      messages: [{ role: 'user', content: 'Rate it' }],
+      tools: {},
+      output: scoreSchema,
+    });
+    expect(bodies.map((b) => b.model)).toEqual(['model-under-test', 'fallback-model']);
+    expect(turn).toMatchObject({ stop: 'end', model: 'fallback-model', object: { score: 4 } });
+    expect(turn.usage).toEqual({ input: 70, output: 8, cacheRead: 0, cacheWrite: 0 });
+  });
+
+  it('live: a structured refusal with partial text and no fallback has stop refusal, its usage and model, and no object', async () => {
+    live();
+    stubQueue([], [reply('refusal', 'I will not', { input_tokens: 30, output_tokens: 3 })]);
+    const turn = await askModel({
+      task: 'chat',
+      system: 'judge',
+      messages: [{ role: 'user', content: 'Rate it' }],
+      tools: {},
+      output: scoreSchema,
+    });
+    expect(turn).toMatchObject({ stop: 'refusal', model: 'model-under-test', toolCalls: [] });
+    expect(turn.usage).toEqual({ input: 30, output: 3, cacheRead: 0, cacheWrite: 0 });
+    expect(turn.tokens).toBe(33);
+    expect(turn).not.toHaveProperty('object');
+  });
+
+  it('live: a structured reply cut off at the output limit still rejects with NoObjectGeneratedError', async () => {
+    live();
+    vi.stubEnv('AI_FALLBACK_MODEL', 'fallback-model');
+    const bodies: Record<string, unknown>[] = [];
+    stubQueue(bodies, [reply('max_tokens', '{"score":')]);
+    const failure = await askModel({
+      task: 'chat',
+      system: 'judge',
+      messages: [{ role: 'user', content: 'Rate it' }],
+      tools: {},
+      output: scoreSchema,
+    }).catch((e: unknown) => e);
+    expect(NoObjectGeneratedError.isInstance(failure)).toBe(true);
+    expect(bodies).toHaveLength(1);
+  });
+
   it('live: a declined structured turn without a fallback has stop refusal and no object', async () => {
     live();
     stubQueue([], [reply('refusal')]);
