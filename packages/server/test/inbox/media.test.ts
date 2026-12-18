@@ -416,6 +416,46 @@ describe('inbox.media.fetch', () => {
     expect(server.requests.length).toBe(before);
   });
 
+  it("attaches a message's clean files when the scan found another of its files infected first: that one is a note", async () => {
+    const raw = rawEmail({
+      messageId: `<${unique('infected')}@example.com>`,
+      attachments: [
+        { fileName: 'roof.png', mimeType: 'image/png', bytes: PNG },
+        { fileName: 'quote.pdf', mimeType: 'application/pdf', bytes: PDF },
+      ],
+    });
+    const parsed = await parseEmail(new TextEncoder().encode(raw));
+    const kept = await keepAttachments(t.db, actor, selectAttachments(parsed));
+    const [clean, infected] = kept.attachments.map(
+      (a) => (a.source as { type: 'storage'; fileId: string }).fileId,
+    );
+    // The scan ran before the record's update and called the PDF infected.
+    await asMigrator(
+      `update tenant.file_objects set status = 'infected'
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [t.tenantId, infected],
+    );
+    const messageId = await receive(email, {
+      ...emailMessageOf(parsed.messageId as string),
+      attachments: [...kept.attachments],
+    });
+    expect(await drainMedia(messageId)).toBe(1);
+    expect(await attachmentsOf(messageId)).toEqual([clean]);
+    expect(await bodyOf(messageId)).toBe(`The photo and the quote\n\n${NOTE()}`);
+    const [held] = await rows<{ record_id: string | null }>(
+      t,
+      `select record_id::text as record_id from tenant.file_objects
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [infected],
+    );
+    expect(held?.record_id).toBeNull();
+    // The sweep's work, done here: the other tests count the tenant's unclaimed system files.
+    await asMigrator(
+      'delete from tenant.file_objects where tenant_id = $1::uuid and id = $2::uuid',
+      [t.tenantId, infected],
+    );
+  });
+
   it('refuses a declared oversize file before downloading it, and stops a streamed one at the limit: each a note', async () => {
     const big = uniqueGraphId();
     whatsappMedia.set(big, { bytes: PNG, type: 'image/png', declared: MAX_ATTACHMENT_BYTES + 1 });
@@ -582,6 +622,16 @@ function emailMessageOf(messageIdHeader: string): NormalizedInbound {
     },
     metadata: {},
   };
+}
+
+/** Runs one statement in the test tenant as the migrator (a state no procedure writes). */
+async function asMigrator(sql: string, params: unknown[]): Promise<void> {
+  await withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
+    await c.query(sql, params);
+    await c.query('commit');
+  });
 }
 
 /** Changes the stored binding's message fields (as a binding stored before a key existed). */

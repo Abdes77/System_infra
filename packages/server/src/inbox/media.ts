@@ -24,7 +24,8 @@
 //      oversize or undownloadable item to its `body`, in one update that carries the event's
 //      `commandId` (records.md §6.14): a retry after it changes nothing. A message whose binding
 //      has no `attachments` field (an optional key, `binding.ts`) gets the notes instead.
-//      A storage item the record cannot claim (a file swept before the ingest) is a note too.
+//      A stored file the record cannot claim (one the scan found `infected` before the update, or
+//      a file swept before the ingest) is a note too; the message's other files are attached.
 // A transient download failure (a timeout, a 5xx or 429 answer) fails the run, so the runner tries
 // the event again; on the last attempt it is a note.
 import type { Json, OutboxEvent, TenantDb } from '@erp/db';
@@ -192,7 +193,7 @@ export async function fetchMedia(ctx: JobContext): Promise<JobResult> {
 
   // 3. Every item is stored or failed: the record's one update, then the run's end.
   await mediaHooks.beforeAttach?.(messageId);
-  const outcome = await attach(store, b.typeId, messageId, {
+  const outcome = await attach(ctx.db, store, b.typeId, messageId, {
     attachments: attachmentsField,
     body: b.fields.body,
     items,
@@ -307,11 +308,35 @@ function idsOf(value: unknown): string[] {
 }
 
 /**
+ * The ids of `fileIds` the message's system write can claim now: a system file (`uploaded_by`
+ * null) of the tenant of `db` that is an attachment, held by no record, not deleted, and
+ * `scanning` or `clean` (the claim's conditions, records.md §6.8). A file the scan found
+ * `infected` (or `failed`) before the record's update is not among them.
+ */
+async function claimable(db: TenantDb, fileIds: readonly string[]): Promise<Set<string>> {
+  if (fileIds.length === 0) return new Set();
+  const found = await db.read((tx) =>
+    tx.query<{ id: string }>(
+      `select id::text as id from tenant.file_objects
+        where tenant_id = $1::uuid and id = any($2::uuid[]) and kind = 'attachment'
+          and uploaded_by is null and record_id is null and deleted_at is null
+          and status in ('scanning', 'clean')`,
+      [tx.tenantId, [...fileIds]],
+    ),
+  );
+  return new Set(found.map((r) => r.id));
+}
+
+/**
  * Adds the stored items' file ids to the message's `attachments` and a note per failed item to
  * its `body`, in one update with `commandId`; again on a conflicting save (at most 5 times). A
- * file the record cannot claim (`unknown_file`, or any other refusal of the field) is a note.
+ * file the record cannot claim (one the scan found `infected` meanwhile, or swept) is a note,
+ * and the message's other files are attached all the same; when the save still refuses the
+ * files (`unknown_file`, a file that changed between the check and the save) after 5 tries,
+ * every new file is a note.
  */
 async function attach(
+  db: TenantDb,
   store: RecordStore,
   typeId: string,
   messageId: string,
@@ -333,7 +358,14 @@ async function attach(
     const row = await store.get(typeId, messageId);
     if (!row) return { files: 0, notes: 0 };
     const held = field ? idsOf(row.values[field]) : [];
-    const added = fileIds.filter((id) => !held.includes(id));
+    const fresh = fileIds.filter((id) => !held.includes(id));
+    const usable = await claimable(db, fresh);
+    const lost = fresh.filter((id) => !usable.has(id));
+    if (lost.length > 0) {
+      notes += lost.length;
+      fileIds = fileIds.filter((id) => !lost.includes(id));
+    }
+    const added = fresh.filter((id) => usable.has(id));
     const values: Record<string, unknown> = {};
     if (field && added.length > 0) values[field] = [...held, ...added];
     if (notes > 0) values[input.body] = withNotes(row.values[input.body], notes);
@@ -353,7 +385,8 @@ async function attach(
         error instanceof ValidationError &&
         error.issues.some((issue) => issue.path === field)
       ) {
-        // The new files cannot be claimed: each is a note instead.
+        // A file changed between the check and the save: check again, then give up on them.
+        if (attempt < 4) continue;
         notes += added.length;
         fileIds = fileIds.filter((id) => held.includes(id));
         continue;
