@@ -134,6 +134,13 @@ export {
   tsQueryText,
 } from './store/search.ts';
 export {
+  createTotalsMemory,
+  TOTALS_MEMORY_MAX,
+  TOTALS_MEMORY_MIN_MS,
+  TOTALS_MEMORY_TTL_MS,
+  type TotalsMemoryOptions,
+} from './store/totals-memory.ts';
+export {
   buildUniqueKeys,
   type FieldSettingsContext,
   type FieldSettingsJob,

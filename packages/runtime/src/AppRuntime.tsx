@@ -15,7 +15,12 @@ import {
   useRef,
   useState,
 } from 'react';
-import { type RuntimeApi, RuntimeDataProvider, type RuntimeExtension } from './data/index.ts';
+import {
+  dependentsFromTypes,
+  type RuntimeApi,
+  RuntimeDataProvider,
+  type RuntimeExtension,
+} from './data/index.ts';
 import type { DeviceBoot } from './device/boot.ts';
 import { warmApp } from './nav/warm.ts';
 import { PageCtx, RuntimeCtx, type RuntimeShared } from './render/context.tsx';
@@ -122,6 +127,9 @@ export function AppRuntime({
   const go = location !== undefined && navigate ? navigate : browserNavigate;
   const parsed = useMemo(() => parseHref(href), [href]);
   const openable = useMemo(() => openablePages(config), [config]);
+  // What the change feed re-reads with a type: the types whose fields reference it.
+  const recordTypes = config.recordTypes;
+  const dependentsOf = useMemo(() => dependentsFromTypes(recordTypes), [recordTypes]);
   const shared = useMemo<RuntimeShared>(
     () => ({ config, registry, api, location: parsed, navigate: go, openable }),
     [config, registry, api, parsed, go, openable],
@@ -132,6 +140,7 @@ export function AppRuntime({
         api={api}
         fallback={fallback}
         extension={extension}
+        dependentsOf={dependentsOf}
         {...(config.views ? { views: config.views } : {})}
         {...(queryClient ? { queryClient } : {})}
         {...(device ? { device } : {})}
