@@ -361,7 +361,7 @@
         "T02A"
       ],
       "steps_estimate": 12,
-      "state": "running",
+      "state": "ready",
       "branch": "claude/final-build-t06c",
       "session": "session_01LiNewzQBWYZr8iQJPdef4J",
       "pr": null,
@@ -512,7 +512,7 @@
         "T07A"
       ],
       "steps_estimate": 11,
-      "state": "ready",
+      "state": "merged",
       "branch": "claude/final-build-t08d",
       "session": "session_01LiNewysvqpXLL4idgaVkmx",
       "pr": null,
@@ -521,7 +521,8 @@
       "ui_only": true,
       "prev_state": "prepared",
       "owner": "chain-b",
-      "started": "2026-12-18T07:33Z"
+      "started": "2026-12-18T07:33Z",
+      "merged": "b2739d5d"
     },
     {
       "id": "T08E",
