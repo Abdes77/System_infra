@@ -490,6 +490,39 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       signing_box: { v: 1 },
     },
   }),
+  // Knowledge base (TKNW, migrations 3700 to 3702).
+  knowledge_sources: (tenantId) => {
+    const id = newId();
+    return {
+      row: {
+        tenant_id: tenantId,
+        id,
+        url: `https://${id}.example.test/`,
+        host: `${id}.example.test`,
+      },
+    };
+  },
+  knowledge_items: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      origin: 'manual',
+      category: 'services',
+      title: 'Boiler repair',
+      content: 'We repair gas boilers of every brand.',
+    },
+  }),
+  knowledge_crawl_pages: (tenantId) => {
+    const url = `https://example.test/${newId()}`;
+    return {
+      row: {
+        tenant_id: tenantId,
+        source_id: newId(),
+        url_hash: createHash('sha256').update(url).digest('hex'),
+        url,
+      },
+    };
+  },
   // Customer portal (T20A, migration 2000). Codes and sessions name their portal user.
   portal_settings: (tenantId) => ({ row: { tenant_id: tenantId } }),
   portal_users: (tenantId) => ({ row: portalUserRow(tenantId) }),

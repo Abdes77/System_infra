@@ -650,17 +650,17 @@
     "command": "pnpm test packages/server/test/portal/signin.test.ts",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 10,
-    "at": "2026-12-18T17:25:55.966Z",
-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server/test/portal/signin.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.7 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  34 passed (34)\n   Start at  17:25:46\n   Duration  9.12s (tests 66%, import 20%, transform 13%)"
+    "seconds": 22.2,
+    "at": "2026-12-18T17:52:29.518Z",
+    "tail": "\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 2.4 s (closed 0, deleted 11 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  34 passed (34)\n   Start at  17:52:08\n   Duration  11.19s (tests 67%, import 21%, transform 13%)\n\nclose timed out after 10000ms\nTests closed successfully but something prevents 4 Vite servers from exiting\nYou can try to identify the cause by enabling \"hanging-process\" reporter. See https://vitest.dev/guide/reporters.html#hanging-process-reporter"
   },
   {
     "id": "portal:containment",
     "command": "pnpm test packages/server/test/portal/containment.test.ts",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 6.8,
-    "at": "2026-12-18T17:26:03.090Z",
-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server/test/portal/containment.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.7 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  15 passed (15)\n   Start at  17:25:56\n   Duration  6.06s (tests 45%, import 33%, transform 22%)"
+    "seconds": 8.7,
+    "at": "2026-12-18T17:52:38.507Z",
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server/test/portal/containment.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 2.0 s (closed 52, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  15 passed (15)\n   Start at  17:52:30\n   Duration  7.60s (tests 41%, import 38%, transform 21%)"
   }
 ]
