@@ -3,9 +3,43 @@
   "status": "running",
   "started_at": "2026-12-18T00:13:20Z",
   "runner": "01LiNex2fcFnq5Je3BApFgHH",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "T09DS01",
+    "phase": "review",
+    "attempt": 2,
+    "base": "951156be7e83fcb5a912ca4e9f4d8951eaab807d",
+    "issued": false,
+    "issued_at": "2026-12-18T00:38:51Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "T09DS01": {
+      "status": "todo",
+      "attempts": 2
+    },
+    "T09DS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T09DS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T09DS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T09DS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T09DS06": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "T09DS01",
     "T09DS02",
@@ -15,5 +49,13 @@
     "T09DS06"
   ],
   "watchdog": "trig_0195S1ZDFZ9RTcZRSNQ67UyW",
-  "runner_started_at": "2026-12-18T00:13:26Z"
+  "runner_started_at": "2026-12-18T00:13:26Z",
+  "last_failure": {
+    "id": "T09DS01",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder changed files but wrote no report at autobuild/reports/T09DS01.md.",
+    "log": null,
+    "at": "2026-12-18T00:38:51Z"
+  }
 }
