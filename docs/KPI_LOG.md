@@ -877,3 +877,13 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | T06AS10 | KFD3 | 0 tenant statements and writes over 1,000 idle polls | target met; pnpm kpi:feed (whole run 457.3 s) |
 | 2026-12-18 | T06AS10 | KFD4 | p95 58.1 ms over 50,000 new rows | target met; pnpm kpi:feed (whole run 457.3 s) |
 | 2026-12-18 | T06AS10 | KFD5 | 1 computations for 500 equal requests | target met; pnpm kpi:feed (whole run 457.3 s) |
+| 2026-12-18 | T06AS10b | KFD1 | p99 0.99 s from commit to the poll that named the change | target met; pnpm kpi:feed (whole run 462.5 s) |
+| 2026-12-18 | T06AS10b | KFD2 | 0 missed or delivered twice | target met; pnpm kpi:feed (whole run 462.5 s) |
+| 2026-12-18 | T06AS10b | KFD3 | 0 tenant statements and writes over 1,000 idle polls | target met; pnpm kpi:feed (whole run 462.5 s) |
+| 2026-12-18 | T06AS10b | KFD4 | p95 58.3 ms over 50,000 new rows | target met; pnpm kpi:feed (whole run 462.5 s) |
+| 2026-12-18 | T06AS10b | KFD5 | 1 computations for 500 equal requests | target met; pnpm kpi:feed (whole run 462.5 s) |
+| 2026-12-18 | T06AS10 | KFD1 | p99 0.99 s from commit to the poll that named the change | target met; pnpm kpi:feed (whole run 434.1 s) |
+| 2026-12-18 | T06AS10 | KFD2 | 0 missed or delivered twice | target met; pnpm kpi:feed (whole run 434.1 s) |
+| 2026-12-18 | T06AS10 | KFD3 | 0 tenant statements and writes over 1,000 idle polls | target met; pnpm kpi:feed (whole run 434.1 s) |
+| 2026-12-18 | T06AS10 | KFD4 | p95 42.6 ms over 50,000 new rows | target met; pnpm kpi:feed (whole run 434.1 s) |
+| 2026-12-18 | T06AS10 | KFD5 | 1 computations for 500 equal requests | target met; pnpm kpi:feed (whole run 434.1 s) |
