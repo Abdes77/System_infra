@@ -53,11 +53,14 @@ const eur = (amount: number) => ({ amount, currency: 'EUR' });
 const COMPANY_NAME = 'Harbour Trading Ltd';
 const COMPANY_ADDRESS = '12 Harbour Road, Springfield';
 
-/** The three lines: product, position, quantity, unit price and discount; the printed texts. */
+/**
+ * The three lines: product, position, quantity, unit price and discount; the printed texts. They
+ * are made in this order, which is not their position order, so the print proves its sort.
+ */
 const LINES = [
   {
     product: 'Widget Alpha',
-    position: 1,
+    position: 2,
     qty: 2,
     price: 15000,
     pct: null,
@@ -66,7 +69,7 @@ const LINES = [
   },
   {
     product: 'Gadget Beta',
-    position: 2,
+    position: 3,
     qty: 3,
     price: 4550,
     pct: null,
@@ -75,7 +78,7 @@ const LINES = [
   },
   {
     product: 'Service Gamma',
-    position: 3,
+    position: 1,
     qty: 1,
     price: 100000,
     pct: 10,
@@ -175,8 +178,12 @@ describe('the CRM quote print template', () => {
       expect(html).toContain(line.amountText);
       expect(html).toContain(line.priceText);
     }
-    // The lines are in position order.
-    const at = LINES.map((l) => html.indexOf(l.product));
+    // The lines are in position order (Service Gamma, Widget Alpha, Gadget Beta), not in the
+    // order they were made.
+    const at = [...LINES]
+      .sort((a, b) => a.position - b.position)
+      .map((l) => html.indexOf(l.product));
+    expect(at.every((x) => x >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     // The lines' sum (foot of print.lines) and the stored total (print.totals) are equal.
     expect(html).toContain('Sum');
