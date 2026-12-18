@@ -93,6 +93,7 @@ async function staffTenantContext(
       tenantId,
       expiresAt: new Date(),
       supportStaffId: context.staff.staffId,
+      host: null,
     },
     runtime,
     config: resolveConfig(input, [], user),

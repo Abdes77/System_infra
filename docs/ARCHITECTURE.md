@@ -607,6 +607,7 @@ because `branding.get` carries none). Anything else under `/api` is `404`. Stati
 start page are served by the host; `index.html` is never cached.
 (Part 4 added the host-stage route `GET /api/manifest.webmanifest`, the file kind `app_icon`
 and the cache of resolved configurations: section "Part 4 (track T04): one app per role".)
+(Track T19W added the option `workspace` of `createApp`: section "Staff workspace host (track T19W)".)
 
 The outbox job (`outboxJob` in `packages/server/src/cron.ts`, repair of T01AS15) takes batches
 of 50 (`OUTBOX_BATCH`) per workspace, batch after batch, while a batch comes back full and the
@@ -1735,6 +1736,7 @@ added, the events (`offline.settings_changed`, `offline.device_enrolled`, `offli
   is no session. The event emails the tenant's admins (§5), and members holding `manageMembers`
   read the list at `/settings/staff-access` (`staffAccess.list`, §10). A support session must name
   its hand-off, which opens one session only (§3, T01AS23).
+- Sessions on the staff workspace host (track T19W): a session issued there records the workspace host in `auth.session.host` and is accepted only there; see section "Staff workspace host (track T19W)".
 
 ## 12. Billing, plans, usage, funnel
 
@@ -4873,6 +4875,40 @@ no screen.
   read in parallel. The migrations fact is left null in the client API.
 - **Route.** `GET /api/health/ready` (`routes/health.ts`): `200` or `503`, `no-store`; `{status}`
   for anyone, `{status, codes}` for the holder of `CRON_SECRET`. Operation: `docs/RUNBOOK.md`.
+
+## Staff workspace host (track T19W)
+
+`createApp` takes the option `workspace: { host, tenantHost }` (`AppDeps.workspace`, type `WorkspaceOption`
+in `packages/server/src/middleware/workspace.ts`). Only the future workspace deployment sets it, from
+`WORKSPACE_HOST` and `WORKSPACE_TENANT_HOST`. No code reads those two variables yet: `apps/workspace`
+is deferred, the client and admin deployments never set the option, and `.env.example` has no line for them.
+Unset, nothing changes. `workspaceAlias` normalises both names and throws for a blank or non-hostname value,
+equal names, or a platform address as `host`.
+
+The rule (tenancy contract §4.4):
+- Any other hostname answers `404` on every path, before the `open` routes (`otherHostRefusal`).
+- `host` is resolved with `resolveWorkspace(tenantHost)`; there is no preview tenant, and a name that is
+  itself a tenant's address answers `404`. `HostInfo.workspace` is `true`.
+- Of the `open` routes only `/api/health` is mounted; no Stripe webhook is taken.
+- The staff gate (`staffGate`) runs after the host stage and before usage: `404` unless the tenant is
+  active and its features hold `staff`. It reads the 30 s runtime cache shared with `rpcStage`.
+- No hand-off is redeemed on the workspace host.
+- With track TOBX: `/api/health/ready` is an `open` route, so it is not served on the workspace host
+  (`404`). The open-route limiters run after the other-host refusal (another hostname is never counted)
+  and before the host stage and the staff gate.
+
+Sessions: `AuthDeps.workspace` makes the sign-in instance of the workspace app, one instance per app
+(`createApp` throws for an instance made for another address). On the workspace host the session's
+`tenant_id` is that of `tenantHost` and its `host` is the workspace host (`AuthSession.host`, tenancy §6.1).
+A session issued on any other host answers `401` on `/api/rpc/*` and `get-session` shows none (§7). Email
+code is the only sign-in method there.
+
+The K1 self-test fault `workspace-host` (`tools/kpi/k1-selftest.mjs`) removes the host comparison and must
+be caught. Tests: `packages/server/test/workspace/host.test.ts`, `packages/server/test/workspace/session.test.ts`
+and `packages/server/test/isolation/workspace.test.ts`.
+
+Deferred (`autobuild/UI_DEFERRED.md`): the client app entry, the workspace blocks, `apps/workspace` and the
+bundle boundary.
 
 ## Computed fields, validation rules and number patterns (track T07D)
 
