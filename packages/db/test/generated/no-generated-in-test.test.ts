@@ -8,6 +8,7 @@ import {
   movedEnv,
   movedMissingMigrations,
   movedTenant,
+  scratchGuardDatabase,
 } from './support.ts';
 
 describe('no generated table on the databases of this run', () => {
@@ -29,9 +30,14 @@ describe('no generated table on the databases of this run', () => {
   });
 
   it('the guard query finds ordinary and partitioned rt_m_ tables only (on moved, rolled back)', async () => {
+    // On a scratch copy of the template of its own, dropped at the end also when the case fails:
+    // apply.test.ts keeps real generated tables on the shared `moved` tenant database between its
+    // cases, and Vitest runs the files side by side; a rollback does not hide other sessions'
+    // committed tables (race found by TS10AS12).
+    const scratch = await scratchGuardDatabase();
     const names = await withConn(
       'migrator',
-      'tenant',
+      scratch.target,
       async (conn) => {
         await conn.query('begin');
         try {
@@ -45,8 +51,8 @@ describe('no generated table on the databases of this run', () => {
           await conn.query('rollback');
         }
       },
-      movedEnv(),
-    );
+      scratch.env,
+    ).finally(() => scratch.drop());
     expect(names).toEqual(['rt_m_review_p', 'rt_m_review_r']);
   });
 

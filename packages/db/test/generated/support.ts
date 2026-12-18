@@ -217,9 +217,15 @@ function superuserPsql(sql: string): string {
   return r.stdout.trim();
 }
 
-/** The scratch tenant databases that exist (a killed run leaves one). */
-export function scratchTenantDatabases(): string[] {
-  const like = SCRATCH_TENANT_PREFIX.replaceAll('_', '\\_');
+/**
+ * What the scratch database of the guard case of `no-generated-in-test.test.ts` is named with: a
+ * prefix of its own, so neither file's clean-up of stale databases drops the other's.
+ */
+export const SCRATCH_GUARD_PREFIX = 'erp_t10a_guard_';
+
+/** The scratch tenant databases that exist (a killed run leaves one); default: those of `apply`. */
+export function scratchTenantDatabases(prefix: string = SCRATCH_TENANT_PREFIX): string[] {
+  const like = prefix.replaceAll('_', '\\_');
   return superuserPsql(`select datname from pg_database where datname like '${like}%' order by 1`)
     .split('\n')
     .filter(Boolean);
@@ -235,6 +241,59 @@ export interface ScratchTenantDatabase {
   target: DbTarget;
   /** Drops the database and its `platform.databases` row (its tenants deleted first). */
   drop(): Promise<void>;
+}
+
+/**
+ * Creates the database `name` as a copy of the run's scratch template or, without one, as a new
+ * database migrated with the files alone (every URL of `base` pointed at it).
+ */
+async function createScratchDatabase(name: string, base: Env): Promise<void> {
+  if (createFromScratchTemplate(name, superuserPsql)) return;
+  superuserPsql(`create database "${name}" owner erp_migrator`);
+  const own: Env = {};
+  for (const [key, value] of Object.entries(base)) {
+    if (!value) continue;
+    const u = new URL(value);
+    u.pathname = `/${name}`;
+    own[key] = u.toString();
+  }
+  await migrate({ env: own, log: () => {}, retryPauseMs: 50, generated: 'skip' });
+}
+
+/**
+ * A tenant database no other test file uses, for the guard case of `no-generated-in-test.test.ts`:
+ * a copy of the run's scratch template (or a newly migrated database) named
+ * `SCRATCH_GUARD_PREFIX` and 8 hex, reached with `withConn(role, target, fn, env)`. It is not
+ * registered in `platform.databases` of `moved`, so nothing of the shared databases changes.
+ * Stale ones of earlier runs are dropped first; `drop()` drops it.
+ */
+export async function scratchGuardDatabase(): Promise<
+  Pick<ScratchTenantDatabase, 'name' | 'env' | 'target' | 'drop'>
+> {
+  for (const stale of scratchTenantDatabases(SCRATCH_GUARD_PREFIX)) {
+    superuserPsql(`drop database if exists "${stale}" with (force)`);
+  }
+  const tag = randomBytes(4).toString('hex');
+  const name = `${SCRATCH_GUARD_PREFIX}${tag}`;
+  const id = `t10g${tag}`;
+  const base = movedEnv();
+  const url = new URL(base.MIGRATOR_TENANT_DATABASE_URL ?? '');
+  url.pathname = `/${name}`;
+  const drop = async (): Promise<void> => {
+    superuserPsql(`drop database if exists "${name}" with (force)`);
+  };
+  try {
+    await createScratchDatabase(name, base);
+  } catch (err) {
+    await drop();
+    throw err;
+  }
+  return {
+    name,
+    env: { ...base, [`MIGRATOR_TENANT_DATABASE_URL_${id.toUpperCase()}`]: url.toString() },
+    target: `tenant:${id}` as DbTarget,
+    drop,
+  };
 }
 
 /**
@@ -256,17 +315,7 @@ export async function scratchTenantDatabase(): Promise<ScratchTenantDatabase> {
     ...base,
     [`MIGRATOR_TENANT_DATABASE_URL_${id.toUpperCase()}`]: url.toString(),
   };
-  if (!createFromScratchTemplate(name, superuserPsql)) {
-    superuserPsql(`create database "${name}" owner erp_migrator`);
-    const own: Env = {};
-    for (const [key, value] of Object.entries(base)) {
-      if (!value) continue;
-      const u = new URL(value);
-      u.pathname = `/${name}`;
-      own[key] = u.toString();
-    }
-    await migrate({ env: own, log: () => {}, retryPauseMs: 50, generated: 'skip' });
-  }
+  await createScratchDatabase(name, base);
   await withConn(
     'migrator',
     'platform',
