@@ -470,9 +470,25 @@ async function runTurn(input: TurnRequest): Promise<ModelTurn> {
   }
 }
 
+/** Observes every `askModel` turn: its input, the turn and its milliseconds (tests only). */
+export type ModelTurnListener = (input: AskModelInput, turn: ModelTurn, ms: number) => void;
+let turnListener: ModelTurnListener | null = null;
+
+/**
+ * Installs (or with null removes) the listener called after every `askModel` turn, live or
+ * stand-in. It observes only; production never sets one. The evaluation runner
+ * (`test/ai-eval/runner.ts`) reads tool calls, tool results, usage and model through it.
+ */
+export function setModelTurnListenerForTests(listener: ModelTurnListener | null): void {
+  turnListener = listener;
+}
+
 /** One model turn of a task, with tools. */
 export async function askModel(input: AskModelInput): Promise<ModelTurn> {
-  return runTurn({ ...input, textOnly: false });
+  const started = performance.now();
+  const turn = await runTurn({ ...input, textOnly: false });
+  turnListener?.(input, turn, performance.now() - started);
+  return turn;
 }
 
 /** One text answer for one system text and one user message, without tools. */
