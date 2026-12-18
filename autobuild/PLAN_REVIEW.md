@@ -56,3 +56,7 @@ Result: `node autobuild/ab.mjs validate` reports valid, 13 steps, 0 errors, 1 wa
 ## After the review: one step added (18 December 2026)
 
 TS10AS13, a third test repair by cause (`tools/tenant-restore/test/cli.test.ts`, "capture needs the fake source", `source_failed` under load), asked by the chain session on 18 December 2026 (FINDINGS 2026-12-18). Added by replan after TS10AS05, before TS10AS06; opus at high, reviewed on opus at high.
+
+## Main merged and one step added (18 December 2026)
+
+`main` (6f44455e, with T07D) was merged into the track before TS10AS12 resumed (merge commit ed658231; verify 848.8 s). TS10AS15 added by replan: the chain session assigned a MUST permissions repair (`config.resolved` pages can name hidden field ids; FINDINGS 2026-12-18, found in T07D review): opus at high, independent review on opus at high, Fable second look owed; TS10AS10 depends on it.

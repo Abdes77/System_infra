@@ -15,6 +15,7 @@
     "REP.1": "implies.test.ts \"over 4,000 generated rules\" repaired by its cause (each rule checked once), same rounds, seed and assertions, under 5 s under load",
     "REP.2": "packages/server/test/security runs in the isolated node project; pnpm verify stays under 1,000 s",
     "REP.3": "tools/tenant-restore/test/cli.test.ts \"capture needs the fake source\" repaired by its cause (chain session, 18 December): passes 10 of 10 under load, no assertion lost, no timeout raised",
+    "REP.4": "config.resolved pages never name a field the caller may not read (effective policy, as the rest of config.resolved); isolation test fails on the old code; independent review (chain session, 18 December)",
     "Q33.1": "Migration 3300: platform.record_type_moves, record_type_move_settings, platform_api.record_type_move_report and record_type_moves_for (design 3.1)",
     "Q33.2": "Migration 3301: tenant.record_type_placements, record_type_columns, record_type_move_dirty, protected, with row factories and extras; frozen catalog tests pass unchanged",
     "Q33.3": "The database enforces the transitions of design 2.10 and the migrator-only changes, and bumps rev on every placement or column change",
@@ -1035,6 +1036,80 @@
       }
     },
     {
+      "id": "TS10AS15",
+      "title": "Repair by cause: config.resolved pages must not name hidden fields (permissions, independent review)",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A MUST permissions repair assigned by the chain session (FINDINGS 2026-12-18, found in T07D review): the pages part of config.resolved must apply the same effective policy as the rest; touches permissions, so opus at high and an independent opus-high review (REQUIREMENTS section 12; Fable owed).",
+      "depends_on": [
+        "TS10AS00"
+      ],
+      "covers": [
+        "REP.4"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/isolation packages/server/test/permissions packages/config packages/permissions/test/matrix",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm test:contract packages/config/test/contract",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        "node tools/checks/frozen.mjs",
+        "grep -q '^- TS10AS15' docs/DECISIONS.md && grep -Eq 'Verify time: [0-9]+(\\.[0-9]+)? s' autobuild/reports/TS10AS15.md"
+      ],
+      "protect": [
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/accept/test",
+        "tools/contract",
+        "tools/kpi",
+        "tools/test/under-load.mjs",
+        "tools/test/count.mjs",
+        "tools/test/count-baseline.json",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        ".env.test",
+        ".env.test.split",
+        "tools/db/global-setup.mjs",
+        ".github",
+        "packages/db/migrations",
+        "tools/checks",
+        "tools/db",
+        "package.json",
+        "vitest.config.ts",
+        "packages/db/src/generated",
+        "packages/db/test/generated"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
       "id": "TS10AS07",
       "title": "Status command (pnpm db:typemoves status) and the hourly generated-migrations workflow",
       "milestone": "M3",
@@ -1382,7 +1457,8 @@
       "depends_on": [
         "TS10AS07",
         "TS10AS08",
-        "TS10AS09"
+        "TS10AS09",
+        "TS10AS15"
       ],
       "covers": [
         "Q33.10",
