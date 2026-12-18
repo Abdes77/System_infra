@@ -852,6 +852,62 @@ fails unless this table has a row for that KPI.
 | 2026-12-17 | TVSP close | KVSP1 | 898.3 s warm, 973.0 s cold (TURBO_FORCE=true), 903.6 s warm; 3 test workers on 4 CPUs | under the 1,000 s limit after the closing repair (one CPU left to PostgreSQL); the readings of TVSPS06 had 4 workers |
 | 2026-12-17 | TVSP close | KVSP1 | GitHub verify of the pull request: 741.7 s (typecheck 38.8, lint 4.0, check 50.1; job 50048232145, 4 vCPUs) | main's last GitHub verify 1,036 s (run 48975262326): not slower |
 | 2026-12-17 | TVSP close | KVSP2 | 905 files, 32,444 tests (30 skipped) | 2 more than TVSPS06: the pins of workersFor and lanesFor; none of the baseline lost |
+| 2026-12-18 | T06AS10 | KFD1 | p99 0.99 s from commit to the poll that named the change | target met; pnpm kpi:feed (whole run 453.6 s) |
+| 2026-12-18 | T06AS10 | KFD2 | 0 missed or delivered twice | target met; pnpm kpi:feed (whole run 453.6 s) |
+| 2026-12-18 | T06AS10 | KFD3 | 0 tenant statements and writes over 1,000 idle polls | target met; pnpm kpi:feed (whole run 453.6 s) |
+| 2026-12-18 | T06AS10 | KFD4 | p95 54 ms over 50,000 new rows | target met; pnpm kpi:feed (whole run 453.6 s) |
+| 2026-12-18 | T06AS10 | KFD5 | 1 computations for 500 equal requests | target met; pnpm kpi:feed (whole run 453.6 s) |
+| 2026-12-18 | T06AS10 | KFD1 | p99 1 s from commit to the poll that named the change | target met; pnpm kpi:feed (whole run 444.3 s) |
+| 2026-12-18 | T06AS10 | KFD2 | 0 missed or delivered twice | target met; pnpm kpi:feed (whole run 444.3 s) |
+| 2026-12-18 | T06AS10 | KFD3 | 0 tenant statements and writes over 1,000 idle polls | target met; pnpm kpi:feed (whole run 444.3 s) |
+| 2026-12-18 | T06AS10 | KFD4 | p95 62.5 ms over 50,000 new rows | target met; pnpm kpi:feed (whole run 444.3 s) |
+| 2026-12-18 | T06AS10 | KFD5 | 1 computations for 500 equal requests | target met; pnpm kpi:feed (whole run 444.3 s) |
+| 2026-12-18 | T06AS10 | KFD1 | p99 0.99 s from commit to the poll that named the change | target met; pnpm kpi:feed (whole run 452.2 s) |
+| 2026-12-18 | T06AS10 | KFD2 | 0 missed or delivered twice | target met; pnpm kpi:feed (whole run 452.2 s) |
+| 2026-12-18 | T06AS10 | KFD3 | 0 tenant statements and writes over 1,000 idle polls | target met; pnpm kpi:feed (whole run 452.2 s) |
+| 2026-12-18 | T06AS10 | KFD4 | p95 62.1 ms over 50,000 new rows | target met; pnpm kpi:feed (whole run 452.2 s) |
+| 2026-12-18 | T06AS10 | KFD5 | 1 computations for 500 equal requests | target met; pnpm kpi:feed (whole run 452.2 s) |
+| 2026-12-18 | T06AS10 review | KFD1 | p99 0.99 s from commit to the poll that named the change | target met; pnpm kpi:feed (whole run 439.5 s) |
+| 2026-12-18 | T06AS10 review | KFD2 | 0 missed or delivered twice | target met; pnpm kpi:feed (whole run 439.5 s) |
+| 2026-12-18 | T06AS10 review | KFD3 | 0 tenant statements and writes over 1,000 idle polls | target met; pnpm kpi:feed (whole run 439.5 s) |
+| 2026-12-18 | T06AS10 review | KFD4 | p95 66.5 ms over 50,000 new rows | target met; pnpm kpi:feed (whole run 439.5 s) |
+| 2026-12-18 | T06AS10 review | KFD5 | 1 computations for 500 equal requests | target met; pnpm kpi:feed (whole run 439.5 s) |
+| 2026-12-18 | T06AS10 | KFD1 | p99 0.99 s from commit to the poll that named the change | target met; pnpm kpi:feed (whole run 457.3 s) |
+| 2026-12-18 | T06AS10 | KFD2 | 0 missed or delivered twice | target met; pnpm kpi:feed (whole run 457.3 s) |
+| 2026-12-18 | T06AS10 | KFD3 | 0 tenant statements and writes over 1,000 idle polls | target met; pnpm kpi:feed (whole run 457.3 s) |
+| 2026-12-18 | T06AS10 | KFD4 | p95 58.1 ms over 50,000 new rows | target met; pnpm kpi:feed (whole run 457.3 s) |
+| 2026-12-18 | T06AS10 | KFD5 | 1 computations for 500 equal requests | target met; pnpm kpi:feed (whole run 457.3 s) |
+| 2026-12-18 | T06AS10b | KFD1 | p99 0.99 s from commit to the poll that named the change | target met; pnpm kpi:feed (whole run 462.5 s) |
+| 2026-12-18 | T06AS10b | KFD2 | 0 missed or delivered twice | target met; pnpm kpi:feed (whole run 462.5 s) |
+| 2026-12-18 | T06AS10b | KFD3 | 0 tenant statements and writes over 1,000 idle polls | target met; pnpm kpi:feed (whole run 462.5 s) |
+| 2026-12-18 | T06AS10b | KFD4 | p95 58.3 ms over 50,000 new rows | target met; pnpm kpi:feed (whole run 462.5 s) |
+| 2026-12-18 | T06AS10b | KFD5 | 1 computations for 500 equal requests | target met; pnpm kpi:feed (whole run 462.5 s) |
+| 2026-12-18 | T06AS10b | KFD1 | p99 0.99 s from commit to the poll that named the change | target met; pnpm kpi:feed (whole run 434.1 s) |
+| 2026-12-18 | T06AS10b | KFD2 | 0 missed or delivered twice | target met; pnpm kpi:feed (whole run 434.1 s) |
+| 2026-12-18 | T06AS10b | KFD3 | 0 tenant statements and writes over 1,000 idle polls | target met; pnpm kpi:feed (whole run 434.1 s) |
+| 2026-12-18 | T06AS10b | KFD4 | p95 42.6 ms over 50,000 new rows | target met; pnpm kpi:feed (whole run 434.1 s) |
+| 2026-12-18 | T06AS10b | KFD5 | 1 computations for 500 equal requests | target met; pnpm kpi:feed (whole run 434.1 s) |
+| 2026-12-18 | T06AS10b | KFD1 | p99 0.99 s from commit to the poll that named the change | target met; pnpm kpi:feed (whole run 455.9 s) |
+| 2026-12-18 | T06AS10b | KFD2 | 0 missed or delivered twice | target met; pnpm kpi:feed (whole run 455.9 s) |
+| 2026-12-18 | T06AS10b | KFD3 | 0 tenant statements and writes over 1,000 idle polls | target met; pnpm kpi:feed (whole run 455.9 s) |
+| 2026-12-18 | T06AS10b | KFD4 | p95 57.3 ms over 50,000 new rows | target met; pnpm kpi:feed (whole run 455.9 s) |
+| 2026-12-18 | T06AS10b | KFD5 | 1 computations for 500 equal requests | target met; pnpm kpi:feed (whole run 455.9 s) |
+| 2026-12-18 | T06AS10 | KFD1 | p99 0.99 s from commit to the poll that named the change | target met; pnpm kpi:feed (whole run 417.9 s) |
+| 2026-12-18 | T06AS10 | KFD2 | 0 missed or delivered twice | target met; pnpm kpi:feed (whole run 417.9 s) |
+| 2026-12-18 | T06AS10 | KFD3 | 0 tenant statements and writes over 1,000 idle polls | target met; pnpm kpi:feed (whole run 417.9 s) |
+| 2026-12-18 | T06AS10 | KFD4 | p95 35.3 ms over 50,000 new rows | target met; pnpm kpi:feed (whole run 417.9 s) |
+| 2026-12-18 | T06AS10 | KFD5 | 1 computations for 500 equal requests | target met; pnpm kpi:feed (whole run 417.9 s) |
+| 2026-12-18 | S083 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 41 ms, p95 2283 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | T06AS10 | KFD1 | p99 1.06 s from commit to the poll that named the change | target met; pnpm kpi:feed (whole run 425.6 s) |
+| 2026-12-18 | T06AS10 | KFD2 | 0 missed or delivered twice | target met; pnpm kpi:feed (whole run 425.6 s) |
+| 2026-12-18 | T06AS10 | KFD3 | 0 tenant statements and writes over 1,000 idle polls | target met; pnpm kpi:feed (whole run 425.6 s) |
+| 2026-12-18 | T06AS10 | KFD4 | p95 44.5 ms over 50,000 new rows | target met; pnpm kpi:feed (whole run 425.6 s) |
+| 2026-12-18 | T06AS10 | KFD5 | 1 computations for 500 equal requests | target met; pnpm kpi:feed (whole run 425.6 s) |
+| 2026-12-18 | T06AS11 | KS2 | split of 2000000 records in 3.7 min; longest lock 6 ms | target met; 1001 tenants moved |
+| 2026-12-18 | T06AS11 | K3 | list p95 54.9 ms; total 638.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | T06AS11 | K3 vs base | branch median total 577.8 ms, base 629.7 ms (ratio 0.918); list p95 median 57.8 ms | not worse than 33cecdbc; 3 rounds each; absolute 1000 ms met |
+| 2026-12-18 | S066 | K5 | signup 5.32 s; provisioning 1.21 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 49.6 ms; shell 301.99 kB gzip | target met; visited p95 49.6 ms, hovered p95 38.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-15 | TINB3S01 | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 32 ms, p95 877 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
 | 2026-12-17 | TINB3S01 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 23 ms, p95 589 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-17 | TINB3S01 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 31 ms, p95 1800 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
@@ -1113,6 +1169,12 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | S081 | K6 | navigation p95 78.9 ms; shell 303.63 kB gzip | target met; visited p95 78.9 ms, hovered p95 50 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | S083 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 411 ms, p95 4994 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-18 | S081 | K6 | navigation p95 80.5 ms; shell 303.7 kB gzip | target met; visited p95 80.5 ms, hovered p95 43.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | T06AS10 | KFD1 | p99 0.99 s from commit to the poll that named the change | target met; pnpm kpi:feed (whole run 445.3 s) |
+| 2026-12-18 | T06AS10 | KFD2 | 0 missed or delivered twice | target met; pnpm kpi:feed (whole run 445.3 s) |
+| 2026-12-18 | T06AS10 | KFD3 | 0 tenant statements and writes over 1,000 idle polls | target met; pnpm kpi:feed (whole run 445.3 s) |
+| 2026-12-18 | T06AS10 | KFD4 | p95 39.9 ms over 50,000 new rows | target met; pnpm kpi:feed (whole run 445.3 s) |
+| 2026-12-18 | T06AS10 | KFD5 | 1 computations for 500 equal requests | target met; pnpm kpi:feed (whole run 445.3 s) |
+| 2026-12-18 | S083 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 3393 ms, p95 5038 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-18 | S083 | K4 | 0 failed of 5232; old session worked; jobs 1570 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 6411 ms, p95 9459 ms; queue empty after 4 s | target met; pnpm rehearse:upgrade |
 | 2026-12-18 | S083 | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 5708 ms, p95 8945 ms; queue empty after 4 s | target met; pnpm rehearse:upgrade |
 | 2026-12-17 | S083 | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 17 ms, p95 128 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
