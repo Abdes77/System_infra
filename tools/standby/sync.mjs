@@ -374,7 +374,20 @@ export async function standbySync(pair, { log = () => {}, clean = standbyCleaner
     }
     const tablesAdded = await syncTables(primary);
     const { created, dropped } = await syncParts(primary, standby);
-    if (tablesAdded.length > 0) await refreshSubscription(replicator, pair.name);
+    if (tablesAdded.length > 0) {
+      // A disabled subscription cannot be refreshed; `pnpm standby:resume` refreshes it after
+      // enabling it, so the added tables are copied then (TS7AS05).
+      const [sub] = await replicator`
+        select subenabled as enabled from pg_catalog.pg_subscription
+         where subname = ${subscriptionName(pair.name)}
+           and subdbid = (select oid from pg_catalog.pg_database where datname = pg_catalog.current_database())`;
+      if (sub?.enabled) await refreshSubscription(replicator, pair.name);
+      else {
+        log(
+          `standby sync ${pair.name}: the subscription is disabled; pnpm standby:resume copies the added tables`,
+        );
+      }
+    }
     const sequencesSet = await syncSequences(primary, replicator);
     const result = {
       partsCreated: created,

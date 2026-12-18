@@ -4,7 +4,7 @@
 // `loadStandbyConfig`, every line through `standbyCleaner` and every error through `cleanError`
 // must then carry neither the marker (as written or percent-encoded) nor any `postgres://` text.
 // Later steps add their commands to this file; TS7AS03 added standby:check and standby:init,
-// TS7AS04 standby:migrate.
+// TS7AS04 standby:migrate, TS7AS05 standby:status, standby:watch and standby:resume.
 import { randomBytes } from 'node:crypto';
 import postgres from 'postgres';
 import { describe, expect, it } from 'vitest';
@@ -13,6 +13,8 @@ import { standbyMigrate } from '../migrate.mjs';
 import { runCheck } from '../roles.mjs';
 import { cleanError, StandbyConfigError, StandbyError, standbyCleaner } from '../secrets.mjs';
 import { runInit } from '../setup.mjs';
+import { runStatus } from '../status.mjs';
+import { runResume, runWatch, standbyWatch } from '../watch.mjs';
 
 const hex = randomBytes(8).toString('hex');
 /** The marker as a password: with characters that a URL must percent-encode. */
@@ -251,6 +253,131 @@ describe('no secret in the output of standby:migrate (KSB5)', () => {
       ).toBe(1);
       expect(m.calls).toHaveLength(calls);
       expect(lines.at(-1)).toMatch(/^standby:migrate failed at /);
+      for (const line of lines) assertClean(line, line);
+    });
+  }
+});
+
+// TS7AS05: standby:status, standby:watch --once and standby:resume against the unreachable
+// addresses, with the heartbeat address carrying the marker: every line is clean, and no heartbeat
+// is requested for pairs that cannot be read. A heartbeat that fails names neither its URL nor path.
+describe('no secret in the output of standby:status, standby:watch and standby:resume (KSB5)', () => {
+  const sources = {
+    STANDBY_SOURCE_URLS: `platform=${url('erp_replicator', 1, 'erp_platform')},main=${url('erp_replicator', 1, 'erp_tenant')},b=${url('erp_replicator', 1, 'erp_tenant_b')}`,
+  };
+
+  for (const argv of [[], ['--json'], ['--names', 'main']]) {
+    it(`standby:status ${argv.join(' ')} reads every pair unreachable and exits 1`, async () => {
+      const lines: string[] = [];
+      expect(await runStatus({ argv, env: env(), log: (l: string) => lines.push(l) })).toBe(1);
+      expect(lines.length).toBeGreaterThan(0);
+      expect(lines.join('\n')).toMatch(/unreachable/);
+      for (const line of lines) assertClean(line, line);
+    });
+  }
+
+  it('standby:status with a bad option prints the usage only and exits 2', async () => {
+    const lines: string[] = [];
+    expect(
+      await runStatus({ argv: [`--x=${MARKER}`], env: env(), log: (l: string) => lines.push(l) }),
+    ).toBe(2);
+    for (const line of lines) assertClean(line, line);
+  });
+
+  for (const [label, overrides] of [
+    ['every pair with its source', sources],
+    ['a pair without its source', {}],
+    ['a refused configuration', { STANDBY_REPLICATOR_URLS: '' }],
+  ] as const) {
+    it(`standby:watch --once with ${label} requests no heartbeat and exits 1`, async () => {
+      const lines: string[] = [];
+      const requested: string[] = [];
+      const fetchSpy = (async (u: string) => {
+        requested.push(u);
+        return new Response('ok');
+      }) as unknown as typeof fetch;
+      expect(
+        await runWatch({
+          argv: ['--once', '--interval', '5'],
+          env: env(overrides),
+          log: (l: string) => lines.push(l),
+          fetch: fetchSpy,
+        }),
+      ).toBe(1);
+      expect(requested).toEqual([]);
+      expect(lines.length).toBeGreaterThan(0);
+      for (const line of lines) {
+        assertClean(line, line);
+        expect(() => JSON.parse(line)).not.toThrow();
+      }
+    });
+  }
+
+  it('standby:watch --once logs every unreachable pair as standby.broken', async () => {
+    const lines: string[] = [];
+    await runWatch({ argv: ['--once'], env: env(sources), log: (l: string) => lines.push(l) });
+    const events = lines.map((l) => JSON.parse(l));
+    expect(events.filter((e) => e.event === 'standby.broken').map((e) => e.pair)).toEqual([
+      'platform',
+      'main',
+      'b',
+    ]);
+    expect(events.filter((e) => e.event === 'standby.beat_failed')).toHaveLength(3);
+    expect(events.find((e) => e.event === 'standby.status')).toMatchObject({
+      healthy: false,
+      heartbeat: 'withheld',
+    });
+  });
+
+  it('a heartbeat that fails or answers an error is logged without its address', async () => {
+    const config = loadStandbyConfig(env(sources));
+    const healthy = async (pair: { name: string }) => ({
+      name: pair.name,
+      state: 'streaming',
+      lagSeconds: 0,
+      dataUpTo: new Date().toISOString(),
+      slot: { active: true, walStatus: 'reserved', retainedBytes: 0 },
+      behind: [],
+      unpublished: [],
+    });
+    for (const fetchFn of [
+      async (u: string) => {
+        throw Object.assign(new Error(`request to ${u} failed, password ${MARKER}`), {
+          cause: MARKER,
+        });
+      },
+      async () => new Response('no', { status: 503 }),
+    ]) {
+      const lines: string[] = [];
+      expect(
+        await standbyWatch(config, {
+          once: true,
+          statusFn: healthy,
+          beatFn: async () => new Map(),
+          fetch: fetchFn as unknown as typeof fetch,
+          heartbeatTimeoutMs: 500,
+          log: (l: string) => lines.push(l),
+        }),
+      ).toBe(1);
+      const status = JSON.parse(lines.at(-1) ?? '{}');
+      expect(status).toMatchObject({ event: 'standby.status', healthy: true, heartbeat: 'failed' });
+      for (const line of lines) assertClean(line, line);
+    }
+  });
+
+  it('standby:watch with a bad interval prints the usage only and exits 2', async () => {
+    const lines: string[] = [];
+    for (const argv of [['--interval', ENCODED], ['--interval'], [`--y${MARKER}`]]) {
+      expect(await runWatch({ argv, env: env(), log: (l: string) => lines.push(l) })).toBe(2);
+    }
+    for (const line of lines) assertClean(line, line);
+  });
+
+  for (const argv of [[], ['--names', 'main'], ['--names', 'zz']]) {
+    it(`standby:resume ${argv.join(' ')} stops with a clean message and exits 1`, async () => {
+      const lines: string[] = [];
+      expect(await runResume({ argv, env: env(), log: (l: string) => lines.push(l) })).toBe(1);
+      expect(lines.at(-1)).toMatch(/^standby:resume failed: /);
       for (const line of lines) assertClean(line, line);
     });
   }
