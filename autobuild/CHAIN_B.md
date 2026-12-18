@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-18 12:13: T09D re-run gate passed on main fbd81254 (verify 1,176 s, e2e 2,124 s, frozen/e2e-gate ok), but main moved to e93fa277 (TDSN #65) before the merge; back to a). TDSN conflicts with T09D (10 files), T19A (4) and T08D (3); all three were asked to merge main now, in parallel.
+
 - 2026-12-18 11:33: T09D gate: verify failed only on tools/db/prune-test-tenants.test.ts (d), the known flake on main (file passes alone 40/40); re-running verify+e2e once in the same clean copy (owner rule). T08D reported ready (PR #67); queued after T09D and T19A. Started T10D (session_01LiNex3aH4TZbjoyyhLcBrw): free place, needs T10A T10C T07C T07D all in main; T11F still waits on T11A and T11D.
 
 - 2026-12-18 10:32: T09D gate on main 6f44455e + ae9d5c0c: every command exit 0 (verify 1,183 s on this machine, noted; e2e 2,096 s, 184 passed). Main then moved (TOAU, fbd81254), and its merge conflicts in code (routes/index.ts, features.ts, contract.test.ts) and readings, so it went back to T09D to merge by the chain rules. T19A also merges main. T21A had paused on a verify timeout before the owner rule reached it; it was told to resume and re-run at once.
