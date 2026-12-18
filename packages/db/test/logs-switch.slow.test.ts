@@ -409,6 +409,61 @@ describe('the online step 1150_logs_switch', () => {
   );
 
   it(
+    'stopped after a tenant finished but before the walk saved its cursor, walks it again without counting it twice',
+    async () => {
+      const t = tenant();
+      seed(t, 20, '2025-10-01 00:00:00+00', 60);
+      // A twin that differs, planted before the switch: the tenant keeps one old row after it.
+      db.psql(`insert into tenant.audit_log_v2
+                 select o.tenant_id, o.id, o.at, o.actor_user_id, o.actor_staff_id, o.action,
+                        o.object_kind, o.object_id, '{"changed": true}'::jsonb, o.request_id
+                   from tenant.audit_log o where o.tenant_id = '${t}' order by o.id limit 1`);
+      const time = fakeTime();
+      let saved: Json | null = null;
+      const options = (walk: LogsSwitchOptions['walk']): LogsSwitchOptions => ({
+        env: db.env,
+        databases: ['main'],
+        walk,
+        databaseOf: async () => 'main',
+        state: saved,
+        saveState: async (s) => {
+          saved = s;
+        },
+        clock: time.clock,
+        wait: time.wait,
+        log: () => {},
+      });
+      // The runner stops after the tenant returned, before its walk cursor is saved.
+      await expect(
+        switchLogs(
+          options(async (fn) => {
+            await fn(t);
+            throw new Stop('before the cursor');
+          }),
+        ),
+      ).rejects.toThrow('before the cursor');
+      expect(saved).toMatchObject({ tenants: 1, copied: 19, deleted: 19, mismatched: 1 });
+      const audit = count(t, 'tenant.audit_log_v2', `a.action like 'logs.%'`);
+
+      // The walk starts again at the same tenant: nothing is added, nothing written.
+      const again = await switchLogs(options((fn) => fn(t)));
+      expect(again.tenants).toEqual([]);
+      expect(saved).toMatchObject({
+        tenants: 1,
+        copied: 19,
+        deleted: 19,
+        mismatched: 1,
+        mismatches: [{ tenantId: t, mismatched: 1 }],
+      });
+      expect(count(t, 'tenant.audit_log_v2', `a.action like 'logs.%'`)).toBe(audit);
+      expect(count(t, 'tenant.audit_log')).toBe(1);
+      expect(onceEach(t)).toBe(true);
+      expect(time.waits).toEqual([]);
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
+
+  it(
     'is the file the runner loads; on a database that was v2 before it waits for nothing, and a second run reports it done',
     async () => {
       expect(flag()).toBe('v2');

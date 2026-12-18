@@ -238,6 +238,11 @@ interface SavedState {
   /** Per database: when this switch set its flag (ISO), or null when it was `v2` before. */
   flippedAt: Record<string, string | null>;
   tenant: Progress | null;
+  /**
+   * The last tenant finished: the runner saves its walk cursor only after the tenant returns, so
+   * a stop in between walks it again, and its counts must not be added twice.
+   */
+  done: string | null;
   /** Tenants done, and their counts, over every run of this step. */
   tenants: number;
   copied: number;
@@ -259,6 +264,7 @@ function parseState(state: Json | null): SavedState {
     v: 1,
     flippedAt: {},
     tenant: null,
+    done: null,
     tenants: 0,
     copied: 0,
     deleted: 0,
@@ -290,6 +296,7 @@ function parseState(state: Json | null): SavedState {
       deleted: t.deleted,
     };
   }
+  if (isText(state.done)) fresh.done = state.done;
   for (const key of ['tenants', 'copied', 'deleted', 'mismatched'] as const) {
     const value = state[key];
     if (isCount(value)) fresh[key] = value;
@@ -308,6 +315,7 @@ const toJson = (s: SavedState): Json => ({
   v: s.v,
   flippedAt: { ...s.flippedAt },
   tenant: s.tenant ? { ...s.tenant } : null,
+  done: s.done,
   tenants: s.tenants,
   copied: s.copied,
   deleted: s.deleted,
@@ -471,6 +479,8 @@ export async function switchLogs(options: LogsSwitchOptions): Promise<LogsSwitch
 
   // 3. The tenants.
   await options.walk(async (tenantId) => {
+    // Finished and counted by an earlier run that stopped before the walk saved its cursor.
+    if (state.tenant === null && state.done === tenantId) return;
     const found = await options.databaseOf(tenantId);
     if (found === null) return;
     const databaseId = found.toLowerCase();
@@ -515,6 +525,7 @@ export async function switchLogs(options: LogsSwitchOptions): Promise<LogsSwitch
     await save({
       ...state,
       tenant: null,
+      done: tenantId,
       tenants: state.tenants + 1,
       copied: state.copied + done.copied,
       deleted: state.deleted + done.deleted,
