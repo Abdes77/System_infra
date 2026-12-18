@@ -1,22 +1,31 @@
 // The offline queue: the changes a user made that the server has not taken yet (design 2.11,
-// 4.1). This file holds the queue itself, `enqueue` and its merge rules and limits; order,
-// sending and outcomes come with T21AS03.
+// 2.12, 4.1). This file holds the queue itself: `enqueue` with its merge rules and limits
+// (T21AS02), and the order, the outcomes of a send, rebasing and old items (T21AS03).
 //
 // Storage first, one at a time: every operation that changes the queue runs in one promise
 // chain, reads `storage.load()` at the start of its turn (another tab of the same profile may
 // have written), decides on those items, makes exactly one `storage.write`, and updates the
-// in-memory copy only after that write resolved. A rejected write leaves the queue as it was.
+// in-memory copy only after that write resolved, then tells the `subscribe` listeners. A rejected
+// write leaves the queue as it was; a refused call (a `TypeError`) writes nothing.
+//
+// Old items (design 2.11, Q21.5) are derived, never timed: whatever is read is first passed
+// through `derive`, which shows a `pending` or `held` item made more than 13 days ago as `old`
+// and holds the later items of its record; a write that touches such an item stores it that way.
 import type { Values, ValuesPatch } from '@erp/records/model';
 import { applyPatch } from '../data/optimistic.ts';
 import { QueueFullError, QueueRecordGoneError } from './errors.ts';
 import { queueItemBytes } from './memory-storage.ts';
+import { OFFLINE_QUEUE_TEXT } from './texts.ts';
 import {
   QUEUE_MAX_BYTES,
   QUEUE_MAX_ITEMS,
+  QUEUE_SEND_AFTER_DAYS,
   type QueueChange,
   type QueueItem,
+  type QueueProblem,
   type QueueState,
   type QueueStorage,
+  type SendOutcome,
 } from './types.ts';
 
 /** The signed-in profile whose changes the queue holds. */
@@ -48,7 +57,41 @@ export interface OfflineQueue {
   enqueue(change: QueueChange): Promise<QueueItem | null>;
   /** Reads the storage again (after another tab wrote); writes nothing. */
   reload(): Promise<void>;
+  /**
+   * The item to send now: the lowest `seq` that is `pending`, not after another command, not in
+   * back-off, not old and not waiting for a queued create it references. `ignoreBackoff` (the
+   * connection just returned) also takes an item in the back-off of a `retry`, never one waiting
+   * after a `wait`. Reads memory only; writes nothing.
+   */
+  next(now: number, opts?: { ignoreBackoff?: boolean }): QueueItem | null;
+  /** Marks a `pending` item `sending`; answers it as stored (send exactly that), or `null`. */
+  markSending(seq: number): Promise<QueueItem | null>;
+  /** Applies what a send came to (design 2.12): removes, backs off, or keeps it for the user. */
+  settle(seq: number, outcome: SendOutcome): Promise<void>;
+  /**
+   * Turns a `conflict` into a new command with the fields kept as `mine`; answers it, or `null`
+   * when nothing is left to send and the item was discarded. `TypeError` for another item.
+   */
+  resolveConflict(
+    seq: number,
+    keep: Readonly<Record<string, 'mine' | 'theirs'>>,
+  ): Promise<QueueItem | null>;
+  /** Removes an item; `TypeError` while it is `sending`. */
+  discard(seq: number): Promise<void>;
+  /** Sends a `refused` or `old` item again; answers it. `TypeError` for another state. */
+  retry(seq: number): Promise<QueueItem>;
+  /** `attention`: items in `conflict`, `refused` or `old`; `waiting`: every other item. */
+  counts(): { waiting: number; attention: number };
+  /** Called once after every change of `items()`; answers the function that stops it. */
+  subscribe(listener: () => void): () => void;
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Back-off of the 1st, 2nd, 3rd, 4th and every later attempt (design 2.12). */
+const BACKOFF_MS = [5_000, 15_000, 30_000, 60_000, 120_000] as const;
+/** Pause after a `wait` answer (design 2.12). */
+const WAIT_MS = 60_000;
+const DEPENDS_ON_REFUSED = 'depends_on_refused';
 
 /** States after which a later change of the record waits as `held` (design 2.11). */
 const HOLDING: ReadonlySet<QueueState> = new Set(['conflict', 'refused', 'old']);
@@ -66,8 +109,25 @@ interface Plan {
 
 export async function createOfflineQueue(options: OfflineQueueOptions): Promise<OfflineQueue> {
   const { storage, profile, newId, now } = options;
-  let cache: QueueItem[] = sortBySeq(await storage.load());
+  const random = options.random ?? Math.random;
+  const listeners = new Set<() => void>();
+  let cache: QueueItem[] = await restart();
   let chain: Promise<unknown> = Promise.resolve();
+
+  /**
+   * The first load after a start: a `sending` item was cut off mid-send. It may have been
+   * applied, so it counts an attempt (no later change merges into it); its command id makes the
+   * resend safe. One write for all of them; `reload()` never does this (another tab's send).
+   */
+  async function restart(): Promise<QueueItem[]> {
+    const loaded = sortBySeq(await storage.load());
+    const put = loaded
+      .filter((i) => i.state === 'sending')
+      .map((i): QueueItem => ({ ...i, state: 'pending', attempts: i.attempts + 1 }));
+    if (put.length === 0) return loaded;
+    await storage.write(put, []);
+    return replaceIn(loaded, put, []);
+  }
 
   /** Runs `op` after every earlier operation settled; one failure does not stop the next. */
   function turn<T>(op: () => Promise<T>): Promise<T> {
@@ -79,8 +139,58 @@ export async function createOfflineQueue(options: OfflineQueueOptions): Promise<
     return run;
   }
 
+  /** The storage as it is now, with old items derived. */
+  async function load(): Promise<QueueItem[]> {
+    return derive(sortBySeq(await storage.load()), now());
+  }
+
+  /** The one write of a turn; memory and listeners only after it resolved. */
+  async function commit(loaded: readonly QueueItem[], put: QueueItem[], remove: number[]) {
+    await storage.write(put, remove);
+    cache = replaceIn(loaded, put, remove);
+    notify();
+  }
+
+  /** Writes the items of `after` that differ from `loaded` and removes those it lacks. */
+  async function commitDiff(loaded: readonly QueueItem[], after: readonly QueueItem[]) {
+    const before = new Map(loaded.map((i) => [i.seq, i]));
+    const kept = new Set(after.map((i) => i.seq));
+    const put = after.filter((i) => {
+      const was = before.get(i.seq);
+      return !was || JSON.stringify(was) !== JSON.stringify(i);
+    });
+    const remove = loaded.filter((i) => !kept.has(i.seq)).map((i) => i.seq);
+    if (put.length === 0 && remove.length === 0) return;
+    await commit(loaded, put, remove);
+  }
+
+  function notify(): void {
+    for (const listener of [...listeners]) {
+      try {
+        listener();
+      } catch {
+        // A listener's own failure is its own: the queue changed and the others still hear it.
+      }
+    }
+  }
+
+  /** Runs `change` on the items as just read; writes what it changed, in one write. */
+  function mutate<T>(
+    change: (loaded: QueueItem[], at: number) => { items: QueueItem[]; answer: T },
+  ) {
+    return turn(async () => {
+      const loaded = await load();
+      const { items, answer } = change(
+        loaded.map((i) => structuredClone(i)),
+        now(),
+      );
+      await commitDiff(loaded, normalize(items));
+      return answer;
+    });
+  }
+
   async function enqueueTurn(change: QueueChange): Promise<QueueItem | null> {
-    const loaded = sortBySeq(await storage.load());
+    const loaded = await load();
     const plan = decide(loaded, change);
 
     if (plan.fresh) {
@@ -105,14 +215,7 @@ export async function createOfflineQueue(options: OfflineQueueOptions): Promise<
       put = [...put, item];
       answer = item;
     }
-    await storage.write(put, plan.remove);
-
-    const gone = new Set(plan.remove);
-    const replaced = new Set(put.map((i) => i.seq));
-    cache = sortBySeq([
-      ...loaded.filter((i) => !gone.has(i.seq) && !replaced.has(i.seq)),
-      ...put.map((i) => structuredClone(i)),
-    ]);
+    await commit(loaded, put, plan.remove);
     return answer ? structuredClone(answer) : null;
   }
 
@@ -166,13 +269,169 @@ export async function createOfflineQueue(options: OfflineQueueOptions): Promise<
     return { put: [], remove: [], fresh, replaced: null, answer: null };
   }
 
+  function markSendingTurn(seq: number) {
+    return turn(async () => {
+      const loaded = await load();
+      const item = loaded.find((i) => i.seq === seq);
+      if (item?.state !== 'pending') return null;
+      const sending: QueueItem = { ...item, state: 'sending' };
+      await commit(loaded, [sending], []);
+      return structuredClone(sending);
+    });
+  }
+
+  /** What a send came to (design 2.12). Only a `sending` or `pending` item takes an outcome. */
+  function settleIn(items: QueueItem[], seq: number, outcome: SendOutcome, at: number) {
+    const item = items.find((i) => i.seq === seq);
+    if (!item || (item.state !== 'sending' && item.state !== 'pending')) return items;
+    const at$ = (ms: number) => new Date(at + ms).toISOString();
+    switch (outcome.kind) {
+      case 'applied':
+        return applied(items, item, outcome.row?.version ?? null);
+      case 'retry': {
+        const attempts = item.attempts + 1;
+        const delay = BACKOFF_MS[Math.min(attempts, BACKOFF_MS.length) - 1] as number;
+        const jitter = 0.9 + 0.2 * random();
+        return replaceOne(items, {
+          ...item,
+          state: 'pending',
+          attempts,
+          nextAttemptAt: at$(Math.round(delay * jitter)),
+          problem: null,
+        });
+      }
+      case 'wait':
+        return replaceOne(items, {
+          ...item,
+          state: 'pending',
+          nextAttemptAt: at$(WAIT_MS),
+          problem: structuredClone(outcome.problem),
+        });
+      case 'conflict':
+      case 'refused':
+        return needsAttention(items, item, outcome.kind, outcome.problem);
+      case 'verify':
+        return replaceOne(items, {
+          ...item,
+          state: 'pending',
+          attempts: item.attempts + 1,
+          nextAttemptAt: null,
+        });
+      case 'auth':
+      case 'refresh':
+        return replaceOne(items, { ...item, state: 'pending', nextAttemptAt: null });
+    }
+  }
+
+  function resolveIn(
+    items: QueueItem[],
+    seq: number,
+    keep: Readonly<Record<string, 'mine' | 'theirs'>>,
+    at: number,
+  ): { items: QueueItem[]; answer: QueueItem | null } {
+    const item = items.find((i) => i.seq === seq);
+    const current = item?.problem?.current;
+    if (item?.state !== 'conflict' || !current) {
+      throw new TypeError(
+        `queue item ${seq}: only a conflict with the current row can be resolved`,
+      );
+    }
+    let values: ValuesPatch | null;
+    if (item.kind === 'remove') {
+      values = null;
+      if (!Object.values(keep).includes('mine'))
+        return { items: discarded(items, item), answer: null };
+    } else if (item.kind === 'update') {
+      const named = item.problem?.fields;
+      const kept: ValuesPatch = {};
+      for (const [field, value] of Object.entries(item.values as ValuesPatch)) {
+        const choice = keep[field] ?? (named && !named.includes(field) ? 'mine' : 'theirs');
+        if (choice === 'mine') kept[field] = value;
+      }
+      if (Object.keys(kept).length === 0) return { items: discarded(items, item), answer: null };
+      values = kept;
+    } else {
+      throw new TypeError(`queue item ${seq}: a create has no conflict to resolve`);
+    }
+    const resolved: QueueItem = {
+      ...item,
+      commandId: newId(),
+      base: current.version,
+      values,
+      madeAt: new Date(at).toISOString(),
+      state: 'pending',
+      attempts: 0,
+      nextAttemptAt: null,
+      problem: null,
+    };
+    return { items: replaceOne(items, resolved), answer: resolved };
+  }
+
+  function retryIn(items: QueueItem[], seq: number, at: number) {
+    const item = items.find((i) => i.seq === seq);
+    if (!item || (item.state !== 'refused' && item.state !== 'old')) {
+      throw new TypeError(`queue item ${seq}: only a refused or old item can be sent again`);
+    }
+    // A refused write left no claim, so its command id is free again (design 2.12); an old one
+    // may have landed and been forgotten by the server, so it is a new command, made now.
+    const again: QueueItem =
+      item.state === 'refused'
+        ? { ...item, state: 'pending', attempts: 0, nextAttemptAt: null, problem: null }
+        : {
+            ...item,
+            commandId: newId(),
+            madeAt: new Date(at).toISOString(),
+            state: 'pending',
+            nextAttemptAt: null,
+            problem: null,
+          };
+    let next = replaceOne(items, again);
+    if (item.kind === 'create') next = releaseDependants(next, again);
+    return { items: next, answer: again };
+  }
+
+  function discardIn(items: QueueItem[], seq: number) {
+    const item = items.find((i) => i.seq === seq);
+    if (!item) return items;
+    if (item.state === 'sending') {
+      throw new TypeError(`queue item ${seq} is being sent and cannot be discarded`);
+    }
+    return discarded(items, item);
+  }
+
   return {
-    items: () => cache.map((i) => structuredClone(i)),
+    items: () => derive(cache, now()).map((i) => structuredClone(i)),
     enqueue: (change) => turn(() => enqueueTurn(change)),
     reload: () =>
       turn(async () => {
+        const before = JSON.stringify(cache);
         cache = sortBySeq(await storage.load());
+        if (JSON.stringify(cache) !== before) notify();
       }),
+    next: (at, opts) => {
+      const items = derive(cache, at);
+      const found = items.find((i) => sendable(items, i, at, opts?.ignoreBackoff === true));
+      return found ? structuredClone(found) : null;
+    },
+    markSending: markSendingTurn,
+    settle: (seq, outcome) =>
+      mutate((items, at) => ({ items: settleIn(items, seq, outcome, at), answer: undefined })),
+    resolveConflict: (seq, keep) => mutate((items, at) => resolveIn(items, seq, keep, at)),
+    discard: (seq) => mutate((items) => ({ items: discardIn(items, seq), answer: undefined })),
+    retry: (seq) => mutate((items, at) => retryIn(items, seq, at)),
+    counts: () => {
+      let attention = 0;
+      const items = derive(cache, now());
+      for (const i of items) if (HOLDING.has(i.state)) attention += 1;
+      return { waiting: items.length - attention, attention };
+    },
+    subscribe: (listener) => {
+      const own = () => listener();
+      listeners.add(own);
+      return () => {
+        listeners.delete(own);
+      };
+    },
   };
 }
 
@@ -195,15 +454,208 @@ function pointsForward(
   change: QueueChange,
 ): boolean {
   if (change.kind === 'remove') return false;
-  const named = new Set<string>();
-  for (const value of Object.values(change.values)) {
-    if (typeof value === 'string') named.add(value);
-    else if (Array.isArray(value)) for (const v of value) named.add(v);
-  }
+  const named = namedIds(change.values);
   if (named.size === 0) return false;
   return loaded.some((i) => i.kind === 'create' && i.seq > latest.seq && named.has(i.recordId));
 }
 
 function sortBySeq(items: readonly QueueItem[]): QueueItem[] {
   return [...items].sort((a, b) => a.seq - b.seq);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Order and transitions. Each takes the items of one turn (copies, in `seq` order) and answers
+// the items after the change; `mutate` writes the difference.
+
+/**
+ * True when `item` may be sent at `at` (design 2.11, Q21.4): pending, first of its record, out
+ * of back-off, and no queued create it names comes before it.
+ */
+function sendable(
+  items: readonly QueueItem[],
+  item: QueueItem,
+  at: number,
+  ignoreBackoff: boolean,
+): boolean {
+  if (item.state !== 'pending' || item.after !== null) return false;
+  if (item.nextAttemptAt !== null && Date.parse(item.nextAttemptAt) > at) {
+    // The back-off of a `retry` ends when the connection returns; the pause of a `wait` does not.
+    if (!(ignoreBackoff && item.problem === null)) return false;
+  }
+  return !waitsForReference(items, item);
+}
+
+/** A create or update whose values name the record of an earlier queued (so unsent) create. */
+function waitsForReference(items: readonly QueueItem[], item: QueueItem): boolean {
+  if (item.kind === 'remove' || !item.values) return false;
+  const named = namedIds(item.values);
+  if (named.size === 0) return false;
+  return items.some((i) => i.seq < item.seq && i.kind === 'create' && named.has(i.recordId));
+}
+
+/**
+ * An applied item leaves; the items queued after it are sent next, with a base that is safe
+ * (Q21.4, records.md §6.9, §6.14). After a create the later change was made on the created row,
+ * version 1. After an update or remove the answered version is taken only when it is the
+ * applied base plus one: nobody else wrote in between. Otherwise (a colleague wrote, or a
+ * repeated command answered the row as it is now) the later item keeps the base the user saw,
+ * so the server compares it with what changed since and shows any clash.
+ */
+function applied(items: QueueItem[], item: QueueItem, version: number | null): QueueItem[] {
+  return items
+    .filter((i) => i.seq !== item.seq)
+    .map((i) => {
+      if (i.after !== item.seq) return i;
+      let base = i.base;
+      if (item.kind === 'create') base = 1;
+      else if (version !== null && item.base !== null && version === item.base + 1) base = version;
+      return { ...i, after: null, base, state: unheld(i) };
+    });
+}
+
+/** `conflict` or `refused`: the item waits for the user, and so does what depends on it. */
+function needsAttention(
+  items: QueueItem[],
+  item: QueueItem,
+  state: 'conflict' | 'refused',
+  problem: QueueProblem,
+): QueueItem[] {
+  const stopped: QueueItem = {
+    ...item,
+    state,
+    nextAttemptAt: null,
+    problem: structuredClone(problem),
+  };
+  let next = replaceOne(items, stopped).map((i) =>
+    i.after === item.seq && i.state === 'pending' ? { ...i, state: 'held' as const } : i,
+  );
+  if (state === 'refused' && item.kind === 'create') next = holdDependants(next, item);
+  return next;
+}
+
+/**
+ * Removes `item`. A create takes the later items of its record with it (the record never
+ * existed) and holds what names it; any other item hands its base and `after` to the items
+ * queued after it.
+ */
+function discarded(items: QueueItem[], item: QueueItem): QueueItem[] {
+  if (item.kind === 'create') {
+    const rest = items.filter((i) => !(sameRecord(i, item) && i.seq >= item.seq));
+    return holdDependants(rest, item);
+  }
+  return items
+    .filter((i) => i.seq !== item.seq)
+    .map((i) =>
+      i.after === item.seq ? { ...i, base: item.base, after: item.after, state: unheld(i) } : i,
+    );
+}
+
+/** Every waiting item that names the refused or discarded `create` is held with that reason. */
+function holdDependants(items: QueueItem[], create: QueueItem): QueueItem[] {
+  return items.map((i) => {
+    if (i.seq <= create.seq || (i.state !== 'pending' && i.state !== 'held')) return i;
+    if (i.kind === 'remove' || !i.values || !namedIds(i.values).has(create.recordId)) return i;
+    return {
+      ...i,
+      state: 'held',
+      problem: {
+        code: 'DEPENDS_ON_REFUSED',
+        message: OFFLINE_QUEUE_TEXT.dependsOnRefused,
+        waitReason: DEPENDS_ON_REFUSED,
+      },
+    };
+  });
+}
+
+/**
+ * A create sent again: the items held because they name it wait as usual again, unless they
+ * also name another create that is still refused.
+ */
+function releaseDependants(items: QueueItem[], create: QueueItem): QueueItem[] {
+  const refused = new Set(
+    items.filter((i) => i.kind === 'create' && i.state === 'refused').map((i) => i.recordId),
+  );
+  return items.map((i) => {
+    if (i.state !== 'held' || i.problem?.waitReason !== DEPENDS_ON_REFUSED || !i.values) return i;
+    const named = namedIds(i.values);
+    if (!named.has(create.recordId) || [...named].some((id) => refused.has(id))) return i;
+    return { ...i, state: 'pending', problem: null };
+  });
+}
+
+/** The state of a later item once the command it waited behind is gone or back in line. */
+function unheld(item: QueueItem): QueueState {
+  if (item.state !== 'held') return item.state;
+  return item.problem?.waitReason === DEPENDS_ON_REFUSED ? 'held' : 'pending';
+}
+
+/**
+ * T21AS02's rule over the whole queue after a change: a later item of a record whose earlier
+ * command is in `conflict`, `refused` or `old` is `held`; once none is, it is `pending` again
+ * (an item held for a refused reference stays held until that create is sent again).
+ */
+function normalize(items: QueueItem[]): QueueItem[] {
+  const holding = new Set<string>();
+  return items.map((i) => {
+    let next = i;
+    if (i.state === 'held' && !holding.has(recordKey(i)) && unheld(i) === 'pending') {
+      next = { ...i, state: 'pending' };
+    } else if (i.state === 'pending' && holding.has(recordKey(i))) {
+      next = { ...i, state: 'held' };
+    }
+    if (HOLDING.has(next.state)) holding.add(recordKey(next));
+    return next;
+  });
+}
+
+/**
+ * The items as they stand at `at` (Q21.5, design 2.11): a `pending` or `held` item made more
+ * than `QUEUE_SEND_AFTER_DAYS` days before is `old` (the server forgets command ids after 14
+ * days), and a `pending` item behind a command of its record in `conflict`, `refused` or `old`
+ * is `held`. Pure: answers new objects for the items it changes.
+ */
+function derive(items: readonly QueueItem[], at: number): QueueItem[] {
+  const limit = at - QUEUE_SEND_AFTER_DAYS * DAY_MS;
+  const holding = new Set<string>();
+  return items.map((i) => {
+    let next = i;
+    if ((i.state === 'pending' || i.state === 'held') && Date.parse(i.madeAt) < limit) {
+      next = { ...i, state: 'old', problem: { code: 'OLD', message: OFFLINE_QUEUE_TEXT.old } };
+    } else if (i.state === 'pending' && holding.has(recordKey(i))) {
+      next = { ...i, state: 'held' };
+    }
+    if (HOLDING.has(next.state)) holding.add(recordKey(next));
+    return next;
+  });
+}
+
+function replaceOne(items: readonly QueueItem[], item: QueueItem): QueueItem[] {
+  return items.map((i) => (i.seq === item.seq ? item : i));
+}
+
+function replaceIn(loaded: readonly QueueItem[], put: readonly QueueItem[], remove: number[]) {
+  const gone = new Set(remove);
+  const replaced = new Set(put.map((i) => i.seq));
+  return sortBySeq([
+    ...loaded.filter((i) => !gone.has(i.seq) && !replaced.has(i.seq)),
+    ...put.map((i) => structuredClone(i)),
+  ]);
+}
+
+function sameRecord(a: QueueItem, b: QueueItem): boolean {
+  return a.typeId === b.typeId && a.recordId === b.recordId;
+}
+
+function recordKey(item: QueueItem): string {
+  return `${item.typeId}\u0000${item.recordId}`;
+}
+
+/** The ids a value set names: string values and the strings of list values. */
+function namedIds(values: Values | ValuesPatch): Set<string> {
+  const named = new Set<string>();
+  for (const value of Object.values(values)) {
+    if (typeof value === 'string') named.add(value);
+    else if (Array.isArray(value)) for (const v of value) named.add(v);
+  }
+  return named;
 }

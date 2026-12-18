@@ -17,7 +17,7 @@ import {
   RuntimeDataError,
 } from '../../src/index.ts';
 
-const T0 = Date.UTC(2026, 11, 1, 9, 0, 0);
+const T0 = Date.UTC(2026, 11, 10, 9, 0, 0);
 const NOW = Date.UTC(2026, 11, 18, 12, 0, 0);
 
 function item(seq: number, extra: Partial<QueueItem> = {}): QueueItem {
@@ -74,6 +74,21 @@ async function open(initial: readonly QueueItem[] = []) {
     now: () => NOW,
   });
   return { queue, storage, calls };
+}
+
+/**
+ * Opens the queue on `prior`. A `sending` item is put into the storage after the queue opened
+ * (the first load turns a cut-off `sending` item back into `pending`, Q21.5) and read with
+ * `reload()`; writes and seqs are counted from there.
+ */
+async function openWith(prior: readonly QueueItem[]) {
+  if (!prior.some((i) => i.state === 'sending')) return open(prior);
+  const opened = await open();
+  await opened.storage.write(structuredClone([...prior]), []);
+  await opened.queue.reload();
+  opened.calls.write = 0;
+  opened.calls.nextSeq = 0;
+  return opened;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -204,7 +219,7 @@ describe('enqueue: every latest command × change × state (design 2.11)', () =>
 
   it.each(CASES)('latest $latest, change $kind, state $s.name', async ({ latest, kind, s }) => {
     const prior = latest === 'none' ? [bystander(s)] : [bystander(s), latestItem(latest, s)];
-    const { queue, storage, calls } = await open(prior);
+    const { queue, storage, calls } = await openWith(prior);
     const mergeable = (s.state === 'pending' || s.state === 'held') && s.attempts === 0;
     const expected = (mergeable ? WHEN_MERGEABLE : WHEN_NOT)[latest][kind];
     const run = queue.enqueue(CHANGES[kind]);
@@ -384,7 +399,7 @@ describe('enqueue: limits (design 2.11, Q21.3)', () => {
       recordId: 'r',
       state: 'sending',
     };
-    const { queue, calls } = await open(prior);
+    const { queue, calls } = await openWith(prior);
     await expect(queue.enqueue(CHANGES.update)).rejects.toBeInstanceOf(QueueFullError);
     expect(calls.write).toBe(0);
   });

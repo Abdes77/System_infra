@@ -4,7 +4,16 @@
   "started_at": "2026-12-18T08:04:36Z",
   "runner": "01LiNewz3fEXLSJVcNYBTDut",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T21AS03a",
+    "phase": "review",
+    "attempt": 3,
+    "base": "89718122db579a0e398c2c13ff961dd6af534b77",
+    "issued": false,
+    "issued_at": "2026-12-18T09:50:42Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T21AS01": {
       "status": "done",
@@ -64,8 +73,11 @@
     },
     "T21AS03a": {
       "status": "todo",
-      "attempts": 0,
-      "rescue_child": true
+      "attempts": 3,
+      "rescue_child": true,
+      "flaky_checks": [
+        "pnpm verify"
+      ]
     }
   },
   "known": [
@@ -84,11 +96,11 @@
   "watchdog": "trig_01LLwCBafDTyPiCoQNucPqqJ",
   "runner_started_at": "2026-12-18T08:04:40Z",
   "last_failure": {
-    "id": "T21AS03",
+    "id": "T21AS03a",
     "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T21AS03.md) says:\nT21AS03 \"Order, rebasing, outcomes and old items\" is built completely, but one \"Done when\" item cannot hold. The frozen T21AS02 test `packages/runtime/test/offline/queue-merge.test.ts` (listed under \"Do not change\") contradicts two rules that this brief requires. As long as that file stays frozen, `pnpm test packages/runtime/test/offline` cannot pass \"with T21AS02's tests unchanged\".\n\n## What is wrong with the frozen file\n\n1. **Every item it builds is already old.** Line 19 sets `const T0 = Date.UTC(2026, 11, 1, 9, 0, 0);` and line 20 sets `NOW = Date.UTC(2026, 11, 18, 12, 0, 0)`. `item()` gives every item `madeAt: T0`, which is 17 days before `NOW`. This brief (Q21.5, design 2.11) says a `pending` or `held` item more than `QUEUE_SEND_AFTER_DAYS` (13) days old must be shown as `old` by `items()`, may not be merged into by `enqueue`, and holds the later items of its record. The file expects these 17-day-old items to be `pending`, to take merges, and to come back unchanged from `items()`. That gives 45 failures, including the merge table, \"a merge at 1000 items succeeds\", \"items() answers copies\" and the reload case.\n   **Fix:** set `T0` inside the 13 days, for example `Date.UTC(2026",
+    "attempt": 2,
+    "summary": "The builder changed files but wrote no report at autobuild/reports/T21AS03a.md.",
     "log": null,
-    "at": "2026-12-18T09:28:37Z"
+    "at": "2026-12-18T09:50:42Z"
   }
 }
