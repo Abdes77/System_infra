@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-18 01:56: T09B (PR #56, 8bf710d5): GitHub verify red on one case outside the track, packages/records/test/scope-index-review/implies.test.ts "over 4,000 generated rules" (5.1 s against its 5 s case limit on the 4-vCPU runner; the load case recorded at TVSP close). Decision: chain B's gate is the clean-copy run its instructions name, so GitHub's result is information. T09B pushes nothing and does not touch the case (chain rule 7). If the clean copy fails on it too, the case goes to the owner as a repair for main.
+
 - 2026-12-18 01:22: T19W merged (PR #54, c6e12610) after its re-run gate passed (autobuild/merge-checks/T19W.md). T09B asked to merge main once more; its gate is next.
 
 - 2026-12-18 00:10: T19W gate (main 7eb22a96 + 47944dc): verify failed on one test that T19W does not touch, `tools/db/prune-test-tenants.test.ts` "touches no tenant inside a cutoff ... (d)" (expected `second.failed` 0, got 1). The file passed 3 of 3 runs alone in the same clean copy. Decision: count it as a flake of main under full-suite load (T19W reported a similar 40P01 deadlock in connectors/call.test.ts) and re-run the whole gate. Neither test is changed or skipped. If it fails again, T19W waits and the flake is reported to the owner as a repair for main.
