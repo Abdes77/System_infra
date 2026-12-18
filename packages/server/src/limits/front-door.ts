@@ -6,10 +6,12 @@
 // the usage writes its refused requests cost; this cap holds both.
 //
 // - The cap is derived from the tenant's existing settings (no limit key of its own): its
-//   `db.concurrent` (default 4) while no other tenant of this app was active in the last
-//   `FRONT_DOOR_ACTIVE_MS`; while one was, its fair share, `db.concurrent / FRONT_DOOR_SHARE`
-//   (at least 1). So a tenant alone in the process keeps its full concurrency, and beside a
-//   neighbour it runs one request at a time (with the default): one request of a tenant uses the
+//   `db.concurrent` (default 4), except for a tenant that is pressing past its cap (a request of
+//   it had to wait in the last `FRONT_DOOR_ACTIVE_MS`) while another tenant of this app was
+//   active in that time: that tenant gets its fair share, `db.concurrent / FRONT_DOOR_SHARE`
+//   (at least 1). So a tenant within its `db.concurrent` always keeps it (one slow request of it,
+//   an AI call or a print, never holds back its other requests), and a flooding tenant beside a
+//   neighbour runs one request at a time (with the default): one request of a tenant uses the
 //   processor for most of its time, and two of the flooding tenant beside one of its neighbour's
 //   already slow the neighbour by more than half (KL1 readings, docs/DECISIONS.md).
 // - The mode is the tenant's `limits.enforce` / `LIMITS_ENFORCE` (`tenantWorkSettingsOf`).
@@ -75,6 +77,8 @@ interface Door {
   waiters: Waiter[];
   /** The cap of the tenant's latest request, for the places given back. */
   settings: TenantWorkSettings;
+  /** When a request of the tenant last had to wait (enforce), or null: it is pressing. */
+  pressedAt: number | null;
 }
 
 /** The cap of a tenant: its `db.concurrent`, or its share of it beside an active neighbour. */
@@ -107,10 +111,15 @@ export function frontDoor(options: FrontDoorOptions = {}): FrontDoor {
     return other !== null && now() - other.at < FRONT_DOOR_ACTIVE_MS;
   };
 
+  /** Whether a request of the tenant had to wait in the last `FRONT_DOOR_ACTIVE_MS`. */
+  const pressing = (door: Door): boolean =>
+    door.pressedAt !== null && now() - door.pressedAt < FRONT_DOOR_ACTIVE_MS;
+
   const maxOf = (tenantId: string, door: Door): number =>
-    frontDoorMax(door.settings, neighbourActive(tenantId));
+    frontDoorMax(door.settings, pressing(door) && neighbourActive(tenantId));
 
   const tidy = (tenantId: string, door: Door): void => {
+    // A tenant at rest (nothing in flight, nothing waiting) starts again unpressed.
     if (door.inUse === 0 && door.waiters.length === 0) doors.delete(tenantId);
   };
 
@@ -144,7 +153,7 @@ export function frontDoor(options: FrontDoorOptions = {}): FrontDoor {
       const settings = tenantWorkSettingsOf(limits, options.env);
       let door = doors.get(tenantId);
       if (!door) {
-        door = { inUse: 0, waiters: [], settings };
+        door = { inUse: 0, waiters: [], settings, pressedAt: null };
         doors.set(tenantId, door);
       }
       door.settings = settings;
@@ -158,6 +167,8 @@ export function frontDoor(options: FrontDoorOptions = {}): FrontDoor {
         door.inUse += 1;
         return Promise.resolve({ ok: true, place: placeOf(tenantId, door), over: false });
       }
+      // Past its cap: the tenant is pressing, so beside an active neighbour it gets its share.
+      door.pressedAt = now();
       const waiting = door;
       return new Promise<FrontDoorEntry>((resolve) => {
         let timer: ReturnType<typeof setTimeout> | undefined;

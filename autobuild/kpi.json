@@ -21,7 +21,7 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5112 requests (60/s over 85 s; A 492, B 4620; latency p50 19 ms, p95 93 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 1 open request(s) in 27 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 190 rows, 0301_record_links 258 rows"
+    "detail": "0 failed of 5108 requests (60/s over 85 s; A 591, B 4517; latency p50 23 ms, p95 306 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 4 open request(s) in 86 ms; jobs: 1533 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 190 rows, 0301_record_links 258 rows"
   },
   "K5": {
     "value": 3.37,
@@ -109,33 +109,33 @@
     }
   },
   "KL3": {
-    "value": 0.014,
+    "value": 0.253,
     "target": "the limit code adds <= 1 ms at p95 to a request",
     "pass": true,
-    "detail": "me.get p95 13.893 ms with the limiter, 13.894 ms with a pass-through store (difference -0.001 ms; p50 7.866 / 7.892), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.009 ms, database place 0.002 ms, quota pre-check 0.003 ms"
+    "detail": "me.get p95 12.305 ms with the limiter, 12.062 ms with a pass-through store (difference 0.243 ms; p50 6.59 / 6.647), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.007 ms, database place 0.001 ms, quota pre-check 0.003 ms"
   },
   "KL2": {
     "value": 600,
     "target": "1,200 requests of one user evenly over one minute against rate.user 600: 594 to 606 accepted, every refusal with Retry-After",
     "pass": true,
-    "detail": "600 of 1200 accepted over 59.95 s (largest gap 57 ms), 600 refused with 429 (0 without Retry-After)"
+    "detail": "600 of 1200 accepted over 59.95 s (largest gap 53 ms), 600 refused with 429 (0 without Retry-After)"
   },
   "KL1": {
-    "value": 1.26,
+    "value": 1.47,
     "target": "tenant B's records.list p95 while tenant A runs 64 requests at once and an import of 5,000 rows <= 1.5 x B alone (enforce)",
     "pass": true,
-    "detail": "B list p95 30.97 ms alone (300 calls), 39.12 ms beside A (567 calls, 566 while A's import ran, 36.9 s); ratio 1.26; B answers {\"200\":867}; A: 1310 requests {\"200\":1303,\"429 TENANT_BUSY\":7}, at most 4 database places at once; A's import done"
+    "detail": "B list p95 23.59 ms alone (300 calls), 34.61 ms beside A (528 calls, 527 while A's import ran, 30.6 s); ratio 1.47; B answers {\"200\":828}; A: 1346 requests {\"200\":1346}, at most 4 database places at once; A's import done"
   },
   "KL5": {
     "value": 0,
     "target": "the loads of KL1 and KL2 in observe: 0 refusals, over.rate.* (and over.db.concurrent when places were short) counted",
     "pass": true,
-    "detail": "0 refusals; KL1 load: A 21994 requests {\"200\":21994}, at most 64 places at once, A counted {\"over.db.concurrent\":88085,\"over.rate.user\":12994,\"over.rate.tenant\":3994}, B {}; KL2 load {\"200\":1200} counted {\"over.rate.user\":600}"
+    "detail": "0 refusals; KL1 load: A 21916 requests {\"200\":21916}, at most 64 places at once, A counted {\"over.rate.tenant\":4663,\"over.db.concurrent\":87766,\"over.rate.user\":12917}, B {}; KL2 load {\"200\":1200} counted {\"over.rate.user\":600}"
   },
   "KL4": {
     "value": 5000,
     "target": "5,000 rows with the worker killed 5 times: every row number exactly once, importStatus.created 5,000, importStart <= 2 s",
     "pass": true,
-    "detail": "5000 distinct row numbers of 5000 in 5000 records (0 twice); importStatus done created 5000; importStart 98 ms; 5 kills with SIGKILL: 14163 (269 rows, 4743 left), 14241 (1070 rows, 3670 left), 14551 (868 rows, 2799 left), 14857 (1003 rows, 1806 left), 15163 (960 rows, 842 left); done after 100 s"
+    "detail": "5000 distinct row numbers of 5000 in 5000 records (0 twice); importStatus done created 5000; importStart 119 ms; 5 kills with SIGKILL: 14374 (239 rows, 4774 left), 14448 (808 rows, 3965 left), 14753 (1037 rows, 2929 left), 15058 (849 rows, 2074 left), 15367 (1068 rows, 1016 left); done after 103 s"
   }
 }
