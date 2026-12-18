@@ -2,7 +2,7 @@
 // the holder of CRON_SECRET, `no-store` on every answer, one evaluation per 15 s. And the facts
 // behind it (`gatherReadinessFacts`): deadlines that fail closed, the queue closed however its
 // read ends, the real local database, an unsafe role, and the settings production lacks.
-import { dispatchConfigured, type QueueOverview } from '@erp/db/queue';
+import { dispatchConfigured, dispatchDatabaseIds, type QueueOverview } from '@erp/db/queue';
 import { unsafeDbEnv } from '@erp/db/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { gatherReadinessFacts, type ReadinessQueue } from '../../src/health/facts.ts';
@@ -139,6 +139,17 @@ describe('GET /api/health/ready with a stub gather', () => {
   });
 });
 
+/**
+ * The run's environment with the dispatcher reaching one tenant database, `main`: the cases that
+ * count the opened queue's reads and closes open one queue per database, and `pnpm test:split`
+ * names a second one (`b`), which opened the fake queue twice.
+ */
+function oneDatabase(): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !/^DISPATCH_\w+_URL_\w+$/.test(name)),
+  );
+}
+
 /** A queue whose numbers are given; `close` is recorded. */
 function fakeQueue(
   overview: Partial<QueueOverview>,
@@ -219,6 +230,7 @@ describe('gatherReadinessFacts with seams', () => {
       ping: ok,
       openQueue: () => new Promise<ReadinessQueue>((resolve) => (open = resolve)),
       deadlineMs: 50,
+      env: oneDatabase(),
     });
     expect(Date.now() - started).toBeLessThan(2_000);
     expect(facts.database).toBe('ok');
@@ -246,12 +258,14 @@ describe('gatherReadinessFacts with seams', () => {
       ping: ok,
       openQueue: async () => queue,
       deadlineMs: 50,
+      env: oneDatabase(),
     });
     expect(facts).toMatchObject({ queueLagSeconds: null, deadJobs: null });
     await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
   });
 
   it('lag is the oldest wait of the client queues and the due pointers; dead jobs are the last hour outside staff', async () => {
+    expect(dispatchDatabaseIds(oneDatabase())).toEqual(['main']);
     const now = Date.parse('2026-12-17T12:00:00Z');
     const ago = (minutes: number) => new Date(now - minutes * 60_000);
     const { queue, close } = fakeQueue(
@@ -276,6 +290,7 @@ describe('gatherReadinessFacts with seams', () => {
       ping: ok,
       openQueue: async () => queue,
       now: () => now,
+      env: oneDatabase(),
     });
     expect(facts.queueLagSeconds).toBe(120);
     expect(facts.deadJobs).toBe(2);
@@ -298,6 +313,7 @@ describe('gatherReadinessFacts with seams', () => {
       checkRole: ok,
       ping: ok,
       openQueue: async () => queue,
+      env: oneDatabase(),
     });
     expect(facts).toMatchObject({ database: 'ok', queueLagSeconds: null, deadJobs: null });
     expect(close).toHaveBeenCalledTimes(1);

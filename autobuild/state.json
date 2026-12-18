@@ -4,7 +4,16 @@
   "started_at": "2026-12-18T10:19:56Z",
   "runner": "016VpDmnuBYi12xSJ4F4zMYG",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TVSP2S03",
+    "phase": "review",
+    "attempt": 3,
+    "base": "5a6c52918714835980e39b9347523765af13704e",
+    "issued": false,
+    "issued_at": "2026-12-18T15:21:11Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TVSP2S01": {
       "status": "done",
@@ -24,7 +33,7 @@
     },
     "TVSP2S03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 3
     },
     "TVSP2S04": {
       "status": "todo",
@@ -63,5 +72,13 @@
     "TVSP2S09"
   ],
   "watchdog": "trig_013rUyhqCsWbGQHp49K16KtF",
-  "runner_started_at": "2026-12-18T10:20:00Z"
+  "runner_started_at": "2026-12-18T10:20:00Z",
+  "last_failure": {
+    "id": "TVSP2S03",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "\"node tools/test/under-load.mjs --runs 20 --file packages/records/test/scope-index-review/implies.test.ts --name 'over 4,000 generated rules: every admitted record holds a candidate id'\" exited with code 1 (twice in a row). Last output:\n…4 ms, test 4536 ms, counted\nrun 2/20: wall 12032 ms, setup 7191 ms, test 4739 ms, counted\nrun 3/20: wall 13097 ms, setup 7465 ms, test 5540 ms, NOT COUNTED (the test is failed)\nrun 4/20: wall 12790 ms, setup 7901 ms, test 4736 ms, counted\nrun 5/20: wall 9808 ms, setup 6070 ms, test 3639 ms, counted\nrun 6/20: wall 10714 ms, setup 6483 ms, test 4136 ms, counted\nrun 7/20: wall 10245 ms, setup 5861 ms, test 4258 ms, counted\nrun 8/20: wall 10838 ms, setup 6488 ms, test 4232 ms, counted\nrun 9/20: wall 14092 ms, setup 7454 ms, test 6485 ms, NOT COUNTED (the test is failed)\nrun 10/20: wall 12370 ms, setup 6483 ms, test 5711 ms, NOT COUNTED (the test is failed)\nrun 11/20: wall 12642 ms, setup 7895 ms, test 4640 ms, counted\nrun 12/20: wall 9980 ms, setup 6263 ms, test 3629 ms, counted\nrun 13/20: wall 12299 ms, setup 7199 ms, test 4983 ms, counted\nrun 14/20: wall 12777 ms, setup 7876 ms, test 4820 ms, counted\nrun 15/20: wall 10790 ms, setup 6676 ms, test 4013 ms, counted\nrun 16/20: wall 11237 ms, setup 6906 ms, test 4251 ms, counted\nrun 17/20: wall 13587 ms, setup 7845 ms, test 5589 ms, NOT COUNTED (the test is failed)\nrun 18/20: wall 11805 ms, setup 7689 ms, test 4007 ms, counted\nrun 19/20: wall 11938 ms, setup 7005 ms, test 4841 ms, counted\nrun 20/20: wall 10844 ms, setup 6656 ms, test 4085 ms, counted\nunder-load: packages/records/test/scope-index-review/implies.test.ts \"over 4,000 generated rules: every admitted record holds a candidate id\": 16/20 passed, max 6485 ms, median 4588 ms",
+    "log": "autobuild/logs/TVSP2S03.build.2.log",
+    "at": "2026-12-18T15:21:11Z"
+  }
 }

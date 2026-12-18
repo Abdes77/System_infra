@@ -13,6 +13,7 @@ import {
   type Expr,
   ExprError,
   type ExprNode,
+  type ExprRecord,
   type Operand,
   type RecordTypeDef,
   type Values,
@@ -21,6 +22,30 @@ import { scopeStepOf } from '../../src/store/index-plan.ts';
 import { expr, fieldId, inIds, scopeSchema, typeIn } from '../scope-index/fixture.ts';
 
 vi.stubEnv('RECORD_INDEX', '');
+
+/**
+ * `evaluate` checks the whole rule again at every call (`checkExpr`, whose `parseExpr` validates
+ * it with Zod's unions): about 95 % of each call, and the same for every record of the universe.
+ * `parseExpr` is a pure function of its input, so the file keeps its answer per input object:
+ * each rule is still validated by the store's own `parseExpr` and then checked, typed and run by
+ * `evaluate` on every record, but not validated 60 times over (TVSP2S03: 1.6 of the case's
+ * 2.4 s alone). A refused input is never kept, so it is refused at every call as before.
+ */
+vi.mock('../../src/expr/schema.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/expr/schema.ts')>();
+  const parsed = new WeakMap<object, Expr>();
+  return {
+    ...original,
+    parseExpr(input: unknown): Expr {
+      if (typeof input !== 'object' || input === null) return original.parseExpr(input);
+      const known = parsed.get(input);
+      if (known) return known;
+      const result = original.parseExpr(input);
+      parsed.set(input, result);
+      return result;
+    },
+  };
+});
 
 const schema = scopeSchema();
 const type = typeIn(schema, 'json');
@@ -110,10 +135,13 @@ for (const unit of [undefined, ...POOL]) {
   }
 }
 
-/** True when `when` holds on `values`; undefined when the store would refuse the rule. */
-function admits(when: Expr, t: RecordTypeDef, values: Values): boolean | undefined {
+/** Every record of the universe as the evaluator takes it, made once for all the rules. */
+const records: ExprRecord[] = universe.map((values) => ({ type, row: { values } }));
+
+/** True when `when` holds on `record`; undefined when the store would refuse the rule. */
+function admits(when: Expr, record: ExprRecord): boolean | undefined {
   try {
-    return evaluate(when, { type: t, row: { values } }, SCOPE);
+    return evaluate(when, record, SCOPE);
   } catch (e) {
     if (e instanceof ExprError) return undefined;
     throw e;
@@ -140,17 +168,17 @@ describe('the candidates of a read rule are never too few', () => {
         continue;
       }
       // A rule the store refuses on some record is no read rule at all (`compileRule`).
-      const verdicts = universe.map((values) => admits(when, type, values));
+      const verdicts = records.map((record) => admits(when, record));
       if (verdicts.includes(undefined)) continue;
       withCandidates++;
       expect(step.field.id).toBe(UNIT);
       const ids = new Set(step.ids.map((id) => id.toLowerCase()));
+      // The rule's text names a failure; it is the same for every record, so it is made once.
+      const text = JSON.stringify(when);
       for (const [i, values] of universe.entries()) {
         if (!verdicts[i]) continue;
         const unit = values[UNIT];
-        expect(typeof unit === 'string' && ids.has(unit.toLowerCase()), JSON.stringify(when)).toBe(
-          true,
-        );
+        expect(typeof unit === 'string' && ids.has(unit.toLowerCase()), text).toBe(true);
       }
     }
     // The generator reaches both outcomes often, so the check above means something.

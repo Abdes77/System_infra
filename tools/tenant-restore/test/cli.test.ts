@@ -1,8 +1,8 @@
 // `pnpm tenant:restore` (docs/design/part-38.md §2.14, §4.5; TRST1S09), through `main(argv)` in
 // this process with the restore source of the file's tag (the sub-commands take `deps.source`),
 // and the process itself once for the exit code. One capture for the file (tag `cli-restore`),
-// one more for `capture` (tag `cli-restore-cap`); both are dropped in `afterAll` with every run
-// copy of the tags.
+// one more for `capture` (tag `cli-restore-cap`, of a scratch copy of the run's databases, dropped
+// in its case); both are dropped in `afterAll` with every run copy of the tags.
 // - usage: an unknown sub-command, missing and unknown options, a bad target (exit 1, no database);
 // - staff: an unknown, a disabled and a `support` member refused on preview, start, resume and
 //   cancel, nothing written; the feature off refused on each of them, before any audit row;
@@ -27,6 +27,7 @@ import {
 import { registerRestoreReplay } from '../../../packages/server-admin/src/restore/replay.ts';
 import { restoreSource } from '../../../packages/server-admin/src/restore/source.ts';
 import { adminTestApp, createStaffUser } from '../../../packages/server-admin/src/testing.ts';
+import { createScratchLayout } from '../../../packages/server-admin/test/restore/scratch.ts';
 import {
   type RestoreStaff,
   type RestoreTestTenant,
@@ -59,6 +60,8 @@ let at: Date;
 let txLimitBefore: string | undefined;
 /** Everything the file's commands printed. */
 const printed: string[] = [];
+/** The captures `capture` made of its scratch databases (dropped in the case; checked in afterAll). */
+const scratchCaptures: string[] = [];
 
 const sql = <R extends Record<string, unknown>>(text: string, params: unknown[] = []) =>
   withConn('migrator', 'platform', (conn) => conn.query<R>(text, params));
@@ -190,7 +193,7 @@ afterAll(async () => {
   else process.env.TENANT_TX_LIMIT_MS = txLimitBefore;
   // The database names never hold the tag: this file's are its captures (named before the clean
   // up) and the copies of its runs (`erp_rstrun_<last 12 hex of the run id>_`).
-  const captures = [...(await kit.leftovers()), ...(await capKit.leftovers())];
+  const captures = [...(await kit.leftovers()), ...(await capKit.leftovers()), ...scratchCaptures];
   await kit.cleanUp();
   await capKit.cleanUp();
   expect(await kit.leftovers()).toEqual([]);
@@ -493,13 +496,36 @@ describe('capture, sweep and the process', () => {
       expect([none.code, none.err]).toEqual([1, ['tenant:restore: source_not_fake']]);
       const swept = await cli(['sweep'], { source: restoreSource({ RESTORE_SOURCE: 'none' }) });
       expect([swept.code, swept.err]).toEqual([1, ['tenant:restore: source_unavailable']]);
-      const made = await cli(['capture'], { source: capKit.source, captureTag: 'cli-restore-cap' });
-      expect([made.code, made.err]).toEqual([0, []]);
-      expect(made.last).toMatch(/^tenant:restore: captured \d+ database\(s\)$/);
-      expect((await capKit.leftovers()).length).toBeGreaterThan(0);
-      const sweep = await cli(['sweep'], { source: capKit.source });
-      expect([sweep.code, sweep.last]).toEqual([0, 'tenant:restore: swept 0 snapshot(s)']);
-      expect((await capKit.leftovers()).length).toBeGreaterThan(0);
+      // `capture` copies every database of the environment with pg_dump, which fails when a
+      // file running beside this one drops a schema between pg_dump's listing and its locks
+      // (GitHub, pull request 57: `schema "pgboss_t_…" does not exist` at pg_dump's
+      // `LOCK TABLE`, so `source_failed`). Here the environment names a scratch copy of the
+      // run's databases (`createScratchLayout`), which no other file changes.
+      const layout = createScratchLayout('clicap');
+      const saved = Object.keys(layout.env).map((key) => [key, process.env[key]] as const);
+      Object.assign(process.env, layout.env);
+      try {
+        const made = await cli(['capture'], {
+          source: capKit.source,
+          captureTag: 'cli-restore-cap',
+        });
+        scratchCaptures.push(...(await capKit.leftovers()));
+        expect([made.code, made.err]).toEqual([0, []]);
+        expect(made.last).toMatch(/^tenant:restore: captured \d+ database\(s\)$/);
+        expect((await capKit.leftovers()).length).toBeGreaterThan(0);
+        const sweep = await cli(['sweep'], { source: capKit.source });
+        expect([sweep.code, sweep.last]).toEqual([0, 'tenant:restore: swept 0 snapshot(s)']);
+        expect((await capKit.leftovers()).length).toBeGreaterThan(0);
+      } finally {
+        // The captures name the scratch databases as their source: dropped while the
+        // environment still names them, then the environment and the scratch copy go back.
+        await capKit.cleanUp();
+        for (const [key, value] of saved) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
+        layout.drop();
+      }
     },
     CASE_MS,
   );
