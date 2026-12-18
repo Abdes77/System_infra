@@ -123,7 +123,7 @@
       "id": "kpi:k6",
       "command": "pnpm kpi:k6",
       "step": "S081",
-      "timeout": 520,
+      "timeout": 460,
       "kpi": "K6"
     },
     {
@@ -329,7 +329,7 @@
       "id": "S097:kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S097",
-      "timeout": 170,
+      "timeout": 270,
       "extras": true,
       "kpi": "K1"
     },
@@ -386,7 +386,7 @@
       "id": "S099:kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S099",
-      "timeout": 170,
+      "timeout": 270,
       "extras": true,
       "kpi": "K1"
     },

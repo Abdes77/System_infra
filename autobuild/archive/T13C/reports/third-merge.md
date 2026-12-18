@@ -85,3 +85,27 @@ No test flaked. No repair commit was needed after the merge.
 Open for the chain session: `kpi:k1` takes about 171 s on this container, just over the 170 s of
 the extras `S097:kpi:k1` and `S099:kpi:k1` (set by T13C from a 109.3 s reading; K1 grew from
 1,878 to 1,914 cases with TINB3); not raised in a merge. The core `kpi:k1` limit is 240 s.
+
+## Acceptance time budget after the merge (chain session follow-up)
+
+The open point above is closed within autobuild/CHAIN.md, "Room in the acceptance time budget"
+(no suite dropped, no cap raised, no `minPassed` changed, every lowered timeout at least 1.5 x its
+measured wall time). Measured on this 4-CPU container, one command at a time, no other load:
+
+| Command | Run 1 | Run 2 | Larger | 1.5 x larger |
+| --- | --- | --- | --- | --- |
+| `pnpm kpi:k1 --gate` | 164.0 s (0 leaks, 1,914 cases) | 175.4 s (0 leaks, 1,914 cases) | 175.4 s | 263.1 s |
+| `pnpm kpi:k6` (its suite command) | 143.2 s (target met) | 143.6 s (target met) | 143.6 s | 215.4 s |
+
+| Suite | origin/main | Before | After |
+| --- | --- | --- | --- |
+| `S097:kpi:k1` (extras) | 300 s | 170 s | 270 s |
+| `S099:kpi:k1` (extras) | 300 s | 170 s | 270 s |
+| `kpi:k6` | 520 s | 520 s | 460 s |
+
+The two extras need +200 s; 140 s were free (all 16,060 s of 16,200), the other 60 s come from
+`kpi:k6`. Totals: core 11,640 s (≤ 12,600), all 16,200 s (≤ 16,200).
+`node autobuild/archive/T13C/checks/t13c-suites.mjs`: ok. The KPI rows the measuring runs wrote to
+`docs/KPI_LOG.md` and `autobuild/kpi.json` were reverted. The core `kpi:k1` suite (240 s, main's
+value, unchanged by T13C) is below 1.5 x 175.4 s too; it is left as main has it for the chain
+session, since T13C did not change it.
