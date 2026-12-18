@@ -1873,6 +1873,14 @@
         "label": "Manage background jobs",
         "description": "Retry or discard background jobs that failed."
       },
+      "fleet.read": {
+        "label": "Read fleet health",
+        "description": "See the health of every tenant, the alerts and the isolation checks."
+      },
+      "alerts.manage": {
+        "label": "Manage alerts",
+        "description": "Acknowledge alerts and run the isolation check now."
+      },
       "staff.manage": {
         "label": "Manage staff",
         "description": "Create and change staff roles and staff users."

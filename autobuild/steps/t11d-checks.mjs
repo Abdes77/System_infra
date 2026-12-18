@@ -58,6 +58,26 @@ function planCommit() {
   return first || 'HEAD';
 }
 
+/**
+ * What the track's own changes are measured against: the plan commit, or, once `main` was merged
+ * into the track after the plan, the plan commit with that `main` merged into it (a tree written
+ * by `git merge-tree`; a conflicting hunk keeps the plan's side). Without this, every file `main`
+ * brought in would count as changed by the track.
+ */
+function trackBase() {
+  const plan = planCommit();
+  if (plan === 'HEAD') return plan;
+  const ref = spawnSync('git', ['rev-parse', '--verify', '-q', 'origin/main'], { cwd: root, encoding: 'utf8' });
+  if (ref.status !== 0) return plan;
+  const mb = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: root, encoding: 'utf8' });
+  const main = (mb.stdout || '').trim();
+  if (mb.status !== 0 || !main) return plan;
+  const inPlan = spawnSync('git', ['merge-base', '--is-ancestor', main, plan], { cwd: root });
+  if (inPlan.status === 0) return plan;
+  const tree = lines(git('merge-tree', '--write-tree', '-X', 'ours', plan, main))[0];
+  return tree || plan;
+}
+
 /** Every path changed since the plan, committed or not, plus the untracked ones. */
 function changedSince(base, paths) {
   const tracked = lines(git('diff', '--name-only', base, '--', ...paths));
@@ -113,7 +133,7 @@ function atBase(base, file) {
 }
 
 if (cmd === 'scope') {
-  const base = planCommit();
+  const base = trackBase();
   const numstat = lines(
     git('diff', '--numstat', base, '--', 'docs', ':(exclude)docs/acceptance'),
   );
@@ -176,7 +196,7 @@ if (cmd === 'scope') {
   }
   done(`t11d words ${file ?? ''}`);
 } else if (cmd === 'durations') {
-  const base = planCommit();
+  const base = trackBase();
   const REPORT = '.tmp/verify/vitest.json';
   const FILE_MAX_MS = 20_000;
   const TOTAL_MAX_MS = 90_000;
