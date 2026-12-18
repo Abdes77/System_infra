@@ -890,3 +890,79 @@ describe('structured output with tasks, routes and the refusal fallback (merge o
     expect(eu.usage.output).toBeGreaterThan(0);
   });
 });
+
+describe("main's bounds on the merged turn (second merge of T13C and TKNWS06)", () => {
+  it('sends the forced tool to the provider on a turn with tools, never on askText', async () => {
+    live();
+    const bodies: Record<string, unknown>[] = [];
+    stubAnthropic(bodies, {
+      stop: 'tool_use',
+      content: [{ type: 'tool_use', id: 'toolu_1', name: 'totals', input: { typeId: 'abc' } }],
+    });
+    await askModel({
+      task: 'chat',
+      system: 'be brief',
+      messages: [{ role: 'user', content: 'How many?' }],
+      tools: chatTools,
+      toolChoice: { tool: 'totals' },
+    });
+    expect(bodies[0]).toMatchObject({ tool_choice: { type: 'tool', name: 'totals' } });
+    await ask('How many?');
+    // Without one the model chooses (the provider's default `auto`).
+    expect(bodies[1]).toMatchObject({ tool_choice: { type: 'auto' } });
+    stubAnthropic(bodies, { stop: 'end_turn', content: [{ type: 'text', text: 'ok' }] });
+    await askText({ task: 'chat', system: 's', user: 'Say ok' });
+    expect(bodies[2]).not.toHaveProperty('tool_choice');
+    expect(bodies[2]).not.toHaveProperty('tools');
+  });
+
+  it("caps a task's own output limit at 16,000 too, and floors an asked one at 1", async () => {
+    live();
+    vi.stubEnv('AI_TASK_OVERRIDES', '{"chat":{"maxOutputTokens":100000}}');
+    const bodies: Record<string, unknown>[] = [];
+    stubAnthropic(bodies, { stop: 'end_turn', content: [{ type: 'text', text: 'ok' }] });
+    await ask('How many?');
+    expect(bodies[0]).toMatchObject({ max_tokens: 16_000 });
+    await askModel({
+      task: 'chat',
+      system: 's',
+      messages: [{ role: 'user', content: 'How many?' }],
+      tools: chatTools,
+      maxOutputTokens: 0,
+    });
+    expect(bodies[1]).toMatchObject({ max_tokens: 1 });
+  });
+
+  it('bounds the whole turn by timeoutMs: the fallback ask after a refusal gets no time of its own', async () => {
+    live();
+    vi.stubEnv('AI_FALLBACK_MODEL', 'fallback-model');
+    const signals: (AbortSignal | null | undefined)[] = [];
+    const answers = [reply('refusal'), reply('end_turn', 'ok')];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: unknown, init?: { body?: string; signal?: AbortSignal | null }) => {
+        signals.push(init?.signal);
+        const body = JSON.parse(init?.body ?? '{}') as Record<string, unknown>;
+        // The first ask takes 200 ms of the turn's 300.
+        if (signals.length === 1) await new Promise((resolve) => setTimeout(resolve, 200));
+        const next = answers.shift();
+        if (!next) throw new Error('test: no stubbed answer left');
+        return next(body);
+      }),
+    );
+    const turn = await askModel({
+      task: 'chat',
+      system: 'be brief',
+      messages: [{ role: 'user', content: 'How many?' }],
+      tools: chatTools,
+      timeoutMs: 300,
+    });
+    expect(turn).toMatchObject({ stop: 'end', text: 'ok', model: 'fallback-model' });
+    expect(signals).toHaveLength(2);
+    const fallbackSignal = signals[1];
+    expect(fallbackSignal).toBeInstanceOf(AbortSignal);
+    // 150 ms later the turn's 300 ms have passed (a time of the fallback's own would last to 500).
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(fallbackSignal?.aborted).toBe(true);
+  });
+});

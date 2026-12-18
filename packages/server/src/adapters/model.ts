@@ -186,6 +186,11 @@ export class ModelUnavailableError extends Error {
 interface TurnRequest extends AskModelInput {
   /** `askText`: one text answer, no tools. */
   textOnly: boolean;
+  /**
+   * The end of `timeoutMs`, set once per turn by `runTurn`, so a refusal's fallback ask runs in what
+   * is left of the turn's time rather than in a time of its own.
+   */
+  deadline?: AbortSignal;
 }
 
 /**
@@ -383,12 +388,12 @@ function outputCap(asked: number | undefined, fallback: number): number {
   return Math.min(MAX_OUTPUT_TOKENS_CAP, Math.max(1, Math.floor(wanted)));
 }
 
-/** The caller's signals, its timeout, or all combined; nothing when the caller gave none. */
-function callSignal(input: AskModelInput): { abortSignal?: AbortSignal } {
+/** The caller's signals, the turn's deadline, or all combined; nothing when the caller gave none. */
+function callSignal(input: TurnRequest): { abortSignal?: AbortSignal } {
   const signals: AbortSignal[] = [];
   if (input.abortSignal) signals.push(input.abortSignal);
   if (input.signal) signals.push(input.signal);
-  if (input.timeoutMs !== undefined) signals.push(AbortSignal.timeout(input.timeoutMs));
+  if (input.deadline) signals.push(input.deadline);
   if (signals.length === 0) return {};
   return { abortSignal: signals.length === 1 ? signals[0] : AbortSignal.any(signals) };
 }
@@ -678,8 +683,13 @@ async function askOnce(input: TurnRequest, route: AiRoute, attempt: Attempt): Pr
  * The one path of every turn: the task's settings, then the live route or the stand-in; a
  * refusal is asked once more of the route's fallback model when it has one.
  */
-async function runTurn(input: TurnRequest): Promise<ModelTurn> {
-  const route = input.route ?? 'default';
+async function runTurn(asked: TurnRequest): Promise<ModelTurn> {
+  const route = asked.route ?? 'default';
+  // `timeoutMs` bounds the whole turn, a fallback ask included.
+  const input: TurnRequest =
+    asked.timeoutMs === undefined
+      ? asked
+      : { ...asked, deadline: AbortSignal.timeout(asked.timeoutMs) };
   // Read on every turn, so a malformed AI_TASK_OVERRIDES fails the stand-in as it fails live.
   turnSettings(input.task);
   const first = await askOnce(input, route, 'primary');
