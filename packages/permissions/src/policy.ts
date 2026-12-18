@@ -236,8 +236,10 @@ export function buildAccessPolicy(roles: readonly RoleDef[], user: PolicyUser): 
     const ruleSets: TypeRule[] = [];
     for (const role of unique) {
       if (!isObject(role.rules) || !Object.hasOwn(role.rules, typeId)) continue;
+      // Unexpanded tag rules (§1.4): which fields they hide is unknown, so the rule gives nothing.
+      if (has(role as unknown as Record<string, unknown>, 'tagRules')) continue;
       const rule = role.rules[typeId];
-      if (isObject(rule)) ruleSets.push(rule);
+      if (isObject(rule) && !has(rule, 'tags')) ruleSets.push(rule);
     }
     // Each role's effect is computed once per action: an expansion walks up to 10,000 ids.
     const rows = ruleSets.map((rule) => {

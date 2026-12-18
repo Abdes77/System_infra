@@ -49,6 +49,12 @@ export interface TypeRule {
   delete?: AccessRule;
   /** Keyed by the id of a custom field; a field without an entry is visible and editable. */
   fields?: Record<string, FieldAccess>;
+  /**
+   * Tag rules of this type (§1.3, §1.4; design part 12, 2.12), keyed by tag: every field of the
+   * type carrying the tag gets the entry. `expandTagRules` turns them into `fields` entries; a rule
+   * that still carries them gives nothing.
+   */
+  tags?: Record<string, FieldAccess>;
 }
 /** Keyed by record type id. A type without an entry allows nothing. */
 export type RoleRules = Record<string, TypeRule>;
@@ -58,6 +64,11 @@ export interface RoleDef {
   id: string;
   grants: RoleGrants;
   rules: RoleRules;
+  /**
+   * Tag rules of every type the role has a rule for (§1.4; design part 12, 2.12), keyed by tag.
+   * `expandTagRules` turns them into `fields` entries; a role that still carries them gives nothing.
+   */
+  tagRules?: Record<string, FieldAccess>;
 }
 /**
  * The user a policy is built for; `id: null` (nobody signed in) allows nothing. The other members

@@ -13,6 +13,7 @@ import {
   type TypeRule,
 } from './contract.ts';
 import { buildAccessPolicy, grantsOf } from './policy.ts';
+import { hasUnexpandedTags } from './tags.ts';
 import { parseRoleCondition, ROLE_VARIABLES, usesRoleVars } from './vars.ts';
 
 /**
@@ -213,6 +214,20 @@ const idsOf = (list: unknown): string[] =>
   Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string') : [];
 const allows = (rule: AccessRule | undefined): boolean => rule?.allow === true;
 
+/** The role without its tag rules (`tagRules`, `TypeRule.tags`): a new object, `role` unchanged. */
+function withoutTags(role: RoleDef): RoleDef {
+  const { tagRules: _tagRules, ...rest } = role;
+  if (!isObject(rest.rules)) return rest;
+  const rules = Object.fromEntries(
+    Object.entries(rest.rules).map(([typeId, rule]): [string, TypeRule] => {
+      if (!isObject(rule)) return [typeId, rule];
+      const { tags: _tags, ...plain } = rule;
+      return [typeId, plain];
+    }),
+  );
+  return { ...rest, rules };
+}
+
 /**
  * permissions.md §2.12. What of `role` the holder does not hold, each once and sorted: empty means
  * the holder holds all of the role. Conservative: it reports whenever it cannot show the holder
@@ -231,6 +246,22 @@ export function coverIssues(
   const wanted = grantsOf([role]);
   for (const grant of GRANT_KEYS) {
     if (wanted[grant] === true && holder.grants?.[grant] !== true) add({ kind: 'grant', grant });
+  }
+
+  if (hasUnexpandedTags(role)) {
+    // Unexpanded tag rules (§1.4): the role gives nothing, and which fields it would hide is
+    // unknown, so nothing of it counts as held. One `action` issue for every type and action its
+    // rules allow, as if it were expanded with no tagged field.
+    for (const [typeId, rule] of Object.entries(
+      buildAccessPolicy([withoutTags(role)], {
+        id: FIXED_USER_ID,
+      }).types,
+    )) {
+      for (const action of RULE_ACTIONS) {
+        if (allows(rule[action])) add({ kind: 'action', typeId, action });
+      }
+    }
+    return [...issues.values()].sort(compareIssues);
   }
 
   const R = buildAccessPolicy([role], { id: FIXED_USER_ID });
