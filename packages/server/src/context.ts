@@ -24,7 +24,13 @@ import {
   type UserAttributes,
 } from '@erp/permissions';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
-import { createRecordStore, type RecordStore } from '@erp/records';
+import {
+  createRecordStore,
+  createTotalsMemory,
+  type RecordStore,
+  type TotalsMemory,
+} from '@erp/records';
+import { feedHeads } from './feed/heads.ts';
 import { noGrants, type RequestContext } from './middleware/context.ts';
 
 /** The request header that asks for the answer to come from the open draft (§8). */
@@ -80,6 +86,21 @@ export function previewRoles(
   const ids = header.split(',').map((part) => part.trim());
   if (ids.length > PREVIEW_ROLES_MAX || !ids.every((id) => ROLE_ID.test(id))) return null;
   return [...new Set(ids)];
+}
+
+/** The feature whose tenants' requests keep and share totals in memory (design part-06 2.6). */
+export const TOTALS_MEMORY_FEATURE = 'changes.feed';
+
+/** The process's one totals memory (design part-06 2.6, 4.1); keyed in `@erp/records`. */
+const processTotals: TotalsMemory = createTotalsMemory();
+let totalsMemory: TotalsMemory = processTotals;
+
+/**
+ * Test seam: the totals memory the stores of requests use from now on; null puts the process's
+ * one back. A test that needs its own clock or counts computations passes its own memory.
+ */
+export function setTotalsMemoryForTests(memory: TotalsMemory | null): void {
+  totalsMemory = memory ?? processTotals;
 }
 
 /** The access of a tenant that has no configuration yet: no record type, no right, no grant. */
@@ -163,6 +184,12 @@ export interface AccessForInput {
   previewHeader?: string | null | undefined;
   /** The value of `PREVIEW_ROLES_HEADER`, for a preview as roles (`previewRoles`). */
   previewRolesHeader?: string | null | undefined;
+  /**
+   * Whether the store may keep and share totals in the process's totals memory (design part-06
+   * 2.6): set by a request (`withAccess`) only, and used only when the tenant has
+   * `TOTALS_MEMORY_FEATURE` and the request is not a preview. A job never sets it.
+   */
+  sharedTotals?: boolean | undefined;
 }
 
 /** The access parts of a context: what the member sees and may do, and their record store. */
@@ -203,11 +230,13 @@ export async function accessFor(
   let access: Access;
   let configVersion = 0;
   let grants: Grants = noGrants();
+  let isPreview = false;
   try {
     access = await loadAccess(base);
     // Read once, from the published configuration, before a preview can replace `access`.
     grants = { ...access.config.grants };
     const preview = previewOptions(input.previewHeader ?? null, features, grants);
+    isPreview = preview !== null;
     const asRoles = previewRoles(input.previewRolesHeader ?? null, preview, features);
     if (preview)
       access = await loadAccess({ ...base, preview: asRoles ? { ...preview, asRoles } : preview });
@@ -225,6 +254,19 @@ export async function accessFor(
     policy: access.policy,
     actor,
     ...(access.attributes ? { actorOrgUnitId: access.attributes.primaryOrgUnit } : {}),
+    // Totals shared between callers with an equal key (tenant, type, version, query, compiled
+    // read rule with its parameters, hidden fields): only for a request of a tenant with the
+    // feature that is not a preview, whose draft stack and read-only policy differ from the
+    // published ones. `head` reads the process memory of the feed's heads only, never the database.
+    ...(input.sharedTotals === true && !isPreview && features.includes(TOTALS_MEMORY_FEATURE)
+      ? {
+          totals: {
+            memory: totalsMemory,
+            head: () => feedHeads.headOf(tenantId),
+            version: configVersion,
+          },
+        }
+      : {}),
   });
   return {
     config: access.config,
@@ -263,6 +305,7 @@ export async function withAccess(
       actor: ctx.actor,
       previewHeader: request.headers.get(PREVIEW_HEADER),
       previewRolesHeader: request.headers.get(PREVIEW_ROLES_HEADER),
+      sharedTotals: true,
     },
     options,
   );

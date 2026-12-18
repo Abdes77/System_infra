@@ -27,8 +27,12 @@ export const records = {
   get: procedure({ ...tenant, effect: 'read' })
     .input(z.object({ typeId: z.string(), id: z.string() }))
     .output(recordRowSchema.nullable()),
+  /**
+   * `fresh: true` computes the total now, never from the totals memory (design part-06 2.6, 4.1);
+   * it is no part of the query (`TotalsQuery` of `@erp/records`).
+   */
   totals: procedure({ ...tenant, effect: 'read' })
-    .input(totalsQuerySchema)
+    .input(totalsQuerySchema.extend({ fresh: z.boolean().optional() }))
     .output(totalsResultSchema),
   /** Record id to label, for the ids of existing records. */
   labels: procedure({ ...tenant, effect: 'read' })

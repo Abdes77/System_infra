@@ -2,6 +2,7 @@
 // field or by a period of a date field. Field SQL comes from `fieldSql` through `readAccess`.
 // A filtered or grouped total on a large type is stopped after a time limit (§6.13, `guard.ts`);
 // no index helps a total, so it is never refused and names no field.
+import { createHash } from 'node:crypto';
 import { ValidationError } from '@erp/db';
 import {
   ExprError,
@@ -12,9 +13,11 @@ import {
   type MoneyTotal,
   type Period,
   QueryLimitError,
+  type RecordStoreTotals,
   type RecordTypeDef,
   TOTALS_GROUPS_MAX,
   type TotalsGroup,
+  type TotalsOptions,
   type TotalsQuery,
   type TotalsResult,
 } from '../contract.ts';
@@ -284,16 +287,140 @@ function totalsParts(
   return { measures, key, params, where, columns };
 }
 
-/** records.md §6.7. */
-export async function totals(ctx: StoreContext, q: TotalsQuery): Promise<TotalsResult> {
+/** What `totalsParts` builds: the checked measures, the group key, the parameters, the SQL. */
+type TotalsParts = ReturnType<typeof totalsParts>;
+
+/** A value of the key parts that has no canonical JSON (a `Map`, a `Set`, a class, a cycle). */
+class NotCanonical extends Error {}
+
+/**
+ * Canonical JSON (small glue, no dependency): object keys sorted at every depth, arrays in
+ * order, a value with `toJSON` (a `Date`) as that gives, a `bigint` as `{"$bigint":"<digits>"}`
+ * (never equal to a string or a number), `undefined` and functions as `JSON.stringify` treats
+ * them. Throws `NotCanonical` for any other object and for a cycle.
+ */
+function canonicalJson(value: unknown, seen: Set<object> = new Set()): string | undefined {
+  if (value === null) return 'null';
+  switch (typeof value) {
+    case 'string':
+    case 'number':
+    case 'boolean':
+      return JSON.stringify(value);
+    case 'bigint':
+      return `{"$bigint":${JSON.stringify(value.toString())}}`;
+    case 'undefined':
+    case 'function':
+    case 'symbol':
+      return undefined;
+  }
+  const obj = value as object;
+  if (seen.has(obj)) throw new NotCanonical('cycle');
+  const toJson = (obj as { toJSON?: unknown }).toJSON;
+  if (typeof toJson === 'function') return canonicalJson(toJson.call(obj), seen);
+  seen.add(obj);
+  try {
+    if (Array.isArray(obj)) {
+      return `[${obj.map((item) => canonicalJson(item, seen) ?? 'null').join(',')}]`;
+    }
+    const proto: unknown = Object.getPrototypeOf(obj);
+    if (proto !== Object.prototype && proto !== null) throw new NotCanonical('not a plain object');
+    const members: string[] = [];
+    for (const key of Object.keys(obj).sort()) {
+      const text = canonicalJson((obj as Record<string, unknown>)[key], seen);
+      if (text !== undefined) members.push(`${JSON.stringify(key)}:${text}`);
+    }
+    return `{${members.join(',')}}`;
+  } finally {
+    seen.delete(obj);
+  }
+}
+
+/**
+ * The key of a total in the totals memory (design part-06 2.6, 5.1; permissions.md §5.2), built
+ * here where the read rule is applied so that it cannot drift from it: the tenant, the type, the
+ * configuration version, and the SHA-256 of the canonical JSON of everything `totalsParts` built
+ * for this caller and query (the whole `where`, the query's filter and the compiled read
+ * condition; the `columns`; the group key; the measures; every bound parameter, which hold the
+ * caller's `user.id` and `now` whenever the filter or the rule uses them), whether a count is
+ * capped, and the sorted hidden fields. Two callers share a total only when all of it is equal.
+ * Null when a part has no canonical JSON: such a total is computed and kept for no one.
+ */
+export function totalsKey(
+  tenantId: string,
+  type: RecordTypeDef,
+  access: ReadAccess,
+  parts: TotalsParts,
+  capCounts: boolean,
+  version: number,
+): string | null {
+  const shown = new Set(access.visible.fields.map((f) => f.id));
+  const hidden = type.fields
+    .map((f) => f.id)
+    .filter((id) => !shown.has(id))
+    .sort();
+  let text: string | undefined;
+  try {
+    text = canonicalJson({
+      where: parts.where,
+      columns: parts.columns,
+      key: parts.key,
+      measures: parts.measures,
+      params: parts.params,
+      capCounts,
+      hidden,
+    });
+  } catch (e) {
+    // No key: the total is computed and kept for no one.
+    if (e instanceof NotCanonical) return null;
+    throw e;
+  }
+  // Never the case for an object; the check keeps the type a string.
+  if (text === undefined) return null;
+  const digest = createHash('sha256').update(text).digest('hex');
+  return `${totalsKeyPrefix(tenantId)}${type.id}:${version}:${digest}`;
+}
+
+/** The start of every key of the tenant's totals: what a write through the store forgets. */
+export const totalsKeyPrefix = (tenantId: string): string => `${tenantId}:`;
+
+/**
+ * records.md §6.7. With `memory` (the store's `RecordStoreDeps.totals`) and without `fresh`, an
+ * equal key's total kept in memory is given, or one computation is shared by equal requests;
+ * otherwise the total is computed. The refusals of §6.7 and §3.1 are thrown before either.
+ */
+export async function totals(
+  ctx: StoreContext,
+  q: TotalsQuery,
+  options: TotalsOptions = {},
+  memory?: RecordStoreTotals,
+): Promise<TotalsResult> {
   const type = typeOf(ctx, q?.typeId);
   const access = readAccess(ctx, type);
-  // The refusals, before the database is touched; the SQL text of this call is not used.
-  const { measures } = totalsParts(ctx, q, type, access);
+  // The refusals, before the database is touched; the SQL text of this call is not used to run.
+  const parts = totalsParts(ctx, q, type, access);
+  const { measures } = parts;
 
   // §6.7: a `count` without grouping stops at `COUNT_CAP` unless server code asks for the exact one.
   const capCounts =
     q.groupBy === undefined && q.exactCount !== true && measures.some((m) => m.fn === 'count');
+  const compute = () => computeTotals(ctx, q, type, access, measures, capCounts);
+  if (!memory || options?.fresh === true) return compute();
+  const key = totalsKey(ctx.db.tenantId, type, access, parts, capCounts, memory.version);
+  if (key === null) return compute();
+  // A copy: the kept result is shared, and no caller may change what another receives.
+  return structuredClone(await memory.memory.run(key, memory.head(), compute));
+}
+
+/** The total of `q`, computed in one read transaction (§6.7, §6.13). */
+async function computeTotals(
+  ctx: StoreContext,
+  q: TotalsQuery,
+  type: RecordTypeDef,
+  access: ReadAccess,
+  measures: Checked[],
+  capCounts: boolean,
+): Promise<TotalsResult> {
+  // §6.7: the measures other than `count` are computed exactly also when the count is capped.
   const exactMeasures = measures.some((m) => m.fn !== 'count');
 
   const { raw, counted } = await ctx.db.read(async (tx) => {

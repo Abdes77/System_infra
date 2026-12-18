@@ -135,3 +135,4 @@ code).
 | T06A | T06AS02 | independent isolation review of the write path: writeFeed in commitChange and the tenancy §5.1 change with its contract test (done on Opus at high) | git log --oneline --grep '^T06AS02' |
 | T06A | T06AS03 | independent isolation review of the reader across tenants (readFeedHeads), bumpFeedEpoch as the migrator through commitChange, and the expiry job (done on Opus at high) | git log --oneline --grep '^T06AS03' |
 | T06A | T06AS04 | independent permissions review of changes.since (types only with read, ids only through getMany, subjects, reset rules) and the permissions.md §5.2 change (done on Opus at high) | git log --oneline --grep '^T06AS04' |
+| T06A | T06AS05 | independent permissions review of the lazy access path of rpc.ts for changes.since, the remembered versions and the memory answer (done on Opus at high) | git log --oneline --grep '^T06AS05' |
