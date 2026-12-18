@@ -226,6 +226,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         // transaction on a migrator connection; not exported from the entry).
         'dated-parts.ts',
         'isolation-probe.ts',
+        // T11AS07: the switch of the audit log, owner code only (not exported from the entry): the
+        // flag of each database on the migrator pool and the tenant list on a platform connection.
+        'logs-switch.ts',
         'migrate.ts',
         'online.ts',
         'platform-api.ts',

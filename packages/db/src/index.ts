@@ -30,6 +30,8 @@ export {
   type IsolationReport,
   probeIsolation,
 } from './isolation-probe.ts';
+// The switch of the audit log (`switchLogs` of `./logs-switch.ts`, T11AS07) is not exported either:
+// it runs as the migrator from the online step `1150_logs_switch` and `pnpm db:logs` only.
 // T11AS03 (part 11, 4.1): the one seam that knows the four log tables; the test seams of the
 // flag (`forceLogFlag`, `setLogFlagClock`) are reached through `@erp/db/testing` only.
 export {
