@@ -2,9 +2,15 @@
 // `SERVICE_UNAVAILABLE`, and what stays an internal error. Errors shaped as the driver gives them
 // (`postgres`: Node's socket errors, `PostgresError` with `code` and `severity`); the request-path
 // tests of both servers produce the real ones.
-import { describe, expect, it } from 'vitest';
+import { createServer } from 'node:net';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { markInTransaction, raisedInTransaction } from '../src/connection-failure.ts';
-import { isDbUnavailable } from '../src/index.ts';
+import { authDb, isDbUnavailable } from '../src/index.ts';
+import { dbUrlEnv } from '../src/testing.ts';
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 /** A socket error as Node raises it. */
 const socketError = (code: string, syscall = 'connect'): Error =>
@@ -65,5 +71,47 @@ describe('isDbUnavailable', () => {
     expect(() => markInTransaction('x')).not.toThrow();
     expect(() => markInTransaction(Object.freeze(new Error('x')))).not.toThrow();
     expect(raisedInTransaction(null)).toBe(false);
+  });
+});
+
+// TS7AS08 review: `authDb().transaction` (the sign-in adapters and the staff API's platform writes)
+// marks what failed after `begin` like `tenant-db.ts`, and leaves a failure to connect unmarked.
+describe('authDb().transaction and the started-transaction mark', () => {
+  it('marks a failure once the transaction had started: the backend ended inside it', async () => {
+    const failure = await authDb('client')
+      .transaction((tx) => tx.query('select pg_terminate_backend(pg_backend_pid())'))
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
+    expect(failure).toBeInstanceOf(Error);
+    expect(raisedInTransaction(failure)).toBe(true);
+    expect(isDbUnavailable(failure)).toBe(false);
+  });
+
+  it('leaves a refused connection unmarked: the callback never ran', async () => {
+    const server = createServer();
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as { port: number };
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    const env = dbUrlEnv(
+      'platform',
+      { url: `postgres://erp_client:x@127.0.0.1:${port}/x` },
+      'client',
+    );
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+    let ran = false;
+    const failure = await authDb('client')
+      .transaction(async () => {
+        ran = true;
+      })
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
+    expect(ran).toBe(false);
+    expect((failure as { code?: string }).code).toBe('ECONNREFUSED');
+    expect(raisedInTransaction(failure)).toBe(false);
+    expect(isDbUnavailable(failure)).toBe(true);
   });
 });
