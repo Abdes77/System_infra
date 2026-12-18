@@ -4,16 +4,7 @@
   "started_at": "2026-12-15T16:47:52Z",
   "runner": "016VpDmneYyxFyhp4iuMspVL",
   "lean": true,
-  "current": {
-    "id": "TINB2S03",
-    "phase": "review",
-    "attempt": 1,
-    "base": "6ea211e061c4285aece690d844c8b8d161c94b32",
-    "issued": false,
-    "issued_at": "2026-12-17T23:49:54Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TINB2S01": {
       "status": "done",
@@ -70,7 +61,7 @@
       "review": "applied"
     },
     "TINB2S03": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "skipped_checks": [
         {
@@ -81,7 +72,11 @@
             "META_LIVE_BUSINESS_ACCOUNT_ID"
           ]
         }
-      ]
+      ],
+      "done_at": "2026-12-18T01:30:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TINB2S04": {
       "status": "todo",
