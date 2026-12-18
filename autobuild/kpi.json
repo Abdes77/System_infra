@@ -21,7 +21,7 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5107 requests (60/s over 85 s; A 598, B 4509; latency p50 25 ms, p95 836 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 43 open request(s) in 427 ms; jobs: 1532 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 190 rows, 0301_record_links 258 rows; migrations held to step 4 and applied under load: platform/0640_billing_plans.sql, platform/0641_billing_state.sql, platform/0642_billing_offers.sql, platform/0643_billing_trial_signup.sql, platform/0644_billing_notices.sql (release before: main at 3f8d8bec353d)"
+    "detail": "0 failed of 5114 requests (60/s over 85 s; A 554, B 4560; latency p50 20 ms, p95 477 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 2 open request(s) in 58 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 190 rows, 0301_record_links 258 rows; migrations held to step 4 and applied under load: platform/0640_billing_plans.sql, platform/0641_billing_state.sql, platform/0642_billing_offers.sql, platform/0643_billing_trial_signup.sql, platform/0644_billing_notices.sql (release before: main at 3f8d8bec353d)"
   },
   "K5": {
     "value": 3.37,
