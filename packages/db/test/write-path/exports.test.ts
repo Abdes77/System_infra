@@ -30,6 +30,9 @@ const opensTransactions = /\.begin\(|\.unsafe\(|\bpostgres\(|\.reserve\(/;
 const ENTRY_FUNCTIONS = [
   'assertSafeDbRole',
   'authDb',
+  // TS10AS05 (part 33, 2.6): a pure parse of rendered SQL against the renderer's templates; it
+  // runs nothing and reaches no database.
+  'checkRenderedSql',
   // The repeat-safe helper (T03S05): two add fixed statements to a given transaction, the sweep
   // writes only through commitChange.
   'claimCommand',
@@ -62,6 +65,12 @@ const ENTRY_FUNCTIONS = [
   'registerPreCommitCheck',
   // TRST1S03: adds a host suffix the snapshot host rule accepts; it reaches no database.
   'registerSnapshotHostSuffix',
+  // TS10AS05 (part 33, 2.5, 2.6): pure renderers of generated migrations from a validated plan;
+  // they return text and reach no database (the migrator applies it, TS10AS06).
+  'renderColumns',
+  'renderCreate',
+  'renderIndex',
+  'renderParity',
   'resolveTenant',
   // TRST1S01 (part 38): one fixed owner-function call each on the tenant's admin pool, outside
   // any transaction, as `purgeTenantData`; the functions check the table and the tenant.
@@ -90,6 +99,8 @@ const NAMES_THE_LIMIT = ['TransactionTimeoutError', 'setTransactionLimitMs'];
 // TRST1S01: the text of the swap's statement (part 38), which the swap runs in the transaction of
 // its commitChange; a string, no function.
 const STATEMENT_TEXT = ['RESTORE_SWAP_SQL'];
+// TS10AS05: a pure check of rendered DDL text (part 33, 2.6); it parses a string and runs nothing.
+const CHECKS_TEXT = ['checkRenderedSql'];
 
 describe('the write path is the only writable tenant transaction (§5.1)', () => {
   it('lists the functions of the entry point: a new one must be reviewed here', () => {
@@ -102,7 +113,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
 
   it('exports no function whose name suggests a transaction, or a pool or a connection, but the two that write into a given transaction and the two of the transaction limit', () => {
     const names = Object.keys(entry).filter((n) => WRITE_NAMES.test(n));
-    expect(names.sort()).toEqual([...WRITES_INTO_TX, ...NAMES_THE_LIMIT, ...STATEMENT_TEXT].sort());
+    expect(names.sort()).toEqual(
+      [...WRITES_INTO_TX, ...NAMES_THE_LIMIT, ...STATEMENT_TEXT, ...CHECKS_TEXT].sort(),
+    );
     expect(typeof entry.RESTORE_SWAP_SQL).toBe('string');
     expect(new entry.TransactionTimeoutError(1)).toBeInstanceOf(Error);
     // The setter takes a number of milliseconds and returns nothing: no handle, no transaction.

@@ -29,6 +29,16 @@ export {
   typeTablePlanSchema,
 } from './generated/plan.ts';
 export {
+  type BaseColumn,
+  checkRenderedSql,
+  type GeneratedMigrationKind,
+  type RenderedMigration,
+  renderColumns,
+  renderCreate,
+  renderIndex,
+  renderParity,
+} from './generated/render.ts';
+export {
   type IsolationDefect,
   type IsolationDefectCode,
   type IsolationProbeOptions,
