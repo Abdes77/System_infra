@@ -60,21 +60,21 @@
       "name": "Plan change",
       "target": "the new plan's features act within 60 s of billing.change and of the webhook",
       "how": "pnpm kpi:billing --gate",
-      "step": "T06BS12"
+      "step": "T06BS12a"
     },
     {
       "id": "KB2",
       "name": "States and track permission rows",
       "target": "100 % of the stage matrix cases, the staff matrix and the billing-role cases",
       "how": "pnpm kpi:billing --gate",
-      "step": "T06BS12"
+      "step": "T06BS12a"
     },
     {
       "id": "KB3",
       "name": "Reminders",
       "target": "200 tenants, 50 sweeps, 5 worker kills: each notice claimed once, 0 for days before the migration",
       "how": "pnpm kpi:billing --gate",
-      "step": "T06BS12"
+      "step": "T06BS12a"
     },
     {
       "id": "K5",
@@ -2656,13 +2656,13 @@
       ]
     },
     {
-      "id": "T06BS12",
-      "title": "Measurements: pnpm kpi:billing (KB1 to KB3)",
+      "id": "T06BS12a",
+      "title": "Measurements: pnpm kpi:billing (KB1 to KB3), with a crash-safe fake email provider",
       "milestone": "M6",
       "kind": "build",
       "model": "opus",
-      "effort": "medium",
-      "why": "A measurement harness on the pattern of tools/kpi/jobs.mjs (worker kills, real queue); opus at medium, and an opus/high review checks that the harness can fail (fixtures that must fail the gate).",
+      "effort": "high",
+      "why": "A measurement harness on the pattern of tools/kpi/jobs.mjs (worker kills, real queue); opus at medium, and an opus/high review checks that the harness can fail (fixtures that must fail the gate). Rescue of T06BS12 (BLOCKED): KB3 lost mails because the fake email provider claims the idempotency key before it writes the message, so a SIGKILL between the two loses the mail; this step may fix that fake (packages/server/src/adapters/email-provider.ts) and nothing else of the product.",
       "depends_on": [
         "T06BS04a",
         "T06BS04b",
@@ -2679,6 +2679,10 @@
         "Q6.44"
       ],
       "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/email",
+          "timeout_s": 900
+        },
         {
           "cmd": "pnpm test tools/kpi",
           "timeout_s": 900
@@ -2815,12 +2819,18 @@
         "packages/db/migrations/tenant/3606_inbox_leads.sql",
         "packages/db/migrations/tenant/3810_restore_stage.sql",
         "packages/db/migrations",
-        "packages/server/src",
         "packages/server-admin/src",
         "packages/api-contract",
         "packages/api-contract-admin",
         "apps",
-        "tools/rehearse"
+        "tools/rehearse",
+        "packages/server/src/billing",
+        "packages/server/src/procedures",
+        "packages/server/src/jobs",
+        "packages/server/src/email",
+        "packages/server/src/emails",
+        "packages/server/src/middleware",
+        "packages/server/src/auth"
       ]
     },
     {
@@ -2833,7 +2843,7 @@
       "why": "The gate runs the acceptance suites one check each; the builder only prepares and writes the report, so sonnet at medium, and the commands are the checks.",
       "depends_on": [
         "T06BS11",
-        "T06BS12"
+        "T06BS12a"
       ],
       "covers": [
         "Q6.47"
@@ -3032,7 +3042,7 @@
       "why": "Added lines from the reports, the readings and the code; sonnet at medium writes them, and the checks prove each required section, the report check and that the track removed nothing of other tracks.",
       "depends_on": [
         "T06BS11",
-        "T06BS12",
+        "T06BS12a",
         "T06BS13"
       ],
       "covers": [

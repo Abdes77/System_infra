@@ -128,7 +128,8 @@
     },
     "T06BS12": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "T06BS13": {
       "status": "todo",
@@ -155,6 +156,11 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "T06BS12a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -174,18 +180,18 @@
     "T06BS09a",
     "T06BS09b",
     "T06BS11",
-    "T06BS12",
+    "T06BS12a",
     "T06BS13",
     "T06BS14"
   ],
   "watchdog": "trig_0173jXZNPPEaMPrKuGiHeRcx",
   "runner_started_at": "2026-12-17T13:33:21Z",
   "last_failure": {
-    "id": "T06BS09",
+    "id": "T06BS12",
     "phase": "build",
-    "attempt": 4,
-    "summary": "\"grep -q 'billingAdvanceJob' packages/server/src/cron.ts && test -f packages/server/src/billing/advance-job.ts && test -f packages/server/src/jobs/billing-notice.ts && grep -q 'billing-mail' packages/server/src/emails/locales/en.json && grep -q 'billing-notice:' packages/server/src/jobs/billing-notice.ts\" exited with code 1 (twice in a row). Last output:\n",
-    "log": "autobuild/logs/T06BS09.build.4.log",
-    "at": "2026-12-18T11:43:52Z"
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T06BS12.md) says:\nT06BS12 \"Measurements: pnpm kpi:billing (KB1 to KB3)\". The harness is built, tested and runs.\nKB1 and KB2 pass every time. KB3 passed in 4 of 6 full runs. The latest run missed: 2 notice\nmails were lost. The cause is the fake email provider, which is product code\n(`packages/server/src/adapters/email-provider.ts`) that this step may not change. So \"`pnpm kpi:billing --gate`\nexits 0 with KB3 `pass: true`\" does not hold reliably. The latest reading in `autobuild/kpi.json`\nis KB3 `pass: false`.\n\n## What is missing (diagnosis)\n\n`fakeEmailProvider().send` claims the idempotency key first. It hard-links\n`.keys/<sha256(key)>` into place and only then writes and renames the message JSON. The fake\nruns inside the worker process that KB3 kills with SIGKILL. A kill between the marker and the\nrename leaves the key claimed and no message. The job is retried, and `sendBillingNotice` sends\nagain with the same key. The fake answers `repeated: true`, so nothing is written, and the\nnotice is marked sent. The result is 0 messages for that notice key and recipient. Resend stores\nthe key and the message together, so production cannot lose a mail this way. The gap is in the\nfake only.\n\nThe harness shows ",
+    "log": null,
+    "at": "2026-12-18T17:10:20Z"
   }
 }
