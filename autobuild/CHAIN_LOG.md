@@ -216,3 +216,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-18 07:42 UTC: TEVL merged (18577652, PR 61). constructor own-key fix added to TEVL2's spec. Local verify now ~998 s: owner's conversation asks for a TVSP2 (verify speed).
 - 2026-12-18 07:45 UTC: TVSP2 prepared (verify speed second pass, merge session's request); starts at the next free place.
 - 2026-12-18 07:47 UTC: TINB3 (11/12 done) moved to a fresh container (session_016VpDmjsqMwdUSDXVF3FMCR): old container's verify over 1,000 s.
+- 2026-12-18 08:45 UTC: T07D merged (6f44455e, PR 58). config.resolved hidden-field-id leak assigned to TS10A as MUST; 40P01 lock-probe flake in FINDINGS. Chain B's T10D, TF14, T12D now have T07D in main.

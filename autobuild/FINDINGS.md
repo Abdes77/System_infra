@@ -64,3 +64,6 @@ that touches the code named, which repairs the cause with a test and never loose
 - 2026-12-17 (chain, TOBX pull request 53): `packages/records/test/scope-index-review/implies.test.ts` hit its 5 s TestTimeoutError on GitHub's verify (run 50158988632, head 415a763), passed on rerun. Same family as the 5 s GitHub timeouts TVSP's close left open. Needs a by-cause repair (no timeout raise) in a later track.
 
 - 2026-12-18 (chain, TS9M pull request 57): `tools/tenant-restore/test/cli.test.ts` failed once on GitHub's verify (head c1767744: "capture needs the fake source", source_failed under load), passed on the next run. Needs a by-cause repair in a later track (no timeout raise).
+
+- 2026-12-18 (chain, T07D close): `connectors/call.test.ts` lock probe deadlocked once (PostgreSQL 40P01) on main. Needs a by-cause repair in a later track (no timeout raise, no retry added to hide it).
+- 2026-12-18 (merge session, MUST before customer data goes live): `config.resolved` pages can name hidden field ids (pre-existing). Assigned to TS10A as a MUST repair with an isolation test and independent review.
