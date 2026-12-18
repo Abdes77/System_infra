@@ -4,7 +4,16 @@
   "started_at": "2026-12-17T22:37:46Z",
   "runner": "016VpDmmSUvdwFYu7qaRSAy4",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS10AS07",
+    "phase": "review",
+    "attempt": 2,
+    "base": "276aa10131103f70a17e2c308892bc0193c51057",
+    "issued": false,
+    "issued_at": "2026-12-18T16:08:33Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS10AS00": {
       "status": "done",
@@ -73,7 +82,7 @@
     },
     "TS10AS07": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TS10AS08": {
       "status": "todo",
@@ -148,5 +157,13 @@
     "TS10AS11"
   ],
   "watchdog": "trig_01QEbNoF7AvBhJZKWtV5zFhA",
-  "runner_started_at": "2026-12-17T22:37:53Z"
+  "runner_started_at": "2026-12-17T22:37:53Z",
+  "last_failure": {
+    "id": "TS10AS07",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"f=.github/workflows/generated-migrations.yml; test -f $f && grep -q 'pnpm db:migrate --generated' $f && grep -q 'workflow_dispatch' $f && grep -q \"cron: '23 \\* \\* \\* \\*'\" $f && ! grep -qE '^\\s+(push|pull_request):' $f && git diff --quiet HEAD -- .github/workflows/ci.yml\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/TS10AS07.build.1.log",
+    "at": "2026-12-18T16:08:33Z"
+  }
 }

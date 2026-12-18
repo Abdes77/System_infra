@@ -1,0 +1,54 @@
+# Every hour: the generated-migrations phase of `pnpm db:migrate` (docs/design/part-33.md 2.2),
+# which creates the tables of moved record types from the plans the tenants wrote. It uses the
+# migrator secret the `migrate` job of ci.yml uses, and only when the owner has set it
+# (docs/HUMAN_TODO.md); without it the job says so and does nothing. It never starts on a push or
+# a pull request.
+name: generated-migrations
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  generated:
+    runs-on: ubuntu-24.04
+    # One release at a time: this run never interleaves with a migration or a deployment (the
+    # advisory lock of the runner is the second guard).
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+      MIGRATOR_TENANT_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+    steps:
+      - name: Check the secret
+        id: gate
+        run: |
+          if [ -n "$MIGRATOR_PLATFORM_DATABASE_URL" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "MIGRATOR_PLATFORM_DATABASE_URL is not set: generated migrations skipped"; fi
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          ref: main
+
+      - uses: pnpm/action-setup@v4
+        if: steps.gate.outputs.run == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install packages
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Run the generated migrations
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm db:migrate --generated
