@@ -81,109 +81,14 @@
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "The field bodies, formulas and the role copy decide what every tenant gets and what each role may do, with formulas that must plan against T07D's checker, so opus at high; the role rules are permission content, so an independent opus-high review checks the rules equal deal's for every role.",
+   "why": "The field bodies, formulas and the role copy decide what every tenant gets and what each role may do, with formulas that must plan against T07D's checker, so opus at high; opus-high independent review in place of fable (PLANNING §7); FABLE_OWED line: role rules on quote/quote_line/interaction. The one check is KD1's measurement (a KPI step needs a check); the other suites run in verify.",
    "depends_on": [],
    "covers": [
     "Q10.71",
-    "Q10.72",
-    "Q10.70",
-    "Q10.73",
-    "Q10.74",
-    "Q10.76"
+    "Q10.72"
    ],
    "checks": [
-    "pnpm test packages/server/test/crm-template.test.ts",
-    "pnpm test packages/config/test/templates packages/config/test/integration/crm-roles.test.ts packages/permissions/test/matrix/part-36.test.ts",
-    {
-     "cmd": "pg_ctlcluster 16 main start; pnpm seed",
-     "timeout_s": 1200
-    },
-    "pnpm check:no-crm-code"
-   ],
-   "protect": [
-    "packages/blocks/test/contract",
-    "packages/config/test/contract",
-    "packages/db/test/contract",
-    "packages/permissions/test/contract",
-    "packages/records/test/contract",
-    "packages/server/test/contract",
-    "packages/server-admin/test/contract",
-    "docs/contracts",
-    "tools/contract-frozen.json",
-    "tools/contract-baseline.json",
-    "CLAUDE.md",
-    "docs/REQUIREMENTS.md",
-    "docs/OPEN_QUESTIONS.md",
-    "docs/README.md",
-    "docs/plan",
-    "docs/design",
-    "autobuild/archive",
-    "autobuild/specs",
-    "autobuild/UI_DEFERRED.md",
-    "tools/checks",
-    "tools/kpi",
-    "tools/accept",
-    "tools/verify.mjs",
-    "tools/verify-run.mjs",
-    "tools/e2e-gate-allow.json",
-    "playwright.config.ts",
-    "vitest.config.ts",
-    "e2e/a11y/scan.ts",
-    "e2e/helpers.ts",
-    "packages/db/migrations",
-    "packages/db/online",
-    "apps",
-    "packages/ai-evals/src",
-    "packages/api-contract/src",
-    "packages/api-contract-admin/src",
-    "packages/blocks/src",
-    "packages/blocks-staff/src",
-    "packages/builder/src",
-    "packages/config/src",
-    "packages/db/src",
-    "packages/egress/src",
-    "packages/einvoice/src",
-    "packages/formula/src",
-    "packages/i18n/src",
-    "packages/jobs/src",
-    "packages/money/src",
-    "packages/permissions/src",
-    "packages/print/src",
-    "packages/records/src",
-    "packages/regions/src",
-    "packages/runtime/src",
-    "packages/server/src",
-    "packages/server-admin/src",
-    "packages/settings-registry/src",
-    "packages/tax/src",
-    "packages/ui/src",
-    "packages/workflow/src",
-    "e2e",
-    "tools/seed"
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   }
-  },
-  {
-   "id": "T10DS02",
-   "title": "Quote print template and its buildPrint test",
-   "milestone": "M1",
-   "kind": "build",
-   "model": "opus",
-   "effort": "medium",
-   "why": "Composing a print.document page from T10A's existing print blocks is bounded data work against their settings schemas, but the test must run the stored-total job and read the fake renderer's output, so opus at medium as the outline says; an opus review checks the page against design 4.5 and that the test proves number, lines, total and the blank money of the viewer.",
-   "depends_on": [
-    "T10DS01"
-   ],
-   "covers": [
-    "Q10.75"
-   ],
-   "checks": [
-    "pnpm test packages/server/test/print/crm-quote.test.ts",
-    "pnpm test packages/config/test/templates packages/builder/test/puck packages/server/test/print/template.test.ts",
-    "pnpm check:no-crm-code"
+    "pnpm test packages/server/test/crm-template.test.ts"
    ],
    "protect": [
     "packages/blocks/test/contract",
@@ -245,11 +150,97 @@
     "packages/workflow/src",
     "e2e",
     "tools/seed",
-    "packages/server/test/crm-template.test.ts"
+    "templates/crm/objects/pages.json",
+    "templates/crm/objects/navigation.json"
    ],
    "review": {
     "model": "opus",
-    "effort": "medium"
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T10DS02",
+   "title": "Quote print template and its buildPrint test",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "medium",
+   "why": "Composing a print.document page from T10A's existing print blocks is bounded data work against their settings schemas, but the test must run the stored-total job and read the fake renderer's output, so opus at medium as the outline says; the review is opus at high because the page's roles and the viewer's hidden money fields are permission content; its suites run in verify.",
+   "depends_on": [
+    "T10DS01"
+   ],
+   "covers": [
+    "Q10.75"
+   ],
+   "checks": [],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "tools/contract-frozen.json",
+    "tools/contract-baseline.json",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/UI_DEFERRED.md",
+    "tools/checks",
+    "tools/kpi",
+    "tools/accept",
+    "tools/verify.mjs",
+    "tools/verify-run.mjs",
+    "tools/e2e-gate-allow.json",
+    "playwright.config.ts",
+    "vitest.config.ts",
+    "e2e/a11y/scan.ts",
+    "e2e/helpers.ts",
+    "packages/db/migrations",
+    "packages/db/online",
+    "apps",
+    "packages/ai-evals/src",
+    "packages/api-contract/src",
+    "packages/api-contract-admin/src",
+    "packages/blocks/src",
+    "packages/blocks-staff/src",
+    "packages/builder/src",
+    "packages/config/src",
+    "packages/db/src",
+    "packages/egress/src",
+    "packages/einvoice/src",
+    "packages/formula/src",
+    "packages/i18n/src",
+    "packages/jobs/src",
+    "packages/money/src",
+    "packages/permissions/src",
+    "packages/print/src",
+    "packages/records/src",
+    "packages/regions/src",
+    "packages/runtime/src",
+    "packages/server/src",
+    "packages/server-admin/src",
+    "packages/settings-registry/src",
+    "packages/tax/src",
+    "packages/ui/src",
+    "packages/workflow/src",
+    "e2e",
+    "tools/seed",
+    "packages/server/test/crm-template.test.ts",
+    "templates/crm/objects/roles.json",
+    "templates/crm/objects/quote.json",
+    "templates/crm/objects/interaction.json"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
    }
   },
   {
@@ -259,19 +250,22 @@
    "kind": "build",
    "model": "sonnet",
    "effort": "medium",
-   "why": "The generic seed already fills every record type of the template, so the step is a seed test and a repeatable run (plus a generic fix only if a run fails), fully proven by the commands; sonnet at medium, with an opus review that no CRM-specific code went in.",
+   "why": "The generic seed already fills every record type of the template, so the step is a seed test and a repeatable run (plus a generic fix only if a run fails), proven by the seed runs, a count of acme's new records and a no-CRM-word diff check; sonnet at medium, and the opus review stays (not null) as a second look that no CRM-specific code went in.",
    "depends_on": [
+    "T10DS01",
     "T10DS02"
    ],
    "covers": [
     "Q10.77"
    ],
    "checks": [
-    "pnpm test tools/seed",
+    "pnpm test tools/seed/crm-seed.test.ts",
     {
      "cmd": "pg_ctlcluster 16 main start; mkdir -p .tmp; pnpm seed > .tmp/t10ds03-seed1.log 2>&1 && pnpm seed > .tmp/t10ds03-seed2.log 2>&1; s=$?; tail -n 20 .tmp/t10ds03-seed2.log; test $s = 0 && grep -q 'seed: acme ready (0 records made)' .tmp/t10ds03-seed2.log && grep -q 'seed: globex ready (0 records made)' .tmp/t10ds03-seed2.log",
      "timeout_s": 1800
-    }
+    },
+    "pg_ctlcluster 16 main start; for t in 000000000106 000000000107 000000000108; do n=$(su postgres -c \"psql -d erp_dev -Atc \\\"select (select count(*) from tenant.records r where r.tenant_id = t.id and r.type_id = '0190f200-0000-7000-8000-$t') + (select count(*) from tenant.records_v2 r where r.tenant_id = t.id and r.type_id = '0190f200-0000-7000-8000-$t') from platform.tenants t where t.subdomain = 'acme'\\\"\"); test \"${n:-0}\" -ge 1 || { echo \"acme has no record of type $t ($n)\"; exit 1; }; done",
+    "! git diff a9816ebf -- tools/seed/index.mjs tools/seed/gallery.mjs | grep -Eiq '^\\+.*\\b(quote|quote_line|interaction|deal|company|contact)\\b'"
    ],
    "protect": [
     "packages/blocks/test/contract",
@@ -334,7 +328,10 @@
     "e2e",
     "templates",
     "packages/server/test/crm-template.test.ts",
-    "packages/server/test/print/crm-quote.test.ts"
+    "packages/server/test/print/crm-quote.test.ts",
+    "templates/crm/objects/roles.json",
+    "templates/crm/objects/quote.json",
+    "templates/crm/objects/interaction.json"
    ],
    "review": {
     "model": "opus",
@@ -350,15 +347,13 @@
    "effort": "medium",
    "why": "The test must rebuild the previous version from the folder and drive the staff upgrade path end to end, which needs judgment about what 'no conflict' means in planUpgrade's items, but the code exists, so opus at medium; an opus review checks the test asserts the exact additions and the applied result.",
    "depends_on": [
-    "T10DS03"
+    "T10DS01",
+    "T10DS02"
    ],
    "covers": [
     "Q10.77"
    ],
-   "checks": [
-    "pnpm test packages/server-admin/test/crm-upgrade.test.ts",
-    "pnpm test packages/config/test/templates/crm-inbox-upgrade.test.ts packages/server-admin/test/upgrades"
-   ],
+   "checks": [],
    "protect": [
     "packages/blocks/test/contract",
     "packages/config/test/contract",
@@ -421,7 +416,10 @@
     "templates",
     "tools/seed",
     "packages/server/test/crm-template.test.ts",
-    "packages/server/test/print/crm-quote.test.ts"
+    "packages/server/test/print/crm-quote.test.ts",
+    "templates/crm/objects/roles.json",
+    "templates/crm/objects/quote.json",
+    "templates/crm/objects/interaction.json"
    ],
    "review": {
     "model": "opus",
@@ -430,12 +428,12 @@
   },
   {
    "id": "T10DS05",
-   "title": "Hardening: the suites that read the CRM template, beyond verify",
+   "title": "Hardening: the split-database suites and the reach of the new data",
    "milestone": "M3",
    "kind": "harden",
    "model": "opus",
    "effort": "medium",
-   "why": "Running the split-database suites and the browser specs that read the seeded CRM, and repairing a seam without weakening anything, needs diagnosis but no design, so opus at medium; an opus review reads every repair.",
+   "why": "Running the split-database suites over the template's tests and looking read-only at every place a person reaches the new data needs judgment but no design, so opus at medium; an opus review reads every repair.",
    "depends_on": [
     "T10DS01",
     "T10DS02",
@@ -454,14 +452,9 @@
     "Q10.78"
    ],
    "checks": [
-    "pnpm check:no-crm-code",
     {
      "cmd": "pg_ctlcluster 16 main start; pnpm test:split packages/config/test/integration packages/config/test/templates packages/server/test/crm-template.test.ts packages/server/test/print/crm-quote.test.ts packages/server-admin/test/crm-upgrade.test.ts",
      "timeout_s": 1200
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start; pnpm exec playwright test e2e/crm.spec.ts e2e/admin/upgrades.spec.ts e2e/admin/templates.spec.ts e2e/builder-schema.spec.ts e2e/builder-roles.spec.ts e2e/builder-page.spec.ts --trace off",
-     "timeout_s": 1800
     }
    ],
    "protect": [
@@ -524,7 +517,11 @@
     "packages/workflow/src",
     "packages/server/test/crm-template.test.ts",
     "packages/server/test/print/crm-quote.test.ts",
-    "packages/server-admin/test/crm-upgrade.test.ts"
+    "packages/server-admin/test/crm-upgrade.test.ts",
+    "templates/crm/objects/roles.json",
+    "templates/crm/objects/quote.json",
+    "templates/crm/objects/interaction.json",
+    "tools"
    ],
    "review": {
     "model": "opus",
@@ -538,7 +535,7 @@
    "kind": "accept",
    "model": "opus",
    "effort": "medium",
-   "why": "Running and recording is mostly mechanical, but a red suite needs diagnosis without weakening anything, so opus at medium as the outline says; the review reads the GitHub line and any repair, which no check proves.",
+   "why": "Running and recording is mechanical and every result is checked by a command (suites, floor, KPI validation, the GITHUB_E2E line), so opus at medium with no review; any repair would need judgment beyond this step, so it reports BLOCKED instead.",
    "depends_on": [
     "T10DS01",
     "T10DS02",
@@ -558,19 +555,18 @@
     "Q10.78"
    ],
    "checks": [
+    "test \"$(grep -Ec '^GITHUB_E2E: (green [0-9]+|red [0-9]+, .+|not started [0-9]+ \\(.+\\)|not seen \\(.+\\))$' autobuild/reports/T10DS06.md)\" = 1",
+    "node tools/accept/run.mjs --floor",
     {
      "cmd": "pg_ctlcluster 16 main start; pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k6,kpi:k7 --strict",
-     "timeout_s": 4800
+     "timeout_s": 5400
     },
     {
      "cmd": "pnpm accept:run --only kpi:k1,kpi:k2 && node tools/kpi/validate.mjs --pass K1 --pass K2",
      "timeout_s": 1500
     },
-    "node tools/accept/run.mjs --floor",
     "node tools/kpi/validate.mjs --pass K6 --pass K7",
-    "node -e \"const fs=require('fs');const {execSync}=require('child_process');const base=JSON.parse(execSync('git show a9816ebf:autobuild/kpi.json').toString()).K6.value.shellKb;const k=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8')).K6;const e=JSON.parse(fs.readFileSync('docs/acceptance/suites.json','utf8'));let bad=0;if(!(k&&k.pass===true&&k.value&&k.value.shellKb<=base+1)){console.error('K6',JSON.stringify({base,k}));bad=1}for(const id of ['verify','test:e2e','test:a11y','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k6','kpi:k7']){const x=e.find(y=>y.id===id);if(!x||x.result!=='pass'||!(Date.now()-Date.parse(x.at)<3*3600000)){console.error(id,JSON.stringify(x&&{result:x.result,at:x.at}));bad=1}}process.exit(bad)\"",
-    "pnpm test packages/server/test/crm-template.test.ts",
-    "test \"$(grep -Ec '^GITHUB_E2E: (green [0-9]+|red [0-9]+, .+|not started [0-9]+ \\(.+\\)|not seen \\(.+\\))$' autobuild/reports/T10DS06.md)\" = 1"
+    "node -e \"const fs=require('fs');const {execSync}=require('child_process');const base=JSON.parse(execSync('git show a9816ebf:autobuild/kpi.json').toString()).K6.value.shellKb;const k=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8')).K6;const e=JSON.parse(fs.readFileSync('docs/acceptance/suites.json','utf8'));let bad=0;if(!(k&&k.pass===true&&k.value&&k.value.shellKb<=base+1)){console.error('K6',JSON.stringify({base,k}));bad=1}for(const id of ['verify','test:e2e','test:a11y','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k6','kpi:k7']){const x=e.find(y=>y.id===id);if(!x||x.result!=='pass'||!(Date.now()-Date.parse(x.at)<3*3600000)){console.error(id,JSON.stringify(x&&{result:x.result,at:x.at}));bad=1}}process.exit(bad)\""
    ],
    "protect": [
     "packages/blocks/test/contract",
@@ -637,12 +633,15 @@
     "docs/ARCHITECTURE.md",
     "docs/HUMAN_TODO.md",
     "docs/RUNBOOK.md",
-    "docs/HOWTO.md"
+    "docs/HOWTO.md",
+    "templates/crm/objects/roles.json",
+    "templates/crm/objects/quote.json",
+    "templates/crm/objects/interaction.json",
+    "templates",
+    "tools/seed",
+    "e2e"
    ],
-   "review": {
-    "model": "opus",
-    "effort": "medium"
-   },
+   "review": null,
    "skip_verify": true
   },
   {
@@ -668,8 +667,9 @@
     "Q10.78"
    ],
    "checks": [
+    "pnpm check",
     "node tools/checks/report.mjs --extras",
-    "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/HOWTO.md docs/RUNBOOK.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/HUMAN_TODO.md | awk '$2 != 0 {print; bad=1} END {exit bad}'",
+    "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/HOWTO.md docs/RUNBOOK.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/HUMAN_TODO.md docs/THREAT_MODEL.md | awk '$2 != 0 {print; bad=1} END {exit bad}'",
     "grep -q '^## CRM depth: quotes and interactions (track T10D)$' docs/ARCHITECTURE.md && grep -q '^## Apply the CRM upgrade of track T10D$' docs/RUNBOOK.md && test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track T10D' && awk '/^## Final build, track T10D$/{f=1} f' docs/BUILD_REPORT.md | grep -q 'KD1' && awk '/^## Final build, track T10D$/{f=1} f' docs/BUILD_REPORT.md | grep -q 'Not verified'",
     "awk '/^## Add a record type to the CRM template$/{f=1;next} /^## /{f=0} f' docs/HOWTO.md | grep -q 'print.document' && test \"$(grep -c '^| T10D |' autobuild/UI_DEFERRED.md)\" -ge 5",
     "node tools/checks/owner-docs.mjs"
@@ -739,12 +739,16 @@
     "autobuild/kpi.json",
     "docs/KPI_LOG.md",
     "docs/BLOCKS.md",
-    "packages"
+    "packages",
+    "templates/crm/objects/roles.json",
+    "templates/crm/objects/quote.json",
+    "templates/crm/objects/interaction.json"
    ],
    "review": {
     "model": "opus",
     "effort": "medium"
-   }
+   },
+   "skip_verify": true
   }
  ]
 }
