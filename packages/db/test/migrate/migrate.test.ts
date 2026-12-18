@@ -19,6 +19,9 @@ const options = (s: ReturnType<typeof scratch>) => ({
   schema: s.meta,
   log: quiet,
   retryPauseMs: 50,
+  // The files of a scratch folder alone: the generated phase would act on every tenant of `test`
+  // (a test runs it only for its own tenants, packages/db/test/generated/apply.test.ts).
+  generated: 'skip' as const,
 });
 
 describe('db:migrate', () => {

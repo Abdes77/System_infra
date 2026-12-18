@@ -7,7 +7,12 @@ import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DbTarget, SqlRunner } from '../../src/contract.ts';
 import type { Env } from '../../src/env.ts';
-import { type ApplyGeneratedResult, applyGeneratedMigrations } from '../../src/generated/apply.ts';
+import {
+  type ApplyGeneratedResult,
+  applyGeneratedMigrations,
+  isConnectionError,
+  isRetryable,
+} from '../../src/generated/apply.ts';
 import { generatedTableName, type TypeTablePlan } from '../../src/generated/plan.ts';
 import { type BaseColumn, renderCreate, renderIndex } from '../../src/generated/render.ts';
 import { newId } from '../../src/id.ts';
@@ -646,6 +651,22 @@ describe('the flags and the exit rule of pnpm db:migrate', () => {
     expect(generatedFromArgs(['--generated', '--target', 'moved'])).toBe('only');
     expect(generatedFromArgs(['--no-generated'])).toBe('skip');
     expect(() => generatedFromArgs(['--generated', '--no-generated'])).toThrow(/exclude/);
+  });
+
+  it('never retries a lost connection: a new one would not hold the advisory lock', () => {
+    for (const code of [
+      'CONNECTION_CLOSED',
+      'CONNECTION_ENDED',
+      'CONNECT_TIMEOUT',
+      '08006',
+      '57P01',
+    ]) {
+      expect(isConnectionError({ code })).toBe(true);
+      expect(isRetryable({ code })).toBe(false);
+    }
+    for (const code of ['55P03', '40001', '40P01', '57014'])
+      expect(isRetryable({ code })).toBe(true);
+    for (const code of ['42601', '23505', undefined]) expect(isRetryable({ code })).toBe(false);
   });
 
   it('exits 1 only for the phase alone with a failed item', () => {

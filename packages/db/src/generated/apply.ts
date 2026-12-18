@@ -122,13 +122,24 @@ export const INDEX_ATTEMPTS = 3;
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 
-/** Connection failures are not tied to one item: they fail the whole run. */
-function isConnectionError(error: unknown): boolean {
+/**
+ * Connection failures are not tied to one item: they fail the whole run. They are never retried
+ * either: the driver would open a new connection, which does not hold the advisory lock.
+ */
+export function isConnectionError(error: unknown): boolean {
   const code = (error as { code?: unknown } | null)?.code;
   return (
     typeof code === 'string' &&
-    (code.startsWith('08') || code.startsWith('CONNECTION_') || code === '57P01')
+    (code.startsWith('08') ||
+      code.startsWith('CONNECTION_') ||
+      code === 'CONNECT_TIMEOUT' ||
+      code === '57P01')
   );
+}
+
+/** An error a later attempt in this run can get past, on the same (locked) connection. */
+export function isRetryable(error: unknown): boolean {
+  return isTransient(error) && !isConnectionError(error);
 }
 
 function codeOf(error: unknown): string {
@@ -149,7 +160,7 @@ async function retrying<T>(s: Settings, what: string, fn: () => Promise<T>): Pro
     try {
       return await fn();
     } catch (e) {
-      if (attempt >= s.retries || !isTransient(e)) throw e;
+      if (attempt >= s.retries || !isRetryable(e)) throw e;
       const pause = s.retryPauseMs * (attempt + 1);
       s.log(`migrate: generated ${what} failed (${explain(e)}); retrying in ${pause} ms`);
       await sleep(pause);
@@ -599,10 +610,12 @@ async function buildIndex(sql: postgres.Sql, s: Settings, m: RenderedMigration):
         await alone(sql, s, m.sql);
       } catch (e) {
         // A build stopped part way leaves an invalid index; a retry starts from none.
-        if (isTransient(e) && !isConnectionError(e)) await dropIndex(sql, s, name);
+        if (isRetryable(e)) await dropIndex(sql, s, name);
         throw e;
       }
     }).catch(async (e) => {
+      // A lost connection fails the run (the lock went with it); nothing more runs here.
+      if (isConnectionError(e)) throw e;
       // A failure that leaves an invalid index counts as a failed build below; any other fails.
       if ((await indexOf(sql, name))?.valid === false) return;
       throw e;
