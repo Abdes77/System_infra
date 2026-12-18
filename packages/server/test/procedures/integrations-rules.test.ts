@@ -546,6 +546,53 @@ describe('integrations.rules: the save check', () => {
     await refused({ object: 'tickets' }, [{ path: 'object', code: 'unknown_object' }]);
   });
 
+  it('update runs the save check with the caller as the saver, not the rule’s first saver', async () => {
+    // The administrator saves a rule as the full role (which reads the probability) mapping the
+    // amount; a saver who never sees the probability may not change it, not even its name, and
+    // may not point it at a field hidden from them.
+    const full = await create({ roleId: FULL_ROLE });
+    expect(full.status, JSON.stringify(full.data)).toBe(200);
+    const renamed = await call(
+      'integrations.rules.update',
+      { id: full.data.id, version: 1, name: 'Mine now' },
+      'limited',
+    );
+    expect(renamed.status, JSON.stringify(renamed.data)).toBe(422);
+    expect(issuesOf(renamed.data)).toEqual([{ path: 'roleId', code: 'run_as_exceeds' }]);
+    const held = await create({ roleId: COND_VISIBLE_ROLE });
+    expect(held.status, JSON.stringify(held.data)).toBe(200);
+    const hiddenSource = await call(
+      'integrations.rules.update',
+      { id: held.data.id, version: 1, mapping: [{ source: PROBABILITY, target: 'firstname' }] },
+      'limited',
+    );
+    expect(hiddenSource.status, JSON.stringify(hiddenSource.data)).toBe(422);
+    expect(issuesOf(hiddenSource.data)).toEqual([
+      { path: 'mapping.0.source', code: 'unknown_field' },
+    ]);
+    const hiddenCondition = await call(
+      'integrations.rules.update',
+      {
+        id: held.data.id,
+        version: 1,
+        conditions: expr({ op: 'gt', left: { field: PROBABILITY }, right: { value: 5 } }),
+      },
+      'limited',
+    );
+    expect(hiddenCondition.status).toBe(422);
+    expect(issuesOf(hiddenCondition.data)).toEqual([{ path: 'conditions', code: 'unknown_field' }]);
+    const items = await listed();
+    expect(items.find((r) => r.id === full.data.id)).toMatchObject({
+      name: 'Deals to HubSpot',
+      version: 1,
+    });
+    expect(items.find((r) => r.id === held.data.id)).toMatchObject({
+      mapping: [{ source: NAME, target: 'firstname' }],
+      conditions: null,
+      version: 1,
+    });
+  });
+
   it('update cannot change the connection, the object or the type', async () => {
     const made = await create();
     expect(made.status, JSON.stringify(made.data)).toBe(200);
