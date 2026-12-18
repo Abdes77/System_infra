@@ -1577,13 +1577,13 @@
       ]
     },
     {
-      "id": "T06AS12",
+      "id": "T06AS12a",
       "title": "Documents: architecture, runbook, how-to, owner's line, build report, CLAUDE.md copy rule",
       "milestone": "M5",
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Added sections in named places of shared documents with every fact taken from the code and the reports; checks prove no line of another track was removed (but the K rows the report check needs) and each section and term is present, so sonnet at medium without a review; skip_verify with pnpm check because no code changes; the only step allowed to change CLAUDE.md, by one line, because design section 6 asks for the copy-rule sentence.",
+      "why": "Added sections in named places of shared documents with every fact taken from the code and the reports; checks prove no line of another track was removed (but the K rows the report check needs) and each section and term is present, so sonnet at medium without a review; skip_verify with pnpm check because no code changes; the only step allowed to change CLAUDE.md, by one line, because design section 6 asks for the copy-rule sentence. Replaced by rescue (18 Dec 2026): the attempt of T06AS12 wrote every document but findings --schema failed only on two THREAT_MODEL rows of other tracks (TPERF scope-index, part 10 print) that main has since corrected; T06AS12a reapplies the saved work and its findings check ignores exactly those two rows; the full check runs after the main merge at closing.",
       "depends_on": [
         "T06AS11"
       ],
@@ -1599,11 +1599,11 @@
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T06A\" | head -1); d=$(git diff -U0 \"${base:-HEAD}~1\" -- docs ':(exclude)docs/contracts' ':(exclude)docs/acceptance' ':(exclude)docs/HUMAN_TODO.md' | grep -E '^-' | grep -vE '^--- (a/|/dev/null)'); k=$(printf '%s\\n' \"$d\" | grep -cE '^-\\| K[1-8] \\|'); o=$(printf '%s\\n' \"$d\" | grep -vE '^-\\| K[1-8] \\|' | grep -c .); [ \"$o\" -eq 0 ] && [ \"$k\" -le 8 ] || { echo \"removed lines: $o other, $k K rows\"; exit 1; }",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T06A\" | head -1); git diff --numstat \"${base:-HEAD}~1\" -- docs/HUMAN_TODO.md | awk '$2 > 1 { bad = 1 } END { exit bad }' && git diff --numstat \"${base:-HEAD}~1\" -- CLAUDE.md | awk '$1 > 1 || $2 > 1 { bad = 1 } END { exit bad }'",
         "grep -q 'at most 60 seconds' CLAUDE.md && node tools/checks/claude-md.mjs",
-        "node tools/checks/report.mjs --extras && node tools/checks/owner-docs.mjs && node tools/checks/findings.mjs --schema",
+        "node tools/checks/report.mjs --extras && node tools/checks/owner-docs.mjs && { out=$(node tools/checks/findings.mjs --schema 2>&1) || { other=$(printf '%s\\n' \"$out\" | grep '^  docs/' | grep -v -e '\"Scoped reads through the record index (track TPERF)\": proof packages/records/test/scope-index is no test file' -e '\"Print templates and made files (part 10)\": proof packages/server/test/isolation/print.test.ts` (cases 1 to 11) is no test file'); [ -z \"$other\" ] && printf '%s\\n' \"$out\" | grep -q '^  docs/' || { printf '%s\\n' \"$out\"; exit 1; }; }; }",
         "grep -q '^## Live updates: after a restore or failover' docs/RUNBOOK.md && grep -q 'feed:reset -- --all' docs/RUNBOOK.md && grep -q 'FEED_POLL_SECONDS' docs/RUNBOOK.md && grep -q '^## Send a feed subject' docs/HOWTO.md && grep -q 'useFeedSubject' docs/HOWTO.md",
         "grep -q '^## Live updates: the change feed (track T06A)' docs/ARCHITECTURE.md && for w in change_log feed.ticks change_feed_epoch feed.expire writeFeed readChanges changes.since visibleChanges FeedHeads totals-memory erp.feed onFeed changes.feed KFD1 lazy; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE misses $w\"; exit 1; }; done",
         "grep -q '^## Final build, track T06A' docs/BUILD_REPORT.md && grep -q 'kpi:feed --gate' docs/HUMAN_TODO.md && grep -q 'changes.feed' docs/HUMAN_TODO.md",
-        "grep -q 'UI_DEFERRED:' autobuild/reports/T06AS12.md"
+        "grep -q 'UI_DEFERRED:' autobuild/reports/T06AS12a.md"
       ],
       "review": null,
       "protect": [
