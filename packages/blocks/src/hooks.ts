@@ -5,7 +5,7 @@ import type { ResolvedRecordType, ResolvedView } from '@erp/config';
 import type { Plan } from '@erp/formula';
 import type { Expr } from '@erp/records/expr';
 import type { FieldValue, RecordRow, Values, ValuesPatch } from '@erp/records/model';
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useMemo } from 'react';
 import type {
   Action,
   EventPayload,
@@ -58,6 +58,8 @@ export interface MeasureMoney {
 }
 export interface TotalsGroupState {
   key: string | number | boolean | null;
+  /** The key of the second grouping; present exactly when the query had `thenBy`. */
+  key2?: string | number | boolean | null;
   /** One per measure, in the order of the query; money per currency. */
   values: (number | null | MeasureMoney[])[];
 }
@@ -349,6 +351,21 @@ export interface PrintRuntime {
   };
 }
 
+/** The value of one page variable an export sends. */
+export type ReportVarValue = string | number | boolean | null;
+/**
+ * Exports of a report page (docs/design/part-10.md 4.3 "Client"). `exportPage` rejects with a
+ * `BlockDataError`; a refusal keeps its `issues` (`pageId` `too_many`, `print_unavailable`, ...).
+ * The file's state is read with `usePrint().useOutput(outputId)`.
+ */
+export interface ReportsRuntime {
+  exportPage(input: {
+    pageId: string;
+    vars: Record<string, ReportVarValue>;
+    format: 'pdf' | 'xlsx';
+  }): Promise<{ outputId: string }>;
+}
+
 /** The open page as a block sees it. */
 export interface PageScope {
   pageId: string;
@@ -389,6 +406,8 @@ export interface BlockRuntime {
   timeline?: TimelineAccess;
   /** Print templates and files; absent without the feature `print.templates` or its client. */
   print?: PrintRuntime;
+  /** Exports of a report page; absent without the feature `reports.export` or its client. */
+  reports?: ReportsRuntime;
   /**
    * The published formula plans and the computed values of `read` fields; absent when the client
    * has no `formulas.plans` or `records.computed`. Not gated on the feature `records.formulas`
@@ -461,6 +480,36 @@ export function useAsk(): AskRunner | null {
 export function usePrint(): BlockRuntime['print'] | null {
   return useBlockRuntime('usePrint').print ?? null;
 }
+/**
+ * Exports the open page as PDF or spreadsheet; `null` when the runtime offers no exports. The
+ * page's id and its variables come from `usePageScope()`, so a block sends only the format.
+ */
+export function useReports(): {
+  exportPage(input: { format: 'pdf' | 'xlsx' }): Promise<{ outputId: string }>;
+} | null {
+  const runtime = useBlockRuntime('useReports');
+  const reports = runtime.reports;
+  // `reports` never changes within one runtime, so the page hook is called on every render or on none.
+  const page = reports ? runtime.usePageScope() : null;
+  const pageId = page?.pageId;
+  const sourceVars = page?.scope.vars;
+  return useMemo(() => {
+    if (!reports || pageId === undefined) return null;
+    const vars: Record<string, ReportVarValue> = {};
+    for (const [name, value] of Object.entries(sourceVars ?? {})) {
+      if (
+        value === null ||
+        typeof value === 'string' ||
+        typeof value === 'number' ||
+        typeof value === 'boolean'
+      ) {
+        vars[name] = value;
+      }
+    }
+    return { exportPage: ({ format }) => reports.exportPage({ pageId, vars, format }) };
+  }, [reports, pageId, sourceVars]);
+}
+
 const NO_COMPUTED: ComputedState = Object.freeze({
   values: Object.freeze({}),
   loading: false,
