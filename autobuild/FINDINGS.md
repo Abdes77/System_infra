@@ -62,3 +62,5 @@ that touches the code named, which repairs the cause with a test and never loose
 - 14 Dec 2026 (chain, from T07D): full `pnpm verify` of main + a track now takes ~1,311 s on a 4-CPU container (acceptance limit 1,000 s); under that load main's custom-domains-safety "email the admins…" and permissions service.test "union of several roles" time out at 5 s. Verify time is the next bottleneck: candidate priority-1 track after the reset (split or parallelise verify, find the slowest suites by measurement; never drop or loosen a test).
 
 - 2026-12-17 (chain, TOBX pull request 53): `packages/records/test/scope-index-review/implies.test.ts` hit its 5 s TestTimeoutError on GitHub's verify (run 50158988632, head 415a763), passed on rerun. Same family as the 5 s GitHub timeouts TVSP's close left open. Needs a by-cause repair (no timeout raise) in a later track.
+
+- 2026-12-18 (chain, TS9M pull request 57): `tools/tenant-restore/test/cli.test.ts` failed once on GitHub's verify (head c1767744: "capture needs the fake source", source_failed under load), passed on the next run. Needs a by-cause repair in a later track (no timeout raise).
