@@ -180,8 +180,15 @@ function scripted(answers: Record<string, Proposed[]>, tokens = 120) {
   return { ask, asked };
 }
 
-/** The tenant's state as the shared reader has it, with a stage or a daily allowance of a test. */
-function runtimeWith(change: { stage?: 'restricted' | 'shut'; aiRequests?: number }) {
+/**
+ * The tenant's state as the shared reader has it, with a stage, a daily allowance or extra
+ * feature keys of a test.
+ */
+function runtimeWith(change: {
+  stage?: 'restricted' | 'shut';
+  aiRequests?: number;
+  features?: readonly string[];
+}) {
   const real = runtimeReader();
   return {
     async get(tenantId: string) {
@@ -189,6 +196,7 @@ function runtimeWith(change: { stage?: 'restricted' | 'shut'; aiRequests?: numbe
       if (state === null) return null;
       return {
         ...state,
+        features: change.features ? [...state.features, ...change.features] : state.features,
         billing: change.stage ? { ...state.billing, stage: change.stage } : state.billing,
         limits:
           change.aiRequests === undefined
@@ -560,6 +568,26 @@ describe('knowledge.extract on the source fixture pages (KK2)', () => {
       [site.sourceId],
     );
     expect(source?.last_error_code).toBeNull();
+  });
+
+  it("reads a tenant's pages on its own route: eu with ai.route_eu, never the default one", async () => {
+    const eu = await knowledgeTenant('kx');
+    const euSite = await seedSite(eu);
+    extractHooks.runtime = runtimeWith({ features: ['ai.route_eu'] });
+    const euModel = scripted(ANSWERS);
+    useModel(euModel);
+    await extractAll(eu, euSite);
+    expect(euModel.asked).toHaveLength(euSite.pages.size);
+    for (const input of euModel.asked) expect(input.route).toBe('eu');
+
+    const plain = await knowledgeTenant('kx');
+    const plainSite = await seedSite(plain);
+    extractHooks.runtime = null;
+    const plainModel = scripted(ANSWERS);
+    useModel(plainModel);
+    await extractAll(plain, plainSite);
+    expect(plainModel.asked).toHaveLength(plainSite.pages.size);
+    for (const input of plainModel.asked) expect(input.route).toBe('default');
   });
 
   it('makes no call for a restricted tenant', async () => {
