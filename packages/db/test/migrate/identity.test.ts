@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DatabaseIdentityError } from '../../src/contract.ts';
 import type { Env } from '../../src/env.ts';
 import {
+  assertOneIdPerUrl,
   defaultMigrationsDir,
   migrate,
   readDatabaseIdentity,
@@ -133,6 +134,22 @@ describe('hosting: 10. two ids that resolve to one database stop pnpm db:migrate
       expect((error as Error).message).not.toContain(PASSWORD);
       expect((error as Error).message).not.toContain('erp_admin_local');
     }
+  });
+
+  it('hosting: 10. two URLs without a database name reach the databases of their users: not one', () => {
+    // postgres connects a URL without a path to the database named like its user.
+    expect(() =>
+      assertOneIdPerUrl({
+        main: `postgres://erp_a:${PASSWORD}@db.example.invalid:5432`,
+        b: `postgres://erp_b:${PASSWORD}@db.example.invalid:5432/`,
+      }),
+    ).not.toThrow();
+    expect(() =>
+      assertOneIdPerUrl({
+        main: `postgres://erp_a:${PASSWORD}@db.example.invalid:5432`,
+        b: `postgres://erp_b:${PASSWORD}@db.example.invalid:5432/erp_a`,
+      }),
+    ).toThrow(DatabaseIdentityError);
   });
 
   it(

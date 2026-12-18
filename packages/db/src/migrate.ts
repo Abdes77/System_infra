@@ -373,7 +373,9 @@ export function assertOneIdPerUrl(tenantUrls: Record<string, string>): void {
   const seen = new Map<string, string>();
   for (const [databaseId, url] of Object.entries(tenantUrls)) {
     const parsed = new URL(url);
-    const key = `${parsed.hostname.toLowerCase()}:${parsed.port || '5432'}/${databaseName(url)}`;
+    // A URL without a database name connects to the database named like its user.
+    const name = databaseName(url) || parsed.username;
+    const key = `${parsed.hostname.toLowerCase()}:${parsed.port || '5432'}/${name}`;
     const other = seen.get(key);
     if (other !== undefined) {
       throw new DatabaseIdentityError(
