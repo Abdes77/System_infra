@@ -1866,3 +1866,63 @@ export const printOutputs = tenantSchema.table(
       .where(sql`${t.state} = 'done' and ${t.attachedAt} is null`),
   ],
 );
+
+/**
+ * Runs of scripts (docs/design/part-19.md 2.11 and 3.1, migration 1910): one row per run, written
+ * through `commitChange`. No foreign key: the script and its version live on the platform.
+ * `tokenHash` is the hex SHA-256 of the run token's secret, null once the run has finished.
+ */
+export const scriptInvocations = tenantSchema.table(
+  'script_invocations',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    scriptId: uuid('script_id').notNull(),
+    versionId: uuid('version_id').notNull(),
+    scriptKey: text('script_key').notNull(),
+    number: integer('number').notNull(),
+    trigger: text('trigger').notNull(),
+    triggerRef: text('trigger_ref'),
+    startedBy: uuid('started_by'),
+    readOnly: boolean('read_only').notNull().default(false),
+    status: text('status').notNull().default('running'),
+    errorCode: text('error_code'),
+    errorDetail: text('error_detail'),
+    tokenHash: text('token_hash'),
+    tokenExpiresAt: at('token_expires_at'),
+    startedAt: at('started_at').notNull().defaultNow(),
+    finishedAt: at('finished_at'),
+    durationMs: integer('duration_ms'),
+    cpuMs: integer('cpu_ms'),
+    apiCalls: integer('api_calls').notNull().default(0),
+    connectorCalls: integer('connector_calls').notNull().default(0),
+    hosts: text('hosts').array().notNull().default(sql`'{}'`),
+    inputBytes: integer('input_bytes').notNull().default(0),
+    outputBytes: integer('output_bytes').notNull().default(0),
+    output: jsonb('output'),
+    logs: jsonb('logs'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('script_invocations_script_key_check', sql`char_length(${t.scriptKey}) <= 40`),
+    check(
+      'script_invocations_trigger_check',
+      sql`${t.trigger} in ('workflow', 'datasource', 'test')`,
+    ),
+    check('script_invocations_trigger_ref_check', sql`char_length(${t.triggerRef}) <= 100`),
+    check(
+      'script_invocations_status_check',
+      sql`${t.status} in ('running', 'ok', 'error', 'timeout', 'limit', 'refused', 'lost')`,
+    ),
+    check('script_invocations_error_detail_check', sql`char_length(${t.errorDetail}) <= 500`),
+    check(
+      'script_invocations_output_check',
+      sql`${t.output} is null or octet_length(${t.output}::text) <= 1048576`,
+    ),
+    index('script_invocations_list_idx').on(t.tenantId, t.scriptId, t.startedAt.desc(), t.id),
+    index('script_invocations_time_idx').on(t.tenantId, t.startedAt),
+    index('script_invocations_ref_idx')
+      .on(t.tenantId, t.triggerRef)
+      .where(sql`${t.triggerRef} is not null`),
+  ],
+);

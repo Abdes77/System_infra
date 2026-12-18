@@ -115,6 +115,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   inbox_identity_keys: { restore: 'keep' },
   inbox_messages: { restore: 'keep' },
   inbox_message_parts: { restore: 'keep' },
+  // T19A: a run records what was done outside the database and holds a run token hash; never
+  // rewound.
+  script_invocations: { restore: 'keep' },
   // Model calls already made and paid (TINB3, 3621): never rewound, like `inbox_messages`.
   inbox_ai_turns: { restore: 'keep' },
   // T08E: hook signing secrets (credentials), the receipts that refuse a replayed call, and the

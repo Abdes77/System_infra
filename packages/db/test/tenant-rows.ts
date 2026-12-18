@@ -555,6 +555,17 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       expires_at: '2030-01-01T00:00:00Z',
     },
   }),
+  script_invocations: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      script_id: newId(),
+      version_id: newId(),
+      script_key: 'sync_orders',
+      number: 1,
+      trigger: 'workflow',
+    },
+  }),
   // The change feed (T06A, migration 0600): a record row written by the inserting transaction
   // (the default `txid`), and a tenant's epoch. `slot` is part of the primary key, so it is given:
   // yesterday's slot (day number modulo 16), which is never one of the two slots ahead that

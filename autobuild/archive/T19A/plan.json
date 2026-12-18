@@ -1,0 +1,824 @@
+{
+  "version": 1,
+  "project": "erp-final-T19A",
+  "branch": "claude/final-build-t19a",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex3UuMZrMRpkmqw1JB8",
+  "requirements": {
+    "Q19.1": "@erp/script-sdk types exactly as design 4.1 (ScriptContext, ScriptMain, Json, ScriptApiError, SDK_VERSION 1), no workspace import, in layout and dependency rules; four examples pass pnpm typecheck",
+    "Q19.2": "runtime/core.mjs runOnce: fetch only to apiBase's origin (ScriptBlockedError), calls counted (limit_calls), SDK members POST with bearer, ScriptApiError, log capture limits, literal import, JSON output <= 1 MB, script_error cut at 500; no environment read; tested against a fake API",
+    "Q19.3": "runtime/worker.mjs and node.mjs call runOnce only; runtimeFiles() returns the three texts; node.mjs as a child gives the same answer as runOnce in process for each example",
+    "Q19.4": "compileScript with @swc/core: import_not_allowed, dynamic_import, export_shape, eval_not_allowed, syntax, too_large with line and column, else ES2022 and sha256; corpus test/corpus/{ok,refused}/*.ts.txt of at least 12 refused and 6 accepted",
+    "Q19.5": "DEFAULT_LIMITS, LIMIT_CEILINGS, FIXED_LIMITS, effectiveLimits, ScriptSandbox, RunRequest, RunResult, SandboxUnavailableError, deploymentName exactly as design 4.1; sandboxFromEnv: unset is unavailable, unknown is ScriptSandboxConfigError",
+    "Q19.6": "local stand-in: deploy writes core.mjs, node.mjs and script.mjs to SCRIPT_SANDBOX_DIR/<name>/ (name checked in every method), runs a child with the permission flag, read-only folder, empty environment, 128 MB, wall-clock kill (timeout), stdout capped at 1.1 MB (output_too_large), crashed or limit_memory; tests for loop, file write, memory, output, examples",
+    "Q19.7": "sandboxFromEnv allows local only when APP_ENV is development or test and VERCEL_ENV is unset or development; createLocalSandbox only from @erp/script-sandbox/testing; check script-sandbox with fixtures (T19AS14)",
+    "Q19.8": "cloudflare adapter: deploy PUT multipart, remove DELETE (404 ok), run POST with x-erp-dispatch HMAC and wallMs + 2 s; 5xx, network, timeout are SandboxUnavailableError; 4xx sandbox_refused; config errors at first use; fake dispatch tests; egress allow entry; vendor check or not-verified mark",
+    "Q19.9": "tools/script-sandbox/cloudflare: dispatch.mjs (checkSignature, fetch handler), outbound.mjs (allowed: https and exactly apiHost), two wrangler tomls, README; unit tests for the window, constant time, body change, host tricks",
+    "Q19.10": "platform/1900_scripts.sql and tenant/1910_script_invocations.sql exactly as design 3.1 (member_id for grant_id; protect), Drizzle, row factory, extras line, restore manifests; migrate twice, check:migrations, K1 covers it",
+    "Q19.11": "platform/1901_script_api.sql: script_run_target and scripts_of_tenant as design 3.1 with platformApi methods under the SQL names (camelCase rows); tests (by id and key, other tenant, active version, deployed_as, blocked, no source or compiled, 42501 on tables); tenancy.md section 3 rows with record line",
+    "Q19.12": "Added lines only: ARCHITECTURE sections 1 to 3, HOWTO 'Write and run a script locally', .env.example seven variables, HUMAN_TODO design section 8 items 1 to 4, THREAT_MODEL trust zone of the sandbox, THIRD_PARTY only if copied"
+  },
+  "kpis": [
+    {
+      "id": "KS1",
+      "name": "Compiler corpus",
+      "target": "every refused script refused with its code, every accepted one compiled",
+      "how": "pnpm test packages/script-sandbox/test/compile.test.ts (suite script-sandbox:compile)",
+      "step": "T19AS04"
+    },
+    {
+      "id": "KS2",
+      "name": "Stand-in limits",
+      "target": "wall clock, output size, memory, file write and the production refusal all enforced",
+      "how": "pnpm test packages/script-sandbox/test/local.test.ts packages/script-sandbox/test/config.test.ts (suite script-sandbox:limits)",
+      "step": "T19AS06"
+    },
+    {
+      "id": "K1",
+      "name": "Isolation",
+      "target": "0 leaks; tenant.script_invocations covered",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "T19AS12"
+    },
+    {
+      "id": "K4",
+      "name": "Requests failed during an upgrade",
+      "target": "0 of at least 5,000",
+      "how": "pnpm kpi:k4 --gate",
+      "step": "T19AS12"
+    },
+    {
+      "id": "KFZ",
+      "name": "Frozen guard",
+      "target": "every changed frozen file recorded and reviewed",
+      "how": "node tools/checks/frozen.mjs --reviewed",
+      "step": "T19AS12"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "SDK and runtime"
+    },
+    {
+      "id": "M2",
+      "title": "Compiler, limits and the local stand-in"
+    },
+    {
+      "id": "M3",
+      "title": "Cloudflare adapter and Worker sources"
+    },
+    {
+      "id": "M4",
+      "title": "Script tables and platform functions"
+    },
+    {
+      "id": "M5",
+      "title": "Integration, acceptance, documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T19AS01",
+      "title": "SDK types, the four examples, layout and dependency rules",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Types fixed word for word by design 4.1 and rules added to two existing lists; sonnet at high suffices, an opus review checks the dependency rules because every later package is judged by them.",
+      "depends_on": [],
+      "covers": [
+        "Q19.1"
+      ],
+      "checks": [
+        "pnpm install --frozen-lockfile",
+        "pnpm test tools/test"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T19AS02",
+      "title": "Runtime core.mjs with its fake API server and tests",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The fetch guard, the call count, the closed flag and the limits are the script's boundary inside the sandbox and need judgment; opus at high; the independent review the spec gave to Fable runs on opus at high (Fable owed).",
+      "depends_on": [
+        "T19AS01"
+      ],
+      "covers": [
+        "Q19.2"
+      ],
+      "checks": [
+        "grep -q \"await import('./script.mjs')\" packages/script-sdk/runtime/core.mjs",
+        "! grep -nE 'process\\.|require\\(' packages/script-sdk/runtime/core.mjs",
+        "grep -q \"redirect: 'manual'\" packages/script-sdk/runtime/core.mjs"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T19AS03",
+      "title": "Runtime entries worker.mjs and node.mjs, runtimeFiles()",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Two thin entries over a finished core and a file reader, proven by a child-process test against in-process answers; sonnet at high with an opus review.",
+      "depends_on": [
+        "T19AS02"
+      ],
+      "covers": [
+        "Q19.3"
+      ],
+      "checks": [
+        "! grep -hE '^[[:space:]]*import' packages/script-sdk/runtime/node.mjs packages/script-sdk/runtime/worker.mjs | grep -v \"'./core.mjs'\"",
+        "! grep -n 'process\\.env' packages/script-sdk/runtime/node.mjs packages/script-sdk/runtime/worker.mjs"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T19AS04",
+      "title": "Compiler compileScript with swc and its corpus",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Walking swc's syntax tree for every way to reach an import, eval or Function is judgment, and the corpus decides KS1; opus at high with an opus review.",
+      "depends_on": [
+        "T19AS01"
+      ],
+      "covers": [
+        "Q19.4"
+      ],
+      "checks": [
+        "pnpm test packages/script-sandbox/test/compile.test.ts",
+        "test $(ls packages/script-sandbox/test/corpus/refused/*.ts.txt | wc -l) -ge 12 && test $(ls packages/script-sandbox/test/corpus/ok/*.ts.txt | wc -l) -ge 6"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T19AS05",
+      "title": "Limits, the sandbox interface and sandboxFromEnv with the unavailable sandbox",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Constants, types and a small switch written exactly as design 4.1 with tests that pin each value; sonnet at medium is enough for typing against a fixed declaration, opus review.",
+      "depends_on": [
+        "T19AS02",
+        "T19AS04"
+      ],
+      "covers": [
+        "Q19.5"
+      ],
+      "checks": [
+        "grep -q 'DEFAULT_LIMITS' packages/script-sandbox/src/index.ts && grep -q 'sandboxFromEnv' packages/script-sandbox/src/index.ts && ! grep -q 'createLocalSandbox' packages/script-sandbox/src/index.ts",
+        "grep -q '^SCRIPT_SANDBOX=' .env.example && grep -q '^SCRIPT_SANDBOX_DIR=' .env.example"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T19AS06",
+      "title": "Local stand-in and its production refusal",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Process spawning with the permission model, kills and output caps, and the start-up refusal need judgment; opus at high; the independent review the spec gave to Fable runs on opus at high (Fable owed).",
+      "depends_on": [
+        "T19AS03",
+        "T19AS05"
+      ],
+      "covers": [
+        "Q19.6",
+        "Q19.7"
+      ],
+      "checks": [
+        "pnpm test packages/script-sandbox/test/local.test.ts packages/script-sandbox/test/config.test.ts",
+        "grep -q 'packages/script-sandbox/src/local.ts' tools/checks/egress-allow.json"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T19AS14",
+      "title": "Check script-sandbox with fixtures and the shared test-path rule",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A static check following the recipe of docs/HOWTO.md 'Add a check' with fixtures that prove it fails; sonnet at high; opus review because a check that passes on a violation would hide a breach of the production boundary.",
+      "depends_on": [
+        "T19AS06"
+      ],
+      "covers": [
+        "Q19.7"
+      ],
+      "checks": [
+        "pnpm check:selftest",
+        "node tools/checks/script-sandbox.mjs"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T19AS07",
+      "title": "Cloudflare adapter, fake dispatch server and the live check",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The first integration with a vendor API, written partly from memory and checked against published sources, with signing, logging off and failure mapping; opus at high; its review is independent (the platform's way out to the sandbox; Fable owed).",
+      "depends_on": [
+        "T19AS03",
+        "T19AS05"
+      ],
+      "covers": [
+        "Q19.8"
+      ],
+      "checks": [
+        "grep -q 'packages/script-sandbox/src/cloudflare.ts' tools/checks/egress-allow.json",
+        "for v in CF_ACCOUNT_ID CF_API_TOKEN CF_DISPATCH_NAMESPACE SCRIPT_DISPATCH_URL SCRIPT_DISPATCH_SECRET; do grep -q \"^$v=\" .env.example || exit 1; done",
+        "grep -q '9.T19A-4' docs/HUMAN_TODO.md",
+        {
+          "cmd": "pnpm test:live scripts",
+          "needs_env": [
+            "CF_ACCOUNT_ID",
+            "CF_API_TOKEN",
+            "CF_DISPATCH_NAMESPACE",
+            "SCRIPT_DISPATCH_URL",
+            "SCRIPT_DISPATCH_SECRET"
+          ],
+          "timeout_s": 300
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T19AS08",
+      "title": "Cloudflare dispatch and outbound Worker sources",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two small pure functions and a handler, but the signature check and the outbound host rule are the sandbox's whole escape surface; opus at high; the independent review the spec gave to Fable runs on opus at high (Fable owed).",
+      "depends_on": [
+        "T19AS03",
+        "T19AS07"
+      ],
+      "covers": [
+        "Q19.9"
+      ],
+      "checks": [
+        "! grep -nE '^[[:space:]]*import|process\\.|require\\(' tools/script-sandbox/cloudflare/dispatch.mjs tools/script-sandbox/cloudflare/outbound.mjs",
+        "grep -q 'crypto.subtle.verify' tools/script-sandbox/cloudflare/dispatch.mjs"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T19AS09",
+      "title": "Script tables: platform 1900 and tenant 1910",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Tables written column by column from design 3.1 into lists that existing tests check (row factory, restore manifests, K1 census); sonnet at high; a new tenant table changes tenant isolation, so the opus reviewer is independent (Fable owed).",
+      "depends_on": [],
+      "covers": [
+        "Q19.10"
+      ],
+      "checks": [
+        "pnpm db:migrate && pnpm db:migrate",
+        "pnpm db:migrate --target test && pnpm db:migrate --target test",
+        "pnpm check:migrations",
+        "pnpm test:contract packages/db/test/contract/client-role.test.ts packages/db/test/contract/sql-isolation.test.ts packages/db/test/contract/platform-api.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 360
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T19AS10",
+      "title": "Platform functions script_run_target and scripts_of_tenant, tenancy section 3",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Definer functions the client role may call, under the strict definer rules, with a frozen contract change; opus at high; the independent review the spec gave to Fable runs on opus at high (Fable owed).",
+      "depends_on": [
+        "T19AS09"
+      ],
+      "covers": [
+        "Q19.11"
+      ],
+      "checks": [
+        "pnpm db:migrate && pnpm db:migrate --target test",
+        "pnpm test:contract packages/db/test/contract/platform-api.test.ts packages/db/test/contract/client-role.test.ts",
+        "node tools/checks/frozen.mjs",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 360
+        },
+        {
+          "cmd": "K4_STEP=T19AS10 pnpm kpi:k4 --gate",
+          "timeout_s": 1000
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T19AS11",
+      "title": "Integration: every example compiled, deployed to the stand-in and run end to end",
+      "milestone": "M5",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Joins the runtime, compiler, stand-in and tables and repairs what four security reviews left open, possibly in security paths; opus at high with an independent opus review at high.",
+      "depends_on": [
+        "T19AS14",
+        "T19AS07",
+        "T19AS08",
+        "T19AS10"
+      ],
+      "covers": [
+        "Q19.1",
+        "Q19.2",
+        "Q19.3",
+        "Q19.4",
+        "Q19.5",
+        "Q19.6",
+        "Q19.7",
+        "Q19.8",
+        "Q19.9",
+        "Q19.10",
+        "Q19.11"
+      ],
+      "checks": [
+        "pnpm db:migrate && pnpm db:migrate --target test",
+        "pnpm check:selftest",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 360
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T19AS12",
+      "title": "Acceptance: accept:run of the track with KS1 and KS2 suites",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Running and recording: the builder runs only the two new suites and the cap test, the gate runs the long suites; the security code is protected so a red suite becomes a report, not an unreviewed repair; no review because every reading is a command the gate repeats.",
+      "depends_on": [
+        "T19AS11"
+      ],
+      "covers": [
+        "Q19.1",
+        "Q19.2",
+        "Q19.3",
+        "Q19.4",
+        "Q19.5",
+        "Q19.6",
+        "Q19.7",
+        "Q19.8",
+        "Q19.9",
+        "Q19.10",
+        "Q19.11"
+      ],
+      "checks": [
+        {
+          "cmd": "K4_STEP=T19AS12 pnpm accept:run --only test:e2e,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k4,script-sandbox:compile,script-sandbox:limits --strict",
+          "timeout_s": 6600
+        },
+        "pnpm test tools/accept",
+        "test -z \"$(git diff --stat origin/main...HEAD -- e2e)\"",
+        "node tools/checks/frozen.mjs --reviewed",
+        "for i in 01 02 03 04 05 06 07 08 09 10 11 14; do test -s autobuild/reports/T19AS$i.review.md || { echo \"missing review of T19AS$i\"; exit 1; }; done",
+        "for i in 02 06 07 08 09 10; do grep -q \"| T19A | T19AS$i |\" autobuild/FABLE_OWED.md || { echo \"missing FABLE_OWED row of T19AS$i\"; exit 1; }; done"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/script-sdk/runtime",
+        "packages/script-sdk/src",
+        "packages/script-sandbox/src",
+        "tools/script-sandbox/cloudflare",
+        "packages/db/migrations",
+        "packages/db/src",
+        "tools/checks",
+        "tools/kpi",
+        "packages/server/test/isolation",
+        "packages/server/test/isolation-inputs"
+      ],
+      "review": null
+    },
+    {
+      "id": "T19AS13",
+      "title": "Documents: architecture, how-to, threat model, launch lines, build report",
+      "milestone": "M5",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections whose content the brief lists and greps check; sonnet at medium; an opus review at medium compares the text with the code; all code is protected.",
+      "depends_on": [
+        "T19AS11"
+      ],
+      "covers": [
+        "Q19.12"
+      ],
+      "checks": [
+        "grep -q '^## Write and run a script locally' docs/HOWTO.md && grep -q '@erp/script-sandbox' docs/ARCHITECTURE.md && grep -q 'script_run_target' docs/ARCHITECTURE.md",
+        "grep -q '9.T19A-2' docs/HUMAN_TODO.md && grep -q '9.T19A-4' docs/HUMAN_TODO.md && grep -q 'erp-scripts' docs/HUMAN_TODO.md && grep -q 'SCRIPT_DISPATCH_SECRET' docs/HUMAN_TODO.md && grep -q '^## Final build, track T19A' docs/BUILD_REPORT.md && grep -q 'script-sandbox' docs/THREAT_MODEL.md",
+        "for v in SCRIPT_SANDBOX SCRIPT_SANDBOX_DIR CF_ACCOUNT_ID CF_API_TOKEN CF_DISPATCH_NAMESPACE SCRIPT_DISPATCH_URL SCRIPT_DISPATCH_SECRET; do grep -q \"^$v=\" .env.example || exit 1; done",
+        "node tools/checks/report.mjs --extras",
+        "node tools/checks/owner-docs.mjs",
+        "node tools/checks/findings.mjs --report",
+        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/HOWTO.md docs/HUMAN_TODO.md docs/THREAT_MODEL.md docs/BUILD_REPORT.md | awk '$2 != 0 {bad=1} END {exit bad}'"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages",
+        "apps",
+        "tools",
+        "templates"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    }
+  ]
+}
