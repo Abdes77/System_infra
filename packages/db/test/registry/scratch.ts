@@ -94,3 +94,22 @@ export function envFor(db: string): Env {
   }
   return env;
 }
+
+/**
+ * The variables that route the tenant database `main` of `roles` to the database `db` (its
+ * `<ROLE>_TENANT_DATABASE_URL`, with the role's credentials), the platform database unchanged:
+ * for `vi.stubEnv` in a test of another package, which may not name the variables (`pnpm check`,
+ * db-access). A wrong registry URL, as the hosting check's case 2 needs it (TS6AS10).
+ */
+export function mainTenantAt(
+  db: string,
+  roles: readonly Exclude<DbRole, 'dispatch'>[] = ['client', 'admin', 'migrator'],
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const role of roles) {
+    const url = new URL(loadDbEnv(role, commandEnv(undefined)).tenantUrls.main as string);
+    url.pathname = `/${db}`;
+    out[`${role.toUpperCase()}_TENANT_DATABASE_URL`] = url.toString();
+  }
+  return out;
+}
