@@ -20,6 +20,7 @@ import {
   runFleetTick,
   startFleetTicks,
   sweepPart,
+  withFleetTicks,
 } from '../../src/fleet/tick.ts';
 import { ADMIN_TEST_HOST } from '../../src/testing.ts';
 
@@ -446,6 +447,55 @@ describe('startFleetTicks', () => {
     const calls = tick.mock.calls.length;
     await vi.advanceTimersByTimeAsync(5_000);
     expect(tick).toHaveBeenCalledTimes(calls);
+  });
+});
+
+describe('the combined stop handle of the staff worker', () => {
+  it('stops the worker before anything is awaited, the ticks beside it, and waits for both', async () => {
+    const order: string[] = [];
+    let endTick: () => void = () => {};
+    let endWorker: () => void = () => {};
+    const worker = {
+      id: 'w1',
+      stop: vi.fn(() => {
+        order.push('worker');
+        return new Promise<void>((resolve) => {
+          endWorker = resolve;
+        });
+      }),
+    };
+    const ticks = {
+      stop: vi.fn(() => {
+        order.push('ticks');
+        return new Promise<void>((resolve) => {
+          endTick = resolve;
+        });
+      }),
+    };
+    const handle = withFleetTicks(worker, ticks);
+    expect(handle.id).toBe('w1');
+    let done = false;
+    const stopping = handle.stop().then(() => {
+      done = true;
+    });
+    // Both were asked at once, the worker first, while the running tick has not ended.
+    expect(order).toEqual(['worker', 'ticks']);
+    endTick();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(done).toBe(false);
+    endWorker();
+    await stopping;
+    expect(done).toBe(true);
+  });
+
+  it('without ticks (FLEET_TICKS=off) stops the worker; a failed stop is passed on', async () => {
+    const worker = { id: 'w2', stop: vi.fn(async () => {}) };
+    await withFleetTicks(worker, null).stop();
+    expect(worker.stop).toHaveBeenCalledTimes(1);
+    const failing = { id: 'w3', stop: vi.fn(async () => Promise.reject(new Error('closing'))) };
+    const ticks = { stop: vi.fn(async () => {}) };
+    await expect(withFleetTicks(failing, ticks).stop()).rejects.toThrow('closing');
+    expect(ticks.stop).toHaveBeenCalledTimes(1);
   });
 });
 

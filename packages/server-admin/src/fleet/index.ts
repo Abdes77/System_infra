@@ -32,4 +32,5 @@ export {
   STOPPED_FOR_BUDGET,
   startFleetTicks,
   sweepPart,
+  withFleetTicks,
 } from './tick.ts';

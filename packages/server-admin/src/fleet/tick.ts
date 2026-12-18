@@ -12,7 +12,7 @@
 // `rules` and `health` are added by their own steps.
 import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { reportableError, throttledReport } from '@erp/jobs';
+import { reportableError, throttledReport, type WorkerHandle } from '@erp/jobs';
 import { reportError } from '@erp/server';
 import { runMonthlyCredits } from '../credits/run.ts';
 import { type CursorDbOption, claimSlot, readCursor, updateCursor } from './cursors.ts';
@@ -273,6 +273,28 @@ export async function runFleetTick(options: FleetTickOptions): Promise<FleetTick
   }
   summary.elapsedMs = Math.max(0, clock() - started);
   return summary;
+}
+
+/**
+ * The one stop handle of the staff worker and its fleet ticks, for `stopOnSignal`. The worker's
+ * `stop()` is called first, before anything is awaited, so it takes no new job at once (what
+ * `stopOnSignal` expects on an uncaught exception); the ticks stop beside it, and the handle
+ * resolves when both ended. Stopping them one after the other would let the worker claim jobs for
+ * as long as the running tick takes, then add the worker's grace on top.
+ */
+export function withFleetTicks(
+  worker: WorkerHandle,
+  ticks: { stop(): Promise<void> } | null,
+): WorkerHandle {
+  return {
+    id: worker.id,
+    async stop() {
+      const stopping = [worker.stop(), ...(ticks ? [ticks.stop()] : [])];
+      const results = await Promise.allSettled(stopping);
+      const failed = results.find((r) => r.status === 'rejected');
+      if (failed) throw failed.reason;
+    },
+  };
 }
 
 /**

@@ -47,6 +47,7 @@ export {
   startFleetTicks,
   sweepPart,
   takeLease,
+  withFleetTicks,
 } from './fleet/index.ts';
 export {
   type AdminEnv,

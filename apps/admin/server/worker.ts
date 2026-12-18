@@ -7,7 +7,7 @@
 import { assertSafeDbRole, setDbRole, setTransactionLimitMs, UnsafeDbRoleError } from '@erp/db';
 import { assertDispatchConfigured } from '@erp/db/queue';
 import { startWorker, stopOnSignal } from '@erp/jobs';
-import { registerStaffJobs, startFleetTicks } from '@erp/server-admin';
+import { registerStaffJobs, startFleetTicks, withFleetTicks } from '@erp/server-admin';
 
 setTransactionLimitMs(30000); // a worker's transaction limit (design part-02 2.10)
 // Calls that name no role connect as the admin role.
@@ -36,10 +36,5 @@ const worker = await startWorker({
 });
 // Read once at start: `off` keeps this process from running fleet work.
 const ticks = process.env.FLEET_TICKS?.trim().toLowerCase() === 'off' ? null : startFleetTicks();
-stopOnSignal({
-  id: worker.id,
-  stop: async () => {
-    await ticks?.stop();
-    await worker.stop();
-  },
-});
+// One combined handle: the worker stops claiming at once and the ticks stop beside it.
+stopOnSignal(withFleetTicks(worker, ticks));
