@@ -14,6 +14,9 @@ permissions:
 jobs:
   generated:
     runs-on: ubuntu-24.04
+    # Main only: the concurrency group names the ref, so a run started by hand on another branch
+    # would not wait for a release of main.
+    if: github.ref == 'refs/heads/main'
     # One release at a time: this run never interleaves with a migration or a deployment (the
     # advisory lock of the runner is the second guard).
     concurrency:

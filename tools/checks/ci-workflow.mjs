@@ -8,7 +8,7 @@
 // .github/workflows/generated-migrations.yml exists it is checked too (TS10AS07): triggers exactly
 // `schedule` and `workflow_dispatch`, runs `pnpm db:migrate --generated`, starts with the secret gate
 // and gates every later step, uses no secret but MIGRATOR_PLATFORM_DATABASE_URL, shares the release
-// concurrency group of job migrate. Fixtures pass a folder holding the workflow as the first argument.
+// concurrency group of job migrate and runs on main only. Fixtures pass a folder holding the workflow as the first argument.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { finish, repoRoot } from './lib.mjs';
@@ -289,6 +289,20 @@ if (existsSync(join(root, generatedFile))) {
       }
     }
   }
+  // Every other way to reach a secret: an index (`secrets['X']`) or the whole context
+  // (`toJSON(secrets)`), in an expression or an `if:` condition.
+  for (const l of lines) {
+    const exprs = [...l.matchAll(/\$\{\{(.*?)\}\}/g)].map((m) => m[1]);
+    const cond = /^\s*(- )?if:(.*)$/.exec(l);
+    if (cond) exprs.push(cond[2]);
+    for (const e of exprs) {
+      if (/\bsecrets\b/.test(e.replace(/\bsecrets\.[A-Za-z0-9_]+/g, ''))) {
+        errors.push(
+          `${generatedFile}: reaches the secrets other than by name ("${e.trim()}"); only secrets.${secretName} is allowed`,
+        );
+      }
+    }
+  }
   if (lines.some((l) => /^\s*secrets:\s*inherit/.test(l))) {
     errors.push(`${generatedFile}: must not pass every secret ("secrets: inherit")`);
   }
@@ -307,6 +321,11 @@ if (existsSync(join(root, generatedFile))) {
     }
     if (c.cancel !== 'false') {
       errors.push(`${generatedFile}: job ${name} needs "cancel-in-progress: false"`);
+    }
+    // The group names github.ref: a run started by hand on another branch would take another group
+    // and run beside a release of main, so the job runs on main only.
+    if (!job.some((l) => /^ {4}if:\s*github\.ref == 'refs\/heads\/main'\s*$/.test(l))) {
+      errors.push(`${generatedFile}: job ${name} needs "if: github.ref == 'refs/heads/main'"`);
     }
     // Steps: a line "- " at the step indent starts one.
     const stepIndent = Math.min(...job.filter((l) => /^\s*- /.test(l)).map(indent));
