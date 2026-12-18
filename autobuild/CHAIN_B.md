@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-18 07:33: T19A (14/14) and T09D (6/6) finished their steps and are closing, which frees two places. Started T21A (session_01LiNewz3fEXLSJVcNYBTDut) and T08D (session_01LiNewysvqpXLL4idgaVkmx); these were the only chain B tracks whose needs are all in main. Decision: T08D (workflow editor) builds only the parts with no screen; its screens go to UI_DEFERRED. T06C had no commit for 3 h but its session is connected and running, so it was left alone.
+
 - 2026-12-18 04:47: the old T11D session saved its work (9ad4d961) and stopped; its check-in trig_01YMnhTJnjdDyrdWUhrXTCnV is disabled (deleting it was blocked). New T11D session session_01LiNex2P3rGQzS3cQtQrC8t takes over and runs T11DS04 attempt 2.
 
 - 2026-12-18 04:46: T11D paused at T11DS04 (attempt 1 of 4): verify timed out at the 1,000 s gate with its own code green (32,729 passed, test phase 1,038 s; the track's 12 new files take 3.5 s). Decision: move it to a fresh container as with T06A (save the work as a patch; a new session takes over). Note: verify on main+tracks is creeping up (gates 792–943 s on several branches), so a verify-speed repair of main will soon be needed. It is not a chain B track; reported to the owner.
