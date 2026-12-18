@@ -86,8 +86,11 @@ export interface RequestContext {
   usage?: UsageCounters | undefined;
 }
 
-/** The sign-in values of a session (design part 5, 4.2): what `getSession` adds since T05S04. */
-type SigninValues = 'methods' | 'authenticatedAt' | 'remember' | 'pending';
+/**
+ * The sign-in values of a session (design part 5, 4.2): what `getSession` adds since T05S04, and
+ * its token (T05S06, kept by a policy change of the caller's own).
+ */
+type SigninValues = 'methods' | 'authenticatedAt' | 'remember' | 'pending' | 'token';
 
 /**
  * The session of a request: what `getSession` returned. A context staff code builds for a tenant

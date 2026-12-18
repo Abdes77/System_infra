@@ -5,8 +5,9 @@
 // B's host. With workspaces under their own domain (item 1.11): A's workspace session on
 // `app.<APP_DOMAIN>`, B's address under `APP_DOMAIN`, and B's workspace address claimed by A as a
 // custom domain. Each case has a control that shows the same request works where it belongs.
-// Sign-in methods (docs/design/part-05.md 5.2, cases 6 to 10): the hand-off that carries the
-// sign-in (6 to 9) and the router's host and switch conditions (10).
+// Sign-in methods (docs/design/part-05.md 5.2, cases 2 to 10 and 14): the tenant's policy and
+// its procedures (2 to 5), the hand-off that carries the sign-in (6 to 9), the router's host and
+// switch conditions (10) and the sign-in options of a host (14).
 import './faults.ts';
 import { createHash } from 'node:crypto';
 import { PlatformApiError, platformApi, resolveTenant, type SigninProof } from '@erp/db';
@@ -650,6 +651,185 @@ describe('cross-cutting attacks', () => {
     }
     // Control: a path on A's host is followed.
     expect(await landing('/records')).toBe('/records');
+    expect(changed(start, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+  // The tenant's sign-in policy (design 4.6, T05S06): the procedures and functions of one tenant
+  // reach no session of another tenant or of the platform address.
+  const tokenOf = (cookie: string): string => {
+    const part = cookie.split('; ').find((c) => c.includes('session_token=')) ?? '';
+    return decodeURIComponent(part.slice(part.indexOf('=') + 1)).split('.')[0] ?? '';
+  };
+  /** The sessions of tenant B and the platform sessions of `users`, with everything that may change. */
+  const sessionsOfBAndPlatform = (users: string[]) =>
+    withConn('migrator', 'platform', (c) =>
+      c.query(
+        `select id::text, tenant_id::text, user_id::text, expires_at, idle_seconds,
+                absolute_expires_at, remember, methods
+           from auth.session
+          where tenant_id = $1::uuid or (tenant_id is null and user_id = any($2::uuid[]))
+          order by id`,
+        [w.b.ids.tenantId, users],
+      ),
+    );
+
+  it("signin: 2. signin.policyGet, signin.policySet and signin.sessionsEnd with a session of B on A's host: 401", async () => {
+    const start = await fingerprint(w.b);
+    const onA = { host: w.a.ids.host, cookie: w.b.owner.cookie };
+    const calls: [string, unknown][] = [
+      ['signin.policyGet', undefined],
+      [
+        'signin.policySet',
+        {
+          policy: {
+            methods: ['email-code'],
+            secondFactor: 'optional',
+            idleMinutes: 15,
+            rememberIdleDays: null,
+            absoluteHours: 1,
+          },
+          version: 0,
+        },
+      ],
+      ['signin.sessionsEnd', { userId: w.a.ids.memberId }],
+    ];
+    for (const [path, input] of calls) {
+      const answer = await callAs(app, onA, path, input);
+      expect(answer.status, path).toBe(401);
+      expect(leaksOf(answer.data, w.b), path).toEqual([]);
+    }
+    // Control: A's owner on A's host reads the policy.
+    expect((await callAs(app, asA(), 'signin.policyGet')).status).toBe(200);
+    expect(changed(start, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  it('signin: 3. signin.sessionsEnd on A with the id of a person who is only in B: NOT_FOUND, and their session on B still works', async () => {
+    const start = await fingerprint(w.b);
+    const onB = await signInAs(w.b.memberEmail, w.b.ids.host);
+    const answer = await callAs(app, asA(), 'signin.sessionsEnd', { userId: w.b.ids.memberId });
+    expect(answer.status, JSON.stringify(answer.data)).toBe(404);
+    expect(leaksOf(answer.data, w.b, [w.b.ids.memberId])).toEqual([]);
+    const me = await callAs(app, { host: w.b.ids.host, cookie: onB.cookie }, 'me.get');
+    expect(me.status, "the person's session on B").toBe(200);
+    // Control: a member of A is signed out of A.
+    const member = await signInAs(w.a.memberEmail, w.a.ids.host);
+    const ended = await callAs(app, asA(), 'signin.sessionsEnd', { userId: w.a.ids.memberId });
+    expect(ended.status, JSON.stringify(ended.data)).toBe(200);
+    expect((ended.data as { ended: number }).ended).toBeGreaterThanOrEqual(1);
+    expect(
+      (await callAs(app, { host: w.a.ids.host, cookie: member.cookie }, 'me.get')).status,
+    ).toBe(401);
+    const what = changed(start, await fingerprint(w.b)).filter((k) => k !== 'auth.session');
+    expect(what, 'what of tenant B changed besides its new session').toEqual([]);
+  });
+
+  it("signin: 4. signin_sessions_apply_policy and signin_sessions_end_in_tenant with A's id leave every session of B and of the platform address untouched", async () => {
+    const dualOnB = await signInAs(w.dual.email, w.b.ids.host);
+    const dualOnApp = await signInAs(w.dual.email, w.a.ownerApp.host);
+    const dualOnA = await signInAs(w.dual.email, w.a.ids.host);
+    const users = [w.a.ids.ownerId, w.b.ids.ownerId, w.dual.userId];
+    const start = await sessionsOfBAndPlatform(users);
+    expect(start.length).toBeGreaterThanOrEqual(4);
+    const api = platformApi('client');
+    // A policy no emailed-code session satisfies, with the shortest limits A's owner keeps.
+    const deleted = await api.signin_sessions_apply_policy({
+      tenantId: w.a.ids.tenantId,
+      methods: ['passkey'],
+      secondFactor: true,
+      idleSeconds: 3600,
+      rememberIdleSeconds: null,
+      absoluteSeconds: 90 * 86400,
+      keepToken: tokenOf(w.a.owner.cookie),
+      dryRun: false,
+    });
+    expect(deleted, "A's own sessions that fail the policy").toBeGreaterThanOrEqual(1);
+    expect(await api.signin_sessions_end_in_tenant(w.dual.userId, w.a.ids.tenantId)).toBe(0);
+    expect(await sessionsOfBAndPlatform(users)).toEqual(start);
+    // The dual member's session on A is gone; on B and on the platform address it works.
+    expect(
+      (await callAs(app, { host: w.a.ids.host, cookie: dualOnA.cookie }, 'me.get')).status,
+    ).toBe(401);
+    expect(
+      (await callAs(app, { host: w.b.ids.host, cookie: dualOnB.cookie }, 'me.get')).status,
+    ).toBe(200);
+    const mine = await callAs(
+      app,
+      { host: dualOnApp.host, cookie: dualOnApp.cookie },
+      'tenants.mine',
+    );
+    expect(mine.status).toBe(200);
+    // Control: A's owner keeps the session.
+    expect((await callAs(app, asA(), 'me.get')).status).toBe(200);
+  });
+
+  it("signin: 5. after A tightens its policy, a member's session on A answers 401 and the same person's session on B still works", async () => {
+    const start = await fingerprint(w.b);
+    // A fresh sign-in of A's owner: setting the policy needs one no older than 15 minutes.
+    const owner = await signInAs(w.a.ownerEmail, w.a.ids.host);
+    const asOwner = { host: w.a.ids.host, cookie: owner.cookie };
+    const onA = await signInAs(w.dual.email, w.a.ids.host);
+    const onB = await signInAs(w.dual.email, w.b.ids.host);
+    // The dual member signed in on A two hours ago.
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `update auth.session set authenticated_at = now() - interval '2 hours',
+                                 created_at = now() - interval '2 hours'
+          where token = $1`,
+        [tokenOf(onA.cookie)],
+      ),
+    );
+    expect((await callAs(app, { host: w.a.ids.host, cookie: onA.cookie }, 'me.get')).status).toBe(
+      200,
+    );
+    const read = await callAs(app, asOwner, 'signin.policyGet');
+    expect(read.status, JSON.stringify(read.data)).toBe(200);
+    try {
+      const set = await callAs(app, asOwner, 'signin.policySet', {
+        policy: {
+          methods: ['email-code'],
+          secondFactor: 'optional',
+          idleMinutes: 60,
+          rememberIdleDays: null,
+          absoluteHours: 1,
+        },
+        version: (read.data as { version: number }).version,
+      });
+      expect(set.status, JSON.stringify(set.data)).toBe(200);
+      expect(set.data).toMatchObject({ applied: true });
+      expect((await callAs(app, { host: w.a.ids.host, cookie: onA.cookie }, 'me.get')).status).toBe(
+        401,
+      );
+      expect((await callAs(app, { host: w.b.ids.host, cookie: onB.cookie }, 'me.get')).status).toBe(
+        200,
+      );
+      expect((await callAs(app, asOwner, 'me.get')).status, "the owner's own session").toBe(200);
+    } finally {
+      await tenantSql('delete from tenant.signin_policy where tenant_id = $1::uuid', [
+        w.a.ids.tenantId,
+      ]);
+    }
+    const what = changed(start, await fingerprint(w.b)).filter((k) => k !== 'auth.session');
+    expect(what, 'what of tenant B changed besides its new session').toEqual([]);
+  });
+
+  it("signin: 14. GET /api/signin/options?workspace=<B's host> on A's host answers for A", async () => {
+    const start = await fingerprint(w.b);
+    const path = `/api/signin/options?workspace=${encodeURIComponent(w.b.ids.host)}`;
+    const res = await get(w.a.ids.host, path);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      workspace: { tenantId: string; host: string } | null;
+      workspaceMethods: string[] | null;
+    };
+    expect(body.workspace?.tenantId).toBe(w.a.ids.tenantId);
+    expect(body.workspace?.host).toBe(w.a.ids.host);
+    expect(body.workspaceMethods).toBeNull();
+    expect(leaksOf(body, w.b)).toEqual([]);
+    // Control: on the platform address the parameter names B.
+    const platform = await get(w.a.ownerApp.host, path);
+    expect(platform.status).toBe(200);
+    const named = (await platform.json()) as typeof body;
+    expect(named.workspace?.tenantId).toBe(w.b.ids.tenantId);
+    expect(named.workspaceMethods).toEqual(['email-code']);
     expect(changed(start, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });
 });

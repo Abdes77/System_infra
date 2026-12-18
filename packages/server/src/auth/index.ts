@@ -63,9 +63,28 @@ export {
   userNames,
   userTenants,
 } from './members.ts';
+export {
+  applyInput,
+  applyPolicy,
+  type SigninDeps,
+  SigninPolicyInvalidError,
+  signinDeps,
+} from './signin-apply.ts';
+export { deployedMethods, dormant } from './signin-methods.ts';
+export {
+  effectivePolicy,
+  FEATURE_SIGNIN_METHODS,
+  FEATURE_SIGNIN_POLICY,
+  type PolicyOf,
+  policyOf,
+  type SigninPolicy,
+  type SigninPolicyRow,
+  satisfies,
+} from './signin-policy.ts';
 export { assertSigninConfig } from './signin-providers.ts';
 export {
   assertFreshSignIn,
+  NULL_METHODS,
   type SessionState,
   sessionState,
   signinRequired,
@@ -128,6 +147,7 @@ export async function getSession(request: Request, auth?: ClientAuth): Promise<A
   if (moved) expiresAt = new Date(moved);
   return {
     sessionId: session.id,
+    token: session.token,
     userId: found.user.id,
     email: found.user.email,
     tenantId: session.tenantId ?? null,

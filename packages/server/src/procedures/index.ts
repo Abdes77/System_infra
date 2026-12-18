@@ -23,6 +23,7 @@ import { push } from './push.ts';
 import { records } from './records.ts';
 import { uniqueProcedures } from './records-unique.ts';
 import { searchProcedures } from './search.ts';
+import { signin } from './signin.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
@@ -56,6 +57,7 @@ export const procedures = {
   print,
   notifications,
   push,
+  signin,
   signup,
   staffAccess,
   tenants,

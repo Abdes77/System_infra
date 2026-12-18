@@ -55,6 +55,11 @@ export interface AuthRouter {
 /** What `getSession` returns: the session row with the tenant it was issued for. */
 export interface AuthSession {
   sessionId: string;
+  /**
+   * The session's token (server side only, never sent in an answer): what
+   * `signin_sessions_apply_policy` keeps when the caller's own policy change applies (design 4.6).
+   */
+  token: string;
   userId: string;
   email: string;
   /** Null for a session issued on `app.<domain>`. */

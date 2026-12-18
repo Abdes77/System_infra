@@ -2,6 +2,7 @@
 // route calls `run(tenant, budget)` for every job and every tenant, so a later step (the daily
 // usage sweep) adds a line to `jobs` and the route stays as it is.
 import { type OutboxHandler, processOutbox } from '@erp/db';
+import { applyPolicy } from './auth/index.ts';
 import { domainRecheckJob } from './custom-domains.ts';
 import { domainDeactivated, domainExpired, domainFailing } from './domain-events.ts';
 import { emailDailyJob } from './email/daily.ts';
@@ -31,6 +32,11 @@ export const outboxHandlers: Record<string, OutboxHandler> = {
   'domains.expired': domainExpired,
   'domains.failing': domainFailing,
   'domains.deactivated': domainDeactivated,
+  // The tenant's sign-in policy changed (`signin.policySet`): applied again to its sessions, so a
+  // stop between the commit and the procedure's own apply loses nothing. Only the event's tenant.
+  'signin.policy_changed': async (event) => {
+    await applyPolicy(event.tenantId);
+  },
 };
 
 /** The rows one batch of the outbox job claims. */
