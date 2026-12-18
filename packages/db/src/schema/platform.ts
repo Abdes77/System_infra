@@ -419,6 +419,32 @@ export const scriptOperations = platformSchema.table(
 );
 
 /**
+ * OAuth flows in progress (track TOAU, migration 3741): the SHA-256 of a one-time state and the
+ * sealed PKCE verifier, ten minutes long; reached by erp_client only through
+ * `platform_api.oauth_state_*`.
+ */
+export const oauthStates = platformSchema.table(
+  'oauth_states',
+  {
+    stateHash: text('state_hash').primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    connectionId: uuid('connection_id').notNull(),
+    codeVerifierBox: jsonb('code_verifier_box').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('oauth_states_hash_check', sql`${t.stateHash} ~ '^[0-9a-f]{64}$'`),
+    check(
+      'oauth_states_box_check',
+      sql`jsonb_typeof(${t.codeVerifierBox}) = 'object' and octet_length(${t.codeVerifierBox}::text) <= 2048`,
+    ),
+    index('oauth_states_tenant_idx').on(t.tenantId, t.createdAt),
+  ],
+);
+
+/**
  * One setting of a preset (track TSET, migration 3791): `plan:<plan key>` or a named preset,
  * written by staff; reached by erp_client only through `platform_api.module_setting_presets_of`.
  */

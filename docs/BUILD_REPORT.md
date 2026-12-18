@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 31 findings, 25 closed by a test, 5 accepted, 1 open (F-18).
+- Security: 32 findings, 26 closed by a test, 5 accepted, 1 open (F-18).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -339,6 +339,7 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-29 | low | A text setting value holding half a surrogate pair passed validation and failed the database write with a 500 (tenant set and staff preset set) | closed by TSETS09 (`packages/server/test/isolation/settings-module.test.ts`) |
 | F-30 | low | staff.settingPresets.remove and the cursor of staff.settingPresets.list passed text the table cannot hold (a NUL character) to the database: a 500 | closed by TSETS09 (`packages/server-admin/test/settings-presets/setting-presets.test.ts`) |
 | F-31 | low | Evaluation run files read every secret of the environment, and the report files kept a key a bot wrote | closed by TEVLS05 (`packages/ai-evals/test/files.test.ts`) |
+| F-32 | low | The OAuth finish could run on the app host when a preview tenant made it answer for a workspace | closed by TOAUS10 (`packages/server/test/isolation/oauth.test.ts`) |
 
 ## Skipped live checks
 
@@ -2798,6 +2799,29 @@ Readings of T19AS12 (`autobuild/reports/T19AS12.md`; from `docs/acceptance/suite
 Not verified: against a real Cloudflare account. No account exists, so `pnpm test:live scripts` was never run (`docs/HUMAN_TODO.md`, 9.T19A-2). The request shapes of `packages/script-sandbox/src/cloudflare.ts` (path, `metadata` part, module parts) were checked against Cloudflare's published code (the npm packages `cloudflare` 7.5.0 and `wrangler` 4.175.0), not against a live account and not against the documentation pages (not reachable); the vendor facts of decision 018 are re-read by the owner (9.T19A-4). The two Workers were tested only against their rules (`tools/script-sandbox/test/`), not deployed. Workers Logs staying off and the `cf` fetch options (`resolveOverride`) a script may pass are left to the owner's live check.
 
 Reviews: the steps T19AS01 to T19AS11 and T19AS14 each have an independent review report (`autobuild/reports/T19AS*.review.md`). Fable second looks are owed for T19AS02, 06, 07, 08, 09, 10 and 11 (`autobuild/FABLE_OWED.md`).
+
+## Final build, track TOAU
+
+Track TOAU builds OAuth 2 sign-in for connectors: the `oauth` member of `ConnectorDef` (code flow with PKCE and client credentials), the tenant table `tenant.integration_oauth` (migration 3740) and the platform table `platform.oauth_states` with `oauth_state_put`, `oauth_state_peek` and `oauth_state_take` (3741), the two routes (callback on the app host, finish on the tenant host), the refresh before a call and the job `connections.oauth.refresh`, revoke on remove, the notification `connections.oauth.failed`, the procedures `connections.oauth.start` and `.status`, and the fake vendor for tests. The feature key `connectors.oauth` is off. No screen was built (row in `autobuild/UI_DEFERRED.md`). Design: `docs/ARCHITECTURE.md`, "OAuth connections (track TOAU)"; adding a connector: `docs/HOWTO.md`; operations: `docs/RUNBOOK.md`.
+
+Readings of TOAUS11 (`autobuild/reports/TOAUS11.md`, rows in `docs/KPI_LOG.md`):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| verify | pass, 784 s | exit 0 | pass |
+| test:e2e | 184 passed, 0 failed, 0 flaky, 1977.8 s; no change in `e2e` | no new test | pass |
+| K1 | 0 leaks, 1545 cases; tenant tables 66 of 66, procedures 133 of 133, jobs 33 of 33 | 0 leaks | pass |
+| K2 | 100 % (12134 of 12134) | 100 % | pass |
+| K3 | list p95 35.7 ms, grouped total 592.5 ms (main 38.6 / 482.6) | 300 / 1,000 ms | pass on target; total above main's recorded reading, run spread, no record-store code touched |
+| K4 | 0 failed of 5107; 1532 job events, 0 lost, 0 twice | 0 failed of at least 5000 | pass |
+| K5 | signup 4.59 s, provisioning 0.85 s | 60 s, 5 s | pass |
+| K6 | navigation p95 41.1 ms, shell 298.86 kB | not worse than main | pass |
+| K7 | 100 % (68 of 68) | 100 % | pass |
+| KO1 | 57 tests passed (code flow, refresh, revoke, client credentials, forged and reused states refused) | all pass | pass |
+
+Not verified: no real vendor. Only the fake vendor (`packages/server/test/connectors/oauth-fake.ts`) was used, so no real authorize page, token endpoint or revoke endpoint was tried; each vendor's track (TSCH2, TINT2) adds its own app and live check.
+
+Reviews: the security-relevant steps TOAUS01 to 08 and TOAUS10 were reviewed by an agent that did not see the work, on Opus (`autobuild/reports/TOAUS*.review.md`); TOAUS09 is reviewed by TOAUS10. Fable second looks are owed for all nine (`autobuild/FABLE_OWED.md`). The one finding, F-32 (low; F-29 at the time of the review, renumbered when main brought TSET's F-29 and F-30 and TEVL's F-31), was closed in its review.
 
 ## Final build, track TEVL
 

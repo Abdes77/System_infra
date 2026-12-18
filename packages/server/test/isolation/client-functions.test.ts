@@ -136,6 +136,11 @@ const SURFACE: Record<string, Surface> = {
   // server passes; they return no code, only a script's key, name, role key, hosts and flags.
   script_run_target: at('CF-8'),
   scripts_of_tenant: at('CF-8'),
+  // CF-8 too: the OAuth states of track TOAU (migration 3741; pg_temp last): stored by the tenant
+  // id the server passes, peeked and taken by the SHA-256 of a state only the flow's browser holds.
+  oauth_state_put: at('CF-8'),
+  oauth_state_peek: at('CF-8'),
+  oauth_state_take: at('CF-8'),
   // CF-8 too: the module settings of track TSET (migration 3791; pg_temp last): a preset's rows,
   // platform data of no tenant read by name, and the tenant's assigned preset name by tenant id.
   module_setting_presets_of: at('CF-8'),
