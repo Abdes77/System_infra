@@ -4,10 +4,13 @@
 // own process group and started again when it ends; the target runs one after another, each in a
 // fresh vitest process with vitest's own timeout (no timeout option is ever passed).
 //
-//   node tools/test/under-load.mjs --runs <n> --file <test file> --name <test name>
+//   node tools/test/under-load.mjs --runs <n> --file <test file> --name <test name> [--limit-ms <ms>]
+//
+// `--limit-ms` is only for a test that declares its own timeout; its value is that timeout, never
+// a value above it. Without it the limit is vitest's default of 5,000 ms.
 //
 // A run counts only when vitest exits 0 and its JSON report has exactly one test whose full name
-// contains <name>, that test passed in under 5,000 ms, and no other test ran. Prints each run,
+// contains <name>, that test passed in under the limit (5,000 ms), and no other test ran. Prints each run,
 // then `under-load: <file> "<name>": <passed>/<n> passed, max <ms> ms, median <ms> ms`; exits 1
 // unless every run counted. Every load process is stopped with its whole tree at the end, on a
 // failure and on SIGINT/SIGTERM. Load output goes to .tmp/tvsp/load-<phase>.log, nothing to
@@ -48,7 +51,7 @@ const RAN = new Set(['passed', 'failed']);
  * The verdict on one target run: `{ counted, reason, duration, endTime }`. `report` is vitest's
  * JSON report (or null when none was written), `exitCode` the exit code of the run.
  */
-export function judge(report, name, exitCode) {
+export function judge(report, name, exitCode, limitMs = LIMIT_MS) {
   const fail = (reason, extra = {}) => ({
     counted: false,
     reason,
@@ -69,12 +72,15 @@ export function judge(report, name, exitCode) {
   const endTime = typeof file.endTime === 'number' ? file.endTime : null;
   const others = tests.filter((t) => t.test !== test && RAN.has(t.test.status));
   if (others.length > 0) {
-    return fail(`another test ran: "${fullName(others[0].test)}"`, { duration, endTime });
+    return fail(`another test ran: "${fullName(others[0].test)}"`, {
+      duration,
+      endTime,
+    });
   }
   if (test.status !== 'passed') return fail(`the test is ${test.status}`, { duration, endTime });
   if (duration === null) return fail('the test has no duration');
-  if (duration >= LIMIT_MS) {
-    return fail(`the test took ${Math.round(duration)} ms, ${LIMIT_MS} or more`, {
+  if (duration >= limitMs) {
+    return fail(`the test took ${Math.round(duration)} ms, ${limitMs} or more`, {
       duration,
       endTime,
     });
@@ -101,13 +107,13 @@ export function summary(file, name, verdicts) {
   return `under-load: ${file} "${name}": ${passed}/${verdicts.length} passed, max ${ms(durations.at(-1))} ms, median ${ms(median)} ms`;
 }
 
-/** `--runs`, `--file` and `--name`; throws on anything missing or unknown. */
+/** `--runs`, `--file`, `--name` and `--limit-ms`; throws on anything missing or unknown. */
 export function parseArgs(argv) {
   const out = {};
   for (let i = 0; i < argv.length; i += 2) {
     const key = argv[i];
     const value = argv[i + 1];
-    if (!['--runs', '--file', '--name'].includes(key) || value === undefined) {
+    if (!['--runs', '--file', '--name', '--limit-ms'].includes(key) || value === undefined) {
       throw new Error(`under-load: unknown or incomplete argument ${key}`);
     }
     out[key.slice(2)] = value;
@@ -116,7 +122,13 @@ export function parseArgs(argv) {
   if (!Number.isInteger(runs) || runs < 1)
     throw new Error('under-load: --runs must be a whole number from 1');
   if (!out.file || !out.name) throw new Error('under-load: --file and --name are required');
-  return { runs, file: out.file, name: out.name };
+  let limitMs = LIMIT_MS;
+  if ('limit-ms' in out) {
+    limitMs = /^[0-9]+$/.test(out['limit-ms']) ? Number(out['limit-ms']) : NaN;
+    if (!Number.isSafeInteger(limitMs) || limitMs < 1)
+      throw new Error('under-load: --limit-ms must be a whole number above 0');
+  }
+  return { runs, file: out.file, name: out.name, limitMs };
 }
 
 // ---------- the load ----------
@@ -287,7 +299,7 @@ function runTarget(load, file, name, outFile) {
 }
 
 async function main() {
-  const { runs, file, name } = parseArgs(process.argv.slice(2));
+  const { runs, file, name, limitMs } = parseArgs(process.argv.slice(2));
   const load = new Load();
   const scratch = mkdtempSync(join(tmpdir(), 'under-load-'));
   let finished = false;
@@ -305,7 +317,7 @@ async function main() {
   try {
     load.start();
     console.log(
-      `under-load: load started (${LOAD_PHASES.map((p) => p.name).join(', ')}); waiting for vitest's first results`,
+      `under-load: load started (${LOAD_PHASES.map((p) => p.name).join(', ')}); limit ${limitMs} ms; waiting for vitest's first results`,
     );
     await load.firstResults();
     const verdicts = [];
@@ -313,7 +325,7 @@ async function main() {
       const outFile = join(scratch, `run-${i}.json`);
       const run = await runTarget(load, file, name, outFile);
       if (finished) break; // stopped by a signal: no verdict on a killed run
-      const verdict = judge(run.report, name, run.code);
+      const verdict = judge(run.report, name, run.code, limitMs);
       verdicts.push(verdict);
       const setup =
         verdict.endTime !== null && verdict.duration !== null

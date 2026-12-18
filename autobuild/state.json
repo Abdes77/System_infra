@@ -15,8 +15,12 @@
       "review": "none"
     },
     "TVSP2S02": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T11:50:46Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "TVSP2S03": {
       "status": "todo",
