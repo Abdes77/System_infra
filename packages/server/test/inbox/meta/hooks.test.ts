@@ -33,6 +33,7 @@ import {
   INBOX_THREAD_HUMAN_REPLIED,
   META_POLICY_BLOCKED_CODE,
   revokesConnection,
+  WATERMARK_BATCH,
 } from '../../../src/inbox/signals.ts';
 import {
   INBOX_HOOK_MAX_BYTES,
@@ -630,6 +631,42 @@ describe('signals', () => {
     const other = { accountId: a.messenger.externalId, from: customerPsid() };
     expect((await post(deliveryFixture(null, now + 3_600_000, other))).status).toBe(200);
     expect(await outState(a, after)).toBe('sent');
+  });
+
+  it('a watermark moves a message split into parts by its last part, however many parts come before', async () => {
+    const psid = customerPsid();
+    const first = MESSENGER_FIXTURES.text('Hi', { accountId: a.messenger.externalId, from: psid });
+    const conversationId = await conversationVia(a, first, midOf(first));
+    const now = Date.now();
+    const sentAt = new Date(now - 600_000);
+    // More earlier parts than one watermark takes, sorted before the last part and before a
+    // message stored without parts: only the last parts count, so both messages move.
+    const prefix = unique('mid.a-');
+    const split = await outbound(a, a.messenger.id, conversationId, {
+      externalId: `${prefix}-whole`,
+      state: 'sent',
+      sentAt,
+    });
+    await inChange(a.db, (tx) =>
+      tx.query(
+        `insert into tenant.inbox_message_parts
+           (tenant_id, message_id, part, external_id, state, sent_at)
+         select $1::uuid, $2::uuid, n, $3 || '-' || lpad(n::text, 4, '0'), 'sent', $4::timestamptz
+           from generate_series(0, $5::int) n`,
+        [tx.tenantId, split, prefix, sentAt.toISOString(), WATERMARK_BATCH],
+      ),
+    );
+    const single = await outbound(a, a.messenger.id, conversationId, {
+      externalId: unique('mid.z-'),
+      state: 'sent',
+      sentAt,
+    });
+    const options = { accountId: a.messenger.externalId, from: psid };
+    expect((await post(deliveryFixture(null, now, options))).status).toBe(200);
+    expect([await outState(a, split), await outState(a, single)]).toEqual([
+      'delivered',
+      'delivered',
+    ]);
   });
 
   it("a person's reply from WhatsApp's own app sets the thread's last outbound time and writes inbox.thread.human_replied without text, once", async () => {

@@ -480,7 +480,7 @@ async function recordHumanReply(
 type Watermark = Extract<ChannelSignal, { type: 'delivery_watermark' }>;
 
 /** The most provider ids one watermark moves. */
-const WATERMARK_BATCH = 200;
+export const WATERMARK_BATCH = 200;
 
 /**
  * Every outbound message of the identity on the channel sent at or before the watermark moves to
@@ -519,6 +519,10 @@ async function applyWatermark(
               and m.state = any($4::text[]) and p.state = 'sent' and p.external_id is not null
               and p.sent_at <= $5::timestamptz
               and m.conversation_id in (select conversation_id from own)
+              -- Only the last part moves its message (applyDeliveryStatus): an earlier part
+              -- would take a place of the batch and change nothing.
+              and p.part = (select max(q.part) from tenant.inbox_message_parts q
+                             where q.tenant_id = p.tenant_id and q.message_id = p.message_id)
            union
            select m.external_id from tenant.inbox_messages m
             where m.tenant_id = $1::uuid and m.channel_id = $2::uuid and m.direction = 'out'
