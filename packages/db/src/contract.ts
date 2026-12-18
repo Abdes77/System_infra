@@ -643,6 +643,20 @@ export class UnknownDatabaseError extends Error {
   }
 }
 
+/**
+ * `pnpm db:migrate` found a database that is not the one the run names (docs/design/part-30.md
+ * 2.5): two database ids name one URL, or the own id a database holds (`hosting.settings`) is not
+ * the id the run gives it. The message names host and database name only: never the user, the
+ * password or the whole URL.
+ */
+export class DatabaseIdentityError extends Error {
+  readonly code = 'DATABASE_IDENTITY';
+  constructor(message: string) {
+    super(message);
+    this.name = 'DatabaseIdentityError';
+  }
+}
+
 // ---------- test helpers of @erp/db/testing (tenancy.md §9) ----------
 
 /** `platform`, the default tenant database (`tenant`), or a further one (`tenant:<id>`). */

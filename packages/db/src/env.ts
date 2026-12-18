@@ -16,7 +16,16 @@ export class DbEnvError extends Error {
   }
 }
 
-export const dbTargets = ['dev', 'test', 'split', 'e2e', 'perf', 'rehearsal', 'jobs'] as const;
+export const dbTargets = [
+  'dev',
+  'test',
+  'split',
+  'e2e',
+  'perf',
+  'rehearsal',
+  'jobs',
+  'multi',
+] as const;
 export type MigrateTarget = (typeof dbTargets)[number];
 
 const rolePrefix: Record<DbRole, string> = {
@@ -96,7 +105,7 @@ const localPasswords: Record<DbRole, string> = {
 
 /**
  * The variables of a local target: the roles and databases that `pnpm db:setup` creates (the
- * local passwords protect only a development machine). `split` uses three databases.
+ * local passwords protect only a development machine). `split` and `multi` use three databases.
  */
 export function localDbEnv(target: MigrateTarget): Env {
   const names: Record<MigrateTarget, { platform: string; main: string; b?: string }> = {
@@ -109,6 +118,9 @@ export function localDbEnv(target: MigrateTarget): Env {
     rehearsal: { platform: 'erp_rehearsal', main: 'erp_rehearsal' },
     // `pnpm kpi:jobs` (tools/kpi/jobs.mjs) drops and rebuilds it on every run.
     jobs: { platform: 'erp_jobs_kpi', main: 'erp_jobs_kpi' },
+    // Two tenant databases in plain `pnpm test` (design part 30, 2.8), apart from `test` and
+    // `split`; the global setup migrates it once per run (packages/db/test/multi.ts).
+    multi: { platform: 'erp_multi_platform', main: 'erp_multi_a', b: 'erp_multi_b' },
   };
   const db = names[target];
   const out: Env = {};

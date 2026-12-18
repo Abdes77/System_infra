@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { loadDbEnv, localDbEnv, type MigrateTarget } from '../../packages/db/src/env.ts';
 import { dbEnv, root } from '../dev/lib.mjs';
 import { rehearsalDbEnv } from '../rehearse/upgrade.mjs';
-import { roles } from './lib.mjs';
+import { databases, roles } from './lib.mjs';
 
 const databaseUrls = (env: Record<string, string | undefined>): Record<string, string> =>
   Object.fromEntries(
@@ -41,8 +41,23 @@ describe('the local environments and localDbEnv', () => {
     expect(env.DISPATCH_PLATFORM_DATABASE_URL).toBeUndefined();
   });
 
+  it('pnpm db:setup creates the three databases of target multi', () => {
+    const { platformUrl, tenantUrls } = loadDbEnv('migrator', localDbEnv('multi'));
+    for (const url of [platformUrl, ...Object.values(tenantUrls)]) {
+      expect(databases).toContain(new URL(url).pathname.slice(1));
+    }
+  });
+
   it('every target connects erp_dispatch with the password pnpm db:setup gives the role', () => {
-    for (const target of ['dev', 'test', 'split', 'e2e', 'perf', 'rehearsal'] as MigrateTarget[]) {
+    for (const target of [
+      'dev',
+      'test',
+      'split',
+      'e2e',
+      'perf',
+      'rehearsal',
+      'multi',
+    ] as MigrateTarget[]) {
       for (const url of Object.values(loadDbEnv('dispatch', localDbEnv(target)).tenantUrls)) {
         const u = new URL(url);
         expect([u.username, u.password], target).toEqual(['erp_dispatch', roles.erp_dispatch]);
