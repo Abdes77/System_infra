@@ -164,6 +164,34 @@ describe('compileScript in detail', () => {
     ]);
   });
 
+  it('counts a syntax error column in UTF-16 units after wide, zero-width and tab characters', () => {
+    // swc reports the column in display width; the diagnostic counts UTF-16 units of the line,
+    // so the column of `let` is the same whatever stands before it on the line.
+    const cases: [string, number][] = [
+      ["'ab'", 7],
+      ["'漢字'", 7], // two wide characters, one unit each
+      ["'Ａ'", 6], // full width
+      ["'😀'", 7], // an emoji: two units, two columns wide
+      ["'👍🏽'", 9], // an emoji with a skin tone: four units
+      ["'❤️'", 7], // a narrow symbol and a variation selector (zero width)
+      ["'e\u0301'", 7], // a combining accent (zero width)
+      ["'\u200b'", 6], // a zero-width space
+      ["'\u1100\u1161'", 7], // Hangul jamo: a wide lead and a zero-width vowel
+      ['\t', 4], // a tab at the line start
+      ['x;\t', 6], // a tab after two characters
+      ["'a'\r", 7], // a lone carriage return is no line break for swc
+    ];
+    for (const [before, column] of cases) {
+      const result = compileScript(`export default () => {\n${before}; let = ;\n};\n`);
+      expect([before, result.diagnostics.map((d) => [d.code, d.line, d.column])]).toEqual([
+        before,
+        [['syntax', 2, column]],
+      ]);
+    }
+    const bom = compileScript("\ufeff'漢'; let = ;\nexport default () => 1;\n");
+    expect(bom.diagnostics.map((d) => [d.line, d.column])).toEqual([[1, 6]]);
+  });
+
   it('keeps the same positions across calls (spans do not carry over)', () => {
     const source = corpusFile('new-function');
     const first = compileScript(source);

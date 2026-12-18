@@ -230,6 +230,24 @@ process.stdout.write(stringify(answers) + '\\n', () => process.exit(0));
     return JSON.parse(stdout) as { status: number; contentType: string; body: string }[];
   }
 
+  // Sends the requests at once and waits for each at most `wait` ms: a request whose run never
+  // settles answers `{ pending: true }` (as a dispatch Worker that cancelled it sees nothing).
+  const PATIENT_RUNNER = `import worker from './worker.mjs';
+const stringify = JSON.stringify;
+const bodies = JSON.parse(process.argv[2]);
+const wait = Number(process.argv[3]);
+const started = Date.now();
+const send = (body) =>
+  Promise.race([
+    worker.fetch(new Request('https://runner.invalid/run', { method: 'POST', body })).then(
+      async (res) => ({ status: res.status, body: await res.text(), at: Date.now() - started }),
+    ),
+    new Promise((resolve) => setTimeout(() => resolve({ pending: true }), wait)),
+  ]);
+const answers = await Promise.all(bodies.map(send));
+process.stdout.write(stringify(answers) + '\\n', () => process.exit(0));
+`;
+
   it('answers the summarise example as runOnce does in process', TIMEOUT, async () => {
     const request = requestFor('invoice');
     const dir = await folder(await exampleSource('summarise'));
@@ -259,6 +277,39 @@ process.stdout.write(stringify(answers) + '\\n', () => process.exit(0));
     expect(answers[0]?.status).toBe(200);
     expect(JSON.parse(answers[0]?.body as string)).toMatchObject({ status: 'ok', output: 'real' });
   });
+
+  it(
+    'lets the next request run once a run that never settles is past its wall clock',
+    TIMEOUT,
+    async () => {
+      const dir = await folder(`export default (ctx) =>
+  ctx.input.hang ? new Promise(() => {}) : 'after the stuck run';
+`);
+      await writeFile(join(dir, 'runner.mjs'), PATIENT_RUNNER);
+      const stuck = requestFor({ hang: true }, { limits: { cpuMs: 200, wallMs: 300, calls: 50 } });
+      const next = requestFor({ hang: false });
+      const { stdout } = await execFileAsync(
+        process.execPath,
+        ['runner.mjs', JSON.stringify([JSON.stringify(stuck), JSON.stringify(next)]), '6000'],
+        { cwd: dir },
+      );
+      const [first, second] = JSON.parse(stdout) as {
+        pending?: boolean;
+        status?: number;
+        body?: string;
+        at?: number;
+      }[];
+      expect(first).toEqual({ pending: true });
+      expect(second?.status).toBe(200);
+      expect(JSON.parse(second?.body as string)).toMatchObject({
+        status: 'ok',
+        output: 'after the stuck run',
+      });
+      // It waited for the stuck run's wall clock (300 ms) and the grace (1,000 ms), not longer.
+      expect(second?.at).toBeGreaterThanOrEqual(1_250);
+      expect(second?.at).toBeLessThan(5_000);
+    },
+  );
 
   it(
     'runs two overlapping requests one after the other, each with its own logs',

@@ -43,7 +43,7 @@ export function compileScript(source: string): CompileResult {
   try {
     module = parseSync(text, { syntax: 'typescript' }) as unknown as AstNode;
   } catch (e) {
-    return { ok: false, diagnostics: [syntaxDiagnostic(e)] };
+    return { ok: false, diagnostics: [syntaxDiagnostic(e, text)] };
   }
 
   const pending: Pending[] = [];
@@ -65,7 +65,7 @@ export function compileScript(source: string): CompileResult {
       module: { type: 'es6' },
     }).code;
   } catch (e) {
-    return { ok: false, diagnostics: [syntaxDiagnostic(e)] };
+    return { ok: false, diagnostics: [syntaxDiagnostic(e, text)] };
   }
   if (Buffer.byteLength(js, 'utf8') > COMPILED_BYTES) {
     return refuse('too_large', `the compiled script is over ${COMPILED_BYTES} bytes`);
@@ -355,9 +355,10 @@ function positions(text: string, pending: Pending[]): CompileDiagnostic[] {
  * swc reports a syntax error as text: a first line with the message, a header `,-[line:column]`
  * where the snippet has more than one line, and the numbered source lines with a `^` under the
  * error. The line and column come from the numbered line above the first `^`, else the header,
- * else 1/1.
+ * else 1/1. swc counts that column in display width, so it is turned into UTF-16 code units of
+ * the source line (`utf16Column`).
  */
-function syntaxDiagnostic(error: unknown): CompileDiagnostic {
+function syntaxDiagnostic(error: unknown, source: string): CompileDiagnostic {
   const text = String(
     typeof error === 'object' && error !== null && 'message' in error
       ? (error as { message: unknown }).message
@@ -387,7 +388,62 @@ function syntaxDiagnostic(error: unknown): CompileDiagnostic {
     }
     break;
   }
-  return { code: 'syntax', message, line, column };
+  return { code: 'syntax', message, line, column: utf16Column(source, line, column) };
+}
+
+/**
+ * Display width of one code point as swc's error report draws it (Rust `unicode-width`): 0 for
+ * control characters, combining marks, format characters (zero-width space, soft hyphen,
+ * variation selectors) and Hangul medial and final jamo; 2 for East Asian wide and full-width
+ * characters and emoji shown as pictures; 1 for everything else. A tab is handled by the caller.
+ */
+function displayWidth(cp: number): number {
+  const ch = String.fromCodePoint(cp);
+  if (/[\p{Cc}\p{Mn}\p{Me}\p{Cf}]/u.test(ch) || (cp >= 0x1160 && cp <= 0x11ff)) return 0;
+  if (/\p{Emoji_Presentation}/u.test(ch)) return 2;
+  const wide =
+    (cp >= 0x1100 && cp <= 0x115f) ||
+    (cp >= 0x2e80 && cp <= 0x303e) ||
+    (cp >= 0x3041 && cp <= 0x33ff) ||
+    (cp >= 0x3400 && cp <= 0x4dbf) ||
+    (cp >= 0x4e00 && cp <= 0x9fff) ||
+    (cp >= 0xa000 && cp <= 0xa4cf) ||
+    (cp >= 0xa960 && cp <= 0xa97f) ||
+    (cp >= 0xac00 && cp <= 0xd7a3) ||
+    (cp >= 0xf900 && cp <= 0xfaff) ||
+    (cp >= 0xfe10 && cp <= 0xfe19) ||
+    (cp >= 0xfe30 && cp <= 0xfe6f) ||
+    (cp >= 0xff00 && cp <= 0xff60) ||
+    (cp >= 0xffe0 && cp <= 0xffe6) ||
+    (cp >= 0x1f900 && cp <= 0x1f9ff) ||
+    (cp >= 0x20000 && cp <= 0x2fffd) ||
+    (cp >= 0x30000 && cp <= 0x3fffd);
+  return wide ? 2 : 1;
+}
+
+/** Tabs advance to the next multiple of 4 in swc's report. */
+const TAB_STOP = 4;
+
+/**
+ * Turns swc's 1-based display column on `line` (lines split at `\n` only, as swc numbers them)
+ * into the 1-based UTF-16 column of the source line.
+ */
+function utf16Column(text: string, line: number, column: number): number {
+  const lines = text.split('\n');
+  const source = lines[line - 1];
+  if (source === undefined) return column;
+  let width = 0;
+  let index = 0;
+  while (index < source.length) {
+    const cp = source.codePointAt(index) ?? 0;
+    const w = cp === 0x09 ? TAB_STOP - (width % TAB_STOP) : displayWidth(cp);
+    // A zero-width character belongs to the one before it: the column is the next visible one.
+    if (width >= column - 1 && w > 0) return index + 1;
+    width += w;
+    index += cp > 0xffff ? 2 : 1;
+  }
+  // Past the end (a marker after the last character): one column per width left.
+  return index + 1 + Math.max(0, column - 1 - width);
 }
 
 /**

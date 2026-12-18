@@ -21,7 +21,7 @@ describe('limits constants', () => {
     expect(Object.isFrozen(LIMIT_CEILINGS)).toBe(true);
     expect(Object.isFrozen(FIXED_LIMITS)).toBe(true);
   });
-  it('equal the literals of compile.ts and core.mjs', () => {
+  it('equal the literals of compile.ts, core.mjs and worker.mjs', () => {
     const compile = readFileSync(new URL('../src/compile.ts', import.meta.url), 'utf8');
     const core = readFileSync(
       new URL('../../script-sdk/runtime/core.mjs', import.meta.url),
@@ -39,6 +39,11 @@ describe('limits constants', () => {
     expect(num(core, 'LOG_LINE_BYTES')).toBe(FIXED_LIMITS.logLineBytes);
     expect(num(core, 'LOG_BYTES')).toBe(FIXED_LIMITS.logBytes);
     expect(num(core, 'OUTPUT_BYTES')).toBe(FIXED_LIMITS.ioBytes);
+    const worker = readFileSync(
+      new URL('../../script-sdk/runtime/worker.mjs', import.meta.url),
+      'utf8',
+    );
+    expect(num(worker, 'WALL_CEILING_MS')).toBe(LIMIT_CEILINGS.wallMs);
   });
 });
 

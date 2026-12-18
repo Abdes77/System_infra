@@ -289,6 +289,37 @@ describe('the script functions, as erp_client', () => {
     expect((await pa().script_run_target(t.tenantId, s, null))?.deployedAs).toBeNull();
   });
 
+  it('ignores a version or a deployment under the script that names another tenant', async () => {
+    // `script_versions.tenant_id` has no key tying it to its script's tenant (design 3.1); a row
+    // written with another tenant's id under this script (a writer's slip) is not its version.
+    const [t, other] = [await createTestTenant(), await createTestTenant()];
+    const s = await seedScript(t.tenantId, 'mixed_rows');
+    await seedVersion(s, other.tenantId, 2, 'active', activeMembers({ role_key: 'foreign_role' }));
+    const alone = await pa().script_run_target(t.tenantId, s, null);
+    expect(alone).toMatchObject({ scriptId: s, versionId: null, number: null, roleKey: null });
+    expect(await pa().scripts_of_tenant(t.tenantId)).toEqual([]);
+    // Nor does the other tenant reach the script through it.
+    expect(await pa().script_run_target(other.tenantId, s, null)).toBeNull();
+    expect(await pa().scripts_of_tenant(other.tenantId)).toEqual([]);
+
+    // The script's own active version counts, even below the foreign row's number; a deployment
+    // of it written under the other tenant does not.
+    const own = await seedVersion(s, t.tenantId, 1, 'active', activeMembers());
+    await deploy(other.tenantId, own);
+    const target = await pa().script_run_target(t.tenantId, s, null);
+    expect(target).toMatchObject({
+      versionId: own,
+      number: 1,
+      roleKey: 'warehouse_sync',
+      deployedAs: null,
+    });
+    const listed = await pa().scripts_of_tenant(t.tenantId);
+    expect(listed.map((r) => [r.key, r.number, r.roleKey])).toEqual([
+      ['mixed_rows', 1, 'warehouse_sync'],
+    ]);
+    expect(JSON.stringify([target, listed])).not.toMatch(/foreign_role|SOURCE-|COMPILED-/);
+  });
+
   it('reads blocked from the tenant policy and killed from the script', async () => {
     const t = await createTestTenant();
     const s = await seedScript(t.tenantId, 'flags');
