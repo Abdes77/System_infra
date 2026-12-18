@@ -13,10 +13,12 @@ import {
   STAFF_ROLES,
 } from '@erp/api-contract-admin';
 import { withConn } from '@erp/db/testing';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { READ_ONLY_PROCEDURES, type StaffAuditEntry } from '../src/audit.ts';
+import { setIsolationCheckForTests } from '../src/fleet/isolation.ts';
 import { implemented } from '../src/procedures/index.ts';
 import { adminTestApp, type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
+import { fakeIsolationSeam } from './fleet/isolation-seam.ts';
 
 type Schema = { type?: string; properties?: Record<string, Schema>; required?: string[] };
 
@@ -65,6 +67,14 @@ const fakeSession = (roleKey: string) => ({
   staffId: '0190f200-0000-7000-8000-00000000c076',
   roleKey,
   secondFactor: true as const,
+});
+
+// The owner and support walks reach `isolation.run`: it runs through the seam, never the real probe.
+const isolation = fakeIsolationSeam('cov');
+beforeAll(() => setIsolationCheckForTests(isolation.options));
+afterAll(async () => {
+  setIsolationCheckForTests(null);
+  await isolation.cleanup();
 });
 
 describe('the staff contract is served', () => {

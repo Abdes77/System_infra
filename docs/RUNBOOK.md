@@ -1587,6 +1587,83 @@ A lost device: its owner, or a member with `manageMembers`, calls `offline.devic
 
 What does not revoke anything: switching the feature `offline.use` off for the tenant revokes nothing (the procedures answer `NOT_FOUND` and the rows stay active until track T21C's check refuses them), and removing a member leaves their device rows unrevoked. Revoke a member's devices first (`offline.devicesAll`, then `offline.deviceRevoke`), then remove the member. Likewise, to shut offline use for a tenant, have the admin turn `allowed` off before staff switch the feature off.
 
+## Alerts and fleet health (track T11D)
+
+The platform raises alerts by itself: the fleet tick (the admin cron route after its drain, and the
+staff worker every 30 seconds) evaluates five rules and refreshes each tenant's health
+(`docs/ARCHITECTURE.md`, "The fleet tick, health and alerts"). Warning and critical alerts are
+emailed once to the addresses in `ALERT_EMAILS` (admin project; without it they are only shown in
+the app). Staff with `fleet.read` (owner, support) read alerts with `alerts.list`; `alerts.manage`
+acknowledges one. The email's link `/alerts?id=<id>` opens a screen that is not built yet (it waits
+for the owner's mockups); until then read the alert through `alerts.list`.
+
+**What each alert means and what to do.**
+
+- `tenant_bad` (warning): a tenant's health is `bad`: at least 50 server errors in 7 days and 2 % of
+  its calls, or 10 or more open failed jobs. Read the tenant's health and reasons (below), look at its
+  errors and failed jobs ("Failed jobs"), fix the cause or contact the tenant. It resolves when the
+  next snapshot (every 15 minutes) is no longer `bad`, or the tenant is closed.
+- `worker_down` (critical): the `worker` or `staff` job worker of a database reported in the last 24
+  hours and then nothing for 5 minutes. Background jobs of that database are not running. Follow "Run
+  the job workers" and "When no worker is alive (drain mode)"; the alert resolves by itself a minute
+  after the worker reports again.
+- `jobs_failing` (warning): 20 or more failed jobs are open across all tenant databases. Open
+  "Failed jobs", find the common cause, fix it, retry or close the failures. It resolves when fewer
+  than 20 are open.
+- `isolation_defect` (critical): the hourly isolation check found a defect, or could not run, in a
+  database. Treat it as urgent: follow "The hourly isolation check" below. It resolves when the next
+  check of that database is clean.
+- `credits_pending` (info, no email): a month's service credits are computed and still not applied 6
+  days after the month ended. Open the credits ("Service credits each month"), then apply, hold or
+  waive them. It resolves when the month is applied or waived.
+
+**Acknowledge.** `alerts.acknowledge` (permission `alerts.manage`, audited as `alert:<id>`) marks an
+open alert as seen, with who and when; it does not close it. An alert closes only when its rule no
+longer finds the condition (the times above); a resolved alert is never reopened: if the condition
+returns, a new alert is opened and a new email is sent. While an alert stays open and unchanged, no
+second email is sent. If an email failed, the next evaluation sends it again.
+
+**Read a tenant's health.** `tenants.list` shows `health: { state, reasons }` for each tenant (`null`
+before its first snapshot, at most 15 minutes after the tenant is created) and takes the filter
+`health: 'ok' | 'watch' | 'bad'`. `fleet.health` gives one tenant's snapshot and its last 30 or 90
+days. The state is the worst reason: `errors_high` (watch from 10 errors and 0.5 % of calls in 7 days,
+bad from 50 and 2 %), `jobs_failing` (watch from 1 open failure, bad from 10), `near_limit` (watch: a
+usage metric is at 90 % or more of its plan limit; the reason names the metric), `inactive` (watch:
+no call for 14 days) and `unreadable` (watch: the tenant's database could not be read; look at the
+platform logs). A tenant without a snapshot, or one older than an hour, means the tick is not running:
+check the staff worker (`worker_down`) and `FLEET_TICKS` (it must not be `off`).
+
+**Credits.** The daily credits call is now made by the fleet tick (the sentence under "Service
+credits each month" that nothing calls it yet no longer holds); `pnpm credits:run` stays for a
+manual run.
+
+## The hourly isolation check (track T11D)
+
+Once an hour the fleet tick runs the isolation probe (`probeIsolation` of `@erp/db`, "Check tenant
+isolation on a running database") as `erp_admin` over every database listed in `platform.databases`.
+It reads the catalog and probes with live reads, in read-only transactions, with no tenant set and
+with a random one: every tenant table has security on and forced, the exact policy, `tenant_id` first
+in its key, and no app role sees a row where none may be. It writes nothing to tenant data and
+changes no role or table.
+
+**Where results are kept.** One row per run in `platform.isolation_checks` (`checked_at`, `ok`,
+`duration_ms`, and `databases`: per database its defects, or an error code when the database could not
+be probed). Rows older than 90 days are deleted by the daily sweep. Read them with `isolation.checks`.
+A defect or an error opens the critical alert `isolation_defect` for that database at once and emails
+`ALERT_EMAILS`.
+
+**Run it now.** Staff with `alerts.manage` call `isolation.run` (audited; it answers
+`isolation_running` when a check is already running, and its lease ends after 15 minutes). From a
+terminal on demand: `pnpm isolation:probe --role admin` with the admin database variables set (see
+"Check tenant isolation on a running database"; this one prints but does not store a row).
+
+**On a defect.** Do not wait for the next hour. Read the check's `databases` (`isolation.checks`):
+each defect names the table or role, never a tenant's data. Fix it (a missing policy or a changed role
+setting is a migration or a role repair, both of which need the independent review of
+`docs/REQUIREMENTS.md` section 12), then run the check again with `isolation.run`; the alert resolves
+by itself on the first clean check. Until it is fixed, treat tenant isolation of that database as not
+guaranteed. An `error` instead of defects (for example `ECONNREFUSED`) means the probe could not reach
+the database: check the connection and the role, then run it again.
 ## Formulas: a computed field is failed
 
 A computed field shows `failed`: its recalculation ended five failed runs.
