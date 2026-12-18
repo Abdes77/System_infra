@@ -13,8 +13,10 @@ import {
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { StaffAuditEntry } from '../../src/audit.ts';
+import { setIsolationCheckForTests } from '../../src/fleet/isolation.ts';
 import { clearStaffRoleCache, tableRolePermissions } from '../../src/staff-roles.ts';
 import { adminTestApp, type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { fakeIsolationSeam } from '../fleet/isolation-seam.ts';
 
 type Schema = { type?: string; properties?: Record<string, Schema>; required?: string[] };
 
@@ -69,8 +71,11 @@ const fakeSession = (roleKey: string) => ({
 });
 
 const signedUp: string[] = [];
+/** `isolation.run` passes the gate for owner and support: through the seam, never the real probe. */
+const isolation = fakeIsolationSeam('matrix');
 
 beforeAll(async () => {
+  setIsolationCheckForTests(isolation.options);
   await sql('insert into staff.roles (key, permissions) values ($1, $2::text[])', [
     CUSTOM,
     USAGE_ONLY,
@@ -80,6 +85,8 @@ beforeEach(() => {
   clearStaffRoleCache();
 });
 afterAll(async () => {
+  setIsolationCheckForTests(null);
+  await isolation.cleanup();
   // Every user of the custom role goes first, also one a failed sign-in made but did not return.
   await sql(
     `delete from staff.two_factor
