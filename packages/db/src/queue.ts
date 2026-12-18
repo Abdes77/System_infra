@@ -24,7 +24,10 @@
 //     explicit `queue.supervise()` from a process without the timer expires jobs as well.
 //
 // The queue (interface `Queue` below)
-//   supervise()                     one explicit supervise pass: fails expired active jobs.
+//   supervise({ tenantIds? })       one explicit supervise pass: fails expired active jobs. With
+//                                   tenantIds (or on a queue opened with them) it is no pg-boss pass:
+//                                   it fails only the expired active jobs of those tenants and runs
+//                                   no other maintenance (TS10AS16).
 //   ensureQueues(overrides?)        creates the six queues of QUEUE_SETTINGS and brings their
 //                                   options up to date; safe to repeat. Resolves to what it passed.
 //   claimDue(limit = 500, opts?)    claims due pointers of `jobs.due` (run_at + 60 s, tries + 1).
@@ -35,6 +38,13 @@
 //   fetch(queue, opts?)             claims up to `batchSize` jobs within the per-tenant limit. A
 //                                   job of `dead` carries `failed`: the failed job's id, queue,
 //                                   runs and stored `{ code, message }` (null after an expiry).
+//                                   With `tenantIds` it claims only jobs whose data names one of
+//                                   those tenants: the condition is part of pg-boss's own claim
+//                                   statement, so no other tenant's job is claimed or locked.
+//
+// A queue opened with `tenantIds` (a test seam: tests share one database) is scoped as a whole:
+// every claim it makes (`fetch`, the loops of `work`, the dead consumer's fetch) carries the tenant
+// condition, and its supervise pass, by hand or by its timer, expires only those tenants' jobs.
 //   complete(queue, id)             true when an active job was completed.
 //   fail(queue, id, failure)        stores only `{ code, message }`; true when an active job was
 //                                   failed (it is retried or, after the last attempt, goes to
@@ -97,6 +107,10 @@
 //   isQueueJobName(name)            true for a job name the queue takes (data, keys, failures).
 //   cleanFailure(failure)           the stored `{ code, message }` (code checked, message cut at 500).
 //   JobFailure                      thrown by a `work` handler to fail with its own code and message.
+//   scopeClaimStatement(text, values, tenantIds)
+//                                   pg-boss's claim statement with the tenant condition added (any
+//                                   other statement unchanged); QueueScopeError, before it runs,
+//                                   for a claim statement it cannot scope.
 //
 // Testing (`@erp/db/testing`): scratchQueue({ databaseId?, ...overrides }) opens a private schema
 // `pgboss_t_<unix seconds>_<random>` in one tenant database (default `main`); see `ScratchQueue`.
@@ -280,6 +294,14 @@ export interface SendJobOptions {
 export interface FetchJobsOptions {
   /** The most jobs to claim (default 1). */
   batchSize?: number;
+  /** Claim only jobs whose data names one of these tenants ([] claims none). */
+  tenantIds?: readonly string[];
+}
+
+/** Options of `supervise`. */
+export interface SuperviseOptions {
+  /** Expire only the jobs of these tenants, and run no other maintenance ([] expires none). */
+  tenantIds?: readonly string[];
 }
 
 /** A job as `fetch` and `work` hand it out. `data` is unchecked: check it with `parseQueueData`. */
@@ -380,6 +402,11 @@ export interface OpenQueueOptions {
   schema?: string;
   /** Receives background errors; by default they are logged as one JSON line. */
   onError?: (error: QueueError) => void;
+  /**
+   * Test seam: scope the whole queue to these tenants. Every claim (`fetch`, `work`) takes only
+   * their jobs and `supervise` (the timer too) expires only theirs ([] takes none).
+   */
+  tenantIds?: readonly string[];
 }
 
 /** The kinds of process that beat into `jobs.workers` (design 2.7). */
@@ -528,7 +555,7 @@ export interface QueueOverview {
 export interface Queue {
   readonly databaseId: string;
   readonly schema: string;
-  supervise(): Promise<void>;
+  supervise(options?: SuperviseOptions): Promise<void>;
   ensureQueues(overrides?: QueueOverrides): Promise<EnsuredQueue[]>;
   claimDue(limit?: number, options?: ClaimDueOptions): Promise<ClaimedPointer[]>;
   deleteDue(seqs: readonly string[]): Promise<number>;
@@ -727,6 +754,83 @@ function assertJobId(id: unknown): asserts id is string {
   if (!isUuid(id)) throw new TypeError('a queue job id is a UUID');
 }
 
+/** The statement runner pg-boss uses (its own pool, or the one a call passes as `db`). */
+interface SqlExecutor {
+  executeSql(text: string, values?: unknown[]): Promise<{ rows: unknown[] }>;
+}
+
+/** Thrown when pg-boss's claim statement no longer has the shape a tenant scope is added to. */
+export class QueueScopeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'QueueScopeError';
+  }
+}
+
+// pg-boss's claim statement (`fetchNextJob`): `WITH next AS (SELECT ... FROM <table> j WHERE
+// j.name = ... AND j.state < 'active' AND NOT j.blocked AND ...) UPDATE <table> j SET state =
+// 'active' ...`. The tenant condition goes next to `NOT j.blocked`, inside the CTE that picks and
+// locks the jobs, so a job of another tenant is neither claimed nor locked.
+const CLAIM_STATEMENT = /\bUPDATE\s+\S+\s+j\s+SET\s+state\s*=\s*'active'/i;
+const CLAIM_ANCHOR = 'NOT j.blocked';
+/** The output pg-boss stores when it expires a job itself (`failJobsByTimeout`). */
+const EXPIRED_OUTPUT = { value: { message: 'job timed out' } };
+const EXPIRY_BATCH = 1000;
+
+/**
+ * Adds the tenant condition to pg-boss's claim statement; any other statement is returned as it
+ * is. A claim statement without exactly one anchor throws `QueueScopeError` before it runs: a
+ * changed pg-boss never claims unscoped.
+ */
+export function scopeClaimStatement(
+  text: string,
+  values: readonly unknown[] | undefined,
+  tenantIds: readonly string[],
+): { text: string; values: unknown[] | undefined } {
+  if (!CLAIM_STATEMENT.test(text)) return { text, values: values ? [...values] : undefined };
+  const at = text.indexOf(CLAIM_ANCHOR);
+  if (at < 0 || text.indexOf(CLAIM_ANCHOR, at + CLAIM_ANCHOR.length) >= 0) {
+    throw new QueueScopeError(
+      'the claim statement of pg-boss has changed: a tenant-scoped claim cannot be built',
+    );
+  }
+  const list = [...(values ?? []), [...tenantIds]];
+  const condition = `${CLAIM_ANCHOR} AND j.data->>'tenantId' = ANY($${list.length}::text[])`;
+  return {
+    text: text.slice(0, at) + condition + text.slice(at + CLAIM_ANCHOR.length),
+    values: list,
+  };
+}
+
+/** A runner whose claim statements carry the tenant condition. */
+function scopedExecutor(
+  run: (text: string, values?: unknown[]) => Promise<{ rows: unknown[] }>,
+  tenantIds: readonly string[],
+): SqlExecutor {
+  return {
+    executeSql(text, values) {
+      const scoped = scopeClaimStatement(text, values, tenantIds);
+      return run(scoped.text, scoped.values);
+    },
+  };
+}
+
+/** The lowercased, distinct tenant ids of a scope; null for none given. */
+function tenantScope(ids: readonly string[] | undefined, what: string): string[] | null {
+  if (ids === undefined) return null;
+  if (!Array.isArray(ids) || !ids.every(isUuid)) {
+    throw new TypeError(`${what}: tenantIds are UUIDs`);
+  }
+  return [...new Set(ids.map((id) => id.toLowerCase()))];
+}
+
+/** The tenants both scopes allow; null when neither is set. */
+function narrowScope(outer: string[] | null, inner: string[] | null): string[] | null {
+  if (outer === null) return inner;
+  if (inner === null) return outer;
+  return inner.filter((id) => outer.includes(id));
+}
+
 function defaultOnError(error: QueueError): void {
   console.error(JSON.stringify({ event: 'queue.error', code: error.code, message: error.message }));
 }
@@ -889,6 +993,7 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
     throw new DbEnvError(`${DISPATCH_URL}_${databaseId.toUpperCase()} is not set`);
   }
   const onError = options.onError ?? defaultOnError;
+  const scope = tenantScope(options.tenantIds, 'openQueue');
 
   const boss = new PgBoss({
     connectionString: url,
@@ -904,7 +1009,8 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
     reindex: false,
     persistQueueStats: false,
     persistWarnings: false,
-    supervise: options.supervise ?? false,
+    // A scoped queue never runs pg-boss's pass: it expires every tenant's jobs and deletes old ones.
+    supervise: scope === null ? (options.supervise ?? false) : false,
     superviseIntervalSeconds: intervalSeconds,
     monitorIntervalSeconds: intervalSeconds,
     // The ready counts `burstWhenReadyExceeds` reads are refreshed as often as the monitor writes
@@ -916,15 +1022,64 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
     openTelemetry: { enabled: false },
   });
   boss.on('error', (error: unknown) => onError(queueErrorOf(error)));
+  if (scope !== null) {
+    // Every statement of this pg-boss goes through this runner (its fetch loops included), so each
+    // of its claims carries the tenant condition. Set before `start`, before any claim.
+    const own = boss.getDb() as unknown as SqlExecutor;
+    const unscoped = own.executeSql.bind(own);
+    own.executeSql = scopedExecutor(unscoped, scope).executeSql;
+  }
   await boss.start();
   const db = boss.getDb();
+
+  /** Fails the active jobs of `tenantIds` past their expiry, as pg-boss's expiry does. */
+  const expireJobsOf = async (tenantIds: readonly string[]): Promise<void> => {
+    if (tenantIds.length === 0) return;
+    const { rows } = await db.executeSql(
+      `select name, id::text as id, retry_count from ${schema}.job
+        where state = 'active' and name = any($1::text[])
+          and (started_on + expire_seconds * interval '1s') < ${schema}.job_now()
+          and data->>'tenantId' = any($2::text[])
+        limit ${EXPIRY_BATCH}`,
+      [[...QUEUE_NAMES], [...tenantIds]],
+    );
+    const byQueue = new Map<string, { id: string; retryCount: number }[]>();
+    for (const r of rows as { name: string; id: string; retry_count: number }[]) {
+      const list = byQueue.get(r.name) ?? [];
+      list.push({ id: r.id, retryCount: Number(r.retry_count) });
+      byQueue.set(r.name, list);
+    }
+    // Fenced by the attempt: a job settled or claimed again meanwhile is left alone.
+    for (const [name, jobs] of byQueue) await boss.fail(name, jobs, EXPIRED_OUTPUT);
+  };
+
+  // A scoped queue's own supervise timer (the worker's): only its tenants' expired jobs.
+  let superviseTimer: ReturnType<typeof setInterval> | null = null;
+  if (scope !== null && options.supervise) {
+    let passing = false;
+    superviseTimer = setInterval(() => {
+      if (passing) return;
+      passing = true;
+      expireJobsOf(scope)
+        .catch((error) => onError(queueErrorOf(error)))
+        .finally(() => {
+          passing = false;
+        });
+    }, intervalSeconds * 1000);
+    superviseTimer.unref?.();
+  }
 
   const queue: Queue = {
     databaseId,
     schema,
 
-    async supervise() {
-      await boss.supervise();
+    async supervise(superviseOptions = {}) {
+      const tenantIds = narrowScope(scope, tenantScope(superviseOptions.tenantIds, 'supervise'));
+      if (tenantIds === null) {
+        await boss.supervise();
+        return;
+      }
+      await expireJobsOf(tenantIds);
     },
 
     async ensureQueues(overrides = {}) {
@@ -1000,10 +1155,21 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
       assertQueueName(name);
       const batchSize = fetchOptions.batchSize ?? 1;
       const { groupConcurrency } = workOptionsFor(name);
+      const tenantIds = tenantScope(fetchOptions.tenantIds, 'fetch');
       const jobs = await boss.fetch<unknown>(name, {
         batchSize,
         includeMetadata: true,
         ...(groupConcurrency === undefined ? {} : { groupConcurrency }),
+        // pg-boss runs this call's statements through `db`: its claim carries the condition (on a
+        // scoped queue, the queue's condition as well).
+        ...(tenantIds === null
+          ? {}
+          : {
+              db: scopedExecutor(
+                (text, values) => db.executeSql(text, values),
+                tenantIds,
+              ) as unknown as typeof db,
+            }),
       });
       return jobs.map((j) => toQueueJob(name, j));
     },
@@ -1377,6 +1543,7 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
     },
 
     async close(closeOptions = {}) {
+      if (superviseTimer) clearInterval(superviseTimer);
       await boss.stop({
         graceful: true,
         close: true,
