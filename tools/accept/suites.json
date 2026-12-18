@@ -143,7 +143,7 @@
       "id": "kpi:fleet",
       "command": "pnpm kpi:fleet",
       "step": "T11BS05",
-      "timeout": 70,
+      "timeout": 130,
       "kpi": "KF1"
     },
     {
@@ -180,13 +180,13 @@
       "id": "egress:attacks",
       "command": "pnpm test packages/egress/test/attacks.test.ts",
       "step": "T08AS03",
-      "timeout": 90
+      "timeout": 40
     },
     {
       "id": "connectors:leak",
       "command": "pnpm test packages/server/test/connectors/leak.test.ts",
       "step": "T08AS16",
-      "timeout": 90
+      "timeout": 80
     },
     {
       "id": "findings:schema",

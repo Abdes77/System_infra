@@ -5,6 +5,7 @@
 import { configureJobs, registerOutboxHandlers } from '@erp/jobs';
 import { outboxHandlers } from '../cron.ts';
 import { registerInboxJobs } from '../inbox/jobs.ts';
+import { registerKnowledgeJobs } from '../knowledge/jobs.ts';
 import { reportError } from '../middleware/report.ts';
 import { registerScheduleJobs } from '../schedule/jobs.ts';
 import { registerWorkflowJobs } from '../workflows/index.ts';
@@ -23,6 +24,7 @@ import { registerPrintRenderJob } from './print-render.ts';
 import { registerRecordJobs } from './record-jobs.ts';
 import { registerRecordCountsJob } from './records-counts.ts';
 import { registerRecordIndexFillJob } from './records-index-fill.ts';
+import { registerReportsExportJobs } from './reports-export.ts';
 
 /** The message every job failure and every drain error keeps in place of the error's text. */
 export const JOB_MESSAGE_WITHHELD = 'error message withheld';
@@ -57,12 +59,14 @@ export function registerServerJobs(): void {
   registerWorkflowJobs();
   registerInboxJobs();
   registerScheduleJobs();
+  registerKnowledgeJobs();
   registerCommentsNotifyJob();
   registerFormulaReconcileJob();
   registerFormulaRecalcJob();
   registerFormulaRecomputeJob();
   registerPrintRenderJob();
   registerPrintOutputsCleanupJob();
+  registerReportsExportJobs();
   registerConnectionsOAuthRefreshJob();
   registerOutboxHandlers(outboxHandlers);
 }

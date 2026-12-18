@@ -30,6 +30,7 @@
     "@erp/egress": "workspace:*",
     "@erp/formula": "workspace:*",
     "@erp/jobs": "workspace:*",
+    "@erp/knowledge": "workspace:*",
     "@erp/permissions": "workspace:*",
     "@erp/print": "workspace:*",
     "@erp/records": "workspace:*",
@@ -56,6 +57,7 @@
   "devDependencies": {
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "fflate": "catalog:",
     "drizzle-orm": "catalog:",
     "typescript": "catalog:",
     "imapkit": "catalog:",

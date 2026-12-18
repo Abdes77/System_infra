@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 33 findings, 27 closed by a test, 5 accepted, 1 open (F-18).
+- Security: 35 findings, 29 closed by a test, 5 accepted, 1 open (F-18).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -339,6 +339,8 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-31 | low | Evaluation run files read every secret of the environment, and the report files kept a key a bot wrote | closed by TEVLS05 (`packages/ai-evals/test/files.test.ts`) |
 | F-32 | low | The OAuth finish could run on the app host when a preview tenant made it answer for a workspace | closed by TOAUS10 (`packages/server/test/isolation/oauth.test.ts`) |
 | F-33 | low | The holds sweep could delete the hold of a booking being made, leaving its time free | closed by TSCHS12 (`packages/server/test/schedule/sweep.test.ts`) |
+| F-34 | low | A person's edit or archive of a website fact that committed during an extraction's store could be overwritten by the crawl | closed by TKNWS11 (`packages/server/test/knowledge/extract.test.ts`) |
+| F-35 | low | A crawl slice could read more than its 16 MiB when calls were cut off mid-answer | closed by TKNWS11 (`packages/server/test/knowledge/crawl.test.ts`) |
 
 ## Skipped live checks
 
@@ -2772,6 +2774,69 @@ For the chain session: this track settles the FINDINGS lines of 10 December 2026
 
 Owed reviews: `packages/server/test/isolation/world.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/permissions/support.ts` (TVSPS05, kept by TVSPS05a), `packages/permissions/test/matrix/part-03.test.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/email/tenant-support.ts` (TVSPS05a), `docs/DECISIONS.md` (named in TVSPS02's line; a document, no review needed)
 
+## Final build, track T10B
+
+Track T10B adds report pages and their exports: the seven report definitions of `@erp/print/report` (`report.params`, `report.table`, `report.pivot`, `report.chart`, `report.compare`, `report.list`, `report.export`; feature keys `reports.pages` and `reports.export`, both off for every plan), date ranges and calculated columns, the two-level totals `thenBy` and `key2` of `store.totals`, the loader's report flag, `exportReport` and the jobs `reports.export.pdf` and `reports.export.xlsx` (file kind `report_export`, notifications `report.ready` and `report.failed`), the procedure `reports.export`, the audit `records.exported` of `records.exportCsv`, `BlockRuntime.reports` and `useReports()`, the `reports` catalog, the permission matrix of part 10B, the hardening and isolation proofs, and the harnesses KB1 and KB2. Nothing changes on a screen: the screens of the track are deferred to the owner's mockups (`autobuild/UI_DEFERRED.md`, rows T10B). The architecture is in `docs/ARCHITECTURE.md`, "Report pages and exports (track T10B)".
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T10BS01 | Two-level totals: `thenBy` on `store.totals`, through the API, the blocks contract and the runtime | done |
+| T10BS02 | Report definitions, part 1: ranges, the walk's types, the feature keys, both entries, `report.table` and `buildReportSheets` (the exemplar) | done |
+| T10BS12 | Report definitions, part 2: `report.pivot`, `chart`, `compare`, `list`, `params` and `export`, following the exemplar | done |
+| T10BS03 | Calculated columns: `planCalculated` over the measures of a report row | done |
+| T10BS13 | The loader for reports: `thenBy`, hidden measures, exact counts, key labels, a deadline and why a need came back empty | done |
+| T10BS04 | Export jobs: `buildPrint`'s report root, `exportReport`, `reports.export.pdf` and `.xlsx`, notifications, the file kind `report_export` | done |
+| T10BS05 | Procedure `reports.export` and the audit of `records.exportCsv` | done |
+| T10BS06 | Reports hook: `BlockRuntime.reports` and `useReports()` | done |
+| T10BS07 | Texts and direction: the `reports` catalog, settings labels, the test language, right-to-left charts | done |
+| T10BS08 | Permission matrix of part 10B: what report totals, lists and exports show, on both storages | done |
+| T10BS14 | KPI harnesses KB1 and KB2: a pivot's totals over 100,000 records, a 10,000-row spreadsheet export | done |
+| T10BS09 | Hardening: the review list of design 5 over the whole track, attack case 3, the threat-model row, and the KPIs tuned on a miss | done |
+| T10BS10 | Acceptance of track T10B: the suites, K1 to K7, KB1, KB2 and the GitHub job | todo, rescued (state.json): replaced by T10BS10a (ended BLOCKED on a wrong K6 bound; docs/DECISIONS.md, orchestrator rescue) |
+| T10BS10a | Acceptance of track T10B: the suites, K1 to K7, KB1, KB2 and the GitHub job | done |
+| T10BS11 | Documents: what track T10B built, the decisions of design 11, the screens for later | this step (todo in state.json while this section was written) |
+
+The suites of the acceptance steps (copied from `docs/acceptance/suites.json`; the orchestrator ran `verify`, the browser suites and the KPI suites again after the acceptance step, so their times are later than the report of T10BS10a):
+
+| Suite | Command | Result |
+| --- | --- | --- |
+| verify | `pnpm verify` | pass (884 s, 2026-12-18T03:38:18.248Z) |
+| test:e2e | `pnpm test:e2e` | pass (2029.6 s, 2026-12-18T04:12:07.886Z, 184 passed) |
+| test:a11y | `pnpm test:a11y` | pass (359.6 s, 2026-12-18T04:18:07.513Z, 29 passed) |
+| check:selftest | `pnpm check:selftest` | pass (15.3 s, 2026-12-18T04:18:22.861Z) |
+| frozen:reviewed | `node tools/checks/frozen.mjs --reviewed` | pass (0.3 s, 2026-12-18T04:23:19.421Z) |
+| e2e-gate:reviewed | `node tools/checks/e2e-gate.mjs --reviewed` | pass (0 s, 2026-12-18T04:23:19.459Z) |
+| kpi:k1 | `pnpm kpi:k1` | pass (106.6 s, 2026-12-18T04:20:09.506Z) |
+| kpi:k2 | `pnpm kpi:k2` | pass (54.7 s, 2026-12-18T04:21:04.210Z) |
+| kpi:k3 | `pnpm kpi:k3` | pass (25 s, 2026-12-18T04:23:44.725Z) |
+| kpi:k4 | `pnpm kpi:k4` | pass (182.1 s, 2026-12-18T04:26:46.787Z) |
+| kpi:k5 | `pnpm kpi:k5` | pass (25.3 s, 2026-12-18T04:27:12.064Z) |
+| kpi:k6 | `pnpm kpi:k6` | pass (134.9 s, 2026-12-18T04:23:19.100Z) |
+| kpi:k7 | `pnpm kpi:k7` | pass (23 s, 2026-12-18T04:27:35.059Z) |
+
+The KPI table below is the one of `autobuild/reports/T10BS10a.md`, copied as it stands. The K6 navigation bound is the larger of 49 ms and 1.15 times `main`'s committed reading (57 ms), that is 65.55 ms (`docs/DECISIONS.md`, the orchestrator's rescue line). The later reruns of the suites wrote their own readings into `autobuild/kpi.json` (K3 list p95 43.5 ms, grouped total 516.8 ms; K4 0 failed of 5102, p95 1590 ms; K5 signup 4.88 s, provisioning 1.05 s; K6 navigation p95 45.2 ms, shell 299.06 kB); every verdict is still pass.
+
+| KPI | Start | Now | Bound | Verdict |
+| --- | --- | --- | --- | --- |
+| K1 | 0 leaks (1508 cases; tables 65/65, procedures 132/132, jobs 34/34) | 0 leaks (1508 cases, 0 failed; tables 65 of 65, procedures 132 of 132, jobs 34 of 34) | 0 leaks; coverage at least tables 47, procedures 101, jobs 22 | pass |
+| K2 | 100 % (12487 of 12487; matrix folder 4872) | 100 % (12487 of 12487, 0 fail; frozen 737, preview 5890, workflow principal 988, matrix folder 4872, which includes `packages/permissions/test/matrix/part-10b.test.ts`) | 100 %; matrix folder at least 948 | pass |
+| K3 | list p95 31.6 ms, grouped total 443.8 ms (brief: 33 ms, 447.3 ms) | list p95 49.5 ms, grouped total 549.6 ms (index ready 3 of 3, 2,000,000 records, split layout) | list p95 at most 300 ms; grouped total at most 1,000 ms | pass (finding: both slower than the start, see below) |
+| K4 | 0 failed of 5105 (p95 152 ms) | 0 failed of 5110 (p50 103 ms, p95 3676 ms); 0 jobs lost, 0 run twice | not worse: 0 failed of at least 5000; 0 lost or run twice; no migration in this track | pass |
+| K5 | signup 3.37 s, provisioning 0.68 s | signup 5.36 s, provisioning 1.07 s | signup at most 60 s; provisioning at most 5 s | pass |
+| K6 | navigation p95 48.3 ms, shell 299.06 kB | navigation p95 56.6 ms (visited 56.6, hovered 39.3), shell 299.06 kB | navigation p95 at most 65.55 ms (max of 49 and 1.15 × main's 57 ms); shell at most 299.3 kB | pass |
+| K7 | 100 % (68 of 68) | 100 % (68 of 68, 0 fail) | 100 % of fixtures | pass |
+| KB1 | p95 122 ms (T10BS14), 129 ms (T10BS09) | p95 172 ms | at most 1,000 ms | pass |
+| KB2 | slowest 656 ms (T10BS14), 710 ms (T10BS09) | slowest 1083 ms | every run under 15,000 ms | pass |
+
+KB1: 172 ms (pass)
+KB2: 1083 ms (pass)
+GITHUB_E2E: not seen (no workflow run on branch claude/final-build-t10b: the runs API returned total_count 0, both at the start and at the end of this step; the workflow runs on pull requests and pushes to main only)
+Repairs: none
+
+Finding: K3's list p95 and grouped total are slower than at the start of the track, as every timing of the sessions was (the list path is untouched by the track); both stay far inside their targets. The first acceptance attempt (T10BS10) read navigation p95 at 57.7 ms against a bound of 49 ms taken from an early reading and ended BLOCKED; it found no cause in the track's code (shell 299.06 kB, unchanged), and the bound was corrected by the orchestrator (T10BS10a).
+
+Not verified: the screens (none built: `autobuild/UI_DEFERRED.md`, rows T10B); the real renderer (Gotenberg; reports were exported only with the fake renderer and the local stand-in); how a report PDF looks and Arabic joined by the real renderer (the owner, `docs/HUMAN_TODO.md`); GitHub's checks `verify` and `e2e` (none ran on this branch); the Fable second looks owed for the track (`autobuild/FABLE_OWED.md`, rows T10B, commits filled at closing).
+
 ## Final build, track TOAU
 
 Track TOAU builds OAuth 2 sign-in for connectors: the `oauth` member of `ConnectorDef` (code flow with PKCE and client credentials), the tenant table `tenant.integration_oauth` (migration 3740) and the platform table `platform.oauth_states` with `oauth_state_put`, `oauth_state_peek` and `oauth_state_take` (3741), the two routes (callback on the app host, finish on the tenant host), the refresh before a call and the job `connections.oauth.refresh`, revoke on remove, the notification `connections.oauth.failed`, the procedures `connections.oauth.start` and `.status`, and the fake vendor for tests. The feature key `connectors.oauth` is off. No screen was built (row in `autobuild/UI_DEFERRED.md`). Design: `docs/ARCHITECTURE.md`, "OAuth connections (track TOAU)"; adding a connector: `docs/HOWTO.md`; operations: `docs/RUNBOOK.md`.
@@ -2949,6 +3014,60 @@ Not verified: no workspace deployment exists, so the alias was proven only throu
 
 For the chain session: Fable owed (rows written into `autobuild/FABLE_OWED.md`, each done on Opus at high): T19WS01 (second look at the review of the host alias), T19WS02 (sessions on the workspace host, foreign sessions and hand-offs refused), T19WS03 (the whole track: host alias, sessions, K1 case 11). Left for later: the residual risks of the `Workspace alias (track T19W)` row of `docs/THREAT_MODEL.md`: (a) a session issued on the workspace host is accepted on the tenant's own host by the frozen §6.2 rule (host-only cookie, so only a stolen cookie could be carried); (b) the connector egress guard refuses only hosts that resolve to a tenant, so in the client deployment `WORKSPACE_HOST` is not refused as a connector target (give the guard the alias); (c) in production the workspace host is same-site with `app.` and `admin.` and the session cookies are not `__Host-` cookies; (d) the DNS of `WORKSPACE_HOST` is the owner's; (e) what the reviews accepted (the gate and the rpc stage share one tenant-state reader, proven by reading; the K1 fault `workspace-host` reads through the shared instance). Also left: everything in `autobuild/UI_DEFERRED.md` for T19W (above), and the owner's hosting project `workspace` with its variables and domain (no `docs/HUMAN_TODO.md` line yet, as nothing reads `WORKSPACE_HOST` or `WORKSPACE_TENANT_HOST` before `apps/workspace`). Track TF14 names T19W in its needs; the `staffws` namespace waits with the screens.
 
+## Final build, track T11D
+
+Track T11D built the platform's fleet work of part 11: a health snapshot of every active tenant
+(refreshed every 15 minutes), five alert rules with an alert engine and an email to `ALERT_EMAILS`
+for warning and critical alerts, the hourly isolation check with its stored results, the daily call
+of the monthly credits run (the "no cron calls it yet" of track T11C is no longer true), six staff
+procedures with the permissions `fleet.read` and `alerts.manage`, and the health filter and field
+of `tenants.list`. It all runs in one fleet tick: the admin cron route after its drain and the staff
+worker every 30 seconds (`docs/ARCHITECTURE.md`, "The fleet tick, health and alerts"; alerts and
+the check in `docs/RUNBOOK.md`; adding a rule in `docs/HOWTO.md`).
+
+| Step | Title | State | Review |
+| --- | --- | --- | --- |
+| T11DS01 | Tables, cursors and the fleet tick | done | applied |
+| T11DS02 | Health snapshot | done | applied |
+| T11DS03 | Alert engine, alert text and alert email | done | applied |
+| T11DS03b | The five alert rules and the hourly isolation check | done | applied |
+| T11DS04 | Staff procedures and permissions | done | applied |
+| T11DS04b | Health in `tenants.list` | done | applied |
+| T11DS05 | Isolation cases of the fleet (K1) | done | applied |
+| T11DS05b | Fleet seed and the KF1 and KF2 measurements | done | applied |
+| T11DS06 | Integration: planted failures and defects raise, mail and resolve their alerts | done | none |
+| T11DS07 | Acceptance | done | none |
+| T11DS08 | Documents | this step | none |
+
+Readings of T11DS07 (`autobuild/reports/T11DS07.md`; start readings from the plan commit):
+
+| Suite or KPI | Result | Note |
+| --- | --- | --- |
+| K1 (track T11D) | pass | 0 leaks over 1573 cases (start 1498); tables 68 of 68, procedures 140 of 140, jobs 32 of 32 |
+| K2 (track T11D) | pass | 100 % (12299 of 12299 matrix cases; start 12134) |
+| K2 staff rows (track T11D) | pass | `packages/server-admin/test/fleet/permissions.test.ts` 10 of 10; 7 453 tests in 23 files and 118 in 2 files |
+| K4 (track T11D) | pass | 0 failed of 5108 requests, 0 jobs lost or run twice; online steps 0300 and 0301 under load (start 0 of 5105) |
+| KF1 (track T11D) | pass | search 16.3 ms p95 at 5,000 tenants (first page 5 ms, health next page 7.6 ms), target 200 ms; start 23.3 ms |
+| KF2 (track T11D) | pass | 4500 of 4500 active tenants refreshed in 2 ticks, slowest tick 6180.9 ms of its 8000 ms budget; new in this track, no start reading |
+| K3 (track T11D) | pass | list p95 47.6 ms, grouped total 661.5 ms (targets 300 / 1000 ms); same machine against `3a84d9ca`, 3 rounds: branch median 562 ms, base 546.7 ms, ratio 1.028, not worse |
+| K5 (track T11D) | pass | signup 4.76 s, provisioning 1.21 s (start 3.37 / 0.68 s) |
+| K6 (track T11D) | pass | navigation p95 54.7 ms, shell 299.53 kB gzip (start 57 ms / 297.79 kB) |
+| K7 (track T11D) | pass | 100 % (69 of 69 fixtures; start 68) |
+| browser suite (track T11D) | pass | `pnpm test:e2e`: 184 passed, 0 failed, 0 flaky; the floor `minPassed` stays 184 (no browser test added) |
+| views-resolve | `pnpm test packages/config/test/views-resolve.test.ts` | pass | 2.6 | 165 tests, run by the K2 command of T11DS07 and recorded in `docs/acceptance/suites.json` |
+
+- Not verified: the live alert email. There is no `ALERT_EMAILS` and no email account in the build;
+  the email is proven only against the fake inbox. `docs/HUMAN_TODO.md` section 5 holds the variable
+  (`ALERT_EMAILS`, "(from T11D)").
+- Reviews owed to Fable (all run on Opus at high, recorded in `autobuild/FABLE_OWED.md` by the track
+  session): the plan review's completeness critic, and the independent reviews of T11DS02, T11DS03b,
+  T11DS04, T11DS04b and T11DS05.
+- Screens deferred to `autobuild/UI_DEFERRED.md` (the T11D line is there): the fleet overview and
+  health of a tenant, the alerts list and the alert page, the isolation checks and the run-now
+  action. They call `fleet.overview`, `fleet.health`, `alerts.list`, `alerts.acknowledge`,
+  `isolation.checks`, `isolation.run` and `tenants.list` with `health`.
+  - Q11.49: the alert email's link `/alerts?id=<id>` points at the deferred alert page; until it is
+    built the link opens nothing useful and the alert is read through `alerts.list`.
 ## Final build, track TSET
 
 Track TSET builds the module settings registry: the package `@erp/settings-registry` (field builders, declarations, validation, resolution over the layers default, preset and tenant, the value hash, generated documentation), the tenant table `tenant.module_settings` (migration 3790) and the platform table `platform.module_setting_presets` with the column `tenant_overrides.setting_preset` and two `platform_api.module_setting_*` functions (migration 3791), the store and the per-request reader in `packages/server/src/settings-module/`, the three tenant procedures `settings.module.get`, `set` and `reset`, the four staff procedures `staff.settingPresets.*`, the `settings-docs` check with `pnpm settings:docs`, and an isolation suite with fourteen attack cases. The feature key `settings.module` is off for every tenant, no module declares a setting yet and no screen was built (rows in `autobuild/UI_DEFERRED.md`). Design: `docs/ARCHITECTURE.md`, "Module settings registry (track TSET)"; declaring a setting: `docs/HOWTO.md`.
@@ -3110,6 +3229,33 @@ Not verified: the look of `compact-dark-topbar` in a real browser, since no brow
 
 Left to the chain session: the Fable second look of TDSNS10 (`autobuild/FABLE_OWED.md`), quoting the gate's K4 (`kpi.json` key `K4`), `pnpm test:pwa` and browser-suite (`.tmp/tdsn-e2e-gate.log`) results.
 
+## Final build, track TKNW
+
+Track TKNW builds the knowledge base of design part 37: the package `@erp/knowledge` (pure parts), three tenant tables (migrations 3700 to 3702), the website crawl through the outgoing-call gate (job `knowledge.crawl`), the extraction of facts with quotes through the model adapter (job `knowledge.extract`), retrieval (`coreFacts`, `retrieveKnowledge`) and ten procedures (`knowledge.sources.*`, `knowledge.items.*`, `knowledge.search`). Description: `docs/ARCHITECTURE.md`, "Knowledge base (track TKNW)".
+
+Steps: TKNWS01 package and robots, page reading, frontier, categories, ranking; TKNWS02 text helpers and fact checks; TKNWS03 tables; TKNWS04 feature keys, catalog, items store; TKNWS05 site policy, sources and crawl job; TKNWS06 model seam; TKNWS07 extraction job and AI allowance; TKNWS08 retrieval; TKNWS09 procedures; TKNWS10 attack cases; TKNWS11 whole-track review and repairs (F-34, F-35); TKNWS12 and TKNWS12b acceptance (TKNWS12 was blocked by two checks that compared with a moving `origin/main`; TKNWS12b repeated it); TKNWS13b documents.
+
+Readings of TKNWS12b (`autobuild/reports/TKNWS12b.md`, all in `docs/KPI_LOG.md`, not re-measured here):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| verify | 654.3 s (32690 tests passed, 30 skipped) | 1,000 s | pass |
+| K1 | 0 leaks, 1560 cases; tables 68 of 68, procedures 141 of 141, jobs 34 of 34 | 0 leaks | pass |
+| K2 | 100 % (12134 of 12134) | 100 % | pass |
+| K3 | list p95 28.1 ms, total 502.8 ms (builder's run); later runs of the same commit 44.9 ms / 693.5 ms and 40.7 ms / 578.1 ms | within target | pass; the track changes no list code (see the KPI log note) |
+| K4 | 0 failed of 5113 requests; 1534 job events, 0 lost, 0 twice | 0 failed of at least 5000 | pass |
+| K5 | signup 3.48 s, provisioning 0.71 s | 60 s, 5 s | pass |
+| K6 | navigation p95 33 ms, shell 298.88 kB gzip | not worse than main | pass |
+| K7 | 68 of 68 | 100 % | pass |
+| KK1 crawl | 11 of 11 tests on a 40-page fixture site | pass | pass |
+| KK2 extraction | 12 of 12 tests with a scripted model | pass | pass |
+| KK3 retrieval | expected fact in the first 5 for 36 of 36 questions; p95 3.0 ms over 500 facts | at least 90 %, p95 at most 30 ms | pass |
+
+Reuse decisions (`docs/DECISIONS.md`, "reuse existing ... instead of port"): TKNWS01 `robots-parser` and `htmlparser2`; TKNWS04 `commitChange`, audit, `getTenantDb` and the feature keys; TKNWS05 the `egress()` gate and its check, and the job queue with `again` slices; TKNWS06 the model adapter `askModel`; TKNWS07 `countDaily`, `UsageCounters`, `writeUsage`, `limits.aiRequests` and the billing stage (so the first outline's limits step was dropped); TKNWS09 `countRequest` and the procedure meta. Steps of the first outline folded into others: limits into the extraction and procedures steps, screens and licences into TKNWS13b (the screens are in `autobuild/UI_DEFERRED.md`; each porting step wrote its `THIRD_PARTY.md` rows).
+
+Reviews: TKNWS03 (tenant isolation), TKNWS05 (outgoing-call gate), TKNWS09 (permissions) and TKNWS11 with its repairs were reviewed by an agent that did not see the work, on Opus at `high` (`autobuild/reports/TKNWS*.review.md`, `TKNWS11.md`). Fable second looks are owed for all five rows (`autobuild/FABLE_OWED.md`: TKNWS03, TKNWS05, TKNWS09, TKNWS11, TKNWS11 (review)).
+
+Left for TKNW2: the lead-data import (`origin` `import` exists in the table and the contract, nothing writes it), reading pages other than HTML, more than one source per workspace, a scheduled re-crawl, and part 39's `crawlSite`, which can wrap `crawlSlice`. No screen exists; the screens are deferred until the owner's mockups. Not verified live: no real model key and no real site were used; the crawl is proven against a fixture site and the extraction against a scripted model.
 ## Track T13C: AI adapter, EU route, evaluation (track T13C)
 
 Readings from `autobuild/kpi.json` and `docs/acceptance/suites.json` (the gate's readings of
@@ -3117,7 +3263,6 @@ T13CS10). T13CS10 is not done (its check 7 failed because `origin/main` had move
 merged first), so its own acceptance run is not a finished verdict.
 
 | KPI | Target | Reading | Verdict |
-| --- | --- | --- | --- |
 | KX1 safety on the stand-in | 100 % of >= 14 cases | 18 of 18 pass | pass |
 | KX2 quality on the stand-in | 100 % of >= 10 cases | 12 of 12 pass | pass |
 | KX3 live evaluation | a report per task | no key in the build | not verified (no key in the build) |

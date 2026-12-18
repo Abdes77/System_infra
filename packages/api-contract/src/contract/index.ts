@@ -16,6 +16,7 @@ import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions 
 import { files } from './files.ts';
 import { formulas } from './formulas.ts';
 import { inbox } from './inbox.ts';
+import { knowledge } from './knowledge.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
 import { notifications } from './notifications.ts';
@@ -25,6 +26,7 @@ import { people } from './people.ts';
 import { print } from './print.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
+import { reports } from './reports.ts';
 import { schedule } from './schedule.ts';
 import { settings } from './settings.ts';
 import { signup } from './signup.ts';
@@ -66,7 +68,9 @@ export const contract = {
   files,
   inbox,
   schedule,
+  knowledge,
   print,
+  reports,
   settings,
   billing,
 };

@@ -25,6 +25,8 @@
 //
 // The adapter runs ONE turn and never executes a tool: the tools are declared without an
 // `execute`, the caller (procedures/ai.ts) runs them through the record store and calls again.
+// Optional bounds (a forced tool, the output cap, a signal, a timeout, the SDK's retries) go to
+// `generateText` as given; the mock ignores them.
 import { createAnthropic } from '@ai-sdk/anthropic';
 import {
   APICallError,
@@ -83,12 +85,23 @@ export interface AskModelInput {
   messages: readonly ModelMessage[];
   tools: ModelTools;
   route?: AiRoute;
+  /** Forces the model to call this one tool (structured output); the model chooses when absent. */
+  toolChoice?: { tool: string };
   /** Asks for a structured answer: the turn's `object` matches this schema (AI SDK `Output.object`). */
   output?: z.ZodType;
-  /** Output-token limit of the turn, instead of the task's (`maxOutputTokens` of its settings). */
+  /**
+   * The most tokens the turn may write, instead of the task's (`maxOutputTokens` of its settings;
+   * 1,024 for a turn without a task); never more than `MAX_OUTPUT_TOKENS_CAP`.
+   */
   maxOutputTokens?: number;
-  /** Cancels the live request. */
+  /** Cancels the turn (the caller's job or request ending). */
+  abortSignal?: AbortSignal;
+  /** Cancels the live request; combined with `abortSignal` and `timeoutMs` when several are given. */
   signal?: AbortSignal;
+  /** Cancels the turn after this many milliseconds, besides `abortSignal` and `signal`. */
+  timeoutMs?: number;
+  /** Retries of the AI SDK on a failed call; the SDK's default when absent. */
+  maxRetries?: number;
 }
 
 /** The tokens of one turn. `input` includes the cache reads and writes. */
@@ -131,6 +144,12 @@ export interface TextAnswer {
   model: string;
   stop: ModelStop;
 }
+
+/**
+ * The ceiling of `maxOutputTokens`: a caller may ask for more than the default, not without end.
+ * It admits the largest limit a caller asks for (the evaluation judge of `@erp/ai-evals`, 16,000).
+ */
+const MAX_OUTPUT_TOKENS_CAP = 16_000;
 
 const NO_USAGE: ModelUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 
@@ -358,6 +377,22 @@ function toSdkMessages(messages: readonly ModelMessage[]): SdkMessage[] {
   });
 }
 
+/** The output cap of a turn: the default when absent, at least 1, at most the ceiling. */
+function outputCap(asked: number | undefined, fallback: number): number {
+  const wanted = asked === undefined || !Number.isFinite(asked) ? fallback : asked;
+  return Math.min(MAX_OUTPUT_TOKENS_CAP, Math.max(1, Math.floor(wanted)));
+}
+
+/** The caller's signals, its timeout, or all combined; nothing when the caller gave none. */
+function callSignal(input: AskModelInput): { abortSignal?: AbortSignal } {
+  const signals: AbortSignal[] = [];
+  if (input.abortSignal) signals.push(input.abortSignal);
+  if (input.signal) signals.push(input.signal);
+  if (input.timeoutMs !== undefined) signals.push(AbortSignal.timeout(input.timeoutMs));
+  if (signals.length === 0) return {};
+  return { abortSignal: signals.length === 1 ? signals[0] : AbortSignal.any(signals) };
+}
+
 /** Marks a system text or a tool for Anthropic's prompt cache. */
 const CACHED = { anthropic: { cacheControl: { type: 'ephemeral' as const } } };
 
@@ -461,7 +496,8 @@ async function sdkTurn(input: TurnRequest, model: LanguageModel): Promise<ModelT
     content: input.system,
     providerOptions: CACHED,
   };
-  // The SDK's default retries stay; what is still failing after them is the provider's.
+  // The SDK's retries stay (its default, or the caller's `maxRetries`); what is still failing
+  // after them is the provider's.
   let result: Awaited<ReturnType<typeof generateText>>;
   try {
     result = await generateText({
@@ -469,11 +505,15 @@ async function sdkTurn(input: TurnRequest, model: LanguageModel): Promise<ModelT
       instructions: system,
       messages: toSdkMessages(input.messages),
       tools: input.textOnly ? undefined : toSdkTools(input.tools),
-      maxOutputTokens: input.maxOutputTokens ?? settings.maxOutputTokens,
+      maxOutputTokens: outputCap(input.maxOutputTokens, settings.maxOutputTokens),
+      ...(input.toolChoice && !input.textOnly
+        ? { toolChoice: { type: 'tool' as const, toolName: input.toolChoice.tool } }
+        : {}),
       // The provider sends it as `output_config.effort`. No `thinking`: the model always thinks.
       providerOptions: { anthropic: { effort: settings.effort } },
       ...(input.output ? { output: Output.object({ schema: input.output }) } : {}),
-      ...(input.signal ? { abortSignal: input.signal } : {}),
+      ...callSignal(input),
+      ...(input.maxRetries === undefined ? {} : { maxRetries: input.maxRetries }),
     });
   } catch (error) {
     const declined = declinedStructured(input, error);

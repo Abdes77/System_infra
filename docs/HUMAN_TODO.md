@@ -377,6 +377,17 @@ explains each one in one line. Make each secret fresh, for example with
    are for the local stand-in only. Without a bucket the app runs as before and attachments answer
    `files_not_configured`.
    - Confirm: after the redeploy, `pnpm test:live files` (item 9.T03-1) passes with the same variables set in your shell.
+   - (from T11D) `ALERT_EMAILS` (comma-separated staff addresses) in the admin project, and in the
+     staff worker's environment if it runs apart: they get one email for each new warning or critical
+     alert (a tenant in bad health, a worker down, failing jobs, an isolation defect). Without it the
+     alerts are only shown in the app (`alerts.list`) and no email is sent; nothing else changes.
+     Alert emails go through the platform's email account (item 2.4, Resend). The live email was not
+     checked in the build: after setting it, stop the staff worker for 6 minutes (the `worker_down` alert)
+     and see the message arrive.
+
+5.TKNW-1 (from TKNWS13b, track TKNW) **Crawler information page (optional).** Set `KNOWLEDGE_CRAWL_INFO_URL` in the
+   worker's environment to a public page that describes the crawler (who runs it, how to ask for exclusion). When
+   set, the crawler's user agent is `VanyreBot/1.0 (+<url>)`. The crawl works without it.
 
 ## 6. First migration, seed and first deployment
 
@@ -869,6 +880,7 @@ runs no online steps.
    - Confirm: the test passes (it calls `current_user` and `event_types`).
    - The connector's request and answer shapes were not checked against Calendly's documentation (it was not reachable during the build); this test is the first proof against the real API.
 - [x] (done 18 Dec 2026: TDSNS14b was blocked only by a shallow checkout; the track session fetched the full history and TDSNS14c ran the same acceptance green, `autobuild/archive/TDSN/reports/TDSNS14c.md`) Autobuild could not build step TDSNS14b "Acceptance of track TDSN (after the warm-start repair of TDSNS14a): verify, the browser suite unchanged and green, K1, K2, K6, K4, the design KPIs and QDSN.8, the documents, the build report section": its builder reported BLOCKED again after a rescue. One check of the step fails here for a reason outside the step: `node tools/checks/frozen.mjs --reviewed` (check 2). Everything else I ran passes. Brief: autobuild/steps/TDSNS14b.md. Its partial work is saved as autobuild/failed/TDSNS14b.patch (apply with "git apply").
+- [x] (Resolved 18 December 2026: TKNWS12b replaced this step with the two diff checks measured from the merge base, and passed; see docs/DECISIONS.md "TKNW rescue of TKNWS12". Nothing for the owner to do.) Autobuild could not build step TKNWS12 "Acceptance": it failed every attempt and its one rescue. Last failure: "test -z "$(git diff --stat origin/main -- e2e apps packages/blocks packages/blocks-staff packages/ui packages/builder)"" exited with code 1 (twice in a row). Last output: Left out because they depend on it: TKNWS13. Brief: autobuild/steps/TKNWS12.md. Its partial work is saved as autobuild/failed/TKNWS12.patch (apply with "git apply").
 
 - Check MODEL_PRICES in packages/server/src/ai/prices.ts against https://platform.claude.com/docs/en/about-claude/pricing (cache read and write) with the first live evaluation (T13C).
 - [ ] Autobuild could not build step T13CS10 "Acceptance of track T13C: browser suite untouched, no migration, reviews applied, owner rules, adapter checks, suites, evaluation set, accept:run, K3 to K7 not worse": its builder reported BLOCKED again after a rescue. # T13CS10 report: acceptance of track T13C (attempt 3) Brief: autobuild/steps/T13CS10.md. Its partial work is saved as autobuild/failed/T13CS10.patch (apply with "git apply").

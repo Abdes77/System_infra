@@ -229,6 +229,25 @@ export const FEATURES = [
       'Calendly for meeting scheduling: the connection and its invitee events as bookings; off unless granted',
   },
   {
+    key: 'reports.pages',
+    description:
+      'Report pages: parameters, tables, pivot tables, charts, comparisons and lists of totals; off unless granted',
+  },
+  {
+    key: 'reports.export',
+    description:
+      'Exports of a report page to a PDF or a spreadsheet, made in a job and kept in "My files"; off unless granted',
+  },
+  {
+    key: 'knowledge.core',
+    description:
+      'The knowledge base: facts about the business kept by administrators and read by AI features; off unless granted',
+  },
+  {
+    key: 'knowledge.crawl',
+    description: "Reading the workspace's own website into knowledge facts; off unless granted",
+  },
+  {
     key: 'ai.route_eu',
     description:
       'AI requests of this workspace are processed in the EU (Amazon Bedrock, Frankfurt); off unless granted',
