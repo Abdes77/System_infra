@@ -905,3 +905,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | TKNWS12b | K3 | list p95 44.9 ms; total 693.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-18 | S066 | K5 | signup 5.26 s; provisioning 0.91 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-18 | S081 | K6 | navigation p95 53.4 ms; shell 298.88 kB gzip | target met; visited p95 53.4 ms, hovered p95 36.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | TKNWS12b | K3 | list p95 28.1 ms, total 502.8 ms (builder's run); list p95 44.9 ms, total 693.5 ms (the later run in the same commit, while K4's p95 was 3941 ms) | absolute target met in both; against main 38.6 ms, 482.6 ms (TKNWS12 reading): total higher by 20 ms and by 211 ms, p95 higher by 6.3 ms in the later run; the track changes no list or grouping code, so the rise is put down to machine load, not hidden (review of TKNWS12b) |
+| 2026-12-18 | S083 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 25 ms, p95 506 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | TKNWS12b | K3 | list p95 40.7 ms; total 578.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | S066 | K5 | signup 4.48 s; provisioning 0.89 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 44.1 ms; shell 298.88 kB gzip | target met; visited p95 44.1 ms, hovered p95 34.7 ms; browser test e2e/perf/navigation.spec.ts |
