@@ -130,7 +130,7 @@
       "id": "kpi:k7",
       "command": "pnpm kpi:k7",
       "step": "S029",
-      "timeout": 120,
+      "timeout": 60,
       "kpi": "K7"
     },
     {
@@ -473,6 +473,18 @@
       "command": "ERP_KW=1 pnpm test packages/server/test/workflows/leak.test.ts packages/server/test/workflows/exactly-once.test.ts packages/server/test/workflows/latency.test.ts packages/server/test/workflows/triggers.test.ts packages/server/test/workflows/flow.test.ts packages/server/test/procedures/workflows.test.ts",
       "step": "T08ES15",
       "timeout": 360
+    },
+    {
+      "id": "script-sandbox:compile",
+      "command": "pnpm test packages/script-sandbox/test/compile.test.ts",
+      "step": "T19AS04",
+      "timeout": 15
+    },
+    {
+      "id": "script-sandbox:limits",
+      "command": "pnpm test packages/script-sandbox/test/local.test.ts packages/script-sandbox/test/config.test.ts",
+      "step": "T19AS06",
+      "timeout": 15
     }
   ]
 }
