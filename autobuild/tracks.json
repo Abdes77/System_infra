@@ -2460,7 +2460,7 @@
     "TINB"
    ],
    "steps_estimate": 11,
-   "state": "running",
+   "state": "merged",
    "priority": 2,
    "branch": "claude/final-build-tinb3",
    "session": "session_016VpDmjsqMwdUSDXVF3FMCR",
