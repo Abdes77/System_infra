@@ -18,14 +18,17 @@ const inputOf = (procedure: unknown): z.ZodType =>
 const jobFailuresInput = inputOf(adminContract.jobs.failures);
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, audit, usage, recordStorage, credits, jobs, connectorTypes, emailOps, tenantRestore and design', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, audit, usage, recordStorage, credits, jobs, connectorTypes, emailOps, tenantRestore, fleet, alerts, isolation and design', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
+        'alerts',
         'audit',
         'connectorTypes',
         'credits',
         'design',
         'emailOps',
+        'fleet',
+        'isolation',
         'jobs',
         'overrides',
         'recordStorage',
@@ -107,8 +110,10 @@ describe('staff roles', () => {
     expect([...STAFF_ROLES.support].sort()).toEqual(
       [
         'audit.read',
+        'alerts.manage',
         'billing.override',
         'credits.read',
+        'fleet.read',
         'jobs.read',
         'support.signin',
         'templates.read',
@@ -229,5 +234,55 @@ describe('service credits', () => {
     expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(['credits.read', 'credits.manage']));
     expect(STAFF_ROLES.support).toContain('credits.read');
     expect(STAFF_ROLES.support).not.toContain('credits.manage');
+  });
+});
+
+describe('the fleet groups (T11DS04)', () => {
+  const meta = (path: string) =>
+    contractToJson(adminContract).procedures.find((p) => p.path === path)?.meta;
+
+  it('has fleet, alerts and isolation with the permissions of design 4.4', () => {
+    expect(Object.keys(adminContract.fleet).sort()).toEqual(['health', 'overview']);
+    expect(Object.keys(adminContract.alerts).sort()).toEqual(['acknowledge', 'list']);
+    expect(Object.keys(adminContract.isolation).sort()).toEqual(['checks', 'run']);
+    for (const path of ['fleet.overview', 'fleet.health', 'alerts.list', 'isolation.checks']) {
+      expect(meta(path), path).toEqual({ feature: 'admin.core', permission: 'fleet.read' });
+    }
+    for (const path of ['alerts.acknowledge', 'isolation.run']) {
+      expect(meta(path), path).toEqual({ feature: 'admin.core', permission: 'alerts.manage' });
+    }
+  });
+
+  it('fleet.read and alerts.manage are held by owner and support', () => {
+    expect(STAFF_PERMISSIONS).toEqual(expect.arrayContaining(['fleet.read', 'alerts.manage']));
+    expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(['fleet.read', 'alerts.manage']));
+    expect(STAFF_ROLES.support).toEqual(expect.arrayContaining(['fleet.read', 'alerts.manage']));
+  });
+
+  it('fleet.health takes 30 or 90 days; the lists take a limit of 1 to 100 and a cursor', () => {
+    const health = inputOf(adminContract.fleet.health);
+    expect(health.safeParse({ tenantId: 't' }).success).toBe(true);
+    expect(health.safeParse({ tenantId: 't', days: 30 }).success).toBe(true);
+    expect(health.safeParse({ tenantId: 't', days: 90 }).success).toBe(true);
+    expect(health.safeParse({ tenantId: 't', days: 60 }).success).toBe(false);
+    expect(health.safeParse({}).success).toBe(false);
+    const alerts = inputOf(adminContract.alerts.list);
+    expect(alerts.safeParse({}).success).toBe(true);
+    for (const state of ['open', 'resolved', 'all']) {
+      expect(alerts.safeParse({ state }).success).toBe(true);
+    }
+    expect(alerts.safeParse({ state: 'gone' }).success).toBe(false);
+    for (const severity of ['info', 'warning', 'critical']) {
+      expect(alerts.safeParse({ severity }).success).toBe(true);
+    }
+    expect(alerts.safeParse({ severity: 'fatal' }).success).toBe(false);
+    const checks = inputOf(adminContract.isolation.checks);
+    for (const list of [alerts, checks]) {
+      expect(list.safeParse({ cursor: 'c', limit: 1 }).success).toBe(true);
+      expect(list.safeParse({ limit: 100 }).success).toBe(true);
+      expect(list.safeParse({ limit: 0 }).success).toBe(false);
+      expect(list.safeParse({ limit: 101 }).success).toBe(false);
+      expect(list.safeParse({ limit: 1.5 }).success).toBe(false);
+    }
   });
 });
