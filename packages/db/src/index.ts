@@ -25,6 +25,14 @@ export {
 } from './isolation-probe.ts';
 export { processOutbox } from './outbox.ts';
 export { type AuthDb, authDb, pingDb, platformApi } from './platform-api.ts';
+// The registry lookups (TS6AS04a, part 30 4.1); `databaseUrl` and the cache seams stay internal
+// (tools import them from src/registry.ts by path), so `getTenantDb` stays the way to tenant data.
+export {
+  type ListDatabasesOptions,
+  listDatabases,
+  type TenantDatabaseIdsOptions,
+  tenantDatabaseIds,
+} from './registry.ts';
 export { isReservedSubdomain, RESERVED_SUBDOMAINS } from './reserved-subdomains.ts';
 export { normaliseHost, resolveTenant } from './resolve-tenant.ts';
 export { RESTORE_SWAP_SQL, restoreStageClear, restoreStagePut } from './restore.ts';
@@ -60,6 +68,7 @@ export {
   TRANSIENT_TABLES,
   tenantTableIssues,
 } from './tenant-tables.ts';
+export { URL_CREDENTIALS } from './url-scrub.ts';
 export {
   commitChange,
   type EventDoneOptions,

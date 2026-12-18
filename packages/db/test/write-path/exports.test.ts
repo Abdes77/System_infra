@@ -48,6 +48,9 @@ const ENTRY_FUNCTIONS = [
   'getTenantDb',
   // T01AS06: a pure check of a name against the reserved list; it reaches no database.
   'isReservedSubdomain',
+  // TS6AS04a (part 30, 4.1): the registry list through `platform_api.databases_list`, read only;
+  // it opens no tenant connection and no transaction.
+  'listDatabases',
   // TS6AS03: pure (see credentialAad).
   'loadSecretKeys',
   'markEventDone',
@@ -81,6 +84,9 @@ const ENTRY_FUNCTIONS = [
   'snapshotPlatformDb',
   'snapshotTenantDb',
   'sweepCommands',
+  // TS6AS04a: the ids of the tenant databases the role can reach (environment and registry); it
+  // reads the registry and the role's own credentials through platformApi, opens no tenant pool.
+  'tenantDatabaseIds',
   // TRST1S02 (part 38, 2.4): a pure comparison of catalog table names with the restore manifest;
   // it reaches no database.
   'tenantTableIssues',

@@ -630,6 +630,19 @@ export class SealError extends Error {
   }
 }
 
+/**
+ * A tenant database id that neither the environment of the role names nor the registry holds a
+ * credential of the role for (docs/design/part-30.md 2.2). The message names the id only: never a
+ * URL, a password or a sealed value.
+ */
+export class UnknownDatabaseError extends Error {
+  readonly code = 'UNKNOWN_DATABASE';
+  constructor(readonly databaseId: string) {
+    super(`unknown tenant database "${databaseId}"`);
+    this.name = 'UnknownDatabaseError';
+  }
+}
+
 // ---------- test helpers of @erp/db/testing (tenancy.md §9) ----------
 
 /** `platform`, the default tenant database (`tenant`), or a further one (`tenant:<id>`). */

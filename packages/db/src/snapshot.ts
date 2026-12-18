@@ -18,6 +18,7 @@ import type {
 } from './contract.ts';
 import { commandEnv, loadDbEnv } from './env.ts';
 import { databaseIdOf, type Sql } from './tenant-db.ts';
+import { scrubUrlError as scrubbed } from './url-scrub.ts';
 
 /** How a snapshot differs from the configured admin URL: its host and/or its database name. */
 export interface SnapshotOverride {
@@ -179,24 +180,6 @@ function poolFor(override: SnapshotOverride, url: string): Sql {
     byUrl.set(url, sql);
   }
   return sql;
-}
-
-/** `error` without the URL or its password in its message or stack. */
-function scrubbed(error: unknown, url: string): unknown {
-  const u = new URL(url);
-  const secrets = [u.password, decodeURIComponent(u.password)].filter((s) => s.length > 0);
-  const clean = (text: string): string => {
-    let out = text.replace(/postgres(?:ql)?:\/\/[^\s'"`]*/gi, '<url>');
-    for (const secret of secrets) out = out.split(secret).join('<secret>');
-    return out;
-  };
-  if (error instanceof Error) {
-    const message = clean(error.message);
-    if (message !== error.message) error.message = message;
-    if (error.stack) error.stack = clean(error.stack);
-    return error;
-  }
-  return new Error(clean(String(error)));
 }
 
 /**
