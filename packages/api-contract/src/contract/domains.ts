@@ -26,7 +26,7 @@ export const domainSchema = z.object({
   record: dnsRecordSchema.nullable(),
 });
 
-const hostnameInput = z.object({ hostname: z.string() });
+export const hostnameInput = z.object({ hostname: z.string() });
 
 export const domains = {
   list: procedure({ ...manage, effect: 'read' }).output(

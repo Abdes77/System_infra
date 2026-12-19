@@ -142,7 +142,7 @@ describe('the classification of the contract', () => {
       offline.devicesAll settings.module.get design.settingsGet schedule.settings.get
       schedule.slots schedule.bookings.upcoming inbox.ai.settings.get knowledge.sources.list
       knowledge.items.list knowledge.search changes.since portalSettings.get
-      portalUsers.list`.split(/\s+/);
+      portalUsers.list portalDomains.list`.split(/\s+/);
     // What costs per call: the AI, and a crawl of a website (it reads pages and asks the model).
     const spends = ['ai.ask', 'knowledge.sources.add', 'knowledge.sources.crawl'];
     for (const name of reads) expect(effectOf[name], name).toBe('read');
