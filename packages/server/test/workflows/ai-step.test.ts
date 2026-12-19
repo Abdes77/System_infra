@@ -35,10 +35,11 @@ import { reducedOutput } from '../../src/procedures/workflows.ts';
 import { testApp } from '../../src/testing.ts';
 import { aiStepHooks } from '../../src/workflows/ai-step.ts';
 import { RUN_ERROR_CODES } from '../../src/workflows/codes.ts';
+import { bindEvaluator, type StepEvaluator } from '../../src/workflows/plans.ts';
 import { principalOf } from '../../src/workflows/principal.ts';
 import { startRun, WORKFLOWS_STEP_JOB } from '../../src/workflows/runs.ts';
 import { LAST_ATTEMPT_MS } from '../../src/workflows/steps/ai.ts';
-import { WRITING_STEP_TYPES } from '../../src/workflows/steps/index.ts';
+import { runnerOf, type StepContext, WRITING_STEP_TYPES } from '../../src/workflows/steps/index.ts';
 import { setStepRuntime } from '../../src/workflows/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import {
@@ -773,6 +774,54 @@ describe('the AI step runs', () => {
       await overrideFeatures(ws.tenantId, { 'workflows.ai': true });
     }
   }, 30_000);
+});
+
+describe('the call’s abort signal', () => {
+  /** A step context as the job builds it, for a template with no placeholder. */
+  function contextOf(signal: AbortSignal, lastAttempt: boolean): StepContext {
+    const ctx = {
+      job: { tenantId: ws.tenantId, signal, lastAttempt },
+      step: aiStep(newId(), '[simple] Classify the deal.', 'verdict'),
+      features: ['workflows.core', 'workflows.ai'],
+      limits: {},
+    } as unknown as StepContext;
+    // No placeholder: the evaluator is never asked.
+    bindEvaluator(ctx, {} as StepEvaluator);
+    return ctx;
+  }
+
+  it('an attempt before the last gives the call the job’s own signal', async () => {
+    const controller = new AbortController();
+    const outcome = await runnerOf('ai')?.(contextOf(controller.signal, false));
+    expect(outcome).toMatchObject({ kind: 'done', vars: { verdict: { answer: 'Cold' } } });
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.abortSignal).toBe(controller.signal);
+  });
+
+  it('the last attempt’s signal ends with the job’s and is not the job’s alone', async () => {
+    const controller = new AbortController();
+    let seen: AbortSignal | undefined;
+    behaviour = async (input) => {
+      seen = input.abortSignal;
+      expect(seen?.aborted).toBe(false);
+      controller.abort();
+      // The job's abort reaches the call's signal while the call is running.
+      expect(seen?.aborted).toBe(true);
+      throw new ModelUnavailableError('provider', 'aborted', {
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+      });
+    };
+    await expect(runnerOf('ai')?.(contextOf(controller.signal, true))).rejects.toBeInstanceOf(
+      ModelUnavailableError,
+    );
+    expect(seen).toBeInstanceOf(AbortSignal);
+    expect(seen).not.toBe(controller.signal);
+    expect(usage).toHaveLength(1);
+    expect(metricsOf(usage[0] ?? [])).toEqual({ ai_requests: 1 });
+  });
 });
 
 describe('the runner’s constants and codes', () => {
