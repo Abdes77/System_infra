@@ -4,20 +4,15 @@
   "started_at": "2026-12-19T01:29:12Z",
   "runner": "01LiNex2QxwfZp1Nj8vDA1Zh",
   "lean": true,
-  "current": {
-    "id": "T13ES01",
-    "phase": "review",
-    "attempt": 3,
-    "base": "9d9584fde535ed5dd07b2588c5ce6523beba7ac2",
-    "issued": false,
-    "issued_at": "2026-12-19T02:09:18Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T13ES01": {
-      "status": "todo",
-      "attempts": 3
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-19T02:53:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T13ES02a": {
       "status": "todo",
@@ -69,13 +64,5 @@
     "T13ES09"
   ],
   "watchdog": "trig_01VWJsC1KvJqoAvr9HqkYnXX",
-  "runner_started_at": "2026-12-19T01:29:17Z",
-  "last_failure": {
-    "id": "T13ES01",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…der a React component, start its name with an uppercase letter.\n\nstderr | apps/client/test/search-links.test.tsx > opens a search result in the app on a plain click and leaves a ctrl-click to the browser\nAn update to SearchBox inside a test was not wrapped in act(...).\n\nWhen testing, code that causes React state updates should be wrapped into act(...):\n\nact(() => {\n  /* fire events that update state */\n});\n/* assert on the output */\n\nThis ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act\n\n ✓ |browser| apps/client/test/search-links.test.tsx (1 test) 398ms\n   ✓ opens a search result in the app on a plain click and leaves a ctrl-click to the browser 397ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/record-jobs/publish-unique.test.ts (3 tests) 2452ms\n   ✓ a unique field, from the publish to the save (3)\n     ✓ the first version of a tenant starts the check, and the mark is enforced once it is active 753ms\n     ✓ a publish that removes the mark ends the enforcement and deletes the keys 371ms\n     ✓ a publish that marks a field with duplicates ends failed; a recheck after the repair ends active 687ms\n ✓ |browser| packages/print/test/report/rtl.test.ts (5 tests) 43ms\n ✓ |node-isolated| packages/server/test/isolation/staff.test.ts (122 tests) 568ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />",
-    "log": "autobuild/logs/T13ES01.build.2.log",
-    "at": "2026-12-19T02:09:18Z"
-  }
+  "runner_started_at": "2026-12-19T01:29:17Z"
 }
