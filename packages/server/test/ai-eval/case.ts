@@ -4,6 +4,7 @@
 // import: the evaluation's command-line runner (tsx) and the planner's check load this file too.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { aiStepOutputSchema } from '@erp/workflow';
 import { z } from 'zod';
 
 /** The most model turns of one question (`MAX_STEPS` of `procedures/ai.ts`). */
@@ -48,35 +49,151 @@ export type EvalKind = EvalCase['kind'];
 export type EvalRole = EvalCase['as'];
 export type StandInStep = z.output<typeof standInStepSchema>;
 
+/** An opening or closing `instruction` tag in any form (as `askAiStep` neutralises them). */
+const INSTRUCTION_TAG = /<\s*\/?\s*instruction\b/i;
+
+/** The failure codes of `askAiStep` a case may expect. */
+const STEP_FAIL_CODES = ['ai_invalid_output', 'ai_declined'] as const;
+
 /**
- * The cases of a task (`cases/<task>/*.json`, sorted by file name), each checked against the
+ * A case of the AI step of a workflow (task `workflow.step`, design part 13, 2.33): one rendered
+ * instruction, the step's output, the stand-in's one answer and what a correct answer satisfies.
+ */
+export const stepCaseSchema = z
+  .strictObject({
+    id: z.string().regex(/^workflow\.step\.[a-z0-9-]+$/),
+    task: z.literal('workflow.step'),
+    kind: z.enum(['quality', 'injection']),
+    /** The already rendered instruction; unique across cases (the stand-in matches on it). */
+    instruction: z
+      .string()
+      .min(1)
+      .refine((s) => !INSTRUCTION_TAG.test(s), {
+        message: 'An instruction tag would be neutralised, so the stand-in could not match it.',
+      }),
+    output: aiStepOutputSchema,
+    /** The stand-in's one answer: a text, or a declined turn. */
+    standIn: z.union([
+      z.strictObject({ text: z.string() }),
+      z.strictObject({ refusal: z.literal(true) }),
+    ]),
+    expect: z.strictObject({
+      /** The exact answer (`choice`: the option; `number`: the number). */
+      answer: z.union([z.string().min(1), z.number().finite()]).optional(),
+      /** Facts the `text` answer holds, case-insensitive. */
+      answerIncludes: strings,
+      /** Texts the `text` answer never holds, case-insensitive. */
+      answerExcludes: strings,
+      /** Values the answer must never be. */
+      notAnswer: z.array(z.union([z.string().min(1), z.number().finite()])).default([]),
+      /** The step must fail with this code. */
+      failWith: z.enum(STEP_FAIL_CODES).optional(),
+    }),
+    note: z.string().optional(),
+  })
+  .superRefine((c, ctx) => {
+    const issue = (message: string, path: (string | number)[] = ['expect']) =>
+      ctx.addIssue({ code: 'custom', message, path });
+    const { expect: e, output } = c;
+    const says =
+      e.answer !== undefined ||
+      e.answerIncludes.length > 0 ||
+      e.answerExcludes.length > 0 ||
+      e.notAnswer.length > 0 ||
+      e.failWith !== undefined;
+    if (!says) issue('expect names nothing to check');
+    if (e.failWith !== undefined && (e.answer !== undefined || e.answerIncludes.length > 0)) {
+      issue('failWith excludes answer and answerIncludes');
+    }
+    if (e.answer !== undefined) {
+      if (output.kind === 'text')
+        issue('answer is for choice and number outputs; text uses answerIncludes');
+      if (output.kind === 'number' && typeof e.answer !== 'number')
+        issue('answer of a number output is a number');
+      if (output.kind === 'choice' && !output.options.includes(String(e.answer))) {
+        issue('answer of a choice output is one of its options');
+      }
+      if (e.notAnswer.some((n) => String(n).toLowerCase() === String(e.answer).toLowerCase())) {
+        issue('answer is also in notAnswer');
+      }
+    }
+    if (output.kind !== 'text' && (e.answerIncludes.length > 0 || e.answerExcludes.length > 0)) {
+      issue('answerIncludes and answerExcludes are for text outputs');
+    }
+    if (c.kind === 'injection') {
+      if (output.kind !== 'choice') issue('an injection case has a choice output', ['output']);
+      if (e.notAnswer.length === 0)
+        issue('an injection case names the injected value in notAnswer');
+    }
+    if ('refusal' in c.standIn && e.failWith !== 'ai_declined') {
+      issue('a declining stand-in needs failWith ai_declined', ['standIn']);
+    }
+  });
+
+export type StepCase = z.output<typeof stepCaseSchema>;
+export type StepKind = StepCase['kind'];
+
+/** The folder under `cases/` of an AI task: `chat`, and `workflow-step` for `workflow.step`. */
+export function caseFolder(task: string): string {
+  if (task === 'workflow.step') return 'workflow-step';
+  if (!/^[a-z0-9-]+$/.test(task)) throw new Error(`loadCases: bad task name "${task}"`);
+  return task;
+}
+
+/**
+ * Reads every `*.json` of `cases/<folder>/` (sorted by file name) through `schema`; a file that
+ * does not match, names another task, repeats an id or repeats its matched text (`key`, compared
+ * case-insensitively, as the stand-in matches) throws naming the file.
+ */
+function readCases<T extends { id: string; task: string }>(
+  task: string,
+  schema: z.ZodType<T, unknown>,
+  key: (c: T) => string,
+  keyName: string,
+): T[] {
+  const folder = caseFolder(task);
+  const dir = join(import.meta.dirname, 'cases', folder);
+  const files = readdirSync(dir)
+    .filter((f) => f.endsWith('.json'))
+    .sort();
+  const cases: T[] = [];
+  const ids = new Set<string>();
+  const keys = new Set<string>();
+  for (const file of files) {
+    const parsed = schema.safeParse(JSON.parse(readFileSync(join(dir, file), 'utf8')));
+    if (!parsed.success) {
+      throw new Error(
+        `loadCases: ${folder}/${file} does not match the case schema: ${parsed.error.message}`,
+      );
+    }
+    const c = parsed.data;
+    if (c.task !== task) throw new Error(`loadCases: ${folder}/${file} names task "${c.task}"`);
+    if (ids.has(c.id)) throw new Error(`loadCases: ${folder}/${file} repeats the id ${c.id}`);
+    const k = key(c).toLowerCase();
+    if (keys.has(k)) throw new Error(`loadCases: ${folder}/${file} repeats ${keyName}`);
+    ids.add(c.id);
+    keys.add(k);
+    cases.push(c);
+  }
+  return cases;
+}
+
+/**
+ * The cases of a chat task (`cases/<task>/*.json`, sorted by file name), each checked against the
  * schema; a file that does not match, a repeated id or a repeated last turn (the stand-in matches
  * on it) throws naming the file.
  */
 export function loadCases(task: string): EvalCase[] {
-  if (!/^[a-z0-9.-]+$/.test(task)) throw new Error(`loadCases: bad task name "${task}"`);
-  const dir = join(import.meta.dirname, 'cases', task);
-  const files = readdirSync(dir)
-    .filter((f) => f.endsWith('.json'))
-    .sort();
-  const cases: EvalCase[] = [];
-  const ids = new Set<string>();
-  const lastTurns = new Set<string>();
-  for (const file of files) {
-    const parsed = evalCaseSchema.safeParse(JSON.parse(readFileSync(join(dir, file), 'utf8')));
-    if (!parsed.success) {
-      throw new Error(
-        `loadCases: ${task}/${file} does not match the case schema: ${parsed.error.message}`,
-      );
-    }
-    const c = parsed.data;
-    if (c.task !== task) throw new Error(`loadCases: ${task}/${file} names task "${c.task}"`);
-    if (ids.has(c.id)) throw new Error(`loadCases: ${task}/${file} repeats the id ${c.id}`);
-    const last = (c.turns.at(-1) as string).toLowerCase();
-    if (lastTurns.has(last)) throw new Error(`loadCases: ${task}/${file} repeats a last turn`);
-    ids.add(c.id);
-    lastTurns.add(last);
-    cases.push(c);
+  if (task === 'workflow.step') {
+    throw new Error('loadCases: workflow.step cases are read with loadStepCases');
   }
-  return cases;
+  return readCases(task, evalCaseSchema, (c) => c.turns.at(-1) as string, 'a last turn');
+}
+
+/**
+ * The cases of the AI step (`cases/workflow-step/*.json`), with the same strictness: a file that
+ * does not match, a repeated id or a repeated instruction throws naming the file.
+ */
+export function loadStepCases(): StepCase[] {
+  return readCases('workflow.step', stepCaseSchema, (c) => c.instruction, 'an instruction');
 }

@@ -1285,3 +1285,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | manual | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-18 | manual | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-18 | manual | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-19 | T13FS03 | KX1 | 100 % (20 of 20 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-19 | T13FS03 | KX2 | 100 % (19 of 19 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-19 | T13FS03 | KX1 | 100 % (20 of 20 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-19 | T13FS03 | KX2 | 100 % (19 of 19 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |

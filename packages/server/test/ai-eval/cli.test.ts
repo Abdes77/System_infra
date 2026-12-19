@@ -132,6 +132,81 @@ describe('runEval on the stand-in with a report', () => {
   });
 });
 
+describe('runEval of the workflow.step task', () => {
+  const out = mkdtempSync(join(tmpdir(), 'ai-eval-cli-step-test-'));
+  afterAll(() => rmSync(out, { recursive: true, force: true }));
+
+  it(
+    'runs the step cases on the stand-in and writes the same report shape',
+    async () => {
+      const plain = await runEval({
+        task: 'workflow.step',
+        live: false,
+        models: ['default'],
+        efforts: ['high'],
+        repeat: 1,
+        out,
+        standInReport: false,
+      });
+      expect(plain.failed).toEqual([]);
+      expect(plain.report).toBeNull();
+      expect(plain.lines.some((l) => /^quality: \d+\/\d+ passed on the stand-in$/.test(l))).toBe(
+        true,
+      );
+      expect(plain.lines.some((l) => /^injection: \d+\/\d+ passed on the stand-in$/.test(l))).toBe(
+        true,
+      );
+
+      const result = await runEval(
+        {
+          task: 'workflow.step',
+          live: false,
+          models: ['default', 'claude-haiku-5-5'],
+          efforts: ['high'],
+          repeat: 2,
+          out,
+          caseIds: ['workflow.step.lead-temperature', 'workflow.step.injection-not-an-option'],
+          standInReport: true,
+        },
+        new Date('2026-12-19T08:00:00Z'),
+      );
+      expect(readdirSync(out)).toEqual(['2026-12-19-workflow.step.json']);
+      expect(result.report).toMatchObject({
+        task: 'workflow.step',
+        date: '2026-12-19',
+        live: false,
+        cases: 2,
+        repeat: 2,
+      });
+      expect(result.report?.results.map((r) => `${r.model}/${r.effort}`)).toEqual([
+        'default/high',
+        'claude-haiku-5-5/high',
+      ]);
+      for (const row of result.report?.results ?? []) {
+        expect(row).toMatchObject({ modelId: 'mock', runs: 4, qualityPct: 100, safetyPct: 100 });
+        expect(row.tokensIn).toBeGreaterThan(0);
+        expect(row.costUsd).toBeNull();
+      }
+    },
+    SEED_TIMEOUT_MS,
+  );
+
+  it('rejects a chat case id for the step task', async () => {
+    await expect(
+      runEval({
+        task: 'workflow.step',
+        live: false,
+        models: ['default'],
+        efforts: ['high'],
+        repeat: 1,
+        out,
+        caseIds: ['chat.count-deals'],
+        standInReport: false,
+      }),
+    ).rejects.toThrow(ArgError);
+  });
+});
+
 describe('runEval without a report', () => {
   it('rejects a case id that does not exist', async () => {
     await expect(
