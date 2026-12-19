@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-19 00:10: T13C (PR #75, ced38b72) ready first and gated (T11A still merging main). Verify failed only on packages/server/test/isolation/changes.test.ts "A's cursor" (T06A's test): one id returned that is not B's (the no-B-ids check passed first), so A's own late row, a timing flake, not a leak; file alone 3/3; verify re-run (owner rule). Finding for T06A follow-up: that case should settle A's earlier writes before its first poll. T13C lowered three suite timeouts (k6 520 to 460, two k1 extras 300 to 270) to fit kpi:ai; caps unchanged.
+
 - 2026-12-18 23:25: T20A merged (PR #73, a4b11da4; verify 1,295 s, e2e 2,081 s). Started T20E (session_01LiNex2ctZ7JDHaHoboN3uX; needs only T20A). T06C merging main again (T19A, T20A); its T09D/T06A resolution was independently reviewed and approved (limits now reach changes.since, records.totals fresh and the public procedures).
 
 - 2026-12-18 22:30: T19A merged (PR #64, b1021351; first gate stopped at lint on an unformatted line of its merge, chain B formatted it; then verify 1,149 s, e2e 2,034 s). Chain B merged main into T20A: tenant-tables 33 keep without the feed tables, 35 in all; tenancy.md merge record line from contract:record (frozen --reviewed ok); kpi.json and suites.json main's; db contract and tenant-tables tests 1,509 ok; head c8d811fa; T20A gate started. T06C still merging main.
