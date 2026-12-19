@@ -6,6 +6,54 @@
     "intro": "Enter this code to sign in. It is valid for {{minutes}} minutes.",
     "ignore": "If you did not ask to sign in, you can ignore this email."
   },
+  "passwordCode": {
+    "subject": "Your code to set a password: {{code}}",
+    "preview": "Your code to set a password is {{code}}",
+    "heading": "Set your password",
+    "intro": "Enter this code to set your password. It is valid for {{minutes}} minutes.",
+    "sessions": "Setting a password signs you out on every device; sign in again afterwards.",
+    "ignore": "If you did not ask to set a password, you can ignore this email: nothing changes."
+  },
+  "securityNotice": {
+    "notYou": "If this was not you, sign in with an emailed code, check how you sign in in your account settings, and contact support.",
+    "reason": "You get this email because it concerns how you sign in. It cannot be turned off.",
+    "passwordSet": {
+      "subject": "A password was set for your account",
+      "preview": "Your password was set at {{at}}",
+      "heading": "Your password was set",
+      "intro": "A password was set for your account at {{at}}, with a code sent to this address. You were signed out on every device."
+    },
+    "authenticatorAdded": {
+      "subject": "An authenticator app was added to your account",
+      "preview": "An authenticator app was added at {{at}}",
+      "heading": "An authenticator app was added",
+      "intro": "An authenticator app was added to your account at {{at}}. From now on, signing in also asks for its code."
+    },
+    "authenticatorRemoved": {
+      "subject": "The authenticator app was removed from your account",
+      "preview": "The authenticator app was removed at {{at}}",
+      "heading": "The authenticator app was removed",
+      "intro": "The authenticator app was removed from your account at {{at}}. Signing in no longer asks for its code."
+    },
+    "authenticatorRemovedBySupport": {
+      "subject": "Support removed the authenticator app from your account",
+      "preview": "Support removed the authenticator app at {{at}}",
+      "heading": "Support removed the authenticator app",
+      "intro": "At your request, our support team removed the authenticator app from your account at {{at}}. Signing in no longer asks for its code; add one again in your account settings."
+    },
+    "passkeyAdded": {
+      "subject": "A passkey was added to your account",
+      "preview": "A passkey was added at {{at}}",
+      "heading": "A passkey was added",
+      "intro": "A passkey was added to your account at {{at}}. It can now be used to sign in."
+    },
+    "passkeyRemoved": {
+      "subject": "A passkey was removed from your account",
+      "preview": "A passkey was removed at {{at}}",
+      "heading": "A passkey was removed",
+      "intro": "A passkey was removed from your account at {{at}}. It can no longer be used to sign in."
+    }
+  },
   "invitation": {
     "subject": "{{inviter}} invited you to {{organization}}",
     "preview": "Join {{organization}}",

@@ -172,6 +172,7 @@ describe('the gate', () => {
       'plans.setFeature',
       'plans.setLimit',
       'recordStorage.tenant',
+      'signin.authenticatorRemove',
       'staff.me',
       'staff.settingPresets.assign',
       'staff.settingPresets.list',

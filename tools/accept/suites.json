@@ -243,7 +243,7 @@
       "id": "S093:test:e2e-e2e/extras/puck.spec.ts",
       "command": "pnpm test:e2e e2e/extras/puck.spec.ts",
       "step": "S093",
-      "timeout": 215,
+      "timeout": 165,
       "extras": true
     },
     {
@@ -264,7 +264,7 @@
       "id": "S094:test:e2e-e2e/extras/admin-audit-usage.spec.ts",
       "command": "pnpm test:e2e e2e/extras/admin-audit-usage.spec.ts",
       "step": "S094",
-      "timeout": 215,
+      "timeout": 165,
       "extras": true
     },
     {
@@ -285,7 +285,7 @@
       "id": "S095:test:e2e-e2e/extras/csv.spec.ts",
       "command": "pnpm test:e2e e2e/extras/csv.spec.ts",
       "step": "S095",
-      "timeout": 215,
+      "timeout": 165,
       "extras": true
     },
     {
@@ -335,7 +335,7 @@
       "id": "S097:kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S097",
-      "timeout": 270,
+      "timeout": 220,
       "extras": true,
       "kpi": "K1"
     },
@@ -371,7 +371,7 @@
       "id": "S098:test:e2e-e2e/extras/pdf.spec.ts",
       "command": "pnpm test:e2e e2e/extras/pdf.spec.ts",
       "step": "S098",
-      "timeout": 215,
+      "timeout": 165,
       "extras": true
     },
     {
@@ -392,7 +392,7 @@
       "id": "S099:kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S099",
-      "timeout": 270,
+      "timeout": 220,
       "extras": true,
       "kpi": "K1"
     },
@@ -479,6 +479,30 @@
       "command": "ERP_KW=1 pnpm test packages/server/test/workflows/leak.test.ts packages/server/test/workflows/exactly-once.test.ts packages/server/test/workflows/latency.test.ts packages/server/test/workflows/triggers.test.ts packages/server/test/workflows/flow.test.ts packages/server/test/procedures/workflows.test.ts",
       "step": "T08ES15",
       "timeout": 360
+    },
+    {
+      "id": "signin:takeover",
+      "command": "pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts",
+      "step": "T05S13",
+      "timeout": 75
+    },
+    {
+      "id": "signin:routes",
+      "command": "pnpm test packages/server/test/auth/signin-routes.test.ts",
+      "step": "T05S03b",
+      "timeout": 75
+    },
+    {
+      "id": "signin:existing-sessions",
+      "command": "pnpm test packages/server/test/auth/signin-existing-sessions.test.ts",
+      "step": "T05S04",
+      "timeout": 75
+    },
+    {
+      "id": "signin:library-facts",
+      "command": "pnpm test packages/server/test/auth/signin-library-facts.test.ts",
+      "step": "T05S01",
+      "timeout": 75
     },
     {
       "id": "script-sandbox:compile",

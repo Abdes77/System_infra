@@ -548,6 +548,17 @@ const support = {
     .output(z.object({ url: z.string() })),
 };
 
+const signin = {
+  /**
+   * Removes the authenticator of a member of the tenant who lost it and their backup codes
+   * (docs/design/part-05.md 2.10, "Recovery"): ends the person's sessions, writes the staff audit
+   * row and emails the person. `removed` is false when the person had no authenticator.
+   */
+  authenticatorRemove: adminProcedure('tenants.write')
+    .input(z.object({ tenantId: z.string(), userId: z.string() }))
+    .output(z.object({ removed: z.boolean(), sessionsEnded: z.number().int() })),
+};
+
 /** One row of a tenant's audit log, as staff see it: record values are removed from `detail`. */
 export const auditEntrySchema = z.object({
   id: z.string(),
@@ -1391,6 +1402,7 @@ export const adminContract = {
   tenantConfig,
   overrides,
   support,
+  signin,
   audit,
   usage,
   recordStorage,

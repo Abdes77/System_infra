@@ -196,6 +196,8 @@ describe('the keyed functions of the tenant sign-in tables (F-01, part 1b)', () 
       expect(dynamic).toEqual([]);
     });
 
+    // And the 14 of migration 0501 (T05S02, the sign-in methods): 54. The title stays as the
+    // test-count baseline names it.
     it('with part 1a and 0108 the family holds 40 distinct auth_* functions, each executable by erp_client', async () => {
       const rows = await sql(
         `select p.proname::text as name, p.prosecdef as definer,
@@ -203,8 +205,8 @@ describe('the keyed functions of the tenant sign-in tables (F-01, part 1b)', () 
            from pg_proc p join pg_namespace n on n.oid = p.pronamespace
           where n.nspname = 'platform_api' and p.proname ~ '^auth_'`,
       );
-      expect(rows).toHaveLength(40);
-      expect(new Set(rows.map((r) => r.name)).size).toBe(40);
+      expect(rows).toHaveLength(54);
+      expect(new Set(rows.map((r) => r.name)).size).toBe(54);
       expect(rows.filter((r) => r.definer !== true || r.client !== true)).toEqual([]);
     });
   });

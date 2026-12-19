@@ -2780,6 +2780,60 @@ For the chain session: this track settles the FINDINGS lines of 10 December 2026
 
 Owed reviews: `packages/server/test/isolation/world.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/permissions/support.ts` (TVSPS05, kept by TVSPS05a), `packages/permissions/test/matrix/part-03.test.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/email/tenant-support.ts` (TVSPS05a), `docs/DECISIONS.md` (named in TVSPS02's line; a document, no review needed)
 
+## Final build, track T05
+
+Every sign-in method: password, authenticator (totp), passkey, Google and Microsoft, the tenant's
+sign-in policy, the session rule and the carried hand-off proof. Readings come from
+`autobuild/reports/T05S15.md`, `docs/acceptance/suites.json`, `autobuild/kpi.json` and
+`docs/KPI_LOG.md` (entries of 18 December 2026); nothing was measured for this section. The
+description of what was built is in `docs/ARCHITECTURE.md`, "Every sign-in method (track T05)".
+
+### KPIs
+
+| ID | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks over at least 40 cases | 0 leaks: 1,635 cases, 0 failed; tenant tables covered 66 of 66, procedures 138 of 138, jobs 33 of 33 | pass |
+| K2 | 100% of at least 500 cases | 100%: 12,134 of 12,134 matrix cases pass | pass |
+| K3 | list p95 at most 300 ms, grouped total at most 1,000 ms | list p95 36.1 ms, grouped total 455.5 ms; 2,000,000 records in the split layout, index ready (3 of 3 fields); against the base commit one round had a ratio of 1.091 (worse), the repeat 1.036 (not worse); absolute targets met in both | pass |
+| K4 | 0 failed of at least 5,000; 0 jobs lost or run twice | 0 failed of 5,111 requests; old browser session kept working; 1,534 events, 0 lost, 0 twice. The rehearsal builds old and new code from the same tree: it shows only that no request fails during the upgrade, not that old code runs on the new database (that is `packages/db/test/signin-release-order.test.ts`) | pass |
+| K5 | signup at most 60 s, provisioning at most 5 s | signup 4.11 s, provisioning 0.75 s | pass |
+| K6 | navigation p95 at most 150 ms, shell at most 350 kB gzip | navigation p95 45.7 ms, shell 298.95 kB gzip | pass |
+| K7 | 100% of fixtures | 100%: 68 of 68 | pass |
+| KA (`pnpm test:e2e`) | 100% pass | 184 passed, 0 failed, 0 flaky, 0 skipped (1,961.7 s) | pass |
+| KB (`pnpm test:a11y`) | 100% pass, no serious finding | 29 passed, 0 failed (342.1 s) | pass |
+| KS1 | split under load: 0 failed, no mismatch | not rerun by this track's gate; last recorded reading (`rehearse:split`, 10 December 2026, track T02B) pass, 277.8 s | not measured by T05 |
+| KS2 | split of 2,000,000 records in at most 20 min, lock at most 500 ms | 3.0 min, longest lock 4 ms, 1,001 tenants moved (T05S15, `docs/KPI_LOG.md`) | pass |
+| KS3 | refusal within 100 ms, stop within 2.5 s | not rerun by this track's gate; last recorded reading (`records:slow`, 12 December 2026) pass | not measured by T05 |
+| KS4 | recorded, no target | not rerun by this track's gate; last recorded reading of 10 December 2026 in `docs/KPI_LOG.md` | not measured by T05 |
+
+Other suites of T05S15's gate (`docs/acceptance/suites.json`): `verify` pass (744.9 s; 917 files,
+32,958 tests passed), `frozen:reviewed` pass, `e2e-gate:reviewed` pass, `signin:takeover` pass
+(19.4 s), `signin:routes` pass (13.5 s), `signin:existing-sessions` pass (13.8 s),
+`signin:library-facts` pass (14.2 s).
+
+### Library facts that failed, and the fallbacks
+
+Of the 16 facts of `docs/research/sign-in-methods.md`, 15 hold. L10 failed: Better Auth's built-in
+Microsoft provider only decodes the identity token in the code flow and does not check the token's
+signature or that its issuer names its `tid`, so a forged token signed in. Fallback built: a
+`genericOAuth` provider `microsoft` with fixed addresses under `MICROSOFT_AUTHORITY` and our own
+`getUserInfo` that verifies the token (keys, audience, issuer). Google works through the library as
+designed. The threat-model pass (T05S14a) found four findings, all repaired and tested by T05S14b
+(a switched-off method now ends sessions proven only by it at their next request; the founder's
+proof; the timing of the password-reset answer; a `createSession` field on the staff passkey route).
+
+### Not verified
+
+- The live Google and Microsoft sign-in checks (no accounts): `docs/HUMAN_TODO.md` items 2.T05-1,
+  2.T05-2 (registrations), 5.T05-1 (variables), 9.T05-1 and 9.T05-2 (the live checks, from T05S13).
+- Passkeys on real devices (a phone and a laptop; the tests use a software authenticator and
+  Chromium's virtual one): item 12.T05-1 and 9.T05-1.
+- Switching the methods on in production: item 12.T05-1. Notes on `AUTH_SECRET` and `APP_DOMAIN`:
+  items 11.T05-1 and 11.T05-2.
+- No sign-in screen exists: the screens and their browser specs wait for the owner's mockups
+  (`autobuild/UI_DEFERRED.md`, the T05 rows); the procedures and routes they call are tested at API
+  level.
+
 ## Final build, track T19A
 
 Track T19A builds what runs a staff script, without any screen: `@erp/script-sdk` (types, four type-checked examples, the runtime files `core.mjs`, `worker.mjs`, `node.mjs`), `@erp/script-sandbox` (the compiler on `@swc/core`, the limits, `sandboxFromEnv` with the kinds `unavailable`, `local` and `cloudflare`, the local stand-in, the Cloudflare adapter), the two Cloudflare Workers `dispatch.mjs` and `outbound.mjs` in `tools/script-sandbox/cloudflare/`, a fake dispatch server for tests, six platform tables and two `platform_api` functions (migrations 1900 and 1901), `tenant.script_invocations` (1910), the import rules, the suites `script-sandbox:compile` and `script-sandbox:limits` and `pnpm test:live scripts`. The sections "Staff scripts" of `docs/ARCHITECTURE.md` and "Write and run a script locally" of `docs/HOWTO.md` describe it.
