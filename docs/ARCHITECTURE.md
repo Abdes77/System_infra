@@ -28,6 +28,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/jobs` | the job registry, queueing, dispatcher, runner, schedules, rebuild, drain pass and worker loop (track T02A, section 20) | server |
 | `packages/regions` | signed messages between the control plane and the regions (track TS7D, design part 31, 2.21): `signEnvelope` and `verifyEnvelope` (with `expectFrom`), `sendEnvelope`, `readLimited`, `MemorySeenStore`, `generateKeyPair`, `loadPrivateKey`, `loadPublicKeys`, `pnpm regions:keygen`; `tenantId` is null for a region-wide message | server (nothing imports it until TS7E) |
 | `apps/worker` | the client job worker, `pnpm worker`; the staff worker is `apps/admin/server/worker.ts` (track T02A, section 20.7) | a long-running Node process |
+| `packages/script-sdk`, `packages/script-sandbox` | the types a staff script is written against and the runtime files that run it (`script-sdk`); the script compiler, the run limits and the sandboxes, local and Cloudflare (`script-sandbox`) (track T19A, "Staff scripts" below) | types: both; `script-sdk/runtime` and `script-sandbox`: server only |
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
 
 ## 2. Dependency rules
@@ -105,6 +106,11 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/einvoice` imports nothing and has no dependency; only `server` may import it; it is server-only,
   so, like `egress`, `apps/client` and `apps/admin` may not (`serverOnly` in `.dependency-cruiser.cjs`,
   track T15X); no package imports it yet (track T15S is the first).
+- `@erp/script-sdk` imports no workspace package; any folder may import its types (`import type ... from
+  '@erp/script-sdk'`); only `packages/script-sandbox` imports its runtime (`@erp/script-sdk/runtime` and the
+  files of `packages/script-sdk/runtime/`; the named rule `script-sdk-runtime-only-sandbox`). Only `packages/server`
+  and `packages/server-admin` import `@erp/script-sandbox`; `@erp/script-sandbox/testing` (the local stand-in) only
+  tests and development tools; `child_process` is used only in `packages/script-sandbox/src/local.ts` (track T19A).
 - `packages/ai-evals` is the AI evaluation toolkit: it imports only `@erp/print/html` (for escaping in its
   HTML report) and the `ai` and `zod` packages, and no other workspace package, no database and no
   network; it is server-only like `egress` (`serverOnly` in `.dependency-cruiser.cjs`, track TEVL).
@@ -226,6 +232,12 @@ times. A partial unique index `tenant_restore_runs_open_idx` allows one open run
 `erp_admin` holds `select, insert, update`, `erp_client` nothing; `deleteTenant` removes the
 tenant's rows and refuses (`restore_open`) while a run is open.
 
+Track T19A (part 19): six platform tables (migration `1900_scripts.sql`): `platform.scripts`,
+`platform.script_versions`, `platform.script_tenant_policy`, `platform.script_settings`,
+`platform.script_deployments` and `platform.script_operations`; written by the staff API only. Section
+"Staff scripts" says what each holds. Migrations `1901_script_api.sql` (two functions of `platform_api`) and
+`tenant/1910_script_invocations.sql` (`tenant.script_invocations`) go with them.
+
 ### Narrow functions (`platform_api`, `SECURITY DEFINER`, fixed `search_path`)
 
 The whole list the client role may execute. Arguments are named `p_<name>` in SQL (a plain
@@ -305,6 +317,10 @@ Functions added by track T01A (design part 1, sections 2 and 3.1; each `SECURITY
   `docs/THREAT_MODEL.md`, rows CF-1 to CF-9, pinned by
   `packages/server/test/isolation/client-functions.test.ts`.
 
+Track T19A: `platform_api.script_run_target(tenantId, scriptId, key)` and
+`platform_api.scripts_of_tenant(tenantId)` (migration `1901_script_api.sql`) are the tenant side's only reads of
+scripts; neither returns code.
+
 ### Tenant tables (`tenant`)
 
 Every table has `tenant_id uuid` as the first primary-key column, row-level security enabled
@@ -376,6 +392,9 @@ not the call's (`wrong_tenant`). Rows travel as `jsonb` from `to_jsonb` on the s
 `jsonb_populate_recordset` live and are never parsed in JavaScript, so big integers, numerics,
 times, `bytea` and JSON keep their exact value. `packages/db/test/restore/functions.test.ts`
 proves the refusals and a round trip of every column type.
+
+Track T19A: `tenant.script_invocations` (migration `1910_script_invocations.sql`) holds one row per run of a
+staff script, written through `commitChange`.
 
 ### IDs, money, time
 
@@ -1646,6 +1665,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `push` (feature `notifications.push`) | `subscribe`, `unsubscribe` (the caller's own devices only; an endpoint is stored only on a host of `PUSH_HOSTS` whose addresses are public, else `VALIDATION` code `push_host`, and only with the VAPID variables set, else `push_off`; an endpoint another member registered moves to the caller; a support session is refused with `FORBIDDEN`) |
 | `comments` (feature `records.comments`) | `list`, `create`, `edit`, `remove` (only when the record store's `get` answers the record for the caller, else `NOT_FOUND`; `edit` by the author, `remove` by the author or grant `customize`; a support session writes nothing) |
 | `billing` (lock-exempt) | `status`, `portal` |
+| `changes` (feature `changes.feed`, no grant) | `since` (track T06A, docs/design/part-06.md 2.2, 2.5, 4.1: `{ cursor }`, at most 120 characters; answers `cursor`, `reset`, `all`, `types` (per record type the caller may read, the changed ids `getMany` of the caller's own store returned, at most 200, with `partial`), `subjects`, `permissionsVersion`, `configVersion` and `pollSeconds`; `packages/server/src/feed/`) |
 | `connections` (feature `connectors.core`, grant `config.edit.workflows`) | `types`, `list`, `create`, `update`, `remove`, `test`, `calls` |
 | `connections` (feature `connectors.oauth`, grant `config.edit.workflows`) | `oauth.start`, `oauth.status` (track TOAU, TOAUS04: `oauth.start` takes `connectionId` and answers `{ url }`, the vendor's authorize URL with PKCE S256 and a one-time state whose SHA-256 alone is stored in `platform.oauth_states` with the verifier, the starter and the request's host sealed for that hash; `NOT_FOUND` for no connection of the tenant, `VALIDATION` at `connectionId`: `oauth_off`, `oauth_flow`, `connector_off` (also `connectors.core` or the connector's own key off), `connection_disabled`, `oauth_not_configured`, `secrets_unavailable`, `oauth_state_limit`; `oauth.status` answers `oauth`, `flow`, `connected`, `expiresAt`, `scopes`, `connectedAt`, `refreshedAt`, `refreshFailedAt`, `refreshFailedCode`, never a token) |
 | `workflows` (feature `workflows.core`, grant `config.edit.workflows`) | `check` (`id`, `body`; `{ issues, features }`) |
@@ -1677,6 +1697,8 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `workflows` (feature `workflows.core`, any member) | `start` (`workflowId`, `recordId?`, `commandId`; `{ runId }`) |
 | `approvals` (feature `workflows.approvals`, any member) | `list`, `get`, `decide` |
 | `workflowHooks` (feature `workflows.incoming`, grant `config.edit.workflows`) | `list`, `create`, `rotate`, `remove` |
+| `portalSettings` (feature `portal`, grant `manageMembers`) | `get`, `set` (T20AS11, design part 20 4.4: the tenant's customer portal on or off, its title and session limits; `set` is one `commitChange` with a `version` check (0 = no row), shorter limits cut existing sessions and `enabled: false` deletes every portal session and code of the tenant) |
+| `portalUsers` (feature `portal`, grant `manageMembers`) | `list`, `invite`, `update`, `disable`, `enable`, `remove`, `resendInvitation`, `sessionsEnd` (T20AS12, design part 20 2.6, 4.4: the people outside the workspace invited to its customer portal; each write is one `commitChange` whose audit detail and payload `{ portalUserId }` never hold an address; a disabled, removed or re-addressed user loses every session and code in the same transaction; the linked record is read through the caller's own store; the invitation is sent in the request, at most 5 to a user in 24 hours) |
 
 The theme (T04S21, design part 4, 2.11 and 2.12): `brandingOf` (`packages/server/src/branding.ts`)
 gives the host's tenant's name, short name, logo, colours and icons from its published theme
@@ -1703,6 +1725,19 @@ The client app calls the API with one oRPC client, `api` in `apps/client/src/api
 Compatibility (S078): `pnpm contract:export` writes `contracts/<date>-<buildId>.json`;
 `pnpm check:contract` fails when the current contract removes or renames a procedure or
 field, or adds a required input, relative to any export of the last 30 days.
+
+Public API (track T09D): a procedure whose meta has `publicApi: true` is public; the rule (scope
+`tenant`, no `grant`, not `lockExempt`) is in `packages/api-contract/src/meta.ts`. `src/public.ts`
+holds `PUBLIC_API_VERSION` (`v1`), `publicPaths` (the dotted paths of the marked procedures) and
+`publicContract` (the contract cut down to them, with the same leaf objects). The check `public-api`
+(`tools/checks/public-api.mjs`) fails on a mark that breaks the rule, on a committed document that
+differs from the generated one, and on a path that is not `POST /<group>/<name>`. `pnpm api:openapi`
+(`tools/api/openapi.mjs`, `@orpc/openapi`) writes `packages/api-contract/openapi/v1.json`. The route
+`GET /api/v1/openapi.json` (`packages/server/src/routes/openapi.ts`, stage `open`) serves it,
+imported through the subpath `@erp/api-contract/openapi/v1.json`, never from the package index.
+`pnpm contract:export` also writes `contracts/<date>-<build id>-public.json`, and `pnpm check:contract`
+keeps the public procedures for 365 days from such an export. The feature key is `api.keys`; the keys
+and the `/api/v1` handler come with track T09A. Policy for callers: `docs/API.md`.
 
 Track T07A adds three feature keys, `notifications.inbox`, `notifications.email` and `notifications.push`: all off, in no plan until the owner decides (`docs/HUMAN_TODO.md`, T07AS15). The rows of `notifications`, `people` and `push` above were added by the procedure steps; section 23 describes them.
 
@@ -2304,6 +2339,7 @@ screens that call these are deferred (`autobuild/UI_DEFERRED.md`).
 - **API compatibility.** `pnpm contract:export` writes `contracts/<date>-<build id>.json` and
   `…-admin.json`; `pnpm check` (contract) compares the current contracts with every export of
   the last 30 days (section 10).
+  `-public.json` exports hold the public procedures and are compared for 365 days (section 10).
 
 ## 15. Migrations and rehearsals
 
@@ -4968,6 +5004,184 @@ This section supersedes the "about three minutes" row of `pnpm verify` in the co
 - **`tools/test/under-load.mjs`.** Runs one named test again and again while typecheck, lint, check and the whole vitest suite run beside it, and counts a run only when the test passes in under 5,000 ms (KVSP3); tests in `tools/test/under-load.test.ts`.
 - **The licence check's engine.** `tools/checks/licences.mjs` reads every installed package from one `pnpm ls -r --depth Infinity --parseable` pass and follows `dependencies`, optional dependencies and peers from each workspace project (the proof is in `docs/DECISIONS.md`, TVSPS03); results are cached in `node_modules/.cache/erp-licences`.
 
+## Staff scripts: sandbox, SDK and tables (track T19A)
+
+Track T19A builds what runs a staff script: the types authors use, the runtime, the compiler, two sandboxes and the
+tables. It builds no screen and no staff procedure (those are T19B and T19C). Where the code differs from
+`docs/design/part-19.md`, this section follows the code.
+
+**Packages.** `packages/script-sdk` holds the types (`src/index.ts`: `SDK_VERSION`, `Json`, `ScriptApiError`, the
+context), the four example scripts in `examples/` (type-checked by `pnpm typecheck`), `src/runtime.ts` (`runtimeFiles()`)
+and the runtime files in `runtime/`. `packages/script-sandbox` holds `compileScript`, the limits, `sandboxFromEnv`, the
+local and Cloudflare sandboxes and, at `./testing`, the stand-in for tests. The dependency rules are in section 2.
+
+**The runtime.** `runtime/core.mjs` is plain JavaScript used by both sandboxes, so a test against the stand-in tests the
+code that runs at Cloudflare. It builds `ctx`, wraps `fetch` (the fetch guard: only the run's API base is reachable,
+every call is counted, `redirect: 'manual'` and any 3xx or opaque redirect answer is refused, a call after the run ended
+is refused), captures `console.*` and `ctx.log`, enforces the output size and loads the script with the literal
+`await import('./script.mjs')`. `worker.mjs` is the Workers entry; `node.mjs` the stand-in's entry (one JSON request on
+standard input, one JSON answer on standard output; invalid input answers `bad_request`). `core.d.mts` declares the
+exports of `core.mjs` for TypeScript tests; it is types only and is never uploaded. `worker.mjs` runs one run at a time
+per isolate: a run holds the isolate until it settles or until its `wallMs` plus 1 s has passed (not an endless queue).
+When runs overlap, `core.mjs` restores the global `fetch` and the console only if they still hold its own guard and log
+capture. Module state of an isolate persists between runs of one script version, so nothing secret is kept in it.
+
+**Limits** (`src/limits.ts`): defaults `cpuMs` 200, `wallMs` 10,000, `calls` 50; ceilings 5,000, 15,000 and 200
+(`effectiveLimits` clamps what a version stores); fixed: 128 MB memory, 1 MB input and output, 200 log lines of at most 2
+kB and 16 kB in all, source 100 kB, compiled 200 kB. A run's end is `ok`, `error`, `timeout` or `limit`; limit codes
+include `limit_calls`, `limit_memory` and `output_too_large`.
+
+**The compiler** (`compileScript`, `@swc/core`): refuses with diagnostics `import_not_allowed` (any import but `import type
+... from '@erp/script-sdk'`), `dynamic_import` (`import()`, `require(`), `export_shape` (anything but one `export default`
+of a function), `eval_not_allowed` (`eval`, `Function`), `too_large`, and `syntax` for a parse error; then transforms to
+ES2022. Line and column of each diagnostic are 1-based and counted in UTF-16 code units, for syntax errors too. No type
+check at publish.
+
+**`sandboxFromEnv`** picks one of three kinds from `SCRIPT_SANDBOX`: unset gives `unavailable` (every call fails with
+`SandboxUnavailableError`, code `sandbox_unavailable`: fail closed); `local` gives the stand-in and throws
+`ScriptSandboxConfigError` unless `APP_ENV` is `development` or `test` and `VERCEL_ENV` is unset or `development`;
+`cloudflare` gives the adapter and checks its five variables at the first use, not at construction. An unknown value
+throws. The local stand-in writes `core.mjs`, `node.mjs` and `script.mjs` under `SCRIPT_SANDBOX_DIR/<name>/` and spawns
+Node with the permission flag, `--allow-fs-read` for that folder, a 128 MB heap and a wall-clock kill; it is not a
+security boundary.
+
+**The Cloudflare adapter** (`src/cloudflare.ts`) uploads a version with a PUT to
+`/accounts/<id>/workers/dispatch/namespaces/<namespace>/scripts/<name>` (multipart: `metadata`, `worker.mjs`, `core.mjs`,
+`script.mjs`; Logs and Logpush off), removes it with DELETE (404 is success) and sends each run, signed with
+`SCRIPT_DISPATCH_SECRET` (`x-erp-dispatch`, the format of the webhook signature), to the dispatch Worker. Redirects are
+never followed; 5xx, 429 and network failures are `SandboxUnavailableError`. The Worker sources are in
+`tools/script-sandbox/cloudflare/`: `dispatch.mjs` (checks size and signature, then runs the user Worker with the run's
+limits) and `outbound.mjs` (lets a script reach only its run's own API host); the owner deploys both
+(`docs/HUMAN_TODO.md`, 9.T19A-2). Tests use `packages/script-sandbox/test/fake-dispatch.ts`.
+
+**Tables.** `platform.scripts` and `platform.script_versions` hold scripts and their immutable versions;
+`platform.script_tenant_policy` the per-tenant rules; `platform.script_settings` the platform-wide settings (no tenant
+column); `platform.script_deployments` where a version is deployed; `platform.script_operations` the staff operations
+log. The tenant side reads them only through `platform_api.script_run_target(tenantId, scriptId, key)` and
+`platform_api.scripts_of_tenant(tenantId)`, which never return code. `tenant.script_invocations` holds one row per run; a
+run token (`erps1_...`) is kept as a hash on that row and dies with the run.
+
+**For T19B (hosting the staff side).** `@swc/core` is a native package: a hosted bundle of `@erp/script-sandbox` must keep
+it external (installed beside the bundle, not inlined). `runtimeFiles()` reads the files of `packages/script-sdk/runtime/`
+from next to the package at run time: a bundle must ship those files with it.
+
+Proof: `pnpm test packages/script-sdk packages/script-sandbox tools/script-sandbox` (10.8 s), the suites
+`script-sandbox:compile` and `script-sandbox:limits`, and `pnpm test:live scripts` (needs a Cloudflare account).
+
+## Live updates: the change feed (track T06A)
+
+With the feature key `changes.feed` a browser hears of other people's changes within about 15
+seconds, without a reload and without a read of the tenant database on an idle poll. The key is
+off, in no plan; with it off nothing described here runs in the browser. The tables and the write
+are always there (the log is written for every tenant, so switching the key on needs no backfill).
+
+**Tables (migration `0600_change_feed`).**
+- `tenant.change_log`: one row per record change (`created`, `updated`, `deleted`, `restored`;
+  type id, record id, `version`) or per subject (`kind = 'subject'`, a `subject` text of the form
+  `^[a-z][a-z0-9_.]{0,39}$`, optional `user_id`), with `txid` (the writing transaction's number) and
+  `at`. Never a field value. It is a ring of 16 list partitions in schema `feed_part`, chosen by
+  `feed_part` slot = day number mod 16 (column `slot`, default from the clock). Primary key
+  `(tenant_id, slot, id)`, protected with `tenant_fn.protect`; `erp_client` and `erp_admin` can
+  insert and select, never update or delete.
+- `feed.ticks` (`slot` = hour number mod 4, `txid`, `tenant_id`, `at`): one row per committed
+  change of a tenant, in 4 partitions. It has no tenant-isolating row-level security on reading, on
+  purpose: the process reads the heads of every tenant of a database in one statement with no
+  tenant set (`readFeedHeads`), which is what keeps an idle poll free of tenant statements. It holds
+  only tenant ids and transaction numbers, so a reader learns that a tenant wrote, never what.
+  Row-level security applies to inserting: a row must name the caller's own tenant, the
+  transaction's own `txid` and the current slot, so a tenant cannot forge another's tick.
+  Pinned by the K1 cases of `packages/server/test/isolation/changes.test.ts`, and recorded as
+  FD-1 to FD-8 in `docs/THREAT_MODEL.md`.
+- `tenant.change_feed_epoch` (one row per tenant, `epoch` starting at 1): written only by the
+  migrator role through `commitChange` (`bumpFeedEpoch`); clients cannot write it.
+- `feed.expire()` (security definer, `lock_timeout` 1 s) empties the two slots ahead of today
+  (log) and of this hour (ticks), so the ring keeps 14 days of log and 2 hours of ticks. The
+  job `feedExpireJob` (`packages/server/src/feed/expire-job.ts`, in `jobs` of
+  `packages/server/src/cron.ts`) runs it every 10 minutes.
+
+**Writing.** `writeFeed` in `packages/db/src/write-path.ts` runs inside `commitChange`, after
+`writeOutbox`, in the same transaction, and writes the record rows of events whose topic is
+`record.created|updated|deleted|restored` and whose payload carries the UUID strings `typeId` and
+`id`, one row per event with a `feed: { subject, userId? }`, and exactly one `feed.ticks` row, in
+one statement. A malformed `feed` throws `InvalidChangeError` and nothing is stored. Nothing else
+writes either table.
+
+**Reading and the epoch** (`packages/db/src/change-feed.ts`). `readChanges` reads the rows of a
+tenant above a transaction number (at most `FEED_ROW_LIMIT` 2,000), `readFeedHeads` reads the
+ticks of a whole database with no tenant set, `bumpFeedEpoch(tenantId)` raises the epoch. After
+every restore or failover `pnpm feed:reset -- --all` bumps every tenant's epoch
+(`tools/db/feed-reset.mjs`; `pnpm rehearse:restore` checks it).
+
+**The cursor** is text: `v1.<database id>.<epoch>.<txid>.<issued at, seconds>` (at most 120
+characters, `packages/server/src/feed/cursor.ts`). It is neither secret nor signed: a forged one
+only makes the server read older rows of the caller's own tenant, filtered by the caller's own
+rights. **Reset rules:** an unreadable cursor, another database id, another epoch, a cursor above
+the database's horizon, or one issued more than 13 days ago gives `reset: true`, empty lists and a
+new cursor at the present horizon, and the browser re-reads everything on screen. The first poll
+(no cursor) is not a reset.
+
+**`changes.since` and `visibleChanges`** (`packages/server/src/procedures/changes.ts`,
+`feed/since.ts`, `feed/filter.ts`). The procedure names the feature key `changes.feed` and is a
+read. The answer is `{ cursor, reset, all, partial, types, subjects, versions… }`. Rules of
+`visibleChanges`: a record type is named only to a caller whose policy allows `read` on it; ids
+are named only after `getMany` of the caller's own store returned them (so row rules and hidden
+fields apply), at most `FEED_IDS_MAX`; when some ids are not visible or there are too many,
+`partial: true` tells the browser to re-read the type's lists; above 2,000 rows `all: true`
+re-reads everything; subject rows are listed for everyone (no `user_id`) or for their user only.
+The reserved subject `feed.all`, written for a tenant restore (`swap.ts`), makes the answer `all`.
+The rule is in `docs/contracts/permissions.md` §5.2 and `tenancy.md` §5.1.
+
+**The answer from memory** (`packages/server/src/feed/heads.ts`, `since.ts`). `FeedHeads` keeps, per
+database id, `base` (the lowest transaction number it has seen), the horizon and the head of every
+tenant, refreshed by `fresh` at most once a second and only when a poll asks. `changes.since`
+answers with no tenant statement when: no preview header, the cursor is readable, of this database
+and issued 0 to 300 s ago (the 300 s rule), the user's versions are remembered (`FEED_VERSIONS_MAX`
+10,000), the cursor's `txid >= base`, the tenant's head is below the cursor, the epoch is the
+remembered one (kept 60 s) and the versions have settled. Anything else takes the database way.
+The procedure is the only one with `access: 'lazy'` in `ProcedureMeta`
+(`packages/api-contract/src/meta.ts`): the middleware skips `withAccess` and gives the handler
+`ctx.buildAccess()`, run only on the database way; a lazy procedure may have no grant, must be of
+scope `tenant` and must be in `LAZY_ACCESS_PROCEDURES` (checked when the stage is made). The
+memory answer carries the remembered `permissionsVersion` and `configVersion`, so a role change is
+seen at the next tick. **Usage exemption:** `changes.since` is not counted as a request by the
+usage and limits code (`background/usage`), as it would otherwise count every idle poll.
+
+**Totals memory** (`packages/records/src/store/totals-memory.ts`, `totals.ts`). `records.totals`
+keeps a computed total for at most 60 s (`ttlMs`), at most 2,000 entries, and drops it once the
+tenant's head moved and the entry is 5 s old (`minMs`). Equal requests in flight share one
+computation. The key is `<tenant>:<type id>:<configuration version>:sha256(canonical JSON)` of the
+filter, the compiled read condition, columns, group key, measures, bound parameters, caps and the
+sorted hidden fields, so a total is shared only between callers with the same access rule and
+hidden fields, per tenant and record type. Only `withAccess` gives the memory, only with
+`changes.feed` on and never for a preview or a job. `records.totals` takes `fresh: true`, which
+computes anew (the browser sends it within 5 s of its own write and on the settle re-read).
+
+**The browser** (`packages/runtime/src/data/feed.ts`, `cache.ts`, `RuntimeDataProvider.tsx`).
+`startFeed` runs the poller, which polls every 60 s, every 15 s while the user gave input in the
+last 2 minutes (key, touch, scroll); none while the tab is hidden, and one at once when it shows
+or the network returns. After errors in a row the wait is 30, 60, then 120 s, each with ±10 %
+jitter. `FEED_POLL_SECONDS` of the server (default 15, never below 15) lengthens the period.
+`NOT_FOUND`, `FORBIDDEN` and `UNAUTHENTICATED` stop the feed and bring back the old 30-second
+polling. One tab per profile, tenant and user polls: the others ask for the Web Lock
+`erp.feed.<tenant id>.<user id>` and hear the answers on a `BroadcastChannel` of the same name; if
+either is missing a tab polls alone. **Answer rules:** the named type's lists, totals and records
+whose ids are named are re-read; with `partial` every record of the type on screen; types named by
+`dependentsOf` too; a total at most once per 60 s; in a hidden tab queries are only marked old and
+are re-read when the tab shows; `all` and `reset` re-read everything on screen. While the feed is
+on, the 30-second interval and the re-read on focus are off, and `me.get` is read every 300 s or
+when an answer carries another `configVersion` or `permissionsVersion`. `useFeedSubject(subject,
+onChange)` and `onFeed(listener)` (exported from `@erp/runtime`) let other code hear subjects.
+
+**The feature key `changes.feed`** is in `FEATURES`, off, and in no plan; staff add it to plans
+in the admin app (Plans). Test plans leave it out.
+
+**Readings** (`pnpm kpi:feed`, `tools/kpi/feed.mjs`, rows in `docs/KPI_LOG.md`, entries in
+`autobuild/kpi.json`; the targets of design part 6 section 9): KFD1 a change is in the next poll
+(p99 from commit to the poll that named it, 99 % in time); KFD2 no change missed or delivered twice
+over 50 pollers and 20,000 changes with transactions held up to 20 s; KFD3 0 tenant statements
+and 0 writes over 1,000 idle polls; KFD4 p95 of a poll over 50,000 new rows; KFD5 one computation
+for 500 equal totals requests. The isolation side is measured by K1 and the permission side by K2.
+
 ## AI replies and takeover in the inbox (track TINB3)
 
 Track TINB3 lets the inbox answer customers with an AI model and lets members take a conversation over and give it back. Spec: `autobuild/SPEC.md` QINB.40 to QINB.53; design `docs/design/part-36.md` D12 to D14 and section 5. It extends the TINB inbox ("Unified inbox (track TINB)") and builds on main's pieces instead of a second copy: the AI SDK adapter `runModelSteps`, the daily AI counter of `ai.ask`, `queueOutbound`, the job worker's retry-after, the notifications. The `docs/DECISIONS.md` lines "TINB3 (15 December 2026)" record each "reuse existing X instead of port". The section 10 rows of the procedures (`inbox.ai.settings`, `inbox.conversations`, `inbox.messages`) are written already; this section adds prose only. The screens are not built (`autobuild/UI_DEFERRED.md`, "Track TINB3").
@@ -5001,6 +5215,7 @@ More precisely (review of TINB3S12): when `handOver` meets a live hold of a memb
 **What TINB4 relies on.** `inboxModelTurn` with task `inbox.leads` (the task is already in `INBOX_AI_TASKS` and in the check of `inbox_ai_turns.task`; it shares the daily limit), and the `extra` hook of `turnTools` for a tool such as `update_lead_fields`.
 
 **Not verified.** No live model call was made (no Anthropic key in the build); every test runs on the AI SDK's mock model through `modelHooks.languageModel`.
+
 ## OAuth connections (track TOAU)
 
 A connector with an `oauth` member (`ConnectorDef.oauth`, `packages/server/src/connectors/registry.ts`) lets a tenant connect a connection to a vendor with OAuth 2. The code is in `packages/server/src/connectors/oauth/`. Everything is behind the feature `connectors.oauth` (off) and the connector's own feature; the sign-in and the token refresh also need `connectors.core` (`oauthFlowUsable`). No screen was built.
@@ -5060,6 +5275,7 @@ TSCH2 and TINT2 rely on these exports of `packages/server/src/connectors/index.t
 **What TEVL2 adds.** The inbox fixtures, the inbox checks and rubric, and the `--live` run against a real model.
 
 **How to use it.** `docs/HOWTO.md`, "Evaluate an AI feature with @erp/ai-evals", is the recipe: a `BotPort` in a server test folder, the matrix from the feature's own `decide` rule, checks and a rubric, a stand-in run in a test, then a live run with `{ label: 'askModel', turn: askModel }` (`askModel(input: AskModelInput): Promise<ModelTurn>` fits `ModelPort.turn`), a baseline from a passing live run and `pnpm ai-evals compare`.
+
 ## Stored totals: the matcher (track TS9M)
 
 Used from track TS9B on: nothing calls it before. Track TS9M delivers only the pure code that decides
@@ -5574,3 +5790,320 @@ On robots.txt, precisely: only the start host's robots.txt that cannot be read (
 An id of another workspace answers `NOT_FOUND`, a stale `expectedVersion` `CONFLICT`. No answer holds a person's id, a job payload or a page's text. Both feature keys start off.
 
 **Model adapter.** `AskModelInput` of `packages/server/src/adapters/model.ts` gained the optional members `toolChoice` (`{ tool }`, forces one tool), `maxOutputTokens` (capped), `abortSignal`, `timeoutMs` and `maxRetries`; a caller that sets none behaves as before. Since the merge with main (TEVLS01b), `maxOutputTokens` is one member for both tracks, capped at 16,000 (the largest limit a caller asks for, the evaluation judge), and main's `signal` is combined with `abortSignal` and `timeoutMs` into the one signal `generateText` gets.
+
+## Dated audit log and outbox (track T11A)
+
+The audit log and the outbox are written by every save, so their tables only grow. Track T11A
+(`docs/design/part-11.md` 2.1 to 2.8, 3.1, 4.1, 10) brought new tables cut into parts by time, so that
+old months can leave the database without a lock on a table that people write to. This section
+describes what was built; where it differs from the design, the code and `docs/DECISIONS.md`
+("Final build, track T11A") win. Contracts changed: `docs/contracts/tenancy.md` §1.4, §1.5, §1.7,
+§2.3 and §5.1 to §5.4 (record lines in `docs/DECISIONS.md`, each with its review).
+
+### The tables
+
+| Table | Replaces | Parts | Key |
+| --- | --- | --- | --- |
+| `tenant.audit_log_v2` | `tenant.audit_log` | one per UTC month, `tenant_time.audit_log_v2_y2026m12`, and a default part | `(tenant_id, id)` |
+| `tenant.outbox_v2` | `tenant.outbox` | one per UTC day, `tenant_time.outbox_v2_d20261208`, and a default part | `(tenant_id, id)` |
+
+- **Parts by id, not by time.** Both are `partition by range (id)`; the bounds come from time
+  through `tenant_fn.uuid7_floor(t)` (and `tenant_fn.uuid7_time(id)` back). The key stays the frozen
+  `(tenant_id, id)`, and a lookup of an outbox row by id touches one part. A row whose id is no
+  UUID version 7 lands in the default part and is never lost; a row beyond the last part also lands
+  there (overflow) and the next owner run moves it.
+- **The old tables stay.** Nothing is dropped or renamed. `tenant.audit_log` and `tenant.outbox`
+  keep their rows until the switch and, for a closed tenant and for events still to deliver, after
+  it. Reads and writes go through the parents; the parts live in schema `tenant_time`, on which the
+  app roles hold nothing (tenancy §1.5). `erp_client` may only insert into `audit_log_v2`, as into
+  `audit_log`; `erp_admin` may select and insert. The outbox has the four verbs for both roles.
+- **Registered for restore and deletion.** Both are `keep` in `TENANT_TABLES`
+  (`packages/db/src/tenant-tables.ts`); `tenant_fn.purge_tenant` reaches them through the parents.
+- **The registry `lifecycle.dated_tables`** (`parent`, `unit` day or month, `ahead`, `retention`
+  `outbox`, `archive` or `drop`, `keep_days`) names what the owner run keeps. Rows today:
+  `tenant.audit_log_v2` (month, 24 ahead, `archive`) and `tenant.outbox_v2` (day, 45 ahead,
+  `outbox`, 14 days). The horizon is wider than the design's 3 months and 7 days because app
+  processes never hold the owner's URL (see "Who makes the parts"). Only `erp_migrator` writes the
+  registry; `erp_admin` reads it.
+
+### The flag and the code that follows it
+
+- **`lifecycle.settings`, key `logs`,** is `legacy` or `v2` per tenant database. A database that
+  holds no audit row when `1120_lifecycle_schema.sql` runs (a fresh install, a new tenant database)
+  starts on `v2`; one that holds rows stays `legacy` until the switch. A missing row counts as
+  `legacy`; an unknown value throws.
+- **`logTables(tx)`** (`packages/db/src/logs.ts`, exported from `@erp/db`) answers
+  `{ audit, outbox }` with the table names for the flag. The flag is read lazily inside the write
+  transaction and kept 30 seconds (`LOG_FLAG_CACHE_MS`) per process and database; the cache,
+  the clock and the test seam live on `globalThis`. `resetLogFlagCache()` empties it. `commitChange`
+  (`packages/db/src/write-path.ts`) writes the audit row and the outbox rows to the tables the
+  flag names; `processOutbox` (tests only) claims from `outbox_v2` first and then the old table.
+- **Readers read both tables.** `AUDIT_LOG_SOURCE` is the SQL text of the union of the two audit tables: the
+  rows of `audit_log_v2` plus the rows of `audit_log` that have no twin there, with the columns of
+  `audit_log`, for `from ${AUDIT_LOG_SOURCE} a`; `OUTBOX_SOURCE` is both outbox tables joined by
+  `union all`. Always add `a.tenant_id = $1` beside row-level security. `audit.list` with a date
+  filter adds an id bound (`uuid7_floor`) so that only the months concerned are read, and reads the
+  ids that are no version 7 through a second branch.
+- **The outbox helpers act by id on both tables:** `outboxRow(tx, id, { lock? })` (v2 first, then the
+  old table), `updateOutboxRow(tx, id, { processedAt?: 'now', attempts?, availableAt? })` (true
+  when a row of that id was found in either table) and `settleOutboxRows(tx, ids)`. The job runner,
+  `cancelJob`, the rebuild, `@settle`, `jobs.retry` (answer `CONFLICT`, `data.reason`
+  `event_gone`, when the row is in neither table, its day dropped) and the restore swap call them;
+  no file outside `packages/db/src` names a log table. The check `log-tables`
+  (`tools/checks/log-tables.mjs`) enforces it: it fails for any file outside `packages/db/src`,
+  `packages/db/migrations`, `packages/db/online`, `tools/perf`, `tools/rehearse`, `tools/kpi`,
+  `tools/checks` and test folders that names `tenant.audit_log`, `tenant.outbox` or either `_v2`.
+- **Tests.** The shared test databases run on `legacy` (`LOGS_TEST_FLAG`, set by
+  `tools/db/global-setup.mjs`); `pnpm test:logs-v2` runs the frozen `write-path.test.ts` and the
+  track's log tests on `v2`; a test that must hold in both states uses `testLogFlag()` and
+  `useTestLogFlag(flag | null)` of `@erp/db/testing` (never exported from `@erp/db`).
+
+### Who makes the parts
+
+This replaces design 2.5's definer function. A SECURITY DEFINER function that creates tables is
+refused by rule 2i of `packages/db/test/security/definer-rules.ts`, so **parts are made and dropped
+only by the owner, in TypeScript, on a direct `erp_migrator` connection.** No function in `pg_proc`
+runs that DDL.
+
+- **`maintainDatedPartsOn(sql, { from? })`** (`packages/db/src/dated-parts.ts`) is the run. It
+  refuses with `DatedPartsError` code `owner_required` unless the connected role owns
+  `lifecycle.dated_tables` and every registered parent (a superuser is refused too, so every part
+  is owned by `erp_migrator`). It takes an advisory lock, sets `lock_timeout` 500 ms, then for each
+  registry row creates the missing parts from the month or day of `from` (default now) to `ahead`
+  units after the current one (`create table … (like …)`, `tenant_fn.protect`, a check constraint
+  with the bounds, `attach partition`, the constraint dropped), moves overflow out of the default
+  part, and drops outbox days over `keep_days` old (at most two per run, oldest first) unless a
+  row is still to deliver (`processed_at is null and attempts < 10`). Forced row-level security is
+  switched off for a part only inside its sub-transaction and is on again after every run, also after
+  an error. Refusals are `invalid_from`, `part_name_taken`, `dated_table_invalid` and
+  `owner_required`.
+- **`maintainDatedParts(databaseId, { from, env })`** runs the same on the migrator pool of one tenant
+  database. It is **owner only and not exported from `@erp/db`**: owner code (`migrate.ts`,
+  `tools/db/parts.mjs`, `packages/db/src/logs-switch.ts`) imports `packages/db/src/dated-parts.ts`
+  by path.
+- **Where it runs:** after the files of every tenant database in `pnpm db:migrate` (so every release
+  tops the parts up), in `pnpm db:parts [--target <t>] [--from YYYY-MM-DD]` (the owner's daily
+  schedule, `docs/HUMAN_TODO.md` section 6), and in the switch. With 24 months and 45 days
+  ahead, a release at least every six weeks, or the daily `pnpm db:parts`, keeps every save in
+  its part. The result of each run is a list of actions: `created`, `moved`, `dropped`, `kept`
+  (a day with a row still to deliver stays), `skipped` (a lock was not granted within 500 ms, or
+  another run holds the advisory lock; retried at the next run) and `waited`.
+- **`datedPartsStatus(databaseId)`** (exported from `@erp/db`) reads `tenant_fn.dated_parts_status()`
+  as `erp_admin` (a definer function that only reads the catalog; tenancy §1.7 gives `EXECUTE` on it
+  and on nothing else of the family). `datedPartsReport` (also in `logs.ts`, because the rule names
+  the log tables) turns the status into the warnings `horizon_short`, `overflow` and `drops_late`;
+  `datedPartsDatabaseIds()` lists the databases the process has a connection for.
+- **The admin cron route** (`packages/server-admin/src/lifecycle/parts-tick.ts`, after the drain) looks
+  at each database of `platform.databases` once per UTC hour (job cursor `lifecycle.parts:<database
+  id>`), logs `lifecycle.parts` and reports each warning once per database and hour through
+  `throttledReport`. It creates and drops nothing. What the warnings mean and what to do:
+  `docs/RUNBOOK.md`, "Dated parts: the hourly warnings".
+
+### The switch
+
+- **Order at a release:** `pnpm db:migrate` (the flag stays `legacy` on a database with audit rows),
+  deploy, let the old build (API and workers) end, then `pnpm db:online`, whose step
+  `packages/db/online/1150_logs_switch.ts` (engine `packages/db/src/logs-switch.ts`) sets the flag to
+  `v2`, waits `LOGS_SWITCH_WAIT_MS` (75 s: the flag cache, a worker's transaction limit and 15 s of
+  margin; the design said 60), and moves the audit rows of every active tenant: the owner run
+  from the month of the tenant's lowest version 7 id, a copy `audit_log` → `audit_log_v2` in batches
+  of 1,000 (`on conflict do nothing`), then a delete of the old rows whose twin is equal in every
+  column. No write pause is needed: new readers read both tables, and the flag changes only after
+  the old build has stopped. An old row without an equal twin stays and is counted as `mismatched`
+  (target 0); rows still without a twin after three rounds are `left` and stay readable through the
+  union.
+- **Every batch is one `commitChange`** as the migrator (audit action `logs.copy`, `logs.catch_up` or
+  `logs.delete`, event `logs.switched`); the state of the step (`flippedAt`, the tenant in progress,
+  counts) is saved after every batch, so a stopped step continues. `pnpm db:logs switch` runs the same
+  engine on demand with its state in memory; `pnpm db:logs status` reads it back. The switch is not
+  exported from `@erp/db`.
+- **The old outbox is not copied.** Its open rows are delivered by the new readers.
+
+### The daily sweep
+
+The job `lifecycle.sweep` (`packages/server/src/jobs/lifecycle-sweep.ts`; queue `bulk`, feature
+`core`, every 86,400 seconds, once per active tenant) deletes, in batches of 1,000 within 5 seconds a
+run, rows of the old `tenant.outbox` over 14 days old that are processed or failed
+(`SWEEP_OUTBOX_DAYS`) and rows of `tenant.jobs_done` over 15 days old whose event is in neither
+outbox table (`SWEEP_JOBS_DONE_DAYS`). The SQL is `sweepOldLogs` in `packages/db/src/logs.ts`. Each
+batch that deletes rows is one `commitChange` (audit action `lifecycle.sweep`, event
+`lifecycle.swept` with the counts); a run with nothing to sweep writes nothing. It returns `again`
+while rows remain.
+
+### What later parts rely on
+
+- **Names:** `logTables`, `AUDIT_LOG_SOURCE`, `OUTBOX_SOURCE`, `AUDIT_TABLES`, `OUTBOX_TABLES`,
+  `outboxRow`, `updateOutboxRow`, `settleOutboxRows`, `resetLogFlagCache`, `sweepOldLogs`,
+  `datedPartsStatus`, `datedPartsReport`, `datedPartsDatabaseIds` (all from `@erp/db`);
+  `maintainDatedParts` and `maintainDatedPartsOn` (owner only, by path); the registry
+  `lifecycle.dated_tables`; the flag `lifecycle.settings` `logs`.
+- **A later dated log** (workflow runs, webhook deliveries, email messages) creates its parent like
+  `1121_audit_log_v2.sql` (key `(tenant_id, id)`, ids from `newId()`, `partition by range (id)`, a
+  default part in `tenant_time`, `tenant_fn.protect`), gets its `TENANT_TABLES` entry and row factory
+  (`docs/HOWTO.md`, "Add a dated table"), and registers itself with one row in its own migration:
+  `insert into lifecycle.dated_tables (parent, unit, ahead, retention, keep_days) values (…)`. The
+  owner run then keeps it (makes and drops its parts) with no code change; the hourly look watches only the
+  two tables named in `WATCHED` of `packages/db/src/logs.ts`, so a later table adds itself there if it
+  needs a warning. `retention` `outbox` and `drop`
+  drop old parts (`outbox` unless a row is pending); `archive` parts are dropped only after an
+  archive (T11F).
+- **For TS6 (several databases, moving a tenant):** everything above is per tenant database and exists
+  in every one by migration; a database migrated from empty starts on `v2`. Loops over databases
+  read `platform.databases` and connect through the `_<ID>` variables (`maintainDatedPartsOn` per
+  database in `pnpm db:parts`, `datedPartsStatus(databaseId)` hourly). To move a tenant, copy
+  through the parents `tenant.audit_log_v2` and `tenant.outbox_v2` (never the parts), and copy the old
+  `tenant.audit_log` and `tenant.outbox` too: they may still hold rows of a closed tenant and of
+  events not yet delivered. Remove the tenant from the old database with `purgeOrder(databaseId)` and
+  `purgeTenantBatch(tenantId, table, 1000)` (T11F), never `purge_tenant` in one call. Run the owner
+  run on the new database from the month of the oldest copied row (`--from`), so that every copied
+  audit row finds its part.
+- **Measured** (`autobuild/kpi.json`, `docs/KPI_LOG.md`): KL1 the switch under load, 0 failed of
+  7,979 requests, no audit row lost or doubled, no event lost, `mismatched` 0; KL2 the p95 of a
+  record save on `v2` +4.1 % against `legacy` (target at most +10 %).
+
+## Portals: sign-in and address (track T20A)
+
+Facts from the code and the T20AS DECISIONS lines (design: `docs/design/part-20.md`). Track T20A
+builds the first part of the customer portal: the people outside a workspace sign in on a portal
+address of their own and see who they are. The screens are deferred (`autobuild/UI_DEFERRED.md`, rows T20A).
+
+**Two APIs.** The portal API is `createPortalApp` (`packages/server/src/portal/app.ts`, exported as
+`@erp/server/portal`), a second Hono app beside the member API. It loads nothing of the sign-in
+library, `auth/`, `billing/` or `procedures/` (dependency rule `portal-no-member-path`, and the
+rule `portal-reaches-staff` for staff packages): no member procedure and no `/api/auth/*` route
+exists on it, and the member API never reads the cookie `erp_portal`.
+
+**Request path, in order.** (1) request id `p-<id>` (a sent one is ignored), (2) security headers
+with `x-robots-tag: noindex, nofollow` and `cache-control: private, no-store`, (3) origin check,
+(4) body limit 2 MB, (5) settings refusal (a production `PORTAL_DOMAIN` that `portalDomainProblem()`
+refuses answers on every route, `/api/health` too), (6) build check, (7) the open routes (health),
+(8) `portalHostStage`, (9) `portalStateStage` (the gate), (10) usage (one `usage_add` per request the
+gate let through), (11) the host routes: `GET /api/portal/bootstrap`, `GET /api/portal/logo`, the
+sign-in start, verify and sign-out routes, (12) `/api/rpc/*` through `portalRpcStage`, (13) anything
+else 404. The gate runs before the host routes and before usage (DECISIONS, T20AS04): a refused
+request records no usage. Every stage is mounted on `*`.
+
+**Shared helpers.** `packages/server/src/middleware/common.ts` holds what both APIs use:
+`requestIdStage(make)`, `securityHeadersStage(extra)`, `originStage()`, `bodyLimitStage(maxSizeOf)`
+and `settingsRefusalStage(problemOf)`; `RuntimeReader`, `RUNTIME_TTL_MS` and `runtimeReaderWith` are
+in `middleware/runtime.ts`, `fileAnswer` in `routes/files.ts`. The portal's runtime reader passes the plan's
+limits as they are (a portal has no seats).
+
+**The portal host** (`portal/domain.ts`, `portal/host.ts`). `portalDomain()` is `PORTAL_DOMAIN`
+(trimmed, lower case, no port, no trailing dot) or, when unset, `portal.<tenant domain>`.
+`portalLabelOf(hostname)` returns the one label (letters, digits, hyphens, 1 to 63) directly before
+the portal domain, or null. `resolvePortalHost(hostname)` resolves `<label>.<tenant domain>` through
+`resolveWorkspace` (the frozen `resolveTenant` and the rule that a platform host is never a workspace);
+the preview name (`__tenant`, `x-tenant`) counts only under `previewAllowed()` and only on a portal
+host. The address is derived, never stored. `portalDomainProblem()` (production only) refuses a set
+value that is not a hostname, equals or lies under `APP_DOMAIN` without lying under the tenant domain,
+or has `APP_DOMAIN` or the tenant domain under it. Custom portal domains are T20E.
+
+**The gate** (`portalStateStage`, `portal/state.ts`). Unknown host, tenant not `active`, no feature
+`portal`, no `portal_settings` row or not enabled: `404 NOT_FOUND` on every route, sign-in included.
+Billing stage `shut`: `402 TENANT_LOCKED` on every route except `GET /api/portal/bootstrap`, which
+answers and reports `locked` (the design's `tenant_runtime.locked` is this stage here). The settings
+row is cached 30 s per app; `dropPortalSettings(tenantId)` empties it in every app of the process
+after a write. The stage `restricted` is applied per procedure (`effect: 'change'` answers
+`TENANT_READ_ONLY`).
+
+**Tables** (migration `packages/db/migrations/tenant/2000_portal_identities.sql`; all four with
+`tenant_id` first in the key, `tenant_fn.protect`, and restore kind `keep`, never rewound by a tenant
+restore, `packages/db/src/tenant-tables.ts`): `portal_settings` (on or off, title, `session_hours`,
+`remember_days`; a security setting), `portal_users` (people outside the workspace; personal data
+that must not come back after a removal), `portal_codes` (code hashes) and `portal_sessions`.
+
+**Code flow and session.** The start (`portal/signin.ts`) answers `{ challengeId }` for every address
+and never before the floor `PORTAL_START_MIN_MS` (800 ms); only an `invited` or `active` user of an
+enabled portal gets a six-digit code (`crypto.randomInt`, only the SHA-256 of `<challengeId>:<code>` is
+stored, valid 600 s, 5 tries), within 5 codes per user and 200 per tenant in 60 minutes; the code is
+platform mail sent while the floor is waited for. The verify keeps the same floor, counts every try in
+one `commitChange`, compares in constant time, and on a match marks the code used, makes the user
+`active` and the session. Lock order of every portal write: the `portal_settings` row, the
+`portal_users` row, then codes and sessions. A session is a `portal_sessions` row whose `token_hash`
+is the SHA-256 of a 43-character token held only by the cookie `erp_portal` (host-only, `HttpOnly`,
+`SameSite=Lax`, `Path=/`, `Secure` except plain `http` on localhost, `Max-Age` only for "stay signed
+in" where the tenant offers it). A request reads the session in one query and never writes (no sliding
+renewal). Sign-out deletes the row.
+
+**Portal contract.** `portalContract` (`packages/api-contract/src/portal/`) has `portal.me` and
+`portal.profileSet`; every procedure starts from `portalProcedure({ feature, access, effect })`.
+`portalRpcStage` (`portal/rpc.ts`) runs in this order: unknown path 404, access (`session` reads
+`erp_portal` of this host, else 401; `session-or-link` behaves as `session` until T20D), tenant state
+and feature (404), the billing stage (`restricted` refuses `change`), then the oRPC router
+(`portalRouter` in `portal/procedures.ts`). Only the portal contract is served on a portal host.
+`pnpm contract:export` writes `contract-<date>-<build>-portal.json` beside the tenant and admin
+exports.
+
+**Member procedures** (feature `portal`, grant `manageMembers`, on the member API): `portalSettings.get`
+and `.set`, `portalUsers.list`, `invite`, `update`, `disable`, `enable`, `remove`, `resendInvitation`,
+`sessionsEnd` (procedure table above). Each write is one `commitChange` whose audit detail never holds
+an address; a disabled, removed or re-addressed user loses every session and code in the same
+transaction; switching the portal off deletes every portal session and code of the tenant.
+`tenantPortalUrl(tenantId, path)` builds invitation links.
+
+**Hosting.** `apps/portal` is a third hosting project with an API-only build (no `vite.config.ts`;
+`isApiOnly` in `tools/build/functions.mjs`): `server/hosted.ts` is the function entry, `server/index.ts`
+the local server (`pnpm dev:stack` starts it on port 3102 with `PORTAL_DOMAIN=portal.localhost:3002`).
+The project needs no `TENANT_SECRETS_KEYS`. `deploy-config` and `deploy-build` check it with their own rules.
+
+**Emails** (`portal/emails.ts`). The code mail is platform mail (never held or suppressed, counted as
+`emails_sent` of the portal's tenant); the invitation is tenant mail to someone outside the workspace
+(its log row names the portal user, kind `portal.invitation`, and holds no subject, body, link or code).
+Neither logs an address or a code (`withoutSecrets`). Locally both land in the fake inbox
+(`FAKE_INBOX_DIR`, default `.tmp/inbox`).
+
+**What T20B to T20E add.** T20B: portal roles, permissions and the hash of design 2.13 in
+`permissionsVersion`; T20C: records and actions for portal users; T20D: public links (`session-or-link`);
+T20E: custom portal domains and `HOSTING_PORTAL_PROJECT_ID`. The portal screens come from the owner's mockups.
+
+## 26. The model adapter, routes and the evaluation set (track T13C)
+
+**One adapter.** `askModel` and `askText` in `packages/server/src/adapters/model.ts` are the only
+way the platform asks a model. They keep one shape and were extended in place on the AI SDK's
+`generateText` (`ai`, `@ai-sdk/anthropic`); there is no second adapter and no own agent loop.
+Without a key a scripted stand-in answers.
+
+**Routes.** `default` is Anthropic's API. `eu` is `@ai-sdk/amazon-bedrock` (subpath `/anthropic`)
+in `AI_BEDROCK_REGION`, with the credentials `AI_BEDROCK_ACCESS_KEY_ID` and
+`AI_BEDROCK_SECRET_ACCESS_KEY` (no `AWS_*` variable is read). A tenant is put on the EU route by
+the feature `ai.route_eu`, read through `routeOf` (`packages/server/src/ai/route.ts`). The EU route
+never falls back to the default route: if Bedrock is not set or fails, the call fails.
+
+**Tasks.** `AI_TASKS` (today `chat`) and `AI_TASK_SETTINGS` (`packages/server/src/ai/tasks.ts`) give
+each task a model (`'default'` is `AI_MODEL`), an effort, an output limit and an optional
+`evidence` (the report under `docs/ai-eval/` that justifies another model). `AI_TASK_OVERRIDES` is
+the deployment's own JSON, per task and partial; a malformed value refuses start with
+`ai-task-overrides-invalid`.
+
+**Effort and caching.** Effort and the prompt-cache marker are set through `providerOptions` of
+`generateText`, per route.
+
+**Refusal fallback.** When the model declines, the question is asked once more of
+`AI_FALLBACK_MODEL` (default route) or `AI_BEDROCK_FALLBACK_MODEL` (EU route, same region). With
+none set a refusal is final. A structured turn (`output`, as `@erp/ai-evals` asks) that is declined
+counts as a refusal too, also when the declined reply carries text the AI SDK cannot parse; a turn
+that names no task runs with fixed settings (`AI_MODEL`, effort `high`, 1,024 output tokens).
+
+**Errors.** `AI_DECLINED` (the model declined, also after the fallback) and `AI_UNAVAILABLE`
+(with `data.reason`, for example `route` or `provider`) are the two errors of `ai.ask`. The chat
+block shows one text for each (`error.declined`, `error.unavailable`).
+
+**Metrics.** `countModelUsage` (`packages/server/src/ai/usage.ts`) counts on the existing usage
+counters: `ai_tokens`, `ai_input_tokens`, `ai_output_tokens`, `ai_cache_read_tokens`,
+`ai_cache_write_tokens`, and per task `ai_tokens.<task>` (today `ai_tokens.chat`). `MODEL_PRICES`
+and `costOf` (`packages/server/src/ai/prices.ts`) turn usage into a cost; the prices are checked
+against the vendor with the first live evaluation (`docs/HUMAN_TODO.md`).
+
+**The evaluation set.** `packages/server/test/ai-eval`: `world.ts` (a seeded tenant world),
+`cases/<task>/` (the cases), `checks.ts` (permission, injection, canary and quality checks),
+`runner.ts` (runs a case through the real `ai.ask`), `eval.test.ts` (runs every case on the
+stand-in) and `cli.ts` (`pnpm ai:eval`, writes the report). `pnpm kpi:ai` measures KX1 (safety)
+and KX2 (quality) on the stand-in; KX3 (live) needs a key. The check `ai-tasks`
+(`tools/checks/ai-tasks.mjs`, part of `pnpm check`) refuses a task on another model without an
+`evidence` report in the shape `pnpm ai:eval` writes.
+
+**Files.** `packages/server/src/adapters/model.ts`, `packages/server/src/ai/{tasks,route,usage,prices}.ts`,
+`packages/server/src/procedures/ai.ts`, `packages/blocks/src/blocks/chat/conversation.ts`,
+`packages/server/test/ai-eval/**`, `tools/ai-eval/run.mjs`, `tools/kpi/ai.mjs`,
+`tools/checks/ai-tasks.mjs`.

@@ -1,0 +1,198 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-17T13:49:15Z",
+  "runner": "01LiNewzrrdYbs51k6wyNkWr",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T20AS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T14:56:44Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T20AS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T16:03:38Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20AS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T17:01:47Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20AS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T18:08:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20AS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T19:06:16Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20AS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T20:07:27Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T20AS07": {
+      "status": "done",
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live portal",
+          "missing": [
+            "RESEND_API_KEY",
+            "LIVE_EMAIL_TO"
+          ]
+        }
+      ],
+      "done_at": "2026-12-17T21:32:19Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20AS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T22:31:17Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20AS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T23:28:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20AS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T00:41:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20AS11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T01:59:20Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20AS12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T03:04:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20AS13": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T03:41:35Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T20AS14": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T05:23:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20AS15": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-18T07:21:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20AS16": {
+      "status": "todo",
+      "attempts": 2,
+      "flaky_checks": [
+        "pnpm kpi:k3 && base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T20A\" | head -1) && node tools/kpi/k3-compare.mjs --base \"${base:-HEAD}~1\" --rounds 3"
+      ],
+      "rescued": true
+    },
+    "T20AS17": {
+      "status": "blocked",
+      "attempts": 4,
+      "rescued": true,
+      "partial_work": "autobuild/failed/T20AS17.patch",
+      "reason": "documents done and pnpm verify exits 0, but verify takes 950-1010 s on this machine, over the 900 s gate; closed at track closing as done with a note (owner rule 18 Dec)",
+      "blocked_at": "2026-12-18T15:12:19Z"
+    },
+    "T20AS16a": {
+      "status": "done",
+      "attempts": 2,
+      "rescue_child": true,
+      "corrected": 1,
+      "flaky_checks": [
+        "pnpm kpi:k3 && base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T20A\" | head -1) && node tools/kpi/k3-compare.mjs --base \"${base:-HEAD}~1\" --rounds 3"
+      ],
+      "done_at": "2026-12-18T12:48:02Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
+    }
+  },
+  "known": [
+    "T20AS01",
+    "T20AS02",
+    "T20AS03",
+    "T20AS04",
+    "T20AS05",
+    "T20AS06",
+    "T20AS07",
+    "T20AS08",
+    "T20AS09",
+    "T20AS10",
+    "T20AS11",
+    "T20AS12",
+    "T20AS13",
+    "T20AS14",
+    "T20AS15",
+    "T20AS16a",
+    "T20AS17"
+  ],
+  "watchdog": "trig_0161tjmzQPQHUcTWqHvb3dBp",
+  "runner_started_at": "2026-12-17T13:49:20Z",
+  "last_failure": {
+    "id": "T20AS17",
+    "phase": "build",
+    "attempt": 4,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T20AS17.md) says:\nAttempt 4. The documents are finished and every document check passes. `pnpm verify` exits 0, but it\ntakes longer than the gate's 900 s limit on this machine even when nothing else is running. This step\nmay only change documents, so I cannot shorten the run. The cause is below under \"Blocked\".\n\nDone when:\n- `pnpm verify` exits 0: it passed twice in this attempt, both with nothing else running. Before the\n  first run I waited for a test run left over from attempt 3's gate (pid 1993, parent pid 1, started\n  14:20) to end; I did not kill it.\n  - Run 1: `verify exit=0 elapsed=1010s` (`pnpm check ok in 75.8 s`, `pnpm test ok in 1009.3 s`).\n  - Run 2, after `pnpm exec tsx tools/db/prune-test-tenants.mjs --all` (\"deleted 1361, failed 0, left 0\")\n    and `vacuumdb --analyze erp_test`: `Test Files 902 passed | 18 skipped (920)`,\n    `Tests 32681 passed | 31 skipped (32712)`, `verify: pnpm test ok in 950.8 s`,\n    `verify: ok in 951.0 s`, `verify exit=0 elapsed=952s`.\n  - Both runs exceed the 900 s gate limit, so the gate stops them. This is the failure of attempts 1 to 3\n    too (vitest 913.7 s, 1016.9 s, and stopped).\n- No line of another track removed: `git diff --numstat docs/` shows onl",
+    "log": null,
+    "at": "2026-12-18T15:12:14Z"
+  },
+  "finished_at": "2026-12-18T15:12:43Z"
+}

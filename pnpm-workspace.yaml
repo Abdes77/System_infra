@@ -14,7 +14,9 @@ catalog:
   "@noble/hashes": 2.4.0
   "@orpc/client": 1.17.3
   "@orpc/contract": 1.17.3
+  "@orpc/openapi": 1.17.3
   "@orpc/server": 1.17.3
+  "@orpc/zod": 1.17.3
   "@playwright/test": 1.65.2
   "@puckeditor/core": 0.24.2
   "@react-pdf/renderer": 4.9.2
@@ -28,6 +30,8 @@ catalog:
   "@types/react-dom": 19.3.0
   "@vitejs/plugin-react": 6.3.1
   "@ai-sdk/anthropic": 4.0.115
+  # The Bedrock provider of `ai` 7 for the EU route of askModel (T13CS08; Apache-2.0).
+  "@ai-sdk/amazon-bedrock": 5.0.154
   "ai": 7.1.1
   "better-auth": 1.7.29
   "create-better-t-stack": 3.49.3
