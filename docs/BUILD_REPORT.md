@@ -3392,6 +3392,55 @@ Reviews: TINB3S01 to S10 were each reviewed by an agent that did not see the wor
 
 More precisely (review of TINB3S12): TINB3S10 is the independent whole-track review; F-36 is medium (a failed turn's handover turned a member's hold into the AI's own, so an AI message queued before the takeover was sent), recorded in `docs/security/findings.json` and closed by `packages/server/test/inbox/ai/takeover.test.ts`. The Fable second looks owed are for the reviews of tenant isolation and permissions (TINB3S01 and S06 to S10) and for the plan review and the build retries of S01 and S02 run on Opus instead (`autobuild/FABLE_OWED.md`, rows of TINB3).
 
+## Final build, track T11A
+
+Track T11A (part 11, dated logs) replaced the two tables that every save writes, `tenant.audit_log` and `tenant.outbox`, with `tenant.audit_log_v2` and `tenant.outbox_v2`, cut into parts by UTC month and day (`tenant_time`). Writers follow a flag per tenant database (`lifecycle.settings` `logs`), readers read both tables, an online step (`1150_logs_switch`) moves the audit rows while people work, and old outbox days are dropped without a lock on a table in use. Design: `docs/design/part-11.md` 2.1 to 2.8; what was built: `docs/ARCHITECTURE.md`, "Dated audit log and outbox (track T11A)"; operation: `docs/RUNBOOK.md`, "Dated logs: the switch after a release and the daily parts (track T11A)".
+
+**What was added.**
+
+- Migrations `1120` to `1123` (schema `lifecycle`, the flag, the registry `lifecycle.dated_tables`, `tenant_time`, `tenant_fn.uuid7_floor` and `uuid7_time`, the two parents and their default parts, `tenant_fn.dated_parts_status`) and the online step `1150_logs_switch` with its engine `packages/db/src/logs-switch.ts`.
+- `packages/db/src/logs.ts`: `logTables`, `AUDIT_LOG_SOURCE`, `OUTBOX_SOURCE`, the outbox helpers, `sweepOldLogs`, `datedPartsReport`; every reader and updater of the log tables in `packages/db`, `packages/jobs`, `packages/server`, `packages/server-admin`, `packages/records` and the support code uses them. The check `log-tables` keeps it so.
+- `packages/db/src/dated-parts.ts`: the owner run of the parts (`maintainDatedPartsOn`, `maintainDatedParts`), in `pnpm db:migrate`, `pnpm db:parts` and the switch; `datedPartsStatus` for the hourly look of the admin cron route (`parts-tick.ts`); the job `lifecycle.sweep`.
+- Commands `pnpm db:parts`, `pnpm db:logs status|switch`, `pnpm rehearse:logs`, `pnpm kpi:logs`, `pnpm test:logs-v2`; suites `kpi:logs`, `logs:slow` and `test:logs-v2` in `tools/accept/suites.json`.
+- Tenancy §1.4, §1.5, §1.7, §2.3 and §5.1 to §5.4 and `packages/db/test/contract/write-path.test.ts` changed, each with a record line and an independent review. No screen, no new browser test.
+
+**Changed from the design.** The parts are made by the owner in TypeScript on a direct `erp_migrator` connection, not by a definer function the admin role can call (rule 2i of the definer rules refuses a function that creates tables); so the hourly cron only reads and warns, and the horizon is 24 months of audit and 45 days of outbox instead of 3 and 7. The switch waits 75 s, not 60. `jobs.retry` keeps its answer `CONFLICT` (`event_gone`). The browser suite runs on a database pinned to `legacy` (`tools/e2e/reset.mjs`). All in `docs/DECISIONS.md`, "Final build, track T11A".
+
+**Acceptance run** (the gate of T11AS11, entries of `docs/acceptance/suites.json`): `test:e2e` pass (2,086.8 s), `check:selftest`, `frozen:reviewed`, `kpi:k1`, `kpi:k2`, `kpi:k4`, `kpi:logs`, `logs:slow` and `test:logs-v2` pass; `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed` pass.
+
+| Requirement | Result | Evidence |
+| --- | --- | --- |
+| Q11.1 to Q11.6 | Met: schema, flag, tables, owner run (create, attach, drop and keep, overflow, forced after every run) | `autobuild/reports/T11AS01a.md`, `T11AS02a.md`; `pnpm test packages/db/test/dated`, `logs:slow` |
+| Q11.7 to Q11.9 | Met: writes follow the flag, readers read both, `audit.list` narrows by id range | `T11AS03.md` to `T11AS05.md`; `pnpm test:logs-v2` |
+| Q11.10 | Met: the switch stops and resumes at every stage, `mismatched` 0 | `T11AS07.md`; KL1 |
+| Q11.11, Q11.12 | Met with the change above: the hourly look warns, the owner run makes parts; the daily sweep | `T11AS08.md` |
+| Q11.13, Q11.14 | Met: check `log-tables`; the isolation cases and the probe rules | `T11AS06.md`, `T11AS09.md`; K1 |
+| Q11.15, Q11.16 | Met: record lines and reviews; `pnpm rehearse:logs` passes KL1 | `T11AS10.md` |
+| Q11.17 | Met: this section and the sections of the other four documents; added lines only | `docs/ARCHITECTURE.md`, `docs/RUNBOOK.md`, `docs/HOWTO.md`, `docs/HUMAN_TODO.md` |
+
+**KPI readings** (`autobuild/kpi.json`, `docs/KPI_LOG.md`; the start is the track's base, commit `3f8d8bec`):
+
+| KPI | Start | Now | Target | Verdict |
+| --- | --- | --- | --- | --- |
+| KL1 switch under load | not measured | 0 failed of 7,979 requests (6,509 while the switch ran); audit 0 lost, 0 doubled; events 0 lost, 0 run twice of 2,395; `mismatched` 0; flag `v2` | 0 failed of at least 5,000; 0 lost or doubled; `mismatched` 0 | met |
+| KL2 save time | not measured | p95 of a save on `v2` 15.2 ms against 14.6 ms on `legacy` (+4.1 %, 200 saves each) | at most +10 % | met |
+| K1 | 0 leaks, 1,497 cases | 0 leaks, 1,515 cases | 0 over at least 40 | met, not worse |
+| K2 | 12,134 of 12,134 | 12,134 of 12,134 | 100 % of at least 500 | met, not worse |
+| K3 list p95 / grouped total | 31.6 ms / 443.8 ms | 67.8 ms / 855.1 ms | 300 ms / 1,000 ms | met; worse than the start (about 2 times), still inside the target |
+| K4 | 0 failed of 5,105 (p50 17 ms, p95 152 ms) | 0 failed of 5,104 (p50 2,407 ms, p95 5,806 ms); 0 jobs lost or run twice | 0 failed of at least 5,000 | met; latency worse than the start (K4 has no latency target) |
+| K5 signup / provisioning | 3.37 s / 0.68 s | 6.97 s / 1.4 s | 60 s / 5 s | met; worse than the start (about 2 times) |
+| K6 navigation p95 / shell | 57 ms / 297.79 kB | 60.2 ms / 298.81 kB | 150 ms / 350 kB | met; worse by 3.2 ms and 1.02 kB (noise) |
+| K7 fixtures | 100 % | 100 % | 100 % | met, not worse |
+
+**Not met or not verified.**
+
+- K3, K5 and K6 read numerically higher than at the start and K4's latency is much higher (p50 17 ms before, 2.4 s now), all inside their targets. The track did not find a cause in its code: the same rehearsal on main's commit without the track read a steady p50 of 4.4 s on this machine (`docs/DECISIONS.md`, T11AS10), and the K3, K5 and K6 runs of T11AS11 were taken under different machine load than the start. Not repaired (out of scope); a later reading on a quiet machine should confirm.
+- Nothing ran against a hosted database. The switch on the hosted database and the daily owner run of the parts are lines of `docs/HUMAN_TODO.md` section 6 (`6.T11A-1`, `6.T11A-2`).
+- No agent of the track ran on Fable; the independent reviews of the isolation changes ran on Opus at high and the Fable second looks are owed (`autobuild/FABLE_OWED.md`, the T11A rows).
+- `pnpm verify` takes 1,002 to 1,070 s on this 4-CPU machine, at the 1,000 s limit; the steps' gates noted timing only, with every test passing (`docs/DECISIONS.md`, T11AS10 and the orchestrator lines).
+- Closed tenants are not walked by the switch: their old audit rows stay in `tenant.audit_log`, are read through the union and leave with the tenant's deletion. Archiving and dropping audit months (retention `archive`) and the alerts about parts are part of track T11F.
+- `tenant.record_versions`, `command_log` and `platform.usage_daily` stay single tables (design 2.6).
+
 ## Final build, track T20A
 
 Track T20A built the first part of the customer portal: the portal API on its own hosts (`portal.<tenant-domain>`), sign-in by emailed code, portal sessions, `portal.me` and `portal.profileSet`, the member procedures to switch the portal on and invite its users, and the hosting project `apps/portal` (API only). "Portals: sign-in and address (track T20A)" in `docs/ARCHITECTURE.md` describes the code. Readings are from the gate's run of T20AS16a (`docs/acceptance/suites.json`, `autobuild/kpi.json`). Start values of K5 and K6 are the ones measured afresh at the plan commit (6.74 s and 298.81 kB, DECISIONS "T20A rescue"); the stored start readings were stale.

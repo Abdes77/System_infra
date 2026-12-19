@@ -426,6 +426,11 @@ explains each one in one line. Make each secret fresh, for example with
 6.5 (T02A) After the first deployment that contains the job workers, run `pnpm jobs:rebuild` once, and `pnpm jobs:rebuild --staff` once, so that events written before it are delivered (`docs/RUNBOOK.md`, "Rebuild the job queue").
    - Confirm: each ends with `jobs:rebuild ok`, and Operations shows no waiting pointer a minute later.
 6.6 (T02B) **Move the records to the split tables.** After each deployment run `pnpm db:online` once the old build has stopped. Confirm: `pnpm db:storage status` prints `default split` and no tenant in `legacy` or `copying`. (`docs/RUNBOOK.md`, "Move the records to the split tables after a release".)
+6.T11A-1 (T11A) **Switch the audit log to the dated tables.** After the release of part 11's dated logs, once the old build has stopped, run `pnpm db:online` on the hosted database (it flips the logs, waits a minute and copies the audit log). Confirm: `pnpm db:logs status` prints `v2` for every database and `mismatched 0`. (`docs/RUNBOOK.md`, "Dated logs: the switch after a release and the daily parts (track T11A)".)
+6.T11A-2 (T11A) **Schedule the owner run of the dated parts daily.** On the hosting platform's scheduler, or any scheduler that can hold the direct `erp_migrator` URLs (item 3.2), run once a day
+   `MIGRATOR_PLATFORM_DATABASE_URL=<direct erp_migrator URL> MIGRATOR_TENANT_DATABASE_URL=<direct erp_migrator URL> pnpm db:parts`
+   (add `MIGRATOR_TENANT_DATABASE_URL_<ID>` for each further tenant database). Never put these URLs into a hosting project of the apps. Every release's `pnpm db:migrate` already tops the parts up; the daily run is the safety net for long gaps between releases and drops expired outbox days (`docs/DECISIONS.md`, "Final build, track T11A").
+   - Confirm: the output lists the parts it made or `nothing to do` for each database, and the admin cron logs no `lifecycle.parts` warning (`docs/RUNBOOK.md`, "Dated parts: the hourly warnings").
 6.T04-1 (from T04S26, part 4) **The configuration storage steps.** After the release of part 4
    is live (migrations first, then the deploy), run
    `MIGRATOR_PLATFORM_DATABASE_URL=<direct erp_migrator URL> MIGRATOR_TENANT_DATABASE_URL=<direct erp_migrator URL> pnpm db:online`

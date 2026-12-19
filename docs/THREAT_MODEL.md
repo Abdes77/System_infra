@@ -267,6 +267,34 @@ What the package cannot enforce, so the receiver (TS7E's routes) must keep:
 
 Residual risks, accepted: a stolen control plane private key signs any order until it is rotated (rotation in `docs/HOWTO.md`); a region's key wrongly placed in `CONTROL_PLANE_PUBLIC_KEYS` would let that region order other regions; until TS7E builds the receivers, nothing sends or receives these messages.
 
+## The dated log tables (track T11A)
+
+Added by track T11A (design `docs/design/part-11.md`, section 5; tenancy.md §1.4, §1.5, §1.7,
+§2.3, §5). What is new: the write path writes `tenant.audit_log_v2` and `tenant.outbox_v2`, split
+by id into parts in schema `tenant_time`; a flag `lifecycle.settings` `logs` read by both app
+roles; an owner-side part maintenance that runs DDL and switches forced security off inside its
+own transaction; a definer function that reports where the parts stand; an online step that copies
+and deletes audit rows as the migrator; a daily job that deletes old outbox rows. Actor: code that
+reaches the database as `erp_client` or `erp_admin`, a bug in the maintenance, the switch or the
+sweep, a staff member reading the audit list. The cases are titled `T11A case <n>:` in the
+isolation suite (`pnpm kpi:k1`); the probe of T11B reports a wrong grant on the new objects in
+production (`probeIsolation`, tenancy §1.5).
+
+| Boundary | Threat | Control | Proof |
+| --- | --- | --- | --- |
+| The parts in `tenant_time` (track T11A) | an app role reads or changes a part directly, past the parent; the owner reads another tenant's rows of a part; a part is left without its policy | schema `tenant_time` gives `PUBLIC` and the app roles nothing (no `USAGE`, no table grant, no default privileges: those of 0001 are for schema `tenant` only); every part and default part is made by the owner with `tenant_fn.protect` (forced, one policy) before it is attached; reads and writes go through the parent | `packages/server/test/isolation/logs.test.ts` (cases 1 to 3, 6), `packages/db/test/dated/parts.test.ts`, `packages/db/test/dated/tables.test.ts` |
+| The owner-side part maintenance (track T11A) | the maintenance (`maintainDatedParts` in `pnpm db:migrate` and `pnpm db:parts`, and in the switch) runs DDL and turns forced security off on a default part or an expired outbox day: an error, a refused lock or a kept day could leave a part unforced or a row under another tenant; an app process runs it | it runs on an `erp_migrator` connection only and refuses (`owner_required`) one that does not own the registry and the parents, before any DDL; the security switch is inside one savepoint of one transaction and forced again before it ends; any other error rolls the whole run back; it takes no table name (only `lifecycle.dated_tables`, which only the migrator writes); no function in `pg_proc` creates, attaches or drops a part; the function is not exported from `@erp/db` | `packages/server/test/isolation/logs.test.ts` (cases 7, 8), `packages/db/test/dated/isolation.slow.test.ts`, `packages/db/test/dated-parts.slow.test.ts` |
+| `tenant_fn.dated_parts_status` (track T11A) | a definer function gives an app role a view of tenant rows or a way to change parts | it reads only the catalog and the registry (bounds and the planner's row estimate, never a row), `search_path` fixed, `lock_timeout` 500 ms, no DDL; `EXECUTE` to `erp_admin` only, `erp_client` is refused (42501) | `packages/server/test/isolation/logs.test.ts` (cases 4, 8), `packages/db/test/dated/parts.test.ts` |
+| The new log tables and the flag (track T11A) | the client reads or rewrites the audit log through `audit_log_v2`; an app role flips `lifecycle.settings` `logs` or edits the registry; the probe misses a wrong grant on them | `erp_client`: `INSERT` only on `audit_log_v2`, `SELECT` only on `lifecycle.settings`, nothing on `lifecycle.dated_tables`; `erp_admin`: `SELECT, INSERT` on `audit_log_v2`, `SELECT` on both `lifecycle` tables; `probeIsolation` reports more than `INSERT` on `tenant.audit_log_v2`, anything in `tenant_time` and anything but `SELECT` on `lifecycle.settings` for the client role (T11AS09) | `packages/server/test/isolation/logs.test.ts` (cases 4, 5), `packages/server/test/isolation/tables.test.ts` (`tenant table audit_log_v2: …`, `tenant table outbox_v2: …`), `packages/db/test/isolation-probe.test.ts` |
+| The switch run by the migrator (track T11A) | the online step `1150_logs_switch` copies and deletes audit rows as `erp_migrator`, the one role the tenant setting does not keep out by grants: it copies or deletes a row of another tenant, or writes a row with another tenant id | every statement names the tenant (`tenant_id = $1`) and runs with that tenant set, so the forced policy binds the migrator too; a row is deleted only with an equal twin of the same tenant and id; a stop leaves every row in at least one table | `packages/db/test/dated/isolation.slow.test.ts`, `packages/db/test/logs-switch.slow.test.ts` |
+| The sweep (track T11A) | the daily job `lifecycle.sweep` of tenant A deletes B's outbox or `jobs_done` rows | it runs per tenant through `ctx.commit` (tenant set, audit row), every statement of `sweepOldLogs` names the tenant | `packages/server/test/isolation/jobs.test.ts` (`tenant job lifecycle.sweep: …`), `packages/server/test/background/lifecycle-sweep.test.ts` |
+| The staff audit list (track T11A) | `audit.list` of tenant A shows a row of B from either table, also one that shares an id with a row of A | it reads through `getTenantDb(A, 'admin')` with the tenant named in every branch; the twin test of `AUDIT_LOG_SOURCE` compares tenant and id | `packages/server/test/isolation/logs.test.ts` (case 9), `packages/server-admin/test/logs/logs.test.ts` |
+
+Residual risks of the dated log tables, accepted: `erp_admin` (staff processes) reads through
+`dated_parts_status` the planner's estimate of the rows of each part, a count over all tenants of a
+database, never a row or a tenant id; the owner run holds the migrator's credentials, kept out of
+app processes (it runs in `pnpm db:migrate`, `pnpm db:parts` and the switch only).
+
 ## Portal sign-in and sessions (track T20A)
 
 Added by T20AS15, the security pass over track T20A (design `docs/design/part-20.md`, sections

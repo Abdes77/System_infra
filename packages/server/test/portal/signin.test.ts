@@ -6,7 +6,7 @@
 // process (the app's cache still on) issues nothing. Tenants of this file only; audit and outbox
 // rows are read as the migrator; the fake inbox only through `readFakeInboxSince`.
 import { createHash } from 'node:crypto';
-import { getTenantDb } from '@erp/db';
+import { AUDIT_LOG_SOURCE, getTenantDb, OUTBOX_SOURCE } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -118,13 +118,13 @@ const audits = (t: TestTenant) =>
     t,
     `select action, object_kind, object_id::text, detail, actor_user_id::text,
             actor_staff_id::text, request_id
-       from tenant.audit_log where tenant_id = $1::uuid and action like 'portal.%' order by at`,
+       from ${AUDIT_LOG_SOURCE} a where tenant_id = $1::uuid and action like 'portal.%' order by at`,
     [t.tenantId],
   );
 const outbox = (t: TestTenant) =>
   tsql<{ topic: string; payload: unknown }>(
     t,
-    `select topic, payload from tenant.outbox
+    `select topic, payload from ${OUTBOX_SOURCE} o
       where tenant_id = $1::uuid and topic like 'portal.%' order by created_at`,
     [t.tenantId],
   );
