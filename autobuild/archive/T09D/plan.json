@@ -1,0 +1,588 @@
+{
+  "version": 1,
+  "project": "erp-final-T09D",
+  "branch": "claude/final-build-t09d",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex2fcFnq5Je3BApFgHH",
+  "requirements": {
+    "Q9.1": "ProcedureMeta.publicApi?: true (packages/api-contract/src/meta.ts); records.list, get, totals, labels, create, update, remove and search carry it; packages/api-contract/src/public.ts exports PUBLIC_API_VERSION = 'v1', publicPaths and publicContract, re-exported from the package index and tested in test/public.test.ts",
+    "Q9.2": "Check public-api (tools/checks/public-api.mjs, entry in tools/checks/index.json, self-test fixtures under tools/checks/fixtures/public-api/) fails when a public procedure has a scope other than tenant, a grant or lockExempt",
+    "Q9.3": "pnpm api:openapi (tools/api/openapi.mjs; --stdout prints) writes packages/api-contract/openapi/v1.json from publicContract with @orpc/openapi and the Zod 4 converter of @orpc/zod (catalog 1.17.3, MIT): OpenAPI 3.1, info Workspace API 1, the {workspace} server, bearer security on every operation, the error codes of errors.ts as responses, x-feature per operation; keys sorted, two-space indentation",
+    "Q9.4": "Every operation of the document is POST /<group>/<name> (.route() on the public procedures only where the library default differs); public-api fails on any other path or method and when the committed document differs from pnpm api:openapi --stdout",
+    "Q9.5": "pnpm contract:export also writes contracts/<date>-<buildId>-public.json; pnpm check:contract compares each -public export of the last 365 days with today's public procedures and fails on a breaking change or a procedure that lost the mark; the other exports keep 30 days; self-test fixtures for both rules",
+    "Q9.6": "GET /api/v1/openapi.json (packages/server/src/routes/openapi.ts, stage open, one line in routes/index.ts) answers the committed document with content-type application/json and cache-control: public, max-age=300 on every host, signed in or not, reading no tenant data; tested in packages/server/test/routes/openapi.test.ts",
+    "Q9.7": "Feature key api.keys in packages/config/src/features.ts, off by default: in no plan, left out of the test plans of packages/server/src/testing.ts and packages/server/test/billing/support.ts",
+    "Q9.8": "The reference page /settings/api/reference stays deferred (autobuild/UI_DEFERRED.md, owner 9 December 2026): no screen, route, menu item, locale namespace or browser test in this track; e2e and apps unchanged",
+    "Q9.9": "docs/API.md (operations, authentication, error codes as in v1.json, versioning; rate limits and quota under a T09A heading); added lines in docs/ARCHITECTURE.md sections 10 and 14, docs/HOWTO.md (\"Make a procedure public\", \"After merging main\"), docs/RUNBOOK.md (the release export), docs/README.md and the T09D plan lines of docs/DECISIONS.md; the docs/HUMAN_TODO.md line of design part 9 section 8 only if the oRPC documentation could not be reached (T09DS02); THIRD_PARTY.md unchanged (nothing copied)"
+  },
+  "kpis": [
+    {
+      "id": "KC6",
+      "name": "Public procedures kept for 365 days",
+      "target": "the check refuses a breaking change or a dropped mark within 365 days; fixtures pass; 0 failures on the branch",
+      "how": "pnpm check:contract (check 4 of T09DS05) and pnpm check:selftest (the check:selftest suite of check 5 of T09DS05; fixtures public-lost-mark and public-breaking-within-year of T09DS03)",
+      "step": "T09DS05"
+    },
+    {
+      "id": "KD1",
+      "name": "Document in step with the contract",
+      "target": "0 differences between packages/api-contract/openapi/v1.json and pnpm api:openapi --stdout; every path POST /<group>/<name>",
+      "how": "node tools/checks/public-api.mjs (part of pnpm check; check 4 of T09DS05)",
+      "step": "T09DS05"
+    },
+    {
+      "id": "K1",
+      "name": "Tenant isolation leaks",
+      "target": "0 leaks (no table or procedure added; the route serves no tenant data)",
+      "how": "pnpm kpi:k1 through pnpm accept:run --only check:selftest,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k6 --strict (check 5 of T09DS05)",
+      "step": "T09DS05"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 through the same accept:run (check 5 of T09DS05)",
+      "step": "T09DS05"
+    },
+    {
+      "id": "K6",
+      "name": "First load",
+      "target": "not worse than main (no client change)",
+      "how": "pnpm kpi:k6 through the same accept:run (check 5 of T09DS05)",
+      "step": "T09DS05"
+    },
+    {
+      "id": "K3K5K7",
+      "name": "K3, K5, K7 not worse",
+      "target": "not worse than main; read once (a K3 without a ready record index is \"not measured\")",
+      "how": "pnpm accept:run --only kpi:k3,kpi:k5,kpi:k7 without --strict (check 9), then each reading of autobuild/kpi.json against git show origin/main:autobuild/kpi.json with a tolerance (check 10 of T09DS05); K3 only when measured with a ready index",
+      "step": "T09DS05"
+    },
+    {
+      "id": "KA",
+      "name": "Browser suite",
+      "target": "100 % pass, no new browser test",
+      "how": "pnpm accept:run --only test:e2e --strict (check 8) and git diff --stat origin/main...HEAD -- e2e apps empty (check 1 of T09DS05)",
+      "step": "T09DS05"
+    },
+    {
+      "id": "KB",
+      "name": "Accessibility",
+      "target": "0 serious or critical findings",
+      "how": "pnpm accept:run --only test:a11y --strict (check 6 of T09DS05)",
+      "step": "T09DS05"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The mark, the rule and the generated document"
+    },
+    {
+      "id": "M2",
+      "title": "Kept for a year and served"
+    },
+    {
+      "id": "M3",
+      "title": "Acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T09DS01",
+      "title": "The mark and the rule: publicApi, public.ts, check public-api, feature key api.keys",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A meta member, eight marks, two small pure functions, a check that follows the contract check's fixture convention, one feature key and its two test-plan exclusions, all named exactly by the brief and proven by tests, the check and its fixtures, so sonnet as the spec outlines; high because the check must read the same contract JSON the contract check reads; an opus review at high because the rule decides what an API key may reach later.",
+      "depends_on": [],
+      "covers": [
+        "Q9.1",
+        "Q9.2",
+        "Q9.7"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/api-contract/test/public.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/api-contract",
+          "timeout_s": 900
+        },
+        "timeout 30 node tools/checks/public-api.mjs && node tools/checks/feature-keys.mjs",
+        "node -e 'const l = require(\"./tools/checks/index.json\"); if (!l.includes(\"public-api\")) { console.error(\"tools/checks/index.json has no public-api entry\"); process.exit(1); }' && pnpm check:selftest",
+        "pnpm exec tsx --eval 'import(\"./packages/api-contract/src/index.ts\").then((m) => { const want = [\"records.create\",\"records.get\",\"records.labels\",\"records.list\",\"records.remove\",\"records.search\",\"records.totals\",\"records.update\"]; const bad = []; const got = m.publicPaths(m.contract); if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(\"publicPaths: \" + JSON.stringify(got)); const kept = m.procedurePaths(m.publicContract(m.contract)); if (JSON.stringify(kept) !== JSON.stringify(want)) bad.push(\"publicContract: \" + JSON.stringify(kept)); if (m.PUBLIC_API_VERSION !== \"v1\") bad.push(\"PUBLIC_API_VERSION \" + m.PUBLIC_API_VERSION); if (!m.FEATURES.some((f) => f.key === \"api.keys\")) bad.push(\"FEATURES has no api.keys\"); if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); } })'",
+        "for f in packages/server/src/testing.ts packages/server/test/billing/support.ts; do grep -Eq \"(key|k) !== 'api\\.keys'\" \"$f\" || { echo \"$f: api.keys is not left out of the test plan\"; exit 1; }; done"
+      ],
+      "protect": [
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        ".github",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps",
+        "templates",
+        "packages/db",
+        ".env.test",
+        ".env.test.split",
+        "tools/accept/suites.json",
+        "contracts",
+        "docs/README.md",
+        "packages/server/src/routes",
+        "packages/server/src/middleware",
+        "packages/server/src/procedures",
+        "packages/server/src/app.ts",
+        "packages/server-admin",
+        "packages/api-contract-admin",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "biome.json",
+        "tools/contract/export.mjs",
+        "tools/checks/contract.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T09DS02",
+      "title": "The generated OpenAPI document: pnpm api:openapi, v1.json, fixed routes and the document rules of public-api",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The first use of @orpc/openapi and @orpc/zod (pins, licences, peer versions), the default-route question, the recursive filter schema as a component, the fixture convention for the document rules and the biome exclusion need judgment, so opus at high as the spec outlines and in one step; the document is pinned by checks and a test of its own, so the opus review stays at the spec's medium.",
+      "depends_on": [
+        "T09DS01"
+      ],
+      "covers": [
+        "Q9.3",
+        "Q9.4",
+        "Q9.9"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm install --frozen-lockfile --prefer-offline",
+          "timeout_s": 900
+        },
+        "pnpm -s api:openapi --stdout > .tmp-t09d-openapi.json; s=$?; node -e 'const fs = require(\"fs\"); const a = JSON.parse(fs.readFileSync(\".tmp-t09d-openapi.json\", \"utf8\")); const b = JSON.parse(fs.readFileSync(\"packages/api-contract/openapi/v1.json\", \"utf8\")); const sort = (v) => Array.isArray(v) ? v.map(sort) : v && typeof v === \"object\" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sort(v[k])])) : v; if (JSON.stringify(sort(a)) !== JSON.stringify(sort(b))) { console.error(\"pnpm api:openapi --stdout differs from packages/api-contract/openapi/v1.json\"); process.exit(1); }' || s=1; rm -f .tmp-t09d-openapi.json; exit $s",
+        "node -e 'const fs = require(\"fs\"); const raw = fs.readFileSync(\"packages/api-contract/openapi/v1.json\", \"utf8\"); const d = JSON.parse(raw); const bad = []; if (Buffer.byteLength(raw) >= 300000) bad.push(\"v1.json is \" + Buffer.byteLength(raw) + \" bytes (limit 300000)\"); const want = [\"create\",\"get\",\"labels\",\"list\",\"remove\",\"search\",\"totals\",\"update\"].map((n) => \"/records/\" + n); const paths = Object.keys(d.paths || {}).sort(); if (JSON.stringify(paths) !== JSON.stringify(want)) bad.push(\"paths: \" + JSON.stringify(paths)); if (!/^3\\.1\\./.test(String(d.openapi))) bad.push(\"openapi \" + d.openapi); if (d.info?.title !== \"Workspace API\" || d.info?.version !== \"1\") bad.push(\"info \" + JSON.stringify(d.info)); const s = d.servers?.[0]; if (d.servers?.length !== 1 || s?.url !== \"https://{workspace}/api/v1\" || s?.variables?.workspace?.default !== \"example.vanyreapp.com\") bad.push(\"servers \" + JSON.stringify(d.servers)); const schemes = Object.entries(d.components?.securitySchemes || {}).filter(([, v]) => v.type === \"http\" && String(v.scheme).toLowerCase() === \"bearer\").map(([k]) => k); if (!schemes.length) bad.push(\"no bearer security scheme\"); for (const p of paths) { const item = d.paths[p]; const methods = Object.keys(item).filter((k) => [\"get\",\"put\",\"post\",\"delete\",\"options\",\"head\",\"patch\",\"trace\"].includes(k)); if (JSON.stringify(methods) !== \"[\\\"post\\\"]\") bad.push(p + \": methods \" + methods.join(\",\")); const op = item.post || {}; const sec = op.security ?? d.security; if (!Array.isArray(sec) || !sec.some((r) => schemes.some((k) => k in r))) bad.push(p + \": bearer security not applied\"); const f = p === \"/records/search\" ? \"records.search\" : \"core\"; if (op[\"x-feature\"] !== f) bad.push(p + \": x-feature \" + op[\"x-feature\"]); for (const st of [\"401\",\"402\",\"403\",\"404\",\"409\",\"422\"]) if (!op.responses?.[st]) bad.push(p + \": no response \" + st); } const ref = (n) => { let x = n; for (let i = 0; i < 10 && x && typeof x.$ref === \"string\"; i++) x = x.$ref.replace(/^#\\//, \"\").split(\"/\").reduce((o, k) => o?.[k], d); return x; }; const body = ref(d.paths?.[\"/records/list\"]?.post?.requestBody?.content?.[\"application/json\"]?.schema); const filter = body?.properties?.filter; if (!filter || !JSON.stringify(filter).includes(\"\\\"$ref\\\"\")) bad.push(\"/records/list: the filter of the request body reaches no $ref (the recursive filter schema must be a component)\"); if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); }'",
+        "timeout 30 node tools/checks/public-api.mjs && pnpm check:selftest && test \"$(find tools/checks/fixtures/public-api -mindepth 1 -maxdepth 1 -type d | wc -l)\" -ge 6 && grep -qF \"pnpm api:openapi\" tools/checks/fixtures/public-api/document-differs/expect.txt",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/checks/test/public-api.test.ts packages/api-contract",
+          "timeout_s": 900
+        },
+        "grep -Eq '^  \"@orpc/openapi\": 1\\.17\\.3$' pnpm-workspace.yaml && grep -Eq '^  \"@orpc/zod\": 1\\.17\\.3$' pnpm-workspace.yaml || { echo \"pnpm-workspace.yaml: @orpc/openapi and @orpc/zod must be pinned at 1.17.3 in the catalog\"; exit 1; }; node tools/checks/pins.mjs && pnpm check:licences",
+        "grep -Eq '^- T09DS02: oRPC documentation (reached|not reached)' docs/DECISIONS.md || { echo \"docs/DECISIONS.md: no line \\\"- T09DS02: oRPC documentation reached|not reached ...\\\"\"; exit 1; }; grep -Eq '^- T09DS02: oRPC documentation reached' docs/DECISIONS.md || grep -qF 'Check `@orpc/openapi` and `@orpc/zod`' docs/HUMAN_TODO.md || { echo \"docs/HUMAN_TODO.md: the line of design part 9 section 8 is missing\"; exit 1; }"
+      ],
+      "protect": [
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        ".github",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps",
+        "templates",
+        "packages/db",
+        ".env.test",
+        ".env.test.split",
+        "tools/accept/suites.json",
+        "contracts",
+        "docs/README.md",
+        "packages/server",
+        "packages/server-admin",
+        "packages/api-contract-admin",
+        "packages/config",
+        "packages/api-contract/src/meta.ts",
+        "packages/api-contract/src/public.ts",
+        "packages/api-contract/test/public.test.ts",
+        "tools/checks/contract.mjs",
+        "tools/contract/export.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    },
+    {
+      "id": "T09DS03",
+      "title": "Kept for a year: the -public export and the 365-day rule of check:contract",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Extends two existing scripts (export, contract check) with a third file, a 365-day window and a lost-mark rule that reuse the existing comparison, all specified rule by rule with fixtures and a passing-case test, so sonnet at high; the window logic and the file-name pattern must not loosen the 30-day rule, so an opus review at high reads them.",
+      "depends_on": [
+        "T09DS01"
+      ],
+      "covers": [
+        "Q9.5"
+      ],
+      "checks": [
+        "pnpm check:contract",
+        "pnpm check:selftest && test -d tools/checks/fixtures/contract/public-lost-mark && test -d tools/checks/fixtures/contract/public-breaking-within-year",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/checks/test/contract-public.test.ts",
+          "timeout_s": 600
+        },
+        "BUILD_ID=20261217T000000Z-0d09d03 node tools/contract/export.mjs > /dev/null; s=$?; node -e 'const fs = require(\"fs\"); const dir = \"contracts\"; const f = fs.readdirSync(dir).filter((n) => n.includes(\"-20261217T000000Z-0d09d03\")).sort(); const bad = []; const pub = f.find((n) => n.endsWith(\"-public.json\")); if (f.length !== 3 || !pub || !f.some((n) => n.endsWith(\"-admin.json\"))) bad.push(\"export wrote \" + JSON.stringify(f)); else { const j = JSON.parse(fs.readFileSync(dir + \"/\" + pub, \"utf8\")); const paths = j.procedures.map((p) => p.path); if (JSON.stringify(paths) !== JSON.stringify([\"records.create\",\"records.get\",\"records.labels\",\"records.list\",\"records.remove\",\"records.search\",\"records.totals\",\"records.update\"])) bad.push(\"-public procedures: \" + JSON.stringify(paths)); if (!j.procedures.every((p) => p.meta && p.meta.publicApi === true)) bad.push(\"a -public procedure without publicApi\"); } if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); }' || s=1; rm -f contracts/*-20261217T000000Z-0d09d03*.json; exit $s"
+      ],
+      "protect": [
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        ".github",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps",
+        "templates",
+        "packages/db",
+        ".env.test",
+        ".env.test.split",
+        "tools/accept/suites.json",
+        "contracts",
+        "docs/README.md",
+        "packages",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "biome.json",
+        "tools/api",
+        "tools/checks/public-api.mjs",
+        "tools/checks/index.json",
+        "tools/checks/fixtures/public-api"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T09DS04",
+      "title": "Served: GET /api/v1/openapi.json as an open route module",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "One route module of the existing RouteModule shape, one line in routes/index.ts, one package export and one test file, all named by the brief and checked by a route probe and a bundle check, so sonnet as the spec outlines; high because the document must reach the bundled server function without a runtime file read; an opus review at high because it is a new unauthenticated route on the request path of every host.",
+      "depends_on": [
+        "T09DS02"
+      ],
+      "covers": [
+        "Q9.6"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/routes/openapi.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/routes packages/server/test/request-path",
+          "timeout_s": 900
+        },
+        "pnpm exec tsx --eval 'Promise.all([import(\"./packages/server/src/routes/openapi.ts\"), import(\"./packages/server/node_modules/hono/dist/index.js\"), import(\"node:fs\")]).then(async ([m, { Hono }, fs]) => { const bad = []; const route = m.openapiRoute; if (!route || route.stage !== \"open\" || route.name !== \"openapi\") bad.push(\"openapiRoute: \" + JSON.stringify(route && { name: route.name, stage: route.stage })); const app = new Hono(); route.mount(app); const want = JSON.stringify(JSON.parse(fs.readFileSync(\"packages/api-contract/openapi/v1.json\", \"utf8\"))); for (const host of [\"a.erp.test\", \"app.erp.test\", \"nobody.example.org\"]) { const r = await app.request(\"https://\" + host + \"/api/v1/openapi.json\"); const text = await r.text(); if (r.status !== 200) bad.push(host + \": status \" + r.status); if (r.headers.get(\"cache-control\") !== \"public, max-age=300\") bad.push(host + \": cache-control \" + r.headers.get(\"cache-control\")); if (!String(r.headers.get(\"content-type\")).startsWith(\"application/json\")) bad.push(host + \": content-type \" + r.headers.get(\"content-type\")); if (r.headers.get(\"set-cookie\")) bad.push(host + \": set-cookie\"); let body = null; try { body = JSON.stringify(JSON.parse(text)); } catch { bad.push(host + \": body is not JSON\"); } if (body !== null && body !== want) bad.push(host + \": body differs from the committed document\"); } if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); } process.exit(0); })'",
+        "grep -Eq \"^  openapiRoute,$\" packages/server/src/routes/index.ts || { echo \"packages/server/src/routes/index.ts: openapiRoute is not in routes\"; exit 1; }",
+        {
+          "cmd": "node --input-type=module -e 'import { buildFunctions } from \"./tools/build/functions.mjs\"; import { mkdtempSync, rmSync } from \"node:fs\"; import { tmpdir } from \"node:os\"; import { join } from \"node:path\"; const out = mkdtempSync(join(tmpdir(), \"t09d-fn-\")); try { const r = await buildFunctions({ app: \"client\", functionsOnly: true, outDir: out }); if (!Object.keys(r.metafile.inputs).some((k) => k.endsWith(\"packages/api-contract/openapi/v1.json\"))) { console.error(\"the client function bundle does not hold packages/api-contract/openapi/v1.json\"); process.exitCode = 1; } else console.log(\"function bundle holds v1.json\"); } finally { rmSync(out, { recursive: true, force: true }); }'",
+          "timeout_s": 600
+        },
+        "found=$(grep -rlF --include='*.ts' --include='*.tsx' --include='*.mjs' --include='*.js' --exclude-dir=node_modules --exclude-dir=test --exclude-dir=dist --exclude-dir=.vercel --exclude-dir=.tmp --exclude-dir=.turbo 'api-contract/openapi' apps packages | sort | tr '\\n' ' '); test \"$found\" = \"packages/server/src/routes/openapi.ts \" || { echo \"only packages/server/src/routes/openapi.ts may import the document; found: $found\"; exit 1; }; ! grep -rqF 'openapi' packages/api-contract/src/index.ts || { echo \"packages/api-contract/src/index.ts must not export the document\"; exit 1; }"
+      ],
+      "protect": [
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        ".github",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps",
+        "templates",
+        "packages/db",
+        ".env.test",
+        ".env.test.split",
+        "tools/accept/suites.json",
+        "contracts",
+        "docs/README.md",
+        "packages/api-contract/src",
+        "packages/api-contract/test",
+        "packages/api-contract/openapi",
+        "packages/server-admin",
+        "packages/server/src/middleware",
+        "packages/server/src/app.ts",
+        "packages/server/test/request-path",
+        "packages/server/test/isolation",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "biome.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T09DS05",
+      "title": "Acceptance of track T09D: no UI, no migration, reviews, KC6 and the document rule, the suites in four runs, K1, K2, K6 and K3/K5/K7 against main",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "haiku",
+      "effort": "medium",
+      "why": "Runs fixed commands in a fixed order and copies their readings into a report; it repairs nothing (all code and documents are protected) and its checks are the acceptance commands themselves, so haiku at medium without a review; skip_verify because the verify suite runs as one of its checks.",
+      "depends_on": [
+        "T09DS01",
+        "T09DS02",
+        "T09DS03",
+        "T09DS04"
+      ],
+      "covers": [
+        "Q9.1",
+        "Q9.2",
+        "Q9.3",
+        "Q9.4",
+        "Q9.5",
+        "Q9.6",
+        "Q9.7",
+        "Q9.8"
+      ],
+      "checks": [
+        "git rev-parse -q --verify origin/main >/dev/null && git merge-base HEAD origin/main >/dev/null || git fetch -q --deepen=500 origin main; git rev-parse -q --verify origin/main >/dev/null && git merge-base HEAD origin/main >/dev/null || { echo \"origin/main or merge base missing\"; exit 1; }; test -z \"$(git diff --stat origin/main...HEAD -- e2e apps)\" && test -z \"$(git status --porcelain -uall -- e2e apps)\" && grep -q \"^| T09D | T09DS04 |\" autobuild/UI_DEFERRED.md",
+        {
+          "cmd": "git rev-parse -q --verify origin/main >/dev/null && git merge-base HEAD origin/main >/dev/null || git fetch -q --deepen=500 origin main; git rev-parse -q --verify origin/main >/dev/null && git merge-base HEAD origin/main >/dev/null || { echo \"origin/main or merge base missing\"; exit 1; }; git fetch -q --unshallow origin 2>/dev/null || git fetch -q --deepen=5000 origin main 2>/dev/null || true; if node tools/checks/frozen.mjs --reviewed; then echo \"frozen.mjs --reviewed: passed\"; else echo \"frozen.mjs --reviewed: failed (above); fallback: frozen.mjs and the three-dot diff of the frozen paths\"; node tools/checks/frozen.mjs || exit 1; fi; test -z \"$(git diff --name-only origin/main...HEAD -- packages/db/migrations docs/contracts tools/contract-frozen.json tools/contract-baseline.json 'packages/*/test/contract')\" && test -z \"$(git status --porcelain -uall -- packages/db/migrations docs/contracts tools/contract-frozen.json tools/contract-baseline.json 'packages/*/test/contract')\" || { echo \"a migration or a frozen contract file changed\"; exit 1; }",
+          "timeout_s": 900
+        },
+        "node -e 'const fs = require(\"fs\"); if (!fs.existsSync(\"autobuild/state.json\")) { console.error(\"autobuild/state.json is missing\"); process.exit(1); } const s = JSON.parse(fs.readFileSync(\"autobuild/state.json\", \"utf8\")); const ids = [\"T09DS01\",\"T09DS02\",\"T09DS03\",\"T09DS04\"]; const bad = ids.filter((id) => ![\"applied\", \"dropped\"].includes(s.steps?.[id]?.review)); const dropped = ids.filter((id) => s.steps?.[id]?.review === \"dropped\"); console.log(\"reviews dropped: \" + (dropped.join(\", \") || \"none\")); if (bad.length) { console.error(\"review neither applied nor dropped in autobuild/state.json: \" + bad.join(\", \")); process.exit(1); }'",
+        "pnpm check:contract && timeout 30 node tools/checks/public-api.mjs",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; K6_STEP=T09DS05 pnpm accept:run --only check:selftest,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k6 --strict",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:a11y --strict",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only verify --strict",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:e2e --strict",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; K3_STEP=T09DS05 K5_STEP=T09DS05 pnpm accept:run --only kpi:k3,kpi:k5,kpi:k7",
+          "timeout_s": 2400
+        },
+        "git rev-parse -q --verify origin/main >/dev/null && git merge-base HEAD origin/main >/dev/null || git fetch -q --deepen=500 origin main; git rev-parse -q --verify origin/main >/dev/null && git merge-base HEAD origin/main >/dev/null || { echo \"origin/main or merge base missing\"; exit 1; }; node -e 'const fs = require(\"fs\"); const { execSync } = require(\"child_process\"); const now = JSON.parse(fs.readFileSync(\"autobuild/kpi.json\", \"utf8\")); const main = JSON.parse(execSync(\"git show origin/main:autobuild/kpi.json\").toString()); const runs = JSON.parse(fs.readFileSync(\"docs/acceptance/suites.json\", \"utf8\")); const fresh = (id) => { const e = runs.find((x) => x.id === id); return e && Date.now() - Date.parse(e.at) < 12 * 3600000 && [\"pass\", \"missed\"].includes(e.result) ? e : null; }; const bad = []; const out = []; for (const id of [\"kpi:k5\", \"kpi:k7\"]) if (!fresh(id)) bad.push(id + \": no fresh reading in docs/acceptance/suites.json\"); const n5 = now.K5, m5 = main.K5; out.push(\"K5 \" + n5?.value + \" s (main \" + m5?.value + \" s)\"); if (typeof m5?.value === \"number\" && (n5?.pass !== true || !(n5.value <= Math.max(m5.value * 1.5, m5.value + 2)))) bad.push(\"K5 worse than main: \" + n5?.value + \" against \" + m5.value); const n7 = now.K7, m7 = main.K7; out.push(\"K7 \" + n7?.value + \" (main \" + m7?.value + \")\"); if (typeof m7?.value === \"number\" && !(n7?.value >= m7.value)) bad.push(\"K7 worse than main: \" + n7?.value + \" against \" + m7.value); const n3 = now.K3, m3 = main.K3; const measured = fresh(\"kpi:k3\") && typeof n3?.value === \"number\" && !/not measured/.test(String(n3?.detail)); if (!measured) out.push(\"K3 not measured (no fresh reading with a ready record index)\"); else { out.push(\"K3 list p95 \" + n3.value + \" ms (main \" + m3?.value + \" ms)\"); if (typeof m3?.value === \"number\" && (n3.pass !== true || n3.value > Math.max(m3.value * 1.25, m3.value + 20))) bad.push(\"K3 worse than main: \" + n3.value + \" ms against \" + m3.value + \" ms\"); } console.log(out.join(\"\\n\")); if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); }'",
+        "node tools/accept/run.mjs --floor"
+      ],
+      "protect": [
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        ".github",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps",
+        "templates",
+        "packages/db",
+        ".env.test",
+        ".env.test.split",
+        "tools/accept/suites.json",
+        "contracts",
+        "docs/README.md",
+        "packages",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "biome.json",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/BUILD_REPORT.md",
+        "docs/DECISIONS.md",
+        "docs/HUMAN_TODO.md",
+        "docs/API.md",
+        "docs/security",
+        "THIRD_PARTY.md",
+        ".env.example"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "T09DS06",
+      "title": "Documents: docs/API.md, ARCHITECTURE sections 10 and 14, HOWTO, RUNBOOK release line, README line, plan decisions, build report",
+      "milestone": "M3",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections whose content the brief lists item by item, with all code protected and each section proved by a search, the documents' own tests, pnpm check and a no-deletion diff, so sonnet at medium; no review, because those checks prove every item, and skip_verify because no code changes (pnpm check and the tests that read the documents run as checks).",
+      "depends_on": [
+        "T09DS01",
+        "T09DS02",
+        "T09DS03",
+        "T09DS04"
+      ],
+      "covers": [
+        "Q9.9"
+      ],
+      "checks": [
+        "test -f docs/API.md && s=$(tr '\\n' ' ' < docs/API.md); for w in '/api/v1' '/v2' 'twelve months' 'deprecated: true' 'Authorization: Bearer' '/api/v1/openapi.json' 'POST' 'packages/api-contract/openapi/v1.json' 'pnpm api:openapi' 'pnpm contract:export' '365' 'api.keys' 'T09A'; do printf '%s' \"$s\" | grep -qF -e \"$w\" || { echo \"docs/API.md misses $w\"; exit 1; }; done; node -e 'const fs = require(\"fs\"); const api = fs.readFileSync(\"docs/API.md\", \"utf8\"); const codes = [...fs.readFileSync(\"packages/api-contract/src/errors.ts\", \"utf8\").match(/ERROR_CODES = \\[([^\\]]*)\\]/)[1].matchAll(/\\x27([A-Z_]+)\\x27/g)].map((m) => m[1]); const bad = codes.filter((c) => !api.includes(c)).map((c) => \"docs/API.md: error code \" + c + \" missing\"); let heading = \"\"; for (const line of api.split(\"\\n\")) { if (/^#+ /.test(line)) heading = line; if (/RATE_LIMITED|QUOTA_EXCEEDED/.test(line) && !heading.includes(\"T09A\")) bad.push(\"docs/API.md: RATE_LIMITED or QUOTA_EXCEEDED outside a heading naming T09A: \" + line.trim()); } if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); }'",
+        "s=$(awk '/^## 10\\. API contracts$/{s=1;next} s&&/^## /{exit} s' docs/ARCHITECTURE.md | tr '\\n' ' '); test -n \"$s\" || { echo \"docs/ARCHITECTURE.md: no section ## 10. API contracts\"; exit 1; }; for w in 'publicApi' 'publicPaths' 'publicContract' 'packages/api-contract/openapi/v1.json' 'pnpm api:openapi' '-public.json' '365' 'GET /api/v1/openapi.json' 'public-api' 'api.keys' 'docs/API.md'; do printf '%s' \"$s\" | grep -qF -e \"$w\" || { echo \"docs/ARCHITECTURE.md: the section ## 10. API contracts misses $w\"; exit 1; }; done; s=$(awk '/^## 14\\. Client platform$/{s=1;next} s&&/^## /{exit} s' docs/ARCHITECTURE.md | tr '\\n' ' '); for w in '-public' '365'; do printf '%s' \"$s\" | grep -qF -e \"$w\" || { echo \"docs/ARCHITECTURE.md section 14 (API compatibility) misses $w\"; exit 1; }; done",
+        "s=$(awk '/^## Make a procedure public$/{s=1;next} s&&/^## /{exit} s' docs/HOWTO.md | tr '\\n' ' '); test -n \"$s\" || { echo \"docs/HOWTO.md: no section ## Make a procedure public\"; exit 1; }; for w in 'publicApi: true' 'pnpm api:openapi' 'packages/api-contract/openapi/v1.json' 'public-api' 'pnpm check:contract' 'pnpm contract:export' '365' 'tenant' 'grant !== undefined' 'lockExempt' 'errors.ts' 'conflict' 'docs/API.md'; do printf '%s' \"$s\" | grep -qF -e \"$w\" || { echo \"docs/HOWTO.md: the section ## Make a procedure public misses $w\"; exit 1; }; done; s=$(awk '/^## After merging main$/{s=1;next} s&&/^## /{exit} s' docs/HOWTO.md | tr '\\n' ' '); test -n \"$s\" || { echo \"docs/HOWTO.md: no section ## After merging main\"; exit 1; }; for w in 'pnpm api:openapi'; do printf '%s' \"$s\" | grep -qF -e \"$w\" || { echo \"docs/HOWTO.md: the section ## After merging main misses $w\"; exit 1; }; done; s=$(awk '/^## Release a new build and require clients to refresh$/{s=1;next} s&&/^## /{exit} s' docs/RUNBOOK.md | tr '\\n' ' '); test -n \"$s\" || { echo \"docs/RUNBOOK.md: no section ## Release a new build and require clients to refresh\"; exit 1; }; for w in 'pnpm contract:export'; do printf '%s' \"$s\" | grep -qF -e \"$w\" || { echo \"docs/RUNBOOK.md: the section ## Release a new build and require clients to refresh misses $w\"; exit 1; }; done",
+        "s=$(awk '/^## Final build, track T09D$/{s=1;next} s&&/^## /{exit} s' docs/BUILD_REPORT.md); for id in T09DS01 T09DS02 T09DS03 T09DS04 T09DS05 T09DS06; do printf '%s\\n' \"$s\" | grep -Eq \"^\\| $id \\|\" || { echo \"docs/BUILD_REPORT.md: no row for $id in the T09D section\"; exit 1; }; done; for w in 'KC6' 'public-api' 'Not verified' 'Left to the chain session'; do printf '%s' \"$s\" | tr '\\n' ' ' | grep -qF -e \"$w\" || { echo \"docs/BUILD_REPORT.md: the T09D section misses $w\"; exit 1; }; done; nv=$(printf '%s\\n' \"$s\" | grep 'Not verified'); for id in $(node -e 'const fs = require(\"fs\"); const s = fs.existsSync(\"autobuild/state.json\") ? JSON.parse(fs.readFileSync(\"autobuild/state.json\", \"utf8\")) : {}; console.log([\"T09DS01\",\"T09DS02\",\"T09DS03\",\"T09DS04\"].filter((id) => s.steps?.[id]?.review === \"dropped\").join(\" \"))'); do printf '%s' \"$nv\" | grep -qF \"$id\" || { echo \"docs/BUILD_REPORT.md: the review of $id was dropped and is not under Not verified\"; exit 1; }; done",
+        "grep -qF '`API.md`' docs/README.md || { echo \"docs/README.md does not name API.md\"; exit 1; }; s=$(awk '/^## Final build, track T09D$/{s=1;next} s&&/^## /{exit} s' docs/DECISIONS.md); test \"$(printf '%s\\n' \"$s\" | grep -c '^- T09D plan: ')\" -ge 8 || { echo \"docs/DECISIONS.md: fewer than 8 '- T09D plan:' lines in the T09D section\"; exit 1; }; for w in 'frozen:reviewed' '365'; do printf '%s' \"$s\" | grep '^- T09D plan: ' | grep -qF -e \"$w\" || { echo \"docs/DECISIONS.md: no '- T09D plan:' line names $w\"; exit 1; }; done",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/api-contract/test/contract.test.ts tools/checks/test/findings tools/accept/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 900
+        },
+        "base=$(git log --format='%H %s' | awk '$2 != \"T09DS06:\" {print $1; exit}'); git diff --numstat \"$base\" -- docs/ARCHITECTURE.md docs/HOWTO.md docs/RUNBOOK.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/README.md | awk '$2 != 0 {print \"lines removed or changed in \" $3; bad=1} END {exit bad}'",
+        "test -z \"$(git status --porcelain -uall -- packages apps tools templates e2e docs/HUMAN_TODO.md THIRD_PARTY.md)\""
+      ],
+      "protect": [
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        ".github",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps",
+        "templates",
+        "packages/db",
+        ".env.test",
+        ".env.test.split",
+        "tools/accept/suites.json",
+        "contracts",
+        "packages",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "biome.json",
+        "docs/acceptance",
+        "docs/security",
+        "docs/HUMAN_TODO.md",
+        "THIRD_PARTY.md",
+        ".env.example"
+      ],
+      "review": null,
+      "skip_verify": true
+    }
+  ]
+}

@@ -13,12 +13,15 @@
     "./emails": "./src/emails/index.ts",
     "./connectors/registry": "./src/connectors/types/index.ts",
     "./print": "./src/print/index.ts",
-    "./domain": "./src/domain.ts"
+    "./domain": "./src/domain.ts",
+    "./portal": "./src/portal/index.ts",
+    "./shutdown": "./src/shutdown.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@ai-sdk/amazon-bedrock": "catalog:",
     "@ai-sdk/anthropic": "catalog:",
     "@aws-sdk/client-s3": "catalog:",
     "@aws-sdk/s3-request-presigner": "catalog:",

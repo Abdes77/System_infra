@@ -221,6 +221,11 @@ are **done by Claude at go-live with the stored key**, not by you, except where 
    switch `files.attachments` on before this is done (item 12.T03-2).
    - Confirm: `pnpm test:live files` (item 9.T03-1) shows the EICAR test file blocked.
 
+2.T19A-1 (from T19AS13, track T19A) **Cloudflare account with Workers for Platforms** for staff scripts (decision
+   018). Open a Cloudflare account, subscribe to Workers for Platforms (about $25 a month) and create the dispatch
+   namespace `erp-scripts` (item 9.T19A-2 deploys into it). Yes to spend: owner.
+   - Confirm: the dashboard lists the namespace `erp-scripts`.
+
 ## 3. Database roles and the direct URL for migrations
 
 (from S085) In the Neon project (item 2.2), Roles:
@@ -384,6 +389,15 @@ explains each one in one line. Make each secret fresh, for example with
      Alert emails go through the platform's email account (item 2.4, Resend). The live email was not
      checked in the build: after setting it, stop the staff worker for 6 minutes (the `worker_down` alert)
      and see the message arrive.
+
+5.T19A-3 (from T19AS13, track T19A) **Variables of the script sandbox.** Create a Cloudflare API token limited to
+   "Workers Scripts: Edit" on the account of item 2.T19A-1. Set, in the client project, the admin project and the
+   worker host (each its own project's form): `SCRIPT_SANDBOX=cloudflare`, `CF_ACCOUNT_ID`, `CF_API_TOKEN` (a secret),
+   `CF_DISPATCH_NAMESPACE=erp-scripts`, `SCRIPT_DISPATCH_URL` (the dispatch Worker's address) and
+   `SCRIPT_DISPATCH_SECRET` (a secret, at least 32 bytes, for example `openssl rand -base64 48`; the dispatch Worker
+   holds the same value, item 9.T19A-2). Without `SCRIPT_SANDBOX` every script run fails closed with
+   `sandbox_unavailable`.
+   - Confirm: `pnpm test:live scripts` (item 9.T19A-2) passes with these values.
 
 5.TKNW-1 (from TKNWS13b, track TKNW) **Crawler information page (optional).** Set `KNOWLEDGE_CRAWL_INFO_URL` in the
    worker's environment to a public page that describes the crawler (who runs it, how to ask for exclusion). When
@@ -631,6 +645,26 @@ Each needs an account from item 2. The commands run from a computer with the rep
    it logs in over both, sends the mailbox one message and reads it with the email poll. Skipped in the
    build because no mailbox exists.
    - Confirm: the command passes.
+9.T19A-2 (from T19AS13, track T19A) **Deploy the two script Workers.** Deploy `tools/script-sandbox/cloudflare/outbound.mjs`
+   and `dispatch.mjs` with Wrangler as `tools/script-sandbox/cloudflare/README.md` says; set the dispatch Worker's secret
+   `SCRIPT_DISPATCH_SECRET` to the value of item 5.T19A-3; turn Workers Logs off for both Workers and for the namespace
+   `erp-scripts` (decision 018: the provider keeps no console output). While there, look at the Cloudflare `cf` fetch
+   options (`resolveOverride`) a script may pass: the live check should show a call to another host refused with them too.
+   Skipped in the build because no Cloudflare account exists.
+   - Confirm: `pnpm test:live scripts` passes.
+9.T19A-4 (from T19AS07, track T19A) **Cloudflare vendor facts and the script sandbox's request shapes.** Re-read
+   decision 018's vendor facts (Workers for Platforms prices, CPU, memory and request limits, whether Dynamic
+   Workers left beta) and write the date you checked them in the decision record. The build verified the request
+   shapes of `packages/script-sandbox/src/cloudflare.ts` (the PUT and DELETE path under
+   `/accounts/<id>/workers/dispatch/namespaces/<namespace>/scripts/<name>`, the `metadata` part with
+   `main_module`, `compatibility_date`, `observability.enabled` false and `logpush` false, one part per module of
+   type `application/javascript+module`) against Cloudflare's own published code, the npm packages `cloudflare`
+   7.5.0 and `wrangler` 4.175.0, not against a live account and not against Cloudflare's documentation pages
+   (not reachable from the build). After items 1 to 3 of this part, set `CF_ACCOUNT_ID`, `CF_API_TOKEN`,
+   `CF_DISPATCH_NAMESPACE`, `SCRIPT_DISPATCH_URL` and `SCRIPT_DISPATCH_SECRET` on your computer and run
+   `pnpm test:live scripts`: it deploys a script that returns a constant, runs it, runs one that tries another
+   host, and removes both. Skipped in the build because no Cloudflare account exists.
+   - Confirm: the command passes, and the Workers Logs of the namespace show no console output of the scripts.
 
 9.23 (from T10AS15) **Look at the template samples.** Run `pnpm print:samples` and open
    `.tmp/print-samples/template-*.pdf` (English and Arabic): the invoice-like and the other template
@@ -706,6 +740,9 @@ runs no online steps.
    preview) are not built: `autobuild/UI_DEFERRED.md`, rows T10A. The procedures they call exist and
    are tested.
    - Confirm: you know these screens come after your mockups.
+
+11.T09D-1 (from T09DS02, track T09D) **Check the oRPC OpenAPI packages.** Check `@orpc/openapi` and `@orpc/zod` (version, licence, the default route of a procedure without `.route()`) against the oRPC documentation. The build read the installed 1.17.3 packages (both MIT; `dist` of `@orpc/openapi`: `POST` and `/<group>/<name>` by default) but could not reach the documentation.
+   - Confirm: the documentation agrees, or the difference is written down.
 
 ## 12. Before the first paying customer
 
@@ -870,6 +907,9 @@ runs no online steps.
    The timeline block and its composer are not built yet (`autobuild/UI_DEFERRED.md`), so until then
    comments are reachable over the API only.
    - Confirm: a customer with the key calls `comments.list` on a record they can open and gets an answer; one without it gets `NOT_FOUND`.
+
+- Before live updates are switched on: run `pnpm kpi:feed --gate` against staging, then add `changes.feed` to the plans in the admin app (Plans).
+
 12.T07D-1 (from T07DS17; Claude at go-live, not owner work) **Put `records.formulas` in the plans**: the key starts off and is in no plan; Claude adds it at go-live as a staff-app setting (owner rule: the owner gives only keys and the spending yes).
    Add it to a plan in `tools/seed/platform.mjs` (or grant it to one customer in the admin app, item
    12.13). The formula editor and the builder forms are not built yet (`autobuild/UI_DEFERRED.md`),
@@ -881,3 +921,38 @@ runs no online steps.
    - The connector's request and answer shapes were not checked against Calendly's documentation (it was not reachable during the build); this test is the first proof against the real API.
 - [x] (done 18 Dec 2026: TDSNS14b was blocked only by a shallow checkout; the track session fetched the full history and TDSNS14c ran the same acceptance green, `autobuild/archive/TDSN/reports/TDSNS14c.md`) Autobuild could not build step TDSNS14b "Acceptance of track TDSN (after the warm-start repair of TDSNS14a): verify, the browser suite unchanged and green, K1, K2, K6, K4, the design KPIs and QDSN.8, the documents, the build report section": its builder reported BLOCKED again after a rescue. One check of the step fails here for a reason outside the step: `node tools/checks/frozen.mjs --reviewed` (check 2). Everything else I ran passes. Brief: autobuild/steps/TDSNS14b.md. Its partial work is saved as autobuild/failed/TDSNS14b.patch (apply with "git apply").
 - [x] (Resolved 18 December 2026: TKNWS12b replaced this step with the two diff checks measured from the merge base, and passed; see docs/DECISIONS.md "TKNW rescue of TKNWS12". Nothing for the owner to do.) Autobuild could not build step TKNWS12 "Acceptance": it failed every attempt and its one rescue. Last failure: "test -z "$(git diff --stat origin/main -- e2e apps packages/blocks packages/blocks-staff packages/ui packages/builder)"" exited with code 1 (twice in a row). Last output: Left out because they depend on it: TKNWS13. Brief: autobuild/steps/TKNWS12.md. Its partial work is saved as autobuild/failed/TKNWS12.patch (apply with "git apply").
+
+## Portals
+
+Track T20A (design `docs/design/part-20.md`, section 8; line 4 belongs to T20E). The provider details
+below (wildcard domains need the provider's name servers; a project accepts a wildcard of a
+subdomain) are from memory: **not verified**, the build reaches only npm and GitHub.
+
+1. **Create the hosting project `portal`** from `apps/portal` (region Frankfurt) with the client
+   project's database settings, `RESEND_API_KEY`, `EMAIL_FROM`, `APP_DOMAIN`, `TENANT_DOMAIN`,
+   `SENTRY_DSN` and `PORTAL_DOMAIN=portal.<tenant-domain>` (or leave `PORTAL_DOMAIN` unset: the default
+   is the same). A value under `APP_DOMAIN` that is not under the tenant domain is refused in
+   production (`portalDomainProblem()`), so do not use `portal.<app domain>` when the two differ.
+   - Confirm: `https://acme.portal.<tenant-domain>/api/health` answers 200.
+2. **Add the wildcard domain `*.portal.<tenant-domain>`** to that project (DNS of the tenant domain
+   must allow it; not verified).
+   - Confirm: `https://acme.portal.<tenant-domain>/api/portal/bootstrap` answers 200 once tenant
+     one's portal is on (there is no sign-in page until the screens are built).
+3. **Set `PORTAL_DOMAIN` on the client project too** (invitation links), to the same value.
+5. **Switch on for tenant one first**: the feature `portal` (`overrides.setFeature`); add it to a plan
+   when ready (prices are the owner's, C10).
+   - Confirm: `portalSettings.set` with `enabled: true` then works for tenant one's admin.
+6. **Live check:** `LIVE_EMAIL_TO=<your address> RESEND_API_KEY=… pnpm test:live portal` sends one real
+   code email.
+   - Confirm: the test passes and the email arrives.
+- [x] Step T20AS17 (documents) was closed at track closing as done: its documents were re-applied from autobuild/failed/T20AS17.patch; every document check passed and `pnpm verify` exited 0 (950-1010 s on the build machine, over the 900 s step gate only; owner rule of 18 December 2026).
+
+## AI adapter, EU route, evaluation (track T13C)
+
+- Check MODEL_PRICES in packages/server/src/ai/prices.ts against https://platform.claude.com/docs/en/about-claude/pricing (cache read and write) with the first live evaluation (T13C).
+- [ ] Autobuild could not build step T13CS10 "Acceptance of track T13C: browser suite untouched, no migration, reviews applied, owner rules, adapter checks, suites, evaluation set, accept:run, K3 to K7 not worse": its builder reported BLOCKED again after a rescue. # T13CS10 report: acceptance of track T13C (attempt 3) Brief: autobuild/steps/T13CS10.md. Its partial work is saved as autobuild/failed/T13CS10.patch (apply with "git apply").
+  - T13C closing (18 December 2026): the acceptance commands of T13CS10 were run after the two merges of main instead: `pnpm verify` exit 0 (975–1,026 s on the 4-CPU build container, main's own suite runs ~1,090 s there), `pnpm test:e2e` 184 passed, test:a11y 29 passed, check:selftest, frozen and e2e-gate reviewed, K1 0 leaks, K2 100 %, KX1/KX2 100 %, K3/K5/K6/K7 not worse (`autobuild/archive/T13C/reports/`). Open only: verify under 1,000 s on this machine size.
+
+T13C (AI adapter, EU route, evaluation):
+- After 5.5 (AI key): run `pnpm ai:eval --task chat --live --models default --efforts high,medium --repeat 3` and commit the report under `docs/ai-eval/`; then `pnpm test:live` (the AI live tests).
+- For a customer that needs EU-only AI: enable Claude models on Amazon Bedrock in eu-central-1, create an access key limited to `bedrock:InvokeModel`, set `AI_BEDROCK_REGION`, `AI_BEDROCK_MODEL`, `AI_BEDROCK_ACCESS_KEY_ID`, `AI_BEDROCK_SECRET_ACCESS_KEY` (and, optional, `AI_BEDROCK_FALLBACK_MODEL`), run `pnpm test:live` (the Bedrock case), then switch `ai.route_eu` on for that tenant.

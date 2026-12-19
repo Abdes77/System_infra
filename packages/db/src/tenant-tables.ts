@@ -112,13 +112,26 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   inbox_identity_keys: { restore: 'keep' },
   inbox_messages: { restore: 'keep' },
   inbox_message_parts: { restore: 'keep' },
+  // T19A: a run records what was done outside the database and holds a run token hash; never
+  // rewound.
+  script_invocations: { restore: 'keep' },
   // Model calls already made and paid (TINB3, 3621): never rewound, like `inbox_messages`.
   inbox_ai_turns: { restore: 'keep' },
+  // T20A: the portal's settings (on/off, session limits: a security setting), its users (personal
+  // data; a disabled or removed portal user must not come back), their codes and sessions.
+  portal_settings: { restore: 'keep' },
+  portal_users: { restore: 'keep' },
+  portal_codes: { restore: 'keep' },
+  portal_sessions: { restore: 'keep' },
   // T08E: hook signing secrets (credentials), the receipts that refuse a replayed call, and the
   // usage that the limits count (runs started, calls made and mails sent stay done).
   workflow_hooks: { restore: 'keep' },
   workflow_hook_receipts: { restore: 'keep' },
   workflow_usage: { restore: 'keep' },
+  // T06A: the change log is evidence of what changed (and the feed's readers count on it moving
+  // only forward); a feed epoch never goes back, or a cursor of the earlier numbers would pass.
+  change_log: { restore: 'keep' },
+  change_feed_epoch: { restore: 'keep' },
   // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
   // not undo them.
   schedule_calendly: { restore: 'keep' },

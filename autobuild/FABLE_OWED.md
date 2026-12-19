@@ -113,6 +113,13 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TRST1 | merge-fix review | second look at the independent review of the merge review's fixes (record-layout guard and swap recheck, per-page layout recheck in the count) (done on Opus at high) | cbb05d80, 67a4ca9f |
 | TPERF | TPERFS03 | second look at the independent review (`docs/REQUIREMENTS.md` section 12) of the scoped-read change: `orgUnit` reads served through the record index (done on Opus at high; Fable second look owed) | `7f29831d`, `9eeefb1f` |
 | TPERF | TPERFS06a (review) | second look at the review of the change to the isolation test CF-9 (`packages/server/test/isolation/client-functions.test.ts`; reviewed on Opus at high) | `6f962166`, `6fc8ca9b` |
+| T19A | T19AS02 | independent review of the script runtime `core.mjs` (the `fetch` guard to the origin of `apiBase`, the call count, log and output limits, no environment read; design part 19 section 5) done on Opus at high; Fable second look owed | commits: see step |
+| T19A | T19AS06 | independent review of the local stand-in (child process, permission flags, empty environment, wall-clock kill, output cap), and its production refusal (design part 19 section 5) done on Opus at high; Fable second look owed | commits: see step |
+| T19A | T19AS08 | independent review of the Cloudflare dispatch Worker's signature check (300 s window, constant time) and the outbound Worker's host rule (design part 19 section 5) done on Opus at high; Fable second look owed | commits: see step |
+| T19A | T19AS10 | independent review of `platform_api.script_run_target` and `scripts_of_tenant` (trust of the tenant id, no code returned, grants) and the frozen change to `docs/contracts/tenancy.md` §3 done on Opus at high; Fable second look owed | commits: see step |
+| T19A | T19AS07 | independent review of the Cloudflare adapter (signing of `x-erp-dispatch`, secrets never in messages, redirects refused, logging off in the upload metadata, failure mapping; design part 19 section 5) done on Opus at high; Fable second look owed | commits: see step |
+| T19A | T19AS09 | independent review of the script tables (`tenant.script_invocations` protected with `tenant_id` first, no client reach to `platform.script*`, restore kinds; tenant isolation) done on Opus at high; Fable second look owed | commits: see step |
+| T19A | T19AS11 | independent review of the integration repairs in `packages/script-sdk/runtime/worker.mjs` (run serialisation per isolate) and `packages/script-sdk/runtime/core.mjs` (restore of fetch and console only while they are the run's own, a review fix) done on Opus at high; Fable second look owed | commits: see step |
 | TOAU | plan review | completeness and architecture critic of the plan (run on Opus at high; Fable reviews wait for the owner) | `autobuild/archive/TOAU/PLAN_REVIEW.md` |
 | TVSP | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/archive/TVSP/PLAN_REVIEW.md` |
 | TVSP | TVSPS04 | review of the shared test setup (`packages/db/src/testing.ts`, `tools/db/global-setup.mjs`, `tools/db/lib.mjs`, `vitest.config.ts`): no review passed its gate (the split test run timed out), so the step is "not reviewed"; a first review is owed, then the Fable look | `git log --oneline --grep '^TVSPS04'`: 7fa01cb1, 09e06ec4 |
@@ -199,3 +206,36 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TKNW | TKNWS09 | independent review of the knowledge procedures (grants, effects, isolation inputs, crawl cap) done on Opus at high; Fable second look owed | autobuild/reports/TKNWS09.review.md |
 | TKNW | TKNWS11 | independent whole-track review (gate policy, redirects, robots, quote checks, prompt as data, AI allowance, tenant scoping) done on Opus at high; Fable second look owed | autobuild/reports/TKNWS11.md |
 | TKNW | TKNWS11 (review) | independent review of the whole-track review's repairs done on Opus at high; Fable second look owed | autobuild/reports/TKNWS11.review.md |
+| T20A | plan review | completeness and architecture critic of the plan (run on Opus at high; chain B runs without Fable) | `autobuild/archive/T20A/PLAN_REVIEW.md` |
+| T20A | T20AS02 | second look at the independent isolation review of the portal host mapping (done on Opus at high) | `autobuild/archive/T20A/reports/T20AS02.review.md` |
+| T20A | T20AS08 | second look at the independent sign-in review of the portal code start (done on Opus at high) | `autobuild/archive/T20A/reports/T20AS08.review.md` |
+| T20A | T20AS09 | second look at the independent sign-in review of code verify and portal sessions (done on Opus at high) | `autobuild/archive/T20A/reports/T20AS09.review.md` |
+| T20A | T20AS10 | second look at the independent review of the portal session access, the containment cases and tenancy §6.4, §7.4, §9 (done on Opus at high) | `autobuild/archive/T20A/reports/T20AS10.review.md` |
+| T20A | T20AS11 | second look at the independent review of the portal settings procedures (done on Opus at high) | `autobuild/archive/T20A/reports/T20AS11.review.md` |
+| T20A | T20AS12 | second look at the independent review of the portal user procedures (done on Opus at high) | `autobuild/archive/T20A/reports/T20AS12.review.md` |
+| T20A | T20AS14 | second look at the independent isolation review of the portal suite and K1 coverage (done on Opus at high) | `autobuild/archive/T20A/reports/T20AS14.review.md` |
+| T20A | T20AS15 | the end-to-end Fable review of the portal sign-in and session flow (done on Opus at high) | `autobuild/archive/T20A/reports/T20AS15.review.md` |
+
+## Track T06A: live updates (the change feed)
+
+Owner rule of 9 December 2026: no Fable agent until the owner says so. Each review below runs on
+Opus at high by an agent that did not see the work (the independent review of
+`docs/REQUIREMENTS.md` section 12 and of every frozen-contract change); a Fable second look is
+owed. The commits are filled in at closing. Open: 7, and up to 2 more (T06AS09 and T06AS10b owe a
+line only when their reports carry `Fable owed:`, that is when they changed isolation or permission
+code).
+
+| Track | Step | What Fable was to do | Commits |
+| --- | --- | --- | --- |
+| T06A | T06AS01 | independent isolation review of migration `0600_change_feed.sql`: `feed.ticks` with its guard policies (forced row-level security, select for every app role, insert only for the tenant set with the transaction's own number) and its grants, the grants of `tenant.change_log` and `tenant.change_feed_epoch`, the `security definer` function `feed.expire()`, and the `docs/contracts/tenancy.md` §1.9 change (done on Opus at high) | (filled at closing) |
+| T06A | T06AS02 | independent isolation review of the write path: `writeFeed` in `commitChange` (a change-log row holds no field value, one tick per transaction, nothing on a throw) and the tenancy §5.1 change with its contract test (done on Opus at high) | (filled at closing) |
+| T06A | T06AS03 | independent isolation review of the reader across tenants (`readFeedHeads` over `feed.ticks`), `bumpFeedEpoch` as the migrator through `commitChange`, and the expiry job (done on Opus at high) | (filled at closing) |
+| T06A | T06AS04 | independent permissions review of `changes.since`: types only with `read`, ids only through `getMany` of the caller's store, subjects per user, the reset rules, and the `docs/contracts/permissions.md` §5.2 change (done on Opus at high) | (filled at closing) |
+| T06A | T06AS05 | independent permissions review of the lazy access path of `rpc.ts` (`access: 'lazy'`) for `changes.since`, the versions remembered per tenant and user, and the memory answer (done on Opus at high) | (filled at closing) |
+| T06A | T06AS06 | independent permissions review of the totals memory: its key (tenant, type, configuration version, everything `totalsParts` builds with every parameter, the cap, sorted hidden fields), no memory for a preview, sharing only between equal keys, `fresh` (done on Opus at high) | (filled at closing) |
+| T06A | T06AS09 | only if its `Repairs:` is not "none": independent isolation review of the hardening repairs (done on Opus at high) | not owed: T06AS09 made no repair (Repairs: none, tests and THREAT_MODEL only) |
+| T06A | T06AS10b | only if it changed product code: independent review of the optimize changes to the feed's isolation and permission code (done on Opus at high) | not owed: T06AS10b changed no product code (all KFD readings met on the first run) |
+| T06A | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/PLAN_REVIEW.md` |
+| T09D | plan review | completeness and architecture critic of the plan (run on Opus at high; no Fable in chain B) | `autobuild/archive/T09D/PLAN_REVIEW.md` |
+| T20A | merge of main (5) | second look at the independent frozen-contract review of the merged `docs/contracts/tenancy.md` and its rewritten record line (done on Opus at high) | `autobuild/reports/T20AM5.review.md` |
+| T13C | plan review | completeness and architecture critic of the plan (run on Opus at high, owner rule) | `autobuild/archive/T13C/PLAN_REVIEW.md` |
