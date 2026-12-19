@@ -9,7 +9,7 @@
 // and verify `NOT_FOUND` before anything is asked. The hosting adapter's two projects are proven
 // here as well, the provider stubbed. Tenants and names of this file only; the hosting mock is
 // driven by HOSTING_MOCK_VERIFIED (stubbed, undone after each case), never reset.
-import { getTenantDb } from '@erp/db';
+import { getTenantDb, PlatformApiError } from '@erp/db';
 import { grantTenantFeature, withConn } from '@erp/db/testing';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -20,6 +20,7 @@ import {
   mockHostedDomains,
   removeDomain,
 } from '../../src/adapters/hosting.ts';
+import { listDomains, requestDomain } from '../../src/custom-domains.ts';
 import { appDomain, tenantDomain } from '../../src/domain.ts';
 import { portalDomain, portalHostFor } from '../../src/portal/domain.ts';
 import { readPortalSession, sessionHostOf } from '../../src/portal/session.ts';
@@ -249,6 +250,23 @@ describe('the refusals of portalDomains.request', () => {
       expect(issuesOf(r.data), reserved).toEqual([{ path: 'hostname', code: 'reserved' }]);
     }
     expect(await list()).toEqual([]);
+  });
+
+  it('refuses a workspace domain at or under the portal domain before the platform is asked', async () => {
+    // PORTAL_DOMAIN apart from the tenant domain: the platform would take `help.<portal domain>`
+    // as a workspace domain, so only `requestDomain`'s own check refuses it.
+    vi.stubEnv('PORTAL_DOMAIN', `wsportals-${run}.example`);
+    const actor = { userId: a.members.admin.session.userId, staffId: null, requestId: `pd-${run}` };
+    for (const reserved of [`help.${portalDomain()}`, portalDomain()]) {
+      const refused = await requestDomain(a.tenantId, actor, reserved.toUpperCase()).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      expect(refused, reserved).toBeInstanceOf(PlatformApiError);
+      expect((refused as PlatformApiError).code, reserved).toBe('RESERVED_HOSTNAME');
+      expect(mockHostedDomains('client'), reserved).not.toContain(reserved);
+    }
+    expect((await listDomains(a.tenantId)).map((d) => d.hostname)).toEqual([]);
   });
 
   it('refuses a name already taken, one the hosting holds elsewhere, and a sixth name', async () => {

@@ -10,3 +10,4 @@ closing this file moves to `autobuild/archive/T20E/FABLE_OWED.md` and its lines 
 | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/T20E/PLAN_REVIEW.md` |
 | T20ES01 | independent review of migration 2002, the six portal-domain functions, `domain_request` and the two frozen files (done on Opus at high; the step closed by the owner's timing rule) | 9660041d and the review commit |
 | T20ES02 | independent review of the custom-host resolution, the host-bound portal session read and tenancy §6.4 (done on Opus at high; closed by the owner's timing rule) | 28ce221c and the review commit |
+| T20ES03a | independent review of `portalDomains.*`, the hosting project split, the unavailable rule and session removal on remove and activation (done on Opus at high; closed by the owner's timing rule) | 40c04a18 and the review commit |

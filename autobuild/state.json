@@ -4,15 +4,7 @@
   "started_at": "2026-12-18T23:59:26Z",
   "runner": "01LiNex2ctZ7JDHaHoboN3uX",
   "lean": true,
-  "current": {
-    "id": "T20ES03a",
-    "phase": "build",
-    "attempt": 2,
-    "base": "32eff282293d329dbee74cef9d47983e957b3362",
-    "issued": true,
-    "issued_at": "2026-12-19T03:33:07Z",
-    "idle": 0
-  },
+  "current": null,
   "steps": {
     "T20ES01": {
       "status": "done",
@@ -34,8 +26,13 @@
       "note": "closed by the owner's rule of 18 December 2026 (chain B, 19 December 2026): the gate's pnpm verify stopped only at its 1,000 s limit; the step's checks pass and the suite is green in two halves; docs/DECISIONS.md"
     },
     "T20ES03a": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-19T03:58:50Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "opus/high (independent, run by the orchestrator)",
+      "note": "closed by the owner's rule of 18 December 2026 (chain B, 19 December 2026): the gate's pnpm verify stopped only at its 1,000 s limit; the step's checks pass and the suite is green in two halves; docs/DECISIONS.md"
     },
     "T20ES03b": {
       "status": "todo",
@@ -64,13 +61,5 @@
     "T20ES06"
   ],
   "watchdog": "trig_01RWuDiebPm4ANUBdhqRpN1t",
-  "runner_started_at": "2026-12-18T23:59:32Z",
-  "last_failure": {
-    "id": "T20ES03a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…st.ts (4 tests) 11ms\n ✓ |browser| packages/einvoice/test/participant.test.ts (40 tests) 8ms\n ✓ |browser| packages/tax/test/categories.test.ts (5 tests) 7ms\n ✓ |browser| packages/formula/test/sources.test.ts (3 tests) 5ms\n ✓ |browser| apps/client/test/host.test.ts (9 tests) 8ms\n ✓ |node-isolated| packages/server/test/jobs/registry.test.ts (6 tests) 10ms\n ✓ |browser| packages/regions/test/keygen.test.ts (4 tests) 8ms\n ✓ |browser| packages/print/test/blocks/image.test.ts (6 tests) 9ms\n ✓ |node-isolated| packages/server/test/notifications/render.test.ts (15 tests) 9ms\n ✓ |browser| apps/client/test/sw-push.test.ts (10 tests) 13ms\n ✓ |browser| packages/regions/test/seen.test.ts (2 tests) 8ms\n ✓ |browser| packages/regions/test/vector.test.ts (5 tests) 9ms\n ✓ |browser| apps/admin/test/upgrade-choices.test.ts (10 tests) 6ms\n ✓ |browser| packages/tax/test/imports.test.ts (8 tests) 7ms\n ✓ |browser| packages/money/test/totals.test.ts (36 tests) 10ms\n ✓ |browser| packages/builder/test/workflow-editor/refusals.test.ts (12 tests) 7ms\n ✓ |browser| packages/settings-registry/test/docs.test.ts (8 tests) 7ms\n ✓ |browser| packages/workflow/test/canonical.test.ts (16 tests) 6ms\n ✓ |browser| packages/einvoice/test/imports.test.ts (8 tests) 6ms\n ✓ |browser| packages/money/test/imports.test.ts (8 tests) 6ms\n ✓ |browser| packages/money/test/pick.test.ts (19 tests) 7ms\n ✓ |browser| packages/print/test/report/export.test.ts (7 tests) 7ms\n ✓ |node-isolated| tools/perf/test/writes.test.ts (8 tests) 12ms",
-    "log": "autobuild/logs/T20ES03a.build.1.log",
-    "at": "2026-12-19T03:33:07Z"
-  }
+  "runner_started_at": "2026-12-18T23:59:32Z"
 }
