@@ -241,4 +241,17 @@ describe('the cleanup', () => {
       CLEANUP_SQL.indexOf('delete from platform.tenants'),
     );
   });
+
+  it('removes the jobs the fleet’s configuration versions queued, while the fleet still exists', () => {
+    // Every upgrade and the planted publish queue a `config.published` in `jobs.due`; no worker
+    // runs on `erp_perf`, so they would stay behind, keyed by tenants that are gone.
+    for (const table of ['jobs.due', 'jobs.failures']) {
+      const at = CLEANUP_SQL.indexOf(`delete from ${table}`);
+      expect(at).toBeGreaterThan(-1);
+      expect(CLEANUP_SQL.slice(at, CLEANUP_SQL.indexOf(';', at))).toContain(
+        "subdomain like 'fleet-%'",
+      );
+      expect(at).toBeLessThan(CLEANUP_SQL.indexOf('delete from platform.tenants'));
+    }
+  });
 });
