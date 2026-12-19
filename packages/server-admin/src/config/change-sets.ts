@@ -380,6 +380,11 @@ export async function previewChangeSet(
 
 // ---- apply ----
 
+/**
+ * Records the run of a template. An `applied` run is never overwritten: a failure recorded after
+ * its own rollback must not undo the record of an apply that committed in between, or a later
+ * apply would publish the change a second time.
+ */
 async function upsertRun(
   conn: SqlRunner,
   changeSetId: string,
@@ -394,7 +399,8 @@ async function upsertRun(
      on conflict (change_set_id, template_id) do update
        set state = excluded.state, version = excluded.version, code = excluded.code,
            issues = excluded.issues, applied_by = excluded.applied_by,
-           applied_at = excluded.applied_at`,
+           applied_at = excluded.applied_at
+       where platform.change_set_runs.state <> 'applied'`,
     [
       changeSetId,
       templateId,

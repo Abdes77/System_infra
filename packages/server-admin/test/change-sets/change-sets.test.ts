@@ -294,4 +294,45 @@ describe('applyChangeSet', () => {
     );
     expect(rollout).toMatchObject({ templateId: t.good, targetVersion: 2, state: 'planning' });
   });
+
+  it('never records a failure over an apply that committed after it started', async () => {
+    // Another apply's `applied` run is written but not committed: this apply does not see it,
+    // fails on `bare`, and its failure upsert waits on that row. After the commit, the run must
+    // stay `applied`, or a later apply would publish the change again.
+    const changeSet = await make([fieldOp(newId(), 'late')]);
+    await platform(
+      `insert into platform.change_set_runs (change_set_id, template_id, state, code, applied_by)
+       values ($1::uuid, $2::uuid, 'skipped', 'draft_open', $3::uuid)`,
+      [changeSet.id, t.bare, staff.staffId],
+    );
+    const result = await withConn('migrator', 'platform', async (other) => {
+      await other.query('begin');
+      await other.query(
+        `update platform.change_set_runs set state = 'applied', version = 7, code = null
+          where change_set_id = $1::uuid and template_id = $2::uuid`,
+        [changeSet.id, t.bare],
+      );
+      const xid = String(
+        (await other.query<{ x: string }>('select txid_current()::text as x'))[0]?.x,
+      );
+      const applying = applyChangeSet(changeSet.id, [t.bare], staff);
+      let waiting = false;
+      for (let i = 0; i < 100 && !waiting; i++) {
+        await new Promise((r) => setTimeout(r, 50));
+        waiting =
+          (
+            await platform(
+              'select 1 from pg_locks where not granted and transactionid::text = $1',
+              [xid],
+            )
+          ).length > 0;
+      }
+      await other.query('commit');
+      expect(waiting).toBe(true);
+      return applying;
+    });
+    expect(result).toMatchObject([{ templateId: t.bare, state: 'failed', code: 'issues' }]);
+    const run = (await getChangeSet(changeSet.id))?.runs[0];
+    expect(run).toMatchObject({ templateId: t.bare, state: 'applied', version: 7, code: null });
+  });
 });
