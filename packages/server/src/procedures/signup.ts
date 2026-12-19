@@ -5,7 +5,13 @@
 // user's signup is "not found".
 import { isReservedSubdomain, PlatformApiError, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { isMember } from '../auth/index.ts';
+import {
+  addressVerified,
+  founderProof,
+  handoffPolicy,
+  isMember,
+  sessionProof,
+} from '../auth/index.ts';
 import { BillingError, createCheckout, PLAN_KEY } from '../billing/index.ts';
 import { deployMode, tenantDomain } from '../domain.ts';
 import type { RequestContext } from '../middleware/context.ts';
@@ -151,7 +157,17 @@ export const signup = {
     provisionDone(found.id);
     // The workspace lives under TENANT_DOMAIN; without any domain setting, under the request's.
     const host = `${found.subdomain}.${tenantDomain(context.host.replace(/^app\./, ''))}`;
-    const ticket = await platform.handoff_create(user.id, found.tenantId);
+    // The hand-off carries the sign-in of this session (docs/design/part-05.md 2.9).
+    const proof = sessionProof(context.session);
+    if (!proof) throw errors.UNAUTHENTICATED();
+    // A founder signed in with a passkey, Google or Microsoft reaches the new workspace, whose
+    // policy accepts the emailed code only (`founderProof`), but only while the workspace keeps
+    // the policy the signup gave it: once an admin stored a policy (version 1 or more), the
+    // hand-off carries the founder's proof as it is, and that policy decides (T05S14a F2).
+    const { policy, version } = await handoffPolicy(found.tenantId, context.auth);
+    const verified = await addressVerified(user.id, context.auth);
+    const carried = founderProof(policy, proof, verified, version);
+    const ticket = await platform.signin_handoff_create(user.id, found.tenantId, carried);
     return {
       status: 'provisioned' as const,
       host,

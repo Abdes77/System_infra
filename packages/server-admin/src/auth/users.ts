@@ -95,3 +95,44 @@ export async function ensureStaffUser(
   };
   return callerTx ? write(callerTx) : authDb('admin').transaction(write);
 }
+
+/** What `removeClientAuthenticator` did. */
+export interface AuthenticatorRemoval {
+  /** False when the person had no authenticator: then nothing was changed. */
+  removed: boolean;
+  /** The person's sessions that were deleted, on every host and in every workspace. */
+  sessionsEnded: number;
+  /** The person's address, for the notice; null for an unknown user id. */
+  email: string | null;
+}
+
+/**
+ * Removes the authenticator of a person of the client sign-in (docs/design/part-05.md 2.10,
+ * "Recovery"; admin procedure `signin.authenticatorRemove`), on the caller's transaction: deletes
+ * the `auth.two_factor` row (secret and backup codes), sets `two_factor_enabled` false and deletes
+ * every session of the person. The user row is locked first, so an enrolment of the person cannot
+ * interleave. The person's memberships, passkeys and other rows are not touched.
+ */
+export async function removeClientAuthenticator(
+  tx: SqlRunner,
+  userId: string,
+): Promise<AuthenticatorRemoval> {
+  const [user] = await tx.query<{ email: string }>(
+    'select email from auth."user" where id = $1::uuid for update',
+    [userId],
+  );
+  if (!user) return { removed: false, sessionsEnded: 0, email: null };
+  const deleted = await tx.query(
+    'delete from auth.two_factor where user_id = $1::uuid returning 1',
+    [userId],
+  );
+  if (deleted.length === 0) return { removed: false, sessionsEnded: 0, email: user.email };
+  await tx.query(
+    'update auth."user" set two_factor_enabled = false, updated_at = now() where id = $1::uuid',
+    [userId],
+  );
+  const ended = await tx.query('delete from auth.session where user_id = $1::uuid returning 1', [
+    userId,
+  ]);
+  return { removed: true, sessionsEnded: ended.length, email: user.email };
+}

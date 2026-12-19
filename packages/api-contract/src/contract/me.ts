@@ -38,6 +38,19 @@ export const meSchema = z.object({
   shutAt: z.string().nullable().optional(),
   /** Set when the session is a support sign-in by staff. */
   support: z.object({ staffId: z.string(), expiresAt: z.string() }).nullable(),
+  /**
+   * How this session was signed in (docs/design/part-05.md 4.6): the methods and when; the
+   * address where the person manages their credentials, null while only the emailed code is
+   * deployed. `me.get` and `device.open` always answer it; optional in the shape only because
+   * the staff console builds a `me` of its own for a preview (no session behind it).
+   */
+  signIn: z
+    .object({
+      methods: z.array(z.string()),
+      authenticatedAt: z.string(),
+      accountUrl: z.string().nullable(),
+    })
+    .optional(),
   /** With the feature `notifications.inbox`: the caller's unread notifications, counted up to 100. */
   inbox: z.object({ unread: z.number().int() }).optional(),
   /** With the feature `workflows.approvals`: the caller's open approvals, counted up to 100. */

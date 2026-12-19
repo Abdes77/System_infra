@@ -134,6 +134,52 @@ export interface HandoffStaff {
   staffId: string;
   staffName: string | null;
 }
+/**
+ * The sign-in a session or a hand-off carries (docs/design/part-05.md 2.9): how the person proved
+ * who they are, when, and the stay-signed-in choice.
+ */
+export interface SigninProof {
+  methods: string[];
+  authenticatedAt: Date;
+  remember: boolean;
+}
+/** What `signin_handoff_proof` reads; the three values are null on a row of `handoff_create`. */
+export interface HandoffProof {
+  methods: string[] | null;
+  authenticatedAt: Date | null;
+  remember: boolean | null;
+  expiresAt: Date;
+}
+/** A session as `signin_sessions_of_user` lists it: never its token. */
+export interface SigninSession {
+  id: string;
+  tenantId: string | null;
+  host: string | null;
+  userAgent: string | null;
+  createdAt: Date;
+  /** `created_at` for a session from before migration 0500. */
+  authenticatedAt: Date;
+  updatedAt: Date;
+  expiresAt: Date;
+  /** `['email-code']` for a session from before migration 0500. */
+  methods: string[];
+}
+/** The arguments of `signin_sessions_apply_policy`: a tenant's policy in seconds. */
+export interface SigninPolicyApply {
+  tenantId: string;
+  /** The first factors the policy accepts. */
+  methods: string[];
+  /** A second factor is required. */
+  secondFactor: boolean;
+  idleSeconds: number;
+  /** Null when "Stay signed in" is not offered. */
+  rememberIdleSeconds: number | null;
+  absoluteSeconds: number;
+  /** The caller's own session: never deleted. */
+  keepToken: string | null;
+  /** Count only; change nothing. */
+  dryRun: boolean;
+}
 export interface UsageItem {
   tenantId: string;
   /** `YYYY-MM-DD` (UTC). */
@@ -181,6 +227,42 @@ export interface PlatformApi {
   handoff_redeem(tokenHash: string): Promise<Handoff | null>;
   /** The staff member of a `support` hand-off; null for a `self` one or an unknown id. */
   handoff_staff(handoffId: string): Promise<HandoffStaff | null>;
+  // The sign-in functions of migration 0501 (docs/design/part-05.md 3.2).
+  /**
+   * Extends the session of the token by its idle limit, never past its total limit, when less
+   * than 90 % of the idle limit is left; the first touch of a session from before migration 0500
+   * sets its total limit. The new expiry, or null when it did not move (unknown, expired or
+   * support session, more than 90 % left).
+   */
+  signin_session_touch(token: string): Promise<Date | null>;
+  /** Adds `passkey` to the session's methods when its user made a passkey in the last 5 minutes. */
+  signin_session_add_passkey(token: string): Promise<boolean>;
+  /** The user's unexpired sessions that are not support sessions, oldest first, at most 200. */
+  signin_sessions_of_user(userId: string): Promise<SigninSession[]>;
+  /** Ends that session when it is that user's and not a support session. */
+  signin_session_end_one(userId: string, sessionId: string): Promise<boolean>;
+  /** Ends the user's sessions but `keepToken`'s and the support sessions; the number ended. */
+  signin_sessions_end_others(userId: string, keepToken: string | null): Promise<number>;
+  /** As `signin_sessions_end_others`, only the sessions without passkey, totp or backup code. */
+  signin_sessions_end_weak(userId: string, keepToken: string | null): Promise<number>;
+  /** Ends the user's sessions of that tenant, support sessions excepted; the number ended. */
+  signin_sessions_end_in_tenant(userId: string, tenantId: string): Promise<number>;
+  /**
+   * Applies a tenant's new policy to its sessions: deletes those that no longer satisfy it or
+   * are past its limits, shortens the others (never lengthens). The number deleted, or that
+   * would be with `dryRun`. `SIGNIN_POLICY_INVALID`.
+   */
+  signin_sessions_apply_policy(input: SigninPolicyApply): Promise<number>;
+  /** As `handoff_create`, plus the sign-in the hand-off carries. `TENANT_NOT_FOUND`. */
+  signin_handoff_create(
+    userId: string,
+    tenantId: string,
+    proof: SigninProof,
+  ): Promise<HandoffTicket>;
+  /** The sign-in a hand-off carries; null for an unknown id. */
+  signin_handoff_proof(handoffId: string): Promise<HandoffProof | null>;
+  /** True when the tenant has a pending, unexpired invitation for the address (case ignored). */
+  signin_invitation_open(tenantId: string, email: string): Promise<boolean>;
   branding_set(tenantId: string, branding: Branding): Promise<void>;
   usage_add(batch: UsageItem[]): Promise<void>;
   /**
@@ -548,6 +630,7 @@ export type PlatformErrorCode =
   | 'DOMAIN_NOT_FOUND'
   | 'UNKNOWN_PROVIDER'
   | 'ROUTE_TAKEN'
+  | 'SIGNIN_POLICY_INVALID'
   | 'OAUTH_STATE_LIMIT';
 
 // ---------- write path (tenancy.md §5) ----------

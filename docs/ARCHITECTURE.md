@@ -651,6 +651,11 @@ login) and `GET /api/handoff/redeem` (host). `apps/client/server/index.ts` adds 
 module, `GET /api/branding/colors` (the colours of the host's tenant for the sign-in page,
 because `branding.get` carries none). Anything else under `/api` is `404`. Static files and the
 start page are served by the host; `index.html` is never cached.
+(Part 5, step T05S06, added the host-stage route `GET /api/signin/options`
+(`packages/server/src/routes/signin.ts`, no session): the methods the host's sign-in page offers,
+its second factor and "Stay signed in", whether an authenticator is deployed, the platform address,
+the workspace of the host (on the platform address the one `?workspace=<host>` names, with its
+accepted methods) and whether the browser has no, an enrolment-only or a full session there.)
 (Part 4 added the host-stage route `GET /api/manifest.webmanifest`, the file kind `app_icon`
 and the cache of resolved configurations: section "Part 4 (track T04): one app per role".)
 (Track T19W added the option `workspace` of `createApp`: section "Staff workspace host (track T19W)".)
@@ -1654,7 +1659,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 
 | Group | Procedures |
 | --- | --- |
-| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `stage`, `readOnlyAt`, `shutAt`, `support`, `inbox`, `approvals`) |
+| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `stage`, `readOnlyAt`, `shutAt`, `support`, `signIn`, `inbox`, `approvals`) |
 | `tenants` (scope `app`) | `mine`, `handoff` (`mine` lists `id`, `name`, `subdomain` and `host` of each active workspace of the user) |
 | `signup` (scope `app`) | `start`, `status` |
 | `branding` (scope `public`) | `get` (`name`, `logoUrl`; the colours come from `GET /api/branding/colors`, §4) |
@@ -1684,6 +1689,9 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `offline` (feature `offline.use`, lock-exempt) | `deviceRevoke` (the caller's own device, or any device of the tenant with `manageMembers`; else `NOT_FOUND`) |
 | `members` (grant `manageMembers`) | `list`, `invite`, `revokeInvitation`, `remove`, `setRoles` |
 | `staffAccess` (grant `manageMembers`) | `list` (each support sign-in of staff into the workspace, newest first: `id`, `staffName`, `userId`, `userName`, `startedAt`, `expiresAt`; `cursor?`, `limit?` 1 to 100, default 50; rows of `tenant.staff_access`, written before the support session exists) |
+| `signin` (feature `signin.policy`, grant `manageMembers`) | `policyGet`, `policySet` (the tenant's sign-in policy, `tenant.signin_policy`, docs/design/part-05.md 4.6: `policyGet` gives the stored row or the default, `isDefault`, `version` 0 without a row and `available`; `policySet` needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, the stored `version`, else `CONFLICT`, and a policy nobody is locked out by, else `VALIDATION` `no_method`, `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits` or `own_session`; `dryRun` counts the sessions it would end; otherwise one `commitChange`, event `signin.policy_changed`, then `applyPolicy` ends the tenant's sessions that fail it and shortens the others, the caller's kept, and the outbox handler applies it again) |
+| `signin` (grant `manageMembers`, lock-exempt) | `sessionsEnd` (`userId`; `NOT_FOUND` for a person who is no member of this tenant; an audit row `signin.sessions_ended`, then `signin_sessions_end_in_tenant` ends that member's sessions of this tenant only) |
+| `signin` (scope `app`) | `account`, `devices`, `deviceEnd`, `devicesEndOthers` (the caller's own credentials and devices on the platform address, docs/design/part-05.md 4.6, always by the session's own user id: `account` gives the address, the deployed methods, `password`, `authenticator`, the linked `providers`, the `passkeys` (id, name, created, device type, backed up) and `fresh`, read only through `packages/server/src/auth/account.ts` and the keyed functions of the library's adapter; `devices` lists `signin_sessions_of_user` by id with `current`; `deviceEnd` answers `ended: false` for a session that is not the caller's; `devicesEndOthers` keeps this session and support sessions; no answer holds a token, key or secret) |
 | `org` (feature `org.units`) | `unitsList`, `groupsList` (any member; `memberIds` only for `manageMembers`) |
 | `org` (feature `org.units`, grant `manageMembers`) | `unitSave`, `membershipGet`, `membershipSet`, `groupSave`, `groupMembersSet` |
 | `builder` (feature `builder`; grants by procedure, design part 4, 4.5: `draftGet`, `versions` any of the five `config.*` keys, `draftApply` any of the four edit keys and then per operation, `draftDiscard`, `publish`, `rollback` `config.publish`) | `draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` |
@@ -1835,6 +1843,12 @@ added, the events (`offline.settings_changed`, `offline.device_enrolled`, `offli
   organization's `metadata` (`{host}`), confirmed with `resolve_host`. The URL carries no port;
   the local picker keeps the scheme and port of the page it runs on. A refused redemption
   (also a token of another tenant) spends the token.
+  Since part 5 (T05S05) the hand-off is made by `signin_handoff_create` and carries the
+  calling session's `methods`, `authenticated_at` and stay-signed-in choice; it is made for a
+  member or for a person with an open invitation for their verified address, takes an optional
+  `host` (must be the tenant's) and `next` (followed only when a safe path), and the tenant host
+  accepts it only within its sign-in policy and limits (`handoffRefusal` in
+  `packages/server/src/auth/handoff.ts`); the new session keeps the carried sign-in time.
 - Staff instance (`packages/server-admin/src/auth`): separate tables (`staff`), secret
   `ADMIN_AUTH_SECRET`, cookie `erp_admin`, 12-hour sessions, email code followed by a
   mandatory authenticator-app code. The admin API accepts a session only if it comes from
@@ -1869,6 +1883,8 @@ added, the events (`offline.settings_changed`, `offline.device_enrolled`, `offli
   is no session. The event emails the tenant's admins (§5), and members holding `manageMembers`
   read the list at `/settings/staff-access` (`staffAccess.list`, §10). A support session must name
   its hand-off, which opens one session only (§3, T01AS23).
+- Every sign-in method (track T05: password, authenticator, passkey, Google, Microsoft, the tenant's policy, the session rule and the carried hand-off proof) is described in the section "Every sign-in method (track T05)" at the end of this document; where it differs from the statements above, that section is the built state.
+
 - Sessions on the staff workspace host (track T19W): a session issued there records the workspace host in `auth.session.host` and is accepted only there; see section "Staff workspace host (track T19W)".
 
 ## 12. Billing, plans, usage, funnel
@@ -5033,6 +5049,119 @@ This section supersedes the "about three minutes" row of `pnpm verify` in the co
 - **`tools/test/count.mjs`.** The test-count guard: `--write`, `--show`, `--compare <baseline> <reports>` (every baseline test present by file and full name, none newly skipped or failed; the added tests are listed), `--moves`, `--slowest <n>`. The baseline is `tools/test/count-baseline.json`; tests in `tools/test/count.test.ts`.
 - **`tools/test/under-load.mjs`.** Runs one named test again and again while typecheck, lint, check and the whole vitest suite run beside it, and counts a run only when the test passes in under 5,000 ms (KVSP3); tests in `tools/test/under-load.test.ts`.
 - **The licence check's engine.** `tools/checks/licences.mjs` reads every installed package from one `pnpm ls -r --depth Infinity --parseable` pass and follows `dependencies`, optional dependencies and peers from each workspace project (the proof is in `docs/DECISIONS.md`, TVSPS03); results are cached in `node_modules/.cache/erp-licences`.
+
+## Every sign-in method (track T05)
+
+Design: `docs/design/part-05.md`; library facts: `docs/research/sign-in-methods.md`; threat model:
+`docs/THREAT_MODEL.md`, "Sign-in methods (track T05)". Everything below is the code as built; where
+a library fact failed, the fallback is named. Section 11 above describes the older shape; this section
+replaces its statements where they differ.
+
+**Switches.**
+
+- `SIGNIN_METHODS` (environment): a comma list of `password`, `passkey`, `totp`, `google`,
+  `microsoft`. Unset or empty: the deployment is dormant and sign-in is the emailed code only, as
+  before. An unknown name throws (`deployedMethods`, `signin-methods.ts`); `google` or `microsoft` without
+  both client id and secret is dropped with a warning; `assertSigninConfig` (`signin-providers.ts`)
+  also warns at start-up when `SIGNIN_METHODS` is set without `totp`; the
+  local-only settings `GOOGLE_OIDC_DISCOVERY_URL` and `MICROSOFT_AUTHORITY` also make the client API
+  refuse to start outside a local environment.
+- `BUILT_METHODS` (`packages/server/src/auth/signin-methods.ts`): what the code can serve. A name in
+  `SIGNIN_METHODS` that is not built is dropped with a warning. `deployedMethods()` is the two
+  together.
+- Feature keys `signin.methods` (a tenant's host accepts the deployed first factors) and
+  `signin.policy` (the tenant's stored policy row counts). Both start off. With neither, a tenant
+  stays on the emailed code.
+
+**`effectivePolicy(row, features, deployed)`** (`packages/server/src/auth/signin-policy.ts`) is the
+one function that says what a host accepts:
+
+| Host | Features | Result |
+| --- | --- | --- |
+| platform address | (none) | deployment dormant: legacy (emailed code, 30 days). Otherwise `email-code` plus the deployed first factors, default limits, second factor optional |
+| tenant host | neither key | legacy policy |
+| tenant host | `signin.methods` only | default policy; methods cut to `email-code` plus the deployed first factors |
+| tenant host | `signin.policy` only | the stored row, cut to `email-code` alone (no first factor is deployed for it) |
+| tenant host | both keys | the stored row, cut to `email-code` plus the deployed first factors; an empty result becomes `email-code` |
+
+`required` second factor falls back to `optional` unless `totp` or `passkey` is deployed. The method
+cut is the pure `acceptableFirstFactors`; `survivesMethodCut` applies it to a session (T05S14a F1):
+`signinSwitchedOff` in `auth/index.ts` makes `rpc.ts` answer 401 for a session proven only by a method
+that was since switched off (or whose tenant lost `signin.methods`), without an extra statement. The
+row is kept: switching the method back on revives the session within its own limits. A support
+session is never cut. The part of the policy kept in the tenant's row is applied by
+`signin_sessions_apply_policy` after `signin.policySet` (outbox event `signin.policy_changed`,
+`packages/server/src/cron.ts`).
+
+**The session.** Each `auth.session` row carries `methods`, `authenticated_at`, `remember`,
+`idle_seconds`, `absolute_expires_at` and `pending`; null columns of a row from before the release
+read as `email-code`, 30 days idle, remembered (`NULL_*` in `signin-session.ts`). No request input
+reaches these columns except `x-erp-remember`, which only selects one of two limits the policy
+offers. The library's renewal is off (`disableSessionRefresh`): `platform_api.signin_session_touch(token)`
+is the only thing that extends a session, to `least(now() + idle_seconds, absolute_expires_at)`,
+and only when less than 90 percent of the idle limit is left, so an ordinary request costs no extra
+statement (a test counts them). The cookie lasts 90 days and is never set again; a browser whose
+cookie came from before the release loses it 30 days after the library last set it (the session row
+itself is kept). So "nobody is signed out at the release" holds for the rows, not for a cookie that
+ages out. Support sessions are outside the policy and never extended.
+
+**Hand-off with a carried proof.** `signin_handoff_create` stores the calling session's `methods`,
+`authenticated_at` and remember choice with the hand-off; `signin_handoff_proof` reads them after
+`handoff_redeem`. The redeeming host accepts it only within its policy and limits (`handoffRefusal`,
+`auth/handoff.ts`), keeps the carried sign-in time, and a hand-off made before the release carries no
+proof and is read by the null rules of design 3.1 (the case of `signin-handoff.test.ts` named below). `signup.status` uses it with `founderProof` (applied only while the
+workspace has no stored policy, T05S14a F2). Through the hand-off there is no enrolment-only session:
+`tenants.handoff` answers `SIGNIN_REQUIRED` (`reason: 'second-factor'`).
+
+**The router.** `authRouter` (`auth/router.ts`) forwards a request to the library only when three
+conditions hold: its method and exact path are in `AUTH_ALLOWED`; the path is not in
+`AUTH_PLATFORM_ONLY` or the host is the platform address; and the method the route belongs to
+(`AUTH_ROUTE_METHOD`) is in `deployedMethods()` and, on a workspace host, is in that workspace's
+policy. Everything else under `/api/auth` is 404. The session hook derives the method from the
+route (`ROUTE_FIRST_FACTOR`, `CALLBACK_PROVIDERS`, `methodsOfRoute` in `signin-session.ts`).
+
+**Rules.** R-A: a person who has an authenticator gets a session only from a passkey, or from the
+emailed code or password followed by the authenticator or a backup code, on every host whatever the
+switches say; a Google or Microsoft sign-in by such a person is refused naming the other methods.
+`getSession` has a second layer (a session without a second factor of a person who has one is
+absent); enrolling ends the person's other weak sessions. R-B: on a workspace that requires a second
+factor, a person without an authenticator gets an enrolment-only session (`pending = 'second-factor'`)
+and every procedure answers `SIGNIN_REQUIRED` until the first correct code replaces it. `SIGNIN_REQUIRED`
+(403, `packages/api-contract/src/errors.ts`) has reason `second-factor`, `fresh` or `policy`.
+
+**Procedures** (`packages/server/src/procedures/signin.ts`, contract `signin.ts`): `signin.policyGet`,
+`signin.policySet` (with `dryRun` count; step-up by `assertFreshSignIn`, 15 minutes),
+`signin.sessionsEnd`, `signin.account`, `signin.devices`, `signin.deviceEnd`,
+`signin.devicesEndOthers`; `GET /api/signin/options`; `me.get` carries `signIn` (optional).
+Staff: admin `signin.authenticatorRemove` (`packages/server-admin/src/procedures/signin.ts`), for
+`tenants.write`, removes a person's authenticator and all their sessions and emails a notice. Staff
+passkeys replace the email code and authenticator code and write the mark; `staffAuthRouter` gates
+the passkey routes before the library (T05S10, F4).
+
+**What differs from section 11.** The client instance also has the two-factor, passkey and
+`genericOAuth` plugins and email-and-password with sign-up off. Google is `genericOAuth` with id
+`google` (fact L9 held). Microsoft is the L10 fallback: library fact L10 failed (the built-in
+provider decodes the identity token in the code flow without checking `tid` against the issuer or
+the signature), so Microsoft is a `genericOAuth` provider `microsoft` with fixed addresses under
+`MICROSOFT_AUTHORITY` and our own `getUserInfo` that verifies the token. No provider token is stored.
+`/sign-in/email-otp` starts the authenticator challenge (step cookie `erp.signin_step`) for a person
+with an authenticator. A session the library replaces (enrolment, removal) keeps the old row's tenant
+and host. `AuthSession.token` is server-side only. A support session has `methods = {support}`.
+
+**Stand-in.** `tools/idp-mock` (port 12112, started by `tools/dev/stack.mjs`) answers as Google and
+Microsoft do, signs with a key made at start, and takes `POST /control/next` and `/control/reset`.
+Passkeys in tests use `webauthn-fake.ts` (server) and Chromium's virtual authenticator.
+
+**Release order.** The migrations are additive. The two directions that matter are proved by
+`packages/db/test/signin-release-order.test.ts` (old code against the new database) and the legacy
+hand-off case of `packages/server/test/auth/signin-handoff.test.ts` (an old hand-off redeemed by new
+code). They are not proved by K4: its rehearsal builds old and new code from the same tree, so K4
+shows only that no request fails during the upgrade. `signin-existing-sessions.test.ts` proves rows
+shaped as before stay valid.
+
+**Deferred.** No sign-in screen is built (client sign-in pages, account page, policy settings page,
+admin passkey button, catalog texts, browser specs): `autobuild/UI_DEFERRED.md`, the T05 rows. The
+procedures and routes they call exist and are tested at API level.
 
 ## Staff scripts: sandbox, SDK and tables (track T19A)
 

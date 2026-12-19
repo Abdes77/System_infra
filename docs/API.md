@@ -51,6 +51,7 @@ the responses in `v1.json`.
 | `REFRESH_REQUIRED` | 409 | An app-only answer (client build too old); `data.minBuild`. Not expected from a key. |
 | `SEAT_LIMIT` | 402 | No seat left; `data.used` and `data.limit`. |
 | `QUERY_LIMIT` | 422 | A list or total on a large record type needs an index; `data.code`, `data.typeId`, `data.field`. |
+| `SIGNIN_REQUIRED` | 403 | An app-only answer (the session must sign in again); `data.reason`, `data.methods`, `data.secondFactor`. Not expected from a key. |
 | `AI_DECLINED` | 422 | The assistant declined the question, also after the fallback; `data.model` answered last. |
 | `AI_UNAVAILABLE` | 503 | The assistant cannot answer now; `data.reason` is `route` (not configured) or `provider`. |
 | `RATE_LIMITED` | 429 | A request limit is used up; `data.scope` and `data.retryAfterSeconds`, with `Retry-After`. |

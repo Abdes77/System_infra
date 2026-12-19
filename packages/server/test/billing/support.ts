@@ -73,6 +73,7 @@ export async function ensureStandardPlan(): Promise<void> {
         !k.startsWith('schedule.') &&
         !k.startsWith('reports.') &&
         !k.startsWith('knowledge.') &&
+        !k.startsWith('signin.') &&
         k !== 'changes.feed' &&
         k !== 'portal' &&
         k !== 'ai.route_eu',

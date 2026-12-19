@@ -852,6 +852,30 @@ fails unless this table has a row for that KPI.
 | 2026-12-17 | TVSP close | KVSP1 | 898.3 s warm, 973.0 s cold (TURBO_FORCE=true), 903.6 s warm; 3 test workers on 4 CPUs | under the 1,000 s limit after the closing repair (one CPU left to PostgreSQL); the readings of TVSPS06 had 4 workers |
 | 2026-12-17 | TVSP close | KVSP1 | GitHub verify of the pull request: 741.7 s (typecheck 38.8, lint 4.0, check 50.1; job 50048232145, 4 vCPUs) | main's last GitHub verify 1,036 s (run 48975262326): not slower |
 | 2026-12-17 | TVSP close | KVSP2 | 905 files, 32,444 tests (30 skipped) | 2 more than TVSPS06: the pins of workersFor and lanesFor; none of the baseline lost |
+| 2026-12-17 | S083 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 24 ms, p95 389 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | S083 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 25 ms, p95 752 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | S083 | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 24 ms, p95 284 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | S083 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 23 ms, p95 257 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | S083 | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 19 ms, p95 402 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | S083 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 25 ms, p95 882 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | S083 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 17 ms, p95 255 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | S083 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 19 ms, p95 282 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S083 | K4 | 0 failed of 5106; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 19 ms, p95 440 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S083 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 25 ms, p95 837 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 19 ms, p95 280 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S083 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 20 ms, p95 335 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S083 | K4 | 0 failed of 5106; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 26 ms, p95 806 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S083 | K4 | 0 failed of 5102; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 21 ms, p95 421 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S083 | K4 | 0 failed of 5100; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 33 ms, p95 1313 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S083 | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 21 ms, p95 781 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | T05S15 | KS2 | split of 2000000 records in 3.0 min; longest lock 4 ms | target met; 1001 tenants moved |
+| 2026-12-18 | T05S15 | K3 | list p95 37 ms; total 458.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | T05S15 | K3 vs base | branch median total 511.1 ms, base 468.3 ms (ratio 1.091); list p95 median 35.4 ms | worse than c124c077; 3 rounds each; absolute 1000 ms met |
+| 2026-12-18 | T05S15 | K3 | list p95 36.1 ms; total 455.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | T05S15 | K3 vs base | branch median total 468.4 ms, base 452.2 ms (ratio 1.036); list p95 median 35 ms | not worse than c124c077; 3 rounds each; absolute 1000 ms met |
+| 2026-12-18 | S066 | K5 | signup 4.11 s; provisioning 0.75 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 45.7 ms; shell 298.95 kB gzip | target met; visited p95 45.7 ms, hovered p95 33.9 ms; browser test e2e/perf/navigation.spec.ts |
+
 | 2026-12-18 | T06AS10 | KFD1 | p99 0.99 s from commit to the poll that named the change | target met; pnpm kpi:feed (whole run 453.6 s) |
 | 2026-12-18 | T06AS10 | KFD2 | 0 missed or delivered twice | target met; pnpm kpi:feed (whole run 453.6 s) |
 | 2026-12-18 | T06AS10 | KFD3 | 0 tenant statements and writes over 1,000 idle polls | target met; pnpm kpi:feed (whole run 453.6 s) |
@@ -1314,6 +1338,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | T11D-close | K3 | list p95 47.7 ms; total 487.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-18 | manual | K3 vs base | branch median total 580.9 ms, base 621.2 ms (ratio 0.935); list p95 median 45.2 ms | not worse than e93fa277; 3 rounds each; absolute 1000 ms met |
 | 2026-12-18 | S081 | K6 | navigation p95 106.3 ms; shell 303.96 kB gzip | target met; visited p95 106.3 ms, hovered p95 48.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S083 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 19 ms, p95 348 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-18 | S081 | K6 | navigation p95 64.7 ms; shell 299.73 kB gzip | target met; visited p95 64.7 ms, hovered p95 43.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | S081 | K6 | navigation p95 75.5 ms; shell 307.57 kB gzip | target met; visited p95 75.5 ms, hovered p95 48.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-17 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 330.6 s) |
@@ -1379,6 +1404,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | T20AS16a | K3 vs base | branch median total 584.7 ms, base 607.1 ms (ratio 0.963); list p95 median 53 ms | not worse than 0298e911; 3 rounds each; absolute 1000 ms met |
 | 2026-12-18 | S066 | K5 | signup 5.37 s; provisioning 0.98 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-18 | S081 | K6 | navigation p95 61.2 ms; shell 298.84 kB gzip | target met; visited p95 61.2 ms, hovered p95 50.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-19 | S083 | K4 | 1 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 23 ms, p95 1124 ms; queue empty after 2 s | target missed; pnpm rehearse:upgrade |
+| 2026-12-19 | S083 | K4 | 0 failed of 5116; old session worked; jobs 1535 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 29 ms, p95 715 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-18 | S081 | K6 | navigation p95 57.8 ms; shell 300.03 kB gzip | target met; visited p95 57.8 ms, hovered p95 43.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | S081 | K6 | navigation p95 57.8 ms; shell 300.03 kB gzip | target met; visited p95 57.8 ms, hovered p95 35.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | S081 | K6 | navigation p95 51.3 ms; shell 300.03 kB gzip | target met; visited p95 51.3 ms, hovered p95 34.5 ms; browser test e2e/perf/navigation.spec.ts |
@@ -1419,3 +1446,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | manual | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-18 | manual | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-18 | manual | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-19 | manual | K1 | 0 leaks (2200 cases, 0 failed; tenant tables covered 91 of 91; tenant procedures covered 199 of 199; tenant jobs covered 45 of 45) | target met; pnpm kpi:k1 --gate, 153.9 s (inside S097/S099 220 s); T05 fourth merge of main, independent review |

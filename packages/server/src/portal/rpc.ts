@@ -6,7 +6,7 @@
 // `change` with `TENANT_READ_ONLY`); then the oRPC router of the portal contract with a
 // `PortalContext`. Only `portalContract` is served here: no member procedure has a path on a portal
 // host. The member API never reads `erp_portal`, and this stage never reads the sign-in library's
-// cookie (tenancy §6.4).
+// cookie (tenancy §6.7).
 import { contractToJson, type PortalProcedureMeta, portalContract } from '@erp/api-contract';
 import { getTenantDb, TenantBusyError } from '@erp/db';
 import { implement, ORPCError, type Router } from '@orpc/server';

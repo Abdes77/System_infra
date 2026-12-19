@@ -1,5 +1,5 @@
 // K1, the client role's function surface and the chain attack (T01AS23; docs/THREAT_MODEL.md, the
-// rows CF-1 to CF-9; finding F-01). The attacker runs arbitrary SQL as `erp_client` and knows
+// rows CF-1 to CF-10; finding F-01; CF-10 is the sign-in methods of T05S02). The attacker runs arbitrary SQL as `erp_client` and knows
 // nothing but the list of functions it may execute. This file pins that list (every function with
 // the threat-model row that admits or narrows it), proves that no function runs a temporary
 // object of the caller with its owner's rights (migration 0121), runs the chain from no id at all
@@ -22,7 +22,7 @@ import { changed, createWorld, fingerprint, type World } from './world.ts';
 type Row = Record<string, unknown>;
 
 /** The threat-model rows of docs/THREAT_MODEL.md this file proves (marked T01AS23 there). */
-type ThreatRow = 'CF-2' | 'CF-3' | 'CF-4' | 'CF-5' | 'CF-6' | 'CF-7' | 'CF-8';
+type ThreatRow = 'CF-2' | 'CF-3' | 'CF-4' | 'CF-5' | 'CF-6' | 'CF-7' | 'CF-8' | 'CF-10';
 /**
  * `admitted`: reachable as the row says and accepted; `recommended`: reachable and accepted for
  * now, the row recommends narrowing it later; `narrowed`: a repair of T01AS23 limits it.
@@ -136,6 +136,35 @@ const SURFACE: Record<string, Surface> = {
   inbox_route_release: at('CF-8'),
   inbox_route_find: at('CF-8'),
   inbox_routes_of: at('CF-8'),
+  // CF-10: the sign-in methods (T05S02, migration 0501), keyed like CF-3 and CF-4: with a user id
+  // the chain gave, its devices are read (never a token) and its sessions ended; with a tenant id,
+  // that tenant's sessions ended or shortened by a policy; a passkey, an authenticator or a
+  // password hash inserted for that user (no new class: CF-5 already gives a session).
+  auth_passkey_get: at('CF-10'),
+  auth_passkey_by_user: at('CF-10'),
+  auth_passkey_by_credential: at('CF-10'),
+  auth_passkey_insert: at('CF-10'),
+  auth_passkey_update: at('CF-10'),
+  auth_passkey_delete: at('CF-10'),
+  auth_two_factor_by_user: at('CF-10'),
+  auth_two_factor_insert: at('CF-10'),
+  auth_two_factor_update: at('CF-10'),
+  auth_two_factor_increment: at('CF-10'),
+  auth_two_factor_delete_by_user: at('CF-10'),
+  auth_account_by_account_id: at('CF-10'),
+  auth_account_insert: at('CF-10'),
+  auth_account_update: at('CF-10'),
+  signin_session_touch: at('CF-10'),
+  signin_session_add_passkey: at('CF-10'),
+  signin_sessions_of_user: at('CF-10'),
+  signin_session_end_one: at('CF-10'),
+  signin_sessions_end_others: at('CF-10'),
+  signin_sessions_end_weak: at('CF-10'),
+  signin_sessions_end_in_tenant: at('CF-10'),
+  signin_sessions_apply_policy: at('CF-10'),
+  signin_handoff_create: at('CF-10'),
+  signin_handoff_proof: at('CF-10'),
+  signin_invitation_open: at('CF-10'),
   // CF-8 too: the scripts of track T19A (migration 1901; pg_temp last), keyed by the tenant id the
   // server passes; they return no code, only a script's key, name, role key, hosts and flags.
   script_run_target: at('CF-8'),
@@ -155,6 +184,17 @@ const SURFACE: Record<string, Surface> = {
   schedule_route_release: at('CF-8'),
   schedule_route_find: at('CF-8'),
 };
+
+/**
+ * The schema of a function's search_path: `auth` for the keyed sign-in functions and for the
+ * sign-in functions on `auth` of migration 0501, `platform` for every other (the two hand-off
+ * functions of 0501 among them).
+ */
+const pathSchema = (schema: string, name: string): 'auth' | 'platform' =>
+  schema === 'platform_api' &&
+  (name.startsWith('auth_') || (name.startsWith('signin_') && !name.startsWith('signin_handoff_')))
+    ? 'auth'
+    : 'platform';
 
 /** The functions of `platform_api` and `platform`: settings, owner, body and who may run them. */
 const CATALOG = `
@@ -317,8 +357,7 @@ describe('the client role’s function surface (CF-1)', () => {
   it('CF-1: every function of platform_api and platform is owned by erp_migrator with pg_temp last in its search_path, never overloaded, and builds no SQL', () => {
     const wrong = catalog
       .filter((f) => {
-        const schema =
-          f.schema === 'platform_api' && f.name.startsWith('auth_') ? 'auth' : 'platform';
+        const schema = pathSchema(f.schema, f.name);
         const definer = f.schema === 'platform_api';
         return (
           f.owner !== 'erp_migrator' ||
@@ -388,6 +427,7 @@ describe('the client role’s function surface (CF-1)', () => {
     const SQL_TYPE: Record<PlatformArg['type'], string> = {
       uuid: 'uuid',
       'uuid[]': 'uuid[]',
+      'text[]': 'text[]',
       text: 'text',
       int: 'int4',
       jsonb: 'jsonb',
@@ -919,6 +959,79 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(Object.values(design ?? {})).toEqual([
         expect.stringMatching(/^[a-z][a-z0-9-]{1,39}$/),
       ]);
+    });
+  });
+
+  it('CF-10 admitted: with B’s owner id, its devices are read without a token, a passkey and a password hash are inserted and its sessions ended; a policy dry run on B changes nothing (rolled back)', async () => {
+    await rolledBack(async (q) => {
+      const devices = await rowsOf(q, 'signin_sessions_of_user', ['uuid'], [w.b.ids.ownerId]);
+      expect(devices.length).toBeGreaterThan(0);
+      for (const d of devices) expect(Object.keys(d)).not.toContain('token');
+      expect(JSON.stringify(devices)).not.toContain(w.b.ids.sessionToken);
+      const [passkey] = await rowsOf(
+        q,
+        'auth_passkey_insert',
+        ['jsonb'],
+        [
+          JSON.stringify({
+            id: newId(),
+            user_id: w.b.ids.ownerId,
+            public_key: 'cf',
+            credential_id: `cf-${newId()}`,
+            counter: 0,
+            device_type: 'singleDevice',
+            backed_up: false,
+          }),
+        ],
+      );
+      expect(passkey?.user_id).toBe(w.b.ids.ownerId);
+      const [account] = await rowsOf(
+        q,
+        'auth_account_insert',
+        ['jsonb'],
+        [
+          JSON.stringify({
+            id: newId(),
+            account_id: w.b.ids.ownerId,
+            provider_id: 'credential',
+            user_id: w.b.ids.ownerId,
+            password: 'cf-hash',
+            access_token: 'cf-token',
+          }),
+        ],
+      );
+      expect([account?.password, account?.access_token]).toEqual(['cf-hash', null]);
+      // Another provider, and with it a place to keep a token, stays closed.
+      expect(
+        await refusalOf(
+          q,
+          'auth_account_insert',
+          ['jsonb'],
+          [
+            JSON.stringify({
+              id: newId(),
+              account_id: 'cf',
+              provider_id: 'github',
+              user_id: w.b.ids.ownerId,
+            }),
+          ],
+        ),
+      ).toBe('AUTH_PROVIDER_NOT_ALLOWED');
+      const [dry] = await rowsOf(
+        q,
+        'signin_sessions_apply_policy',
+        ['uuid', 'text[]', 'bool', 'int4', 'int4', 'int4', 'text', 'bool'],
+        [w.b.ids.tenantId, '{passkey}', true, 900, null, 3600, null, true],
+      );
+      expect(Number(dry?.signin_sessions_apply_policy)).toBeGreaterThan(0);
+      const [ended] = await rowsOf(
+        q,
+        'signin_sessions_end_others',
+        ['uuid', 'text'],
+        [w.b.ids.ownerId, null],
+      );
+      expect(Number(ended?.signin_sessions_end_others)).toBeGreaterThan(0);
+      expect(await rowsOf(q, 'signin_sessions_of_user', ['uuid'], [w.b.ids.ownerId])).toEqual([]);
     });
   });
 

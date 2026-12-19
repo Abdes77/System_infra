@@ -165,6 +165,7 @@ describe('the gate', () => {
       'overrides.setLimit',
       'overrides.setPlan',
       'recordStorage.tenant',
+      'signin.authenticatorRemove',
       'staff.me',
       'staff.settingPresets.assign',
       'staff.settingPresets.list',

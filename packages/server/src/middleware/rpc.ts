@@ -1,11 +1,13 @@
 // Items 5 to 8 of the request path for `/api/rpc/*`, driven by each procedure's `meta`:
-// on a tenant host the tenant state is read and the tenant's request bucket charged first
-// (`rate.tenant`, design part 6, 2.8), then scope, session and membership, the user's bucket
-// (`rate.user`), tenant state (closed, the non-payment stage), feature key, the access of the
-// member (configuration, policy, record store) and grant, the quota of a procedure that grows one
-// (`meta.quota`, `402 QUOTA_EXCEEDED`), then the oRPC router with the base context. A procedure
-// with `meta.access: 'lazy'` (only `changes.since`) gets the way to build the access instead of
-// the access (`ctx.buildAccess`); it is charged, capped and refused by the limits as any other.
+// on a tenant host the tenant state is read first, a session whose sign-in methods were switched
+// off answers `UNAUTHENTICATED` before any limit acts on it (T05S14a F1), and the tenant's request
+// bucket is charged (`rate.tenant`, design part 6, 2.8); then scope, session and membership, the
+// user's bucket (`rate.user`), tenant state (closed, the non-payment stage), feature key, the
+// access of the member (configuration, policy, record store) and grant, the quota of a procedure
+// that grows one (`meta.quota`, `402 QUOTA_EXCEEDED`), then the oRPC router with the base
+// context. A procedure with `meta.access: 'lazy'` (only `changes.since`) gets the way to build
+// the access instead of the access (`ctx.buildAccess`); it is charged, capped and refused by the
+// limits as any other.
 // Every procedure of the contract passes through here whether or not a handler exists yet, so a
 // handler written later cannot skip a step. Every answer on a tenant host carries the
 // `RateLimit-*` headers of the bucket with the least left. Once the tenant state is known the
@@ -19,7 +21,7 @@ import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import { ORPCError, type Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import type { MiddlewareHandler } from 'hono';
-import type { ClientAuth } from '../auth/index.ts';
+import { type AuthSession, type ClientAuth, signinSwitchedOff } from '../auth/index.ts';
 import { holdsGrant, withAccess } from '../context.ts';
 import { over } from '../limits/mode.ts';
 import { quotaRefusal } from '../limits/quota.ts';
@@ -29,9 +31,25 @@ import { usageOf } from '../usage.ts';
 import { type AppEnv, noGrants, type RequestContext, type TenantState } from './context.ts';
 import { fail, retryAfterOfBusy, tenantBusyError, tenantBusyResponse } from './errors.ts';
 import type { ErrorReporter } from './report.ts';
-import { authenticate } from './session.ts';
+import { authenticate, type SessionOutcome } from './session.ts';
 import { stageRefusal } from './stage.ts';
 import type { RuntimeReader } from './tenant-state.ts';
+
+/**
+ * Whether a session's sign-in methods were switched off (T05S14a F1): on the platform address by
+ * the deployment alone; on a workspace host by the tenant's features, and only while the tenant
+ * is active (an inactive tenant answers "not found" instead).
+ */
+async function switchedOff(
+  session: AuthSession,
+  host: { tenant: unknown },
+  runtime: TenantState | null,
+  auth?: ClientAuth,
+): Promise<boolean> {
+  if (!host.tenant) return signinSwitchedOff(session, null, auth);
+  if (runtime?.status !== 'active') return false;
+  return signinSwitchedOff(session, runtime.features, auth);
+}
 
 export const RPC_PREFIX = '/api/rpc';
 
@@ -164,20 +182,12 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
     const host = c.get('host');
     const requestId = c.get('requestId');
 
-    // The front door (`limits/front-door.ts`, before the usage stage) let this request wait its
-    // whole wait: it is answered here, so it is counted like any other request. In observe it
-    // found the tenant's full `db.concurrent` taken: counted as `over.db.concurrent`.
-    const door = c.get('frontDoor');
-    if (door?.busy) return tenantBusyResponse(door.busy.retryAfterSeconds, requestId);
-    if (door?.over && host.tenant) {
-      const usage = usageOf(c.req.raw);
-      if (usage) over({ usage, tenantId: host.tenant.id }, 'db.concurrent');
-      else void over({ tenantId: host.tenant.id }, 'db.concurrent');
-    }
-
-    // On a tenant host the tenant state is read first, and the tenant's bucket is charged for
-    // every request of the host (public procedures and unknown paths included) before the session
-    // lookup. The refusals of the state (inactive, stage, feature) still answer after the session.
+    // On a tenant host the tenant state is read first. The session of a procedure that needs one
+    // is looked up next, only so that a session whose sign-in methods were switched off is
+    // refused before any limit acts on it; then the front door's outcome is answered and the
+    // tenant's bucket is charged for every other request of the host (public procedures, unknown
+    // paths and requests without a session included). The refusals of the session and of the
+    // state (inactive, stage, feature) still answer after the tenant's bucket.
     let runtime: TenantState | null = null;
     if (host.tenant) runtime = await deps.runtime.get(host.tenant.id);
     try {
@@ -200,6 +210,32 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
     const requestId = c.get('requestId');
     if (host.tenant) {
       setTenantWorkLimit(host.tenant.id, tenantWorkSettingsOf(runtime?.limits ?? {}));
+    }
+
+    // Sign-in before the limits (T05S14a F1; docs/DECISIONS.md, T06C merge of main (T05)): a
+    // session whose methods were switched off is absent, so it answers `UNAUTHENTICATED` before
+    // the front door's answer, any `over.*` count and any bucket charge. On a workspace host only
+    // while the tenant is active: an inactive one answers "not found" after the session below.
+    let outcome: SessionOutcome | null = null;
+    if (meta && (meta.scope === 'app') === (host.scope === 'app') && meta.scope !== 'public') {
+      outcome = await authenticate(c.req.raw, host, requestId, deps.auth);
+      if (outcome.ok && (await switchedOff(outcome.session, host, runtime, deps.auth))) {
+        return fail(c, 'UNAUTHENTICATED');
+      }
+    }
+
+    // The front door (`limits/front-door.ts`, before the usage stage) let this request wait its
+    // whole wait: it is answered here, so it is counted like any other request. In observe it
+    // found the tenant's full `db.concurrent` taken: counted as `over.db.concurrent`.
+    const door = c.get('frontDoor');
+    if (door?.busy) return tenantBusyResponse(door.busy.retryAfterSeconds, requestId);
+    if (door?.over && host.tenant) {
+      const usage = usageOf(c.req.raw);
+      if (usage) over({ usage, tenantId: host.tenant.id }, 'db.concurrent');
+      else void over({ tenantId: host.tenant.id }, 'db.concurrent');
+    }
+
+    if (host.tenant) {
       const refused = await chargeRate(c, {
         tenantId: host.tenant.id,
         limits: runtime?.limits ?? {},
@@ -239,20 +275,24 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
     };
 
     if (meta.scope !== 'public') {
-      const outcome = await authenticate(c.req.raw, host, requestId, deps.auth);
-      if (!outcome.ok) return fail(c, outcome.status);
-      ctx = { ...ctx, session: outcome.session, user: outcome.user, actor: outcome.actor };
+      // Looked up above, before the limits.
+      const found = outcome ?? (await authenticate(c.req.raw, host, requestId, deps.auth));
+      if (!found.ok) {
+        return fail(c, found.status, 'data' in found ? found.data : undefined);
+      }
+      ctx = { ...ctx, session: found.session, user: found.user, actor: found.actor };
       if (host.tenant) {
         const refused = await chargeRate(c, {
           tenantId: host.tenant.id,
           limits: runtime?.limits ?? {},
-          subject: { kind: 'user', id: outcome.user.id },
+          subject: { kind: 'user', id: found.user.id },
         });
         if (refused) return rateLimitedResponse(c, refused, requestId);
       }
     }
 
     if (host.tenant) {
+      // A switched-off session of an active tenant was refused above, before the limits.
       if (runtime?.status !== 'active') return fail(c, 'NOT_FOUND');
       // The non-payment stage, never `runtime.locked` (the frozen column of `tenant_runtime`).
       const refused = stageRefusal(meta, runtime.billing.stage);

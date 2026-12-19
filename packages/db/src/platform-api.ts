@@ -15,6 +15,7 @@ import type {
   FxRateItem,
   FxRateRow,
   Handoff,
+  HandoffProof,
   HandoffStaff,
   HandoffTicket,
   Json,
@@ -25,6 +26,7 @@ import type {
   PlatformErrorCode,
   Row,
   ScriptConnection,
+  SigninSession,
   Signup,
   SignupInput,
   SqlRunner,
@@ -60,6 +62,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'DOMAIN_NOT_FOUND',
   'UNKNOWN_PROVIDER',
   'ROUTE_TAKEN',
+  'SIGNIN_POLICY_INVALID',
   'OAUTH_STATE_LIMIT',
 ]);
 
@@ -276,6 +279,9 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     (await rows(text, params))[0] ?? null;
   // A jsonb argument travels as text and is cast in SQL, so the driver never encodes it twice.
   const jsonText = (value: unknown): string => JSON.stringify(value) ?? 'null';
+  // A text[] argument travels as a JSON array (text) and becomes an array in SQL.
+  const textArray = (n: number): string =>
+    `array(select jsonb_array_elements_text($${n}::text::jsonb))::text[]`;
 
   return {
     async resolve_host(host) {
@@ -401,6 +407,114 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         staffName: r.staff_name as string | null,
       };
       return staff;
+    },
+    async signin_session_touch(token) {
+      const r = await first('select platform_api.signin_session_touch($1::text) as expires_at', [
+        token,
+      ]);
+      return ((r as Row).expires_at as Date | null) ?? null;
+    },
+    async signin_session_add_passkey(token) {
+      const r = await first('select platform_api.signin_session_add_passkey($1::text) as added', [
+        token,
+      ]);
+      return (r as Row).added === true;
+    },
+    async signin_sessions_of_user(userId) {
+      const result = await rows('select * from platform_api.signin_sessions_of_user($1::uuid)', [
+        userId,
+      ]);
+      return result.map(
+        (r): SigninSession => ({
+          id: r.id as string,
+          tenantId: r.tenant_id as string | null,
+          host: r.host as string | null,
+          userAgent: r.user_agent as string | null,
+          createdAt: r.created_at as Date,
+          authenticatedAt: r.authenticated_at as Date,
+          updatedAt: r.updated_at as Date,
+          expiresAt: r.expires_at as Date,
+          methods: r.methods as string[],
+        }),
+      );
+    },
+    async signin_session_end_one(userId, sessionId) {
+      const r = await first(
+        'select platform_api.signin_session_end_one($1::uuid, $2::uuid) as ended',
+        [userId, sessionId],
+      );
+      return (r as Row).ended === true;
+    },
+    async signin_sessions_end_others(userId, keepToken) {
+      const r = await first(
+        'select platform_api.signin_sessions_end_others($1::uuid, $2::text) as ended',
+        [userId, keepToken],
+      );
+      return Number((r as Row).ended);
+    },
+    async signin_sessions_end_weak(userId, keepToken) {
+      const r = await first(
+        'select platform_api.signin_sessions_end_weak($1::uuid, $2::text) as ended',
+        [userId, keepToken],
+      );
+      return Number((r as Row).ended);
+    },
+    async signin_sessions_end_in_tenant(userId, tenantId) {
+      const r = await first(
+        'select platform_api.signin_sessions_end_in_tenant($1::uuid, $2::uuid) as ended',
+        [userId, tenantId],
+      );
+      return Number((r as Row).ended);
+    },
+    async signin_sessions_apply_policy(input) {
+      const r = await first(
+        `select platform_api.signin_sessions_apply_policy($1::uuid, ${textArray(2)}, $3::boolean,
+           $4::int, $5::int, $6::int, $7::text, $8::boolean) as deleted`,
+        [
+          input.tenantId,
+          jsonText(input.methods),
+          input.secondFactor,
+          input.idleSeconds,
+          input.rememberIdleSeconds,
+          input.absoluteSeconds,
+          input.keepToken,
+          input.dryRun,
+        ],
+      );
+      return Number((r as Row).deleted);
+    },
+    async signin_handoff_create(userId, tenantId, proof) {
+      const r = (await first(
+        `select * from platform_api.signin_handoff_create($1::uuid, $2::uuid, ${textArray(3)},
+           $4::timestamptz, $5::boolean)`,
+        [userId, tenantId, jsonText(proof.methods), iso(proof.authenticatedAt), proof.remember],
+      )) as Row;
+      const ticket: HandoffTicket = {
+        id: r.id as string,
+        token: r.token as string,
+        expiresAt: r.expires_at as Date,
+      };
+      return ticket;
+    },
+    async signin_handoff_proof(handoffId) {
+      const r = await first('select * from platform_api.signin_handoff_proof($1::uuid)', [
+        handoffId,
+      ]);
+      if (!r) return null;
+      const proof: HandoffProof = {
+        methods: r.methods as string[] | null,
+        authenticatedAt: r.authenticated_at as Date | null,
+        remember: r.remember as boolean | null,
+        expiresAt: r.expires_at as Date,
+      };
+      return proof;
+    },
+    async signin_invitation_open(tenantId, email) {
+      const r = await first(
+        'select platform_api.signin_invitation_open($1::uuid, $2::text) as open',
+        [tenantId, email],
+      );
+      return (r as Row).open === true;
     },
     async branding_set(tenantId, branding) {
       await rows('select platform_api.branding_set($1::uuid, $2::text::jsonb)', [

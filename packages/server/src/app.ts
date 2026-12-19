@@ -237,7 +237,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   // Usage (item 9): one `usage_add` call when the request ends, for requests of a tenant.
   app.use('/api/*', usageStage(deps.usage ?? defaultUsageWriter));
 
-  for (const m of modules) if (m.stage === 'host') m.mount(app);
+  for (const m of modules) if (m.stage === 'host') m.mount(app, { auth: deps.auth });
 
   // 4. sign-in: only the allow-listed paths reach the library.
   if (alias) {
