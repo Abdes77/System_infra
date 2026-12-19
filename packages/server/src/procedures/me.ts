@@ -5,6 +5,8 @@ import { platformOrigin } from '../auth/instance.ts';
 import { daysLeft } from '../billing/index.ts';
 import { permissionsVersion } from '../context.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { moduleSettingsFor } from '../settings-module/index.ts';
+import { navigationOf } from '../shell/navigation.ts';
 import { openApprovalCount } from '../workflows/approvals.ts';
 import { impl } from './base.ts';
 import { inboxOf } from './notifications.ts';
@@ -45,8 +47,9 @@ export function signInOf(ctx: Pick<TenantContext, 'session' | 'auth'>) {
 /**
  * What `me.get` answers for the member of a request: who is signed in, where, with what. Shared
  * by `me.get` and `device.open`, so the `me` a warm start seeds equals `me.get`'s. It records
- * nothing (it reads the unread count of the inbox for a tenant with `notifications.inbox`, and
- * the caller's open approvals, counted up to 100, for a tenant with `workflows.approvals`).
+ * nothing (it reads the unread count of the inbox for a tenant with `notifications.inbox`, the
+ * caller's open approvals, counted up to 100, for a tenant with `workflows.approvals`, and the
+ * shell's navigation settings for a tenant with `settings.module`).
  */
 export async function buildMe(ctx: TenantContext) {
   const { tenant, user, session, runtime, features, config, configVersion, grants, db } = ctx;
@@ -86,6 +89,10 @@ export async function buildMe(ctx: TenantContext) {
     ...(features.includes('notifications.inbox') ? { inbox: await inboxOf(db, user.id) } : {}),
     ...(features.includes('workflows.approvals')
       ? { approvals: { open: await openApprovalCount(db, user.id) } }
+      : {}),
+    // The navigation in force for the member, for a tenant with the module settings.
+    ...(features.includes('settings.module')
+      ? { navigation: await navigationOf(moduleSettingsFor(ctx), user.id) }
       : {}),
   };
 }

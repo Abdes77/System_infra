@@ -197,6 +197,9 @@ export function TenantShell() {
         sidebarTitle={t('common:sidebarTitle')}
         sidebarDescription={t('common:sidebarDescription')}
         closeLabel={t('common:close')}
+        {...(me.data.navigation ? { navigation: me.data.navigation } : {})}
+        bottomNavLabel={t('shell:navigation.label')}
+        moreLabel={t('common:more')}
         brand={
           <div className="flex items-center gap-2 px-2 py-1">
             {logoUrl ? (
@@ -238,6 +241,15 @@ export function TenantShell() {
                   key: 'groups',
                   label: t('shell:userGroups.menu'),
                   onSelect: () => router.navigate({ to: '/settings/groups' }),
+                },
+              ]
+            : []),
+          ...(me.data.features.includes('settings.module') && me.data.grants.customize === true
+            ? [
+                {
+                  key: 'navigation',
+                  label: t('shell:navigation.menu'),
+                  onSelect: () => router.navigate({ to: '/settings/navigation' }),
                 },
               ]
             : []),
