@@ -97,7 +97,7 @@ export const isDisplayTool = (name: string): boolean => Object.hasOwn(DISPLAY_TO
 /** The type of the caller's schema when the caller may read it; undefined otherwise. */
 function readableType(ctx: DisplayContext, typeId: string) {
   const rule = Object.hasOwn(ctx.policy.types, typeId) ? ctx.policy.types[typeId] : ctx.policy.all;
-  if (rule?.read.allow !== true) return undefined;
+  if (rule?.read?.allow !== true) return undefined;
   return ctx.config.recordTypes.find((t) => t.id === typeId);
 }
 

@@ -139,6 +139,18 @@ describe('the display tools', () => {
     expect(ctx.store.totals).not.toHaveBeenCalled();
   });
 
+  it('refuse, never throw on, a policy entry without a read rule (as the store reads it)', async () => {
+    const ctx = fakeContext();
+    const { read: _read, ...noRead } = typePolicy(true, true);
+    ctx.policy.types[DEAL] = noRead as TypePolicy;
+    await refused(ctx, call('show_record', { typeId: DEAL, id: newId() }), 'forbidden');
+    await refused(
+      ctx,
+      call('show_table', { typeId: DEAL, ids: ids(1), fieldIds: [NAME] }),
+      'forbidden',
+    );
+  });
+
   it('refuse a type the caller may create but not read, although the schema lists it', async () => {
     const ctx = fakeContext();
     expect(ctx.config.recordTypes.map((t) => t.id)).toContain(DROPBOX);
