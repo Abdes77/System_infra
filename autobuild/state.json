@@ -1,10 +1,18 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-19T02:16:18Z",
   "runner": "01LiNewzi1Zf9fZ1H6g7rnJG",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T12GS02",
+    "phase": "build",
+    "attempt": 2,
+    "base": "d240a15d5ca0da89fed4e41fc1881bed8254cd41",
+    "issued": true,
+    "issued_at": "2026-12-19T08:53:17Z",
+    "idle": 0
+  },
   "steps": {
     "T12GS01": {
       "status": "todo",
@@ -13,7 +21,7 @@
     },
     "T12GS02": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T12GS03a": {
       "status": "todo",
@@ -65,5 +73,14 @@
     "T12GS07"
   ],
   "watchdog": "trig_011nc6suo75Cda2Zhf1zvmsp",
-  "runner_started_at": "2026-12-19T02:16:22Z"
+  "runner_started_at": "2026-12-19T02:16:22Z",
+  "last_failure": {
+    "id": "T12GS02",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T12GS02.md\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/T12GS02.build.1.log",
+    "at": "2026-12-19T08:53:17Z"
+  },
+  "reason": "owner pause until 2026-12-24 21:00 GMT"
 }
