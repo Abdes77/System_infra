@@ -6024,3 +6024,13 @@ rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limi
   would have acted, and `over.import.inline` for an `importCsv` file above 200 rows. Nothing charges
   the `key` and `portal` buckets yet: `chargeRate` takes those subjects for the parts that add API
   keys and portals (design 10.1), so `over.rate.key` and `over.rate.portal` do not occur today.
+- **The portal API** (track T20A, `createPortalApp`). Its transactions take the places of their
+  tenant like the member API's. The state gate (`portal/state.ts`) sets the tenant's own cap
+  (`setTenantWorkLimit` with `tenantWorkSettingsOf(runtime.limits)`) before the request's first
+  transaction. A refusal of the cap answers `429 TENANT_BUSY` with `Retry-After`, never a 500 and
+  never reported, outside a handler (`onError`) and inside one (the interceptor of
+  `portal/rpc.ts`, with `retryAfterOfBusy` of `middleware/errors.ts`). What the cap counted in
+  observe is added to the request's usage as `over.db.concurrent` (`overOfTenantWork`,
+  `limits/tenant-work.ts`, shared with `middleware/rpc.ts`). The portal has no request bucket and
+  no front door yet: `rate.tenant` and `rate.portal` on the portal come with track T20C (design
+  part 20, 2.18).

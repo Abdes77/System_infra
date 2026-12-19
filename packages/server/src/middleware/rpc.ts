@@ -14,13 +14,7 @@
 // `429 TENANT_BUSY` and is never reported, and what the cap counted in observe is added to the
 // request's usage as `over.db.concurrent`.
 import { contract, contractToJson, type ProcedureMeta } from '@erp/api-contract';
-import {
-  getTenantDb,
-  setTenantWorkLimit,
-  TenantBusyError,
-  takeTenantWorkOver,
-  tenantWorkSettingsOf,
-} from '@erp/db';
+import { getTenantDb, setTenantWorkLimit, TenantBusyError, tenantWorkSettingsOf } from '@erp/db';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import { ORPCError, type Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
@@ -30,9 +24,10 @@ import { holdsGrant, withAccess } from '../context.ts';
 import { over } from '../limits/mode.ts';
 import { quotaRefusal } from '../limits/quota.ts';
 import { chargeRate, rateLimitedResponse, rateStoreOf, setRateHeaders } from '../limits/rate.ts';
+import { overOfTenantWork } from '../limits/tenant-work.ts';
 import { usageOf } from '../usage.ts';
 import { type AppEnv, noGrants, type RequestContext, type TenantState } from './context.ts';
-import { fail, tenantBusyError, tenantBusyResponse } from './errors.ts';
+import { fail, retryAfterOfBusy, tenantBusyError, tenantBusyResponse } from './errors.ts';
 import type { ErrorReporter } from './report.ts';
 import { authenticate } from './session.ts';
 import { stageRefusal } from './stage.ts';
@@ -133,35 +128,6 @@ export async function holdsAnyGrant(
     if (await ask(ctx, key)) return true;
   }
   return false;
-}
-
-/**
- * After a request of a tenant: what the tenant's cap on database work counted in observe since the
- * last time is added as `over.db.concurrent`, to the request's usage when it has one.
- */
-function overOfRequest(request: Request, tenantId: string | undefined): void {
-  if (!tenantId) return;
-  const count = takeTenantWorkOver(tenantId);
-  if (count === 0) return;
-  const usage = usageOf(request);
-  if (usage) over({ usage, tenantId }, 'db.concurrent', count);
-  else void over({ tenantId }, 'db.concurrent', count);
-}
-
-/**
- * A handler's `TENANT_BUSY` answer gets `Retry-After` with its `retryAfterSeconds`, as the
- * refusal written by this stage has. Only a 429 without the header is read (a copy of its body).
- */
-async function retryAfterOfBusy(response: Response): Promise<void> {
-  if (response.status !== 429 || response.headers.has('Retry-After')) return;
-  const body = (await response
-    .clone()
-    .json()
-    .catch(() => null)) as { json?: { code?: unknown; data?: { retryAfterSeconds?: unknown } } };
-  const seconds = body?.json?.data?.retryAfterSeconds;
-  if (body?.json?.code === 'TENANT_BUSY' && typeof seconds === 'number') {
-    response.headers.set('Retry-After', String(seconds));
-  }
 }
 
 export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
@@ -345,7 +311,7 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
     try {
       response = await stage(c, next);
     } finally {
-      overOfRequest(c.req.raw, c.get('host')?.tenant?.id);
+      overOfTenantWork(c.req.raw, c.get('host')?.tenant?.id);
     }
     if (!(response instanceof Response)) return response;
     setRateHeaders(c.req.raw, response.headers);
