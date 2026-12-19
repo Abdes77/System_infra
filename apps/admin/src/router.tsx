@@ -199,7 +199,8 @@ const planRoute = createRoute({
   loader: ({ params }) => loadAll([loadFresh(planQuery(params.planKey))]),
   component: function Plan() {
     const { planKey } = planRoute.useParams();
-    return <PlanPage planKey={planKey} />;
+    // A page per plan: no message or pending save of another plan carries over.
+    return <PlanPage key={planKey} planKey={planKey} />;
   },
 });
 

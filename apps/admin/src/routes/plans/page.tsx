@@ -138,7 +138,9 @@ export function PlanPage({ planKey }: { planKey: string }) {
         </p>
       ) : null}
       {canWrite ? null : (
-        <p className="m-0 text-sm text-muted-foreground">{t('plansPage.readOnly')}</p>
+        <p id="plan-read-only" className="m-0 text-sm text-muted-foreground">
+          {t('plansPage.readOnly')}
+        </p>
       )}
       <Table data-slot="plan-features">
         <TableHeader>
@@ -157,15 +159,23 @@ export function PlanPage({ planKey }: { planKey: string }) {
                   <label htmlFor={id} className="font-medium">
                     {f.key}
                   </label>
-                  <span className="block text-sm text-muted-foreground">{f.description}</span>
+                  <span id={`${id}-help`} className="block text-sm text-muted-foreground">
+                    {f.description}
+                  </span>
                 </TableCell>
                 <TableCell className="text-end">
                   <Switch
                     id={id}
                     checked={on}
-                    disabled={!canWrite || pending !== undefined}
+                    // Without `plans.write` the switch is off limits; while a save runs it stays
+                    // enabled (a disabled control loses the keyboard focus) and a click is ignored.
+                    disabled={!canWrite}
+                    aria-disabled={pending !== undefined || undefined}
                     aria-busy={pending === f.key}
-                    onCheckedChange={(next) => setFeature.mutate({ feature: f.key, on: next })}
+                    aria-describedby={canWrite ? `${id}-help` : `${id}-help plan-read-only`}
+                    onCheckedChange={(next) => {
+                      if (pending === undefined) setFeature.mutate({ feature: f.key, on: next });
+                    }}
                   />
                 </TableCell>
               </TableRow>
