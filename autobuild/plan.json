@@ -201,13 +201,13 @@
       }
     },
     {
-      "id": "T11FS02",
-      "title": "Archive drop as an owner run (dropArchivedPartOn) and auditPartRows",
+      "id": "T11FS02a",
+      "title": "Archive drop as an owner run (dropArchivedPartOn) and auditPartRows: apply the parked work of T11FS02",
       "milestone": "M1",
       "kind": "build",
-      "model": "opus",
+      "model": "sonnet",
       "effort": "high",
-      "why": "DDL that drops tenant data after an exact count, run as the owner with forced security switched off inside one transaction, needs judgment about locks and what a refusal leaves, so opus at high; isolation-relevant, so an independent opus-high review (the spec gave it to Fable: Fable owed).",
+      "why": "Rescue of T11FS02: its work passed every check of its own, and its attempts ran out only because pnpm verify passed 1,000 s while an orphaned test run of an earlier gate held the CPU (owner rule of 18 December). The builder applies the parked patch unchanged and runs the checks, so sonnet at high; the independent opus-high review of the archive drop (isolation) stays (the spec gave it to Fable: Fable owed).",
       "depends_on": [
         "T11FS01"
       ],
@@ -228,7 +228,7 @@
         "node -e \"const r=require('./.tmp/verify/vitest.json');const re=new RegExp('(packages/db/test/lifecycle/audit-part-rows[.]test[.]ts)');let t=0;const slow=[];for(const f of r.testResults){if(!re.test(f.name))continue;t+=f.endTime-f.startTime;for(const a of f.assertionResults||[])if((a.duration||0)>5000)slow.push(a.fullName)}console.log('T11FS02 share of pnpm verify: '+Math.round(t/100)/10+' s');if(t>5000||slow.length){console.error('over: '+t+' ms (budget 5000); cases over 5 s: '+JSON.stringify(slow));process.exit(1)}\"",
         "bash -c '! grep -q dropArchivedPart packages/db/src/index.ts'",
         "node -e \"import('./tools/db/lib.mjs').then((m)=>{const n=m.psql(\\\"select count(*) from pg_database where datname like 'erp_t11f_%'\\\");if(n!=='0'){console.error(n+' scratch databases erp_t11f_* left');process.exit(1)}})\"",
-        "grep -q 'Fable owed:.*T11FS02' autobuild/reports/T11FS02.md"
+        "grep -q 'Fable owed:.*T11FS02' autobuild/reports/T11FS02a.md"
       ],
       "protect": [
         ".github",
@@ -656,7 +656,7 @@
       "why": "Copying a month of every tenant of a database and handing the exact counts to the owner drop across two databases and two roles needs judgment, so opus at high; it archives and drops tenant data, so an independent opus-high review (the spec gave it to Fable: Fable owed).",
       "depends_on": [
         "T11FS01",
-        "T11FS02",
+        "T11FS02a",
         "T11FS03",
         "T11FS04",
         "T11FS05"
@@ -856,7 +856,7 @@
       "why": "Finding what the earlier steps missed across deletion, export, archive and links needs judgment, so opus at high with an opus-high review of the cases and any fix.",
       "depends_on": [
         "T11FS01",
-        "T11FS02",
+        "T11FS02a",
         "T11FS03",
         "T11FS04",
         "T11FS05",

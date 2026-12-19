@@ -16,7 +16,8 @@
     },
     "T11FS02": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 4,
+      "rescued": true
     },
     "T11FS03": {
       "status": "todo",
@@ -81,11 +82,16 @@
     "T11FS17": {
       "status": "todo",
       "attempts": 0
+    },
+    "T11FS02a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
     "T11FS01",
-    "T11FS02",
+    "T11FS02a",
     "T11FS03",
     "T11FS04",
     "T11FS05",
@@ -104,5 +110,13 @@
     "T11FS17"
   ],
   "watchdog": "trig_01C3K8z5caNTwsKi43WA9EbP",
-  "runner_started_at": "2026-12-19T02:23:00Z"
+  "runner_started_at": "2026-12-19T02:23:00Z",
+  "last_failure": {
+    "id": "T11FS02",
+    "phase": "build",
+    "attempt": 4,
+    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…e-isolated| packages/server/test/security/F-05-support-billing-portal.test.ts (2 tests) 547ms\n ✓ |browser| packages/blocks/test/form/store-answers.test.tsx (5 tests) 582ms\n ✓ |browser| packages/blocks/test/calendar/print.test.tsx (10 tests) 557ms\n ✓ |browser| packages/blocks/test/form/detail.test.tsx (3 tests) 541ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |browser| apps/admin/src/views/shell.test.tsx (9 tests) 480ms\nstdout | packages/formula/test/speed.test.ts > KF4 speed of the reference plan > evaluates it 10000 times in at most 2500 ms\nKF4 61.3 ms\n\n ✓ |browser| packages/formula/test/speed.test.ts (1 test) 497ms\n   ✓ KF4 speed of the reference plan (1)\n     ✓ evaluates it 10000 times in at most 2500 ms 495ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/db/test/contract/resolve-tenant.test.ts (452 tests) 456ms\nstdout | packages/server-admin/test/cron/parts.test.ts > the hourly look of the cron route > after the drain > the status is read only once the drain has run\ndrain.run {\"kind\":\"staff\",\"databaseId\":\"main\",\"dispatched\":0,\"jobs\":1,\"failed\":0,\"ms\":66}\n\n ✓ |node-isolated| packages/server-admin/test/cron/parts.test.ts (10 tests) 568ms\n ✓ |node-isolated| packages/server-admin/test/credits/apply.test.ts (5 tests) 441ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |browser| packages/runtime/test/render/prefetch.test.tsx (5 tests) 419ms",
+    "log": "autobuild/logs/T11FS02.build.4.log",
+    "at": "2026-12-19T06:05:56Z"
+  }
 }
