@@ -27,7 +27,7 @@ const mayOpen = (me: ReturnType<typeof cachedMe>) =>
 function Choice({
   value,
   checked,
-  disabled,
+  busy,
   title,
   detail,
   packKey,
@@ -35,7 +35,8 @@ function Choice({
 }: {
   value: string | null;
   checked: boolean;
-  disabled: boolean;
+  /** A save is running: the choice stays focusable and the page ignores it. */
+  busy: boolean;
   title: string;
   detail: string;
   packKey: string;
@@ -61,7 +62,7 @@ function Choice({
           name="design-pack"
           className="mt-0.5 size-4 shrink-0 accent-primary"
           checked={checked}
-          disabled={disabled}
+          aria-disabled={busy || undefined}
           onChange={onChoose}
         />
         <span className="flex min-w-0 flex-col gap-0.5">
@@ -86,7 +87,9 @@ export function DesignSettingsPage() {
   if (!me.data) return null;
   if (!allowed) return <NotFound />;
 
-  async function save(next: { pack: string | null; mode: Mode | null }): Promise<void> {
+  async function save(next: { pack: string | null; mode?: Mode | null }): Promise<void> {
+    // A save at a time; the controls stay focusable meanwhile (a disabled control loses focus).
+    if (busy) return;
     setBusy(true);
     setNote(null);
     try {
@@ -151,25 +154,25 @@ export function DesignSettingsPage() {
               <Choice
                 value={null}
                 checked={data.pack === null}
-                disabled={busy}
+                busy={busy}
                 title={t('design.platform')}
                 detail={t('design.platformHelp', {
                   brand: t('common:brand'),
                   pack: nameOf(data.platform),
                 })}
                 packKey={data.platform}
-                onChoose={() => void save({ pack: null, mode: data.mode })}
+                onChoose={() => void save({ pack: null })}
               />
               {data.packs.map((p) => (
                 <Choice
                   key={p.key}
                   value={p.key}
                   checked={data.pack === p.key}
-                  disabled={busy}
+                  busy={busy}
                   title={nameOf(p.key)}
                   detail={describe(p.key)}
                   packKey={p.key}
-                  onChoose={() => void save({ pack: p.key, mode: data.mode })}
+                  onChoose={() => void save({ pack: p.key })}
                 />
               ))}
             </div>
@@ -197,12 +200,12 @@ export function DesignSettingsPage() {
                     type="button"
                     data-mode={mode ?? 'own'}
                     aria-pressed={on}
-                    disabled={busy}
+                    aria-disabled={busy || undefined}
                     onClick={() => {
                       if (!on) void save({ pack: data.pack, mode });
                     }}
                     className={cn(
-                      'h-7 rounded-md px-3.5 text-[13px] font-semibold outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50',
+                      'h-7 rounded-md px-3.5 text-[13px] font-semibold outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-disabled:opacity-50',
                       on ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground',
                     )}
                   >

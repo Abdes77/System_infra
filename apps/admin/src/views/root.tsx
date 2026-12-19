@@ -7,14 +7,14 @@ import { useQuery } from '@tanstack/react-query';
 import { Outlet, useRouter } from '@tanstack/react-router';
 import { useEffect, useMemo } from 'react';
 import { onUnauthenticated, queryClient } from '../api';
-import { platformDesignQuery } from '../design';
+import { isPlatformDesignKey, platformDesignQuery } from '../design';
 
 /**
  * Everything fetched for a staff member is dropped when the session ends; the platform default
  * design, which needs no session and the sign-in page shows, stays.
  */
 export function forgetSession(): void {
-  queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'design' });
+  queryClient.removeQueries({ predicate: (q) => !isPlatformDesignKey(q.queryKey) });
 }
 
 export function Root() {

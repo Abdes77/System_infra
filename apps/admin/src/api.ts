@@ -6,6 +6,7 @@ import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
 import { QueryClient, queryOptions } from '@tanstack/react-query';
+import { isPlatformDesignKey } from './design';
 
 const events = new EventTarget();
 
@@ -144,6 +145,6 @@ export async function signOut(): Promise<void> {
   try {
     await post('/api/auth/sign-out', {});
   } finally {
-    queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'design' });
+    queryClient.removeQueries({ predicate: (q) => !isPlatformDesignKey(q.queryKey) });
   }
 }

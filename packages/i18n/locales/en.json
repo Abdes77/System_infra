@@ -321,7 +321,7 @@
     "design": {
       "menu": "Design",
       "title": "Design",
-      "intro": "Choose how this workspace looks. A change applies at once for every member.",
+      "intro": "Choose how this workspace looks, for every member.",
       "packsTitle": "Design",
       "platform": "Platform default",
       "platformHelp": "Follows what {{brand}} sets for every workspace: currently {{pack}}.",

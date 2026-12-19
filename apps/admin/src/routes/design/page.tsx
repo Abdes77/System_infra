@@ -91,6 +91,7 @@ export function DesignPage() {
                 <div className="mt-auto flex justify-end">
                   <Button
                     variant="outline"
+                    aria-describedby={canSet ? undefined : 'design-read-only'}
                     disabled={isDefault || !canSet || set.isPending}
                     onClick={() => set.mutate(key)}
                   >
@@ -103,7 +104,9 @@ export function DesignPage() {
         </div>
       ) : null}
       {canSet ? null : (
-        <p className="m-0 text-sm text-muted-foreground">{t('designPage.readOnly')}</p>
+        <p id="design-read-only" className="m-0 text-sm text-muted-foreground">
+          {t('designPage.readOnly')}
+        </p>
       )}
     </div>
   );

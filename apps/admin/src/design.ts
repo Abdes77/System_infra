@@ -29,3 +29,8 @@ export const platformDesignQuery = () =>
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: Number.POSITIVE_INFINITY,
   });
+
+/** True for the key of `platformDesignQuery` only, the one query a session's end keeps. */
+export function isPlatformDesignKey(key: readonly unknown[]): boolean {
+  return key.length === 2 && key[0] === 'design' && key[1] === 'platform';
+}
