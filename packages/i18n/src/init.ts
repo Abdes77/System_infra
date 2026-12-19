@@ -20,6 +20,7 @@ export const NAMESPACES = [
   'print',
   'reports',
   'limits',
+  'offlineQueue',
 ] as const;
 
 export type InitOptions = {
