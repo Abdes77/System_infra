@@ -3,6 +3,7 @@
 // usage sweep) adds a line to `jobs` and the route stays as it is.
 import { type OutboxHandler, processOutbox } from '@erp/db';
 import { applyPolicy } from './auth/index.ts';
+import { billingAdvanceJob } from './billing/advance-job.ts';
 import { domainRecheckJob } from './custom-domains.ts';
 import { domainDeactivated, domainExpired, domainFailing } from './domain-events.ts';
 import { emailDailyJob } from './email/daily.ts';
@@ -68,6 +69,7 @@ export const jobs: readonly CronJob[] = [
   usageSweepJob(),
   domainRecheckJob(),
   emailDailyJob(),
+  billingAdvanceJob(),
   // The rates fetch stays the last entry (packages/server/test/money/fx-fetch.test.ts).
   feedExpireJob(),
   fxFetchJob(),

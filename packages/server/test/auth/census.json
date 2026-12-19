@@ -38,6 +38,7 @@
   { "model": "session", "operation": "findOne", "key": "token" },
   { "model": "session", "operation": "update", "key": "token" },
   { "model": "session", "operation": "updateMany", "key": "user_id" },
+  { "model": "subscription", "operation": "attachSubscription", "key": "stripe_subscription_id" },
   { "model": "subscription", "operation": "customerOfTenant", "key": "reference_id" },
   { "model": "subscription", "operation": "findSubscription", "key": "stripe_subscription_id" },
   { "model": "subscription", "operation": "saveSubscription", "key": "stripe_subscription_id" },
@@ -60,5 +61,7 @@
   { "model": "verification", "operation": "deleteMany", "key": "identifier" },
   { "model": "verification", "operation": "findMany", "key": "identifier" },
   { "model": "verification", "operation": "forgetCount", "key": "id" },
+  { "model": "verification", "operation": "signupCode", "key": "id" },
+  { "model": "verification", "operation": "signupCode", "key": "identifier" },
   { "model": "verification", "operation": "sweepExpired", "key": "expires_at" }
 ]

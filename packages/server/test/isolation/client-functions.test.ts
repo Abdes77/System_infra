@@ -77,6 +77,9 @@ const SURFACE: Record<string, Surface> = {
   auth_user_insert: at('CF-4', 'recommended'),
   auth_user_update: at('CF-4', 'recommended'),
   auth_subscription_save: at('CF-4', 'recommended'),
+  // CF-4 too: the attach of a paid Checkout session of track T06B (migration 0645; pg_temp last):
+  // the row of `auth_subscription_save`, saved only while the tenant has no other current one.
+  billing_subscription_attach: at('CF-4', 'recommended'),
   auth_session_update: at('CF-4'),
   auth_session_delete: at('CF-4'),
   auth_session_delete_by_user: at('CF-4', 'recommended'),
@@ -97,9 +100,29 @@ const SURFACE: Record<string, Surface> = {
   signup_get: at('CF-7'),
   signup_mark_paid: at('CF-7', 'recommended'),
   provision_tenant: at('CF-7', 'recommended'),
+  // CF-7 too: the trial offers of track T06B (migration 0642; pg_temp last): the offer a plan,
+  // code and address get; an offer stored on a started signup after it is checked again.
+  trial_offer_resolve: at('CF-7'),
+  signup_set_offer: at('CF-7', 'recommended'),
+  // CF-7 too: the trial without card of track T06B (migration 0643; pg_temp last): a started
+  // signup with a card-less offer marked `trial` under the abuse rules, then provisioned unpaid.
+  signup_mark_trial: at('CF-7', 'recommended'),
   // CF-8: domains, usage, funnel, job cursors, templates, the staff name of a hand-off, the stage,
   // and the reference rates (public data of no tenant, track T14P; migration 1499 puts pg_temp last).
   billing_stage: at('CF-8'),
+  // CF-8 too: the billing state of track T06B (migration 0641; pg_temp last): a tenant's state,
+  // stage, dates and rules by its id; the active public plans (no id); a tenant's plan set to an
+  // existing plan by the tenant id the server passes, which the row recommends narrowing.
+  billing_state: at('CF-8'),
+  plans_public: at('CF-8'),
+  tenant_set_plan: at('CF-8', 'recommended'),
+  // CF-8 too: the stored billing state and the notices of track T06B (migration 0644; pg_temp
+  // last): the stored state brought in line with the computed one, an ended card-less trial
+  // closed (what the rules already decide, never sooner); the due notices claimed and marked
+  // sent, which the row recommends narrowing (a caller can claim or mark a notice before the job).
+  billing_advance: at('CF-8'),
+  billing_notices_claim: at('CF-8', 'recommended'),
+  billing_notice_sent: at('CF-8', 'recommended'),
   domain_request: at('CF-8'),
   domain_activate: at('CF-8'),
   domain_check_record: at('CF-8'),
@@ -638,6 +661,40 @@ describe('the chain, as erp_client, from no id at all', () => {
     });
   });
 
+  it('CF-4 recommended: billing_subscription_attach keeps no second current subscription for B, and updates the one it has (rolled back)', async () => {
+    await rolledBack(async (q) => {
+      const row = (sub: string, status: string) =>
+        JSON.stringify({
+          id: newId(),
+          plan: 'k1',
+          reference_id: w.b.ids.tenantId,
+          stripe_subscription_id: sub,
+          status,
+          seats: 999,
+        });
+      const sub = `cf-sub-${newId()}`;
+      // B has a current subscription (the world's): another one is not attached.
+      expect(
+        await rowsOf(q, 'billing_subscription_attach', ['jsonb'], [row(sub, 'active')]),
+      ).toEqual([]);
+      // The same row through `auth_subscription_save` is still written (CF-4's residual), and once
+      // it is B's, an attach of that subscription updates it as the save would.
+      const [saved] = await rowsOf(q, 'auth_subscription_save', ['jsonb'], [row(sub, 'active')]);
+      expect(saved?.reference_id).toBe(w.b.ids.tenantId);
+      const [again] = await rowsOf(
+        q,
+        'billing_subscription_attach',
+        ['jsonb'],
+        [row(sub, 'past_due')],
+      );
+      expect([again?.reference_id, again?.stripe_subscription_id, again?.status]).toEqual([
+        w.b.ids.tenantId,
+        sub,
+        'past_due',
+      ]);
+    });
+  });
+
   it('CF-5 admitted: a plain session, and a self hand-off redeemed by its hash, for B’s owner on B (rolled back)', async () => {
     await rolledBack(async (q) => {
       const [plain] = await rowsOf(
@@ -937,6 +994,24 @@ describe('the chain, as erp_client, from no id at all', () => {
         ],
       );
       expect(created[0]?.status).toBe('started');
+      // The trial offers (migration 0642): resolved for any plan and address; an id that is no
+      // offer is refused, so the signup keeps no offer.
+      expect(
+        (
+          await q(callText('trial_offer_resolve', ['text', 'text', 'text']), [
+            'isolation',
+            null,
+            w.b.ids.ownerEmail,
+          ])
+        ).code,
+      ).toBeNull();
+      expect(
+        (await q(callText('signup_set_offer', ['uuid', 'uuid']), [signupId, newId()])).code,
+      ).toBe('P0001');
+      // The trial without card (migration 0643): reachable for any signup id; a signup without a
+      // card-less offer is not marked, and stays started.
+      const [marked] = await rowsOf(q, 'signup_mark_trial', ['uuid', 'text'], [signupId, 'cf-ip']);
+      expect(Object.values(marked ?? {})).toEqual([false]);
       const [paid] = await rowsOf(q, 'signup_mark_paid', ['uuid'], [signupId]);
       expect(paid?.status).toBe('paid');
     });
@@ -953,6 +1028,9 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(Object.values(stored ?? {})).toEqual([0]);
       const [stage] = await rowsOf(q, 'billing_stage', ['uuid'], [w.b.ids.tenantId]);
       expect(stage?.stage).toBe('ok');
+      const [state] = await rowsOf(q, 'billing_state', ['uuid'], [w.b.ids.tenantId]);
+      expect([state?.state, state?.stage]).toEqual(['active', 'ok']);
+      expect((await q(callText('plans_public', []), [])).code).toBeNull();
       expect(await rowsOf(q, 'handoff_staff', ['uuid'], [newId()])).toEqual([]);
       const [design] = await rowsOf(q, 'design_default', [], []);
       expect(Object.values(design ?? {})).toEqual([

@@ -14,6 +14,19 @@ const k1Email = (): string => `k1.${newId().slice(-12)}@example.test`;
 /** The SHA-256 (hex) of a text, as OAuth states are stored. */
 const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
 
+/**
+ * The functions that take no id at all and answer data of no tenant: an entry for one of them
+ * swaps nothing, so the generic check of `platform-api.test.ts` skips exactly these names and
+ * that file gives each its own case. Name -> why it reaches no tenant.
+ */
+export const ACROSS_TENANTS: Record<string, string> = {
+  plans_public: 'the active public plans with their features and limits: plan data, no tenant',
+  billing_advance:
+    'the stored billing state of every tenant brought in line with the computed one (migration 0644): takes no id, answers tenant ids and two state names',
+  billing_notices_claim:
+    'the due billing notices of every tenant claimed once (migration 0644): takes no id, answers tenant id, notice key and kind',
+};
+
 export const functions: PlatformInputs = {
   resolve_host: {
     args: [{ type: 'text', value: (t) => t.host, id: 'host', swap: ['host', ...FOREIGN] }],
@@ -30,6 +43,15 @@ export const functions: PlatformInputs = {
   // all the function reveals (docs/design/part-01.md section 5); B's ids of another kind name no
   // tenant and are refused with TENANT_NOT_FOUND. It changes nothing.
   billing_stage: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // The billing state (migration 0641): B's own id answers B's state, stage, dates, policy and
+  // trial rules, nothing more (docs/design/part-06.md 3.3), as `billing_stage` does; B's ids of
+  // another kind name no tenant and are refused with TENANT_NOT_FOUND. It changes nothing.
+  billing_state: {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
@@ -72,6 +94,39 @@ export const functions: PlatformInputs = {
   signup_mark_paid: {
     args: [{ type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: FOREIGN }],
   },
+  // The trial offer of a signup (migration 0642): plan, code and address name no tenant; the
+  // address swapped for B's owner's (or B's ids of another kind) answers at most an offer's id,
+  // days and card rule, no tenant, signup or user of B. It changes nothing.
+  trial_offer_resolve: {
+    args: [
+      { type: 'text', value: () => 'isolation' },
+      { type: 'text', value: () => null },
+      {
+        type: 'text',
+        value: (t) => t.ownerEmail,
+        id: 'ownerEmail',
+        swap: ['ownerEmail', ...FOREIGN],
+      },
+    ],
+  },
+  // The offer stored on a started signup (migration 0642): B's own signup, or B's ids of another
+  // kind, with an id that is no offer is refused (`OFFER_NOT_VALID`, `SIGNUP_NOT_FOUND`) and
+  // changes nothing; the client app passes the signup it just created for its own user.
+  signup_set_offer: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+      { type: 'uuid', value: () => newId() },
+    ],
+  },
+  // The trial without card (migration 0643): B's signup id marks nothing (B's signup is
+  // provisioned, so the answer is false and nothing changes); B's ids of another kind name no
+  // signup. The network address hash names no tenant.
+  signup_mark_trial: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+      { type: 'text', value: () => `k1ip${newId().slice(-12)}` },
+    ],
+  },
   provision_tenant: {
     args: [
       { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: FOREIGN },
@@ -84,6 +139,30 @@ export const functions: PlatformInputs = {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
       { type: 'timestamptz', value: () => null },
+    ],
+  },
+  // The plan of a tenant follows its subscription (migration 0641): the tenant id is the one the
+  // server passes (the webhook's or the billing user's own), as for `billing_set_past_due`; B's
+  // ids of another kind name no tenant (TENANT_NOT_FOUND) and change nothing.
+  tenant_set_plan: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'isolation' },
+    ],
+  },
+  // Takes no id (ACROSS_TENANTS): its own case in platform-api.test.ts.
+  plans_public: { args: [] },
+  // Take no id (ACROSS_TENANTS, migration 0644): each has its own case in platform-api.test.ts,
+  // run in a transaction that is rolled back (they act on every tenant of the shared database).
+  billing_advance: { args: [{ type: 'int', value: () => 0 }] },
+  billing_notices_claim: { args: [{ type: 'int', value: () => 0 }] },
+  // A notice marked sent (migration 0644): the tenant id is the one the mail job passes with the
+  // key it claimed, as for `billing_set_past_due`; B's ids of another kind name no notice and
+  // change nothing.
+  billing_notice_sent: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'k1:notice' },
     ],
   },
   handoff_create: {
@@ -543,6 +622,26 @@ export const functions: PlatformInputs = {
   // A new Stripe subscription whose organization is one of B's ids of another kind: it joins no
   // organization of B.
   auth_subscription_save: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => ({
+          id: newId(),
+          plan: 'k1',
+          reference_id: t.tenantId,
+          stripe_subscription_id: `k1-sub-${newId()}`,
+          status: 'active',
+          seats: 1,
+        }),
+        id: 'tenantId',
+        swap: FOREIGN,
+      },
+    ],
+  },
+  // The attach of a paid Checkout session (migration 0645): the same row as
+  // `auth_subscription_save`, saved only while the tenant it names has no other current
+  // subscription; an organization that is one of B's ids of another kind is no tenant of B.
+  billing_subscription_attach: {
     args: [
       {
         type: 'jsonb',

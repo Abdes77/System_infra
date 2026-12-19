@@ -137,14 +137,22 @@ describe('the classification of the contract', () => {
       comments.list print.templates print.preview print.emailPreview print.outputGet
       print.outputList print.outputDownload inbox.settings.get
       inbox.channels.list inbox.conversations.list inbox.conversations.get inbox.messages.list
-      inbox.leads.list inbox.leads.timeline records.computed formulas.check formulas.functions
-      formulas.plans formulas.status offline.policy offline.devices
-      offline.devicesAll settings.module.get design.settingsGet schedule.settings.get
-      schedule.slots schedule.bookings.upcoming inbox.ai.settings.get knowledge.sources.list
-      knowledge.items.list knowledge.search changes.since portalSettings.get
-      portalUsers.list signin.policyGet signin.account signin.devices`.split(/\s+/);
-    // What costs per call: the AI, and a crawl of a website (it reads pages and asks the model).
-    const spends = ['ai.ask', 'knowledge.sources.add', 'knowledge.sources.crawl'];
+      inbox.leads.list inbox.leads.timeline billing.plans billing.preview records.computed
+      formulas.check formulas.functions formulas.plans formulas.status offline.policy
+      offline.devices offline.devicesAll settings.module.get design.settingsGet
+      schedule.settings.get schedule.slots schedule.bookings.upcoming inbox.ai.settings.get
+      knowledge.sources.list knowledge.items.list knowledge.search changes.since
+      portalSettings.get portalUsers.list signin.policyGet signin.account
+      signin.devices`.split(/\s+/);
+    // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
+    // 4.3), and a crawl of a website (it reads pages and asks the model).
+    const spends = [
+      'ai.ask',
+      'billing.change',
+      'billing.checkout',
+      'knowledge.sources.add',
+      'knowledge.sources.crawl',
+    ];
     for (const name of reads) expect(effectOf[name], name).toBe('read');
     for (const name of spends) expect(effectOf[name], name).toBe('spend');
     for (const p of all) {
@@ -260,6 +268,7 @@ describe('app-scope procedures', () => {
       [
         'signup.start',
         'signup.status',
+        'signup.verify',
         'tenants.handoff',
         'tenants.mine',
         'signin.account',

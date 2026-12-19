@@ -18,11 +18,12 @@ const inputOf = (procedure: unknown): z.ZodType =>
 const jobFailuresInput = inputOf(adminContract.jobs.failures);
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, recordStorage, credits, jobs, connectorTypes, emailOps, tenantRestore, fleet, alerts, isolation and design', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, recordStorage, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation and design', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'alerts',
         'audit',
+        'billingPolicies',
         'connectorTypes',
         'credits',
         'design',
@@ -31,6 +32,7 @@ describe('staff contract', () => {
         'isolation',
         'jobs',
         'overrides',
+        'plans',
         'recordStorage',
         'signin',
         'staff',
@@ -41,6 +43,7 @@ describe('staff contract', () => {
         'tenantConfig',
         'tenantRestore',
         'tenants',
+        'trials',
         'upgrades',
         'usage',
       ].sort(),
@@ -79,6 +82,42 @@ describe('staff contract', () => {
       'staffUsers.setRole',
     ]);
     for (const p of users) expect(p.meta, p.path).toMatchObject({ permission: 'staff.manage' });
+  });
+
+  it('the plans and billingPolicies procedures carry the permissions of design part 6, 4.3', () => {
+    const json = contractToJson(adminContract);
+    const permissionOf = Object.fromEntries(
+      json.procedures
+        .filter((p) => p.path.startsWith('plans.') || p.path.startsWith('billingPolicies.'))
+        .map((p) => [p.path, (p.meta as { permission: string }).permission]),
+    );
+    expect(permissionOf).toEqual({
+      'plans.list': 'tenants.read',
+      'plans.get': 'tenants.read',
+      'plans.save': 'plans.write',
+      'plans.setFeature': 'plans.write',
+      'plans.setLimit': 'plans.write',
+      'billingPolicies.list': 'tenants.read',
+      'billingPolicies.save': 'plans.write',
+    });
+    // The plan list of the admin screen stays where it is.
+    expect(procedurePaths(adminContract)).toContain('tenants.plans');
+  });
+
+  it('the stage override and trial procedures carry the permissions of design part 6, 4.3', () => {
+    const json = contractToJson(adminContract);
+    const permissionOf = Object.fromEntries(
+      json.procedures
+        .filter((p) => p.path.startsWith('trials.') || p.path === 'overrides.setStage')
+        .map((p) => [p.path, (p.meta as { permission: string }).permission]),
+    );
+    expect(permissionOf).toEqual({
+      'overrides.setStage': 'billing.override',
+      'trials.offers.list': 'tenants.read',
+      'trials.offers.save': 'plans.write',
+      'trials.offers.end': 'plans.write',
+      'trials.extend': 'billing.override',
+    });
   });
 
   it('every procedure names admin.core and a permission of the seeded roles', () => {

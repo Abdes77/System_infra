@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 import { grantsSchema, resolvedRoleSchema } from '../schemas/config.ts';
-import { billingStageSchema } from './billing.ts';
+import { billingStageSchema, billingStateNameSchema } from './billing.ts';
 
 export const meSchema = z.object({
   user: z.object({ id: z.string(), email: z.string(), name: z.string() }),
@@ -36,6 +36,10 @@ export const meSchema = z.object({
   readOnlyAt: z.string().nullable().optional(),
   /** When the workspace shuts if nothing is paid; `null` while nothing is overdue. */
   shutAt: z.string().nullable().optional(),
+  /** The billing state: `trialing`, `active`, `past_due`, `restricted`, `shut` or `closed`. */
+  state: billingStateNameSchema.optional(),
+  /** When the trial ends (ISO date); `null` outside a trial. */
+  trialEndsAt: z.string().nullable().optional(),
   /** Set when the session is a support sign-in by staff. */
   support: z.object({ staffId: z.string(), expiresAt: z.string() }).nullable(),
   /**

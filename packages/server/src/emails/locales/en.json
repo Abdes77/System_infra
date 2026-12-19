@@ -157,6 +157,51 @@
     "reason": "You get this email because your notification settings ask for a daily summary.",
     "settings": "Change your notification settings"
   },
+  "billingMail": {
+    "payment_failed": {
+      "subject": "Payment failed for {{workspace}}",
+      "preview": "We could not take the payment for {{workspace}}",
+      "heading": "Your payment failed",
+      "intro": "We could not take the latest payment for {{workspace}}.",
+      "deadline": "If it stays unpaid, the workspace becomes read-only on {{date}} (UTC).",
+      "action": "Please check the payment method on the billing page of the workspace."
+    },
+    "trial_ending": {
+      "subject": "The trial of {{workspace}} ends soon",
+      "preview": "Add a payment method to keep {{workspace}}",
+      "heading": "Your trial ends soon",
+      "intro": "The trial of {{workspace}} is coming to an end.",
+      "deadline": "It ends on {{date}} (UTC). After that the workspace becomes read-only.",
+      "action": "To keep working without a break, choose a plan and add a payment method on the billing page."
+    },
+    "restricted": {
+      "subject": "{{workspace}} is now read-only",
+      "preview": "{{workspace}} can be read but not changed",
+      "heading": "Your workspace is read-only",
+      "intro": "{{workspace}} is now read-only because no payment was received. You can still see your data, but not change it.",
+      "deadline": "If nothing is paid, the workspace can no longer be used from {{date}} (UTC).",
+      "action": "Pay on the billing page of the workspace to restore full access at once."
+    },
+    "shut": {
+      "subject": "{{workspace}} can no longer be used",
+      "preview": "{{workspace}} is shut until it is paid",
+      "heading": "Your workspace is shut",
+      "intro": "{{workspace}} can no longer be used because no payment was received. Your data is kept.",
+      "action": "Pay on the billing page of the workspace to open it again."
+    },
+    "closed": {
+      "subject": "{{workspace}} was closed",
+      "preview": "{{workspace}} is closed and can no longer be used",
+      "heading": "Your workspace was closed",
+      "intro": "{{workspace}} was closed and can no longer be used.",
+      "action": "To use it again, or if you think this is a mistake, contact support."
+    },
+    "button": "Open the billing page",
+    "linkHint": "Or open this link: {{link}}",
+    "noLink": "This email has no link to the workspace. Sign in to {{workspace}} and open its billing page.",
+    "closedNoLink": "The workspace is closed, so this email has no link to it.",
+    "note": "You get this email because you are responsible for payment, or manage the members, of {{workspace}}."
+  },
   "platformNotice": {
     "linkHint": "Or open this link: {{link}}"
   }
