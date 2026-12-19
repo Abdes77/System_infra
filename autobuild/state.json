@@ -53,8 +53,13 @@
       "note": "closed by the owner's rule of 18 December 2026 (chain B, 19 December 2026): the gate's pnpm verify stopped only at its 1,000 s limit; the step's checks pass and the suite is green in two halves; docs/DECISIONS.md"
     },
     "T20ES05": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-19T07:41:16Z",
+      "model": "opus",
+      "effort": "high",
+      "review": null,
+      "note": "closed by the owner's rule of 18 December 2026 (chain B, 19 December 2026): the gate's pnpm verify stopped only at its 1,000 s limit; the step's checks pass and the suite is green in two halves; docs/DECISIONS.md"
     },
     "T20ES06": {
       "status": "todo",
