@@ -31,6 +31,7 @@ export * from './hooks/use-mobile';
 export * from './layout/app-shell';
 export * from './layout/auth-layout';
 export * from './layout/brand-mark';
+export * from './layout/design-preview';
 export * from './layout/in-app-link';
 export { cn } from './lib/utils';
 export * from './theme/design';

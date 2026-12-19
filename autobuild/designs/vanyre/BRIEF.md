@@ -292,8 +292,6 @@ Built by the owner's design conversation, in pull requests 80, 81 and 82 (`docs/
 4. Navigation (section 6): the bottom bar, the choice per device class, a member's own choice, the page Settings, Navigation. It needs the feature `settings.module` for the workspace. Page tabs are the existing block `tabs`.
 5. Two repairs found on the way: the class collection of the app builds (classes with a bracketed condition were never built), and the text colours of a closed tab and of a destructive alert.
 
-Left:
-
-1. The two design pickers of section 7 (mockups 27 and 28; the owner approved every mockup on 19 December 2026).
+Left: nothing. The two design pickers of section 7 were built on 19 December 2026 from mockups 27 and 28, which the owner approved that day (`docs/DECISIONS.md`, "The two design pickers").
 
 Closed on 19 December 2026 (`docs/DECISIONS.md`, "BRIEF.md section 9, the small gaps"): a page whose branding cannot be read now shows the platform default; heading letter-spacing and tabular numbers (pack `vanyre` only); the wordmark beside the symbol (`BrandWordmark`, staff console); the fonts as WOFF2.

@@ -136,11 +136,14 @@ export async function verifyAuthenticatorCode(code: string): Promise<boolean> {
   return (await post('/api/auth/two-factor/verify-totp', { code })).ok;
 }
 
-/** Ends the session and forgets everything fetched while it lasted. */
+/**
+ * Ends the session and forgets everything fetched while it lasted; the platform default design
+ * (`['design', 'platform']`, read without a session) stays, so the sign-in page keeps its look.
+ */
 export async function signOut(): Promise<void> {
   try {
     await post('/api/auth/sign-out', {});
   } finally {
-    queryClient.clear();
+    queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'design' });
   }
 }

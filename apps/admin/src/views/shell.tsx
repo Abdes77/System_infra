@@ -1,5 +1,5 @@
 // The authenticated layout of the admin app: the sidebar (Tenants, Templates, Upgrades, Email, Connectors,
-// Plans for roles that hold `tenants.read`, Operations for roles that hold `jobs.read`, Service credits for roles that hold `credits.read`, and
+// Plans and Design for roles that hold `tenants.read`, Operations for roles that hold `jobs.read`, Service credits for roles that hold `credits.read`, and
 // Staff for staff holding `staff.manage`), the user menu with sign-out, and the content area. Staff
 // roles are rows that staff edit, so a role may hold neither `jobs.read` nor `credits.read`.
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
@@ -65,6 +65,9 @@ export function StaffShell() {
             },
             ...(me.data.permissions.includes('tenants.read')
               ? [{ key: 'plans', label: t('plans'), href: '/plans', active: section('/plans') }]
+              : []),
+            ...(me.data.permissions.includes('tenants.read')
+              ? [{ key: 'design', label: t('design'), href: '/design', active: section('/design') }]
               : []),
             ...(me.data.permissions.includes('jobs.read')
               ? [

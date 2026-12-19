@@ -24,6 +24,11 @@ import { NotFound } from './views/not-found';
 import { TenantPicker } from './views/picker';
 import { Root } from './views/root';
 import { AcceptInvitationPage } from './views/settings/accept-invitation';
+import {
+  DesignSettingsPage,
+  DesignSettingsPending,
+  loadDesignSettingsPage,
+} from './views/settings/design';
 import { DevicePage, DevicePending, loadDevicePage } from './views/settings/device';
 import {
   loadNavigationSettingsPage,
@@ -198,6 +203,16 @@ const navigationSettingsRoute = createRoute({
   component: () => (isAppHost() ? <NotFound /> : <NavigationSettingsPage />),
 });
 
+const designSettingsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/design',
+  // Fresh data before the page shows, for the user the page lets in; every visit waits (QNAV2.1).
+  gcTime: 0,
+  loader: () => loadDesignSettingsPage(),
+  pendingComponent: DesignSettingsPending,
+  component: () => (isAppHost() ? <NotFound /> : <DesignSettingsPage />),
+});
+
 const organisationRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/organisation',
@@ -326,6 +341,7 @@ export const router = createRouter({
       membersRoute,
       staffAccessRoute,
       navigationSettingsRoute,
+      designSettingsRoute,
       organisationRoute,
       groupsRoute,
       domainRoute,

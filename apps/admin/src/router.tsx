@@ -15,6 +15,7 @@ import {
 import { ConnectorsPage } from './routes/connectors';
 import { CreditsMonthPage } from './routes/credits/month';
 import { CreditsPage } from './routes/credits/page';
+import { DesignPage, platformGetQuery } from './routes/design/page';
 import { EmailPage } from './routes/email/page';
 import { OperationsPage } from './routes/operations/page';
 import { PlanPage, PlansPage } from './routes/plans/page';
@@ -184,6 +185,14 @@ const connectorsRoute = createRoute({
   component: ConnectorsPage,
 });
 
+const designRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/design',
+  gcTime: 0,
+  loader: () => loadAll([loadFresh(platformGetQuery())]),
+  component: DesignPage,
+});
+
 const plansRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/plans',
@@ -270,6 +279,7 @@ export const router = createRouter({
       upgradeReviewRoute,
       connectorsRoute,
       plansRoute,
+      designRoute,
       planRoute,
       operationsRoute,
       creditsRoute,

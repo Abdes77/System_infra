@@ -93,14 +93,14 @@ const permissionOf = (path: string): string | undefined =>
 
 describe('the sidebar of the admin app', () => {
   it('offers neither Operations, Service credits nor Staff to a role that holds none of the three', async () => {
-    expect(await entries(['tenants.read', 'usage.read'])).toEqual([...ALWAYS, '/plans']);
+    expect(await entries(['tenants.read', 'usage.read'])).toEqual([...ALWAYS, '/plans', '/design']);
   });
 
-  it('offers Plans to a role that holds tenants.read (the permission of plans.list)', async () => {
-    expect(await entries(['tenants.read'])).toEqual([...ALWAYS, '/plans']);
+  it('offers Plans and Design to a role that holds tenants.read (the permission of plans.list and design.platformGet)', async () => {
+    expect(await entries(['tenants.read'])).toEqual([...ALWAYS, '/plans', '/design']);
   });
 
-  it('does not offer Plans to a role without tenants.read', async () => {
+  it('does not offer Plans or Design to a role without tenants.read', async () => {
     expect(await entries(['usage.read'])).toEqual(ALWAYS);
   });
 

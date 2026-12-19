@@ -309,8 +309,8 @@ Design packs (track TDSN, 11 December 2026):
 
 | Track | Step | What the screen must do | API procedures |
 | --- | --- | --- | --- |
-| TDSN | TDSNS09 | Admin app: a Design page for staff holding design.manage that lists the built-in packs by their catalog names with a preview of their colours, shows and sets the platform default, and applies it live. | design.platformGet, design.platformSet |
-| TDSN | TDSNS08 | Client app: Settings, Design, for members with customize in a workspace with design.packs: choose a pack or "the platform default", optionally its light or dark mode; the app switches live by refetching `['branding']`. | design.settingsGet, design.settingsSet |
+| TDSN | TDSNS09 | (Built on 19 December 2026 from the owner's mockup 27: `/design`.) Admin app: a Design page for staff holding design.manage that lists the built-in packs by their catalog names with a preview of their colours, shows and sets the platform default, and applies it live. | design.platformGet, design.platformSet |
+| TDSN | TDSNS08 | (Built on 19 December 2026 from the owner's mockup 28: `/settings/design`, with the mode.) Client app: Settings, Design, for members with customize in a workspace with design.packs: choose a pack or "the platform default", optionally its light or dark mode; the app switches live by refetching `['branding']`. | design.settingsGet, design.settingsSet |
 
 ### Track TKNW (knowledge base), added by TKNWS13b
 
