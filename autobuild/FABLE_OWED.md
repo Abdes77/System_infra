@@ -247,6 +247,7 @@ code).
 | T06A | T06AS10b | only if it changed product code: independent review of the optimize changes to the feed's isolation and permission code (done on Opus at high) | not owed: T06AS10b changed no product code (all KFD readings met on the first run) |
 | T06A | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/PLAN_REVIEW.md` |
 | T09D | plan review | completeness and architecture critic of the plan (run on Opus at high; no Fable in chain B) | `autobuild/archive/T09D/PLAN_REVIEW.md` |
+| T21A | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/PLAN_REVIEW.md` (archived to `autobuild/archive/T21A/`) |
 | T11A | merge of main (T06A) | independent review of the merged write path and tenancy contract (isolation, frozen contract) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/T11AmergeT06A.review.md` |
 | T20A | merge of main (5) | second look at the independent frozen-contract review of the merged `docs/contracts/tenancy.md` and its rewritten record line (done on Opus at high) | `autobuild/reports/T20AM5.review.md` |
 | T11A | merge of main (T20A) | independent review of portal-users outbox count and tenancy merge (isolation, frozen contract) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/T11AmergeT20A.review.md` |
