@@ -6,6 +6,10 @@
 // first makes the owner eligible (offline use allowed for every member: `settingsSet`'s own input
 // names a role the owner does not hold); `deviceRevoke` names the owner's device, and tenant B's
 // device in its place is `NOT_FOUND`.
+// T21CS01: `check` names the owner's device, a record type and a record of tenant A (version 0
+// asks for the row); tenant B's device answers the grant `unknown` and checks no item, and B's type
+// or record in place of A's is in neither `same` nor `changed`. It comes before `deviceRevoke`, so
+// the valid call checks an active device.
 import type { ProcedureInputs } from './types.ts';
 
 export const procedures: ProcedureInputs = {
@@ -33,6 +37,13 @@ export const procedures: ProcedureInputs = {
   },
   'offline.devices': { input: () => undefined, swap: {} },
   'offline.devicesAll': { input: () => undefined, swap: {} },
+  'offline.check': {
+    input: (t) => ({
+      deviceId: t.offlineDeviceId,
+      items: [{ typeId: t.typeId, id: t.recordId, version: 0 }],
+    }),
+    swap: { offlineDeviceId: 'offlineDeviceId', typeId: 'typeId', recordId: 'recordId' },
+  },
   'offline.deviceRevoke': {
     input: (t) => ({ deviceId: t.offlineDeviceId }),
     swap: { offlineDeviceId: 'offlineDeviceId' },

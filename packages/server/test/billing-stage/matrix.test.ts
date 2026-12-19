@@ -139,7 +139,7 @@ describe('the classification of the contract', () => {
       inbox.channels.list inbox.conversations.list inbox.conversations.get inbox.messages.list
       inbox.leads.list inbox.leads.timeline records.computed formulas.check formulas.functions
       formulas.plans formulas.status offline.policy offline.devices
-      offline.devicesAll settings.module.get design.settingsGet schedule.settings.get
+      offline.devicesAll offline.check settings.module.get design.settingsGet schedule.settings.get
       schedule.slots schedule.bookings.upcoming inbox.ai.settings.get knowledge.sources.list
       knowledge.items.list knowledge.search changes.since portalSettings.get
       portalUsers.list`.split(/\s+/);

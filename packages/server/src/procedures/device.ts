@@ -5,64 +5,21 @@
 // (permissions.md §5.2, §5.3). Nothing here logs, and no error it raises carries the key or the
 // index.
 import { commitChange } from '@erp/db';
-import { GET_MANY_IDS_MAX, type RecordRow, type TypePolicy } from '@erp/records';
-import { offDeviceFields, typeDigest } from '../device/digest.ts';
+import { checkItems } from '../device/check.ts';
 import {
   DEVICE_CHANGED_MAX,
   DEVICE_INDEX_MAX,
   DEVICE_INDEX_TYPES_MAX,
   deriveDevice,
-  type IndexItem,
   openIndex,
 } from '../device/key.ts';
 import { type DeviceMode, deviceMode, readDeviceSetting } from '../device/mode.ts';
-import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 import { buildMe } from './me.ts';
 
-/** The stored version of an id that the index lists more than once with different versions. */
-const AMBIGUOUS = -1;
-
-/**
- * `getMany` of the caller's own store for ids taken from the opened index. A failure is raised
- * again without its message, stack or cause: a database error may repeat the ids it was given,
- * and the request path hands a handler's error to the error reporter (design part 13, 5.2: the
- * index never reaches a log or a report). Only the error's name and a Postgres code stay.
- */
-async function checkIds(ctx: TenantContext, typeId: string, ids: string[]): Promise<RecordRow[]> {
-  try {
-    return await ctx.store.getMany(typeId, ids);
-  } catch (error) {
-    const name = error instanceof Error ? error.name : 'unknown';
-    const code = (error as { code?: unknown } | null)?.code;
-    const pg = typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) ? ` ${code}` : '';
-    throw new Error(`device.open: the store check failed (${name}${pg})`);
-  }
-}
-
-/** The policy of a type the caller may read, or null (also `offline.policy`'s working sets). */
-export function readablePolicy(ctx: TenantContext, typeId: string): TypePolicy | null {
-  const policy = ctx.policy.types[typeId] ?? ctx.policy.all;
-  return policy?.read?.allow === true ? policy : null;
-}
-
-/**
- * The ids of the index per type, each once with its stored version (`AMBIGUOUS` when it arrived
- * with two versions), in the order of their first occurrence.
- */
-function byType(items: IndexItem[]): Map<string, Map<string, number>> {
-  const types = new Map<string, Map<string, number>>();
-  for (const item of items) {
-    let ids = types.get(item.t);
-    if (!ids) {
-      ids = new Map();
-      types.set(item.t, ids);
-    }
-    const seen = ids.get(item.i);
-    ids.set(item.i, seen === undefined || seen === item.v ? item.v : AMBIGUOUS);
-  }
-  return types;
-}
+// `readablePolicy` lives with the shared check; `offline.policy` imports it from here.
+export { readablePolicy } from '../device/check.ts';
 
 export const device = {
   open: impl.device.open.handler(async ({ context, input, errors }) => {
@@ -85,48 +42,32 @@ export const device = {
     }
 
     const { key, storeId } = deriveDevice(ctx.session.sessionId, ctx.user.id, ctx.tenant.id);
-    const readable = new Set<string>();
-    const types: { typeId: string; digest: string; offDevice: string[] }[] = [];
-    for (const type of ctx.schema.types) {
-      const policy = readablePolicy(ctx, type.id);
-      if (!policy) continue;
-      readable.add(type.id);
-      types.push({
-        typeId: type.id,
-        digest: typeDigest(type, policy),
-        offDevice: offDeviceFields(type),
-      });
-    }
-    const answer = { mode, storeId, key: key.toString('base64url'), me, types };
-
     const items =
       input.index !== null && input.storeId === storeId ? openIndex(key, input.index) : null;
+    if (
+      items !== null &&
+      (items.length > DEVICE_INDEX_MAX ||
+        new Set(items.map((item) => item.t)).size > DEVICE_INDEX_TYPES_MAX)
+    ) {
+      throw errors.VALIDATION({ data: { issues: [{ path: 'index', code: 'index_too_large' }] } });
+    }
+    // The one check `offline.check` also runs (`../device/check.ts`); a fresh start checks no id.
+    const checked = await checkItems(
+      ctx,
+      (items ?? []).map((item) => ({ typeId: item.t, id: item.i, version: item.v })),
+      { changedMax: DEVICE_CHANGED_MAX },
+    );
+    const answer = { mode, storeId, key: key.toString('base64url'), me, types: checked.types };
     if (items === null) {
       return { ...answer, fresh: true, same: [], changed: [], checkedAt: checkedAt() };
     }
-    const stored = byType(items);
-    if (items.length > DEVICE_INDEX_MAX || stored.size > DEVICE_INDEX_TYPES_MAX) {
-      throw errors.VALIDATION({ data: { issues: [{ path: 'index', code: 'index_too_large' }] } });
-    }
-
-    const same: { typeId: string; ids: string[] }[] = [];
-    const changed: RecordRow[] = [];
-    for (const [typeId, versions] of stored) {
-      // Items of a type the caller may not read (or that does not exist) are dropped.
-      if (!readable.has(typeId)) continue;
-      const ids = [...versions.keys()];
-      const kept: string[] = [];
-      for (let at = 0; at < ids.length; at += GET_MANY_IDS_MAX) {
-        for (const row of await checkIds(ctx, typeId, ids.slice(at, at + GET_MANY_IDS_MAX))) {
-          const version = versions.get(row.id);
-          if (version === undefined) continue;
-          if (version !== AMBIGUOUS && version === row.version) kept.push(row.id);
-          else if (changed.length < DEVICE_CHANGED_MAX) changed.push(row);
-        }
-      }
-      if (kept.length > 0) same.push({ typeId, ids: kept });
-    }
-    return { ...answer, fresh: false, same, changed, checkedAt: checkedAt() };
+    return {
+      ...answer,
+      fresh: false,
+      same: checked.same,
+      changed: checked.changed,
+      checkedAt: checkedAt(),
+    };
   }),
 
   settingsGet: impl.device.settingsGet.handler(async ({ context }) => {

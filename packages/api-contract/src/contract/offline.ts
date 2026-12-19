@@ -9,9 +9,12 @@
 // sets would my devices keep), `enroll` (a device), `devices` (my devices) and `deviceRevoke` (my
 // device, or with `manageMembers` any device of the tenant; lock-exempt, so a lost device can
 // always be revoked); `devicesAll` lists every device of the tenant for `manageMembers`.
+//
+// T21C (docs/design/part-21.md 2.6, 4.3): `check`, the re-check of an enrolled device: its grant
+// and the rows it holds, by the rules of `device.open`.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
-import { exprSchema } from '../schemas/records.ts';
+import { exprSchema, recordRowSchema } from '../schemas/records.ts';
 
 const manage = { feature: 'offline.use', scope: 'tenant', grant: 'customize' } as const;
 const member = { feature: 'offline.use', scope: 'tenant' } as const;
@@ -54,8 +57,17 @@ export const offlineWorkingSetSetInputSchema = z.object({
 
 export const offlineWorkingSetRemoveInputSchema = z.object({ typeId: z.string() });
 
-/** Why a member may not use the app offline (design 2.4); null when they may. */
-export const OFFLINE_REASONS = ['not_allowed', 'role', 'support', 'preview'] as const;
+/**
+ * Why a member may not use the app offline (design 2.4); null when they may. `device_memory`: the
+ * tenant has no device copy (no feature `device.copy`, or its device mode is `memory`).
+ */
+export const OFFLINE_REASONS = [
+  'not_allowed',
+  'role',
+  'support',
+  'preview',
+  'device_memory',
+] as const;
 export type OfflineReason = (typeof OFFLINE_REASONS)[number];
 
 /** Eligibility, the window, and the working sets of the types the caller may read. */
@@ -100,6 +112,47 @@ export const offlineDeviceRevokeInputSchema = z.object({ deviceId: z.string() })
 
 export const offlineDeviceRevokeSchema = z.object({ id: z.string(), revokedAt: z.string() });
 
+/** One row a device holds: its type, its id and its stored version (`0`: send me the row). */
+export const offlineCheckItemSchema = z.object({
+  typeId: z.string(),
+  id: z.string(),
+  version: z.number().int().nonnegative(),
+});
+
+/**
+ * The device and the rows it holds. No bound in the schema: an empty list renews the window, and
+ * more than 500 items or 20 types answer `VALIDATION` with path `items`, code `too_many_items`.
+ */
+export const offlineCheckInputSchema = z.object({
+  deviceId: z.string(),
+  items: z.array(offlineCheckItemSchema),
+});
+
+/** The states of a device's grant (design 2.6). */
+export const OFFLINE_GRANT_STATES = ['active', 'revoked', 'not_eligible', 'unknown'] as const;
+
+export const offlineCheckSchema = z.object({
+  grant: z.object({
+    state: z.enum(OFFLINE_GRANT_STATES),
+    /** `revoked`: `user`, `admin` or `settings`; `not_eligible`: a reason of `policy`; else null. */
+    reason: z.string().nullable(),
+    /** `active` only: the end of the new window (ISO, UTC), now plus `maxDays` days. */
+    until: z.string().nullable(),
+    maxDays: z.number().int(),
+  }),
+  permissionsVersion: z.number().int(),
+  configVersion: z.number().int(),
+  /** The types the caller may read, as `device.open` answers them; empty unless `active`. */
+  types: z.array(
+    z.object({ typeId: z.string(), digest: z.string(), offDevice: z.array(z.string()) }),
+  ),
+  /** Per type, the ids whose version is the stored one; empty unless `active`. */
+  same: z.array(z.object({ typeId: z.string(), ids: z.array(z.string()) })),
+  /** Readable rows of the items whose version differs (version `0` always); empty unless `active`. */
+  changed: z.array(recordRowSchema),
+  checkedAt: z.string(),
+});
+
 export const offline = {
   /** The tenant's consent, window, roles and working sets. */
   settingsGet: procedure({ ...manage, effect: 'read' }).output(offlineSettingsSchema),
@@ -143,4 +196,13 @@ export const offline = {
   deviceRevoke: procedure({ ...member, lockExempt: true, effect: 'change' })
     .input(offlineDeviceRevokeInputSchema)
     .output(offlineDeviceRevokeSchema),
+  /**
+   * Re-checks the caller's enrolled device: its grant (`unknown` for a device that is not the
+   * caller's, `revoked` with its reason, `not_eligible` with the reason of `policy`, or `active`
+   * with a new window) and, only when `active`, the rows it holds by the rules of `device.open`.
+   * Records the check on the device row at most once a day.
+   */
+  check: procedure({ ...member, effect: 'read' })
+    .input(offlineCheckInputSchema)
+    .output(offlineCheckSchema),
 };

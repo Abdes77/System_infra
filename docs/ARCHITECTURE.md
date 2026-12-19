@@ -1681,6 +1681,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `offline` (feature `offline.use`, grant `manageMembers`) | `devicesAll` (every enrolled device of the tenant with its user, active first, at most 500) |
 | `offline` (feature `offline.use`) | `policy`, `enroll`, `devices` (eligibility and the working sets the caller may read; enrolment, `FORBIDDEN` with `data.reason` when not eligible; the caller's own devices) |
 | `offline` (feature `offline.use`, lock-exempt) | `deviceRevoke` (the caller's own device, or any device of the tenant with `manageMembers`; else `NOT_FOUND`) |
+| `offline` (feature `offline.use`, read) | `check` (the re-check of the caller's enrolled device: its grant and, only when `active`, the rows it holds by the rules of `device.open`; track T21C, docs/design/part-21.md 4.3) |
 | `members` (grant `manageMembers`) | `list`, `invite`, `revokeInvitation`, `remove`, `setRoles` |
 | `staffAccess` (grant `manageMembers`) | `list` (each support sign-in of staff into the workspace, newest first: `id`, `staffName`, `userId`, `userName`, `startedAt`, `expiresAt`; `cursor?`, `limit?` 1 to 100, default 50; rows of `tenant.staff_access`, written before the support session exists) |
 | `org` (feature `org.units`) | `unitsList`, `groupsList` (any member; `memberIds` only for `manageMembers`) |
@@ -1805,6 +1806,23 @@ state only, in this order: `support` (a support session), `preview` (any preview
 Nothing in the app calls these procedures until track T21C; no job and no `outboxHandlers` entry is
 added, the events (`offline.settings_changed`, `offline.device_enrolled`, `offline.device_revoked`) have no handler. Migration:
 `packages/db/migrations/tenant/2100_offline.sql`.
+
+`offline.check` (any member, read; track T21C, step T21CS01; `packages/server/src/offline/check.ts`)
+takes a device id and up to 500 items `{ typeId, id, version }` of at most 20 types (more:
+`VALIDATION` `too_many_items` with path `items`; an empty list renews the window). The device row is
+looked up in the request's tenant for the signed-in user only, else the grant is `unknown`; a revoked
+device answers `revoked` with its reason, an ineligible member `not_eligible` with the reason of
+`offlineEligibility`; only `active` checks items, through `checkItems`
+(`packages/server/src/device/check.ts`, the one check `device.open` also runs: readable types with
+their digest, ids only through `getMany` of the caller's store, at most 500 changed rows; a version
+`0` answers the readable row) and answers `until` = now plus `maxDays` days. The answer carries
+`permissionsVersion` and `configVersion` as `me.get` does. A check of an active device writes
+`last_check_at` (audit `offline.device_seen`, event of the same name, ids only) at most once in 24
+hours and never while the tenant is read-only. `offlineEligibility` gains the reason
+`device_memory` after `preview` (no feature `device.copy`, or the tenant's device mode `memory`), so
+the order is `support`, `preview`, `device_memory`, `not_allowed`, `role`. `offline.deviceRevoke`
+with reason `admin` adds the change-feed subject `offline.device` for the device's user to its event,
+so an online device re-checks within one feed poll.
 
 ## 11. Sign-in, sessions, hand-off
 

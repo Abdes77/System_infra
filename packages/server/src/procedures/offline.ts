@@ -9,10 +9,14 @@
 // the request path); `deviceRevoke` reads the same grant through `holdsGrant` to revoke another
 // member's device. Eligibility comes from `../offline/eligibility.ts`, the devices from
 // `../offline/devices.ts`; a refused enrolment answers `FORBIDDEN` with `data.reason`.
+//
+// T21C: `check`, the re-check of the caller's enrolled device (`../offline/check.ts`); its answer
+// is never cached (`cache-control: no-store` comes from the request path, `app.ts`).
 import { filterIssue } from '@erp/records';
 import { holdsGrant } from '../context.ts';
-import { previewAsked } from '../device/mode.ts';
+import { deviceMode, previewAsked } from '../device/mode.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { checkDevice } from '../offline/check.ts';
 import { enroll, listAll, listMine, NotEligibleError, revoke } from '../offline/devices.ts';
 import { eligibilityOf } from '../offline/eligibility.ts';
 import {
@@ -86,7 +90,7 @@ export const offline = {
     const t = tenantContext(context);
     const settings = await readSettings(t);
     return {
-      ...eligibilityOf(t, settings),
+      ...eligibilityOf(t, settings, await deviceMode(t)),
       maxDays: settings.maxDays,
       workingSets: readableWorkingSets(t, settings),
     };
@@ -114,6 +118,11 @@ export const offline = {
   devicesAll: impl.offline.devicesAll.handler(async ({ context }) => {
     const t = tenantContext(context);
     return { devices: await listAll(t) };
+  }),
+
+  check: impl.offline.check.handler(({ input, context, errors }) => {
+    const t = tenantContext(context);
+    return mapped(errors, () => checkDevice(t, input.deviceId, input.items));
   }),
 
   deviceRevoke: impl.offline.deviceRevoke.handler(async ({ input, context, errors }) => {
