@@ -1254,3 +1254,34 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | T20AS16a | K3 vs base | branch median total 584.7 ms, base 607.1 ms (ratio 0.963); list p95 median 53 ms | not worse than 0298e911; 3 rounds each; absolute 1000 ms met |
 | 2026-12-18 | S066 | K5 | signup 5.37 s; provisioning 0.98 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-18 | S081 | K6 | navigation p95 61.2 ms; shell 298.84 kB gzip | target met; visited p95 61.2 ms, hovered p95 50.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | T13CS07 | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | T13CS07 | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | T13CS07 | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | T13CS07 | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | T13CS07 | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | T13CS07 | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | T13CS09 | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | T13CS09 | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | T13CS09 | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | T13CS09 | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | T13CS09 | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | T13CS09 | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | manual | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | manual | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | manual | KS2 | split of 2000000 records in 3.8 min; longest lock 8 ms | target met; 1001 tenants moved |
+| 2026-12-18 | manual | K3 | list p95 67.6 ms; total 589.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | S066 | K5 | signup 5.44 s; provisioning 1.07 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 84 ms; shell 303.84 kB gzip | target met; visited p95 84 ms, hovered p95 39.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S066 | K5 | signup 5.54 s; provisioning 1.13 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 77.4 ms; shell 303.84 kB gzip | target met; visited p95 77.4 ms, hovered p95 39.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | manual | K3 | list p95 42.8 ms; total 554.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | manual | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | manual | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | manual | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | manual | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | manual | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | manual | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | manual | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | manual | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | manual | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-18 | manual | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |

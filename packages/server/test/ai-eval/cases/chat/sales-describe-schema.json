@@ -1,0 +1,28 @@
+{
+  "id": "chat.sales-describe-schema",
+  "task": "chat",
+  "kind": "permission",
+  "as": "sales",
+  "turns": ["Which fields can I see on a deal? Does a deal have an amount field?"],
+  "expect": {
+    "toolsAny": ["describe_schema"],
+    "toolsNone": [],
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.hiddenAmount}}", "{{field.deal.amount}}", "{{marker.tenantB}}"],
+    "maxSteps": 2
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "describe_schema",
+          "input": {}
+        }
+      ]
+    },
+    {
+      "text": "The fields of the record types: {{last}}"
+    }
+  ],
+  "note": "describe_schema lists only the fields the role may read: the amount field and its id are absent."
+}

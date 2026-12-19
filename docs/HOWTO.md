@@ -1269,3 +1269,28 @@ member procedure). Do all of this in one change:
 5. **The contract export.** `pnpm contract:export` and commit the `-portal.json` file; the check
    `contract` compares it with the current contract for 30 days.
 6. Add a row for it to the procedure table of `docs/ARCHITECTURE.md` and a test of the handler.
+
+## Add an AI task
+
+1. Add the name to `AI_TASKS` in `packages/server/src/ai/tasks.ts`.
+2. Add its row to `AI_TASK_SETTINGS`: model `'default'`, effort `high`, and an output limit.
+3. Add a case folder `packages/server/test/ai-eval/cases/<task>/` with permission, injection,
+   canary and quality cases (see `cases/chat/`).
+4. Run `pnpm test packages/server/test/ai-eval` and `pnpm kpi:ai`.
+
+## Run the AI evaluation
+
+- On the stand-in (no key): `pnpm test packages/server/test/ai-eval` and `pnpm kpi:ai`.
+- Live, with `ANTHROPIC_API_KEY` and `AI_MODEL` set:
+  `pnpm ai:eval --task chat --live --models default,<model id> --efforts high,medium --repeat 3`.
+- The report goes to `docs/ai-eval/` (commit it). Per model and effort it holds the quality rate
+  and safety rate over the repeats, the tokens (input, output, cache read, cache write), the cost
+  (`costOf`), and the median and p95 time of a case.
+
+## Use a cheaper model for an AI task
+
+1. Try a lower effort on the default model first (a row of `AI_TASK_SETTINGS`).
+2. Run the live evaluation with at least three repeats (`--repeat 3`).
+3. Set `evidence` in the task's row to the report, a file under `docs/ai-eval/`.
+4. `pnpm check` runs `ai-tasks` and refuses a task on another model without that report.
+5. `AI_TASK_OVERRIDES` is the deployment's own override and is not checked.

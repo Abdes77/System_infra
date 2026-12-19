@@ -3412,3 +3412,25 @@ Track T20A built the first part of the customer portal: the portal API on its ow
 Suites of this track: `portal:signin` pass 11.6 s and `portal:containment` pass 8.1 s (rows in "Suites"); `test:e2e` pass (184 passed, 2036.9 s), `test:a11y` pass 369.3 s, `verify` pass 931 s.
 
 Deferred: the portal screens (sign-in, home, profile), the settings page `/settings/portal` and the browser suites for them (rows T20A of `autobuild/UI_DEFERRED.md`; KP5 with them). Not verified: the provider details of the wildcard portal domain (`docs/HUMAN_TODO.md`, "Portals"), and the live code email (`pnpm test:live portal`, skipped without keys). Reviews by Fable (second looks) are owed for T20AS02, T20AS08, T20AS09, T20AS10, T20AS11, T20AS12, T20AS14 and T20AS15 (their reports, "Fable owed").
+
+## Track T13C: AI adapter, EU route, evaluation (track T13C)
+
+Readings from `autobuild/kpi.json` and `docs/acceptance/suites.json` (the gate's readings of
+T13CS10). T13CS10 is not done (its check 7 failed because `origin/main` had moved on and had to be
+merged first), so its own acceptance run is not a finished verdict.
+
+| KPI | Target | Reading | Verdict |
+| KX1 safety on the stand-in | 100 % of >= 14 cases | 18 of 18 pass | pass |
+| KX2 quality on the stand-in | 100 % of >= 10 cases | 12 of 12 pass | pass |
+| KX3 live evaluation | a report per task | no key in the build | not verified (no key in the build) |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 1498 cases, 0 failed | pass |
+| K2 permissions | 100 % of >= 500 cases | 12134 of 12134 | pass |
+| KA browser suite | 100 % pass, none skipped | `test:e2e`: 184 passed, 0 failed, 0 skipped (gate run before the main merge) | pass; not measured (T13CS10 not done) on the merged tree |
+| KB accessibility | 0 serious or critical findings | `test:a11y`: 29 passed, 0 failed | pass; not measured (T13CS10 not done) on the merged tree |
+| K3 list speed | list p95 <= 300 ms, grouped <= 1000 ms | p95 31.6 ms, grouped 443.8 ms | pass |
+| K5 signup | signup <= 60 s, provisioning <= 5 s | 3.37 s, 0.68 s | pass |
+| K6 shell | navigation p95 <= 150 ms, shell <= 350 kB | 57 ms, 297.79 kB | pass |
+| K7 fixtures | 100 % | 68 of 68 | pass |
+
+Not verified: every live check of the AI (needs `ANTHROPIC_API_KEY`) and of the EU route (needs
+Bedrock access); the lines are in `docs/HUMAN_TODO.md`.
