@@ -1419,3 +1419,67 @@ A notice is a reminder mail the sweep claims once per tenant and key (track T06B
 2. Add the mail kind in `packages/server/src/emails/billing-notice.tsx` (subject, preview, heading, intro and action) and its texts under `billingMail` of `packages/server/src/emails/locales/en.json` (the name is camelCase because `tools/checks/literal-text.mjs` reads email keys as `[\w.]+`). Read them with `emailText('billingMail.<kind>.subject', lang, values)`; never write text in the component.
 3. Add the cases to `packages/server/test/billing/advance-notices.test.ts` (the key and kind claimed once, not due when the state has moved on, the mail text for each part, one mail per recipient on a repeat) and to the slow file for repeats; `packages/db/test/platform/billing-notices.test.ts` holds the claim function's cases. The K1 case `tenant job billing.notice` of `packages/server/test/isolation/jobs.test.ts` must still pass.
 4. Run KB3 (`pnpm kpi:billing --gate`): the new kind must show 0 claimed twice, 0 mailed twice and 0 unsent.
+
+## Add a fair-use limit key
+
+A limit that slows or refuses one tenant's use of shared capacity, in the two modes of track T06C
+(`docs/ARCHITECTURE.md`, "Tenant limits (track T06C)"). For a limit on what a tenant configures,
+see "Add a limit key" above.
+
+1. Add the member to `FAIR_USE` in `packages/config/src/fair-use.ts` (`{ key, default }`; the key
+   matches the `overrides.setLimit` pattern, e.g. `rate.webhook`) and to `FairUse`, and read it in
+   `fairUseOf` with `orDefault` (a positive whole number, else the default). A quota key has
+   `default: null` (see "Add a quota").
+2. Read the value only through `fairUseOf(ctx.limits)` (or the limits of `tenant_runtime` in a job).
+3. Where the limit would act, ask `limitsMode(limits)` (`packages/server/src/limits/mode.ts`).
+   In `enforce` refuse (`RATE_LIMITED`, `TENANT_BUSY` or `QUOTA_EXCEEDED`, each with its data). In
+   `observe` refuse nothing: call `over({ usage, tenantId }, key)` inside a request, so the metric
+   `over.<key>` goes with the request's own usage write, or `await over({ tenantId }, key)` outside
+   one. Never write a usage row of your own.
+4. Test the default, an override, `enforce` and `observe` (the metric counted, nothing refused),
+   beside `packages/server/test/limits/mode.test.ts`. `limits.report` and `usage.daily` show the
+   new `over.<key>` without a change.
+
+## Add a quota
+
+A ceiling on a stored amount, checked before a procedure grows it.
+
+1. Make sure the amount is a metric of `platform.usage_daily` that is kept up to date (a usage
+   counter of the request, or a measure written by a job such as `limits.measure`).
+2. Call `defineQuota({ key, metric, period })` in your part's own file (`period` `now` for the
+   newest day's value, `month` for the UTC month's sum). The same definition twice is a no-op; a
+   different one for a known key throws.
+3. Give it a default: the plan's limits (staff set them; `overrides.setLimit` per tenant), or a
+   `FAIR_USE` entry with a `default` only when every tenant must have the quota. A quota without a
+   value is no quota.
+4. In the contract, give each procedure that grows the amount `meta.quota: '<key>'`, and add the key
+   with those procedures to `QUOTA_SITES` in `packages/api-contract/src/quota.ts`. The request path
+   then refuses them with `402 QUOTA_EXCEEDED` (or counts `over.<key>` in `observe`), and the check
+   `quota-sites` fails if a listed procedure lacks the meta.
+5. Where one call grows the amount by more than one (an import), call
+   `checkQuota(ctx, key, add)` of `packages/server/src/limits/quota.ts` with that number.
+6. Test with `setQuotaUsage` and an injected reader, beside `packages/server/test/limits/quota.test.ts`,
+   then `pnpm check`.
+
+## Do bulk work in slices
+
+Work over many rows runs as a job on the `bulk` queue, one slice a run (the job `records.import`,
+`packages/server/src/jobs/records-import.ts`, is the example; "Add a job" has the general rules).
+
+1. Name the queue `bulk` in `defineJob`. Use `BULK_BATCH_ROWS` (1000) and `SLICE_MS` (4000) of
+   `packages/server/src/limits/bulk.ts`: do at most that many items, for at most that long (always
+   at least one), stop early when `ctx.signal.aborted`, then return
+   `{ again: { afterSeconds: 0 } }` until the work is done.
+2. Keep the cursor (the next item) in a tenant row of your own, not in the event.
+3. Write progress and every status change of unfinished work with `commitChange(ctx.db, change)`.
+   Only the final write (done, or a terminal failure) uses `ctx.commit`: it marks the event done,
+   so a continuation queued with `again` after it would be skipped.
+4. Write each item once: before the job starts (in the procedure that queues it), store one
+   `newId()` `commandId` per item; write the item through the record store with that
+   `commandId`; at the start of each slice read which of the slice's ids are already in
+   `tenant.command_log` and skip those as written. A crash between an item's commit and the
+   progress commit then writes nothing twice.
+5. Guard the progress write: write only while the work is still active and the cursor is still
+   where the slice began, so a cancel or a second run is never overwritten.
+6. Test with `runJobsUntilIdle` and small `batchRows`/`sliceMs` options, and cut a run off between an
+   item and the progress (as `packages/server/test/limits/import-job.test.ts` does).
