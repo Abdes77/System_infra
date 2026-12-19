@@ -30,22 +30,7 @@ import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { psql } from '../db/lib.mjs';
 import { logRow } from './k3.mjs';
-import { isMain, repoRoot, writeReading } from './lib.mjs';
-
-// Both log tables of a database (the flag `logs` decides which one a save writes; a fresh database
-// writes the new ones): the audit rows of the new table and the rows of the old table without a
-// twin in it, and the outbox rows of both. The tools cannot import `logs.ts` of `@erp/db`.
-const AUDIT_COLUMNS =
-  'tenant_id, id, at, actor_user_id, actor_staff_id, action, object_kind, object_id, detail, request_id';
-const OUTBOX_COLUMNS =
-  'tenant_id, id, topic, payload, created_at, available_at, attempts, processed_at';
-const AUDIT_ALL = `(select ${AUDIT_COLUMNS} from tenant.audit_log_v2
-  union all
-  select ${AUDIT_COLUMNS} from tenant.audit_log o
-   where not exists (select from tenant.audit_log_v2 t where t.tenant_id = o.tenant_id and t.id = o.id))`;
-const OUTBOX_ALL = `(select ${OUTBOX_COLUMNS} from tenant.outbox_v2
-  union all
-  select ${OUTBOX_COLUMNS} from tenant.outbox)`;
+import { AUDIT_ALL, isMain, OUTBOX_ALL, repoRoot, writeReading } from './lib.mjs';
 
 export const DATABASE = 'erp_jobs_kpi';
 export const TENANTS = 20;

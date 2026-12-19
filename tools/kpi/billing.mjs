@@ -24,7 +24,9 @@
 //     the first sweep the existing-tenant statements of 0641 and 0644 run as the migration ran them
 //     (one transaction: the stored states, then every notice due then inserted as sent). The sweep
 //     runs 50 times (one process, a clock that moves ten minutes per run) while the worker that
-//     sends `billing.notice` is killed with SIGKILL 5 times at random moments and started again.
+//     sends `billing.notice` is killed with SIGKILL 5 times at random moments while notices are
+//     open (within half a second of a sweep that claimed notices, once the worker sent one) and
+//     started again.
 //     Readings: per notice, the claims (`billing.notice` audit rows) and the fake provider's
 //     messages per notice key and recipient (each message found through its idempotency marker).
 //
@@ -42,7 +44,7 @@ import { parseEnv } from 'node:util';
 import { psql } from '../db/lib.mjs';
 import { logRow } from './k3.mjs';
 import { PROVISION_MAX_S, SIGNUP_MAX_S } from './k5.mjs';
-import { isMain, readKpi, repoRoot, writeReading } from './lib.mjs';
+import { AUDIT_ALL, isMain, OUTBOX_ALL, readKpi, repoRoot, writeReading } from './lib.mjs';
 
 export const DATABASE = 'erp_billing_kpi';
 export const KB1_MAX_S = 60;
@@ -84,6 +86,8 @@ const POLL_TIMEOUT_MS = 90_000;
 /** How long the last worker may take to send what is left after the last sweep. */
 const DRAIN_WAIT_MS = 240_000;
 const SWEEP_GAP_MS = 1500;
+/** A kill falls at a random moment within this time of a sweep that claimed notices. */
+const KILL_WINDOW_MS = 500;
 
 const seconds = (ms) => Math.round(ms / 10) / 100;
 
@@ -283,6 +287,25 @@ export function wavesOf(items, count) {
   for (const [i, item] of items.entries()) waves[i % count].push(item);
   return waves;
 }
+
+/**
+ * The claims of KB3 per tenant and notice key (`billing.notice` audit rows) as one JSON array, from
+ * both audit tables: a fresh database such as `erp_billing_kpi` writes `audit_log_v2` (track T11A).
+ * `ids`: an SQL array of the tenants' ids.
+ */
+export const claimsQuery = (ids) =>
+  `select coalesce(json_agg(json_build_object('tenantId', tenant_id, 'key', k, 'n', n)), '[]')
+     from (select a.tenant_id, a.detail->>'key' as k, count(*) as n from ${AUDIT_ALL} a
+            where a.action = 'billing.notice' and a.tenant_id = any(${ids})
+            group by 1, 2) x`;
+
+/**
+ * The open `billing.notice` events of the tenants `ids` (an SQL array), in both outbox tables,
+ * without those of the tenants `closed` (quoted ids joined by commas, or '').
+ */
+export const openEventsQuery = (ids, closed = '') =>
+  `select count(*) from ${OUTBOX_ALL} o where o.topic = 'billing.notice' and o.processed_at is null
+      and o.tenant_id = any(${ids})${closed ? ` and o.tenant_id::text not in (${closed})` : ''}`;
 
 // ---------------------------------------------------------------------------------------------
 // The run.
@@ -578,6 +601,7 @@ async function measureKb3() {
   let sweepsDone = false;
   let worker = await startWorkerChild(inbox);
   const doneOf = (child) => child.lines.filter((l) => l.startsWith('KB_DONE ')).length;
+  const claimingSweeps = () => sweeps.filter((s) => s.claimed > 0).length;
 
   const sweepLoop = async () => {
     try {
@@ -604,7 +628,18 @@ async function measureKb3() {
         180_000,
       );
       if (did === 'idle') break;
-      await sleep(200 + Math.floor(Math.random() * 1800));
+      // A random moment while notices are open: a wave's few notices are sent within a second of
+      // its sweep, so the moment is taken right after the next sweep that claimed notices (the
+      // worker is about to take them, claiming or mailing them), not at any later moment.
+      const seen = claimingSweeps();
+      const next = await until(
+        `a sweep with notices for worker ${pid}`,
+        async () => claimingSweeps() > seen || (sweepsDone ? 'done' : false),
+        180_000,
+        20,
+      );
+      if (next === 'done' && unsentCount(ids) === 0) break;
+      await sleep(Math.floor(Math.random() * KILL_WINDOW_MS));
       const left = unsentCount(ids);
       // A worker that had exited on its own before the kill is not a landed kill.
       const before = worker.proc.exitCode === null && worker.proc.signalCode === null;
@@ -636,10 +671,7 @@ async function measureKb3() {
     const closed = sql(
       `select coalesce(string_agg(quote_literal(id::text), ','), '') from platform.tenants where status = 'closed'`,
     );
-    return count(
-      `select count(*) from tenant.outbox where topic = 'billing.notice' and processed_at is null
-          and tenant_id = any(${ids})${closed ? ` and tenant_id::text not in (${closed})` : ''}`,
-    );
+    return count(openEventsQuery(ids, closed));
   };
   while (Date.now() - t0 < DRAIN_WAIT_MS && (unsentCount(ids) > 0 || openEvents() > 0)) {
     await sleep(2000);
@@ -660,13 +692,7 @@ async function measureKb3() {
          from platform.billing_notices n where n.tenant_id = any(${ids})`,
     ) ?? []
   ).map((n) => ({ ...n, claims: 0 }));
-  const claims =
-    json(
-      `select coalesce(json_agg(json_build_object('tenantId', tenant_id, 'key', k, 'n', n)), '[]')
-         from (select tenant_id, detail->>'key' as k, count(*) as n from tenant.audit_log
-                where action = 'billing.notice' and tenant_id = any(${ids})
-                group by 1, 2) x`,
-    ) ?? [];
+  const claims = json(claimsQuery(ids)) ?? [];
   for (const c of claims) {
     const n = notices.find((x) => x.tenantId === c.tenantId && x.key === c.key);
     if (n) n.claims = Number(c.n);

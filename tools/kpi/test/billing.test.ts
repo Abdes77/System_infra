@@ -12,6 +12,7 @@ import {
   billingDbEnv,
   CASES,
   casesFor,
+  claimsQuery,
   DATABASE,
   KB2_FILES,
   KILLS,
@@ -19,6 +20,7 @@ import {
   kb2Reading,
   kb3Reading,
   mailKey,
+  openEventsQuery,
   SWEEPS,
   statementsFrom,
   TENANTS,
@@ -130,6 +132,23 @@ describe('the database and the cases', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('reads the claims and the open events from both log tables (a fresh database writes v2)', () => {
+    const ids = "array['t']::uuid[]";
+    const claims = claimsQuery(ids);
+    expect(claims).toMatch(/from tenant\.audit_log_v2\b/);
+    expect(claims).toMatch(
+      /from tenant\.audit_log o\s+where not exists \(select from tenant\.audit_log_v2/,
+    );
+    expect(claims).toContain("a.action = 'billing.notice'");
+    expect(claims).toContain(`a.tenant_id = any(${ids})`);
+    const open = openEventsQuery(ids, "'c'");
+    expect(open).toMatch(/from tenant\.outbox_v2\b/);
+    expect(open).toMatch(/from tenant\.outbox\)/);
+    expect(open).toContain("o.topic = 'billing.notice' and o.processed_at is null");
+    expect(open).toContain("o.tenant_id::text not in ('c')");
+    expect(openEventsQuery(ids)).not.toContain('not in');
   });
 
   it('the mail key is the one of billing.notice', () => {

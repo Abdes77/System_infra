@@ -157,16 +157,16 @@
     "detail": "12 of 12 quality cases pass; at least 10 required"
   },
   "KB1": {
-    "value": 30.72,
+    "value": 30.69,
     "target": "the new plan's features within 60 s of billing.change and of the webhook",
     "pass": true,
-    "detail": "billing.change -> features 30.65 s, customer.subscription.updated -> features 30.72 s (me.get once a second in another process, its tenant state cached)"
+    "detail": "billing.change -> features 30.69 s, customer.subscription.updated -> features 30.68 s (me.get once a second in another process, its tenant state cached)"
   },
   "KB2": {
     "value": 100,
     "target": "100% of the stage matrix, states, staff matrix and billing-role cases",
     "pass": true,
-    "detail": "420 of 420 cases pass: packages/server/test/billing-stage/states.test.ts 95/95, packages/server/test/billing-stage/matrix.test.ts 19/19, packages/server-admin/test/staff-roles/matrix.test.ts 267/267, packages/server/test/billing/self-service.test.ts 17/17, packages/server/test/billing/checkout-tenant.test.ts 7/7, packages/server/test/isolation/billing.test.ts 15/15; K2: record matrices 100 % + track rows 420/420"
+    "detail": "422 of 422 cases pass: packages/server/test/billing-stage/states.test.ts 97/97, packages/server/test/billing-stage/matrix.test.ts 19/19, packages/server-admin/test/staff-roles/matrix.test.ts 267/267, packages/server/test/billing/self-service.test.ts 17/17, packages/server/test/billing/checkout-tenant.test.ts 7/7, packages/server/test/isolation/billing.test.ts 15/15; K2: record matrices 100 % + track rows 422/422"
   },
   "KB3": {
     "value": {
@@ -180,6 +180,6 @@
     },
     "target": "200 tenants, 50 sweeps, worker killed 5 times: each notice claimed and mailed once, 0 for the past, 0 unsent",
     "pass": true,
-    "detail": "200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 8762 (8 sent, 4 open), 8808 (12 sent, 8 open), 8854 (20 sent, 4 open), 8942 (8 sent, 4 open), 9240 (4 sent, 4 open); 176 notices claimed and 176 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 0 recipients without their mail, 0 mails for notices before the migration (98 notices), 0 left unsent, 0 mails of no claimed notice; card-less trial signup 0.14 s (signup.start, code, signup.verify, hand-off), provisioning 0.1 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside"
+    "detail": "200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 10684 (4 sent, 4 open), 10738 (12 sent, 4 open), 10785 (12 sent, 8 open), 10833 (20 sent, 4 open), 10879 (8 sent, 4 open); 176 notices claimed and 176 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 0 recipients without their mail, 0 mails for notices before the migration (98 notices), 0 left unsent, 0 mails of no claimed notice; card-less trial signup 0.15 s (signup.start, code, signup.verify, hand-off), provisioning 0.1 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside"
   }
 }
