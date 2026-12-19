@@ -5,6 +5,13 @@ import { isContractProcedure } from '@orpc/contract';
 import type { Router } from '@orpc/server';
 import { auditList } from './audit.ts';
 import { type AdminContext, impl } from './base.ts';
+import {
+  changeSetsApply,
+  changeSetsCreate,
+  changeSetsGet,
+  changeSetsList,
+  changeSetsPreview,
+} from './change-sets.ts';
 import { connectorTypesList } from './connector-types.ts';
 import {
   creditsApply,
@@ -38,6 +45,17 @@ import {
   overridesSetPlan,
 } from './overrides.ts';
 import { recordStorageTenant } from './record-storage.ts';
+import {
+  rolloutsCancel,
+  rolloutsCreate,
+  rolloutsGet,
+  rolloutsList,
+  rolloutsPause,
+  rolloutsResume,
+  rolloutsRollback,
+  rolloutsStart,
+  rolloutsTargets,
+} from './rollouts.ts';
 import {
   settingPresetsAssign,
   settingPresetsList,
@@ -179,6 +197,24 @@ export const implemented: Tree = {
   alerts: { list: alertsList, acknowledge: alertsAcknowledge },
   isolation: { checks: isolationChecks, run: isolationRun },
   design: { platformGet: designPlatformGet, platformSet: designPlatformSet },
+  rollouts: {
+    create: rolloutsCreate,
+    list: rolloutsList,
+    get: rolloutsGet,
+    targets: rolloutsTargets,
+    start: rolloutsStart,
+    pause: rolloutsPause,
+    resume: rolloutsResume,
+    cancel: rolloutsCancel,
+    rollback: rolloutsRollback,
+  },
+  changeSets: {
+    create: changeSetsCreate,
+    list: changeSetsList,
+    get: changeSetsGet,
+    preview: changeSetsPreview,
+    apply: changeSetsApply,
+  },
 };
 
 type Implementer = {
