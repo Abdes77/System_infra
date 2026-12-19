@@ -5,8 +5,8 @@
 // the app passes: the member API's `tenantLimits` (with `limits.seats` from the subscription, see
 // ../billing), the portal's the plan's as they are. What the billing state does to the features
 // and limits (a trial's offer, a read-only policy) is applied by the function the app passes too:
-// the member API passes `allowanceIn` (./allowance.ts). This file imports nothing of
-// `billing/` or `auth/`.
+// the member API and the portal both pass `allowanceIn` (./allowance.ts), so a feature off for a
+// tenant is off in both. This file imports nothing of `billing/` or `auth/`.
 import { type BillingState, platformApi, type TenantRuntime } from '@erp/db';
 import { ttlCache } from './cache.ts';
 import type { TenantState } from './context.ts';

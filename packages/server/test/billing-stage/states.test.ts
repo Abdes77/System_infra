@@ -12,12 +12,14 @@
 import { contract, contractToJson, type ProcedureMeta } from '@erp/api-contract';
 import { BILLING_STATES, type BillingStateName, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, withConn } from '@erp/db/testing';
+import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
 import { runtimeReaderWith } from '../../src/middleware/runtime.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
-import { type TestApp, type TestSession, testApp } from '../../src/testing.ts';
+import { portalRuntimeReader } from '../../src/portal/app.ts';
+import { portalDomain } from '../../src/portal/domain.ts';
+import { portalApp, type TestApp, type TestSession, testApp } from '../../src/testing.ts';
 import { type StripeMock, testPlan } from '../billing/support.ts';
 import { crmWorkspace, type Workspace } from '../procedures/support.ts';
 
@@ -349,9 +351,9 @@ describe('a trial', () => {
 });
 
 describe('the shared reader (middleware/runtime.ts)', () => {
-  // The member API's reader passes `allowanceIn`; the portal's passes no allowance and keeps the
-  // plan's features and limits (T06B merge of main with T20A). Both read `billing_state`, and
-  // both close a tenant whose billing state is `closed` before the job stores it.
+  // The member API's reader and the portal's both pass `allowanceIn` (T06B third merge review);
+  // without an allowance the reader keeps the plan's features and limits. Every reader reads
+  // `billing_state` and closes a tenant whose billing state is `closed` before the job stores it.
   const planLimits = async (_t: string, r: { limits: Record<string, number> }) => ({ ...r.limits });
 
   it("without an allowance keeps the plan's features and limits of a trial, with its billing state", async () => {
@@ -376,6 +378,153 @@ describe('the shared reader (middleware/runtime.ts)', () => {
     expect((await runtimeReader().get(ws.tenantId))?.status).toBe('closed');
     await setState('active');
     expect((await runtimeReaderWith(planLimits).get(ws.tenantId))?.status).toBe('active');
+  });
+});
+
+describe('the portal reader (T06B third merge review)', () => {
+  // The portal applies the same allowance as the member API: a trial offer's `features_off` and
+  // limits and a read-only policy's `readonly_features` hold on a portal host too; a feature off
+  // for a tenant is off everywhere. A tenant of this describe only, with the feature `portal`
+  // switched on by override and an enabled `portal_settings` row.
+  const PORTAL_OFFER_LIMITS = { 'email.external': 0, 'rate.key': 45, seats: 2 };
+  const policy = `rop-${newId().slice(-12)}`;
+  let pt: TestTenant;
+  let portalOffer = '';
+  let host = '';
+
+  async function setPortalBilling(b: { trial?: boolean; pastDueDays?: number }): Promise<void> {
+    await platformSql(
+      `insert into platform.tenant_billing (tenant_id, past_due_since, trial_ends_at,
+         trial_offer_id, updated_at)
+       values ($1::uuid, $2, $3, $4, now())
+       on conflict (tenant_id) do update
+         set past_due_since = $2, trial_ends_at = $3, trial_offer_id = $4, updated_at = now()`,
+      [
+        pt.tenantId,
+        b.pastDueDays === undefined ? null : ago(b.pastDueDays),
+        b.trial ? trialEnd : null,
+        b.trial ? portalOffer : null,
+      ],
+    );
+  }
+
+  async function setPortalPolicy(key: string | null): Promise<void> {
+    await platformSql(
+      'update platform.tenant_overrides set billing_policy = $2 where tenant_id = $1::uuid',
+      [pt.tenantId, key],
+    );
+  }
+
+  const bootstrap = () =>
+    portalApp().fetch(new Request(`https://${host}/api/portal/bootstrap`, { method: 'GET' }));
+
+  beforeAll(async () => {
+    pt = await createTestTenant({ planKey: 'standard' });
+    host = `${pt.subdomain}.${portalDomain()}`;
+    await platformSql('insert into platform.features (key) values ($1) on conflict do nothing', [
+      'portal',
+    ]);
+    await platformSql(
+      `insert into platform.tenant_overrides (tenant_id, features) values ($1::uuid, $2::jsonb)
+       on conflict (tenant_id) do update
+         set features = platform.tenant_overrides.features || $2::jsonb`,
+      [pt.tenantId, JSON.stringify({ portal: true })],
+    );
+    await withConn('migrator', pt.target, async (c) => {
+      await c.query('begin');
+      try {
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [pt.tenantId]);
+        await c.query(
+          `insert into tenant.portal_settings (tenant_id, enabled) values ($1::uuid, true)
+           on conflict (tenant_id) do update set enabled = true`,
+          [pt.tenantId],
+        );
+        await c.query('commit');
+      } catch (error) {
+        await c.query('rollback');
+        throw error;
+      }
+    });
+    portalOffer = newId();
+    await platformSql(
+      `insert into platform.trial_offers (id, scope, code, plan_key, days, card_required,
+         features_off, limits, created_by)
+       values ($1::uuid, 'campaign', $2, 'standard', 14, false, $3, $4::jsonb, $5::uuid)`,
+      [
+        portalOffer,
+        `t06bportal-${portalOffer.slice(-12)}`,
+        ['portal'],
+        JSON.stringify(PORTAL_OFFER_LIMITS),
+        newId(),
+      ],
+    );
+    await platformSql(
+      `insert into platform.billing_policy (key, name, readonly_features) values ($1, $1, $2)`,
+      [policy, ['core']],
+    );
+  }, 60_000);
+
+  afterAll(async () => {
+    if (!pt) return;
+    await setPortalPolicy(null);
+    await platformSql('delete from platform.billing_policy where key = $1', [policy]);
+    await setPortalBilling({});
+    await purgeTenant(pt.tenantId);
+  });
+
+  it("switches off a trial offer's features_off and holds its limits on the portal host", async () => {
+    await setPortalPolicy(null);
+    await setPortalBilling({});
+    expect((await platformApi().billing_state(pt.tenantId)).state).toBe('active');
+    const open = await bootstrap();
+    expect(open.status).toBe(200);
+    const active = await portalRuntimeReader().get(pt.tenantId);
+    expect(active?.features).toContain('portal');
+
+    await setPortalBilling({ trial: true });
+    expect((await platformApi().billing_state(pt.tenantId)).state).toBe('trialing');
+    const found = await platformApi().tenant_runtime(pt.tenantId);
+    expect(found?.features).toContain('portal');
+    const state = await portalRuntimeReader().get(pt.tenantId);
+    expect(state?.billing.state).toBe('trialing');
+    expect(state?.features).not.toContain('portal');
+    expect(state?.limits).toMatchObject(PORTAL_OFFER_LIMITS);
+    // The member reader agrees: the feature is off in both.
+    expect((await runtimeReader().get(pt.tenantId))?.features).not.toContain('portal');
+
+    const res = await bootstrap();
+    expect(res.status).toBe(404);
+    expect(codeOf(((await res.json()) as { json?: unknown }).json)).toBe('NOT_FOUND');
+    const rpc = await portalApp().as(null, host).call('portal.me');
+    expect(rpc.status).toBe(404);
+    expect(codeOf(rpc.data)).toBe('NOT_FOUND');
+
+    await setPortalBilling({});
+    expect((await bootstrap()).status).toBe(200);
+  });
+
+  it("keeps only a read-only policy's readonly_features on the portal host", async () => {
+    await setPortalBilling({ pastDueDays: 15 });
+    expect((await platformApi().billing_state(pt.tenantId)).state).toBe('restricted');
+    await setPortalPolicy(null);
+    expect((await bootstrap()).status).toBe(200);
+
+    await setPortalPolicy(policy);
+    const state = await portalRuntimeReader().get(pt.tenantId);
+    expect(state?.features).toContain('core');
+    expect(state?.features).not.toContain('portal');
+    const res = await bootstrap();
+    expect(res.status).toBe(404);
+    expect(codeOf(((await res.json()) as { json?: unknown }).json)).toBe('NOT_FOUND');
+
+    await platformSql('update platform.billing_policy set readonly_features = $2 where key = $1', [
+      policy,
+      ['core', 'portal'],
+    ]);
+    expect((await portalRuntimeReader().get(pt.tenantId))?.features).toContain('portal');
+    expect((await bootstrap()).status).toBe(200);
+    await setPortalPolicy(null);
+    await setPortalBilling({});
   });
 });
 
