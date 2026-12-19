@@ -4,20 +4,15 @@
   "started_at": "2026-12-19T02:22:56Z",
   "runner": "01LiNex2ikmPCHiggKKTfgQa",
   "lean": true,
-  "current": {
-    "id": "T11FS01",
-    "phase": "review",
-    "attempt": 2,
-    "base": "0f3b906d6a7d9ba6e2d64380ceba9d9f2b720ebb",
-    "issued": false,
-    "issued_at": "2026-12-19T03:02:47Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T11FS01": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-19T03:52:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T11FS02": {
       "status": "todo",
@@ -109,13 +104,5 @@
     "T11FS17"
   ],
   "watchdog": "trig_01C3K8z5caNTwsKi43WA9EbP",
-  "runner_started_at": "2026-12-19T02:23:00Z",
-  "last_failure": {
-    "id": "T11FS01",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"grep -q 'Fable owed:.*T11FS01' autobuild/reports/T11FS01.md\" exited with code 1 (twice in a row). Last output:\n",
-    "log": "autobuild/logs/T11FS01.build.1.log",
-    "at": "2026-12-19T03:02:47Z"
-  }
+  "runner_started_at": "2026-12-19T02:23:00Z"
 }
