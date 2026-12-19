@@ -257,6 +257,10 @@ describe('parseEvalArgs', () => {
     });
   });
 
+  it('accepts the workflow.step task', () => {
+    expect(parseEvalArgs(['--task', 'workflow.step'])).toMatchObject({ task: 'workflow.step' });
+  });
+
   it.each([
     [[]],
     [['--task', 'unknown']],
