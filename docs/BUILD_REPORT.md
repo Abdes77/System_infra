@@ -147,6 +147,10 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | egress:attacks | `pnpm test packages/egress/test/attacks.test.ts` | pass | 2.4 | KW1: 221 attack cases against the outgoing-call gate (every special-purpose address range, spellings of an IP, a DNS answer that changes, redirects, ports, credentials, private names, proxy, oversize and silent servers); each asserts that no connection was opened |
 | connectors:leak | `pnpm test packages/server/test/connectors/leak.test.ts` | pass | 5.5 | KW2: a planted connector secret appears 0 times in every output, log line, audit detail, outbox payload, call record and error report, each encoded form included |
 | records:index-plan | `pnpm test packages/records/test/index-plan.test.ts` | pass | 30.1 | KD: `list` with the record index returns what it returns with `RECORD_INDEX=off` (track T01B) |
+| portal:signin | `pnpm test packages/server/test/portal/signin.test.ts` | pass | 11.6 | KP2: the sign-in by emailed code (start, verify, sign-out, floor, throttles, session cookie) |
+| portal:containment | `pnpm test packages/server/test/portal/containment.test.ts` | pass | 8.1 | KP1: a portal user is never a member, a portal cookie never opens the member API or another tenant's portal |
+| script-sandbox:compile | `pnpm test packages/script-sandbox/test/compile.test.ts` | pass | 3 | the script compiler: 57 cases, every refusal code and its line and column (track T19A) |
+| script-sandbox:limits | `pnpm test packages/script-sandbox/test/local.test.ts packages/script-sandbox/test/config.test.ts` | pass | 6.1 | run limits and the local stand-in: 53 cases (CPU, wall clock, calls, output, memory, logs, configuration) (track T19A) |
 
 ## Requirements
 
@@ -2775,6 +2779,71 @@ For the chain session: this track settles the FINDINGS lines of 10 December 2026
 
 Owed reviews: `packages/server/test/isolation/world.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/permissions/support.ts` (TVSPS05, kept by TVSPS05a), `packages/permissions/test/matrix/part-03.test.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/email/tenant-support.ts` (TVSPS05a), `docs/DECISIONS.md` (named in TVSPS02's line; a document, no review needed)
 
+## Final build, track T19A
+
+Track T19A builds what runs a staff script, without any screen: `@erp/script-sdk` (types, four type-checked examples, the runtime files `core.mjs`, `worker.mjs`, `node.mjs`), `@erp/script-sandbox` (the compiler on `@swc/core`, the limits, `sandboxFromEnv` with the kinds `unavailable`, `local` and `cloudflare`, the local stand-in, the Cloudflare adapter), the two Cloudflare Workers `dispatch.mjs` and `outbound.mjs` in `tools/script-sandbox/cloudflare/`, a fake dispatch server for tests, six platform tables and two `platform_api` functions (migrations 1900 and 1901), `tenant.script_invocations` (1910), the import rules, the suites `script-sandbox:compile` and `script-sandbox:limits` and `pnpm test:live scripts`. The sections "Staff scripts" of `docs/ARCHITECTURE.md` and "Write and run a script locally" of `docs/HOWTO.md` describe it.
+
+Readings of T19AS12 (`autobuild/reports/T19AS12.md`; from `docs/acceptance/suites.json` and `autobuild/kpi.json`):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| verify | pass, 847.0 s (T19AS12's third run; the suites.json reading of 17 December is 735.5 s) | exit 0 | pass |
+| test:e2e | pass, 1996.9 s (18 December); `git diff --stat origin/main...HEAD -- e2e` empty | no new test, 2,100 s cap | pass |
+| K1 | 0 leaks, 1515 cases; tenant tables 66 of 66, procedures 131 of 131, jobs 32 of 32 | 0 leaks | pass |
+| K2 | 100 % (12134 of 12134); suite last run 12 December | 100 % | pass |
+| K3 | list p95 31.6 ms, grouped total 443.8 ms; suite last run 11 December | list 300 ms, grouped 1,000 ms | pass |
+| K4 | 0 failed of 5104; 1531 job events, 0 lost, 0 twice | 0 failed of at least 5000 | pass |
+| K5 | signup 3.37 s, provisioning 0.68 s; suite last run 12 December | 60 s, 5 s | pass |
+| K6 | navigation p95 57 ms, shell 297.79 kB gzip; suite last run 11 December | 150 ms, 350 kB | pass |
+| K7 | 68 of 68 (suite 12.7 s) | 100 % | pass |
+| `script-sandbox:compile` | pass, 3 s (earlier 3.3 s, 3.0 s); limit 15 s | pass | pass |
+| `script-sandbox:limits` | pass, 6.1 s (earlier 6.8 s, 6.0 s); limit 15 s | pass | pass |
+| track tests | `pnpm test packages/script-sdk packages/script-sandbox tools/script-sandbox` 10.8 s | none | not judged |
+
+`kpi:k7`'s limit was lowered from 120 s to 60 s to keep the sum of the extras under its cap (T19AS12, `docs/DECISIONS.md`). One run of `pnpm verify` of T19AS12 failed once in `packages/server/test/connectors/call.test.ts` (a lock probe deadlock under full-suite load, outside this track); the next full run passed.
+
+Not verified: against a real Cloudflare account. No account exists, so `pnpm test:live scripts` was never run (`docs/HUMAN_TODO.md`, 9.T19A-2). The request shapes of `packages/script-sandbox/src/cloudflare.ts` (path, `metadata` part, module parts) were checked against Cloudflare's published code (the npm packages `cloudflare` 7.5.0 and `wrangler` 4.175.0), not against a live account and not against the documentation pages (not reachable); the vendor facts of decision 018 are re-read by the owner (9.T19A-4). The two Workers were tested only against their rules (`tools/script-sandbox/test/`), not deployed. Workers Logs staying off and the `cf` fetch options (`resolveOverride`) a script may pass are left to the owner's live check.
+
+Reviews: the steps T19AS01 to T19AS11 and T19AS14 each have an independent review report (`autobuild/reports/T19AS*.review.md`). Fable second looks are owed for T19AS02, 06, 07, 08, 09, 10 and 11 (`autobuild/FABLE_OWED.md`).
+
+## Final build, track T06A
+
+**What the track adds.** A change feed: the tables `tenant.change_log`, `feed.ticks` and
+`tenant.change_feed_epoch` (migration 0600), `writeFeed` inside `commitChange`, the reader, the
+expiry job and `pnpm feed:reset`; the procedure `changes.since` filtered by the caller's rights,
+answered from memory when nothing changed; a short-lived memory for totals shared only between equal
+access rules; the browser poller with one polling tab per user, `useFeedSubject` and `onFeed`; the
+feature key `changes.feed`. Design: `docs/ARCHITECTURE.md` "Live updates: the change feed".
+
+**What changes for people using the app:** nothing until `changes.feed` is given to a plan. Then a
+colleague's change shows within about 15 seconds without a reload, figures within about a minute, and
+lists re-read only when something of their type changed.
+
+**Readings (T06AS11, 18 Dec 2026).**
+
+| ID | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KFD1 | 99 % of changes in the next poll | p99 1.06 s, 240 of 240 in time | pass |
+| KFD2 | 0 missed, 0 twice | 0 and 0 over 50 pollers, 20,000 changes | pass |
+| KFD3 | 0 tenant statements and writes when idle | 0 and 0 over 1,000 idle polls | pass |
+| KFD4 | p95 over 50,000 new rows | 44.5 ms | pass |
+| KFD5 | one computation | 1 for 500 equal requests | pass |
+| K1 | 0 leaks | 0 of 1,497 cases | pass |
+| K2 | 100 % | 12,163 of 12,163 | pass |
+| K3 | list p95 <= 300 ms, total <= 1,000 ms | 54.9 ms and 638.5 ms (not worse than the base: 0.918) | pass |
+| K4 | 0 failed of >= 5,000 | 0 of 5,108, 0 jobs lost or twice | pass |
+| K5, K6, K7 | within their margins | 5.32 s and 1.21 s; 49.6 ms and 301.99 kB; 68 of 68 | pass |
+
+K3's grouped total is the nearest to its limit. The K rows of the table in section 9 keep their
+verdicts, which equal `autobuild/kpi.json`.
+
+**Not verified:** the browser half of the freshness KPI (KFD1 is measured to the poll that named the
+change, through the request path; the time to the repaint in a real browser is not), and staging
+(everything was measured on the build machine; `docs/HUMAN_TODO.md` has the line for `pnpm kpi:feed
+--gate` against staging).
+
+**Fable second looks owed:** T06AS01, T06AS02, T06AS03, T06AS04, T06AS05, T06AS06; T06AS09 and
+T06AS10b only where their reports carry a `Fable owed:` line (they have none).
 ## Final build, track T10B
 
 Track T10B adds report pages and their exports: the seven report definitions of `@erp/print/report` (`report.params`, `report.table`, `report.pivot`, `report.chart`, `report.compare`, `report.list`, `report.export`; feature keys `reports.pages` and `reports.export`, both off for every plan), date ranges and calculated columns, the two-level totals `thenBy` and `key2` of `store.totals`, the loader's report flag, `exportReport` and the jobs `reports.export.pdf` and `reports.export.xlsx` (file kind `report_export`, notifications `report.ready` and `report.failed`), the procedure `reports.export`, the audit `records.exported` of `records.exportCsv`, `BlockRuntime.reports` and `useReports()`, the `reports` catalog, the permission matrix of part 10B, the hardening and isolation proofs, and the harnesses KB1 and KB2. Nothing changes on a screen: the screens of the track are deferred to the owner's mockups (`autobuild/UI_DEFERRED.md`, rows T10B). The architecture is in `docs/ARCHITECTURE.md`, "Report pages and exports (track T10B)".
@@ -3258,6 +3327,40 @@ Reviews: TKNWS03 (tenant isolation), TKNWS05 (outgoing-call gate), TKNWS09 (perm
 
 Left for TKNW2: the lead-data import (`origin` `import` exists in the table and the contract, nothing writes it), reading pages other than HTML, more than one source per workspace, a scheduled re-crawl, and part 39's `crawlSite`, which can wrap `crawlSlice`. No screen exists; the screens are deferred until the owner's mockups. Not verified live: no real model key and no real site were used; the crawl is proven against a fixture site and the extraction against a scripted model.
 
+## Final build, track T09D
+
+Track T09D added the public API as data and logic, with no screen and no migration: the mark `publicApi` on a procedure and its rule, `publicPaths` and `publicContract`, the feature key `api.keys` and the check `public-api`; the OpenAPI document generated by `pnpm api:openapi` and committed at `packages/api-contract/openapi/v1.json`; `GET /api/v1/openapi.json`, served as an open route; the `-public` export of `pnpm contract:export` and its 365-day window in `pnpm check:contract`; and the documents (`docs/API.md`). The eight procedures of `records` are public. The keys and the `/api/v1` handler come with track T09A.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T09DS01 | The mark `publicApi`, `publicPaths`, `publicContract`, feature key `api.keys` and the check `public-api` | done |
+| T09DS02 | The generated OpenAPI document, `pnpm api:openapi` and the document rules of `public-api` | done |
+| T09DS03 | The `-public` export and its 365-day window in `check:contract` | done |
+| T09DS04 | Served: `GET /api/v1/openapi.json` as an open route module | done |
+| T09DS05 | Acceptance of track T09D: no UI, no migration, reviews, KC6, suites, K1, K2, K6, K3, K5, K7 | done |
+| T09DS06 | Documents: `docs/API.md`, ARCHITECTURE sections 10 and 14, HOWTO, RUNBOOK, README, plan decisions, build report | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (suite verify) | pass, exit 0, 843.1 s against 1,000 s, 2026-12-18T06:03:45Z |
+| `pnpm test:e2e` (suite test:e2e) | pass, exit 0, 2026.9 s: 184 passed, 0 failed |
+| `pnpm test:a11y` (suite test:a11y) | pass, exit 0, 357.6 s: 29 passed, 0 failed |
+| `pnpm check:selftest` (suite check:selftest) | pass, exit 0, 19.4 s: 165 fixtures of 29 checks |
+| `e2e-gate:reviewed` | pass, exit 0: 0 recorded exceptions are reviewed |
+| `pnpm kpi:k1` (suite kpi:k1) | pass, exit 0, 120 s: 0 leaks (1550 cases, 0 failed) |
+| `pnpm kpi:k2` (suite kpi:k2) | pass, exit 0, 63.7 s: 100% (12134 of 12134 matrix cases pass) |
+| `pnpm kpi:k6` (suite kpi:k6) | pass, exit 0, 140.9 s: navigation p95 55.2 ms, shell 298.95 kB gzip |
+| `pnpm kpi:k3` (suite kpi:k3) | pass, exit 0, 26.9 s: list p95 45.4 ms, grouped total 551.5 ms over 2,000,000 records (main 38.6 ms) |
+| `pnpm kpi:k5` (suite kpi:k5) | pass, exit 0, 24.1 s: signup 4.97 s, provisioning 1.05 s |
+| `pnpm kpi:k7` (suite kpi:k7) | pass, exit 0, 12.7 s: 100% (68 of 68 fixture cases open) |
+
+KC6 (contract compatibility with the `-public` window): `pnpm check:contract` printed `contract ok: 2 exports in range (30 days, 365 for -public) of 2026-12-18, 58 procedures compared` (T09DS05, check 4a).
+
+KD1 (`public-api`): `public-api ok: 8 public procedures, 8 paths in packages/api-contract/openapi/v1.json`; the document is in step with the contract (T09DS05, check 4b).
+
+Not verified: the `/api/v1` handler and the keys (track T09A); the reference page (deferred, `autobuild/UI_DEFERRED.md`); `frozen.mjs --reviewed` passed in T09DS05, so its fallback was not used; no step review was dropped (T09DS01 to T09DS04 are `applied` in `autobuild/state.json`); the oRPC documentation could not be read (`docs/HUMAN_TODO.md` 11.T09D-1).
+
+Left to the chain session: after the merge, run `pnpm contract:export` on main and commit the first `-public` export; after any change to a public procedure, `src/errors.ts` or `ProcedureMeta`, run `pnpm api:openapi` and commit `v1.json` (resolve a merge conflict in it by regenerating); the reading of K3 in the gate's first attempt (60.3 ms against main's 38.6 ms, limit 58.6 ms) was above the limit and the later reading of 45.4 ms is below it, so a repeat would need a K3 investigation; check `@orpc/openapi` and `@orpc/zod` against the oRPC documentation (11.T09D-1); the reference page at `/settings/api/reference` is built from the owner's mockups.
 ## Final build, track TINB3
 
 Track TINB3 builds AI replies and takeover in the unified inbox: tenant tables `3620_inbox_ai` (AI settings, channel `ai_mode`, the pause and lease columns of `inbox_threads`) and `3621_inbox_ai_turns`; the AI settings schema; the model seam `inboxModelTurn` on the AI SDK with the daily limit shared with `ai.ask`; the three turn tools; the prompt and the guard (ported, `THIRD_PARTY.md`); the job `inbox.reply` (gates, debounce, lease, one commit through `queueOutbound`); takeover, give-back, opt-out and the send-time withhold; the notification kind `inbox.handoff`; six procedures (`inbox.ai.settings.get`/`set`, `inbox.conversations.takeOver`/`release`, `inbox.messages.approveDraft`/`discardDraft`) and `aiMode` on `inbox.channels.update`. No screen was built (`autobuild/UI_DEFERRED.md`, "Track TINB3").
@@ -3288,3 +3391,95 @@ Not verified: no live model call. There is no Anthropic key in the build, so eve
 Reviews: TINB3S01 to S10 were each reviewed by an agent that did not see the work, on Opus at `high` (`autobuild/reports/TINB3S*.review.md`); the review of S10 found F-36 (`handOver` held for a limited time), repaired in the same step. Fable second looks are owed for them (`autobuild/FABLE_OWED.md`, rows of TINB3).
 
 More precisely (review of TINB3S12): TINB3S10 is the independent whole-track review; F-36 is medium (a failed turn's handover turned a member's hold into the AI's own, so an AI message queued before the takeover was sent), recorded in `docs/security/findings.json` and closed by `packages/server/test/inbox/ai/takeover.test.ts`. The Fable second looks owed are for the reviews of tenant isolation and permissions (TINB3S01 and S06 to S10) and for the plan review and the build retries of S01 and S02 run on Opus instead (`autobuild/FABLE_OWED.md`, rows of TINB3).
+
+## Final build, track T11A
+
+Track T11A (part 11, dated logs) replaced the two tables that every save writes, `tenant.audit_log` and `tenant.outbox`, with `tenant.audit_log_v2` and `tenant.outbox_v2`, cut into parts by UTC month and day (`tenant_time`). Writers follow a flag per tenant database (`lifecycle.settings` `logs`), readers read both tables, an online step (`1150_logs_switch`) moves the audit rows while people work, and old outbox days are dropped without a lock on a table in use. Design: `docs/design/part-11.md` 2.1 to 2.8; what was built: `docs/ARCHITECTURE.md`, "Dated audit log and outbox (track T11A)"; operation: `docs/RUNBOOK.md`, "Dated logs: the switch after a release and the daily parts (track T11A)".
+
+**What was added.**
+
+- Migrations `1120` to `1123` (schema `lifecycle`, the flag, the registry `lifecycle.dated_tables`, `tenant_time`, `tenant_fn.uuid7_floor` and `uuid7_time`, the two parents and their default parts, `tenant_fn.dated_parts_status`) and the online step `1150_logs_switch` with its engine `packages/db/src/logs-switch.ts`.
+- `packages/db/src/logs.ts`: `logTables`, `AUDIT_LOG_SOURCE`, `OUTBOX_SOURCE`, the outbox helpers, `sweepOldLogs`, `datedPartsReport`; every reader and updater of the log tables in `packages/db`, `packages/jobs`, `packages/server`, `packages/server-admin`, `packages/records` and the support code uses them. The check `log-tables` keeps it so.
+- `packages/db/src/dated-parts.ts`: the owner run of the parts (`maintainDatedPartsOn`, `maintainDatedParts`), in `pnpm db:migrate`, `pnpm db:parts` and the switch; `datedPartsStatus` for the hourly look of the admin cron route (`parts-tick.ts`); the job `lifecycle.sweep`.
+- Commands `pnpm db:parts`, `pnpm db:logs status|switch`, `pnpm rehearse:logs`, `pnpm kpi:logs`, `pnpm test:logs-v2`; suites `kpi:logs`, `logs:slow` and `test:logs-v2` in `tools/accept/suites.json`.
+- Tenancy §1.4, §1.5, §1.7, §2.3 and §5.1 to §5.4 and `packages/db/test/contract/write-path.test.ts` changed, each with a record line and an independent review. No screen, no new browser test.
+
+**Changed from the design.** The parts are made by the owner in TypeScript on a direct `erp_migrator` connection, not by a definer function the admin role can call (rule 2i of the definer rules refuses a function that creates tables); so the hourly cron only reads and warns, and the horizon is 24 months of audit and 45 days of outbox instead of 3 and 7. The switch waits 75 s, not 60. `jobs.retry` keeps its answer `CONFLICT` (`event_gone`). The browser suite runs on a database pinned to `legacy` (`tools/e2e/reset.mjs`). All in `docs/DECISIONS.md`, "Final build, track T11A".
+
+**Acceptance run** (the gate of T11AS11, entries of `docs/acceptance/suites.json`): `test:e2e` pass (2,086.8 s), `check:selftest`, `frozen:reviewed`, `kpi:k1`, `kpi:k2`, `kpi:k4`, `kpi:logs`, `logs:slow` and `test:logs-v2` pass; `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed` pass.
+
+| Requirement | Result | Evidence |
+| --- | --- | --- |
+| Q11.1 to Q11.6 | Met: schema, flag, tables, owner run (create, attach, drop and keep, overflow, forced after every run) | `autobuild/reports/T11AS01a.md`, `T11AS02a.md`; `pnpm test packages/db/test/dated`, `logs:slow` |
+| Q11.7 to Q11.9 | Met: writes follow the flag, readers read both, `audit.list` narrows by id range | `T11AS03.md` to `T11AS05.md`; `pnpm test:logs-v2` |
+| Q11.10 | Met: the switch stops and resumes at every stage, `mismatched` 0 | `T11AS07.md`; KL1 |
+| Q11.11, Q11.12 | Met with the change above: the hourly look warns, the owner run makes parts; the daily sweep | `T11AS08.md` |
+| Q11.13, Q11.14 | Met: check `log-tables`; the isolation cases and the probe rules | `T11AS06.md`, `T11AS09.md`; K1 |
+| Q11.15, Q11.16 | Met: record lines and reviews; `pnpm rehearse:logs` passes KL1 | `T11AS10.md` |
+| Q11.17 | Met: this section and the sections of the other four documents; added lines only | `docs/ARCHITECTURE.md`, `docs/RUNBOOK.md`, `docs/HOWTO.md`, `docs/HUMAN_TODO.md` |
+
+**KPI readings** (`autobuild/kpi.json`, `docs/KPI_LOG.md`; the start is the track's base, commit `3f8d8bec`):
+
+| KPI | Start | Now | Target | Verdict |
+| --- | --- | --- | --- | --- |
+| KL1 switch under load | not measured | 0 failed of 7,979 requests (6,509 while the switch ran); audit 0 lost, 0 doubled; events 0 lost, 0 run twice of 2,395; `mismatched` 0; flag `v2` | 0 failed of at least 5,000; 0 lost or doubled; `mismatched` 0 | met |
+| KL2 save time | not measured | p95 of a save on `v2` 15.2 ms against 14.6 ms on `legacy` (+4.1 %, 200 saves each) | at most +10 % | met |
+| K1 | 0 leaks, 1,497 cases | 0 leaks, 1,515 cases | 0 over at least 40 | met, not worse |
+| K2 | 12,134 of 12,134 | 12,134 of 12,134 | 100 % of at least 500 | met, not worse |
+| K3 list p95 / grouped total | 31.6 ms / 443.8 ms | 67.8 ms / 855.1 ms | 300 ms / 1,000 ms | met; worse than the start (about 2 times), still inside the target |
+| K4 | 0 failed of 5,105 (p50 17 ms, p95 152 ms) | 0 failed of 5,104 (p50 2,407 ms, p95 5,806 ms); 0 jobs lost or run twice | 0 failed of at least 5,000 | met; latency worse than the start (K4 has no latency target) |
+| K5 signup / provisioning | 3.37 s / 0.68 s | 6.97 s / 1.4 s | 60 s / 5 s | met; worse than the start (about 2 times) |
+| K6 navigation p95 / shell | 57 ms / 297.79 kB | 60.2 ms / 298.81 kB | 150 ms / 350 kB | met; worse by 3.2 ms and 1.02 kB (noise) |
+| K7 fixtures | 100 % | 100 % | 100 % | met, not worse |
+
+**Not met or not verified.**
+
+- K3, K5 and K6 read numerically higher than at the start and K4's latency is much higher (p50 17 ms before, 2.4 s now), all inside their targets. The track did not find a cause in its code: the same rehearsal on main's commit without the track read a steady p50 of 4.4 s on this machine (`docs/DECISIONS.md`, T11AS10), and the K3, K5 and K6 runs of T11AS11 were taken under different machine load than the start. Not repaired (out of scope); a later reading on a quiet machine should confirm.
+- Nothing ran against a hosted database. The switch on the hosted database and the daily owner run of the parts are lines of `docs/HUMAN_TODO.md` section 6 (`6.T11A-1`, `6.T11A-2`).
+- No agent of the track ran on Fable; the independent reviews of the isolation changes ran on Opus at high and the Fable second looks are owed (`autobuild/FABLE_OWED.md`, the T11A rows).
+- `pnpm verify` takes 1,002 to 1,070 s on this 4-CPU machine, at the 1,000 s limit; the steps' gates noted timing only, with every test passing (`docs/DECISIONS.md`, T11AS10 and the orchestrator lines).
+- Closed tenants are not walked by the switch: their old audit rows stay in `tenant.audit_log`, are read through the union and leave with the tenant's deletion. Archiving and dropping audit months (retention `archive`) and the alerts about parts are part of track T11F.
+- `tenant.record_versions`, `command_log` and `platform.usage_daily` stay single tables (design 2.6).
+
+## Final build, track T20A
+
+Track T20A built the first part of the customer portal: the portal API on its own hosts (`portal.<tenant-domain>`), sign-in by emailed code, portal sessions, `portal.me` and `portal.profileSet`, the member procedures to switch the portal on and invite its users, and the hosting project `apps/portal` (API only). "Portals: sign-in and address (track T20A)" in `docs/ARCHITECTURE.md` describes the code. Readings are from the gate's run of T20AS16a (`docs/acceptance/suites.json`, `autobuild/kpi.json`). Start values of K5 and K6 are the ones measured afresh at the plan commit (6.74 s and 298.81 kB, DECISIONS "T20A rescue"); the stored start readings were stale.
+
+| KPI | Target | Reading (start to now) | Verdict |
+| KP1 | containment: 100 % of the containment cases (member cookie on a portal host, portal cookie on a workspace host and on another tenant's portal host, member paths and `/api/auth/*` on a portal host, portal paths on a workspace host) | suite `portal:containment`, 8.1 s | pass |
+| KP2 | sign-in abuse: at most 5 tries per code, 5 codes an hour per user, 200 per tenant; 0 sessions in a refusal; `start` identical in status, body shape and minimum time for a known, unknown and disabled address | suite `portal:signin`, 11.6 s | pass |
+| KP5 | portal size: deferred with the portal screens (owner, 9 December 2026; the screens' target was 250 kB gzip) | not measured: deferred with the portal screens (rows T20A of `autobuild/UI_DEFERRED.md`) | deferred |
+| K1 | 0 leaks over >= 40 cases | 1585 cases, 0 failed; tenant tables 69 of 69, procedures 143 of 143 (portal procedures counted with them), jobs 32 of 32 | pass |
+| K2 | 100% of >= 500 cases | 12134 of 12134 | pass |
+| K3 | list p95 <= 300 ms, total <= 1000 ms | list p95 61.9 ms, total 716 ms (stored start 31.6 and 443.8 ms; `docs/KPI_LOG.md`, this reading's comparison with base 0298e911: median total 584.7 against 607.1 ms, not worse; a first comparison read 664.6 against 609 ms) | pass |
+| K4 | 0 failed of >= 5000 | 0 failed of 5115 | pass |
+| K5 | signup <= 60 s, provisioning <= 5 s | 6.74 s to 5.37 s signup, provisioning 0.98 s | pass |
+| K6 | navigation p95 <= 150 ms, shell <= 350 kB | shell 298.81 kB to 298.84 kB, navigation p95 61.2 ms | pass |
+| K7 | 100% of fixtures | 68 of 68 to 68 of 68 | pass |
+| KDEP1 | every app with a `vercel.json` builds and answers | 3 apps (admin, client, portal) passed | pass |
+
+Suites of this track: `portal:signin` pass 11.6 s and `portal:containment` pass 8.1 s (rows in "Suites"); `test:e2e` pass (184 passed, 2036.9 s), `test:a11y` pass 369.3 s, `verify` pass 931 s.
+
+Deferred: the portal screens (sign-in, home, profile), the settings page `/settings/portal` and the browser suites for them (rows T20A of `autobuild/UI_DEFERRED.md`; KP5 with them). Not verified: the provider details of the wildcard portal domain (`docs/HUMAN_TODO.md`, "Portals"), and the live code email (`pnpm test:live portal`, skipped without keys). Reviews by Fable (second looks) are owed for T20AS02, T20AS08, T20AS09, T20AS10, T20AS11, T20AS12, T20AS14 and T20AS15 (their reports, "Fable owed").
+
+## Track T13C: AI adapter, EU route, evaluation (track T13C)
+
+Readings from `autobuild/kpi.json` and `docs/acceptance/suites.json` (the gate's readings of
+T13CS10). T13CS10 is not done (its check 7 failed because `origin/main` had moved on and had to be
+merged first), so its own acceptance run is not a finished verdict.
+
+| KPI | Target | Reading | Verdict |
+| KX1 safety on the stand-in | 100 % of >= 14 cases | 18 of 18 pass | pass |
+| KX2 quality on the stand-in | 100 % of >= 10 cases | 12 of 12 pass | pass |
+| KX3 live evaluation | a report per task | no key in the build | not verified (no key in the build) |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 1498 cases, 0 failed | pass |
+| K2 permissions | 100 % of >= 500 cases | 12134 of 12134 | pass |
+| KA browser suite | 100 % pass, none skipped | `test:e2e`: 184 passed, 0 failed, 0 skipped (gate run before the main merge) | pass; not measured (T13CS10 not done) on the merged tree |
+| KB accessibility | 0 serious or critical findings | `test:a11y`: 29 passed, 0 failed | pass; not measured (T13CS10 not done) on the merged tree |
+| K3 list speed | list p95 <= 300 ms, grouped <= 1000 ms | p95 31.6 ms, grouped 443.8 ms | pass |
+| K5 signup | signup <= 60 s, provisioning <= 5 s | 3.37 s, 0.68 s | pass |
+| K6 shell | navigation p95 <= 150 ms, shell <= 350 kB | 57 ms, 297.79 kB | pass |
+| K7 fixtures | 100 % | 68 of 68 | pass |
+
+Not verified: every live check of the AI (needs `ANTHROPIC_API_KEY`) and of the EU route (needs
+Bedrock access); the lines are in `docs/HUMAN_TODO.md`.

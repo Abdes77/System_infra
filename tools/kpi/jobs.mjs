@@ -32,6 +32,21 @@ import { psql } from '../db/lib.mjs';
 import { logRow } from './k3.mjs';
 import { isMain, repoRoot, writeReading } from './lib.mjs';
 
+// Both log tables of a database (the flag `logs` decides which one a save writes; a fresh database
+// writes the new ones): the audit rows of the new table and the rows of the old table without a
+// twin in it, and the outbox rows of both. The tools cannot import `logs.ts` of `@erp/db`.
+const AUDIT_COLUMNS =
+  'tenant_id, id, at, actor_user_id, actor_staff_id, action, object_kind, object_id, detail, request_id';
+const OUTBOX_COLUMNS =
+  'tenant_id, id, topic, payload, created_at, available_at, attempts, processed_at';
+const AUDIT_ALL = `(select ${AUDIT_COLUMNS} from tenant.audit_log_v2
+  union all
+  select ${AUDIT_COLUMNS} from tenant.audit_log o
+   where not exists (select from tenant.audit_log_v2 t where t.tenant_id = o.tenant_id and t.id = o.id))`;
+const OUTBOX_ALL = `(select ${OUTBOX_COLUMNS} from tenant.outbox_v2
+  union all
+  select ${OUTBOX_COLUMNS} from tenant.outbox)`;
+
 export const DATABASE = 'erp_jobs_kpi';
 export const TENANTS = 20;
 export const EVENTS = 2000;
@@ -281,13 +296,13 @@ const json = (text) => JSON.parse(sql(text) || 'null');
 
 const effectsOf = (pid) =>
   count(
-    `select count(*) from tenant.audit_log where action = '${EFFECT}' and detail->>'pid' = '${Number(pid)}'`,
+    `select count(*) from ${AUDIT_ALL} src where action = '${EFFECT}' and detail->>'pid' = '${Number(pid)}'`,
   );
 const openEvents = (topic) =>
-  count(`select count(*) from tenant.outbox where topic = '${topic}' and processed_at is null`);
+  count(`select count(*) from ${OUTBOX_ALL} src where topic = '${topic}' and processed_at is null`);
 const startedRuns = (topic) =>
   count(
-    `select count(*) from tenant.audit_log a join tenant.outbox o
+    `select count(*) from ${AUDIT_ALL} a join ${OUTBOX_ALL} o
        on o.tenant_id = a.tenant_id and o.id = (a.detail->>'ref')::uuid
       where a.action = '${EFFECT}' and o.topic = '${topic}'`,
   );
@@ -299,8 +314,8 @@ function delaysOf(topic) {
       `select coalesce(json_agg(d), '[]') from (
          select extract(epoch from (min((a.detail->>'startedAt')::timestamptz) - o.created_at))
                 * 1000 as d
-           from tenant.outbox o
-           join tenant.audit_log a
+           from ${OUTBOX_ALL} o
+           join ${AUDIT_ALL} a
              on a.tenant_id = o.tenant_id and a.action = '${EFFECT}' and (a.detail->>'ref')::uuid = o.id
           where o.topic = '${topic}'
           group by o.tenant_id, o.id, o.created_at) x`,
@@ -361,7 +376,7 @@ async function measureKj1(tenants) {
     openEvents(DELIVERY_TOPIC) === 0 &&
     count(
       `select count(*) from (select distinct a.tenant_id, a.detail->>'ref', a.detail->>'job'
-         from tenant.audit_log a join tenant.outbox o
+         from ${AUDIT_ALL} a join ${OUTBOX_ALL} o
            on o.tenant_id = a.tenant_id and o.id = (a.detail->>'ref')::uuid
         where a.action = '${EFFECT}' and o.topic = '${DELIVERY_TOPIC}') x`,
     ) >= expected;
@@ -376,11 +391,11 @@ async function measureKj1(tenants) {
               'id', o.id, 'processed', o.processed_at is not null,
               'effects', (select coalesce(json_object_agg(e.job, e.n), '{}')
                             from (select a.detail->>'job' as job, count(*) as n
-                                    from tenant.audit_log a
+                                    from ${AUDIT_ALL} a
                                    where a.tenant_id = o.tenant_id and a.action = '${EFFECT}'
                                      and (a.detail->>'ref')::uuid = o.id
                                    group by 1) e))), '[]')
-       from tenant.outbox o where o.topic = '${DELIVERY_TOPIC}'`,
+       from ${OUTBOX_ALL} o where o.topic = '${DELIVERY_TOPIC}'`,
   );
   return kj1Reading({
     events,
@@ -405,7 +420,7 @@ async function measureKj2(tenants) {
     LATE_WAIT_MS + 5000,
   );
   const reading = kj2Reading({
-    committed: count(`select count(*) from tenant.outbox where topic = '${DELAY_TOPIC}'`),
+    committed: count(`select count(*) from ${OUTBOX_ALL} src where topic = '${DELAY_TOPIC}'`),
     delaysMs: delaysOf(DELAY_TOPIC),
     waitedMs: Date.now() - t0,
   });
@@ -416,7 +431,7 @@ async function measureKj2(tenants) {
 async function measureKj3(tenants) {
   const [floodTenant, fairTenant] = tenants;
   await runChild('queue', { tenantId: floodTenant, job: FLOOD_JOB, total: FLOOD_JOBS, batch: 100 });
-  const flood = count(`select count(*) from tenant.outbox where topic = 'job.${FLOOD_JOB}'`);
+  const flood = count(`select count(*) from ${OUTBOX_ALL} src where topic = 'job.${FLOOD_JOB}'`);
   await until('KJ3 the queued jobs run', async () => startedRuns(`job.${FLOOD_JOB}`) > 0, 60_000);
   log(`KJ3: ${flood} automation jobs queued by one tenant and running`);
   const t0 = Date.now();
@@ -433,18 +448,18 @@ async function measureKj3(tenants) {
     LATE_WAIT_MS + 5000,
   );
   const startedBefore = count(
-    `select count(*) from tenant.audit_log a join tenant.outbox o
+    `select count(*) from ${AUDIT_ALL} a join ${OUTBOX_ALL} o
        on o.tenant_id = a.tenant_id and o.id = (a.detail->>'ref')::uuid
       where a.action = '${EFFECT}' and o.topic = 'job.${FLOOD_JOB}'
         and (a.detail->>'startedAt')::timestamptz <= (
-          select max((b.detail->>'startedAt')::timestamptz) from tenant.audit_log b
-            join tenant.outbox p on p.tenant_id = b.tenant_id and p.id = (b.detail->>'ref')::uuid
+          select max((b.detail->>'startedAt')::timestamptz) from ${AUDIT_ALL} b
+            join ${OUTBOX_ALL} p on p.tenant_id = b.tenant_id and p.id = (b.detail->>'ref')::uuid
            where b.action = '${EFFECT}' and p.topic = '${FAIR_TOPIC}')`,
   );
   const reading = kj3Reading({
     flood,
     floodLeft: flood - startedBefore,
-    committed: count(`select count(*) from tenant.outbox where topic = '${FAIR_TOPIC}'`),
+    committed: count(`select count(*) from ${OUTBOX_ALL} src where topic = '${FAIR_TOPIC}'`),
     delaysMs: delaysOf(FAIR_TOPIC),
     waitedMs: Date.now() - t0,
   });

@@ -4,13 +4,27 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { tsImport } from 'tsx/esm/api';
 
-/** `{ tenant, admin }`: the ContractJson of the tenant contract and of the staff contract. */
+/** The module `packages/api-contract/src/index.ts` of `root`, loaded through tsx. */
+export function tenantContractModule(root) {
+  return tsImport(
+    pathToFileURL(join(root, 'packages/api-contract/src/index.ts')).href,
+    import.meta.url,
+  );
+}
+
+/**
+ * `{ tenant, admin, public, portal }`: the ContractJson of the tenant contract, of the staff
+ * contract, of the public procedures (`publicContract` of the tenant contract) and of the portal
+ * contract.
+ */
 export async function currentContracts(root) {
   const load = (rel) => tsImport(pathToFileURL(join(root, rel)).href, import.meta.url);
-  const tenant = await load('packages/api-contract/src/index.ts');
+  const tenant = await tenantContractModule(root);
   const admin = await load('packages/api-contract-admin/src/index.ts');
   return {
     tenant: tenant.contractToJson(tenant.contract),
     admin: admin.contractToJson(admin.adminContract),
+    public: tenant.contractToJson(tenant.publicContract(tenant.contract)),
+    portal: tenant.contractToJson(tenant.portalContract),
   };
 }
