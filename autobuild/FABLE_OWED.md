@@ -239,3 +239,7 @@ code).
 | T09D | plan review | completeness and architecture critic of the plan (run on Opus at high; no Fable in chain B) | `autobuild/archive/T09D/PLAN_REVIEW.md` |
 | T20A | merge of main (5) | second look at the independent frozen-contract review of the merged `docs/contracts/tenancy.md` and its rewritten record line (done on Opus at high) | `autobuild/reports/T20AM5.review.md` |
 | T13C | plan review | completeness and architecture critic of the plan (run on Opus at high, owner rule) | `autobuild/archive/T13C/PLAN_REVIEW.md` |
+| T13E | plan review | completeness and architecture critic of the plan (run on Opus at high; chain B, no Fable) | `autobuild/archive/T13E/PLAN_REVIEW.md` |
+| T13E | T13ES02 | independent review of `proposeDraftOps` and its kind filter (spec: Fable; done on Opus at high by a fresh agent) | `git log --oneline --grep '^T13ES02'` |
+| T13E | T13ES03 | independent isolation and permissions review of `aiBuilder.propose` (spec: Fable; done on Opus at high by a fresh agent) | `git log --oneline --grep '^T13ES03'` |
+| T13E | T13ES07 | independent review of the hardening pass, kind filter and procedure end to end (spec: Fable; done on Opus at high by a fresh agent) | `git log --oneline --grep '^T13ES07'` |

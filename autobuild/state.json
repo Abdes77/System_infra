@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-19T01:29:12Z",
+  "runner": "01LiNex2QxwfZp1Nj8vDA1Zh",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "T13ES01",
+    "T13ES02a",
+    "T13ES02",
+    "T13ES03",
+    "T13ES04",
+    "T13ES05",
+    "T13ES06",
+    "T13ES07",
+    "T13ES08",
+    "T13ES09"
+  ],
+  "watchdog": null
+}
