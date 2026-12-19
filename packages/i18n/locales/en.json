@@ -317,6 +317,33 @@
     },
     "email": {
       "menu": "Email"
+    },
+    "design": {
+      "menu": "Design",
+      "title": "Design",
+      "intro": "Choose how this workspace looks, for every member.",
+      "packsTitle": "Design",
+      "platform": "Platform default",
+      "platformHelp": "Follows what {{brand}} sets for every workspace: currently {{pack}}.",
+      "mode": {
+        "light": "Light",
+        "dark": "Dark"
+      },
+      "layout": {
+        "sidebar": "Side menu",
+        "topbar": "Top bar"
+      },
+      "modeTitle": "Mode",
+      "modeHelp": "Each design opens light or dark by itself; you can fix one.",
+      "modeChoice": {
+        "own": "The design's own",
+        "light": "Light",
+        "dark": "Dark"
+      },
+      "loading": "Loading the design…",
+      "loadFailed": "The design settings could not be loaded.",
+      "saved": "Saved. Every member sees the change at their next page load or within a few minutes.",
+      "saveFailed": "The change was not saved. Try again."
     }
   },
   "records": {
@@ -2237,6 +2264,24 @@
       "readOnly": "You can read the plans; changing them needs the permission to write plans.",
       "feature": "Feature",
       "onPlan": "On the plan"
+    },
+    "design": "Design",
+    "designPage": {
+      "title": "Design",
+      "intro": "The platform default is what every workspace shows unless it chooses its own. A change applies at once, without a reload.",
+      "failed": "The designs could not be loaded.",
+      "saveFailed": "The platform default was not changed. Try again.",
+      "default": "Platform default",
+      "makeDefault": "Set as platform default",
+      "mode": {
+        "light": "Light",
+        "dark": "Dark"
+      },
+      "layout": {
+        "sidebar": "Side menu",
+        "topbar": "Top bar"
+      },
+      "readOnly": "Changing the platform default needs the permission to manage the design."
     }
   },
   "emails": {

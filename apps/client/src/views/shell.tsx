@@ -253,6 +253,15 @@ export function TenantShell() {
                 },
               ]
             : []),
+          ...(me.data.features.includes('design.packs') && me.data.grants.customize === true
+            ? [
+                {
+                  key: 'design',
+                  label: t('shell:design.menu'),
+                  onSelect: () => router.navigate({ to: '/settings/design' }),
+                },
+              ]
+            : []),
           ...(me.data.features.includes('domains.custom') && me.data.grants.customize === true
             ? [
                 {
