@@ -14,7 +14,8 @@
 //      next crawl reads it again; the source's `last_error_code` is the crawl's and is never set.
 //   3. On the last attempt the page is first marked `knowledge_extract_failed`, before the call,
 //      so a run cut off during the call still leaves the page marked; a success overwrites it.
-//   4. One `askForFacts` turn (`knowledge/model.ts`), bounded by the run's signal and by
+//   4. One `askForFacts` turn (`knowledge/model.ts`) on the tenant's route (`routeOf` of the
+//      runtime's features: `eu` with `ai.route_eu`), bounded by the run's signal and by
 //      `CALL_LIMIT_MS`. One `ai_requests` and the turn's tokens as `ai_tokens` are written in a
 //      `finally`, whether the model answered, threw or timed out. A thrown error is thrown again:
 //      the queue retries.
@@ -47,6 +48,7 @@ import {
 } from '@erp/knowledge';
 import type { AskModelInput, ModelTurn } from '../adapters/model.ts';
 import { askModel } from '../adapters/model.ts';
+import { routeOf } from '../ai/route.ts';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
 import { countDaily, DEFAULT_DAILY_REQUESTS } from '../procedures/ai.ts';
 import { defaultUsageWriter, UsageCounters, type UsageWriter, writeUsage } from '../usage.ts';
@@ -528,6 +530,8 @@ export async function runKnowledgeExtract(ctx: JobContext): Promise<JobResult> {
             url: pageUrl,
             known,
             signal: ctx.signal,
+            // The tenant's route: a tenant with `ai.route_eu` is read only on the eu route.
+            route: routeOf(state.features),
           }),
           extractHooks.ask ?? askModel,
         ),

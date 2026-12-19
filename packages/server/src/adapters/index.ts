@@ -68,16 +68,23 @@ export {
 } from './hosting.ts';
 export { enqueueJob } from './jobs.ts';
 export {
+  type AiRoute,
   type AskModelInput,
+  type AskTextInput,
   askModel,
+  askText,
   type MockFixture,
   type MockStep,
   type ModelMessage,
+  type ModelStop,
   type ModelToolCall,
   type ModelToolResult,
   type ModelTools,
   type ModelTurn,
+  ModelUnavailableError,
+  type ModelUsage,
   setMockFixtures,
+  type TextAnswer,
 } from './model.ts';
 export {
   contentDisposition,

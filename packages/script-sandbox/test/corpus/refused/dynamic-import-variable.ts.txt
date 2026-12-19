@@ -1,0 +1,8 @@
+// expect: dynamic_import line 6 column 21
+import type { Json, ScriptContext } from '@erp/script-sdk';
+
+export default async (ctx: ScriptContext): Promise<Json> => {
+  const name = String(ctx.input);
+  const mod = await import(name);
+  return { ok: typeof mod };
+};

@@ -14,6 +14,7 @@
 // returns names a conversation: the turn's conversation is the claim's.
 import type { TenantDb } from '@erp/db';
 import type { RecordRow } from '@erp/records';
+import type { AiRoute } from '../../../adapters/model.ts';
 import type { InboxBindings } from '../../binding.ts';
 import { CHANNEL_CAPABILITIES, CHANNEL_KINDS, type ChannelKind } from '../../channels/contract.ts';
 import { leadTimeline, TIMELINE_LIMIT_MAX } from '../../leads.ts';
@@ -254,6 +255,7 @@ export async function decideTurn(
   context: ReplyContext,
   mode: 'draft' | 'auto',
   signal: AbortSignal,
+  route: AiRoute,
 ): Promise<TurnDecision> {
   const { input } = context;
   const situation = describeSituation(input);
@@ -277,6 +279,7 @@ export async function decideTurn(
       messages: prompt.messages,
       tools: turnTools(actions),
       signal,
+      route,
     });
   } catch (error) {
     if (error instanceof InboxAiLimitError) return plainDecision('limit', { promptVersion });

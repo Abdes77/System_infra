@@ -64,7 +64,7 @@
       "id": "rehearse:recovery",
       "command": "pnpm rehearse:recovery",
       "step": "T01CS04",
-      "timeout": 150
+      "timeout": 60
     },
     {
       "id": "staff-roles",
@@ -123,14 +123,14 @@
       "id": "kpi:k6",
       "command": "pnpm kpi:k6",
       "step": "S081",
-      "timeout": 520,
+      "timeout": 460,
       "kpi": "K6"
     },
     {
       "id": "kpi:k7",
       "command": "pnpm kpi:k7",
       "step": "S029",
-      "timeout": 90,
+      "timeout": 60,
       "kpi": "K7"
     },
     {
@@ -329,7 +329,7 @@
       "id": "S097:kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S097",
-      "timeout": 300,
+      "timeout": 270,
       "extras": true,
       "kpi": "K1"
     },
@@ -386,7 +386,7 @@
       "id": "S099:kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S099",
-      "timeout": 300,
+      "timeout": 270,
       "extras": true,
       "kpi": "K1"
     },
@@ -442,7 +442,7 @@
       "id": "billing-stage:matrix",
       "command": "pnpm test packages/server/test/billing-stage/matrix.test.ts",
       "step": "T01AS05",
-      "timeout": 150
+      "timeout": 60
     },
     {
       "id": "workflow-format",
@@ -475,6 +475,18 @@
       "timeout": 360
     },
     {
+      "id": "script-sandbox:compile",
+      "command": "pnpm test packages/script-sandbox/test/compile.test.ts",
+      "step": "T19AS04",
+      "timeout": 15
+    },
+    {
+      "id": "script-sandbox:limits",
+      "command": "pnpm test packages/script-sandbox/test/local.test.ts packages/script-sandbox/test/config.test.ts",
+      "step": "T19AS06",
+      "timeout": 15
+    },
+    {
       "id": "views-resolve",
       "command": "pnpm test packages/config/test/views-resolve.test.ts",
       "step": "T09BS02",
@@ -485,6 +497,24 @@
       "command": "pnpm test packages/regions",
       "step": "TS7DS01",
       "timeout": 20
+    },
+    {
+      "id": "portal:signin",
+      "command": "pnpm test packages/server/test/portal/signin.test.ts",
+      "step": "T20AS09",
+      "timeout": 60
+    },
+    {
+      "id": "portal:containment",
+      "command": "pnpm test packages/server/test/portal/containment.test.ts",
+      "step": "T20AS10",
+      "timeout": 60
+    },
+    {
+      "id": "kpi:ai",
+      "command": "pnpm kpi:ai --gate",
+      "step": "T13CS07",
+      "timeout": 120
     }
   ]
 }

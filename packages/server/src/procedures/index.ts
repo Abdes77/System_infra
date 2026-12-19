@@ -4,6 +4,7 @@ import { approvals } from './approvals.ts';
 import { billing } from './billing.ts';
 import { branding } from './branding.ts';
 import { builder } from './builder.ts';
+import { changes } from './changes.ts';
 import { comments } from './comments.ts';
 import { config } from './config.ts';
 import { connections } from './connections.ts';
@@ -22,6 +23,8 @@ import { notifications } from './notifications.ts';
 import { offline } from './offline.ts';
 import { org } from './org.ts';
 import { people } from './people.ts';
+import { portalSettings } from './portal-settings.ts';
+import { portalUsers } from './portal-users.ts';
 import { print } from './print.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
@@ -44,6 +47,7 @@ export const procedures = {
   billing,
   branding,
   builder,
+  changes,
   comments,
   config,
   connections,
@@ -65,6 +69,8 @@ export const procedures = {
   members,
   org,
   people,
+  portalSettings,
+  portalUsers,
   print,
   reports,
   settings,
