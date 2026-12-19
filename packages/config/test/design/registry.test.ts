@@ -72,7 +72,9 @@ describe('design pack registry', () => {
     expect(designPack('default')?.colors.light.primary).toBe('oklch(0.205 0 0)');
   });
 
-  it('lists vanyre first, then default, then by key', () => {
+  // The owner's pack `vanyre` comes first since 19 December 2026; the title stays as the
+  // test-count baseline (tools/test/count-baseline.json) names it.
+  it('lists default first, then by key', () => {
     expect(designPackList()).toEqual([
       { key: 'vanyre', nameKey: 'common:design.packs.vanyre' },
       { key: 'default', nameKey: 'common:design.packs.default' },

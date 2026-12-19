@@ -1272,6 +1272,8 @@ Refusals (a `ValidationError` unless noted):
 
 A new token means changing, together: `DESIGN_COLOR_TOKENS`, `packages/ui/src/styles.css` (`:root`, `.dark` and `@theme inline`), `default.json` and the compile test. Shadow utilities read the run-time variables `--design-shadow-*` whole, so a shadow colour utility (`shadow-<colour>`) has no effect and is not used. A hard-coded colour in a screen folder is refused by `design-colors`; an exception needs a reason in `tools/checks/design-colors-allow.json`.
 
+A font a pack names must be in the stylesheet: an `@font-face` in `packages/ui/src/styles.css` with its file under `packages/ui/src/fonts/` and a row in `THIRD_PARTY.md` (the content policy allows fonts from the app's own address only). Manrope and Alexandria are there for the pack `vanyre`.
+
 Staff then choose the pack as the platform default with `design.platformSet` (permission `design.manage`); a workspace with the feature `design.packs` chooses its own with `design.settingsSet`.
 
 ## Read a tenant's website into facts

@@ -37,7 +37,9 @@
       "sidebar-accent": "#1C3D63",
       "sidebar-accent-foreground": "#FFFFFF",
       "sidebar-border": "#1F2E44",
-      "sidebar-ring": "#3A6EA5"
+      "sidebar-ring": "#3A6EA5",
+      "signal": "#D9973B",
+      "signal-foreground": "#0E1A2B"
     },
     "dark": {
       "background": "#0B1624",
@@ -72,7 +74,9 @@
       "sidebar-accent": "#1C3D63",
       "sidebar-accent-foreground": "#FFFFFF",
       "sidebar-border": "#1F2E44",
-      "sidebar-ring": "#5B8BC2"
+      "sidebar-ring": "#5B8BC2",
+      "signal": "#E0A64F",
+      "signal-foreground": "#0E1A2B"
     }
   },
   "radius": "0.625rem",
