@@ -228,15 +228,7 @@ export function objectStore(): ObjectStore | null {
       .update(JSON.stringify([bucket, region, accessKeyId, secretAccessKey]))
       .digest('hex');
     if (cachedS3?.config !== config) {
-      const client = new S3Client({
-        region,
-        ...(accessKeyId && secretAccessKey
-          ? { credentials: { accessKeyId, secretAccessKey } }
-          : {}),
-        // Only the checksums S3 requires; the upload's SHA-256 is signed by hand.
-        requestChecksumCalculation: 'WHEN_REQUIRED',
-        responseChecksumValidation: 'WHEN_REQUIRED',
-      });
+      const client = createS3Client({ region, accessKeyId, secretAccessKey });
       cachedS3 = { config, client, store: createS3ObjectStore({ bucket, client }) };
     }
     return cachedS3.store;
@@ -247,6 +239,28 @@ export function objectStore(): ObjectStore | null {
 /** The S3 client of the active store (the scan reads object tags with it); null without a bucket. */
 export function s3Client(): S3Like | null {
   return objectStore()?.kind === 's3' && cachedS3 ? cachedS3.client : null;
+}
+
+export interface S3ClientSettings {
+  region: string;
+  /** The access key; empty (either part) uses the host's own AWS credentials. */
+  accessKeyId?: string;
+  secretAccessKey?: string;
+}
+
+/**
+ * An S3 client as the stores use it (the files store and the staff ops store): the given key or
+ * the host's credentials, and only the checksums S3 requires (an upload's SHA-256 is signed by
+ * hand where one is wanted).
+ */
+export function createS3Client(settings: S3ClientSettings): S3Client {
+  const { region, accessKeyId, secretAccessKey } = settings;
+  return new S3Client({
+    region,
+    ...(accessKeyId && secretAccessKey ? { credentials: { accessKeyId, secretAccessKey } } : {}),
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    responseChecksumValidation: 'WHEN_REQUIRED',
+  });
 }
 
 /** Whether the process runs in production (the host's NODE_ENV, or APP_ENV). */
@@ -472,25 +486,67 @@ export interface LocalLinkFacts {
 }
 
 const signingKey = (): string => process.env.FILES_SIGNING_SECRET || DEV_SIGNING_SECRET;
+/** The domain of the files store's link tokens (part of what its HMAC covers). */
+const FILES_TOKEN_DOMAIN = 'erp-files-local.v1';
 const b64url = (data: Buffer | string): string => Buffer.from(data).toString('base64url');
-const macOf = (payload: string): string =>
-  b64url(createHmac('sha256', signingKey()).update(`erp-files-local.v1.${payload}`).digest());
+const macOf = (secret: string, domain: string, payload: string): string =>
+  b64url(createHmac('sha256', secret).update(`${domain}.${payload}`).digest());
+
+/**
+ * A link token of a local stand-in: `<facts as base64url JSON>.<HMAC-SHA-256 with `secret` of
+ * the text `<domain>.<facts part>`, base64url>`. The domain keeps the tokens of one store from
+ * opening another (`erp-files-local.v1` for the files store, `erp-ops-local.v1` for the staff
+ * ops store), even under the same secret.
+ */
+export function signLinkToken(
+  secret: string,
+  domain: string,
+  facts: Record<string, unknown>,
+): string {
+  const payload = b64url(JSON.stringify(facts));
+  return `${payload}.${macOf(secret, domain, payload)}`;
+}
+
+/**
+ * The facts of a token whose signature holds for `secret` and `domain`; null for anything else
+ * (no string, longer than 4,096 characters, not two parts, another signature, no JSON object).
+ * The signature is compared as text in constant time, so no other spelling of it is accepted.
+ * Expiry and the meaning of the facts are the caller's to check.
+ */
+export function openLinkToken(
+  secret: string,
+  domain: string,
+  token: unknown,
+): Record<string, unknown> | null {
+  if (typeof token !== 'string' || token.length > 4096) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [payload = '', mac = ''] = parts;
+  const expected = Buffer.from(macOf(secret, domain, payload));
+  const given = Buffer.from(mac);
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+  if (!raw || typeof raw !== 'object') return null;
+  return raw as Record<string, unknown>;
+}
 
 /** `<facts as base64url JSON>.<HMAC-SHA-256 of that text, base64url>`. */
 export function signLocalToken(facts: LocalLinkFacts): string {
-  const payload = b64url(
-    JSON.stringify({
-      p: facts.purpose,
-      t: facts.tenantId,
-      f: facts.fileId,
-      c: facts.contentType,
-      s: facts.size,
-      h: facts.sha256,
-      d: facts.disposition,
-      e: facts.expires,
-    }),
-  );
-  return `${payload}.${macOf(payload)}`;
+  return signLinkToken(signingKey(), FILES_TOKEN_DOMAIN, {
+    p: facts.purpose,
+    t: facts.tenantId,
+    f: facts.fileId,
+    c: facts.contentType,
+    s: facts.size,
+    h: facts.sha256,
+    d: facts.disposition,
+    e: facts.expires,
+  });
 }
 
 /**
@@ -501,20 +557,8 @@ export function readLocalToken(
   token: string,
   purpose: LocalLinkFacts['purpose'],
 ): LocalLinkFacts | null {
-  if (typeof token !== 'string' || token.length > 4096) return null;
-  const parts = token.split('.');
-  if (parts.length !== 2) return null;
-  const [payload = '', mac = ''] = parts;
-  const expected = Buffer.from(macOf(payload));
-  const given = Buffer.from(mac);
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
-  let raw: Record<string, unknown>;
-  try {
-    raw = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-  } catch {
-    return null;
-  }
-  if (!raw || typeof raw !== 'object') return null;
+  const raw = openLinkToken(signingKey(), FILES_TOKEN_DOMAIN, token);
+  if (!raw) return null;
   const facts: LocalLinkFacts = {
     purpose: raw.p as LocalLinkFacts['purpose'],
     tenantId: raw.t as string,

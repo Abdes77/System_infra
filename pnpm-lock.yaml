@@ -1215,6 +1215,12 @@ importers:
 
   packages/server-admin:
     dependencies:
+      '@aws-sdk/client-s3':
+        specifier: 'catalog:'
+        version: 3.1186.0
+      '@aws-sdk/s3-request-presigner':
+        specifier: 'catalog:'
+        version: 3.1186.0
       '@erp/api-contract':
         specifier: workspace:*
         version: link:../api-contract

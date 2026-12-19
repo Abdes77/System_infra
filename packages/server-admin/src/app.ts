@@ -9,6 +9,9 @@
 //      within the drain's time, looks at the dated parts once per hour per database (part 11 4.1,
 //      lifecycle/parts-tick.ts), then runs the fleet tick (part 11, 2.9) with what is left of the
 //      cron budget, at most FLEET_CRON_BUDGET_MS
+//   2c the ops store's local download links at /api/ops/local/<token> (part 11 2.15,
+//      lifecycle/ops-local-route.ts): only while the local stand-in is the ops store, never in
+//      production; the signed token is the whole permission, no session is read
 //   3 staff sign-in at /api/auth (auth/, allow-listed routes only)
 //   4 the staff session (getStaffSession) and the permission gate (gate.ts)
 //   5 the oRPC router (procedures/), with the staff audit of every procedure that changes
@@ -57,6 +60,7 @@ import {
   type StaffSessionReader,
 } from './gate.ts';
 import { registerStaffJobs } from './jobs/index.ts';
+import { mountOpsLocalRoute } from './lifecycle/ops-local-route.ts';
 import { type CronPartsSeams, partsTick } from './lifecycle/parts-tick.ts';
 import type { AdminContext } from './procedures/base.ts';
 import { storedPlatformPack } from './procedures/design.ts';
@@ -357,6 +361,10 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     await settleReports();
     return c.json({ drain, fleet });
   });
+
+  // 2c. the ops store's local download links (the token is the permission): mounted only while
+  // the local stand-in is active, and it asks again per request, so production answers 404.
+  mountOpsLocalRoute(app);
 
   // 3. staff sign-in: only the allow-listed routes reach the library, the rest answer 404.
   const signIn = staffAuthRouter(deps.staffAuth);
