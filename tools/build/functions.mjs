@@ -1,12 +1,14 @@
 // The deploy build of one hosting project (QDEP.1): writes the Build Output API v3 folder
 // `apps/<app>/.vercel/output` that Vercel deploys as it is. The `buildCommand` of each
-// `apps/<app>/vercel.json` runs `pnpm build && node ../../tools/build/functions.mjs <app>`.
+// `apps/<app>/vercel.json` runs `pnpm build && node ../../tools/build/functions.mjs <app>` (an
+// API-only app: `node ../../tools/build/functions.mjs <app>`).
 //
 // - `functions/api/index.func/index.mjs`: `apps/<app>/server/hosted.ts` bundled with esbuild into
 //   one ES module with every `@erp/*` package and every dependency inlined, so the function never
 //   imports a `.ts` file or a workspace package at run time. Its default export is a Node
 //   `(req, res)` listener; `.vc-config.json` names the Node launcher that calls it.
-// - `static/`: the app's Vite build (`apps/<app>/dist`).
+// - `static/`: the app's Vite build (`apps/<app>/dist`). An app without `vite.config.ts` is
+//   API-only (the portal, until its screens are built): no `static/` and no `dist` is needed.
 // - `config.json`: `version: 3`, the filesystem handle and the app's crons
 //   (`apps/<app>/server/crons.json`), none with the build variable `CRON_MODE=external`.
 //
@@ -80,6 +82,11 @@ export function hostedApps(root = repoRoot) {
     .sort();
 }
 
+/** An app without `vite.config.ts` has no screens: its output is the function and `config.json`. */
+export function isApiOnly(root, app) {
+  return !existsSync(join(root, 'apps', app, 'vite.config.ts'));
+}
+
 /** `CRON_MODE` checked: empty or `external`; anything else is refused. */
 export function resolveCronMode(value = process.env.CRON_MODE) {
   const mode = String(value ?? '').trim();
@@ -122,7 +129,7 @@ const write = (file, text) => {
 /**
  * Builds the output of `apps/<app>`. With `functionsOnly` only the function is written (the
  * deploy-build check starts it); otherwise `static/` and `config.json` too, from the Vite `dist`
- * the app's `pnpm build` made. Returns the paths written, the esbuild metafile and its warnings.
+ * the app's `pnpm build` made (an API-only app: `config.json` alone). Returns the paths written, the esbuild metafile and its warnings.
  */
 export async function buildFunctions({
   app,
@@ -139,7 +146,8 @@ export async function buildFunctions({
   if (!existsSync(entry)) throw new Error(`apps/${app}/${HOSTED_ENTRY} is missing`);
   const mode = resolveCronMode(cronMode);
   const dist = join(appDir, 'dist');
-  if (!functionsOnly && !existsSync(join(dist, 'index.html'))) {
+  const apiOnly = isApiOnly(root, app);
+  if (!functionsOnly && !apiOnly && !existsSync(join(dist, 'index.html'))) {
     throw new Error(`apps/${app}/dist/index.html is missing: run the app's \`pnpm build\` first`);
   }
 
@@ -172,11 +180,13 @@ export async function buildFunctions({
 
   const files = { function: outfile, vcConfig };
   if (!functionsOnly) {
-    const staticDir = join(outDir, 'static');
-    cpSync(dist, staticDir, { recursive: true });
+    if (!apiOnly) {
+      const staticDir = join(outDir, 'static');
+      cpSync(dist, staticDir, { recursive: true });
+      files.static = staticDir;
+    }
     const config = join(outDir, 'config.json');
     write(config, `${JSON.stringify(outputConfig({ root, app, cronMode: mode }), null, 2)}\n`);
-    files.static = staticDir;
     files.config = config;
   }
   return {

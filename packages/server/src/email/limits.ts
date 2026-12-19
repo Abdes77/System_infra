@@ -4,7 +4,7 @@
 // not held; 0 (a trial, part 6) holds it. A tenant's limits are read with its billing state
 // applied (`tenantMailLimits`): a trial's offer limits count here as in the request path.
 import { platformApi } from '@erp/db';
-import { tenantAllowance } from '../billing/state.ts';
+import { tenantAllowance } from '../middleware/allowance.ts';
 
 /** At most this many attachments in one message, else the message is `invalid`. */
 export const MAX_ATTACHMENTS = 10;

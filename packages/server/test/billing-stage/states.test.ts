@@ -15,6 +15,7 @@ import { newId } from '@erp/db/id';
 import { createTestTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
+import { runtimeReaderWith } from '../../src/middleware/runtime.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
 import { type TestApp, type TestSession, testApp } from '../../src/testing.ts';
 import { type StripeMock, testPlan } from '../billing/support.ts';
@@ -344,6 +345,37 @@ describe('a trial', () => {
     expect(theirs?.billing.state).toBe('active');
     expect(theirs?.limits).not.toMatchObject({ 'rate.key': OFFER_LIMITS['rate.key'] });
     expect((await reader.get(ws.tenantId))?.billing.state).toBe('trialing');
+  });
+});
+
+describe('the shared reader (middleware/runtime.ts)', () => {
+  // The member API's reader passes `allowanceIn`; the portal's passes no allowance and keeps the
+  // plan's features and limits (T06B merge of main with T20A). Both read `billing_state`, and
+  // both close a tenant whose billing state is `closed` before the job stores it.
+  const planLimits = async (_t: string, r: { limits: Record<string, number> }) => ({ ...r.limits });
+
+  it("without an allowance keeps the plan's features and limits of a trial, with its billing state", async () => {
+    await setPolicy(null);
+    await setState('trialing');
+    const found = await platformApi().tenant_runtime(ws.tenantId);
+    const plain = await runtimeReaderWith(planLimits).get(ws.tenantId);
+    expect(plain?.billing.state).toBe('trialing');
+    expect(plain?.billing.stage).toBe('ok');
+    expect(plain?.features).toEqual(found?.features);
+    expect(plain?.features).toContain('domains.custom');
+    expect(plain?.limits).toEqual(found?.limits);
+    const member = await runtimeReader().get(ws.tenantId);
+    expect(member?.features).not.toContain('domains.custom');
+    expect(member?.limits).toMatchObject(OFFER_LIMITS);
+  });
+
+  it('closes a tenant whose billing state is closed, with or without an allowance', async () => {
+    await setState('closed');
+    expect((await platformApi().tenant_runtime(ws.tenantId))?.status).toBe('active');
+    expect((await runtimeReaderWith(planLimits).get(ws.tenantId))?.status).toBe('closed');
+    expect((await runtimeReader().get(ws.tenantId))?.status).toBe('closed');
+    await setState('active');
+    expect((await runtimeReaderWith(planLimits).get(ws.tenantId))?.status).toBe('active');
   });
 });
 

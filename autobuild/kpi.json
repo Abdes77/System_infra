@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "2052 cases, 0 failed; tenant tables covered 84 of 84; tenant procedures covered 185 of 185; tenant jobs covered 44 of 44"
+    "detail": "2140 cases, 0 failed; tenant tables covered 88 of 88; tenant procedures covered 197 of 197; tenant jobs covered 44 of 44"
   },
   "K2": {
     "value": 100,
@@ -21,7 +21,7 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5109 requests (60/s over 85 s; A 918, B 4191; latency p50 41 ms, p95 2890 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1492 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 210 rows, 0301_record_links 258 rows; migrations held to step 4 and applied under load: platform/0640_billing_plans.sql, platform/0641_billing_state.sql, platform/0642_billing_offers.sql, platform/0643_billing_trial_signup.sql, platform/0644_billing_notices.sql, platform/0645_billing_races.sql, platform/1900_scripts.sql, platform/1901_script_api.sql, tenant/0600_change_feed.sql, tenant/1910_script_invocations.sql (release before: main at a9432d0eab75)"
+    "detail": "0 failed of 5107 requests (60/s over 85 s; A 819, B 4288; latency p50 34 ms, p95 1507 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 93 open request(s) in 905 ms; jobs: 1532 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 210 rows, 0301_record_links 258 rows; migrations held to step 4 and applied under load: platform/0640_billing_plans.sql, platform/0641_billing_state.sql, platform/0642_billing_offers.sql, platform/0643_billing_trial_signup.sql, platform/0644_billing_notices.sql, platform/0645_billing_races.sql, tenant/2000_portal_identities.sql (release before: main at b1021351c59c)"
   },
   "K5": {
     "value": 5.87,
@@ -145,16 +145,16 @@
     "detail": "3599 of 3599 active tenants refreshed in 2 ticks (2 simulated minutes); slowest tick 1 6074.6 ms of its 8000 ms budget (isolation+rules+credits+health); no tick over its budget; isolation check on tick 1: probe 129 ms (part 149.3 ms, 1 database(s)); pages per tick 32/14, rows per tick 3200/1400; configurations: every fleet tenant holds a real published configuration copied from one provisioned by commitVersion, 3599 snapshots carry its version"
   },
   "KB1": {
-    "value": 30.66,
+    "value": 30.72,
     "target": "the new plan's features within 60 s of billing.change and of the webhook",
     "pass": true,
-    "detail": "billing.change -> features 30.66 s, customer.subscription.updated -> features 30.66 s (me.get once a second in another process, its tenant state cached)"
+    "detail": "billing.change -> features 30.65 s, customer.subscription.updated -> features 30.72 s (me.get once a second in another process, its tenant state cached)"
   },
   "KB2": {
     "value": 100,
     "target": "100% of the stage matrix, states, staff matrix and billing-role cases",
     "pass": true,
-    "detail": "418 of 418 cases pass: packages/server/test/billing-stage/states.test.ts 93/93, packages/server/test/billing-stage/matrix.test.ts 19/19, packages/server-admin/test/staff-roles/matrix.test.ts 267/267, packages/server/test/billing/self-service.test.ts 17/17, packages/server/test/billing/checkout-tenant.test.ts 7/7, packages/server/test/isolation/billing.test.ts 15/15; K2: record matrices 100 % + track rows 418/418"
+    "detail": "420 of 420 cases pass: packages/server/test/billing-stage/states.test.ts 95/95, packages/server/test/billing-stage/matrix.test.ts 19/19, packages/server-admin/test/staff-roles/matrix.test.ts 267/267, packages/server/test/billing/self-service.test.ts 17/17, packages/server/test/billing/checkout-tenant.test.ts 7/7, packages/server/test/isolation/billing.test.ts 15/15; K2: record matrices 100 % + track rows 420/420"
   },
   "KB3": {
     "value": {
@@ -168,6 +168,6 @@
     },
     "target": "200 tenants, 50 sweeps, worker killed 5 times: each notice claimed and mailed once, 0 for the past, 0 unsent",
     "pass": true,
-    "detail": "200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 30318 (4 sent, 4 open), 30372 (8 sent, 4 open), 30459 (11 sent, 5 open), 30502 (13 sent, 4 open), 30587 (4 sent, 4 open); 176 notices claimed and 176 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 0 recipients without their mail, 0 mails for notices before the migration (98 notices), 0 left unsent, 0 mails of no claimed notice; card-less trial signup 0.12 s (signup.start, code, signup.verify, hand-off), provisioning 0.08 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside"
+    "detail": "200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 8762 (8 sent, 4 open), 8808 (12 sent, 8 open), 8854 (20 sent, 4 open), 8942 (8 sent, 4 open), 9240 (4 sent, 4 open); 176 notices claimed and 176 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 0 recipients without their mail, 0 mails for notices before the migration (98 notices), 0 left unsent, 0 mails of no claimed notice; card-less trial signup 0.14 s (signup.start, code, signup.verify, hand-off), provisioning 0.1 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside"
   }
 }

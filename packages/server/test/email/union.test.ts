@@ -416,6 +416,9 @@ describe('every caller chooses (T09CS13, design 2.23)', () => {
     // payment or the admins (docs/HOWTO.md "Send email"), platform mail counted for the tenant.
     'packages/server/src/jobs/billing-notice.ts': ['platform:billingNoticeMessage'],
     'packages/server/src/jobs/invitation-email.ts': ['tenant:member'],
+    // T20AS07's portal emails: the sign-in code is platform mail (a trial tenant's portal users
+    // can still sign in); the invitation is tenant mail to someone outside the workspace.
+    'packages/server/src/portal/emails.ts': ['platform:portalCodeMessage', 'tenant:external'],
     // T07A's notification email and daily digest to a member of the workspace (merged after T09C;
     // tenant mail, design part 9, 2.23).
     'packages/server/src/jobs/notifications-deliver.ts': ['tenant:member'],

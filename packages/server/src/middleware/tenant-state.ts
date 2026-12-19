@@ -5,41 +5,14 @@
 // features and takes its offer's limits; a read-only tenant under a policy with
 // `readonly_features` keeps only those and the lock-exempt procedures' features; a tenant whose
 // billing state is `closed` is closed (the request path answers NOT_FOUND) before the job that
-// stores it has run.
-import { platformApi } from '@erp/db';
+// stores it has run. The reader itself is `runtimeReaderWith` (runtime.ts), which the portal API
+// shares.
 import { allowanceIn, tenantLimits } from '../billing/index.ts';
-import { ttlCache } from './cache.ts';
-import type { TenantState } from './context.ts';
+import { RUNTIME_TTL_MS, type RuntimeReader, runtimeReaderWith } from './runtime.ts';
 
-export const RUNTIME_TTL_MS = 30_000;
+export { RUNTIME_TTL_MS, type RuntimeReader };
 
-export interface RuntimeReader {
-  get(tenantId: string): Promise<TenantState | null>;
-}
-
-/** Reads `tenant_runtime` and `billing_state` through `platformApi`; one reader per app. */
+/** The member API's reader: the limits with the subscription's seats, the billing state applied. */
 export function runtimeReader(now?: () => number): RuntimeReader {
-  const cache = ttlCache<TenantState>(RUNTIME_TTL_MS, now);
-  return {
-    async get(tenantId) {
-      const cached = cache.get(tenantId);
-      if (cached) return cached;
-      const found = await platformApi().tenant_runtime(tenantId);
-      if (!found) return null;
-      const [seated, billing] = await Promise.all([
-        tenantLimits(tenantId, found),
-        platformApi().billing_state(tenantId),
-      ]);
-      const allowed = allowanceIn({ features: found.features, limits: seated }, billing);
-      const runtime: TenantState = {
-        ...found,
-        status: billing.state === 'closed' ? 'closed' : found.status,
-        features: allowed.features,
-        limits: allowed.limits,
-        billing,
-      };
-      cache.set(tenantId, runtime);
-      return runtime;
-    },
-  };
+  return runtimeReaderWith(tenantLimits, now, allowanceIn);
 }

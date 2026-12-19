@@ -29,7 +29,7 @@ import {
 } from '../adapters/email.ts';
 import { EmailProviderError, emailProvider } from '../adapters/email-provider.ts';
 import { scrubError } from '../adapters/scrub.ts';
-import { tenantAllowance } from '../billing/state.ts';
+import { tenantAllowance } from '../middleware/allowance.ts';
 import { defaultUsageWriter, type UsageWriter } from '../usage.ts';
 import { addressHash } from './hash.ts';
 import { emailLimit, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS } from './limits.ts';
