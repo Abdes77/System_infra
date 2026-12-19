@@ -14,13 +14,14 @@
 // The portal on the name after the end: the name stays in this process's 30 s resolve cache from
 // the sign-in on it (the job runs in the cron route's process and drops nothing here), as in any
 // process still holding it, so the refusal there is the session read's 401.
-import { type DbTarget, platformApi, processOutbox } from '@erp/db';
+import { type DbTarget, type DueDomain, platformApi, processOutbox } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { grantTenantFeature, withConn } from '@erp/db/testing';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import { outboxHandlers } from '../../src/cron.ts';
 import {
+  DOMAINS_PER_CALL,
   type DomainJobHosting,
   type DomainJobOptions,
   domainRecheckJob,
@@ -428,6 +429,40 @@ describe('an active portal name', () => {
     expect(gone?.subject).toContain('portal address');
     expect(gone?.text).toContain('portal address');
     expect(gone?.text).not.toMatch(/settings/);
+  });
+
+  it('has its own DOMAINS_PER_CALL: a full workspace call leaves the portal names their turn', async () => {
+    // The workspace side has more due names than one call takes (a seam: real rows would need
+    // many workspaces' domains); the portal side is still worked on in the same call.
+    const p1 = await active(a, name('own1'));
+    const p2 = await active(a, name('own2'));
+    const workspaceChecks: string[] = [];
+    const workspaceDue: DueDomain[] = Array.from({ length: DOMAINS_PER_CALL + 1 }, (_, i) => ({
+      hostname: `ws${i}.${run}.example.test`,
+      status: 'active',
+      requestedAt: new Date(Date.now() - DAY),
+      checkedAt: null,
+      failingSince: null,
+    }));
+    await runJob(a, {
+      platform: {
+        domain_due: async () => workspaceDue,
+        domain_check_record: async () => null,
+        domain_deactivate: async () => 0,
+      },
+      hosting: {
+        check: async (hostname) => {
+          workspaceChecks.push(hostname);
+          return { verified: true };
+        },
+        remove: async () => {},
+      },
+    });
+    expect(workspaceChecks).toHaveLength(DOMAINS_PER_CALL);
+    expect([...hosting.checks].sort()).toEqual([p1, p2].sort());
+    expect((await rowOf(a, p1))?.checked_at).toBeInstanceOf(Date);
+    expect((await rowOf(a, p2))?.checked_at).toBeInstanceOf(Date);
+    await clear(a);
   });
 
   it('records nothing on an error of the portal project, its unavailable rule included', async () => {
