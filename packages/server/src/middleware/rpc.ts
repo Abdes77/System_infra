@@ -4,8 +4,8 @@
 // oRPC router with the base context. A procedure with `meta.access: 'lazy'` (only `changes.since`)
 // gets the way to build the access instead of the access (`ctx.buildAccess`). Every procedure of the contract passes through here whether
 // or not a handler exists yet, so a handler written later cannot skip a step.
-import { contract, contractToJson, type ErrorCode, type ProcedureMeta } from '@erp/api-contract';
-import { type BillingStageName, getTenantDb } from '@erp/db';
+import { contract, contractToJson, type ProcedureMeta } from '@erp/api-contract';
+import { getTenantDb } from '@erp/db';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import { ORPCError, type Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
@@ -17,9 +17,13 @@ import { type AppEnv, noGrants, type RequestContext, type TenantState } from './
 import { fail } from './errors.ts';
 import type { ErrorReporter } from './report.ts';
 import { authenticate } from './session.ts';
+import { stageRefusal } from './stage.ts';
 import type { RuntimeReader } from './tenant-state.ts';
 
 export const RPC_PREFIX = '/api/rpc';
+
+// `stageRefusal` lives in stage.ts (it loads no sign-in code); callers keep importing it here.
+export { stageRefusal };
 
 /** The meta of every procedure of the contract by its path (`records/list`). */
 const METAS: ReadonlyMap<string, ProcedureMeta> = new Map(
@@ -81,22 +85,6 @@ export interface RpcDeps {
  */
 function reportable(error: unknown): boolean {
   return !(error instanceof ORPCError) || error.status >= 500;
-}
-
-/**
- * The one decision of the non-payment stage (docs/design/part-01.md 2.5): `shut` refuses every
- * procedure that is not `lockExempt` with `TENANT_LOCKED`; `restricted` (read-only) refuses every
- * procedure that is neither `lockExempt` nor `effect: 'read'` with `TENANT_READ_ONLY`. A procedure
- * without `effect` counts as `change`. `null`: the stage allows the call.
- */
-export function stageRefusal(
-  meta: Pick<ProcedureMeta, 'lockExempt' | 'effect'>,
-  stage: BillingStageName,
-): Extract<ErrorCode, 'TENANT_LOCKED' | 'TENANT_READ_ONLY'> | null {
-  if (meta.lockExempt) return null;
-  if (stage === 'shut') return 'TENANT_LOCKED';
-  if (stage === 'restricted' && (meta.effect ?? 'change') !== 'read') return 'TENANT_READ_ONLY';
-  return null;
 }
 
 /** The procedure path of a request: `/api/rpc/records/list` is `records/list`. */

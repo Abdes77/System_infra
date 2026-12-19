@@ -1697,6 +1697,8 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `workflows` (feature `workflows.core`, any member) | `start` (`workflowId`, `recordId?`, `commandId`; `{ runId }`) |
 | `approvals` (feature `workflows.approvals`, any member) | `list`, `get`, `decide` |
 | `workflowHooks` (feature `workflows.incoming`, grant `config.edit.workflows`) | `list`, `create`, `rotate`, `remove` |
+| `portalSettings` (feature `portal`, grant `manageMembers`) | `get`, `set` (T20AS11, design part 20 4.4: the tenant's customer portal on or off, its title and session limits; `set` is one `commitChange` with a `version` check (0 = no row), shorter limits cut existing sessions and `enabled: false` deletes every portal session and code of the tenant) |
+| `portalUsers` (feature `portal`, grant `manageMembers`) | `list`, `invite`, `update`, `disable`, `enable`, `remove`, `resendInvitation`, `sessionsEnd` (T20AS12, design part 20 2.6, 4.4: the people outside the workspace invited to its customer portal; each write is one `commitChange` whose audit detail and payload `{ portalUserId }` never hold an address; a disabled, removed or re-addressed user loses every session and code in the same transaction; the linked record is read through the caller's own store; the invitation is sent in the request, at most 5 to a user in 24 hours) |
 
 The theme (T04S21, design part 4, 2.11 and 2.12): `brandingOf` (`packages/server/src/branding.ts`)
 gives the host's tenant's name, short name, logo, colours and icons from its published theme
@@ -5958,3 +5960,99 @@ while rows remain.
 - **Measured** (`autobuild/kpi.json`, `docs/KPI_LOG.md`): KL1 the switch under load, 0 failed of
   7,979 requests, no audit row lost or doubled, no event lost, `mismatched` 0; KL2 the p95 of a
   record save on `v2` +4.1 % against `legacy` (target at most +10 %).
+
+## Portals: sign-in and address (track T20A)
+
+Facts from the code and the T20AS DECISIONS lines (design: `docs/design/part-20.md`). Track T20A
+builds the first part of the customer portal: the people outside a workspace sign in on a portal
+address of their own and see who they are. The screens are deferred (`autobuild/UI_DEFERRED.md`, rows T20A).
+
+**Two APIs.** The portal API is `createPortalApp` (`packages/server/src/portal/app.ts`, exported as
+`@erp/server/portal`), a second Hono app beside the member API. It loads nothing of the sign-in
+library, `auth/`, `billing/` or `procedures/` (dependency rule `portal-no-member-path`, and the
+rule `portal-reaches-staff` for staff packages): no member procedure and no `/api/auth/*` route
+exists on it, and the member API never reads the cookie `erp_portal`.
+
+**Request path, in order.** (1) request id `p-<id>` (a sent one is ignored), (2) security headers
+with `x-robots-tag: noindex, nofollow` and `cache-control: private, no-store`, (3) origin check,
+(4) body limit 2 MB, (5) settings refusal (a production `PORTAL_DOMAIN` that `portalDomainProblem()`
+refuses answers on every route, `/api/health` too), (6) build check, (7) the open routes (health),
+(8) `portalHostStage`, (9) `portalStateStage` (the gate), (10) usage (one `usage_add` per request the
+gate let through), (11) the host routes: `GET /api/portal/bootstrap`, `GET /api/portal/logo`, the
+sign-in start, verify and sign-out routes, (12) `/api/rpc/*` through `portalRpcStage`, (13) anything
+else 404. The gate runs before the host routes and before usage (DECISIONS, T20AS04): a refused
+request records no usage. Every stage is mounted on `*`.
+
+**Shared helpers.** `packages/server/src/middleware/common.ts` holds what both APIs use:
+`requestIdStage(make)`, `securityHeadersStage(extra)`, `originStage()`, `bodyLimitStage(maxSizeOf)`
+and `settingsRefusalStage(problemOf)`; `RuntimeReader`, `RUNTIME_TTL_MS` and `runtimeReaderWith` are
+in `middleware/runtime.ts`, `fileAnswer` in `routes/files.ts`. The portal's runtime reader passes the plan's
+limits as they are (a portal has no seats).
+
+**The portal host** (`portal/domain.ts`, `portal/host.ts`). `portalDomain()` is `PORTAL_DOMAIN`
+(trimmed, lower case, no port, no trailing dot) or, when unset, `portal.<tenant domain>`.
+`portalLabelOf(hostname)` returns the one label (letters, digits, hyphens, 1 to 63) directly before
+the portal domain, or null. `resolvePortalHost(hostname)` resolves `<label>.<tenant domain>` through
+`resolveWorkspace` (the frozen `resolveTenant` and the rule that a platform host is never a workspace);
+the preview name (`__tenant`, `x-tenant`) counts only under `previewAllowed()` and only on a portal
+host. The address is derived, never stored. `portalDomainProblem()` (production only) refuses a set
+value that is not a hostname, equals or lies under `APP_DOMAIN` without lying under the tenant domain,
+or has `APP_DOMAIN` or the tenant domain under it. Custom portal domains are T20E.
+
+**The gate** (`portalStateStage`, `portal/state.ts`). Unknown host, tenant not `active`, no feature
+`portal`, no `portal_settings` row or not enabled: `404 NOT_FOUND` on every route, sign-in included.
+Billing stage `shut`: `402 TENANT_LOCKED` on every route except `GET /api/portal/bootstrap`, which
+answers and reports `locked` (the design's `tenant_runtime.locked` is this stage here). The settings
+row is cached 30 s per app; `dropPortalSettings(tenantId)` empties it in every app of the process
+after a write. The stage `restricted` is applied per procedure (`effect: 'change'` answers
+`TENANT_READ_ONLY`).
+
+**Tables** (migration `packages/db/migrations/tenant/2000_portal_identities.sql`; all four with
+`tenant_id` first in the key, `tenant_fn.protect`, and restore kind `keep`, never rewound by a tenant
+restore, `packages/db/src/tenant-tables.ts`): `portal_settings` (on or off, title, `session_hours`,
+`remember_days`; a security setting), `portal_users` (people outside the workspace; personal data
+that must not come back after a removal), `portal_codes` (code hashes) and `portal_sessions`.
+
+**Code flow and session.** The start (`portal/signin.ts`) answers `{ challengeId }` for every address
+and never before the floor `PORTAL_START_MIN_MS` (800 ms); only an `invited` or `active` user of an
+enabled portal gets a six-digit code (`crypto.randomInt`, only the SHA-256 of `<challengeId>:<code>` is
+stored, valid 600 s, 5 tries), within 5 codes per user and 200 per tenant in 60 minutes; the code is
+platform mail sent while the floor is waited for. The verify keeps the same floor, counts every try in
+one `commitChange`, compares in constant time, and on a match marks the code used, makes the user
+`active` and the session. Lock order of every portal write: the `portal_settings` row, the
+`portal_users` row, then codes and sessions. A session is a `portal_sessions` row whose `token_hash`
+is the SHA-256 of a 43-character token held only by the cookie `erp_portal` (host-only, `HttpOnly`,
+`SameSite=Lax`, `Path=/`, `Secure` except plain `http` on localhost, `Max-Age` only for "stay signed
+in" where the tenant offers it). A request reads the session in one query and never writes (no sliding
+renewal). Sign-out deletes the row.
+
+**Portal contract.** `portalContract` (`packages/api-contract/src/portal/`) has `portal.me` and
+`portal.profileSet`; every procedure starts from `portalProcedure({ feature, access, effect })`.
+`portalRpcStage` (`portal/rpc.ts`) runs in this order: unknown path 404, access (`session` reads
+`erp_portal` of this host, else 401; `session-or-link` behaves as `session` until T20D), tenant state
+and feature (404), the billing stage (`restricted` refuses `change`), then the oRPC router
+(`portalRouter` in `portal/procedures.ts`). Only the portal contract is served on a portal host.
+`pnpm contract:export` writes `contract-<date>-<build>-portal.json` beside the tenant and admin
+exports.
+
+**Member procedures** (feature `portal`, grant `manageMembers`, on the member API): `portalSettings.get`
+and `.set`, `portalUsers.list`, `invite`, `update`, `disable`, `enable`, `remove`, `resendInvitation`,
+`sessionsEnd` (procedure table above). Each write is one `commitChange` whose audit detail never holds
+an address; a disabled, removed or re-addressed user loses every session and code in the same
+transaction; switching the portal off deletes every portal session and code of the tenant.
+`tenantPortalUrl(tenantId, path)` builds invitation links.
+
+**Hosting.** `apps/portal` is a third hosting project with an API-only build (no `vite.config.ts`;
+`isApiOnly` in `tools/build/functions.mjs`): `server/hosted.ts` is the function entry, `server/index.ts`
+the local server (`pnpm dev:stack` starts it on port 3102 with `PORTAL_DOMAIN=portal.localhost:3002`).
+The project needs no `TENANT_SECRETS_KEYS`. `deploy-config` and `deploy-build` check it with their own rules.
+
+**Emails** (`portal/emails.ts`). The code mail is platform mail (never held or suppressed, counted as
+`emails_sent` of the portal's tenant); the invitation is tenant mail to someone outside the workspace
+(its log row names the portal user, kind `portal.invitation`, and holds no subject, body, link or code).
+Neither logs an address or a code (`withoutSecrets`). Locally both land in the fake inbox
+(`FAKE_INBOX_DIR`, default `.tmp/inbox`).
+
+**What T20B to T20E add.** T20B: portal roles, permissions and the hash of design 2.13 in
+`permissionsVersion`; T20C: records and actions for portal users; T20D: public links (`session-or-link`);
+T20E: custom portal domains and `HOSTING_PORTAL_PROJECT_ID`. The portal screens come from the owner's mockups.

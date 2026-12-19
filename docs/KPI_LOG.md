@@ -1295,3 +1295,16 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | manual | K3 | list p95 65.6 ms; total 770.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-18 | manual | KL1 | 0 failed of 7858 (6451 during the switch); audit 0 lost, 0 doubled (2358 rows of 2358 writes, 902 rows before the switch); events 0 lost of 2359; mismatched 0; copied 2189, deleted 2189 | target met; pnpm rehearse:logs |
 | 2026-12-18 | manual | KL2 | p95 v2 14.5 ms against legacy 14.1 ms (+2.8 %); p50 v2 10.5 ms, legacy 10.3 ms; 200 saves each, interleaved save by save after 20 untimed, on one database | target met; pnpm kpi:logs |
+| 2026-12-17 | S083 | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 42 ms, p95 2433 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-17 | S083 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 46 ms, p95 1926 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S083 | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 85 ms, p95 2861 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S083 | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 1464 ms, p95 3927 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S083 | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 2395 ms, p95 5005 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | T20AS16a | K3 | list p95 68.4 ms; total 730.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | T20AS16a | K3 vs base | branch median total 664.6 ms, base 609 ms (ratio 1.091); list p95 median 56.4 ms | worse than 0298e911; 3 rounds each; absolute 1000 ms met |
+| 2026-12-18 | T20AS16a | K3 | list p95 61.9 ms; total 716 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-18 | T20AS16a | K3 vs base | branch median total 584.7 ms, base 607.1 ms (ratio 0.963); list p95 median 53 ms | not worse than 0298e911; 3 rounds each; absolute 1000 ms met |
+| 2026-12-18 | S066 | K5 | signup 5.37 s; provisioning 0.98 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 61.2 ms; shell 298.84 kB gzip | target met; visited p95 61.2 ms, hovered p95 50.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | manual | KL1 | 0 failed of 7521 (6274 during the switch); audit 0 lost, 0 doubled (2256 rows of 2256 writes, 802 rows before the switch); events 0 lost of 2257; mismatched 0; copied 2043, deleted 2043 | target met; pnpm rehearse:logs |
+| 2026-12-18 | manual | KL2 | p95 v2 11.6 ms against legacy 12.1 ms (-4.1 %); p50 v2 9.8 ms, legacy 9.7 ms; 200 saves each, interleaved save by save after 20 untimed, on one database | target met; pnpm kpi:logs |

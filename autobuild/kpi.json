@@ -148,12 +148,12 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 audit rows lost or doubled; 0 events lost; mismatched 0",
     "pass": true,
-    "detail": "0 failed of 7858 requests (6451 while the switch ran); audit rows: 0 lost, 0 doubled (902 kept before the switch, 2358 rows of the load's 2358 saves); events: 0 lost, 0 run twice of 2359; mismatched 0; copied 2189, deleted 2189; flag v2"
+    "detail": "0 failed of 7521 requests (6274 while the switch ran); audit rows: 0 lost, 0 doubled (802 kept before the switch, 2256 rows of the load's 2256 saves); events: 0 lost, 0 run twice of 2257; mismatched 0; copied 2043, deleted 2043; flag v2"
   },
   "KL2": {
-    "value": 2.8,
+    "value": -4.1,
     "target": "p95 of a save on v2 at most 10 % above legacy (200 saves each)",
     "pass": true,
-    "detail": "p95 v2 14.5 ms against legacy 14.1 ms (+2.8 %); p50 v2 10.5 ms, legacy 10.3 ms; 200 saves each, interleaved save by save after 20 untimed, on one database"
+    "detail": "p95 v2 11.6 ms against legacy 12.1 ms (-4.1 %); p50 v2 9.8 ms, legacy 9.7 ms; 200 saves each, interleaved save by save after 20 untimed, on one database"
   }
 }

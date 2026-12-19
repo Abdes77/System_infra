@@ -78,6 +78,28 @@ export async function withConn<T>(
   }
 }
 
+/**
+ * Switches `feature` on for one tenant by `platform.tenant_overrides.features`, as the migrator
+ * (the key is inserted into `platform.features` first when no migration filled it). A key that is
+ * already `true` is left as it is, so a repeated call writes nothing. For helpers of other
+ * packages' tests (`seedPortalUser` of `@erp/server/testing`): no source of `packages/server/src`
+ * writes the overrides (TSET attack 3).
+ */
+export async function grantTenantFeature(tenantId: string, feature: string): Promise<void> {
+  await withConn('migrator', 'platform', async (c) => {
+    await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
+      feature,
+    ]);
+    await c.query(
+      `insert into platform.tenant_overrides (tenant_id, features) values ($1::uuid, $2::jsonb)
+       on conflict (tenant_id) do update
+         set features = platform.tenant_overrides.features || $2::jsonb
+         where (platform.tenant_overrides.features ->> $3) is distinct from 'true'`,
+      [tenantId, JSON.stringify({ [feature]: true }), feature],
+    );
+  });
+}
+
 /** The tenant databases of this run: `main` alone, or `main` and `b` under `pnpm test:split`. */
 export function tenantDatabases(): TenantDatabase[] {
   const { tenantUrls } = loadDbEnv('migrator', commandEnv(undefined));
