@@ -92,7 +92,7 @@ test('Settings, Design: a pack and a mode for the workspace, applied at once', a
     await scanBoth(page, 'design-settings');
 
     // A pack of its own: dark with a top bar, at once.
-    await page.getByRole('radio', { name: /Compact dark, top bar/ }).check();
+    await page.getByRole('radio', { name: /Compact dark, top bar/ }).click();
     await expect(page.locator('[data-choice="compact-dark-topbar"]')).toHaveAttribute(
       'data-checked',
       'true',
@@ -124,7 +124,7 @@ test('Settings, Design: a pack and a mode for the workspace, applied at once', a
       'aria-pressed',
       'true',
     );
-    await page.getByRole('radio', { name: /Platform default/ }).check();
+    await page.getByRole('radio', { name: /Platform default/ }).click();
     await expect(page.locator('[data-choice="platform"]')).toHaveAttribute('data-checked', 'true');
     const platform = (stored.data as { platform: string }).platform;
     await expect(root(page)).toHaveAttribute('data-design', platform);

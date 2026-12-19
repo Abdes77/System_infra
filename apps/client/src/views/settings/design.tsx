@@ -82,6 +82,8 @@ export function DesignSettingsPage() {
   // loader put the answer.
   const view = useQuery({ ...viewQuery(), enabled: allowed }, queryClient);
   const [busy, setBusy] = useState(false);
+  // The choice being saved, shown at once; the answer (or a failure) replaces it.
+  const [shown, setShown] = useState<{ pack: string | null; mode: Mode | null } | null>(null);
   const [note, setNote] = useState<'saved' | 'saveFailed' | null>(null);
 
   if (!me.data) return null;
@@ -89,8 +91,12 @@ export function DesignSettingsPage() {
 
   async function save(next: { pack: string | null; mode?: Mode | null }): Promise<void> {
     // A save at a time; the controls stay focusable meanwhile (a disabled control loses focus).
-    if (busy) return;
+    if (busy || !view.data) return;
     setBusy(true);
+    setShown({
+      pack: next.pack,
+      mode: next.mode === undefined ? view.data.mode : next.mode,
+    });
     setNote(null);
     try {
       const answer: Settings = await api.design.settingsSet(next);
@@ -100,12 +106,15 @@ export function DesignSettingsPage() {
       setNote('saveFailed');
     } finally {
       // The branding names the pack and the mode the workspace shows: read it again.
+      setShown(null);
       await queryClient.invalidateQueries({ queryKey: ['branding'] });
       setBusy(false);
     }
   }
 
   const data = view.data;
+  const pack = shown ? shown.pack : (data?.pack ?? null);
+  const mode = shown ? shown.mode : (data?.mode ?? null);
   const describe = (key: string) => {
     const pack = designPack(key);
     return pack
@@ -153,7 +162,7 @@ export function DesignSettingsPage() {
             >
               <Choice
                 value={null}
-                checked={data.pack === null}
+                checked={pack === null}
                 busy={busy}
                 title={t('design.platform')}
                 detail={t('design.platformHelp', {
@@ -167,7 +176,7 @@ export function DesignSettingsPage() {
                 <Choice
                   key={p.key}
                   value={p.key}
-                  checked={data.pack === p.key}
+                  checked={pack === p.key}
                   busy={busy}
                   title={nameOf(p.key)}
                   detail={describe(p.key)}
@@ -192,24 +201,24 @@ export function DesignSettingsPage() {
               data-slot="design-mode"
               className="m-0 flex h-9 min-w-0 gap-0.5 self-start rounded-lg border-0 bg-muted p-1"
             >
-              {([null, 'light', 'dark'] as const).map((mode) => {
-                const on = data.mode === mode;
+              {([null, 'light', 'dark'] as const).map((choice) => {
+                const on = mode === choice;
                 return (
                   <button
-                    key={mode ?? 'own'}
+                    key={choice ?? 'own'}
                     type="button"
-                    data-mode={mode ?? 'own'}
+                    data-mode={choice ?? 'own'}
                     aria-pressed={on}
                     aria-disabled={busy || undefined}
                     onClick={() => {
-                      if (!on) void save({ pack: data.pack, mode });
+                      if (!on) void save({ pack, mode: choice });
                     }}
                     className={cn(
                       'h-7 rounded-md px-3.5 text-[13px] font-semibold outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-disabled:opacity-50',
                       on ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground',
                     )}
                   >
-                    {t(`design.modeChoice.${mode ?? 'own'}`)}
+                    {t(`design.modeChoice.${choice ?? 'own'}`)}
                   </button>
                 );
               })}
