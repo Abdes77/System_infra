@@ -740,7 +740,7 @@
         "T07D"
       ],
       "steps_estimate": 7,
-      "state": "running",
+      "state": "ready",
       "branch": "claude/final-build-t10d",
       "session": "session_01LiNex3aH4TZbjoyyhLcBrw",
       "pr": null,
@@ -759,7 +759,7 @@
         "T02A"
       ],
       "steps_estimate": 10,
-      "state": "ready",
+      "state": "merged",
       "branch": "claude/final-build-t11a",
       "session": "session_01LiNex45w24XDyDwX6oydp4",
       "pr": null,
@@ -847,9 +847,9 @@
         "T11D"
       ],
       "steps_estimate": 15,
-      "state": "external",
+      "state": "running",
       "branch": "claude/final-build-t11f",
-      "session": null,
+      "session": "session_01LiNex2ikmPCHiggKKTfgQa",
       "pr": null,
       "priority": 6,
       "order_before_9dec": 4,
@@ -970,9 +970,9 @@
         "T12A"
       ],
       "steps_estimate": 7,
-      "state": "external",
+      "state": "running",
       "branch": "claude/final-build-t12g",
-      "session": null,
+      "session": "session_01LiNewzi1Zf9fZ1H6g7rnJG",
       "pr": null,
       "priority": 6,
       "order_before_9dec": 4,
