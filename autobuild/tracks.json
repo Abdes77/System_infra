@@ -342,7 +342,7 @@
         "T02A"
       ],
       "steps_estimate": 14,
-      "state": "ready",
+      "state": "merged",
       "branch": "claude/final-build-t06b",
       "session": "session_01LiNex2SeeRDMTCN924mPou",
       "pr": null,
