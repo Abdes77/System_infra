@@ -4,16 +4,7 @@
   "started_at": "2026-12-18T15:10:00Z",
   "runner": "01LiNewzFh32VVS1m3hGSGRa",
   "lean": true,
-  "current": {
-    "id": "T12DS03d",
-    "phase": "review",
-    "attempt": 2,
-    "base": "573f98459b94b6e701ead5ec3e9ff6e397f96db5",
-    "issued": false,
-    "issued_at": "2026-12-19T01:51:19Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T12DS01": {
       "status": "done",
@@ -75,8 +66,12 @@
       "review": "applied"
     },
     "T12DS03d": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-19T02:57:55Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "T12DS04": {
       "status": "todo",
@@ -145,13 +140,5 @@
     "T12DS13"
   ],
   "watchdog": "trig_01UTZDjLYkEHBcJEmeyqDScb",
-  "runner_started_at": "2026-12-18T15:10:04Z",
-  "last_failure": {
-    "id": "T12DS03d",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…ps/admin/test/upgrade-choices.test.ts (10 tests) 13ms\n ✓ |browser| packages/formula/test/registry.test.ts (3 tests) 6ms\n ✓ |browser| packages/builder/test/schema-editor/field-settings.test.ts (24 tests) 8ms\n ✓ |browser| packages/tax/test/imports.test.ts (8 tests) 13ms\n ✓ |node-isolated| tools/perf/test/writes.test.ts (8 tests) 7ms\n ✓ |browser| packages/print/test/blocks/columns.test.ts (4 tests) 13ms\n ✓ |browser| packages/workflow/test/canonical.test.ts (16 tests) 7ms\n ✓ |browser| packages/formula/test/sources.test.ts (3 tests) 7ms\n ✓ |browser| apps/admin/test/staff-catalog.test.ts (36 tests) 7ms\n ✓ |browser| packages/print/test/blocks/pageNumber.test.ts (3 tests) 7ms\n ✓ |browser| packages/einvoice/test/surface.test.ts (4 tests) 6ms\n ✓ |browser| packages/print/test/blocks/value.test.ts (5 tests) 9ms\n ✓ |browser| packages/print/test/blocks/settings-entry.test.ts (3 tests) 6ms\n ✓ |browser| packages/builder/test/forms/expr-org-unit.test.ts (3 tests) 5ms\n ✓ |node-isolated| tools/jobs/test/rebuild.test.ts (2 tests) 6ms\n ✓ |browser| packages/print/test/blocks/spacer.test.ts (3 tests) 6ms\n ✓ |browser| packages/workflow/test/exports.test.ts (3 tests) 6ms\n ✓ |browser| packages/print/test/blocks/needs.test.ts (3 tests) 5ms\n ✓ |browser| packages/einvoice/test/ocr.test.ts (8 tests) 5ms\n ✓ |node-isolated| tools/rehearse/test/tenant-restore.test.ts (5 tests) 5ms\n ✓ |browser| packages/regions/test/read.test.ts (3 tests) 5ms\n ✓ |node-isolated| tools/fx/test/load-timeout.test.ts (1 test) 5ms",
-    "log": "autobuild/logs/T12DS03d.build.1.log",
-    "at": "2026-12-19T01:51:19Z"
-  }
+  "runner_started_at": "2026-12-18T15:10:04Z"
 }
