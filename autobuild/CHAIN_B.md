@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-19 08:58: All 11 track sessions confirmed paused with their work pushed. Heads: T06C d89f4bd6 (ready, gate to be re-run); T11E 21d56a1d (11/12, docs left); T20E b6738037 (7/7, e2e and PR left); T13F 19f9ac99 (4 done, acceptance wip); T11F 50106118 (3/18); T12D 018f9cf6 (10/19); T13D f5ffcb14 (2/12, S03a wip); T13E ba5bd3d1 (5/10, S05 at rescue on time only); T12G (S01a done, S02 wip); T21C 37f76a68 (S01 done, S02a time-only block skipped 15 steps, to be re-planned); T12E (0/22, S01 timed out 3 times at 1,540 to 1,700 s). On resume, steps that fail only on time close under the owner rule of 18 Dec.
+
 - 2026-12-19 08:52: OWNER: pause everything until Thursday 24 Dec 21:00 GMT. Chain B stopped the T06C clean-copy gate (PR #71, 1acbde86; to be re-run on resume). It turned off its own hourly check-in and the 11 track check-ins, and told the 11 running track sessions (T06C, T12D, T11E, T20E, T13D, T13E, T13F, T11F, T12G, T21C, T12E) to stop their agents, push their work, run ab.mjs pause and wait. The resume message is scheduled for 2026-12-24 21:00 GMT (trig_01E7rdAJe1im2HdTtNUJ5vKy). It re-enables the check-ins, resumes the tracks, and re-gates T06C. Chain A runs in another account and is not paused by chain B.
 
 - 2026-12-19 06:56: T06B merged (PR #79, d8a84cbb; verify 918 s; the container restart killed e2e once, and the re-run in the same copy took 2,081 s). T06C (ready at f4ceb62e) conflicts with T06B in code and frozen tenancy.md (db/src/contract.ts, portal/app.ts), so it merges main itself, with an independent review. No track is newly startable: T06D, T09F and T20C wait on T06C.
