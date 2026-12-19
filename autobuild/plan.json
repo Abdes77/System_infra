@@ -284,13 +284,13 @@
       ]
     },
     {
-      "id": "T21CS02",
+      "id": "T21CS02a",
       "title": "erp-device version 2, the offline key, wrap, the stamp and the window",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The key that opens a copy without the server and the upgrade of a database holding real users' copies: judgment on Web Crypto, IndexedDB upgrades and the clock guard, so opus at high, independently reviewed on opus in place of fable.",
+      "why": "The key that opens a copy without the server and the upgrade of a database holding real users' copies: judgment on Web Crypto, IndexedDB upgrades and the clock guard, so opus at high, independently reviewed on opus in place of fable. Re-run of T21CS02 unchanged: its four gates failed only because pnpm verify passed the 1,000 s limit on this machine (owner rule of 18 December 2026).",
       "depends_on": [
         "T21CS01"
       ],
@@ -426,7 +426,7 @@
       "effort": "high",
       "why": "An adapter of a fixed interface (T21A's QueueStorage, whose memory implementation and tests are the reference) with sealing helpers T21CS02 made; the brief fixes every decision and the test list, and an opus reviewer checks atomicity and sealing.",
       "depends_on": [
-        "T21CS02"
+        "T21CS02a"
       ],
       "covers": [
         "Q21.36"
@@ -552,7 +552,7 @@
       "effort": "high",
       "why": "Changes the four reads every block uses, with an order of fall-backs, TanStack Query network modes and a select that must keep the cache to server answers; judgment across the data layer, so opus at high with an opus review.",
       "depends_on": [
-        "T21CS02"
+        "T21CS02a"
       ],
       "covers": [
         "Q21.39",
@@ -946,7 +946,7 @@
       "effort": "high",
       "why": "Paging, chunking and sealing against interfaces T21CS02 fixed and a brief that names every rule (digests, cap, deletion); the test list is explicit and an opus reviewer checks sealing, stripping and atomic replacement, so sonnet at high.",
       "depends_on": [
-        "T21CS02",
+        "T21CS02a",
         "T21CS04"
       ],
       "covers": [
@@ -1207,7 +1207,7 @@
       "effort": "high",
       "why": "Extends T13A's boot so a copy shows without the server, within the window and the clock guard: a sign-in-like decision, so opus at high with an independent opus review in place of fable.",
       "depends_on": [
-        "T21CS02"
+        "T21CS02a"
       ],
       "covers": [
         "Q21.44"

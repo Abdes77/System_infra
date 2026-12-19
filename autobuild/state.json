@@ -19,7 +19,8 @@
     },
     "T21CS02": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 4,
+      "rescued": true
     },
     "T21CS03": {
       "status": "todo",
@@ -84,11 +85,16 @@
     "T21CS16": {
       "status": "todo",
       "attempts": 0
+    },
+    "T21CS02a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
     "T21CS01",
-    "T21CS02",
+    "T21CS02a",
     "T21CS03",
     "T21CS04",
     "T21CS05",
@@ -107,5 +113,13 @@
     "T21CS16"
   ],
   "watchdog": "trig_01DmxXFSNCK2bLoFfZbWES6L",
-  "runner_started_at": "2026-12-19T03:15:48Z"
+  "runner_started_at": "2026-12-19T03:15:48Z",
+  "last_failure": {
+    "id": "T21CS02",
+    "phase": "build",
+    "attempt": 4,
+    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…s) 40ms\n ✓ |node-isolated| tools/perf/test/warm.test.ts (3 tests) 35ms\n ✓ |node-isolated| packages/permissions/test/contract/policy.test.ts (19 tests) 22ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |browser| packages/runtime/test/data/storage.test.tsx (2 tests) 54ms\n ✓ |browser| packages/builder/test/store/edit-after-save.test.tsx (2 tests) 30ms\n ✓ |browser| packages/runtime/test/feed-tabs.test.ts (15 tests) 34ms\n ✓ |node-isolated| packages/server/test/billing/environment.test.ts (9 tests) 42ms\n ✓ |browser| packages/builder/test/store/stale-load.test.tsx (2 tests) 35ms\n ✓ |browser| packages/settings-registry/test/resolve.test.ts (45 tests) 49ms\n ✓ |browser| packages/runtime/test/data/ask.test.tsx (3 tests) 44ms\n ✓ |browser| packages/ai-evals/test/customer.test.ts (14 tests) 29ms\n ✓ |node-isolated| packages/server/test/domains/hosting.test.ts (10 tests) 33ms\n ✓ |node-isolated| packages/permissions/test/policy-via.test.ts (23 tests) 38ms\n ✓ |browser| packages/runtime/test/offline/overlay.test.ts (26 tests) 22ms\n ✓ |browser| packages/print/test/report/compare.test.ts (19 tests) 32ms\n ✓ |browser| packages/settings-registry/test/fields.test.ts (50 tests) 25ms\n ✓ |node-isolated| packages/permissions/test/intersect.test.ts (14 tests) 25ms\n ✓ |browser| packages/print/test/blocks/lines.test.ts (16 tests) 36ms\n ✓ |browser| packages/regions/test/keys.test.ts (16 tests) 32ms\n ✓ |browser| packages/blocks/test/calendar/model.test.ts (46 tests) 36ms",
+    "log": "autobuild/logs/T21CS02.build.4.log",
+    "at": "2026-12-19T06:53:01Z"
+  }
 }
