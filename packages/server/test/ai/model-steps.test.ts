@@ -310,6 +310,35 @@ describe('the scripted stand-in of a task', () => {
     expect(result.tokens).toBe(result.usage.input + result.usage.output);
   });
 
+  it('calls no tool on the last step: a scripted tool call there gives the step text only', async () => {
+    setMockFixtures([
+      {
+        match: 'keep doubling',
+        steps: [0, 1, 2, 3].map((n) => ({
+          text: `Step ${n}.`,
+          toolCalls: [{ name: 'double', input: { n } }],
+        })),
+      },
+    ]);
+    const ran: number[] = [];
+    const turns: ModelTurn[] = [];
+    const result = await runModelSteps({
+      task: 'builder.propose',
+      system: 's',
+      messages: ask('Keep doubling.'),
+      tools: doubler(ran),
+      maxSteps: 2,
+      onStep: (turn) => turns.push(turn),
+    });
+    expect(ran).toEqual([0]);
+    expect(result).toMatchObject({ text: 'Step 1.', steps: 2, stop: 'end' });
+    expect(result.toolCalls).toHaveLength(1);
+    expect(turns.map((t) => [t.stop, t.toolCalls.length])).toEqual([
+      ['tool_use', 1],
+      ['end', 0],
+    ]);
+  });
+
   it('returns an invalid tool input to the model as a tool error, without running execute', async () => {
     setMockFixtures([
       {

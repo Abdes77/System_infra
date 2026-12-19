@@ -1000,6 +1000,19 @@ function standInResult(turn: ModelTurn): StandInResult {
   };
 }
 
+/** A replayed turn on a step that may not call a tool: its text only, its output re-estimated. */
+function withoutToolCalls(turn: ModelTurn): ModelTurn {
+  if (turn.toolCalls.length === 0) return turn;
+  const usage: ModelUsage = { ...turn.usage, output: estimateTokens(turn.text) };
+  return {
+    ...turn,
+    toolCalls: [],
+    usage,
+    tokens: usage.input + usage.output,
+    stop: 'end',
+  };
+}
+
 /**
  * The no-key model: the SDK's mock language model, no network. Without `scripted` (a run without a
  * task) it answers the last text of the matching fixture and never calls a tool. With it (a run of
@@ -1015,7 +1028,10 @@ function standInModel(scripted?: { route: AiRoute; attempt: Attempt }): Language
       doGenerate: async (options): Promise<StandInResult> => {
         const { system, messages } = promptConversation(options.prompt);
         const request: TurnRequest = { system, messages, tools: {}, textOnly: false, steps: true };
-        return standInResult(mockTurn(request, scripted.route, scripted.attempt));
+        const turn = mockTurn(request, scripted.route, scripted.attempt);
+        // The last step may not call a tool (`toolChoice: 'none'`): as a live model, the stand-in
+        // then answers the step's text only, never a tool call the SDK would reject.
+        return standInResult(options.toolChoice?.type === 'none' ? withoutToolCalls(turn) : turn);
       },
     });
   }
