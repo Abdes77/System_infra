@@ -300,7 +300,7 @@
         "T01A"
       ],
       "steps_estimate": 16,
-      "state": "ready",
+      "state": "merged",
       "branch": "claude/final-build-t05",
       "session": "session_01LiNex3uxz24tnDYcJnwiMn",
       "pr": null,
@@ -931,9 +931,9 @@
         "T12B"
       ],
       "steps_estimate": 19,
-      "state": "external",
+      "state": "running",
       "branch": "claude/final-build-t12e",
-      "session": null,
+      "session": "session_01LiNex1LzZEuNPCRkYYedHB",
       "pr": null,
       "priority": 4,
       "order_before_9dec": 2,
