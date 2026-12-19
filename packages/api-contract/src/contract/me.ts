@@ -4,6 +4,9 @@ import { procedure } from '../meta.ts';
 import { grantsSchema, resolvedRoleSchema } from '../schemas/config.ts';
 import { billingStageSchema, billingStateNameSchema } from './billing.ts';
 
+/** The navigation a device class shows: the side menu, the bottom bar, or both. */
+export const navigationModeSchema = z.enum(['side', 'bottom', 'both']);
+
 export const meSchema = z.object({
   user: z.object({ id: z.string(), email: z.string(), name: z.string() }),
   tenant: z.object({ id: z.string(), name: z.string(), subdomain: z.string() }),
@@ -59,6 +62,11 @@ export const meSchema = z.object({
   inbox: z.object({ unread: z.number().int() }).optional(),
   /** With the feature `workflows.approvals`: the caller's open approvals, counted up to 100. */
   approvals: z.object({ open: z.number().int() }).optional(),
+  /**
+   * With the feature `settings.module`: the navigation the caller sees on a desktop and on a phone
+   * (the settings `shell.navigation.*`; a choice stored for the member comes first).
+   */
+  navigation: z.object({ desktop: navigationModeSchema, mobile: navigationModeSchema }).optional(),
 });
 
 export const me = {
