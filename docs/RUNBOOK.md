@@ -1832,3 +1832,44 @@ mail provider's log for the platform sender, not the tenant's `email_messages`. 
 the user `invited` or `active` and the address exactly the invited one. After 5 codes in an hour wait.
 The invitation is tenant mail: see the tenant's mail log (kind `portal.invitation`); `resendInvitation`
 sends again. Locally both are files in the fake inbox (`FAKE_INBOX_DIR`, default `.tmp/inbox`).
+
+## Custom portal domains (track T20E)
+
+A tenant's portal can answer on a hostname of its own (for example `portal.acme.example`) besides
+`<workspace>.<PORTAL_DOMAIN>`. The page for it is deferred, so the tenant's admin uses the procedures.
+
+**Switch it on.** Staff switch the feature `portal.domains` on for the tenant (admin app, or
+`overrides.setFeature` with `{ tenantId, key: "portal.domains", enabled: true }`, permission `plans.write`);
+the tenant needs `portal` on too. Set `HOSTING_PORTAL_PROJECT_ID` (the portal project's id) on the client
+project; without it, in production or with `HOSTING_API_TOKEN` set, `portalDomains.request` and `.verify`
+answer `NOT_FOUND`.
+
+**What the tenant's admin does** (grant `customize`; the same two DNS steps as for the workspace's own domain):
+(1) `portalDomains.request` with the hostname; the answer holds the DNS record to create; (2) create that
+record at the DNS provider, then call `portalDomains.verify` until the name is active. `portalDomains.list`
+shows the names and their state.
+
+**What the job does.** `domain-recheck` (hourly cron, after the workspace names) works on tenants that have
+`portal.domains` only. A pending name expires after 7 days; an active name is checked about hourly; the first
+failure of an hour or more sends a warning; 48 hours of failing without a break deactivates the name. A check
+that fails because the hosting itself errs records nothing. Expiry and deactivation end the name's portal
+sessions.
+
+**Remove a name by hand.** `portalDomains.remove` (tenant admin, or staff acting for the tenant) removes it
+from the platform, the portal project and the sessions made on it. If that does not work: as the migrator,
+`select platform_api.portal_domain_deactivate(<tenant id>, '<hostname>');`, remove the name from the portal
+project's domains, then delete the tenant's sessions of that host: `delete from tenant.portal_sessions where
+tenant_id = <tenant id> and host = '<hostname>'` (through the tenant's database). A removed name may still
+answer for up to 30 s in another process (the resolve cache is per process); its sessions are already gone,
+so nobody stays signed in on it. A session works only on the host it was made on: a cookie of the default
+portal host does not open the custom name and the reverse.
+
+**The warning emails** go to the tenant's admins and say "portal address": that a pending name expired
+(7 days), that an active name no longer points at the portal (failing, with the 48-hour limit), and that it
+was disconnected (48 hours). They are the workspace emails of the same three events with `scope: 'portal'`.
+
+**A name does not verify.** Check (1) the DNS record is exactly the one `portalDomains.request` returned and
+has spread; (2) the name is listed among the domains of the portal project at the hosting provider (and not on
+the client project: one name lives on one project); (3) `HOSTING_PORTAL_PROJECT_ID` is the portal project's
+id, not the client project's (the code cannot tell); (4) the tenant still has `portal.domains` (the job skips
+tenants without it). The provider's side of a second project of the same team is from memory, not verified.

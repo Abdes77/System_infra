@@ -82,7 +82,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 
 | Suite | Command | Result | Seconds | What it covers |
 | --- | --- | --- | --- | --- |
-| verify | `pnpm verify` | pass | 180.2 | typecheck, lint, the 24 registered checks, every fast test (no test is pending) |
+| verify | `pnpm verify` | fail | 1001.1 | typecheck, lint, the registered checks, every fast test; in the T20E acceptance run it stopped at its 1,000 s limit on the 4-CPU build machine (limit never raised; the whole suite passes in two halves, 1,208 files, 0 failed) |
 | test:e2e | `pnpm test:e2e` | pass | 587.4 | the browser suite of the client and admin apps, extras included: 96 passed, 0 failed, 0 flaky, 0 skipped |
 | test:a11y | `pnpm test:a11y` | pass | 77.1 | accessibility scan of the main screens (R27): 13 passed, 0 failed, 0 flaky, 0 skipped (the search box was repaired in track T00) |
 | test:pwa | `pnpm test:pwa` | pass | 20 | installability, offline shell, service worker rules (R25, R45) |
@@ -149,6 +149,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | records:index-plan | `pnpm test packages/records/test/index-plan.test.ts` | pass | 30.1 | KD: `list` with the record index returns what it returns with `RECORD_INDEX=off` (track T01B) |
 | portal:signin | `pnpm test packages/server/test/portal/signin.test.ts` | pass | 11.6 | KP2: the sign-in by emailed code (start, verify, sign-out, floor, throttles, session cookie) |
 | portal:containment | `pnpm test packages/server/test/portal/containment.test.ts` | pass | 8.1 | KP1: a portal user is never a member, a portal cookie never opens the member API or another tenant's portal |
+| portal:domains | `pnpm test packages/db/test/portal-domains.test.ts packages/server/test/portal/custom-host.test.ts packages/server/test/procedures/portal-domains.test.ts packages/server/test/domains/portal-rules.test.ts` | pass | 8.5 | T20E: one hostname in one table also under concurrency, the custom path of the portal host and its 30 s cache, `portalDomains.*` with the hosting mock's two projects, the 7-day expiry and the 48-hour deactivation of the portal path with their session removal |
 | script-sandbox:compile | `pnpm test packages/script-sandbox/test/compile.test.ts` | pass | 3 | the script compiler: 57 cases, every refusal code and its line and column (track T19A) |
 | script-sandbox:limits | `pnpm test packages/script-sandbox/test/local.test.ts packages/script-sandbox/test/config.test.ts` | pass | 6.1 | run limits and the local stand-in: 53 cases (CPU, wall clock, calls, output, memory, logs, configuration) (track T19A) |
 
@@ -3412,3 +3413,22 @@ Track T20A built the first part of the customer portal: the portal API on its ow
 Suites of this track: `portal:signin` pass 11.6 s and `portal:containment` pass 8.1 s (rows in "Suites"); `test:e2e` pass (184 passed, 2036.9 s), `test:a11y` pass 369.3 s, `verify` pass 931 s.
 
 Deferred: the portal screens (sign-in, home, profile), the settings page `/settings/portal` and the browser suites for them (rows T20A of `autobuild/UI_DEFERRED.md`; KP5 with them). Not verified: the provider details of the wildcard portal domain (`docs/HUMAN_TODO.md`, "Portals"), and the live code email (`pnpm test:live portal`, skipped without keys). Reviews by Fable (second looks) are owed for T20AS02, T20AS08, T20AS09, T20AS10, T20AS11, T20AS12, T20AS14 and T20AS15 (their reports, "Fable owed").
+
+## Final build, track T20E
+
+Track T20E let a tenant's portal answer on a hostname of its own: `platform.portal_domains` and six platform functions (migration `2002`, the provisioning lock `2003`), the custom path of `resolvePortalHost` with its 30 s per-process cache, the host-bound portal session, the portal hosting project (`HOSTING_PORTAL_PROJECT_ID`), `portalDomains.list`, `.request`, `.verify` and `.remove` (feature `portal.domains`, grant `customize`), the portal path of the job `domain-recheck` and its emails. "Custom portal domains (track T20E)" in `docs/ARCHITECTURE.md` describes the code, `docs/RUNBOOK.md` the operation, `docs/THREAT_MODEL.md` rows PD-1 to PD-9 the risks. Readings are from the gate's run of T20ES05 (`docs/acceptance/suites.json`, `docs/acceptance/k3-vs-base.json`, `autobuild/kpi.json`).
+
+| KPI | Target | Reading (start to now) | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks; the four member procedures and six platform functions covered; the T20E cases | 2108 cases, 0 failed; tenant tables 88 of 88, procedures 196 of 196, jobs 43 of 43 | pass |
+| K2 | 100 % | 12974 of 12974 | pass |
+| K3 | not worse than the start (list p95 <= 300 ms, total <= 1000 ms) | branch median grouped total 529.7 ms against base 531 ms, list p95 42 ms against 42.6 ms (`docs/acceptance/k3-vs-base.json`) | pass |
+| K4 | 0 failed of >= 5000 | 0 failed of 5107 (migration under load, 0 jobs lost or run twice) | pass |
+| K5 | not worse (signup <= 60 s, provisioning <= 5 s) | signup 5.87 s to 5.62 s; provisioning 3.13 s | pass |
+| K6 | not worse (shell <= 350 kB, navigation p95 <= 150 ms) | shell 307.46 kB to 307.48 kB; navigation p95 56.1 ms | pass |
+| K7 | not worse (100 % of fixtures) | 100 % to 100 % (69 of 69) | pass |
+| KDEP1 | every app with a `vercel.json` builds and answers | passed in the gate (`deploy-build.mjs --kpi`) | pass |
+
+Suites of this track: `portal:domains` pass 8.5 s and `portal:containment` pass 7.5 s (rows in "Suites"); `check:selftest` pass 27.6 s, `frozen:reviewed` and `e2e-gate:reviewed` pass, `kpi:k1` pass 165.2 s, `kpi:k2` pass 58.1 s, `kpi:k4` pass 183.3 s, `test:a11y` pass (29 passed, 357.3 s), `test:e2e` pass (184 passed, 1960.9 s). `verify` is recorded `fail` at 1001.1 s: it stopped at its 1,000 s limit with no test failed, the limit was not raised, and the whole suite passes in two halves (1,208 files, 0 failed). The "Suites" row of `verify` was changed to say so, because `report.mjs` requires the result of `docs/acceptance/suites.json`.
+
+Deferred: the settings page `settings/portal-domain`, its browser suite `e2e/portal/domain.spec.ts` and its accessibility case (the T20E row of `autobuild/UI_DEFERRED.md`; the procedures are proven by API-level tests with the hosting mock). Not verified: the provider's handling of a custom name on a second project of the same team (`docs/HUMAN_TODO.md`, "Portals", line 4), and `HOSTING_PORTAL_PROJECT_ID` against the real provider. Reviews by Fable (second looks) are owed for T20ES01, T20ES02, T20ES03a, T20ES03b and T20ES04 (their reports, "Fable owed").
