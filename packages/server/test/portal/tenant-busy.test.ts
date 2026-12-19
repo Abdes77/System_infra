@@ -165,6 +165,56 @@ describe('the cap on database work on the portal API', () => {
     expect(report).not.toHaveBeenCalled();
   });
 
+  it("the cap follows the billing state: a trial offer's db.concurrent and limits.enforce hold", async () => {
+    // T06C merge review (T06B): the gate sets the cap from the limits of `portalRuntimeReader`,
+    // which applies the billing state as the member API does (`allowanceIn`), so a trial's offer
+    // limits are the cap's, not the plan's.
+    const { tenantId, host, session } = await portalWith({});
+    const offer = newId();
+    await withConn('migrator', 'platform', async (c) => {
+      const [plan] = (await c.query('select plan_key from platform.tenants where id = $1::uuid', [
+        tenantId,
+      ])) as { plan_key: string }[];
+      await c.query(
+        `insert into platform.trial_offers (id, scope, code, plan_key, days, card_required, limits,
+           created_by)
+         values ($1::uuid, 'campaign', $2, $3, 14, false, $4::jsonb, $5::uuid)`,
+        [
+          offer,
+          `pb-${offer.slice(-12)}`,
+          plan?.plan_key,
+          JSON.stringify({ 'db.concurrent': 1, 'limits.enforce': 1 }),
+          newId(),
+        ],
+      );
+      await c.query(
+        `insert into platform.tenant_billing (tenant_id, trial_ends_at, trial_offer_id, updated_at)
+         values ($1::uuid, now() + interval '10 days', $2::uuid, now())
+         on conflict (tenant_id) do update
+           set trial_ends_at = now() + interval '10 days', trial_offer_id = $2::uuid,
+               updated_at = now()`,
+        [tenantId, offer],
+      );
+    });
+    const app = portalApp();
+    const client = app.as(session, host);
+    expect((await client.call('portal.me')).status).toBe(200);
+    const held = await hold(tenantId);
+    const busy = await client.call('portal.me');
+    await held.release();
+    expect(busy.status).toBe(429);
+    expect(busy.data).toMatchObject({ code: 'TENANT_BUSY', data: { retryAfterSeconds: 1 } });
+    expect(tenantWorkInUse(tenantId)).toBe(0);
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query(
+        `update platform.tenant_billing set trial_ends_at = null, trial_offer_id = null
+          where tenant_id = $1::uuid`,
+        [tenantId],
+      );
+      await c.query('delete from platform.trial_offers where id = $1::uuid', [offer]);
+    });
+  });
+
   it("the cap is the tenant's own: its limits.enforce 0 is kept although LIMITS_ENFORCE is 1", async () => {
     const { tenantId, host, session } = await portalWith({ 'limits.enforce': 0 });
     vi.stubEnv('LIMITS_ENFORCE', '1');

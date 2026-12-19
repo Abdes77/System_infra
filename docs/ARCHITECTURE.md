@@ -6421,9 +6421,10 @@ rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limi
   back once. Above `db.concurrent` in `enforce` a transaction waits in order of arrival up to
   `TENANT_WORK_WAIT_MS` (2 s), then throws `TenantBusyError` (`429 TENANT_BUSY`, `Retry-After: 1`,
   never reported as a 500); in `observe` it never waits and counts one "over". The state lives on
-  `globalThis` under a `Symbol.for` key. The job runner sets the cap from `tenant_runtime`, a refused
-  run is queued again after `retryAfterSeconds` without using an attempt, and the `afterRun` hook
-  writes `over.db.concurrent` for jobs.
+  `globalThis` under a `Symbol.for` key. The job runner sets the cap from `tenant_runtime` (the
+  plan's and override's limits, without a trial offer's), a refused run is queued again after
+  `retryAfterSeconds` without using an attempt, and the `afterRun` hook writes
+  `over.db.concurrent` for jobs.
 - **The front door** (T06CS11a, for KL1). `packages/server/src/limits/front-door.ts`, one per app,
   for `/api/rpc/*` of a tenant host: a cap on the tenant's requests in flight in the process, with no
   key of its own. The cap is the tenant's `db.concurrent`, except for a tenant pressing past it (a
@@ -6465,8 +6466,10 @@ rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limi
   (`tools/checks/quota-sites.mjs`) fails when a listed procedure lacks its meta.
 - **`limits.measure`.** The job `packages/server/src/jobs/limits-measure.ts` (queue `bulk`, feature
   `core`) runs every 900 s per tenant; for a tenant with a value for `records.count` or
-  `storage.bytes` it writes today's `seats`, `records` and `storage_bytes` through
-  `measureTenantUsage`, the same function as the daily sweep (`usage-sweep.ts`).
+  `storage.bytes` (its limits with the billing state applied, `tenantAllowance`, so a trial offer's
+  quota counts as the request path's quotas read it) it writes today's `seats`, `records` and
+  `storage_bytes` through `measureTenantUsage`, the same function as the daily sweep
+  (`usage-sweep.ts`).
 - **The import.** `records.importStart` checks what `records.importCsv` checks (role, 5 MB, header;
   the columns of computed fields are dropped as in `importCsv`), refuses above `import.rows`
   (`too_many_rows`, in both modes), checks `records.count` with the rows that would create a record,

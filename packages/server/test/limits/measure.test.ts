@@ -135,6 +135,48 @@ describe('limits.measure', () => {
     expect(await usage(plain.tenantId, day)).toEqual({});
   });
 
+  it("a trial offer's records.count makes it measure, as the request path reads the trial's limits", async () => {
+    // T06C merge review (T06B): the request path's quotas read the limits with the billing state
+    // applied (`allowanceIn`), so a quota only the trial offer gives must be measured every 15
+    // minutes too, not once a day by the sweep.
+    const t = await tenantWithData(1);
+    const offer = newId();
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query(
+        `insert into platform.trial_offers (id, scope, code, plan_key, days, card_required, limits,
+           created_by)
+         values ($1::uuid, 'campaign', $2, 'standard', 14, false, $3::jsonb, $4::uuid)`,
+        [offer, `lm-${offer.slice(-12)}`, JSON.stringify({ 'records.count': 50 }), newId()],
+      );
+      await c.query(
+        `insert into platform.tenant_billing (tenant_id, trial_ends_at, trial_offer_id, updated_at)
+         values ($1::uuid, now() + interval '10 days', $2::uuid, now())
+         on conflict (tenant_id) do update
+           set trial_ends_at = now() + interval '10 days', trial_offer_id = $2::uuid,
+               updated_at = now()`,
+        [t.tenantId, offer],
+      );
+    });
+    try {
+      expect((await platformApi().billing_state(t.tenantId)).state).toBe('trialing');
+      const raw = await platformApi().tenant_runtime(t.tenantId);
+      expect(measuresFor(raw?.limits ?? {})).toBe(false);
+      const day = '2031-05-10';
+      const now = () => new Date(`${day}T10:00:00Z`);
+      expect(await measureLimits({ tenantId: t.tenantId }, { ...options, now })).toBe(true);
+      expect(await usage(t.tenantId, day)).toEqual({ seats: 2, records: 1, storage_bytes: 25 });
+    } finally {
+      await withConn('migrator', 'platform', async (c) => {
+        await c.query(
+          `update platform.tenant_billing set trial_ends_at = null, trial_offer_id = null
+            where tenant_id = $1::uuid`,
+          [t.tenantId],
+        );
+        await c.query('delete from platform.trial_offers where id = $1::uuid', [offer]);
+      });
+    }
+  });
+
   it('a storage.bytes quota alone makes it measure', async () => {
     await setOverride(plain.tenantId, { 'storage.bytes': 10_737_418_240 });
     const day = '2031-05-09';
