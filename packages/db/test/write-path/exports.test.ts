@@ -33,6 +33,9 @@ const opensTransactions = /\.begin\(|\.unsafe\(|\bpostgres\(|\.reserve\(/;
 // Every function the entry point exports today.
 const ENTRY_FUNCTIONS = [
   'assertSafeDbRole',
+  // T11FS02 (part 11, 2.16): one fixed select of the given transaction's tenant on audit_log_v2;
+  // opens nothing.
+  'auditPartRows',
   'authDb',
   // T06AS03 (part 6, 2.2): raises a tenant's feed epoch through one commitChange as the migrator.
   'bumpFeedEpoch',

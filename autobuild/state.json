@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-19T02:22:56Z",
   "runner": "01LiNex2ikmPCHiggKKTfgQa",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T11FS02a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "144f37bcb7d851eeb9568d0710a0162c54e98e27",
+    "issued": false,
+    "issued_at": "2026-12-19T07:23:20Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T11FS01": {
       "status": "done",
@@ -85,7 +94,7 @@
     },
     "T11FS02a": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescue_child": true,
       "corrected": 1
     }
@@ -119,6 +128,5 @@
     "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…✓ waits at most START_BLOCKS_WAIT_MS for code that does not come 340ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/config/test/integration/crm-roles.test.ts (5 tests) 325ms\n ✓ |browser| packages/builder/test/access/access.test.tsx (8 tests) 430ms\nstdout | packages/server-admin/test/fleet/tick.test.ts > the admin cron route > runs the tick also without the dispatch URL and answers its summary\nlifecycle.parts {\"database\":\"dbflt3f708876aa\",\"skipped\":\"no admin connection is configured\"}\n\nstdout | packages/server-admin/test/fleet/tick.test.ts > the admin cron route > runs the tick also without the dispatch URL and answers its summary\nlifecycle.parts {\"database\":\"rgflt3f708876aa\",\"skipped\":\"no admin connection is configured\"}\n\n ✓ |node-isolated| packages/server-admin/test/fleet/tick.test.ts (16 tests) 434ms\n ✓ |browser| packages/formula/test/parse.test.ts (32 tests) 393ms\n ✓ |browser| packages/runtime/test/render/prefetch.test.tsx (5 tests) 500ms\n ✓ |node-isolated| packages/permissions/test/policy-vars.test.ts (31 tests) 372ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |browser| packages/ui/test/app-shell-layout.test.tsx (9 tests) 395ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server-admin/test/fleet/procedures.test.ts (9 tests) 433ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />",
     "log": "autobuild/logs/T11FS02a.build.2.log",
     "at": "2026-12-19T07:21:35Z"
-  },
-  "reason": "plan change: gate verify replaced by the builder's verify result (owner rule 18 Dec)"
+  }
 }

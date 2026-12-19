@@ -21,6 +21,10 @@
 //
 // `maintainDatedParts` (the migrator pool of one tenant database) is not exported from the
 // package entry: app processes hold no migrator URL; owner code imports this file by path.
+//
+// `dropArchivedPartOn(sql, { part, expected })` (T11FS02, design 2.16 as the "T11F plan" line of
+// docs/DECISIONS.md changes it) is the other owner run: it drops one month of a table registered
+// with retention `archive` once an archive holds exactly its rows per tenant. Not exported either.
 import type postgres from 'postgres';
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
 import { quoteIdent } from './migrate.ts';
@@ -58,7 +62,14 @@ export type DatedPartsRefusal =
   | 'invalid_from'
   | 'part_name_taken'
   | 'dated_table_invalid'
-  | 'owner_required';
+  | 'owner_required'
+  // `dropArchivedPartOn` (T11FS02): the part is not an attached month of an `archive` table, it
+  // ended 13 months ago or less, `expected` is malformed, the counts differ, a lock was refused.
+  | 'not_archive_part'
+  | 'too_recent'
+  | 'invalid_expected'
+  | 'unexpected_rows'
+  | 'lock_timeout';
 
 /** A refused run: `code` (also the message) and the name concerned in `detail`. */
 export class DatedPartsError extends Error {
@@ -477,4 +488,178 @@ export async function datedPartsStatus(
     upperAt: at(r.upper_at),
     estRows: r.est_rows === null ? null : Number(r.est_rows),
   }));
+}
+
+// ---------- the drop of an archived month (T11FS02; docs/design/part-11.md 2.16) ----------
+
+/** What `dropArchivedPartOn` dropped: the part (`tenant_time.<name>`) and its rows, all tenants. */
+export interface ArchivedPartDrop {
+  part: string;
+  rows: number;
+}
+
+export interface DropArchivedPartOptions {
+  /** The part, `tenant_time.<name>`, a month of a table registered with retention `archive`. */
+  part: string;
+  /** The rows the archive holds per tenant: lower-case tenant UUIDs to whole numbers ≥ 0. */
+  expected: Record<string, number>;
+  /** The time the 13 months are counted back from; default the database's `now()`. */
+  now?: Date;
+}
+
+/** How long a part ended before it may be dropped (design 2.16). */
+const ARCHIVE_AGE = '13 months';
+/** The whole transaction is tried this many times when a lock is refused, a second apart. */
+const DROP_TRIES = 3;
+const DROP_PAUSE_MS = 1_000;
+const PART_NAME = /^tenant_time\.([a-z0-9_]{1,63})$/;
+
+/**
+ * The part `name` of schema `tenant_time`, when it is attached to a parent of the registry:
+ * its parent, the parent's retention, whether it is the default part, its upper bound's time and
+ * whether that lies more than 13 months before `$2` (null: the database's `now()`).
+ */
+const ARCHIVE_PART = `
+  select d.parent, d.retention, c.oid::pg_catalog.int8 as oid, c.relkind::pg_catalog.text as kind,
+         pn.nspname::pg_catalog.text as parent_schema, p.relname::pg_catalog.text as parent_tbl,
+         c.relispartition and pg_catalog.pg_get_expr(c.relpartbound, c.oid) = 'DEFAULT'
+           as is_default,
+         b.hi is not null
+           and tenant_fn.uuid7_time(b.hi) < coalesce($2::pg_catalog.timestamptz, pg_catalog.now())
+                                            - '${ARCHIVE_AGE}'::pg_catalog.interval as old
+    from pg_catalog.pg_class c
+    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    join pg_catalog.pg_inherits i on i.inhrelid = c.oid
+    join pg_catalog.pg_class p on p.oid = i.inhparent
+    join pg_catalog.pg_namespace pn on pn.oid = p.relnamespace
+    join lifecycle.dated_tables d on pg_catalog.to_regclass(d.parent) = i.inhparent
+    cross join lateral (
+      select pg_catalog.substring(pg_catalog.pg_get_expr(c.relpartbound, c.oid),
+               'TO [(]''([0-9a-f-]+)''[)]')::pg_catalog.uuid as hi) b
+   where n.nspname = 'tenant_time' and c.relname = $1`;
+
+/** Refuses (`invalid_expected`) anything but an object of lower-case UUIDs to whole numbers ≥ 0. */
+function expectedCounts(expected: unknown): Map<string, number> {
+  const proto =
+    expected === null || typeof expected !== 'object' ? undefined : Object.getPrototypeOf(expected);
+  if (proto !== Object.prototype && proto !== null) {
+    throw new DatedPartsError('invalid_expected', 'not an object');
+  }
+  const out = new Map<string, number>();
+  for (const [tenant, n] of Object.entries(expected as Record<string, unknown>)) {
+    if (!UUID.test(tenant))
+      throw new DatedPartsError('invalid_expected', 'a key is not a lower-case uuid');
+    if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0) {
+      throw new DatedPartsError('invalid_expected', `${tenant}: not a whole number >= 0`);
+    }
+    out.set(tenant, n);
+  }
+  return out;
+}
+
+/** One try of the drop, in one transaction; throws the error of a refused lock as it is. */
+async function dropArchivedPartOnce(
+  sql: postgres.Sql,
+  name: string,
+  shown: string,
+  want: Map<string, number>,
+  now: Date | undefined,
+): Promise<ArchivedPartDrop> {
+  return sql.begin(async (tx) => {
+    await tx.unsafe(`set local lock_timeout = '500ms'`);
+    await tx.unsafe('set local search_path = pg_catalog, pg_temp');
+    // The owner check comes first, before any lock or DDL: the connected role must own the
+    // registry and every registered parent (`owner_required`).
+    const tables = await readRegistry(tx);
+    if (tables === null) throw new DatedPartsError('not_archive_part', shown);
+    const look = async () => {
+      const [row] = await tx.unsafe(ARCHIVE_PART, [name, now ? now.toISOString() : null]);
+      return row;
+    };
+    const found = await look();
+    if (found?.retention !== 'archive' || found.kind !== 'r' || found.is_default) {
+      throw new DatedPartsError('not_archive_part', shown);
+    }
+    if (found.old !== true) throw new DatedPartsError('too_recent', shown);
+    const part = `${quoteIdent('tenant_time')}.${quoteIdent(name)}`;
+    const parent = `${quoteIdent(String(found.parent_schema))}.${quoteIdent(String(found.parent_tbl))}`;
+
+    // 1. The part first, alone: no save writes a month over 13 months old; a read of it waits.
+    await tx.unsafe(`lock table ${part} in access exclusive mode`);
+    // Still the same part, attached to the same parent, now that nothing else can change it.
+    const locked = await look();
+    if (!locked || String(locked.oid) !== String(found.oid) || locked.parent !== found.parent) {
+      throw new DatedPartsError('not_archive_part', shown);
+    }
+    // 2. The owner sees every row with the forced security off, inside this transaction only;
+    // any refusal below rolls it back, so the part stays attached, forced and whole.
+    await tx.unsafe(`alter table ${part} no force row level security`);
+    const counted = await tx.unsafe(
+      `select tenant_id::pg_catalog.text as tenant, count(*)::pg_catalog.int8 as n
+         from ${part} group by tenant_id`,
+    );
+    const got = new Map<string, number>(counted.map((r) => [String(r.tenant), Number(r.n)]));
+    const differences: string[] = [];
+    for (const tenant of [...new Set([...want.keys(), ...got.keys()])].sort()) {
+      const expectedRows = want.get(tenant) ?? 0;
+      const foundRows = got.get(tenant) ?? 0;
+      if (expectedRows !== foundRows) {
+        differences.push(`${tenant} expected ${expectedRows}, found ${foundRows}`);
+      }
+    }
+    if (differences.length > 0)
+      throw new DatedPartsError('unexpected_rows', differences.join('; '));
+
+    // 3. Only now the parent, for at most 150 ms, so a save waits less than KL5's 500 ms.
+    await tx.unsafe(`set local lock_timeout = '150ms'`);
+    await tx.unsafe(`alter table ${parent} detach partition ${part}`);
+    await tx.unsafe(`drop table ${part}`);
+    let rows = 0;
+    for (const n of got.values()) rows += n;
+    return { part: shown, rows };
+  });
+}
+
+/**
+ * Drops one archived month: the owner run that replaces design 2.16's `tenant_fn.dated_part_drop`
+ * (docs/DECISIONS.md "T11F plan"). `sql` is a connection of the role that owns the registry and
+ * the parents (`erp_migrator`); anything else is refused `owner_required` before any lock or DDL.
+ * `part` must be `tenant_time.<name>`, attached to a parent registered with retention `archive`,
+ * not its default part (`not_archive_part`), and have ended more than 13 months before `now`
+ * (`too_recent`). In one transaction the part is locked (`access exclusive`, 500 ms), its forced
+ * security is switched off for the transaction only, its rows are counted per tenant and compared
+ * with `expected` exactly (a tenant absent on either side counts as 0; any difference is
+ * `unexpected_rows` and the part stays attached, forced and whole); only then is the parent
+ * locked, for at most 150 ms, by the detach, and the part is dropped. A refused lock rolls the
+ * whole transaction back; it is tried 3 times, a second apart, then refused `lock_timeout`.
+ * Owner code only: not exported from the package entry.
+ */
+export async function dropArchivedPartOn(
+  sql: postgres.Sql,
+  opts: DropArchivedPartOptions,
+): Promise<ArchivedPartDrop> {
+  const { part, expected, now } = opts;
+  if (typeof part !== 'string') throw new TypeError('dropArchivedPartOn: part must be a string');
+  if (now !== undefined && (!(now instanceof Date) || Number.isNaN(now.getTime()))) {
+    throw new TypeError('dropArchivedPartOn: now must be a valid Date');
+  }
+  const want = expectedCounts(expected);
+  const name = PART_NAME.exec(part)?.[1];
+  for (let attempt = 1; ; attempt++) {
+    try {
+      if (name === undefined) {
+        // Still checks the owner first, so a non-owner learns nothing about names.
+        await sql.begin(async (tx) => {
+          await tx.unsafe('set local search_path = pg_catalog, pg_temp');
+          await readRegistry(tx);
+        });
+        throw new DatedPartsError('not_archive_part', part);
+      }
+      return await dropArchivedPartOnce(sql, name, part, want, now);
+    } catch (e) {
+      if (sqlCode(e) !== LOCK_NOT_AVAILABLE) throw e;
+      if (attempt >= DROP_TRIES) throw new DatedPartsError('lock_timeout', part);
+      await new Promise((r) => setTimeout(r, DROP_PAUSE_MS));
+    }
+  }
 }

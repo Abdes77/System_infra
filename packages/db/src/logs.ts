@@ -231,6 +231,49 @@ export async function outboxRow(
   return null;
 }
 
+// ---------- the audit rows of one part (T11FS02, for the archive copy of design 2.16) ----------
+
+/** The bounds and page of `auditPartRows`. */
+export interface AuditPartRowsOptions {
+  /** The first id of the range (included): a part's `lowerId` of `datedPartsStatus`. */
+  lowerId: string;
+  /** The end of the range (excluded): a part's `upperId`. */
+  upperId: string;
+  /** Only rows after this id (the last id of the previous page). */
+  afterId?: string;
+  /** At most this many rows, 1 to 10,000. */
+  limit: number;
+}
+
+/** The most rows one page of `auditPartRows` reads. */
+export const AUDIT_PART_ROWS_MAX = 10_000;
+
+const PART_ROWS = (after: boolean) =>
+  `select ${columns(AUDIT_COLUMNS, 'a')} from tenant.audit_log_v2 a
+    where a.tenant_id = $1::uuid and a.id >= $2::uuid and a.id < $3::uuid${after ? ' and a.id > $5::uuid' : ''}
+    order by a.id limit $4::int`;
+
+/**
+ * One page of the rows of `tenant.audit_log_v2` of the transaction's tenant with `lowerId <= id <
+ * upperId`, after `afterId` when given, in id order, at most `limit`, with the columns of the audit
+ * log. Only v2: an archive of a part must hold exactly that part's rows, and the old table is not
+ * cut into parts. `tx` is a tenant transaction (`getTenantDb(id, 'admin').read`); row-level
+ * security keeps it to that tenant too.
+ */
+export async function auditPartRows(tx: LogTx, options: AuditPartRowsOptions): Promise<Row[]> {
+  const lowerId = uuidOf(options.lowerId, 'auditPartRows: lowerId');
+  const upperId = uuidOf(options.upperId, 'auditPartRows: upperId');
+  const { limit, afterId } = options;
+  if (!Number.isInteger(limit) || limit < 1 || limit > AUDIT_PART_ROWS_MAX) {
+    throw new RangeError(
+      `auditPartRows: limit must be a whole number from 1 to ${AUDIT_PART_ROWS_MAX}`,
+    );
+  }
+  const params: unknown[] = [tx.tenantId, lowerId, upperId, limit];
+  if (afterId !== undefined) params.push(uuidOf(afterId, 'auditPartRows: afterId'));
+  return tx.query(PART_ROWS(afterId !== undefined), params);
+}
+
 /** What `updateOutboxRow` sets; at least one. */
 export interface OutboxRowSet {
   /** `processed_at` = now, unless the row is processed already (its time stays). */
