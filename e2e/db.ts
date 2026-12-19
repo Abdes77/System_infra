@@ -129,7 +129,11 @@ export async function recordEventOf(
     sql.begin(async (tx) => {
       await tx`select set_config('app.tenant_id', ${tenantId}, true)`;
       const rows = await tx<{ id: string; created_at: Date; processed_at: Date | null }[]>`
-        select id::text as id, created_at, processed_at from tenant.outbox
+        select id::text as id, created_at, processed_at from (
+          select id, tenant_id, topic, payload, created_at, processed_at from tenant.outbox_v2
+          union all
+          select id, tenant_id, topic, payload, created_at, processed_at from tenant.outbox
+        ) o
          where tenant_id = ${tenantId}::uuid and topic = ${topic} and payload->>'id' = ${recordId}
          order by created_at`;
       const row = rows[0];

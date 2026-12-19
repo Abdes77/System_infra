@@ -76,6 +76,21 @@
 // (`compareRecords` of tools/rehearse/lib.mjs). Prints `KS1_RESULT {...}` after `K4_RESULT`,
 // appends a KS1 row to docs/KPI_LOG.md (step tag `KS1_STEP`, else the current step, else
 // `manual`) and exits 1 unless every KS1 target is met (`ks1Verdict`).
+//
+// `--logs` (`pnpm rehearse:logs`, KPI KL1, docs/design/part-11.md 2.3 and section 9): the switch
+// of the audit log to the dated tables, the way it happens at a release. As `--split` does for
+// records, step 1 sets the flag `logs` of `lifecycle.settings` to `legacy` as the migrator before
+// the seed, so the seed, the load and both builds write the old tables `tenant.audit_log` and
+// `tenant.outbox`. Just before step 6, every audit row readers see of the tenants the load uses is
+// kept by id with a hash of its columns (table `kl1.before` of the rehearsal database). Step 6's
+// `pnpm db:online --target rehearsal` runs `1150_logs_switch` under load: it sets the flag to
+// `v2`, waits until no process can still write the old tables, copies and deletes. After the
+// load, per tenant the load used (`logsCountSql`): the rows kept before the switch that are gone
+// or changed, the audit rows of the load's users against the writes the load got a good answer
+// for (`stats.writes` of tools/rehearse/load.mjs), ids seen twice through the readers' source,
+// old rows still beside an equal or a different twin, and the step's `mismatched`; the events
+// are the `jobs` counts above. Prints `KL1_RESULT {...}` after `K4_RESULT` and exits 1 unless every
+// KL1 target is met (`kl1Verdict` of tools/rehearse/lib.mjs); `pnpm kpi:logs` records it.
 import { fork, spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -91,12 +106,30 @@ import {
   hostRequest,
   inboxFor,
   KS1,
+  kl1Tenant,
+  kl1Totals,
+  kl1Verdict,
   ks1Row,
   ks1Verdict,
   parseSplitLine,
   sleep,
 } from './lib.mjs';
 import { earlierSteps, onlineProblems, REQUIRED_STEPS, readOnlineSteps } from './online.mjs';
+
+// Both log tables of a database (the flag `logs` decides which one a save writes; a fresh database
+// writes the new ones): the audit rows of the new table and the rows of the old table without a
+// twin in it, and the outbox rows of both. The tools cannot import `logs.ts` of `@erp/db`.
+const AUDIT_COLUMNS =
+  'tenant_id, id, at, actor_user_id, actor_staff_id, action, object_kind, object_id, detail, request_id';
+const OUTBOX_COLUMNS =
+  'tenant_id, id, topic, payload, created_at, available_at, attempts, processed_at';
+const AUDIT_ALL = `(select ${AUDIT_COLUMNS} from tenant.audit_log_v2
+  union all
+  select ${AUDIT_COLUMNS} from tenant.audit_log o
+   where not exists (select from tenant.audit_log_v2 t where t.tenant_id = o.tenant_id and t.id = o.id))`;
+const OUTBOX_ALL = `(select ${OUTBOX_COLUMNS} from tenant.outbox_v2
+  union all
+  select ${OUTBOX_COLUMNS} from tenant.outbox)`;
 
 export const DATABASE = 'erp_rehearsal';
 export const MIN_REQUESTS = 5000;
@@ -127,6 +160,12 @@ const WORKER_STOP_MS = 30_000;
 const SETTLE_MS = 90_000;
 /** `pnpm rehearse:split`: the switch to the split record tables under load (KS1). */
 const SPLIT = process.argv.includes('--split');
+/** `pnpm rehearse:logs`: the switch of the audit log to the dated tables under load (KL1). */
+const LOGS = process.argv.includes('--logs');
+/** The online step of the audit log switch, whose state holds `copied`, `deleted`, `mismatched`. */
+export const LOGS_STEP = '1150_logs_switch';
+/** The audit actions of a record save of the load (packages/records/src/store/write.ts). */
+export const SAVE_ACTIONS = ['record.create', 'record.update'];
 /** Records with an answer the load must have, beyond KS1's minimum, before it stops. */
 const SEEN_MARGIN = 100;
 
@@ -404,7 +443,7 @@ function onlineRows() {
   const actions = Object.values(ONLINE_STEPS).map(literal).join(', ');
   return JSON.parse(
     sql(
-      `select json_build_object(${parts.join(', ')})::text from tenant.audit_log where action in (${actions})`,
+      `select json_build_object(${parts.join(', ')})::text from ${AUDIT_ALL} src where action in (${actions})`,
     ),
   );
 }
@@ -481,9 +520,9 @@ export function jobCountsSql({ since, beatB, stopA }) {
   return `with ev as (
     select o.topic, o.created_at, o.processed_at is not null as processed,
       ${done('rehearsal.probe')} as probe, ${done('rehearsal.probe.b')} as probe_b
-    from tenant.outbox o where o.topic in (${TOPIC_LIST}) and o.created_at >= ${t(since)}
+    from ${OUTBOX_ALL} o where o.topic in (${TOPIC_LIST}) and o.created_at >= ${t(since)}
   ), runs as (
-    select tenant_id, detail->>'ref' as ref from tenant.audit_log where action = 'rehearsal.probe'
+    select tenant_id, detail->>'ref' as ref from ${AUDIT_ALL} src where action = 'rehearsal.probe'
     group by tenant_id, detail->>'ref', detail->>'job' having count(*) > 1
   )
   select json_build_object(
@@ -853,6 +892,14 @@ async function rehearse() {
     if (value !== 'legacy') throw new Error(`storage.defaults says "${value}", not legacy`);
     log('records default set to legacy before the seed');
   }
+  if (LOGS) {
+    asMigrator(
+      `update lifecycle.settings set value = 'legacy', updated_at = now() where key = 'logs'`,
+    );
+    const value = sql(`select value from lifecycle.settings where key = 'logs'`);
+    if (value !== 'legacy') throw new Error(`the logs flag says "${value}", not legacy`);
+    log('logs flag set to legacy before the seed');
+  }
   run('pnpm', ['seed', '--target', 'rehearsal', '--storage', '1'], {}, prior);
   const preT03 = makePreT03();
   log(
@@ -947,6 +994,15 @@ async function rehearse() {
   const page = await hostRequest(PORT, HOST, '/');
   const scriptB = mainScriptOf(page.text);
 
+  // --logs: the audit rows readers see before the switch, kept to be found again after it.
+  const logsTenants = LOGS ? loadTenants() : null;
+  if (LOGS) {
+    const kept = sql(snapshotSql(Object.values(logsTenants)))
+      .split('\n')
+      .pop();
+    log(`${kept} audit row(s) of the load's tenants kept before the switch at ${since()}`);
+  }
+
   // 6. The online steps, while the load runs on build B.
   load.phase('online');
   const t6 = Date.now();
@@ -1023,6 +1079,17 @@ async function rehearse() {
       `${settleMs} ms); record.created while both workers ran: ${jobs.created.bothAlive}, ` +
       `${jobs.created.bothAliveReachedB} reached rehearsal.probe.b`,
   );
+  const logsCounts = LOGS
+    ? JSON.parse(
+        sql(
+          logsCountSql({
+            tenantIds: Object.values(logsTenants),
+            emails: LOAD_USERS.map((u) => u.email),
+            since: loadSince,
+          }),
+        ),
+      )
+    : null;
   await stopJobWorker('B', workerB);
   apiB.kill('SIGTERM');
   await exited(apiB);
@@ -1066,7 +1133,107 @@ async function rehearse() {
   for (const f of stats.failures.slice(0, 10)) log(`failed: ${JSON.stringify(f)}`);
   console.log(`K4_RESULT ${JSON.stringify(result)}`);
   if (SPLIT) return splitResult(stats, online);
+  if (LOGS)
+    return logsResult({ stats, jobs, duringOnline, tenants: logsTenants, counts: logsCounts });
   return 0;
+}
+
+/** --logs: the tenant id of each host the load uses (`LOAD_USERS`). */
+function loadTenants() {
+  const out = {};
+  for (const host of new Set(LOAD_USERS.map((u) => u.host))) {
+    const sub = host.split('.')[0];
+    const id = sql(`select id::text from platform.tenants where subdomain = ${literal(sub)}`);
+    if (!UUID.test(id)) throw new Error(`no tenant for ${host}`);
+    out[host] = id;
+  }
+  return out;
+}
+
+const AUDIT_HASH = `md5(row(${AUDIT_COLUMNS})::text)`;
+const uuids = (ids) => `array[${ids.map(literal).join(', ')}]::uuid[]`;
+
+/**
+ * --logs, before the switch: table `kl1.before` (made again) with `tenant_id`, `id` and the hash
+ * of the columns of every audit row readers see (both tables, a copied row once) of `tenantIds`.
+ * The last statement prints how many rows it kept.
+ */
+export function snapshotSql(tenantIds) {
+  return `create schema if not exists kl1;
+    drop table if exists kl1.before;
+    create table kl1.before as
+      select tenant_id, id, ${AUDIT_HASH} as h from ${AUDIT_ALL} src
+       where tenant_id = any(${uuids(tenantIds)});
+    select count(*) from kl1.before;`;
+}
+
+const TWIN = `tenant.audit_log o join tenant.audit_log_v2 v on v.tenant_id = o.tenant_id and v.id = o.id`;
+const ROW_O = `row(${AUDIT_COLUMNS.split(', ')
+  .map((c) => `o.${c}`)
+  .join(', ')})`;
+const ROW_V = `row(${AUDIT_COLUMNS.split(', ')
+  .map((c) => `v.${c}`)
+  .join(', ')})`;
+
+/**
+ * --logs, after the load: one JSON object keyed by tenant id with the counts `kl1Tenant` of
+ * tools/rehearse/lib.mjs judges: `before` (rows kept by `snapshotSql`), `beforeLost` (of them,
+ * gone or changed in the readers' source), `found` (audit rows of a record save by the load's
+ * users, `emails`, since `since`), `duplicateIds`, `equalTwins` and `differentTwins` (old rows
+ * beside a twin in the new table), `oldLeft` and `v2Rows`.
+ */
+export function logsCountSql({ tenantIds, emails, since }) {
+  const list = emails.map((e) => literal(e.toLowerCase())).join(', ');
+  const actions = SAVE_ACTIONS.map(literal).join(', ');
+  return `with users as (select id::text as id from auth."user" where lower(email) in (${list})),
+  src as (
+    select tenant_id, id, ${AUDIT_HASH} as h, action, actor_user_id, at from ${AUDIT_ALL} src
+     where tenant_id = any(${uuids(tenantIds)})
+  )
+  select coalesce(json_object_agg(t.tid::text, json_build_object(
+    'before', (select count(*) from kl1.before b where b.tenant_id = t.tid),
+    'beforeLost', (select count(*) from kl1.before b where b.tenant_id = t.tid
+      and not exists (select from src s where s.tenant_id = b.tenant_id and s.id = b.id and s.h = b.h)),
+    'found', (select count(*) from src s where s.tenant_id = t.tid and s.action in (${actions})
+      and s.actor_user_id::text in (select id from users) and s.at >= ${literal(since)}::timestamptz),
+    'duplicateIds', (select count(*) - count(distinct id) from src s where s.tenant_id = t.tid),
+    'equalTwins', (select count(*) from ${TWIN} where o.tenant_id = t.tid
+      and ${ROW_O} is not distinct from ${ROW_V}),
+    'differentTwins', (select count(*) from ${TWIN} where o.tenant_id = t.tid
+      and ${ROW_O} is distinct from ${ROW_V}),
+    'oldLeft', (select count(*) from tenant.audit_log o where o.tenant_id = t.tid),
+    'v2Rows', (select count(*) from tenant.audit_log_v2 v where v.tenant_id = t.tid))), '{}')::text
+  from unnest(${uuids(tenantIds)}) as t(tid)`;
+}
+
+/** --logs: the `KL1_RESULT` line; resolves to the exit code (0 when every KL1 target is met). */
+function logsResult({ stats, jobs, duringOnline, tenants, counts }) {
+  const state = JSON.parse(
+    sql(
+      `select coalesce((select state::text from meta.online_steps where id = ${literal(LOGS_STEP)}), 'null')`,
+    ),
+  );
+  const perTenant = {};
+  for (const [host, id] of Object.entries(tenants)) {
+    perTenant[id] = { host, ...kl1Tenant(counts[id] ?? {}, stats.writes?.[host]) };
+  }
+  const audit = kl1Totals(perTenant);
+  const result = {
+    requests: stats.total,
+    failed: stats.failed,
+    duringSwitch: duringOnline,
+    audit,
+    events: { events: jobs.events, lost: jobs.lost, twice: jobs.twice },
+    mismatched: Number.isInteger(state?.mismatched) ? state.mismatched : null,
+    copied: Number.isInteger(state?.copied) ? state.copied : null,
+    deleted: Number.isInteger(state?.deleted) ? state.deleted : null,
+    flag: sql(`select value from lifecycle.settings where key = 'logs'`),
+    tenants: perTenant,
+  };
+  const verdict = kl1Verdict(result);
+  console.log(`KL1_RESULT ${JSON.stringify(result)}`);
+  log(`KL1: target ${verdict.pass ? 'met' : `missed (${verdict.reasons.join('; ')})`}`);
+  return verdict.pass ? 0 : 1;
 }
 
 /** --split: the comparison, the `KS1_RESULT` line and the log row; resolves to the exit code. */

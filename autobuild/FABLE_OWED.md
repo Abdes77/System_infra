@@ -217,6 +217,16 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | T06B | T06BS08b | independent review (section 12, permissions: `billing.checkout` and the attach of a Checkout session to an existing tenant) done on Opus at high; Fable second look owed | 88dd565f, 4da59138 |
 | T06B | T06BS09b | independent review (section 12, isolation and permissions: `billing_state` made STABLE so `billing_advance` survives concurrent deletes; `billing_subscription_attach`, one Checkout attach per tenant; migration 0645) done on Opus at high; Fable second look owed | dd6d36ec, dbd8137d |
 | T06B | merge of main (T20A) | independent review of the merged shared tenant-state reader (request gate of the member API and the portal; the portal now applies the trial and read-only allowance) done on Opus at high; Fable second look owed | 1ffe8dbb, 2ee5996c |
+| T11A | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/T11A/PLAN_REVIEW.md` |
+| T11A | T11AS01 | independent review (isolation: schema, flag, dated tables) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/`, commits `a1ed19b9`, `b737169d` |
+| T11A | T11AS02 | independent review (isolation: owner function with security off inside it) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/`, commits `72e5c619`, `656bd1bb` |
+| T11A | T11AS03 | independent review (isolation: the write path) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/`, commits `9e9bedeb`, `c3032b5e` |
+| T11A | T11AS04 | independent review (isolation: readers of both tables, jobs.retry, audit.list) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/`, commits `509314f4`, `2c837a75` |
+| T11A | T11AS05 | independent review (isolation: remaining readers) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/`, commits `a411bf0b`, `5e071e85` |
+| T11A | T11AS07 | independent review (isolation: the migrator copies and deletes) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/`, commits `596e4c84`, `4c0354c3` |
+| T11A | T11AS01 attempt 3 | build retry the ladder gave to Fable, run on Opus at high | `autobuild/archive/T11A/reports/T11AS01.md`, commits `a1ed19b9` |
+| T11A | T11AS01 attempt 4 | build retry the ladder gave to Fable, run on Opus at high | `autobuild/archive/T11A/reports/T11AS01.md`, commits `a1ed19b9` |
+| T11A | T11AS10 attempt 3 | build retry the ladder gave to Fable, run on Opus at high | `autobuild/archive/T11A/reports/T11AS10.md`, commits `2a8175d0`, `5110084e` |
 | T20A | plan review | completeness and architecture critic of the plan (run on Opus at high; chain B runs without Fable) | `autobuild/archive/T20A/PLAN_REVIEW.md` |
 | T20A | T20AS02 | second look at the independent isolation review of the portal host mapping (done on Opus at high) | `autobuild/archive/T20A/reports/T20AS02.review.md` |
 | T20A | T20AS08 | second look at the independent sign-in review of the portal code start (done on Opus at high) | `autobuild/archive/T20A/reports/T20AS08.review.md` |
@@ -248,4 +258,8 @@ code).
 | T06A | T06AS10b | only if it changed product code: independent review of the optimize changes to the feed's isolation and permission code (done on Opus at high) | not owed: T06AS10b changed no product code (all KFD readings met on the first run) |
 | T06A | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/PLAN_REVIEW.md` |
 | T09D | plan review | completeness and architecture critic of the plan (run on Opus at high; no Fable in chain B) | `autobuild/archive/T09D/PLAN_REVIEW.md` |
+| T21A | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/PLAN_REVIEW.md` (archived to `autobuild/archive/T21A/`) |
+| T11A | merge of main (T06A) | independent review of the merged write path and tenancy contract (isolation, frozen contract) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/T11AmergeT06A.review.md` |
 | T20A | merge of main (5) | second look at the independent frozen-contract review of the merged `docs/contracts/tenancy.md` and its rewritten record line (done on Opus at high) | `autobuild/reports/T20AM5.review.md` |
+| T11A | merge of main (T20A) | independent review of portal-users outbox count and tenancy merge (isolation, frozen contract) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/T11AmergeT20A.review.md` |
+| T13C | plan review | completeness and architecture critic of the plan (run on Opus at high, owner rule) | `autobuild/archive/T13C/PLAN_REVIEW.md` |

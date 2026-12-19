@@ -1602,6 +1602,34 @@ fields tagged off the device, which the server answers as `offDevice` per type; 
 reads the tenant's mode (`tenant.device_settings`, else `device`; `memory` for a support session
 or a preview). Every id of the index is re-checked through `getMany` of the caller's own store.
 
+### Offline queue engine (track T21A)
+
+The engine that keeps a user's changes made without a connection and decides what to send, and when, once the connection is back. Design: `docs/design/part-21.md` (2.10 to 2.14, 4.1). It lives in `packages/runtime/src/offline/` and is exported from `@erp/runtime` (one line in `packages/runtime/src/index.ts`). It is not mounted anywhere yet.
+
+Modules and their main names:
+
+- `types.ts`, `memory-storage.ts`: `QueueItem`, `SendOutcome` and the other types; `QueueStorage` (the one interface the queue writes through); `memoryQueueStorage` (for tests and the model); `queueItemBytes`.
+- `queue.ts`: `createOfflineQueue(storage, options)` with `enqueue`, `next`, `markSending`, `settle`, `resolveConflict`, `discard`, `retry`, `counts`, `subscribe`. `errors.ts`: `QueueFullError`, `QueueRecordGoneError`; `texts.ts`: `OFFLINE_QUEUE_TEXT` (catalog keys, no English copy in the code).
+- `classify.ts`: `classify` turns a thrown answer into an outcome. `backoff.ts`: the one definition of the back-off steps.
+- `replay.ts`: `createReplayer` sends the queue's items one at a time. `connection.ts`: `createConnection` (`online`, `weak`, `offline`, with probes).
+- `overlay.ts`: `pendingView`, `overlayList`, `overlayRecord`, `overlayLabels` lay the waiting changes over server answers. `local.ts`: `answerList`, `answerRecord`, `answerLabels` answer from rows kept on the device, with the same filter and order as the server.
+
+Multi-tab contract: storage first. Every operation reads the storage, decides, writes at most once, and only then updates its memory; operations run one at a time, and a write that fails leaves the queue as it was. Only one tab may replay; the Web Lock that makes sure of it comes with T21C. One queue reads and writes only the items of its own tenant and user.
+
+What it reuses, never a second copy: `applyPatch` and `placeRow` of `packages/runtime/src/data/optimistic.ts`; `endedWithoutAnswer` and `toDataError` of `packages/runtime/src/data/errors.ts`; `evaluate`, `fieldValue` and `order` of `@erp/records/expr`.
+
+Existing files the track touched, and why:
+
+- `packages/runtime/src/data/optimistic.ts`: `placeRow` taken out of `insertRow`, which behaves as before.
+- `packages/runtime/src/data/errors.ts` and `RuntimeDataProvider.tsx`: `endedWithoutAnswer` moved to `errors.ts`; the provider imports and re-exports it.
+- `packages/records/src/expr/index.ts` and `packages/records/src/model/index.ts`: added exports (`fieldValue`, `order`, `LIST_LIMIT_DEFAULT`).
+- `packages/i18n/src/init.ts` and `packages/i18n/test/i18n.test.ts`: the namespace `offlineQueue`; its texts are in `packages/i18n/locales/en.json` and the generated `ar-XB.json`.
+- `packages/runtime/src/index.ts` (the export line) and `.env.example` (`OFFLINE_MODEL_SEED` of the reference model).
+
+Corrections to design 4.1 as built: the queue's type parameter is as in the code; `enqueue` answers `null` when a remove cancels an unsent create; `SendOutcome` is in `types.ts`, so the queue does not import `classify.ts`; `next(now, { ignoreBackoff })` lets the replayer take an item in back-off when the connection returns; `markSending` answers the item it marked, or `null` when another tab did; `send(item, signal)` gets an `AbortSignal` for the 20-second time-out; `onSettled(item, outcome)` is called after every final outcome.
+
+What it does not do yet: no IndexedDB storage (sealed, encrypted), no API calls (the sender and `verifyCreate` are given to the replayer), no check of the signed-in profile before a send, not mounted in the app. The views `ChangesView` and `OfflineStatus` are deferred (`autobuild/UI_DEFERRED.md`, row T21A). All of that is T21C. Tests: `packages/runtime/test/offline`, with a reference model and a fake server.
+
 ## 10. API contracts
 
 `packages/config/src/features.ts` lists every feature key (`FEATURES`, re-exported by
@@ -5792,6 +5820,176 @@ An id of another workspace answers `NOT_FOUND`, a stale `expectedVersion` `CONFL
 
 **Model adapter.** `AskModelInput` of `packages/server/src/adapters/model.ts` gained the optional members `toolChoice` (`{ tool }`, forces one tool), `maxOutputTokens` (capped), `abortSignal`, `timeoutMs` and `maxRetries`; a caller that sets none behaves as before. Since the merge with main (TEVLS01b), `maxOutputTokens` is one member for both tracks, capped at 16,000 (the largest limit a caller asks for, the evaluation judge), and main's `signal` is combined with `abortSignal` and `timeoutMs` into the one signal `generateText` gets.
 
+## Dated audit log and outbox (track T11A)
+
+The audit log and the outbox are written by every save, so their tables only grow. Track T11A
+(`docs/design/part-11.md` 2.1 to 2.8, 3.1, 4.1, 10) brought new tables cut into parts by time, so that
+old months can leave the database without a lock on a table that people write to. This section
+describes what was built; where it differs from the design, the code and `docs/DECISIONS.md`
+("Final build, track T11A") win. Contracts changed: `docs/contracts/tenancy.md` §1.4, §1.5, §1.7,
+§2.3 and §5.1 to §5.4 (record lines in `docs/DECISIONS.md`, each with its review).
+
+### The tables
+
+| Table | Replaces | Parts | Key |
+| --- | --- | --- | --- |
+| `tenant.audit_log_v2` | `tenant.audit_log` | one per UTC month, `tenant_time.audit_log_v2_y2026m12`, and a default part | `(tenant_id, id)` |
+| `tenant.outbox_v2` | `tenant.outbox` | one per UTC day, `tenant_time.outbox_v2_d20261208`, and a default part | `(tenant_id, id)` |
+
+- **Parts by id, not by time.** Both are `partition by range (id)`; the bounds come from time
+  through `tenant_fn.uuid7_floor(t)` (and `tenant_fn.uuid7_time(id)` back). The key stays the frozen
+  `(tenant_id, id)`, and a lookup of an outbox row by id touches one part. A row whose id is no
+  UUID version 7 lands in the default part and is never lost; a row beyond the last part also lands
+  there (overflow) and the next owner run moves it.
+- **The old tables stay.** Nothing is dropped or renamed. `tenant.audit_log` and `tenant.outbox`
+  keep their rows until the switch and, for a closed tenant and for events still to deliver, after
+  it. Reads and writes go through the parents; the parts live in schema `tenant_time`, on which the
+  app roles hold nothing (tenancy §1.5). `erp_client` may only insert into `audit_log_v2`, as into
+  `audit_log`; `erp_admin` may select and insert. The outbox has the four verbs for both roles.
+- **Registered for restore and deletion.** Both are `keep` in `TENANT_TABLES`
+  (`packages/db/src/tenant-tables.ts`); `tenant_fn.purge_tenant` reaches them through the parents.
+- **The registry `lifecycle.dated_tables`** (`parent`, `unit` day or month, `ahead`, `retention`
+  `outbox`, `archive` or `drop`, `keep_days`) names what the owner run keeps. Rows today:
+  `tenant.audit_log_v2` (month, 24 ahead, `archive`) and `tenant.outbox_v2` (day, 45 ahead,
+  `outbox`, 14 days). The horizon is wider than the design's 3 months and 7 days because app
+  processes never hold the owner's URL (see "Who makes the parts"). Only `erp_migrator` writes the
+  registry; `erp_admin` reads it.
+
+### The flag and the code that follows it
+
+- **`lifecycle.settings`, key `logs`,** is `legacy` or `v2` per tenant database. A database that
+  holds no audit row when `1120_lifecycle_schema.sql` runs (a fresh install, a new tenant database)
+  starts on `v2`; one that holds rows stays `legacy` until the switch. A missing row counts as
+  `legacy`; an unknown value throws.
+- **`logTables(tx)`** (`packages/db/src/logs.ts`, exported from `@erp/db`) answers
+  `{ audit, outbox }` with the table names for the flag. The flag is read lazily inside the write
+  transaction and kept 30 seconds (`LOG_FLAG_CACHE_MS`) per process and database; the cache,
+  the clock and the test seam live on `globalThis`. `resetLogFlagCache()` empties it. `commitChange`
+  (`packages/db/src/write-path.ts`) writes the audit row and the outbox rows to the tables the
+  flag names; `processOutbox` (tests only) claims from `outbox_v2` first and then the old table.
+- **Readers read both tables.** `AUDIT_LOG_SOURCE` is the SQL text of the union of the two audit tables: the
+  rows of `audit_log_v2` plus the rows of `audit_log` that have no twin there, with the columns of
+  `audit_log`, for `from ${AUDIT_LOG_SOURCE} a`; `OUTBOX_SOURCE` is both outbox tables joined by
+  `union all`. Always add `a.tenant_id = $1` beside row-level security. `audit.list` with a date
+  filter adds an id bound (`uuid7_floor`) so that only the months concerned are read, and reads the
+  ids that are no version 7 through a second branch.
+- **The outbox helpers act by id on both tables:** `outboxRow(tx, id, { lock? })` (v2 first, then the
+  old table), `updateOutboxRow(tx, id, { processedAt?: 'now', attempts?, availableAt? })` (true
+  when a row of that id was found in either table) and `settleOutboxRows(tx, ids)`. The job runner,
+  `cancelJob`, the rebuild, `@settle`, `jobs.retry` (answer `CONFLICT`, `data.reason`
+  `event_gone`, when the row is in neither table, its day dropped) and the restore swap call them;
+  no file outside `packages/db/src` names a log table. The check `log-tables`
+  (`tools/checks/log-tables.mjs`) enforces it: it fails for any file outside `packages/db/src`,
+  `packages/db/migrations`, `packages/db/online`, `tools/perf`, `tools/rehearse`, `tools/kpi`,
+  `tools/checks` and test folders that names `tenant.audit_log`, `tenant.outbox` or either `_v2`.
+- **Tests.** The shared test databases run on `legacy` (`LOGS_TEST_FLAG`, set by
+  `tools/db/global-setup.mjs`); `pnpm test:logs-v2` runs the frozen `write-path.test.ts` and the
+  track's log tests on `v2`; a test that must hold in both states uses `testLogFlag()` and
+  `useTestLogFlag(flag | null)` of `@erp/db/testing` (never exported from `@erp/db`).
+
+### Who makes the parts
+
+This replaces design 2.5's definer function. A SECURITY DEFINER function that creates tables is
+refused by rule 2i of `packages/db/test/security/definer-rules.ts`, so **parts are made and dropped
+only by the owner, in TypeScript, on a direct `erp_migrator` connection.** No function in `pg_proc`
+runs that DDL.
+
+- **`maintainDatedPartsOn(sql, { from? })`** (`packages/db/src/dated-parts.ts`) is the run. It
+  refuses with `DatedPartsError` code `owner_required` unless the connected role owns
+  `lifecycle.dated_tables` and every registered parent (a superuser is refused too, so every part
+  is owned by `erp_migrator`). It takes an advisory lock, sets `lock_timeout` 500 ms, then for each
+  registry row creates the missing parts from the month or day of `from` (default now) to `ahead`
+  units after the current one (`create table … (like …)`, `tenant_fn.protect`, a check constraint
+  with the bounds, `attach partition`, the constraint dropped), moves overflow out of the default
+  part, and drops outbox days over `keep_days` old (at most two per run, oldest first) unless a
+  row is still to deliver (`processed_at is null and attempts < 10`). Forced row-level security is
+  switched off for a part only inside its sub-transaction and is on again after every run, also after
+  an error. Refusals are `invalid_from`, `part_name_taken`, `dated_table_invalid` and
+  `owner_required`.
+- **`maintainDatedParts(databaseId, { from, env })`** runs the same on the migrator pool of one tenant
+  database. It is **owner only and not exported from `@erp/db`**: owner code (`migrate.ts`,
+  `tools/db/parts.mjs`, `packages/db/src/logs-switch.ts`) imports `packages/db/src/dated-parts.ts`
+  by path.
+- **Where it runs:** after the files of every tenant database in `pnpm db:migrate` (so every release
+  tops the parts up), in `pnpm db:parts [--target <t>] [--from YYYY-MM-DD]` (the owner's daily
+  schedule, `docs/HUMAN_TODO.md` section 6), and in the switch. With 24 months and 45 days
+  ahead, a release at least every six weeks, or the daily `pnpm db:parts`, keeps every save in
+  its part. The result of each run is a list of actions: `created`, `moved`, `dropped`, `kept`
+  (a day with a row still to deliver stays), `skipped` (a lock was not granted within 500 ms, or
+  another run holds the advisory lock; retried at the next run) and `waited`.
+- **`datedPartsStatus(databaseId)`** (exported from `@erp/db`) reads `tenant_fn.dated_parts_status()`
+  as `erp_admin` (a definer function that only reads the catalog; tenancy §1.7 gives `EXECUTE` on it
+  and on nothing else of the family). `datedPartsReport` (also in `logs.ts`, because the rule names
+  the log tables) turns the status into the warnings `horizon_short`, `overflow` and `drops_late`;
+  `datedPartsDatabaseIds()` lists the databases the process has a connection for.
+- **The admin cron route** (`packages/server-admin/src/lifecycle/parts-tick.ts`, after the drain) looks
+  at each database of `platform.databases` once per UTC hour (job cursor `lifecycle.parts:<database
+  id>`), logs `lifecycle.parts` and reports each warning once per database and hour through
+  `throttledReport`. It creates and drops nothing. What the warnings mean and what to do:
+  `docs/RUNBOOK.md`, "Dated parts: the hourly warnings".
+
+### The switch
+
+- **Order at a release:** `pnpm db:migrate` (the flag stays `legacy` on a database with audit rows),
+  deploy, let the old build (API and workers) end, then `pnpm db:online`, whose step
+  `packages/db/online/1150_logs_switch.ts` (engine `packages/db/src/logs-switch.ts`) sets the flag to
+  `v2`, waits `LOGS_SWITCH_WAIT_MS` (75 s: the flag cache, a worker's transaction limit and 15 s of
+  margin; the design said 60), and moves the audit rows of every active tenant: the owner run
+  from the month of the tenant's lowest version 7 id, a copy `audit_log` → `audit_log_v2` in batches
+  of 1,000 (`on conflict do nothing`), then a delete of the old rows whose twin is equal in every
+  column. No write pause is needed: new readers read both tables, and the flag changes only after
+  the old build has stopped. An old row without an equal twin stays and is counted as `mismatched`
+  (target 0); rows still without a twin after three rounds are `left` and stay readable through the
+  union.
+- **Every batch is one `commitChange`** as the migrator (audit action `logs.copy`, `logs.catch_up` or
+  `logs.delete`, event `logs.switched`); the state of the step (`flippedAt`, the tenant in progress,
+  counts) is saved after every batch, so a stopped step continues. `pnpm db:logs switch` runs the same
+  engine on demand with its state in memory; `pnpm db:logs status` reads it back. The switch is not
+  exported from `@erp/db`.
+- **The old outbox is not copied.** Its open rows are delivered by the new readers.
+
+### The daily sweep
+
+The job `lifecycle.sweep` (`packages/server/src/jobs/lifecycle-sweep.ts`; queue `bulk`, feature
+`core`, every 86,400 seconds, once per active tenant) deletes, in batches of 1,000 within 5 seconds a
+run, rows of the old `tenant.outbox` over 14 days old that are processed or failed
+(`SWEEP_OUTBOX_DAYS`) and rows of `tenant.jobs_done` over 15 days old whose event is in neither
+outbox table (`SWEEP_JOBS_DONE_DAYS`). The SQL is `sweepOldLogs` in `packages/db/src/logs.ts`. Each
+batch that deletes rows is one `commitChange` (audit action `lifecycle.sweep`, event
+`lifecycle.swept` with the counts); a run with nothing to sweep writes nothing. It returns `again`
+while rows remain.
+
+### What later parts rely on
+
+- **Names:** `logTables`, `AUDIT_LOG_SOURCE`, `OUTBOX_SOURCE`, `AUDIT_TABLES`, `OUTBOX_TABLES`,
+  `outboxRow`, `updateOutboxRow`, `settleOutboxRows`, `resetLogFlagCache`, `sweepOldLogs`,
+  `datedPartsStatus`, `datedPartsReport`, `datedPartsDatabaseIds` (all from `@erp/db`);
+  `maintainDatedParts` and `maintainDatedPartsOn` (owner only, by path); the registry
+  `lifecycle.dated_tables`; the flag `lifecycle.settings` `logs`.
+- **A later dated log** (workflow runs, webhook deliveries, email messages) creates its parent like
+  `1121_audit_log_v2.sql` (key `(tenant_id, id)`, ids from `newId()`, `partition by range (id)`, a
+  default part in `tenant_time`, `tenant_fn.protect`), gets its `TENANT_TABLES` entry and row factory
+  (`docs/HOWTO.md`, "Add a dated table"), and registers itself with one row in its own migration:
+  `insert into lifecycle.dated_tables (parent, unit, ahead, retention, keep_days) values (…)`. The
+  owner run then keeps it (makes and drops its parts) with no code change; the hourly look watches only the
+  two tables named in `WATCHED` of `packages/db/src/logs.ts`, so a later table adds itself there if it
+  needs a warning. `retention` `outbox` and `drop`
+  drop old parts (`outbox` unless a row is pending); `archive` parts are dropped only after an
+  archive (T11F).
+- **For TS6 (several databases, moving a tenant):** everything above is per tenant database and exists
+  in every one by migration; a database migrated from empty starts on `v2`. Loops over databases
+  read `platform.databases` and connect through the `_<ID>` variables (`maintainDatedPartsOn` per
+  database in `pnpm db:parts`, `datedPartsStatus(databaseId)` hourly). To move a tenant, copy
+  through the parents `tenant.audit_log_v2` and `tenant.outbox_v2` (never the parts), and copy the old
+  `tenant.audit_log` and `tenant.outbox` too: they may still hold rows of a closed tenant and of
+  events not yet delivered. Remove the tenant from the old database with `purgeOrder(databaseId)` and
+  `purgeTenantBatch(tenantId, table, 1000)` (T11F), never `purge_tenant` in one call. Run the owner
+  run on the new database from the month of the oldest copied row (`--from`), so that every copied
+  audit row finds its part.
+- **Measured** (`autobuild/kpi.json`, `docs/KPI_LOG.md`): KL1 the switch under load, 0 failed of
+  7,979 requests, no audit row lost or doubled, no event lost, `mismatched` 0; KL2 the p95 of a
+  record save on `v2` +4.1 % against `legacy` (target at most +10 %).
+
 ## Portals: sign-in and address (track T20A)
 
 Facts from the code and the T20AS DECISIONS lines (design: `docs/design/part-20.md`). Track T20A
@@ -5887,6 +6085,57 @@ Neither logs an address or a code (`withoutSecrets`). Locally both land in the f
 **What T20B to T20E add.** T20B: portal roles, permissions and the hash of design 2.13 in
 `permissionsVersion`; T20C: records and actions for portal users; T20D: public links (`session-or-link`);
 T20E: custom portal domains and `HOSTING_PORTAL_PROJECT_ID`. The portal screens come from the owner's mockups.
+
+## 26. The model adapter, routes and the evaluation set (track T13C)
+
+**One adapter.** `askModel` and `askText` in `packages/server/src/adapters/model.ts` are the only
+way the platform asks a model. They keep one shape and were extended in place on the AI SDK's
+`generateText` (`ai`, `@ai-sdk/anthropic`); there is no second adapter and no own agent loop.
+Without a key a scripted stand-in answers.
+
+**Routes.** `default` is Anthropic's API. `eu` is `@ai-sdk/amazon-bedrock` (subpath `/anthropic`)
+in `AI_BEDROCK_REGION`, with the credentials `AI_BEDROCK_ACCESS_KEY_ID` and
+`AI_BEDROCK_SECRET_ACCESS_KEY` (no `AWS_*` variable is read). A tenant is put on the EU route by
+the feature `ai.route_eu`, read through `routeOf` (`packages/server/src/ai/route.ts`). The EU route
+never falls back to the default route: if Bedrock is not set or fails, the call fails.
+
+**Tasks.** `AI_TASKS` (today `chat`) and `AI_TASK_SETTINGS` (`packages/server/src/ai/tasks.ts`) give
+each task a model (`'default'` is `AI_MODEL`), an effort, an output limit and an optional
+`evidence` (the report under `docs/ai-eval/` that justifies another model). `AI_TASK_OVERRIDES` is
+the deployment's own JSON, per task and partial; a malformed value refuses start with
+`ai-task-overrides-invalid`.
+
+**Effort and caching.** Effort and the prompt-cache marker are set through `providerOptions` of
+`generateText`, per route.
+
+**Refusal fallback.** When the model declines, the question is asked once more of
+`AI_FALLBACK_MODEL` (default route) or `AI_BEDROCK_FALLBACK_MODEL` (EU route, same region). With
+none set a refusal is final. A structured turn (`output`, as `@erp/ai-evals` asks) that is declined
+counts as a refusal too, also when the declined reply carries text the AI SDK cannot parse; a turn
+that names no task runs with fixed settings (`AI_MODEL`, effort `high`, 1,024 output tokens).
+
+**Errors.** `AI_DECLINED` (the model declined, also after the fallback) and `AI_UNAVAILABLE`
+(with `data.reason`, for example `route` or `provider`) are the two errors of `ai.ask`. The chat
+block shows one text for each (`error.declined`, `error.unavailable`).
+
+**Metrics.** `countModelUsage` (`packages/server/src/ai/usage.ts`) counts on the existing usage
+counters: `ai_tokens`, `ai_input_tokens`, `ai_output_tokens`, `ai_cache_read_tokens`,
+`ai_cache_write_tokens`, and per task `ai_tokens.<task>` (today `ai_tokens.chat`). `MODEL_PRICES`
+and `costOf` (`packages/server/src/ai/prices.ts`) turn usage into a cost; the prices are checked
+against the vendor with the first live evaluation (`docs/HUMAN_TODO.md`).
+
+**The evaluation set.** `packages/server/test/ai-eval`: `world.ts` (a seeded tenant world),
+`cases/<task>/` (the cases), `checks.ts` (permission, injection, canary and quality checks),
+`runner.ts` (runs a case through the real `ai.ask`), `eval.test.ts` (runs every case on the
+stand-in) and `cli.ts` (`pnpm ai:eval`, writes the report). `pnpm kpi:ai` measures KX1 (safety)
+and KX2 (quality) on the stand-in; KX3 (live) needs a key. The check `ai-tasks`
+(`tools/checks/ai-tasks.mjs`, part of `pnpm check`) refuses a task on another model without an
+`evidence` report in the shape `pnpm ai:eval` writes.
+
+**Files.** `packages/server/src/adapters/model.ts`, `packages/server/src/ai/{tasks,route,usage,prices}.ts`,
+`packages/server/src/procedures/ai.ts`, `packages/blocks/src/blocks/chat/conversation.ts`,
+`packages/server/test/ai-eval/**`, `tools/ai-eval/run.mjs`, `tools/kpi/ai.mjs`,
+`tools/checks/ai-tasks.mjs`.
 
 ## Plans, trials and billing stages (track T06B)
 

@@ -272,6 +272,11 @@ export const FEATURES = [
     description:
       "The portal of the tenant: its settings and portal users, for the tenant's own customers; off unless granted",
   },
+  {
+    key: 'ai.route_eu',
+    description:
+      'AI requests of this workspace are processed in the EU (Amazon Bedrock, Frankfurt); off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

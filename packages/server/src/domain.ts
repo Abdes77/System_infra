@@ -22,6 +22,7 @@ import {
   type TenantRef,
 } from '@erp/db';
 import { HOSTING_CNAME_MISSING, hostingSettingsProblem } from './adapters/hosting.ts';
+import { aiTaskOverridesProblem } from './ai/tasks.ts';
 
 type Env = Record<string, string | undefined>;
 
@@ -282,10 +283,14 @@ export function staffSettingsRefusal(): SettingsRefusal | null {
   return null;
 }
 
+/** The reason `/api/health` gives while `aiTaskOverridesProblem()` is not null. */
+export const AI_TASK_OVERRIDES_INVALID = 'ai-task-overrides-invalid';
+
 /**
  * The first unfit setting of the client API, or null: the test hosting mode
- * (`deploy-mode-invalid`), the tenant domain (`tenant-domain-invalid`), then the hosting's CNAME
- * target (`hosting-cname-missing`).
+ * (`deploy-mode-invalid`), the tenant domain (`tenant-domain-invalid`), the hosting's CNAME
+ * target (`hosting-cname-missing`), then the AI task overrides (`ai-task-overrides-invalid`,
+ * in every environment: a malformed `AI_TASK_OVERRIDES` would fail every model call).
  */
 export function settingsRefusal(): SettingsRefusal | null {
   const mode = deployModeProblem();
@@ -294,6 +299,8 @@ export function settingsRefusal(): SettingsRefusal | null {
   if (domain !== null) return { reason: TENANT_DOMAIN_INVALID, problem: domain };
   const hosting = hostingSettingsProblem();
   if (hosting !== null) return { reason: HOSTING_CNAME_MISSING, problem: hosting };
+  const overrides = aiTaskOverridesProblem();
+  if (overrides !== null) return { reason: AI_TASK_OVERRIDES_INVALID, problem: overrides };
   return null;
 }
 

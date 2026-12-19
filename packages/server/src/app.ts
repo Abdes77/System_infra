@@ -161,7 +161,8 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
     }
   });
   // Settings unfit for production (the test hosting mode `DEPLOY_MODE`, QDEP.2, the tenant
-  // domain, item 1.11, and the hosting's CNAME target): see `settingsRefusalStage`.
+  // domain, item 1.11, the hosting's CNAME target and `AI_TASK_OVERRIDES`): see
+  // `settingsRefusalStage`.
   app.use('*', settingsRefusalStage());
   // The workspace's address: every other hostname answers 404 on every path.
   if (alias) app.use('*', otherHostRefusal(alias));

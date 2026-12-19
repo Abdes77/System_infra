@@ -109,7 +109,7 @@
       "id": "kpi:k4",
       "command": "pnpm kpi:k4",
       "step": "S083",
-      "timeout": 700,
+      "timeout": 340,
       "kpi": "K4"
     },
     {
@@ -123,7 +123,7 @@
       "id": "kpi:k6",
       "command": "pnpm kpi:k6",
       "step": "S081",
-      "timeout": 520,
+      "timeout": 220,
       "kpi": "K6"
     },
     {
@@ -335,7 +335,7 @@
       "id": "S097:kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S097",
-      "timeout": 200,
+      "timeout": 270,
       "extras": true,
       "kpi": "K1"
     },
@@ -392,7 +392,7 @@
       "id": "S099:kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S099",
-      "timeout": 200,
+      "timeout": 270,
       "extras": true,
       "kpi": "K1"
     },
@@ -407,7 +407,7 @@
       "id": "S099:kpi:k2",
       "command": "pnpm kpi:k2",
       "step": "S099",
-      "timeout": 120,
+      "timeout": 105,
       "extras": true,
       "kpi": "K2"
     },
@@ -505,6 +505,25 @@
       "timeout": 20
     },
     {
+      "id": "kpi:logs",
+      "command": "pnpm kpi:logs --gate",
+      "step": "T11AS10",
+      "timeout": 370,
+      "kpi": "KL1"
+    },
+    {
+      "id": "logs:slow",
+      "command": "ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts",
+      "step": "T11AS10",
+      "timeout": 45
+    },
+    {
+      "id": "test:logs-v2",
+      "command": "pnpm test:logs-v2",
+      "step": "T11AS10",
+      "timeout": 40
+    },
+    {
       "id": "portal:signin",
       "command": "pnpm test packages/server/test/portal/signin.test.ts",
       "step": "T20AS09",
@@ -515,6 +534,12 @@
       "command": "pnpm test packages/server/test/portal/containment.test.ts",
       "step": "T20AS10",
       "timeout": 60
+    },
+    {
+      "id": "kpi:ai",
+      "command": "pnpm kpi:ai --gate",
+      "step": "T13CS07",
+      "timeout": 120
     }
   ]
 }

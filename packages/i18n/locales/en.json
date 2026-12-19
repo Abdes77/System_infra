@@ -526,7 +526,9 @@
         "stepLimit": "The question needed too many steps. Ask something narrower.",
         "forbidden": "You may not ask questions here.",
         "locked": "This workspace is locked.",
-        "readOnly": "This workspace is read-only until the payment is made. Questions cannot be asked now."
+        "readOnly": "This workspace is read-only until the payment is made. Questions cannot be asked now.",
+        "declined": "The assistant declined to answer this.",
+        "unavailable": "The assistant is not available right now."
       },
       "settings": {
         "title": "Title",
@@ -2934,6 +2936,18 @@
       "too_many_redirects": "The page sends the reader on too many times.",
       "credentials_in_url": "An address with a user name or password cannot be read.",
       "too_long": "The address is too long (300 characters at most)."
+    }
+  },
+  "offlineQueue": {
+    "errors": {
+      "full_one": "{{count}} change is waiting to be sent and there is no room for more. Connect to send it first.",
+      "full_other": "{{count}} changes are waiting to be sent and there is no room for more. Connect to send them first.",
+      "recordGone": "This record was removed on this device. The removal has not been sent yet."
+    },
+    "reasons": {
+      "old": "Too old to send safely. Send it again or discard it.",
+      "dependsOnRefused": "Depends on a change that was not sent.",
+      "idTaken": "A record with this id already exists, so this new record was not saved."
     }
   }
 }

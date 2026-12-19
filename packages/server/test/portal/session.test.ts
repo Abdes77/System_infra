@@ -5,7 +5,13 @@
 // it refuses, the expired sessions deleted at the next sign-in, the sign-out, and `portalSignIn`.
 // Tenants of this file only; rows are read and planted as the migrator.
 import { createHash } from 'node:crypto';
-import { getTenantDb, type TenantDb, type TenantReadTx } from '@erp/db';
+import {
+  AUDIT_LOG_SOURCE,
+  getTenantDb,
+  OUTBOX_SOURCE,
+  type TenantDb,
+  type TenantReadTx,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
 import { Hono } from 'hono';
@@ -119,14 +125,14 @@ const sessionsOf = (t: TestTenant, portalUserId: string) =>
 const audits = (t: TestTenant) =>
   tsql<{ action: string; object_id: string; detail: unknown }>(
     t,
-    `select action, object_id::text, detail from tenant.audit_log
+    `select action, object_id::text, detail from ${AUDIT_LOG_SOURCE} a
       where tenant_id = $1::uuid and action like 'portal.%' order by at`,
     [t.tenantId],
   );
 const outbox = (t: TestTenant) =>
   tsql<{ topic: string; payload: unknown }>(
     t,
-    `select topic, payload from tenant.outbox
+    `select topic, payload from ${OUTBOX_SOURCE} o
       where tenant_id = $1::uuid and topic like 'portal.%' order by created_at`,
     [t.tenantId],
   );
@@ -412,7 +418,7 @@ describe('portal sessions', () => {
     // A portal request's own id (T20AS15, design 5.4).
     const ids = await tsql<{ request_id: string }>(
       plain,
-      `select request_id from tenant.audit_log
+      `select request_id from ${AUDIT_LOG_SOURCE} a
         where tenant_id = $1::uuid and action = 'portal.signout' and object_id = $2`,
       [plain.tenantId, portalUserId],
     );

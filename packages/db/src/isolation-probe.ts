@@ -273,7 +273,12 @@ function roleDefects(r: RoleFacts): IsolationDefect[] {
   return out;
 }
 
-/** The rule of tenancy §1.5 (and §1.4 for `signup_create_staff`) a grant breaks, or null. */
+/**
+ * The rule of tenancy §1.5 (and §1.4 for `signup_create_staff`) a grant breaks, or null. From
+ * part 11 on (T11A) also: more than `INSERT` on `tenant.audit_log_v2`, anything in schema
+ * `tenant_time` (the schema itself and every part in it), anything but `SELECT` on
+ * `lifecycle.settings`.
+ */
 function forbiddenBy(g: Grant): string | null {
   const on = g.kind === 'schema' ? `schema ${g.object}` : g.object;
   if (g.kind === 'column') return 'no column-level grant';
@@ -291,6 +296,17 @@ function forbiddenBy(g: Grant): string | null {
   }
   if (g.privilege !== 'INSERT' && on === 'tenant.audit_log') {
     return 'nothing but INSERT on tenant.audit_log';
+  }
+  // Part 11 (T11A): the dated audit log is append-only like the old one, its parts are reached
+  // only through their parent, and the flag of the write path is read, never written.
+  if (g.privilege !== 'INSERT' && on === 'tenant.audit_log_v2') {
+    return 'nothing but INSERT on tenant.audit_log_v2';
+  }
+  if (g.schema === 'tenant_time') {
+    return 'nothing in schema tenant_time';
+  }
+  if (g.privilege !== 'SELECT' && on === 'lifecycle.settings') {
+    return 'nothing but SELECT on lifecycle.settings';
   }
   if (g.kind === 'function' && on === 'platform_api.signup_create_staff') {
     return 'no EXECUTE on platform_api.signup_create_staff (§1.4)';
