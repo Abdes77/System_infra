@@ -1,10 +1,18 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-19T01:22:14Z",
   "runner": "01LiNewzHyDAiTPwPz7CN4Ps",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T13FS04",
+    "phase": "build",
+    "attempt": 2,
+    "base": "030116ed6b7771b933704d83068172c9b55bda14",
+    "issued": true,
+    "issued_at": "2026-12-19T07:57:48Z",
+    "top": true
+  },
   "steps": {
     "T13FS01": {
       "status": "done",
@@ -37,7 +45,9 @@
     },
     "T13FS04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "rescued": true,
+      "retried": true
     },
     "T13FS05": {
       "status": "todo",
@@ -64,11 +74,12 @@
   "watchdog": "trig_012zSN4XY4eLepvX1UatxsdM",
   "runner_started_at": "2026-12-19T01:22:18Z",
   "last_failure": {
-    "id": "T13FS02a",
+    "id": "T13FS04",
     "phase": "build",
-    "attempt": 4,
-    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…ws on every attempt as one failure, with attempts 10 on its event\njob.failed {\"job\":\"deliverytest.01a28ccd5e6b75d2ab8cc308f88b8017\",\"queue\":\"interactive\",\"tenantId\":\"01a28ccd-588e-75e7-9ffe-e0a34d054fc1\",\"code\":\"error\",\"attempt\":4}\n\nstderr | packages/jobs/test/delivery.test.ts > delivery through the job queue > records a job that throws on every attempt as one failure, with attempts 10 on its event\njob.failed {\"job\":\"deliverytest.01a28ccd5e6b75d2ab8cc308f88b8017\",\"queue\":\"interactive\",\"tenantId\":\"01a28ccd-588e-75e7-9ffe-e0a34d054fc1\",\"code\":\"error\",\"attempt\":5}\n\n ✓ |node-isolated| packages/server/test/inbox/reconcile.test.ts (7 tests) 2064ms\n   ✓ inbox.routes.reconcile (6)\n     ✓ releases an orphan route, re-claims a missing one and leaves a matching one 468ms\n     ✓ a claim another tenant holds sets the channel error with inbox_route_taken, tells the administrators once, and never takes the route 490ms\n     ✓ never releases or claims another tenant's routes 434ms\n ✓ |node-isolated| packages/jobs/test/delivery.test.ts (10 tests) 2036ms\n   ✓ delivery through the job queue (10)\n     ✓ runs each of two subscribed jobs once, and only then sets processed_at 366ms\n     ✓ settles the events that handlers wrote themselves, also when several jobs of one tenant ran 316ms\n ✓ |node-isolated| packages/server-admin/test/overrides/no-record-data.test.ts (3 tests) 2441ms\n   ✓ no record data in a staff answer (3)\n     ✓ every staff procedure but the export answers without the sentinel 1432ms",
-    "log": "autobuild/logs/T13FS02a.build.4.log",
-    "at": "2026-12-19T05:36:40Z"
-  }
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T13FS04.md) says:\nBlocked on one item: `pnpm accept:run ... --strict` exits 1 because `frozen:reviewed` fails. Every other suite passed.\n\nDone when:\n- `pnpm verify`: exit 0, wall time 952.8 s (15 min 53 s). It is under the 1,000 s limit of the verify suite this time. 1192 test files passed, 22 skipped.\n- `pnpm accept:run --only test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:ai --strict`: exit 1 (NOT MET).\n  - pass: test:e2e 1965.4 s, test:a11y 369.4 s, check:selftest 33.2 s, kpi:k1 166.3 s, kpi:k2 58.4 s, e2e-gate:reviewed, kpi:ai 10.2 s.\n  - fail: `frozen:reviewed` (`node tools/checks/frozen.mjs --reviewed`). It reports \"no merge commit holds <contract> at <hash> and <hash>\" for three records in `docs/DECISIONS.md`: line 1281 (`docs/contracts/tenancy.md`), line 1442 (`docs/contracts/tenancy.md`) and line 1649 (`docs/contracts/permissions.md`).\n  - These records come from other tracks' frozen-contract changes. They are not T13F changes: this track changed no frozen file, and the diff check below is empty.\n  - Not repaired: the step forbids repairs and a weaker check. Whoever owns those records must supply the merge commits or the review.\n- `node tools/accept/ru",
+    "log": null,
+    "at": "2026-12-19T07:57:42Z"
+  },
+  "reason": "owner pause until 2026-12-24 21:00 GMT"
 }
