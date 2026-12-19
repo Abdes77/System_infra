@@ -23,73 +23,91 @@
       "rescued": true
     },
     "T21CS03": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS02a, which was not built"
     },
     "T21CS04": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS02a, which was not built"
     },
     "T21CS05": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS03, which was not built"
     },
     "T21CS06": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS05, which was not built"
     },
     "T21CS07": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS02a, which was not built"
     },
     "T21CS08": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS06, which was not built"
     },
     "T21CS09a": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS02a, which was not built"
     },
     "T21CS09b": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS06, which was not built"
     },
     "T21CS09c": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS09b, which was not built"
     },
     "T21CS10": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS09b, which was not built"
     },
     "T21CS11": {
       "status": "todo",
       "attempts": 0
     },
     "T21CS12": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS10, which was not built"
     },
     "T21CS13": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS12, which was not built"
     },
     "T21CS14": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS09b, which was not built"
     },
     "T21CS15": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS13, which was not built"
     },
     "T21CS16": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS15, which was not built"
     },
     "T21CS02a": {
-      "status": "todo",
-      "attempts": 0,
-      "rescue_child": true
+      "status": "blocked",
+      "attempts": 4,
+      "rescue_child": true,
+      "partial_work": "autobuild/failed/T21CS02a.patch",
+      "reason": "it failed every attempt and its one rescue. Last failure: \"pnpm verify\" timed out after 1000s. Last output:",
+      "blocked_at": "2026-12-19T08:30:40Z"
     }
   },
   "known": [
@@ -115,11 +133,11 @@
   "watchdog": "trig_01DmxXFSNCK2bLoFfZbWES6L",
   "runner_started_at": "2026-12-19T03:15:48Z",
   "last_failure": {
-    "id": "T21CS02",
+    "id": "T21CS02a",
     "phase": "build",
     "attempt": 4,
-    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…s) 40ms\n ✓ |node-isolated| tools/perf/test/warm.test.ts (3 tests) 35ms\n ✓ |node-isolated| packages/permissions/test/contract/policy.test.ts (19 tests) 22ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |browser| packages/runtime/test/data/storage.test.tsx (2 tests) 54ms\n ✓ |browser| packages/builder/test/store/edit-after-save.test.tsx (2 tests) 30ms\n ✓ |browser| packages/runtime/test/feed-tabs.test.ts (15 tests) 34ms\n ✓ |node-isolated| packages/server/test/billing/environment.test.ts (9 tests) 42ms\n ✓ |browser| packages/builder/test/store/stale-load.test.tsx (2 tests) 35ms\n ✓ |browser| packages/settings-registry/test/resolve.test.ts (45 tests) 49ms\n ✓ |browser| packages/runtime/test/data/ask.test.tsx (3 tests) 44ms\n ✓ |browser| packages/ai-evals/test/customer.test.ts (14 tests) 29ms\n ✓ |node-isolated| packages/server/test/domains/hosting.test.ts (10 tests) 33ms\n ✓ |node-isolated| packages/permissions/test/policy-via.test.ts (23 tests) 38ms\n ✓ |browser| packages/runtime/test/offline/overlay.test.ts (26 tests) 22ms\n ✓ |browser| packages/print/test/report/compare.test.ts (19 tests) 32ms\n ✓ |browser| packages/settings-registry/test/fields.test.ts (50 tests) 25ms\n ✓ |node-isolated| packages/permissions/test/intersect.test.ts (14 tests) 25ms\n ✓ |browser| packages/print/test/blocks/lines.test.ts (16 tests) 36ms\n ✓ |browser| packages/regions/test/keys.test.ts (16 tests) 32ms\n ✓ |browser| packages/blocks/test/calendar/model.test.ts (46 tests) 36ms",
-    "log": "autobuild/logs/T21CS02.build.4.log",
-    "at": "2026-12-19T06:53:01Z"
+    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…ecords.commands.sweep > deletes A's commands older than 14 days and nothing of B; a second run changes nothing\nschedules.run {\"databaseId\":\"main\",\"schedules\":[\"records.commands.sweep\"],\"claimed\":1,\"sent\":1,\"waiting\":0}\n\nstderr | apps/client/test/search-links.test.tsx > opens a search result in the app on a plain click and leaves a ctrl-click to the browser\nThe tag <search> is unrecognized in this browser. If you meant to render a React component, start its name with an uppercase letter.\n\n ✓ |node-isolated| packages/server/test/record-jobs/commands-sweep.test.ts (2 tests) 595ms\nstderr | apps/client/test/search-links.test.tsx > opens a search result in the app on a plain click and leaves a ctrl-click to the browser\nAn update to SearchBox inside a test was not wrapped in act(...).\n\nWhen testing, code that causes React state updates should be wrapped into act(...):\n\nact(() => {\n  /* fire events that update state */\n});\n/* assert on the output */\n\nThis ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act\n\n ✓ |browser| apps/client/test/search-links.test.tsx (1 test) 422ms\n   ✓ opens a search result in the app on a plain click and leaves a ctrl-click to the browser 421ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/billing-stage/unclassified.test.ts (2 tests) 410ms\n ✓ |browser| packages/formula/test/parse.test.ts (32 tests) 408ms",
+    "log": "autobuild/logs/T21CS02a.build.4.log",
+    "at": "2026-12-19T08:30:40Z"
   }
 }

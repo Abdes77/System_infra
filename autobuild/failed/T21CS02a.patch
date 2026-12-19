@@ -1,0 +1,1405 @@
+diff --git a/packages/runtime/src/device/format.ts b/packages/runtime/src/device/format.ts
+index 1504f8d49..23edd4473 100644
+--- a/packages/runtime/src/device/format.ts
++++ b/packages/runtime/src/device/format.ts
+@@ -6,11 +6,21 @@
+ // `format`, times, `bytes` and `branding`; an entry row's `kind`, `typeId` (a schema id), sizes,
+ // times and the two version numbers. An entry's `key` is an opaque random handle, never the query
+ // key; the query key, the index items, the type digest and the value are inside `sealed`.
++//
++// Version 2 (part 21, docs/design/part-21.md 3.2) adds the stores `offline`, `queue`, `worksets`
++// and `rows`; `profiles` and `entries` and every field above keep their meaning. Readable at rest
++// in them: profile names, type ids, chunk and sequence numbers, the device id (an id of
++// `tenant.offline_devices`, not record data), formats and sizes. The offline key is a `CryptoKey`
++// made not extractable; the device key (`wrap`), the window (`stamp`), queued changes, working
++// sets and their rows are sealed, each bound to its place by the additional data built below.
+ 
+ /** The IndexedDB database of the device copy, one per address. */
+ export const DEVICE_DB = 'erp-device';
+-/** Its version: 1 holds the stores `profiles` and `entries`. */
+-export const DEVICE_DB_VERSION = 1;
++/**
++ * Its version: 1 holds the stores `profiles` and `entries`; 2 adds `offline`, `queue`, `worksets`
++ * and `rows` (part 21).
++ */
++export const DEVICE_DB_VERSION = 2;
+ /** The format of the rows; a profile of another format is wiped (design 2.9). */
+ export const DEVICE_FORMAT = 1;
+ /** The most bytes one profile keeps; the least recently used entries go first. */
+@@ -74,3 +84,102 @@ export interface DeviceEntryRow {
+   permissionsVersion: number;
+   configVersion: number;
+ }
++
++// ---------- Version 2: offline use (part 21, docs/design/part-21.md 2.3, 2.5, 3.2) ----------
++
++/** The store of the offline grant of each profile (key path `profile`). */
++export const OFFLINE_STORE = 'offline';
++/** The store of the queued changes (key path `['profile', 'seq']`), sealed under the offline key. */
++export const QUEUE_STORE = 'queue';
++/** The store of the working sets' manifests (key path `['profile', 'typeId']`), device key. */
++export const WORKSETS_STORE = 'worksets';
++/** The store of the working sets' rows (key path `['profile', 'typeId', 'chunk']`), device key. */
++export const ROWS_STORE = 'rows';
++
++/** The format of an `offline` row; a row of another format is not used. */
++export const OFFLINE_FORMAT = 1;
++/** The format of a `queue` row; readers exist for every format up to this one. */
++export const QUEUE_FORMAT = 1;
++/** The most bytes the working sets of one profile keep (rows and manifests). */
++export const OFFLINE_ROWS_CAP_BYTES = 50 * 1024 * 1024;
++/** The most records one sealed chunk of a working set holds. */
++export const OFFLINE_WORKSET_CHUNK_ROWS = 100;
++
++/**
++ * A row of the store `offline`: the grant of one enrolled device for one profile. `key` is the
++ * offline key, AES-GCM 256, made on the device with `extractable: false`; `wrap` is the device key
++ * of the last `device.open` answer (its base64url text) sealed under it, `stamp` the
++ * `OfflineStamp` sealed under it.
++ */
++export interface OfflineGrantRow {
++  profile: string;
++  /** The id of the device row on the server (`tenant.offline_devices`). */
++  deviceId: string;
++  key: CryptoKey;
++  wrap: Sealed | null;
++  stamp: Sealed;
++  format: number;
++}
++
++/**
++ * What an `offline` row's `stamp` opens to (design 2.5). Times are UTC ISO. `until` ends the
++ * window; `seenAt` is the largest device time seen, the clock guard.
++ */
++export interface OfflineStamp {
++  checkedAt: string;
++  until: string;
++  maxDays: number;
++  seenAt: string;
++  permissionsVersion: number;
++  configVersion: number;
++}
++
++/** A row of the store `queue`: one queued change, sealed under the offline key. */
++export interface QueueRow {
++  profile: string;
++  seq: number;
++  format: number;
++  sealed: Sealed;
++}
++
++/** A row of the store `worksets`: the sealed manifest of one type's working set. */
++export interface WorksetRow {
++  profile: string;
++  typeId: string;
++  sealed: Sealed;
++  bytes: number;
++}
++
++/** A row of the store `rows`: one sealed chunk of at most `OFFLINE_WORKSET_CHUNK_ROWS` records. */
++export interface RowsChunkRow {
++  profile: string;
++  typeId: string;
++  chunk: number;
++  sealed: Sealed;
++  bytes: number;
++}
++
++/** The additional data of the device key sealed in a profile's `wrap`. */
++export function offlineWrapAad(profile: string): string {
++  return `erp-offline-wrap-v1|${profile}`;
++}
++
++/** The additional data of a profile's sealed `stamp`. */
++export function offlineStampAad(profile: string): string {
++  return `erp-offline-stamp-v1|${profile}`;
++}
++
++/** The additional data of the queued change `seq` of a profile. */
++export function offlineQueueAad(profile: string, seq: number): string {
++  return `erp-offline-queue-v1|${profile}|${seq}`;
++}
++
++/** The additional data of the manifest of a profile's working set of `typeId`. */
++export function offlineWorksetAad(profile: string, typeId: string): string {
++  return `erp-offline-workset-v1|${profile}|${typeId}`;
++}
++
++/** The additional data of chunk `chunk` of a profile's working set of `typeId`. */
++export function offlineRowsAad(profile: string, typeId: string, chunk: number): string {
++  return `erp-offline-rows-v1|${profile}|${typeId}|${chunk}`;
++}
+diff --git a/packages/runtime/src/device/store.ts b/packages/runtime/src/device/store.ts
+index b9c95a210..e65670b78 100644
+--- a/packages/runtime/src/device/store.ts
++++ b/packages/runtime/src/device/store.ts
+@@ -21,7 +21,11 @@ import {
+   type DeviceProfileRow,
+   type EntryKind,
+   type IndexItem,
++  OFFLINE_STORE,
++  QUEUE_STORE,
++  ROWS_STORE,
+   type Sealed,
++  WORKSETS_STORE,
+ } from './format.ts';
+ import { openDb, req, transact, walk, walkKeys } from './idb.ts';
+ 
+@@ -101,6 +105,21 @@ function upgrade(db: IDBDatabase, oldVersion: number): void {
+     const entries = db.createObjectStore(ENTRIES, { keyPath: ['profile', 'key'] });
+     entries.createIndex(BY_USE, ['profile', 'usedAt']);
+   }
++  // Part 21 (docs/design/part-21.md 3.2): four stores beside T13A's, whose rows stay as they are.
++  if (oldVersion < 2) {
++    db.createObjectStore(OFFLINE_STORE, { keyPath: 'profile' });
++    db.createObjectStore(QUEUE_STORE, { keyPath: ['profile', 'seq'] });
++    db.createObjectStore(WORKSETS_STORE, { keyPath: ['profile', 'typeId'] });
++    db.createObjectStore(ROWS_STORE, { keyPath: ['profile', 'typeId', 'chunk'] });
++  }
++}
++
++/**
++ * The page's one connection to `erp-device`, opened on first use. The offline modules
++ * (`src/offline-app`) use it too: a page never opens a second one.
++ */
++export function deviceDatabase(): Promise<IDBDatabase> {
++  return database();
+ }
+ 
+ /** The page's one connection to `erp-device`, opened on first use. */
+diff --git a/packages/runtime/src/index.ts b/packages/runtime/src/index.ts
+index d527b46d9..ec91cbb93 100644
+--- a/packages/runtime/src/index.ts
++++ b/packages/runtime/src/index.ts
+@@ -23,6 +23,7 @@ export { RuntimeShell, type RuntimeShellProps } from './nav/RuntimeShell.tsx';
+ export { OWN_PAGE_SUFFIX, toNavItems } from './nav/toNav.ts';
+ export { WARM_IDLE_FALLBACK_MS, WARM_SETTLE_MS, warmApp } from './nav/warm.ts';
+ export * from './offline/index.ts';
++export * from './offline-app/index.ts';
+ export * from './print/index.ts';
+ export { BlockTree, isVisible } from './render/BlockTree.tsx';
+ export { useOpenPage, useRuntime } from './render/context.tsx';
+diff --git a/packages/runtime/src/offline-app/grant.ts b/packages/runtime/src/offline-app/grant.ts
+new file mode 100644
+index 000000000..c5150e05a
+--- /dev/null
++++ b/packages/runtime/src/offline-app/grant.ts
+@@ -0,0 +1,383 @@
++// The offline grant of an enrolled device (docs/design/part-21.md 2.3, 2.5, 3.2, 4.3; T21CS02).
++// At enrolment the browser makes the offline key, AES-GCM 256, not extractable: a script may use
++// it but never read it out, and it never leaves the device. The `CryptoKey` object itself is kept
++// in the store `offline` of `erp-device`; under it are sealed the device key of the last
++// `device.open` answer (`wrap`, so the copy opens without a connection) and the stamp of the
++// window (`until`, `maxDays`, the versions and the clock guard `seenAt`). Each sealed value is
++// bound to its profile and slot by its additional data (`offlineWrapAad`, `offlineStampAad`).
++//
++// Every access goes through the page's one connection of `src/device/store.ts`. Changes to a
++// profile's row run one after another in this page, and a write lands only while the stored row
++// is still the one read (another tab's change makes it read again). Nothing here logs, and no
++// error carries a key or a sealed value.
++import type { TenantContract } from '@erp/api-contract';
++import type { ContractRouterClient } from '@orpc/contract';
++import { fromBase64url, importDeviceKey, seal, unseal } from '../device/crypto.ts';
++import {
++  OFFLINE_FORMAT,
++  OFFLINE_STORE,
++  type OfflineGrantRow,
++  type OfflineStamp,
++  offlineStampAad,
++  offlineWrapAad,
++  type Sealed,
++} from '../device/format.ts';
++import { req, transact } from '../device/idb.ts';
++import { deviceDatabase } from '../device/store.ts';
++
++/** `seenAt` is written at most once in this many milliseconds of device time (design 2.5). */
++export const OFFLINE_SEEN_WRITE_MS = 60_000;
++/** A device clock further than this behind `seenAt` closes the window (design 2.5). */
++export const OFFLINE_CLOCK_BACK_MS = 10 * 60_000;
++
++const DEVICE_KEY_BYTES = 32;
++/** How often a change is tried again when another tab changed the row in between. */
++const WRITE_TRIES = 3;
++
++type OfflineClient = ContractRouterClient<TenantContract>['offline'];
++/** The answer of `offline.enroll`. */
++export type OfflineEnrollAnswer = Awaited<ReturnType<OfflineClient['enroll']>>;
++/** The answer of `offline.check`. */
++export type OfflineCheckAnswer = Awaited<ReturnType<OfflineClient['check']>>;
++
++/** What `enrollDevice` calls: `api.offline.enroll`. */
++export interface OfflineEnrollApi {
++  offline: { enroll(input: { label: string }): Promise<OfflineEnrollAnswer> };
++}
++
++/** What enrolment reads of `me`: the profile and the two versions. */
++export interface OfflineGrantMe {
++  user: { id: string };
++  tenant: { id: string };
++  permissionsVersion: number;
++  configVersion: number;
++}
++
++/** A profile's grant, its stamp opened. `key` is the offline key (not extractable). */
++export interface OfflineGrant {
++  deviceId: string;
++  key: CryptoKey;
++  wrap: Sealed | null;
++  stamp: OfflineStamp;
++}
++
++// ---------- helpers ----------
++
++const chains = new Map<string, Promise<void>>();
++/** The largest `seenAt` this page knows per profile (ms): spares a read when no write is due. */
++const seenKnown = new Map<string, number>();
++
++/** Runs `work` after every earlier change of `profile` in this page. */
++function serial<T>(profile: string, work: () => Promise<T>): Promise<T> {
++  const before = chains.get(profile) ?? Promise.resolve();
++  const run = before.then(work);
++  const tail = run.then(
++    () => undefined,
++    () => undefined,
++  );
++  chains.set(profile, tail);
++  void tail.then(() => {
++    if (chains.get(profile) === tail) chains.delete(profile);
++  });
++  return run;
++}
++
++function checkProfile(profile: unknown, where: string): asserts profile is string {
++  if (typeof profile !== 'string' || profile === '') {
++    throw new TypeError(`${where}: the profile name is empty.`);
++  }
++}
++
++/** Throws (without the text) unless `raw` is a device key: 32 bytes of base64url text. */
++function checkDeviceKey(raw: unknown, where: string): asserts raw is string {
++  const bytes = fromBase64url(raw);
++  if (!bytes || bytes.length !== DEVICE_KEY_BYTES) {
++    throw new TypeError(`${where}: the device key is not 32 bytes of base64url text.`);
++  }
++}
++
++function iso(ms: number): string {
++  return new Date(ms).toISOString();
++}
++
++function isTime(value: unknown): value is string {
++  return typeof value === 'string' && Number.isFinite(Date.parse(value));
++}
++
++function isCount(value: unknown): value is number {
++  return Number.isInteger(value);
++}
++
++/** Exactly the fields of a stamp, or null when `value` is not one. */
++function asStamp(value: unknown): OfflineStamp | null {
++  if (typeof value !== 'object' || value === null) return null;
++  const v = value as Record<string, unknown>;
++  if (!isTime(v.checkedAt) || !isTime(v.until) || !isTime(v.seenAt)) return null;
++  if (!isCount(v.maxDays) || !isCount(v.permissionsVersion) || !isCount(v.configVersion)) {
++    return null;
++  }
++  return {
++    checkedAt: v.checkedAt,
++    until: v.until,
++    maxDays: v.maxDays,
++    seenAt: v.seenAt,
++    permissionsVersion: v.permissionsVersion,
++    configVersion: v.configVersion,
++  };
++}
++
++/** A row this build reads: of `OFFLINE_FORMAT`, with a secret key that is not extractable. */
++function usable(row: OfflineGrantRow | null | undefined): row is OfflineGrantRow {
++  if (!row || typeof row !== 'object' || row.format !== OFFLINE_FORMAT) return false;
++  if (typeof row.deviceId !== 'string' || typeof row.stamp !== 'object' || row.stamp === null) {
++    return false;
++  }
++  const key = row.key as CryptoKey | null | undefined;
++  return typeof key === 'object' && key !== null && key.type === 'secret' && !key.extractable;
++}
++
++function sameSealed(a: Sealed | null | undefined, b: Sealed | null | undefined): boolean {
++  if (!a || !b) return !a && !b;
++  return a.iv === b.iv && a.data === b.data;
++}
++
++async function readRow(profile: string): Promise<OfflineGrantRow | null> {
++  const db = await deviceDatabase();
++  const row = await transact(db, [OFFLINE_STORE], 'readonly', (tx) =>
++    req<OfflineGrantRow | undefined>(tx.objectStore(OFFLINE_STORE).get(profile)),
++  );
++  return row ?? null;
++}
++
++/** The usable row of `profile` and its opened stamp, or null. */
++async function readGrant(
++  profile: string,
++): Promise<{ row: OfflineGrantRow; stamp: OfflineStamp } | null> {
++  const row = await readRow(profile);
++  if (!usable(row)) return null;
++  const stamp = asStamp(await unseal(row.key, row.stamp, offlineStampAad(profile)));
++  return stamp ? { row, stamp } : null;
++}
++
++/**
++ * Applies `change` to the grant of `profile`: `compute` sees the row and its stamp and answers
++ * the new `wrap` and/or `stamp`, or null for no write. The write lands only while the stored row
++ * is still the one read; else it reads again. Resolves with what was written, or null.
++ */
++async function update<T extends Partial<Pick<OfflineGrantRow, 'wrap' | 'stamp'>>>(
++  profile: string,
++  compute: (row: OfflineGrantRow, stamp: OfflineStamp) => Promise<T | null>,
++): Promise<T | null> {
++  for (let attempt = 0; attempt < WRITE_TRIES; attempt++) {
++    const read = await readGrant(profile);
++    if (!read) return null;
++    const change = await compute(read.row, read.stamp);
++    if (!change) return null;
++    const db = await deviceDatabase();
++    const written = await transact(db, [OFFLINE_STORE], 'readwrite', async (tx) => {
++      const store = tx.objectStore(OFFLINE_STORE);
++      const now = await req<OfflineGrantRow | undefined>(store.get(profile));
++      if (
++        !usable(now) ||
++        now.deviceId !== read.row.deviceId ||
++        !sameSealed(now.stamp, read.row.stamp) ||
++        !sameSealed(now.wrap, read.row.wrap)
++      ) {
++        return false;
++      }
++      const next: OfflineGrantRow = { ...now, ...change };
++      await req(store.put(next));
++      return true;
++    });
++    if (written) return change;
++  }
++  return null;
++}
++
++/** Asks the browser to keep the site's storage; best effort, never a throw. */
++async function askPersist(): Promise<void> {
++  try {
++    const storage = typeof navigator === 'undefined' ? undefined : navigator.storage;
++    await storage?.persist?.();
++  } catch {
++    // The browser may refuse: the copy still works, it may only be cleared sooner.
++  }
++}
++
++// ---------- the grant ----------
++
++/**
++ * Enrols this device for `me`'s profile: `offline.enroll` with `label` (nothing else is sent),
++ * then the offline key (not extractable), the device key `rawDeviceKey` (the base64url text of
++ * the `device.open` answer) sealed under it into `wrap`, and the stamp of the answer's window,
++ * written in one `put`. Then asks the browser to persist the storage.
++ */
++export async function enrollDevice(
++  api: OfflineEnrollApi,
++  label: string,
++  me: OfflineGrantMe,
++  rawDeviceKey: string,
++): Promise<OfflineGrant> {
++  const profile = `${me.tenant.id}:${me.user.id}`;
++  checkDeviceKey(rawDeviceKey, 'enrollDevice');
++  const grant = await serial(profile, async () => {
++    const answer = await api.offline.enroll({ label });
++    const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
++      'encrypt',
++      'decrypt',
++    ]);
++    const now = iso(Date.now());
++    const stamp: OfflineStamp = {
++      checkedAt: now,
++      until: answer.until,
++      maxDays: answer.maxDays,
++      seenAt: now,
++      permissionsVersion: me.permissionsVersion,
++      configVersion: me.configVersion,
++    };
++    const row: OfflineGrantRow = {
++      profile,
++      deviceId: answer.deviceId,
++      key,
++      wrap: await seal(key, rawDeviceKey, offlineWrapAad(profile)),
++      stamp: await seal(key, stamp, offlineStampAad(profile)),
++      format: OFFLINE_FORMAT,
++    };
++    const db = await deviceDatabase();
++    await transact(db, [OFFLINE_STORE], 'readwrite', (tx) =>
++      req(tx.objectStore(OFFLINE_STORE).put(row)),
++    );
++    seenKnown.set(profile, Date.parse(now));
++    return { deviceId: row.deviceId, key, wrap: row.wrap, stamp };
++  });
++  await askPersist();
++  return grant;
++}
++
++/**
++ * The grant of `profile`; null when there is none, it is of another format, or its stamp does
++ * not open under this profile's additional data.
++ */
++export async function loadGrant(profile: string): Promise<OfflineGrant | null> {
++  checkProfile(profile, 'loadGrant');
++  const read = await readGrant(profile);
++  if (!read) return null;
++  const { row, stamp } = read;
++  return { deviceId: row.deviceId, key: row.key, wrap: row.wrap, stamp };
++}
++
++/**
++ * After an `active` answer of `offline.check`: the stamp takes the answer's `checkedAt`, `until`,
++ * `maxDays` and both versions; `seenAt` becomes the larger of the stored one and `now`. Resolves
++ * with the new stamp, or null (nothing written) without a grant or for another state.
++ */
++export function saveStamp(
++  profile: string,
++  answer: Pick<OfflineCheckAnswer, 'grant' | 'permissionsVersion' | 'configVersion' | 'checkedAt'>,
++  now: number,
++): Promise<OfflineStamp | null> {
++  checkProfile(profile, 'saveStamp');
++  const { grant } = answer;
++  if (grant.state !== 'active' || grant.until === null || !Number.isFinite(now)) {
++    return Promise.resolve(null);
++  }
++  const until = grant.until;
++  return serial(profile, async () => {
++    const saved: { stamp?: OfflineStamp } = {};
++    const written = await update(profile, async (row, stored) => {
++      const stamp: OfflineStamp = {
++        checkedAt: answer.checkedAt,
++        until,
++        maxDays: grant.maxDays,
++        seenAt: iso(Math.max(Date.parse(stored.seenAt), now)),
++        permissionsVersion: answer.permissionsVersion,
++        configVersion: answer.configVersion,
++      };
++      saved.stamp = stamp;
++      return { stamp: await seal(row.key, stamp, offlineStampAad(profile)) };
++    });
++    if (!written || !saved.stamp) return null;
++    seenKnown.set(profile, Date.parse(saved.stamp.seenAt));
++    return saved.stamp;
++  });
++}
++
++/**
++ * Raises `seenAt` to `now` (the clock guard, design 2.5): never lowers it, and writes only when
++ * `now` is at least `OFFLINE_SEEN_WRITE_MS` past the stored one, so at most once a minute.
++ * Resolves true when it wrote.
++ */
++export function noteSeen(profile: string, now: number): Promise<boolean> {
++  checkProfile(profile, 'noteSeen');
++  if (!Number.isFinite(now)) return Promise.resolve(false);
++  const known = seenKnown.get(profile);
++  if (known !== undefined && now < known + OFFLINE_SEEN_WRITE_MS) return Promise.resolve(false);
++  return serial(profile, async () => {
++    const written = await update(profile, async (row, stored) => {
++      const seenAt = Date.parse(stored.seenAt);
++      if (now < seenAt + OFFLINE_SEEN_WRITE_MS) {
++        seenKnown.set(profile, seenAt);
++        return null;
++      }
++      const stamp: OfflineStamp = { ...stored, seenAt: iso(now) };
++      return { stamp: await seal(row.key, stamp, offlineStampAad(profile)) };
++    });
++    if (written) seenKnown.set(profile, now);
++    return written !== null;
++  });
++}
++
++/**
++ * Seals the device key `rawKey` (the base64url text of a `device.open` answer) under the offline
++ * key of `profile` into `wrap`. Resolves false (nothing written) without a grant.
++ */
++export function wrapDeviceKey(profile: string, rawKey: string): Promise<boolean> {
++  checkProfile(profile, 'wrapDeviceKey');
++  checkDeviceKey(rawKey, 'wrapDeviceKey');
++  return serial(profile, async () => {
++    const written = await update(profile, async (row) => ({
++      wrap: await seal(row.key, rawKey, offlineWrapAad(profile)),
++    }));
++    return written !== null;
++  });
++}
++
++/**
++ * The device key sealed in the `wrap` of `profile`, imported for AES-GCM (not extractable); null
++ * when there is no grant or no `wrap`, or it does not open.
++ */
++export async function unwrapDeviceKey(profile: string): Promise<CryptoKey | null> {
++  checkProfile(profile, 'unwrapDeviceKey');
++  const row = await readRow(profile);
++  if (!usable(row) || !row.wrap) return null;
++  const raw = await unseal(row.key, row.wrap, offlineWrapAad(profile));
++  if (typeof raw !== 'string') return null;
++  try {
++    return await importDeviceKey(raw);
++  } catch {
++    return null;
++  }
++}
++
++/**
++ * Whether the copy may be shown without a connection at `now` (ms, device clock; design 2.5):
++ * only while `now` is before `until` and not more than `OFFLINE_CLOCK_BACK_MS` behind `seenAt`.
++ */
++export function windowOpen(stamp: OfflineStamp, now: number): boolean {
++  const until = Date.parse(stamp.until);
++  const seenAt = Date.parse(stamp.seenAt);
++  if (!Number.isFinite(until) || !Number.isFinite(seenAt) || !Number.isFinite(now)) return false;
++  return now < until && now >= seenAt - OFFLINE_CLOCK_BACK_MS;
++}
++
++/** Deletes the grant of `profile`: its offline key, `wrap` and stamp. */
++export function forgetGrant(profile: string): Promise<void> {
++  checkProfile(profile, 'forgetGrant');
++  return serial(profile, async () => {
++    const db = await deviceDatabase();
++    await transact(db, [OFFLINE_STORE], 'readwrite', (tx) =>
++      req(tx.objectStore(OFFLINE_STORE).delete(profile)),
++    );
++    seenKnown.delete(profile);
++  });
++}
+diff --git a/packages/runtime/src/offline-app/index.ts b/packages/runtime/src/offline-app/index.ts
+new file mode 100644
+index 000000000..55cf60bb1
+--- /dev/null
++++ b/packages/runtime/src/offline-app/index.ts
+@@ -0,0 +1,19 @@
++// Offline use in the app (docs/design/part-21.md 4.3, track T21C): the modules that bind T21A's
++// engine (`src/offline`) to the browser's storage, clock and API.
++export {
++  enrollDevice,
++  forgetGrant,
++  loadGrant,
++  noteSeen,
++  OFFLINE_CLOCK_BACK_MS,
++  OFFLINE_SEEN_WRITE_MS,
++  type OfflineCheckAnswer,
++  type OfflineEnrollAnswer,
++  type OfflineEnrollApi,
++  type OfflineGrant,
++  type OfflineGrantMe,
++  saveStamp,
++  unwrapDeviceKey,
++  windowOpen,
++  wrapDeviceKey,
++} from './grant.ts';
+diff --git a/packages/runtime/test/device/fake-idb.ts b/packages/runtime/test/device/fake-idb.ts
+index efef3249b..a32d5b5ec 100644
+--- a/packages/runtime/test/device/fake-idb.ts
++++ b/packages/runtime/test/device/fake-idb.ts
+@@ -47,3 +47,18 @@ export function rawKey(): { raw: string; bytes: Uint8Array } {
+   const raw = btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+   return { raw, bytes };
+ }
++
++/** Every raw value of every store of `erp-device`, by store name, read with plain IndexedDB calls. */
++export async function rawStores(): Promise<Record<string, unknown[]>> {
++  const db = await openRaw();
++  try {
++    const names = [...db.objectStoreNames];
++    if (names.length === 0) return {};
++    const tx = db.transaction(names, 'readonly');
++    const all: Record<string, unknown[]> = {};
++    for (const name of names) all[name] = await done(tx.objectStore(name).getAll());
++    return all;
++  } finally {
++    db.close();
++  }
++}
+diff --git a/packages/runtime/test/device/store.test.ts b/packages/runtime/test/device/store.test.ts
+index 8c85e2b77..51d70f31a 100644
+--- a/packages/runtime/test/device/store.test.ts
++++ b/packages/runtime/test/device/store.test.ts
+@@ -73,12 +73,14 @@ afterEach(() => {
+ });
+ 
+ describe('the database', () => {
+-  it('is erp-device version 1 with the stores, key paths and the byUse index', async () => {
++  it('is erp-device version 2 with the six stores, key paths and the byUse index', async () => {
+     const db = await openRaw();
+     try {
+       expect(db.name).toBe(DEVICE_DB);
+       expect(db.version).toBe(DEVICE_DB_VERSION);
+-      expect([...db.objectStoreNames].sort()).toEqual(['entries', 'profiles']);
++      expect(db.version).toBe(2);
++      const stores = ['entries', 'offline', 'profiles', 'queue', 'rows', 'worksets'];
++      expect([...db.objectStoreNames].sort()).toEqual(stores);
+       const tx = db.transaction(['profiles', 'entries'], 'readonly');
+       expect(tx.objectStore('profiles').keyPath).toBe('profile');
+       const entries = tx.objectStore('entries');
+diff --git a/packages/runtime/test/offline-app/grant.test.ts b/packages/runtime/test/offline-app/grant.test.ts
+new file mode 100644
+index 000000000..f45cb9b88
+--- /dev/null
++++ b/packages/runtime/test/offline-app/grant.test.ts
+@@ -0,0 +1,510 @@
++// The offline grant (T21CS02, docs/design/part-21.md 2.3, 2.5, 3.2, 4.3; Q21.34, Q21.35): enrolment
++// keeps a non-extractable offline key and seals the device key (`wrap`) and the window (`stamp`)
++// under it, each bound to its profile and slot; `saveStamp`, `noteSeen` and the clock guard of
++// `windowOpen`. Over an in-memory IndexedDB (fake-indexeddb) on a fake clock that leaves
++// `setImmediate` to fake-indexeddb.
++import { readdirSync, readFileSync } from 'node:fs';
++import { join } from 'node:path';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import {
++  DEVICE_DB,
++  enrollDevice,
++  forgetGrant,
++  importDeviceKey,
++  loadGrant,
++  noteSeen,
++  OFFLINE_CLOCK_BACK_MS,
++  OFFLINE_FORMAT,
++  OFFLINE_SEEN_WRITE_MS,
++  OFFLINE_STORE,
++  type OfflineCheckAnswer,
++  type OfflineEnrollApi,
++  type OfflineGrantRow,
++  type OfflineStamp,
++  offlineQueueAad,
++  offlineRowsAad,
++  offlineStampAad,
++  offlineWorksetAad,
++  offlineWrapAad,
++  saveStamp,
++  seal,
++  unseal,
++  unwrapDeviceKey,
++  windowOpen,
++  wrapDeviceKey,
++} from '../../src/index.ts';
++import { openRaw, rawKey, rawStores } from '../device/fake-idb.ts';
++
++const TENANT = '0190f400-0000-7000-8000-00000000000a';
++const USER = '0190f400-0000-7000-8000-00000000000b';
++const PROFILE = `${TENANT}:${USER}`;
++const OTHER = `${TENANT}:0190f400-0000-7000-8000-00000000000c`;
++const DEVICE_ID = '0190f400-0000-7000-8000-0000000000d1';
++const NOW = Date.UTC(2026, 11, 18, 12, 0, 0);
++const MINUTE = 60_000;
++const DAY = 24 * 60 * MINUTE;
++const UNTIL = new Date(NOW + 3 * DAY).toISOString();
++const ME = { user: { id: USER }, tenant: { id: TENANT }, permissionsVersion: 4, configVersion: 9 };
++const SRC = join(import.meta.dirname, '../../src/offline-app');
++
++const done = <T>(request: IDBRequest<T>): Promise<T> =>
++  new Promise((resolve, reject) => {
++    request.onsuccess = () => resolve(request.result);
++    request.onerror = () => reject(request.error);
++  });
++
++/** An API whose `offline.enroll` answers the first window and records every call. */
++function fakeApi() {
++  const calls: unknown[][] = [];
++  const api: OfflineEnrollApi = {
++    offline: {
++      enroll: async (...args: unknown[]) => {
++        calls.push(args);
++        return { deviceId: DEVICE_ID, until: UNTIL, maxDays: 3 };
++      },
++    },
++  };
++  return { api, calls };
++}
++
++let persist: ReturnType<typeof vi.fn>;
++let hadStorage: PropertyDescriptor | undefined;
++
++function setStorage(value: unknown): void {
++  Object.defineProperty(navigator, 'storage', { value, configurable: true, writable: true });
++}
++
++async function rawOffline(profile = PROFILE): Promise<OfflineGrantRow | undefined> {
++  const db = await openRaw();
++  try {
++    return await done(db.transaction([OFFLINE_STORE]).objectStore(OFFLINE_STORE).get(profile));
++  } finally {
++    db.close();
++  }
++}
++
++async function putOffline(row: unknown): Promise<void> {
++  const db = await openRaw();
++  try {
++    await done(db.transaction([OFFLINE_STORE], 'readwrite').objectStore(OFFLINE_STORE).put(row));
++  } finally {
++    db.close();
++  }
++}
++
++/** The stored stamp, opened with the stored key. */
++async function storedStamp(profile = PROFILE): Promise<OfflineStamp | null> {
++  const row = await rawOffline(profile);
++  if (!row) return null;
++  return (await unseal(row.key, row.stamp, offlineStampAad(profile))) as OfflineStamp | null;
++}
++
++/** Whether a value or anything inside it is a `CryptoKey`. */
++function holdsKey(value: unknown): boolean {
++  if (value instanceof CryptoKey) return true;
++  if (typeof value !== 'object' || value === null) return false;
++  return Object.values(value).some(holdsKey);
++}
++
++async function enrol(raw: string) {
++  const { api, calls } = fakeApi();
++  const grant = await enrollDevice(api, 'Chrome on Android', ME, raw);
++  return { grant, calls };
++}
++
++function active(until: string, extra: Partial<OfflineCheckAnswer> = {}) {
++  return {
++    grant: { state: 'active' as const, reason: null, until, maxDays: 5 },
++    permissionsVersion: 6,
++    configVersion: 12,
++    checkedAt: new Date(NOW + DAY).toISOString(),
++    ...extra,
++  };
++}
++
++beforeEach(async () => {
++  vi.useFakeTimers({
++    toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
++  });
++  vi.setSystemTime(NOW);
++  await forgetGrant(PROFILE);
++  await forgetGrant(OTHER);
++  hadStorage = Object.getOwnPropertyDescriptor(navigator, 'storage');
++  persist = vi.fn(async () => true);
++  setStorage({ persist });
++});
++
++afterEach(() => {
++  vi.useRealTimers();
++  vi.restoreAllMocks();
++  if (hadStorage) Object.defineProperty(navigator, 'storage', hadStorage);
++  else delete (navigator as unknown as Record<string, unknown>).storage;
++});
++
++describe('enrolment', () => {
++  it('keeps a non-extractable offline key, sends no key material and asks to persist', async () => {
++    const fetchSpy = vi.spyOn(globalThis, 'fetch');
++    const { raw } = rawKey();
++    const { grant, calls } = await enrol(raw);
++
++    // One call, with the label only.
++    expect(calls).toEqual([[{ label: 'Chrome on Android' }]]);
++    expect(calls.some(holdsKey)).toBe(false);
++    expect(JSON.stringify(calls)).not.toContain(raw);
++    expect(fetchSpy).not.toHaveBeenCalled();
++    expect(persist).toHaveBeenCalledTimes(1);
++
++    // The stored key: AES-GCM 256, encrypt and decrypt, not extractable in any format.
++    const row = await rawOffline();
++    expect(row).toBeDefined();
++    if (!row) return;
++    expect(Object.keys(row).sort()).toEqual(
++      ['deviceId', 'format', 'key', 'profile', 'stamp', 'wrap'].sort(),
++    );
++    expect(row).toMatchObject({ profile: PROFILE, deviceId: DEVICE_ID, format: OFFLINE_FORMAT });
++    expect(row.key).toBeInstanceOf(CryptoKey);
++    expect(row.key.extractable).toBe(false);
++    expect(row.key.type).toBe('secret');
++    expect(row.key.algorithm).toMatchObject({ name: 'AES-GCM', length: 256 });
++    expect([...row.key.usages].sort()).toEqual(['decrypt', 'encrypt']);
++    await expect(crypto.subtle.exportKey('raw', row.key)).rejects.toThrow();
++    await expect(crypto.subtle.exportKey('jwk', row.key)).rejects.toThrow();
++    await expect(crypto.subtle.exportKey('raw', grant.key)).rejects.toThrow();
++    expect(grant.key.extractable).toBe(false);
++
++    // `wrap` is written at enrolment and opens, under its own slot, to the given device key.
++    expect(row.wrap).not.toBeNull();
++    if (!row.wrap) return;
++    expect(await unseal(row.key, row.wrap, offlineWrapAad(PROFILE))).toBe(raw);
++    expect(await unseal(row.key, row.wrap, offlineStampAad(PROFILE))).toBeNull();
++    const unwrapped = await unwrapDeviceKey(PROFILE);
++    expect(unwrapped).not.toBeNull();
++    if (!unwrapped) return;
++    expect(unwrapped.extractable).toBe(false);
++    const sealed = await seal(await importDeviceKey(raw), { a: 1 }, 'probe');
++    expect(await unseal(unwrapped, sealed, 'probe')).toEqual({ a: 1 });
++
++    // The stamp: the answer's window, `me`'s versions, checked and seen now.
++    const stamp: OfflineStamp = {
++      checkedAt: new Date(NOW).toISOString(),
++      until: UNTIL,
++      maxDays: 3,
++      seenAt: new Date(NOW).toISOString(),
++      permissionsVersion: 4,
++      configVersion: 9,
++    };
++    expect(grant).toEqual({ deviceId: DEVICE_ID, key: grant.key, wrap: row.wrap, stamp });
++    expect((await loadGrant(PROFILE))?.stamp).toEqual(stamp);
++    expect(await storedStamp()).toEqual(stamp);
++  });
++
++  it('keeps no plain window nor device key at rest', async () => {
++    const { raw, bytes } = rawKey();
++    await enrol(raw);
++    const all = await rawStores();
++    const text = JSON.stringify(all);
++    expect(all[OFFLINE_STORE]).toHaveLength(1);
++    expect(text).not.toContain(UNTIL);
++    expect(text).not.toContain('until');
++    expect(text).not.toContain('seenAt');
++    expect(text).not.toContain('maxDays');
++    expect(text).not.toContain(raw);
++    expect(text).not.toContain(Buffer.from(bytes).toString('base64'));
++    // Readable: the profile, the device id and the format only.
++    const row = all[OFFLINE_STORE]?.[0] as Record<string, unknown>;
++    expect(JSON.parse(JSON.stringify(row))).toEqual({
++      profile: PROFILE,
++      deviceId: DEVICE_ID,
++      key: {},
++      wrap: { iv: expect.any(String), data: expect.any(String) },
++      stamp: { iv: expect.any(String), data: expect.any(String) },
++      format: OFFLINE_FORMAT,
++    });
++  });
++
++  it('enrols without persist() and when the browser refuses it', async () => {
++    setStorage(undefined);
++    await enrol(rawKey().raw);
++    expect(await loadGrant(PROFILE)).not.toBeNull();
++    setStorage({ persist: vi.fn(async () => Promise.reject(new Error('no'))) });
++    await enrol(rawKey().raw);
++    expect(await loadGrant(PROFILE)).not.toBeNull();
++  });
++
++  it('refuses a device key that is not 32 bytes before calling the server, without its text', async () => {
++    const { api, calls } = fakeApi();
++    const bad = 'not-a-key_but-secret';
++    const failure = await enrollDevice(api, 'x', ME, bad).catch((error: unknown) => error);
++    expect(failure).toBeInstanceOf(TypeError);
++    expect(String((failure as Error).message)).not.toContain(bad);
++    expect(calls).toEqual([]);
++    expect(await rawOffline()).toBeUndefined();
++  });
++
++  it('enrolling again replaces the key, the wrap and the stamp', async () => {
++    const first = await enrol(rawKey().raw);
++    const { raw } = rawKey();
++    const second = await enrol(raw);
++    expect(second.grant.key).not.toBe(first.grant.key);
++    const row = await rawOffline();
++    expect(row?.wrap && (await unseal(row.key, row.wrap, offlineWrapAad(PROFILE)))).toBe(raw);
++    if (first.grant.wrap) {
++      expect(await unseal(second.grant.key, first.grant.wrap, offlineWrapAad(PROFILE))).toBeNull();
++    }
++  });
++});
++
++describe('binding to profile and slot', () => {
++  it('a stamp and a wrap do not open under another profile', async () => {
++    const { raw } = rawKey();
++    await enrol(raw);
++    const row = await rawOffline();
++    if (!row) throw new Error('no row');
++    expect(await unseal(row.key, row.stamp, offlineStampAad(OTHER))).toBeNull();
++    expect(row.wrap && (await unseal(row.key, row.wrap, offlineWrapAad(OTHER)))).toBeNull();
++    // The whole row copied under another profile is no grant there.
++    await putOffline({ ...row, profile: OTHER });
++    expect(await loadGrant(OTHER)).toBeNull();
++    expect(await unwrapDeviceKey(OTHER)).toBeNull();
++    expect(await noteSeen(OTHER, NOW + DAY)).toBe(false);
++    expect(await saveStamp(OTHER, active(UNTIL), NOW)).toBeNull();
++    // Slots swapped within the profile do not open either.
++    await putOffline({ ...row, stamp: row.wrap, wrap: row.stamp });
++    expect(await loadGrant(PROFILE)).toBeNull();
++    expect(await unwrapDeviceKey(PROFILE)).toBeNull();
++  });
++
++  it('the additional data names each place', () => {
++    expect(offlineWrapAad(PROFILE)).toBe(`erp-offline-wrap-v1|${PROFILE}`);
++    expect(offlineStampAad(PROFILE)).toBe(`erp-offline-stamp-v1|${PROFILE}`);
++    expect(offlineQueueAad(PROFILE, 7)).toBe(`erp-offline-queue-v1|${PROFILE}|7`);
++    expect(offlineWorksetAad(PROFILE, 'deal')).toBe(`erp-offline-workset-v1|${PROFILE}|deal`);
++    expect(offlineRowsAad(PROFILE, 'deal', 2)).toBe(`erp-offline-rows-v1|${PROFILE}|deal|2`);
++  });
++
++  it('loadGrant is null when absent, of another format, or with an extractable key', async () => {
++    expect(await loadGrant(PROFILE)).toBeNull();
++    await enrol(rawKey().raw);
++    const row = await rawOffline();
++    if (!row) throw new Error('no row');
++    await putOffline({ ...row, format: OFFLINE_FORMAT + 1 });
++    expect(await loadGrant(PROFILE)).toBeNull();
++    expect(await unwrapDeviceKey(PROFILE)).toBeNull();
++    const open = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, [
++      'encrypt',
++      'decrypt',
++    ]);
++    const stamp = await storedStamp();
++    await putOffline({
++      ...row,
++      key: open,
++      stamp: await seal(open, stamp, offlineStampAad(PROFILE)),
++    });
++    expect(await loadGrant(PROFILE)).toBeNull();
++  });
++});
++
++describe('the window', () => {
++  const stamp: OfflineStamp = {
++    checkedAt: new Date(NOW).toISOString(),
++    until: UNTIL,
++    maxDays: 3,
++    seenAt: new Date(NOW + DAY).toISOString(),
++    permissionsVersion: 1,
++    configVersion: 1,
++  };
++  const until = Date.parse(UNTIL);
++  const seenAt = NOW + DAY;
++
++  it('is open until `until` and closes at it', () => {
++    expect(windowOpen(stamp, until - 1)).toBe(true);
++    expect(windowOpen(stamp, until)).toBe(false);
++    expect(windowOpen(stamp, until + 1)).toBe(false);
++  });
++
++  it('the clock guard: 10 minutes behind seenAt is open, 1 ms more is closed', () => {
++    expect(OFFLINE_CLOCK_BACK_MS).toBe(10 * MINUTE);
++    expect(windowOpen(stamp, seenAt)).toBe(true);
++    expect(windowOpen(stamp, seenAt - 10 * MINUTE)).toBe(true);
++    expect(windowOpen(stamp, seenAt - 10 * MINUTE - 1)).toBe(false);
++    expect(windowOpen(stamp, NOW)).toBe(false);
++  });
++
++  it('is closed for a stamp or a clock that is not a time', () => {
++    expect(windowOpen({ ...stamp, until: 'never' }, NOW)).toBe(false);
++    expect(windowOpen({ ...stamp, seenAt: 'x' }, seenAt)).toBe(false);
++    expect(windowOpen(stamp, Number.NaN)).toBe(false);
++  });
++});
++
++describe('saveStamp', () => {
++  it('takes the window and the versions of an active answer and keeps the larger seenAt', async () => {
++    await enrol(rawKey().raw);
++    const later = new Date(NOW + 6 * DAY).toISOString();
++    const saved = await saveStamp(PROFILE, active(later), NOW + DAY);
++    const expected: OfflineStamp = {
++      checkedAt: new Date(NOW + DAY).toISOString(),
++      until: later,
++      maxDays: 5,
++      seenAt: new Date(NOW + DAY).toISOString(),
++      permissionsVersion: 6,
++      configVersion: 12,
++    };
++    expect(saved).toEqual(expected);
++    expect(await storedStamp()).toEqual(expected);
++    // A clock behind the stored seenAt does not lower it.
++    const back = await saveStamp(PROFILE, active(later), NOW);
++    expect(back?.seenAt).toBe(new Date(NOW + DAY).toISOString());
++    expect((await storedStamp())?.seenAt).toBe(new Date(NOW + DAY).toISOString());
++  });
++
++  it('writes nothing for an answer that is not active, or without a grant', async () => {
++    expect(await saveStamp(PROFILE, active(UNTIL), NOW)).toBeNull();
++    await enrol(rawKey().raw);
++    const before = await rawOffline();
++    for (const state of ['revoked', 'not_eligible', 'unknown'] as const) {
++      const answer = active(UNTIL);
++      const refused = { ...answer, grant: { ...answer.grant, state, until: null } };
++      expect(await saveStamp(PROFILE, refused, NOW + DAY)).toBeNull();
++    }
++    expect((await rawOffline())?.stamp).toEqual(before?.stamp);
++  });
++
++  it('keeps the wrap', async () => {
++    const { raw } = rawKey();
++    await enrol(raw);
++    await saveStamp(PROFILE, active(UNTIL), NOW + MINUTE);
++    const key = await unwrapDeviceKey(PROFILE);
++    const sealed = await seal(await importDeviceKey(raw), 'x', 'p');
++    expect(key && (await unseal(key, sealed, 'p'))).toBe('x');
++  });
++});
++
++describe('noteSeen', () => {
++  it('writes at most once a minute and never lowers seenAt', async () => {
++    expect(OFFLINE_SEEN_WRITE_MS).toBe(MINUTE);
++    await enrol(rawKey().raw);
++    let stamp = (await rawOffline())?.stamp;
++    let writes = 0;
++    const seenAts: string[] = [];
++    // Every 10 seconds for five minutes.
++    for (let t = NOW + 10_000; t <= NOW + 5 * MINUTE; t += 10_000) {
++      vi.setSystemTime(t);
++      const wrote = await noteSeen(PROFILE, t);
++      const now = (await rawOffline())?.stamp;
++      const changed = JSON.stringify(now) !== JSON.stringify(stamp);
++      expect(changed).toBe(wrote);
++      if (changed) {
++        writes++;
++        seenAts.push((await storedStamp())?.seenAt ?? '');
++      }
++      stamp = now;
++    }
++    expect(writes).toBe(5);
++    expect(seenAts).toEqual([1, 2, 3, 4, 5].map((m) => new Date(NOW + m * MINUTE).toISOString()));
++
++    // A clock that went back never lowers it, also after a minute's wait in memory.
++    const top = (await storedStamp())?.seenAt;
++    expect(await noteSeen(PROFILE, NOW)).toBe(false);
++    expect(await noteSeen(PROFILE, NOW - DAY)).toBe(false);
++    expect((await storedStamp())?.seenAt).toBe(top);
++  });
++
++  it('reads the stored seenAt: another tab’s larger seenAt is not lowered', async () => {
++    await enrol(rawKey().raw);
++    const row = await rawOffline();
++    const stored = await storedStamp();
++    if (!row || !stored) throw new Error('no row');
++    const ahead = { ...stored, seenAt: new Date(NOW + DAY).toISOString() };
++    await putOffline({ ...row, stamp: await seal(row.key, ahead, offlineStampAad(PROFILE)) });
++    expect(await noteSeen(PROFILE, NOW + 2 * MINUTE)).toBe(false);
++    expect((await storedStamp())?.seenAt).toBe(ahead.seenAt);
++    expect(await noteSeen(PROFILE, NOW + DAY + MINUTE)).toBe(true);
++    expect((await storedStamp())?.seenAt).toBe(new Date(NOW + DAY + MINUTE).toISOString());
++  });
++
++  it('keeps the other fields of the stamp', async () => {
++    await enrol(rawKey().raw);
++    const before = await storedStamp();
++    await noteSeen(PROFILE, NOW + 2 * MINUTE);
++    expect(await storedStamp()).toEqual({
++      ...before,
++      seenAt: new Date(NOW + 2 * MINUTE).toISOString(),
++    });
++  });
++
++  it('writes nothing without a grant', async () => {
++    expect(await noteSeen(PROFILE, NOW + DAY)).toBe(false);
++    expect(await rawOffline()).toBeUndefined();
++  });
++});
++
++describe('wrap, unwrap and forget', () => {
++  it('wrapDeviceKey seals the new device key; unwrap opens it', async () => {
++    await enrol(rawKey().raw);
++    const { raw } = rawKey();
++    expect(await wrapDeviceKey(PROFILE, raw)).toBe(true);
++    const row = await rawOffline();
++    expect(row?.wrap && (await unseal(row.key, row.wrap, offlineWrapAad(PROFILE)))).toBe(raw);
++    const key = await unwrapDeviceKey(PROFILE);
++    const sealed = await seal(await importDeviceKey(raw), [1, 2], 'p');
++    expect(key && (await unseal(key, sealed, 'p'))).toEqual([1, 2]);
++    expect(JSON.stringify(await rawStores())).not.toContain(raw);
++  });
++
++  it('wrapDeviceKey without a grant writes nothing; a bad key throws without its text', async () => {
++    expect(await wrapDeviceKey(PROFILE, rawKey().raw)).toBe(false);
++    expect(await rawOffline()).toBeUndefined();
++    await enrol(rawKey().raw);
++    const bad = 'AAAA';
++    expect(() => wrapDeviceKey(PROFILE, bad)).toThrow(TypeError);
++    expect(await unwrapDeviceKey(OTHER)).toBeNull();
++  });
++
++  it('unwrapDeviceKey is null without a wrap', async () => {
++    await enrol(rawKey().raw);
++    const row = await rawOffline();
++    await putOffline({ ...row, wrap: null });
++    expect(await unwrapDeviceKey(PROFILE)).toBeNull();
++    expect((await loadGrant(PROFILE))?.wrap).toBeNull();
++  });
++
++  it('forgetGrant deletes the row of the profile only', async () => {
++    await enrol(rawKey().raw);
++    await enrollDevice(
++      fakeApi().api,
++      'x',
++      { ...ME, user: { id: OTHER.split(':')[1] ?? '' } },
++      rawKey().raw,
++    );
++    await forgetGrant(PROFILE);
++    expect(await loadGrant(PROFILE)).toBeNull();
++    expect(await rawOffline()).toBeUndefined();
++    expect(await loadGrant(OTHER)).not.toBeNull();
++  });
++
++  it('uses the page’s one connection: no second open of the database', async () => {
++    const open = vi.spyOn(indexedDB, 'open');
++    await enrol(rawKey().raw);
++    await loadGrant(PROFILE);
++    await noteSeen(PROFILE, NOW + DAY);
++    await wrapDeviceKey(PROFILE, rawKey().raw);
++    await forgetGrant(PROFILE);
++    expect(open.mock.calls.filter(([name]) => name === DEVICE_DB)).toEqual([]);
++  });
++});
++
++describe('the source of src/offline-app', () => {
++  it('never reads the key out, never makes it extractable, never logs, never opens IndexedDB', () => {
++    const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter((f) =>
++      /\.tsx?$/.test(f),
++    );
++    expect(files.length).toBeGreaterThan(0);
++    for (const file of files) {
++      const text = readFileSync(join(SRC, file), 'utf8');
++      for (const word of ['exportKey', 'extractable: true', 'console.', 'openDb(', 'indexedDB']) {
++        expect(text.includes(word), `${file} contains ${word}`).toBe(false);
++      }
++    }
++  });
++});
+diff --git a/packages/runtime/test/offline-app/upgrade.test.ts b/packages/runtime/test/offline-app/upgrade.test.ts
+new file mode 100644
+index 000000000..30a9aa9d0
+--- /dev/null
++++ b/packages/runtime/test/offline-app/upgrade.test.ts
+@@ -0,0 +1,244 @@
++// `erp-device` version 2 (T21CS02, docs/design/part-21.md 3.2; Q21.33): a database T13A's version 1
++// left, written here with plain IndexedDB calls exactly as T13A's upgrade made it and holding a
++// profile and entries sealed with `seal`, opens at version 2 with every row as it was, every entry
++// still loads through `openDeviceStore`, and the four new stores exist with their key paths.
++import { beforeEach, describe, expect, it } from 'vitest';
++import {
++  DEVICE_DB,
++  DEVICE_DB_VERSION,
++  DEVICE_ENTRY_AAD,
++  DEVICE_FORMAT,
++  DEVICE_INDEX_AAD,
++  type DeviceEntryRow,
++  type DeviceProfileRow,
++  type EntryKind,
++  importDeviceKey,
++  listDeviceProfiles,
++  OFFLINE_STORE,
++  openDeviceStore,
++  QUEUE_STORE,
++  ROWS_STORE,
++  seal,
++  unseal,
++  WORKSETS_STORE,
++} from '../../src/index.ts';
++import { openRaw, rawKey, rawStores } from '../device/fake-idb.ts';
++
++const PROFILE = '0190f400-0000-7000-8000-00000000000a:0190f400-0000-7000-8000-00000000000b';
++const OTHER = '0190f400-0000-7000-8000-00000000000a:0190f400-0000-7000-8000-00000000000c';
++const STORED = '2026-12-01T10:00:00.000Z';
++
++const done = <T>(request: IDBRequest<T>): Promise<T> =>
++  new Promise((resolve, reject) => {
++    request.onsuccess = () => resolve(request.result);
++    request.onerror = () => reject(request.error);
++  });
++
++/** Deletes `erp-device`; the store's own connection closes on `versionchange`. */
++async function deleteAll(): Promise<void> {
++  await done(indexedDB.deleteDatabase(DEVICE_DB));
++}
++
++/** Creates `erp-device` at version 1 as T13A's `upgrade` did, with plain IndexedDB calls. */
++function createVersion1(): Promise<IDBDatabase> {
++  return new Promise((resolve, reject) => {
++    const request = indexedDB.open(DEVICE_DB, 1);
++    request.onupgradeneeded = () => {
++      const db = request.result;
++      db.createObjectStore('profiles', { keyPath: 'profile' });
++      const entries = db.createObjectStore('entries', { keyPath: ['profile', 'key'] });
++      entries.createIndex('byUse', ['profile', 'usedAt']);
++    };
++    request.onsuccess = () => resolve(request.result);
++    request.onerror = () => reject(request.error);
++  });
++}
++
++interface Stored {
++  queryKey: unknown[];
++  kind: EntryKind;
++  typeId: string | null;
++  value: unknown;
++}
++
++const ENTRIES: Stored[] = [
++  { queryKey: ['me'], kind: 'me', typeId: null, value: { user: { id: 'u' } } },
++  {
++    queryKey: ['records', 'list', 'deal', { page: 1 }],
++    kind: 'list',
++    typeId: 'deal',
++    value: { rows: [{ id: 'r1', values: { name: 'Big deal' } }] },
++  },
++  {
++    queryKey: ['records', 'get', 'deal', 'r1'],
++    kind: 'record',
++    typeId: 'deal',
++    value: { id: 'r1', values: { name: 'Big deal' } },
++  },
++];
++
++/** Writes a profile and its entries the way T13A's store wrote them. */
++async function stageVersion1(raw: string): Promise<void> {
++  const key = await importDeviceKey(raw);
++  const db = await createVersion1();
++  try {
++    const rows: DeviceEntryRow[] = [];
++    for (const [n, entry] of ENTRIES.entries()) {
++      const handle = `handle${n}AAAAAAAAAAAAAAAA`.slice(0, 22);
++      const at = new Date(Date.parse(STORED) + n * 1000).toISOString();
++      const row: DeviceEntryRow = {
++        profile: PROFILE,
++        key: handle,
++        kind: entry.kind,
++        typeId: entry.typeId,
++        sealed: await seal(
++          key,
++          {
++            k: entry.queryKey,
++            items: [{ t: 'deal', i: 'r1', v: 3 }],
++            d: 'digest',
++            value: entry.value,
++          },
++          `${DEVICE_ENTRY_AAD}|${PROFILE}|${handle}`,
++        ),
++        bytes: 0,
++        storedAt: at,
++        usedAt: at,
++        permissionsVersion: 7,
++        configVersion: 11,
++      };
++      row.bytes = new TextEncoder().encode(JSON.stringify(row)).length;
++      rows.push(row);
++    }
++    const profiles: DeviceProfileRow[] = [
++      {
++        profile: PROFILE,
++        storeId: 'AAAAAAAAAAAAAAAAAAAAAA',
++        format: DEVICE_FORMAT,
++        createdAt: STORED,
++        usedAt: STORED,
++        bytes: rows.reduce((sum, row) => sum + row.bytes, 0),
++        index: await seal(key, { v: 1, items: [{ t: 'deal', i: 'r1', v: 3 }] }, DEVICE_INDEX_AAD),
++        lastScreen: await seal(
++          key,
++          { path: '/deals', keys: [ENTRIES[1]?.queryKey], handles: [rows[1]?.key] },
++          `erp-device-last-screen-v1|${PROFILE}`,
++        ),
++        branding: { name: 'Acme', logoUrl: null, colors: { primary: '#123456' } },
++      },
++      {
++        profile: OTHER,
++        storeId: 'BBBBBBBBBBBBBBBBBBBBBB',
++        format: DEVICE_FORMAT,
++        createdAt: STORED,
++        usedAt: STORED,
++        bytes: 0,
++        index: null,
++        lastScreen: null,
++        branding: null,
++      },
++    ];
++    const tx = db.transaction(['profiles', 'entries'], 'readwrite');
++    for (const profile of profiles) await done(tx.objectStore('profiles').put(profile));
++    for (const row of rows) await done(tx.objectStore('entries').put(row));
++    await new Promise<void>((resolve, reject) => {
++      tx.oncomplete = () => resolve();
++      tx.onerror = () => reject(tx.error);
++    });
++  } finally {
++    db.close();
++  }
++}
++
++beforeEach(async () => {
++  await deleteAll();
++});
++
++describe('erp-device version 2', () => {
++  it('upgrades a version-1 database with every row unchanged and every entry loadable', async () => {
++    const { raw } = rawKey();
++    await stageVersion1(raw);
++    const before = await rawStores();
++    expect(Object.keys(before).sort()).toEqual(['entries', 'profiles']);
++    expect(before.entries).toHaveLength(ENTRIES.length);
++    expect(before.profiles).toHaveLength(2);
++
++    // The store's first use opens the database at version 2: the upgrade runs.
++    const key = await importDeviceKey(raw);
++    const store = await openDeviceStore(PROFILE, key);
++    const after = await rawStores();
++    expect(after.profiles).toEqual(before.profiles);
++    expect(after.entries).toEqual(before.entries);
++    for (const name of [OFFLINE_STORE, QUEUE_STORE, WORKSETS_STORE, ROWS_STORE]) {
++      expect(after[name]).toEqual([]);
++    }
++
++    // Every entry loads, the last screen's first.
++    const loaded = await store.load();
++    expect(loaded.map((e) => e.queryKey)).toEqual(
++      expect.arrayContaining(ENTRIES.map((e) => e.queryKey)),
++    );
++    expect(loaded).toHaveLength(ENTRIES.length);
++    for (const entry of ENTRIES) {
++      const got = loaded.find((e) => JSON.stringify(e.queryKey) === JSON.stringify(entry.queryKey));
++      expect(got).toMatchObject({
++        kind: entry.kind,
++        typeId: entry.typeId,
++        value: entry.value,
++        items: [{ t: 'deal', i: 'r1', v: 3 }],
++        digest: 'digest',
++        permissionsVersion: 7,
++        configVersion: 11,
++      });
++    }
++    expect(await store.lastScreen()).toEqual({ path: '/deals', keys: [ENTRIES[1]?.queryKey] });
++    const screen = await store.load('lastScreen');
++    expect(screen.map((e) => e.queryKey)).toEqual([ENTRIES[1]?.queryKey]);
++    const profile = await store.profile();
++    expect(profile?.branding?.name).toBe('Acme');
++    const index = profile?.index ? await unseal(key, profile.index, DEVICE_INDEX_AAD) : null;
++    expect(index).toEqual({ v: 1, items: [{ t: 'deal', i: 'r1', v: 3 }] });
++    expect((await listDeviceProfiles()).map((p) => p.profile).sort()).toEqual(
++      [PROFILE, OTHER].sort(),
++    );
++
++    // Loading wrote nothing: the rows are still T13A's.
++    const loadedRows = await rawStores();
++    expect(loadedRows.profiles).toEqual(before.profiles);
++    expect(loadedRows.entries).toEqual(before.entries);
++  });
++
++  it('has the six stores with their key paths, upgraded or new', async () => {
++    const check = async () => {
++      const db = await openRaw();
++      try {
++        expect(db.version).toBe(DEVICE_DB_VERSION);
++        expect(DEVICE_DB_VERSION).toBe(2);
++        expect([...db.objectStoreNames].sort()).toEqual(
++          ['entries', 'offline', 'profiles', 'queue', 'rows', 'worksets'].sort(),
++        );
++        const tx = db.transaction([...db.objectStoreNames], 'readonly');
++        expect(tx.objectStore('profiles').keyPath).toBe('profile');
++        expect(tx.objectStore('entries').keyPath).toEqual(['profile', 'key']);
++        expect(tx.objectStore('entries').index('byUse').keyPath).toEqual(['profile', 'usedAt']);
++        expect(tx.objectStore(OFFLINE_STORE).keyPath).toBe('profile');
++        expect(tx.objectStore(QUEUE_STORE).keyPath).toEqual(['profile', 'seq']);
++        expect(tx.objectStore(WORKSETS_STORE).keyPath).toEqual(['profile', 'typeId']);
++        expect(tx.objectStore(ROWS_STORE).keyPath).toEqual(['profile', 'typeId', 'chunk']);
++        for (const name of [OFFLINE_STORE, QUEUE_STORE, WORKSETS_STORE, ROWS_STORE]) {
++          expect(tx.objectStore(name).indexNames).toHaveLength(0);
++        }
++      } finally {
++        db.close();
++      }
++    };
++    // From version 1 (an empty one).
++    (await createVersion1()).close();
++    await openDeviceStore(PROFILE);
++    await check();
++    // From nothing.
++    await deleteAll();
++    await openDeviceStore(PROFILE);
++    await check();
++  });
++});
