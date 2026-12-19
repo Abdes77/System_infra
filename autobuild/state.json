@@ -4,7 +4,15 @@
   "started_at": "2026-12-18T23:59:26Z",
   "runner": "01LiNex2ctZ7JDHaHoboN3uX",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T20ES03b",
+    "phase": "build",
+    "attempt": 2,
+    "base": "6f295702ca2849837330d6659fb9cc7dbe73523b",
+    "issued": true,
+    "issued_at": "2026-12-19T04:28:52Z",
+    "idle": 0
+  },
   "steps": {
     "T20ES01": {
       "status": "done",
@@ -36,7 +44,7 @@
     },
     "T20ES03b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T20ES04": {
       "status": "todo",
@@ -61,5 +69,13 @@
     "T20ES06"
   ],
   "watchdog": "trig_01RWuDiebPm4ANUBdhqRpN1t",
-  "runner_started_at": "2026-12-18T23:59:32Z"
+  "runner_started_at": "2026-12-18T23:59:32Z",
+  "last_failure": {
+    "id": "T20ES03b",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…packages/server/test/background/cron-drain.test.ts (5 tests) 690ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |browser| packages/blocks/test/form/store-answers.test.tsx (5 tests) 559ms\n ✓ |node-isolated| packages/server-admin/test/credits/run.test.ts (5 tests) 687ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server-admin/test/credits/month.test.ts (1 test) 720ms\n   ✓ a whole credit month against the stand-in (1)\n     ✓ computes on the 2nd, waives, holds, applies once on release, and caps a credit at the fee 671ms\n ✓ |browser| packages/runtime/test/timeline.test.tsx (33 tests) 579ms\n ✓ |browser| packages/blocks/test/calendar/print.test.tsx (10 tests) 560ms\n ✓ |node-isolated| packages/server/test/billing/procedures.test.ts (7 tests) 873ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server-admin/test/credits/procedures.test.ts (9 tests) 509ms\n   ✓ credits: a month through the API (1)\n     ✓ types the figure, computes until done, waives one, refuses to apply while held, applies once 330ms\n ✓ |node-isolated| packages/server/test/background/cron.test.ts (6 tests) 495ms\n ✓ |node-isolated| packages/server/test/billing-stage/unclassified.test.ts (2 tests) 589ms",
+    "log": "autobuild/logs/T20ES03b.build.1.log",
+    "at": "2026-12-19T04:28:52Z"
+  }
 }
