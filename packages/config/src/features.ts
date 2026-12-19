@@ -272,6 +272,11 @@ export const FEATURES = [
     description:
       'AI requests of this workspace are processed in the EU (Amazon Bedrock, Frankfurt); off unless granted',
   },
+  {
+    key: 'ai.builder',
+    description:
+      'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

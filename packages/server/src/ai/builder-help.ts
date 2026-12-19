@@ -223,7 +223,7 @@ function workflowSchemaJson(): unknown {
 }
 
 /** The kinds each focus is about; `any` is every allowed kind. */
-const FOCUS_KINDS: Record<Exclude<BuilderFocus, 'any'>, readonly ObjectKind[]> = {
+export const FOCUS_KINDS: Record<Exclude<BuilderFocus, 'any'>, readonly ObjectKind[]> = {
   page: ['page', 'nav_item', 'theme', 'view'],
   data: ['record_type', 'field'],
   workflow: ['workflow'],

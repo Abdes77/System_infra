@@ -144,7 +144,12 @@ describe('the classification of the contract', () => {
       knowledge.items.list knowledge.search changes.since portalSettings.get
       portalUsers.list`.split(/\s+/);
     // What costs per call: the AI, and a crawl of a website (it reads pages and asks the model).
-    const spends = ['ai.ask', 'knowledge.sources.add', 'knowledge.sources.crawl'];
+    const spends = [
+      'ai.ask',
+      'aiBuilder.propose',
+      'knowledge.sources.add',
+      'knowledge.sources.crawl',
+    ];
     for (const name of reads) expect(effectOf[name], name).toBe('read');
     for (const name of spends) expect(effectOf[name], name).toBe('spend');
     for (const p of all) {
