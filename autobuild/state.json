@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-19T01:29:12Z",
   "runner": "01LiNex2QxwfZp1Nj8vDA1Zh",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T13ES05",
+    "phase": "rescue",
+    "attempt": 4,
+    "base": "011f500048d56fb1e63662620a52f5bafb667264",
+    "issued": false,
+    "issued_at": "2026-12-19T08:38:27Z",
+    "idle": 0,
+    "rescue_reason": "exhausted"
+  },
   "steps": {
     "T13ES01": {
       "status": "done",
@@ -45,7 +54,8 @@
     },
     "T13ES05": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 4,
+      "rescued": true
     },
     "T13ES06": {
       "status": "todo",
@@ -86,5 +96,14 @@
     "T13ES09"
   ],
   "watchdog": "trig_01VWJsC1KvJqoAvr9HqkYnXX",
-  "runner_started_at": "2026-12-19T01:29:17Z"
+  "runner_started_at": "2026-12-19T01:29:17Z",
+  "last_failure": {
+    "id": "T13ES05",
+    "phase": "build",
+    "attempt": 4,
+    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…s/perf/test/k3-run.test.ts > K3 harness > warms the data set as the migrator before its first app-role store call\nk3: warmed tenant_part.records_v2_p07, tenant_part.record_index_v2_p07 as the migrator: 1 of 1 heap pages in 1 ms\n\nstderr | tools/perf/test/k3-run.test.ts > K3 harness > warms the big tenant's parts of the split tables\nk3: warmed tenant_part.records_v2_p07, tenant_part.record_index_v2_p07 as the migrator: 1 of 1 heap pages in 1 ms\n\n ✓ |node-isolated| tools/perf/test/k3-run.test.ts (6 tests) 249ms\n ✓ |node-isolated| packages/db/test/write-path/commit-change.test.ts (6 tests) 263ms\n ✓ |browser| packages/runtime/test/device/persist.test.ts (23 tests) 324ms\n ✓ |browser| packages/scheduling/test/availability.test.ts (17 tests) 174ms\n ✓ |browser| packages/runtime/test/render/drawer.test.tsx (4 tests) 172ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |browser| packages/ai-evals/test/files.test.ts (6 tests) 265ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/db/test/tenant/tenant-db.test.ts (3 tests) 218ms\n ✓ |browser| packages/blocks/test/calendar/month.test.ts (2 tests) 196ms\n ✓ |browser| packages/formula/test/print.test.ts (9 tests) 210ms\n ✓ |node-isolated| packages/server-admin/test/staff-roles/gate.test.ts (14 tests) 227ms\n ✓ |browser| packages/i18n/test/i18n.test.ts (8 tests) 175ms\n ✓ |node-isolated| packages/server/test/billing/checkout-tax.test.ts (12 tests) 254ms",
+    "log": "autobuild/logs/T13ES05.build.4.log",
+    "at": "2026-12-19T08:57:46Z"
+  },
+  "reason": "owner pause until 2026-12-24 21:00 GMT"
 }
