@@ -70,7 +70,7 @@ const gateInputs = (): Record<string, unknown> => ({
   'rollouts.resume': { rolloutId: newId() },
   'rollouts.cancel': { rolloutId: newId() },
   'rollouts.rollback': { rolloutId: newId() },
-  'changeSets.create': { name: 'refused', ops: [{ op: 'nope' }] },
+  'changeSets.create': { name: `refused ${SUFFIX}`, ops: [{ op: 'nope' }] },
   'changeSets.list': { limit: 1 },
   'changeSets.get': { changeSetId: newId() },
   'changeSets.preview': { changeSetId: newId(), templateIds: [templateId] },
