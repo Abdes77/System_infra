@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-19T03:15:44Z",
   "runner": "01LiNewysLcytFZt8dWmP5AZ",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T21CS11",
+    "phase": "build",
+    "attempt": 1,
+    "base": "d0bf89879f713390c18630c802da75c8fdad22b5",
+    "issued": true,
+    "issued_at": "2026-12-19T08:30:43Z"
+  },
   "steps": {
     "T21CS01": {
       "status": "done",
@@ -74,7 +81,7 @@
     },
     "T21CS11": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "T21CS12": {
       "status": "skipped",
@@ -139,5 +146,6 @@
     "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…ecords.commands.sweep > deletes A's commands older than 14 days and nothing of B; a second run changes nothing\nschedules.run {\"databaseId\":\"main\",\"schedules\":[\"records.commands.sweep\"],\"claimed\":1,\"sent\":1,\"waiting\":0}\n\nstderr | apps/client/test/search-links.test.tsx > opens a search result in the app on a plain click and leaves a ctrl-click to the browser\nThe tag <search> is unrecognized in this browser. If you meant to render a React component, start its name with an uppercase letter.\n\n ✓ |node-isolated| packages/server/test/record-jobs/commands-sweep.test.ts (2 tests) 595ms\nstderr | apps/client/test/search-links.test.tsx > opens a search result in the app on a plain click and leaves a ctrl-click to the browser\nAn update to SearchBox inside a test was not wrapped in act(...).\n\nWhen testing, code that causes React state updates should be wrapped into act(...):\n\nact(() => {\n  /* fire events that update state */\n});\n/* assert on the output */\n\nThis ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act\n\n ✓ |browser| apps/client/test/search-links.test.tsx (1 test) 422ms\n   ✓ opens a search result in the app on a plain click and leaves a ctrl-click to the browser 421ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/billing-stage/unclassified.test.ts (2 tests) 410ms\n ✓ |browser| packages/formula/test/parse.test.ts (32 tests) 408ms",
     "log": "autobuild/logs/T21CS02a.build.4.log",
     "at": "2026-12-19T08:30:40Z"
-  }
+  },
+  "reason": "owner pause until 2026-12-24 21:00 GMT"
 }
