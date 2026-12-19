@@ -18,6 +18,7 @@ import { registerFormulaRecalcJob } from './formula-recalc.ts';
 import { registerFormulaRecomputeJob } from './formula-recompute.ts';
 import { registerFormulaReconcileJob } from './formula-reconcile.ts';
 import { registerInvitationEmailJob } from './invitation-email.ts';
+import { registerLifecycleSweepJob } from './lifecycle-sweep.ts';
 import { registerLimitsMeasureJob } from './limits-measure.ts';
 import { registerNotificationsCleanupJob } from './notifications-cleanup.ts';
 import { registerNotificationsDeliverJob } from './notifications-deliver.ts';
@@ -85,5 +86,6 @@ export function registerServerJobs(): void {
   registerPrintOutputsCleanupJob();
   registerReportsExportJobs();
   registerConnectionsOAuthRefreshJob();
+  registerLifecycleSweepJob();
   registerOutboxHandlers(outboxHandlers);
 }

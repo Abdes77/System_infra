@@ -17,6 +17,8 @@ export const ERROR_CODES = [
   'REFRESH_REQUIRED',
   'SEAT_LIMIT',
   'QUERY_LIMIT',
+  'AI_DECLINED',
+  'AI_UNAVAILABLE',
   'RATE_LIMITED',
   'TENANT_BUSY',
   'QUOTA_EXCEEDED',
@@ -59,6 +61,14 @@ export const queryLimitDataSchema = z.object({
   field: z.string().optional(),
 });
 
+/** `AI_DECLINED`: the model declined the question, also after the fallback; `model` answered last. */
+export const aiDeclinedDataSchema = z.object({ model: z.string() });
+/**
+ * `AI_UNAVAILABLE`: the AI cannot answer now: the workspace's route is not configured (`route`),
+ * or the provider is overloaded or out of reach (`provider`).
+ */
+export const aiUnavailableDataSchema = z.object({ reason: z.enum(['route', 'provider']) });
+
 /** `RATE_LIMITED`: the request rate of a `scope` is used up; the next try may come after the wait. */
 export const rateLimitedDataSchema = z.object({
   scope: z.enum(['tenant', 'user', 'key', 'portal']),
@@ -85,6 +95,12 @@ export const ERRORS = {
   REFRESH_REQUIRED: { status: 409, message: 'Reload required', data: refreshRequiredDataSchema },
   SEAT_LIMIT: { status: 402, message: 'No seat left', data: seatLimitDataSchema },
   QUERY_LIMIT: { status: 422, message: 'The query needs an index', data: queryLimitDataSchema },
+  AI_DECLINED: { status: 422, message: 'The assistant declined', data: aiDeclinedDataSchema },
+  AI_UNAVAILABLE: {
+    status: 503,
+    message: 'The assistant is not available',
+    data: aiUnavailableDataSchema,
+  },
   RATE_LIMITED: { status: 429, message: 'Too many requests', data: rateLimitedDataSchema },
   TENANT_BUSY: { status: 429, message: 'The workspace is busy', data: tenantBusyDataSchema },
   QUOTA_EXCEEDED: { status: 402, message: 'Quota used up', data: quotaExceededDataSchema },
@@ -101,6 +117,8 @@ export type ConflictData = z.infer<typeof conflictDataSchema>;
 export type RefreshRequiredData = z.infer<typeof refreshRequiredDataSchema>;
 export type SeatLimitData = z.infer<typeof seatLimitDataSchema>;
 export type QueryLimitData = z.infer<typeof queryLimitDataSchema>;
+export type AiDeclinedData = z.infer<typeof aiDeclinedDataSchema>;
+export type AiUnavailableData = z.infer<typeof aiUnavailableDataSchema>;
 export type RateLimitedData = z.infer<typeof rateLimitedDataSchema>;
 export type TenantBusyData = z.infer<typeof tenantBusyDataSchema>;
 export type QuotaExceededData = z.infer<typeof quotaExceededDataSchema>;

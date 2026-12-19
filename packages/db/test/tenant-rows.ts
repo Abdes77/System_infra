@@ -37,6 +37,20 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   outbox: (tenantId) => ({
     row: { tenant_id: tenantId, id: newId(), topic: 'test.created', payload: { n: 1 } },
   }),
+  // T11A: the dated twins (packages/db/migrations/tenant/1121, 1122); an id of `newId()` lands
+  // in the part of its millisecond, or in the default part when no part holds it yet.
+  audit_log_v2: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      action: 'test.create',
+      object_kind: 'test',
+      object_id: newId(),
+    },
+  }),
+  outbox_v2: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), topic: 'test.created', payload: { n: 1 } },
+  }),
   files: (tenantId) => ({
     row: {
       tenant_id: tenantId,

@@ -1,0 +1,1 @@
+packages/jobs/src/y.ts:3: names audit_log_v2 outside the log seam (use the helpers of logs.ts in @erp/db)

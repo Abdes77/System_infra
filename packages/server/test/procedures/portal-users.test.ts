@@ -6,6 +6,7 @@
 // once. `enable` gives back `invited` or `active`, `sessionsEnd` counts, the sixth invitation in 24
 // hours is refused, and no audit detail or event payload holds an address.
 import type { ConfigObject } from '@erp/config';
+import { AUDIT_LOG_SOURCE, OUTBOX_SOURCE } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
@@ -512,7 +513,7 @@ describe('resendInvitation under concurrent calls', () => {
 describe('audit and events', () => {
   it('hold the portal user id and never an address', async () => {
     const audit = await owned<{ action: string; detail: unknown }>(
-      `select action, detail from tenant.audit_log where action like 'portal.user.%'`,
+      `select action, detail from ${AUDIT_LOG_SOURCE} a where action like 'portal.user.%'`,
     );
     const actions = new Set(audit.map((a) => a.action));
     for (const action of [
@@ -531,7 +532,7 @@ describe('audit and events', () => {
       roleIds: [],
     });
     const events = await owned<{ topic: string; payload: Record<string, unknown> }>(
-      `select topic, payload from tenant.outbox
+      `select topic, payload from ${OUTBOX_SOURCE} o
         where topic like 'portal.user.%' or topic = 'portal.session.ended'`,
     );
     expect(new Set(events.map((e) => e.topic))).toEqual(
