@@ -192,6 +192,8 @@ describe('the browser PDF and export', () => {
     for (const [exp, asked] of [
       [{ allow: false }, 0],
       [{ allow: true, opaque: true }, 0],
+      // A label has no row to evaluate a condition on: a conditional export leaves it out too.
+      [{ allow: true, when: big }, 0],
       [{ allow: true }, 1],
       [undefined, 1],
     ] as const) {

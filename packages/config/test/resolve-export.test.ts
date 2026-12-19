@@ -1,6 +1,7 @@
 // T12DS03c (design part 12, 2.14; Q12.37; configuration.md §5.8): a kept type's `access` gains
 // `export` only when the policy has a named `export` rule for the type, computed like the four
 // actions; absent means "as read", so a stack without named actions resolves as it did. Pure.
+import { buildAccessPolicy, namedRule, type RoleDef } from '@erp/permissions';
 import { describe, expect, it } from 'vitest';
 import {
   type ConfigDoc,
@@ -131,5 +132,46 @@ describe('access.export (§5.8)', () => {
         [ROLE_A],
       ),
     ).toBeUndefined();
+  });
+  it('is opaque for an export rule with link-rule branches (`via`)', () => {
+    // Which records a `via` branch admits depends on another type's rule: the server decides.
+    expect(exportOf(named({ allow: true, via: [{ field: NAME }] }))).toEqual({
+      allow: true,
+      opaque: true,
+    });
+    expect(exportOf(named({ allow: true, when: amountOver, via: [{ field: NAME }] }))).toEqual({
+      allow: true,
+      opaque: true,
+    });
+  });
+
+  it('never says more than the server namedRule of the same roles (review T12DS03c)', () => {
+    const cases: Obj[][] = [
+      [named({ allow: false })],
+      [named({ allow: true })],
+      [named({ allow: true, when: amountOver })],
+      [named({ allow: true, when: roleVar })],
+      [{ actions: { approve: { allow: true } } }],
+      [named({ allow: false }), named({ allow: true, when: amountOver })],
+      [named({ allow: true, when: amountOver }), {}],
+    ];
+    for (const rules of cases) {
+      const roles = rules.map((r, i) =>
+        role(i === 0 ? ROLE_A : ROLE_B, i === 0 ? 'a' : 'b', {
+          [DEAL]: { read: { allow: true }, ...r },
+        }),
+      );
+      const held = roles.map((r) => r.id);
+      const got = accessOf(stack(...roles), held)?.export;
+      const defs = roles.map((r) => ({ id: r.id, ...(r.body as Obj) }) as unknown as RoleDef);
+      const typePolicy = buildAccessPolicy(defs, { id: USER }).types[DEAL];
+      if (typePolicy === undefined) throw new Error('no policy');
+      const server = namedRule(typePolicy, 'export');
+      if (!server.allow) expect(got).toEqual({ allow: false });
+      if (got?.allow && !got.opaque) {
+        expect(server.allow).toBe(true);
+        expect(got.when).toEqual(server.when);
+      }
+    }
   });
 });
