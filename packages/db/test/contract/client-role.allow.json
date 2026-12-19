@@ -59,6 +59,12 @@
   "EXECUTE on platform_api.auth_subscription_save",
   "EXECUTE on platform_api.auth_subscription_seats",
   "EXECUTE on platform_api.auth_customer_of_tenant",
+  "EXECUTE on platform_api.portal_domain_resolve",
+  "EXECUTE on platform_api.portal_domain_request",
+  "EXECUTE on platform_api.portal_domain_activate",
+  "EXECUTE on platform_api.portal_domain_check_record",
+  "EXECUTE on platform_api.portal_domain_deactivate",
+  "EXECUTE on platform_api.portal_domain_due",
 
   "SELECT, INSERT, UPDATE, DELETE on tenant.records",
   "SELECT, INSERT, UPDATE, DELETE on tenant.rt_sample",
