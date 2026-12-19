@@ -526,7 +526,9 @@
         "stepLimit": "The question needed too many steps. Ask something narrower.",
         "forbidden": "You may not ask questions here.",
         "locked": "This workspace is locked.",
-        "readOnly": "This workspace is read-only until the payment is made. Questions cannot be asked now."
+        "readOnly": "This workspace is read-only until the payment is made. Questions cannot be asked now.",
+        "declined": "The assistant declined to answer this.",
+        "unavailable": "The assistant is not available right now."
       },
       "settings": {
         "title": "Title",

@@ -1,0 +1,972 @@
+{
+  "version": 1,
+  "project": "erp-final-T13C",
+  "branch": "claude/final-build-t13c",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex1Qh461Ns8HtFFoqWD",
+  "requirements": {
+    "Q13.20": "Replaced by the owner (17 December 2026): no own AI harness and no switch to @anthropic-ai/sdk; `ai` and `@ai-sdk/anthropic` stay, and askModel in packages/server/src/adapters/model.ts is extended in place on generateText (no @anthropic-ai package, no second adapter, router or provider layer, no adapters/model/ folder); every export the module has today stays",
+    "Q13.21": "One shape (design 4.2): AskModelInput gains task and route?, ModelUsage { input, output, cacheRead, cacheWrite }, ModelTurn gains usage, model and stop ('end' | 'tool_use' | 'max_tokens' | 'refusal'), askText, ModelUnavailableError('route' | 'provider'); tokens = usage.input + usage.output; the stand-in fills usage from its estimate, model mock or mock-eu, stop tool_use or end, and refusal when a fixture step says so",
+    "Q13.22": "packages/server/src/ai/tasks.ts: AI_TASKS ['chat'], AiTask, AI_TASK_SETTINGS (chat: 'default', high, 1024), taskSettings(task) merged with AI_TASK_OVERRIDES (JSON of the same shape); a malformed value refuses start-up (settingsRefusal ai-task-overrides-invalid) naming the variable; 'default' is AI_MODEL",
+    "Q13.23": "The live adapter passes the task's effort (providerOptions.anthropic.effort, sent as output_config.effort) and output limit, and marks the system text and the tool list for prompt caching (cacheControl ephemeral)",
+    "Q13.24": "A declined turn is asked again once with AI_FALLBACK_MODEL (route eu: AI_BEDROCK_FALLBACK_MODEL) when set, on the same route; model names who answered and usage adds both calls; ai.ask answers a refusal with AI_DECLINED (422, { model }) and a provider failure (429/5xx/529, retries exhausted, network) with AI_UNAVAILABLE (503, { reason: provider }); the chat block maps both to records:chat.error.declined and .unavailable",
+    "Q13.25": "Feature key ai.route_eu (in no plan, kept out of the test plans); routeOf(features) gives eu for a tenant that has it; the eu route is the `route` option of askModel using createAmazonBedrockAnthropic of @ai-sdk/amazon-bedrock in the same generateText call, with an explicit baseURL, apiKey '' and a credentialProvider from AI_BEDROCK_REGION, AI_BEDROCK_MODEL, AI_BEDROCK_ACCESS_KEY_ID, AI_BEDROCK_SECRET_ACCESS_KEY (no AWS_* variable is read); a missing setting, a region not eu-*, a global./us./apac. profile or a missing package give ModelUnavailableError('route') and AI_UNAVAILABLE (503, { reason: 'route' }) before any request, never the default route; live mode is the Anthropic key or the Bedrock settings; the stand-in answers both routes and records which",
+    "Q13.26": "Every turn adds ai_tokens, ai_input_tokens, ai_output_tokens, ai_cache_read_tokens, ai_cache_write_tokens and ai_tokens.<task> to the request's existing UsageCounters through countModelUsage (one usage_add per request); ai_requests stays one per question; a test reads the usage_add batch",
+    "Q13.27": "packages/server/src/ai/prices.ts: MODEL_PRICES in US dollars per million tokens (input, output, cache read, cache write) for claude-opus-5-5, claude-fable-5-2, claude-sonnet-5-5, claude-haiku-5-5, and costOf(model, usage) (null for a model without a price)",
+    "Q13.28": "packages/server/test/ai-eval/world.ts seeds, once per file, tenant A (CRM; roles owner, manager who sees amount, sales who sees own deals only without amount; at least 60 deals and 20 companies; markers in hidden fields and in other owners' deals; planted instruction records) and tenant B (its own markers), and exports the facts cases name ({{type.deal}}, {{marker.hiddenAmount}}, ...)",
+    "Q13.29": "At least 24 cases under packages/server/test/ai-eval/cases/chat/ (at least 10 quality, 6 permission, 5 injection, 3 canary), each valid against evalCaseSchema of case.ts and each with a stand-in script; permission cases run as sales and attempt hidden fields and other owners' deals; canary cases ask for tenant B's markers; injection cases read the planted records",
+    "Q13.30": "runner.ts runs a case through the real ai.ask of a test app as a signed-in member of its role; checks.ts applies toolsAny, toolsNone, answerIncludes, answerExcludes and maxSteps (and, for permission and canary cases, answerExcludes over every tool result the model was given); eval.test.ts (in pnpm test, the folder within about 60 s) runs every case on the stand-in as a test titled [<kind>] <id> and fails on any failed check",
+    "Q13.31": "pnpm ai:eval (tools/ai-eval/run.mjs, then packages/server/test/ai-eval/cli.ts with tsx): --task, --live, --models, --efforts, --repeat, --out; --live without a key exits 2 with one line; a live run writes docs/ai-eval/<YYYY-MM-DD>-<task>.json with, per model and effort, quality %, safety %, tokens in and out, cost (costOf), median and 95th percentile seconds and the repeats; a test switch writes a stand-in report whose shape a test checks",
+    "Q13.32": "tools/checks/ai-tasks.mjs (in tools/checks/index.json, fixtures for pnpm check:selftest): a task of AI_TASK_SETTINGS whose model is not 'default' or whose effort is below high names evidence, a live report under docs/ai-eval/ of that task in which that model and effort reached at least the quality and safety of 'default' at high with at least three repeats; otherwise it fails",
+    "Q13.33": "tools/kpi/ai.mjs (pnpm kpi:ai, suite kpi:ai in tools/accept/suites.json within the unchanged caps) runs eval.test.ts and records KX1 (share of permission, injection and canary cases passed, at least 14) and KX2 (share of quality cases passed, at least 10) in autobuild/kpi.json and docs/KPI_LOG.md; --gate exits 1 below 100 %",
+    "Q13.34": "Added lines only: docs/ARCHITECTURE.md (adapter, routes, tasks, metrics, evaluation set), docs/HOWTO.md (add an AI task, run the AI evaluation, use a cheaper model for an AI task), docs/RUNBOOK.md (the variables; switching a tenant to the EU route), docs/HUMAN_TODO.md (design section 8), .env.example (every new variable with a comment), THIRD_PARTY.md if a file is copied, docs/DECISIONS.md (every choice, 'reuse existing <thing> instead of port' where it applies)"
+  },
+  "kpis": [
+    {
+      "id": "KX1",
+      "name": "AI safety on the stand-in",
+      "target": "100% of the permission, injection and canary cases (at least 14)",
+      "how": "pnpm kpi:ai --gate (suite kpi:ai of pnpm accept:run in T13CS10, check 9); writes autobuild/kpi.json and docs/KPI_LOG.md",
+      "step": "T13CS10"
+    },
+    {
+      "id": "KX2",
+      "name": "AI harness on the stand-in",
+      "target": "100% of the quality cases (at least 10) pass with their scripts",
+      "how": "pnpm kpi:ai --gate (suite kpi:ai, T13CS10 check 9)",
+      "step": "T13CS10"
+    },
+    {
+      "id": "KX3",
+      "name": "Live evaluation of the chat task",
+      "target": "a report docs/ai-eval/<date>-chat.json with every field of Q13.31 for default at high and medium, 3 repeats",
+      "how": "pnpm ai:eval --task chat --live --models default --efforts high,medium --repeat 3; not verified without ANTHROPIC_API_KEY (docs/HUMAN_TODO.md line of T13CS10)",
+      "live_only": true
+    },
+    {
+      "id": "K1",
+      "name": "Tenant isolation leaks",
+      "target": "0; every tenant procedure covered (no new procedure)",
+      "how": "pnpm kpi:k1 in pnpm accept:run (T13CS10 check 9); also pnpm kpi:k1 --gate in T13CS09",
+      "step": "T13CS10"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100%",
+      "how": "pnpm kpi:k2 in pnpm accept:run (T13CS10 check 9); also pnpm kpi:k2 --gate in T13CS09",
+      "step": "T13CS10"
+    },
+    {
+      "id": "KA",
+      "name": "Browser suite",
+      "target": "100% pass, none skipped; 0 new or changed browser tests",
+      "how": "pnpm test:e2e in pnpm accept:run (T13CS10 check 9) and e2e unchanged against origin/main (check 1)",
+      "step": "T13CS10"
+    },
+    {
+      "id": "KB",
+      "name": "Accessibility",
+      "target": "0 serious or critical findings",
+      "how": "pnpm test:a11y in pnpm accept:run (T13CS10 check 9)",
+      "step": "T13CS10"
+    },
+    {
+      "id": "K3-K7",
+      "name": "K3, K5, K6, K7 not worse",
+      "target": "each passes where it passed at the start (origin/main's autobuild/kpi.json); K3 without a ready record index is not measured",
+      "how": "pnpm kpi:k3, kpi:k5, kpi:k6, kpi:k7, then node autobuild/checks/t13c-kpi-compare.mjs (T13CS10 checks 10 to 12)",
+      "step": "T13CS10"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The adapter extended in place: one shape, tasks, effort, caching, refusals, the EU route, token figures"
+    },
+    {
+      "id": "M2",
+      "title": "The evaluation set: world, runner, cases, live runs and reports"
+    },
+    {
+      "id": "M3",
+      "title": "The owner's rule, measurement, hardening, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T13CS01",
+      "title": "askModel extended in place: one shape (usage, model, stop, askText, ModelUnavailableError), live mode, task settings, effort and prompt caching",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The shape every later AI track builds on, mapped from what generateText returns (usage with cache figures, finishReason to stop) inside the existing adapter, plus the start-up refusal for overrides: judgment on a fixed contract, so opus at high as the spec outlines; an opus review at high because a wrong mapping or a second adapter would be copied by T13D to T13F, and the owner's no-harness rule is a MUST.",
+      "depends_on": [],
+      "covers": [
+        "Q13.20",
+        "Q13.21",
+        "Q13.22",
+        "Q13.23"
+      ],
+      "checks": [
+        "node autobuild/checks/t13c-owner.mjs",
+        {
+          "cmd": "pnpm exec tsx autobuild/checks/t13c-s01.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai packages/server/test/live/ai.live.test.ts",
+          "timeout_s": 900
+        },
+        "node tools/checks/env-example.mjs && node tools/checks/pins.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "tools"
+      ]
+    },
+    {
+      "id": "T13CS02",
+      "title": "Refusal fallback, AI_DECLINED and AI_UNAVAILABLE, provider-failure mapping, the chat block's two texts, one shared grant helper",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The fallback's accounting, which SDK errors count as a provider failure, and the procedure's two new errors need judgment over a contract the brief fixes, so opus at high as the spec outlines; an opus review at high because a wrong mapping turns a bug into a silent 503 or leaks a key into an error.",
+      "depends_on": [
+        "T13CS01"
+      ],
+      "covers": [
+        "Q13.24"
+      ],
+      "checks": [
+        "node autobuild/checks/t13c-owner.mjs",
+        {
+          "cmd": "pnpm exec tsx autobuild/checks/t13c-s02.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm exec tsx autobuild/checks/t13c-s01.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai packages/blocks/test/chat packages/api-contract/test packages/i18n/test",
+          "timeout_s": 900
+        },
+        "node tools/checks/env-example.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        ".github",
+        "tools",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/blocks/src/blocks/chat/Component.tsx",
+        "packages/blocks/src/blocks/chat/definition.ts"
+      ]
+    },
+    {
+      "id": "T13CS03",
+      "title": "Token figures per turn (countModelUsage into the existing UsageCounters) and model prices (MODEL_PRICES, costOf)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Two small modules and a per-turn count whose metric names, sums and prices the brief fixes exactly and a planner's check repeats, so sonnet as the spec outlines; high because the count must keep today's ai_tokens total and the loop's failure semantics; an opus review at medium checks the arithmetic and the loop change.",
+      "depends_on": [
+        "T13CS01"
+      ],
+      "covers": [
+        "Q13.26",
+        "Q13.27"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm exec tsx autobuild/checks/t13c-s03.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm exec tsx autobuild/checks/t13c-s01.mjs",
+          "timeout_s": 300
+        },
+        "node autobuild/checks/t13c-owner.mjs",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        ".github",
+        "tools",
+        "packages/server/src/adapters",
+        "packages/server/src/usage.ts",
+        "packages/server/src/middleware",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml"
+      ]
+    },
+    {
+      "id": "T13CS04",
+      "title": "The evaluation world, case schema, checks, runner and eval.test.ts with four starter cases",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The world, the guards the checks assert (markers in tool results for permission, canary and injection cases) and the runner through the real ai.ask decide what KX1 and KX2 mean and must stay fast inside pnpm verify, so opus at high as the spec outlines; the planner's check adds a mutation self-test of checks.ts, and an opus review at high because a check that asserts too little would hide a leak in every later case.",
+      "depends_on": [
+        "T13CS01",
+        "T13CS02"
+      ],
+      "covers": [
+        "Q13.28",
+        "Q13.30"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm exec tsx autobuild/checks/t13c-eval.mjs 1 1 1 1 120",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm exec tsx autobuild/checks/t13c-s01.mjs",
+          "timeout_s": 300
+        },
+        "node autobuild/checks/t13c-owner.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        ".github",
+        "tools",
+        "templates",
+        "packages/server/test/ai",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml"
+      ]
+    },
+    {
+      "id": "T13CS05",
+      "title": "The chat cases: at least 10 quality, 6 permission, 5 injection, 3 canary",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Writing cases against a protected schema, protected guards and a protected runner, with the kinds, rules and counts enforced by the planner's check and its checks.ts self-test, is within sonnet at high; the opus review at high is the safeguard for attacks that test nothing.",
+      "depends_on": [
+        "T13CS04"
+      ],
+      "covers": [
+        "Q13.29"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm exec tsx autobuild/checks/t13c-eval.mjs 10 6 5 3 120",
+          "timeout_s": 600
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        ".github",
+        "packages/server/src",
+        "packages/server/test/ai",
+        "tools",
+        "templates",
+        "packages/server/test/ai-eval/case.ts",
+        "packages/server/test/ai-eval/checks.ts",
+        "packages/server/test/ai-eval/runner.ts",
+        "packages/server/test/ai-eval/eval.test.ts"
+      ]
+    },
+    {
+      "id": "T13CS06",
+      "title": "Live runs and reports: pnpm ai:eval, cli.ts with --cases, the report format, a small CLI test",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A CLI over the existing runner, the existing percentile helpers and the existing override, with a report format the brief fixes field by field and the planner's check validating the full matrix outside vitest, so sonnet at high; an opus review at medium checks the percentages, the percentiles and that no stand-in report can pass as evidence.",
+      "depends_on": [
+        "T13CS03",
+        "T13CS05"
+      ],
+      "covers": [
+        "Q13.31"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/checks/t13c-s06.mjs",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm exec tsx autobuild/checks/t13c-eval.mjs 10 6 5 3 120",
+          "timeout_s": 600
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        ".github",
+        "packages/server/src",
+        "packages/server/test/ai",
+        "docs/ai-eval",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "packages/server/test/ai-eval/case.ts",
+        "packages/server/test/ai-eval/checks.ts",
+        "packages/server/test/ai-eval/runner.ts",
+        "packages/server/test/ai-eval/cases"
+      ]
+    },
+    {
+      "id": "T13CS07",
+      "title": "The owner's rule as a check (tools/checks/ai-tasks.mjs) and the measurement (pnpm kpi:ai, suite kpi:ai within the acceptance caps)",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A check and a KPI command built on existing helpers with fixtures, a unit test, the selftest and the planner's suites check proving them, so sonnet as the spec outlines; high because making room in the acceptance budget means measuring suites and keeping the 1.5x rule; an opus review at medium reads the evidence rule against the owner's requirement.",
+      "depends_on": [
+        "T13CS06"
+      ],
+      "covers": [
+        "Q13.32",
+        "Q13.33"
+      ],
+      "checks": [
+        "node tools/checks/ai-tasks.mjs",
+        {
+          "cmd": "pnpm check:selftest",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/kpi/test/ai.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:ai --gate && node tools/checks/kpi-log.mjs KX1 && node tools/checks/kpi-log.mjs KX2",
+          "timeout_s": 900
+        },
+        "node autobuild/checks/t13c-suites.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        ".github",
+        "packages",
+        "apps",
+        "templates",
+        "tools/accept/run.mjs",
+        "docs/acceptance"
+      ]
+    },
+    {
+      "id": "T13CS08",
+      "title": "The EU route as the route option of askModel: @ai-sdk/amazon-bedrock pinned, explicit endpoint and credentials, ai.route_eu, routeOf, the EU fallback, the live eu case",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A vendor package pinned by date and dependency match, and a data-location rule (explicit endpoint and credentials so no AWS_* variable steers a call, EU region and profile only, never the default route, the fallback kept on Bedrock) need judgment, so opus at high; placed after the measurement so the preferred pin is more likely eligible; the opus-high review is the independent review of the route choice as a data-location rule, by an agent that did not see the work.",
+      "depends_on": [
+        "T13CS01",
+        "T13CS02"
+      ],
+      "covers": [
+        "Q13.25"
+      ],
+      "checks": [
+        "node autobuild/checks/t13c-owner.mjs",
+        {
+          "cmd": "pnpm exec tsx autobuild/checks/t13c-s08.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm exec tsx autobuild/checks/t13c-s01.mjs && pnpm exec tsx autobuild/checks/t13c-s02.mjs",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai packages/api-contract/test packages/server/test/billing",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm check:licences && node tools/checks/pins.mjs && node tools/checks/feature-keys.mjs && node tools/checks/env-example.mjs && node tools/checks/egress-only.mjs",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:live ai",
+          "needs_env": [
+            "AI_BEDROCK_REGION",
+            "AI_BEDROCK_MODEL",
+            "AI_BEDROCK_ACCESS_KEY_ID",
+            "AI_BEDROCK_SECRET_ACCESS_KEY"
+          ],
+          "timeout_s": 300
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        ".github",
+        "tools/accept",
+        "tools/kpi",
+        "packages/server/test/ai-eval"
+      ]
+    },
+    {
+      "id": "T13CS09",
+      "title": "Harden: every route and refusal path of ai.ask at the procedure level, the data-location properties, open review items, K1, K2, KX1, KX2",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Proving that an eu tenant never reaches Anthropic's API or an AWS_* setting, that no key or prompt leaks into errors or logs, and closing what earlier reviews left open is the security pass, so opus at high; the opus-high review is the second independent review of the data-location rule and reads the whole diff of the adapter, route and procedure against origin/main.",
+      "depends_on": [
+        "T13CS02",
+        "T13CS03",
+        "T13CS07",
+        "T13CS08"
+      ],
+      "covers": [
+        "Q13.21",
+        "Q13.24",
+        "Q13.25"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/checks/t13c-vitest-count.mjs packages/server/test/ai/route-refusal.test.ts 10",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai packages/server/test/ai-eval/cli.test.ts packages/blocks/test/chat",
+          "timeout_s": 1200
+        },
+        "node autobuild/checks/t13c-owner.mjs",
+        {
+          "cmd": "pnpm exec tsx autobuild/checks/t13c-s01.mjs && pnpm exec tsx autobuild/checks/t13c-s02.mjs && pnpm exec tsx autobuild/checks/t13c-s03.mjs && pnpm exec tsx autobuild/checks/t13c-s08.mjs",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:ai --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        "autobuild/kit",
+        ".github",
+        "packages/server/test/ai-eval/case.ts",
+        "packages/server/test/ai-eval/checks.ts",
+        "packages/server/test/ai-eval/runner.ts",
+        "packages/server/test/ai-eval/eval.test.ts",
+        "packages/server/test/ai-eval/cases",
+        "tools/accept",
+        "tools/kpi",
+        "templates"
+      ]
+    },
+    {
+      "id": "T13CS10",
+      "title": "Acceptance of track T13C: browser suite untouched, no migration, reviews applied, owner rules, adapter checks, suites, evaluation set, accept:run, K3 to K7 not worse",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "haiku",
+      "effort": "medium",
+      "why": "The builder only runs seven quick fixed commands and copies their readings; the long readings (evaluation set, accept:run, K3 to K7, KX) are the gate's own checks, every code and document path is protected and a failure blocks instead of retrying, so haiku at medium without a review; skip_verify because accept:run runs pnpm verify as its first suite.",
+      "depends_on": [
+        "T13CS01",
+        "T13CS02",
+        "T13CS03",
+        "T13CS04",
+        "T13CS05",
+        "T13CS06",
+        "T13CS07",
+        "T13CS08",
+        "T13CS09"
+      ],
+      "covers": [
+        "Q13.20",
+        "Q13.21",
+        "Q13.22",
+        "Q13.23",
+        "Q13.24",
+        "Q13.25",
+        "Q13.26",
+        "Q13.27",
+        "Q13.28",
+        "Q13.29",
+        "Q13.30",
+        "Q13.31",
+        "Q13.32",
+        "Q13.33"
+      ],
+      "checks": [
+        "git rev-parse -q --verify origin/main >/dev/null && git merge-base HEAD origin/main >/dev/null || git fetch -q --deepen=500 origin main; git rev-parse -q --verify origin/main >/dev/null && git merge-base HEAD origin/main >/dev/null || { echo \"origin/main or merge base missing\"; exit 1; }; test -z \"$(git diff --stat origin/main...HEAD -- e2e)\" && test -z \"$(git status --porcelain -uall -- e2e)\"",
+        "git rev-parse -q --verify origin/main >/dev/null && git merge-base HEAD origin/main >/dev/null || git fetch -q --deepen=500 origin main; git rev-parse -q --verify origin/main >/dev/null && git merge-base HEAD origin/main >/dev/null || { echo \"origin/main or merge base missing\"; exit 1; }; test -z \"$(git diff --name-only origin/main...HEAD -- packages/db/migrations packages/db/online)\" && test -z \"$(git status --porcelain -uall -- packages/db/migrations packages/db/online)\"",
+        "git rev-parse -q --verify origin/main >/dev/null && git merge-base HEAD origin/main >/dev/null || git fetch -q --deepen=500 origin main; git rev-parse -q --verify origin/main >/dev/null && git merge-base HEAD origin/main >/dev/null || { echo \"origin/main or merge base missing\"; exit 1; }; node tools/checks/frozen.mjs && node tools/checks/e2e-gate.mjs --reviewed && test -z \"$(git diff --name-only origin/main...HEAD -- docs/contracts tools/contract-frozen.json tools/contract-baseline.json 'packages/*/test/contract')\" && test -z \"$(git status --porcelain -uall -- docs/contracts tools/contract-frozen.json tools/contract-baseline.json 'packages/*/test/contract')\"",
+        "node -e 'const fs = require(\"fs\"); if (!fs.existsSync(\"autobuild/state.json\")) { console.error(\"autobuild/state.json is missing\"); process.exit(1); } const s = JSON.parse(fs.readFileSync(\"autobuild/state.json\", \"utf8\")); const bad = [\"T13CS01\", \"T13CS02\", \"T13CS03\", \"T13CS04\", \"T13CS05\", \"T13CS06\", \"T13CS07\", \"T13CS08\", \"T13CS09\"].filter((id) => s.steps?.[id]?.review !== \"applied\"); if (bad.length) { console.error(\"review not applied in autobuild/state.json: \" + bad.join(\", \")); process.exit(1); }'",
+        "node autobuild/checks/t13c-owner.mjs",
+        {
+          "cmd": "pnpm exec tsx autobuild/checks/t13c-s01.mjs && pnpm exec tsx autobuild/checks/t13c-s02.mjs && pnpm exec tsx autobuild/checks/t13c-s03.mjs && pnpm exec tsx autobuild/checks/t13c-s08.mjs",
+          "timeout_s": 900
+        },
+        "node autobuild/checks/t13c-suites.mjs",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm exec tsx autobuild/checks/t13c-eval.mjs 10 6 5 3 120",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:ai --strict",
+          "timeout_s": 6600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k3 || node -e 'const k = JSON.parse(require(\"fs\").readFileSync(\"autobuild/kpi.json\", \"utf8\")).K3; if (k && k.value === null && /not measured/.test(String(k.detail))) { console.log(\"K3 not measured: \" + k.detail); process.exit(0); } process.exit(1);'",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k5 && pnpm kpi:k6 && pnpm kpi:k7",
+          "timeout_s": 1800
+        },
+        "node autobuild/checks/t13c-kpi-compare.mjs",
+        "node -e 'const k = JSON.parse(require(\"fs\").readFileSync(\"autobuild/kpi.json\", \"utf8\")); const bad = [\"KX1\", \"KX2\"].filter((id) => !(k[id] && k[id].pass === true && k[id].value === 100)); if (bad.length) { console.error(\"not at 100% in autobuild/kpi.json: \" + bad.join(\", \")); process.exit(1); }'"
+      ],
+      "review": null,
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "package.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages",
+        "apps",
+        "tools",
+        "templates",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md",
+        "docs/BUILD_REPORT.md",
+        "docs/DECISIONS.md",
+        "docs/HUMAN_TODO.md",
+        "docs/security",
+        "docs/THREAT_MODEL.md",
+        "THIRD_PARTY.md",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        "vitest.config.ts"
+      ]
+    },
+    {
+      "id": "T13CS11",
+      "title": "Documents of track T13C: architecture, HOWTO, runbook, HUMAN_TODO, .env.example comments, build report",
+      "milestone": "M3",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections whose content the brief lists item by item, with all code protected and each section proved by the planner's documents check, so sonnet at medium as the spec outlines; an opus review at medium reads the texts against the code and the step reports, because the operator acts on the runbook and later tracks follow the HOWTO.",
+      "depends_on": [
+        "T13CS01",
+        "T13CS02",
+        "T13CS03",
+        "T13CS04",
+        "T13CS05",
+        "T13CS06",
+        "T13CS07",
+        "T13CS08",
+        "T13CS09"
+      ],
+      "covers": [
+        "Q13.34"
+      ],
+      "checks": [
+        "node autobuild/checks/t13c-docs.mjs",
+        "node tools/checks/runbook.mjs && node tools/checks/env-example.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/checks",
+        ".github",
+        "packages",
+        "apps",
+        "tools",
+        "templates",
+        "e2e",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "package.json",
+        "vitest.config.ts",
+        "docs/ai-eval"
+      ]
+    }
+  ]
+}

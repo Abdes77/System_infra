@@ -85,17 +85,18 @@ describe('the kinds of design part 38, 2.4', () => {
   // "TSCHS03a (restore manifest)"); TKNWS03 adds the three knowledge tables as `restore`; TINB3's
   // `inbox_ai_turns` (model calls already made) is `keep`; T19A adds script_invocations (keep);
   // T20A's four portal tables are keep (T20AS01).
+  // T11A's two dated twins of the audit log and the outbox are `keep` like the old tables (T11AS01).
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
-  it('keeps the change log and the feed epoch, 35 keep in all (T06A, with T19A and T20A)', () => {
+  it('keeps the change log and the feed epoch, 37 keep in all (T06A, T11A, T19A, T20A)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(35);
+    expect(of('keep')).toHaveLength(37);
   });
 
-  it('has 48 restore, 33 keep, two counters, two transient and one guard', () => {
+  it('has 48 restore, 35 keep, two counters, two transient and one guard', () => {
     expect(of('restore')).toHaveLength(48);
     // T06A's two tables are counted by the case before this one.
-    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(33);
+    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(35);
     expect(TENANT_TABLES.integration_oauth?.restore).toBe('keep');
     expect(TENANT_TABLES.script_invocations?.restore).toBe('keep');
     expect(TENANT_TABLES.design_settings?.restore).toBe('keep');
@@ -107,8 +108,10 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('guard')).toEqual(['storage_state']);
     expect(TENANT_TABLES.files?.pageRows).toBe(20);
     expect(
-      ['audit_log', 'outbox', 'jobs_done', 'staff_access'].map((t) => TENANT_TABLES[t]?.restore),
-    ).toEqual(['keep', 'keep', 'keep', 'keep']);
+      ['audit_log', 'outbox', 'jobs_done', 'staff_access', 'audit_log_v2', 'outbox_v2'].map(
+        (t) => TENANT_TABLES[t]?.restore,
+      ),
+    ).toEqual(['keep', 'keep', 'keep', 'keep', 'keep', 'keep']);
     // Both record tables and both index tables of the split layout go back together.
     expect(
       ['records', 'records_v2', 'record_index', 'record_index_v2'].map(

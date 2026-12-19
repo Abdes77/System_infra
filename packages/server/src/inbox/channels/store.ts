@@ -20,6 +20,7 @@ import type { JsonObject } from '@erp/config';
 import {
   type Actor,
   commitChange,
+  OUTBOX_SOURCE,
   PlatformApiError,
   platformApi,
   resolveTenant,
@@ -715,9 +716,9 @@ export async function recentChannelTestCount(db: TenantDb, id: string): Promise<
   // the count reads the event each test writes in the same transaction as its audit row.
   const [row] = await db.read((tx) =>
     tx.query<{ n: number }>(
-      `select count(*)::int as n from tenant.outbox
-        where tenant_id = $1::uuid and topic = $2 and payload->>'channelId' = $3
-          and created_at > now() - interval '1 hour'`,
+      `select count(*)::int as n from ${OUTBOX_SOURCE} o
+        where o.tenant_id = $1::uuid and o.topic = $2 and o.payload->>'channelId' = $3
+          and o.created_at > now() - interval '1 hour'`,
       [tx.tenantId, CHANNEL_TEST_ACTION, id],
     ),
   );

@@ -20,6 +20,7 @@ import {
   getTenantDb,
   type Json,
   markEventDone,
+  outboxRow,
   platformApi,
   recordEventDone,
   settleEvents,
@@ -115,36 +116,41 @@ interface EventRow {
   done: boolean;
 }
 
-/** The outbox row `ref` of this tenant with whether it is processed or done for `job`. */
+const IS_DONE = `select 1 from tenant.jobs_done d
+  where d.tenant_id = $1::uuid and d.outbox_id = $2::uuid and d.job = $3`;
+
+/**
+ * The outbox row `ref` of this tenant with whether it is processed or done for `job`. The row is
+ * read with `outboxRow` (part 11, 2.3): from the new outbox table, else from the old one, so an
+ * event written before or after the switch of the flag is found the same way.
+ */
 async function loadEvent(db: TenantDb, ref: string, job: string): Promise<EventRow | null> {
-  const rows = await db.read((tx) =>
-    tx.query<EventRow & Record<string, unknown>>(
-      `select o.id::text as id, o.topic, o.payload, o.created_at,
-              o.processed_at is not null as processed,
-              exists (select from tenant.jobs_done d
-                       where d.tenant_id = o.tenant_id and d.outbox_id = o.id and d.job = $3)
-                as done
-         from tenant.outbox o
-        where o.tenant_id = $1::uuid and o.id = $2::uuid`,
-      [tx.tenantId, ref, job],
-    ),
-  );
-  return rows[0] ?? null;
+  return db.read(async (tx) => {
+    const row = await outboxRow(tx, ref);
+    if (!row) return null;
+    const done = await tx.query(IS_DONE, [tx.tenantId, row.id, job]);
+    return {
+      id: row.id,
+      topic: row.topic,
+      payload: row.payload,
+      created_at: row.createdAt,
+      processed: row.processedAt !== null,
+      done: done.length > 0,
+    };
+  });
 }
 
 // Two runs of one job for one event can be open at once (a job that expired while its run was
 // still going, a continuation queued before a crash). Both read the event as open, and "done" is
 // recorded with `on conflict do nothing`, so without this check both would commit their effect.
-// The row lock makes the second wait for the first; the next statement then sees what the first
-// committed (two statements: one would read "done" with the snapshot from before the wait).
-const LOCK_EVENT = `select 1 from tenant.outbox o
-  where o.tenant_id = $1::uuid and o.id = $2::uuid for update`;
-const IS_DONE = `select 1 from tenant.jobs_done d
-  where d.tenant_id = $1::uuid and d.outbox_id = $2::uuid and d.job = $3`;
+// The row lock (`LOCK_EVENT`: `outboxRow` with `lock`, taken on the table that holds the row)
+// makes the second wait for the first; the next statement then sees what the first committed
+// (two statements: one would read "done" with the snapshot from before the wait).
+const LOCK_EVENT = { lock: true } as const;
 
 /** Inside a commit of `job` for event `ref`: true when the job is recorded done already. */
 async function doneAlready(tx: TenantWriteTx, ref: string, job: string): Promise<boolean> {
-  await tx.query(LOCK_EVENT, [tx.tenantId, ref]);
+  await outboxRow(tx, ref, LOCK_EVENT);
   return (await tx.query(IS_DONE, [tx.tenantId, ref, job])).length > 0;
 }
 

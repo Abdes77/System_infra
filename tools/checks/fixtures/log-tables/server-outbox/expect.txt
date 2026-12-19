@@ -1,0 +1,1 @@
+packages/server/src/x.ts:1: names outbox outside the log seam (use the helpers of logs.ts in @erp/db)

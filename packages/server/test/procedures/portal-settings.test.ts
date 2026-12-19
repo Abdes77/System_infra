@@ -3,6 +3,7 @@
 // shorter limits (both kinds of session), switching off deleting every session and code of the
 // tenant, the portal host answering 404 at once in the same process, `portalUrl` from the tenant's
 // own subdomain on a custom domain, and no title text in the audit detail or the event.
+import { AUDIT_LOG_SOURCE, OUTBOX_SOURCE } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -329,7 +330,7 @@ describe('audit and events', () => {
     const res = await set({ title: { en: `${TITLE} again` }, sessionHours: 7 });
     expect(res.data.version).toBe(data.version + 1);
     const audit = await owned<{ detail: unknown; object_kind: string }>(
-      `select detail, object_kind from tenant.audit_log
+      `select detail, object_kind from ${AUDIT_LOG_SOURCE} a
         where tenant_id = $1::uuid and action = 'portal.settings.set'`,
       [ws.tenantId],
     );
@@ -343,7 +344,7 @@ describe('audit and events', () => {
       version: res.data.version,
     });
     const events = await owned<{ payload: unknown }>(
-      `select payload from tenant.outbox
+      `select payload from ${OUTBOX_SOURCE} o
         where tenant_id = $1::uuid and topic = 'portal.settings.changed'`,
       [ws.tenantId],
     );
