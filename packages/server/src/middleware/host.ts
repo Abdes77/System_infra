@@ -15,14 +15,14 @@ export function hostnameOf(request: Request): string {
  * Whether the preview tenant is allowed (tenancy.md §4.2): `APP_ENV` is set and not production,
  * and the deployment is not a Vercel production one (F-15).
  */
-function previewAllowed(): boolean {
+export function previewAllowed(): boolean {
   if ((process.env.VERCEL_ENV ?? '').trim().toLowerCase() === 'production') return false;
   const env = (process.env.APP_ENV ?? '').trim().toLowerCase();
   return env !== '' && env !== 'production';
 }
 
 /** The preview tenant of a request: query `__tenant` or header `x-tenant`. */
-function previewTenantOf(request: Request): string | undefined {
+export function previewTenantOf(request: Request): string | undefined {
   const fromQuery = new URL(request.url).searchParams.get('__tenant');
   const value = (fromQuery || request.headers.get('x-tenant') || '').trim();
   return value === '' ? undefined : value;

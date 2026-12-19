@@ -18,6 +18,12 @@ export interface TenantRows {
 }
 export type TenantRowFactory = (tenantId: string) => TenantRows;
 
+/** A new portal user of `tenantId` (an `invited` person, tied to no record). */
+function portalUserRow(tenantId: string): JsonObject & { id: string } {
+  const id = newId();
+  return { tenant_id: tenantId, id, email: `person-${id}@example.test`, name: 'Portal user' };
+}
+
 export const tenantRows: Record<string, TenantRowFactory> = {
   audit_log: (tenantId) => ({
     row: {
@@ -536,6 +542,36 @@ export const tenantRows: Record<string, TenantRowFactory> = {
         source_id: newId(),
         url_hash: createHash('sha256').update(url).digest('hex'),
         url,
+      },
+    };
+  },
+  // Customer portal (T20A, migration 2000). Codes and sessions name their portal user.
+  portal_settings: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  portal_users: (tenantId) => ({ row: portalUserRow(tenantId) }),
+  portal_codes: (tenantId) => {
+    const user = portalUserRow(tenantId);
+    return {
+      parents: [{ table: 'portal_users', row: user }],
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        portal_user_id: user.id,
+        code_hash: createHash('sha256').update(newId()).digest('hex'),
+        expires_at: '2030-01-01T00:00:00Z',
+      },
+    };
+  },
+  portal_sessions: (tenantId) => {
+    const user = portalUserRow(tenantId);
+    return {
+      parents: [{ table: 'portal_users', row: user }],
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        portal_user_id: user.id,
+        token_hash: createHash('sha256').update(newId()).digest('hex'),
+        host: 'acme.portal.example.test',
+        expires_at: '2030-01-01T00:00:00Z',
       },
     };
   },

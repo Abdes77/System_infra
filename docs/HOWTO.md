@@ -1288,3 +1288,26 @@ A public procedure is callable with an API key at `POST /api/v1/<group>/<name>` 
 Change a public procedure or `errors.ts`: run `pnpm api:openapi`. When a merge conflict arises in
 `v1.json`, resolve it by running `pnpm api:openapi` again, never by editing the file by hand.
 The `-public` exports are written by `pnpm contract:export` at a release (`docs/RUNBOOK.md`).
+
+## Add a portal procedure
+
+A procedure of the portal API (`portalContract`, served under `/api/rpc` of a portal host; not a
+member procedure). Do all of this in one change:
+
+1. **The contract.** Write it in `packages/api-contract/src/portal/contract.ts` (schemas beside it) and
+   start it from `portalProcedure({ feature, access, effect })` of `portal/meta.ts`: `feature` is a
+   key of `FEATURES` (the tenant without it gets `NOT_FOUND`; a new key starts off, see "Add a feature
+   key"), `access` is `session`, `session-or-link` or `none`, `effect` is `read` or `change` (in the
+   read-only billing stage only `read` answers).
+2. **The handler** in `packages/server/src/portal/procedures.ts`, on `portalImpl` (never under
+   `packages/server/src/procedures/`). Write through `commitChange` with the portal user as actor.
+3. **The dependency rule.** Nothing under `packages/server/src/portal/` imports `auth/`, `billing/` or
+   `procedures/` (`pnpm check` runs the rule `portal-no-member-path`); put a shared piece in
+   `middleware/` or a neutral module.
+4. **The isolation input** in `packages/server/test/isolation-inputs/portal.ts` (export
+   `portalProcedures`, one entry per path: `input` and `swap`). `isolation/portal.test.ts` then runs
+   the two cases whose titles start `tenant procedure <path>:` (the valid call as A's portal user, and
+   A's session on B's portal host); K1 counts the path with the tenant procedures (`pnpm kpi:k1`).
+5. **The contract export.** `pnpm contract:export` and commit the `-portal.json` file; the check
+   `contract` compares it with the current contract for 30 days.
+6. Add a row for it to the procedure table of `docs/ARCHITECTURE.md` and a test of the handler.

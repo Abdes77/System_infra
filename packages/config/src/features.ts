@@ -272,6 +272,11 @@ export const FEATURES = [
     description:
       'The change feed: a signed-in member asks what changed since their cursor and learns only what their own rights let them see, instead of re-reading every list; off unless granted',
   },
+  {
+    key: 'portal',
+    description:
+      "The portal of the tenant: its settings and portal users, for the tenant's own customers; off unless granted",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

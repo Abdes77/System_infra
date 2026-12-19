@@ -17,6 +17,7 @@ export const PORTS = {
   adminApp: 3001,
   clientApi: 3100,
   adminApi: 3101,
+  portalApi: 3102,
   stripeMock: 12111,
   pdfRenderer: 3120,
   idpMock: 12112,

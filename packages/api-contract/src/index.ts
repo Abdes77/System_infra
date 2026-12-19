@@ -19,6 +19,13 @@ export {
   timelineEntrySchema,
 } from './contract/comments.ts';
 export { contract, type TenantContract } from './contract/index.ts';
+export {
+  PORTAL_USER_NAME_MAX,
+  PORTAL_USER_STATUSES,
+  PORTAL_USERS_LIMIT_MAX,
+  type PortalUserRow,
+  portalUserRowSchema,
+} from './contract/portal-users.ts';
 export * from './errors.ts';
 export {
   type ContractJson,
@@ -36,6 +43,21 @@ export {
   procedure,
   SCOPES,
 } from './meta.ts';
+export {
+  PORTAL_NAME_MAX,
+  type PortalContract,
+  portalContract,
+  portalMeSchema,
+  portalProfileSetInputSchema,
+} from './portal/contract.ts';
+export {
+  PORTAL_ACCESS,
+  PORTAL_EFFECTS,
+  type PortalAccess,
+  type PortalEffect,
+  type PortalProcedureMeta,
+  portalProcedure,
+} from './portal/meta.ts';
 export {
   PUBLIC_API_VERSION,
   publicContract,

@@ -63,6 +63,22 @@
     "linkHint": "Or open this link: {{link}}",
     "ignore": "If you do not know {{inviter}}, you can ignore this email."
   },
+  "portalCode": {
+    "subject": "{{code}} is your sign-in code for {{portal}}",
+    "preview": "Your sign-in code for {{portal}} is {{code}}",
+    "heading": "Sign in to {{portal}}",
+    "intro": "Enter this code to sign in to {{portal}}. It is valid for {{minutes}} minutes.",
+    "ignore": "If you did not ask to sign in, you can ignore this email."
+  },
+  "portalInvitation": {
+    "subject": "{{inviter}} invited you to {{portal}}",
+    "preview": "Sign in to {{portal}}",
+    "heading": "You are invited to {{portal}}",
+    "intro": "{{inviter}} invited you to {{portal}}. You sign in with your email address: we send you a code each time.",
+    "button": "Open {{portal}}",
+    "linkHint": "Or open this link: {{link}}",
+    "ignore": "If you do not know {{inviter}}, you can ignore this email."
+  },
   "fallback": {
     "senderName": "{{tenant}} via {{platform}}"
   },
