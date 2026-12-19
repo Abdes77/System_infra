@@ -6,7 +6,8 @@
 //
 // What the model sees, one rule: objects of the allowed kinds are listed (id, kind, key, name) and
 // their bodies given whole on request, the ids those bodies reference included; objects of any
-// other kind are never listed or described, and asking for one answers as an unknown id does.
+// other kind are never listed or described, and asking for one answers as an unknown id does; an
+// issue the stack reports at such an object reaches the model as `objects.hidden`, without its id.
 //
 // A proposal (`propose_ops`) is judged as `builder.draftApply` judges a request: an operation on a
 // kind not allowed (resolved by `opKinds` on the whole document, as `forbiddenOp` resolves it) is
@@ -368,6 +369,50 @@ function proposalJudge(input: ProposeDraftOpsInput, allowed: ReadonlySet<string>
   };
 }
 
+/** The path an issue of an object the model may not see is given instead of the object's id. */
+const HIDDEN_PATH = 'objects.hidden';
+
+/**
+ * The ids of objects the model may not see: every entry of the layers and the draft whose kind is
+ * not allowed (a live object, an override or a tombstone), less the ids it is shown.
+ */
+function hiddenIds(
+  input: ProposeDraftOpsInput,
+  allowed: ReadonlySet<string>,
+  visible: ReadonlyMap<string, LiveObject>,
+): Set<string> {
+  const hidden = new Set<string>();
+  for (const doc of [...input.layers.map((l) => l.doc), input.doc]) {
+    const objects = (doc as { objects?: unknown } | null)?.objects;
+    if (!Array.isArray(objects)) continue;
+    for (const o of objects as { id?: unknown; kind?: unknown }[]) {
+      if (typeof o.id !== 'string' || visible.has(o.id)) continue;
+      if (typeof o.kind !== 'string' || !allowed.has(o.kind)) hidden.add(o.id);
+    }
+  }
+  return hidden;
+}
+
+/**
+ * The issues as the model is told them: an issue the stack reports at an object of a kind the
+ * model may not see (a role whose home page a proposal removes, say) keeps its code but loses the
+ * object's id and any message, so no hidden object is named (design 2.30).
+ */
+function issuesForModel(issues: readonly ProposalIssue[], hidden: ReadonlySet<string>) {
+  const out: ProposalIssue[] = [];
+  const seen = new Set<string>();
+  for (const issue of issues) {
+    const match = /^objects\.([^.]+)/.exec(issue.path);
+    const told =
+      match && hidden.has(match[1] as string) ? { path: HIDDEN_PATH, code: issue.code } : issue;
+    const key = issueKey(told);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(told);
+  }
+  return out;
+}
+
 /** The state of one run of the model: the proposals made so far. */
 interface RunState {
   calls: number;
@@ -388,6 +433,7 @@ export async function proposeDraftOps(input: ProposeDraftOpsInput): Promise<Draf
       .objects.filter((o) => allowed.has(o.kind))
       .map((o) => [o.id, o]),
   );
+  const hidden = hiddenIds(input, allowed, visible);
   const focusKinds: readonly ObjectKind[] =
     input.focus === 'any' ? kinds : FOCUS_KINDS[input.focus].filter((k) => allowed.has(k));
   const offers = (...of: ObjectKind[]): boolean => of.some((k) => focusKinds.includes(k));
@@ -481,10 +527,10 @@ export async function proposeDraftOps(input: ProposeDraftOpsInput): Promise<Draf
         const proposal = judge(withIds(ops, ids) as DraftOp[], summary.slice(0, SUMMARY_MAX));
         run.latest = proposal;
         if (proposal.issues.length > 0 && run.calls === 1) {
-          return { accepted: false, issues: proposal.issues };
+          return { accepted: false, issues: issuesForModel(proposal.issues, hidden) };
         }
         run.final = proposal;
-        return { accepted: true, issues: proposal.issues };
+        return { accepted: true, issues: issuesForModel(proposal.issues, hidden) };
       },
     });
     return set;

@@ -334,6 +334,39 @@ describe('proposeDraftOps', () => {
     expect(result.doc).toEqual(EMPTY);
   });
 
+  it('T13E case 1: an issue of an object of a hidden kind goes back to the model without its id', async () => {
+    // The role (hidden from everyone) opens the page: removing the page breaks the role's
+    // reference, which the stack reports at the role. The person gets the issue as it is; the
+    // model gets it without the role's id.
+    const objects = (LAYER.doc.objects as { id: string; body: Record<string, unknown> }[]).map(
+      (o) => (o.id === ROLE ? { ...o, body: { ...o.body, homePageId: PAGE } } : o),
+    );
+    const layers = [{ ...LAYER, doc: { ...LAYER.doc, objects } }];
+    const allowedKinds = allowedKindsOf(grantsWith('config.edit.pages'), FEATURES);
+    setMockFixtures([
+      {
+        match: 'hidden-issue',
+        steps: [
+          propose([{ op: 'remove', id: PAGE }], 'Removes the home page.'),
+          { text: 'The page is still opened by something else.' },
+        ],
+      },
+    ]);
+    const result = await proposeDraftOps(input('hidden-issue', { allowedKinds, layers }));
+    expect(result.issues).toContainEqual({ path: `objects.${ROLE}`, code: 'missing_ref' });
+    expect(result.issues).toContainEqual({ path: `objects.${NAV}`, code: 'missing_ref' });
+    const answer = toolResults(seen[1]?.prompt as StepPrompt).find((r) => r.name === 'propose_ops');
+    const text = JSON.stringify(answer?.output);
+    expect(text).toContain('"accepted":false');
+    expect(text).toContain(`objects.${NAV}`);
+    expect(text).toContain('"path":"objects.hidden","code":"missing_ref"');
+    for (const { prompt } of seen) {
+      for (const word of ['Narwhalrole', 'zq_role', ROLE, TYPE, FIELD]) {
+        expect(shown(prompt)).not.toContain(word);
+      }
+    }
+  });
+
   it('T13E case 2: for each allowed-kind set that can occur, with role passed in, no returned operation touches a role', async () => {
     // Every set `allowedKindsOf` can give: each subset of the four edit grants, each gate on or off.
     const gates = ['builder.theme', 'views.core', 'workflows.core'];
