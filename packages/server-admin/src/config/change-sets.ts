@@ -139,7 +139,10 @@ const changeSetOf = (r: Record<string, unknown>): ChangeSet => ({
   createdAt: String(r.created_at),
 });
 
-/** Contract section 6: every op is parsed by `draftOpSchema` before anything is stored. */
+/**
+ * Contract section 6: every op is parsed by `draftOpSchema` before anything is stored; an op the
+ * schema accepts only by dropping a field it does not know is refused too (T11ES05).
+ */
 export async function createChangeSet(
   actor: Actor,
   input: { name: string; ops: readonly unknown[] },
@@ -156,8 +159,12 @@ export async function createChangeSet(
   } else {
     ops.forEach((op, index) => {
       const result = schemas.draftOpSchema.safeParse(op);
-      if (result.success) parsed.push(result.data as unknown as DraftOp);
-      else issues.push({ path: `ops.${index}`, code: 'invalid_shape' });
+      // A field the schema does not know is refused, never dropped: what is stored is what was sent.
+      if (result.success && canonical(result.data) === canonical(op)) {
+        parsed.push(result.data as unknown as DraftOp);
+      } else {
+        issues.push({ path: `ops.${index}`, code: 'invalid_shape' });
+      }
     });
   }
   if (issues.length > 0) throw new ValidationError(issues);
