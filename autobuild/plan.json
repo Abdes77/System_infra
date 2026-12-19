@@ -307,13 +307,13 @@
       ]
     },
     {
-      "id": "T13ES03",
-      "title": "aiBuilder.propose: contract, procedure, feature key, isolation input, grant rows; case 3 and Q13.63",
+      "id": "T13ES03a",
+      "title": "aiBuilder.propose, restored from the T13ES03 work (closed under the owner rule of 18 Dec: verify over its time limit only)",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A new tenant procedure that reads the draft, derives allowed kinds from the published grants and meters a model call touches isolation and permissions, so opus at high; the review is the independent review of tenant isolation and permissions (opus at high, fresh agent; Fable in the spec, replaced in chain B).",
+      "why": "A new tenant procedure that reads the draft, derives allowed kinds from the published grants and meters a model call touches isolation and permissions, so opus at high; the review is the independent review of tenant isolation and permissions (opus at high, fresh agent; Fable in the spec, replaced in chain B). Rescue (owner rule, 18 Dec 2026): T13ES03 failed four gates only because the full pnpm verify ran past 1,000 s on this 4-CPU container (no failing test); a full pnpm verify of the same tree without the limit exited 0 in 1,095 s (1,195 files, 38,558 tests passed). This step restores that work; its gate runs typecheck, lint, check, the step tests, K1 and K2; the full verify runs again at the next step gates and at closing.",
       "depends_on": [
         "T13ES02"
       ],
@@ -324,6 +324,16 @@
         "Q13.63"
       ],
       "checks": [
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 400
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai packages/server/test/permissions/ai-builder-grants.test.ts packages/api-contract/test packages/server/test/billing packages/server/test/billing-stage",
+          "timeout_s": 900
+        },
         "node autobuild/checks/t13e-owner.mjs",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
@@ -379,7 +389,8 @@
         "packages/server/src/inbox",
         "packages/server/test/inbox",
         "packages/server/test/ai-eval/cases/chat"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T13ES04",
@@ -390,7 +401,7 @@
       "effort": "high",
       "why": "Two types derived from the contract and one optional method on an existing interface, with no screen: a precise contract that unit tests in verify prove, so sonnet at high; no review of its own, because T13ES05's opus reviewer reads this diff with its own (the template source implements the same method), and the owner check proves nothing visual was added.",
       "depends_on": [
-        "T13ES03"
+        "T13ES03a"
       ],
       "covers": [
         "Q13.57",
@@ -527,7 +538,7 @@
       "effort": "high",
       "why": "Writing the cases is writing the rubric of KX7 (what a good proposal is, which grant sets each case runs as, the injection case, block settings) on top of the T13C runner, so opus at high; an opus review at high checks the checks cannot pass on an empty proposal and that KX1 and KX2 still count only the chat cases.",
       "depends_on": [
-        "T13ES03"
+        "T13ES03a"
       ],
       "covers": [
         "Q13.61"
@@ -676,7 +687,7 @@
         "T13ES01",
         "T13ES02a",
         "T13ES02",
-        "T13ES03",
+        "T13ES03a",
         "T13ES04",
         "T13ES05",
         "T13ES06",
@@ -696,7 +707,7 @@
         "Q13.63"
       ],
       "checks": [
-        "node -e 'const fs = require(\"fs\"); if (!fs.existsSync(\"autobuild/state.json\")) { console.error(\"autobuild/state.json is missing\"); process.exit(1); } const s = JSON.parse(fs.readFileSync(\"autobuild/state.json\", \"utf8\")); const bad = [\"T13ES02a\",\"T13ES02\",\"T13ES03\",\"T13ES05\",\"T13ES07\"].filter((id) => s.steps?.[id]?.review !== \"applied\"); if (bad.length) { console.error(\"review not applied in autobuild/state.json: \" + bad.join(\", \")); process.exit(1); }'",
+        "node -e 'const fs = require(\"fs\"); if (!fs.existsSync(\"autobuild/state.json\")) { console.error(\"autobuild/state.json is missing\"); process.exit(1); } const s = JSON.parse(fs.readFileSync(\"autobuild/state.json\", \"utf8\")); const bad = [\"T13ES02a\",\"T13ES02\",\"T13ES03a\",\"T13ES05\",\"T13ES07\"].filter((id) => s.steps?.[id]?.review !== \"applied\"); if (bad.length) { console.error(\"review not applied in autobuild/state.json: \" + bad.join(\", \")); process.exit(1); }'",
         {
           "cmd": "git fetch -q --unshallow origin || true; node tools/checks/frozen.mjs --reviewed",
           "timeout_s": 600
@@ -818,7 +829,7 @@
         "T13ES01",
         "T13ES02a",
         "T13ES02",
-        "T13ES03",
+        "T13ES03a",
         "T13ES04",
         "T13ES05",
         "T13ES06",
