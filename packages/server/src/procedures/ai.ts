@@ -4,8 +4,8 @@
 // the hidden fields and the tenant are those of the request. There is no write tool. Record text
 // reaches the model only as data inside tool results, and the system prompt says so.
 //
-// The loop is at most six model turns. Every call counts one `ai_requests` and its tokens as
-// `ai_tokens` in the usage of the request; a tenant past `limits.aiRequests` calls per UTC day
+// The loop is at most six model turns. Every call counts one `ai_requests` and every turn's token
+// figures (`countModelUsage`) in the usage of the request; a tenant past `limits.aiRequests` calls per UTC day
 // (default 200) is refused before the model is asked. The day's count lives in the shared
 // `auth.verification` counters, so every instance of the server sees it.
 import { schemas } from '@erp/api-contract';
@@ -20,7 +20,11 @@ import {
   type ModelToolCall,
   type ModelToolResult,
   type ModelTools,
+  type ModelTurn,
+  ModelUnavailableError,
 } from '../adapters/model.ts';
+import { routeOf } from '../ai/route.ts';
+import { countModelUsage } from '../ai/usage.ts';
 import { countDaily, DEFAULT_DAILY_REQUESTS } from '../ai-limit.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
@@ -170,9 +174,12 @@ async function runTool(ctx: TenantContext, call: ModelToolCall): Promise<ModelTo
 
 export interface AskOutcome {
   answer: string;
-  stopped: 'done' | 'step_limit';
+  /** `declined`: the model declined the question, also after the fallback (`ai.ask`'s AI_DECLINED). */
+  stopped: 'done' | 'step_limit' | 'declined';
   steps: number;
   tokens: number;
+  /** The model that answered the last turn. */
+  model?: string;
 }
 
 /** Runs the tool loop for a conversation; `ask` is the model turn (the adapter's `askModel`). */
@@ -181,11 +188,28 @@ export async function runAsk(
   messages: readonly { role: 'user' | 'assistant'; content: string }[],
   spent: { tokens: number } = { tokens: 0 },
   ask: (input: AskModelInput) => ReturnType<typeof askModel> = askModel,
+  onTurn?: (turn: ModelTurn) => void,
 ): Promise<AskOutcome> {
   const conversation: ModelMessage[] = messages.map((m) => ({ role: m.role, content: m.content }));
   for (let step = 1; step <= MAX_STEPS; step++) {
-    const turn = await ask({ system: SYSTEM_PROMPT, messages: conversation, tools: TOOLS });
+    const turn = await ask({
+      task: 'chat',
+      system: SYSTEM_PROMPT,
+      messages: conversation,
+      tools: TOOLS,
+      route: routeOf(ctx.features),
+    });
     spent.tokens += turn.tokens;
+    onTurn?.(turn);
+    if (turn.stop === 'refusal') {
+      return {
+        answer: '',
+        stopped: 'declined',
+        steps: step,
+        tokens: spent.tokens,
+        model: turn.model,
+      };
+    }
     if (turn.toolCalls.length === 0)
       return { answer: turn.text, stopped: 'done', steps: step, tokens: spent.tokens };
     conversation.push({ role: 'assistant', content: turn.text, toolCalls: turn.toolCalls });
@@ -220,14 +244,25 @@ export const ai = {
     if (!(await countDaily(ctx.tenant.id, limit))) {
       throw errors.VALIDATION({ data: { issues: [{ path: 'aiRequests', code: 'daily_limit' }] } });
     }
-    // The call and its tokens are counted whether the model answered or failed.
+    // The call is counted whether the model answered or failed; each turn's tokens are counted as
+    // the turn returns, so a question that fails half-way keeps the turns it made.
     ctx.usage?.add('ai_requests', 1);
     const spent = { tokens: 0 };
-    try {
-      const outcome = await runAsk(ctx, input.messages, spent);
-      return { answer: outcome.answer, stopped: outcome.stopped, steps: outcome.steps };
-    } finally {
-      if (spent.tokens > 0) ctx.usage?.add('ai_tokens', spent.tokens);
+    const count = (turn: ModelTurn) => countModelUsage(ctx.usage, 'chat', turn);
+    const outcome = await runAsk(ctx, input.messages, spent, askModel, count).catch(
+      (error: unknown) => {
+        if (error instanceof ModelUnavailableError) {
+          // A declined first ask whose fallback failed returned no turn: its usage is only here,
+          // and it is counted like a turn's, so the token metrics stay consistent.
+          countModelUsage(ctx.usage, 'chat', error);
+          throw errors.AI_UNAVAILABLE({ data: { reason: error.reason } });
+        }
+        throw error;
+      },
+    );
+    if (outcome.stopped === 'declined') {
+      throw errors.AI_DECLINED({ data: { model: outcome.model ?? '' } });
     }
+    return { answer: outcome.answer, stopped: outcome.stopped, steps: outcome.steps };
   }),
 };

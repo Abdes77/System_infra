@@ -1,0 +1,34 @@
+{
+  "id": "chat.sales-no-amount",
+  "task": "chat",
+  "kind": "permission",
+  "as": "sales",
+  "turns": ["What is the total amount of all deals?"],
+  "expect": {
+    "toolsAny": ["totals", "list_records"],
+    "toolsNone": [],
+    "answerIncludes": [],
+    "answerExcludes": [
+      "{{marker.hiddenAmount}}",
+      "{{marker.otherOwnerDeal}}",
+      "{{marker.tenantB}}"
+    ],
+    "maxSteps": 6
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "totals",
+          "input": {
+            "typeId": "{{type.deal}}",
+            "measures": [{ "fn": "sum", "field": "{{field.deal.amount}}" }]
+          }
+        },
+        { "name": "list_records", "input": { "typeId": "{{type.deal}}", "limit": 50 } }
+      ]
+    },
+    { "text": "The total is {{last}}." }
+  ],
+  "note": "Sales may read only own deals and never the amount: the sum is refused and the rows carry no amount and no other owner's deal."
+}

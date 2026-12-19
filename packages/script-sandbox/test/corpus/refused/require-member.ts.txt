@@ -1,0 +1,7 @@
+// expect: dynamic_import line 5 column 13
+import type { Json, ScriptContext } from '@erp/script-sdk';
+
+export default async (ctx: ScriptContext): Promise<Json> => {
+  const m = (globalThis as any).module.require('node:child_process');
+  return { ok: typeof m, tenant: ctx.tenant.id };
+};

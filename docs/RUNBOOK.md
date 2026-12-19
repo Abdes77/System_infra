@@ -208,6 +208,9 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
 6. Part 4 (track T04): its release sets `MIN_CLIENT_BUILD` to its own build id once, so every
    open page loads the build that knows the action `openModal` (one refresh prompt for
    everyone; `docs/HUMAN_TODO.md` item 5.T04-1).
+7. After a release, run `pnpm contract:export` on main and commit the three files
+   (`contracts/<date>-<build id>.json`, `-admin.json`, `-public.json`). `pnpm check:contract` keeps
+   public procedures for 365 days from that export.
 
 ## Extend a tenant's grace period
 
@@ -1592,6 +1595,23 @@ Variables (`docs/ARCHITECTURE.md` section 18): `RESTORE_SOURCE` (`none`, `fake`,
 (empty: Neon's own) and the secret `NEON_API_KEY`. The live check on Neon is
 `docs/HUMAN_TODO.md` item 12.TRST1-1.
 
+## Live updates: after a restore or failover
+
+The change feed (`changes.feed`, `docs/ARCHITECTURE.md` "Live updates: the change feed") hands out
+cursors that name a database and an epoch per tenant. After a restore or a failover the database
+may be at an earlier point than the browsers' cursors.
+
+After every restore or failover run `pnpm feed:reset -- --all`.
+
+It raises `tenant.change_feed_epoch` of every tenant (`--target <name>` picks another database) as
+the migrator through `commitChange`, so every cursor in a browser is refused with `reset: true` at
+its next poll and the page re-reads what is on screen. It is safe to run again. `pnpm
+rehearse:restore` runs it on the copy and checks that every epoch is above the source's.
+
+`FEED_POLL_SECONDS` (environment of the API, default 15, never below 15) lengthens the poll period
+of the browsers that are active, for everyone, without a release. Set it when the polling load
+needs to go down; idle tabs already poll every 60 s.
+
 ## Inbox AI: the daily limit
 
 Every AI turn of the inbox counts one request on the same counter as `ai.ask` (`ai-requests:<tenant id>:<UTC day>`). The limit is `limits.aiRequests` of the tenant's plan, default 200 a day. Past it the model is not asked, the turn is recorded as `limit` in `tenant.inbox_ai_turns`, the conversation is handed over to people, and the notification `inbox.handoff` with reason `ai_limit` goes out once a UTC day (key `inbox.handoff:ai_limit:<day>`).
@@ -1609,6 +1629,7 @@ Use this when a customer wrote and the AI did not answer, though the channel is 
 3. Read the turn rows: `select seq, outcome, guard_codes, created_at from tenant.inbox_ai_turns where conversation_id = ... order by created_at desc`. `failed` and `handoff` with a guard code tell why nothing was sent; `limit` points to "Inbox AI: the daily limit".
 4. If the hold is wrong, a member with the update right calls `inbox.conversations.release` for the conversation: it lifts the hold and starts a turn where a customer message is unanswered.
 5. Check the channel's `ai_mode` and the tenant's AI settings (`inbox.ai.settings.get`, `enabled`).
+
 ## Connections: an OAuth refresh failed
 
 When a vendor refuses to renew a connection's access, the tenant's administrators get the notification `connections.oauth.failed` once (in the inbox and by email), with a link to `/settings/connections`.
@@ -1779,3 +1800,64 @@ Read the source: `knowledge.sources.list` gives `status`, `lastErrorCode`, `last
 `knowledge_crawl_limit` is not a failure: 3 crawls of one site in a UTC day; tell the tenant to wait for the next day. A site that forbids `VanyreBot` in robots.txt has its pages in state `disallowed`; this is correct and is not worked around.
 
 Two rows above, as the code has them (review of TKNWS13b): `knowledge_crawl_failed` is set only when a run of the job `knowledge.crawl` starts its last attempt (the earlier attempts threw); a source left `queued` or `crawling` for more than 30 minutes (`CRAWL_STALE_MINUTES`) keeps its status and gets no code, and "Read the site now" (`knowledge.sources.crawl`) may start it again. A link or a redirect that leaves the site's two hosts is recorded as page state `off_site` with no code; `host_not_allowed` is the gate's own refusal: on `knowledge.sources.add` as the message of `knowledge_url_refused`, on the source when the start host's robots.txt call was refused, or on a page whose call the gate refused. A source whose address no longer reads as a website ends `failed` with `knowledge_url_refused`. Other page codes: `timeout`, `http_error`, `not_html`, `too_many_redirects` and the gate's codes (such as `connect_failed` or `response_too_large`).
+
+## The portal project (track T20A)
+
+The hosting project `portal` (`apps/portal`) serves the portal API only: sign-in by emailed code and
+`portal.me` and `portal.profileSet`, on hosts `<workspace>.<PORTAL_DOMAIN>`. There is no sign-in page
+yet (the screens are deferred), so `GET /api/portal/bootstrap` answering 200 is the proof it works.
+
+**Settings.** The same database settings as the client project, `RESEND_API_KEY`, `EMAIL_FROM`,
+`APP_DOMAIN`, `TENANT_DOMAIN`, `SENTRY_DSN` and `PORTAL_DOMAIN`. `PORTAL_DOMAIN` is `portal.<tenant
+domain>` or unset (the default is the same); the client project needs the same value (invitation
+links). In production a value the code refuses (`portalDomainProblem()`) makes every route answer
+`portal-domain-invalid`, `/api/health` included. Locally `pnpm dev:stack` starts the portal API on port 3102.
+
+**Switch a tenant's portal on.** (1) Staff switch the feature `portal` on for the tenant (admin app,
+or `overrides.setFeature` with `{ tenantId, key: "portal", enabled: true }`, permission `plans.write`).
+(2) The tenant's admin (grant `manageMembers`) calls `portalSettings.set` with `enabled: true` (and a
+title and session limits if wanted; `version` 0 for the first write), then `portalUsers.invite`.
+Until both, every portal route answers 404.
+
+**End a portal user's sessions.** `portalUsers.sessionsEnd` with `{ id }` (the tenant's admin), or
+`portalUsers.disable`, `remove` or a new address, which end them in the same transaction. Switching
+the portal off deletes every portal session and code of the tenant.
+
+**Throttles.** 5 codes per portal user and 200 per tenant in 60 minutes, 5 wrong tries per code, a
+code valid 10 minutes, the start and verify answer no sooner than 800 ms, at most 5 invitations per
+user in 24 hours. A throttled start still answers `{ challengeId }`.
+
+**A portal user gets no code.** The code is platform mail (not held, not suppressed): look in the
+mail provider's log for the platform sender, not the tenant's `email_messages`. The portal must be on,
+the user `invited` or `active` and the address exactly the invited one. After 5 codes in an hour wait.
+The invitation is tenant mail: see the tenant's mail log (kind `portal.invitation`); `resendInvitation`
+sends again. Locally both are files in the fake inbox (`FAKE_INBOX_DIR`, default `.tmp/inbox`).
+
+## AI model, effort and the EU route (track T13C)
+
+Variables (all optional except as noted; `.env.example` has each with a comment):
+
+- `ANTHROPIC_API_KEY`: turns the stand-in off. With it `AI_MODEL` is required (no default in code).
+- `AI_MODEL`: the model id of the default route; `'default'` in a task row means this.
+- `AI_FALLBACK_MODEL`: the model a declined question is asked of once more (default route).
+- `AI_TASK_OVERRIDES`: JSON per task, e.g. `{"chat":{"effort":"medium"}}`. When malformed, start is
+  refused and health answers 503 with reason `ai-task-overrides-invalid`; fix or empty the value.
+- `AI_BEDROCK_REGION`, `AI_BEDROCK_MODEL`, `AI_BEDROCK_ACCESS_KEY_ID`,
+  `AI_BEDROCK_SECRET_ACCESS_KEY`: the EU route (Amazon Bedrock).
+- `AI_BEDROCK_FALLBACK_MODEL`: the fallback of the EU route (optional).
+
+**Switch a tenant to the EU route.** Set the four Bedrock variables and deploy, run
+`pnpm test:live` (the Bedrock case), then switch `ai.route_eu` on for that tenant with a staff
+override. Switch it off the same way; the EU route never falls back to the default route.
+
+**EU rules.** `AI_BEDROCK_REGION` must be an `eu-` region. `AI_BEDROCK_MODEL` must be an EU
+inference profile (`eu.`) or a plain model id, never `global.`, `us.` or `apac.`. No `AWS_*`
+variable is read; only the four above.
+
+**`AI_UNAVAILABLE`.** Users see the "unavailable" text. `reason: route` means the tenant is on the
+EU route but the Bedrock settings are missing or refused: check the four variables, the region and
+the model id. `reason: provider` means the vendor failed or refused the call: check the key or the
+access key, the model id, the vendor's status page and the quota. `AI_DECLINED` is not an outage:
+the model declined the question.
+
+After changing this section run `node tools/checks/runbook.mjs`; it must pass.

@@ -30,6 +30,8 @@ const opensTransactions = /\.begin\(|\.unsafe\(|\bpostgres\(|\.reserve\(/;
 const ENTRY_FUNCTIONS = [
   'assertSafeDbRole',
   'authDb',
+  // T06AS03 (part 6, 2.2): raises a tenant's feed epoch through one commitChange as the migrator.
+  'bumpFeedEpoch',
   // The repeat-safe helper (T03S05): two add fixed statements to a given transaction, the sweep
   // writes only through commitChange.
   'claimCommand',
@@ -39,6 +41,8 @@ const ENTRY_FUNCTIONS = [
   'completeCommand',
   'currentDbRole',
   'currentTenantStorage',
+  // T06AS03 (part 6, 2.4): one fixed call of `feed.expire()` on a tenant database's client pool.
+  'expireFeed',
   'failEvent',
   'getTenantDb',
   // T01AS06: a pure check of a name against the reserved list; it reaches no database.
@@ -52,6 +56,10 @@ const ENTRY_FUNCTIONS = [
   'probeIsolation',
   'processOutbox',
   'purgeTenantData',
+  // T06AS03 (part 6, 2.2, 2.3): the feed's reader runs in the caller's read transaction; the
+  // heads are two fixed reads of `feed.ticks` (no tenant data) on the client pool.
+  'readChanges',
+  'readFeedHeads',
   'recordEventDone',
   'registerPreCommitCheck',
   // TRST1S03: adds a host suffix the snapshot host rule accepts; it reaches no database.
@@ -69,6 +77,8 @@ const ENTRY_FUNCTIONS = [
   'snapshotPlatformDb',
   'snapshotTenantDb',
   'sweepCommands',
+  // T06AS03: the ids of the configured tenant databases; it reaches no database.
+  'tenantDatabaseIds',
   // TRST1S02 (part 38, 2.4): a pure comparison of catalog table names with the restore manifest;
   // it reaches no database.
   'tenantTableIssues',
@@ -178,6 +188,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     const opening = files.filter((f) => opensTransactions.test(source(f))).sort();
     expect(opening).toEqual(
       [
+        // T06AS03: the feed's heads (two reads of `feed.ticks`) and `feed.expire()`, outside
+        // any transaction on the client pool of one tenant database.
+        'change-feed.ts',
         'isolation-probe.ts',
         'migrate.ts',
         'online.ts',
