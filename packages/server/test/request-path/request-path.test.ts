@@ -11,6 +11,11 @@ import type { RouteModule } from '../../src/routes/index.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { APP_HOST, allProcedures, closeTenant, lockTenant, seedPlan, unique } from './support.ts';
 
+// A test that starts an entry with `spawnSync` gives the child 60 s: a cold `tsx` start on a busy
+// runner can take longer than vitest's 5 s. The test waits a little longer than its child, so the
+// child's own limit ends a slow start (the 19 December 2026 decision in docs/DECISIONS.md).
+const SPAWN_TIMEOUT = 70_000;
+
 afterEach(() => vi.unstubAllEnvs());
 
 const email = (prefix: string): string => `${unique(prefix)}@example.test`;
@@ -392,17 +397,21 @@ describe('role safety', () => {
     expect(await res.json()).toEqual({ ok: false, reason: 'superuser' });
   });
 
-  it("with unsafeDbEnv('superuser') the server entry refuses to start", () => {
-    const run = spawnSync(process.execPath, ['--import', 'tsx', entry], {
-      cwd: resolve(__dirname, '../../../..'),
-      env: { ...process.env, ...unsafeDbEnv('superuser'), PORT: '0' },
-      encoding: 'utf8',
-      timeout: 60_000,
-    });
-    expect(run.status).not.toBe(0);
-    expect(run.stderr).toContain('superuser');
-    expect(run.stdout).not.toContain('listening');
-  });
+  it(
+    "with unsafeDbEnv('superuser') the server entry refuses to start",
+    () => {
+      const run = spawnSync(process.execPath, ['--import', 'tsx', entry], {
+        cwd: resolve(__dirname, '../../../..'),
+        env: { ...process.env, ...unsafeDbEnv('superuser'), PORT: '0' },
+        encoding: 'utf8',
+        timeout: 60_000,
+      });
+      expect(run.status).not.toBe(0);
+      expect(run.stderr).toContain('superuser');
+      expect(run.stdout).not.toContain('listening');
+    },
+    SPAWN_TIMEOUT,
+  );
 
   it('the server entry starts with the safe role', async () => {
     const child: ChildProcess = spawn(process.execPath, ['--import', 'tsx', entry], {
