@@ -703,6 +703,31 @@
         ],
         "type": "object"
       },
+      "SigninRequiredData": {
+        "properties": {
+          "methods": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "enum": [
+              "second-factor",
+              "fresh",
+              "policy"
+            ],
+            "type": "string"
+          },
+          "secondFactor": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
       "ValidationData": {
         "properties": {
           "issues": {
@@ -1038,6 +1063,34 @@
                         "code",
                         "status",
                         "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "SIGNIN_REQUIRED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/SigninRequiredData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Sign in again",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
                       ],
                       "type": "object"
                     },
@@ -1659,6 +1712,34 @@
                     {
                       "properties": {
                         "code": {
+                          "const": "SIGNIN_REQUIRED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/SigninRequiredData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Sign in again",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
                           "type": "string"
                         },
                         "data": {},
@@ -2270,6 +2351,34 @@
                         "code",
                         "status",
                         "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "SIGNIN_REQUIRED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/SigninRequiredData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Sign in again",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
                       ],
                       "type": "object"
                     },
@@ -3055,6 +3164,34 @@
                     {
                       "properties": {
                         "code": {
+                          "const": "SIGNIN_REQUIRED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/SigninRequiredData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Sign in again",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
                           "type": "string"
                         },
                         "data": {},
@@ -3675,6 +3812,34 @@
                         "code",
                         "status",
                         "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "SIGNIN_REQUIRED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/SigninRequiredData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Sign in again",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
                       ],
                       "type": "object"
                     },
@@ -4303,6 +4468,34 @@
                         "code",
                         "status",
                         "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "SIGNIN_REQUIRED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/SigninRequiredData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Sign in again",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
                       ],
                       "type": "object"
                     },
@@ -5188,6 +5381,34 @@
                     {
                       "properties": {
                         "code": {
+                          "const": "SIGNIN_REQUIRED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/SigninRequiredData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Sign in again",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
                           "type": "string"
                         },
                         "data": {},
@@ -5848,6 +6069,34 @@
                         "code",
                         "status",
                         "message"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "SIGNIN_REQUIRED"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/SigninRequiredData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Sign in again",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 403
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
                       ],
                       "type": "object"
                     },

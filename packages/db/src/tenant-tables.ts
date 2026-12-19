@@ -105,6 +105,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   connector_calls: { restore: 'keep' },
   push_subscriptions: { restore: 'keep' },
   device_settings: { restore: 'keep' },
+  // T05: the sign-in policy, a security setting a restore must never weaken.
+  signin_policy: { restore: 'keep' },
   // TDSN: the workspace's chosen design pack (appearance setting), kept like the device settings.
   design_settings: { restore: 'keep' },
   offline_settings: { restore: 'keep' },

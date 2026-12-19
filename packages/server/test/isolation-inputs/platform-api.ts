@@ -716,6 +716,176 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // The sign-in methods (T05S02, migration 0501; docs/THREAT_MODEL.md row CF-10). Reads keyed by a
+  // user id trust it, as `auth_account_by_user` does; writes and deletes are swapped for B's ids of
+  // another kind only, which name no row (a user id of B would reach B's owner, as CF-10 admits).
+  auth_passkey_get: {
+    args: [{ type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: ['ownerId', ...FOREIGN] }],
+  },
+  auth_passkey_by_user: {
+    args: [{ type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: ['ownerId', ...FOREIGN] }],
+    trusted: ['ownerId'],
+  },
+  auth_passkey_by_credential: {
+    args: [{ type: 'text', value: (t) => t.ownerId, id: 'ownerId', swap: ['ownerId', ...FOREIGN] }],
+  },
+  auth_passkey_insert: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => ({
+          id: newId(),
+          user_id: t.ownerId,
+          name: 'K1',
+          public_key: 'k1',
+          credential_id: `k1-${newId()}`,
+          counter: 0,
+          device_type: 'singleDevice',
+          backed_up: false,
+        }),
+        id: 'ownerId',
+        swap: FOREIGN,
+      },
+    ],
+  },
+  auth_passkey_update: {
+    args: [
+      { type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: FOREIGN },
+      { type: 'jsonb', value: () => ({ counter: 1 }) },
+    ],
+  },
+  auth_passkey_delete: {
+    args: [{ type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: FOREIGN }],
+  },
+  auth_two_factor_by_user: {
+    args: [{ type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: ['ownerId', ...FOREIGN] }],
+    trusted: ['ownerId'],
+  },
+  auth_two_factor_insert: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => ({ id: newId(), user_id: t.ownerId, secret: 'k1', backup_codes: 'k1' }),
+        id: 'ownerId',
+        swap: FOREIGN,
+      },
+    ],
+  },
+  auth_two_factor_update: {
+    args: [
+      { type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: FOREIGN },
+      { type: 'jsonb', value: () => ({ verified: true }) },
+    ],
+  },
+  auth_two_factor_increment: {
+    args: [
+      { type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: FOREIGN },
+      { type: 'jsonb', value: () => ({ failed_verification_count: 1 }) },
+      { type: 'jsonb', value: () => ({}) },
+      { type: 'jsonb', value: () => ({}) },
+    ],
+  },
+  auth_two_factor_delete_by_user: {
+    args: [{ type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: FOREIGN }],
+  },
+  auth_account_by_account_id: {
+    args: [{ type: 'text', value: (t) => t.ownerId, id: 'ownerId', swap: ['ownerId', ...FOREIGN] }],
+    trusted: ['ownerId'],
+  },
+  auth_account_insert: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => ({
+          id: newId(),
+          account_id: t.ownerId,
+          provider_id: 'credential',
+          user_id: t.ownerId,
+          password: 'k1',
+          updated_at: later(0),
+        }),
+        id: 'ownerId',
+        swap: FOREIGN,
+      },
+    ],
+  },
+  auth_account_update: {
+    args: [
+      { type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: FOREIGN },
+      { type: 'jsonb', value: () => ({ updated_at: later(0) }) },
+    ],
+  },
+  signin_session_touch: {
+    args: [{ type: 'text', value: (t) => t.sessionToken, id: 'sessionToken', swap: FOREIGN }],
+  },
+  signin_session_add_passkey: {
+    args: [{ type: 'text', value: (t) => t.sessionToken, id: 'sessionToken', swap: FOREIGN }],
+  },
+  // Like `auth_session_by_user`: the device list of a user id, never a token.
+  signin_sessions_of_user: {
+    args: [{ type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: ['ownerId', ...FOREIGN] }],
+    trusted: ['ownerId'],
+  },
+  // A session id that is not B's: B's user id with it ends nothing.
+  signin_session_end_one: {
+    args: [
+      { type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: ['ownerId', ...FOREIGN] },
+      { type: 'uuid', value: () => newId() },
+    ],
+  },
+  signin_sessions_end_others: {
+    args: [
+      { type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: FOREIGN },
+      { type: 'text', value: (t) => t.sessionToken },
+    ],
+  },
+  signin_sessions_end_weak: {
+    args: [
+      { type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: FOREIGN },
+      { type: 'text', value: (t) => t.sessionToken },
+    ],
+  },
+  // A's user with B's tenant id: A's owner holds no session of B, so nothing of B ends.
+  signin_sessions_end_in_tenant: {
+    args: [
+      { type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: FOREIGN },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  // A dry run: it counts, and changes nothing even with B's tenant id.
+  signin_sessions_apply_policy: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text[]', value: () => '{email-code}' },
+      { type: 'boolean', value: () => false },
+      { type: 'int', value: () => 3600 },
+      { type: 'int', value: () => null },
+      { type: 'int', value: () => 86400 },
+      { type: 'text', value: (t) => t.sessionToken },
+      { type: 'boolean', value: () => true },
+    ],
+  },
+  signin_handoff_create: {
+    args: [
+      { type: 'uuid', value: (t) => t.ownerId },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text[]', value: () => '{email-code}' },
+      { type: 'timestamptz', value: () => later(0) },
+      { type: 'boolean', value: () => false },
+    ],
+  },
+  // An id of another kind, A's or B's, names no hand-off and answers nothing.
+  signin_handoff_proof: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  signin_invitation_open: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: (t) => t.ownerEmail },
+    ],
+  },
   // The scripts of a tenant (T19A, migration 1901), found by the tenant id the server passes and
   // the key `k1_script` every tenant of the world has: B's id answers B's script (the functions
   // trust their caller, tenancy.md §3; design part 19 section 5 case 9, so the server must always

@@ -44,6 +44,7 @@ import {
   settingPresetsRemove,
   settingPresetsSet,
 } from './setting-presets.ts';
+import { signinAuthenticatorRemove } from './signin.ts';
 import { staffMe } from './staff-me.ts';
 import { staffRolesList, staffRolesRemove, staffRolesSave } from './staff-roles.ts';
 import {
@@ -141,6 +142,7 @@ export const implemented: Tree = {
     setGrace: overridesSetGrace,
   },
   support: { start: supportStart },
+  signin: { authenticatorRemove: signinAuthenticatorRemove },
   audit: { list: auditList },
   usage: { daily: usageDaily },
   recordStorage: { tenant: recordStorageTenant },
