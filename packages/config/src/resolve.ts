@@ -8,7 +8,9 @@
 // number pattern is dated by, or counted per, a hidden field is hidden in the same way (T07D close).
 import {
   buildAccessPolicy,
+  EXPORT_ACTION,
   grantsOf,
+  namedRule,
   type PolicyUser,
   type RoleDef,
   RULE_ACTIONS,
@@ -99,6 +101,26 @@ function personalActions(heldRoles: readonly RoleDef[], typeId: string): Set<Rul
   return out;
 }
 
+/**
+ * Whether a held role that allows the type's `export` has a condition that names a role variable:
+ * its own `actions.export` rule, or, without one, its `read` rule, which `export` then is
+ * (permissions.md §1.3). Read from the raw rules as stored.
+ */
+function personalExport(heldRoles: readonly RoleDef[], typeId: string): boolean {
+  for (const role of heldRoles) {
+    const rule = Object.hasOwn(role.rules, typeId) ? role.rules[typeId] : undefined;
+    if (rule === undefined) continue;
+    const named: unknown = rule.actions;
+    const own =
+      typeof named === 'object' && named !== null && Object.hasOwn(named, EXPORT_ACTION)
+        ? (named as Record<string, AccessRule | undefined>)[EXPORT_ACTION]
+        : undefined;
+    const r = own ?? (Object.hasOwn(rule, 'read') ? rule.read : undefined);
+    if (r?.allow === true && usesRoleVars(r.when)) return true;
+  }
+  return false;
+}
+
 /** Whether a formula of the type (a default, a show-when condition, a rule) reads something hidden. */
 type ReadsHidden = (place: FormulaPlace, id: string) => boolean;
 
@@ -122,6 +144,7 @@ function resolveType(
   policy: TypePolicy,
   fields: readonly Of<'field'>[],
   personal: ReadonlySet<RuleAction>,
+  exportPersonal: boolean,
   readsHidden: ReadsHidden | undefined,
 ): ResolvedRecordType {
   const hidden = new Set(policy.hidden);
@@ -146,9 +169,14 @@ function resolveType(
         return kept;
       });
   }
-  const access = {} as Record<RuleAction, ResolvedAccess>;
+  const access = {} as ResolvedRecordType['access'];
   for (const action of RULE_ACTIONS) {
     access[action] = accessOf(policy[action], hidden, personal.has(action));
+  }
+  // §5.8: `export` only when the policy has a named `export` rule; absent means as `read`.
+  const named: unknown = policy.actions;
+  if (typeof named === 'object' && named !== null && Object.hasOwn(named, EXPORT_ACTION)) {
+    access.export = accessOf(namedRule(policy, EXPORT_ACTION), hidden, exportPersonal);
   }
   return {
     ...rest,
@@ -376,7 +404,14 @@ export function resolveConfig(
     const readsHidden: ReadsHidden | undefined =
       hiddenFormulas === undefined ? undefined : (place, id) => hiddenFormulas(type.id, place, id);
     recordTypes.push(
-      resolveType(type, typePolicy, fields, personalActions(heldRoles, type.id), readsHidden),
+      resolveType(
+        type,
+        typePolicy,
+        fields,
+        personalActions(heldRoles, type.id),
+        personalExport(heldRoles, type.id),
+        readsHidden,
+      ),
     );
   }
 

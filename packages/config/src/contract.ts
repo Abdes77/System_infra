@@ -578,7 +578,7 @@ export type ResolvedRecordType = RecordTypeBody & {
   id: string;
   key: string;
   fields: ResolvedField[];
-  access: Record<RuleAction, ResolvedAccess>;
+  access: Record<RuleAction, ResolvedAccess> & { export?: ResolvedAccess };
 };
 export interface ResolvedNavItem {
   id: string;
