@@ -4,7 +4,15 @@
   "started_at": "2026-12-18T23:59:26Z",
   "runner": "01LiNex2ctZ7JDHaHoboN3uX",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T20ES04",
+    "phase": "build",
+    "attempt": 2,
+    "base": "f60c146e0fe66873ab8426a582b0a3c2bec557d2",
+    "issued": true,
+    "issued_at": "2026-12-19T05:32:27Z",
+    "idle": 0
+  },
   "steps": {
     "T20ES01": {
       "status": "done",
@@ -45,7 +53,7 @@
     },
     "T20ES04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T20ES05": {
       "status": "todo",
@@ -66,5 +74,13 @@
     "T20ES06"
   ],
   "watchdog": "trig_01RWuDiebPm4ANUBdhqRpN1t",
-  "runner_started_at": "2026-12-18T23:59:32Z"
+  "runner_started_at": "2026-12-18T23:59:32Z",
+  "last_failure": {
+    "id": "T20ES04",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…ng answer (4)\n     ✓ with pack default: data-design=\"default\", no pack variables, the sidebar layout 812ms\n ✓ |node-isolated| packages/server/test/reports/load.test.ts (22 tests) 1436ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/permissions/test/matrix/part-37.test.ts (43 tests) 1426ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nstdout | packages/server/test/email/pause.test.ts > the pause > a paused tenant's external mail is paused while member mail is sent\nemail: paused tenant=01a28cc9-73b8-75ce-b5cf-139f916426c1 message=01a28cc9-7655-7372-99a6-084dcac04fe8\n\n ✓ |node-isolated| packages/server/test/signup/signup.test.ts (5 tests) 1327ms\n   ✓ a paid signup (2)\n     ✓ becomes a workspace the owner opens, with the three funnel events once each 315ms\n ✓ |node-isolated| packages/server/test/email/pause.test.ts (9 tests) 1543ms\n ✓ |node-isolated| packages/server/test/connectors/oauth-store.test.ts (16 tests) 1357ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| tools/files/test/move-logos.test.ts (4 tests) 1369ms\n   ✓ the command (2)\n     ✓ does nothing and says so without an object store 857ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />",
+    "log": "autobuild/logs/T20ES04.build.1.log",
+    "at": "2026-12-19T05:32:26Z"
+  }
 }
