@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-19T01:27:47Z",
   "runner": "01LiNex3KJQmJK3wHsNu82VB",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T13DS03a",
+    "phase": "build",
+    "attempt": 1,
+    "base": "5fffa9736703fc0cc7eecbe04abdc98767acdbea",
+    "issued": true,
+    "issued_at": "2026-12-19T07:24:25Z"
+  },
   "steps": {
     "T13DS01": {
       "status": "done",
@@ -24,7 +31,7 @@
     },
     "T13DS03a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "T13DS03b": {
       "status": "todo",
@@ -78,5 +85,6 @@
     "T13DS11"
   ],
   "watchdog": "trig_01AgLT8YFR5NHwX5LLesejSR",
-  "runner_started_at": "2026-12-19T01:27:51Z"
+  "runner_started_at": "2026-12-19T01:27:51Z",
+  "reason": "owner pause until 2026-12-24 21:00 GMT"
 }
