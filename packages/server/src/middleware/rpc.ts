@@ -1,24 +1,29 @@
 // Items 5 to 8 of the request path for `/api/rpc/*`, driven by each procedure's `meta`:
 // scope, session and membership, tenant state (closed, the non-payment stage), feature key, the access of the
 // member (configuration, policy, record store) and grant, then the
-// oRPC router with the base context. Every procedure of the contract passes through here whether
+// oRPC router with the base context. A procedure with `meta.access: 'lazy'` (only `changes.since`)
+// gets the way to build the access instead of the access (`ctx.buildAccess`). Every procedure of the contract passes through here whether
 // or not a handler exists yet, so a handler written later cannot skip a step.
-import { contract, contractToJson, type ErrorCode, type ProcedureMeta } from '@erp/api-contract';
-import { type BillingStageName, getTenantDb } from '@erp/db';
+import { contract, contractToJson, type ProcedureMeta } from '@erp/api-contract';
+import { getTenantDb } from '@erp/db';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import { ORPCError, type Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import type { MiddlewareHandler } from 'hono';
-import type { ClientAuth } from '../auth/index.ts';
+import { type AuthSession, type ClientAuth, signinSwitchedOff } from '../auth/index.ts';
 import { holdsGrant, withAccess } from '../context.ts';
 import { usageOf } from '../usage.ts';
 import { type AppEnv, noGrants, type RequestContext, type TenantState } from './context.ts';
 import { fail } from './errors.ts';
 import type { ErrorReporter } from './report.ts';
 import { authenticate } from './session.ts';
+import { stageRefusal } from './stage.ts';
 import type { RuntimeReader } from './tenant-state.ts';
 
 export const RPC_PREFIX = '/api/rpc';
+
+// `stageRefusal` lives in stage.ts (it loads no sign-in code); callers keep importing it here.
+export { stageRefusal };
 
 /** The meta of every procedure of the contract by its path (`records/list`). */
 const METAS: ReadonlyMap<string, ProcedureMeta> = new Map(
@@ -28,8 +33,39 @@ const METAS: ReadonlyMap<string, ProcedureMeta> = new Map(
   ]),
 );
 
+/**
+ * The only procedures that may set `meta.access: 'lazy'` (docs/design/part-06.md 2.3): a poll of
+ * the change feed that finds nothing new is answered from memory, without the member's access.
+ */
+export const LAZY_ACCESS_PROCEDURES: ReadonlySet<string> = new Set(['changes/since']);
+
+/**
+ * The startup check of `meta.access`: throws when a procedure is lazy and has a `grant` (the
+ * grant check reads the access, which a lazy procedure does not load first), is not of scope
+ * `tenant`, or is not in `LAZY_ACCESS_PROCEDURES`. `rpcStage` runs it when the app is made.
+ */
+export function checkLazyAccess(metas: ReadonlyMap<string, ProcedureMeta>): void {
+  for (const [path, meta] of metas) {
+    if (meta.access === undefined) continue;
+    if (meta.access !== 'lazy') {
+      throw new Error(`procedure ${path}: unknown access "${String(meta.access)}"`);
+    }
+    if (meta.grant !== undefined) {
+      throw new Error(`procedure ${path}: a lazy access procedure cannot have a grant`);
+    }
+    if (meta.scope !== 'tenant') {
+      throw new Error(`procedure ${path}: only a procedure of scope tenant can be lazy`);
+    }
+    if (!LAZY_ACCESS_PROCEDURES.has(path)) {
+      throw new Error(`procedure ${path}: only ${[...LAZY_ACCESS_PROCEDURES]} may be lazy`);
+    }
+  }
+}
+
 export interface RpcDeps {
   router: Router<never, RequestContext>;
+  /** The meta of each procedure by its path (`records/list`); default the contract's. */
+  metas?: ReadonlyMap<string, ProcedureMeta> | undefined;
   auth?: ClientAuth | undefined;
   runtime: RuntimeReader;
   /** Whether the user holds a grant; default: the grants of the user's roles. */
@@ -49,22 +85,6 @@ export interface RpcDeps {
  */
 function reportable(error: unknown): boolean {
   return !(error instanceof ORPCError) || error.status >= 500;
-}
-
-/**
- * The one decision of the non-payment stage (docs/design/part-01.md 2.5): `shut` refuses every
- * procedure that is not `lockExempt` with `TENANT_LOCKED`; `restricted` (read-only) refuses every
- * procedure that is neither `lockExempt` nor `effect: 'read'` with `TENANT_READ_ONLY`. A procedure
- * without `effect` counts as `change`. `null`: the stage allows the call.
- */
-export function stageRefusal(
-  meta: Pick<ProcedureMeta, 'lockExempt' | 'effect'>,
-  stage: BillingStageName,
-): Extract<ErrorCode, 'TENANT_LOCKED' | 'TENANT_READ_ONLY'> | null {
-  if (meta.lockExempt) return null;
-  if (stage === 'shut') return 'TENANT_LOCKED';
-  if (stage === 'restricted' && (meta.effect ?? 'change') !== 'read') return 'TENANT_READ_ONLY';
-  return null;
 }
 
 /** The procedure path of a request: `/api/rpc/records/list` is `records/list`. */
@@ -98,6 +118,8 @@ export async function holdsAnyGrant(
 }
 
 export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
+  const metas = deps.metas ?? METAS;
+  checkLazyAccess(metas);
   // The oRPC handler turns an error of a handler into its 500 answer itself, so the app's
   // `onError` never sees it: the interceptor hands it to the reporter first (never awaited, a
   // failing reporter changes no answer).
@@ -122,7 +144,7 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
     ],
   });
   const stage: MiddlewareHandler<AppEnv> = async (c) => {
-    const meta = METAS.get(procedurePath(c.req.raw));
+    const meta = metas.get(procedurePath(c.req.raw));
     const host = c.get('host');
     const requestId = c.get('requestId');
     // An unknown path, and a procedure on the wrong kind of host, are both "not found".
@@ -155,15 +177,27 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
       usage: usageOf(c.req.raw),
     };
 
+    let session: AuthSession | null = null;
     if (meta.scope !== 'public') {
       const outcome = await authenticate(c.req.raw, host, requestId, deps.auth);
-      if (!outcome.ok) return fail(c, outcome.status);
+      if (!outcome.ok) {
+        return fail(c, outcome.status, 'data' in outcome ? outcome.data : undefined);
+      }
+      session = outcome.session;
       ctx = { ...ctx, session: outcome.session, user: outcome.user, actor: outcome.actor };
+      // A session whose methods were switched off is absent (T05S14a F1): on the platform address
+      // here, on a workspace host once its features are read below.
+      if (!host.tenant && (await signinSwitchedOff(session, null, deps.auth))) {
+        return fail(c, 'UNAUTHENTICATED');
+      }
     }
 
     if (host.tenant) {
       const runtime: TenantState | null = await deps.runtime.get(host.tenant.id);
       if (runtime?.status !== 'active') return fail(c, 'NOT_FOUND');
+      if (session && (await signinSwitchedOff(session, runtime.features, deps.auth))) {
+        return fail(c, 'UNAUTHENTICATED');
+      }
       // The non-payment stage, never `runtime.locked` (the frozen column of `tenant_runtime`).
       const refused = stageRefusal(meta, runtime.billing.stage);
       if (refused) return fail(c, refused);
@@ -177,8 +211,18 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
       };
     }
 
-    // Item 8: configuration, schema, policy and record store of the member.
-    ctx = await withAccess(ctx, c.req.raw, { roles: deps.roles, attributes: deps.attributes });
+    // Item 8: configuration, schema, policy and record store of the member. A lazy procedure
+    // (`changes.since`, checked at startup to have no grant) gets the way to build them instead,
+    // the same `withAccess` with the same request and caches, run only when its handler asks.
+    const access = (base: RequestContext): Promise<RequestContext> =>
+      withAccess(base, c.req.raw, { roles: deps.roles, attributes: deps.attributes });
+    if (meta.access === 'lazy') {
+      const base = ctx;
+      let built: Promise<RequestContext> | undefined;
+      ctx = { ...ctx, buildAccess: () => (built ??= access(base)) };
+    } else {
+      ctx = await access(ctx);
+    }
 
     if (
       meta.grant !== undefined &&

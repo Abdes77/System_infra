@@ -32,7 +32,11 @@
 // `active`, gets no turn and no answer; without a real model (no `ANTHROPIC_API_KEY` with
 // `AI_MODEL`, no test model installed) the job makes no turn and writes no reply, so the adapter's
 // stand-in text never reaches a customer; a failed `queueOutbound` repairs only the run's own turn.
-import { platformApi } from '@erp/db';
+// T13C's third closing merge: the real model is the one of the tenant's route (`routeOf` of its
+// features): a tenant with `ai.route_eu` and no eu route configured gets no turn, never one on the
+// default route. The turn runs on the route of that same row (passed to `decideTurn`), never on one
+// read again from the runtime reader's cache (inbox route review).
+import { platformApi, type TenantRuntime } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   defineJob,
@@ -43,6 +47,7 @@ import {
   onEvent,
 } from '@erp/jobs';
 import { stepsModelReady } from '../../../adapters/model.ts';
+import { routeOf } from '../../../ai/route.ts';
 import { INBOX_HANDOFF } from '../../../notifications/kinds.ts';
 import type { ChannelKind } from '../../channels/contract.ts';
 import { answerOptOut, optOutRequestOf } from '../../handoff/opt-out.ts';
@@ -110,15 +115,18 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   const { settings } = await readAiSettings(ctx.db);
   if (!settings.enabled) return;
   // A tenant that has no runtime row or is not active gets nothing, not even a confirmation.
-  if (!(await tenantActive(ctx.tenantId))) return;
+  const runtime = await activeRuntime(ctx.tenantId);
+  if (!runtime) return;
   // The one answer to an opt-out change, without a model call.
   const optOut = optOutRequestOf(ctx.event?.payload);
   if (optOut) {
     await answerOptOut(ctx, conversationId, optOut);
     return;
   }
-  // No real model: no turn at all (the stand-in's text is never sent to a customer).
-  if (!stepsModelReady()) return;
+  // No real model: no turn at all (the stand-in's text is never sent to a customer). The turn
+  // runs on this same route, read from this row, not from the runtime reader's 30 s cache.
+  const route = routeOf(runtime.features);
+  if (!stepsModelReady(route)) return;
   const gate = await readGate(ctx.db, conversationId);
   if (!gate) return;
   // 2. The debounce.
@@ -154,7 +162,7 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       // 5-6. The decision; the model, if asked, within its budget and the run's signal.
       const budget = replyHooks.modelBudgetMs ?? REPLY_MODEL_BUDGET_MS;
       const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(budget)]);
-      decision = await decideTurn(ctx.tenantId, context, claim.aiMode, signal);
+      decision = await decideTurn(ctx.tenantId, context, claim.aiMode, signal, route);
       if (target && decision.outcome !== 'replied') {
         await showPresence(ctx.db, target, settings, 'off');
       }
@@ -186,10 +194,10 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   }
 }
 
-/** Whether the tenant has a runtime row and is `active` (read now, not from a cache). */
-async function tenantActive(tenantId: string): Promise<boolean> {
+/** The tenant's runtime row when it is `active` (read now, not from a cache); else null. */
+async function activeRuntime(tenantId: string): Promise<TenantRuntime | null> {
   const runtime = await platformApi().tenant_runtime(tenantId);
-  return runtime !== null && runtime.status === 'active';
+  return runtime !== null && runtime.status === 'active' ? runtime : null;
 }
 
 /** A failed run: the lease back, and on the last attempt the turn `failed` and handed over. */

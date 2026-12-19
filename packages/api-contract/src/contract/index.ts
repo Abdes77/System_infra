@@ -6,6 +6,7 @@ import { approvals } from './approvals.ts';
 import { billing } from './billing.ts';
 import { branding } from './branding.ts';
 import { builder } from './builder.ts';
+import { changes } from './changes.ts';
 import { comments } from './comments.ts';
 import { config } from './config.ts';
 import { connections } from './connections.ts';
@@ -23,12 +24,14 @@ import { notifications } from './notifications.ts';
 import { offline } from './offline.ts';
 import { org } from './org.ts';
 import { people } from './people.ts';
+import { portalSettings, portalUsers } from './portal-users.ts';
 import { print } from './print.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
 import { reports } from './reports.ts';
 import { schedule } from './schedule.ts';
 import { settings } from './settings.ts';
+import { signin } from './signin.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
@@ -39,6 +42,7 @@ export const contract = {
   me,
   tenants,
   signup,
+  signin,
   branding,
   config,
   records,
@@ -72,6 +76,9 @@ export const contract = {
   print,
   reports,
   settings,
+  changes,
+  portalSettings,
+  portalUsers,
   billing,
 };
 export type TenantContract = typeof contract;

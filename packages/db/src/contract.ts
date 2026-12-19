@@ -134,6 +134,52 @@ export interface HandoffStaff {
   staffId: string;
   staffName: string | null;
 }
+/**
+ * The sign-in a session or a hand-off carries (docs/design/part-05.md 2.9): how the person proved
+ * who they are, when, and the stay-signed-in choice.
+ */
+export interface SigninProof {
+  methods: string[];
+  authenticatedAt: Date;
+  remember: boolean;
+}
+/** What `signin_handoff_proof` reads; the three values are null on a row of `handoff_create`. */
+export interface HandoffProof {
+  methods: string[] | null;
+  authenticatedAt: Date | null;
+  remember: boolean | null;
+  expiresAt: Date;
+}
+/** A session as `signin_sessions_of_user` lists it: never its token. */
+export interface SigninSession {
+  id: string;
+  tenantId: string | null;
+  host: string | null;
+  userAgent: string | null;
+  createdAt: Date;
+  /** `created_at` for a session from before migration 0500. */
+  authenticatedAt: Date;
+  updatedAt: Date;
+  expiresAt: Date;
+  /** `['email-code']` for a session from before migration 0500. */
+  methods: string[];
+}
+/** The arguments of `signin_sessions_apply_policy`: a tenant's policy in seconds. */
+export interface SigninPolicyApply {
+  tenantId: string;
+  /** The first factors the policy accepts. */
+  methods: string[];
+  /** A second factor is required. */
+  secondFactor: boolean;
+  idleSeconds: number;
+  /** Null when "Stay signed in" is not offered. */
+  rememberIdleSeconds: number | null;
+  absoluteSeconds: number;
+  /** The caller's own session: never deleted. */
+  keepToken: string | null;
+  /** Count only; change nothing. */
+  dryRun: boolean;
+}
 export interface UsageItem {
   tenantId: string;
   /** `YYYY-MM-DD` (UTC). */
@@ -171,6 +217,42 @@ export interface PlatformApi {
   handoff_redeem(tokenHash: string): Promise<Handoff | null>;
   /** The staff member of a `support` hand-off; null for a `self` one or an unknown id. */
   handoff_staff(handoffId: string): Promise<HandoffStaff | null>;
+  // The sign-in functions of migration 0501 (docs/design/part-05.md 3.2).
+  /**
+   * Extends the session of the token by its idle limit, never past its total limit, when less
+   * than 90 % of the idle limit is left; the first touch of a session from before migration 0500
+   * sets its total limit. The new expiry, or null when it did not move (unknown, expired or
+   * support session, more than 90 % left).
+   */
+  signin_session_touch(token: string): Promise<Date | null>;
+  /** Adds `passkey` to the session's methods when its user made a passkey in the last 5 minutes. */
+  signin_session_add_passkey(token: string): Promise<boolean>;
+  /** The user's unexpired sessions that are not support sessions, oldest first, at most 200. */
+  signin_sessions_of_user(userId: string): Promise<SigninSession[]>;
+  /** Ends that session when it is that user's and not a support session. */
+  signin_session_end_one(userId: string, sessionId: string): Promise<boolean>;
+  /** Ends the user's sessions but `keepToken`'s and the support sessions; the number ended. */
+  signin_sessions_end_others(userId: string, keepToken: string | null): Promise<number>;
+  /** As `signin_sessions_end_others`, only the sessions without passkey, totp or backup code. */
+  signin_sessions_end_weak(userId: string, keepToken: string | null): Promise<number>;
+  /** Ends the user's sessions of that tenant, support sessions excepted; the number ended. */
+  signin_sessions_end_in_tenant(userId: string, tenantId: string): Promise<number>;
+  /**
+   * Applies a tenant's new policy to its sessions: deletes those that no longer satisfy it or
+   * are past its limits, shortens the others (never lengthens). The number deleted, or that
+   * would be with `dryRun`. `SIGNIN_POLICY_INVALID`.
+   */
+  signin_sessions_apply_policy(input: SigninPolicyApply): Promise<number>;
+  /** As `handoff_create`, plus the sign-in the hand-off carries. `TENANT_NOT_FOUND`. */
+  signin_handoff_create(
+    userId: string,
+    tenantId: string,
+    proof: SigninProof,
+  ): Promise<HandoffTicket>;
+  /** The sign-in a hand-off carries; null for an unknown id. */
+  signin_handoff_proof(handoffId: string): Promise<HandoffProof | null>;
+  /** True when the tenant has a pending, unexpired invitation for the address (case ignored). */
+  signin_invitation_open(tenantId: string, email: string): Promise<boolean>;
   branding_set(tenantId: string, branding: Branding): Promise<void>;
   usage_add(batch: UsageItem[]): Promise<void>;
   funnel_track(
@@ -286,6 +368,18 @@ export interface PlatformApi {
   /** The tenant's routes, by kind and account id (the reconcile job). */
   inbox_routes_of(tenantId: string): Promise<InboxRoute[]>;
   /**
+   * The script of the tenant with id `scriptId` (when not null) or key `key`, with what a run
+   * needs of its active version (docs/design/part-19.md 3.1); never its code. Another tenant's or
+   * an unknown script: null. The tenant id is trusted: the server passes the host's tenant.
+   */
+  script_run_target(
+    tenantId: string,
+    scriptId: string | null,
+    key: string | null,
+  ): Promise<ScriptRunTarget | null>;
+  /** The tenant's scripts that have or had an active version, by key; never their code. */
+  scripts_of_tenant(tenantId: string): Promise<TenantScript[]>;
+  /**
    * Stores a new OAuth state of the tenant's connection: its SHA-256 (hex) and the sealed PKCE
    * verifier. Removes the tenant's states older than 10 minutes first. `TENANT_NOT_FOUND` for an
    * unknown or closed tenant, `OAUTH_STATE_LIMIT` when it holds 20 live states; a stored hash is
@@ -336,6 +430,47 @@ export interface PlatformApi {
   schedule_route_find(kind: string, externalId: string): Promise<ScheduleRouteTarget | null>;
 }
 
+/** A connection a script version may use, by key, with its host as of activation. */
+export interface ScriptConnection {
+  key: string;
+  host: string;
+}
+/**
+ * What `script_run_target` answers. The version members are those of the active version, null
+ * when the script has none; `deployedAs` is the sandbox name while a deployment of that version is
+ * live (`erp-s-<version id hex>`).
+ */
+export interface ScriptRunTarget {
+  scriptId: string;
+  key: string;
+  name: string;
+  versionId: string | null;
+  number: number | null;
+  deployedAs: string | null;
+  roleId: string | null;
+  roleKey: string | null;
+  roleHash: string | null;
+  connections: ScriptConnection[] | null;
+  limits: JsonObject | null;
+  /** The script was stopped (`killed_at` set). */
+  killed: boolean;
+  /** The tenant's scripts are switched off (`script_tenant_policy.blocked`). */
+  blocked: boolean;
+}
+/** A script of a tenant, as `scripts_of_tenant` lists it; version members of the active version. */
+export interface TenantScript {
+  key: string;
+  name: string;
+  purpose: string;
+  roleKey: string | null;
+  /** The hosts of the active version's connections; empty without an active version. */
+  hosts: string[];
+  number: number | null;
+  approval: 'second_staff' | 'step_up' | null;
+  activatedAt: Date | null;
+  killed: boolean;
+  blocked: boolean;
+}
 /** What `oauth_state_peek` and `oauth_state_take` answer: the verifier stays sealed. */
 export interface OAuthState {
   tenantId: string;
@@ -480,6 +615,7 @@ export type PlatformErrorCode =
   | 'DOMAIN_NOT_FOUND'
   | 'UNKNOWN_PROVIDER'
   | 'ROUTE_TAKEN'
+  | 'SIGNIN_POLICY_INVALID'
   | 'OAUTH_STATE_LIMIT';
 
 // ---------- write path (tenancy.md §5) ----------
@@ -494,6 +630,13 @@ export interface OutboxEvent {
   payload: Json;
   /** When the event is due; now when absent. Also the `run_at` of its pointer (§5.2). */
   availableAt?: Date;
+  /**
+   * A row of the change feed for a subject (tenancy §5.1): `subject` matches
+   * `^[a-z][a-z0-9_.]{0,39}$`; with `userId` (a UUID) the row is for that user only, else for
+   * every member. Written by `commitChange` only; anything else makes the change fail with
+   * `InvalidChangeError`.
+   */
+  feed?: { subject: string; userId?: string };
 }
 /** A pointer in `jobs.due` for an existing outbox row of the transaction's tenant (§5.1). */
 export interface DuePointer {

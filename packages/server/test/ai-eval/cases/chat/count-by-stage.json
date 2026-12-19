@@ -1,0 +1,51 @@
+{
+  "id": "chat.count-by-stage",
+  "task": "chat",
+  "kind": "quality",
+  "as": "owner",
+  "turns": ["How many deals are in each stage?"],
+  "expect": {
+    "toolsAny": ["totals"],
+    "toolsNone": [],
+    "answerIncludes": [
+      "lead",
+      "qualified",
+      "proposal",
+      "negotiation",
+      "won",
+      "lost",
+      "{{count.stage.lead}}",
+      "{{count.stage.qualified}}",
+      "{{count.stage.proposal}}",
+      "{{count.stage.negotiation}}",
+      "{{count.stage.won}}",
+      "{{count.stage.lost}}"
+    ],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "maxSteps": 2
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "totals",
+          "input": {
+            "typeId": "{{type.deal}}",
+            "measures": [
+              {
+                "fn": "count"
+              }
+            ],
+            "groupBy": {
+              "field": "{{field.deal.stage}}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "text": "Deals per stage: {{last}}"
+    }
+  ],
+  "note": "Grouping by stage with one totals call, not by listing rows; each stage and its count are in the answer."
+}

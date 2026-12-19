@@ -1,5 +1,7 @@
 // `me.get`: who is signed in, where, with what.
 import { platformApi } from '@erp/db';
+import { dormant, NULL_METHODS, signinDeps } from '../auth/index.ts';
+import { platformOrigin } from '../auth/instance.ts';
 import { daysLeft } from '../billing/index.ts';
 import { permissionsVersion } from '../context.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
@@ -22,6 +24,23 @@ async function trackFirstOpen(tenantId: string): Promise<void> {
 }
 
 const iso = (d: Date): string => d.toISOString();
+
+/**
+ * How the session was signed in, and where the person manages their credentials (design part 5,
+ * 4.6): `https://app.<APP_DOMAIN>/account`, built as the sign-in instance builds the platform
+ * origin; null while the deployment is dormant (only the emailed code, nothing to manage). A
+ * context without sign-in values (one staff code built) answers the methods of an old row and
+ * the epoch, as "not fresh" reads it.
+ */
+export function signInOf(ctx: Pick<TenantContext, 'session' | 'auth'>) {
+  const { session } = ctx;
+  const off = dormant(process.env, signinDeps(ctx.auth).builtMethods);
+  return {
+    methods: [...(session.methods ?? NULL_METHODS)],
+    authenticatedAt: iso(session.authenticatedAt ?? new Date(0)),
+    accountUrl: off ? null : `${platformOrigin()}/account`,
+  };
+}
 
 /**
  * What `me.get` answers for the member of a request: who is signed in, where, with what. Shared
@@ -60,6 +79,7 @@ export async function buildMe(ctx: TenantContext) {
     support: session.supportStaffId
       ? { staffId: session.supportStaffId, expiresAt: iso(session.expiresAt) }
       : null,
+    signIn: signInOf(ctx),
     // Only with the feature: tenants without it answer as before (2.9).
     ...(features.includes('notifications.inbox') ? { inbox: await inboxOf(db, user.id) } : {}),
     ...(features.includes('workflows.approvals')

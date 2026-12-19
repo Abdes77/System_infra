@@ -64,7 +64,7 @@
       "id": "rehearse:recovery",
       "command": "pnpm rehearse:recovery",
       "step": "T01CS04",
-      "timeout": 150
+      "timeout": 60
     },
     {
       "id": "staff-roles",
@@ -109,7 +109,7 @@
       "id": "kpi:k4",
       "command": "pnpm kpi:k4",
       "step": "S083",
-      "timeout": 700,
+      "timeout": 340,
       "kpi": "K4"
     },
     {
@@ -123,14 +123,14 @@
       "id": "kpi:k6",
       "command": "pnpm kpi:k6",
       "step": "S081",
-      "timeout": 520,
+      "timeout": 220,
       "kpi": "K6"
     },
     {
       "id": "kpi:k7",
       "command": "pnpm kpi:k7",
       "step": "S029",
-      "timeout": 90,
+      "timeout": 60,
       "kpi": "K7"
     },
     {
@@ -329,7 +329,7 @@
       "id": "S097:kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S097",
-      "timeout": 300,
+      "timeout": 220,
       "extras": true,
       "kpi": "K1"
     },
@@ -386,7 +386,7 @@
       "id": "S099:kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S099",
-      "timeout": 300,
+      "timeout": 220,
       "extras": true,
       "kpi": "K1"
     },
@@ -442,7 +442,7 @@
       "id": "billing-stage:matrix",
       "command": "pnpm test packages/server/test/billing-stage/matrix.test.ts",
       "step": "T01AS05",
-      "timeout": 150
+      "timeout": 60
     },
     {
       "id": "workflow-format",
@@ -475,6 +475,42 @@
       "timeout": 360
     },
     {
+      "id": "signin:takeover",
+      "command": "pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts",
+      "step": "T05S13",
+      "timeout": 75
+    },
+    {
+      "id": "signin:routes",
+      "command": "pnpm test packages/server/test/auth/signin-routes.test.ts",
+      "step": "T05S03b",
+      "timeout": 75
+    },
+    {
+      "id": "signin:existing-sessions",
+      "command": "pnpm test packages/server/test/auth/signin-existing-sessions.test.ts",
+      "step": "T05S04",
+      "timeout": 75
+    },
+    {
+      "id": "signin:library-facts",
+      "command": "pnpm test packages/server/test/auth/signin-library-facts.test.ts",
+      "step": "T05S01",
+      "timeout": 75
+    },
+    {
+      "id": "script-sandbox:compile",
+      "command": "pnpm test packages/script-sandbox/test/compile.test.ts",
+      "step": "T19AS04",
+      "timeout": 15
+    },
+    {
+      "id": "script-sandbox:limits",
+      "command": "pnpm test packages/script-sandbox/test/local.test.ts packages/script-sandbox/test/config.test.ts",
+      "step": "T19AS06",
+      "timeout": 15
+    },
+    {
       "id": "views-resolve",
       "command": "pnpm test packages/config/test/views-resolve.test.ts",
       "step": "T09BS02",
@@ -485,6 +521,43 @@
       "command": "pnpm test packages/regions",
       "step": "TS7DS01",
       "timeout": 20
+    },
+    {
+      "id": "kpi:logs",
+      "command": "pnpm kpi:logs --gate",
+      "step": "T11AS10",
+      "timeout": 370,
+      "kpi": "KL1"
+    },
+    {
+      "id": "logs:slow",
+      "command": "ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts",
+      "step": "T11AS10",
+      "timeout": 45
+    },
+    {
+      "id": "test:logs-v2",
+      "command": "pnpm test:logs-v2",
+      "step": "T11AS10",
+      "timeout": 40
+    },
+    {
+      "id": "portal:signin",
+      "command": "pnpm test packages/server/test/portal/signin.test.ts",
+      "step": "T20AS09",
+      "timeout": 60
+    },
+    {
+      "id": "portal:containment",
+      "command": "pnpm test packages/server/test/portal/containment.test.ts",
+      "step": "T20AS10",
+      "timeout": 60
+    },
+    {
+      "id": "kpi:ai",
+      "command": "pnpm kpi:ai --gate",
+      "step": "T13CS07",
+      "timeout": 120
     }
   ]
 }

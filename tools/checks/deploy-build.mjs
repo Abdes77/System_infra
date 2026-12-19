@@ -7,7 +7,9 @@
 // `node --no-experimental-strip-types` (no tsx, no loader) through `deploy-build-harness.mjs`,
 // then calls it over real HTTP: `/api/health` 200 `{ ok: true }`, the cron route with the
 // CRON_SECRET 200, the session route below 500; and for the admin once more with
-// TENANT_SECRETS_KEYS set, `/api/health` 503. Fixtures pass a folder as the first argument.
+// TENANT_SECRETS_KEYS set, `/api/health` 503. An app without crons (the portal, T20AS05) is
+// asked for the cron route too and must not answer 200 (404). The portal's metafile inputs must
+// hold no file of the sign-in library or of the member path (design part 20, 5.4). Fixtures pass a folder as the first argument.
 // The functions reach a scratch database of their own (`erp_deploy_build_<pid>_<hex>`), created
 // as the local superuser, migrated with the repository's migrator and dropped at the end of the
 // run: the check never depends on the state of erp_test (docs/DECISIONS.md, TDEP closing).
@@ -19,6 +21,7 @@ import { isBuiltin } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
+  appCrons,
   buildFunctions,
   FUNCTION_DIR,
   FUNCTION_EXTERNALS,
@@ -50,6 +53,13 @@ const BUNDLE_WARNING_TEXT =
   /not be bundled|could not be resolved|cannot be resolved|__dirname|__filename|\brequire\b|dynamic import/i;
 /** Warning texts allowed by a `- TDEPS02:` reason line in docs/DECISIONS.md. None so far. */
 const ALLOWED_WARNINGS = Object.freeze([]);
+/**
+ * Files the portal function must never bundle (design part 20, 5.4): the sign-in library and the
+ * member API's sign-in, billing and procedure code. The metafile input paths are relative to the
+ * repository root (`packages/...`) or to `node_modules`.
+ */
+export const PORTAL_FORBIDDEN_INPUT =
+  /(^|\/)node_modules\/(\.pnpm\/[^/]*\/node_modules\/)?(better-auth(\/|$)|@better-auth\/)|(^|\/)packages\/server\/src\/(auth|billing|procedures)\//;
 const TS_SPECIFIER = /\.(ts|tsx|mts|cts)(\?.*)?$/;
 
 // `<runtime>` is esbuild's own helper module, always inlined into the bundle.
@@ -87,6 +97,15 @@ function scan(app, out) {
     }
     if (i.external && !allowedExternal(i.path) && !i.path.startsWith('@erp/')) {
       add(`external outside the allowed list: ${i.path}`);
+    }
+  }
+  if (app === 'portal') {
+    // Reported once per file: the first is enough to name the import chain's entry.
+    const file = Object.keys(out.metafile.inputs).find((f) => PORTAL_FORBIDDEN_INPUT.test(f));
+    if (file) {
+      problems.push(
+        `apps/${app}: the bundle holds a file of the sign-in library or the member path: ${file}`,
+      );
     }
   }
   for (const w of out.warnings) {
@@ -418,8 +437,16 @@ try {
               host,
               authorization: `Bearer ${cronSecret}`,
             });
+            // An app without crons has no cron route: it answers 404, never 200.
+            const hasCron = appCrons(root, app).length > 0;
             found.push(
-              ...expectCall(app, 'GET /api/internal/cron', cron, (r) => r.status === 200, stderr),
+              ...expectCall(
+                app,
+                hasCron ? 'GET /api/internal/cron' : 'GET /api/internal/cron (the app has no cron)',
+                cron,
+                (r) => (hasCron ? r.status === 200 : r.status === 404),
+                stderr,
+              ),
             );
             const session = await call(port, '/api/auth/get-session', { host });
             found.push(

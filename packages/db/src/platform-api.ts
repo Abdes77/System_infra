@@ -15,6 +15,7 @@ import type {
   FxRateItem,
   FxRateRow,
   Handoff,
+  HandoffProof,
   HandoffStaff,
   HandoffTicket,
   Json,
@@ -24,12 +25,15 @@ import type {
   PlatformApi,
   PlatformErrorCode,
   Row,
+  ScriptConnection,
+  SigninSession,
   Signup,
   SignupInput,
   SqlRunner,
   TemplateVersion,
   TenantRef,
   TenantRuntime,
+  TenantScript,
   UsageItem,
 } from './contract.ts';
 import { PlatformApiError } from './contract.ts';
@@ -58,6 +62,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'DOMAIN_NOT_FOUND',
   'UNKNOWN_PROVIDER',
   'ROUTE_TAKEN',
+  'SIGNIN_POLICY_INVALID',
   'OAUTH_STATE_LIMIT',
 ]);
 
@@ -247,6 +252,9 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     (await rows(text, params))[0] ?? null;
   // A jsonb argument travels as text and is cast in SQL, so the driver never encodes it twice.
   const jsonText = (value: unknown): string => JSON.stringify(value) ?? 'null';
+  // A text[] argument travels as a JSON array (text) and becomes an array in SQL.
+  const textArray = (n: number): string =>
+    `array(select jsonb_array_elements_text($${n}::text::jsonb))::text[]`;
 
   return {
     async resolve_host(host) {
@@ -370,6 +378,114 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         staffName: r.staff_name as string | null,
       };
       return staff;
+    },
+    async signin_session_touch(token) {
+      const r = await first('select platform_api.signin_session_touch($1::text) as expires_at', [
+        token,
+      ]);
+      return ((r as Row).expires_at as Date | null) ?? null;
+    },
+    async signin_session_add_passkey(token) {
+      const r = await first('select platform_api.signin_session_add_passkey($1::text) as added', [
+        token,
+      ]);
+      return (r as Row).added === true;
+    },
+    async signin_sessions_of_user(userId) {
+      const result = await rows('select * from platform_api.signin_sessions_of_user($1::uuid)', [
+        userId,
+      ]);
+      return result.map(
+        (r): SigninSession => ({
+          id: r.id as string,
+          tenantId: r.tenant_id as string | null,
+          host: r.host as string | null,
+          userAgent: r.user_agent as string | null,
+          createdAt: r.created_at as Date,
+          authenticatedAt: r.authenticated_at as Date,
+          updatedAt: r.updated_at as Date,
+          expiresAt: r.expires_at as Date,
+          methods: r.methods as string[],
+        }),
+      );
+    },
+    async signin_session_end_one(userId, sessionId) {
+      const r = await first(
+        'select platform_api.signin_session_end_one($1::uuid, $2::uuid) as ended',
+        [userId, sessionId],
+      );
+      return (r as Row).ended === true;
+    },
+    async signin_sessions_end_others(userId, keepToken) {
+      const r = await first(
+        'select platform_api.signin_sessions_end_others($1::uuid, $2::text) as ended',
+        [userId, keepToken],
+      );
+      return Number((r as Row).ended);
+    },
+    async signin_sessions_end_weak(userId, keepToken) {
+      const r = await first(
+        'select platform_api.signin_sessions_end_weak($1::uuid, $2::text) as ended',
+        [userId, keepToken],
+      );
+      return Number((r as Row).ended);
+    },
+    async signin_sessions_end_in_tenant(userId, tenantId) {
+      const r = await first(
+        'select platform_api.signin_sessions_end_in_tenant($1::uuid, $2::uuid) as ended',
+        [userId, tenantId],
+      );
+      return Number((r as Row).ended);
+    },
+    async signin_sessions_apply_policy(input) {
+      const r = await first(
+        `select platform_api.signin_sessions_apply_policy($1::uuid, ${textArray(2)}, $3::boolean,
+           $4::int, $5::int, $6::int, $7::text, $8::boolean) as deleted`,
+        [
+          input.tenantId,
+          jsonText(input.methods),
+          input.secondFactor,
+          input.idleSeconds,
+          input.rememberIdleSeconds,
+          input.absoluteSeconds,
+          input.keepToken,
+          input.dryRun,
+        ],
+      );
+      return Number((r as Row).deleted);
+    },
+    async signin_handoff_create(userId, tenantId, proof) {
+      const r = (await first(
+        `select * from platform_api.signin_handoff_create($1::uuid, $2::uuid, ${textArray(3)},
+           $4::timestamptz, $5::boolean)`,
+        [userId, tenantId, jsonText(proof.methods), iso(proof.authenticatedAt), proof.remember],
+      )) as Row;
+      const ticket: HandoffTicket = {
+        id: r.id as string,
+        token: r.token as string,
+        expiresAt: r.expires_at as Date,
+      };
+      return ticket;
+    },
+    async signin_handoff_proof(handoffId) {
+      const r = await first('select * from platform_api.signin_handoff_proof($1::uuid)', [
+        handoffId,
+      ]);
+      if (!r) return null;
+      const proof: HandoffProof = {
+        methods: r.methods as string[] | null,
+        authenticatedAt: r.authenticated_at as Date | null,
+        remember: r.remember as boolean | null,
+        expiresAt: r.expires_at as Date,
+      };
+      return proof;
+    },
+    async signin_invitation_open(tenantId, email) {
+      const r = await first(
+        'select platform_api.signin_invitation_open($1::uuid, $2::text) as open',
+        [tenantId, email],
+      );
+      return (r as Row).open === true;
     },
     async branding_set(tenantId, branding) {
       await rows('select platform_api.branding_set($1::uuid, $2::text::jsonb)', [
@@ -501,6 +617,45 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         externalId: r.external_id as string,
         channelId: r.channel_id as string,
         createdAt: r.created_at as Date,
+      }));
+    },
+    async script_run_target(tenantId, scriptId, key) {
+      const r = await first(
+        'select * from platform_api.script_run_target($1::uuid, $2::uuid, $3::text)',
+        [tenantId, scriptId, key],
+      );
+      if (!r) return null;
+      return {
+        scriptId: r.script_id as string,
+        key: r.key as string,
+        name: r.name as string,
+        versionId: (r.version_id as string | null) ?? null,
+        number: (r.number as number | null) ?? null,
+        deployedAs: (r.deployed_as as string | null) ?? null,
+        roleId: (r.role_id as string | null) ?? null,
+        roleKey: (r.role_key as string | null) ?? null,
+        roleHash: (r.role_hash as string | null) ?? null,
+        connections: (r.connections as ScriptConnection[] | null) ?? null,
+        limits: (r.limits as JsonObject | null) ?? null,
+        killed: r.killed as boolean,
+        blocked: r.blocked as boolean,
+      };
+    },
+    async scripts_of_tenant(tenantId) {
+      const result = await rows('select * from platform_api.scripts_of_tenant($1::uuid)', [
+        tenantId,
+      ]);
+      return result.map((r) => ({
+        key: r.key as string,
+        name: r.name as string,
+        purpose: r.purpose as string,
+        roleKey: (r.role_key as string | null) ?? null,
+        hosts: (r.hosts as string[] | null) ?? [],
+        number: (r.number as number | null) ?? null,
+        approval: (r.approval as TenantScript['approval']) ?? null,
+        activatedAt: (r.activated_at as Date | null) ?? null,
+        killed: r.killed as boolean,
+        blocked: r.blocked as boolean,
       }));
     },
     async oauth_state_put(stateHash, tenantId, connectionId, box) {

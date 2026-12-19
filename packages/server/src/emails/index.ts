@@ -21,10 +21,27 @@ import {
   notificationSubject,
 } from './notification.tsx';
 import {
+  PasswordCodeEmail,
+  type PasswordCodeEmailProps,
+  passwordCodeSubject,
+} from './password-code.tsx';
+import {
   PlatformNoticeEmail,
   type PlatformNoticeEmailProps,
   platformNoticeSubject,
 } from './platform-notice.tsx';
+import { PortalCodeEmail, type PortalCodeEmailProps, portalCodeSubject } from './portal-code.tsx';
+import {
+  PortalInvitationEmail,
+  type PortalInvitationEmailProps,
+  portalInvitationSubject,
+} from './portal-invitation.tsx';
+import {
+  SecurityNoticeEmail,
+  type SecurityNoticeEmailProps,
+  type SecurityNoticeKind,
+  securityNoticeSubject,
+} from './security-notice.tsx';
 import {
   SendingPausedEmail,
   type SendingPausedEmailProps,
@@ -40,6 +57,7 @@ import { TestEmail, type TestEmailProps, testSubject } from './test-message.tsx'
 
 /** The address check of the sending code (tenant mail, workflow emails), for other senders. */
 export { plausibleAddress } from '../email/sender.ts';
+export { SECURITY_NOTICE_KINDS } from './security-notice.tsx';
 export { serviceCreditText } from './service-credit.tsx';
 export { catalogText, emailText, type TextCatalog } from './text.ts';
 export type {
@@ -49,7 +67,12 @@ export type {
   DomainNoticeKind,
   InvitationEmailProps,
   NotificationEmailProps,
+  PasswordCodeEmailProps,
   PlatformNoticeEmailProps,
+  PortalCodeEmailProps,
+  PortalInvitationEmailProps,
+  SecurityNoticeEmailProps,
+  SecurityNoticeKind,
   SendingPausedEmailProps,
   SignInCodeEmailProps,
   StaffAccessEmailProps,
@@ -68,6 +91,26 @@ export function signInCodeMessage(to: string, props: SignInCodeEmailProps): Prom
     signInCodeSubject(props.code, props.lang),
     createElement(SignInCodeEmail, props),
   );
+}
+
+/** The email with the code that sets a password (design 2.12), ready for `sendEmail`. */
+export function passwordCodeMessage(
+  to: string,
+  props: PasswordCodeEmailProps,
+): Promise<EmailContent> {
+  return message(
+    to,
+    passwordCodeSubject(props.code, props.lang),
+    createElement(PasswordCodeEmail, props),
+  );
+}
+
+/** A security notice about the person's own sign-in (design 4.3), ready for `sendEmail`. */
+export function securityNoticeMessage(
+  to: string,
+  props: SecurityNoticeEmailProps,
+): Promise<EmailContent> {
+  return message(to, securityNoticeSubject(props), createElement(SecurityNoticeEmail, props));
 }
 
 /** The invitation email, ready for `sendEmail`. */
@@ -146,4 +189,25 @@ export function platformNoticeMessage(
   props: PlatformNoticeEmailProps,
 ): Promise<EmailContent> {
   return message(to, platformNoticeSubject(props.title), createElement(PlatformNoticeEmail, props));
+}
+
+/** The sign-in code email of a portal, ready for `sendEmail`. */
+export function portalCodeMessage(to: string, props: PortalCodeEmailProps): Promise<EmailContent> {
+  return message(
+    to,
+    portalCodeSubject(props.code, props.portalName, props.lang),
+    createElement(PortalCodeEmail, props),
+  );
+}
+
+/** The invitation to a portal, ready for `sendEmail`. */
+export function portalInvitationMessage(
+  to: string,
+  props: PortalInvitationEmailProps,
+): Promise<EmailContent> {
+  return message(
+    to,
+    portalInvitationSubject(props.inviter, props.portalName, props.lang),
+    createElement(PortalInvitationEmail, props),
+  );
 }

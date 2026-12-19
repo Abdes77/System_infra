@@ -63,7 +63,7 @@ export interface RequestContext {
   features: readonly string[];
   limits: Readonly<Record<string, number>>;
   db: TenantDb | null;
-  session: AuthSession | null;
+  session: ContextSession | null;
   runtime: TenantState | null;
   /** What the signed-in member sees (configuration.md §5); null outside a tenant procedure. */
   config: ResolvedConfig | null;
@@ -89,14 +89,35 @@ export interface RequestContext {
   attributesHash: string;
   /** The usage counters of the request; a handler adds its metrics (`ai_requests`). */
   usage?: UsageCounters | undefined;
+  /**
+   * Only for a procedure with `meta.access: 'lazy'`, which gets no access before its handler
+   * (`config`, `schema`, `policy`, `store` are null and `grants` all `false`): the context with
+   * the access, built by the same `withAccess` with the same request and caches as for any other
+   * procedure, once per request (a second call returns the same promise). Absent otherwise.
+   */
+  buildAccess?: (() => Promise<RequestContext>) | undefined;
 }
+
+/**
+ * The sign-in values of a session (design part 5, 4.2): what `getSession` adds since T05S04, and
+ * its token (T05S06, kept by a policy change of the caller's own).
+ */
+type SigninValues = 'methods' | 'authenticatedAt' | 'remember' | 'pending' | 'token';
+
+/**
+ * The session of a request: what `getSession` returned. A context staff code builds for a tenant
+ * (no sign-in behind it) may leave the sign-in values out; code that reads them treats an absent
+ * value as "no sign-in" (for example not fresh).
+ */
+export type ContextSession = Omit<AuthSession, SigninValues> &
+  Partial<Pick<AuthSession, SigninValues>>;
 
 /** The context of a procedure of scope `tenant`: a tenant, a member and a database. */
 export type TenantContext = RequestContext & {
   tenant: TenantInfo;
   user: UserInfo;
   db: TenantDb;
-  session: AuthSession;
+  session: ContextSession;
   runtime: TenantState;
   config: ResolvedConfig;
   schema: SchemaView;
