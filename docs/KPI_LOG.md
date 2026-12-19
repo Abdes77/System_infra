@@ -1366,3 +1366,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | manual | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-18 | manual | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-18 | manual | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-19 | manual | K1 | 0 leaks (2200 cases, 0 failed; tenant tables covered 91 of 91; tenant procedures covered 199 of 199; tenant jobs covered 45 of 45) | target met; pnpm kpi:k1 --gate, 153.9 s (inside S097/S099 220 s); T05 fourth merge of main, independent review |
