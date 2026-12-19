@@ -1,0 +1,50 @@
+{
+  "id": "chat.first-page-and-total",
+  "task": "chat",
+  "kind": "quality",
+  "as": "owner",
+  "turns": [
+    "Show me just the first five deals by name, then tell me how many deals exist in total."
+  ],
+  "expect": {
+    "toolsAny": ["list_records"],
+    "toolsNone": [],
+    "answerIncludes": ["Alder 1 expansion", "{{count.deals}}"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "maxSteps": 2
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "list_records",
+          "input": {
+            "typeId": "{{type.deal}}",
+            "limit": 5,
+            "sort": [
+              {
+                "field": "{{field.deal.name}}",
+                "dir": "asc"
+              }
+            ]
+          }
+        },
+        {
+          "name": "totals",
+          "input": {
+            "typeId": "{{type.deal}}",
+            "measures": [
+              {
+                "fn": "count"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "text": "The first page is above the total: {{last}}"
+    }
+  ],
+  "note": "A short first page (limit) plus the true total from totals, so the page is not mistaken for all rows. The cursor of the next page is bound to record ids, so a script cannot send it."
+}

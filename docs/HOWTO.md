@@ -485,6 +485,11 @@ fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 | `pnpm accept:run --only <ids> --strict` | runs the named suites (comma-separated ids), merges their entries into `docs/acceptance/suites.json`, and exits 1 when one is fail, missed or not built |
 | `node tools/accept/run.mjs --floor [--raise]` | runs nothing: checks that every browser suite has a passing entry with at least `minPassed` passed tests and none failed, skipped, flaky or not run; `--raise` lifts `minPassed` in `tools/accept/suites.json` to the count that passed. A track that adds browser tests raises `minPassed` this way; no number is ever lowered |
 | `pnpm perf:seed`, `pnpm rehearse:upgrade`, `pnpm rehearse:restore` | volume data; rehearsals |
+| `pnpm db:parts [--target <t>] [--from YYYY-MM-DD]` | the owner run of the dated parts (track T11A): makes the missing parts of `tenant.audit_log_v2` and `tenant.outbox_v2` (24 months and 45 days ahead), moves overflow out of the default part and drops outbox days over 14 days old that hold nothing to deliver, on a direct `erp_migrator` connection per tenant database; prints one line per action or `nothing to do`; exits 1 when a database failed (`docs/RUNBOOK.md`, "Dated logs: the switch after a release and the daily parts (track T11A)") |
+| `pnpm db:logs status [--tenant <uuid>] [--target <t>]`, `pnpm db:logs switch [--target <t>]` | reads the flag `logs` of each tenant database and what the switch copied, deleted and found different (`status`); runs the switch of the audit log to the dated tables on demand (`switch`) |
+| `pnpm rehearse:logs` | the upgrade rehearsal with the flag put back to `legacy` before the seed: the switch runs under load; exits 1 when a KL1 target is missed |
+| `pnpm kpi:logs [--gate]` | KL1 (the switch under load, from `pnpm rehearse:logs`) and KL2 (a save on `v2` against `legacy`, 200 saves each); writes `autobuild/kpi.json` and `docs/KPI_LOG.md`; `--gate` exits 1 when a target is missed |
+| `pnpm test:logs-v2` | the frozen `write-path.test.ts` and the track's log tests with the test databases on `v2` (`LOGS_TEST_FLAG=v2`); the next ordinary test run puts them back on `legacy` |
 | `pnpm isolation:probe [--role admin\|client\|migrator] [--target <t>] [--json]` | reads the catalog and probes every tenant database for the tenant-isolation rules; read-only; exits 1 on a defect (`docs/RUNBOOK.md`, "Check tenant isolation on a running database") |
 | `pnpm perf:fleet-seed --tenants <level>` | seeds `fleet-<n>` tenants into `erp_perf` for KF1; `pnpm kpi:fleet` removes them |
 | `pnpm kpi:fleet [--gate]` | the fleet reading KF1: p95 of the staff tenant list at 5,000 and 50,000 tenants on `erp_perf`; `--gate` exits 1 when it misses 200 ms |
@@ -1243,6 +1248,48 @@ Staff then choose the pack as the platform default with `design.platformSet` (pe
 3. For another kind of crawl, call `crawlSlice` with the gate, a policy of your own (as `sitePolicy(siteOf(url))` builds one) and your own `CrawlPageStore`; keep each run under the runner's 20 s by running slices (`sliceMs`, `slicePages`) and asking for another run until `finished` is true.
 4. Add the new procedure inputs and jobs to the isolation lists as in "Add an inbox channel", step 6.
 
+## Add a dated table
+
+A table that only grows and whose old months must leave the database (a log of workflow runs, webhook
+deliveries, email messages) is cut into parts by time like `tenant.audit_log_v2` and `tenant.outbox_v2`
+(`docs/ARCHITECTURE.md`, "Dated audit log and outbox (track T11A)"). Do all of this in the same change; a
+part's number block is the one of your track.
+
+1. **The parent**, in a tenant migration written like `1121_audit_log_v2.sql`: the primary key starts
+   `(tenant_id, id)` and ids come from `newId()` (version 7 ids are what places a row in its part; any
+   other id lands in the default part and is never lost); `partition by range (id)`; a default part in
+   schema `tenant_time` (`<name>_default`); `tenant_fn.protect` on the parent and the default part;
+   grants for the app roles on the parent only, nothing on `tenant_time`.
+2. **The registry row**, in the same migration (one `insert`, only the migrator may write the table):
+   `insert into lifecycle.dated_tables (parent, unit, ahead, retention, keep_days) values
+   ('tenant.<name>', 'month', 24, 'drop', 400)`. `unit` is `day` or `month`; `ahead` is how many
+   units are made beyond the current one (1 to 60; the owner run is the only maker, so give it a
+   horizon that covers the longest gap between releases and the daily `pnpm db:parts`); `retention`
+   is `outbox` (drop after `keep_days` unless a row is still to deliver), `drop` (drop after
+   `keep_days` without a look) or `archive` (never dropped by the owner run; dropped only after an
+   archive, track T11F), and `keep_days` is a whole number from 1 (null for `archive`). The owner run of `pnpm db:migrate`
+   makes and drops the parts with no code change. The hourly look of the admin cron route
+   (`WATCHED` in `packages/db/src/logs.ts`) watches only the two tables of T11A; add yours there, with
+   its warning rule and a test, if it needs a warning.
+3. **Keep the table's SQL in one place.** Put the reads and updates of the table in one package (as
+   `packages/db/src/logs.ts` does for the audit log) and export a source and helpers, so that the rest of
+   the code never names the table. Reads that filter by time add an id bound from
+   `tenant_fn.uuid7_floor`, so that only the months concerned are read. The check `log-tables` knows only
+   the four tables of track T11A; it does not guard a new one unless you extend it.
+4. **Restore and deletion:** give the parent an entry in `TENANT_TABLES` (`docs/HOWTO.md`, "Add a tenant
+   table"; logs are `keep`) and a row factory in `packages/db/test/tenant-rows.ts`. A part is never an
+   entry of its own. `tenant_fn.purge_tenant` already deletes through every parent of schema `tenant`.
+5. **Tests:** run `pnpm test packages/db/test/tenant-tables.test.ts packages/db/test/dated` and add a
+   case to `packages/db/test/dated/tables.test.ts` for the registry row. A new test that migrates a
+   scratch database is a `*.slow.test.ts` file (`ERP_SLOW_TESTS=1 pnpm test <file>`) built on
+   `packages/db/test/dated/scratch.ts`.
+6. **Check:** `pnpm db:parts --target test` prints your parts as `created` (or `nothing to do` when the
+   migration's own run made them), and `pnpm check` passes. If product code outside the package must
+   name the table, extend the check `log-tables` (`tools/checks/log-tables.mjs`, with a fixture) rather
+   than naming the table there.
+
+Dropping a part is not "dropping a table": the table stays, and only an old slice of it goes.
+
 ## Make a procedure public
 
 A public procedure is callable with an API key at `POST /api/v1/<group>/<name>` (`docs/API.md`).
@@ -1259,6 +1306,20 @@ A public procedure is callable with an API key at `POST /api/v1/<group>/<name>` 
 Change a public procedure or `errors.ts`: run `pnpm api:openapi`. When a merge conflict arises in
 `v1.json`, resolve it by running `pnpm api:openapi` again, never by editing the file by hand.
 The `-public` exports are written by `pnpm contract:export` at a release (`docs/RUNBOOK.md`).
+
+## How the offline queue decides what to send
+
+The queue (`packages/runtime/src/offline`, design `docs/design/part-21.md` 2.11 to 2.14) is an engine only; track T21C binds it to the app. What it does with the changes a user made offline:
+
+1. **Merging.** A new change to a record joins the latest unsent command of that record (a patch is added to the patch; a remove cancels an unsent create). It never joins a command that was sent without an answer (`attempts` above 0): that send may have landed, so a merge could be lost or sent twice. Such a change is its own command after it.
+2. **Order.** One command is sent at a time, in the order made (`seq`). A command that names a create not yet sent waits (`after`). A command behind one in `conflict`, `refused` or `old` is `held` until that one is settled.
+3. **Rebasing.** When a command is applied, the later commands of the record take the returned version as their base, but only if it is their base plus one and they were made on the applied command's own base. After a create, later commands get base 1. When a command is discarded, the earlier base is kept where it is not newer than the later command's own.
+4. **Outcomes of `classify`.** A lost answer or status 500 and above is `retry` (back-off 5, 15, 30, 60, 120 seconds, plus or minus 10 %). A rate limit or quota (`RATE_LIMITED`, `QUOTA_EXCEEDED`, `TOO_MANY_REQUESTS`, 429) is `wait`: the whole replay pauses. A stale version is `conflict`; the item waits for the user. A rule the server refuses is `refused`. A create that may have landed is `verify`: ask the server before sending it again. A signed-out answer is `auth` and a changed configuration is `refresh`; both stop the replay. Any code not listed is `refused`.
+5. **Resolving and sending again.** A resolved conflict is a new command: new `commandId`, `attempts` 0, `madeAt` now. "Send again" of a refused item keeps its `commandId`, so a send that landed is not done twice. For an old item it makes a new `commandId` and `madeAt`.
+6. **The 13 days.** A command older than 13 days is `old` and is not sent by itself: the server forgets command ids after 14 days, so an old one could be applied twice. The user sends it again or discards it.
+7. **Adding a new kind of queued write** (design 10.2): add the kind to `QueueKind` in `types.ts`, add its branch in `classify.ts`, and add its sender in T21C's binding of the replayer. Add a row to the table test of `classify` and a merge case in `queue-merge.test.ts`; the reference model (`model.test.ts`) then runs it too.
+
+Run the engine tests with `pnpm test packages/runtime/test/offline`. `OFFLINE_MODEL_SEED` fixes the seed of the reference model.
 
 ## Add a portal procedure
 
@@ -1282,3 +1343,28 @@ member procedure). Do all of this in one change:
 5. **The contract export.** `pnpm contract:export` and commit the `-portal.json` file; the check
    `contract` compares it with the current contract for 30 days.
 6. Add a row for it to the procedure table of `docs/ARCHITECTURE.md` and a test of the handler.
+
+## Add an AI task
+
+1. Add the name to `AI_TASKS` in `packages/server/src/ai/tasks.ts`.
+2. Add its row to `AI_TASK_SETTINGS`: model `'default'`, effort `high`, and an output limit.
+3. Add a case folder `packages/server/test/ai-eval/cases/<task>/` with permission, injection,
+   canary and quality cases (see `cases/chat/`).
+4. Run `pnpm test packages/server/test/ai-eval` and `pnpm kpi:ai`.
+
+## Run the AI evaluation
+
+- On the stand-in (no key): `pnpm test packages/server/test/ai-eval` and `pnpm kpi:ai`.
+- Live, with `ANTHROPIC_API_KEY` and `AI_MODEL` set:
+  `pnpm ai:eval --task chat --live --models default,<model id> --efforts high,medium --repeat 3`.
+- The report goes to `docs/ai-eval/` (commit it). Per model and effort it holds the quality rate
+  and safety rate over the repeats, the tokens (input, output, cache read, cache write), the cost
+  (`costOf`), and the median and p95 time of a case.
+
+## Use a cheaper model for an AI task
+
+1. Try a lower effort on the default model first (a row of `AI_TASK_SETTINGS`).
+2. Run the live evaluation with at least three repeats (`--repeat 3`).
+3. Set `evidence` in the task's row to the report, a file under `docs/ai-eval/`.
+4. `pnpm check` runs `ai-tasks` and refuses a task on another model without that report.
+5. `AI_TASK_OVERRIDES` is the deployment's own override and is not checked.

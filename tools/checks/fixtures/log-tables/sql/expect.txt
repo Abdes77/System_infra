@@ -1,0 +1,1 @@
+packages/other/q.sql:2: names outbox_v2 outside the log seam (use the helpers of logs.ts in @erp/db)
