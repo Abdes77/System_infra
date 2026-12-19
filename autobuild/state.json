@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-19T02:22:56Z",
+  "runner": "01LiNex2ikmPCHiggKKTfgQa",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "T11FS01",
+    "T11FS02",
+    "T11FS03",
+    "T11FS04",
+    "T11FS05",
+    "T11FS06",
+    "T11FS07",
+    "T11FS08",
+    "T11FS09",
+    "T11FS10",
+    "T11FS11",
+    "T11FS12",
+    "T11FS13",
+    "T11FS14",
+    "T11FS15a",
+    "T11FS15b",
+    "T11FS16",
+    "T11FS17"
+  ],
+  "watchdog": null
+}
