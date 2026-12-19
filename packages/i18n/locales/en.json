@@ -18,7 +18,8 @@
     "design": {
       "packs": {
         "default": "Standard",
-        "compact-dark-topbar": "Compact dark, top bar"
+        "compact-dark-topbar": "Compact dark, top bar",
+        "vanyre": "Vanyre"
       }
     }
   },
