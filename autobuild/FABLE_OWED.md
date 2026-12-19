@@ -238,3 +238,9 @@ code).
 | T06A | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/PLAN_REVIEW.md` |
 | T09D | plan review | completeness and architecture critic of the plan (run on Opus at high; no Fable in chain B) | `autobuild/archive/T09D/PLAN_REVIEW.md` |
 | T20A | merge of main (5) | second look at the independent frozen-contract review of the merged `docs/contracts/tenancy.md` and its rewritten record line (done on Opus at high) | `autobuild/reports/T20AM5.review.md` |
+| T20E | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/T20E/PLAN_REVIEW.md` |
+| T20E | T20ES01 | independent review of migration 2002, the six portal-domain functions, `domain_request` and the two frozen files (done on Opus at high) | `autobuild/archive/T20E/FABLE_OWED.md` |
+| T20E | T20ES02 | independent review of the custom-host resolution, the host-bound portal session read and tenancy §6.4 (done on Opus at high) | `autobuild/archive/T20E/FABLE_OWED.md` |
+| T20E | T20ES03a | independent review of `portalDomains.*`, the hosting project split and session removal on remove and activation (done on Opus at high) | `autobuild/archive/T20E/FABLE_OWED.md` |
+| T20E | T20ES03b | independent review of the job's portal path, expiry and 48-hour deactivation with session removal (done on Opus at high) | `autobuild/archive/T20E/FABLE_OWED.md` |
+| T20E | T20ES04 | independent security review of the track, migration 2003 (`provision_tenant` with the hostname lock) and tenancy §3 (done on Opus at high) | `autobuild/archive/T20E/FABLE_OWED.md` |
