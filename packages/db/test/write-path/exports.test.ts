@@ -70,6 +70,11 @@ const ENTRY_FUNCTIONS = [
   'platformApi',
   'probeIsolation',
   'processOutbox',
+  // T11FS01 (part 11, 2.10): one fixed owner-function call each on the admin pool of a tenant
+  // database, outside any transaction, as `purgeTenantData`; the functions check the table, the
+  // limit and the tenant.
+  'purgeOrder',
+  'purgeTenantBatch',
   'purgeTenantData',
   // T06AS03 (part 6, 2.2, 2.3): the feed's reader runs in the caller's read transaction; the
   // heads are two fixed reads of `feed.ticks` (no tenant data) on the client pool.
@@ -252,6 +257,8 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'migrate.ts',
         'online.ts',
         'platform-api.ts',
+        // T11FS01: the two owner-function calls of the batch deletion on the admin pool.
+        'purge.ts',
         // TRST1S01: the two owner-function calls of the restore stage on the admin pool.
         'restore.ts',
         'role-safety.ts',

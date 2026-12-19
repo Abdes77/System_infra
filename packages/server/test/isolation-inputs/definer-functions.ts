@@ -30,6 +30,17 @@ export const definers: DefinerInputs = {
   },
   // erp_admin only, in every tenant database: a tenant with no row anywhere, so nothing is deleted.
   'tenant_fn.purge_tenant': { args: [{ type: 'uuid', value: () => newTenantId() }] },
+  // The batch deletion of part 11 (T11FS01, design 2.10), erp_admin only, in every tenant
+  // database: the order reads only the catalog; the batch names a tenant with no row anywhere, a
+  // real table and a limit of 1, so nothing is deleted.
+  'tenant_fn.purge_order': { args: [] },
+  'tenant_fn.purge_tenant_batch': {
+    args: [
+      { type: 'uuid', value: () => newTenantId() },
+      { type: 'text', value: () => 'records' },
+      { type: 'int', value: () => 1 },
+    ],
+  },
   // The restore functions of part 38, erp_admin only, in every tenant database: a tenant with no
   // row anywhere and a run of nothing. The page is of that tenant, so the put stores it; the swap
   // names no table, so it changes nothing; every session of the case is rolled back.

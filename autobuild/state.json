@@ -3,9 +3,91 @@
   "status": "running",
   "started_at": "2026-12-19T02:22:56Z",
   "runner": "01LiNex2ikmPCHiggKKTfgQa",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "T11FS01",
+    "phase": "review",
+    "attempt": 2,
+    "base": "0f3b906d6a7d9ba6e2d64380ceba9d9f2b720ebb",
+    "issued": false,
+    "issued_at": "2026-12-19T03:02:47Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "T11FS01": {
+      "status": "todo",
+      "attempts": 2
+    },
+    "T11FS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11FS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11FS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11FS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11FS06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11FS07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11FS08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11FS09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11FS10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11FS11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11FS12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11FS13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11FS14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11FS15a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11FS15b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11FS16": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T11FS17": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "T11FS01",
     "T11FS02",
@@ -27,5 +109,13 @@
     "T11FS17"
   ],
   "watchdog": "trig_01C3K8z5caNTwsKi43WA9EbP",
-  "runner_started_at": "2026-12-19T02:23:00Z"
+  "runner_started_at": "2026-12-19T02:23:00Z",
+  "last_failure": {
+    "id": "T11FS01",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"grep -q 'Fable owed:.*T11FS01' autobuild/reports/T11FS01.md\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/T11FS01.build.1.log",
+    "at": "2026-12-19T03:02:47Z"
+  }
 }
