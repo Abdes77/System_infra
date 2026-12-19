@@ -282,15 +282,19 @@ the lead list were drawn by the designer: the owner approved the picture but did
 features, so treat them as optional. Status badge mapping drawn: New = secondary, Contacted = outline, Qualified = default,
 Proposal = foreground-coloured.
 
-## 9. Suggested order
+## 9. What is built, and what is left (19 December 2026)
 
-1. The pack `vanyre` with its test and catalog name. **Done in the change that added this file**
-   (`packages/config/src/design/packs/vanyre.json`, listed first by `designPackList()`); the
-   platform default is not changed yet.
-2. Fonts and the `signal` tokens with the AI badge variant.
-3. Vanyre as the first and default pack (section 5).
-4. The two design pickers (section 7).
-5. Navigation (section 6): data and API first, then the bottom bar, the settings screen and page tabs.
+Built by the owner's design conversation, in pull requests 80, 81 and 82 (`docs/DECISIONS.md`, "Vanyre design pack"; `docs/ARCHITECTURE.md`, "Design packs" and "Navigation choice"):
 
-Run `pnpm verify` before reporting any step. Work on branches and pull requests; never push to
-`main` directly; merge only as the repository's own rules allow.
+1. The pack `vanyre`, listed first, with its test and catalog name.
+2. The fonts (self-hosted), the `signal` token pair with the badge variant `signal`, and the symbol `BrandMark`.
+3. Vanyre as the stored platform default (platform migration `0061`).
+4. Navigation (section 6): the bottom bar, the choice per device class, a member's own choice, the page Settings, Navigation. It needs the feature `settings.module` for the workspace. Page tabs are the existing block `tabs`.
+5. Two repairs found on the way: the class collection of the app builds (classes with a bracketed condition were never built), and the text colours of a closed tab and of a destructive alert.
+
+Left:
+
+1. The two design pickers of section 7 (mockups 27 and 28), once the owner has approved the mockups.
+2. A page whose branding cannot be read (a shut workspace's payment page) still shows the pack `default`.
+3. Heading letter-spacing and tabular numbers of section 4.1; the wordmark beside the symbol.
+4. WOFF2 copies of the two fonts (the files are WOFF).
