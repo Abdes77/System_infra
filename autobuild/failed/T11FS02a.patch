@@ -1,0 +1,838 @@
+diff --git a/packages/db/src/dated-parts.ts b/packages/db/src/dated-parts.ts
+index 4a93ac17..951f98a3 100644
+--- a/packages/db/src/dated-parts.ts
++++ b/packages/db/src/dated-parts.ts
+@@ -21,6 +21,10 @@
+ //
+ // `maintainDatedParts` (the migrator pool of one tenant database) is not exported from the
+ // package entry: app processes hold no migrator URL; owner code imports this file by path.
++//
++// `dropArchivedPartOn(sql, { part, expected })` (T11FS02, design 2.16 as the "T11F plan" line of
++// docs/DECISIONS.md changes it) is the other owner run: it drops one month of a table registered
++// with retention `archive` once an archive holds exactly its rows per tenant. Not exported either.
+ import type postgres from 'postgres';
+ import { commandEnv, type Env, loadDbEnv } from './env.ts';
+ import { quoteIdent } from './migrate.ts';
+@@ -58,7 +62,14 @@ export type DatedPartsRefusal =
+   | 'invalid_from'
+   | 'part_name_taken'
+   | 'dated_table_invalid'
+-  | 'owner_required';
++  | 'owner_required'
++  // `dropArchivedPartOn` (T11FS02): the part is not an attached month of an `archive` table, it
++  // ended 13 months ago or less, `expected` is malformed, the counts differ, a lock was refused.
++  | 'not_archive_part'
++  | 'too_recent'
++  | 'invalid_expected'
++  | 'unexpected_rows'
++  | 'lock_timeout';
+ 
+ /** A refused run: `code` (also the message) and the name concerned in `detail`. */
+ export class DatedPartsError extends Error {
+@@ -478,3 +489,177 @@ export async function datedPartsStatus(
+     estRows: r.est_rows === null ? null : Number(r.est_rows),
+   }));
+ }
++
++// ---------- the drop of an archived month (T11FS02; docs/design/part-11.md 2.16) ----------
++
++/** What `dropArchivedPartOn` dropped: the part (`tenant_time.<name>`) and its rows, all tenants. */
++export interface ArchivedPartDrop {
++  part: string;
++  rows: number;
++}
++
++export interface DropArchivedPartOptions {
++  /** The part, `tenant_time.<name>`, a month of a table registered with retention `archive`. */
++  part: string;
++  /** The rows the archive holds per tenant: lower-case tenant UUIDs to whole numbers ≥ 0. */
++  expected: Record<string, number>;
++  /** The time the 13 months are counted back from; default the database's `now()`. */
++  now?: Date;
++}
++
++/** How long a part ended before it may be dropped (design 2.16). */
++const ARCHIVE_AGE = '13 months';
++/** The whole transaction is tried this many times when a lock is refused, a second apart. */
++const DROP_TRIES = 3;
++const DROP_PAUSE_MS = 1_000;
++const PART_NAME = /^tenant_time\.([a-z0-9_]{1,63})$/;
++
++/**
++ * The part `name` of schema `tenant_time`, when it is attached to a parent of the registry:
++ * its parent, the parent's retention, whether it is the default part, its upper bound's time and
++ * whether that lies more than 13 months before `$2` (null: the database's `now()`).
++ */
++const ARCHIVE_PART = `
++  select d.parent, d.retention, c.oid::pg_catalog.int8 as oid, c.relkind::pg_catalog.text as kind,
++         pn.nspname::pg_catalog.text as parent_schema, p.relname::pg_catalog.text as parent_tbl,
++         c.relispartition and pg_catalog.pg_get_expr(c.relpartbound, c.oid) = 'DEFAULT'
++           as is_default,
++         b.hi is not null
++           and tenant_fn.uuid7_time(b.hi) < coalesce($2::pg_catalog.timestamptz, pg_catalog.now())
++                                            - '${ARCHIVE_AGE}'::pg_catalog.interval as old
++    from pg_catalog.pg_class c
++    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
++    join pg_catalog.pg_inherits i on i.inhrelid = c.oid
++    join pg_catalog.pg_class p on p.oid = i.inhparent
++    join pg_catalog.pg_namespace pn on pn.oid = p.relnamespace
++    join lifecycle.dated_tables d on pg_catalog.to_regclass(d.parent) = i.inhparent
++    cross join lateral (
++      select pg_catalog.substring(pg_catalog.pg_get_expr(c.relpartbound, c.oid),
++               'TO [(]''([0-9a-f-]+)''[)]')::pg_catalog.uuid as hi) b
++   where n.nspname = 'tenant_time' and c.relname = $1`;
++
++/** Refuses (`invalid_expected`) anything but an object of lower-case UUIDs to whole numbers ≥ 0. */
++function expectedCounts(expected: unknown): Map<string, number> {
++  const proto =
++    expected === null || typeof expected !== 'object' ? undefined : Object.getPrototypeOf(expected);
++  if (proto !== Object.prototype && proto !== null) {
++    throw new DatedPartsError('invalid_expected', 'not an object');
++  }
++  const out = new Map<string, number>();
++  for (const [tenant, n] of Object.entries(expected as Record<string, unknown>)) {
++    if (!UUID.test(tenant))
++      throw new DatedPartsError('invalid_expected', 'a key is not a lower-case uuid');
++    if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0) {
++      throw new DatedPartsError('invalid_expected', `${tenant}: not a whole number >= 0`);
++    }
++    out.set(tenant, n);
++  }
++  return out;
++}
++
++/** One try of the drop, in one transaction; throws the error of a refused lock as it is. */
++async function dropArchivedPartOnce(
++  sql: postgres.Sql,
++  name: string,
++  shown: string,
++  want: Map<string, number>,
++  now: Date | undefined,
++): Promise<ArchivedPartDrop> {
++  return sql.begin(async (tx) => {
++    await tx.unsafe(`set local lock_timeout = '500ms'`);
++    await tx.unsafe('set local search_path = pg_catalog, pg_temp');
++    // The owner check comes first, before any lock or DDL: the connected role must own the
++    // registry and every registered parent (`owner_required`).
++    const tables = await readRegistry(tx);
++    if (tables === null) throw new DatedPartsError('not_archive_part', shown);
++    const look = async () => {
++      const [row] = await tx.unsafe(ARCHIVE_PART, [name, now ? now.toISOString() : null]);
++      return row;
++    };
++    const found = await look();
++    if (found?.retention !== 'archive' || found.kind !== 'r' || found.is_default) {
++      throw new DatedPartsError('not_archive_part', shown);
++    }
++    if (found.old !== true) throw new DatedPartsError('too_recent', shown);
++    const part = `${quoteIdent('tenant_time')}.${quoteIdent(name)}`;
++    const parent = `${quoteIdent(String(found.parent_schema))}.${quoteIdent(String(found.parent_tbl))}`;
++
++    // 1. The part first, alone: no save writes a month over 13 months old; a read of it waits.
++    await tx.unsafe(`lock table ${part} in access exclusive mode`);
++    // Still the same part, attached to the same parent, now that nothing else can change it.
++    const locked = await look();
++    if (!locked || String(locked.oid) !== String(found.oid) || locked.parent !== found.parent) {
++      throw new DatedPartsError('not_archive_part', shown);
++    }
++    // 2. The owner sees every row with the forced security off, inside this transaction only;
++    // any refusal below rolls it back, so the part stays attached, forced and whole.
++    await tx.unsafe(`alter table ${part} no force row level security`);
++    const counted = await tx.unsafe(
++      `select tenant_id::pg_catalog.text as tenant, count(*)::pg_catalog.int8 as n
++         from ${part} group by tenant_id`,
++    );
++    const got = new Map<string, number>(counted.map((r) => [String(r.tenant), Number(r.n)]));
++    const differences: string[] = [];
++    for (const tenant of [...new Set([...want.keys(), ...got.keys()])].sort()) {
++      const expectedRows = want.get(tenant) ?? 0;
++      const foundRows = got.get(tenant) ?? 0;
++      if (expectedRows !== foundRows) {
++        differences.push(`${tenant} expected ${expectedRows}, found ${foundRows}`);
++      }
++    }
++    if (differences.length > 0)
++      throw new DatedPartsError('unexpected_rows', differences.join('; '));
++
++    // 3. Only now the parent, for at most 150 ms, so a save waits less than KL5's 500 ms.
++    await tx.unsafe(`set local lock_timeout = '150ms'`);
++    await tx.unsafe(`alter table ${parent} detach partition ${part}`);
++    await tx.unsafe(`drop table ${part}`);
++    let rows = 0;
++    for (const n of got.values()) rows += n;
++    return { part: shown, rows };
++  });
++}
++
++/**
++ * Drops one archived month: the owner run that replaces design 2.16's `tenant_fn.dated_part_drop`
++ * (docs/DECISIONS.md "T11F plan"). `sql` is a connection of the role that owns the registry and
++ * the parents (`erp_migrator`); anything else is refused `owner_required` before any lock or DDL.
++ * `part` must be `tenant_time.<name>`, attached to a parent registered with retention `archive`,
++ * not its default part (`not_archive_part`), and have ended more than 13 months before `now`
++ * (`too_recent`). In one transaction the part is locked (`access exclusive`, 500 ms), its forced
++ * security is switched off for the transaction only, its rows are counted per tenant and compared
++ * with `expected` exactly (a tenant absent on either side counts as 0; any difference is
++ * `unexpected_rows` and the part stays attached, forced and whole); only then is the parent
++ * locked, for at most 150 ms, by the detach, and the part is dropped. A refused lock rolls the
++ * whole transaction back; it is tried 3 times, a second apart, then refused `lock_timeout`.
++ * Owner code only: not exported from the package entry.
++ */
++export async function dropArchivedPartOn(
++  sql: postgres.Sql,
++  opts: DropArchivedPartOptions,
++): Promise<ArchivedPartDrop> {
++  const { part, expected, now } = opts;
++  if (typeof part !== 'string') throw new TypeError('dropArchivedPartOn: part must be a string');
++  if (now !== undefined && (!(now instanceof Date) || Number.isNaN(now.getTime()))) {
++    throw new TypeError('dropArchivedPartOn: now must be a valid Date');
++  }
++  const want = expectedCounts(expected);
++  const name = PART_NAME.exec(part)?.[1];
++  for (let attempt = 1; ; attempt++) {
++    try {
++      if (name === undefined) {
++        // Still checks the owner first, so a non-owner learns nothing about names.
++        await sql.begin(async (tx) => {
++          await tx.unsafe('set local search_path = pg_catalog, pg_temp');
++          await readRegistry(tx);
++        });
++        throw new DatedPartsError('not_archive_part', part);
++      }
++      return await dropArchivedPartOnce(sql, name, part, want, now);
++    } catch (e) {
++      if (sqlCode(e) !== LOCK_NOT_AVAILABLE) throw e;
++      if (attempt >= DROP_TRIES) throw new DatedPartsError('lock_timeout', part);
++      await new Promise((r) => setTimeout(r, DROP_PAUSE_MS));
++    }
++  }
++}
+diff --git a/packages/db/src/index.ts b/packages/db/src/index.ts
+index a0754815..7316893e 100644
+--- a/packages/db/src/index.ts
++++ b/packages/db/src/index.ts
+@@ -25,7 +25,8 @@ export {
+ } from './command-log.ts';
+ export * from './contract.ts';
+ // The owner run of the dated parts (`maintainDatedParts`) is not exported: app processes hold no
+-// migrator URL; owner code imports `./dated-parts.ts` by path (T11AS02a).
++// migrator URL; owner code imports `./dated-parts.ts` by path (T11AS02a). Nor is the drop of an
++// archived month (T11FS02), for the same reason.
+ export {
+   type DatedPartAction,
+   type DatedPartStatus,
+@@ -47,8 +48,11 @@ export {
+ // flag (`forceLogFlag`, `setLogFlagClock`) are reached through `@erp/db/testing` only.
+ export {
+   AUDIT_LOG_SOURCE,
++  AUDIT_PART_ROWS_MAX,
+   AUDIT_TABLES,
++  type AuditPartRowsOptions,
+   type AuditTable,
++  auditPartRows,
+   type DatedPartsReport,
+   type DatedPartsTableReport,
+   type DatedPartsWarning,
+diff --git a/packages/db/src/logs.ts b/packages/db/src/logs.ts
+index 4ae910fa..50181bf4 100644
+--- a/packages/db/src/logs.ts
++++ b/packages/db/src/logs.ts
+@@ -231,6 +231,49 @@ export async function outboxRow(
+   return null;
+ }
+ 
++// ---------- the audit rows of one part (T11FS02, for the archive copy of design 2.16) ----------
++
++/** The bounds and page of `auditPartRows`. */
++export interface AuditPartRowsOptions {
++  /** The first id of the range (included): a part's `lowerId` of `datedPartsStatus`. */
++  lowerId: string;
++  /** The end of the range (excluded): a part's `upperId`. */
++  upperId: string;
++  /** Only rows after this id (the last id of the previous page). */
++  afterId?: string;
++  /** At most this many rows, 1 to 10,000. */
++  limit: number;
++}
++
++/** The most rows one page of `auditPartRows` reads. */
++export const AUDIT_PART_ROWS_MAX = 10_000;
++
++const PART_ROWS = (after: boolean) =>
++  `select ${columns(AUDIT_COLUMNS, 'a')} from tenant.audit_log_v2 a
++    where a.tenant_id = $1::uuid and a.id >= $2::uuid and a.id < $3::uuid${after ? ' and a.id > $5::uuid' : ''}
++    order by a.id limit $4::int`;
++
++/**
++ * One page of the rows of `tenant.audit_log_v2` of the transaction's tenant with `lowerId <= id <
++ * upperId`, after `afterId` when given, in id order, at most `limit`, with the columns of the audit
++ * log. Only v2: an archive of a part must hold exactly that part's rows, and the old table is not
++ * cut into parts. `tx` is a tenant transaction (`getTenantDb(id, 'admin').read`); row-level
++ * security keeps it to that tenant too.
++ */
++export async function auditPartRows(tx: LogTx, options: AuditPartRowsOptions): Promise<Row[]> {
++  const lowerId = uuidOf(options.lowerId, 'auditPartRows: lowerId');
++  const upperId = uuidOf(options.upperId, 'auditPartRows: upperId');
++  const { limit, afterId } = options;
++  if (!Number.isInteger(limit) || limit < 1 || limit > AUDIT_PART_ROWS_MAX) {
++    throw new RangeError(
++      `auditPartRows: limit must be a whole number from 1 to ${AUDIT_PART_ROWS_MAX}`,
++    );
++  }
++  const params: unknown[] = [tx.tenantId, lowerId, upperId, limit];
++  if (afterId !== undefined) params.push(uuidOf(afterId, 'auditPartRows: afterId'));
++  return tx.query(PART_ROWS(afterId !== undefined), params);
++}
++
+ /** What `updateOutboxRow` sets; at least one. */
+ export interface OutboxRowSet {
+   /** `processed_at` = now, unless the row is processed already (its time stays). */
+diff --git a/packages/db/test/lifecycle/archive-drop.slow.test.ts b/packages/db/test/lifecycle/archive-drop.slow.test.ts
+new file mode 100644
+index 00000000..ec2cf048
+--- /dev/null
++++ b/packages/db/test/lifecycle/archive-drop.slow.test.ts
+@@ -0,0 +1,355 @@
++// T11FS02: the drop of an archived month, `dropArchivedPartOn` on an owner connection, on one
++// scratch database (docs/design/part-11.md 2.16 as the "T11F plan" line of docs/DECISIONS.md
++// changes it: an owner run, no `tenant_fn.dated_part_drop`). The owner run with `from` 16 months
++// back makes the old month parts of `tenant.audit_log_v2`; rows of tenants with ids of those
++// months are planted as the migrator with each tenant set. Exact counts drop the part and leave
++// the parent and every other part as they were; a wrong count, an orphan tenant and a missing
++// tenant refuse with `unexpected_rows` and leave the part attached, forced and with every row; a
++// refused lock on the part or on the parent leaves it the same way (`lock_timeout`), and a lock
++// freed before the third try lets the drop through; a part of 12 months ago is `too_recent`; the
++// default part and an outbox day are `not_archive_part`; an `erp_admin` connection is
++// `owner_required`; a malformed `expected` is `invalid_expected`. Every case runs on the one
++// scratch database of `../dated/scratch.ts`, in order.
++import type postgres from 'postgres';
++import { beforeAll, describe, expect, it } from 'vitest';
++import {
++  DatedPartsError,
++  dropArchivedPartOn,
++  maintainDatedPartsOn,
++} from '../../src/dated-parts.ts';
++import { newId } from '../../src/id.ts';
++import { dayName, expectAllForced, idAt } from '../dated/parts-support.ts';
++import { SCRATCH_TIMEOUT_MS, type ScratchDb, scratchDatabases } from '../dated/scratch.ts';
++
++const dbs = scratchDatabases('erp_t11f_drop_');
++const TENANT_A = newId();
++const TENANT_B = newId();
++const TENANT_C = newId();
++const TENANT_D = newId();
++const LOCK_CASE_MS = 30_000;
++
++let db: ScratchDb;
++let mig: postgres.Sql;
++let now: Date;
++
++const monthStart = (k: number) =>
++  new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + k, 1));
++const monthName = (k: number) => {
++  const t = monthStart(k);
++  return `tenant_time.audit_log_v2_y${t.getUTCFullYear()}m${String(t.getUTCMonth() + 1).padStart(2, '0')}`;
++};
++/** The tenth day of month `k`, noon: well inside its part. */
++const inMonth = (k: number) => new Date(monthStart(k).getTime() + 9 * 86_400_000 + 43_200_000);
++
++/** Rows of tenant `tenantId` made at `at` (ids of that millisecond), inserted as the migrator. */
++async function plantAudit(tenantId: string, at: Date, count: number): Promise<void> {
++  await mig.begin(async (tx) => {
++    await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
++    await tx.unsafe(
++      `insert into tenant.audit_log_v2 (tenant_id, id, at, action, object_kind, object_id)
++       select $1::uuid, ${idAt('$2::timestamptz')}, $2::timestamptz, 'test.plant', 'test', g::text
++         from generate_series(1, $3::int) g`,
++      [tenantId, at.toISOString(), count],
++    );
++  });
++}
++
++/** The parts attached to `tenant.audit_log_v2` (superuser view). */
++const attached = (): string[] =>
++  db
++    .psql(
++      `select string_agg(c.oid::regclass::text, ',' order by c.relname)
++         from pg_inherits i join pg_class c on c.oid = i.inhrelid
++        where i.inhparent = 'tenant.audit_log_v2'::regclass`,
++    )
++    .split(',');
++
++/** The rows of a part per tenant, `tenant:n` sorted (the superuser sees past row security). */
++const rowsOf = (part: string): string =>
++  db.psql(
++    `select coalesce(string_agg(tenant_id::text || ':' || n, ',' order by tenant_id), '')
++       from (select tenant_id, count(*) as n from ${part} group by tenant_id) s`,
++  );
++
++/** The part is attached, enabled and forced with its one policy, and holds `rows`. */
++async function expectIntact(part: string, rows: string): Promise<void> {
++  expect(attached()).toContain(part);
++  expect(db.psql(`select relforcerowsecurity from pg_class where oid = '${part}'::regclass`)).toBe(
++    't',
++  );
++  expect(rowsOf(part)).toBe(rows);
++  await expectAllForced((text) => mig.unsafe(text) as Promise<unknown[]>);
++}
++
++const counts = (pairs: [string, number][]): string =>
++  pairs
++    .filter(([, n]) => n > 0)
++    .sort(([x], [y]) => (x < y ? -1 : 1))
++    .map(([t, n]) => `${t}:${n}`)
++    .join(',');
++
++/** The refusal of a call, as a `DatedPartsError`. */
++async function refusalOf(p: Promise<unknown>): Promise<DatedPartsError> {
++  const e = await p.then(
++    () => new Error('accepted'),
++    (err: unknown) => err,
++  );
++  expect(e).toBeInstanceOf(DatedPartsError);
++  return e as DatedPartsError;
++}
++
++/**
++ * Runs `during` while another migrator session holds `lock` (a `lock table` statement) in an open
++ * transaction, until `releaseAfterMs` or, when null, until `during` settled.
++ */
++async function holding<T>(
++  lock: string,
++  releaseAfterMs: number | null,
++  during: () => Promise<T>,
++): Promise<T> {
++  const other = db.connect('migrator');
++  let locked: () => void = () => {};
++  let release: () => void = () => {};
++  const ready = new Promise<void>((r) => {
++    locked = r;
++  });
++  const released = new Promise<void>((r) => {
++    release = r;
++  });
++  const holder = other.begin(async (tx) => {
++    await tx.unsafe(lock);
++    locked();
++    await released;
++  });
++  await ready;
++  const timer = releaseAfterMs === null ? null : setTimeout(release, releaseAfterMs);
++  try {
++    return await during();
++  } finally {
++    if (timer) clearTimeout(timer);
++    release();
++    await holder;
++  }
++}
++
++beforeAll(async () => {
++  db = await dbs.createMigrated();
++  mig = db.connect('migrator');
++  const [row] = await mig.unsafe('select now() as now');
++  now = new Date(row?.now as string | Date);
++  await maintainDatedPartsOn(mig, { from: monthStart(-16) });
++  // Month -16: A 3, B 2 (the exact drop). Month -15: A 3, B 2, C 1 (the refusals). Month -14: A 2
++  // (the lock cases). Month -12: A 1 (too recent).
++  await plantAudit(TENANT_A, inMonth(-16), 3);
++  await plantAudit(TENANT_B, inMonth(-16), 2);
++  await plantAudit(TENANT_A, inMonth(-15), 3);
++  await plantAudit(TENANT_B, inMonth(-15), 2);
++  await plantAudit(TENANT_C, inMonth(-15), 1);
++  await plantAudit(TENANT_A, inMonth(-14), 2);
++  await plantAudit(TENANT_A, inMonth(-12), 1);
++}, SCRATCH_TIMEOUT_MS);
++
++describe('dropArchivedPartOn', () => {
++  it('drops a month over 13 months old whose counts are exact; the parent and the other parts stay', async () => {
++    const part = monthName(-16);
++    expect(attached()).toContain(part);
++    const before = attached();
++    const others = before
++      .filter((p) => p !== part)
++      .map((p) => `${p}=${rowsOf(p)}`)
++      .join(' ');
++    // D has no row: an expected 0 matches.
++    const out = await dropArchivedPartOn(mig, {
++      part,
++      expected: { [TENANT_A]: 3, [TENANT_B]: 2, [TENANT_D]: 0 },
++    });
++    expect(out).toEqual({ part, rows: 5 });
++    expect(db.psql(`select to_regclass('${part}') is null`)).toBe('t');
++    expect(db.psql(`select count(*) from pg_class where relname = '${part.split('.')[1]}'`)).toBe(
++      '0',
++    );
++    expect(db.psql(`select to_regclass('tenant.audit_log_v2') is not null`)).toBe('t');
++    expect(attached()).toEqual(before.filter((p) => p !== part));
++    expect(
++      attached()
++        .map((p) => `${p}=${rowsOf(p)}`)
++        .join(' '),
++    ).toBe(others);
++    await expectAllForced((text) => mig.unsafe(text) as Promise<unknown[]>);
++  });
++
++  it('refuses a wrong count, an orphan tenant and a missing tenant with unexpected_rows; the part stays attached, forced and whole', async () => {
++    const part = monthName(-15);
++    const rows = counts([
++      [TENANT_A, 3],
++      [TENANT_B, 2],
++      [TENANT_C, 1],
++    ]);
++    expect(rowsOf(part)).toBe(rows);
++    const cases: [string, Record<string, number>, string][] = [
++      // One wrong count.
++      [
++        'wrong count',
++        { [TENANT_A]: 3, [TENANT_B]: 1, [TENANT_C]: 1 },
++        `${TENANT_B} expected 1, found 2`,
++      ],
++      // C's row is an orphan: the archive does not hold it.
++      ['orphan', { [TENANT_A]: 3, [TENANT_B]: 2 }, `${TENANT_C} expected 0, found 1`],
++      // D is expected with rows the part does not hold.
++      [
++        'missing',
++        { [TENANT_A]: 3, [TENANT_B]: 2, [TENANT_C]: 1, [TENANT_D]: 4 },
++        `${TENANT_D} expected 4, found 0`,
++      ],
++      // Nothing expected at all.
++      ['empty', {}, ''],
++    ];
++    for (const [label, expected, detail] of cases) {
++      const e = await refusalOf(dropArchivedPartOn(mig, { part, expected }));
++      expect(e.code, label).toBe('unexpected_rows');
++      if (detail) expect(e.detail, label).toBe(detail);
++      else expect(e.detail?.split('; ')).toHaveLength(3);
++      await expectIntact(part, rows);
++    }
++    // The detail names tenant ids and counts only.
++    const e = await refusalOf(
++      dropArchivedPartOn(mig, { part, expected: { [TENANT_A]: 1, [TENANT_B]: 2, [TENANT_C]: 1 } }),
++    );
++    expect(e.detail).toMatch(/^[0-9a-f-]{36} expected \d+, found \d+$/);
++  });
++
++  it(
++    'a lock refused on the part or on the parent rolls everything back (lock_timeout) after three tries; a lock freed before the last try lets the drop through',
++    async () => {
++      const part = monthName(-14);
++      const rows = counts([[TENANT_A, 2]]);
++      const expected = { [TENANT_A]: 2 };
++      // The part itself is held: step 1 waits 500 ms, three times, a second apart.
++      const t0 = performance.now();
++      const onPart = await holding(`lock table ${part} in access share mode`, null, () =>
++        refusalOf(dropArchivedPartOn(mig, { part, expected })),
++      );
++      expect(onPart.code).toBe('lock_timeout');
++      expect(performance.now() - t0).toBeGreaterThan(2_000);
++      await expectIntact(part, rows);
++      // Only the parent is held: the count passes, the detach waits at most 150 ms, three times.
++      const t1 = performance.now();
++      const onParent = await holding(
++        'lock table only tenant.audit_log_v2 in access share mode',
++        null,
++        () => refusalOf(dropArchivedPartOn(mig, { part, expected })),
++      );
++      expect(onParent.code).toBe('lock_timeout');
++      // Three tries of at most 150 ms on the parent and two pauses of a second.
++      expect(performance.now() - t1).toBeLessThan(2_000 + 3 * 500);
++      await expectIntact(part, rows);
++      // The parent is freed after 700 ms: the second try drops the part.
++      const out = await holding(
++        'lock table only tenant.audit_log_v2 in access share mode',
++        700,
++        () => dropArchivedPartOn(mig, { part, expected }),
++      );
++      expect(out).toEqual({ part, rows: 2 });
++      expect(attached()).not.toContain(part);
++    },
++    LOCK_CASE_MS,
++  );
++
++  it('refuses a part of 12 months ago with too_recent, and counts from now when given', async () => {
++    const recent = monthName(-12);
++    const e = await refusalOf(
++      dropArchivedPartOn(mig, { part: recent, expected: { [TENANT_A]: 1 } }),
++    );
++    expect(e.code).toBe('too_recent');
++    await expectIntact(recent, counts([[TENANT_A, 1]]));
++    // Month -15 is old enough today, too recent seen from two months ago.
++    const old = monthName(-15);
++    const early = await refusalOf(
++      dropArchivedPartOn(mig, {
++        part: old,
++        expected: { [TENANT_A]: 3, [TENANT_B]: 2, [TENANT_C]: 1 },
++        now: monthStart(-2),
++      }),
++    );
++    expect(early.code).toBe('too_recent');
++    expect(attached()).toContain(old);
++  });
++
++  it('refuses the default part, an outbox day, the parent, an unknown part and a name outside tenant_time with not_archive_part', async () => {
++    const today = `tenant_time.outbox_v2_d${dayName(now)}`;
++    expect(db.psql(`select to_regclass('${today}') is not null`)).toBe('t');
++    for (const part of [
++      'tenant_time.audit_log_v2_default',
++      'tenant_time.outbox_v2_default',
++      today,
++      'tenant.audit_log_v2',
++      'tenant_time.audit_log_v2_y1999m01',
++      'tenant_time."audit_log_v2_default"',
++      'audit_log_v2_default',
++      '',
++    ]) {
++      const e = await refusalOf(dropArchivedPartOn(mig, { part, expected: {} }));
++      expect(e.code, part).toBe('not_archive_part');
++    }
++    expect(attached()).toContain('tenant_time.audit_log_v2_default');
++    expect(db.psql(`select to_regclass('${today}') is not null`)).toBe('t');
++    await expectAllForced((text) => mig.unsafe(text) as Promise<unknown[]>);
++  });
++
++  it('refuses an erp_admin or erp_client connection with owner_required and changes nothing', async () => {
++    const part = monthName(-15);
++    const rows = rowsOf(part);
++    const expected = { [TENANT_A]: 3, [TENANT_B]: 2, [TENANT_C]: 1 };
++    for (const role of ['admin', 'client'] as const) {
++      const conn = db.connect(role);
++      const e = await refusalOf(dropArchivedPartOn(conn, { part, expected }));
++      expect(e.code, role).toBe('owner_required');
++      const bad = await refusalOf(dropArchivedPartOn(conn, { part: 'x', expected }));
++      expect(bad.code, role).toBe('owner_required');
++    }
++    await expectIntact(part, rows);
++  });
++
++  it('refuses a malformed expected with invalid_expected before any work', async () => {
++    const part = monthName(-15);
++    const rows = rowsOf(part);
++    const malformed: unknown[] = [
++      null,
++      undefined,
++      [],
++      [[TENANT_A, 3]],
++      'x',
++      3,
++      new Map([[TENANT_A, 3]]),
++      { [TENANT_A.toUpperCase()]: 3 },
++      { 'not-a-uuid': 3 },
++      { [TENANT_A]: -1 },
++      { [TENANT_A]: 1.5 },
++      { [TENANT_A]: '3' },
++      { [TENANT_A]: Number.NaN },
++      { [TENANT_A]: Number.POSITIVE_INFINITY },
++      { [TENANT_A]: null },
++    ];
++    for (const expected of malformed) {
++      const e = await refusalOf(
++        dropArchivedPartOn(mig, { part, expected: expected as Record<string, number> }),
++      );
++      expect(e.code, JSON.stringify(expected) ?? String(expected)).toBe('invalid_expected');
++    }
++    await expect(
++      dropArchivedPartOn(mig, { part, expected: {}, now: new Date(Number.NaN) }),
++    ).rejects.toBeInstanceOf(TypeError);
++    await expectIntact(part, rows);
++  });
++
++  it('finally drops month -15 once the archive holds exactly its rows', async () => {
++    const part = monthName(-15);
++    const out = await dropArchivedPartOn(mig, {
++      part,
++      expected: { [TENANT_A]: 3, [TENANT_B]: 2, [TENANT_C]: 1 },
++    });
++    expect(out).toEqual({ part, rows: 6 });
++    expect(attached()).not.toContain(part);
++    await expectAllForced((text) => mig.unsafe(text) as Promise<unknown[]>);
++  });
++});
+diff --git a/packages/db/test/lifecycle/audit-part-rows.test.ts b/packages/db/test/lifecycle/audit-part-rows.test.ts
+new file mode 100644
+index 00000000..12b69bf6
+--- /dev/null
++++ b/packages/db/test/lifecycle/audit-part-rows.test.ts
+@@ -0,0 +1,168 @@
++// T11FS02: `auditPartRows`, the page reader of the archive copy (docs/design/part-11.md 2.16), on
++// the first tenant database with this file's own tenants and rows planted in the current month's
++// part of `tenant.audit_log_v2`. It reads `lowerId <= id < upperId` only, pages with `afterId` in
++// id order, at most `limit` (1 to 10,000), only rows of `audit_log_v2` (a row of the old
++// `audit_log` in the range is not read) and only the transaction's tenant.
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { datedPartsStatus } from '../../src/dated-parts.ts';
++import { auditPartRows } from '../../src/logs.ts';
++import { getTenantDb } from '../../src/tenant-db.ts';
++import {
++  createTestTenant,
++  purgeTenant,
++  type TestTenant,
++  tenantDatabases,
++} from '../../src/testing.ts';
++import { inTenant } from '../contract/support.ts';
++import { idAt } from '../dated/parts-support.ts';
++
++const DB = tenantDatabases()[0];
++if (!DB) throw new Error('no tenant database is configured');
++const TARGET = DB.target;
++const HOUR_MS = 3_600_000;
++
++let a: TestTenant;
++let b: TestTenant;
++/** The range read: one hour of the current month's part. */
++let lowerId = '';
++let upperId = '';
++/** A's ids inside the range, sorted. */
++let inside: string[] = [];
++/** A's ids of the old `audit_log` inside the range. */
++let oldIds: string[] = [];
++
++/** Plants `count` audit rows of `tenantId` at `at` into `table`, as the migrator; answers the ids. */
++async function plant(
++  table: 'tenant.audit_log_v2' | 'tenant.audit_log',
++  tenantId: string,
++  at: Date,
++  count: number,
++): Promise<string[]> {
++  const rows = await inTenant(
++    'migrator',
++    TARGET,
++    tenantId,
++    (c) =>
++      c.query<{ id: string }>(
++        `insert into ${table} (tenant_id, id, at, action, object_kind, object_id)
++         select $1::uuid, ${idAt('$2::timestamptz')}, $2::timestamptz, 'test.plant', 'test', g::text
++           from generate_series(1, $3::int) g
++         returning id::text as id`,
++        [tenantId, at.toISOString(), count],
++      ),
++    true,
++  );
++  return rows.map((r) => r.id);
++}
++
++/** The id of the first millisecond of `at` (`tenant_fn.uuid7_floor`). */
++async function floorId(at: Date): Promise<string> {
++  const [row] = await inTenant('migrator', TARGET, null, (c) =>
++    c.query<{ id: string }>(`select tenant_fn.uuid7_floor($1::timestamptz)::text as id`, [
++      at.toISOString(),
++    ]),
++  );
++  return row?.id ?? '';
++}
++
++const read = (tenant: TestTenant, opts: Parameters<typeof auditPartRows>[1]) =>
++  getTenantDb(tenant.tenantId, 'admin').read((tx) => auditPartRows(tx, opts));
++
++beforeAll(async () => {
++  [a, b] = await Promise.all([createTestTenant(), createTestTenant()]);
++  const status = await datedPartsStatus(DB.id);
++  const now = Date.now();
++  const month = status.find(
++    (s) =>
++      s.parent === 'tenant.audit_log_v2' &&
++      s.lowerAt !== null &&
++      s.upperAt !== null &&
++      s.lowerAt.getTime() <= now &&
++      now < s.upperAt.getTime(),
++  );
++  if (!month?.lowerAt) throw new Error('no part of the current month');
++  // One hour from the month's first hour on: in the part and in the past.
++  const lowerAt = new Date(month.lowerAt.getTime() + HOUR_MS);
++  const upperAt = new Date(lowerAt.getTime() + HOUR_MS);
++  [lowerId, upperId] = await Promise.all([floorId(lowerAt), floorId(upperAt)]);
++  const before = new Date(lowerAt.getTime() - 1);
++  const [early, first, second, atUpper, later, , old] = await Promise.all([
++    plant('tenant.audit_log_v2', a.tenantId, before, 2),
++    plant('tenant.audit_log_v2', a.tenantId, lowerAt, 3),
++    plant('tenant.audit_log_v2', a.tenantId, new Date(lowerAt.getTime() + 60_000), 4),
++    plant('tenant.audit_log_v2', a.tenantId, upperAt, 2),
++    plant('tenant.audit_log_v2', a.tenantId, new Date(upperAt.getTime() + 60_000), 1),
++    // Another tenant's rows and old-table rows inside the range are never read.
++    plant('tenant.audit_log_v2', b.tenantId, lowerAt, 3),
++    plant('tenant.audit_log', a.tenantId, new Date(lowerAt.getTime() + 120_000), 2),
++  ]);
++  expect([early, atUpper, later].flat()).toHaveLength(5);
++  inside = [...(first ?? []), ...(second ?? [])].sort();
++  oldIds = old ?? [];
++  expect(oldIds).toHaveLength(2);
++});
++
++afterAll(async () => {
++  await Promise.all([purgeTenant(a.tenantId), purgeTenant(b.tenantId)]);
++});
++
++describe('auditPartRows', () => {
++  it('reads the v2 rows of the tenant with lowerId <= id < upperId, in id order, with the audit columns', async () => {
++    const rows = await read(a, { lowerId, upperId, limit: 100 });
++    expect(rows.map((r) => r.id)).toEqual(inside);
++    expect(Object.keys(rows[0] ?? {})).toEqual([
++      'tenant_id',
++      'id',
++      'at',
++      'actor_user_id',
++      'actor_staff_id',
++      'action',
++      'object_kind',
++      'object_id',
++      'detail',
++      'request_id',
++    ]);
++    for (const r of rows) {
++      expect(r.tenant_id).toBe(a.tenantId);
++      expect(r.action).toBe('test.plant');
++    }
++    // The rows of the old audit_log in the range are not read (only v2).
++    expect(rows.some((r) => oldIds.includes(String(r.id)))).toBe(false);
++    expect(rows).toHaveLength(7);
++  });
++
++  it('pages with afterId and limit', async () => {
++    const pages: string[][] = [];
++    let afterId: string | undefined;
++    for (;;) {
++      const page = await read(a, { lowerId, upperId, afterId, limit: 3 });
++      if (page.length === 0) break;
++      expect(page.length).toBeLessThanOrEqual(3);
++      pages.push(page.map((r) => String(r.id)));
++      afterId = String(page.at(-1)?.id);
++    }
++    expect(pages.map((p) => p.length)).toEqual([3, 3, 1]);
++    expect(pages.flat()).toEqual(inside);
++    const one = await read(a, { lowerId, upperId, limit: 1 });
++    expect(one.map((r) => r.id)).toEqual(inside.slice(0, 1));
++  });
++
++  it('reads no row of another tenant: B sees only its own three', async () => {
++    const rows = await read(b, { lowerId, upperId, limit: 100 });
++    expect(rows).toHaveLength(3);
++    for (const r of rows) expect(r.tenant_id).toBe(b.tenantId);
++    expect(rows.some((r) => inside.includes(String(r.id)))).toBe(false);
++  });
++
++  it('refuses a limit outside 1 to 10,000 and an id that is not a uuid, before reading', async () => {
++    for (const limit of [0, 10_001, 1.5, Number.NaN]) {
++      await expect(read(a, { lowerId, upperId, limit })).rejects.toBeInstanceOf(RangeError);
++    }
++    await expect(read(a, { lowerId: 'x', upperId, limit: 1 })).rejects.toBeInstanceOf(TypeError);
++    await expect(read(a, { lowerId, upperId: '', limit: 1 })).rejects.toBeInstanceOf(TypeError);
++    await expect(read(a, { lowerId, upperId, afterId: "'; --", limit: 1 })).rejects.toBeInstanceOf(
++      TypeError,
++    );
++    expect(await read(a, { lowerId, upperId, limit: 10_000 })).toHaveLength(7);
++  });
++});
+diff --git a/packages/db/test/write-path/exports.test.ts b/packages/db/test/write-path/exports.test.ts
+index 1793682b..01f48d3a 100644
+--- a/packages/db/test/write-path/exports.test.ts
++++ b/packages/db/test/write-path/exports.test.ts
+@@ -33,6 +33,9 @@ const opensTransactions = /\.begin\(|\.unsafe\(|\bpostgres\(|\.reserve\(/;
+ // Every function the entry point exports today.
+ const ENTRY_FUNCTIONS = [
+   'assertSafeDbRole',
++  // T11FS02 (part 11, 2.16): one fixed select of the given transaction's tenant on audit_log_v2;
++  // opens nothing.
++  'auditPartRows',
+   'authDb',
+   // T06AS03 (part 6, 2.2): raises a tenant's feed epoch through one commitChange as the migrator.
+   'bumpFeedEpoch',

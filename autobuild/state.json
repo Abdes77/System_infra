@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-19T02:22:56Z",
   "runner": "01LiNex2ikmPCHiggKKTfgQa",
   "lean": true,
@@ -86,7 +86,8 @@
     "T11FS02a": {
       "status": "todo",
       "attempts": 0,
-      "rescue_child": true
+      "rescue_child": true,
+      "corrected": 1
     }
   },
   "known": [
@@ -112,11 +113,12 @@
   "watchdog": "trig_01C3K8z5caNTwsKi43WA9EbP",
   "runner_started_at": "2026-12-19T02:23:00Z",
   "last_failure": {
-    "id": "T11FS02",
+    "id": "T11FS02a",
     "phase": "build",
-    "attempt": 4,
-    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…e-isolated| packages/server/test/security/F-05-support-billing-portal.test.ts (2 tests) 547ms\n ✓ |browser| packages/blocks/test/form/store-answers.test.tsx (5 tests) 582ms\n ✓ |browser| packages/blocks/test/calendar/print.test.tsx (10 tests) 557ms\n ✓ |browser| packages/blocks/test/form/detail.test.tsx (3 tests) 541ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |browser| apps/admin/src/views/shell.test.tsx (9 tests) 480ms\nstdout | packages/formula/test/speed.test.ts > KF4 speed of the reference plan > evaluates it 10000 times in at most 2500 ms\nKF4 61.3 ms\n\n ✓ |browser| packages/formula/test/speed.test.ts (1 test) 497ms\n   ✓ KF4 speed of the reference plan (1)\n     ✓ evaluates it 10000 times in at most 2500 ms 495ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/db/test/contract/resolve-tenant.test.ts (452 tests) 456ms\nstdout | packages/server-admin/test/cron/parts.test.ts > the hourly look of the cron route > after the drain > the status is read only once the drain has run\ndrain.run {\"kind\":\"staff\",\"databaseId\":\"main\",\"dispatched\":0,\"jobs\":1,\"failed\":0,\"ms\":66}\n\n ✓ |node-isolated| packages/server-admin/test/cron/parts.test.ts (10 tests) 568ms\n ✓ |node-isolated| packages/server-admin/test/credits/apply.test.ts (5 tests) 441ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |browser| packages/runtime/test/render/prefetch.test.tsx (5 tests) 419ms",
-    "log": "autobuild/logs/T11FS02.build.4.log",
-    "at": "2026-12-19T06:05:56Z"
-  }
+    "attempt": 2,
+    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…✓ waits at most START_BLOCKS_WAIT_MS for code that does not come 340ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/config/test/integration/crm-roles.test.ts (5 tests) 325ms\n ✓ |browser| packages/builder/test/access/access.test.tsx (8 tests) 430ms\nstdout | packages/server-admin/test/fleet/tick.test.ts > the admin cron route > runs the tick also without the dispatch URL and answers its summary\nlifecycle.parts {\"database\":\"dbflt3f708876aa\",\"skipped\":\"no admin connection is configured\"}\n\nstdout | packages/server-admin/test/fleet/tick.test.ts > the admin cron route > runs the tick also without the dispatch URL and answers its summary\nlifecycle.parts {\"database\":\"rgflt3f708876aa\",\"skipped\":\"no admin connection is configured\"}\n\n ✓ |node-isolated| packages/server-admin/test/fleet/tick.test.ts (16 tests) 434ms\n ✓ |browser| packages/formula/test/parse.test.ts (32 tests) 393ms\n ✓ |browser| packages/runtime/test/render/prefetch.test.tsx (5 tests) 500ms\n ✓ |node-isolated| packages/permissions/test/policy-vars.test.ts (31 tests) 372ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |browser| packages/ui/test/app-shell-layout.test.tsx (9 tests) 395ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server-admin/test/fleet/procedures.test.ts (9 tests) 433ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />",
+    "log": "autobuild/logs/T11FS02a.build.2.log",
+    "at": "2026-12-19T07:21:35Z"
+  },
+  "reason": "plan change: gate verify replaced by the builder's verify result (owner rule 18 Dec)"
 }

@@ -207,7 +207,7 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "Rescue of T11FS02: its work passed every check of its own, and its attempts ran out only because pnpm verify passed 1,000 s while an orphaned test run of an earlier gate held the CPU (owner rule of 18 December). The builder applies the parked patch unchanged and runs the checks, so sonnet at high; the independent opus-high review of the archive drop (isolation) stays (the spec gave it to Fable: Fable owed).",
+      "why": "Rescue of T11FS02: its work passed every check of its own, and its attempts ran out only because pnpm verify passed 1,000 s while an orphaned test run of an earlier gate held the CPU (owner rule of 18 December). The builder applies the parked patch unchanged and runs the checks, so sonnet at high; the independent opus-high review of the archive drop (isolation) stays (the spec gave it to Fable: Fable owed). The gate does not run pnpm verify again (it passes 1,000 s on this machine only on time): it checks the builder's own foreground pnpm verify result (.tmp/verify/vitest.json, newer than the step base) and runs typecheck, lint and check (owner rule of 18 December 2026; DECISIONS).",
       "depends_on": [
         "T11FS01"
       ],
@@ -216,6 +216,14 @@
         "Q11.73"
       ],
       "checks": [
+        {
+          "cmd": "pnpm typecheck && pnpm lint && pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const cp=require('child_process');const f='.tmp/verify/vitest.json';if(!fs.existsSync(f)){console.error('no '+f+': run pnpm verify once in the foreground before the report');process.exit(1)}const r=JSON.parse(fs.readFileSync(f,'utf8'));const base=Number(cp.execSync('git log -1 --format=%ct').toString())*1000;console.log('builder verify test phase: '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+r.numFailedTestSuites+' failed files, started '+new Date(r.startTime).toISOString());if(!r.success||r.numFailedTests||r.numFailedTestSuites){console.error('the last pnpm verify test phase did not pass');process.exit(1)}if(r.startTime<base){console.error('.tmp/verify/vitest.json is older than the step base: run pnpm verify again');process.exit(1)}\"",
+          "timeout_s": 60
+        },
         {
           "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/db/test/lifecycle/archive-drop.slow.test.ts",
           "timeout_s": 1800
@@ -263,7 +271,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T11FS03",
@@ -272,12 +281,20 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A writer that resumes across processes without writing twice (multipart parts, pending remainder, hash) and link signing are subtle and security-relevant, so opus at high with an opus-high review of the key checks and the signing.",
+      "why": "A writer that resumes across processes without writing twice (multipart parts, pending remainder, hash) and link signing are subtle and security-relevant, so opus at high with an opus-high review of the key checks and the signing. The gate does not run pnpm verify again (it passes 1,000 s on this machine only on time): it checks the builder's own foreground pnpm verify result (.tmp/verify/vitest.json, newer than the step base) and runs typecheck, lint and check (owner rule of 18 December 2026; DECISIONS).",
       "depends_on": [],
       "covers": [
         "Q11.74"
       ],
       "checks": [
+        {
+          "cmd": "pnpm typecheck && pnpm lint && pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const cp=require('child_process');const f='.tmp/verify/vitest.json';if(!fs.existsSync(f)){console.error('no '+f+': run pnpm verify once in the foreground before the report');process.exit(1)}const r=JSON.parse(fs.readFileSync(f,'utf8'));const base=Number(cp.execSync('git log -1 --format=%ct').toString())*1000;console.log('builder verify test phase: '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+r.numFailedTestSuites+' failed files, started '+new Date(r.startTime).toISOString());if(!r.success||r.numFailedTests||r.numFailedTestSuites){console.error('the last pnpm verify test phase did not pass');process.exit(1)}if(r.startTime<base){console.error('.tmp/verify/vitest.json is older than the step base: run pnpm verify again');process.exit(1)}\"",
+          "timeout_s": 60
+        },
         {
           "cmd": "pnpm test packages/server-admin/test/lifecycle/store.test.ts packages/server-admin/test/lifecycle/writer.test.ts packages/server/test/files",
           "timeout_s": 1200
@@ -320,7 +337,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T11FS04",
@@ -329,7 +347,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "medium",
-      "why": "A frame that follows the fleet tick (exemplar in the code) with a lease, fencing and cleanup that its tests pin down, so opus at medium as the spec chose; the lease fencing guards the deletion path, so an opus-high review (raised from the spec at the cost critic's finding).",
+      "why": "A frame that follows the fleet tick (exemplar in the code) with a lease, fencing and cleanup that its tests pin down, so opus at medium as the spec chose; the lease fencing guards the deletion path, so an opus-high review (raised from the spec at the cost critic's finding). The gate does not run pnpm verify again (it passes 1,000 s on this machine only on time): it checks the builder's own foreground pnpm verify result (.tmp/verify/vitest.json, newer than the step base) and runs typecheck, lint and check (owner rule of 18 December 2026; DECISIONS).",
       "depends_on": [
         "T11FS01"
       ],
@@ -337,6 +355,14 @@
         "Q11.75"
       ],
       "checks": [
+        {
+          "cmd": "pnpm typecheck && pnpm lint && pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const cp=require('child_process');const f='.tmp/verify/vitest.json';if(!fs.existsSync(f)){console.error('no '+f+': run pnpm verify once in the foreground before the report');process.exit(1)}const r=JSON.parse(fs.readFileSync(f,'utf8'));const base=Number(cp.execSync('git log -1 --format=%ct').toString())*1000;console.log('builder verify test phase: '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+r.numFailedTestSuites+' failed files, started '+new Date(r.startTime).toISOString());if(!r.success||r.numFailedTests||r.numFailedTestSuites){console.error('the last pnpm verify test phase did not pass');process.exit(1)}if(r.startTime<base){console.error('.tmp/verify/vitest.json is older than the step base: run pnpm verify again');process.exit(1)}\"",
+          "timeout_s": 60
+        },
         {
           "cmd": "pnpm test packages/server-admin/test/lifecycle/tick.test.ts packages/server-admin/test/cron packages/server-admin/test/fleet/tick.test.ts",
           "timeout_s": 900
@@ -379,7 +405,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T11FS05",
@@ -388,7 +415,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The order of a deletion and what a stop at each phase leaves decide whether data is lost or kept, so opus at high; it deletes tenant data, so an independent opus-high review (the spec gave it to Fable: Fable owed).",
+      "why": "The order of a deletion and what a stop at each phase leaves decide whether data is lost or kept, so opus at high; it deletes tenant data, so an independent opus-high review (the spec gave it to Fable: Fable owed). The gate does not run pnpm verify again (it passes 1,000 s on this machine only on time): it checks the builder's own foreground pnpm verify result (.tmp/verify/vitest.json, newer than the step base) and runs typecheck, lint and check (owner rule of 18 December 2026; DECISIONS).",
       "depends_on": [
         "T11FS01",
         "T11FS03",
@@ -399,6 +426,14 @@
         "Q11.77"
       ],
       "checks": [
+        {
+          "cmd": "pnpm typecheck && pnpm lint && pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const cp=require('child_process');const f='.tmp/verify/vitest.json';if(!fs.existsSync(f)){console.error('no '+f+': run pnpm verify once in the foreground before the report');process.exit(1)}const r=JSON.parse(fs.readFileSync(f,'utf8'));const base=Number(cp.execSync('git log -1 --format=%ct').toString())*1000;console.log('builder verify test phase: '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+r.numFailedTestSuites+' failed files, started '+new Date(r.startTime).toISOString());if(!r.success||r.numFailedTests||r.numFailedTestSuites){console.error('the last pnpm verify test phase did not pass');process.exit(1)}if(r.startTime<base){console.error('.tmp/verify/vitest.json is older than the step base: run pnpm verify again');process.exit(1)}\"",
+          "timeout_s": 60
+        },
         {
           "cmd": "pnpm test packages/server-admin/test/lifecycle packages/server-admin/test/export-delete packages/server-admin/test/restore/guards.test.ts packages/api-contract-admin",
           "timeout_s": 1200
@@ -446,7 +481,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T11FS06",
@@ -455,7 +491,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "medium",
-      "why": "A rule-driven hourly job and two procedures on a precise spec with clock-driven tests, so opus at medium as the spec chose; it decides when data is deleted and writes staff settings, so an opus-high review.",
+      "why": "A rule-driven hourly job and two procedures on a precise spec with clock-driven tests, so opus at medium as the spec chose; it decides when data is deleted and writes staff settings, so an opus-high review. The gate does not run pnpm verify again (it passes 1,000 s on this machine only on time): it checks the builder's own foreground pnpm verify result (.tmp/verify/vitest.json, newer than the step base) and runs typecheck, lint and check (owner rule of 18 December 2026; DECISIONS).",
       "depends_on": [
         "T11FS05"
       ],
@@ -464,6 +500,14 @@
         "Q11.79"
       ],
       "checks": [
+        {
+          "cmd": "pnpm typecheck && pnpm lint && pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const cp=require('child_process');const f='.tmp/verify/vitest.json';if(!fs.existsSync(f)){console.error('no '+f+': run pnpm verify once in the foreground before the report');process.exit(1)}const r=JSON.parse(fs.readFileSync(f,'utf8'));const base=Number(cp.execSync('git log -1 --format=%ct').toString())*1000;console.log('builder verify test phase: '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+r.numFailedTestSuites+' failed files, started '+new Date(r.startTime).toISOString());if(!r.success||r.numFailedTests||r.numFailedTestSuites){console.error('the last pnpm verify test phase did not pass');process.exit(1)}if(r.startTime<base){console.error('.tmp/verify/vitest.json is older than the step base: run pnpm verify again');process.exit(1)}\"",
+          "timeout_s": 60
+        },
         {
           "cmd": "pnpm test packages/server-admin/test/lifecycle packages/server-admin/test/tenants packages/server-admin/test/staff-roles packages/api-contract-admin",
           "timeout_s": 1200
@@ -507,7 +551,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T11FS07",
@@ -516,7 +561,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Resumable archive writing across slices, the change of an existing procedure and screen whose browser test must pass unchanged, and the rehearsal that reads the archive need judgment, so opus at high with an opus-high review.",
+      "why": "Resumable archive writing across slices, the change of an existing procedure and screen whose browser test must pass unchanged, and the rehearsal that reads the archive need judgment, so opus at high with an opus-high review. The gate does not run pnpm verify again (it passes 1,000 s on this machine only on time): it checks the builder's own foreground pnpm verify result (.tmp/verify/vitest.json, newer than the step base) and runs typecheck, lint and check (owner rule of 18 December 2026; DECISIONS).",
       "depends_on": [
         "T11FS03",
         "T11FS04"
@@ -525,6 +570,14 @@
         "Q11.80"
       ],
       "checks": [
+        {
+          "cmd": "pnpm typecheck && pnpm lint && pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const cp=require('child_process');const f='.tmp/verify/vitest.json';if(!fs.existsSync(f)){console.error('no '+f+': run pnpm verify once in the foreground before the report');process.exit(1)}const r=JSON.parse(fs.readFileSync(f,'utf8'));const base=Number(cp.execSync('git log -1 --format=%ct').toString())*1000;console.log('builder verify test phase: '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+r.numFailedTestSuites+' failed files, started '+new Date(r.startTime).toISOString());if(!r.success||r.numFailedTests||r.numFailedTestSuites){console.error('the last pnpm verify test phase did not pass');process.exit(1)}if(r.startTime<base){console.error('.tmp/verify/vitest.json is older than the step base: run pnpm verify again');process.exit(1)}\"",
+          "timeout_s": 60
+        },
         {
           "cmd": "pnpm test packages/server-admin/test/lifecycle packages/server-admin/test/export-delete packages/server-admin/test/overrides packages/api-contract-admin",
           "timeout_s": 1200
@@ -576,7 +629,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T11FS08",
@@ -585,7 +639,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "It extends TRST1's security-reviewed Neon client without changing the restore and reads tenant data through a copy with the admin credential, so opus at high (above the spec's medium, because the reuse touches reviewed code); an independent opus-high review (the spec gave it to Fable: Fable owed).",
+      "why": "It extends TRST1's security-reviewed Neon client without changing the restore and reads tenant data through a copy with the admin credential, so opus at high (above the spec's medium, because the reuse touches reviewed code); an independent opus-high review (the spec gave it to Fable: Fable owed). The gate does not run pnpm verify again (it passes 1,000 s on this machine only on time): it checks the builder's own foreground pnpm verify result (.tmp/verify/vitest.json, newer than the step base) and runs typecheck, lint and check (owner rule of 18 December 2026; DECISIONS).",
       "depends_on": [
         "T11FS07"
       ],
@@ -594,6 +648,14 @@
         "Q11.81"
       ],
       "checks": [
+        {
+          "cmd": "pnpm typecheck && pnpm lint && pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const cp=require('child_process');const f='.tmp/verify/vitest.json';if(!fs.existsSync(f)){console.error('no '+f+': run pnpm verify once in the foreground before the report');process.exit(1)}const r=JSON.parse(fs.readFileSync(f,'utf8'));const base=Number(cp.execSync('git log -1 --format=%ct').toString())*1000;console.log('builder verify test phase: '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+r.numFailedTestSuites+' failed files, started '+new Date(r.startTime).toISOString());if(!r.success||r.numFailedTests||r.numFailedTestSuites){console.error('the last pnpm verify test phase did not pass');process.exit(1)}if(r.startTime<base){console.error('.tmp/verify/vitest.json is older than the step base: run pnpm verify again');process.exit(1)}\"",
+          "timeout_s": 60
+        },
         {
           "cmd": "pnpm test packages/server-admin/test/lifecycle packages/server-admin/test/restore/neon.test.ts packages/server-admin/test/restore/source.test.ts",
           "timeout_s": 1200
@@ -644,7 +706,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T11FS09",
@@ -653,7 +716,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Copying a month of every tenant of a database and handing the exact counts to the owner drop across two databases and two roles needs judgment, so opus at high; it archives and drops tenant data, so an independent opus-high review (the spec gave it to Fable: Fable owed).",
+      "why": "Copying a month of every tenant of a database and handing the exact counts to the owner drop across two databases and two roles needs judgment, so opus at high; it archives and drops tenant data, so an independent opus-high review (the spec gave it to Fable: Fable owed). The gate does not run pnpm verify again (it passes 1,000 s on this machine only on time): it checks the builder's own foreground pnpm verify result (.tmp/verify/vitest.json, newer than the step base) and runs typecheck, lint and check (owner rule of 18 December 2026; DECISIONS).",
       "depends_on": [
         "T11FS01",
         "T11FS02a",
@@ -666,6 +729,14 @@
         "Q11.83"
       ],
       "checks": [
+        {
+          "cmd": "pnpm typecheck && pnpm lint && pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const cp=require('child_process');const f='.tmp/verify/vitest.json';if(!fs.existsSync(f)){console.error('no '+f+': run pnpm verify once in the foreground before the report');process.exit(1)}const r=JSON.parse(fs.readFileSync(f,'utf8'));const base=Number(cp.execSync('git log -1 --format=%ct').toString())*1000;console.log('builder verify test phase: '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+r.numFailedTestSuites+' failed files, started '+new Date(r.startTime).toISOString());if(!r.success||r.numFailedTests||r.numFailedTestSuites){console.error('the last pnpm verify test phase did not pass');process.exit(1)}if(r.startTime<base){console.error('.tmp/verify/vitest.json is older than the step base: run pnpm verify again');process.exit(1)}\"",
+          "timeout_s": 60
+        },
         {
           "cmd": "pnpm test packages/server-admin/test/lifecycle packages/db/test/dated",
           "timeout_s": 1200
@@ -715,7 +786,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T11FS10",
@@ -724,7 +796,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "medium",
-      "why": "Six procedures on an exact table with an existing contract pattern and a matrix test that walks the contract, so opus at medium as the spec chose; permissions, so an independent opus-high review (the spec gave it to Fable: Fable owed).",
+      "why": "Six procedures on an exact table with an existing contract pattern and a matrix test that walks the contract, so opus at medium as the spec chose; permissions, so an independent opus-high review (the spec gave it to Fable: Fable owed). The gate does not run pnpm verify again (it passes 1,000 s on this machine only on time): it checks the builder's own foreground pnpm verify result (.tmp/verify/vitest.json, newer than the step base) and runs typecheck, lint and check (owner rule of 18 December 2026; DECISIONS).",
       "depends_on": [
         "T11FS05",
         "T11FS06",
@@ -736,6 +808,14 @@
         "Q11.84"
       ],
       "checks": [
+        {
+          "cmd": "pnpm typecheck && pnpm lint && pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const cp=require('child_process');const f='.tmp/verify/vitest.json';if(!fs.existsSync(f)){console.error('no '+f+': run pnpm verify once in the foreground before the report');process.exit(1)}const r=JSON.parse(fs.readFileSync(f,'utf8'));const base=Number(cp.execSync('git log -1 --format=%ct').toString())*1000;console.log('builder verify test phase: '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+r.numFailedTestSuites+' failed files, started '+new Date(r.startTime).toISOString());if(!r.success||r.numFailedTests||r.numFailedTestSuites){console.error('the last pnpm verify test phase did not pass');process.exit(1)}if(r.startTime<base){console.error('.tmp/verify/vitest.json is older than the step base: run pnpm verify again');process.exit(1)}\"",
+          "timeout_s": 60
+        },
         {
           "cmd": "pnpm test packages/server-admin/test/lifecycle packages/server-admin/test/staff-roles packages/server-admin/test/overrides packages/server-admin/test/gate packages/api-contract-admin",
           "timeout_s": 1200
@@ -781,7 +861,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T11FS11",
@@ -790,7 +871,7 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Five rules that follow the HOWTO recipe and an exemplar file exactly, two of them on an existing report, proven by their own tests and the fleet text test, so sonnet at medium; no review of its own, its diff is read by the independent review of T11FS13.",
+      "why": "Five rules that follow the HOWTO recipe and an exemplar file exactly, two of them on an existing report, proven by their own tests and the fleet text test, so sonnet at medium; no review of its own, its diff is read by the independent review of T11FS13. The gate does not run pnpm verify again (it passes 1,000 s on this machine only on time): it checks the builder's own foreground pnpm verify result (.tmp/verify/vitest.json, newer than the step base) and runs typecheck, lint and check (owner rule of 18 December 2026; DECISIONS).",
       "depends_on": [
         "T11FS05",
         "T11FS06",
@@ -802,6 +883,14 @@
         "Q11.86"
       ],
       "checks": [
+        {
+          "cmd": "pnpm typecheck && pnpm lint && pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const cp=require('child_process');const f='.tmp/verify/vitest.json';if(!fs.existsSync(f)){console.error('no '+f+': run pnpm verify once in the foreground before the report');process.exit(1)}const r=JSON.parse(fs.readFileSync(f,'utf8'));const base=Number(cp.execSync('git log -1 --format=%ct').toString())*1000;console.log('builder verify test phase: '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+r.numFailedTestSuites+' failed files, started '+new Date(r.startTime).toISOString());if(!r.success||r.numFailedTests||r.numFailedTestSuites){console.error('the last pnpm verify test phase did not pass');process.exit(1)}if(r.startTime<base){console.error('.tmp/verify/vitest.json is older than the step base: run pnpm verify again');process.exit(1)}\"",
+          "timeout_s": 60
+        },
         {
           "cmd": "pnpm test packages/server-admin/test/lifecycle/alert-rules.test.ts packages/server-admin/test/fleet",
           "timeout_s": 1200
@@ -844,7 +933,8 @@
         "packages/server-admin/src/fleet/alerts.ts",
         "packages/server-admin/test/fleet"
       ],
-      "review": null
+      "review": null,
+      "skip_verify": true
     },
     {
       "id": "T11FS12",
@@ -853,7 +943,7 @@
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "Finding what the earlier steps missed across deletion, export, archive and links needs judgment, so opus at high with an opus-high review of the cases and any fix.",
+      "why": "Finding what the earlier steps missed across deletion, export, archive and links needs judgment, so opus at high with an opus-high review of the cases and any fix. The gate does not run pnpm verify again (it passes 1,000 s on this machine only on time): it checks the builder's own foreground pnpm verify result (.tmp/verify/vitest.json, newer than the step base) and runs typecheck, lint and check (owner rule of 18 December 2026; DECISIONS).",
       "depends_on": [
         "T11FS01",
         "T11FS02a",
@@ -871,6 +961,14 @@
         "Q11.87"
       ],
       "checks": [
+        {
+          "cmd": "pnpm typecheck && pnpm lint && pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const cp=require('child_process');const f='.tmp/verify/vitest.json';if(!fs.existsSync(f)){console.error('no '+f+': run pnpm verify once in the foreground before the report');process.exit(1)}const r=JSON.parse(fs.readFileSync(f,'utf8'));const base=Number(cp.execSync('git log -1 --format=%ct').toString())*1000;console.log('builder verify test phase: '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+r.numFailedTestSuites+' failed files, started '+new Date(r.startTime).toISOString());if(!r.success||r.numFailedTests||r.numFailedTestSuites){console.error('the last pnpm verify test phase did not pass');process.exit(1)}if(r.startTime<base){console.error('.tmp/verify/vitest.json is older than the step base: run pnpm verify again');process.exit(1)}\"",
+          "timeout_s": 60
+        },
         {
           "cmd": "pnpm test packages/server/test/isolation/lifecycle.test.ts packages/server/test/isolation/fleet.test.ts packages/db/test/isolation-probe.test.ts",
           "timeout_s": 1200
@@ -913,7 +1011,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T11FS13",
@@ -922,7 +1021,7 @@
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "Seams between the tick, the operations, the stores, the branch stand-in and the owner drop, judged across the track, so opus at high; it may change deletion, export and permission code, and T11FS11 had no review, so an independent opus-high review of both diffs (added to the spec at the cost critic's finding).",
+      "why": "Seams between the tick, the operations, the stores, the branch stand-in and the owner drop, judged across the track, so opus at high; it may change deletion, export and permission code, and T11FS11 had no review, so an independent opus-high review of both diffs (added to the spec at the cost critic's finding). The gate does not run pnpm verify again (it passes 1,000 s on this machine only on time): it checks the builder's own foreground pnpm verify result (.tmp/verify/vitest.json, newer than the step base) and runs typecheck, lint and check (owner rule of 18 December 2026; DECISIONS).",
       "depends_on": [
         "T11FS05",
         "T11FS06",
@@ -944,6 +1043,14 @@
         "Q11.83"
       ],
       "checks": [
+        {
+          "cmd": "pnpm typecheck && pnpm lint && pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const cp=require('child_process');const f='.tmp/verify/vitest.json';if(!fs.existsSync(f)){console.error('no '+f+': run pnpm verify once in the foreground before the report');process.exit(1)}const r=JSON.parse(fs.readFileSync(f,'utf8'));const base=Number(cp.execSync('git log -1 --format=%ct').toString())*1000;console.log('builder verify test phase: '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+r.numFailedTestSuites+' failed files, started '+new Date(r.startTime).toISOString());if(!r.success||r.numFailedTests||r.numFailedTestSuites){console.error('the last pnpm verify test phase did not pass');process.exit(1)}if(r.startTime<base){console.error('.tmp/verify/vitest.json is older than the step base: run pnpm verify again');process.exit(1)}\"",
+          "timeout_s": 60
+        },
         {
           "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server-admin/test/lifecycle/stack.slow.test.ts",
           "timeout_s": 1800
@@ -991,7 +1098,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T11FS14",
@@ -1000,7 +1108,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Extending the long rehearsal tool with seeding, an owner drop under load and an honest save-wait measurement needs judgment, so opus at high; product code is protected (a defect ends BLOCKED for a reviewed step) and the rehearsal itself is the check, so no review, as the spec chose for the measurements.",
+      "why": "Extending the long rehearsal tool with seeding, an owner drop under load and an honest save-wait measurement needs judgment, so opus at high; product code is protected (a defect ends BLOCKED for a reviewed step) and the rehearsal itself is the check, so no review, as the spec chose for the measurements. The gate does not run pnpm verify again (it passes 1,000 s on this machine only on time): it checks the builder's own foreground pnpm verify result (.tmp/verify/vitest.json, newer than the step base) and runs typecheck, lint and check (owner rule of 18 December 2026; DECISIONS).",
       "depends_on": [
         "T11FS09",
         "T11FS13"
@@ -1009,6 +1117,14 @@
         "Q11.89"
       ],
       "checks": [
+        {
+          "cmd": "pnpm typecheck && pnpm lint && pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const cp=require('child_process');const f='.tmp/verify/vitest.json';if(!fs.existsSync(f)){console.error('no '+f+': run pnpm verify once in the foreground before the report');process.exit(1)}const r=JSON.parse(fs.readFileSync(f,'utf8'));const base=Number(cp.execSync('git log -1 --format=%ct').toString())*1000;console.log('builder verify test phase: '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+r.numFailedTestSuites+' failed files, started '+new Date(r.startTime).toISOString());if(!r.success||r.numFailedTests||r.numFailedTestSuites){console.error('the last pnpm verify test phase did not pass');process.exit(1)}if(r.startTime<base){console.error('.tmp/verify/vitest.json is older than the step base: run pnpm verify again');process.exit(1)}\"",
+          "timeout_s": 60
+        },
         {
           "cmd": "pnpm test tools/rehearse",
           "timeout_s": 900
@@ -1054,7 +1170,8 @@
         "apps",
         "templates"
       ],
-      "review": null
+      "review": null,
+      "skip_verify": true
     },
     {
       "id": "T11FS15a",
@@ -1063,7 +1180,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Measuring list speed beside a deletion and the slice time and memory of an export honestly needs judgment, so opus at high; product code is protected and the measurement runs once as its check, so no review, as the spec chose for the measurements; a missed target after one confirming rerun ends BLOCKED.",
+      "why": "Measuring list speed beside a deletion and the slice time and memory of an export honestly needs judgment, so opus at high; product code is protected and the measurement runs once as its check, so no review, as the spec chose for the measurements; a missed target after one confirming rerun ends BLOCKED. The gate does not run pnpm verify again (it passes 1,000 s on this machine only on time): it checks the builder's own foreground pnpm verify result (.tmp/verify/vitest.json, newer than the step base) and runs typecheck, lint and check (owner rule of 18 December 2026; DECISIONS).",
       "depends_on": [
         "T11FS05",
         "T11FS07",
@@ -1074,6 +1191,14 @@
         "Q11.89"
       ],
       "checks": [
+        {
+          "cmd": "pnpm typecheck && pnpm lint && pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const cp=require('child_process');const f='.tmp/verify/vitest.json';if(!fs.existsSync(f)){console.error('no '+f+': run pnpm verify once in the foreground before the report');process.exit(1)}const r=JSON.parse(fs.readFileSync(f,'utf8'));const base=Number(cp.execSync('git log -1 --format=%ct').toString())*1000;console.log('builder verify test phase: '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+r.numFailedTestSuites+' failed files, started '+new Date(r.startTime).toISOString());if(!r.success||r.numFailedTests||r.numFailedTestSuites){console.error('the last pnpm verify test phase did not pass');process.exit(1)}if(r.startTime<base){console.error('.tmp/verify/vitest.json is older than the step base: run pnpm verify again');process.exit(1)}\"",
+          "timeout_s": 60
+        },
         {
           "cmd": "pnpm test tools/kpi/test",
           "timeout_s": 900
@@ -1116,7 +1241,8 @@
         "templates",
         "tools/accept"
       ],
-      "review": null
+      "review": null,
+      "skip_verify": true
     },
     {
       "id": "T11FS15b",
@@ -1125,7 +1251,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "medium",
-      "why": "Measured timeouts and the arithmetic of the two caps, with a fallback that changes the gate data set only by a recorded rule, are mostly mechanical but must be judged against the CHAIN rule, so opus at medium; the cap, minPassed and sum checks prove it, so no review.",
+      "why": "Measured timeouts and the arithmetic of the two caps, with a fallback that changes the gate data set only by a recorded rule, are mostly mechanical but must be judged against the CHAIN rule, so opus at medium; the cap, minPassed and sum checks prove it, so no review. The gate does not run pnpm verify again (it passes 1,000 s on this machine only on time): it checks the builder's own foreground pnpm verify result (.tmp/verify/vitest.json, newer than the step base) and runs typecheck, lint and check (owner rule of 18 December 2026; DECISIONS).",
       "depends_on": [
         "T11FS15a"
       ],
@@ -1133,6 +1259,14 @@
         "Q11.89"
       ],
       "checks": [
+        {
+          "cmd": "pnpm typecheck && pnpm lint && pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const cp=require('child_process');const f='.tmp/verify/vitest.json';if(!fs.existsSync(f)){console.error('no '+f+': run pnpm verify once in the foreground before the report');process.exit(1)}const r=JSON.parse(fs.readFileSync(f,'utf8'));const base=Number(cp.execSync('git log -1 --format=%ct').toString())*1000;console.log('builder verify test phase: '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+r.numFailedTestSuites+' failed files, started '+new Date(r.startTime).toISOString());if(!r.success||r.numFailedTests||r.numFailedTestSuites){console.error('the last pnpm verify test phase did not pass');process.exit(1)}if(r.startTime<base){console.error('.tmp/verify/vitest.json is older than the step base: run pnpm verify again');process.exit(1)}\"",
+          "timeout_s": 60
+        },
         {
           "cmd": "pnpm accept:run --only kpi:lifecycle,lifecycle:slow --strict",
           "timeout_s": 7200
@@ -1176,7 +1310,8 @@
         "tools/accept/test",
         "tools/perf"
       ],
-      "review": null
+      "review": null,
+      "skip_verify": true
     },
     {
       "id": "T11FS16",
@@ -1260,7 +1395,7 @@
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Added sections that describe what the earlier steps built, from their reports and the code; the repository checks on documents and the gate checks prove the shape, so sonnet at medium with no review.",
+      "why": "Added sections that describe what the earlier steps built, from their reports and the code; the repository checks on documents and the gate checks prove the shape, so sonnet at medium with no review. The gate does not run pnpm verify again (it passes 1,000 s on this machine only on time): it checks the builder's own foreground pnpm verify result (.tmp/verify/vitest.json, newer than the step base) and runs typecheck, lint and check (owner rule of 18 December 2026; DECISIONS).",
       "depends_on": [
         "T11FS16"
       ],
@@ -1269,6 +1404,14 @@
         "Q11.90"
       ],
       "checks": [
+        {
+          "cmd": "pnpm typecheck && pnpm lint && pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const cp=require('child_process');const f='.tmp/verify/vitest.json';if(!fs.existsSync(f)){console.error('no '+f+': run pnpm verify once in the foreground before the report');process.exit(1)}const r=JSON.parse(fs.readFileSync(f,'utf8'));const base=Number(cp.execSync('git log -1 --format=%ct').toString())*1000;console.log('builder verify test phase: '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+r.numFailedTestSuites+' failed files, started '+new Date(r.startTime).toISOString());if(!r.success||r.numFailedTests||r.numFailedTestSuites){console.error('the last pnpm verify test phase did not pass');process.exit(1)}if(r.startTime<base){console.error('.tmp/verify/vitest.json is older than the step base: run pnpm verify again');process.exit(1)}\"",
+          "timeout_s": 60
+        },
         {
           "cmd": "pnpm check",
           "timeout_s": 900
@@ -1319,7 +1462,8 @@
         "autobuild/UI_DEFERRED.md",
         "autobuild/FABLE_OWED.md"
       ],
-      "review": null
+      "review": null,
+      "skip_verify": true
     }
   ]
 }
