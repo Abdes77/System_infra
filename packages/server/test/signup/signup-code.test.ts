@@ -1,8 +1,10 @@
 // The code store of the card-less trial (step T06BS07b, review): what `auth.verification` holds for
 // a signup's code (its hash, never the code; the attempts; the expiry), that an expired code is
 // refused without counting, that parallel guesses are counted one by one under the row's lock, and
-// the network-address hash `signup_mark_trial` counts by.
+// the network-address hash `signup_mark_trial` counts by; and that the signup codes share one
+// count per address with the sign-in codes and the codes that set a password.
 import { createHash, createHmac } from 'node:crypto';
+import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { describe, expect, it } from 'vitest';
@@ -13,6 +15,12 @@ import {
   sendSignupCode,
 } from '../../src/auth/index.ts';
 import { authSecret, CODE_SECONDS } from '../../src/auth/instance.ts';
+import {
+  CODES_PER_ADDRESS,
+  limitCodeRequests,
+  PASSWORD_CODE_PATH,
+  SEND_CODE_PATH,
+} from '../../src/auth/rate-limit.ts';
 import { unique } from './support.ts';
 
 const rowsOf = (signupId: string) =>
@@ -84,6 +92,67 @@ describe('the signup code store', () => {
     const { signupId, code } = await sent();
     expect(await checkSignupCode(signupId, ` ${code}x`)).toBe('wrong');
     expect(await checkSignupCode(signupId, code)).toBe('ok');
+  });
+});
+
+describe('the count of codes per address', () => {
+  /** The before hook's check of a sign-in code or a password code for `email`, as the host sends it. */
+  const askCode = (path: string, email: string) =>
+    limitCodeRequests(
+      {
+        path,
+        body: { email },
+        headers: new Headers({ 'x-forwarded-for': `198.18.${Math.floor(Math.random() * 250)}.9` }),
+      },
+      authDb(),
+      'auth',
+    );
+  const signupCode = async (email: string) => {
+    const mailed: string[] = [];
+    const outcome = await sendSignupCode(newId(), email, {
+      sendCode: async (_email, c) => {
+        mailed.push(c);
+      },
+    });
+    return { outcome, mailed: mailed.length };
+  };
+  const counter = (email: string) =>
+    withConn('migrator', 'platform', (c) =>
+      c.query(`select value from auth.verification where identifier = $1`, [
+        `rate-limit:otp-email:${email}`,
+      ]),
+    ) as Promise<{ value: string }[]>;
+
+  it('signup codes, sign-in codes and password codes share the five an hour of one address', async () => {
+    expect(CODES_PER_ADDRESS).toEqual({ window: 3600, max: 5 });
+    const email = `${unique('shared-codes')}@example.test`;
+    await askCode(SEND_CODE_PATH, email);
+    await askCode(SEND_CODE_PATH, email);
+    await askCode(PASSWORD_CODE_PATH, email);
+    expect(await signupCode(email)).toEqual({ outcome: 'sent', mailed: 1 });
+    // Another spelling of the same address counts against the same key.
+    expect(await signupCode(`  ${email.toUpperCase()} `)).toEqual({ outcome: 'sent', mailed: 1 });
+    expect(await counter(email)).toEqual([{ value: '5' }]);
+    // The sixth code of any kind is refused, and a signup code refused is not mailed.
+    expect(await signupCode(email)).toEqual({ outcome: 'limited', mailed: 0 });
+    await expect(askCode(SEND_CODE_PATH, email)).rejects.toMatchObject({
+      statusCode: 429,
+      message: expect.stringMatching(/too many sign-in codes/),
+    });
+    await expect(askCode(PASSWORD_CODE_PATH, email)).rejects.toMatchObject({ statusCode: 429 });
+  });
+
+  it('five signup codes leave no sign-in code for the address within the hour', async () => {
+    const email = `${unique('shared-signup')}@example.test`;
+    for (let i = 0; i < CODES_PER_ADDRESS.max; i += 1) {
+      expect((await signupCode(email)).outcome).toBe('sent');
+    }
+    await expect(askCode(SEND_CODE_PATH, email)).rejects.toMatchObject({ statusCode: 429 });
+    await expect(askCode(PASSWORD_CODE_PATH, email)).rejects.toMatchObject({ statusCode: 429 });
+    // Another address keeps its own count.
+    await expect(
+      askCode(SEND_CODE_PATH, `${unique('shared-other')}@example.test`),
+    ).resolves.toBeUndefined();
   });
 });
 

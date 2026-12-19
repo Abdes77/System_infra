@@ -181,9 +181,27 @@ describe('a card-less trial', () => {
     const status = await call(who, 'signup.status', { signupId: out.signupId });
     const host = `${subdomain}.${DOMAIN}`;
     expect(status.data).toMatchObject({ status: 'provisioned', host });
-    expect((status.data as { handoffUrl: string }).handoffUrl).toContain(
-      '/api/handoff/redeem?token=',
-    );
+    const handoffUrl = (status.data as { handoffUrl: string }).handoffUrl;
+    expect(handoffUrl).toContain('/api/handoff/redeem?token=');
+    // The hand-off is main's `signin_handoff_create` with the founder's proof, as for a paid
+    // signup: it carries the email code the founder signed in with, and redeeming it opens a
+    // session on the workspace.
+    const url = new URL(handoffUrl);
+    const token = url.searchParams.get('token') ?? '';
+    const [ticket] = (await withConn('migrator', 'platform', (c) =>
+      c.query('select methods from platform.handoffs where token_hash = $1', [
+        createHash('sha256').update(token).digest('hex'),
+      ]),
+    )) as { methods: string[] | null }[];
+    expect(ticket?.methods).toEqual(['email-code']);
+    const redeemed = await testApp().as(null, host).get(`${url.pathname}${url.search}`);
+    expect(redeemed.status).toBe(302);
+    const cookie = redeemed.headers
+      .getSetCookie()
+      .map((c) => c.split(';')[0])
+      .join('; ');
+    const handedOff = await testApp().as({ cookie, userId: who.userId, host }, host).call('me.get');
+    expect(handedOff.status).toBe(200);
     const me = await testApp()
       .as(await signInAs(who.email, host), host)
       .call('me.get');
