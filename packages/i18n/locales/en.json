@@ -21,7 +21,8 @@
         "compact-dark-topbar": "Compact dark, top bar",
         "vanyre": "Vanyre"
       }
-    }
+    },
+    "brand": "Vanyre"
   },
   "auth": {
     "signIn": "Sign in",
@@ -1494,7 +1495,7 @@
       }
     },
     "shell": {
-      "brand": "Admin",
+      "brand": "Staff",
       "signOut": "Sign out",
       "toggleSidebar": "Toggle sidebar"
     },
@@ -2212,6 +2213,30 @@
       "fromBaseUrl": "From the base URL",
       "empty": "No connector types are registered.",
       "failed": "The connector types could not be loaded. Try again."
+    },
+    "plans": "Plans",
+    "plansPage": {
+      "title": "Plans",
+      "intro": "Every workspace gets the features of its plan. Give a feature to a plan and the workspaces on it, new ones included, get the module within a minute.",
+      "failed": "The plans could not be loaded.",
+      "empty": "No plans yet.",
+      "name": "Name",
+      "key": "Key",
+      "status": "Status",
+      "features": "Features",
+      "tenants": "Workspaces",
+      "statusValue": {
+        "active": "Active",
+        "retired": "Retired"
+      },
+      "notFound": "This plan does not exist.",
+      "back": "All plans",
+      "planIntro_one": "{{count}} workspace is on this plan. A workspace's own override of a feature wins over the plan.",
+      "planIntro_other": "{{count}} workspaces are on this plan. A workspace's own override of a feature wins over the plan.",
+      "saveFailed": "The change was not saved. Try again.",
+      "readOnly": "You can read the plans; changing them needs the permission to write plans.",
+      "feature": "Feature",
+      "onPlan": "On the plan"
     }
   },
   "emails": {

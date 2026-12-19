@@ -24,3 +24,21 @@ export function BrandMark({ className }: { className?: string }) {
     </svg>
   );
 }
+
+/**
+ * The platform's lockup: the symbol and the wordmark beside it (BRIEF.md section 4.3: the name in
+ * weight 700, letter-spacing -0.035em, the symbol as tall as in the owner's mockup 27, 1.2 times the font size, a gap of about a
+ * quarter of its width). `name` is the platform's name from the catalog. Shown where the platform
+ * speaks for itself (the staff console); a workspace keeps its own name beside the symbol.
+ */
+export function BrandWordmark({ name, className }: { name: string; className?: string }) {
+  return (
+    <span
+      data-slot="brand-wordmark"
+      className={cn('inline-flex min-w-0 items-center gap-[0.5em]', className)}
+    >
+      <BrandMark className="h-[1.2em] w-auto" />
+      <span className="truncate font-bold tracking-[-0.035em]">{name}</span>
+    </span>
+  );
+}

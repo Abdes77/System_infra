@@ -279,3 +279,32 @@ describe('the app host shows the platform default', () => {
     });
   }
 });
+
+describe('a workspace whose branding cannot be read shows the platform default', () => {
+  it('reads /api/design/default when branding.get is refused (a shut workspace)', async () => {
+    fake.api.branding.get.mockReset().mockRejectedValue(new Error('TENANT_LOCKED'));
+    fake.answers.platform = 'compact-dark-topbar';
+    const app = await mountApp();
+    await vi.waitFor(() => expect(el.getAttribute('data-design')).toBe('compact-dark-topbar'));
+    expect(el.classList.contains('dark')).toBe(true);
+    expect(fake.fetched).toContain('/api/design/default');
+    expect(app.host.textContent).not.toBe('');
+  });
+
+  it('keeps default when the platform answer is refused as well', async () => {
+    fake.api.branding.get.mockReset().mockRejectedValue(new Error('TENANT_LOCKED'));
+    fake.answers.platform = 'refused';
+    const app = await mountApp();
+    await vi.waitFor(() => expect(app.host.textContent).not.toBe(''));
+    expect(el.getAttribute('data-design')).toBe('default');
+    expect(inlineVariables()).toEqual([]);
+  });
+
+  it('does not read the platform default while the branding answers', async () => {
+    fake.answers.branding = 'compact-dark-topbar';
+    const app = await mountApp();
+    await vi.waitFor(() => expect(el.getAttribute('data-design')).toBe('compact-dark-topbar'));
+    expect(fake.fetched).not.toContain('/api/design/default');
+    expect(app.shell()).not.toBeNull();
+  });
+});
