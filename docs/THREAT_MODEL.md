@@ -348,6 +348,23 @@ the step that owns the behaviour, named in the proof column.
 | PD-8 (T20E; CF-2 and CF-8 of T01AS23 extended) | the six functions in the client role's surface: SQL run as `erp_client` calls `portal_domain_resolve`, `portal_domain_request`, `portal_domain_activate`, `portal_domain_check_record`, `portal_domain_deactivate` and `portal_domain_due` with another tenant's id or name, or shadows a type in `pg_temp` | CF-2 extended: `portal_domain_resolve` answers for an active name what `resolve_host` answers for a public workspace address, nothing for a pending one; CF-8 extended: the other five are keyed by the tenant id passed, and with B's id none reaches a row of A (`HOSTNAME_TAKEN`, `DOMAIN_NOT_FOUND`, an empty list; A's rows unchanged); no grant on the table; each `security definer`, owned by `erp_migrator`, `pg_temp` last, types qualified, no dynamic SQL, never overloaded; F-02 stays closed; deleting tenant A removes A's portal names and keeps B's | admitted as CF-8: with a tenant id, such SQL lists that tenant's portal names, requests, activates without the DNS proof, records failures for, or deletes them (a pending name activated without proof still serves nothing until its DNS points at the portal), and learns by `HOSTNAME_TAKEN` whether any tenant holds a name | `portal-domains.test.ts` ("T20E: the six functions as erp_client with B's id reach no row of A…"), `packages/server/test/isolation/client-functions.test.ts` ("CF-1", "CF-2 admitted", "CF-8 admitted" cases), `packages/db/test/portal-domains.test.ts` ("the functions and their grants"), `packages/server/test/security/F-02-branding-set.test.ts`, `packages/server-admin/test/export-delete/export-delete.test.ts` ("exports and deletes the portal names of the tenant (T20ES01) and keeps those of B") |
 | PD-9 (T20E) | the reserved name `portal` becomes a workspace subdomain, so `portal.<tenant domain>` (the parent of the default portal hosts) belongs to a tenant | `portal` is in `platform.reserved_subdomains` and `RESERVED_SUBDOMAINS`; `signup.start`, `signup_create` and `provision_tenant` refuse it and its look-alikes (`p0rtal`, `porta1`, `por-tal`; the folding of migration `0125`); the guard of migration `2002` refuses a database where a tenant has it | none known | `portal-domains.test.ts` ("T20E: the reserved name portal and its look-alikes…"), `packages/db/test/portal-domains.test.ts` ("the reserved subdomain portal") |
 
+Residual risks of the custom portal domains, accepted (the independent review of T20ES04): the
+residual-risk cells of rows PD-1, PD-2, PD-3, PD-6, PD-7 and PD-8. Apart from what CF-8 already
+admits (PD-8: SQL run as `erp_client` with a tenant id acts on that tenant's portal names), none
+of them gives one tenant's data to another tenant. Two of them were named by the step reviews:
+
+- The removal at the hosting is by name alone (PD-2). A removal, expiry or deactivation of A's
+  name can race B's new request for the same name. The worst outcome is that B's registration is
+  taken off the portal project, and B's name does not verify until B requests it again
+  (availability only).
+- A session deletion can fail after the platform row has changed, and nothing retries it (PD-3).
+  This holds for the removal's, the expiry's and the 48-hour deactivation's deletion, and for an
+  activation's `commitChange`. After one such failure the sessions stay, but they cannot be used:
+  the name resolves to no tenant, or to a tenant whose database does not hold them. The one
+  exception is another process whose cache still maps the name to A (PD-6): there they work for
+  at most 30 s. The sessions work again on the name only after a second failed write, the
+  activation's, and then only until their `expires_at`.
+
 ## What is accepted
 
 - F-01: the owner decided on 7 December 2026 to fix it before launch, changing the frozen

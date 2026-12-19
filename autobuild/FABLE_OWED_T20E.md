@@ -12,3 +12,4 @@ closing this file moves to `autobuild/archive/T20E/FABLE_OWED.md` and its lines 
 | T20ES02 | independent review of the custom-host resolution, the host-bound portal session read and tenancy §6.4 (done on Opus at high; closed by the owner's timing rule) | 28ce221c and the review commit |
 | T20ES03a | independent review of `portalDomains.*`, the hosting project split, the unavailable rule and session removal on remove and activation (done on Opus at high; closed by the owner's timing rule) | 40c04a18 and the review commit |
 | T20ES03b | independent review of the job's portal path, expiry and 48-hour deactivation with session removal (done on Opus at high; closed by the owner's timing rule) | c01fe906 and the review commit |
+| T20ES04 | independent security review of the whole track and of migration 2003 (`provision_tenant` with the hostname lock) and tenancy §3 (done on Opus at high; closed by the owner's timing rule) | 4e9c7ab7 and the review commit |
