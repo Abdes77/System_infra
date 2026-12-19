@@ -221,6 +221,10 @@ are **done by Claude at go-live with the stored key**, not by you, except where 
    switch `files.attachments` on before this is done (item 12.T03-2).
    - Confirm: `pnpm test:live files` (item 9.T03-1) shows the EICAR test file blocked.
 
+2.T05-1 (from T05S16, track T05) **Google sign-in.** In Google Cloud: a project, the OAuth consent screen (external, the platform's name and logo, the authorised domain `vanyretechnologies.com`), an OAuth client of type web application with the redirect address `https://app.vanyretechnologies.com/api/auth/callback/google`. Publish the consent screen. Result: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (item 5.T05-1). The provider id of the built code is `google` (library fact L9 held, `docs/research/sign-in-methods.md`), so the address above is the right one.
+   - Confirm: item 9.T05-1 passes.
+2.T05-2 (from T05S16, track T05) **Microsoft sign-in.** In Microsoft Entra: an app registration for accounts in any organisational directory and personal Microsoft accounts; redirect address (web) `https://app.vanyretechnologies.com/api/auth/callback/microsoft`; under token configuration add the optional ID-token claims `email`, `verified_primary_email` and `verified_secondary_email`; a client secret (note its end date and renew it before); publisher verification. Result: `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` (item 5.T05-1).
+   - Confirm: item 9.T05-2 passes.
 2.T19A-1 (from T19AS13, track T19A) **Cloudflare account with Workers for Platforms** for staff scripts (decision
    018). Open a Cloudflare account, subscribe to Workers for Platforms (about $25 a month) and create the dispatch
    namespace `erp-scripts` (item 9.T19A-2 deploys into it). Yes to spend: owner.
@@ -330,6 +334,7 @@ explains each one in one line. Make each secret fresh, for example with
      your Swedish registration and set the tax behaviour of the price to "exclusive". Checkout
      now asks for automatic tax (item 1.9); the live check of item 9.2 shows whether Stripe accepts
      the session with your settings.
+   - (from T06B, design section 8, row T06B, Stripe account) For each plan create a price with lookup key = plan key; switch off Stripe's own emails for failed payments (ours are sent); check the four calls against Stripe's API: `subscription_data[trial_period_days]`, `POST /v1/subscriptions/:id`, `POST /v1/invoices/create_preview`, `DELETE /v1/subscriptions/:id`. The build checked them only against the types of the installed `stripe` SDK 23.2.0 (`autobuild/reports/T06BS05.md`: all four match; the invoice line fields read by the preview follow the 2025 shape `line.parent.subscription_item_details.proration`; Stripe's own pages could not be reached from the build machine). Deleting a tenant now cancels its subscriptions itself, so the old manual item 12.8 is gone.
 5.4 (from S085) **Cron secret.** Vercel sends `Authorization: Bearer <CRON_SECRET>` on its own
    when the project variable `CRON_SECRET` is set; the route accepts that form (and
    `x-cron-secret`) and Vercel's `GET`. Only the client project has the every-minute cron; a
@@ -403,6 +408,9 @@ explains each one in one line. Make each secret fresh, for example with
    worker's environment to a public page that describes the crawler (who runs it, how to ask for exclusion). When
    set, the crawler's user agent is `VanyreBot/1.0 (+<url>)`. The crawl works without it.
 
+5.T05-1 (from T05S16, track T05) **Variables of the sign-in methods**, in the client project: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (item 2.T05-1), `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` (item 2.T05-2) and `SIGNIN_METHODS` (item 12.T05-1). Never set `GOOGLE_OIDC_DISCOVERY_URL` or `MICROSOFT_AUTHORITY` on a hosted project: they are for the local stand-in `tools/idp-mock` only, and the API refuses to start with them outside a local environment. Without `SIGNIN_METHODS` the sign-in stays as before (emailed code only).
+   - Confirm: after the redeploy, `/api/health` answers 200 and `GET /api/signin/options` on the platform address lists the methods you named.
+
 ## 6. First migration, seed and first deployment
 
 6.1 (from S085, Claude Code) **First migration**, before the first deploy, from a computer with this
@@ -426,6 +434,11 @@ explains each one in one line. Make each secret fresh, for example with
 6.5 (T02A) After the first deployment that contains the job workers, run `pnpm jobs:rebuild` once, and `pnpm jobs:rebuild --staff` once, so that events written before it are delivered (`docs/RUNBOOK.md`, "Rebuild the job queue").
    - Confirm: each ends with `jobs:rebuild ok`, and Operations shows no waiting pointer a minute later.
 6.6 (T02B) **Move the records to the split tables.** After each deployment run `pnpm db:online` once the old build has stopped. Confirm: `pnpm db:storage status` prints `default split` and no tenant in `legacy` or `copying`. (`docs/RUNBOOK.md`, "Move the records to the split tables after a release".)
+6.T11A-1 (T11A) **Switch the audit log to the dated tables.** After the release of part 11's dated logs, once the old build has stopped, run `pnpm db:online` on the hosted database (it flips the logs, waits a minute and copies the audit log). Confirm: `pnpm db:logs status` prints `v2` for every database and `mismatched 0`. (`docs/RUNBOOK.md`, "Dated logs: the switch after a release and the daily parts (track T11A)".)
+6.T11A-2 (T11A) **Schedule the owner run of the dated parts daily.** On the hosting platform's scheduler, or any scheduler that can hold the direct `erp_migrator` URLs (item 3.2), run once a day
+   `MIGRATOR_PLATFORM_DATABASE_URL=<direct erp_migrator URL> MIGRATOR_TENANT_DATABASE_URL=<direct erp_migrator URL> pnpm db:parts`
+   (add `MIGRATOR_TENANT_DATABASE_URL_<ID>` for each further tenant database). Never put these URLs into a hosting project of the apps. Every release's `pnpm db:migrate` already tops the parts up; the daily run is the safety net for long gaps between releases and drops expired outbox days (`docs/DECISIONS.md`, "Final build, track T11A").
+   - Confirm: the output lists the parts it made or `nothing to do` for each database, and the admin cron logs no `lifecycle.parts` warning (`docs/RUNBOOK.md`, "Dated parts: the hourly warnings").
 6.T04-1 (from T04S26, part 4) **The configuration storage steps.** After the release of part 4
    is live (migrations first, then the deploy), run
    `MIGRATOR_PLATFORM_DATABASE_URL=<direct erp_migrator URL> MIGRATOR_TENANT_DATABASE_URL=<direct erp_migrator URL> pnpm db:online`
@@ -671,6 +684,21 @@ Each needs an account from item 2. The commands run from a computer with the rep
    samples. The build could only show them through the local stand-in, not the real renderer.
    - Confirm: you looked at each file and say which layout is wrong (a cut line, a wrong order,
      Arabic not joined or not right to left), or that none is.
+9.T05-1 (from T05S13, track T05) **Live Google sign-in check.** Needs the Google OAuth client of item 2
+   (redirect address `https://app.vanyretechnologies.com/api/auth/callback/google`). Set
+   `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (and `LIVE_APP_DOMAIN` if the platform's domain is not
+   `vanyretechnologies.com`), then run `pnpm test:live signin-google`: Google must accept our authorize
+   address, and a token request with a made-up code must be answered `invalid_grant`, not
+   `invalid_client`. Skipped in the build because no Google client exists.
+   - Confirm: the command passes.
+9.T05-2 (from T05S13, track T05) **Live Microsoft sign-in check.** Needs the Microsoft Entra app
+   registration of item 2 (redirect address `https://app.vanyretechnologies.com/api/auth/callback/microsoft`).
+   Set `MICROSOFT_CLIENT_ID` and `MICROSOFT_CLIENT_SECRET` (and `LIVE_APP_DOMAIN` if the platform's
+   domain is not `vanyretechnologies.com`), then run `pnpm test:live signin-microsoft`: Microsoft must
+   accept our authorize address, and a token request with a made-up code must be answered
+   `invalid_grant`, not `invalid_client`. Skipped in the build because no app registration exists.
+   - Confirm: the command passes. Then sign in once by hand with each (Google and Microsoft), and
+     once with a passkey on a phone and on a laptop.
 
 ## 10. CI workflow
 
@@ -741,6 +769,10 @@ runs no online steps.
    are tested.
    - Confirm: you know these screens come after your mockups.
 
+11.T05-1 (from T05S16, track T05) **Changing `AUTH_SECRET` signs everyone out and makes every authenticator unusable.** The authenticator secrets are encrypted with it. Change it only if it leaked, and announce it first (`docs/RUNBOOK.md`, "Switch sign-in methods on, and what a secret or domain change breaks").
+   - Confirm: you know this before touching the variable.
+11.T05-2 (from T05S16, track T05) **Changing `APP_DOMAIN` makes every passkey unusable.** A passkey is bound to `app.<APP_DOMAIN>`. People then sign in with the emailed code or a password and add a passkey again.
+   - Confirm: you know this before changing the domain.
 11.T09D-1 (from T09DS02, track T09D) **Check the oRPC OpenAPI packages.** Check `@orpc/openapi` and `@orpc/zod` (version, licence, the default route of a procedure without `.route()`) against the oRPC documentation. The build read the installed 1.17.3 packages (both MIT; `dist` of `@orpc/openapi`: `POST` and `/<group>/<name>` by default) but could not reach the documentation.
    - Confirm: the documentation agrees, or the difference is written down.
 
@@ -786,13 +818,6 @@ runs no online steps.
    workspace) can only be measured on real signups, from the three funnel events (signup
    started, payment completed, workspace first opened) recorded per tenant. Check it after the
    first weeks.
-12.8 (from S075) **Cancel the Stripe subscription of a deleted tenant.** Deleting a tenant
-   (`tenants.delete`) removes its data and its sign-in rows but cancels nothing at Stripe. Each
-   time a tenant is deleted, cancel its subscription (and delete or keep its customer, as the
-   accounts team decides) in the Stripe dashboard. The ids are in the archive the staff exported
-   first (`auth/organization.jsonl` holds `stripe_customer_id`, `auth/subscriptions.jsonl` holds
-   each `stripe_subscription_id`) and in the `platform.staff_audit` row of the deletion
-   (`action = 'tenants.delete'`, `detail.stripeCustomerId` and `detail.stripeSubscriptionIds`).
 12.9 **One timed restore on the hosted database.** Follow `docs/RUNBOOK.md` once against the real
    Neon project and time it against the 4-hour target (`docs/REQUIREMENTS.md` section 8). Check
    that the Neon plan keeps enough history to restore to any minute (the 5-minute target).
@@ -907,6 +932,8 @@ runs no online steps.
    The timeline block and its composer are not built yet (`autobuild/UI_DEFERRED.md`), so until then
    comments are reachable over the API only.
    - Confirm: a customer with the key calls `comments.list` on a record they can open and gets an answer; one without it gets `NOT_FOUND`.
+12.T05-1 (from T05S16, track T05) **Switch the sign-in methods on.** Set `SIGNIN_METHODS=password,passkey,totp,google,microsoft` in the client project (item 5.T05-1), redeploy, then give tenant number one the feature keys `signin.methods` and `signin.policy` in the admin app, try every method (item 9.T05-1, 9.T05-2, and a passkey on a phone and a laptop), then add the keys to the plans that should have them. New keys start off. Never remove `totp` from `SIGNIN_METHODS` afterwards once anyone has enrolled (`docs/RUNBOOK.md`).
+   - Confirm: you signed in with each method on tenant number one; the sign-in screens themselves wait for your mockups (`autobuild/UI_DEFERRED.md`, track T05 rows), so use the API routes until then.
 
 - Before live updates are switched on: run `pnpm kpi:feed --gate` against staging, then add `changes.feed` to the plans in the admin app (Plans).
 
@@ -952,3 +979,13 @@ subdomain) are from memory: **not verified**, the build reaches only npm and Git
    code email.
    - Confirm: the test passes and the email arrives.
 - [x] Step T20AS17 (documents) was closed at track closing as done: its documents were re-applied from autobuild/failed/T20AS17.patch; every document check passed and `pnpm verify` exited 0 (950-1010 s on the build machine, over the 900 s step gate only; owner rule of 18 December 2026).
+
+## AI adapter, EU route, evaluation (track T13C)
+
+- Check MODEL_PRICES in packages/server/src/ai/prices.ts against https://platform.claude.com/docs/en/about-claude/pricing (cache read and write) with the first live evaluation (T13C).
+- [ ] Autobuild could not build step T13CS10 "Acceptance of track T13C: browser suite untouched, no migration, reviews applied, owner rules, adapter checks, suites, evaluation set, accept:run, K3 to K7 not worse": its builder reported BLOCKED again after a rescue. # T13CS10 report: acceptance of track T13C (attempt 3) Brief: autobuild/steps/T13CS10.md. Its partial work is saved as autobuild/failed/T13CS10.patch (apply with "git apply").
+  - T13C closing (18 December 2026): the acceptance commands of T13CS10 were run after the two merges of main instead: `pnpm verify` exit 0 (975–1,026 s on the 4-CPU build container, main's own suite runs ~1,090 s there), `pnpm test:e2e` 184 passed, test:a11y 29 passed, check:selftest, frozen and e2e-gate reviewed, K1 0 leaks, K2 100 %, KX1/KX2 100 %, K3/K5/K6/K7 not worse (`autobuild/archive/T13C/reports/`). Open only: verify under 1,000 s on this machine size.
+
+T13C (AI adapter, EU route, evaluation):
+- After 5.5 (AI key): run `pnpm ai:eval --task chat --live --models default --efforts high,medium --repeat 3` and commit the report under `docs/ai-eval/`; then `pnpm test:live` (the AI live tests).
+- For a customer that needs EU-only AI: enable Claude models on Amazon Bedrock in eu-central-1, create an access key limited to `bedrock:InvokeModel`, set `AI_BEDROCK_REGION`, `AI_BEDROCK_MODEL`, `AI_BEDROCK_ACCESS_KEY_ID`, `AI_BEDROCK_SECRET_ACCESS_KEY` (and, optional, `AI_BEDROCK_FALLBACK_MODEL`), run `pnpm test:live` (the Bedrock case), then switch `ai.route_eu` on for that tenant.

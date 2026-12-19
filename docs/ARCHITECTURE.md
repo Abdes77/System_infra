@@ -651,6 +651,11 @@ login) and `GET /api/handoff/redeem` (host). `apps/client/server/index.ts` adds 
 module, `GET /api/branding/colors` (the colours of the host's tenant for the sign-in page,
 because `branding.get` carries none). Anything else under `/api` is `404`. Static files and the
 start page are served by the host; `index.html` is never cached.
+(Part 5, step T05S06, added the host-stage route `GET /api/signin/options`
+(`packages/server/src/routes/signin.ts`, no session): the methods the host's sign-in page offers,
+its second factor and "Stay signed in", whether an authenticator is deployed, the platform address,
+the workspace of the host (on the platform address the one `?workspace=<host>` names, with its
+accepted methods) and whether the browser has no, an enrolment-only or a full session there.)
 (Part 4 added the host-stage route `GET /api/manifest.webmanifest`, the file kind `app_icon`
 and the cache of resolved configurations: section "Part 4 (track T04): one app per role".)
 (Track T19W added the option `workspace` of `createApp`: section "Staff workspace host (track T19W)".)
@@ -1602,6 +1607,34 @@ fields tagged off the device, which the server answers as `offDevice` per type; 
 reads the tenant's mode (`tenant.device_settings`, else `device`; `memory` for a support session
 or a preview). Every id of the index is re-checked through `getMany` of the caller's own store.
 
+### Offline queue engine (track T21A)
+
+The engine that keeps a user's changes made without a connection and decides what to send, and when, once the connection is back. Design: `docs/design/part-21.md` (2.10 to 2.14, 4.1). It lives in `packages/runtime/src/offline/` and is exported from `@erp/runtime` (one line in `packages/runtime/src/index.ts`). It is not mounted anywhere yet.
+
+Modules and their main names:
+
+- `types.ts`, `memory-storage.ts`: `QueueItem`, `SendOutcome` and the other types; `QueueStorage` (the one interface the queue writes through); `memoryQueueStorage` (for tests and the model); `queueItemBytes`.
+- `queue.ts`: `createOfflineQueue(storage, options)` with `enqueue`, `next`, `markSending`, `settle`, `resolveConflict`, `discard`, `retry`, `counts`, `subscribe`. `errors.ts`: `QueueFullError`, `QueueRecordGoneError`; `texts.ts`: `OFFLINE_QUEUE_TEXT` (catalog keys, no English copy in the code).
+- `classify.ts`: `classify` turns a thrown answer into an outcome. `backoff.ts`: the one definition of the back-off steps.
+- `replay.ts`: `createReplayer` sends the queue's items one at a time. `connection.ts`: `createConnection` (`online`, `weak`, `offline`, with probes).
+- `overlay.ts`: `pendingView`, `overlayList`, `overlayRecord`, `overlayLabels` lay the waiting changes over server answers. `local.ts`: `answerList`, `answerRecord`, `answerLabels` answer from rows kept on the device, with the same filter and order as the server.
+
+Multi-tab contract: storage first. Every operation reads the storage, decides, writes at most once, and only then updates its memory; operations run one at a time, and a write that fails leaves the queue as it was. Only one tab may replay; the Web Lock that makes sure of it comes with T21C. One queue reads and writes only the items of its own tenant and user.
+
+What it reuses, never a second copy: `applyPatch` and `placeRow` of `packages/runtime/src/data/optimistic.ts`; `endedWithoutAnswer` and `toDataError` of `packages/runtime/src/data/errors.ts`; `evaluate`, `fieldValue` and `order` of `@erp/records/expr`.
+
+Existing files the track touched, and why:
+
+- `packages/runtime/src/data/optimistic.ts`: `placeRow` taken out of `insertRow`, which behaves as before.
+- `packages/runtime/src/data/errors.ts` and `RuntimeDataProvider.tsx`: `endedWithoutAnswer` moved to `errors.ts`; the provider imports and re-exports it.
+- `packages/records/src/expr/index.ts` and `packages/records/src/model/index.ts`: added exports (`fieldValue`, `order`, `LIST_LIMIT_DEFAULT`).
+- `packages/i18n/src/init.ts` and `packages/i18n/test/i18n.test.ts`: the namespace `offlineQueue`; its texts are in `packages/i18n/locales/en.json` and the generated `ar-XB.json`.
+- `packages/runtime/src/index.ts` (the export line) and `.env.example` (`OFFLINE_MODEL_SEED` of the reference model).
+
+Corrections to design 4.1 as built: the queue's type parameter is as in the code; `enqueue` answers `null` when a remove cancels an unsent create; `SendOutcome` is in `types.ts`, so the queue does not import `classify.ts`; `next(now, { ignoreBackoff })` lets the replayer take an item in back-off when the connection returns; `markSending` answers the item it marked, or `null` when another tab did; `send(item, signal)` gets an `AbortSignal` for the 20-second time-out; `onSettled(item, outcome)` is called after every final outcome.
+
+What it does not do yet: no IndexedDB storage (sealed, encrypted), no API calls (the sender and `verifyCreate` are given to the replayer), no check of the signed-in profile before a send, not mounted in the app. The views `ChangesView` and `OfflineStatus` are deferred (`autobuild/UI_DEFERRED.md`, row T21A). All of that is T21C. Tests: `packages/runtime/test/offline`, with a reference model and a fake server.
+
 ## 10. API contracts
 
 `packages/config/src/features.ts` lists every feature key (`FEATURES`, re-exported by
@@ -1626,9 +1659,9 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 
 | Group | Procedures |
 | --- | --- |
-| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `stage`, `readOnlyAt`, `shutAt`, `support`, `inbox`, `approvals`) |
+| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `stage`, `readOnlyAt`, `shutAt`, `state`, `trialEndsAt`, `support`, `signIn`, `inbox`, `approvals`) |
 | `tenants` (scope `app`) | `mine`, `handoff` (`mine` lists `id`, `name`, `subdomain` and `host` of each active workspace of the user) |
-| `signup` (scope `app`) | `start`, `status` |
+| `signup` (scope `app`) | `start`, `verify`, `status` |
 | `branding` (scope `public`) | `get` (`name`, `logoUrl`; the colours come from `GET /api/branding/colors`, §4) |
 | `config` | `resolved` |
 | `records` | `list`, `get`, `totals`, `labels`, `create`, `update`, `remove` |
@@ -1655,6 +1688,9 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `offline` (feature `offline.use`, lock-exempt) | `deviceRevoke` (the caller's own device, or any device of the tenant with `manageMembers`; else `NOT_FOUND`) |
 | `members` (grant `manageMembers`) | `list`, `invite`, `revokeInvitation`, `remove`, `setRoles` |
 | `staffAccess` (grant `manageMembers`) | `list` (each support sign-in of staff into the workspace, newest first: `id`, `staffName`, `userId`, `userName`, `startedAt`, `expiresAt`; `cursor?`, `limit?` 1 to 100, default 50; rows of `tenant.staff_access`, written before the support session exists) |
+| `signin` (feature `signin.policy`, grant `manageMembers`) | `policyGet`, `policySet` (the tenant's sign-in policy, `tenant.signin_policy`, docs/design/part-05.md 4.6: `policyGet` gives the stored row or the default, `isDefault`, `version` 0 without a row and `available`; `policySet` needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, the stored `version`, else `CONFLICT`, and a policy nobody is locked out by, else `VALIDATION` `no_method`, `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits` or `own_session`; `dryRun` counts the sessions it would end; otherwise one `commitChange`, event `signin.policy_changed`, then `applyPolicy` ends the tenant's sessions that fail it and shortens the others, the caller's kept, and the outbox handler applies it again) |
+| `signin` (grant `manageMembers`, lock-exempt) | `sessionsEnd` (`userId`; `NOT_FOUND` for a person who is no member of this tenant; an audit row `signin.sessions_ended`, then `signin_sessions_end_in_tenant` ends that member's sessions of this tenant only) |
+| `signin` (scope `app`) | `account`, `devices`, `deviceEnd`, `devicesEndOthers` (the caller's own credentials and devices on the platform address, docs/design/part-05.md 4.6, always by the session's own user id: `account` gives the address, the deployed methods, `password`, `authenticator`, the linked `providers`, the `passkeys` (id, name, created, device type, backed up) and `fresh`, read only through `packages/server/src/auth/account.ts` and the keyed functions of the library's adapter; `devices` lists `signin_sessions_of_user` by id with `current`; `deviceEnd` answers `ended: false` for a session that is not the caller's; `devicesEndOthers` keeps this session and support sessions; no answer holds a token, key or secret) |
 | `org` (feature `org.units`) | `unitsList`, `groupsList` (any member; `memberIds` only for `manageMembers`) |
 | `org` (feature `org.units`, grant `manageMembers`) | `unitSave`, `membershipGet`, `membershipSet`, `groupSave`, `groupMembersSet` |
 | `builder` (feature `builder`; grants by procedure, design part 4, 4.5: `draftGet`, `versions` any of the five `config.*` keys, `draftApply` any of the four edit keys and then per operation, `draftDiscard`, `publish`, `rollback` `config.publish`) | `draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` |
@@ -1664,7 +1700,8 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `notifications` (feature `notifications.inbox`, grant `customize`) | `defaultsGet`, `defaultsSet` (the workspace defaults per kind, the kind's own default where none is set; `locked` makes them apply to everyone) |
 | `push` (feature `notifications.push`) | `subscribe`, `unsubscribe` (the caller's own devices only; an endpoint is stored only on a host of `PUSH_HOSTS` whose addresses are public, else `VALIDATION` code `push_host`, and only with the VAPID variables set, else `push_off`; an endpoint another member registered moves to the caller; a support session is refused with `FORBIDDEN`) |
 | `comments` (feature `records.comments`) | `list`, `create`, `edit`, `remove` (only when the record store's `get` answers the record for the caller, else `NOT_FOUND`; `edit` by the author, `remove` by the author or grant `customize`; a support session writes nothing) |
-| `billing` (lock-exempt) | `status`, `portal` |
+| `billing` (lock-exempt) | `status`, `portal`, `checkout` |
+| `billing` (lock-exempt, feature `billing.self_service`) | `plans`, `preview`, `change` |
 | `changes` (feature `changes.feed`, no grant) | `since` (track T06A, docs/design/part-06.md 2.2, 2.5, 4.1: `{ cursor }`, at most 120 characters; answers `cursor`, `reset`, `all`, `types` (per record type the caller may read, the changed ids `getMany` of the caller's own store returned, at most 200, with `partial`), `subjects`, `permissionsVersion`, `configVersion` and `pollSeconds`; `packages/server/src/feed/`) |
 | `connections` (feature `connectors.core`, grant `config.edit.workflows`) | `types`, `list`, `create`, `update`, `remove`, `test`, `calls` |
 | `connections` (feature `connectors.oauth`, grant `config.edit.workflows`) | `oauth.start`, `oauth.status` (track TOAU, TOAUS04: `oauth.start` takes `connectionId` and answers `{ url }`, the vendor's authorize URL with PKCE S256 and a one-time state whose SHA-256 alone is stored in `platform.oauth_states` with the verifier, the starter and the request's host sealed for that hash; `NOT_FOUND` for no connection of the tenant, `VALIDATION` at `connectionId`: `oauth_off`, `oauth_flow`, `connector_off` (also `connectors.core` or the connector's own key off), `connection_disabled`, `oauth_not_configured`, `secrets_unavailable`, `oauth_state_limit`; `oauth.status` answers `oauth`, `flow`, `connected`, `expiresAt`, `scopes`, `connectedAt`, `refreshedAt`, `refreshFailedAt`, `refreshFailedCode`, never a token) |
@@ -1806,6 +1843,12 @@ added, the events (`offline.settings_changed`, `offline.device_enrolled`, `offli
   organization's `metadata` (`{host}`), confirmed with `resolve_host`. The URL carries no port;
   the local picker keeps the scheme and port of the page it runs on. A refused redemption
   (also a token of another tenant) spends the token.
+  Since part 5 (T05S05) the hand-off is made by `signin_handoff_create` and carries the
+  calling session's `methods`, `authenticated_at` and stay-signed-in choice; it is made for a
+  member or for a person with an open invitation for their verified address, takes an optional
+  `host` (must be the tenant's) and `next` (followed only when a safe path), and the tenant host
+  accepts it only within its sign-in policy and limits (`handoffRefusal` in
+  `packages/server/src/auth/handoff.ts`); the new session keeps the carried sign-in time.
 - Staff instance (`packages/server-admin/src/auth`): separate tables (`staff`), secret
   `ADMIN_AUTH_SECRET`, cookie `erp_admin`, 12-hour sessions, email code followed by a
   mandatory authenticator-app code. The admin API accepts a session only if it comes from
@@ -1840,6 +1883,8 @@ added, the events (`offline.settings_changed`, `offline.device_enrolled`, `offli
   is no session. The event emails the tenant's admins (§5), and members holding `manageMembers`
   read the list at `/settings/staff-access` (`staffAccess.list`, §10). A support session must name
   its hand-off, which opens one session only (§3, T01AS23).
+- Every sign-in method (track T05: password, authenticator, passkey, Google, Microsoft, the tenant's policy, the session rule and the carried hand-off proof) is described in the section "Every sign-in method (track T05)" at the end of this document; where it differs from the statements above, that section is the built state.
+
 - Sessions on the staff workspace host (track T19W): a session issued there records the workspace host in `auth.session.host` and is accepted only there; see section "Staff workspace host (track T19W)".
 
 ## 12. Billing, plans, usage, funnel
@@ -5005,6 +5050,119 @@ This section supersedes the "about three minutes" row of `pnpm verify` in the co
 - **`tools/test/under-load.mjs`.** Runs one named test again and again while typecheck, lint, check and the whole vitest suite run beside it, and counts a run only when the test passes in under 5,000 ms (KVSP3); tests in `tools/test/under-load.test.ts`.
 - **The licence check's engine.** `tools/checks/licences.mjs` reads every installed package from one `pnpm ls -r --depth Infinity --parseable` pass and follows `dependencies`, optional dependencies and peers from each workspace project (the proof is in `docs/DECISIONS.md`, TVSPS03); results are cached in `node_modules/.cache/erp-licences`.
 
+## Every sign-in method (track T05)
+
+Design: `docs/design/part-05.md`; library facts: `docs/research/sign-in-methods.md`; threat model:
+`docs/THREAT_MODEL.md`, "Sign-in methods (track T05)". Everything below is the code as built; where
+a library fact failed, the fallback is named. Section 11 above describes the older shape; this section
+replaces its statements where they differ.
+
+**Switches.**
+
+- `SIGNIN_METHODS` (environment): a comma list of `password`, `passkey`, `totp`, `google`,
+  `microsoft`. Unset or empty: the deployment is dormant and sign-in is the emailed code only, as
+  before. An unknown name throws (`deployedMethods`, `signin-methods.ts`); `google` or `microsoft` without
+  both client id and secret is dropped with a warning; `assertSigninConfig` (`signin-providers.ts`)
+  also warns at start-up when `SIGNIN_METHODS` is set without `totp`; the
+  local-only settings `GOOGLE_OIDC_DISCOVERY_URL` and `MICROSOFT_AUTHORITY` also make the client API
+  refuse to start outside a local environment.
+- `BUILT_METHODS` (`packages/server/src/auth/signin-methods.ts`): what the code can serve. A name in
+  `SIGNIN_METHODS` that is not built is dropped with a warning. `deployedMethods()` is the two
+  together.
+- Feature keys `signin.methods` (a tenant's host accepts the deployed first factors) and
+  `signin.policy` (the tenant's stored policy row counts). Both start off. With neither, a tenant
+  stays on the emailed code.
+
+**`effectivePolicy(row, features, deployed)`** (`packages/server/src/auth/signin-policy.ts`) is the
+one function that says what a host accepts:
+
+| Host | Features | Result |
+| --- | --- | --- |
+| platform address | (none) | deployment dormant: legacy (emailed code, 30 days). Otherwise `email-code` plus the deployed first factors, default limits, second factor optional |
+| tenant host | neither key | legacy policy |
+| tenant host | `signin.methods` only | default policy; methods cut to `email-code` plus the deployed first factors |
+| tenant host | `signin.policy` only | the stored row, cut to `email-code` alone (no first factor is deployed for it) |
+| tenant host | both keys | the stored row, cut to `email-code` plus the deployed first factors; an empty result becomes `email-code` |
+
+`required` second factor falls back to `optional` unless `totp` or `passkey` is deployed. The method
+cut is the pure `acceptableFirstFactors`; `survivesMethodCut` applies it to a session (T05S14a F1):
+`signinSwitchedOff` in `auth/index.ts` makes `rpc.ts` answer 401 for a session proven only by a method
+that was since switched off (or whose tenant lost `signin.methods`), without an extra statement. The
+row is kept: switching the method back on revives the session within its own limits. A support
+session is never cut. The part of the policy kept in the tenant's row is applied by
+`signin_sessions_apply_policy` after `signin.policySet` (outbox event `signin.policy_changed`,
+`packages/server/src/cron.ts`).
+
+**The session.** Each `auth.session` row carries `methods`, `authenticated_at`, `remember`,
+`idle_seconds`, `absolute_expires_at` and `pending`; null columns of a row from before the release
+read as `email-code`, 30 days idle, remembered (`NULL_*` in `signin-session.ts`). No request input
+reaches these columns except `x-erp-remember`, which only selects one of two limits the policy
+offers. The library's renewal is off (`disableSessionRefresh`): `platform_api.signin_session_touch(token)`
+is the only thing that extends a session, to `least(now() + idle_seconds, absolute_expires_at)`,
+and only when less than 90 percent of the idle limit is left, so an ordinary request costs no extra
+statement (a test counts them). The cookie lasts 90 days and is never set again; a browser whose
+cookie came from before the release loses it 30 days after the library last set it (the session row
+itself is kept). So "nobody is signed out at the release" holds for the rows, not for a cookie that
+ages out. Support sessions are outside the policy and never extended.
+
+**Hand-off with a carried proof.** `signin_handoff_create` stores the calling session's `methods`,
+`authenticated_at` and remember choice with the hand-off; `signin_handoff_proof` reads them after
+`handoff_redeem`. The redeeming host accepts it only within its policy and limits (`handoffRefusal`,
+`auth/handoff.ts`), keeps the carried sign-in time, and a hand-off made before the release carries no
+proof and is read by the null rules of design 3.1 (the case of `signin-handoff.test.ts` named below). `signup.status` uses it with `founderProof` (applied only while the
+workspace has no stored policy, T05S14a F2). Through the hand-off there is no enrolment-only session:
+`tenants.handoff` answers `SIGNIN_REQUIRED` (`reason: 'second-factor'`).
+
+**The router.** `authRouter` (`auth/router.ts`) forwards a request to the library only when three
+conditions hold: its method and exact path are in `AUTH_ALLOWED`; the path is not in
+`AUTH_PLATFORM_ONLY` or the host is the platform address; and the method the route belongs to
+(`AUTH_ROUTE_METHOD`) is in `deployedMethods()` and, on a workspace host, is in that workspace's
+policy. Everything else under `/api/auth` is 404. The session hook derives the method from the
+route (`ROUTE_FIRST_FACTOR`, `CALLBACK_PROVIDERS`, `methodsOfRoute` in `signin-session.ts`).
+
+**Rules.** R-A: a person who has an authenticator gets a session only from a passkey, or from the
+emailed code or password followed by the authenticator or a backup code, on every host whatever the
+switches say; a Google or Microsoft sign-in by such a person is refused naming the other methods.
+`getSession` has a second layer (a session without a second factor of a person who has one is
+absent); enrolling ends the person's other weak sessions. R-B: on a workspace that requires a second
+factor, a person without an authenticator gets an enrolment-only session (`pending = 'second-factor'`)
+and every procedure answers `SIGNIN_REQUIRED` until the first correct code replaces it. `SIGNIN_REQUIRED`
+(403, `packages/api-contract/src/errors.ts`) has reason `second-factor`, `fresh` or `policy`.
+
+**Procedures** (`packages/server/src/procedures/signin.ts`, contract `signin.ts`): `signin.policyGet`,
+`signin.policySet` (with `dryRun` count; step-up by `assertFreshSignIn`, 15 minutes),
+`signin.sessionsEnd`, `signin.account`, `signin.devices`, `signin.deviceEnd`,
+`signin.devicesEndOthers`; `GET /api/signin/options`; `me.get` carries `signIn` (optional).
+Staff: admin `signin.authenticatorRemove` (`packages/server-admin/src/procedures/signin.ts`), for
+`tenants.write`, removes a person's authenticator and all their sessions and emails a notice. Staff
+passkeys replace the email code and authenticator code and write the mark; `staffAuthRouter` gates
+the passkey routes before the library (T05S10, F4).
+
+**What differs from section 11.** The client instance also has the two-factor, passkey and
+`genericOAuth` plugins and email-and-password with sign-up off. Google is `genericOAuth` with id
+`google` (fact L9 held). Microsoft is the L10 fallback: library fact L10 failed (the built-in
+provider decodes the identity token in the code flow without checking `tid` against the issuer or
+the signature), so Microsoft is a `genericOAuth` provider `microsoft` with fixed addresses under
+`MICROSOFT_AUTHORITY` and our own `getUserInfo` that verifies the token. No provider token is stored.
+`/sign-in/email-otp` starts the authenticator challenge (step cookie `erp.signin_step`) for a person
+with an authenticator. A session the library replaces (enrolment, removal) keeps the old row's tenant
+and host. `AuthSession.token` is server-side only. A support session has `methods = {support}`.
+
+**Stand-in.** `tools/idp-mock` (port 12112, started by `tools/dev/stack.mjs`) answers as Google and
+Microsoft do, signs with a key made at start, and takes `POST /control/next` and `/control/reset`.
+Passkeys in tests use `webauthn-fake.ts` (server) and Chromium's virtual authenticator.
+
+**Release order.** The migrations are additive. The two directions that matter are proved by
+`packages/db/test/signin-release-order.test.ts` (old code against the new database) and the legacy
+hand-off case of `packages/server/test/auth/signin-handoff.test.ts` (an old hand-off redeemed by new
+code). They are not proved by K4: its rehearsal builds old and new code from the same tree, so K4
+shows only that no request fails during the upgrade. `signin-existing-sessions.test.ts` proves rows
+shaped as before stay valid.
+
+**Deferred.** No sign-in screen is built (client sign-in pages, account page, policy settings page,
+admin passkey button, catalog texts, browser specs): `autobuild/UI_DEFERRED.md`, the T05 rows. The
+procedures and routes they call exist and are tested at API level.
+
 ## Staff scripts: sandbox, SDK and tables (track T19A)
 
 Track T19A builds what runs a staff script: the types authors use, the runtime, the compiler, two sandboxes and the
@@ -5792,6 +5950,176 @@ An id of another workspace answers `NOT_FOUND`, a stale `expectedVersion` `CONFL
 
 **Model adapter.** `AskModelInput` of `packages/server/src/adapters/model.ts` gained the optional members `toolChoice` (`{ tool }`, forces one tool), `maxOutputTokens` (capped), `abortSignal`, `timeoutMs` and `maxRetries`; a caller that sets none behaves as before. Since the merge with main (TEVLS01b), `maxOutputTokens` is one member for both tracks, capped at 16,000 (the largest limit a caller asks for, the evaluation judge), and main's `signal` is combined with `abortSignal` and `timeoutMs` into the one signal `generateText` gets.
 
+## Dated audit log and outbox (track T11A)
+
+The audit log and the outbox are written by every save, so their tables only grow. Track T11A
+(`docs/design/part-11.md` 2.1 to 2.8, 3.1, 4.1, 10) brought new tables cut into parts by time, so that
+old months can leave the database without a lock on a table that people write to. This section
+describes what was built; where it differs from the design, the code and `docs/DECISIONS.md`
+("Final build, track T11A") win. Contracts changed: `docs/contracts/tenancy.md` §1.4, §1.5, §1.7,
+§2.3 and §5.1 to §5.4 (record lines in `docs/DECISIONS.md`, each with its review).
+
+### The tables
+
+| Table | Replaces | Parts | Key |
+| --- | --- | --- | --- |
+| `tenant.audit_log_v2` | `tenant.audit_log` | one per UTC month, `tenant_time.audit_log_v2_y2026m12`, and a default part | `(tenant_id, id)` |
+| `tenant.outbox_v2` | `tenant.outbox` | one per UTC day, `tenant_time.outbox_v2_d20261208`, and a default part | `(tenant_id, id)` |
+
+- **Parts by id, not by time.** Both are `partition by range (id)`; the bounds come from time
+  through `tenant_fn.uuid7_floor(t)` (and `tenant_fn.uuid7_time(id)` back). The key stays the frozen
+  `(tenant_id, id)`, and a lookup of an outbox row by id touches one part. A row whose id is no
+  UUID version 7 lands in the default part and is never lost; a row beyond the last part also lands
+  there (overflow) and the next owner run moves it.
+- **The old tables stay.** Nothing is dropped or renamed. `tenant.audit_log` and `tenant.outbox`
+  keep their rows until the switch and, for a closed tenant and for events still to deliver, after
+  it. Reads and writes go through the parents; the parts live in schema `tenant_time`, on which the
+  app roles hold nothing (tenancy §1.5). `erp_client` may only insert into `audit_log_v2`, as into
+  `audit_log`; `erp_admin` may select and insert. The outbox has the four verbs for both roles.
+- **Registered for restore and deletion.** Both are `keep` in `TENANT_TABLES`
+  (`packages/db/src/tenant-tables.ts`); `tenant_fn.purge_tenant` reaches them through the parents.
+- **The registry `lifecycle.dated_tables`** (`parent`, `unit` day or month, `ahead`, `retention`
+  `outbox`, `archive` or `drop`, `keep_days`) names what the owner run keeps. Rows today:
+  `tenant.audit_log_v2` (month, 24 ahead, `archive`) and `tenant.outbox_v2` (day, 45 ahead,
+  `outbox`, 14 days). The horizon is wider than the design's 3 months and 7 days because app
+  processes never hold the owner's URL (see "Who makes the parts"). Only `erp_migrator` writes the
+  registry; `erp_admin` reads it.
+
+### The flag and the code that follows it
+
+- **`lifecycle.settings`, key `logs`,** is `legacy` or `v2` per tenant database. A database that
+  holds no audit row when `1120_lifecycle_schema.sql` runs (a fresh install, a new tenant database)
+  starts on `v2`; one that holds rows stays `legacy` until the switch. A missing row counts as
+  `legacy`; an unknown value throws.
+- **`logTables(tx)`** (`packages/db/src/logs.ts`, exported from `@erp/db`) answers
+  `{ audit, outbox }` with the table names for the flag. The flag is read lazily inside the write
+  transaction and kept 30 seconds (`LOG_FLAG_CACHE_MS`) per process and database; the cache,
+  the clock and the test seam live on `globalThis`. `resetLogFlagCache()` empties it. `commitChange`
+  (`packages/db/src/write-path.ts`) writes the audit row and the outbox rows to the tables the
+  flag names; `processOutbox` (tests only) claims from `outbox_v2` first and then the old table.
+- **Readers read both tables.** `AUDIT_LOG_SOURCE` is the SQL text of the union of the two audit tables: the
+  rows of `audit_log_v2` plus the rows of `audit_log` that have no twin there, with the columns of
+  `audit_log`, for `from ${AUDIT_LOG_SOURCE} a`; `OUTBOX_SOURCE` is both outbox tables joined by
+  `union all`. Always add `a.tenant_id = $1` beside row-level security. `audit.list` with a date
+  filter adds an id bound (`uuid7_floor`) so that only the months concerned are read, and reads the
+  ids that are no version 7 through a second branch.
+- **The outbox helpers act by id on both tables:** `outboxRow(tx, id, { lock? })` (v2 first, then the
+  old table), `updateOutboxRow(tx, id, { processedAt?: 'now', attempts?, availableAt? })` (true
+  when a row of that id was found in either table) and `settleOutboxRows(tx, ids)`. The job runner,
+  `cancelJob`, the rebuild, `@settle`, `jobs.retry` (answer `CONFLICT`, `data.reason`
+  `event_gone`, when the row is in neither table, its day dropped) and the restore swap call them;
+  no file outside `packages/db/src` names a log table. The check `log-tables`
+  (`tools/checks/log-tables.mjs`) enforces it: it fails for any file outside `packages/db/src`,
+  `packages/db/migrations`, `packages/db/online`, `tools/perf`, `tools/rehearse`, `tools/kpi`,
+  `tools/checks` and test folders that names `tenant.audit_log`, `tenant.outbox` or either `_v2`.
+- **Tests.** The shared test databases run on `legacy` (`LOGS_TEST_FLAG`, set by
+  `tools/db/global-setup.mjs`); `pnpm test:logs-v2` runs the frozen `write-path.test.ts` and the
+  track's log tests on `v2`; a test that must hold in both states uses `testLogFlag()` and
+  `useTestLogFlag(flag | null)` of `@erp/db/testing` (never exported from `@erp/db`).
+
+### Who makes the parts
+
+This replaces design 2.5's definer function. A SECURITY DEFINER function that creates tables is
+refused by rule 2i of `packages/db/test/security/definer-rules.ts`, so **parts are made and dropped
+only by the owner, in TypeScript, on a direct `erp_migrator` connection.** No function in `pg_proc`
+runs that DDL.
+
+- **`maintainDatedPartsOn(sql, { from? })`** (`packages/db/src/dated-parts.ts`) is the run. It
+  refuses with `DatedPartsError` code `owner_required` unless the connected role owns
+  `lifecycle.dated_tables` and every registered parent (a superuser is refused too, so every part
+  is owned by `erp_migrator`). It takes an advisory lock, sets `lock_timeout` 500 ms, then for each
+  registry row creates the missing parts from the month or day of `from` (default now) to `ahead`
+  units after the current one (`create table … (like …)`, `tenant_fn.protect`, a check constraint
+  with the bounds, `attach partition`, the constraint dropped), moves overflow out of the default
+  part, and drops outbox days over `keep_days` old (at most two per run, oldest first) unless a
+  row is still to deliver (`processed_at is null and attempts < 10`). Forced row-level security is
+  switched off for a part only inside its sub-transaction and is on again after every run, also after
+  an error. Refusals are `invalid_from`, `part_name_taken`, `dated_table_invalid` and
+  `owner_required`.
+- **`maintainDatedParts(databaseId, { from, env })`** runs the same on the migrator pool of one tenant
+  database. It is **owner only and not exported from `@erp/db`**: owner code (`migrate.ts`,
+  `tools/db/parts.mjs`, `packages/db/src/logs-switch.ts`) imports `packages/db/src/dated-parts.ts`
+  by path.
+- **Where it runs:** after the files of every tenant database in `pnpm db:migrate` (so every release
+  tops the parts up), in `pnpm db:parts [--target <t>] [--from YYYY-MM-DD]` (the owner's daily
+  schedule, `docs/HUMAN_TODO.md` section 6), and in the switch. With 24 months and 45 days
+  ahead, a release at least every six weeks, or the daily `pnpm db:parts`, keeps every save in
+  its part. The result of each run is a list of actions: `created`, `moved`, `dropped`, `kept`
+  (a day with a row still to deliver stays), `skipped` (a lock was not granted within 500 ms, or
+  another run holds the advisory lock; retried at the next run) and `waited`.
+- **`datedPartsStatus(databaseId)`** (exported from `@erp/db`) reads `tenant_fn.dated_parts_status()`
+  as `erp_admin` (a definer function that only reads the catalog; tenancy §1.7 gives `EXECUTE` on it
+  and on nothing else of the family). `datedPartsReport` (also in `logs.ts`, because the rule names
+  the log tables) turns the status into the warnings `horizon_short`, `overflow` and `drops_late`;
+  `datedPartsDatabaseIds()` lists the databases the process has a connection for.
+- **The admin cron route** (`packages/server-admin/src/lifecycle/parts-tick.ts`, after the drain) looks
+  at each database of `platform.databases` once per UTC hour (job cursor `lifecycle.parts:<database
+  id>`), logs `lifecycle.parts` and reports each warning once per database and hour through
+  `throttledReport`. It creates and drops nothing. What the warnings mean and what to do:
+  `docs/RUNBOOK.md`, "Dated parts: the hourly warnings".
+
+### The switch
+
+- **Order at a release:** `pnpm db:migrate` (the flag stays `legacy` on a database with audit rows),
+  deploy, let the old build (API and workers) end, then `pnpm db:online`, whose step
+  `packages/db/online/1150_logs_switch.ts` (engine `packages/db/src/logs-switch.ts`) sets the flag to
+  `v2`, waits `LOGS_SWITCH_WAIT_MS` (75 s: the flag cache, a worker's transaction limit and 15 s of
+  margin; the design said 60), and moves the audit rows of every active tenant: the owner run
+  from the month of the tenant's lowest version 7 id, a copy `audit_log` → `audit_log_v2` in batches
+  of 1,000 (`on conflict do nothing`), then a delete of the old rows whose twin is equal in every
+  column. No write pause is needed: new readers read both tables, and the flag changes only after
+  the old build has stopped. An old row without an equal twin stays and is counted as `mismatched`
+  (target 0); rows still without a twin after three rounds are `left` and stay readable through the
+  union.
+- **Every batch is one `commitChange`** as the migrator (audit action `logs.copy`, `logs.catch_up` or
+  `logs.delete`, event `logs.switched`); the state of the step (`flippedAt`, the tenant in progress,
+  counts) is saved after every batch, so a stopped step continues. `pnpm db:logs switch` runs the same
+  engine on demand with its state in memory; `pnpm db:logs status` reads it back. The switch is not
+  exported from `@erp/db`.
+- **The old outbox is not copied.** Its open rows are delivered by the new readers.
+
+### The daily sweep
+
+The job `lifecycle.sweep` (`packages/server/src/jobs/lifecycle-sweep.ts`; queue `bulk`, feature
+`core`, every 86,400 seconds, once per active tenant) deletes, in batches of 1,000 within 5 seconds a
+run, rows of the old `tenant.outbox` over 14 days old that are processed or failed
+(`SWEEP_OUTBOX_DAYS`) and rows of `tenant.jobs_done` over 15 days old whose event is in neither
+outbox table (`SWEEP_JOBS_DONE_DAYS`). The SQL is `sweepOldLogs` in `packages/db/src/logs.ts`. Each
+batch that deletes rows is one `commitChange` (audit action `lifecycle.sweep`, event
+`lifecycle.swept` with the counts); a run with nothing to sweep writes nothing. It returns `again`
+while rows remain.
+
+### What later parts rely on
+
+- **Names:** `logTables`, `AUDIT_LOG_SOURCE`, `OUTBOX_SOURCE`, `AUDIT_TABLES`, `OUTBOX_TABLES`,
+  `outboxRow`, `updateOutboxRow`, `settleOutboxRows`, `resetLogFlagCache`, `sweepOldLogs`,
+  `datedPartsStatus`, `datedPartsReport`, `datedPartsDatabaseIds` (all from `@erp/db`);
+  `maintainDatedParts` and `maintainDatedPartsOn` (owner only, by path); the registry
+  `lifecycle.dated_tables`; the flag `lifecycle.settings` `logs`.
+- **A later dated log** (workflow runs, webhook deliveries, email messages) creates its parent like
+  `1121_audit_log_v2.sql` (key `(tenant_id, id)`, ids from `newId()`, `partition by range (id)`, a
+  default part in `tenant_time`, `tenant_fn.protect`), gets its `TENANT_TABLES` entry and row factory
+  (`docs/HOWTO.md`, "Add a dated table"), and registers itself with one row in its own migration:
+  `insert into lifecycle.dated_tables (parent, unit, ahead, retention, keep_days) values (…)`. The
+  owner run then keeps it (makes and drops its parts) with no code change; the hourly look watches only the
+  two tables named in `WATCHED` of `packages/db/src/logs.ts`, so a later table adds itself there if it
+  needs a warning. `retention` `outbox` and `drop`
+  drop old parts (`outbox` unless a row is pending); `archive` parts are dropped only after an
+  archive (T11F).
+- **For TS6 (several databases, moving a tenant):** everything above is per tenant database and exists
+  in every one by migration; a database migrated from empty starts on `v2`. Loops over databases
+  read `platform.databases` and connect through the `_<ID>` variables (`maintainDatedPartsOn` per
+  database in `pnpm db:parts`, `datedPartsStatus(databaseId)` hourly). To move a tenant, copy
+  through the parents `tenant.audit_log_v2` and `tenant.outbox_v2` (never the parts), and copy the old
+  `tenant.audit_log` and `tenant.outbox` too: they may still hold rows of a closed tenant and of
+  events not yet delivered. Remove the tenant from the old database with `purgeOrder(databaseId)` and
+  `purgeTenantBatch(tenantId, table, 1000)` (T11F), never `purge_tenant` in one call. Run the owner
+  run on the new database from the month of the oldest copied row (`--from`), so that every copied
+  audit row finds its part.
+- **Measured** (`autobuild/kpi.json`, `docs/KPI_LOG.md`): KL1 the switch under load, 0 failed of
+  7,979 requests, no audit row lost or doubled, no event lost, `mismatched` 0; KL2 the p95 of a
+  record save on `v2` +4.1 % against `legacy` (target at most +10 %).
+
 ## Portals: sign-in and address (track T20A)
 
 Facts from the code and the T20AS DECISIONS lines (design: `docs/design/part-20.md`). Track T20A
@@ -5906,7 +6234,9 @@ re-creates `domain_request` (same signature) so that a hostname held by either t
 **One hostname, one table:** `domain_request` and `portal_domain_request` take the same transaction lock
 (`pg_advisory_xact_lock(hashtextextended('platform.hostname:' || hostname, 0))`) before they read either
 table, so two requests for one name cannot both commit; migration `2003_portal_domains_provision_lock.sql`
-(T20ES04) makes `provision_tenant` take that lock and refuse a portal name (`SUBDOMAIN_TAKEN`). A name at or
+(T20ES04) makes `provision_tenant` take that lock and refuse a portal name (`SUBDOMAIN_TAKEN`); since the
+merge of main, `2004_portal_domains_provision_merge.sql` holds the one current body (T06B's trial rules of
+`0643` plus that lock), so the order the migrator applied 0643 and 2003 in does not matter. A name at or
 under the parent of any tenant's subdomain row is `RESERVED_HOSTNAME` (compared without LIKE); the procedures
 also refuse names at or under `APP_DOMAIN`, `TENANT_DOMAIN` and `PORTAL_DOMAIN` before the platform is asked.
 The name `portal` is a reserved subdomain. Error codes are the code's (`HOSTNAME_TAKEN`, `INVALID_HOSTNAME`,
@@ -5921,7 +6251,7 @@ process that removes it; other processes keep it at most 30 s, during which ever
 refused because its session rows are already gone. `portalStateStage` answers 404 on every route of a custom
 name when the tenant's features lack `portal.domains`.
 
-**Host-bound session** (tenancy §6.4). `readPortalSession(db, token, host?)` adds `and s.host = $3`; the
+**Host-bound session** (tenancy §6.7). `readPortalSession(db, token, host?)` adds `and s.host = $3`; the
 request path, the sign-out route and the test sign-in pass `sessionHostOf(url)`, the form the row was written
 with, so a cookie of the default host is refused on a custom name and the reverse.
 
@@ -5961,3 +6291,145 @@ as `tenant_domains`: DNS and hosting are outside facts).
 six functions as `erp_client`, host-bound sessions, session removal, the reserved name and the provisioning
 race; the threat model rows PD-1 to PD-9 (`docs/THREAT_MODEL.md`) name the residual risks, among them the
 per-process cache (PD-6).
+
+## CRM depth: quotes and interactions (track T10D)
+
+Track T10D added three record types, their role rules and one print template to the CRM template
+(`templates/crm`). It added no page, navigation entry, button or screen. The quotes, lines and
+interactions are data: they are reached through the `records.*` procedures, search across types,
+CSV export and the AI tools. The quote print template is reached only through `print.preview` and
+`print.render`, for a tenant with the feature `print.templates`. Facts here are from the code and the
+reports of T10DS01 to T10DS06.
+
+### Record types
+
+| Type | Id | Fields (in `order`, ids `0190f200-0000-7000-8000-…`) |
+| --- | --- | --- |
+| `quote` | `…000000000106` | `number` `…11601` (text, label field, number pattern), `deal` `…11602`, `company` `…11603`, `contact` `…11604` (references, `indexed`), `status` `…11605` (choice: draft, sent, accepted, declined, expired), `issued_on` `…11606` and `valid_until` `…11607` (dates), `notes` `…11608` (long text), `total` `…11609` (money, computed) |
+| `quote_line` | `…000000000107` | `quote` `…11701` (required, `indexed` reference to `quote`, `onDelete: 'cascade'`), `position` `…11702`, `product` `…11703` (required, label field), `description` `…11704`, `quantity` `…11705` (required), `unit_price` `…11706` (money, required), `discount_pct` `…11707`, `amount` `…11708` (money, computed) |
+| `interaction` | `…000000000108` | `kind` `…11801` (call, meeting, email), `subject` `…11802` (required, label field), `happened_at` `…11803` (required) and `ends_at` `…11804` (date and time), `direction` `…11805` (inbound, outbound), `body` `…11806`, `company` `…11807`, `contact` `…11808`, `deal` `…11809` (indexed references) |
+
+All three use `json` storage. Computed fields and defaults use the formula language of track T07D:
+
+- `quote_line.amount` is computed in mode `save` (it reads only its own record):
+  `ROUND(quantity * unit_price * (1 - IFBLANK(discount_pct, 0) / 100))`. It is written by the store in
+  every create and update.
+- `quote.total` is a stored rollup, mode `job`: `SUM(quote_line.amount)` with `stored: true`. It reads
+  the lines through the `indexed` reference `quote_line.quote`, and the jobs `formula.recalc` and
+  `formula.recompute` keep it up to date. For existing records it fills in the background
+  (`formulas.status`).
+- `quote.number` has the number pattern `Q-{YYYY}-{seq:4}`.
+- Defaults: `issued_on` is `TODAY()` and `valid_until` is `ADDMONTHS(TODAY(), 1)`. `status` has no default.
+- Deleting a quote deletes its lines (`onDelete: 'cascade'`).
+
+No formula text was changed to plan: every formula of the template plans (KD1, proved by
+`packages/server/test/crm-template.test.ts`).
+
+### Role rules
+
+In `templates/crm/objects/roles.json`, each role (`admin`, `sales`, `viewer`) has on the three types the
+same `read`, `create`, `update` and `delete` rules as on `deal` (`sales` keeps its `ownerId = user.id`
+conditions). `viewer` has a field rule hiding `quote.total`, `quote_line.unit_price` and
+`quote_line.amount`, as it hides the deal's `amount`. `interaction` has no field rule. A role with no
+rule on the types (`limited`) gets nothing. The proof is `packages/server/test/crm-template.test.ts`: it
+runs seven operations per role on `deal` and on each new type through the record store and requires
+the same answers. `packages/server/test/crm-template-reach.test.ts` checks the hidden money in
+`records.get`, `records.list`, `records.totals`, search, CSV export, `print.preview` and the AI tools,
+and `packages/server-admin/test/crm-upgrade.test.ts` checks it in the loaded configuration.
+
+### The quote print template
+
+`templates/crm/objects/print_templates.json` holds one page, `quote_print`
+(`…000000003018`, feature `print.templates`, roles admin, sales and viewer). Its root is
+`print.document` (A4, for the type `quote`, parameter `id`). Its blocks are `print.image` (the
+logo), `print.text` (the title), two `print.fields` (the company's name and address, reached through
+the reference `company`; then number, issue date, valid-until date and status), `print.lines` (the
+`quote_line` rows through `quote_line.quote`: product, description, quantity, unit price, discount,
+amount), `print.totals` (the quote's `total`) and `print.pageNumber`. It is reached only through
+the procedures `print.preview` and `print.render`; no screen or button calls them for a quote.
+Because the print build reads as the person, `viewer` gets the document without the unit prices,
+amounts or total, and `limited` gets `print_template_missing` (404 `NOT_FOUND` through
+`print.preview`). The proof is `packages/server/test/print/crm-quote.test.ts` (with the fake PDF
+renderer).
+
+### What did not change
+
+No file under `packages/*/src` or `apps/` changed. There is no migration, no new feature key and no
+tenant table. The screens of the track are not built (owner rule 16): the timeline of related
+records, the quote pages, the logging buttons, the calendar page and the browser proof are the five
+T10D rows of `autobuild/UI_DEFERRED.md`. An upgrade of an existing customer is proved by
+`packages/server-admin/test/crm-upgrade.test.ts`; `pnpm seed` adds demo quotes, lines and
+interactions (`tools/seed/crm-seed.test.ts`).
+
+## 26. The model adapter, routes and the evaluation set (track T13C)
+
+**One adapter.** `askModel` and `askText` in `packages/server/src/adapters/model.ts` are the only
+way the platform asks a model. They keep one shape and were extended in place on the AI SDK's
+`generateText` (`ai`, `@ai-sdk/anthropic`); there is no second adapter and no own agent loop.
+Without a key a scripted stand-in answers.
+
+**Routes.** `default` is Anthropic's API. `eu` is `@ai-sdk/amazon-bedrock` (subpath `/anthropic`)
+in `AI_BEDROCK_REGION`, with the credentials `AI_BEDROCK_ACCESS_KEY_ID` and
+`AI_BEDROCK_SECRET_ACCESS_KEY` (no `AWS_*` variable is read). A tenant is put on the EU route by
+the feature `ai.route_eu`, read through `routeOf` (`packages/server/src/ai/route.ts`). The EU route
+never falls back to the default route: if Bedrock is not set or fails, the call fails.
+
+**Tasks.** `AI_TASKS` (today `chat`) and `AI_TASK_SETTINGS` (`packages/server/src/ai/tasks.ts`) give
+each task a model (`'default'` is `AI_MODEL`), an effort, an output limit and an optional
+`evidence` (the report under `docs/ai-eval/` that justifies another model). `AI_TASK_OVERRIDES` is
+the deployment's own JSON, per task and partial; a malformed value refuses start with
+`ai-task-overrides-invalid`.
+
+**Effort and caching.** Effort and the prompt-cache marker are set through `providerOptions` of
+`generateText`, per route.
+
+**Refusal fallback.** When the model declines, the question is asked once more of
+`AI_FALLBACK_MODEL` (default route) or `AI_BEDROCK_FALLBACK_MODEL` (EU route, same region). With
+none set a refusal is final. A structured turn (`output`, as `@erp/ai-evals` asks) that is declined
+counts as a refusal too, also when the declined reply carries text the AI SDK cannot parse; a turn
+that names no task runs with fixed settings (`AI_MODEL`, effort `high`, 1,024 output tokens).
+
+**Errors.** `AI_DECLINED` (the model declined, also after the fallback) and `AI_UNAVAILABLE`
+(with `data.reason`, for example `route` or `provider`) are the two errors of `ai.ask`. The chat
+block shows one text for each (`error.declined`, `error.unavailable`).
+
+**Metrics.** `countModelUsage` (`packages/server/src/ai/usage.ts`) counts on the existing usage
+counters: `ai_tokens`, `ai_input_tokens`, `ai_output_tokens`, `ai_cache_read_tokens`,
+`ai_cache_write_tokens`, and per task `ai_tokens.<task>` (today `ai_tokens.chat`). `MODEL_PRICES`
+and `costOf` (`packages/server/src/ai/prices.ts`) turn usage into a cost; the prices are checked
+against the vendor with the first live evaluation (`docs/HUMAN_TODO.md`).
+
+**The evaluation set.** `packages/server/test/ai-eval`: `world.ts` (a seeded tenant world),
+`cases/<task>/` (the cases), `checks.ts` (permission, injection, canary and quality checks),
+`runner.ts` (runs a case through the real `ai.ask`), `eval.test.ts` (runs every case on the
+stand-in) and `cli.ts` (`pnpm ai:eval`, writes the report). `pnpm kpi:ai` measures KX1 (safety)
+and KX2 (quality) on the stand-in; KX3 (live) needs a key. The check `ai-tasks`
+(`tools/checks/ai-tasks.mjs`, part of `pnpm check`) refuses a task on another model without an
+`evidence` report in the shape `pnpm ai:eval` writes.
+
+**Files.** `packages/server/src/adapters/model.ts`, `packages/server/src/ai/{tasks,route,usage,prices}.ts`,
+`packages/server/src/procedures/ai.ts`, `packages/blocks/src/blocks/chat/conversation.ts`,
+`packages/server/test/ai-eval/**`, `tools/ai-eval/run.mjs`, `tools/kpi/ai.mjs`,
+`tools/checks/ai-tasks.mjs`.
+
+## Plans, trials and billing stages (track T06B)
+
+Track T06B (design `docs/design/part-06.md`) makes the plans and what a tenant may do in each billing stage data, adds trial offers and a card-less trial, lets the billing user change plan and seats, and moves the stage from a job to a computed function. Five platform migrations (`0640` to `0645`, all additive).
+
+**Tables** (platform schema). `0640_billing_plans.sql`: `billing_policy` (key, grace days, shut days, trial read-only days, reminder days after a failed payment and before a trial's end, `readonly_features`; the row `default` is made by the migration and is what a plan or tenant with no policy follows); new columns of `plans` (`public`, `status`, `seat_min`, `seat_max`, `sort`, `billing_policy`, a language-map description); `trial_offers` (scope `campaign`, `prospect` or `plan`, code, email, plan, days, `card_required`, `features_off`, `limits`, `max_uses`, `uses`, `valid_until`, status; one active plan offer per plan); `trial_uses` (one row per card-less trial: address hash and network-address hash; no foreign key to the tenant, so the rows outlive a deleted tenant); `signups.trial_offer_id` and the signup status `trial`; new columns of `tenant_overrides` (policy, `override_reason`, `override_by`, `override_at`; `grace_days` and `shut_days` are now nullable with no default, so a null means "follow the policy"). `0641`: the `tenant_billing` columns `trial_ends_at`, `trial_offer_id`, `state` (check on the six names) and `state_since`. `0644_billing_notices.sql`: `billing_notices` (tenant, key, kind, recipient role, `claimed_at`, `sent_at`, attempts; no grant to `erp_client`).
+
+**The computed state.** `platform_api.billing_state(tenant_id)` (`0641`) reads the dates, the policy, the subscription and the trial on every call, so access never waits for a job. The first of five rules decides: (1) a closed tenant is `closed`, stage `shut`; (2) an overdue payment (`past_due_since`) is `past_due`, then `restricted`, then `shut` by the grace and shut days (the tenant's own days win over the policy's, `grace_until` and `shut_until` over both); a failed payment never gives `closed`; (3) a card-less trial (`trial_ends_at` set and no `auth.subscription` row that ever got a first payment) is `trialing` until the end, `restricted` until `close_at`, then `closed`; a subscription row in `incomplete`, `incomplete_expired` or `paused` does not end that rule, a paid trial whose subscription later ended is `active`; (4) a trialing subscription is `trialing` until its trial end; (5) otherwise `active`. The policy order is the tenant override, then the plan's `billing_policy`, then `default`; a missing row falls back to the column defaults (14, 30, 30 days) and never opens or shuts a tenant. `billing_stage` (the five stage names of T01A) is now a call of `billing_state` (`stage`). `billing_advance(limit)` and `billing_notices_claim(limit)` (`0644`) are the sweep's two platform functions; `0645_billing_races.sql` makes `billing_state` STABLE so a tenant deleted during a sweep cannot raise `TENANT_NOT_FOUND`, and adds `billing_subscription_attach` (advisory lock per tenant, one current subscription per tenant). `plans_public()` lists active public plans; `tenant_set_plan(tenant_id, plan)` writes `platform.tenants.plan_key`. All are security definer functions with `pg_temp` last and grants by name, in the function table of `docs/contracts/tenancy.md` section 3 (record lines in `docs/DECISIONS.md`); `billing_advance`, `billing_notices_claim` and `plans_public` take no id and are the `ACROSS_TENANTS` exception of the K1 registry (`packages/server/test/isolation-inputs/platform-api.ts`).
+
+**The server gate.** `packages/server/src/middleware/tenant-state.ts` reads `billing_state` through the shared reader `runtimeReaderWith` of `packages/server/src/middleware/runtime.ts` (30 s cache per tenant, dropped by `noteBillingChange`; the portal API uses the same reader with the same allowance, `portalRuntimeReader` of `packages/server/src/portal/app.ts`, so a feature off for a tenant is off on the portal host too) and applies two pure functions of `packages/server/src/middleware/allowance.ts` (re-exported by `packages/server/src/billing/state.ts`; outside `billing/` because tenant mail, which the portal bundle loads, uses them): `applyTrial` (in `trialing`, the offer's `trial_features_off` are removed and its `trial_limits` laid over the limits) and `applyReadOnly` (in `restricted`, when the policy has `readonly_features`, only those features stay, plus the lock-exempt ones: `LOCK_EXEMPT_FEATURES`, computed from the tenant contract, today `core`, and `billing.self_service` once it holds a lock-exempt procedure). A computed state `closed` gives `status: 'closed'`, so the request path answers NOT_FOUND at once. `tenantAllowance` (same file) applies the same rules outside the request path (tenant mail limits). `me.get` and `billing.status` carry `state` and `trialEndsAt`. A trial cannot add a custom domain (`domains.custom` is off by default in an offer).
+
+**Staff procedures** (`packages/api-contract-admin`, `packages/server-admin/src/procedures`). `plans.list`, `get`, `save`, `setFeature`, `setLimit` (`plans.write`; `setFeature` refuses the override-only `staff` entitlement); `billingPolicies.list` and `save` (optimistic `expectedUpdatedAt`); `overrides.setStage` (`billing.override`: policy, grace and shut days, `until`, a reason of 1 to 500 characters, stored with who and when); `trials.offers.list` (`tenants.read`), `trials.offers.save` and `trials.offers.end` (`plans.write`), `trials.extend` (`billing.override`; only a card-less trial that never paid; the decision is read from `billing_state`). Every write is audited (`plan:<key>`, `billing_policy:<key>`, `trial_offer:<id>`, `tenant:<id>`). `overrides.get` and the tenant view compute grace days and dates from `billing_state`. The screens are deferred (`autobuild/UI_DEFERRED.md`).
+
+**Signup with an offer and the card-less trial.** `signup.start` (`packages/server/src/procedures/signup.ts`) always calls `trial_offer_resolve(plan, offer, email)` (`0642`: campaign by code, then prospect by address, then plan offer; active, within `valid_until`, uses left). A card offer is stored by `signup_set_offer` (re-checks offer, plan and address) and sent to Checkout as `subscription_data[trial_period_days]` (`createCheckout` of `billing/checkout.ts`, 1 to 730 days). A card-less offer creates no Checkout: the code store `packages/server/src/auth/signup-code.ts` stores a six-digit code in `auth.verification` (`signup-code:<signupId>`, SHA-256 and wrong attempts; 5 wrong codes end the signup; sends share the 5 an hour of `limitCodeRequests` through `countCodeRequest`) and `signup.verify` checks it, then calls `signup_mark_trial(signup, ip_hash)` (`0643`). The abuse rules, all in that function under locks: the offer must be card-less, active, in date and below `max_uses`; one card-less trial per address ever (`trial_uses`, prospect offers excepted); at most three from one network address (HMAC of the first `x-forwarded-for` entry) in 24 hours; a refused trial writes the funnel event `trial_refused` (and a one-day marker the status reads) and `signup.status` then offers the normal Checkout. An accepted one writes `trial_started`, and `provision_tenant` (re-created for `paid` or `trial`) sets `trial_ends_at` and `trial_offer_id` without a payment. `payment_completed` is not recorded for it. A refused or card offer counts `uses` only when a tenant is made.
+
+**The billing user's procedures** (`packages/server/src/procedures/billing.ts`, feature key `billing.self_service`, off for every plan until the owner decides; all lock-exempt, so they work in `restricted` and `shut`). `billing.plans` (current plan, seats and state, and `plans_public()` with each plan's Stripe price found by lookup key = plan key), `billing.preview` (`previewChange`, Stripe `invoices.createPreview`), `billing.change` (`updateSubscription`, `always_invoice` for an increase, `create_prorations` for a decrease; one `commitChange` with audit action `billing.change` and event `billing.changed`) and `billing.checkout` (`createTenantCheckout` for a tenant with no current subscription, e.g. after a card-less trial). Guard `billingUserOnly`: the billing user only, no support session; inputs are strict, so a body naming a subscription, customer or tenant is refused. Checks in order: `no_subscription`, `plan_not_available`, `seats_out_of_range`, `SEAT_LIMIT`, `no_price` (`billing/change.ts`). The Stripe calls are in `billing/stripe.ts`; the stand-in `tools/stripe-mock` has the matching routes.
+
+**The plan follows the subscription.** `keepSubscription` in `billing/events.ts` calls `followPlan`: the plan becomes the price's lookup key through `tenant_set_plan` (an unknown key is ignored), for `billing.change`, the `customer.subscription.updated` webhook and `attachTenantCheckout` (a completed session that names a tenant and no signup; kept only when tenant, organization, customer and subscription all match and the tenant has no other current subscription, through `billing_subscription_attach`). The sign-in plugin reads its plans from `plans_public()` (5 minute cache). The plan lives only in `platform.tenants.plan_key`; KB1 measures the new features within 60 s.
+
+**The sweep and the notices.** `billingAdvanceJob` (`billing/advance-job.ts`, entry `billing-advance` of the cron list in `packages/server/src/cron.ts`) runs at most once in ten minutes for the whole installation (a cursor `billing.advance` and process memory; it ignores the tenant id). It calls `billing_advance(200)` until nothing is returned (stored state follows the computed one; an ended card-less trial is closed, a failed payment never closes) and `billing_notices_claim(200)`: each due notice (`payment_failed`, `trial_ending`, `restricted`, `shut`, `closed`; key date a UTC day; only the newest passed reminder day is claimed) is claimed once, again after an hour without `billing_notice_sent`, three times at most. For each, one `commitChange` (action `billing.notice`) starts the job `billing.notice` (`jobs/billing-notice.ts`, registered by `registerServerJobs`), which mails the billing user and admins from `emails/billing-notice.tsx` with the catalog texts `billingMail` of `emails/locales/en.json`; the idempotency key is `billing-notice:<tenantId>:<notice key>:<recipient>`, so a repeat never mails twice. A notice of a tenant that is not active is mailed without the workspace link, and for a tenant closed a moment ago the sweep mails it itself, because the job queue skips closed tenants. The notices of before the migration were inserted as sent. KB3 proves 0 claimed or mailed twice and 0 unsent over 200 tenants, 50 sweeps and 5 worker kills.
+
+**Deleting a tenant cancels its subscriptions.** `deleteTenant` (`packages/server-admin/src/procedures/delete.ts`) reads the open Stripe subscriptions (`openStripeSubscriptionIds`, `server-admin/src/auth/tenant-data.ts`), cancels each with `cancelSubscription` before anything is removed, removes `billing_notices` and keeps `trial_uses`. A failed cancel answers `CONFLICT` `stripe_cancel_failed` and deletes nothing. Test and pruning tools pass `{ cancelSubscriptions: false }` (`tools/db/prune-test-tenants.mjs`); `tenants.delete` never does.

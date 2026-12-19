@@ -200,6 +200,21 @@ export const FEATURES = [
       'Staff may restore this one tenant to a past moment (preview, start, the staff job, the command); off unless staff switch it on for the tenant',
   },
   {
+    key: 'billing.self_service',
+    description:
+      "The billing user changes the workspace's plan and seats in the app: the public plans with their prices, a preview of the amount, the change; off unless granted",
+  },
+  {
+    key: 'signin.methods',
+    description:
+      "The workspace's own sign-in page offers and accepts the sign-in methods the deployment has switched on (password, passkey, Google, Microsoft, authenticator) and offers 'Stay signed in'; off unless granted",
+  },
+  {
+    key: 'signin.policy',
+    description:
+      'Admins of the workspace set its sign-in policy: accepted methods, second factor, session limits; off unless granted',
+  },
+  {
     key: 'offline.use',
     description:
       "Use the app without a connection: an enrolled device keeps the tenant's working sets and the user's changes for a set number of days and sends the changes when the connection returns; off unless granted",
@@ -270,6 +285,11 @@ export const FEATURES = [
   {
     key: 'portal.domains',
     description: "The portal on the tenant's own domain names; off unless granted",
+  },
+  {
+    key: 'ai.route_eu',
+    description:
+      'AI requests of this workspace are processed in the EU (Amazon Bedrock, Frankfurt); off unless granted',
   },
 ] as const satisfies readonly FeatureInfo[];
 

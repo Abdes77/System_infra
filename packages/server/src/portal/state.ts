@@ -113,7 +113,10 @@ export function portalSettingsReader(now?: () => number): PortalSettingsReader {
 }
 
 export interface PortalStateDeps {
-  /** The tenant-state reader of the app (`runtimeReaderWith`, the plan's limits, 30 s). */
+  /**
+   * The tenant-state reader of the app (`portalRuntimeReader`: the plan's limits with the billing
+   * state applied as in the member API, 30 s).
+   */
   runtime: RuntimeReader;
   settings: PortalSettingsReader;
 }

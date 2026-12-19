@@ -70,3 +70,17 @@ function issuesOf(data: unknown): { path: string; code: string }[] | undefined {
   });
   return issues.length > 0 ? issues : undefined;
 }
+
+const NO_ANSWER_NAMES = new Set(['AbortError', 'TimeoutError', 'NetworkError']);
+
+/**
+ * True when the request ended without an HTTP answer: `fetch` rejects with a `TypeError` on a
+ * network failure and with an `AbortError` (or `TimeoutError`) on an abort. An API error (it has a
+ * `code` or a `status`) is an answer and is never repeated.
+ */
+export function endedWithoutAnswer(error: unknown): boolean {
+  if (error === null || typeof error !== 'object') return false;
+  const e = error as { code?: unknown; status?: unknown; name?: unknown };
+  if (typeof e.code === 'string' || typeof e.status === 'number') return false;
+  return error instanceof TypeError || (typeof e.name === 'string' && NO_ANSWER_NAMES.has(e.name));
+}

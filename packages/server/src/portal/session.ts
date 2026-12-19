@@ -110,14 +110,14 @@ const READ_SESSION = `select s.id, s.portal_user_id, s.expires_at, u.name, u.ema
   where s.tenant_id = $1::uuid and s.token_hash = $2 and s.expires_at > now()
     and u.status = 'active'`;
 
-/** The one read bound to a host (tenancy §6.4): the session must have been made on that host. */
+/** The one read bound to a host (tenancy §6.7): the session must have been made on that host. */
 const READ_SESSION_ON_HOST = `${READ_SESSION} and s.host = $3`;
 
 /**
  * The portal user of a session token in the tenant of `db`, or null: a malformed token (no query),
  * no such session, an expired one, or a user who is not `active`. Given `host` (the request's host
  * as `sessionHostOf` gives it, the form the session row was written with), a session made on
- * another host is not found either (tenancy §6.4): every caller on a request passes it. One
+ * another host is not found either (tenancy §6.7): every caller on a request passes it. One
  * read-only statement; never writes.
  */
 export async function readPortalSession(

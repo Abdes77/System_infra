@@ -37,6 +37,20 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   outbox: (tenantId) => ({
     row: { tenant_id: tenantId, id: newId(), topic: 'test.created', payload: { n: 1 } },
   }),
+  // T11A: the dated twins (packages/db/migrations/tenant/1121, 1122); an id of `newId()` lands
+  // in the part of its millisecond, or in the default part when no part holds it yet.
+  audit_log_v2: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      action: 'test.create',
+      object_kind: 'test',
+      object_id: newId(),
+    },
+  }),
+  outbox_v2: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), topic: 'test.created', payload: { n: 1 } },
+  }),
   files: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -366,6 +380,17 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   device_settings: (tenantId) => ({ row: { tenant_id: tenantId, mode: 'memory' } }),
+  // The sign-in policy (T05S02, tenant migration 0500): one row per tenant.
+  signin_policy: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      methods: ['email-code', 'passkey'],
+      second_factor: 'required',
+      idle_minutes: 720,
+      remember_idle_days: 30,
+      absolute_hours: 2160,
+    },
+  }),
   design_settings: (tenantId) => ({ row: { tenant_id: tenantId, pack: 'compact-dark-topbar' } }),
   computed_fields: (tenantId) => ({
     row: {

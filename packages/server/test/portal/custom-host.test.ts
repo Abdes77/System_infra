@@ -3,7 +3,7 @@
 // trailing dot the same; a pending, unknown, removed name, a closed tenant's and a tenant's without
 // `portal.domains` answer 404; a workspace host and a workspace custom domain never reach the portal
 // API and a portal name never the member API; the preview name counts for nothing on a custom name;
-// a portal session is read only on the host it was made on (tenancy §6.4); the custom names are
+// a portal session is read only on the host it was made on (tenancy §6.7); the custom names are
 // cached 30 s per process, found rows only, and `dropPortalDomain` forgets one at once. The cache
 // is proven through an injected reader and clock, never a module mock. Names are made with T20ES01's
 // wrappers, under a parent of this file's own; tenants of this file only.

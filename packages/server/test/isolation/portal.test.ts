@@ -1,4 +1,4 @@
-// K1, the portal (T20AS14, docs/design/part-20.md 5.2, track T20A; tenancy §6.4). Every procedure
+// K1, the portal (T20AS14, docs/design/part-20.md 5.2, track T20A; tenancy §6.7). Every procedure
 // of the portal contract, generated from the contract and `portalProcedures` of
 // packages/server/test/isolation-inputs/portal.ts: the valid call as A's signed-in portal user on
 // A's portal host, and A's portal session on B's portal host (401). Then the attack cases of T20A:
@@ -583,7 +583,7 @@ describe('a portal user who loses access', () => {
   });
 });
 
-describe('a portal user is never a member (tenancy §6.4)', () => {
+describe('a portal user is never a member (tenancy §6.7)', () => {
   it("tenant portal: members.setRoles and members.remove with a portal user's id: NOT_FOUND, no user_roles row", async () => {
     const ids = [w.a.ids.portalActiveUserId, w.a.ids.portalUserId, w.b.ids.portalActiveUserId];
     for (const userId of ids) {
@@ -689,7 +689,7 @@ describe('a portal host that is off, closed, unknown or malformed answers 404 on
     ];
     // Outside production the preview name moves A's portal host to B: its bootstrap is B's, and
     // A's cookie finds no session there. (B's cookie is refused on A's host with or without the
-    // name since T20ES02: a portal session is read only on the host it was made on, tenancy §6.4.)
+    // name since T20ES02: a portal session is read only on the host it was made on, tenancy §6.7.)
     vi.stubEnv('VERCEL_ENV', '');
     vi.stubEnv('APP_ENV', 'development');
     const dev = portalApp();

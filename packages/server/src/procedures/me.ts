@@ -1,5 +1,7 @@
 // `me.get`: who is signed in, where, with what.
 import { platformApi } from '@erp/db';
+import { dormant, NULL_METHODS, signinDeps } from '../auth/index.ts';
+import { platformOrigin } from '../auth/instance.ts';
 import { daysLeft } from '../billing/index.ts';
 import { permissionsVersion } from '../context.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
@@ -24,6 +26,23 @@ async function trackFirstOpen(tenantId: string): Promise<void> {
 const iso = (d: Date): string => d.toISOString();
 
 /**
+ * How the session was signed in, and where the person manages their credentials (design part 5,
+ * 4.6): `https://app.<APP_DOMAIN>/account`, built as the sign-in instance builds the platform
+ * origin; null while the deployment is dormant (only the emailed code, nothing to manage). A
+ * context without sign-in values (one staff code built) answers the methods of an old row and
+ * the epoch, as "not fresh" reads it.
+ */
+export function signInOf(ctx: Pick<TenantContext, 'session' | 'auth'>) {
+  const { session } = ctx;
+  const off = dormant(process.env, signinDeps(ctx.auth).builtMethods);
+  return {
+    methods: [...(session.methods ?? NULL_METHODS)],
+    authenticatedAt: iso(session.authenticatedAt ?? new Date(0)),
+    accountUrl: off ? null : `${platformOrigin()}/account`,
+  };
+}
+
+/**
  * What `me.get` answers for the member of a request: who is signed in, where, with what. Shared
  * by `me.get` and `device.open`, so the `me` a warm start seeds equals `me.get`'s. It records
  * nothing (it reads the unread count of the inbox for a tenant with `notifications.inbox`, and
@@ -32,7 +51,7 @@ const iso = (d: Date): string => d.toISOString();
 export async function buildMe(ctx: TenantContext) {
   const { tenant, user, session, runtime, features, config, configVersion, grants, db } = ctx;
   const { attributesHash } = ctx;
-  const { stage, restrictedAt, shutAt } = runtime.billing;
+  const { stage, restrictedAt, shutAt, state, trialEndsAt } = runtime.billing;
   // The alert counts down to the day changes stop (the read-only stage); `locked` is the shut.
   let billingAlert: { pastDueSince: string; lockAt: string | null; daysLeft: number } | null = null;
   if (runtime.pastDueSince && restrictedAt && runtime.billingUserId === user.id) {
@@ -57,9 +76,12 @@ export async function buildMe(ctx: TenantContext) {
     stage,
     readOnlyAt: restrictedAt ? iso(restrictedAt) : null,
     shutAt: shutAt ? iso(shutAt) : null,
+    state,
+    trialEndsAt: trialEndsAt ? iso(trialEndsAt) : null,
     support: session.supportStaffId
       ? { staffId: session.supportStaffId, expiresAt: iso(session.expiresAt) }
       : null,
+    signIn: signInOf(ctx),
     // Only with the feature: tenants without it answer as before (2.9).
     ...(features.includes('notifications.inbox') ? { inbox: await inboxOf(db, user.id) } : {}),
     ...(features.includes('workflows.approvals')

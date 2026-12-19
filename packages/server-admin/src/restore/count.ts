@@ -32,6 +32,8 @@ import {
   getTenantDb,
   type Json,
   type JsonObject,
+  OUTBOX_SOURCE,
+  OUTBOX_TABLES,
   type Row,
   type SqlRunner,
   type TenantDb,
@@ -435,19 +437,22 @@ async function keepStep(ctx: PhaseContext): Promise<StepResult> {
 
 async function outboxStep(ctx: PhaseContext): Promise<StepResult> {
   const outbox = await onDb(live(ctx), async (q) => {
-    const [present] = await q(`select to_regclass('tenant.outbox') is not null as present`);
+    const [present] = await q(
+      `select bool_and(to_regclass(t) is not null) as present from unnest($1::text[]) t`,
+      [[...OUTBOX_TABLES]],
+    );
     if (present?.present !== true) return { setAside: 0, byTopic: {}, ids: [] } as JsonObject;
-    const where = `tenant_id = $1::uuid and processed_at is null and created_at > $2::timestamptz
-      and topic not like 'job.staff.%'`;
+    const where = `o.tenant_id = $1::uuid and o.processed_at is null
+      and o.created_at > $2::timestamptz and o.topic not like 'job.staff.%'`;
     const params = [ctx.run.tenantId, ctx.run.at.toISOString()];
     const topics = await q(
-      `select topic, count(*)::int as n from tenant.outbox where ${where}
-        group by topic order by topic collate "C"`,
+      `select o.topic, count(*)::int as n from ${OUTBOX_SOURCE} o where ${where}
+        group by o.topic order by o.topic collate "C"`,
       params,
     );
     const ids = await q(
-      `select id::text as id from tenant.outbox where ${where}
-        order by created_at, id limit ${OUTBOX_IDS_MAX}`,
+      `select o.id::text as id from ${OUTBOX_SOURCE} o where ${where}
+        order by o.created_at, o.id limit ${OUTBOX_IDS_MAX}`,
       params,
     );
     const byTopic: JsonObject = {};
