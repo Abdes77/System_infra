@@ -29,3 +29,29 @@ export async function navigationOf(
   const own = members.find((member) => member.user === userId);
   return { desktop: own?.desktop ?? desktop, mobile: own?.mobile ?? mobile };
 }
+
+/** The side menu on both device classes: what the shell shows without a choice. */
+export const DEFAULT_NAVIGATION: NavigationInForce = Object.freeze({
+  desktop: 'side',
+  mobile: 'side',
+});
+
+/**
+ * As `navigationOf`, for `me.get`: a failed read answers the default and is logged, never thrown.
+ * The navigation is how the shell looks; who is signed in must be answered without it.
+ */
+export async function navigationOrDefault(
+  reader: Pick<ModuleSettingsReader, 'value'>,
+  userId: string,
+  tenantId: string,
+): Promise<NavigationInForce> {
+  try {
+    return await navigationOf(reader, userId);
+  } catch (error) {
+    console.warn('shell.navigation.read_failed', {
+      tenantId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return DEFAULT_NAVIGATION;
+  }
+}

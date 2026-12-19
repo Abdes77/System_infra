@@ -6,7 +6,7 @@ import { daysLeft } from '../billing/index.ts';
 import { permissionsVersion } from '../context.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { moduleSettingsFor } from '../settings-module/index.ts';
-import { navigationOf } from '../shell/navigation.ts';
+import { navigationOrDefault } from '../shell/navigation.ts';
 import { openApprovalCount } from '../workflows/approvals.ts';
 import { impl } from './base.ts';
 import { inboxOf } from './notifications.ts';
@@ -90,9 +90,10 @@ export async function buildMe(ctx: TenantContext) {
     ...(features.includes('workflows.approvals')
       ? { approvals: { open: await openApprovalCount(db, user.id) } }
       : {}),
-    // The navigation in force for the member, for a tenant with the module settings.
+    // The navigation in force for the member, for a tenant with the module settings. A failed
+    // read answers the side menu: the shell's look never keeps `me.get` from answering.
     ...(features.includes('settings.module')
-      ? { navigation: await navigationOf(moduleSettingsFor(ctx), user.id) }
+      ? { navigation: await navigationOrDefault(moduleSettingsFor(ctx), user.id, tenant.id) }
       : {}),
   };
 }
