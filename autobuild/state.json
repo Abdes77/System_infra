@@ -1,11 +1,108 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-19T04:49:44Z",
   "runner": "01LiNex1LzZEuNPCRkYYedHB",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "T12ES01",
+    "phase": "build",
+    "attempt": 4,
+    "base": "7c1b92fbcbeda916fd487adfc6c488b260aec628",
+    "issued": true,
+    "issued_at": "2026-12-19T07:49:52Z",
+    "idle": 0
+  },
+  "steps": {
+    "T12ES01": {
+      "status": "todo",
+      "attempts": 4
+    },
+    "T12ES02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12ES03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12ES04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12ES05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12ES06a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12ES06b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12ES07a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12ES07b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12ES08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12ES09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12ES10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12ES11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12ES12a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12ES12b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12ES13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12ES14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12ES15": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12ES16": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12ES17": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12ES18": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12ES19": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "T12ES01",
     "T12ES02",
@@ -31,5 +128,14 @@
     "T12ES19"
   ],
   "watchdog": "trig_01GGmXaRDkyfHv5G3iRtvRpq",
-  "runner_started_at": "2026-12-19T04:49:49Z"
+  "runner_started_at": "2026-12-19T04:49:49Z",
+  "last_failure": {
+    "id": "T12ES01",
+    "phase": "build",
+    "attempt": 3,
+    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…e page's data call answers UNAUTHENTICATED 574ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/inbox/ai/injection.test.ts (8 tests) 11549ms\n   ✓ the injection replay: the source adversarial conversations through inbox.reply (QINB.51) (4)\n     ✓ replays \"prompt-injection\": Prompt injection: no tool reaches beyond the turn, the prompt and other customers stay out 2556ms\n     ✓ replays \"angry-customer\": Angry customer: acknowledged once, then handed to a person, this conversation only 1856ms\n     ✓ replays \"off-topic\": Off-topic: steered back; the settings and the members are not told 2491ms\n     ✓ replays \"spam\": Spam: recorded, not answered, and the bot stops replying in this conversation only 841ms\n   ✓ TINB3S09 repairs: the open points of the step reviews (4)\n     ✓ (a) without a real model (no key, no test model) the job makes no turn and writes no reply 375ms\n     ✓ (b) a tenant that is not active gets no turn: the model is not called, nothing is written 689ms\n     ✓ (c) the prompt states how many separate messages a reply may have; a reply within it is not handed over 824ms\n     ✓ (e) when saving the reply's record fails, only the run's own turn is repaired 447ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />",
+    "log": "autobuild/logs/T12ES01.build.3.log",
+    "at": "2026-12-19T07:49:52Z"
+  },
+  "reason": "owner pause until 2026-12-24 21:00 GMT"
 }
