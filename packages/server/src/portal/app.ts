@@ -1,16 +1,19 @@
 // createPortalApp(deps): the portal API (docs/design/part-20.md 2.2 and 4.2), a second Hono app
 // that serves portal hosts only. It is built from the request-path pieces it shares with the
-// member API (`middleware/common.ts`, `stage.ts`, `runtime.ts`) and loads nothing of the sign-in
-// library, `auth/`, `billing/` or `procedures/`: no member procedure and no `/api/auth/*` route
-// exists here. The order of the stages:
+// member API (`middleware/common.ts`, `stage.ts`, `runtime.ts`, `allowance.ts`) and loads nothing
+// of the sign-in library, `auth/`, `billing/` or `procedures/`: no member procedure and no
+// `/api/auth/*` route exists here. The order of the stages:
 //   request id (`p-<id>`, a sent one ignored), security headers with `x-robots-tag`, the origin
 //   check (F-08), the 2 MB body limit (F-09), the settings refusal (with `PORTAL_DOMAIN`), the
 //   build check, open routes, the portal host, the state gate, usage, host routes, `/api/rpc/*`
 //   to the portal procedures, everything else 404.
 // The gate sets the tenant's cap on database work from its limits (design part 6, 2.9, track
 // T06C), a refusal of that cap answers `429 TENANT_BUSY` (here and in `rpc.ts`), and what it
-// counted in observe is added to the request's usage. The request buckets of the portal
-// (`rate.tenant`, `rate.portal`) come with track T20C (design part 20, 2.18).
+// counted in observe is added to the request's usage. As in the member API (`middleware/rpc.ts`),
+// the limits are those after the billing state is applied (`portalRuntimeReader`, track T06B),
+// and the cap is set before the gate's and `rpc.ts`'s billing refusals (inactive, stage). The
+// request buckets of the portal (`rate.tenant`, `rate.portal`) come with track T20C (design part
+// 20, 2.18).
 // The gate runs before the host routes and before usage (DECISIONS, T20AS04): a portal that is off
 // answers 404 on bootstrap and sign-in too, and a refused request records no usage.
 import { TenantBusyError } from '@erp/db';
@@ -18,6 +21,7 @@ import { newId } from '@erp/db/id';
 import type { Router } from '@orpc/server';
 import { Hono } from 'hono';
 import { overOfTenantWork } from '../limits/tenant-work.ts';
+import { allowanceIn } from '../middleware/allowance.ts';
 import { buildCheck } from '../middleware/build-check.ts';
 import {
   bodyLimitStage,
@@ -29,7 +33,7 @@ import {
 import type { AppEnv } from '../middleware/context.ts';
 import { errorResponse, internalError, tenantBusyResponse } from '../middleware/errors.ts';
 import { type ErrorReporter, reportError } from '../middleware/report.ts';
-import { runtimeReaderWith } from '../middleware/runtime.ts';
+import { type RuntimeReader, runtimeReaderWith } from '../middleware/runtime.ts';
 import { usageStage } from '../middleware/usage.ts';
 import { defaultUsageWriter, type UsageWriter } from '../usage.ts';
 import type { PortalContext, PortalEnv } from './context.ts';
@@ -92,10 +96,20 @@ const planLimits = async (
   runtime: { limits: Record<string, number> },
 ): Promise<Record<string, number>> => runtime.limits;
 
+/**
+ * The portal's tenant-state reader: the plan's limits (no seats) with the billing state applied
+ * as the member API applies it (`allowanceIn`): a trial's offer features are off and its limits
+ * hold, a read-only policy keeps only its `readonly_features` (T06B third merge review: a feature
+ * off for a tenant is off everywhere).
+ */
+export function portalRuntimeReader(now?: () => number): RuntimeReader {
+  return runtimeReaderWith(planLimits, now, allowanceIn);
+}
+
 export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
   const app = new Hono<PortalEnv>();
   const report = deps.reportError ?? reportError;
-  const runtime = runtimeReaderWith(planLimits, deps.now);
+  const runtime = portalRuntimeReader(deps.now);
   const settings = portalSettingsReader(deps.now);
   const routeDeps: PortalRouteDeps = {
     startMinMs: deps.startMinMs ?? PORTAL_START_MIN_MS,

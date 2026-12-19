@@ -1411,6 +1411,15 @@ member procedure). Do all of this in one change:
 4. `pnpm check` runs `ai-tasks` and refuses a task on another model without that report.
 5. `AI_TASK_OVERRIDES` is the deployment's own override and is not checked.
 
+## How to add a notice kind
+
+A notice is a reminder mail the sweep claims once per tenant and key (track T06B). To add a kind:
+
+1. In `billing_notices_claim`, written by a new additive migration of your own number block that re-creates the function (never edit `0644`): give the kind a key (`<kind>:<UTC day or state>`), the condition that makes it due, and add the kind to the check of `billing_notices` (`BILLING_NOTICE_KINDS`). Past notices of the new kind must be inserted as sent in the same migration, or every tenant is mailed at once.
+2. Add the mail kind in `packages/server/src/emails/billing-notice.tsx` (subject, preview, heading, intro and action) and its texts under `billingMail` of `packages/server/src/emails/locales/en.json` (the name is camelCase because `tools/checks/literal-text.mjs` reads email keys as `[\w.]+`). Read them with `emailText('billingMail.<kind>.subject', lang, values)`; never write text in the component.
+3. Add the cases to `packages/server/test/billing/advance-notices.test.ts` (the key and kind claimed once, not due when the state has moved on, the mail text for each part, one mail per recipient on a repeat) and to the slow file for repeats; `packages/db/test/platform/billing-notices.test.ts` holds the claim function's cases. The K1 case `tenant job billing.notice` of `packages/server/test/isolation/jobs.test.ts` must still pass.
+4. Run KB3 (`pnpm kpi:billing --gate`): the new kind must show 0 claimed twice, 0 mailed twice and 0 unsent.
+
 ## Add a fair-use limit key
 
 A limit that slows or refuses one tenant's use of shared capacity, in the two modes of track T06C

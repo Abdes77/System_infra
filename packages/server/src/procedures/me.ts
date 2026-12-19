@@ -51,7 +51,7 @@ export function signInOf(ctx: Pick<TenantContext, 'session' | 'auth'>) {
 export async function buildMe(ctx: TenantContext) {
   const { tenant, user, session, runtime, features, config, configVersion, grants, db } = ctx;
   const { attributesHash } = ctx;
-  const { stage, restrictedAt, shutAt } = runtime.billing;
+  const { stage, restrictedAt, shutAt, state, trialEndsAt } = runtime.billing;
   // The alert counts down to the day changes stop (the read-only stage); `locked` is the shut.
   let billingAlert: { pastDueSince: string; lockAt: string | null; daysLeft: number } | null = null;
   if (runtime.pastDueSince && restrictedAt && runtime.billingUserId === user.id) {
@@ -76,6 +76,8 @@ export async function buildMe(ctx: TenantContext) {
     stage,
     readOnlyAt: restrictedAt ? iso(restrictedAt) : null,
     shutAt: shutAt ? iso(shutAt) : null,
+    state,
+    trialEndsAt: trialEndsAt ? iso(trialEndsAt) : null,
     support: session.supportStaffId
       ? { staffId: session.supportStaffId, expiresAt: iso(session.expiresAt) }
       : null,

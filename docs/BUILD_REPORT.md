@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 36 findings, 30 closed by a test, 5 accepted, 1 open (F-18).
+- Security: 37 findings, 31 closed by a test, 5 accepted, 1 open (F-18).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -346,6 +346,7 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-34 | low | A person's edit or archive of a website fact that committed during an extraction's store could be overwritten by the crawl | closed by TKNWS11 (`packages/server/test/knowledge/extract.test.ts`) |
 | F-35 | low | A crawl slice could read more than its 16 MiB when calls were cut off mid-answer | closed by TKNWS11 (`packages/server/test/knowledge/crawl.test.ts`) |
 | F-36 | medium | A failed AI turn turned a member's hold into the AI's own, so an AI message queued before the takeover was sent | closed by TINB3S10 (`packages/server/test/inbox/ai/takeover.test.ts`) |
+| F-37 | low | A card-less trial could send external mail and add sending domains: the offer's limits did not reach tenant mail | closed by T06BS11 (`packages/server/test/isolation/billing.test.ts`) |
 
 ## Skipped live checks
 
@@ -3651,6 +3652,39 @@ merged first), so its own acceptance run is not a finished verdict.
 
 Not verified: every live check of the AI (needs `ANTHROPIC_API_KEY`) and of the EU route (needs
 Bedrock access); the lines are in `docs/HUMAN_TODO.md`.
+
+## Final build, track T06B
+
+Track T06B built plans, trial offers, a card-less trial, billing stages computed from dates and rules, the billing user's plan and seat changes, the sweep with its reminder notices, and the cancelling of subscriptions when a tenant is deleted (section "Plans, trials and billing stages (track T06B)" of `docs/ARCHITECTURE.md`; runbook section "Plans, trial offers, stage overrides and the billing sweep"). Readings come from `autobuild/kpi.json`, `docs/acceptance/suites.json`, `docs/acceptance/k3-vs-base.json` and `autobuild/reports/T06BS13.md`; the base for K3 is the plan commit's parent `e995c934`.
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 (track T06B) | 0 leaks over >= 40 cases | 0 leaks: 1592 cases, 0 failed; tenant tables covered 65 of 65; tenant procedures covered 136 of 136; tenant jobs covered 33 of 33 | pass |
+| K2 (track T06B) | 100% of >= 500 cases | record matrices 100 % + track rows 382/382 (12134 of 12134 matrix cases pass, 0 fail) | pass |
+| K3 (track T06B) | list p95 <= 300 ms, grouped total <= 1000 ms; not worse than the base | list p95 33.7 ms, grouped total 495.7 ms (2,000,000 records, split layout, index ready 3 of 3 fields); against `e995c934` median total 456 ms (branch) and 447.1 ms (base), ratio 1.02, `not worse` (`docs/acceptance/k3-vs-base.json`) | pass |
+| K4 (track T06B) | 0 failed of >= 5000; 0 jobs lost or run twice | 0 failed of 5114 requests (p50 30 ms, p95 917 ms); migrations `0640` to `0645` held back and applied under load; 1534 events, 0 lost, 0 run twice | pass |
+| K5 (track T06B) | signup <= 60 s, provisioning <= 5 s | signup 3.7 s, provisioning 0.64 s (mock payment, `e2e/signup.spec.ts`); card-less trial signup 0.1 s (`signup.start`, code, `signup.verify`, hand-off), provisioning 0.07 s (KB3 detail of `pnpm kpi:billing`, API level, no browser test) | pass |
+| K6 (track T06B) | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 48.5 ms, shell 298.89 kB gzip (before the track 57 ms, 297.79 kB) | pass |
+| K7 (track T06B) | 100% of fixtures | 68 of 68 fixture cases open | pass |
+| KB1 | the new plan's features within 60 s of `billing.change` and of the webhook | `billing.change` to features 30.57 s, `customer.subscription.updated` to features 30.63 s (30 s cache, `me.get` once a second in another process) | pass |
+| KB2 | 100% of the stage matrix, states, staff matrix and billing-role cases | 382 of 382: states 93, stage matrix 19, staff-roles matrix 231, self-service 17, checkout-tenant 7, isolation/billing 15 | pass |
+| KB3 | 200 tenants, 50 sweeps, worker killed 5 times: each notice claimed and mailed once, 0 for the past, 0 unsent | 176 notices, 176 mails; 0 claimed twice, 0 mails twice, 0 for the past (98 past notices not mailed), 0 unsent, 0 missing, 0 stray; 5 SIGKILLs of a worker that had sent notices | pass |
+
+K8 is not measured by this track (it needs real signups; row K8 above, checklist item 12.7).
+
+| Suite | Command | Result | Seconds | What it proves |
+| --- | --- | --- | --- | --- |
+| kpi:billing | `pnpm kpi:billing` | pass | 178 | KB1 to KB3 on its own database `erp_billing_kpi` (dropped at the end); runs the sweep with a crash-safe fake email provider |
+
+The other suites of `docs/acceptance/suites.json` also read `pass` or `skipped` on the final code: `verify` 735.1 s (913 files, 32,884 tests passed), `test:e2e` 184 passed in 1,989.6 s, `test:a11y` 29 passed, `test:split` 826.5 s, `billing-stage:matrix` 8.7 s, `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed` and the K1 to K7 suites (rows above in this document); `live:email` and `live:stripe` skipped (no keys).
+
+**Steps built.** T06BS01 (migration `0640`), T06BS02a (`0641`, `billing_state`), T06BS02b (`0644`, notices and the two sweep functions), T06BS03 (the state in the request path), T06BS04a and T06BS04b (staff procedures for plans, policies, stage override, trials), T06BS05 (Stripe calls: update, preview, cancel, trial), T06BS06 (`0642`, offers in `signup.start`), T06BS07a (`0643`, `signup_mark_trial`, K4 hold mode) and T06BS07b (`signup.verify`, the code store), T06BS08a (`billing.plans`, `preview`, `change`, the plan follows) and T06BS08b (`billing.checkout`), T06BS09 and T06BS09a (`billingAdvanceJob`, `billing.notice`, `billingMail` texts), T06BS09b (`0645`, two races), T06BS10 (deleting a tenant cancels subscriptions), T06BS11 (hardening; one gap found and fixed, F-37: a trial's limits and features applied outside the request path), T06BS12a (`pnpm kpi:billing`, with a crash-safe fake email provider after T06BS12 lost mails in its fake), T06BS13 (acceptance), T06BS14 (documents).
+
+**Independent reviews** (Opus at high by an agent that did not see the work; reports `autobuild/reports/T06BS*.review.md` for T06BS01, 02a, 02b, 03, 04a, 04b, 05, 06, 07a, 07b, 08a, 08b, 09a, 09b, 10, 11 and 12a). Each of these is owed a Fable second look, listed in `autobuild/FABLE_OWED.md`: T06BS02a, T06BS02b, T06BS03, T06BS04a, T06BS04b, T06BS07a, T06BS07b, T06BS08a, T06BS08b. T06BS06, T06BS09 and T06BS11 were reviewed independently as well and owe none (`docs/DECISIONS.md`, T06B plan).
+
+**Screens deferred** (`autobuild/UI_DEFERRED.md`, no new screen built by the owner's rule): the staff routes `plans`, `billing-policies` and `trials` (T06BS05 row) and the client billing page, the days left of a trial and the signup offer and code step (T06BS10 row). Until they exist the procedures named in the runbook section are called directly.
+
+Not verified: Stripe's own API pages could not be reached from the build machine, so the four Stripe calls were checked against the installed SDK's types only; the owner's check is in `docs/HUMAN_TODO.md` item 5.3. No plan has `billing.self_service` until the owner decides.
 
 ## Final build, track T06C
 

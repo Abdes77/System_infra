@@ -11,6 +11,7 @@ import { over } from '../limits/mode.ts';
 import { reportError } from '../middleware/report.ts';
 import { registerScheduleJobs } from '../schedule/jobs.ts';
 import { registerWorkflowJobs } from '../workflows/index.ts';
+import { registerBillingNoticeJob } from './billing-notice.ts';
 import { registerCommentsNotifyJob } from './comments-notify.ts';
 import { registerConnectionsOAuthRefreshJob } from './connections-oauth-refresh.ts';
 import { registerFileJobs } from './file-jobs.ts';
@@ -64,6 +65,7 @@ export async function overAfterRun(tenantId: string): Promise<void> {
 export function registerServerJobs(): void {
   configureJobs({ scrub: withholdJobMessage, report: reportError, afterRun: overAfterRun });
   registerInvitationEmailJob();
+  registerBillingNoticeJob();
   registerRecordCountsJob();
   registerLimitsMeasureJob();
   registerRecordIndexFillJob();
