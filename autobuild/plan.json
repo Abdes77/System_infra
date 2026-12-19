@@ -1,0 +1,1325 @@
+{
+  "version": 1,
+  "project": "erp-final-T11F",
+  "branch": "claude/final-build-t11f",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex2ikmPCHiggKKTfgQa",
+  "requirements": {
+    "Q11.70": "Platform migration 1130_lifecycle_ops.sql: tenant_operations (open index), tenant_retention, retained_archives, deletion_certificates, archive_runs (state also copied, copied_at) as design 3.6",
+    "Q11.71": "Tenant migration 1135_purge_batch.sql: tenant_fn.purge_order() and purge_tenant_batch(uuid, text, int) (catalog tables of schema tenant only, invalid_table, quoted, tenant set and restored, at most p_limit rows, FK order); @erp/db purgeOrder, purgeTenantBatch; purge_tenant unchanged",
+    "Q11.72": "Archive drop as the owner run dropArchivedPartOn (no function an app role may execute, tenancy §1.7 of T11A; no migration 1136): only an archive-registered part ended over 13 months ago, exact per-tenant counts, unexpected_rows leaves it attached and forced",
+    "Q11.73": "Branch reads reuse TRST1's snapshotTenantDb(tenantId, override) and closeSnapshot; logs.ts auditPartRows reads audit_log_v2 only",
+    "Q11.74": "opsStore (S3 and the local folder, two key shapes, 15-minute signed links, /api/ops/local/:token refused in production) and the resumable gzip-member multipart writer (ten slices, ten instances, one stream)",
+    "Q11.75": "runLifecycleTick({ budgetMs, now }) from the admin cron route and the staff worker every 30 s: one due operation under a lease per slice, hourly housekeeping, nothing started with under 2 s left, a cut-off slice resumed from its checkpoint without writing twice",
+    "Q11.76": "Deletion operation phases check, retain (audit rows of both tables to monthly retained files with expires_at), objects, purge (purge_tenant_batch 1000), platform (deleteTenant, certificate, audit row); a stop at any phase and a restart finish it",
+    "Q11.77": "tenants.delete keeps its checks, creates a delete operation (inline up to 8 s), answers { deleted, operationId }; CONFLICT operation_open; a restore guard refuses restores while a deletion or export is open",
+    "Q11.78": "Hourly automatic deletion of closed tenants at closed_at + closed_keep_days with the notice to the billing person 7 days before, once; a reopened tenant ends it cancelled; non-closed tenants never touched",
+    "Q11.79": "lifecycle.retention and lifecycle.setRetention: closedKeepDays >= 30, auditKeepYears >= 7, reason required; a waiting deletion moves; retained files expires_at follows auditKeepYears",
+    "Q11.80": "tenants.export creates an export operation (format 2, entries of at most 10,000 rows, manifest) written to exports/<tenant>/<op>.tar.gz; lifecycle.exportLink once done; file gone after 7 days; the stream path goes; the existing Export button downloads through the link",
+    "Q11.81": "Export from a Neon branch erp-export-<op> through TRST1's neonSource (prefix, from the head), read through snapshotTenantDb, deleted at finish, failure and cancel; hourly sweep after 24 h; live pages otherwise with snapshot live; tools/neon-mock/server.mjs",
+    "Q11.82": "Hourly archive runs for audit_log_v2 parts over 13 months old: retained files per tenant with rows, expected counts, state copied; the owner drop in pnpm db:parts (finishArchiveRuns), refusal fails the run unexpected_rows",
+    "Q11.83": "Hourly: retained files past expires_at deleted from the ops store and marked removed_at",
+    "Q11.84": "The eleven staff procedures of design 4.6 with existing permissions, staff audit rows for writes and links, no record data outside the two links, staff permission matrix",
+    "Q11.85": "Pages deferred (owner, 9 December 2026): the T11F row of autobuild/UI_DEFERRED.md stays; the documents step checks its procedure names against the code",
+    "Q11.86": "Alert rules lifecycle_failed, archive_refused, partitions_short, default_rows, deletion_due with catalog text, evaluated by the fleet rules part",
+    "Q11.87": "The T11F isolation cases of design section 5 in the K1 suite",
+    "Q11.88": "Frozen tenancy §1.7 (EXECUTE on purge_order, purge_tenant_batch) and §2.5 (the batch functions) with record lines and an independent review",
+    "Q11.89": "pnpm kpi:lifecycle measures KL3, KL4, KL5; pnpm rehearse:archive (1,000 tenants under load); perf seed --tenant --records; suites kpi:lifecycle and lifecycle:slow within the caps",
+    "Q11.90": "Documents: ARCHITECTURE sections 3, 13, 15; RUNBOOK; HOWTO \"Keep a table after deletion\"; HUMAN_TODO design section 8 lines; BUILD_REPORT; added lines only"
+  },
+  "kpis": [
+    {
+      "id": "KL3",
+      "name": "Deletion beside work",
+      "target": "while a tenant of 100,000 records (gate; 500,000 with --full) is deleted: the K3 list on the 2,000,000-record tenant at p95 <= 300 ms; no deletion transaction over 2 s; duration recorded",
+      "how": "pnpm kpi:lifecycle --gate (writes autobuild/kpi.json and docs/KPI_LOG.md)",
+      "step": "T11FS15a"
+    },
+    {
+      "id": "KL4",
+      "name": "Export",
+      "target": "the 2,000,000-record tenant exports in slices of at most 15 s; manifest counts equal the database; peak memory of a slice <= 256 MB; duration recorded",
+      "how": "pnpm kpi:lifecycle --gate",
+      "step": "T11FS15a"
+    },
+    {
+      "id": "KL5",
+      "name": "Archive under load",
+      "target": "archive and drop of one month for 1,000 tenants: 0 failed of at least 5,000 requests; longest save during the drop <= 500 ms",
+      "how": "pnpm kpi:lifecycle --gate (runs pnpm rehearse:archive)",
+      "step": "T11FS15a"
+    },
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0, with the lifecycle cases",
+      "how": "pnpm kpi:k1 through pnpm accept:run --strict, then node tools/kpi/validate.mjs --pass K1",
+      "step": "T11FS16"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrices",
+      "target": "100% (record matrices by kpi:k2, staff matrix by the staff-roles suite)",
+      "how": "pnpm kpi:k2 and suite staff-roles through pnpm accept:run --strict",
+      "step": "T11FS16"
+    },
+    {
+      "id": "K4",
+      "name": "Upgrade under load",
+      "target": "0 failed of at least 5,000 (migrations 1130 and 1135 are added)",
+      "how": "pnpm kpi:k4 through pnpm accept:run --strict",
+      "step": "T11FS16"
+    },
+    {
+      "id": "K3",
+      "name": "List speed at 2,000,000 records",
+      "target": "not worse than at the start of the track",
+      "how": "pnpm kpi:k3, then node tools/kpi/k3-compare.mjs --base <parent of the plan commit> (T11FS16 report)",
+      "step": "T11FS16"
+    },
+    {
+      "id": "K5",
+      "name": "Signup to workspace",
+      "target": "not worse than at the start",
+      "how": "pnpm kpi:k5 --gate (T11FS16 report)",
+      "step": "T11FS16"
+    },
+    {
+      "id": "K6",
+      "name": "Navigation and shell size",
+      "target": "not worse than at the start",
+      "how": "pnpm kpi:k6 --gate (T11FS16 report)",
+      "step": "T11FS16"
+    },
+    {
+      "id": "K7",
+      "name": "Configuration fixtures",
+      "target": "not worse than at the start (100%)",
+      "how": "pnpm kpi:k7 --gate (T11FS16 report)",
+      "step": "T11FS16"
+    },
+    {
+      "id": "KB",
+      "name": "Browser suite",
+      "target": "100% pass, no new browser test",
+      "how": "pnpm test:e2e through pnpm accept:run --strict; node tools/accept/run.mjs --floor",
+      "step": "T11FS16"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Deletion, export, archive and retention: tables and owner run, ops store, tick, operations, procedures, alerts, hardening, integration"
+    },
+    {
+      "id": "M2",
+      "title": "Measurements, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T11FS01",
+      "title": "Platform tables (1130), batch purge functions (1135) and the tenancy clauses",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Owner functions that delete tenant rows as the table owner are the isolation bound of every later deletion and their SQL must follow the definer rules exactly, so opus at high; the change touches tenant isolation and frozen tenancy clauses, so an independent opus-high review by an agent that did not see the work (the spec gave it to Fable: Fable owed, owner 9 December 2026).",
+      "depends_on": [],
+      "covers": [
+        "Q11.70",
+        "Q11.71",
+        "Q11.88"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        "pnpm check:migrations",
+        "test -f packages/db/migrations/platform/1130_lifecycle_ops.sql && test -f packages/db/migrations/tenant/1135_purge_batch.sql",
+        {
+          "cmd": "pnpm test packages/db/test/lifecycle packages/db/test/security packages/db/test/write-path/exports.test.ts packages/server-admin/test/restore/outside.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:split packages/db/test/lifecycle",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/definer-temp-types.test.ts packages/server/test/isolation/tables.test.ts packages/server/test/isolation/lifecycle.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/db/test/lifecycle/purge-all.slow.test.ts",
+          "timeout_s": 1200
+        },
+        "node -e \"const r=require('./.tmp/verify/vitest.json');const re=new RegExp('(packages/db/test/lifecycle/purge[.]test[.]ts|packages/server/test/isolation/lifecycle[.]test[.]ts)');let t=0;const slow=[];for(const f of r.testResults){if(!re.test(f.name))continue;t+=f.endTime-f.startTime;for(const a of f.assertionResults||[])if((a.duration||0)>5000)slow.push(a.fullName)}console.log('T11FS01 share of pnpm verify: '+Math.round(t/100)/10+' s');if(t>10000||slow.length){console.error('over: '+t+' ms (budget 10000); cases over 5 s: '+JSON.stringify(slow));process.exit(1)}\"",
+        {
+          "cmd": "pnpm test:contract packages/db/test/contract",
+          "timeout_s": 900
+        },
+        "node tools/checks/frozen.mjs",
+        "grep -q 'Fable owed:.*T11FS01' autobuild/reports/T11FS01.md"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/db/online",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/accept",
+        "tools/kpi"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11FS02",
+      "title": "Archive drop as an owner run (dropArchivedPartOn) and auditPartRows",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "DDL that drops tenant data after an exact count, run as the owner with forced security switched off inside one transaction, needs judgment about locks and what a refusal leaves, so opus at high; isolation-relevant, so an independent opus-high review (the spec gave it to Fable: Fable owed).",
+      "depends_on": [
+        "T11FS01"
+      ],
+      "covers": [
+        "Q11.72",
+        "Q11.73"
+      ],
+      "checks": [
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/db/test/lifecycle/archive-drop.slow.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm test packages/db/test/lifecycle packages/db/test/dated packages/db/test/write-path/exports.test.ts",
+          "timeout_s": 1200
+        },
+        "pnpm check:log-tables && pnpm check:db-access",
+        "node -e \"const r=require('./.tmp/verify/vitest.json');const re=new RegExp('(packages/db/test/lifecycle/audit-part-rows[.]test[.]ts)');let t=0;const slow=[];for(const f of r.testResults){if(!re.test(f.name))continue;t+=f.endTime-f.startTime;for(const a of f.assertionResults||[])if((a.duration||0)>5000)slow.push(a.fullName)}console.log('T11FS02 share of pnpm verify: '+Math.round(t/100)/10+' s');if(t>5000||slow.length){console.error('over: '+t+' ms (budget 5000); cases over 5 s: '+JSON.stringify(slow));process.exit(1)}\"",
+        "bash -c '! grep -q dropArchivedPart packages/db/src/index.ts'",
+        "node -e \"import('./tools/db/lib.mjs').then((m)=>{const n=m.psql(\\\"select count(*) from pg_database where datname like 'erp_t11f_%'\\\");if(n!=='0'){console.error(n+' scratch databases erp_t11f_* left');process.exit(1)}})\"",
+        "grep -q 'Fable owed:.*T11FS02' autobuild/reports/T11FS02.md"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/db/online",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11FS03",
+      "title": "Ops store, its local download route and the resumable gzip-member writer",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A writer that resumes across processes without writing twice (multipart parts, pending remainder, hash) and link signing are subtle and security-relevant, so opus at high with an opus-high review of the key checks and the signing.",
+      "depends_on": [],
+      "covers": [
+        "Q11.74"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/lifecycle/store.test.ts packages/server-admin/test/lifecycle/writer.test.ts packages/server/test/files",
+          "timeout_s": 1200
+        },
+        "node -e \"const r=require('./.tmp/verify/vitest.json');const re=new RegExp('(packages/server-admin/test/lifecycle/store[.]test[.]ts|packages/server-admin/test/lifecycle/writer[.]test[.]ts)');let t=0;const slow=[];for(const f of r.testResults){if(!re.test(f.name))continue;t+=f.endTime-f.startTime;for(const a of f.assertionResults||[])if((a.duration||0)>5000)slow.push(a.fullName)}console.log('T11FS03 share of pnpm verify: '+Math.round(t/100)/10+' s');if(t>10000||slow.length){console.error('over: '+t+' ms (budget 10000); cases over 5 s: '+JSON.stringify(slow));process.exit(1)}\"",
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/db/online",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "tools/accept",
+        "tools/kpi"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11FS04",
+      "title": "Lifecycle tick: operations under a lease, cleanup, hourly parts, cron route and worker calls",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "A frame that follows the fleet tick (exemplar in the code) with a lease, fencing and cleanup that its tests pin down, so opus at medium as the spec chose; the lease fencing guards the deletion path, so an opus-high review (raised from the spec at the cost critic's finding).",
+      "depends_on": [
+        "T11FS01"
+      ],
+      "covers": [
+        "Q11.75"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/lifecycle/tick.test.ts packages/server-admin/test/cron packages/server-admin/test/fleet/tick.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 900
+        },
+        "node -e \"const r=require('./.tmp/verify/vitest.json');const re=new RegExp('(packages/server-admin/test/lifecycle/tick[.]test[.]ts)');let t=0;const slow=[];for(const f of r.testResults){if(!re.test(f.name))continue;t+=f.endTime-f.startTime;for(const a of f.assertionResults||[])if((a.duration||0)>5000)slow.push(a.fullName)}console.log('T11FS04 share of pnpm verify: '+Math.round(t/100)/10+' s');if(t>10000||slow.length){console.error('over: '+t+' ms (budget 10000); cases over 5 s: '+JSON.stringify(slow));process.exit(1)}\""
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/db/online",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "tools/accept",
+        "tools/kpi"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11FS05",
+      "title": "Deletion operation: phases, retained audit log, certificate, tenants.delete in the background",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The order of a deletion and what a stop at each phase leaves decide whether data is lost or kept, so opus at high; it deletes tenant data, so an independent opus-high review (the spec gave it to Fable: Fable owed).",
+      "depends_on": [
+        "T11FS01",
+        "T11FS03",
+        "T11FS04"
+      ],
+      "covers": [
+        "Q11.76",
+        "Q11.77"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/lifecycle packages/server-admin/test/export-delete packages/server-admin/test/restore/guards.test.ts packages/api-contract-admin",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server-admin/test/lifecycle/delete-all.slow.test.ts",
+          "timeout_s": 1200
+        },
+        "node -e \"const r=require('./.tmp/verify/vitest.json');const re=new RegExp('(packages/server-admin/test/lifecycle/delete[.]test[.]ts)');let t=0;const slow=[];for(const f of r.testResults){if(!re.test(f.name))continue;t+=f.endTime-f.startTime;for(const a of f.assertionResults||[])if((a.duration||0)>5000)slow.push(a.fullName)}console.log('T11FS05 share of pnpm verify: '+Math.round(t/100)/10+' s');if(t>15000||slow.length){console.error('over: '+t+' ms (budget 15000); cases over 5 s: '+JSON.stringify(slow));process.exit(1)}\"",
+        {
+          "cmd": "pnpm test:e2e e2e/admin/export-delete.spec.ts",
+          "timeout_s": 1800
+        },
+        "grep -q 'Fable owed:.*T11FS05' autobuild/reports/T11FS05.md"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/db/online",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "tools/accept",
+        "tools/kpi"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11FS06",
+      "title": "Automatic deletion of closed tenants, the notice email and the retention settings",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "A rule-driven hourly job and two procedures on a precise spec with clock-driven tests, so opus at medium as the spec chose; it decides when data is deleted and writes staff settings, so an opus-high review.",
+      "depends_on": [
+        "T11FS05"
+      ],
+      "covers": [
+        "Q11.78",
+        "Q11.79"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/lifecycle packages/server-admin/test/tenants packages/server-admin/test/staff-roles packages/api-contract-admin",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 900
+        },
+        "node -e \"const r=require('./.tmp/verify/vitest.json');const re=new RegExp('(packages/server-admin/test/lifecycle/auto[.]test[.]ts|packages/server-admin/test/lifecycle/procedures[.]test[.]ts)');let t=0;const slow=[];for(const f of r.testResults){if(!re.test(f.name))continue;t+=f.endTime-f.startTime;for(const a of f.assertionResults||[])if((a.duration||0)>5000)slow.push(a.fullName)}console.log('T11FS06 share of pnpm verify: '+Math.round(t/100)/10+' s');if(t>10000||slow.length){console.error('over: '+t+' ms (budget 10000); cases over 5 s: '+JSON.stringify(slow));process.exit(1)}\""
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/db/online",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "tools/accept",
+        "tools/kpi",
+        "packages/server-admin/test/staff-roles/matrix.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11FS07",
+      "title": "Export operation from the live database (format 2), lifecycle.exportLink, expiry",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Resumable archive writing across slices, the change of an existing procedure and screen whose browser test must pass unchanged, and the rehearsal that reads the archive need judgment, so opus at high with an opus-high review.",
+      "depends_on": [
+        "T11FS03",
+        "T11FS04"
+      ],
+      "covers": [
+        "Q11.80"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/lifecycle packages/server-admin/test/export-delete packages/server-admin/test/overrides packages/api-contract-admin",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/admin/export-delete.spec.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "bash -c 's=$(date +%s); pnpm rehearse:restore || exit 1; e=$(( $(date +%s) - s )); echo \"rehearse:restore took ${e} s\"; [ $e -le 90 ] || { echo \"over 90 s: the suite timeout is 120 s\"; exit 1; }'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server-admin/test/lifecycle/export-full.slow.test.ts",
+          "timeout_s": 1200
+        },
+        "node -e \"const r=require('./.tmp/verify/vitest.json');const re=new RegExp('(packages/server-admin/test/lifecycle/export[.]test[.]ts)');let t=0;const slow=[];for(const f of r.testResults){if(!re.test(f.name))continue;t+=f.endTime-f.startTime;for(const a of f.assertionResults||[])if((a.duration||0)>5000)slow.push(a.fullName)}console.log('T11FS07 share of pnpm verify: '+Math.round(t/100)/10+' s');if(t>15000||slow.length){console.error('over: '+t+' ms (budget 15000); cases over 5 s: '+JSON.stringify(slow));process.exit(1)}\"",
+        "bash -c '! grep -q exportResponse packages/server-admin/src/app.ts'"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/db/online",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "tools/accept",
+        "tools/kpi"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11FS08",
+      "title": "Export from a Neon branch reusing TRST1's Neon source; the Neon stand-in server",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "It extends TRST1's security-reviewed Neon client without changing the restore and reads tenant data through a copy with the admin credential, so opus at high (above the spec's medium, because the reuse touches reviewed code); an independent opus-high review (the spec gave it to Fable: Fable owed).",
+      "depends_on": [
+        "T11FS07"
+      ],
+      "covers": [
+        "Q11.73",
+        "Q11.81"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/lifecycle packages/server-admin/test/restore/neon.test.ts packages/server-admin/test/restore/source.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "bash -c 'f=packages/server-admin/test/lifecycle/branch.slow.test.ts; if [ -f \"$f\" ]; then ERP_SLOW_TESTS=1 pnpm test \"$f\"; fi'",
+          "timeout_s": 1200
+        },
+        "test -f tools/neon-mock/server.mjs",
+        "node -e \"const r=require('./.tmp/verify/vitest.json');const re=new RegExp('(packages/server-admin/test/lifecycle/branch[.]test[.]ts)');let t=0;const slow=[];for(const f of r.testResults){if(!re.test(f.name))continue;t+=f.endTime-f.startTime;for(const a of f.assertionResults||[])if((a.duration||0)>5000)slow.push(a.fullName)}console.log('T11FS08 share of pnpm verify: '+Math.round(t/100)/10+' s');if(t>10000||slow.length){console.error('over: '+t+' ms (budget 10000); cases over 5 s: '+JSON.stringify(slow));process.exit(1)}\"",
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 900
+        },
+        "grep -q 'Fable owed:.*T11FS08' autobuild/reports/T11FS08.md"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/db/online",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "tools/accept",
+        "tools/kpi",
+        "packages/db/src/snapshot.ts",
+        "packages/server-admin/test/restore"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11FS09",
+      "title": "Archive runs of old audit months, the owner's drop in pnpm db:parts, retained expiry",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Copying a month of every tenant of a database and handing the exact counts to the owner drop across two databases and two roles needs judgment, so opus at high; it archives and drops tenant data, so an independent opus-high review (the spec gave it to Fable: Fable owed).",
+      "depends_on": [
+        "T11FS01",
+        "T11FS02",
+        "T11FS03",
+        "T11FS04",
+        "T11FS05"
+      ],
+      "covers": [
+        "Q11.82",
+        "Q11.83"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/lifecycle packages/db/test/dated",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server-admin/test/lifecycle/archive.slow.test.ts packages/db/test/lifecycle/archive-drop.slow.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm db:parts --target test",
+          "timeout_s": 600
+        },
+        "node -e \"const r=require('./.tmp/verify/vitest.json');const re=new RegExp('(packages/server-admin/test/lifecycle/archive[.]test[.]ts)');let t=0;const slow=[];for(const f of r.testResults){if(!re.test(f.name))continue;t+=f.endTime-f.startTime;for(const a of f.assertionResults||[])if((a.duration||0)>5000)slow.push(a.fullName)}console.log('T11FS09 share of pnpm verify: '+Math.round(t/100)/10+' s');if(t>10000||slow.length){console.error('over: '+t+' ms (budget 10000); cases over 5 s: '+JSON.stringify(slow));process.exit(1)}\"",
+        "node -e \"import('./tools/db/lib.mjs').then((m)=>{const n=m.psql('select count(*) from platform.archive_runs',{db:'erp_test'});if(n!=='0'){console.error(n+' archive_runs rows left in the test platform database');process.exit(1)}})\"",
+        "node -e \"import('./tools/db/lib.mjs').then((m)=>{const n=m.psql(\\\"select count(*) from pg_database where datname like 'erp_t11f_%'\\\");if(n!=='0'){console.error(n+' scratch databases erp_t11f_* left');process.exit(1)}})\"",
+        "grep -q 'Fable owed:.*T11FS09' autobuild/reports/T11FS09.md"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/db/online",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "tools/accept",
+        "tools/kpi"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11FS10",
+      "title": "Staff procedures of the data lifecycle and their permissions",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Six procedures on an exact table with an existing contract pattern and a matrix test that walks the contract, so opus at medium as the spec chose; permissions, so an independent opus-high review (the spec gave it to Fable: Fable owed).",
+      "depends_on": [
+        "T11FS05",
+        "T11FS06",
+        "T11FS07",
+        "T11FS08",
+        "T11FS09"
+      ],
+      "covers": [
+        "Q11.84"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/lifecycle packages/server-admin/test/staff-roles packages/server-admin/test/overrides packages/server-admin/test/gate packages/api-contract-admin",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        "node -e \"const r=require('./.tmp/verify/vitest.json');const re=new RegExp('(packages/server-admin/test/lifecycle/procedures[.]test[.]ts)');let t=0;const slow=[];for(const f of r.testResults){if(!re.test(f.name))continue;t+=f.endTime-f.startTime;for(const a of f.assertionResults||[])if((a.duration||0)>5000)slow.push(a.fullName)}console.log('T11FS10 share of pnpm verify: '+Math.round(t/100)/10+' s');if(t>10000||slow.length){console.error('over: '+t+' ms (budget 10000); cases over 5 s: '+JSON.stringify(slow));process.exit(1)}\"",
+        "grep -q 'Fable owed:.*T11FS10' autobuild/reports/T11FS10.md"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/db/online",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "tools/accept",
+        "tools/kpi",
+        "packages/server-admin/test/staff-roles/matrix.test.ts",
+        "packages/api-contract-admin/src/roles.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11FS11",
+      "title": "Alert rules of the data lifecycle",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Five rules that follow the HOWTO recipe and an exemplar file exactly, two of them on an existing report, proven by their own tests and the fleet text test, so sonnet at medium; no review of its own, its diff is read by the independent review of T11FS13.",
+      "depends_on": [
+        "T11FS05",
+        "T11FS06",
+        "T11FS07",
+        "T11FS08",
+        "T11FS09"
+      ],
+      "covers": [
+        "Q11.86"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/lifecycle/alert-rules.test.ts packages/server-admin/test/fleet",
+          "timeout_s": 1200
+        },
+        "node -e \"const r=require('./.tmp/verify/vitest.json');const re=new RegExp('(packages/server-admin/test/lifecycle/alert-rules[.]test[.]ts)');let t=0;const slow=[];for(const f of r.testResults){if(!re.test(f.name))continue;t+=f.endTime-f.startTime;for(const a of f.assertionResults||[])if((a.duration||0)>5000)slow.push(a.fullName)}console.log('T11FS11 share of pnpm verify: '+Math.round(t/100)/10+' s');if(t>5000||slow.length){console.error('over: '+t+' ms (budget 5000); cases over 5 s: '+JSON.stringify(slow));process.exit(1)}\"",
+        "bash -c 'for c in lifecycle_failed archive_refused partitions_short default_rows deletion_due; do grep -q \"\\\"$c\\\"\" packages/server-admin/src/fleet/locales/en.json || { echo \"no text for $c\"; exit 1; }; done'",
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/db/online",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "tools/accept",
+        "tools/kpi",
+        "packages/server-admin/src/fleet/alerts.ts",
+        "packages/server-admin/test/fleet"
+      ],
+      "review": null
+    },
+    {
+      "id": "T11FS12",
+      "title": "Isolation hardening: the K1 cases of design section 5 for T11F",
+      "milestone": "M1",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding what the earlier steps missed across deletion, export, archive and links needs judgment, so opus at high with an opus-high review of the cases and any fix.",
+      "depends_on": [
+        "T11FS01",
+        "T11FS02",
+        "T11FS03",
+        "T11FS04",
+        "T11FS05",
+        "T11FS06",
+        "T11FS07",
+        "T11FS08",
+        "T11FS09",
+        "T11FS10",
+        "T11FS11"
+      ],
+      "covers": [
+        "Q11.87"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/isolation/lifecycle.test.ts packages/server/test/isolation/fleet.test.ts packages/db/test/isolation-probe.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 600
+        },
+        "node -e \"const r=require('./.tmp/verify/vitest.json');const re=new RegExp('(packages/server/test/isolation/lifecycle[.]test[.]ts)');let t=0;const slow=[];for(const f of r.testResults){if(!re.test(f.name))continue;t+=f.endTime-f.startTime;for(const a of f.assertionResults||[])if((a.duration||0)>5000)slow.push(a.fullName)}console.log('T11FS12 share of pnpm verify: '+Math.round(t/100)/10+' s');if(t>15000||slow.length){console.error('over: '+t+' ms (budget 15000); cases over 5 s: '+JSON.stringify(slow));process.exit(1)}\"",
+        "grep -q 'lifecycle: ' packages/server/test/isolation/lifecycle.test.ts"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/db/online",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-frozen.json",
+        "tools/accept",
+        "tools/kpi"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11FS13",
+      "title": "Integration: the whole lifecycle as the product runs it, the verify share, the plan refreshed",
+      "milestone": "M1",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Seams between the tick, the operations, the stores, the branch stand-in and the owner drop, judged across the track, so opus at high; it may change deletion, export and permission code, and T11FS11 had no review, so an independent opus-high review of both diffs (added to the spec at the cost critic's finding).",
+      "depends_on": [
+        "T11FS05",
+        "T11FS06",
+        "T11FS07",
+        "T11FS08",
+        "T11FS09",
+        "T11FS10",
+        "T11FS11",
+        "T11FS12"
+      ],
+      "covers": [
+        "Q11.75",
+        "Q11.76",
+        "Q11.77",
+        "Q11.78",
+        "Q11.80",
+        "Q11.81",
+        "Q11.82",
+        "Q11.83"
+      ],
+      "checks": [
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server-admin/test/lifecycle/stack.slow.test.ts",
+          "timeout_s": 1800
+        },
+        "node -e \"const r=require('./.tmp/verify/vitest.json');const re=/packages\\/(db|server-admin)\\/test\\/lifecycle\\/|packages\\/server\\/test\\/isolation\\/lifecycle\\.test\\.ts/;let t=0;const slow=[];for(const f of r.testResults){if(!re.test(f.name))continue;t+=f.endTime-f.startTime;for(const a of f.assertionResults||[])if((a.duration||0)>5000)slow.push(a.fullName)}console.log('T11F share of pnpm verify: '+Math.round(t/1000)+' s summed');if(t>130000||slow.length){console.error('over the budget: '+t+' ms summed; cases over 5 s: '+JSON.stringify(slow));process.exit(1)}\"",
+        {
+          "cmd": "pnpm test:e2e",
+          "timeout_s": 3000
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 600
+        },
+        "grep -q 'Plan changes needed:' autobuild/reports/T11FS13.md"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/db/online",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "tools/accept",
+        "tools/kpi"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11FS14",
+      "title": "pnpm rehearse:archive: archive and drop of one month for 1,000 tenants under load (KL5)",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Extending the long rehearsal tool with seeding, an owner drop under load and an honest save-wait measurement needs judgment, so opus at high; product code is protected (a defect ends BLOCKED for a reviewed step) and the rehearsal itself is the check, so no review, as the spec chose for the measurements.",
+      "depends_on": [
+        "T11FS09",
+        "T11FS13"
+      ],
+      "covers": [
+        "Q11.89"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test tools/rehearse",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm rehearse:archive",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "pnpm rehearse:logs",
+          "timeout_s": 400
+        }
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/db/online",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "tools/accept",
+        "tools/kpi",
+        "packages",
+        "apps",
+        "templates"
+      ],
+      "review": null
+    },
+    {
+      "id": "T11FS15a",
+      "title": "pnpm kpi:lifecycle (KL3, KL4, KL5) and the second perf tenant: build and measure",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Measuring list speed beside a deletion and the slice time and memory of an export honestly needs judgment, so opus at high; product code is protected and the measurement runs once as its check, so no review, as the spec chose for the measurements; a missed target after one confirming rerun ends BLOCKED.",
+      "depends_on": [
+        "T11FS05",
+        "T11FS07",
+        "T11FS13",
+        "T11FS14"
+      ],
+      "covers": [
+        "Q11.89"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test tools/kpi/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:lifecycle --gate",
+          "timeout_s": 5400
+        },
+        "node tools/kpi/k3-ready.mjs",
+        "grep -q 'Wall times:' autobuild/reports/T11FS15a.md"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/db/online",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages",
+        "apps",
+        "templates",
+        "tools/accept"
+      ],
+      "review": null
+    },
+    {
+      "id": "T11FS15b",
+      "title": "The suites kpi:lifecycle and lifecycle:slow, and room for them in the acceptance time budget",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Measured timeouts and the arithmetic of the two caps, with a fallback that changes the gate data set only by a recorded rule, are mostly mechanical but must be judged against the CHAIN rule, so opus at medium; the cap, minPassed and sum checks prove it, so no review.",
+      "depends_on": [
+        "T11FS15a"
+      ],
+      "covers": [
+        "Q11.89"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm accept:run --only kpi:lifecycle,lifecycle:slow --strict",
+          "timeout_s": 7200
+        },
+        "node -e \"import('./tools/accept/run.mjs').then((m)=>{const l=JSON.parse(require('fs').readFileSync('tools/accept/suites.json','utf8'));const c=m.totalSeconds(l,false),a=m.totalSeconds(l,true);console.log('core '+c+' of '+m.MAX_TOTAL_SECONDS+', with extras '+a+' of '+m.MAX_EXTRAS_TOTAL_SECONDS);const ids=l.suites.map((s)=>s.id);for(const id of ['kpi:lifecycle','lifecycle:slow'])if(!ids.includes(id)){console.error('no suite '+id);process.exit(1)}if(c>m.MAX_TOTAL_SECONDS||a>m.MAX_EXTRAS_TOTAL_SECONDS)process.exit(1)})\"",
+        "bash -c '! git diff -U0 HEAD -- tools/accept/suites.json | grep -E \"^[-+].*minPassed\"' && git diff --quiet HEAD -- tools/accept/run.mjs",
+        "node -e \"const l=JSON.parse(require('fs').readFileSync('tools/accept/suites.json','utf8'));const ids=['verify','test:e2e','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k4','kpi:lifecycle','lifecycle:slow','staff-roles','rehearse:restore'];let t=0;for(const id of ids){const s=l.suites.find((x)=>x.id===id);if(!s){console.error('no suite '+id);process.exit(1)}t+=s.timeout}console.log('acceptance list sums to '+t+' s');if(t>9800){console.error('over 9,800 s: the acceptance check allows 10,800 s');process.exit(1)}\"",
+        "node tools/kpi/k3-ready.mjs",
+        "grep -q '^- T11FS15b:' docs/DECISIONS.md && grep -q 'Suites:' autobuild/reports/T11FS15b.md && grep -q 'Accept sum:' autobuild/reports/T11FS15b.md"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/db/online",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages",
+        "apps",
+        "templates",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/perf"
+      ],
+      "review": null
+    },
+    {
+      "id": "T11FS16",
+      "title": "Acceptance: the track's run and the KPI readings against the start",
+      "milestone": "M2",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs fixed commands (K3 with its comparison, K5 to K7, the lifecycle KPIs) and the gate runs the strict acceptance list; code, tests and tools are protected, so sonnet at medium with no review; skip_verify because accept:run runs pnpm verify itself.",
+      "depends_on": [
+        "T11FS12",
+        "T11FS13",
+        "T11FS15b"
+      ],
+      "covers": [
+        "Q11.87",
+        "Q11.88",
+        "Q11.89"
+      ],
+      "skip_verify": true,
+      "checks": [
+        {
+          "cmd": "pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:lifecycle,lifecycle:slow,staff-roles,rehearse:restore --strict",
+          "timeout_s": 10800
+        },
+        "node tools/kpi/k3-ready.mjs",
+        "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4",
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server-admin/test/lifecycle/stack.slow.test.ts",
+          "timeout_s": 1800
+        },
+        "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed && node tools/accept/run.mjs --floor",
+        "bash -c 'for l in Suites: K1: K3: KL3: KL4: KL5: Browser: \"For the chain session:\"; do grep -q \"$l\" autobuild/reports/T11FS16.md || { echo \"report misses $l\"; exit 1; }; done'",
+        "node -e \"import('./tools/db/lib.mjs').then((m)=>{const n=m.psql(\\\"select count(*) from pg_database where datname like 'erp_t11f_%'\\\");if(n!=='0'){console.error(n+' scratch databases erp_t11f_* left');process.exit(1)}})\""
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/db/online",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "apps",
+        "packages",
+        "tools",
+        "templates",
+        "package.json",
+        "pnpm-lock.yaml",
+        ".env.example",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": null
+    },
+    {
+      "id": "T11FS17",
+      "title": "Documents: architecture, runbook, how-to, launch checklist, build report",
+      "milestone": "M2",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections that describe what the earlier steps built, from their reports and the code; the repository checks on documents and the gate checks prove the shape, so sonnet at medium with no review.",
+      "depends_on": [
+        "T11FS16"
+      ],
+      "covers": [
+        "Q11.85",
+        "Q11.90"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 900
+        },
+        "node tools/checks/runbook.mjs && node tools/checks/owner-docs.mjs && node tools/checks/report.mjs --extras && node tools/checks/findings.mjs --schema",
+        "bash -c 'base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T11F\" | head -1); base=${base:-HEAD}; bad=$(git diff -U0 \"$base\" -- docs \":!docs/contracts\" \":!docs/acceptance\" \":!docs/KPI_LOG.md\" | grep -E \"^-[^-]\" | head -5); [ -z \"$bad\" ] || { echo \"lines removed or changed in docs/:\"; echo \"$bad\"; exit 1; }'",
+        "bash -c 'for w in tenant_operations purge_tenant_batch runLifecycleTick opsStore RETAINED_ON_DELETION finishArchiveRuns rehearse:archive; do grep -q \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE misses $w\"; exit 1; }; done'",
+        "grep -q 'OPS_S3_BUCKET' docs/HUMAN_TODO.md && grep -q '^## Keep a table after deletion' docs/HOWTO.md && grep -q '^## Final build, track T11F' docs/BUILD_REPORT.md && grep -qi 'archive run' docs/RUNBOOK.md",
+        "bash -c 'for s in T11FS01 T11FS02 T11FS05 T11FS08 T11FS09 T11FS10; do grep -q \"FABLE_OWED:.*$s\" autobuild/reports/T11FS17.md || { echo \"no FABLE_OWED line for $s\"; exit 1; }; done'",
+        "grep -q '^- T11FS17:' docs/DECISIONS.md"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/db/online",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "apps",
+        "packages",
+        "tools",
+        "templates",
+        "package.json",
+        "pnpm-lock.yaml",
+        ".env.example",
+        "docs/acceptance",
+        "docs/KPI_LOG.md",
+        "autobuild/kpi.json",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/FABLE_OWED.md"
+      ],
+      "review": null
+    }
+  ]
+}
