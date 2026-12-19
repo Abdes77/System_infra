@@ -187,4 +187,40 @@ describe('the sign-in check before the limits (T06C merge of main (T05))', () =>
     expect((await app.fetch(meGet(tenant.host, s.code))).status).toBe(200);
     expect(overOf()).toEqual(['over.db.concurrent', 'over.db.concurrent', 'over.rate.tenant']);
   });
+
+  // Independent review of the merge (autobuild/reports/T06CmergeT05.review.md): the session is now
+  // looked up before the tenant bucket, so pin that only a switched-off session of the host's own
+  // tenant skips the charge. No cookie, a forged cookie and another tenant's session are all
+  // charged before their 401 and answer 429 alike once the bucket is empty; the other tenant's
+  // bucket is never touched, and the answer names nothing of it.
+  it('enforce: no cookie, a forged cookie and another tenant session are charged before the 401', async () => {
+    const a = await tenantWith({ 'rate.tenant': 3, 'limits.enforce': 1 });
+    const b = await tenantWith({ 'limits.enforce': 1 });
+    const sb = await sessions(b.tenant.host, b.owner, b.member);
+    const store = memoryRateStore();
+    const app = testApp({ auth: sb.auth, rateStore: store });
+    const name = sb.code.split('=')[0] as string;
+    const forged = `${name}=${'x'.repeat(32)}.${'y'.repeat(43)}`;
+    const cookies = ['', forged, sb.code];
+    const remaining: (string | null)[] = [];
+    for (const cookie of cookies) {
+      const res = await app.fetch(meGet(a.tenant.host, cookie));
+      expect(res.status, cookie).toBe(401);
+      expect(await codeOf(res)).toBe('UNAUTHENTICATED');
+      remaining.push(res.headers.get('RateLimit-Remaining'));
+    }
+    // Each was charged to tenant A's bucket, in turn.
+    expect(remaining).toEqual(['2', '1', '0']);
+    for (const cookie of cookies) {
+      const res = await app.fetch(meGet(a.tenant.host, cookie));
+      expect(res.status, cookie).toBe(429);
+      const body = (await res.json()) as { json: { code: string; data: { scope: string } } };
+      expect(body.json.code).toBe('RATE_LIMITED');
+      expect(body.json.data.scope).toBe('tenant');
+      expect(JSON.stringify(body)).not.toContain(b.tenant.tenantId);
+    }
+    // Only tenant A's bucket exists: tenant B's session made no bucket of B or of its user.
+    expect(store.size()).toBe(1);
+    expect(store.peek(rateKey(a.tenant.tenantId), 3).remaining).toBe(0);
+  });
 });

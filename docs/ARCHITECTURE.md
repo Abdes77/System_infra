@@ -6372,13 +6372,20 @@ rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limi
   workspace alias of track T19W, so a refused request takes no front-door place and writes no
   usage), the app's own rate store (`bindRateStore`, when `AppDeps.rateStore` is given), the front
   door, the usage stage, then the procedure stage of `packages/server/src/middleware/rpc.ts`. In
-  `rpc.ts`: a front-door refusal is answered `429 TENANT_BUSY` first; then the tenant state is read
-  and the tenant's database cap set (`setTenantWorkLimit`), the tenant bucket charged
-  (`rate.tenant`, also for public procedures and unknown paths of a tenant host), the procedure
-  looked up, the session read, the user bucket charged (`rate.user`), the tenant's status,
-  non-payment stage and feature checked, the member's access loaded, the grant checked, and last
-  the quota of a procedure with `meta.quota`. Every `/api/rpc/*` answer of a tenant host carries
-  `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` of the bucket with the least left.
+  `rpc.ts`: the tenant state is read and the tenant's database cap set (`setTenantWorkLimit`);
+  for a known procedure of the host's kind that needs a session, the session and membership are
+  read, and a session whose sign-in methods were switched off (`signinSwitchedOff`, T05S14a F1;
+  on a workspace host only while the tenant is active) answers `401 UNAUTHENTICATED` here, before
+  any limit acts on it; then a front-door refusal is answered `429 TENANT_BUSY` (or, in observe,
+  `over.db.concurrent` counted), the tenant bucket charged (`rate.tenant`, also for public
+  procedures, unknown paths and requests without a valid session of a tenant host), the procedure
+  looked up, the session's refusal answered (401, 403 or `SIGNIN_REQUIRED`), the user bucket
+  charged (`rate.user`), the tenant's status, non-payment stage and feature checked, the member's
+  access loaded, the grant checked, and last the quota of a procedure with `meta.quota`
+  (`docs/DECISIONS.md`, "T06C merge of main (T05)"). Every `/api/rpc/*` answer of a tenant host
+  carries `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` of the bucket with the
+  least left, except the switched-off session's 401, which no bucket saw. The front door's place
+  and `api_calls` are taken before `rpc.ts` for every request of a tenant host, that 401 included.
 - **Request buckets.** `packages/server/src/limits/rate.ts`: an exact sliding log per bucket (no
   60-second window admits more than the limit), in the memory of each API process, kept behind the
   interface `RateStore` (`hit`, `peek`), so a shared store (Redis, design section 8) can replace
