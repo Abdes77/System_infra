@@ -4,20 +4,15 @@
   "started_at": "2026-12-19T01:27:47Z",
   "runner": "01LiNex3KJQmJK3wHsNu82VB",
   "lean": true,
-  "current": {
-    "id": "T13DS01",
-    "phase": "review",
-    "attempt": 3,
-    "base": "7fc90e6cccc281dd630da506919dc2aba3269240",
-    "issued": false,
-    "issued_at": "2026-12-19T04:00:22Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T13DS01": {
-      "status": "todo",
-      "attempts": 3
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-19T05:35:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T13DS02": {
       "status": "todo",
@@ -79,13 +74,5 @@
     "T13DS11"
   ],
   "watchdog": "trig_01AgLT8YFR5NHwX5LLesejSR",
-  "runner_started_at": "2026-12-19T01:27:51Z",
-  "last_failure": {
-    "id": "T13DS01",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…4ms\n ✓ |browser| packages/blocks/test/fields/fields.test.tsx (40 tests) 442ms\n ✓ |node-isolated| packages/records/test/formula/classify.test.ts (25 tests) 491ms\n ✓ |browser| packages/ui/test/app-shell-layout.test.tsx (9 tests) 461ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |browser| packages/builder/test/versions/versions.test.tsx (4 tests) 394ms\nstderr | apps/client/test/search-links.test.tsx > opens a search result in the app on a plain click and leaves a ctrl-click to the browser\nThe tag <search> is unrecognized in this browser. If you meant to render a React component, start its name with an uppercase letter.\n\nstderr | apps/client/test/search-links.test.tsx > opens a search result in the app on a plain click and leaves a ctrl-click to the browser\nAn update to SearchBox inside a test was not wrapped in act(...).\n\nWhen testing, code that causes React state updates should be wrapped into act(...):\n\nact(() => {\n  /* fire events that update state */\n});\n/* assert on the output */\n\nThis ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act\n\n ✓ |browser| apps/client/test/search-links.test.tsx (1 test) 415ms\n   ✓ opens a search result in the app on a plain click and leaves a ctrl-click to the browser 413ms\n ✓ |node-isolated| packages/server-admin/test/design/review.test.ts (3 tests) 524ms\n ✓ |browser| packages/runtime/test/device/boot.test.tsx (45 tests) 360ms",
-    "log": "autobuild/logs/T13DS01.build.2.log",
-    "at": "2026-12-19T04:00:22Z"
-  }
+  "runner_started_at": "2026-12-19T01:27:51Z"
 }
