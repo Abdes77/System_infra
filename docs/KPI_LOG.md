@@ -1259,3 +1259,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | S081 | K6 | navigation p95 51.3 ms; shell 300.03 kB gzip | target met; visited p95 51.3 ms, hovered p95 34.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | S081 | K6 | navigation p95 40.6 ms; shell 307.44 kB gzip | target met; visited p95 40.6 ms, hovered p95 26.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | S081 | K6 | navigation p95 50 ms; shell 307.43 kB gzip | target met; visited p95 50 ms, hovered p95 27.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-19 | S081 | K6 | navigation p95 72.8 ms; shell 307.46 kB gzip | target met; visited p95 72.8 ms, hovered p95 35.5 ms; browser test e2e/perf/navigation.spec.ts |
