@@ -206,7 +206,7 @@ function combine(effects: Effect[]): AccessRule {
  * or a key not matching `NAMED_ACTION_PATTERN`). A malformed map gives the role no named action,
  * `export` included (fail closed).
  */
-function actionMap(rule: TypeRule): Record<string, unknown> | null | undefined {
+export function actionMap(rule: TypeRule): Record<string, unknown> | null | undefined {
   if (!has(rule as unknown as Record<string, unknown>, 'actions')) return undefined;
   const map: unknown = rule.actions;
   if (!isObject(map) || Array.isArray(map)) return null;
