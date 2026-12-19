@@ -92,6 +92,13 @@ export interface RequestContext {
   attributesHash: string;
   /** The usage counters of the request; a handler adds its metrics (`ai_requests`). */
   usage?: UsageCounters | undefined;
+  /**
+   * Only for a procedure with `meta.access: 'lazy'`, which gets no access before its handler
+   * (`config`, `schema`, `policy`, `store` are null and `grants` all `false`): the context with
+   * the access, built by the same `withAccess` with the same request and caches as for any other
+   * procedure, once per request (a second call returns the same promise). Absent otherwise.
+   */
+  buildAccess?: (() => Promise<RequestContext>) | undefined;
 }
 
 /** The context of a procedure of scope `tenant`: a tenant, a member and a database. */

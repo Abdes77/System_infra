@@ -815,6 +815,25 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // The scripts of a tenant (T19A, migration 1901), found by the tenant id the server passes and
+  // the key `k1_script` every tenant of the world has: B's id answers B's script (the functions
+  // trust their caller, tenancy.md §3; design part 19 section 5 case 9, so the server must always
+  // pass the host's tenant), never its code; B's ids of another kind name no tenant and answer
+  // nothing. Both only read.
+  script_run_target: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'uuid', value: () => null },
+      { type: 'text', value: () => 'k1_script' },
+    ],
+    trusted: ['tenantId'],
+  },
+  scripts_of_tenant: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
   // OAuth states (TOAUS01). The world stores for each tenant a state under the SHA-256 of
   // `k1-state-<tenant id>`, its verifier box carrying the sentinel. `oauth_state_put` is keyed by
   // the tenant id the server passes (tenancy.md §3): with B's tenant id and A's stored hash the

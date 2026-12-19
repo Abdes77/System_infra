@@ -3,13 +3,13 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "2010 cases, 0 failed; tenant tables covered 81 of 81; tenant procedures covered 184 of 184; tenant jobs covered 44 of 44"
+    "detail": "2052 cases, 0 failed; tenant tables covered 84 of 84; tenant procedures covered 185 of 185; tenant jobs covered 44 of 44"
   },
   "K2": {
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "12945 of 12945 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5165)"
+    "detail": "12974 of 12974 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5194)"
   },
   "K3": {
     "value": 47.7,
@@ -21,7 +21,7 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5108 requests (60/s over 85 s; A 821, B 4287; latency p50 41 ms, p95 1651 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1131 ms; jobs: 1533 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 190 rows, 0301_record_links 258 rows; migrations held to step 4 and applied under load: platform/0060_design_settings.sql, platform/0640_billing_plans.sql, platform/0641_billing_state.sql, platform/0642_billing_offers.sql, platform/0643_billing_trial_signup.sql, platform/0644_billing_notices.sql, platform/0645_billing_races.sql, platform/1110_fleet_health.sql, platform/1205_fleet_staff_permissions.sql, platform/3722_schedule_hook_routes.sql, platform/3741_oauth_states.sql, platform/3791_module_setting_presets.sql, tenant/0060_design_settings.sql, tenant/0740_computed_fields.sql, tenant/0741_formula_links.sql, tenant/0742_record_counter_scopes.sql, tenant/2100_offline.sql, tenant/3620_inbox_ai.sql, tenant/3621_inbox_ai_turns.sql, tenant/3700_knowledge_sources.sql, tenant/3701_knowledge_items.sql, tenant/3702_knowledge_crawl_pages.sql, tenant/3720_schedule_settings.sql, tenant/3721_schedule_holds.sql, tenant/3723_schedule_connector_calls_source.sql, tenant/3724_schedule_calendly.sql, tenant/3740_integration_oauth.sql, tenant/3790_module_settings.sql (release before: main at 3f8d8bec353d)"
+    "detail": "0 failed of 5109 requests (60/s over 85 s; A 918, B 4191; latency p50 41 ms, p95 2890 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1492 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 210 rows, 0301_record_links 258 rows; migrations held to step 4 and applied under load: platform/0640_billing_plans.sql, platform/0641_billing_state.sql, platform/0642_billing_offers.sql, platform/0643_billing_trial_signup.sql, platform/0644_billing_notices.sql, platform/0645_billing_races.sql, platform/1900_scripts.sql, platform/1901_script_api.sql, tenant/0600_change_feed.sql, tenant/1910_script_invocations.sql (release before: main at a9432d0eab75)"
   },
   "K5": {
     "value": 5.87,
@@ -108,6 +108,36 @@
       }
     }
   },
+  "KFD1": {
+    "value": 0.99,
+    "target": "p99: a committed change is in the answer of the next poll that starts 1.5 s after the commit (>= 200 changes)",
+    "pass": true,
+    "detail": "240 of 240 changes (100.0 %) were in the answer of the next poll that started 1.5 s after their commit or of an earlier one (target >= 99 %); p99 0.99 s, p50 0.09 s, max 1.08 s from the commit to the start of the first poll that named the change; each change a record created through the record store, one every 100 ms, no transaction held; one poller through the HTTP request path of the real app (testApp, app.fetch with a real session cookie from signInAs, middleware, session check and lazy access included), a poll started every 100 ms from its last cursor"
+  },
+  "KFD2": {
+    "value": 0,
+    "target": "0 missed, 0 delivered twice: 20,000 changes by 8 writers, 40 transactions held 1 to 20 s, 50 pollers",
+    "pass": true,
+    "detail": "0 missed, 0 delivered twice over 50 pollers (27707 polls); 20000 changes (each a record created through the record store, one change-log row each: 20000 rows of 20000 distinct records) by 8 concurrent writers at most 80 per second, 40 of them in transactions held 1 to 20 s (a transaction number taken, then an awaited timer, then the write; transaction limit of the process 30 s); each poller reads as the procedure's database way does (readChanges in a read transaction of the tenant through getTenantDb) and always continues from the returned cursor, counted per poller by record id, which names its one change-log row; run 250.03 s"
+  },
+  "KFD3": {
+    "value": 0,
+    "target": "0 statements on the tenant database and 0 writes over 1,000 polls with nothing new",
+    "pass": true,
+    "detail": "0 statements on the tenant database, 0 tenant write transactions, 0 rows written anywhere in the database over 1000 polls with nothing new (10 at a time) through the HTTP request path of the real app (testApp, app.fetch with a real session cookie from signInAs); statements counted by a wrapper around @erp/db's getTenantDb (each read transaction and each statement in it) and commitChange, as memory.test.ts of T06AS05 does (a resolve hook gives the harness the wrapper for every import of @erp/db); the feed's heads read of the whole database (feed.ticks, no tenant set, at most once a second) is no tenant statement: 6 in the run; writes are the delta of PostgreSQL's statistics (n_tup_ins + n_tup_upd + n_tup_del of pg_stat_all_tables, every schema but the system catalogs) of the measurement's database, which holds the platform and the tenant schemas, read after the statistics were flushed; the same counter saw 8 statements of the database answers before the memory answer"
+  },
+  "KFD4": {
+    "value": 39.9,
+    "target": "p95 <= 150 ms for a poll over 50,000 new rows (>= 20 polls)",
+    "pass": true,
+    "detail": "p95 39.9 ms, p50 32.5 ms, max 67.7 ms over 25 polls, each from the cursor before 50000 new change-log rows (records created through the record store), every answer all: true; each poll through the HTTP request path of the real app with a real session"
+  },
+  "KFD5": {
+    "value": 1,
+    "target": "<= 3 computations for 500 equal totals requests in 10 s by 50 users of one rule; 0 shared with another rule",
+    "pass": true,
+    "detail": "1 computations for 500 equal records.totals requests sent over 9.48 s by 50 users of one role (one read rule), through the HTTP request path with real sessions; the user of another role (a hidden field) made 10 equal requests in the same window: 0 answered from a total of the first rule, 1 computed for its own rule; counted around the process's totals memory (setTotalsMemoryForTests), each request's key tied to its user"
+  },
   "KF2": {
     "value": 2,
     "target": "all 5,000 tenants refreshed within 10 ticks of one minute; no tick over its budget",
@@ -115,10 +145,10 @@
     "detail": "3599 of 3599 active tenants refreshed in 2 ticks (2 simulated minutes); slowest tick 1 6074.6 ms of its 8000 ms budget (isolation+rules+credits+health); no tick over its budget; isolation check on tick 1: probe 129 ms (part 149.3 ms, 1 database(s)); pages per tick 32/14, rows per tick 3200/1400; configurations: every fleet tenant holds a real published configuration copied from one provisioned by commitVersion, 3599 snapshots carry its version"
   },
   "KB1": {
-    "value": 30.7,
+    "value": 30.66,
     "target": "the new plan's features within 60 s of billing.change and of the webhook",
     "pass": true,
-    "detail": "billing.change -> features 30.7 s, customer.subscription.updated -> features 30.59 s (me.get once a second in another process, its tenant state cached)"
+    "detail": "billing.change -> features 30.66 s, customer.subscription.updated -> features 30.66 s (me.get once a second in another process, its tenant state cached)"
   },
   "KB2": {
     "value": 100,
@@ -138,6 +168,6 @@
     },
     "target": "200 tenants, 50 sweeps, worker killed 5 times: each notice claimed and mailed once, 0 for the past, 0 unsent",
     "pass": true,
-    "detail": "200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 18667 (4 sent, 4 open), 18758 (8 sent, 4 open), 18934 (8 sent, 4 open), 19016 (8 sent, 4 open), 19061 (4 sent, 8 open); 176 notices claimed and 176 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 0 recipients without their mail, 0 mails for notices before the migration (98 notices), 0 left unsent, 0 mails of no claimed notice; card-less trial signup 0.12 s (signup.start, code, signup.verify, hand-off), provisioning 0.08 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside"
+    "detail": "200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 30318 (4 sent, 4 open), 30372 (8 sent, 4 open), 30459 (11 sent, 5 open), 30502 (13 sent, 4 open), 30587 (4 sent, 4 open); 176 notices claimed and 176 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 0 recipients without their mail, 0 mails for notices before the migration (98 notices), 0 left unsent, 0 mails of no claimed notice; card-less trial signup 0.12 s (signup.start, code, signup.verify, hand-off), provisioning 0.08 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside"
   }
 }

@@ -147,6 +147,8 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | egress:attacks | `pnpm test packages/egress/test/attacks.test.ts` | pass | 2.4 | KW1: 221 attack cases against the outgoing-call gate (every special-purpose address range, spellings of an IP, a DNS answer that changes, redirects, ports, credentials, private names, proxy, oversize and silent servers); each asserts that no connection was opened |
 | connectors:leak | `pnpm test packages/server/test/connectors/leak.test.ts` | pass | 5.5 | KW2: a planted connector secret appears 0 times in every output, log line, audit detail, outbox payload, call record and error report, each encoded form included |
 | records:index-plan | `pnpm test packages/records/test/index-plan.test.ts` | pass | 30.1 | KD: `list` with the record index returns what it returns with `RECORD_INDEX=off` (track T01B) |
+| script-sandbox:compile | `pnpm test packages/script-sandbox/test/compile.test.ts` | pass | 3 | the script compiler: 57 cases, every refusal code and its line and column (track T19A) |
+| script-sandbox:limits | `pnpm test packages/script-sandbox/test/local.test.ts packages/script-sandbox/test/config.test.ts` | pass | 6.1 | run limits and the local stand-in: 53 cases (CPU, wall clock, calls, output, memory, logs, configuration) (track T19A) |
 
 ## Requirements
 
@@ -2776,6 +2778,71 @@ For the chain session: this track settles the FINDINGS lines of 10 December 2026
 
 Owed reviews: `packages/server/test/isolation/world.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/permissions/support.ts` (TVSPS05, kept by TVSPS05a), `packages/permissions/test/matrix/part-03.test.ts` (TVSPS05, kept by TVSPS05a), `packages/server/test/email/tenant-support.ts` (TVSPS05a), `docs/DECISIONS.md` (named in TVSPS02's line; a document, no review needed)
 
+## Final build, track T19A
+
+Track T19A builds what runs a staff script, without any screen: `@erp/script-sdk` (types, four type-checked examples, the runtime files `core.mjs`, `worker.mjs`, `node.mjs`), `@erp/script-sandbox` (the compiler on `@swc/core`, the limits, `sandboxFromEnv` with the kinds `unavailable`, `local` and `cloudflare`, the local stand-in, the Cloudflare adapter), the two Cloudflare Workers `dispatch.mjs` and `outbound.mjs` in `tools/script-sandbox/cloudflare/`, a fake dispatch server for tests, six platform tables and two `platform_api` functions (migrations 1900 and 1901), `tenant.script_invocations` (1910), the import rules, the suites `script-sandbox:compile` and `script-sandbox:limits` and `pnpm test:live scripts`. The sections "Staff scripts" of `docs/ARCHITECTURE.md` and "Write and run a script locally" of `docs/HOWTO.md` describe it.
+
+Readings of T19AS12 (`autobuild/reports/T19AS12.md`; from `docs/acceptance/suites.json` and `autobuild/kpi.json`):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| verify | pass, 847.0 s (T19AS12's third run; the suites.json reading of 17 December is 735.5 s) | exit 0 | pass |
+| test:e2e | pass, 1996.9 s (18 December); `git diff --stat origin/main...HEAD -- e2e` empty | no new test, 2,100 s cap | pass |
+| K1 | 0 leaks, 1515 cases; tenant tables 66 of 66, procedures 131 of 131, jobs 32 of 32 | 0 leaks | pass |
+| K2 | 100 % (12134 of 12134); suite last run 12 December | 100 % | pass |
+| K3 | list p95 31.6 ms, grouped total 443.8 ms; suite last run 11 December | list 300 ms, grouped 1,000 ms | pass |
+| K4 | 0 failed of 5104; 1531 job events, 0 lost, 0 twice | 0 failed of at least 5000 | pass |
+| K5 | signup 3.37 s, provisioning 0.68 s; suite last run 12 December | 60 s, 5 s | pass |
+| K6 | navigation p95 57 ms, shell 297.79 kB gzip; suite last run 11 December | 150 ms, 350 kB | pass |
+| K7 | 68 of 68 (suite 12.7 s) | 100 % | pass |
+| `script-sandbox:compile` | pass, 3 s (earlier 3.3 s, 3.0 s); limit 15 s | pass | pass |
+| `script-sandbox:limits` | pass, 6.1 s (earlier 6.8 s, 6.0 s); limit 15 s | pass | pass |
+| track tests | `pnpm test packages/script-sdk packages/script-sandbox tools/script-sandbox` 10.8 s | none | not judged |
+
+`kpi:k7`'s limit was lowered from 120 s to 60 s to keep the sum of the extras under its cap (T19AS12, `docs/DECISIONS.md`). One run of `pnpm verify` of T19AS12 failed once in `packages/server/test/connectors/call.test.ts` (a lock probe deadlock under full-suite load, outside this track); the next full run passed.
+
+Not verified: against a real Cloudflare account. No account exists, so `pnpm test:live scripts` was never run (`docs/HUMAN_TODO.md`, 9.T19A-2). The request shapes of `packages/script-sandbox/src/cloudflare.ts` (path, `metadata` part, module parts) were checked against Cloudflare's published code (the npm packages `cloudflare` 7.5.0 and `wrangler` 4.175.0), not against a live account and not against the documentation pages (not reachable); the vendor facts of decision 018 are re-read by the owner (9.T19A-4). The two Workers were tested only against their rules (`tools/script-sandbox/test/`), not deployed. Workers Logs staying off and the `cf` fetch options (`resolveOverride`) a script may pass are left to the owner's live check.
+
+Reviews: the steps T19AS01 to T19AS11 and T19AS14 each have an independent review report (`autobuild/reports/T19AS*.review.md`). Fable second looks are owed for T19AS02, 06, 07, 08, 09, 10 and 11 (`autobuild/FABLE_OWED.md`).
+
+## Final build, track T06A
+
+**What the track adds.** A change feed: the tables `tenant.change_log`, `feed.ticks` and
+`tenant.change_feed_epoch` (migration 0600), `writeFeed` inside `commitChange`, the reader, the
+expiry job and `pnpm feed:reset`; the procedure `changes.since` filtered by the caller's rights,
+answered from memory when nothing changed; a short-lived memory for totals shared only between equal
+access rules; the browser poller with one polling tab per user, `useFeedSubject` and `onFeed`; the
+feature key `changes.feed`. Design: `docs/ARCHITECTURE.md` "Live updates: the change feed".
+
+**What changes for people using the app:** nothing until `changes.feed` is given to a plan. Then a
+colleague's change shows within about 15 seconds without a reload, figures within about a minute, and
+lists re-read only when something of their type changed.
+
+**Readings (T06AS11, 18 Dec 2026).**
+
+| ID | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KFD1 | 99 % of changes in the next poll | p99 1.06 s, 240 of 240 in time | pass |
+| KFD2 | 0 missed, 0 twice | 0 and 0 over 50 pollers, 20,000 changes | pass |
+| KFD3 | 0 tenant statements and writes when idle | 0 and 0 over 1,000 idle polls | pass |
+| KFD4 | p95 over 50,000 new rows | 44.5 ms | pass |
+| KFD5 | one computation | 1 for 500 equal requests | pass |
+| K1 | 0 leaks | 0 of 1,497 cases | pass |
+| K2 | 100 % | 12,163 of 12,163 | pass |
+| K3 | list p95 <= 300 ms, total <= 1,000 ms | 54.9 ms and 638.5 ms (not worse than the base: 0.918) | pass |
+| K4 | 0 failed of >= 5,000 | 0 of 5,108, 0 jobs lost or twice | pass |
+| K5, K6, K7 | within their margins | 5.32 s and 1.21 s; 49.6 ms and 301.99 kB; 68 of 68 | pass |
+
+K3's grouped total is the nearest to its limit. The K rows of the table in section 9 keep their
+verdicts, which equal `autobuild/kpi.json`.
+
+**Not verified:** the browser half of the freshness KPI (KFD1 is measured to the poll that named the
+change, through the request path; the time to the repaint in a real browser is not), and staging
+(everything was measured on the build machine; `docs/HUMAN_TODO.md` has the line for `pnpm kpi:feed
+--gate` against staging).
+
+**Fable second looks owed:** T06AS01, T06AS02, T06AS03, T06AS04, T06AS05, T06AS06; T06AS09 and
+T06AS10b only where their reports carry a `Fable owed:` line (they have none).
 ## Final build, track T10B
 
 Track T10B adds report pages and their exports: the seven report definitions of `@erp/print/report` (`report.params`, `report.table`, `report.pivot`, `report.chart`, `report.compare`, `report.list`, `report.export`; feature keys `reports.pages` and `reports.export`, both off for every plan), date ranges and calculated columns, the two-level totals `thenBy` and `key2` of `store.totals`, the loader's report flag, `exportReport` and the jobs `reports.export.pdf` and `reports.export.xlsx` (file kind `report_export`, notifications `report.ready` and `report.failed`), the procedure `reports.export`, the audit `records.exported` of `records.exportCsv`, `BlockRuntime.reports` and `useReports()`, the `reports` catalog, the permission matrix of part 10B, the hardening and isolation proofs, and the harnesses KB1 and KB2. Nothing changes on a screen: the screens of the track are deferred to the owner's mockups (`autobuild/UI_DEFERRED.md`, rows T10B). The architecture is in `docs/ARCHITECTURE.md`, "Report pages and exports (track T10B)".
@@ -3259,6 +3326,40 @@ Reviews: TKNWS03 (tenant isolation), TKNWS05 (outgoing-call gate), TKNWS09 (perm
 
 Left for TKNW2: the lead-data import (`origin` `import` exists in the table and the contract, nothing writes it), reading pages other than HTML, more than one source per workspace, a scheduled re-crawl, and part 39's `crawlSite`, which can wrap `crawlSlice`. No screen exists; the screens are deferred until the owner's mockups. Not verified live: no real model key and no real site were used; the crawl is proven against a fixture site and the extraction against a scripted model.
 
+## Final build, track T09D
+
+Track T09D added the public API as data and logic, with no screen and no migration: the mark `publicApi` on a procedure and its rule, `publicPaths` and `publicContract`, the feature key `api.keys` and the check `public-api`; the OpenAPI document generated by `pnpm api:openapi` and committed at `packages/api-contract/openapi/v1.json`; `GET /api/v1/openapi.json`, served as an open route; the `-public` export of `pnpm contract:export` and its 365-day window in `pnpm check:contract`; and the documents (`docs/API.md`). The eight procedures of `records` are public. The keys and the `/api/v1` handler come with track T09A.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T09DS01 | The mark `publicApi`, `publicPaths`, `publicContract`, feature key `api.keys` and the check `public-api` | done |
+| T09DS02 | The generated OpenAPI document, `pnpm api:openapi` and the document rules of `public-api` | done |
+| T09DS03 | The `-public` export and its 365-day window in `check:contract` | done |
+| T09DS04 | Served: `GET /api/v1/openapi.json` as an open route module | done |
+| T09DS05 | Acceptance of track T09D: no UI, no migration, reviews, KC6, suites, K1, K2, K6, K3, K5, K7 | done |
+| T09DS06 | Documents: `docs/API.md`, ARCHITECTURE sections 10 and 14, HOWTO, RUNBOOK, README, plan decisions, build report | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (suite verify) | pass, exit 0, 843.1 s against 1,000 s, 2026-12-18T06:03:45Z |
+| `pnpm test:e2e` (suite test:e2e) | pass, exit 0, 2026.9 s: 184 passed, 0 failed |
+| `pnpm test:a11y` (suite test:a11y) | pass, exit 0, 357.6 s: 29 passed, 0 failed |
+| `pnpm check:selftest` (suite check:selftest) | pass, exit 0, 19.4 s: 165 fixtures of 29 checks |
+| `e2e-gate:reviewed` | pass, exit 0: 0 recorded exceptions are reviewed |
+| `pnpm kpi:k1` (suite kpi:k1) | pass, exit 0, 120 s: 0 leaks (1550 cases, 0 failed) |
+| `pnpm kpi:k2` (suite kpi:k2) | pass, exit 0, 63.7 s: 100% (12134 of 12134 matrix cases pass) |
+| `pnpm kpi:k6` (suite kpi:k6) | pass, exit 0, 140.9 s: navigation p95 55.2 ms, shell 298.95 kB gzip |
+| `pnpm kpi:k3` (suite kpi:k3) | pass, exit 0, 26.9 s: list p95 45.4 ms, grouped total 551.5 ms over 2,000,000 records (main 38.6 ms) |
+| `pnpm kpi:k5` (suite kpi:k5) | pass, exit 0, 24.1 s: signup 4.97 s, provisioning 1.05 s |
+| `pnpm kpi:k7` (suite kpi:k7) | pass, exit 0, 12.7 s: 100% (68 of 68 fixture cases open) |
+
+KC6 (contract compatibility with the `-public` window): `pnpm check:contract` printed `contract ok: 2 exports in range (30 days, 365 for -public) of 2026-12-18, 58 procedures compared` (T09DS05, check 4a).
+
+KD1 (`public-api`): `public-api ok: 8 public procedures, 8 paths in packages/api-contract/openapi/v1.json`; the document is in step with the contract (T09DS05, check 4b).
+
+Not verified: the `/api/v1` handler and the keys (track T09A); the reference page (deferred, `autobuild/UI_DEFERRED.md`); `frozen.mjs --reviewed` passed in T09DS05, so its fallback was not used; no step review was dropped (T09DS01 to T09DS04 are `applied` in `autobuild/state.json`); the oRPC documentation could not be read (`docs/HUMAN_TODO.md` 11.T09D-1).
+
+Left to the chain session: after the merge, run `pnpm contract:export` on main and commit the first `-public` export; after any change to a public procedure, `src/errors.ts` or `ProcedureMeta`, run `pnpm api:openapi` and commit `v1.json` (resolve a merge conflict in it by regenerating); the reading of K3 in the gate's first attempt (60.3 ms against main's 38.6 ms, limit 58.6 ms) was above the limit and the later reading of 45.4 ms is below it, so a repeat would need a K3 investigation; check `@orpc/openapi` and `@orpc/zod` against the oRPC documentation (11.T09D-1); the reference page at `/settings/api/reference` is built from the owner's mockups.
 ## Final build, track TINB3
 
 Track TINB3 builds AI replies and takeover in the unified inbox: tenant tables `3620_inbox_ai` (AI settings, channel `ai_mode`, the pause and lease columns of `inbox_threads`) and `3621_inbox_ai_turns`; the AI settings schema; the model seam `inboxModelTurn` on the AI SDK with the daily limit shared with `ai.ask`; the three turn tools; the prompt and the guard (ported, `THIRD_PARTY.md`); the job `inbox.reply` (gates, debounce, lease, one commit through `queueOutbound`); takeover, give-back, opt-out and the send-time withhold; the notification kind `inbox.handoff`; six procedures (`inbox.ai.settings.get`/`set`, `inbox.conversations.takeOver`/`release`, `inbox.messages.approveDraft`/`discardDraft`) and `aiMode` on `inbox.channels.update`. No screen was built (`autobuild/UI_DEFERRED.md`, "Track TINB3").

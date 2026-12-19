@@ -20,7 +20,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SKIPPED = new Set(['pending', 'skipped', 'todo']);
 // The packages of the `node` project in vitest.config.ts; every other test file is `browser`.
 const NODE_PROJECT =
-  /^(packages\/(db|jobs|records|permissions|config|api-contract[^/]*|server[^/]*|egress)\/|tools\/)/;
+  /^(packages\/(db|jobs|records|permissions|config|api-contract[^/]*|server[^/]*|egress|script-[^/]*)\/|tools\/)/;
 
 class CountError extends Error {}
 const refuse = (message) => {

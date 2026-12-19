@@ -29,6 +29,7 @@ const nodePackages = [
   'server*',
   'egress',
   'knowledge',
+  'script-*',
 ];
 const testFile = '**/*.test.{ts,tsx}';
 

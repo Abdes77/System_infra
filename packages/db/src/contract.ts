@@ -421,6 +421,18 @@ export interface PlatformApi {
   /** The tenant's routes, by kind and account id (the reconcile job). */
   inbox_routes_of(tenantId: string): Promise<InboxRoute[]>;
   /**
+   * The script of the tenant with id `scriptId` (when not null) or key `key`, with what a run
+   * needs of its active version (docs/design/part-19.md 3.1); never its code. Another tenant's or
+   * an unknown script: null. The tenant id is trusted: the server passes the host's tenant.
+   */
+  script_run_target(
+    tenantId: string,
+    scriptId: string | null,
+    key: string | null,
+  ): Promise<ScriptRunTarget | null>;
+  /** The tenant's scripts that have or had an active version, by key; never their code. */
+  scripts_of_tenant(tenantId: string): Promise<TenantScript[]>;
+  /**
    * Stores a new OAuth state of the tenant's connection: its SHA-256 (hex) and the sealed PKCE
    * verifier. Removes the tenant's states older than 10 minutes first. `TENANT_NOT_FOUND` for an
    * unknown or closed tenant, `OAUTH_STATE_LIMIT` when it holds 20 live states; a stored hash is
@@ -471,6 +483,47 @@ export interface PlatformApi {
   schedule_route_find(kind: string, externalId: string): Promise<ScheduleRouteTarget | null>;
 }
 
+/** A connection a script version may use, by key, with its host as of activation. */
+export interface ScriptConnection {
+  key: string;
+  host: string;
+}
+/**
+ * What `script_run_target` answers. The version members are those of the active version, null
+ * when the script has none; `deployedAs` is the sandbox name while a deployment of that version is
+ * live (`erp-s-<version id hex>`).
+ */
+export interface ScriptRunTarget {
+  scriptId: string;
+  key: string;
+  name: string;
+  versionId: string | null;
+  number: number | null;
+  deployedAs: string | null;
+  roleId: string | null;
+  roleKey: string | null;
+  roleHash: string | null;
+  connections: ScriptConnection[] | null;
+  limits: JsonObject | null;
+  /** The script was stopped (`killed_at` set). */
+  killed: boolean;
+  /** The tenant's scripts are switched off (`script_tenant_policy.blocked`). */
+  blocked: boolean;
+}
+/** A script of a tenant, as `scripts_of_tenant` lists it; version members of the active version. */
+export interface TenantScript {
+  key: string;
+  name: string;
+  purpose: string;
+  roleKey: string | null;
+  /** The hosts of the active version's connections; empty without an active version. */
+  hosts: string[];
+  number: number | null;
+  approval: 'second_staff' | 'step_up' | null;
+  activatedAt: Date | null;
+  killed: boolean;
+  blocked: boolean;
+}
 /** What `oauth_state_peek` and `oauth_state_take` answer: the verifier stays sealed. */
 export interface OAuthState {
   tenantId: string;
@@ -631,6 +684,13 @@ export interface OutboxEvent {
   payload: Json;
   /** When the event is due; now when absent. Also the `run_at` of its pointer (§5.2). */
   availableAt?: Date;
+  /**
+   * A row of the change feed for a subject (tenancy §5.1): `subject` matches
+   * `^[a-z][a-z0-9_.]{0,39}$`; with `userId` (a UUID) the row is for that user only, else for
+   * every member. Written by `commitChange` only; anything else makes the change fail with
+   * `InvalidChangeError`.
+   */
+  feed?: { subject: string; userId?: string };
 }
 /** A pointer in `jobs.due` for an existing outbox row of the transaction's tenant (§5.1). */
 export interface DuePointer {
