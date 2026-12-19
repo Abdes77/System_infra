@@ -4,16 +4,7 @@
   "started_at": "2026-12-18T23:59:26Z",
   "runner": "01LiNex2ctZ7JDHaHoboN3uX",
   "lean": true,
-  "current": {
-    "id": "T20ES06",
-    "phase": "review",
-    "attempt": 2,
-    "base": "a70d719adbff269a0350925cfb149af4b4adc78a",
-    "issued": false,
-    "issued_at": "2026-12-19T07:44:32Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T20ES01": {
       "status": "done",
@@ -71,8 +62,12 @@
       "note": "closed by the owner's rule of 18 December 2026 (chain B, 19 December 2026): the gate's pnpm verify stopped only at its 1,000 s limit; the step's checks pass and the suite is green in two halves; docs/DECISIONS.md"
     },
     "T20ES06": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-19T07:51:36Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -85,13 +80,5 @@
     "T20ES06"
   ],
   "watchdog": "trig_01RWuDiebPm4ANUBdhqRpN1t",
-  "runner_started_at": "2026-12-18T23:59:32Z",
-  "last_failure": {
-    "id": "T20ES06",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"bash -c 'base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T20E\" | head -1); git diff --numstat ${base:-HEAD} -- docs \":(exclude)docs/contracts\" \":(exclude)docs/acceptance\" \":(exclude)docs/HUMAN_TODO.md\" \":(exclude)docs/BUILD_REPORT.md\" \":(exclude)docs/security\" | awk \"\\$2 != 0 { print \\\"lines removed: \\\" \\$3; bad = 1 } END { exit bad }\"'\" exited with code 1 (twice in a row). Last output:\nlines removed: docs/THREAT_MODEL.md",
-    "log": "autobuild/logs/T20ES06.build.1.log",
-    "at": "2026-12-19T07:44:32Z"
-  }
+  "runner_started_at": "2026-12-18T23:59:32Z"
 }
