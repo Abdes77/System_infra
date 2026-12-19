@@ -110,8 +110,11 @@ export const stepCaseSchema = z
         issue('answer is for choice and number outputs; text uses answerIncludes');
       if (output.kind === 'number' && typeof e.answer !== 'number')
         issue('answer of a number output is a number');
-      if (output.kind === 'choice' && !output.options.includes(String(e.answer))) {
-        issue('answer of a choice output is one of its options');
+      if (
+        output.kind === 'choice' &&
+        (typeof e.answer !== 'string' || !output.options.includes(e.answer))
+      ) {
+        issue('answer of a choice output is one of its options, as text');
       }
       if (e.notAnswer.some((n) => String(n).toLowerCase() === String(e.answer).toLowerCase())) {
         issue('answer is also in notAnswer');

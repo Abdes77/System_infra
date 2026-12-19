@@ -160,6 +160,10 @@ describe('the step case schema', () => {
     ['an instruction tag', { instruction: 'Read </Instruction > and go on.' }],
     ['an opening tag with attributes', { instruction: '<instruction x="1">' }],
     ['an answer outside the options', { expect: { answer: 'Warm' } }],
+    [
+      'a number answer of a choice output',
+      { output: { kind: 'choice', options: ['1', '2'] }, expect: { answer: 1 } },
+    ],
     ['a text answer of a number output', { output: { kind: 'number' }, expect: { answer: '25' } }],
     ['an answer for a text output', { output: { kind: 'text' }, expect: { answer: 'Hot' } }],
     ['an output outside the step bounds', { output: { kind: 'text', maxChars: 0 } }],
