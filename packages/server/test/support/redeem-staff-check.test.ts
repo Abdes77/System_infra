@@ -52,6 +52,44 @@ async function staffOf(roleKey: string): Promise<string> {
   return id;
 }
 
+/**
+ * The key of the lock of staff changes (`STAFF_CHANGE_LOCK_KEY` of
+ * packages/server-admin/src/auth/managers.ts and of the wrapper of `handoff_staff_allowed`); a staff change holds it
+ * exclusively until it commits.
+ */
+const STAFF_CHANGE_LOCK_KEY = '7310028786351826534';
+
+/** A promise with its resolve function. */
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+/** The backends that wait for the lock of staff changes in this database now. */
+async function lockWaiters(): Promise<number> {
+  const rows = await sql(
+    `select 1 from pg_locks
+      where locktype = 'advisory' and not granted and objsubid = 1
+        and database = (select oid from pg_database where datname = current_database())
+        and ((classid::bigint << 32) | objid::bigint) = $1::bigint`,
+    [STAFF_CHANGE_LOCK_KEY],
+  );
+  return rows.length;
+}
+
+/** Polls until `found` holds; fails after `limitMs`. */
+async function until(found: () => Promise<boolean>, what: string, limitMs = 10_000) {
+  const end = Date.now() + limitMs;
+  for (;;) {
+    if (await found()) return;
+    if (Date.now() > end) throw new Error(`${what} was never seen`);
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
 const ban = (staffId: string) =>
   sql(`update staff."user" set banned = true, ban_reason = 'test' where id = $1`, [staffId]);
 
@@ -210,4 +248,59 @@ describe("the redeem's re-check of the staff member", () => {
     // The token was spent: a second try is refused too.
     expect((await redeem(handoff.token)).status).toBe(404);
   });
+
+  it('a disable still running when the session is made is waited for: no session survives it', async () => {
+    // The change has ended the staff member's sessions but not committed yet when the redeem makes
+    // its session and asks again: the second check waits for the change (its lock), reads the
+    // committed ban and deletes the session, which the change's own delete could not see.
+    const staffId = await staffOf(role);
+    const handoff = await ticket('support', staffId);
+    const locked = deferred<void>();
+    const release = deferred<void>();
+    let changing: Promise<void> | undefined;
+    setSupportRedeemHookForTests(async () => {
+      changing = withConn('migrator', 'platform', async (c) => {
+        await c.query('begin');
+        try {
+          await c.query('select pg_advisory_xact_lock($1::bigint)', [STAFF_CHANGE_LOCK_KEY]);
+          await c.query(
+            `update staff."user" set banned = true, ban_reason = 'test' where id = $1::uuid`,
+            [staffId],
+          );
+          await c.query('delete from auth.session where support_staff_id = $1::uuid', [staffId]);
+          await c.query(
+            `delete from platform.handoffs
+              where kind = 'support' and used_at is null and staff_id = $1::uuid`,
+            [staffId],
+          );
+          locked.resolve();
+          await release.promise;
+          await c.query('commit');
+        } catch (error) {
+          await c.query('rollback');
+          throw error;
+        }
+      });
+      changing.catch(() => {});
+      await Promise.race([locked.promise, changing]);
+    });
+    try {
+      const before = await lockWaiters();
+      const redeeming = redeem(handoff.token);
+      await Promise.race([
+        until(async () => (await lockWaiters()) > before, 'the redeem waiting for the change'),
+        redeeming.then((res) => {
+          throw new Error(`the redeem answered ${res.status} while the change was running`);
+        }),
+      ]);
+      release.resolve();
+      const res = await redeeming;
+      expect([res.status, res.headers.getSetCookie()]).toEqual([404, []]);
+    } finally {
+      release.resolve();
+      setSupportRedeemHookForTests(null);
+      await changing?.catch(() => {});
+    }
+    expect(await leftBy(handoff.id)).toEqual({ sessions: 0, access: 1 });
+  }, 15_000);
 });

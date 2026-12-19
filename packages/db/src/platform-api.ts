@@ -63,6 +63,13 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'OAUTH_STATE_LIMIT',
 ]);
 
+/**
+ * The key of the lock of staff changes: the same bigint as `STAFF_CHANGE_LOCK_KEY` of
+ * packages/server-admin/src/auth/managers.ts (every staff change holds it exclusively until it
+ * commits). `handoff_staff_allowed` takes it shared before it asks.
+ */
+const STAFF_CHANGE_LOCK_KEY = '7310028786351826534';
+
 type Sql = ReturnType<typeof postgres>;
 const pools = new Map<string, Sql>();
 
@@ -374,10 +381,29 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       return staff;
     },
     async handoff_staff_allowed(handoffId) {
-      const r = await first('select platform_api.handoff_staff_allowed($1::uuid) as allowed', [
-        handoffId,
-      ]);
-      return r?.allowed === true;
+      // The question waits for a staff change that is still running: it takes the lock of staff
+      // changes in its shared form first, in a read committed transaction, and asks in the next
+      // statement, whose snapshot then holds the ban or the role the change committed. Without
+      // the wait, a change that deleted the staff member's support sessions just before the
+      // redeem made its own would leave that session, as the old row still answers true.
+      // Shared holders do not wait for each other.
+      try {
+        return await poolOf(role ?? currentDbRole(), env).begin(
+          'isolation level read committed',
+          async (tx) => {
+            await tx.unsafe('select pg_advisory_xact_lock_shared($1::bigint)', [
+              STAFF_CHANGE_LOCK_KEY,
+            ]);
+            const [r] = await tx.unsafe(
+              'select platform_api.handoff_staff_allowed($1::uuid) as allowed',
+              [handoffId],
+            );
+            return r?.allowed === true;
+          },
+        );
+      } catch (error) {
+        throw toPlatformError(error);
+      }
     },
     async branding_set(tenantId, branding) {
       await rows('select platform_api.branding_set($1::uuid, $2::text::jsonb)', [

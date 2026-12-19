@@ -6,7 +6,7 @@
 // exclusive lock, the start is seen waiting and then refused; (b) the start holds its shared lock
 // after its insert, the change is seen waiting and then ends the hand-off. Two starts do not wait
 // for each other. Every role, staff user and tenant here is made by this file.
-import { authDb, type SqlRunner } from '@erp/db';
+import { authDb, platformApi, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { seedTenant } from '@erp/server/testing';
@@ -16,7 +16,11 @@ import type { AdminContext } from '../../src/procedures/base.ts';
 import { saveStaffRole } from '../../src/procedures/staff-roles.ts';
 import { changeStaffUser } from '../../src/procedures/staff-users.ts';
 import { createSupportHandoff } from '../../src/procedures/support.ts';
-import { lockStaffChangesShared, STAFF_CHANGE_LOCK_KEY } from '../../src/staff-rules.ts';
+import {
+  lockStaffChanges,
+  lockStaffChangesShared,
+  STAFF_CHANGE_LOCK_KEY,
+} from '../../src/staff-rules.ts';
 import { adminTestApp } from '../../src/testing.ts';
 
 const KEY = STAFF_CHANGE_LOCK_KEY.toString();
@@ -301,6 +305,34 @@ describe('the staff lock in support.start', () => {
     });
     await expect(attempt).rejects.toThrow(/read committed/);
   });
+
+  it("the redeem's question (handoff_staff_allowed) waits for a running staff change", async () => {
+    // The wrapper of @erp/db takes the same lock in its shared form before it asks, so the redeem
+    // of the tenant host reads what a running staff change commits (review of T12GS01a).
+    const locked = deferred<void>();
+    const release = deferred<void>();
+    const change = authDb('admin').transaction(async (tx) => {
+      await lockStaffChanges(tx);
+      locked.resolve();
+      await release.promise;
+    });
+    let asking: Promise<boolean> | undefined;
+    try {
+      await reached(locked.promise, change, 'the staff change');
+      const before = (await waiters()).length;
+      asking = platformApi('admin').handoff_staff_allowed(newId());
+      await Promise.race([
+        until(async () => (await waiters()).length > before, 'the question waiting for the change'),
+        asking.then(() => {
+          throw new Error('the question was answered while the change was running');
+        }),
+      ]);
+    } finally {
+      release.resolve();
+      await change;
+    }
+    expect(await asking).toBe(false);
+  }, 15_000);
 
   it('a start by a staff member who is disabled already is refused without a hand-off', async () => {
     const s = await supporter();

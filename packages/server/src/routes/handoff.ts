@@ -176,7 +176,9 @@ async function redeemSupport(
   );
   // The token is spent, so a disable that committed after the first check would leave this
   // session: asked again, and on a refusal the session goes and no cookie is sent. The row of
-  // `tenant.staff_access` stays: the sign-in was attempted.
+  // `tenant.staff_access` stays: the sign-in was attempted. The question waits for a staff change
+  // that is still running (the wrapper takes the lock of staff changes shared first), so a change
+  // that deleted the staff member's sessions before this one existed is seen once it commits.
   if (!(await platformApi().handoff_staff_allowed(handoff.id))) {
     await deleteHandoffSession(session);
     return fail(c, 'NOT_FOUND');
