@@ -4,21 +4,17 @@
   "started_at": "2026-12-18T23:59:26Z",
   "runner": "01LiNex2ctZ7JDHaHoboN3uX",
   "lean": true,
-  "current": {
-    "id": "T20ES01",
-    "phase": "rescue",
-    "attempt": 4,
-    "base": "6992db273a0f6551d68ac121d8553ea2b736ae28",
-    "issued": false,
-    "issued_at": "2026-12-19T01:21:20Z",
-    "idle": 0,
-    "rescue_reason": "exhausted"
-  },
+  "current": null,
   "steps": {
     "T20ES01": {
-      "status": "todo",
+      "status": "done",
       "attempts": 4,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2026-12-19T02:09:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "opus/high (independent, run by the orchestrator)",
+      "note": "closed by the owner's rule of 18 December 2026 (chain B, 19 December 2026): every gate stopped only at the 1,000 s limit of pnpm verify; suite green in two halves (1,204 files, 0 failed); docs/DECISIONS.md"
     },
     "T20ES02": {
       "status": "todo",
@@ -55,13 +51,5 @@
     "T20ES06"
   ],
   "watchdog": "trig_01RWuDiebPm4ANUBdhqRpN1t",
-  "runner_started_at": "2026-12-18T23:59:32Z",
-  "last_failure": {
-    "id": "T20ES01",
-    "phase": "build",
-    "attempt": 4,
-    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…ges/server-admin/test/credits/procedures.test.ts (9 tests) 537ms\n   ✓ credits: a month through the API (1)\n     ✓ types the figure, computes until done, waives one, refuses to apply while held, applies once 342ms\n ✓ |node-isolated| packages/jobs/test/enqueue.test.ts (6 tests) 383ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |browser| apps/client/test/device-preload.test.ts (4 tests) 534ms\n   ✓ preloadStartScreen (4)\n     ✓ waits at most START_BLOCKS_WAIT_MS for code that does not come 344ms\nKD2 4263 records per second (1000 records, 3 save fields, 2 slices of 500 in 0.23 s)\n ✓ |browser| packages/runtime/test/render/prefetch.test.tsx (5 tests) 488ms\n ✓ |node-isolated| packages/server/test/jobs/formula-recalc-kpi.test.ts (1 test) 494ms\n   ✓ KD2 (short form) (1)\n     ✓ recalculates the records of a type with 3 save fields, in records per second 411ms\n ✓ |browser| packages/builder/test/versions/versions.test.tsx (4 tests) 391ms\n ✓ |browser| packages/formula/test/parse.test.ts (32 tests) 415ms\n ✓ |browser| apps/client/test/email-page.test.tsx (17 tests) 446ms\n ✓ |browser| packages/runtime/test/device/boot.test.tsx (45 tests) 414ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/permissions/test/policy-vars.test.ts (31 tests) 440ms\n ✓ |browser| packages/blocks/test/fields/fields.test.tsx (40 tests) 420ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />",
-    "log": "autobuild/logs/T20ES01.build.4.log",
-    "at": "2026-12-19T01:42:04Z"
-  }
+  "runner_started_at": "2026-12-18T23:59:32Z"
 }

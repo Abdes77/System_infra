@@ -8,3 +8,4 @@ closing this file moves to `autobuild/archive/T20E/FABLE_OWED.md` and its lines 
 | Step | What Fable was to do | Commits |
 | --- | --- | --- |
 | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/T20E/PLAN_REVIEW.md` |
+| T20ES01 | independent review of migration 2002, the six portal-domain functions, `domain_request` and the two frozen files (done on Opus at high; the step closed by the owner's timing rule) | 9660041d and the review commit |
