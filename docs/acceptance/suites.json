@@ -708,41 +708,5 @@
     "seconds": 7.2,
     "at": "2026-12-18T23:38:30.912Z",
     "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server/test/portal/containment.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.7 s (closed 17, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  15 passed (15)\n   Start at  23:38:24\n   Duration  6.33s (tests 41%, import 36%, transform 23%)"
-  },
-  {
-    "id": "signin:takeover",
-    "command": "pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts",
-    "result": "pass",
-    "exitCode": 0,
-    "seconds": 20.6,
-    "at": "2026-12-19T01:58:26.241Z",
-    "tail": " RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.4 s (closed 17, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  2 passed (2)\n      Tests  43 passed (43)\n   Start at  01:58:06\n   Duration  9.87s (tests 62%, import 26%, transform 12%)\n\nclose timed out after 10000ms\nTests closed successfully but something prevents 4 Vite servers from exiting\nYou can try to identify the cause by enabling \"hanging-process\" reporter. See https://vitest.dev/guide/reporters.html#hanging-process-reporter"
-  },
-  {
-    "id": "signin:routes",
-    "command": "pnpm test packages/server/test/auth/signin-routes.test.ts",
-    "result": "pass",
-    "exitCode": 0,
-    "seconds": 13.9,
-    "at": "2026-12-19T01:58:40.406Z",
-    "tail": "\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.5 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  21 passed (21)\n   Start at  01:58:27\n   Duration  3.15s (import 57%, tests 22%, transform 21%)\n\nclose timed out after 10000ms\nTests closed successfully but something prevents 4 Vite servers from exiting\nYou can try to identify the cause by enabling \"hanging-process\" reporter. See https://vitest.dev/guide/reporters.html#hanging-process-reporter"
-  },
-  {
-    "id": "signin:existing-sessions",
-    "command": "pnpm test packages/server/test/auth/signin-existing-sessions.test.ts",
-    "result": "pass",
-    "exitCode": 0,
-    "seconds": 14.4,
-    "at": "2026-12-19T01:58:55.080Z",
-    "tail": "\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.7 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  5 passed (5)\n   Start at  01:58:41\n   Duration  3.59s (import 51%, tests 30%, transform 19%)\n\nclose timed out after 10000ms\nTests closed successfully but something prevents 4 Vite servers from exiting\nYou can try to identify the cause by enabling \"hanging-process\" reporter. See https://vitest.dev/guide/reporters.html#hanging-process-reporter"
-  },
-  {
-    "id": "signin:library-facts",
-    "command": "pnpm test packages/server/test/auth/signin-library-facts.test.ts",
-    "result": "pass",
-    "exitCode": 0,
-    "seconds": 14.6,
-    "at": "2026-12-19T01:59:09.999Z",
-    "tail": "\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.6 s (closed 0, deleted 0 stale test tenants)\n\n Test Files  1 passed (1)\n      Tests  16 passed (16)\n   Start at  01:58:56\n   Duration  3.78s (tests 69%, import 28%, transform 2%)\n\nclose timed out after 10000ms\nTests closed successfully but something prevents 4 Vite servers from exiting\nYou can try to identify the cause by enabling \"hanging-process\" reporter. See https://vitest.dev/guide/reporters.html#hanging-process-reporter"
   }
 ]

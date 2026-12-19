@@ -1268,6 +1268,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | manual | K3 vs base | branch median total 580.9 ms, base 621.2 ms (ratio 0.935); list p95 median 45.2 ms | not worse than e93fa277; 3 rounds each; absolute 1000 ms met |
 | 2026-12-18 | S081 | K6 | navigation p95 106.3 ms; shell 303.96 kB gzip | target met; visited p95 106.3 ms, hovered p95 48.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | S083 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 19 ms, p95 348 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S081 | K6 | navigation p95 64.7 ms; shell 299.73 kB gzip | target met; visited p95 64.7 ms, hovered p95 43.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 75.5 ms; shell 307.57 kB gzip | target met; visited p95 75.5 ms, hovered p95 48.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-17 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 330.6 s) |
 | 2026-12-17 | T02AS18 | KJ2 | p95 1.44 s | target met; pnpm kpi:jobs (whole run 330.6 s) |
 | 2026-12-17 | T02AS18 | KJ3 | p95 1.41 s | target met; pnpm kpi:jobs (whole run 330.6 s) |
@@ -1333,6 +1335,13 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | S081 | K6 | navigation p95 61.2 ms; shell 298.84 kB gzip | target met; visited p95 61.2 ms, hovered p95 50.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-19 | S083 | K4 | 1 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 23 ms, p95 1124 ms; queue empty after 2 s | target missed; pnpm rehearse:upgrade |
 | 2026-12-19 | S083 | K4 | 0 failed of 5116; old session worked; jobs 1535 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 29 ms, p95 715 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S081 | K6 | navigation p95 57.8 ms; shell 300.03 kB gzip | target met; visited p95 57.8 ms, hovered p95 43.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 57.8 ms; shell 300.03 kB gzip | target met; visited p95 57.8 ms, hovered p95 35.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 51.3 ms; shell 300.03 kB gzip | target met; visited p95 51.3 ms, hovered p95 34.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 40.6 ms; shell 307.44 kB gzip | target met; visited p95 40.6 ms, hovered p95 26.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 50 ms; shell 307.43 kB gzip | target met; visited p95 50 ms, hovered p95 27.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-19 | S081 | K6 | navigation p95 72.8 ms; shell 307.46 kB gzip | target met; visited p95 72.8 ms, hovered p95 35.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-18 | S081 | K6 | navigation p95 63.2 ms; shell 307.61 kB gzip | target met; visited p95 63.2 ms, hovered p95 38.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | manual | KL1 | 0 failed of 7521 (6274 during the switch); audit 0 lost, 0 doubled (2256 rows of 2256 writes, 802 rows before the switch); events 0 lost of 2257; mismatched 0; copied 2043, deleted 2043 | target met; pnpm rehearse:logs |
 | 2026-12-18 | manual | KL2 | p95 v2 11.6 ms against legacy 12.1 ms (-4.1 %); p50 v2 9.8 ms, legacy 9.7 ms; 200 saves each, interleaved save by save after 20 untimed, on one database | target met; pnpm kpi:logs |
 | 2026-12-18 | T13CS07 | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |

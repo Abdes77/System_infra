@@ -52,6 +52,19 @@ A report is an ordinary page with `report.*` blocks; there is no report object (
 3. Run `pnpm seed` and `pnpm test`. Publish the template as a new version in the admin app;
    customers move to it through Upgrades. CRM code lives only under `templates/crm`.
 
+Also, when the type holds money or other data a role must not see:
+
+- Copy the role rules of the closest existing type for every role, and prove the answers in
+  `packages/server/test/crm-template.test.ts`.
+- A computed rollup needs its reference `indexed`, or the formula is refused (`needs_index`).
+- A print template for a CRM type is a page with root `print.document`, `feature: 'print.templates'`
+  and the three CRM roles, in `templates/crm/objects/print_templates.json`. It is validated by
+  `packages/config/test/templates/templates.test.ts`.
+- Write an upgrade test of your own, like `packages/server-admin/test/crm-upgrade.test.ts` or
+  `packages/config/test/templates/crm-inbox-upgrade.test.ts`, with its own list of removed objects.
+- Related records in the timeline (block `timeline` version 2, design 4.5) are not built yet
+  (`autobuild/UI_DEFERRED.md`), so no recipe for them exists.
+
 ## Add a feature key
 
 Add `{ key, description }` to `FEATURES` in `packages/config/src/features.ts`, then name the key
@@ -1335,6 +1348,20 @@ A public procedure is callable with an API key at `POST /api/v1/<group>/<name>` 
 Change a public procedure or `errors.ts`: run `pnpm api:openapi`. When a merge conflict arises in
 `v1.json`, resolve it by running `pnpm api:openapi` again, never by editing the file by hand.
 The `-public` exports are written by `pnpm contract:export` at a release (`docs/RUNBOOK.md`).
+
+## How the offline queue decides what to send
+
+The queue (`packages/runtime/src/offline`, design `docs/design/part-21.md` 2.11 to 2.14) is an engine only; track T21C binds it to the app. What it does with the changes a user made offline:
+
+1. **Merging.** A new change to a record joins the latest unsent command of that record (a patch is added to the patch; a remove cancels an unsent create). It never joins a command that was sent without an answer (`attempts` above 0): that send may have landed, so a merge could be lost or sent twice. Such a change is its own command after it.
+2. **Order.** One command is sent at a time, in the order made (`seq`). A command that names a create not yet sent waits (`after`). A command behind one in `conflict`, `refused` or `old` is `held` until that one is settled.
+3. **Rebasing.** When a command is applied, the later commands of the record take the returned version as their base, but only if it is their base plus one and they were made on the applied command's own base. After a create, later commands get base 1. When a command is discarded, the earlier base is kept where it is not newer than the later command's own.
+4. **Outcomes of `classify`.** A lost answer or status 500 and above is `retry` (back-off 5, 15, 30, 60, 120 seconds, plus or minus 10 %). A rate limit or quota (`RATE_LIMITED`, `QUOTA_EXCEEDED`, `TOO_MANY_REQUESTS`, 429) is `wait`: the whole replay pauses. A stale version is `conflict`; the item waits for the user. A rule the server refuses is `refused`. A create that may have landed is `verify`: ask the server before sending it again. A signed-out answer is `auth` and a changed configuration is `refresh`; both stop the replay. Any code not listed is `refused`.
+5. **Resolving and sending again.** A resolved conflict is a new command: new `commandId`, `attempts` 0, `madeAt` now. "Send again" of a refused item keeps its `commandId`, so a send that landed is not done twice. For an old item it makes a new `commandId` and `madeAt`.
+6. **The 13 days.** A command older than 13 days is `old` and is not sent by itself: the server forgets command ids after 14 days, so an old one could be applied twice. The user sends it again or discards it.
+7. **Adding a new kind of queued write** (design 10.2): add the kind to `QueueKind` in `types.ts`, add its branch in `classify.ts`, and add its sender in T21C's binding of the replayer. Add a row to the table test of `classify` and a merge case in `queue-merge.test.ts`; the reference model (`model.test.ts`) then runs it too.
+
+Run the engine tests with `pnpm test packages/runtime/test/offline`. `OFFLINE_MODEL_SEED` fixes the seed of the reference model.
 
 ## Add a portal procedure
 

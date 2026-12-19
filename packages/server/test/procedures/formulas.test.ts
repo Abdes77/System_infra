@@ -39,6 +39,11 @@ const AMOUNT_RULE = '0190f300-0000-7000-8000-000000075007';
 const COMPANY_RULE = '0190f300-0000-7000-8000-000000075008';
 
 const template = readTemplate(join(templatesDir, 'crm')) as { id: string };
+// The template's own stored formulas (step T10DS01): the quote total and the quote line amount.
+const QUOTE = objectOf('record_type', 'quote').id;
+const QUOTE_LINE = objectOf('record_type', 'quote_line').id;
+const QUOTE_TOTAL = objectOf('field', 'total', QUOTE).id;
+const LINE_AMOUNT = objectOf('field', 'amount', QUOTE_LINE).id;
 const field = (id: string, key: string, body: Record<string, unknown>) =>
   ({
     id,
@@ -480,15 +485,20 @@ describe('with records.formulas', () => {
       expect(await states()).toEqual([]);
       // The reconcile that every publish starts (`formula.reconcile`), on the published schema.
       await reconcileComputed({ db: ws.db, schema: await defaultSchemaOf(ws.tenantId) });
-      const fill = (fieldId: string) => ({
+      const fill = (fieldId: string, typeId = DEAL) => ({
         fieldId,
-        typeId: DEAL,
+        typeId,
         state: 'filling',
         done: 0,
         total: null,
         error: null,
       });
-      expect(await states()).toEqual([fill(DOUBLE), fill(AMOUNT2)]);
+      expect(await states()).toEqual([
+        fill(DOUBLE),
+        fill(AMOUNT2),
+        fill(QUOTE_TOTAL, QUOTE),
+        fill(LINE_AMOUNT, QUOTE_LINE),
+      ]);
       expect(await states({ typeId: DEAL })).toEqual([fill(DOUBLE), fill(AMOUNT2)]);
       expect(await states({ typeId: COMPANY })).toEqual([]);
       const res = await call<Failure>(ws.members.limited, 'formulas.status', {});
@@ -510,6 +520,8 @@ describe('with records.formulas', () => {
       expect((await states()).map((s) => [s.fieldId, s.state, s.error])).toEqual([
         [DOUBLE, 'failed', 'limit_time'],
         [AMOUNT2, 'failed', 'limit_time'],
+        [QUOTE_TOTAL, 'filling', null],
+        [LINE_AMOUNT, 'filling', null],
       ]);
       const forbidden = await call<Failure>(ws.members.limited, 'formulas.retry', {
         fieldId: DOUBLE,
@@ -529,6 +541,22 @@ describe('with records.formulas', () => {
           done: 0,
           total: null,
           error: 'limit_time',
+        },
+        {
+          fieldId: QUOTE_TOTAL,
+          typeId: QUOTE,
+          state: 'filling',
+          done: 0,
+          total: null,
+          error: null,
+        },
+        {
+          fieldId: LINE_AMOUNT,
+          typeId: QUOTE_LINE,
+          state: 'filling',
+          done: 0,
+          total: null,
+          error: null,
         },
       ]);
       const [row] = await rowsOf<{ cursor: string | null; finished_at: Date | null }>(

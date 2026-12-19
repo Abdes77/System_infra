@@ -65,3 +65,8 @@ None.
 | TEVL2S06 | Documents | docs | `docs/HOWTO.md` ("Run the inbox evaluation"), `docs/HUMAN_TODO.md`, `docs/BUILD_REPORT.md`, `THIRD_PARTY.md`. Proven by `pnpm verify` | sonnet, medium | opus, medium | Q37.119 |
 
 Order: as listed.
+
+## From TEVL's close (18 December 2026)
+
+Fix `group()` in `packages/ai-evals/src/run/summary.ts`: it crashes on an id named "constructor"
+(use own-key lookups, e.g. a Map or Object.hasOwn), with a test.

@@ -1607,6 +1607,34 @@ fields tagged off the device, which the server answers as `offDevice` per type; 
 reads the tenant's mode (`tenant.device_settings`, else `device`; `memory` for a support session
 or a preview). Every id of the index is re-checked through `getMany` of the caller's own store.
 
+### Offline queue engine (track T21A)
+
+The engine that keeps a user's changes made without a connection and decides what to send, and when, once the connection is back. Design: `docs/design/part-21.md` (2.10 to 2.14, 4.1). It lives in `packages/runtime/src/offline/` and is exported from `@erp/runtime` (one line in `packages/runtime/src/index.ts`). It is not mounted anywhere yet.
+
+Modules and their main names:
+
+- `types.ts`, `memory-storage.ts`: `QueueItem`, `SendOutcome` and the other types; `QueueStorage` (the one interface the queue writes through); `memoryQueueStorage` (for tests and the model); `queueItemBytes`.
+- `queue.ts`: `createOfflineQueue(storage, options)` with `enqueue`, `next`, `markSending`, `settle`, `resolveConflict`, `discard`, `retry`, `counts`, `subscribe`. `errors.ts`: `QueueFullError`, `QueueRecordGoneError`; `texts.ts`: `OFFLINE_QUEUE_TEXT` (catalog keys, no English copy in the code).
+- `classify.ts`: `classify` turns a thrown answer into an outcome. `backoff.ts`: the one definition of the back-off steps.
+- `replay.ts`: `createReplayer` sends the queue's items one at a time. `connection.ts`: `createConnection` (`online`, `weak`, `offline`, with probes).
+- `overlay.ts`: `pendingView`, `overlayList`, `overlayRecord`, `overlayLabels` lay the waiting changes over server answers. `local.ts`: `answerList`, `answerRecord`, `answerLabels` answer from rows kept on the device, with the same filter and order as the server.
+
+Multi-tab contract: storage first. Every operation reads the storage, decides, writes at most once, and only then updates its memory; operations run one at a time, and a write that fails leaves the queue as it was. Only one tab may replay; the Web Lock that makes sure of it comes with T21C. One queue reads and writes only the items of its own tenant and user.
+
+What it reuses, never a second copy: `applyPatch` and `placeRow` of `packages/runtime/src/data/optimistic.ts`; `endedWithoutAnswer` and `toDataError` of `packages/runtime/src/data/errors.ts`; `evaluate`, `fieldValue` and `order` of `@erp/records/expr`.
+
+Existing files the track touched, and why:
+
+- `packages/runtime/src/data/optimistic.ts`: `placeRow` taken out of `insertRow`, which behaves as before.
+- `packages/runtime/src/data/errors.ts` and `RuntimeDataProvider.tsx`: `endedWithoutAnswer` moved to `errors.ts`; the provider imports and re-exports it.
+- `packages/records/src/expr/index.ts` and `packages/records/src/model/index.ts`: added exports (`fieldValue`, `order`, `LIST_LIMIT_DEFAULT`).
+- `packages/i18n/src/init.ts` and `packages/i18n/test/i18n.test.ts`: the namespace `offlineQueue`; its texts are in `packages/i18n/locales/en.json` and the generated `ar-XB.json`.
+- `packages/runtime/src/index.ts` (the export line) and `.env.example` (`OFFLINE_MODEL_SEED` of the reference model).
+
+Corrections to design 4.1 as built: the queue's type parameter is as in the code; `enqueue` answers `null` when a remove cancels an unsent create; `SendOutcome` is in `types.ts`, so the queue does not import `classify.ts`; `next(now, { ignoreBackoff })` lets the replayer take an item in back-off when the connection returns; `markSending` answers the item it marked, or `null` when another tab did; `send(item, signal)` gets an `AbortSignal` for the 20-second time-out; `onSettled(item, outcome)` is called after every final outcome.
+
+What it does not do yet: no IndexedDB storage (sealed, encrypted), no API calls (the sender and `verifyCreate` are given to the replayer), no check of the signed-in profile before a send, not mounted in the app. The views `ChangesView` and `OfflineStatus` are deferred (`autobuild/UI_DEFERRED.md`, row T21A). All of that is T21C. Tests: `packages/runtime/test/offline`, with a reference model and a fake server.
+
 ## 10. API contracts
 
 `packages/config/src/features.ts` lists every feature key (`FEATURES`, re-exported by
@@ -6185,6 +6213,74 @@ Neither logs an address or a code (`withoutSecrets`). Locally both land in the f
 **What T20B to T20E add.** T20B: portal roles, permissions and the hash of design 2.13 in
 `permissionsVersion`; T20C: records and actions for portal users; T20D: public links (`session-or-link`);
 T20E: custom portal domains and `HOSTING_PORTAL_PROJECT_ID`. The portal screens come from the owner's mockups.
+## CRM depth: quotes and interactions (track T10D)
+
+Track T10D added three record types, their role rules and one print template to the CRM template
+(`templates/crm`). It added no page, navigation entry, button or screen. The quotes, lines and
+interactions are data: they are reached through the `records.*` procedures, search across types,
+CSV export and the AI tools. The quote print template is reached only through `print.preview` and
+`print.render`, for a tenant with the feature `print.templates`. Facts here are from the code and the
+reports of T10DS01 to T10DS06.
+
+### Record types
+
+| Type | Id | Fields (in `order`, ids `0190f200-0000-7000-8000-…`) |
+| --- | --- | --- |
+| `quote` | `…000000000106` | `number` `…11601` (text, label field, number pattern), `deal` `…11602`, `company` `…11603`, `contact` `…11604` (references, `indexed`), `status` `…11605` (choice: draft, sent, accepted, declined, expired), `issued_on` `…11606` and `valid_until` `…11607` (dates), `notes` `…11608` (long text), `total` `…11609` (money, computed) |
+| `quote_line` | `…000000000107` | `quote` `…11701` (required, `indexed` reference to `quote`, `onDelete: 'cascade'`), `position` `…11702`, `product` `…11703` (required, label field), `description` `…11704`, `quantity` `…11705` (required), `unit_price` `…11706` (money, required), `discount_pct` `…11707`, `amount` `…11708` (money, computed) |
+| `interaction` | `…000000000108` | `kind` `…11801` (call, meeting, email), `subject` `…11802` (required, label field), `happened_at` `…11803` (required) and `ends_at` `…11804` (date and time), `direction` `…11805` (inbound, outbound), `body` `…11806`, `company` `…11807`, `contact` `…11808`, `deal` `…11809` (indexed references) |
+
+All three use `json` storage. Computed fields and defaults use the formula language of track T07D:
+
+- `quote_line.amount` is computed in mode `save` (it reads only its own record):
+  `ROUND(quantity * unit_price * (1 - IFBLANK(discount_pct, 0) / 100))`. It is written by the store in
+  every create and update.
+- `quote.total` is a stored rollup, mode `job`: `SUM(quote_line.amount)` with `stored: true`. It reads
+  the lines through the `indexed` reference `quote_line.quote`, and the jobs `formula.recalc` and
+  `formula.recompute` keep it up to date. For existing records it fills in the background
+  (`formulas.status`).
+- `quote.number` has the number pattern `Q-{YYYY}-{seq:4}`.
+- Defaults: `issued_on` is `TODAY()` and `valid_until` is `ADDMONTHS(TODAY(), 1)`. `status` has no default.
+- Deleting a quote deletes its lines (`onDelete: 'cascade'`).
+
+No formula text was changed to plan: every formula of the template plans (KD1, proved by
+`packages/server/test/crm-template.test.ts`).
+
+### Role rules
+
+In `templates/crm/objects/roles.json`, each role (`admin`, `sales`, `viewer`) has on the three types the
+same `read`, `create`, `update` and `delete` rules as on `deal` (`sales` keeps its `ownerId = user.id`
+conditions). `viewer` has a field rule hiding `quote.total`, `quote_line.unit_price` and
+`quote_line.amount`, as it hides the deal's `amount`. `interaction` has no field rule. A role with no
+rule on the types (`limited`) gets nothing. The proof is `packages/server/test/crm-template.test.ts`: it
+runs seven operations per role on `deal` and on each new type through the record store and requires
+the same answers. `packages/server/test/crm-template-reach.test.ts` checks the hidden money in
+`records.get`, `records.list`, `records.totals`, search, CSV export, `print.preview` and the AI tools,
+and `packages/server-admin/test/crm-upgrade.test.ts` checks it in the loaded configuration.
+
+### The quote print template
+
+`templates/crm/objects/print_templates.json` holds one page, `quote_print`
+(`…000000003018`, feature `print.templates`, roles admin, sales and viewer). Its root is
+`print.document` (A4, for the type `quote`, parameter `id`). Its blocks are `print.image` (the
+logo), `print.text` (the title), two `print.fields` (the company's name and address, reached through
+the reference `company`; then number, issue date, valid-until date and status), `print.lines` (the
+`quote_line` rows through `quote_line.quote`: product, description, quantity, unit price, discount,
+amount), `print.totals` (the quote's `total`) and `print.pageNumber`. It is reached only through
+the procedures `print.preview` and `print.render`; no screen or button calls them for a quote.
+Because the print build reads as the person, `viewer` gets the document without the unit prices,
+amounts or total, and `limited` gets `print_template_missing` (404 `NOT_FOUND` through
+`print.preview`). The proof is `packages/server/test/print/crm-quote.test.ts` (with the fake PDF
+renderer).
+
+### What did not change
+
+No file under `packages/*/src` or `apps/` changed. There is no migration, no new feature key and no
+tenant table. The screens of the track are not built (owner rule 16): the timeline of related
+records, the quote pages, the logging buttons, the calendar page and the browser proof are the five
+T10D rows of `autobuild/UI_DEFERRED.md`. An upgrade of an existing customer is proved by
+`packages/server-admin/test/crm-upgrade.test.ts`; `pnpm seed` adds demo quotes, lines and
+interactions (`tools/seed/crm-seed.test.ts`).
 
 ## 26. The model adapter, routes and the evaluation set (track T13C)
 
