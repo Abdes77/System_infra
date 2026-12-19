@@ -45,9 +45,9 @@
     "command": "pnpm test:pwa",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 29.8,
-    "at": "2026-12-09T17:06:36.525Z",
-    "tail": "[WebServer] ✓ built in 50ms\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] client app (production build) listening on 3000\n[WebServer] dev:stack ready (e2e): http://acme.ws.localhost:3000  admin http://localhost:3001\n\nRunning 9 tests using 1 worker\n\n  ✓  1 [chromium] › e2e/pwa/pwa.spec.ts:30:1 › the build names the builder chunk apart from the main chunk (5ms)\n  ✓  2 [chromium] › e2e/pwa/pwa.spec.ts:51:1 › the browser finds no reason why the app cannot be installed (1.0s)\n  ✓  3 [chromium] › e2e/pwa/pwa.spec.ts:83:1 › after one online visit the shell and a block not yet opened load offline, /api is never cached (1.2s)\n  ✓  4 [chromium] › e2e/pwa/pwa.spec.ts:146:1 › the start page comes from the network when there is one (736ms)\n  ✓  5 [chromium] › e2e/pwa/pwa.spec.ts:161:1 › the prompt appears when the server requires a newer build, and its button reloads (624ms)\n  ✓  6 [chromium] › e2e/pwa/pwa.spec.ts:193:1 › a chunk that cannot be loaded shows the prompt, and a block chunk its placeholder (2.1s)\n  ✓  7 [chromium] › e2e/pwa/pwa.spec.ts:233:1 › sales never loads the builder chunk; the admin does when opening Customize (5.9s)\n  ✓  8 [chromium] › e2e/pwa/pwa.spec.ts:285:1 › the manifest of a host carries its tenant's name and icons, and the app stays installable (1.5s)\n  ✓  9 [chromium] › e2e/pwa/pwa.spec.ts:380:1 › on the app host the manifest and the page keep the defaults, and the app is installable (1.0s)\n\n  9 passed (23.8s)"
+    "seconds": 32.9,
+    "at": "2026-12-19T04:54:22.853Z",
+    "tail": "[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] client app (production build) listening on 3000\n[WebServer] dev:stack ready (e2e): http://acme.ws.localhost:3000  admin http://localhost:3001\n[WebServer] worker.started {\"id\":\"01a28ca6-6f60-710d-8d3b-183bba74b643\",\"kind\":\"worker\",\"queues\":[\"interactive\",\"automation\",\"bulk\",\"pdf\"],\"dispatch\":true,\"build\":null,\"databases\":[\"main\"]}\n[WebServer] worker.started {\"id\":\"01a28ca6-6f67-77ec-803f-73de3b4f67b2\",\"kind\":\"staff\",\"queues\":[\"staff\"],\"dispatch\":false,\"build\":null,\"databases\":[\"main\"]}\n[WebServer] schedules.run {\"databaseId\":\"main\",\"schedules\":[\"connections.oauth.refresh\",\"files.sweep\",\"inbox.email.poll\",\"inbox.routes.reconcile\",\"inbox.sweep\",\"notifications.cleanup\",\"notifications.digest\",\"print.outputs.cleanup\",\"records.commands.sweep\",\"records.counts\",\"records.index.fill\",\"schedule.calendly.sync\",\"schedule.holds.sweep\",\"workflows.cleanup\"],\"claimed\":14,\"sent\":18,\"waiting\":0}\n\nRunning 9 tests using 1 worker\n\n  ✓  1 [chromium] › e2e/pwa/pwa.spec.ts:30:1 › the build names the builder chunk apart from the main chunk (6ms)\n  ✓  2 [chromium] › e2e/pwa/pwa.spec.ts:51:1 › the browser finds no reason why the app cannot be installed (1.4s)\n  ✓  3 [chromium] › e2e/pwa/pwa.spec.ts:83:1 › after one online visit the shell and a block not yet opened load offline, /api is never cached (1.7s)\n  ✓  4 [chromium] › e2e/pwa/pwa.spec.ts:146:1 › the start page comes from the network when there is one (837ms)\n  ✓  5 [chromium] › e2e/pwa/pwa.spec.ts:161:1 › the prompt appears when the server requires a newer build, and its button reloads (843ms)\n  ✓  6 [chromium] › e2e/pwa/pwa.spec.ts:193:1 › a chunk that cannot be loaded shows the prompt, and a block chunk its placeholder (2.5s)\n  ✓  7 [chromium] › e2e/pwa/pwa.spec.ts:238:1 › sales never loads the builder chunk; the admin does when opening Customize (4.7s)\n  ✓  8 [chromium] › e2e/pwa/pwa.spec.ts:290:1 › the manifest of a host carries its tenant's name and icons, and the app stays installable (1.3s)\n  ✓  9 [chromium] › e2e/pwa/pwa.spec.ts:385:1 › on the app host the manifest and the page keep the defaults, and the app is installable (737ms)\n\n  9 passed (25.9s)"
   },
   {
     "id": "test:split",
@@ -70,11 +70,11 @@
   {
     "id": "rehearse:restore",
     "command": "pnpm rehearse:restore",
-    "result": "pass",
-    "exitCode": 0,
-    "seconds": 7.7,
-    "at": "2026-12-08T10:46:10.922Z",
-    "tail": "seed: staff support@staff.test (support) with its test authenticator\nseed: acme ready (50 records made)\nseed: globex ready (50 records made)\nseed: acme branding set\nseed: acme has editor.visual, records.csv, records.pdf, ai.chat, domains.custom and records.search\nseed: gallery ready (30 items made)\nrehearse:restore ok   database seeded (44 tables)\nrehearse:restore ok   dump written (.tmp/rehearse-restore/backup.dump)\nrehearse:restore ok   dump restored (erp_rehearsal_copy)\nrehearse:restore ok   row counts of every table equal (44 tables, 714 rows)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nrehearse:restore ok   tenants found (acme and globex)\nrehearse:restore ok   export has a manifest of acme (20 entries)\nrehearse:restore ok   neither index table is in the archive or its manifest (record_index, record_index_fields)\nrehearse:restore ok   manifest matches the live counts (14 tables)\nrehearse:restore ok   each file of the archive has the rows of the manifest\nrehearse:restore ok   acme deleted\nrehearse:restore ok   no row of acme is left\nrehearse:restore ok   globex is unchanged\nrehearse:restore done"
+    "result": "fail",
+    "exitCode": 1,
+    "seconds": 24.6,
+    "at": "2026-12-19T05:00:16.471Z",
+    "tail": "seed: acme branding set\nseed: acme has editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, connectors.core, connectors.http and connectors.slack\nseed: acme and globex have builder.role_preview, builder.role_apps and builder.theme\nseed: gallery has calendar.view\nseed: gallery ready (30 items made)\nrehearse:restore ok   database seeded (146 tables)\nrehearse:restore ok   dump written (.tmp/rehearse-restore/backup.dump)\nrehearse:restore ok   dump restored (erp_rehearsal_copy)\nrehearse:restore ok   row counts of every table equal (146 tables, 2682 rows)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nrehearse:restore ok   tenants found (acme and globex)\nrehearse:restore ok   export has a manifest of acme (82 entries)\nrehearse:restore ok   neither index table is in the archive or its manifest (record_index, record_index_v2, record_index_fields, records_copy_dirty)\nrehearse:restore FAIL manifest matches the live counts (76 tables)\nrehearse:restore ok   each file of the archive has the rows of the manifest\nrehearse:restore ok   acme deleted\nrehearse:restore ok   no row of acme is left\nrehearse:restore ok   globex is unchanged\nrehearse:restore failed\n ELIFECYCLE  Command failed with exit code 1."
   },
   {
     "id": "kpi:k1",
@@ -101,10 +101,10 @@
     "command": "pnpm kpi:k3",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 26.6,
-    "at": "2026-12-18T09:07:50.004Z",
+    "seconds": 527.7,
+    "at": "2026-12-19T04:53:49.659Z",
     "kpi": "K3",
-    "tail": "db ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\nperf:seed: already done (2000000 records), nothing to do\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\n\n> erp@ db:online /home/user/System_infra\n> tsx packages/db/src/online.ts --target perf\n\nonline: ok on erp_perf, 0 step(s) run, 8 already done\nk3: warmed tenant_part.records_v2_p03, tenant_part.record_index_v2_p03 as the migrator: 264633 of 264633 heap pages in 1427 ms\nK3_RESULT {\"conditionApplied\":true,\"listP95Ms\":44.6,\"totalMs\":631.8,\"records\":2000000,\"pageSize\":50,\"layout\":\"split\",\"index\":{\"fields\":3,\"readyFields\":3,\"entries\":6000000,\"needed\":6000000},\"paths\":{\"walk1\":231},\"list\":{\"page 1\":{\"p95Ms\":44.6,\"maxMs\":54.3,\"runs\":100},\"page 21\":{\"p95Ms\":44.4,\"maxMs\":50.8,\"runs\":100}},\"totals\":{\"count and money sum by status\":{\"maxMs\":631.8,\"runs\":5,\"groups\":8},\"count by month\":{\"maxMs\":475.8,\"runs\":5,\"groups\":73}}}\nK3: list p95 44.6 ms, grouped total 631.8 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 44.6 ms; page 21 p95 44.4 ms; count and money sum by status 631.8 ms; count by month 475.8 ms; pages found by walk1 231); target met"
+    "tail": "records-split: tenant 01a28c9e-26d1-751f-a427-15c287845fbf: 200 rows in 25 ms, longest lock 3 ms, repaired 0\nrecords-split: tenant 01a28c9e-26d1-7520-ae16-c6275497cc66: 200 rows in 28 ms, longest lock 2 ms, repaired 0\nrecords-split: tenant 01a28c9e-26d1-7521-9212-01aff1e557bf: 200 rows in 24 ms, longest lock 2 ms, repaired 0\nrecords-split: tenant 01a28c9e-26d1-7522-ac5a-db67d5ac1998: 200 rows in 25 ms, longest lock 2 ms, repaired 0\nrecords-split: tenant 01a28c9e-26d1-7523-9355-1f232600e045: 200 rows in 26 ms, longest lock 2 ms, repaired 0\nrecords-split: tenant 01a28c9e-26d1-7524-b44d-40f11707d023: 200 rows in 25 ms, longest lock 1 ms, repaired 0\nrecords-split: tenant 01a28c9e-26d1-7525-adc9-25e4e54f634f: 200 rows in 26 ms, longest lock 2 ms, repaired 0\nrecords-split: database main: default split after walk 2\nrecords-split: done: 1001 tenants, 2200000 rows in 301987 ms, longest lock 34 ms, repaired 0\nonline: running 0300_record_versions\nonline: running 0301_record_links\nonline: running 0400_config_object_rows\nconfig rows: 0 tenant(s) moved to storage 2, 1001 left alone, 0 failed\nonline: running 0401_config_overrides\nconfig patches: 0 tenant(s) converted, 1001 left alone, 0 skipped, 0 failed\nonline: ok on erp_perf, 8 step(s) run, 0 already done\nKS2: | 2026-12-19 | T11ES05b | KS2 | split of 2000000 records in 4.4 min; longest lock 7 ms | target met; 1001 tenants moved |\nk3: warmed tenant_part.records_v2_p13, tenant_part.record_index_v2_p13 as the migrator: 264682 of 264682 heap pages in 1057 ms\nK3_RESULT {\"conditionApplied\":true,\"listP95Ms\":36.4,\"totalMs\":512.7,\"records\":2000000,\"pageSize\":50,\"layout\":\"split\",\"index\":{\"fields\":3,\"readyFields\":3,\"entries\":6000000,\"needed\":6000000},\"paths\":{\"walk1\":231},\"list\":{\"page 1\":{\"p95Ms\":34.7,\"maxMs\":36.3,\"runs\":100},\"page 21\":{\"p95Ms\":36.4,\"maxMs\":38.6,\"runs\":100}},\"totals\":{\"count and money sum by status\":{\"maxMs\":512.7,\"runs\":5,\"groups\":8},\"count by month\":{\"maxMs\":407.4,\"runs\":5,\"groups\":73}}}\nK3: list p95 36.4 ms, grouped total 512.7 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 34.7 ms; page 21 p95 36.4 ms; count and money sum by status 512.7 ms; count by month 407.4 ms; pages found by walk1 231); target met"
   },
   {
     "id": "kpi:k4",
@@ -644,5 +644,16 @@
     "seconds": 2.6,
     "at": "2026-12-18T01:34:25.963Z",
     "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/config/test/views-resolve.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.2 s (closed 29, deleted 0 stale test tenants)\n\n Test Files  1 passed (1)\n      Tests  165 passed (165)\n   Start at  01:34:23\n   Duration  1.96s (tests 54%, import 28%, transform 17%)"
+  },
+  {
+    "id": "kpi:rollout",
+    "command": "pnpm kpi:rollout --gate",
+    "result": "not built",
+    "exitCode": null,
+    "seconds": 0,
+    "at": "2026-12-19T04:57:35.634Z",
+    "kpi": "KF3",
+    "notBuilt": "T11ES05b",
+    "tail": ""
   }
 ]

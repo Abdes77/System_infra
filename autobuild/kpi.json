@@ -12,10 +12,10 @@
     "detail": "12567 of 12567 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 4787)"
   },
   "K3": {
-    "value": 47.7,
+    "value": 36.4,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 47.7 ms, grouped total 487.4 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 47.7 ms; page 21 p95 43.5 ms; count and money sum by status 487.4 ms; count by month 441.9 ms; pages found by walk1 231)"
+    "detail": "list p95 36.4 ms, grouped total 512.7 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 34.7 ms; page 21 p95 36.4 ms; count and money sum by status 512.7 ms; count by month 407.4 ms; pages found by walk1 231)"
   },
   "K4": {
     "value": 0,
@@ -113,5 +113,11 @@
     "target": "all 5,000 tenants refreshed within 10 ticks of one minute; no tick over its budget",
     "pass": true,
     "detail": "3599 of 3599 active tenants refreshed in 2 ticks (2 simulated minutes); slowest tick 1 6074.6 ms of its 8000 ms budget (isolation+rules+credits+health); no tick over its budget; isolation check on tick 1: probe 129 ms (part 149.3 ms, 1 database(s)); pages per tick 32/14, rows per tick 3200/1400; configurations: every fleet tenant holds a real published configuration copied from one provisioned by commitVersion, 3599 snapshots carry its version"
+  },
+  "KF3": {
+    "value": 0,
+    "target": "1,000 tenants: 0 targets lost, 0 applied twice; the planted failure in wave 2 pauses before wave 3; finished after resume; duration recorded",
+    "pass": true,
+    "detail": "1,000 targets planned in waves 0:1, 1:10, 2:50, 3:250, 4:689; paused at wave 2 (wave_failures); waves 0-2 at the pause: applied 60, failed 1; later waves at the pause: planned 939, 0 applied or holding an upgrade; final done: applied 999, failed 1; planted tenant in wave 2 failed (VALIDATION); lost 0, applied twice 0 (from the tenants' configuration versions); 3 ticks of 20,000 ms every 30 s: plan 4.6 s (1 tick), run 0.6 s (1 tick), resume 5.7 s (1 tick); rollout total 11.1 s; slowest tick 3 (resume) 5597.8 ms; command wall 22.3 s"
   }
 }
