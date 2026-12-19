@@ -1,8 +1,10 @@
 // `members`: the people of a workspace, their invitations and roles. Every procedure needs the
 // grant `manageMembers` (checked by the request path before a handler runs). Members and
 // invitations are reached through `../auth/` only; roles through `@erp/permissions/server`.
+import { effectiveConfig } from '@erp/config';
+import { loadConfigInput, rolesOf, toSchemaView } from '@erp/config/server';
 import { ForbiddenError, ValidationError, type ValidationIssue } from '@erp/db';
-import { rolesPerUserLimit } from '@erp/permissions';
+import { covers, grantsOf, type RoleDef, rolesPerUserLimit } from '@erp/permissions';
 import { getUserRoleIds, removeOrgMember, setUserRoles } from '@erp/permissions/server';
 import {
   countSeats,
@@ -77,6 +79,72 @@ function checkRoles(t: TenantContext, roleIds: readonly string[], errors: unknow
 
 const seatLimitOf = (t: TenantContext): number | null => t.limits.seats ?? null;
 
+/**
+ * The delegation rule as the request path reads it (design part 12, 2.13): the live roles of the
+ * tenant's **published** configuration (never a preview or a draft), expanded, and the roles the
+ * member of the request holds there, read from the database now (a support session is its member).
+ */
+interface Delegation {
+  /** The live role of the published configuration with this id, expanded; undefined: none. */
+  live(roleId: string): RoleDef | undefined;
+  /** The live roles whose grants hold `manageMembers` (`customize` does not imply it). */
+  managers: string[];
+  /** One `exceeds_own_rights` issue (`roleIds.<id>`) per role the actor does not cover. */
+  uncovered(roleIds: readonly string[], options?: { allowGone?: boolean }): ValidationIssue[];
+}
+
+async function delegationOf(t: TenantContext): Promise<Delegation> {
+  const loaded = await loadConfigInput(t.tenant.id);
+  const effective = effectiveConfig({ layers: loaded.layers, doc: loaded.doc });
+  let schema: ReturnType<typeof toSchemaView> | undefined;
+  const schemaOf = () => {
+    schema ??= toSchemaView(effective);
+    return schema;
+  };
+  const liveIds = effective.objects.filter((o) => o.kind === 'role').map((o) => o.id);
+  const roles = new Map(rolesOf(effective, liveIds, schemaOf).map((r) => [r.id, r]));
+  const actorRoles = rolesOf(effective, await getUserRoleIds(t.db, t.user.id), schemaOf);
+  const live = (roleId: string) => roles.get(roleId);
+  return {
+    live,
+    managers: [...roles.values()].filter((r) => grantsOf([r]).manageMembers).map((r) => r.id),
+    uncovered(roleIds, options = {}) {
+      return [...new Set(roleIds)]
+        .sort()
+        .filter((id) => {
+          const role = live(id);
+          // A role that is no longer live gives nothing: taking it away needs no rights; handing
+          // it out is refused (fail closed; the known-role check normally refused it already).
+          if (role === undefined) return !options.allowGone;
+          return !covers(actorRoles, role).ok;
+        })
+        .map((id) => ({ path: `roleIds.${id}`, code: 'exceeds_own_rights' }));
+    },
+  };
+}
+
+/** The user ids of the tenant's current members, read just before a role write (`last_admin`). */
+async function memberIdsOf(t: TenantContext): Promise<string[]> {
+  return (await listMembers(t.headers, t.tenant.id, t.auth)).map((m) => m.userId);
+}
+
+/**
+ * `members.remove` of someone who is no member (any more). Roles, units and groups in their name
+ * are what a removal left behind when it failed between the two databases; asking again removes
+ * them, or the person would get them back when invited again (an invitation that names no roles
+ * keeps the roles held). An id that is no user id (another spelling of a member's id among them)
+ * has no rows: the stores read none and refuse it, which changes nothing. Answers NOT_FOUND.
+ */
+async function leftBehind(t: TenantContext, userId: string, errors: unknown): Promise<never> {
+  if ((await getUserRoleIds(t.db, userId)).length > 0) {
+    await setUserRoles(t.db, t.actor, userId, []);
+  }
+  await removeOrgMember(t.db, t.actor, userId).catch((error: unknown) => {
+    if (!(error instanceof ValidationError)) throw error;
+  });
+  throw (errors as Raise).NOT_FOUND?.();
+}
+
 export const members = {
   list: impl.members.list.handler(({ context, errors }) =>
     mapped(errors, async () => {
@@ -113,6 +181,9 @@ export const members = {
     mapped(errors, async () => {
       const t = tenantContext(context);
       const roleIds = checkRoles(t, input.roleIds, errors);
+      // The acceptance (`afterAcceptInvitation`) assigns these roles as checked here.
+      const exceeds = (await delegationOf(t)).uncovered(roleIds);
+      if (exceeds.length > 0) throw errors.VALIDATION({ data: { issues: exceeds } });
       const limit = seatLimitOf(t);
       if (limit !== null) {
         const used = await countSeats(t.tenant.id, t.auth);
@@ -149,24 +220,49 @@ export const members = {
         throw errors.VALIDATION({ data: { issues: [{ path: 'userId', code: 'self' }] } });
       }
       // A user of another workspace is not one of this workspace's members: not found.
-      if (!(await removeMember(t.headers, t.tenant.id, input.userId, t.auth))) {
-        // Roles, units and groups in the name of someone who is no member are what a removal
-        // left behind when it failed between the two databases; asking again removes them, or
-        // the person would get them back when invited again (an invitation that names no roles
-        // keeps the roles held). An id that is no user id (another spelling of a member's id
-        // among them) has no rows: the stores read none and refuse it, which changes nothing.
-        if ((await getUserRoleIds(t.db, input.userId)).length > 0) {
-          await setUserRoles(t.db, t.actor, input.userId, []);
+      if (!(await findMember(t.headers, t.tenant.id, input.userId, t.auth))) {
+        return leftBehind(t, input.userId, errors);
+      }
+      // Removing a member takes all their roles: each live one must be covered (design 2.13).
+      const delegation = await delegationOf(t);
+      const held = await getUserRoleIds(t.db, input.userId);
+      const exceeds = delegation.uncovered(held, { allowGone: true });
+      if (exceeds.length > 0) throw errors.VALIDATION({ data: { issues: exceeds } });
+      // The roles go first, under the lock, so `last_admin` is decided there: a refused removal
+      // changes nothing, and a removal that fails after this leaves a member without roles
+      // (asking again finishes it), never a non-member holding roles.
+      if (held.length > 0) {
+        try {
+          await setUserRoles(t.db, t.actor, input.userId, [], {
+            keepHeld: delegation.managers,
+            memberIds: await memberIdsOf(t),
+          });
+        } catch (error) {
+          // `last_admin` names the member being removed, the one input of `remove`.
+          if (error instanceof ValidationError) {
+            const issues = error.issues.map((i) =>
+              i.code === 'last_admin' ? { ...i, path: 'userId' } : i,
+            );
+            throw errors.VALIDATION({ data: { issues } });
+          }
+          throw error;
         }
-        await removeOrgMember(t.db, t.actor, input.userId).catch((error: unknown) => {
-          if (!(error instanceof ValidationError)) throw error;
-        });
-        throw errors.NOT_FOUND();
       }
-      // The roles go with the membership, so a person invited again starts with none.
-      if ((await getUserRoleIds(t.db, input.userId)).length > 0) {
-        await setUserRoles(t.db, t.actor, input.userId, []);
+      let removed: boolean;
+      try {
+        removed = await removeMember(t.headers, t.tenant.id, input.userId, t.auth);
+      } catch (error) {
+        // The sign-in library refused (the workspace's owner, say): the person stays a member,
+        // so the roles taken above are given back, unless someone changed them meanwhile.
+        if (error instanceof MemberError && held.length > 0) {
+          if ((await getUserRoleIds(t.db, input.userId)).length === 0) {
+            await setUserRoles(t.db, t.actor, input.userId, held);
+          }
+        }
+        throw error;
       }
+      // Removed meanwhile by someone else: what is left in their name goes, as below.
+      if (!removed) return leftBehind(t, input.userId, errors);
       // So do their units and groups, whether or not the tenant has the feature `org.units`.
       await removeOrgMember(t.db, t.actor, input.userId);
       return { userId: input.userId };
@@ -176,12 +272,25 @@ export const members = {
   setRoles: impl.members.setRoles.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const t = tenantContext(context);
-      checkRoles(t, input.roleIds, errors);
+      const wanted = checkRoles(t, input.roleIds, errors);
       if (!(await findMember(t.headers, t.tenant.id, input.userId, t.auth))) {
         throw errors.NOT_FOUND();
       }
+      // Every role added and every role removed must be covered by the actor (design 2.13).
+      const delegation = await delegationOf(t);
+      const held = await getUserRoleIds(t.db, input.userId);
+      const exceeds = [
+        ...delegation.uncovered(wanted.filter((id) => !held.includes(id))),
+        ...delegation.uncovered(
+          held.filter((id) => !wanted.includes(id)),
+          { allowGone: true },
+        ),
+      ].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+      if (exceeds.length > 0) throw errors.VALIDATION({ data: { issues: exceeds } });
       const roleIds = await setUserRoles(t.db, t.actor, input.userId, input.roleIds, {
         max: rolesPerUserLimit(t.limits),
+        keepHeld: delegation.managers,
+        memberIds: await memberIdsOf(t),
       });
       return { userId: input.userId, roleIds };
     }),

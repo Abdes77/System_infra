@@ -1,6 +1,12 @@
 // @erp/permissions/server: role assignments and their cache (docs/contracts/permissions.md §7).
 // Server only.
-import { type Actor, commitChange, type TenantDb, ValidationError } from '@erp/db';
+import {
+  type Actor,
+  commitChange,
+  type TenantDb,
+  type TenantWriteTx,
+  ValidationError,
+} from '@erp/db';
 import { ROLE_CACHE_MAX_ENTRIES, ROLE_CACHE_TTL_MS } from '../contract.ts';
 import type { RoleCache, RoleCacheOptions } from './contract.ts';
 
@@ -22,13 +28,59 @@ export async function getUserRoleIds(db: TenantDb, userId: string): Promise<stri
   return ascending(rows.map((r) => r.role_id));
 }
 
+/**
+ * permissions.md §7.3. The per-tenant lock of role assignments: every `setUserRoles` takes it
+ * first in its transaction, so two changes of one tenant's assignments never interleave and the
+ * `last_admin` count of the second sees what the first committed. Held until the transaction ends.
+ */
+export async function lockRoleAssignments(
+  tx: Pick<TenantWriteTx, 'query' | 'tenantId'>,
+): Promise<void> {
+  await tx.query(`select pg_advisory_xact_lock(hashtextextended('tenant.user_roles:' || $1, 0))`, [
+    tx.tenantId,
+  ]);
+}
+
+/**
+ * permissions.md §7.3. How many of `memberIds` hold at least one of `roleIds` in
+ * `tenant.user_roles` of the transaction's tenant. Ids that are no lower-case UUID name nobody.
+ */
+export async function membersHolding(
+  tx: Pick<TenantWriteTx, 'query' | 'tenantId'>,
+  roleIds: readonly string[],
+  memberIds: readonly string[],
+): Promise<number> {
+  const roles = ascending(roleIds.filter((id) => UUID.test(id)));
+  const members = ascending(memberIds.filter((id) => UUID.test(id)));
+  if (roles.length === 0 || members.length === 0) return 0;
+  const [row] = await tx.query<{ n: number }>(
+    `select count(distinct user_id)::int as n from tenant.user_roles
+     where tenant_id = $1::uuid and role_id = any($2::uuid[]) and user_id = any($3::uuid[])`,
+    [tx.tenantId, roles, members],
+  );
+  return Number(row?.n ?? 0);
+}
+
+/** The options of `setUserRoles` (permissions.md §7.3). */
+export interface SetUserRolesOptions {
+  /** More different role ids are refused (`out_of_range`). */
+  max?: number;
+  /**
+   * Roles of which some member of `memberIds` must still hold one after the change when one held
+   * one before it (`last_admin`); the caller passes the live roles that grant `manageMembers`.
+   */
+  keepHeld?: readonly string[];
+  /** The tenant's current members, read just before the write; others never count. */
+  memberIds?: readonly string[];
+}
+
 /** permissions.md §7.3. */
 export async function setUserRoles(
   db: TenantDb,
   actor: Actor,
   userId: string,
   roleIds: readonly string[],
-  options: { max?: number } = {},
+  options: SetUserRolesOptions = {},
 ): Promise<string[]> {
   const after = ascending(roleIds);
   return commitChange(db, {
@@ -47,12 +99,28 @@ export async function setUserRoles(
       if (issues.length > 0) throw new ValidationError(issues);
     },
     apply: async (tx) => {
+      await lockRoleAssignments(tx);
       const rows = await tx.query<{ role_id: string }>(
         `select role_id::text as role_id from tenant.user_roles
          where tenant_id = $1::uuid and user_id = $2::uuid`,
         [tx.tenantId, userId],
       );
       const before = ascending(rows.map((r) => r.role_id));
+      if (options.keepHeld !== undefined) {
+        // The last holder: no other member holds a kept role, and this user, a member, held one
+        // before and holds none after. Decided under the lock, before anything is written.
+        const keep = new Set(options.keepHeld);
+        const members = options.memberIds ?? [];
+        const isMember = members.includes(userId);
+        const heldBefore = isMember && before.some((id) => keep.has(id));
+        const heldAfter = isMember && after.some((id) => keep.has(id));
+        if (heldBefore && !heldAfter) {
+          const others = members.filter((id) => id !== userId);
+          if ((await membersHolding(tx, options.keepHeld, others)) === 0) {
+            throw new ValidationError([{ path: 'roleIds', code: 'last_admin' }]);
+          }
+        }
+      }
       await tx.query(
         `delete from tenant.user_roles where tenant_id = $1::uuid and user_id = $2::uuid`,
         [tx.tenantId, userId],
