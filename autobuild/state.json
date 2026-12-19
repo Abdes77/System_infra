@@ -16,7 +16,8 @@
     },
     "T13FS02a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 4,
+      "rescued": true
     },
     "T13FS02b": {
       "status": "todo",
@@ -33,16 +34,29 @@
     "T13FS05": {
       "status": "todo",
       "attempts": 0
+    },
+    "T13FS02aa": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
     "T13FS01",
-    "T13FS02a",
+    "T13FS02aa",
     "T13FS02b",
     "T13FS03",
     "T13FS04",
     "T13FS05"
   ],
   "watchdog": "trig_012zSN4XY4eLepvX1UatxsdM",
-  "runner_started_at": "2026-12-19T01:22:18Z"
+  "runner_started_at": "2026-12-19T01:22:18Z",
+  "last_failure": {
+    "id": "T13FS02a",
+    "phase": "build",
+    "attempt": 4,
+    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…ws on every attempt as one failure, with attempts 10 on its event\njob.failed {\"job\":\"deliverytest.01a28ccd5e6b75d2ab8cc308f88b8017\",\"queue\":\"interactive\",\"tenantId\":\"01a28ccd-588e-75e7-9ffe-e0a34d054fc1\",\"code\":\"error\",\"attempt\":4}\n\nstderr | packages/jobs/test/delivery.test.ts > delivery through the job queue > records a job that throws on every attempt as one failure, with attempts 10 on its event\njob.failed {\"job\":\"deliverytest.01a28ccd5e6b75d2ab8cc308f88b8017\",\"queue\":\"interactive\",\"tenantId\":\"01a28ccd-588e-75e7-9ffe-e0a34d054fc1\",\"code\":\"error\",\"attempt\":5}\n\n ✓ |node-isolated| packages/server/test/inbox/reconcile.test.ts (7 tests) 2064ms\n   ✓ inbox.routes.reconcile (6)\n     ✓ releases an orphan route, re-claims a missing one and leaves a matching one 468ms\n     ✓ a claim another tenant holds sets the channel error with inbox_route_taken, tells the administrators once, and never takes the route 490ms\n     ✓ never releases or claims another tenant's routes 434ms\n ✓ |node-isolated| packages/jobs/test/delivery.test.ts (10 tests) 2036ms\n   ✓ delivery through the job queue (10)\n     ✓ runs each of two subscribed jobs once, and only then sets processed_at 366ms\n     ✓ settles the events that handlers wrote themselves, also when several jobs of one tenant ran 316ms\n ✓ |node-isolated| packages/server-admin/test/overrides/no-record-data.test.ts (3 tests) 2441ms\n   ✓ no record data in a staff answer (3)\n     ✓ every staff procedure but the export answers without the sentinel 1432ms",
+    "log": "autobuild/logs/T13FS02a.build.4.log",
+    "at": "2026-12-19T05:36:40Z"
+  }
 }
