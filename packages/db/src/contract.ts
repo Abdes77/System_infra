@@ -171,6 +171,11 @@ export interface PlatformApi {
   handoff_redeem(tokenHash: string): Promise<Handoff | null>;
   /** The staff member of a `support` hand-off; null for a `self` one or an unknown id. */
   handoff_staff(handoffId: string): Promise<HandoffStaff | null>;
+  /**
+   * True only when the `support` hand-off's staff member is not banned and holds `support.signin`
+   * now (`owner` always); false for anything else, never another detail.
+   */
+  handoff_staff_allowed(handoffId: string): Promise<boolean>;
   branding_set(tenantId: string, branding: Branding): Promise<void>;
   usage_add(batch: UsageItem[]): Promise<void>;
   funnel_track(

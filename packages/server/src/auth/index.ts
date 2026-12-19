@@ -16,6 +16,7 @@ export { AUTH_ALLOWED, AUTH_BASE_PATH, AUTH_BLOCKED, type AuthRoute } from './al
 export {
   createHandoffSession,
   createSupportSession,
+  deleteHandoffSession,
   type HandoffSession,
   supportSessionEnd,
 } from './handoff.ts';

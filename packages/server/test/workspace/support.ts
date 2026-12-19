@@ -7,6 +7,7 @@ import { withConn } from '@erp/db/testing';
 import { type SeededTenant, seedTenant } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { unique } from '../request-path/support.ts';
+import { supportStaffMember } from '../support/staff-member.ts';
 
 /** A workspace hostname of its own: `work-<unique>.example.test`. */
 export const workspaceHostname = (): string => `${unique('work-')}.example.test`;
@@ -55,7 +56,7 @@ export async function handoffTicket(
   tenantId: string,
 ): Promise<string> {
   const token = randomBytes(32).toString('hex');
-  const staffId = kind === 'support' ? newId() : null;
+  const staffId = kind === 'support' ? await supportStaffMember() : null;
   const staffName = kind === 'support' ? 'Test staff' : null;
   await withConn('migrator', 'platform', (c) =>
     c.query(

@@ -55,6 +55,44 @@ export async function lockStaffChanges(tx: SqlRunner): Promise<void> {
 }
 
 /**
+ * Takes the lock of staff changes in its shared form for the rest of the transaction `tx`: a
+ * support start (`support.start`) calls it first, before it reads the caller's rights. Shared
+ * holders do not wait for each other; a staff change (exclusive, `lockStaffChanges`) waits for the
+ * running starts, and a start waits for a running change. So either the change's
+ * `endSupportAccess` deletes a hand-off the start made just before, or the start reads the ban or
+ * the role the change committed and is refused. Released at commit or rollback.
+ *
+ * It throws, as `lockStaffChanges` does, where the lock would not order the start after a change:
+ * outside a transaction (the lock would be gone when its statement ends) and in a transaction that
+ * is not read committed (its snapshot would predate the change it waited for).
+ */
+export async function lockStaffChangesShared(tx: SqlRunner): Promise<void> {
+  const key = STAFF_CHANGE_LOCK_KEY.toString();
+  await tx.query('select pg_advisory_xact_lock_shared($1::bigint)', [key]);
+  const rows = await tx.query<{ isolation: string; held: boolean }>(
+    `select current_setting('transaction_isolation') as isolation,
+            exists (
+              select 1 from pg_locks
+               where pid = pg_backend_pid() and locktype = 'advisory' and granted
+                 and mode = 'ShareLock' and objsubid = 1
+                 and ((classid::bigint << 32) | objid::bigint) = $1::bigint
+            ) as held`,
+    [key],
+  );
+  const state = rows[0];
+  if (state?.held !== true) {
+    throw new Error(
+      'lockStaffChangesShared must be called inside a transaction: the lock is not held',
+    );
+  }
+  if (state.isolation !== 'read committed' && state.isolation !== 'read uncommitted') {
+    throw new Error(
+      `lockStaffChangesShared needs a read committed transaction, not ${state.isolation}: its reads would not see the staff change it waited for`,
+    );
+  }
+}
+
+/**
  * The editor's rights, read inside the transaction (after `lockStaffChanges`), never from the
  * gate's cache: `null` when the staff user does not exist or is banned; otherwise the names of
  * `STAFF_PERMISSIONS` its role's row holds, in that list's order, and every name for `owner`.

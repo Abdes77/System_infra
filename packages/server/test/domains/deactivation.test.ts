@@ -16,6 +16,7 @@ import { signInAs, testApp } from '../../src/testing.ts';
 import { cookieOf } from '../contract/support.ts';
 import { answer, crmWorkspace, type Workspace } from '../procedures/support.ts';
 import { unique } from '../request-path/support.ts';
+import { supportStaffMember } from '../support/staff-member.ts';
 
 const app = testApp();
 let a: Workspace;
@@ -69,6 +70,7 @@ async function ticket(
   staffId: string | null,
 ): Promise<string> {
   const token = randomBytes(32).toString('hex');
+  if (staffId) await supportStaffMember(staffId);
   await withConn('admin', 'platform', (c) =>
     c.query(
       `insert into platform.handoffs

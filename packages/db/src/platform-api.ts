@@ -373,6 +373,12 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       };
       return staff;
     },
+    async handoff_staff_allowed(handoffId) {
+      const r = await first('select platform_api.handoff_staff_allowed($1::uuid) as allowed', [
+        handoffId,
+      ]);
+      return r?.allowed === true;
+    },
     async branding_set(tenantId, branding) {
       await rows('select platform_api.branding_set($1::uuid, $2::text::jsonb)', [
         tenantId,
