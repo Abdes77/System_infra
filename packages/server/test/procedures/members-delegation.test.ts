@@ -26,6 +26,8 @@ const gate = vi.hoisted(() => ({
   arrived: 0,
   release: (() => {}) as () => void,
   wait: Promise.resolve() as Promise<void>,
+  /** The next `removeMember` removes the member, then fails `not_found` (removed meanwhile). */
+  removedMeanwhile: false,
 }));
 
 vi.mock('../../src/auth/index.ts', async (importOriginal) => {
@@ -44,6 +46,12 @@ vi.mock('../../src/auth/index.ts', async (importOriginal) => {
         }
       }
       return found;
+    },
+    removeMember: async (...args: Parameters<typeof real.removeMember>) => {
+      if (!gate.removedMeanwhile) return real.removeMember(...args);
+      gate.removedMeanwhile = false;
+      await real.removeMember(...args);
+      throw new real.MemberError('not_found', 'member_not_found', 'userId');
     },
   };
 });
@@ -345,5 +353,20 @@ describe('concurrent role writes: exactly one of each pair is refused', () => {
       // The removal went first: the demotion is refused; the removed member holds nothing.
       expect([await held(a), await held(b)]).toEqual([[ADMIN], []]);
     }
+  });
+});
+
+describe('a removal the sign-in library refuses after the roles went', () => {
+  it('someone removed meanwhile (not_found) does not get their roles back', async () => {
+    const admins = [survivor, ws.mover];
+    const roles = await Promise.all(admins.map(held));
+    const actor = admins[roles.findIndex((r) => r.includes(ADMIN))] as Member;
+    await assign(lesser, [VIEWER]);
+    gate.removedMeanwhile = true;
+    const res = await call(actor, 'members.remove', { userId: lesser.userId });
+    expect(res.status, JSON.stringify(res.data)).toBe(404);
+    expect(gate.removedMeanwhile).toBe(false);
+    expect(await memberIds()).not.toContain(lesser.userId);
+    expect(await held(lesser)).toEqual([]);
   });
 });

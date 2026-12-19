@@ -253,9 +253,13 @@ export const members = {
         removed = await removeMember(t.headers, t.tenant.id, input.userId, t.auth);
       } catch (error) {
         // The sign-in library refused (the workspace's owner, say): the person stays a member,
-        // so the roles taken above are given back, unless someone changed them meanwhile.
-        if (error instanceof MemberError && held.length > 0) {
-          if ((await getUserRoleIds(t.db, input.userId)).length === 0) {
+        // so the roles taken above are given back, unless someone changed them meanwhile. Only
+        // while they are still a member: someone removed meanwhile never gets roles back.
+        if (error instanceof MemberError && error.reason !== 'not_found' && held.length > 0) {
+          if (
+            (await getUserRoleIds(t.db, input.userId)).length === 0 &&
+            (await findMember(t.headers, t.tenant.id, input.userId, t.auth))
+          ) {
             await setUserRoles(t.db, t.actor, input.userId, held);
           }
         }
