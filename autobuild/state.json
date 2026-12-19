@@ -3,11 +3,54 @@
   "status": "running",
   "started_at": "2026-12-19T02:16:18Z",
   "runner": "01LiNewzi1Zf9fZ1H6g7rnJG",
-  "lean": false,
+  "lean": true,
   "current": null,
-  "steps": {},
+  "steps": {
+    "T12GS01": {
+      "status": "todo",
+      "attempts": 4,
+      "rescued": true
+    },
+    "T12GS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12GS03a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12GS03b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12GS03c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12GS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12GS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12GS06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12GS07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12GS01a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    }
+  },
   "known": [
-    "T12GS01",
+    "T12GS01a",
     "T12GS02",
     "T12GS03a",
     "T12GS03b",
@@ -18,5 +61,13 @@
     "T12GS07"
   ],
   "watchdog": "trig_011nc6suo75Cda2Zhf1zvmsp",
-  "runner_started_at": "2026-12-19T02:16:22Z"
+  "runner_started_at": "2026-12-19T02:16:22Z",
+  "last_failure": {
+    "id": "T12GS01",
+    "phase": "build",
+    "attempt": 4,
+    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n… than 100 members: the rows of the members who joined last are kept 331ms\n     ✓ 2,500 old notifications are deleted in three slices; another tenant is untouched 930ms\n ✓ |node-isolated| packages/server/test/logs/both-tables.test.ts (7 tests) 2341ms\n   ✓ checkEmailDomain counts the checks of both tables (2)\n     ✓ refuses the 21st check of an hour with the first 10 in each table, under either flag 363ms\n     ✓ allows a 20th check whose 19 earlier ones are spread over both tables 308ms\n   ✓ the backfill of the record history reads the audit rows of both tables (2)\n     ✓ gives the history of the rows all in the old table, whichever flag reads, a copied row once 340ms\n ✓ |node-isolated| tools/checks/test/egress-only/egress-only.test.ts (50 tests) 2341ms\n ✓ |node-isolated| packages/server/test/isolation/workspace.test.ts (8 tests) 2380ms\n   ✓ part 19 case 11: the client deployment (1)\n     ✓ part 19 case 11: the client entry and createApp without the option answer 404 at WORKSPACE_HOST 354ms\n ✓ |node-isolated| packages/jobs/test/logs/both-tables.test.ts (5 tests) 2354ms\n   ✓ the job runner reads both outbox tables (Q11.8) (5)\n     ✓ delivers events written before and after the switch exactly once to each subscribed job 787ms\n     ✓ the rebuild points again at the pending rows of both tables, staff rows by role only 489ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />",
+    "log": "autobuild/logs/T12GS01.build.4.log",
+    "at": "2026-12-19T06:14:40Z"
+  }
 }

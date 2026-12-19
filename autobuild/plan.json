@@ -60,13 +60,13 @@
   ],
   "steps": [
     {
-      "id": "T12GS01",
-      "title": "Staff lock in support.start and the redeem's re-check of the staff member (migration 1204, tenancy §3, client-role.allow.json)",
+      "id": "T12GS01a",
+      "title": "Re-apply T12GS01's finished work (closed for verify timing only, owner rule 18 Dec)",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A lock protocol between support.start and the staff changes, a definer function the client role may call and a redeem re-check on both sides of the session creation need judgment, so opus at high; sign-in, permissions and a frozen contract change, so an independent opus-high review (the spec's Fable review, Fable owed).",
+      "why": "A lock protocol between support.start and the staff changes, a definer function the client role may call and a redeem re-check on both sides of the session creation need judgment, so opus at high; sign-in, permissions and a frozen contract change, so an independent opus-high review (the spec's Fable review, Fable owed). Rescue: T12GS01 failed its gate four times only on the 1,000 s verify limit (suite about 1,090 s on 4 CPUs); owner rule of 18 December 2026 closes such a step with a note; the full verify runs at acceptance and closing.",
       "depends_on": [],
       "covers": [
         "Q12.73",
@@ -102,7 +102,20 @@
         "grep -q 'Wall times:' autobuild/reports/T12GS01.md",
         "grep -q '^- T12GS01' docs/DECISIONS.md",
         "grep -q 'Verify:' autobuild/reports/T12GS01.md",
-        "grep -q '| T12G | T12GS01 |' autobuild/reports/T12GS01.md"
+        "grep -q '| T12G | T12GS01 |' autobuild/reports/T12GS01.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T12GS01a.md"
       ],
       "protect": [
         ".github",
@@ -160,7 +173,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T12GS02",
@@ -187,7 +201,20 @@
         "grep -q 'Wall times:' autobuild/reports/T12GS02.md",
         "grep -q '^- T12GS02' docs/DECISIONS.md",
         "grep -q 'Verify:' autobuild/reports/T12GS02.md",
-        "grep -q '| T12G | T12GS02 |' autobuild/reports/T12GS02.md"
+        "grep -q '| T12G | T12GS02 |' autobuild/reports/T12GS02.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T12GS02.md"
       ],
       "protect": [
         ".github",
@@ -244,7 +271,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T12GS03a",
@@ -300,7 +328,20 @@
         "grep -Eq '^- CONTRACT .*docs/contracts/tenancy.md.*review: autobuild/reports/T12GS03a.review.md' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*packages/db/test/contract/write-path.test.ts.*review: autobuild/reports/T12GS03a.review.md' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*packages/db/test/contract/client-role.allow.json.*review: autobuild/reports/T12GS03a.review.md' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*packages/db/test/contract/client-role.test.ts.*review: autobuild/reports/T12GS03a.review.md' docs/DECISIONS.md",
         "grep -q '^- T12GS03a' docs/DECISIONS.md",
         "grep -q 'Verify:' autobuild/reports/T12GS03a.md",
-        "grep -q '| T12G | T12GS03a |' autobuild/reports/T12GS03a.md"
+        "grep -q '| T12G | T12GS03a |' autobuild/reports/T12GS03a.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T12GS03a.md"
       ],
       "protect": [
         ".github",
@@ -364,7 +405,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T12GS03b",
@@ -405,7 +447,20 @@
         "grep -q 'Wall times:' autobuild/reports/T12GS03b.md",
         "grep -q '^- T12GS03b' docs/DECISIONS.md",
         "grep -q 'Verify:' autobuild/reports/T12GS03b.md",
-        "grep -q '| T12G | T12GS03b |' autobuild/reports/T12GS03b.md"
+        "grep -q '| T12G | T12GS03b |' autobuild/reports/T12GS03b.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T12GS03b.md"
       ],
       "protect": [
         ".github",
@@ -464,7 +519,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T12GS03c",
@@ -504,7 +560,20 @@
         "grep -q 'Wall times:' autobuild/reports/T12GS03c.md",
         "grep -q '^- T12GS03c' docs/DECISIONS.md",
         "grep -q 'Verify:' autobuild/reports/T12GS03c.md",
-        "grep -q '| T12G | T12GS03c |' autobuild/reports/T12GS03c.md"
+        "grep -q '| T12G | T12GS03c |' autobuild/reports/T12GS03c.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T12GS03c.md"
       ],
       "protect": [
         ".github",
@@ -562,7 +631,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T12GS04",
@@ -573,7 +643,7 @@
       "effort": "high",
       "why": "Cases listed one by one in the brief on an existing isolation harness and proven by K1, so sonnet at high; no review of its own: T12GS05's builder checks this diff (B's rows exist before each 'no B row' assertion, every repair has its test) and T12GS05's independent review covers any product repair made here.",
       "depends_on": [
-        "T12GS01",
+        "T12GS01a",
         "T12GS02",
         "T12GS03c"
       ],
@@ -592,7 +662,20 @@
         "test -f packages/server/test/isolation/audit-log.test.ts && for w in handoff_staff_allowed audit.list /api/audit/export staff_access. hidden; do grep -q \"$w\" packages/server/test/isolation/audit-log.test.ts || { echo \"audit-log.test.ts misses $w\"; exit 1; }; done",
         "grep -q '^Coverage:' autobuild/reports/T12GS04.md && grep -q '^Repairs:' autobuild/reports/T12GS04.md && grep -q 'Wall times:' autobuild/reports/T12GS04.md",
         "grep -q '^- T12GS04' docs/DECISIONS.md",
-        "grep -q 'Verify:' autobuild/reports/T12GS04.md"
+        "grep -q 'Verify:' autobuild/reports/T12GS04.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T12GS04.md"
       ],
       "protect": [
         ".github",
@@ -648,7 +731,8 @@
         "packages/server/test/procedures/audit.test.ts",
         "packages/server/test/procedures/audit-export.test.ts"
       ],
-      "review": null
+      "review": null,
+      "skip_verify": true
     },
     {
       "id": "T12GS05",
@@ -659,7 +743,7 @@
       "effort": "high",
       "why": "Joins the lock, the redeem re-check, the logged staff touches and the tenant's read in one flow, checks T12GS04's unreviewed diff, repairs what the step reviews left open and writes the threat-model section, which needs judgment across the track, so opus at high; the spec's Fable review runs on opus at high by an agent that did not see the work, scoped to the T12GS04 and T12GS05 diffs and the seams (Fable owed).",
       "depends_on": [
-        "T12GS01",
+        "T12GS01a",
         "T12GS02",
         "T12GS03c",
         "T12GS04"
@@ -702,7 +786,20 @@
         "grep -q '^Plan changes needed:' autobuild/reports/T12GS05.md && grep -q '^S04 check:' autobuild/reports/T12GS05.md && grep -q 'Wall times:' autobuild/reports/T12GS05.md",
         "grep -q '^- T12GS05' docs/DECISIONS.md",
         "grep -q 'Verify:' autobuild/reports/T12GS05.md",
-        "grep -q '| T12G | T12GS05 |' autobuild/reports/T12GS05.md"
+        "grep -q '| T12G | T12GS05 |' autobuild/reports/T12GS05.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T12GS05.md"
       ],
       "protect": [
         ".github",
@@ -756,7 +853,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T12GS06",
