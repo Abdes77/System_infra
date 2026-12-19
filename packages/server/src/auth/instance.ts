@@ -580,11 +580,16 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
         guardSocialStart(ctx, offeredProviders());
         passwordRules(ctx);
         await gateSession(ctx as unknown as SessionLookupContext);
-        await guardSecondFactor(ctx as unknown as SessionLookupContext, tenantOf);
+        await guardSecondFactor(
+          ctx as unknown as SessionLookupContext,
+          tenantOf,
+          alias?.host ?? null,
+        );
         await guardPasskey(
           ctx as unknown as SessionLookupContext,
           deployedMethods(process.env, deps.builtMethods),
           tenantOf,
+          alias?.host ?? null,
         );
         await limitCodeRequests(ctx, limitsDb, 'auth');
         await limitPasswordTries(ctx, limitsDb, 'auth');

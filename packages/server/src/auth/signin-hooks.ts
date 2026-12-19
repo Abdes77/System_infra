@@ -710,6 +710,7 @@ export async function gateSession(ctx: SessionLookupContext): Promise<void> {
  * passkeys; a session issued for another address than the request's (a tenant's session on the
  * platform address) is refused (401), as on the authenticator's routes. The router lets these
  * routes through on the platform address only, so only a session of the platform address passes.
+ * On the workspace's instance (`aliasHost`) a session not issued on the workspace host is refused.
  * A session none of whose first factors is still switched on for the platform address (`deployed`,
  * the result of `deployedMethods()`) is refused (401 `method_switched_off`), as the request path
  * treats it as absent (finding T05S14a F1): registering a passkey would give it a first factor that
@@ -719,6 +720,7 @@ export async function guardPasskey(
   ctx: SessionLookupContext,
   deployed: readonly string[],
   tenantOf: (host: string) => Promise<string | null> = tenantOfHost,
+  aliasHost: string | null = null,
 ): Promise<void> {
   if (ctx.path === undefined || !PASSKEY_SESSION_ROUTES.includes(ctx.path)) return;
   const session = await cookieSession(ctx);
@@ -727,7 +729,11 @@ export async function guardPasskey(
     throw refuse('support_not_allowed', 'a support session cannot change the passkeys');
   }
   const host = hostOf(ctx);
-  if (host === null || (session.tenantId ?? null) !== (await tenantOf(host))) {
+  if (
+    host === null ||
+    (aliasHost !== null && (session.host ?? null) !== aliasHost) ||
+    (session.tenantId ?? null) !== (await tenantOf(host))
+  ) {
     throw new APIError('UNAUTHORIZED', { message: 'the session was issued for another address' });
   }
   if (!survivesMethodCut(readSessionSignin(session).methods, null, deployed)) {
@@ -803,7 +809,10 @@ export async function hasAuthenticator(
  * - a support session is refused (403 `support_not_allowed`): staff acting as the person never
  *   add, remove or confirm the person's authenticator;
  * - a session issued for another address is refused (401), as an invitation is: the replaced
- *   session would otherwise be bound to this host's tenant;
+ *   session would otherwise be bound to this host's tenant. On the workspace's instance
+ *   (`aliasHost`, design part 19, 2.36) a session not issued on the workspace host is refused too,
+ *   even one of the alias tenant's own host: that instance shows no such session (`get-session`)
+ *   and takes no invitation in it, so it changes no authenticator in it either;
  * - `/two-factor/enable`, `/two-factor/disable` and `/two-factor/generate-backup-codes` need a
  *   sign-in no older than 15 minutes (`assertFreshSignIn`, 403 `SIGNIN_REQUIRED`).
  *
@@ -813,6 +822,7 @@ export async function hasAuthenticator(
 export async function guardSecondFactor(
   ctx: SessionLookupContext,
   tenantOf: (host: string) => Promise<string | null> = tenantOfHost,
+  aliasHost: string | null = null,
 ): Promise<void> {
   if (ctx.path === undefined || !SESSION_TWO_FACTOR_ROUTES.includes(ctx.path)) return;
   const session = await cookieSession(ctx);
@@ -821,7 +831,10 @@ export async function guardSecondFactor(
     throw refuse('support_not_allowed', 'a support session cannot change the authenticator');
   }
   const host = hostOf(ctx);
-  if (host !== null && (session.tenantId ?? null) !== (await tenantOf(host))) {
+  if (
+    (aliasHost !== null && (session.host ?? null) !== aliasHost) ||
+    (host !== null && (session.tenantId ?? null) !== (await tenantOf(host)))
+  ) {
     throw new APIError('UNAUTHORIZED', { message: 'the session was issued for another address' });
   }
   if (!FRESH_TWO_FACTOR_ROUTES.includes(ctx.path)) return;
