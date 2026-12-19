@@ -8,7 +8,7 @@
 // only; the fake inbox only through the helpers (`readFakeInboxSince`).
 import { createHash } from 'node:crypto';
 import { contract, contractToJson } from '@erp/api-contract';
-import { type DbTarget, getTenantDb, platformApi } from '@erp/db';
+import { AUDIT_LOG_SOURCE, type DbTarget, getTenantDb, OUTBOX_SOURCE, platformApi } from '@erp/db';
 import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
 import { call, ORPCError } from '@orpc/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -288,7 +288,7 @@ describe('portal.me and portal.profileSet', () => {
     }>(
       a.tenantId,
       aTarget,
-      `select actor_user_id, object_id, detail, request_id from tenant.audit_log
+      `select actor_user_id, object_id, detail, request_id from ${AUDIT_LOG_SOURCE} a
         where tenant_id = $1::uuid and action = 'portal.user.profile' and object_id = $2`,
       [a.tenantId, session.portalUserId],
     );
@@ -304,7 +304,7 @@ describe('portal.me and portal.profileSet', () => {
     const events = await tsql<{ payload: unknown }>(
       a.tenantId,
       aTarget,
-      `select payload from tenant.outbox
+      `select payload from ${OUTBOX_SOURCE} o
         where tenant_id = $1::uuid and topic = 'portal.user.updated'
           and payload ->> 'portalUserId' = $2`,
       [a.tenantId, session.portalUserId],
@@ -355,7 +355,7 @@ describe('portal.me and portal.profileSet', () => {
     const audit = await tsql(
       a.tenantId,
       aTarget,
-      `select 1 from tenant.audit_log
+      `select 1 from ${AUDIT_LOG_SOURCE} a
         where tenant_id = $1::uuid and action = 'portal.user.profile' and object_id = $2`,
       [a.tenantId, portalUserId],
     );
@@ -418,7 +418,7 @@ describe('portal.me and portal.profileSet', () => {
     const audit = await tsql(
       a.tenantId,
       aTarget,
-      `select 1 from tenant.audit_log
+      `select 1 from ${AUDIT_LOG_SOURCE} a
         where tenant_id = $1::uuid and action = 'portal.user.profile' and object_id = $2`,
       [a.tenantId, session.portalUserId],
     );

@@ -18,6 +18,8 @@ export const ERROR_CODES = [
   'SEAT_LIMIT',
   'QUERY_LIMIT',
   'SIGNIN_REQUIRED',
+  'AI_DECLINED',
+  'AI_UNAVAILABLE',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -68,6 +70,13 @@ export const signinRequiredDataSchema = z.object({
   methods: z.array(z.string()).optional(),
   secondFactor: z.boolean().optional(),
 });
+/** `AI_DECLINED`: the model declined the question, also after the fallback; `model` answered last. */
+export const aiDeclinedDataSchema = z.object({ model: z.string() });
+/**
+ * `AI_UNAVAILABLE`: the AI cannot answer now: the workspace's route is not configured (`route`),
+ * or the provider is overloaded or out of reach (`provider`).
+ */
+export const aiUnavailableDataSchema = z.object({ reason: z.enum(['route', 'provider']) });
 
 export const ERRORS = {
   UNAUTHENTICATED: { status: 401, message: 'Sign-in required' },
@@ -82,6 +91,12 @@ export const ERRORS = {
   SEAT_LIMIT: { status: 402, message: 'No seat left', data: seatLimitDataSchema },
   QUERY_LIMIT: { status: 422, message: 'The query needs an index', data: queryLimitDataSchema },
   SIGNIN_REQUIRED: { status: 403, message: 'Sign in again', data: signinRequiredDataSchema },
+  AI_DECLINED: { status: 422, message: 'The assistant declined', data: aiDeclinedDataSchema },
+  AI_UNAVAILABLE: {
+    status: 503,
+    message: 'The assistant is not available',
+    data: aiUnavailableDataSchema,
+  },
 } as const satisfies Record<ErrorCode, { status: number; message: string; data?: z.ZodType }>;
 
 /** The HTTP status of each code. */
@@ -96,3 +111,5 @@ export type RefreshRequiredData = z.infer<typeof refreshRequiredDataSchema>;
 export type SeatLimitData = z.infer<typeof seatLimitDataSchema>;
 export type QueryLimitData = z.infer<typeof queryLimitDataSchema>;
 export type SigninRequiredData = z.infer<typeof signinRequiredDataSchema>;
+export type AiDeclinedData = z.infer<typeof aiDeclinedDataSchema>;
+export type AiUnavailableData = z.infer<typeof aiUnavailableDataSchema>;

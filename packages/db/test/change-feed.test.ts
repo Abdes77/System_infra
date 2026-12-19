@@ -26,6 +26,7 @@ import {
   processOutbox,
   settleEvents,
 } from '../src/index.ts';
+import { AUDIT_LOG_SOURCE, OUTBOX_SOURCE } from '../src/logs.ts';
 import { createTestTenant, purgeTenant } from '../src/testing.ts';
 import { type HeldConn, heldConn } from './held-conn.ts';
 
@@ -39,8 +40,9 @@ const LOG_OF_RECORD = `select kind, version, txid::text from tenant.change_log
 const TICKS_OF_TX = `select count(*)::int as n from feed.ticks
   where txid = $1::bigint and tenant_id = $2::uuid`;
 const TICKS_OF_TENANT = `select count(*)::int as n from feed.ticks where tenant_id = $1::uuid`;
-const AUDIT = `select count(*)::int as n from tenant.audit_log where request_id = $1`;
-const OUTBOX = `select id::text, topic from tenant.outbox where payload->>'mark' = $1 order by topic`;
+// Both tables of each log (T11A): the flag decides which one a save writes to.
+const AUDIT = `select count(*)::int as n from ${AUDIT_LOG_SOURCE} a where request_id = $1`;
+const OUTBOX = `select id::text, topic from ${OUTBOX_SOURCE} o where payload->>'mark' = $1 order by topic`;
 
 let tenant: TestTenant;
 let reader: HeldConn;

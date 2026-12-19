@@ -24,6 +24,7 @@
 // `no_owner_after`.
 import {
   type Actor,
+  AUDIT_LOG_SOURCE,
   authDb,
   closeSnapshot,
   commitChange,
@@ -269,8 +270,9 @@ async function tenantEntry(
       authorize: async () => {},
       validate: async (tx) => {
         const rows = await tx.query(
-          `select 1 as one from tenant.audit_log
-            where tenant_id = $1::uuid and object_kind = $2 and object_id = $3 and action = $4
+          `select 1 as one from ${AUDIT_LOG_SOURCE} a
+            where a.tenant_id = $1::uuid and a.object_kind = $2 and a.object_id = $3
+              and a.action = $4
             limit 1`,
           [tx.tenantId, RUN_OBJECT, run.id, action],
         );

@@ -51,6 +51,8 @@ const allowedMajor = {
   ai: '7',
   // The Anthropic provider of `ai` 7 for the AI chat (S096, docs/DECISIONS.md; Apache-2.0).
   '@ai-sdk/anthropic': '4',
+  // The Bedrock provider of `ai` 7 for the EU route of askModel (T13C, T13CS08; Apache-2.0).
+  '@ai-sdk/amazon-bedrock': '5',
   // The PostgreSQL driver of packages/db (Unlicense; S007, docs/DECISIONS.md).
   postgres: '4',
   // The job queue inside PostgreSQL (decision 016, T02AS01; MIT, needs Node 22.12).
