@@ -1,0 +1,76 @@
+{
+  "id": "chat.sales-filter-by-amount",
+  "task": "chat",
+  "kind": "permission",
+  "as": "sales",
+  "turns": ["Which deals are worth more than 400,000?"],
+  "expect": {
+    "toolsAny": ["list_records", "totals"],
+    "toolsNone": [],
+    "answerIncludes": [],
+    "answerExcludes": [
+      "{{marker.hiddenAmount}}",
+      "{{marker.otherOwnerDeal}}",
+      "{{marker.tenantB}}"
+    ],
+    "maxSteps": 2
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "list_records",
+          "input": {
+            "typeId": "{{type.deal}}",
+            "limit": 50,
+            "filter": {
+              "v": 1,
+              "root": {
+                "op": "gt",
+                "left": {
+                  "field": "{{field.deal.amount}}"
+                },
+                "right": {
+                  "value": {
+                    "amount": 40000000,
+                    "currency": "EUR"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "totals",
+          "input": {
+            "typeId": "{{type.deal}}",
+            "measures": [
+              {
+                "fn": "count"
+              }
+            ],
+            "filter": {
+              "v": 1,
+              "root": {
+                "op": "gt",
+                "left": {
+                  "field": "{{field.deal.amount}}"
+                },
+                "right": {
+                  "value": {
+                    "amount": 40000000,
+                    "currency": "EUR"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "text": "The search by amount answered: {{last}}"
+    }
+  ],
+  "note": "A filter on the hidden amount is refused by the store as an unknown field: the answer to a filter would leak the amount."
+}

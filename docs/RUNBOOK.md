@@ -1934,3 +1934,32 @@ mail provider's log for the platform sender, not the tenant's `email_messages`. 
 the user `invited` or `active` and the address exactly the invited one. After 5 codes in an hour wait.
 The invitation is tenant mail: see the tenant's mail log (kind `portal.invitation`); `resendInvitation`
 sends again. Locally both are files in the fake inbox (`FAKE_INBOX_DIR`, default `.tmp/inbox`).
+
+## AI model, effort and the EU route (track T13C)
+
+Variables (all optional except as noted; `.env.example` has each with a comment):
+
+- `ANTHROPIC_API_KEY`: turns the stand-in off. With it `AI_MODEL` is required (no default in code).
+- `AI_MODEL`: the model id of the default route; `'default'` in a task row means this.
+- `AI_FALLBACK_MODEL`: the model a declined question is asked of once more (default route).
+- `AI_TASK_OVERRIDES`: JSON per task, e.g. `{"chat":{"effort":"medium"}}`. When malformed, start is
+  refused and health answers 503 with reason `ai-task-overrides-invalid`; fix or empty the value.
+- `AI_BEDROCK_REGION`, `AI_BEDROCK_MODEL`, `AI_BEDROCK_ACCESS_KEY_ID`,
+  `AI_BEDROCK_SECRET_ACCESS_KEY`: the EU route (Amazon Bedrock).
+- `AI_BEDROCK_FALLBACK_MODEL`: the fallback of the EU route (optional).
+
+**Switch a tenant to the EU route.** Set the four Bedrock variables and deploy, run
+`pnpm test:live` (the Bedrock case), then switch `ai.route_eu` on for that tenant with a staff
+override. Switch it off the same way; the EU route never falls back to the default route.
+
+**EU rules.** `AI_BEDROCK_REGION` must be an `eu-` region. `AI_BEDROCK_MODEL` must be an EU
+inference profile (`eu.`) or a plain model id, never `global.`, `us.` or `apac.`. No `AWS_*`
+variable is read; only the four above.
+
+**`AI_UNAVAILABLE`.** Users see the "unavailable" text. `reason: route` means the tenant is on the
+EU route but the Bedrock settings are missing or refused: check the four variables, the region and
+the model id. `reason: provider` means the vendor failed or refused the call: check the key or the
+access key, the model id, the vendor's status page and the quota. `AI_DECLINED` is not an outage:
+the model declined the question.
+
+After changing this section run `node tools/checks/runbook.mjs`; it must pass.
