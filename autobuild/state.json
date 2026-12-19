@@ -4,15 +4,7 @@
   "started_at": "2026-12-18T23:59:26Z",
   "runner": "01LiNex2ctZ7JDHaHoboN3uX",
   "lean": true,
-  "current": {
-    "id": "T20ES02",
-    "phase": "build",
-    "attempt": 2,
-    "base": "0495423655853f15b0050a3009750e86b0b2a2bf",
-    "issued": true,
-    "issued_at": "2026-12-19T02:35:10Z",
-    "idle": 0
-  },
+  "current": null,
   "steps": {
     "T20ES01": {
       "status": "done",
@@ -25,8 +17,13 @@
       "note": "closed by the owner's rule of 18 December 2026 (chain B, 19 December 2026): every gate stopped only at the 1,000 s limit of pnpm verify; suite green in two halves (1,204 files, 0 failed); docs/DECISIONS.md"
     },
     "T20ES02": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-19T02:58:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "opus/high (independent, run by the orchestrator)",
+      "note": "closed by the owner's rule of 18 December 2026 (chain B, 19 December 2026): the gate's pnpm verify stopped only at its 1,000 s limit; the step's checks pass and the suite is green in two halves; docs/DECISIONS.md"
     },
     "T20ES03a": {
       "status": "todo",
@@ -59,13 +56,5 @@
     "T20ES06"
   ],
   "watchdog": "trig_01RWuDiebPm4ANUBdhqRpN1t",
-  "runner_started_at": "2026-12-18T23:59:32Z",
-  "last_failure": {
-    "id": "T20ES02",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…ts > the cleanup of jobs.failures > a worker deletes the failures older than 90 days when it opens a database; one scoped to tenantIds does not\nworker.stopped {\"id\":\"01a28c27-2f7f-7301-af2a-928b4e2bd3d9\",\"kind\":\"worker\"}\n\nstdout | packages/jobs/test/worker-cleanup.test.ts > the cleanup of jobs.failures > a worker deletes the failures older than 90 days when it opens a database; one scoped to tenantIds does not\nworker.started {\"id\":\"01a28c27-2fc0-764e-b481-a8574220472a\",\"kind\":\"worker\",\"queues\":[\"interactive\"],\"dispatch\":false,\"build\":null,\"databases\":[\"main\"]}\n\nstdout | packages/jobs/test/worker-cleanup.test.ts > the cleanup of jobs.failures > a worker deletes the failures older than 90 days when it opens a database; one scoped to tenantIds does not\nworker.stopping {\"id\":\"01a28c27-2fc0-764e-b481-a8574220472a\",\"kind\":\"worker\",\"graceMs\":1000}\n\nstdout | packages/jobs/test/worker-cleanup.test.ts > the cleanup of jobs.failures > a worker deletes the failures older than 90 days when it opens a database; one scoped to tenantIds does not\nworker.stopped {\"id\":\"01a28c27-2fc0-764e-b481-a8574220472a\",\"kind\":\"worker\"}\n\n ✓ |node-isolated| packages/jobs/test/worker-cleanup.test.ts (1 test) 346ms\n ✓ |node-isolated| tools/perf/test/seed-entries.test.ts (2 tests) 355ms\n ✓ |browser| packages/runtime/test/render/nav.test.tsx (5 tests) 338ms\n ✓ |node-isolated| packages/script-sdk/test/runtime.test.ts (34 tests) 303ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />",
-    "log": "autobuild/logs/T20ES02.build.1.log",
-    "at": "2026-12-19T02:35:10Z"
-  }
+  "runner_started_at": "2026-12-18T23:59:32Z"
 }
