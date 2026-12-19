@@ -294,7 +294,6 @@ Built by the owner's design conversation, in pull requests 80, 81 and 82 (`docs/
 
 Left:
 
-1. The two design pickers of section 7 (mockups 27 and 28), once the owner has approved the mockups.
-2. A page whose branding cannot be read (a shut workspace's payment page) still shows the pack `default`.
-3. Heading letter-spacing and tabular numbers of section 4.1; the wordmark beside the symbol.
-4. WOFF2 copies of the two fonts (the files are WOFF).
+1. The two design pickers of section 7 (mockups 27 and 28; the owner approved every mockup on 19 December 2026).
+
+Closed on 19 December 2026 (`docs/DECISIONS.md`, "BRIEF.md section 9, the small gaps"): a page whose branding cannot be read now shows the platform default; heading letter-spacing and tabular numbers (pack `vanyre` only); the wordmark beside the symbol (`BrandWordmark`, staff console); the fonts as WOFF2.

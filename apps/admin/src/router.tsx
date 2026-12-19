@@ -17,6 +17,8 @@ import { CreditsMonthPage } from './routes/credits/month';
 import { CreditsPage } from './routes/credits/page';
 import { EmailPage } from './routes/email/page';
 import { OperationsPage } from './routes/operations/page';
+import { PlanPage, PlansPage } from './routes/plans/page';
+import { planQuery, plansListQuery } from './routes/plans/queries';
 import { TemplatePage } from './routes/templates/detail';
 import { EditPage } from './routes/templates/edit';
 import { LibraryPage } from './routes/templates/library';
@@ -182,6 +184,26 @@ const connectorsRoute = createRoute({
   component: ConnectorsPage,
 });
 
+const plansRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/plans',
+  gcTime: 0,
+  loader: () => loadAll([loadFresh(plansListQuery())]),
+  component: PlansPage,
+});
+
+const planRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/plans/$planKey',
+  gcTime: 0,
+  loader: ({ params }) => loadAll([loadFresh(planQuery(params.planKey))]),
+  component: function Plan() {
+    const { planKey } = planRoute.useParams();
+    // A page per plan: no message or pending save of another plan carries over.
+    return <PlanPage key={planKey} planKey={planKey} />;
+  },
+});
+
 const operationsRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/operations',
@@ -247,6 +269,8 @@ export const router = createRouter({
       emailRoute,
       upgradeReviewRoute,
       connectorsRoute,
+      plansRoute,
+      planRoute,
       operationsRoute,
       creditsRoute,
       creditsMonthRoute,

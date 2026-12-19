@@ -39,9 +39,12 @@ export function Root() {
   const router = useRouter();
   const appHost = isAppHost();
   const branding = useQuery({ ...brandingQuery(), enabled: !appHost });
-  // The app host shows no workspace's branding: its design pack is the platform default.
-  const designDefault = useQuery({ ...designDefaultQuery(), enabled: appHost });
-  const awaited = appHost ? designDefault : branding;
+  // The app host shows no workspace's branding: its design pack is the platform default. So does
+  // a workspace whose branding cannot be read (a shut workspace's payment page, where
+  // `branding.get` is refused): the platform default, not the stylesheet's pack `default`.
+  const brandingFailed = !appHost && branding.isError && !branding.data;
+  const designDefault = useQuery({ ...designDefaultQuery(), enabled: appHost || brandingFailed });
+  const awaited = appHost || brandingFailed ? designDefault : branding;
   // The first answer (or failure) of the branding is awaited, so the page does not flash the
   // default colours or pack; a later refetch, or a failure while offline, never takes the shell
   // away.
@@ -51,7 +54,7 @@ export function Root() {
   }, [awaited.isPending]);
   // A new answer (a refetch, or `['branding']` invalidated) applies its pack in place: the same
   // `ThemeProvider` and tree below it, so nothing remounts and the page does not reload.
-  const designKey = appHost ? designDefault.data : branding.data?.design;
+  const designKey = appHost || brandingFailed ? designDefault.data : branding.data?.design;
   const design = useMemo(() => designOfKey(designKey), [designKey]);
 
   // The page's title, Apple icon and theme colour follow the branding (none on the app host).
