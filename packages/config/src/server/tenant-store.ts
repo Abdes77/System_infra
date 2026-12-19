@@ -228,6 +228,7 @@ async function runPublishCheck(
     before: await stackOf(before),
     after: await stackOf(after),
     roleIdsOf: roleIdsIn(tx),
+    inTransaction: (run) => run(tx),
   });
 }
 

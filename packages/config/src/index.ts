@@ -7,10 +7,16 @@
 // T08CS01) is checked by `workflowObjectBodySchema`, the body schema of `@erp/workflow`; its formulas
 // and tree (T08CS04) by `./workflow-check`, the one file that loads the formula parser. What of a
 // body needs `access.rules` (T12CS06) is in `./access-rules`. The kind `view` (part 9, T09BS01) is
-// checked by `viewObjectBodySchema`; `viewFieldRefs` lists the fields a view names.
+// checked by `viewObjectBodySchema`; `viewFieldRefs` lists the fields a view names. The delegation
+// rule on publish and rollback (T12DS06) is `roleDelegationIssues` in `./delegation-check`.
 
 export { type AccessRuleUnits, accessRuleUnits } from './access-rules.ts';
 export * from './contract.ts';
+export {
+  type RoleDelegationInput,
+  type RoleDelegationIssue,
+  roleDelegationIssues,
+} from './delegation-check.ts';
 export { planUpgrade } from './diff.ts';
 export * from './features.ts';
 export {

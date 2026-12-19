@@ -10,6 +10,7 @@ export type {
   DraftView,
   PublishCheck,
   PublishCheckInput,
+  PublishCheckTx,
   PublishedConfig,
   PublishInput,
   RollbackInput,

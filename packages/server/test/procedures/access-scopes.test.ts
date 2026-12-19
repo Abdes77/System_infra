@@ -5,14 +5,18 @@
 // would. Everything goes through `testApp` and the procedures; the only direct writes are the change
 // of an account's owner, for which no procedure exists (records.md: the owner is the creator), and
 // the admin's own role on the new types, which the delegation rule (T12DS05, design 2.13) lets
-// nobody hand out who does not hold it already.
+// nobody hand out who does not hold it already. For the same rule (T12DS06) the roles on the new
+// types are published through the staff path (`tenantConfig.publish`), after the admin's own
+// publish of them is refused.
 // The attribute cache runs on a clock the test moves (`AppDeps.attributes`, T12CS07).
+import { publish } from '@erp/config/server';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { createAttributeCache, createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { recordTablesOf } from '@erp/records/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { publishCheck } from '../../src/procedures/builder.ts';
 import { testApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { unique } from '../request-path/support.ts';
@@ -194,10 +198,19 @@ describe('from a published configuration to a scoped list, through the API', () 
       expectedRev: draft.rev,
       ops: objects.map((object) => ({ op: 'add', object })),
     });
-    const published = await ok<{ version: number }>(admin(), 'builder.publish', {
-      baseVersion: applied.baseVersion,
-      expectedRev: applied.rev,
-    });
+    const target = { baseVersion: applied.baseVersion, expectedRev: applied.rev };
+    // The admin's template role reads none of the new types: publishing roles on them exceeds
+    // their own rights (T12DS06, design 2.13) and is refused at each such role.
+    const refused = await send<{ data?: { issues?: unknown } }>(admin(), 'builder.publish', target);
+    expect([refused.status, refused.data.data?.issues]).toEqual([
+      422,
+      [ROLE_UNITS, ROLE_OWN_ACCOUNTS, ROLE_VIA, ROLE_ACCOUNT_MAKER, ROLE_ALL]
+        .sort()
+        .map((id) => ({ path: `objects.${id}`, code: 'exceeds_own_rights' })),
+    ]);
+    // The staff API publishes the same draft: staff are not checked (design 2.13).
+    const staff = { userId: null, staffId: newId(), requestId: 'access-scopes-staff' };
+    const published = await publish(ws.db, staff, target, publishCheck(staff, {}, ws.db));
     // The admin's own role reads no type of the tenant's own yet; the configuration has them.
     const resolved = await ok<Resolved>(admin(), 'config.resolved');
     expect(resolved.version).toBe(published.version);
