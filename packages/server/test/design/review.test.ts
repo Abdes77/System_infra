@@ -119,12 +119,12 @@ describe('a support session', () => {
       rows: [{ pack: PACK, updated_by: admin.userId }],
       audits: [
         {
-          detail: { before: null, after: PACK },
+          detail: { before: null, after: PACK, modeBefore: null, modeAfter: null },
           actor_user_id: admin.userId,
           actor_staff_id: ah.staffId,
         },
       ],
-      events: [{ payload: { pack: PACK } }],
+      events: [{ payload: { pack: PACK, mode: null } }],
     });
   });
 });

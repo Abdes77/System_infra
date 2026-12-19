@@ -24,7 +24,7 @@ export function Root() {
   // The page is drawn at once with `default`; the answer applies its pack in place, without a
   // remount, and so does a new default the Design page sets. A failed read keeps `default` and
   // shows no error.
-  const platformDesign = useQuery(platformDesignQuery(), queryClient);
+  const platformDesign = useQuery(platformDesignQuery());
   const designKey = platformDesign.data ?? DEFAULT_DESIGN_PACK_KEY;
   const design = useMemo(() => {
     const pack = designPack(designKey) ?? designPack(DEFAULT_DESIGN_PACK_KEY);
