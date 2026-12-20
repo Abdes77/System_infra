@@ -60,7 +60,7 @@
   ],
   "steps": [
     {
-      "id": "T16VS01",
+      "id": "T16VS01b",
       "title": "Package @erp/stock: skeleton, layout and import rules",
       "milestone": "M1",
       "kind": "build",
@@ -72,11 +72,15 @@
         "Q16.1"
       ],
       "checks": [
+        "pnpm test packages/stock",
         "pnpm test packages/stock/test/imports.test.ts",
         "node tools/checks/layout.mjs | grep -q '30 packages'",
         "pnpm check:imports",
         "node autobuild/checks/t16v-package.mjs",
-        "pnpm install --frozen-lockfile"
+        "pnpm install --frozen-lockfile",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check"
       ],
       "protect": [
         "apps",
@@ -238,7 +242,8 @@
         "tools/checks/verify-selftest.mjs",
         "THIRD_PARTY.md"
       ],
-      "review": null
+      "review": null,
+      "skip_verify": true
     },
     {
       "id": "T16VS02",
@@ -249,7 +254,7 @@
       "effort": "high",
       "why": "Exact decimal parsing and half-away rounding are where silent money errors start; every rule is settled in the brief and pinned by worked spot checks, so opus at high builds it and an opus review at high reads it (Fable would add nothing the spot checks and the later reference do not catch).",
       "depends_on": [
-        "T16VS01"
+        "T16VS01b"
       ],
       "covers": [
         "Q16.2",
@@ -260,7 +265,10 @@
         "node autobuild/checks/t16v-env.mjs numbers 40",
         "node autobuild/checks/t16v-numbers.mjs",
         "node autobuild/checks/t16v-exports.mjs numbers",
-        "grep -qF 'Rule 14:' autobuild/reports/T16VS02.md && grep -qF 'Settled details:' autobuild/reports/T16VS02.md || { echo 'autobuild/reports/T16VS02.md lacks a required line'; exit 1; }"
+        "grep -qF 'Rule 14:' autobuild/reports/T16VS02.md && grep -qF 'Settled details:' autobuild/reports/T16VS02.md || { echo 'autobuild/reports/T16VS02.md lacks a required line'; exit 1; }",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check"
       ],
       "protect": [
         "apps",
@@ -339,7 +347,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T16VS03",
@@ -361,7 +370,10 @@
         "node autobuild/checks/t16v-state.mjs",
         "node autobuild/checks/t16v-exports.mjs state",
         "node autobuild/checks/t16v-numbers.mjs",
-        "grep -qF 'Rule 14:' autobuild/reports/T16VS03.md && grep -qF 'Settled details:' autobuild/reports/T16VS03.md || { echo 'autobuild/reports/T16VS03.md lacks a required line'; exit 1; }"
+        "grep -qF 'Rule 14:' autobuild/reports/T16VS03.md && grep -qF 'Settled details:' autobuild/reports/T16VS03.md || { echo 'autobuild/reports/T16VS03.md lacks a required line'; exit 1; }",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check"
       ],
       "protect": [
         "apps",
@@ -445,7 +457,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T16VS04",
@@ -579,7 +592,10 @@
         "node autobuild/checks/t16v-numbers.mjs",
         "node autobuild/checks/t16v-state.mjs",
         "node autobuild/checks/t16v-cases.mjs",
-        "grep -qF 'Settled details:' autobuild/reports/T16VS04B.md || { echo 'autobuild/reports/T16VS04B.md lacks a required line'; exit 1; }"
+        "grep -qF 'Settled details:' autobuild/reports/T16VS04B.md || { echo 'autobuild/reports/T16VS04B.md lacks a required line'; exit 1; }",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check"
       ],
       "protect": [
         "apps",
@@ -671,7 +687,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T16VS05",
@@ -695,7 +712,10 @@
         "node autobuild/checks/t16v-state.mjs",
         "node autobuild/checks/t16v-plan.mjs",
         "node autobuild/checks/t16v-cases.mjs",
-        "grep -qF 'Rule 14:' autobuild/reports/T16VS05.md && grep -qF 'Disagreements:' autobuild/reports/T16VS05.md && grep -qF 'Generated time:' autobuild/reports/T16VS05.md && grep -qF 'KV1:' autobuild/reports/T16VS05.md || { echo 'autobuild/reports/T16VS05.md lacks a required line'; exit 1; }"
+        "grep -qF 'Rule 14:' autobuild/reports/T16VS05.md && grep -qF 'Disagreements:' autobuild/reports/T16VS05.md && grep -qF 'Generated time:' autobuild/reports/T16VS05.md && grep -qF 'KV1:' autobuild/reports/T16VS05.md || { echo 'autobuild/reports/T16VS05.md lacks a required line'; exit 1; }",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check"
       ],
       "protect": [
         "apps",
@@ -784,7 +804,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T16VS06",
@@ -823,7 +844,10 @@
         "node autobuild/checks/t16v-cases.mjs",
         "node autobuild/checks/t16v-generated.mjs",
         "node autobuild/checks/t16v-kv1.mjs",
-        "grep -qF 'Probed:' autobuild/reports/T16VS06.md && grep -qF 'Review items:' autobuild/reports/T16VS06.md || { echo 'autobuild/reports/T16VS06.md lacks a required line'; exit 1; }"
+        "grep -qF 'Probed:' autobuild/reports/T16VS06.md && grep -qF 'Review items:' autobuild/reports/T16VS06.md || { echo 'autobuild/reports/T16VS06.md lacks a required line'; exit 1; }",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check"
       ],
       "protect": [
         "apps",
@@ -917,7 +941,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T16VS07",
@@ -928,7 +953,7 @@
       "effort": "medium",
       "why": "Runs the KV1 measurement, writes one KPI row and copies main readings; mechanical, every code and document but the KPI log is protected so it cannot repair or weaken anything, and the gate itself runs the strict acceptance suites (pnpm verify among them, so the separate verify is skipped), the review checks and the K6 gate, so sonnet at medium without a review.",
       "depends_on": [
-        "T16VS01",
+        "T16VS01b",
         "T16VS02",
         "T16VS03",
         "T16VS04",
