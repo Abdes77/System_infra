@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-09T15:07:31Z",
-  "runner": "016VpDmkhiRXic2JMWoRmMWJ",
-  "lean": true,
+  "runner": "01Mqro95bMwMqaJbJQehBHb5",
+  "lean": false,
   "current": {
     "id": "T14CS06",
     "phase": "build",
     "attempt": 1,
     "base": "9001a5d72af4188d74eed382e55c6deff6598f0a",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-09T22:01:05Z"
   },
   "steps": {
@@ -91,7 +91,8 @@
     "T14CS09",
     "T14CS10"
   ],
-  "watchdog": "trig_01Dy5A7CZXj9pHFnNe7Jh4V5",
+  "watchdog": null,
   "runner_started_at": "2026-12-09T15:07:36Z",
-  "reason": "owner paused accounting"
+  "reason": "owner paused accounting",
+  "taken_over_at": "2026-12-20T22:17:48Z"
 }
