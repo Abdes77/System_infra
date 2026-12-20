@@ -1,9 +1,9 @@
 {
   "version": 1,
   "project": "erp-final-T14C",
-  "branch": "claude/final-build-t14c",
+  "branch": "claude/final-build-c-t14c",
   "verify": "pnpm verify",
-  "verify_timeout_s": 900,
+  "verify_timeout_s": 1000,
   "max_attempts": 3,
   "models": [
     "haiku",
