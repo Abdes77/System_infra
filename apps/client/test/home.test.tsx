@@ -28,6 +28,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
   useRouter: () => ({ navigate }),
 }));
 
+import { queryClient as appClient } from '../src/api.ts';
 import { Home } from '../src/views/home.tsx';
 
 const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as unknown;
@@ -51,6 +52,9 @@ let unmount: (() => Promise<void>) | undefined;
 
 async function mount(config: unknown | 'loading'): Promise<void> {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // `Home` reads the configuration from the app's client (the runtime has a client of its own);
+  // each mount starts without one.
+  appClient.clear();
   client.setQueryData(['me'], { tenant: { name: 'Acme' } });
   // `loading` leaves the configuration request unanswered.
   answer.next = () => (config === 'loading' ? new Promise(() => {}) : Promise.resolve(config));
@@ -119,5 +123,36 @@ describe('Home', () => {
     await mount(resolved({ homePageId: PAGE }));
     expect(navigate).not.toHaveBeenCalled();
     expect(host?.querySelector('h1')?.textContent).toBe('Welcome to Acme');
+  });
+
+  it('uses the configuration the router put in the app client and asks for none', async () => {
+    const asked = vi.fn();
+    await mount('loading');
+    await unmount?.();
+    host?.remove();
+    appClient.setQueryData(['config'], resolved({ homePageId: PAGE }));
+    answer.next = () => {
+      asked();
+      return new Promise(() => {});
+    };
+    host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () => {
+      root.render(
+        <I18nextProvider i18n={i18n}>
+          <QueryClientProvider client={new QueryClient()}>
+            <Home />
+          </QueryClientProvider>
+        </I18nextProvider>,
+      );
+    });
+    unmount = async () => act(async () => root.unmount());
+    expect(asked).not.toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith({
+      to: '/p/$pageId',
+      params: { pageId: PAGE },
+      replace: true,
+    });
   });
 });

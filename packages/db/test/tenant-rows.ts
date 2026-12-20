@@ -7,6 +7,7 @@
 // whole primary key and every column without a default. Ids are fresh on every call. Values
 // are JSON; PostgreSQL casts each by its column type (`jsonb_populate_record`), so a uuid or a
 // timestamp is a string and a `bytea` is a string like '\\x0102'.
+import { createHash } from 'node:crypto';
 import type { JsonObject } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
 
@@ -16,6 +17,12 @@ export interface TenantRows {
   parents?: { table: string; row: JsonObject }[];
 }
 export type TenantRowFactory = (tenantId: string) => TenantRows;
+
+/** A new portal user of `tenantId` (an `invited` person, tied to no record). */
+function portalUserRow(tenantId: string): JsonObject & { id: string } {
+  const id = newId();
+  return { tenant_id: tenantId, id, email: `person-${id}@example.test`, name: 'Portal user' };
+}
 
 export const tenantRows: Record<string, TenantRowFactory> = {
   audit_log: (tenantId) => ({
@@ -28,6 +35,20 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   outbox: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), topic: 'test.created', payload: { n: 1 } },
+  }),
+  // T11A: the dated twins (packages/db/migrations/tenant/1121, 1122); an id of `newId()` lands
+  // in the part of its millisecond, or in the default part when no part holds it yet.
+  audit_log_v2: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      action: 'test.create',
+      object_kind: 'test',
+      object_id: newId(),
+    },
+  }),
+  outbox_v2: (tenantId) => ({
     row: { tenant_id: tenantId, id: newId(), topic: 'test.created', payload: { n: 1 } },
   }),
   files: (tenantId) => ({
@@ -44,11 +65,21 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     row: { tenant_id: tenantId, user_id: newId(), role_id: newId() },
   }),
   records: (tenantId) => ({ row: { tenant_id: tenantId, id: newId(), type_id: newId() } }),
+  records_v2: (tenantId) => ({ row: { tenant_id: tenantId, id: newId(), type_id: newId() } }),
   rt_sample: (tenantId) => ({ row: { tenant_id: tenantId, id: newId(), type_id: newId() } }),
   search_index: (tenantId) => ({
     row: { tenant_id: tenantId, type_id: newId(), record_id: newId(), tsv: "'test'" },
   }),
   record_index: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      type_id: newId(),
+      record_id: newId(),
+      field_id: newId(),
+      v_num: 1,
+    },
+  }),
+  record_index_v2: (tenantId) => ({
     row: {
       tenant_id: tenantId,
       type_id: newId(),
@@ -130,6 +161,9 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       host: 'api.example.com',
     },
   }),
+  integration_oauth: (tenantId) => ({
+    row: { tenant_id: tenantId, connection_id: newId(), flow: 'code' },
+  }),
   connector_calls: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -142,6 +176,73 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       duration_ms: 12,
     },
   }),
+  workflow_definitions: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      workflow_id: newId(),
+      hash: createHash('sha256').update(newId()).digest('hex'),
+      body: { steps: [] },
+    },
+  }),
+  workflow_runs: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      workflow_id: newId(),
+      def_hash: createHash('sha256').update(newId()).digest('hex'),
+      config_version: 1,
+      trigger_kind: 'button',
+      trigger_key: newId(),
+      principal_kind: 'user',
+      principal_user_id: newId(),
+      status: 'running',
+    },
+  }),
+  workflow_step_runs: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      run_id: newId(),
+      step_id: newId(),
+      seq: 1,
+      status: 'queued',
+      command_id: newId(),
+    },
+  }),
+  workflow_approvals: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      run_id: newId(),
+      step_run_id: newId(),
+      workflow_id: newId(),
+      title: { en: 'Approve {record}' },
+      mode: 'any',
+    },
+  }),
+  workflow_approval_assignees: (tenantId) => ({
+    row: { tenant_id: tenantId, approval_id: newId(), user_id: newId(), added_by: 'step' },
+  }),
+  workflow_schedules: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      workflow_id: newId(),
+      rev: 1,
+      spec: { kind: 'schedule', every: 'day' },
+      next_at: '2026-12-11T08:00:00Z',
+    },
+  }),
+  workflow_hooks: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), workflow_id: newId(), secret_box: { v: 1 } },
+  }),
+  workflow_hook_receipts: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      hook_id: newId(),
+      digest: createHash('sha256').update(newId()).digest('hex'),
+    },
+  }),
+  workflow_usage: (tenantId) => ({ row: { tenant_id: tenantId, day: '2026-12-10' } }),
   org_units: (tenantId) => ({
     row: { tenant_id: tenantId, id: newId(), kind: 'team', name: { en: 'Test unit' } },
   }),
@@ -198,5 +299,379 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   },
   jobs_done: (tenantId) => ({
     row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
+  }),
+  // Never the key `records`: a test tenant may have that row already (design part-02 2.15).
+  storage_state: (tenantId) => ({
+    row: { tenant_id: tenantId, key: `k1.${newId()}`, value: 'test' },
+  }),
+  // `seq` is part of the key, so the row names it; far above what the identity hands out.
+  records_copy_dirty: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      seq: 1_000_000_000_000 + Math.floor(Math.random() * 1_000_000_000_000),
+      id: newId(),
+    },
+  }),
+  record_counts: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      type_id: newId(),
+      live_count: 3,
+      counted_at: '2026-12-09T10:00:00.000Z',
+    },
+  }),
+  record_versions: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      type_id: newId(),
+      record_id: newId(),
+      version: 1,
+      action: 'create',
+    },
+  }),
+  record_links: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      from_type_id: newId(),
+      from_record_id: newId(),
+      field_id: newId(),
+      to_record_id: newId(),
+    },
+  }),
+  record_unique_fields: (tenantId) => ({
+    row: { tenant_id: tenantId, field_id: newId(), type_id: newId(), state: 'building' },
+  }),
+  record_unique_keys: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      field_id: newId(),
+      value_hash: newId(),
+      type_id: newId(),
+      record_id: newId(),
+    },
+  }),
+  record_counters: (tenantId) => ({
+    row: { tenant_id: tenantId, field_id: newId(), type_id: newId() },
+  }),
+  command_log: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      command_id: newId(),
+      action: 'record.create',
+      object_kind: 'record',
+      object_id: newId(),
+    },
+  }),
+  file_objects: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      kind: 'attachment',
+      name: 'test.txt',
+      content_type: 'text/plain',
+      size: 3,
+      status: 'uploading',
+    },
+  }),
+  notifications: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), user_id: newId(), kind: 'system.test' },
+  }),
+  notification_prefs: (tenantId) => ({
+    row: { tenant_id: tenantId, user_id: newId(), kind: 'system.test' },
+  }),
+  notification_defaults: (tenantId) => ({ row: { tenant_id: tenantId, kind: 'system.test' } }),
+  notification_users: (tenantId) => ({ row: { tenant_id: tenantId, user_id: newId() } }),
+  push_subscriptions: (tenantId) => {
+    const id = newId();
+    return {
+      row: {
+        tenant_id: tenantId,
+        id,
+        user_id: newId(),
+        endpoint: `https://fcm.googleapis.com/fcm/send/${id}`,
+        endpoint_hash: createHash('sha256').update(newId()).digest('hex'),
+      },
+    };
+  },
+  comments: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      type_id: newId(),
+      record_id: newId(),
+      author_id: newId(),
+      body: 'x',
+    },
+  }),
+  activity: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      type_id: newId(),
+      record_id: newId(),
+      kind: 'test.entry',
+    },
+  }),
+  device_settings: (tenantId) => ({ row: { tenant_id: tenantId, mode: 'memory' } }),
+  // The sign-in policy (T05S02, tenant migration 0500): one row per tenant.
+  signin_policy: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      methods: ['email-code', 'passkey'],
+      second_factor: 'required',
+      idle_minutes: 720,
+      remember_idle_days: 30,
+      absolute_hours: 2160,
+    },
+  }),
+  design_settings: (tenantId) => ({ row: { tenant_id: tenantId, pack: 'compact-dark-topbar' } }),
+  computed_fields: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      field_id: newId(),
+      type_id: newId(),
+      formula_hash: createHash('sha256').update('save:1').digest('hex'),
+      state: 'filling',
+    },
+  }),
+  formula_links: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      field_id: newId(),
+      source_record_id: newId(),
+      target_record_id: newId(),
+    },
+  }),
+  record_counter_scopes: (tenantId) => ({
+    row: { tenant_id: tenantId, field_id: newId(), scope: '2026|', type_id: newId() },
+  }),
+  // Offline use (T21B, migration 2100). `role_ids` and `filter` may be null.
+  offline_settings: (tenantId) => ({
+    row: { tenant_id: tenantId, allowed: true, max_days: 5, role_ids: [newId()] },
+  }),
+  offline_working_sets: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      type_id: newId(),
+      filter: { v: 1, root: { op: 'true' } },
+      max_rows: 100,
+    },
+  }),
+  offline_devices: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), user_id: newId(), label: 'Chrome on Android' },
+  }),
+  // Unified inbox (TINB, migrations 3600 to 3606).
+  inbox_settings: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  inbox_channels: (tenantId) => {
+    const id = newId();
+    return {
+      row: {
+        tenant_id: tenantId,
+        id,
+        kind: 'test',
+        name: 'Test channel',
+        external_id: `test-${id}`,
+      },
+    };
+  },
+  inbox_identities: (tenantId) => {
+    const id = newId();
+    return {
+      row: { tenant_id: tenantId, id, channel_id: newId(), external_id: `visitor-${id}` },
+    };
+  },
+  inbox_threads: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      conversation_id: newId(),
+      type_id: newId(),
+      channel_id: newId(),
+      identity_id: newId(),
+    },
+  }),
+  inbox_messages: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      message_id: newId(),
+      type_id: newId(),
+      conversation_id: newId(),
+      channel_id: newId(),
+      direction: 'in',
+      state: 'stored',
+      command_id: newId(),
+    },
+  }),
+  inbox_message_parts: (tenantId) => ({
+    row: { tenant_id: tenantId, message_id: newId(), part: 1, state: 'sent' },
+  }),
+  inbox_identity_keys: (tenantId) => {
+    const id = newId();
+    return {
+      row: {
+        tenant_id: tenantId,
+        kind: 'email',
+        value: `person-${id}@example.test`,
+        identity_id: id,
+        lead_id: newId(),
+      },
+    };
+  },
+  inbox_lead_state: (tenantId) => ({
+    row: { tenant_id: tenantId, lead_id: newId(), type_id: newId() },
+  }),
+  // AI replies of the inbox (TINB3, migration 3621).
+  inbox_ai_turns: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      conversation_id: newId(),
+      seq: 1,
+      task: 'inbox.reply',
+      outcome: 'replied',
+    },
+  }),
+  module_settings: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      module: 'test',
+      key: `test.k${newId().replaceAll('-', '').slice(-12)}`,
+      value: { n: 1 },
+    },
+  }),
+  // Meeting scheduling (TSCH, migrations 3720, 3721 and 3724).
+  schedule_settings: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  schedule_holds: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      booking_id: newId(),
+      type_id: newId(),
+      starts_at: '2030-01-07T09:00:00Z',
+      ends_at: '2030-01-07T09:30:00Z',
+      state: 'held',
+      source: 'manual',
+    },
+  }),
+  schedule_calendly: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      connection_id: newId(),
+      route_key: 'k'.repeat(43),
+      signing_box: { v: 1 },
+    },
+  }),
+  // Knowledge base (TKNW, migrations 3700 to 3702).
+  knowledge_sources: (tenantId) => {
+    const id = newId();
+    return {
+      row: {
+        tenant_id: tenantId,
+        id,
+        url: `https://${id}.example.test/`,
+        host: `${id}.example.test`,
+      },
+    };
+  },
+  knowledge_items: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      origin: 'manual',
+      category: 'services',
+      title: 'Boiler repair',
+      content: 'We repair gas boilers of every brand.',
+    },
+  }),
+  knowledge_crawl_pages: (tenantId) => {
+    const url = `https://example.test/${newId()}`;
+    return {
+      row: {
+        tenant_id: tenantId,
+        source_id: newId(),
+        url_hash: createHash('sha256').update(url).digest('hex'),
+        url,
+      },
+    };
+  },
+  // Customer portal (T20A, migration 2000). Codes and sessions name their portal user.
+  portal_settings: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  portal_users: (tenantId) => ({ row: portalUserRow(tenantId) }),
+  portal_codes: (tenantId) => {
+    const user = portalUserRow(tenantId);
+    return {
+      parents: [{ table: 'portal_users', row: user }],
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        portal_user_id: user.id,
+        code_hash: createHash('sha256').update(newId()).digest('hex'),
+        expires_at: '2030-01-01T00:00:00Z',
+      },
+    };
+  },
+  portal_sessions: (tenantId) => {
+    const user = portalUserRow(tenantId);
+    return {
+      parents: [{ table: 'portal_users', row: user }],
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        portal_user_id: user.id,
+        token_hash: createHash('sha256').update(newId()).digest('hex'),
+        host: 'acme.portal.example.test',
+        expires_at: '2030-01-01T00:00:00Z',
+      },
+    };
+  },
+  print_outputs: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      user_id: newId(),
+      source: 'print',
+      format: 'pdf',
+      page_id: newId(),
+      lang: 'en',
+      perm_version: 1,
+      expires_at: '2030-01-01T00:00:00Z',
+    },
+  }),
+  script_invocations: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      script_id: newId(),
+      version_id: newId(),
+      script_key: 'sync_orders',
+      number: 1,
+      trigger: 'workflow',
+    },
+  }),
+  // The change feed (T06A, migration 0600): a record row written by the inserting transaction
+  // (the default `txid`), and a tenant's epoch. `slot` is part of the primary key, so it is given:
+  // yesterday's slot (day number modulo 16), which is never one of the two slots ahead that
+  // `feed.expire()` empties, whichever of this process's clock and the database's is read near
+  // midnight. Neither app role may insert an epoch row: the client's insert cases answer 42501.
+  change_log: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      slot: (Math.floor(Math.round(Date.now() / 1000) / 86400) + 15) % 16,
+      id: newId(),
+      type_id: newId(),
+      record_id: newId(),
+      kind: 'created',
+    },
+  }),
+  change_feed_epoch: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  // One staged page of a restore run (part 38, migration 3810). Neither app role holds any
+  // privilege on it: the client's cases answer 42501, the migrator's reach the rows.
+  restore_stage: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      run_id: newId(),
+      table_name: 'records',
+      seq: 0,
+      columns: ['tenant_id', 'id', 'type_id'],
+      rows: [{ tenant_id: tenantId, id: newId(), type_id: newId() }],
+    },
   }),
 };

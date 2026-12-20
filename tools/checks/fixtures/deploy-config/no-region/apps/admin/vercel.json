@@ -2,16 +2,11 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
-  "buildCommand": "pnpm build",
+  "buildCommand": "pnpm build && node ../../tools/build/functions.mjs admin",
   "outputDirectory": "dist",
   "regions": [
     "fra1"
   ],
-  "functions": {
-    "api/index.ts": {
-      "maxDuration": 30
-    }
-  },
   "rewrites": [
     {
       "source": "/api/:path*",
@@ -49,12 +44,6 @@
           "value": "public, max-age=31536000, immutable"
         }
       ]
-    }
-  ],
-  "crons": [
-    {
-      "path": "/api/internal/cron",
-      "schedule": "* * * * *"
     }
   ]
 }

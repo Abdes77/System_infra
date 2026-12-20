@@ -142,7 +142,7 @@ already checked out. Before any database command: `pg_ctlcluster 16 main start`.
    file's "Rules that keep parallel tracks from colliding" and "What never happens",
    `autobuild/kit/plan.example.json`, `autobuild/kit/step-brief.md`, and the code it will
    change. It writes `autobuild/plan.json` (`project` `erp-final-<track id>`, `branch` the
-   track's branch, `verify` `pnpm verify`, `verify_timeout_s` 900, `max_attempts` 4, `models`
+   track's branch, `verify` `pnpm verify`, `verify_timeout_s` 1000, `max_attempts` 4, `models`
    the four tiers) and one brief per step in `autobuild/steps/`. It does not edit
    `autobuild/RULES.md`. It runs `node autobuild/ab.mjs validate` until there are no errors.
    Rules on top of the planning guide:
@@ -231,6 +231,10 @@ All of these hold on the track's branch after `main` was merged into it, read fr
   and `node tools/checks/e2e-gate.mjs --reviewed` exits 0 (every recorded exception of the
   browser suite has its review report).
 - No step is blocked, and no security finding of the track is open at high.
+
+## Browser suite at its limit (10 December 2026, owner's conversation)
+
+`pnpm test:e2e` runs at 96 % of its 2,100 s limit. New tracks add no browser tests (the no-UI rule); if the browser suite must grow, make it faster (for example sharding inside the 2,100 s), never raise the cap.
 
 ## No new UI until the owner's mockups (owner, 9 December 2026)
 
@@ -417,3 +421,56 @@ See `autobuild/tracks.json` (the list and state of every track) and `node autobu
 Designs (8 December 2026, 08:00 UTC): every part is designed (0 to 21, 30 to 34), on Opus for
 parts 8 to 33. Each design cut its part into tracks (`autobuild/tracks.json`); the tracks that
 need nothing unmerged wait only for a free place. No designer is left to start.
+
+## Tenant tables and the restore manifest (10 December 2026)
+
+Once TRST1 is merged, every new tenant table must be classified in its `TENANT_TABLES` manifest (restore, keep, counter, guard or transient; `docs/design/part-38.md`); its coverage tests fail otherwise. Tracks that merge after TRST1 classify their own tables at their main merge.
+
+## Postponed until the weekly reset (owner, 11 December 2026)
+
+Until Tue 15 December 16:00 UTC only TPERF, TNAV2, TRST1 and TINB run; TDSN, T07D, T08E and T10B pause after their current step; nothing new starts except a priority-1 repair of a red main. At the reset: resume the paused tracks first, then the normal order (TINB2, TINB3, TINB4, then the rest).
+
+## Scope from 15 December 2026 (owner)
+
+Only these tracks start or resume from Tue 15 December 16:00 UTC: TVSP, TDSN, T10B, T07D (after TVSP merges); TINB2, TINB3, TINB4; TKNW, TKNW2, TSCH, TSCH2, TOAU, TINT, TINT2, TEVL, TEVL2, TSET, TWEM, TOBX. No other track starts. When all of these are merged or blocked, the chain session disables its hourly check-in and tells the owner's conversation.
+
+## Reuse before port (owner, 15 December 2026)
+
+TINB2 to TINB4 and every part 37 track first check main for what already exists and reuse or extend it; they port from Customer-Support only what is missing, replan to drop duplicating steps (DECISIONS line "reuse existing <thing> instead of port"), and reviewers flag any duplicate implementation as a MUST (builder rule 15).
+
+## Part 37 modules wait for TVSP (15 December 2026, owner's conversation)
+
+The part 37 modules (TKNW, TKNW2, TSCH, TSCH2, TOAU, TINT, TINT2, TEVL, TEVL2, TSET, TWEM, TOBX) start only after TVSP (verify speed) has merged, because until then every gate's `pnpm verify` runs over its 1,000 s limit. T07D resumes at the same moment.
+
+## Run in parallel (owner, 16 December 2026)
+
+When TVSP merges, resume or start every track of the 15 December scope whose needs are met, all
+at once (12 at that moment: TDSN, T10B, T07D, TINB2, TINB3, TKNW, TSCH, TOAU, TINT, TEVL, TSET,
+TOBX), and start TINB4, TKNW2, TSCH2, TINT2, TEVL2 and TWEM as their needs merge. `max_running`
+is 14. Nothing outside the 15 December scope starts. If the weekly usage limit is hit, tracks pause
+cleanly and resume after the next reset. TKNW2 no longer needs T13C (owner's conversation, 16
+December): it reuses the existing model adapter and starts once TKNW merges.
+
+## Chain B (owner, 17 December 2026)
+
+A second Claude account runs "chain B" on branch `claude/final-build-b` and merges its own pull
+requests into main. Its tracks have state `external` and `owner: "chain-b"` in `tracks.json`
+(their earlier state is kept in `prev_state`); `tracks.mjs` never shows them as startable. This
+chain never starts, plans or merges them. Chain B cannot message this chain: coordinate only
+through git. When main contains a chain B track's work, set that track to `merged` here so the
+needs of other tracks see it. None of the 15 December scope needs a chain B track.
+
+## Start before TVSP merges (owner, 17 December 2026)
+
+The part 37 modules start without waiting for TVSP. Each plans and builds, merges main before its
+first verify gate, and if TVSP is still not in main at that gate pauses cleanly (no retries used,
+no limit raised, nothing skipped), keeps the step's work as a patch and tells the chain session. It
+resumes as soon as TVSP merges. This replaces the section "Part 37 modules wait for TVSP".
+
+## Scope from 17 December 2026 (owner)
+
+The scope is the 15 December list plus the scaling groups TS6A–TS6E, TS7A–TS7F, TS9A, TS9M,
+TS9B, TS9C, TS10A, TS10S and TS10B, started as needs are met and places free (`max_running` 14).
+Accounting (parts 14–18), the chain B tracks and TCH stay out. Tracks that need a chain B track
+(T06A, T11A, T11F) wait until main has it. Order among the startable scaling tracks: TS7D, TS9M,
+TS6A, TS7A, TS9A, TS10A.

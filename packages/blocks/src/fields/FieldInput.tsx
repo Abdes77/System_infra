@@ -8,7 +8,7 @@ import {
   type ValueIssueCode,
 } from '@erp/records/model';
 import { useEffect, useId, useRef, useState } from 'react';
-import { useLabels, usePageScope, useRecords } from '../hooks.ts';
+import { hasPeople, useLabels, usePageScope, useRecords } from '../hooks.ts';
 import { FieldValue } from './FieldValue.tsx';
 import {
   instantToLocalInput,
@@ -18,6 +18,7 @@ import {
   sameValue,
   type WidgetField,
 } from './format.ts';
+import { UserPicker } from './UserPicker.tsx';
 
 export interface FieldInputProps {
   field: WidgetField;
@@ -322,6 +323,7 @@ function ReferenceControl(props: FieldInputProps) {
 
 export function FieldInput(props: FieldInputProps) {
   const { field, value } = props;
+  const people = hasPeople();
   if (props.readOnly || field.readonly) return <FieldValue field={field} value={value} />;
   switch (field.type) {
     case 'text':
@@ -362,6 +364,14 @@ export function FieldInput(props: FieldInputProps) {
         />
       );
     case 'user':
+      return people ? (
+        <UserPicker {...props} />
+      ) : (
+        <DraftControl {...props} kind="input" dir="ltr" format={asText} parse={identity} />
+      );
+    case 'orgUnit':
+      // The unit picker comes later (part 12): the unit's id as plain text, like a user without
+      // the people lookup.
       return <DraftControl {...props} kind="input" dir="ltr" format={asText} parse={identity} />;
     case 'longText':
       return <DraftControl {...props} kind="textarea" format={asText} parse={identity} />;

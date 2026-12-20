@@ -19,25 +19,26 @@ export async function labels(
   const wanted = [...new Set(ids.filter((id) => typeof id === 'string' && UUID.test(id)))];
   if (wanted.length === 0) return {};
 
-  let label = `''`;
-  if (type.labelFieldId !== undefined) {
-    try {
-      label = `coalesce((${access.resolve(type.labelFieldId).sql})::text, '')`;
-    } catch (e) {
-      // A label field the type does not have (or the caller may not see) gives no label.
-      if (!(e instanceof ExprError)) throw e;
-    }
-  }
-  const params: unknown[] = [type.id, JSON.stringify(wanted)];
-  const where = [
-    'r.type_id = $1::uuid',
-    'r.id in (select jsonb_array_elements_text($2::jsonb)::uuid)',
-    'r.deleted_at is null',
-    ...access.conditions(params),
-  ];
-  const text = `select r.id::text as id, ${label} as label from ${tableOf(type)} r where ${where.join(' and ')}`;
+  // The statement, label SQL included, is built inside the transaction that runs it.
   const rows = await ctx.db.read(async (tx) => {
     await readSettings(tx);
+    let label = `''`;
+    if (type.labelFieldId !== undefined) {
+      try {
+        label = `coalesce((${access.resolve(type.labelFieldId).sql})::text, '')`;
+      } catch (e) {
+        // A label field the type does not have (or the caller may not see) gives no label.
+        if (!(e instanceof ExprError)) throw e;
+      }
+    }
+    const params: unknown[] = [type.id, JSON.stringify(wanted)];
+    const where = [
+      'r.type_id = $1::uuid',
+      'r.id in (select jsonb_array_elements_text($2::jsonb)::uuid)',
+      'r.deleted_at is null',
+      ...access.conditions(params),
+    ];
+    const text = `select r.id::text as id, ${label} as label from ${tableOf(type)} r where ${where.join(' and ')}`;
     return tx.query<{ id: string; label: string }>(text, params);
   });
   return Object.fromEntries(rows.map((r) => [r.id, r.label]));

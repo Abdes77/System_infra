@@ -5,6 +5,7 @@ import { isContractProcedure } from '@orpc/contract';
 import type { Router } from '@orpc/server';
 import { auditList } from './audit.ts';
 import { type AdminContext, impl } from './base.ts';
+import { billingPoliciesList, billingPoliciesSave } from './billing-policies.ts';
 import { connectorTypesList } from './connector-types.ts';
 import {
   creditsApply,
@@ -18,8 +19,17 @@ import {
   creditsWaive,
 } from './credits.ts';
 import { tenantsDelete } from './delete.ts';
+import { designPlatformGet, designPlatformSet } from './design.ts';
 import { emailOpsDomains, emailOpsPause, emailOpsPaused, emailOpsResume } from './email.ts';
 import { tenantsExport } from './export.ts';
+import {
+  alertsAcknowledge,
+  alertsList,
+  fleetHealth,
+  fleetOverview,
+  isolationChecks,
+  isolationRun,
+} from './fleet.ts';
 import { jobsDiscard, jobsFailures, jobsOverview, jobsRetry } from './jobs.ts';
 import {
   overridesGet,
@@ -27,7 +37,17 @@ import {
   overridesSetGrace,
   overridesSetLimit,
   overridesSetPlan,
+  overridesSetStage,
 } from './overrides.ts';
+import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
+import { recordStorageTenant } from './record-storage.ts';
+import {
+  settingPresetsAssign,
+  settingPresetsList,
+  settingPresetsRemove,
+  settingPresetsSet,
+} from './setting-presets.ts';
+import { signinAuthenticatorRemove } from './signin.ts';
 import { staffMe } from './staff-me.ts';
 import { staffRolesList, staffRolesRemove, staffRolesSave } from './staff-roles.ts';
 import {
@@ -54,7 +74,15 @@ import {
   tenantConfigRollback,
   tenantConfigVersions,
 } from './tenant-config.ts';
+import {
+  tenantRestoreCancel,
+  tenantRestoreGet,
+  tenantRestoreList,
+  tenantRestorePreview,
+  tenantRestoreStart,
+} from './tenant-restore.ts';
 import { tenantsClose, tenantsCreate, tenantsGet, tenantsList, tenantsPlans } from './tenants.ts';
+import { trialsExtend, trialsOffersEnd, trialsOffersList, trialsOffersSave } from './trials.ts';
 import { upgradesApply, upgradesCandidates, upgradesPlan, upgradesRollback } from './upgrades.ts';
 import { usageDaily } from './usage.ts';
 
@@ -62,7 +90,15 @@ type Tree = { [key: string]: Tree | unknown };
 
 /** The handlers written so far, in the shape of the contract. */
 export const implemented: Tree = {
-  staff: { me: staffMe },
+  staff: {
+    me: staffMe,
+    settingPresets: {
+      list: settingPresetsList,
+      set: settingPresetsSet,
+      remove: settingPresetsRemove,
+      assign: settingPresetsAssign,
+    },
+  },
   staffRoles: { list: staffRolesList, save: staffRolesSave, remove: staffRolesRemove },
   staffUsers: {
     list: staffUsersList,
@@ -108,10 +144,13 @@ export const implemented: Tree = {
     setFeature: overridesSetFeature,
     setLimit: overridesSetLimit,
     setGrace: overridesSetGrace,
+    setStage: overridesSetStage,
   },
   support: { start: supportStart },
+  signin: { authenticatorRemove: signinAuthenticatorRemove },
   audit: { list: auditList },
   usage: { daily: usageDaily },
+  recordStorage: { tenant: recordStorageTenant },
   emailOps: {
     domains: emailOpsDomains,
     paused: emailOpsPaused,
@@ -136,6 +175,29 @@ export const implemented: Tree = {
     retry: jobsRetry,
     discard: jobsDiscard,
   },
+  tenantRestore: {
+    preview: tenantRestorePreview,
+    start: tenantRestoreStart,
+    cancel: tenantRestoreCancel,
+    get: tenantRestoreGet,
+    list: tenantRestoreList,
+  },
+  plans: {
+    list: plansList,
+    get: plansGet,
+    save: plansSave,
+    setFeature: plansSetFeature,
+    setLimit: plansSetLimit,
+  },
+  billingPolicies: { list: billingPoliciesList, save: billingPoliciesSave },
+  trials: {
+    offers: { list: trialsOffersList, save: trialsOffersSave, end: trialsOffersEnd },
+    extend: trialsExtend,
+  },
+  fleet: { overview: fleetOverview, health: fleetHealth },
+  alerts: { list: alertsList, acknowledge: alertsAcknowledge },
+  isolation: { checks: isolationChecks, run: isolationRun },
+  design: { platformGet: designPlatformGet, platformSet: designPlatformSet },
 };
 
 type Implementer = {

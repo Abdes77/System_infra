@@ -58,6 +58,22 @@ describe('the data hooks', () => {
     expect(seen.totals?.groups[0]?.values).toEqual([2]);
   });
 
+  it('passes capped through from the totals result', async () => {
+    const fake = fakeApi();
+    fake.totals.mockImplementation(async () => ({
+      groups: [{ key: null, values: [10000] }],
+      truncated: false,
+      capped: true,
+    }));
+    mounted = await mountRuntime(fake.api, <TotalsProbe />);
+    expect(seen.totals?.capped).toBe(true);
+  });
+
+  it('leaves capped out when the totals result has none', async () => {
+    mounted = await mountRuntime(fakeApi().api, <TotalsProbe />);
+    expect(seen.totals && 'capped' in seen.totals).toBe(false);
+  });
+
   it('loads the next page with the keyset cursor', async () => {
     const fake = fakeApi();
     fake.list.mockImplementation(async (input: { cursor?: string }) =>

@@ -3,10 +3,16 @@
 Part 15 of `docs/plan/BUILD_ORDER.md`, the issuing half of work group M2 (and the stored PDFs of
 L2) of `docs/plan/ROADMAP.md`. The design is `docs/design/part-15.md` (D10, D17 to D19, sections
 3.4, 4.7, 5, 6, 8, 9, 10 "Issuing"); it holds the exact names and this spec points at them.
-Step ids are `T15SS01` to `T15SS15`. Migrations: tenant `1530_invoicing_deliveries.sql`,
+Step ids are `T15SS01` to `T15SS16`. Migrations: tenant `1530_invoicing_deliveries.sql`,
 `1531_einvoice_senders.sql`. No online step. Branch `claude/final-build-t15s`. Needs: T15I
 (invoices), T10A (print templates and server PDFs), T09C (e-mail from the tenant's domain), T15X
 (`@erp/einvoice`); T15V comes through T15I.
+
+Re-cut of 9 December 2026 (country packs; `docs/design/part-15.md` section "Country packs re-cut (9
+December 2026)", R9): the legal mentions printed on an invoice, the date and number formats, and whether
+an e-invoice is made and Peppol offered come from the entity's country pack (through T15I, which brings
+T14K). The Swedish pack names Peppol BIS Billing 3.0 (T15X) and the Swedish mentions; the US pack names
+no e-invoice format, so a US invoice is a PDF/A-3 without embedded XML and is sent by e-mail only.
 
 Words: the *render* is the one stored PDF/A-3 of a posted invoice with its *e-invoice* (UBL XML)
 embedded; a *delivery* is one attempt to send it by e-mail or Peppol; a *sender* is a legal
@@ -66,6 +72,15 @@ entity registered with the Peppol access point.
   December 2026).
 - **Q15.89 Isolation and permissions.** K1 cases 12 and 13 (a case per job) and K2 case 7 of design
   section 5; reviewer item 7 examined by an agent that did not see the work.
+- **Q15.91 Pack rules in issuing.** The render reads the entity's pack (`entityPack`, the version
+  applied at posting time is the pack's current one: the render runs right after posting and its file
+  is stored once): `legalMentions(pack, facts)` with the invoice's facts (categories and determination
+  reasons of its lines, kind, buyer business and EU membership, foreign currency) printed through the
+  print template's data member `legalMentions` and listed in `usedFieldIds`; dates and amounts formatted
+  with the pack's `locale`; the e-invoice built and embedded only when the pack names a format
+  (`einvoice.default`), else the PDF/A-3 alone and `render.einvoice: 'none'`; `invoicing.documents.send`
+  with channel `peppol` for such an entity is `VALIDATION` `no_einvoice_format`; a required seller field
+  of the pack that is empty is a strict refusal of the render naming the field.
 - **Q15.90 Documents.** `docs/ARCHITECTURE.md` (issuing and sending), `docs/BLOCKS.md`,
   `docs/RUNBOOK.md` (a failed render, a Peppol delivery that failed, PDF/A not confirmed by the
   stand-in), `docs/HUMAN_TODO.md` (nothing new beyond T15V's lines unless the builder found a gap),
@@ -127,7 +142,7 @@ Step ids were renumbered when the screens were taken out (the design may still n
 
 ## Step outline
 
-Tier and effort are suggestions. T15SS01, T15SS03, T15SS04, T15SS05 and T15SS09 read records as
+Tier and effort are suggestions. T15SS01, T15SS03, T15SS04, T15SS06 and T15SS10 read records as
 the system or decide who may download and send; their review is by Fable at `high`, an agent that
 did not see the work. Each step leaves `pnpm verify` green.
 
@@ -137,18 +152,19 @@ did not see the work. Each step leaves `pnpm verify` green.
 | T15SS02 | Templates | build | `invoicing_print.json` (print and e-mail), the strict-problem test for `admin` and `finance`. Proven by the template test, `pnpm seed:templates` | sonnet, high | opus, high | Q15.81 |
 | T15SS03 | E-invoice model | build | `einvoice-model.ts`, permissions.md §6.1/§6.2 and the allow list with a record line, `einvoice-model.test.ts` (KS2). Proven by the test, `pnpm test:contract` | opus, high | fable, high | Q15.82 |
 | T15SS04 | Render job | build | `invoicing.render`, `invoicing.documents.render`, the notification kind, `render.test.ts` (KS1, strict refusal, retry, embedded file). Proven by the test | opus, high | fable, high | Q15.83 |
-| T15SS05 | Files and download | build | The two procedures and tests (the used-field rule, `export`). Proven by `pnpm test packages/server/test/invoicing/files.test.ts` | opus, high | fable, high | Q15.84 |
-| T15SS06 | E-mail sending | build | `invoicing.documents.send` (`email`), job `invoicing.send`, deliveries, `invoicing.delivery.email`, tests. Proven by `pnpm test packages/server/test/invoicing/send.test.ts` | opus, high | opus, high | Q15.85, Q15.86 |
-| T15SS07 | Peppol | build | Senders, lookup, the `peppol` channel, the poll, the feature key, tests with the fixture. Proven by `pnpm test packages/server/test/invoicing/peppol.test.ts` | opus, high | opus, high | Q15.85 to Q15.87 |
-| T15SS08 | Hook members | build | The `invoicing` hook members for files, render state, deliveries and sending; tests. Proven by `pnpm test packages/blocks/test/invoicing` | sonnet, high | opus, medium | Q15.87, Q15.88 |
-| T15SS09 | Isolation and matrix | test | K1 cases 12 and 13, K2 case 7. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q15.89 |
-| T15SS10 | Integration | integrate | Post, render, send through both channels with T15I's flow; repairs. Proven by `pnpm verify` | opus, high | opus, high | all |
-| T15SS11 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q15.80 to Q15.89 |
-| T15SS12 | Samples for the owner | build | `pnpm print:samples` (T10A's tool) gains a posted invoice and credit note; their PDFs written where T10A writes samples. Proven by running it | sonnet, medium | sonnet, medium | Q15.81 |
-| T15SS13 | Upgrade measurement | test | `pnpm kpi:k4 --gate` with the two migrations; result in the report | sonnet, medium | none | Q15.80 |
-| T15SS14 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; KS1, KS2 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
-| T15SS15 | Documents | docs | The lines of Q15.90. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q15.90 |
+| T15SS05 | Pack rules in issuing | build | The pack read in the render, `legalMentions` in the print data and `usedFieldIds`, locale formats, the no-format path, the Peppol refusal; `render-pack.test.ts` (Swedish reverse charge and F-tax mentions, a US invoice without XML, an empty required field). Proven by `pnpm test packages/server/test/invoicing/render-pack.test.ts` | opus, high | opus, high | Q15.91 |
+| T15SS06 | Files and download | build | The two procedures and tests (the used-field rule, `export`). Proven by `pnpm test packages/server/test/invoicing/files.test.ts` | opus, high | fable, high | Q15.84 |
+| T15SS07 | E-mail sending | build | `invoicing.documents.send` (`email`), job `invoicing.send`, deliveries, `invoicing.delivery.email`, tests. Proven by `pnpm test packages/server/test/invoicing/send.test.ts` | opus, high | opus, high | Q15.85, Q15.86 |
+| T15SS08 | Peppol | build | Senders, lookup, the `peppol` channel, the poll, the feature key, tests with the fixture. Proven by `pnpm test packages/server/test/invoicing/peppol.test.ts` | opus, high | opus, high | Q15.85 to Q15.87 |
+| T15SS09 | Hook members | build | The `invoicing` hook members for files, render state, deliveries and sending; tests. Proven by `pnpm test packages/blocks/test/invoicing` | sonnet, high | opus, medium | Q15.87, Q15.88 |
+| T15SS10 | Isolation and matrix | test | K1 cases 12 and 13, K2 case 7. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q15.89 |
+| T15SS11 | Integration | integrate | Post, render, send through both channels with T15I's flow; repairs. Proven by `pnpm verify` | opus, high | opus, high | all |
+| T15SS12 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q15.80 to Q15.89 |
+| T15SS13 | Samples for the owner | build | `pnpm print:samples` (T10A's tool) gains a posted invoice and credit note; their PDFs written where T10A writes samples. Proven by running it | sonnet, medium | sonnet, medium | Q15.81 |
+| T15SS14 | Upgrade measurement | test | `pnpm kpi:k4 --gate` with the two migrations; result in the report | sonnet, medium | none | Q15.80 |
+| T15SS15 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; KS1, KS2 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
+| T15SS16 | Documents | docs | The lines of Q15.90. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q15.90 |
 
 Order: T15SS01 and T15SS02 first; T15SS03 after T15SS01; T15SS04 after T15SS02 and T15SS03;
-T15SS05 after T15SS04; T15SS06 after T15SS05; T15SS07 after T15SS06; T15SS08 after T15SS07; T15SS09 after T15SS07; then T15SS10 to T15SS15 in
+T15SS05 after T15SS04; T15SS06 after T15SS05; T15SS07 after T15SS06; T15SS08 after T15SS07; T15SS09 after T15SS08; T15SS10 after T15SS08; then T15SS11 to T15SS16 in
 order.

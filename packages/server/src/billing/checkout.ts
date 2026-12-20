@@ -1,14 +1,26 @@
-// createCheckout and createPortalLink: the Stripe pages a user is sent to (docs/ARCHITECTURE.md
-// section 12). A signup pays through a Checkout session for its plan's per-seat price, quantity
-// = seats, card required, no trial; the session names the signup (`client_reference_id` and the
-// metadata of the session and its subscription), which is how the paid webhook finds it.
+// createCheckout, createTenantCheckout and createPortalLink: the Stripe pages a user is sent to
+// (docs/ARCHITECTURE.md section 12). A signup pays through a Checkout session for its plan's
+// per-seat price, quantity = seats, card required, a trial only when `trialDays` is given; the
+// session names the signup (`client_reference_id` and the metadata of the session and its
+// subscription), which is how the paid webhook finds it. An existing tenant without a current
+// subscription (a card-less trial, running or ended, or a workspace made by staff) pays through a
+// session whose metadata names the tenant (`tenantId`, never a signup); the paid webhook attaches
+// the subscription to that tenant (`attachTenantCheckout` in ./events.ts; design part 6, 4.3).
 import { platformApi } from '@erp/db';
 import type Stripe from 'stripe';
-import { customerOfTenant } from './store.ts';
+import { customerOfTenant, subscriptionSeats } from './store.ts';
 import { stripeClient } from './stripe.ts';
 import type { BillingDeps } from './types.ts';
 
-export type BillingRefusal = 'signup_not_found' | 'invalid_seats' | 'no_price' | 'no_customer';
+export type BillingRefusal =
+  | 'signup_not_found'
+  | 'invalid_seats'
+  | 'invalid_trial'
+  | 'no_price'
+  | 'no_customer';
+
+/** Stripe's bounds of `subscription_data[trial_period_days]`. */
+export const TRIAL_DAYS_MAX = 730;
 
 export class BillingError extends Error {
   constructor(readonly reason: BillingRefusal) {
@@ -22,29 +34,49 @@ export interface CheckoutInput {
   seats: number;
   successUrl: string;
   cancelUrl: string;
+  /**
+   * A trial with card: Stripe makes the subscription `trialing` for this many days (1 to 730)
+   * and charges at its end. Omitted, the session has no trial.
+   */
+  trialDays?: number;
 }
 
-export interface CheckoutParamsInput extends CheckoutInput {
+/** What a Checkout session is made of, whoever it is for. */
+interface CheckoutSessionInput {
+  seats: number;
+  successUrl: string;
+  cancelUrl: string;
+  /** As `CheckoutInput.trialDays`; a tenant's session has none. */
+  trialDays?: number;
   email: string;
   priceId: string;
   /** A Stripe customer id: the session then belongs to that customer instead of an email. */
   customer?: string;
 }
 
+/** A session names either the signup that pays or the existing tenant that pays, never both. */
+export type CheckoutParamsInput = CheckoutSessionInput &
+  ({ signupId: string; tenantId?: undefined } | { tenantId: string; signupId?: undefined });
+
 /**
- * The Checkout session of a signup: a subscription of `seats` units of the per-seat price.
+ * The Checkout session of a signup or of an existing tenant: a subscription of `seats` units of
+ * the per-seat price.
  * Stripe always calculates tax (the company sells from Sweden, so VAT is due from the first sale;
  * there is no switch), collects a tax id if the buyer has one, and always collects the billing
- * address. With a `customer` the session carries it in place of `customer_email` (Stripe refuses
+ * address. With `trialDays` the subscription starts with that trial (Stripe charges at its end).
+ * With a `customer` the session carries it in place of `customer_email` (Stripe refuses
  * both) and lets Checkout save the address and name on the customer, which Stripe needs for the
  * tax calculation (`customer_update` is allowed only together with `customer`).
  */
 export function checkoutParams(input: CheckoutParamsInput): Stripe.Checkout.SessionCreateParams {
+  // The metadata the paid webhook reads: the signup, or the tenant (design part 6, 4.3).
+  const owner: Stripe.MetadataParam =
+    input.signupId !== undefined ? { signupId: input.signupId } : { tenantId: input.tenantId };
   return {
     mode: 'subscription',
     line_items: [{ price: input.priceId, quantity: input.seats }],
     payment_method_collection: 'always',
-    client_reference_id: input.signupId,
+    ...(input.signupId !== undefined ? { client_reference_id: input.signupId } : {}),
     ...(input.customer
       ? { customer: input.customer, customer_update: { address: 'auto', name: 'auto' } }
       : { customer_email: input.email }),
@@ -53,28 +85,41 @@ export function checkoutParams(input: CheckoutParamsInput): Stripe.Checkout.Sess
     billing_address_collection: 'required',
     success_url: input.successUrl,
     cancel_url: input.cancelUrl,
-    metadata: { signupId: input.signupId },
-    subscription_data: { metadata: { signupId: input.signupId } },
+    metadata: { ...owner },
+    subscription_data: {
+      metadata: { ...owner },
+      ...(input.trialDays === undefined ? {} : { trial_period_days: input.trialDays }),
+    },
   };
 }
 
 const PRICE_TTL_MS = 5 * 60_000;
-const prices = new WeakMap<Stripe, Map<string, { id: string; at: number }>>();
+const prices = new WeakMap<Stripe, Map<string, { price: Stripe.Price; at: number }>>();
 
-/** The active Stripe price whose lookup key is the plan key (cached five minutes). */
-export async function priceOf(stripe: Stripe, planKey: string): Promise<string> {
+/**
+ * The active Stripe price whose lookup key is the plan key (cached five minutes), or null when
+ * the plan has none. A missing price is asked again on the next call.
+ */
+export async function priceObjectOf(stripe: Stripe, planKey: string): Promise<Stripe.Price | null> {
   let known = prices.get(stripe);
   if (!known) {
     known = new Map();
     prices.set(stripe, known);
   }
   const cached = known.get(planKey);
-  if (cached && Date.now() - cached.at < PRICE_TTL_MS) return cached.id;
+  if (cached && Date.now() - cached.at < PRICE_TTL_MS) return cached.price;
   const found = await stripe.prices.list({ lookup_keys: [planKey], active: true, limit: 1 });
-  const id = found.data[0]?.id;
-  if (!id) throw new BillingError('no_price');
-  known.set(planKey, { id, at: Date.now() });
-  return id;
+  const price = found.data[0];
+  if (!price) return null;
+  known.set(planKey, { price, at: Date.now() });
+  return price;
+}
+
+/** The id of the active Stripe price whose lookup key is the plan key (cached five minutes). */
+export async function priceOf(stripe: Stripe, planKey: string): Promise<string> {
+  const price = await priceObjectOf(stripe, planKey);
+  if (!price) throw new BillingError('no_price');
+  return price.id;
 }
 
 /** A Checkout session for a started signup; its `url` is where the browser goes next. */
@@ -83,12 +128,96 @@ export async function createCheckout(
   deps: BillingDeps = {},
 ): Promise<{ id: string; url: string }> {
   if (!Number.isInteger(input.seats) || input.seats < 1) throw new BillingError('invalid_seats');
+  const days = input.trialDays;
+  if (days !== undefined && (!Number.isInteger(days) || days < 1 || days > TRIAL_DAYS_MAX)) {
+    throw new BillingError('invalid_trial');
+  }
   const signup = await (deps.platform ?? platformApi()).signup_get(input.signupId);
   if (!signup) throw new BillingError('signup_not_found');
   const stripe = deps.stripe ?? stripeClient();
   const priceId = await priceOf(stripe, signup.planKey);
   const session = await stripe.checkout.sessions.create(
     checkoutParams({ ...input, email: signup.email, priceId }),
+  );
+  if (!session.url) throw new Error('billing: the Checkout session has no URL');
+  return { id: session.id, url: session.url };
+}
+
+/** Why a tenant's Checkout is refused: `billing.checkout` answers `VALIDATION` or `SEAT_LIMIT`. */
+export type TenantCheckoutRefusal =
+  | {
+      kind: 'validation';
+      path: 'subscription' | 'planKey' | 'seats';
+      code: 'has_subscription' | 'plan_not_available' | 'seats_out_of_range' | 'no_price';
+    }
+  | { kind: 'seat_limit'; used: number; limit: number };
+
+export class TenantCheckoutError extends Error {
+  constructor(readonly refusal: TenantCheckoutRefusal) {
+    super(
+      `billing: checkout refused (${refusal.kind === 'validation' ? refusal.code : 'seat_limit'})`,
+    );
+    this.name = 'TenantCheckoutError';
+  }
+}
+
+export interface TenantCheckoutInput {
+  tenantId: string;
+  planKey: string;
+  seats: number;
+  /** The billing user's address: the session's when the tenant has no Stripe customer. */
+  email: string;
+  successUrl: string;
+  cancelUrl: string;
+  /** The members and open invitations of the tenant (`countSeats`). */
+  seatsInUse(): Promise<number>;
+}
+
+const refuseCheckout = (refusal: TenantCheckoutRefusal): never => {
+  throw new TenantCheckoutError(refusal);
+};
+
+/**
+ * A Checkout session for an existing tenant without a current subscription (active, trialing or
+ * past due): the checks in the order of `billing.change` (a current subscription refuses first,
+ * then a plan that is not public and active, seats outside the plan's bounds, seats below the
+ * members in use, a plan without a price), then a session without trial days whose metadata and
+ * subscription metadata name the tenant. It belongs to the tenant's Stripe customer when there is
+ * one, else to `email`. Throws `TenantCheckoutError` on the first refusal.
+ */
+export async function createTenantCheckout(
+  input: TenantCheckoutInput,
+  deps: BillingDeps = {},
+): Promise<{ id: string; url: string }> {
+  if ((await subscriptionSeats(input.tenantId, deps.db)) !== null) {
+    return refuseCheckout({ kind: 'validation', path: 'subscription', code: 'has_subscription' });
+  }
+  const plan = (await (deps.platform ?? platformApi()).plans_public()).find(
+    (p) => p.key === input.planKey,
+  );
+  if (!plan) {
+    return refuseCheckout({ kind: 'validation', path: 'planKey', code: 'plan_not_available' });
+  }
+  const { seats } = input;
+  if (seats < plan.seatMin || (plan.seatMax !== null && seats > plan.seatMax)) {
+    return refuseCheckout({ kind: 'validation', path: 'seats', code: 'seats_out_of_range' });
+  }
+  const used = await input.seatsInUse();
+  if (seats < used) return refuseCheckout({ kind: 'seat_limit', used, limit: seats });
+  const stripe = deps.stripe ?? stripeClient();
+  const price = await priceObjectOf(stripe, plan.key);
+  if (!price) return refuseCheckout({ kind: 'validation', path: 'planKey', code: 'no_price' });
+  const customer = await customerOfTenant(input.tenantId, deps.db);
+  const session = await stripe.checkout.sessions.create(
+    checkoutParams({
+      tenantId: input.tenantId,
+      seats,
+      successUrl: input.successUrl,
+      cancelUrl: input.cancelUrl,
+      email: input.email,
+      priceId: price.id,
+      ...(customer ? { customer } : {}),
+    }),
   );
   if (!session.url) throw new Error('billing: the Checkout session has no URL');
   return { id: session.id, url: session.url };

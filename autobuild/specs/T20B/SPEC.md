@@ -215,3 +215,7 @@ Order and dependencies: T20BS01 and T20BS02 (independent); T20BS03 after T20BS01
 T20BS01 and T20BS02; T20BS05 after T20BS04; T20BS06 after T20BS01 (and T20BS03 for the shared
 refusal codes); T20BS07 after T20BS02; T20BS08 after T20BS01; T20BS09 after T20BS05, T20BS06, T20BS07 and T20BS08; then T20BS10, T20BS11. `docs/contracts/configuration.md` is
 changed in T20BS01 only, `docs/contracts/permissions.md` in T20BS02 only.
+
+## Note from TDEP (11 December 2026, chain session)
+
+The portal API must use `server/hosted.ts` and the function build of TDEP (`pnpm check:deploy-build`) instead of `apps/portal/api/index.ts`, so the committed repository deploys as it is.

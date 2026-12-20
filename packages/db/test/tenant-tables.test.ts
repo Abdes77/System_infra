@@ -1,0 +1,156 @@
+// The restore manifest covers the catalog (design part 38, 2.4, KR3): in every tenant database of
+// this run (`main`, and `b` under `pnpm test:split`), every table of schema `tenant` (tables and
+// partitioned tables, never a partition) has an entry in `TENANT_TABLES`, and every entry has a
+// table. The list is read from the catalog, never written here.
+import { TENANT_TABLES, TRANSIENT_TABLES, tenantTableIssues } from '@erp/db';
+import { tenantDatabases, withConn } from '@erp/db/testing';
+import { describe, expect, it } from 'vitest';
+
+const TABLES = `
+  select c.relname::text as name
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'tenant' and c.relkind in ('r', 'p') and not c.relispartition
+   order by c.relname`;
+
+describe('TENANT_TABLES matches the catalog', () => {
+  for (const db of tenantDatabases()) {
+    it(`every table of schema tenant in database ${db.id} has an entry, every entry a table`, async () => {
+      const rows = await withConn('migrator', db.target, (c) => c.query<{ name: string }>(TABLES));
+      const names = rows.map((r) => r.name);
+      expect(names.length, db.id).toBeGreaterThan(0);
+      expect(tenantTableIssues(names, TENANT_TABLES), db.id).toEqual([]);
+    });
+  }
+
+  it('TRANSIENT_TABLES are the entries of kind transient', () => {
+    expect(TRANSIENT_TABLES).toEqual(['restore_stage', 'records_copy_dirty']);
+  });
+});
+
+describe('tenantTableIssues', () => {
+  const manifest = {
+    a: { restore: 'restore' },
+    b: { restore: 'keep' },
+    n: { restore: 'counter', columns: ['next_value'] },
+  } as const;
+
+  it('reports nothing when catalog and manifest match', () => {
+    expect(tenantTableIssues(['a', 'b', 'n'], manifest)).toEqual([]);
+  });
+
+  it('reports a catalog table without an entry, by name', () => {
+    const issues = tenantTableIssues(['a', 'b', 'n', 'new_table'], manifest);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toContain('tenant.new_table');
+    expect(issues[0]).toContain('no entry');
+  });
+
+  it('reports an entry without a table, by name', () => {
+    const issues = tenantTableIssues(['a', 'n'], manifest);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toContain('tenant.b');
+    expect(issues[0]).toContain('without a table');
+  });
+
+  it('reports a counter without columns and a pageRows that is not a positive whole number', () => {
+    const issues = tenantTableIssues(['c', 'p0', 'p1', 'p2', 'ok'], {
+      c: { restore: 'counter' },
+      p0: { restore: 'restore', pageRows: 0 },
+      p1: { restore: 'restore', pageRows: 2.5 },
+      p2: { restore: 'restore', pageRows: -3 },
+      ok: { restore: 'restore', pageRows: 20 },
+    });
+    expect(issues).toHaveLength(4);
+    expect(issues.join('\n')).toMatch(/tenant\.c: .*no columns/);
+    for (const name of ['p0', 'p1', 'p2']) {
+      expect(issues.join('\n')).toMatch(new RegExp(`tenant\\.${name}: pageRows`));
+    }
+  });
+});
+
+describe('the kinds of design part 38, 2.4', () => {
+  const of = (kind: string) =>
+    Object.entries(TENANT_TABLES)
+      .filter(([, info]) => info.restore === kind)
+      .map(([name]) => name);
+
+  // The tables of the tracks merged into main before TRST1 (T02B, T07C, T10A, TINB) are classified
+  // at TRST1's merge of main (docs/DECISIONS.md, "TRST1 merge of main"); T08E's nine workflow
+  // tables at its merge (docs/DECISIONS.md, "T08E (restore manifest)"); T07D's three formula
+  // tables at its merge (docs/DECISIONS.md, "Track T07D: merge of main"). T21BS01 adds the three
+  // offline tables, all `keep`; TSET's `module_settings` (tenant configuration, `restore`) by
+  // TSETS03. TOAUS01 adds the keep table `integration_oauth` (OAuth token metadata, kept with the
+  // tokens of its connection); TDSN's `design_settings` at its merge (docs/DECISIONS.md, "TDSN
+  // merge of main (restore manifest)"). TSCH's three schedule tables by TSCHS03a (docs/DECISIONS.md,
+  // "TSCHS03a (restore manifest)"); TKNWS03 adds the three knowledge tables as `restore`; TINB3's
+  // `inbox_ai_turns` (model calls already made) is `keep`; T19A adds script_invocations (keep);
+  // T20A's four portal tables are keep (T20AS01). T14E's three money tables (`legal_entities`,
+  // `currencies`, `exchange_rates`) are `restore`, classified at its merge of main (chain C).
+  // T11A's two dated twins of the audit log and the outbox are `keep` like the old tables (T11AS01).
+  // T05S02 adds the sign-in policy `signin_policy` as `keep` (a security setting a restore must
+  // never weaken).
+  // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
+  const FEED_KEEP = ['change_log', 'change_feed_epoch'];
+  it('keeps the change log and the feed epoch, 38 keep in all (T06A, T11A, T19A, T20A, T05)', () => {
+    expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
+    expect(of('keep')).toHaveLength(38);
+  });
+
+  it('has 51 restore, 36 keep, two counters, two transient and one guard', () => {
+    expect(of('restore')).toHaveLength(51);
+    // T06A's two tables are counted by the case before this one.
+    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(36);
+    expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
+    expect(TENANT_TABLES.integration_oauth?.restore).toBe('keep');
+    expect(TENANT_TABLES.script_invocations?.restore).toBe('keep');
+    expect(TENANT_TABLES.design_settings?.restore).toBe('keep');
+    expect(TENANT_TABLES.inbox_ai_turns?.restore).toBe('keep');
+    expect(of('counter')).toEqual(['record_counters', 'record_counter_scopes']);
+    expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);
+    expect(TENANT_TABLES.record_counter_scopes?.columns).toEqual(['next_value']);
+    expect(of('transient')).toEqual(['restore_stage', 'records_copy_dirty']);
+    expect(of('guard')).toEqual(['storage_state']);
+    expect(TENANT_TABLES.files?.pageRows).toBe(20);
+    expect(
+      ['audit_log', 'outbox', 'jobs_done', 'staff_access', 'audit_log_v2', 'outbox_v2'].map(
+        (t) => TENANT_TABLES[t]?.restore,
+      ),
+    ).toEqual(['keep', 'keep', 'keep', 'keep', 'keep', 'keep']);
+    // Both record tables and both index tables of the split layout go back together.
+    expect(
+      ['records', 'records_v2', 'record_index', 'record_index_v2'].map(
+        (t) => TENANT_TABLES[t]?.restore,
+      ),
+    ).toEqual(['restore', 'restore', 'restore', 'restore']);
+    // A workflow's runs go back with the records they act on; its hook secrets, the receipts that
+    // refuse a replayed call and the usage the limits count are never rewound.
+    expect(
+      [
+        'workflow_definitions',
+        'workflow_runs',
+        'workflow_step_runs',
+        'workflow_approvals',
+        'workflow_approval_assignees',
+        'workflow_schedules',
+      ].map((t) => TENANT_TABLES[t]?.restore),
+    ).toEqual(['restore', 'restore', 'restore', 'restore', 'restore', 'restore']);
+    expect(
+      ['workflow_hooks', 'workflow_hook_receipts', 'workflow_usage'].map(
+        (t) => TENANT_TABLES[t]?.restore,
+      ),
+    ).toEqual(['keep', 'keep', 'keep']);
+    // The state of the stored computed fields and the rollup links go back with the records and
+    // the configuration they are derived from.
+    expect(['computed_fields', 'formula_links'].map((t) => TENANT_TABLES[t]?.restore)).toEqual([
+      'restore',
+      'restore',
+    ]);
+    // The schedule's rules and binding and the holds of the booking records go back with the
+    // records; the live Calendly route and its sealed signing key are never rewound.
+    expect(
+      ['schedule_settings', 'schedule_holds', 'schedule_calendly'].map(
+        (t) => TENANT_TABLES[t]?.restore,
+      ),
+    ).toEqual(['restore', 'restore', 'keep']);
+  });
+});

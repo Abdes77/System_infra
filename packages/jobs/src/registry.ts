@@ -2,6 +2,7 @@
 // takes and which schedules exist. Pure bookkeeping: nothing here touches the database.
 import type { Actor, Change, Json, OutboxHandler, TenantDb } from '@erp/db';
 import type { WorkQueueName } from '@erp/db/queue';
+import type { JobErrorReporter } from './report.ts';
 
 /** The queues a job may name: the work queues of `@erp/db/queue` (never `dead`). */
 export type QueueName = WorkQueueName;
@@ -62,6 +63,7 @@ const schedules = new Map<string, ScheduleDef>();
 const subscriptions = new Map<string, JobDef[]>();
 const outboxEntries = new Map<string, OutboxHandler>();
 let scrub: ((text: string) => string) | undefined;
+let reporter: JobErrorReporter | undefined;
 
 /** Empties every registry (tests); the scrubber stays. */
 export function clearRegistry(): void {
@@ -71,9 +73,21 @@ export function clearRegistry(): void {
   outboxEntries.clear();
 }
 
-/** Sets what `scrubMessage` uses; the runner never shows a raw error message. */
-export function configureJobs(options: { scrub?: (text: string) => string }): void {
+/**
+ * Sets what `scrubMessage` uses (the runner never shows a raw error message) and the reporter of
+ * final job failures and stray worker errors. A call without one clears it.
+ */
+export function configureJobs(options: {
+  scrub?: (text: string) => string;
+  report?: JobErrorReporter;
+}): void {
   scrub = options.scrub;
+  reporter = options.report;
+}
+
+/** The configured reporter (module-internal: the runner and the worker). */
+export function configuredReporter(): JobErrorReporter | undefined {
+  return reporter;
 }
 
 /** The configured scrubber applied to `text`; a fixed text when none is configured. */

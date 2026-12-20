@@ -1,11 +1,11 @@
 // The fake email provider (design part 9, 4.4): one inbox file per message, a repeated
-// idempotency key writing nothing, stateless domains answered from EMAIL_FAKE_VERIFIED, and
-// delivery events signed and verified in the Svix scheme with the public test secret only in
+// idempotency key writing nothing (and exactly one message after a send killed midway), stateless
+// domains answered from EMAIL_FAKE_VERIFIED, and delivery events signed and verified in the Svix scheme with the public test secret only in
 // the fake.
-import { mkdtemp, readdir, readFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   FAKE_WEBHOOK_SECRET,
   fakeEmailProvider,
@@ -14,6 +14,12 @@ import {
   resendEmailProvider,
   signFakeEvent,
 } from '../../src/adapters/index.ts';
+
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const SECRET = `whsec_${Buffer.from('configured-secret-key').toString('base64')}`;
 
@@ -27,10 +33,10 @@ let dir: string;
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'fake-provider-'));
-  process.env.FAKE_INBOX_DIR = dir;
-  delete process.env.EMAIL_FAKE_VERIFIED;
-  delete process.env.EMAIL_WEBHOOK_SECRET;
-  process.env.APP_ENV = 'test';
+  vi.stubEnv('FAKE_INBOX_DIR', dir);
+  vi.stubEnv('EMAIL_FAKE_VERIFIED', undefined);
+  vi.stubEnv('EMAIL_WEBHOOK_SECRET', undefined);
+  vi.stubEnv('APP_ENV', 'test');
 });
 afterEach(() => {
   for (const [name, value] of [
@@ -39,8 +45,7 @@ afterEach(() => {
     ['EMAIL_WEBHOOK_SECRET', saved.secret],
     ['APP_ENV', saved.appEnv],
   ] as const) {
-    if (value === undefined) delete process.env[name];
-    else process.env[name] = value;
+    vi.stubEnv(name, value);
   }
 });
 
@@ -119,6 +124,47 @@ describe('send', () => {
     expect(new Set(results.map((r) => r.providerId)).size).toBe(1);
     expect(await messageFiles()).toHaveLength(1);
   });
+
+  it('after a kill between claiming a key and writing its message, the next send writes exactly one message', async () => {
+    // The state a SIGKILL leaves after the claim: the key's marker is in place, the inbox holds
+    // no message for it, only the dead send's temporary file, which no reader lists.
+    const first = await fakeEmailProvider().send(message({ idempotencyKey: 'key-killed' }));
+    const [name] = (await messageFiles()) as [string];
+    await rename(join(dir, name), join(dir, `.${name}.tmp`));
+    expect(await readdir(join(dir, '.keys'))).toHaveLength(1);
+    expect(await messageFiles()).toHaveLength(0);
+
+    // The retry, in a new process: exactly one message, the one the dead send claimed.
+    const retries = await Promise.all(
+      Array.from({ length: 3 }, () =>
+        fakeEmailProvider().send(message({ idempotencyKey: 'key-killed', subject: 'Retry' })),
+      ),
+    );
+    expect(retries.map((r) => r.providerId)).toEqual([
+      first.providerId,
+      first.providerId,
+      first.providerId,
+    ]);
+    expect(await messageFiles()).toEqual([name]);
+    const inbox = await readFakeInbox('someone@example.test');
+    expect(inbox.map((m) => [m.id, m.subject])).toEqual([[first.providerId, 'Hello']]);
+
+    // A further send writes none.
+    const further = await fakeEmailProvider().send(message({ idempotencyKey: 'key-killed' }));
+    expect(further).toEqual({ providerId: first.providerId, repeated: true });
+    expect(await messageFiles()).toEqual([name]);
+  });
+
+  it('after a kill before the claim, the next send claims the key and writes one message', async () => {
+    // A send killed while writing its temporary file claimed nothing.
+    await writeFile(join(dir, `.${Date.now()}-dead.json.tmp`), '{"id":"half', 'utf8');
+    const sent = await fakeEmailProvider().send(message({ idempotencyKey: 'key-early' }));
+    expect(sent.repeated).toBeUndefined();
+    expect(await messageFiles()).toHaveLength(1);
+    const again = await fakeEmailProvider().send(message({ idempotencyKey: 'key-early' }));
+    expect(again).toEqual({ providerId: sent.providerId, repeated: true });
+    expect(await messageFiles()).toHaveLength(1);
+  });
 });
 
 describe('domains', () => {
@@ -143,7 +189,7 @@ describe('domains', () => {
     const reader = fakeEmailProvider();
     await reader.verifyDomain(providerId);
     expect((await reader.getDomain(providerId)).status).toBe('pending');
-    process.env.EMAIL_FAKE_VERIFIED = 'other.test, ACME.test';
+    vi.stubEnv('EMAIL_FAKE_VERIFIED', 'other.test, ACME.test');
     const got = await fakeEmailProvider().getDomain(providerId);
     expect(got.status).toBe('verified');
     expect(got.records.every((r) => r.status === 'verified')).toBe(true);
@@ -192,7 +238,7 @@ describe('events', () => {
   });
 
   it('uses EMAIL_WEBHOOK_SECRET when it is set, and then not the public one', () => {
-    process.env.EMAIL_WEBHOOK_SECRET = SECRET;
+    vi.stubEnv('EMAIL_WEBHOOK_SECRET', SECRET);
     const fake = fakeEmailProvider();
     const configured = signFakeEvent(body, undefined, now);
     expect(fake.verifyEvent(configured, body, now)).toBe(true);
@@ -202,11 +248,11 @@ describe('events', () => {
 
   it('takes the public test secret only with APP_ENV development or test', () => {
     const headers = signFakeEvent(body, FAKE_WEBHOOK_SECRET, now);
-    process.env.APP_ENV = 'development';
+    vi.stubEnv('APP_ENV', 'development');
     expect(fakeEmailProvider().verifyEvent(headers, body, now)).toBe(true);
-    process.env.APP_ENV = 'production';
+    vi.stubEnv('APP_ENV', 'production');
     expect(fakeEmailProvider().verifyEvent(headers, body, now)).toBe(false);
-    delete process.env.APP_ENV;
+    vi.stubEnv('APP_ENV', undefined);
     expect(fakeEmailProvider().verifyEvent(headers, body, now)).toBe(false);
   });
 
@@ -217,13 +263,13 @@ describe('events', () => {
     expect(resend.verifyEvent(headers, body, now)).toBe(false);
     expect(resend.verifyEvent(signFakeEvent(body, SECRET, now), body, now)).toBe(false);
     // Set to the public secret itself: still refused.
-    process.env.EMAIL_WEBHOOK_SECRET = FAKE_WEBHOOK_SECRET;
+    vi.stubEnv('EMAIL_WEBHOOK_SECRET', FAKE_WEBHOOK_SECRET);
     expect(resend.verifyEvent(headers, body, now)).toBe(false);
     // Set to the public key without its prefix: still refused.
-    process.env.EMAIL_WEBHOOK_SECRET = FAKE_WEBHOOK_SECRET.slice('whsec_'.length);
+    vi.stubEnv('EMAIL_WEBHOOK_SECRET', FAKE_WEBHOOK_SECRET.slice('whsec_'.length));
     expect(resend.verifyEvent(headers, body, now)).toBe(false);
     // Set to a real secret: that one works, the public one does not.
-    process.env.EMAIL_WEBHOOK_SECRET = SECRET;
+    vi.stubEnv('EMAIL_WEBHOOK_SECRET', SECRET);
     expect(resend.verifyEvent(signFakeEvent(body, SECRET, now), body, now)).toBe(true);
     expect(resend.verifyEvent(headers, body, now)).toBe(false);
   });

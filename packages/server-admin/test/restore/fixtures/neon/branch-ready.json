@@ -1,0 +1,11 @@
+{
+  "branch": {
+    "id": "br-quiet-moon-a1b2c3",
+    "project_id": "restless-cell-39913324",
+    "name": "erp-restore-00000000-0000-4000-8000-000000000001",
+    "current_state": "ready",
+    "created_at": "2026-12-10T09:00:00Z",
+    "default": false,
+    "protected": false
+  }
+}

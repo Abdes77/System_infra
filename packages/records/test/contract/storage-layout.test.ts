@@ -17,6 +17,7 @@ const SYSTEM = `tenant_id uuid NO, id uuid NO, type_id uuid NO, owner_id uuid YE
   version integer NO, deleted_at ${TZ} YES`;
 const COLUMNS: Record<string, string> = {
   records: `${SYSTEM}, data jsonb NO`,
+  records_v2: `${SYSTEM}, data jsonb NO, data_long jsonb NO`,
   rt_sample: `${SYSTEM}, c_text text YES, c_numeric numeric YES, c_money bigint YES,
     c_money_currency text YES, c_date date YES, c_timestamptz ${TZ} YES, c_boolean boolean YES,
     c_jsonb jsonb YES, c_uuid uuid YES, extra jsonb NO`,
@@ -27,6 +28,12 @@ const INDEXES = [
   'rt_sample_owner_idx',
   'rt_sample_type_idx',
 ];
+// records_v2 (§1.1, §1.3): the two indexes of `records`, the owner one with `id`, and one by creation
+const V2_INDEXES: Record<string, string> = {
+  records_v2_type_idx: 'btree (tenant_id, type_id, id) WHERE (deleted_at IS NULL)',
+  records_v2_owner_idx: 'btree (tenant_id, type_id, owner_id, id) WHERE (deleted_at IS NULL)',
+  records_v2_created_idx: 'btree (tenant_id, type_id, created_at, id) WHERE (deleted_at IS NULL)',
+};
 const INDEX_DEF = /btree \(tenant_id, type_id, (id|owner_id)\) WHERE \(deleted_at IS NULL\)$/;
 // the sample fields in order: short key, type, and the column of the typed table
 const SAMPLE = `text text c_text, long_text longText, number number c_numeric, money money c_money,
@@ -54,6 +61,23 @@ describe.each(tenantDatabases())('record tables in tenant database $id', ({ targ
     expect(rows.map((r) => r.indexname).sort()).toEqual(expect.arrayContaining(INDEXES));
     const defs = rows.filter((r) => INDEXES.includes(String(r.indexname))).map((r) => r.indexdef);
     for (const def of defs) expect(def).toMatch(INDEX_DEF);
+  });
+
+  it('records_v2 has the three indexes of §1.3, and is split by a hash of tenant_id (§1.1)', async () => {
+    const rows = await catalog(`select indexname, indexdef from pg_indexes
+      where schemaname = 'tenant' and tablename = 'records_v2' and indexname like '%idx'`);
+    const defs = Object.fromEntries(rows.map((r) => [r.indexname, String(r.indexdef)]));
+    expect(Object.keys(defs).sort()).toEqual(Object.keys(V2_INDEXES).sort());
+    for (const [name, def] of Object.entries(V2_INDEXES)) {
+      expect(defs[name], name).toMatch(new RegExp(`USING ${def.replace(/[()]/g, '\\$&')}$`));
+    }
+    const split =
+      await catalog(`select t.partstrat::text as strategy, count(i.inhrelid)::int as parts
+      from pg_partitioned_table t join pg_class c on c.oid = t.partrelid
+      join pg_namespace n on n.oid = c.relnamespace
+      left join pg_inherits i on i.inhparent = c.oid
+      where n.nspname = 'tenant' and c.relname = 'records_v2' group by 1`);
+    expect(split).toEqual([{ strategy: 'h', parts: 32 }]);
   });
 });
 

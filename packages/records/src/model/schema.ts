@@ -1,12 +1,76 @@
 // Schema checks (docs/contracts/records.md §3.2, §3.3). Pure.
 import type { ValidationIssue } from '@erp/db';
 import type { FieldDef, RecordTypeDef, SchemaView } from '../contract.ts';
+import { formulaIssues } from '../formula/issues.ts';
+import { parsePattern } from './pattern.ts';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const KEY_RE = /^[a-z][a-z0-9_]{0,39}$/;
 const NAME_RE = /^[a-z][a-z0-9_]{0,62}$/;
 const OPTION_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const LABEL_TYPES = new Set(['text', 'email', 'phone', 'url']);
+/** The types that may carry `unique`. */
+const UNIQUE_TYPES = new Set(['text', 'number', 'date', 'email', 'phone', 'url', 'reference']);
+/** The types that may carry `onDelete`. */
+const LINK_TYPES = new Set(['reference', 'multiReference']);
+const PREFIX_RE = /^[A-Za-z0-9 _./-]{0,20}$/;
+
+/**
+ * Whether the options `unique`, `onDelete`, `autoNumber` and `orgUnitDefault` of a field fit
+ * together (§3.2).
+ */
+function settingsSound(field: FieldDef): boolean {
+  const { unique, onDelete, autoNumber, orgUnitDefault } = field;
+  if (orgUnitDefault !== undefined) {
+    if (field.type !== 'orgUnit' || orgUnitDefault !== 'creator') return false;
+  }
+  if (unique !== undefined && unique !== false) {
+    if (unique !== true || !UNIQUE_TYPES.has(field.type)) return false;
+    if (autoNumber !== undefined) return false;
+  }
+  if (onDelete !== undefined) {
+    if (!LINK_TYPES.has(field.type)) return false;
+    if (onDelete !== 'clear' && onDelete !== 'block' && onDelete !== 'cascade') return false;
+  }
+  if (autoNumber !== undefined) {
+    if (field.type !== 'text' || typeof autoNumber !== 'object' || autoNumber === null) {
+      return false;
+    }
+    const { prefix, digits } = autoNumber;
+    if (prefix !== undefined && (typeof prefix !== 'string' || !PREFIX_RE.test(prefix))) {
+      return false;
+    }
+    if (
+      digits !== undefined &&
+      (typeof digits !== 'number' || !Number.isInteger(digits) || digits < 1 || digits > 12)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Whether the pattern members of `field.autoNumber` fit (docs/design/part-07.md 4.6): a pattern
+ * `parsePattern` takes, never together with `prefix` or `digits`; `dateFieldId` a `date` field of
+ * `type`; `perFieldId` a `choice` or `reference` field of `type`.
+ */
+function patternSound(type: RecordTypeDef, field: FieldDef): boolean {
+  const { autoNumber } = field;
+  if (typeof autoNumber !== 'object' || autoNumber === null) return true;
+  const { pattern, dateFieldId, perFieldId, prefix, digits } = autoNumber;
+  const typeOf = (id: unknown) => type.fields.find((f) => f.id === id)?.type;
+  if (pattern !== undefined) {
+    if (parsePattern(pattern) === null) return false;
+    if (prefix !== undefined || digits !== undefined) return false;
+  }
+  if (dateFieldId !== undefined && typeOf(dateFieldId) !== 'date') return false;
+  if (perFieldId !== undefined) {
+    const kind = typeOf(perFieldId);
+    if (kind !== 'choice' && kind !== 'reference') return false;
+  }
+  return true;
+}
 
 const typePath = (type: RecordTypeDef) => `types.${type.id}`;
 const fieldPath = (type: RecordTypeDef, field: FieldDef) => `${typePath(type)}.fields.${field.id}`;
@@ -76,11 +140,20 @@ export function schemaIssues(schema: SchemaView): ValidationIssue[] {
         if (field.targetTypeId !== undefined && !typeIds.has(field.targetTypeId)) {
           add(at, 'invalid_target');
         }
+      } else if (field.type === 'multiReference') {
+        // Unlike `reference`, the target is required: the value means nothing without it.
+        if (field.targetTypeId === undefined || !typeIds.has(field.targetTypeId)) {
+          add(at, 'invalid_target');
+        }
       } else if (field.targetTypeId !== undefined) {
         add(at, 'invalid_target');
       }
+      if (!settingsSound(field)) add(at, 'invalid_setting');
+      if (!patternSound(type, field)) add(`${at}.autoNumber`, 'invalid_setting');
     }
   }
+  // Formulas, computed fields and rules (docs/design/part-07.md 4.6), at the member's path.
+  issues.push(...formulaIssues(schema));
   return issues;
 }
 

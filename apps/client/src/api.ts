@@ -1,13 +1,20 @@
 // The client of the tenant API (`/api/rpc`) with TanStack Query. Every request carries the build
 // id; an answer of `REFRESH_REQUIRED` or `UNAUTHENTICATED` becomes an app event that the shell
-// listens to (the refresh prompt, the way back to the sign-in page).
+// listens to (the refresh prompt, the way back to the sign-in page). Signing out and any
+// `UNAUTHENTICATED` answer wipe every device copy of the address (docs/design/part-13.md 2.9).
 import type { TenantContract } from '@erp/api-contract';
+import { DEFAULT_DESIGN_PACK_KEY, isDesignPackKey } from '@erp/config/design';
+import { wipeAllDeviceCopies } from '@erp/runtime';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
 import { QueryClient, queryOptions } from '@tanstack/react-query';
 
-export type AppEventName = 'refresh-required' | 'unauthenticated' | 'read-only-refused';
+export type AppEventName =
+  | 'refresh-required'
+  | 'unauthenticated'
+  | 'signed-out'
+  | 'read-only-refused';
 
 const events = new EventTarget();
 
@@ -103,6 +110,23 @@ export const queryClient = new QueryClient({
 // A chunk that fails to load means the build changed under the open page.
 window.addEventListener('vite:preloadError', () => emitAppEvent('refresh-required'));
 
+/** The longest a sign-out waits for the device copy to be wiped (IndexedDB may hang). */
+const WIPE_LIMIT_MS = 2000;
+
+/** `wipe`, never rejecting and never waited for longer than `WIPE_LIMIT_MS`. */
+async function bounded(wipe: Promise<void>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, WIPE_LIMIT_MS);
+  });
+  await Promise.race([wipe.catch(() => undefined), limit]).finally(() => clearTimeout(timer));
+}
+
+// A refused session: the copy was sealed under it and is of no use to anyone now.
+onAppEvent('unauthenticated', () => {
+  void bounded(wipeAllDeviceCopies());
+});
+
 export const meQuery = () =>
   queryOptions({ queryKey: ['me'], queryFn: () => api.me.get(), staleTime: 30_000 });
 export const configQuery = () =>
@@ -116,6 +140,10 @@ export type Branding = {
   /** `/api/files/<id>` of the 192 pixel app icon, when the theme has icons. */
   iconUrl?: string;
   colors: { primary?: string; accent?: string };
+  /** Key of the design pack the workspace shows (`default` when the answer names no known pack). */
+  design: string;
+  /** The workspace's fixed mode of the pack (Settings, Design); null: the pack's own appearance. */
+  mode: 'light' | 'dark' | null;
 };
 
 const COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
@@ -126,22 +154,67 @@ const COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
  * Only plain hex colours are accepted.
  */
 async function loadBranding(): Promise<Branding> {
-  const [base, colors] = await Promise.all([
+  type Answer = { colors?: Record<string, unknown>; design?: unknown; mode?: unknown };
+  const [base, answer] = await Promise.all([
     api.branding.get(),
     fetch('/api/branding/colors', { headers: { 'x-build-id': __BUILD_ID__ } })
-      .then((r) => (r.ok ? (r.json() as Promise<{ colors?: Record<string, unknown> }>) : {}))
-      .catch(() => ({}) as { colors?: Record<string, unknown> }),
+      .then((r) => (r.ok ? (r.json() as Promise<Answer>) : {}))
+      .catch(() => ({}) as Answer),
   ]);
-  const given = (colors as { colors?: Record<string, unknown> }).colors ?? {};
+  const given = (answer as Answer).colors ?? {};
   const pick = (key: string): string | undefined => {
     const value = given[key];
     return typeof value === 'string' && COLOR.test(value) ? value : undefined;
   };
-  return { ...base, colors: { primary: pick('primary'), accent: pick('accent') } };
+  return {
+    ...base,
+    colors: { primary: pick('primary'), accent: pick('accent') },
+    design: designKeyOf(answer),
+    mode: modeOf(answer),
+  };
 }
 
 export const brandingQuery = () =>
   queryOptions({ queryKey: ['branding'], queryFn: loadBranding, staleTime: 5 * 60_000 });
+
+/** The mode of an answer `{ mode }`: `light` or `dark`, null for anything else. */
+function modeOf(answer: unknown): 'light' | 'dark' | null {
+  const mode = (answer as { mode?: unknown } | null)?.mode;
+  return mode === 'light' || mode === 'dark' ? mode : null;
+}
+
+/** The pack key of an answer `{ design }`; `default` for anything that is not a known pack. */
+function designKeyOf(answer: unknown): string {
+  const design = (answer as { design?: unknown } | null)?.design;
+  return isDesignPackKey(design) ? design : DEFAULT_DESIGN_PACK_KEY;
+}
+
+/**
+ * The platform's default design pack, for the app host (where no workspace's branding is read):
+ * `GET /api/design/default`. A failed or late read, or an unknown key, gives `default`.
+ */
+async function loadDesignDefault(): Promise<string> {
+  try {
+    const res = await fetch('/api/design/default', {
+      headers: { 'x-build-id': __BUILD_ID__ },
+      signal: AbortSignal.timeout(3000),
+    });
+    return res.ok ? designKeyOf(await res.json()) : DEFAULT_DESIGN_PACK_KEY;
+  } catch {
+    return DEFAULT_DESIGN_PACK_KEY;
+  }
+}
+
+/**
+ * Under the `branding` key, so a sign-out keeps it (`forgetSession`) and invalidating `['branding']`
+ * reads it again too.
+ */
+export const designDefaultQuery = () =>
+  queryOptions({
+    queryKey: ['branding', 'design-default'],
+    queryFn: loadDesignDefault,
+    staleTime: 5 * 60_000,
+  });
 
 // ---------- sign-in (the email-code endpoints of the client instance) ----------
 
@@ -163,11 +236,16 @@ export async function verifyCode(email: string, otp: string): Promise<boolean> {
   return (await post('/api/auth/sign-in/email-otp', { email, otp })).ok;
 }
 
-/** Ends the session and forgets everything fetched while it lasted. */
+/**
+ * Ends the session and forgets everything fetched while it lasted: the cache, and every device
+ * copy of this address, whether or not the server answered.
+ */
 export async function signOut(): Promise<void> {
   try {
     await post('/api/auth/sign-out', {});
   } finally {
     queryClient.clear();
+    emitAppEvent('signed-out');
+    await bounded(wipeAllDeviceCopies());
   }
 }

@@ -1,13 +1,37 @@
 // The world of the isolation suite: two tenants, A (the attacker's) and B (the target), built
 // the way the product builds them. Both share one record type with its fields and one role (same
 // ids, as two tenants on one template have) and each has a record type, a field, a page, a role,
-// records, an invitation, a subscription, a signup, a logo, a staff access row, an `http`
-// connection with a secret, an org unit, a group, a sending domain, a noted email send and a
-// default legal entity of its own. Every name, value and address of B carries B's subdomain, so
-// any answer that holds B's data shows it.
-import { FEATURE_KEYS } from '@erp/config';
+// records, an invitation, a subscription, a signup, a logo, an uploaded attachment, a staff access
+// row, an `http` connection with a secret, an org unit, a group, a sending domain, a noted email
+// send, a notification, a push subscription, a comment, a print template and a queued print
+// output of its own. Both pin the CRM template (the same ids in both, as two tenants on one
+// template have), so each binds its inbox to the template's inbox types and has a test channel
+// whose route is claimed (track TINB), and a lead with a conversation and an inbound message
+// stored by the ingest and a failed outbound message (TINBS17); the shared role reads and writes
+// the inbox types. Push is configured for the suite: a VAPID pair of `pnpm push:keys`, the fake
+// push service in a temp folder, and every push host resolving to a public address. Every name,
+// value and address of B carries B's subdomain, so any
+// answer that holds B's data shows it. Each tenant's owner also has three attachments no record
+// holds (T03S21): an unfinished upload, one completed whose scan was never queued, and a clean one
+// two days old that the daily sweep would remove. Each tenant also has a published workflow of its
+// own (a button on the shared type, run as the person who clicks, one `notify` step) and, written
+// with the row factories of packages/db/test/tenant-rows.ts, its definition row, a run with one
+// queued step run, an open approval of that run with the owner as its assignee, an incoming-call
+// hook and a schedule row of the workflow (T08ES03). Each tenant's schedule is bound to the CRM
+// booking type (the shared role reads and writes bookings), has meeting rules with a slot every 30
+// minutes, one meeting its owner booked through `schedule.book`, and a `calendly` connection with
+// its token sealed, not linked (TSCHS09). Each tenant has a customer portal: an enabled
+// settings row, an invited portal user, and an active one signed in on the tenant's portal host
+// (`portalHostFor`) the way a person signs in, by an emailed code (T20AS11, T20AS12, T20AS14).
+// Each tenant has a default legal entity, as provisioning makes it, and a manual USD to SEK rate of
+// its own (T14ES05, T14ES06).
+import { createHash } from 'node:crypto';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { FEATURE_KEYS, type Pin } from '@erp/config';
 import { applyDraftOps, commitVersion, getDraft, listVersions, publish } from '@erp/config/server';
-import { commitChange, getTenantDb, platformApi, type TenantDb } from '@erp/db';
+import { commitChange, getTenantDb, platformApi, type SqlRunner, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import {
@@ -19,11 +43,42 @@ import {
   setUserRoles,
 } from '@erp/permissions/server';
 import { ensureDefaultEntity, getEntity } from '@erp/records/entities';
+import { recordTablesOf } from '@erp/records/testing';
+import { canonicalJson } from '@erp/workflow';
+import { generateVapidKeys } from '../../../../tools/push/keys.mjs';
+import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
+import { insertSql } from '../../../db/test/contract/support.ts';
+import { heldConn } from '../../../db/test/held-conn.ts';
+import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { storeFile } from '../../src/adapters/files.ts';
+import { setPushLookup } from '../../src/adapters/push.ts';
 import { createConnection } from '../../src/connectors/index.ts';
+import { permissionsVersion } from '../../src/context.ts';
+import { bindInbox, publishedSchema } from '../../src/inbox/binding.ts';
+import { createChannel } from '../../src/inbox/channels/store.ts';
+import { INBOX_INGEST_JOB, ingestStaged } from '../../src/inbox/ingest.ts';
+import { queueOutbound } from '../../src/inbox/outbound.ts';
+import { inboxRecords } from '../../src/inbox/records.ts';
+import { INBOX_MESSAGE_STAGED, stageInbound } from '../../src/inbox/stage.ts';
 import { setRate } from '../../src/money/manual-rates.ts';
-import { seedTenant, signInAs, type TestApp, type TestSession } from '../../src/testing.ts';
+import { commitNotify } from '../../src/notifications/notify.ts';
+import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
+import { portalHostFor } from '../../src/portal/domain.ts';
+import { createOutput } from '../../src/print/outputs.ts';
+import { bindSchedule } from '../../src/schedule/binding.ts';
+import { readScheduleSettings, setScheduleSettings } from '../../src/schedule/settings.ts';
+import {
+  portalSignIn,
+  seedTenant,
+  signInAs,
+  type TestApp,
+  type TestSession,
+} from '../../src/testing.ts';
+import { definitionHash } from '../../src/workflows/runs.ts';
+import { defineFakeOAuthConnector } from '../connectors/oauth-fake.ts';
+import { SCHEDULE_WORLD_RULES } from '../isolation-inputs/schedule.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
+import { addCalendlyConnection } from '../schedule/calendly-support.ts';
 
 export const APP_DOMAIN = process.env.APP_DOMAIN ?? 'erp.test';
 export const APP_HOST = `app.${APP_DOMAIN}`;
@@ -33,6 +88,14 @@ export const PLAN = 'isolation';
 const actor = { userId: null, staffId: null, requestId: 'k1-isolation-seed' };
 const hex = (n: number): string => newId().replaceAll('-', '').slice(-n);
 const en = (text: string) => ({ en: text });
+/** The inbox's record types of the CRM template (docs/design/part-36.md 4.2 and 13 L1). */
+const INBOX_TYPE_IDS = [
+  '0190f200-0000-7000-8000-000000036001',
+  '0190f200-0000-7000-8000-000000036002',
+  '0190f200-0000-7000-8000-000000036003',
+];
+/** The schedule's booking type of the CRM template (docs/design/part-37.md, TSCHS02). */
+const SCHEDULE_BOOKING_TYPE_ID = '0190f200-0000-7000-8000-000000037201';
 
 export interface Tenant {
   ids: TenantIds;
@@ -44,10 +107,17 @@ export interface Tenant {
   /** The owner, signed in on `app.<domain>`. */
   ownerApp: TestSession;
   ownerEmail: string;
+  /** The address of the member `ids.memberId` (holds the shared role, as the owner does). */
+  memberEmail: string;
   /** Ids of this tenant alone (not shared with the other tenant): an answer to A never holds one. */
   ownIds: string[];
   /** A record type that exists only in the tenant's open draft. */
   draftTypeId: string;
+  /**
+   * The active portal user `ids.portalActiveUserId`, signed in on `ids.portalHost`: the `cookie`
+   * request header of its session (`erp_portal=<token>`) and its address.
+   */
+  portal: { cookie: string; portalUserId: string; email: string };
 }
 export interface World {
   a: Tenant;
@@ -56,7 +126,21 @@ export interface World {
   dual: { userId: string; email: string; onA: TestSession };
   /** A user who is no member of B, signed in on B's host. */
   outsider: TestSession;
-  shared: { sharedTypeId: string; nameFieldId: string; refFieldId: string; roleId: string };
+  shared: {
+    sharedTypeId: string;
+    nameFieldId: string;
+    uniqueFieldId: string;
+    refFieldId: string;
+    /** A `multiReference` field of the shared type, pointing at the shared type (part 03). */
+    multiRefFieldId: string;
+    /** A `reference` field of the shared type with `onDelete: 'cascade'` (part 03). */
+    cascadeFieldId: string;
+    /** A `text` field of the shared type with `autoNumber` (part 03). */
+    numberFieldId: string;
+    /** An `attachment` field of the shared type (part 03). */
+    attachmentFieldId: string;
+    roleId: string;
+  };
 }
 
 /** The plan `isolation` with every tenant feature key (keys added later are added here too), never `admin.core` or `staff`. */
@@ -77,6 +161,25 @@ async function ensurePlan(): Promise<void> {
       );
     }
   });
+}
+
+/** The body of the tenant's own workflow: a button on the shared type, one `notify` step. */
+function workflowBody(shared: World['shared'], own: Record<string, string>, sentinel: string) {
+  return {
+    name: en(`${sentinel} workflow`),
+    enabled: true,
+    trigger: { kind: 'button', typeId: shared.sharedTypeId },
+    runAs: { kind: 'trigger' },
+    start: own.stepId,
+    steps: [
+      {
+        id: own.stepId,
+        type: 'notify',
+        to: { roles: [shared.roleId] },
+        title: en(`${sentinel} notice`),
+      },
+    ],
+  };
 }
 
 /** The objects of a tenant's first configuration: the shared ones and its own. */
@@ -106,6 +209,19 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
         body: { typeId: shared.sharedTypeId, type: 'text', name: en('Name'), order: 10 },
       },
       {
+        id: shared.uniqueFieldId,
+        kind: 'field',
+        key: 'x_code',
+        rev: 1,
+        body: {
+          typeId: shared.sharedTypeId,
+          type: 'text',
+          name: en('Code'),
+          order: 15,
+          unique: true,
+        },
+      },
+      {
         id: shared.refFieldId,
         kind: 'field',
         key: 'x_link',
@@ -119,6 +235,58 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
         },
       },
       {
+        id: shared.multiRefFieldId,
+        kind: 'field',
+        key: 'x_links',
+        rev: 1,
+        body: {
+          typeId: shared.sharedTypeId,
+          type: 'multiReference',
+          name: en('Links'),
+          order: 25,
+          targetTypeId: shared.sharedTypeId,
+        },
+      },
+      {
+        id: shared.cascadeFieldId,
+        kind: 'field',
+        key: 'x_parent',
+        rev: 1,
+        body: {
+          typeId: shared.sharedTypeId,
+          type: 'reference',
+          name: en('Parent'),
+          order: 30,
+          targetTypeId: shared.sharedTypeId,
+          onDelete: 'cascade',
+        },
+      },
+      {
+        id: shared.numberFieldId,
+        kind: 'field',
+        key: 'x_number',
+        rev: 1,
+        body: {
+          typeId: shared.sharedTypeId,
+          type: 'text',
+          name: en('Number'),
+          order: 35,
+          autoNumber: { prefix: 'N-', digits: 5 },
+        },
+      },
+      {
+        id: shared.attachmentFieldId,
+        kind: 'field',
+        key: 'x_files',
+        rev: 1,
+        body: {
+          typeId: shared.sharedTypeId,
+          type: 'attachment',
+          name: en('Files'),
+          order: 40,
+        },
+      },
+      {
         id: shared.roleId,
         kind: 'role',
         key: 'x_admin',
@@ -126,7 +294,12 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
         body: {
           name: en('Admin'),
           grants: { customize: true, manageMembers: true },
-          rules: { [shared.sharedTypeId]: rule, [own.typeId as string]: rule },
+          rules: {
+            [shared.sharedTypeId]: rule,
+            [own.typeId as string]: rule,
+            ...Object.fromEntries(INBOX_TYPE_IDS.map((id) => [id, rule])),
+            [SCHEDULE_BOOKING_TYPE_ID]: rule,
+          },
         },
       },
       {
@@ -166,8 +339,138 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
           root: { id: newId(), type: 'text', v: 1, settings: { text: en(`${sentinel} text`) } },
         },
       },
+      {
+        id: own.workflowId,
+        kind: 'workflow',
+        key: 'x_own_workflow',
+        rev: 1,
+        body: workflowBody(shared, own, sentinel),
+      },
+      {
+        id: own.printPageId,
+        kind: 'page',
+        key: 'x_own_print',
+        rev: 1,
+        body: {
+          title: en(`${sentinel} print`),
+          params: [{ name: 'id', type: 'id', required: true }],
+          vars: [],
+          feature: 'print.templates',
+          root: {
+            id: newId(),
+            type: 'print.document',
+            v: 1,
+            settings: { typeId: shared.sharedTypeId },
+            slots: {
+              header: [],
+              body: [
+                {
+                  id: newId(),
+                  type: 'print.field',
+                  v: 1,
+                  settings: { fieldId: shared.nameFieldId },
+                },
+              ],
+              footer: [],
+            },
+          },
+        },
+      },
+      {
+        id: own.printEmailPageId,
+        kind: 'page',
+        key: 'x_own_print_email',
+        rev: 1,
+        body: {
+          title: en(`${sentinel} mail`),
+          params: [{ name: 'id', type: 'id', required: true }],
+          vars: [],
+          feature: 'print.emails',
+          root: {
+            id: newId(),
+            type: 'email.document',
+            v: 1,
+            settings: { typeId: shared.sharedTypeId, subject: en(`${sentinel} mail {= x_name }`) },
+            slots: {
+              body: [
+                {
+                  id: newId(),
+                  type: 'print.field',
+                  v: 1,
+                  settings: { fieldId: shared.nameFieldId },
+                },
+              ],
+            },
+          },
+        },
+      },
+      {
+        id: own.reportPageId,
+        kind: 'page',
+        key: 'x_own_report',
+        rev: 1,
+        body: {
+          title: en(`${sentinel} report`),
+          params: [],
+          vars: [
+            { name: 'from', type: 'date' },
+            { name: 'to', type: 'date' },
+          ],
+          feature: 'reports.pages',
+          root: {
+            id: newId(),
+            type: 'stack',
+            v: 1,
+            settings: {},
+            children: [
+              {
+                id: newId(),
+                type: 'report.params',
+                v: 1,
+                settings: {
+                  items: [
+                    { kind: 'period', fromVar: 'from', toVar: 'to', initial: 'last12Months' },
+                  ],
+                },
+              },
+              {
+                id: newId(),
+                type: 'report.table',
+                v: 1,
+                settings: {
+                  typeId: shared.sharedTypeId,
+                  title: en(`${sentinel} table`),
+                  range: { fieldId: 'createdAt', fromVar: 'from', toVar: 'to' },
+                  groupBy: { field: shared.nameFieldId },
+                  measures: [{ key: 'n', fn: 'count' }],
+                },
+              },
+              {
+                id: newId(),
+                type: 'report.export',
+                v: 1,
+                settings: { formats: ['pdf', 'xlsx'] },
+              },
+            ],
+          },
+        },
+      },
     ],
   };
+}
+
+/** The workflow rows of a tenant (T08ES03), each from its row factory with the world's ids. */
+async function seedWorkflowRows(
+  tenantId: string,
+  rows: { table: string; values: Record<string, unknown> }[],
+): Promise<void> {
+  for (const { table, values } of rows) {
+    const factory = tenantRows[table];
+    if (!factory) throw new Error(`world: no row factory of tenant.${table}`);
+    const row = { ...factory(tenantId).row, ...values, tenant_id: tenantId };
+    const { text, params } = insertSql(table, row as Parameters<typeof insertSql>[1]);
+    await asTableOwner(tenantId, text, params);
+  }
 }
 
 /** A record type of the tenant alone, added to its draft. */
@@ -205,6 +508,106 @@ const logoBytes = (sentinel: string): Uint8Array =>
     ...new TextEncoder().encode(sentinel),
   ]);
 
+/**
+ * An upload of `who` on `host` started as the product starts one: `files.uploadStart`, then the
+ * bytes to the link (status `uploading`, not completed). The bytes and the name carry `label`.
+ */
+export async function startUpload(
+  app: TestApp,
+  who: TestSession,
+  host: string,
+  label: string,
+): Promise<string> {
+  const bytes = new TextEncoder().encode(`${label} upload`);
+  const started = await app.as(who, host).call('files.uploadStart', {
+    name: `${label}.txt`,
+    size: bytes.byteLength,
+    contentType: 'text/plain',
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+  });
+  if (started.status !== 200) {
+    throw new Error(`world: files.uploadStart answered ${started.status}`);
+  }
+  const { fileId, upload } = started.data as {
+    fileId: string;
+    upload: { url: string; method: string; headers: Record<string, string> };
+  };
+  const put = await app.fetch(
+    new Request(new URL(upload.url, `https://${host}`), {
+      method: upload.method,
+      headers: upload.headers,
+      body: bytes,
+    }),
+  );
+  if (put.status !== 200) throw new Error(`world: the upload answered ${put.status}`);
+  return fileId;
+}
+
+/** Runs `sql` in tenant `tenantId` as the owner of the tables (what a job writes, set by hand). */
+export async function asTableOwner(
+  tenantId: string,
+  sql: string,
+  params: unknown[] = [],
+): Promise<Record<string, unknown>[]> {
+  return withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    const rows = await c.query(sql, params);
+    await c.query('commit');
+    return rows;
+  });
+}
+
+/**
+ * An attachment of `who`, uploaded as the product uploads one: `files.uploadStart`, the bytes
+ * to the link, `files.uploadComplete` (status `scanning`, attached to no record, `files.scan`
+ * queued).
+ */
+export async function uploadAttachment(
+  app: TestApp,
+  owner: TestSession,
+  host: string,
+  sentinel: string,
+) {
+  const bytes = new TextEncoder().encode(`${sentinel} attachment`);
+  const as = app.as(owner, host);
+  const started = await as.call('files.uploadStart', {
+    name: `${sentinel}.txt`,
+    size: bytes.byteLength,
+    contentType: 'text/plain',
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+  });
+  if (started.status !== 200) {
+    throw new Error(`world: files.uploadStart answered ${started.status}`);
+  }
+  const { fileId, upload } = started.data as {
+    fileId: string;
+    upload: { url: string; method: string; headers: Record<string, string> };
+  };
+  const put = await app.fetch(
+    new Request(new URL(upload.url, `https://${host}`), {
+      method: upload.method,
+      headers: upload.headers,
+      body: bytes,
+    }),
+  );
+  if (put.status !== 200) throw new Error(`world: the upload answered ${put.status}`);
+  const completed = await as.call('files.uploadComplete', { fileId });
+  if (completed.status !== 200) {
+    throw new Error(`world: files.uploadComplete answered ${completed.status}`);
+  }
+  return fileId;
+}
+
+/** The CRM template, seeded (or found seeded) on the platform, as a pin. */
+async function crmPin(): Promise<Pin> {
+  const crm = readTemplate(join(templatesDir, 'crm')) as { id: string };
+  const seeded = await withConn('admin', 'platform', (conn) =>
+    seedTemplate(conn, actor, join(templatesDir, 'crm')),
+  );
+  return { templateId: crm.id, version: seeded.version };
+}
+
 interface TenantPlan {
   sentinel: string;
   /** Published versions besides the first. */
@@ -237,11 +640,21 @@ async function buildTenant(
       [seeded.tenantId, user(ownerEmail)],
     ),
   );
-  const own = { typeId: newId(), fieldId: newId(), roleId: newId(), pageId: newId() };
+  const own = {
+    typeId: newId(),
+    fieldId: newId(),
+    roleId: newId(),
+    pageId: newId(),
+    workflowId: newId(),
+    stepId: newId(),
+    printPageId: newId(),
+    printEmailPageId: newId(),
+    reportPageId: newId(),
+  };
   await commitVersion(db, actor, {
     source: 'provision',
     expectedVersion: null,
-    pins: [],
+    pins: [await crmPin()],
     doc: provisionDoc(shared, own, sentinel),
     storage: 2,
   });
@@ -288,6 +701,41 @@ async function buildTenant(
     contentType: 'image/png',
     bytes: logoBytes(sentinel),
   });
+  const attachmentFileId = await uploadAttachment(app, owner, seeded.host, sentinel);
+  // The record holds the attachment: the save claims the file for the attachment field.
+  const attached = await as.call('records.update', {
+    typeId: shared.sharedTypeId,
+    id: recordId,
+    expectedVersion: 1,
+    values: { [shared.attachmentFieldId]: [attachmentFileId] },
+  });
+  if (attached.status !== 200) {
+    throw new Error(`world: attaching the file answered ${attached.status}`);
+  }
+  // The scanner's verdict on it, as `files.scan` writes it: the file can be downloaded.
+  await asTableOwner(
+    seeded.tenantId,
+    `update tenant.file_objects set status = 'clean', scanned_at = now()
+      where id = $1::uuid and status = 'scanning'`,
+    [attachmentFileId],
+  );
+  // Three attachments of the owner that no record holds.
+  const uploadingFileId = await startUpload(app, owner, seeded.host, `${sentinel} unfinished`);
+  const unscannedFileId = await startUpload(app, owner, seeded.host, `${sentinel} unscanned`);
+  await asTableOwner(
+    seeded.tenantId,
+    `update tenant.file_objects set status = 'scanning' where id = $1::uuid`,
+    [unscannedFileId],
+  );
+  const staleFileId = await startUpload(app, owner, seeded.host, `${sentinel} stale`);
+  await asTableOwner(
+    seeded.tenantId,
+    `update tenant.file_objects
+        set status = 'clean', scanned_at = now() - interval '2 days',
+            created_at = now() - interval '2 days'
+      where id = $1::uuid`,
+    [staleFileId],
+  );
   const platform = platformApi('client');
   await platformApi('admin').branding_set(seeded.tenantId, { logoFileId: fileId });
   const signup = await platform.signup_create({
@@ -313,6 +761,32 @@ async function buildTenant(
     },
     { features: FEATURE_KEYS },
   );
+  // A connection of the fake code-flow connector `oauth_probe` (`connections.oauth.*`), no secret.
+  const oauthConnection = await createConnection(
+    db,
+    actor,
+    {
+      id: newId(),
+      key: `o_${sentinel}`,
+      name: `${sentinel} oauth connection`,
+      connector: OAUTH_PROBE.key,
+      settings: {},
+    },
+    { features: FEATURE_KEYS },
+  );
+  // The inbox bound to the published types, and a test channel made the way
+  // `inbox.channels.create` makes it (its route claimed, its signing secret sealed).
+  await bindInbox(db, actor, await publishedSchema(seeded.tenantId));
+  const inboxChannel = await createChannel(db, actor, {
+    kind: 'test',
+    name: `${sentinel} test channel`,
+    externalId: `${sentinel}-test-account`,
+    settings: {},
+    secrets: { secret: `${sentinel}-signing-secret` },
+  });
+  const inbox = await seedInbox(db, seeded.tenantId, sentinel, inboxChannel.id);
+  const schedule = await seedSchedule(db, as, sentinel);
+  const knowledge = await seedKnowledge(seeded.tenantId, sentinel);
   const subscriptionId = newId();
   const memberRowId = await withConn('migrator', 'platform', async (c) => {
     await c.query(
@@ -335,6 +809,66 @@ async function buildTenant(
       `insert into platform.email_sends (provider_id, tenant_id, message_id)
        values ($1, $2::uuid, $3::uuid)`,
       [`k1-send-${seeded.tenantId}`, seeded.tenantId, recordId],
+    );
+    // The inbox route of the tenant (TINBS01): the test channel's account named after the tenant
+    // id, held by a channel with the id of its record.
+    await c.query(
+      `insert into platform.inbox_routes (kind, external_id, tenant_id, channel_id)
+       values ('test', $1, $2::uuid, $3::uuid)`,
+      [`k1-route-${seeded.tenantId}`, seeded.tenantId, recordId],
+    );
+    // The script of the tenant (T19AS10): key `k1_script`, its name the sentinel, an `active`
+    // version whose code holds the sentinel too, and a live deployment of that version.
+    const scriptId = newId();
+    const scriptVersionId = newId();
+    await c.query(
+      `insert into platform.scripts (id, tenant_id, key, name, purpose, created_by, updated_by)
+       values ($1::uuid, $2::uuid, 'k1_script', $3, 'K1 isolation script.', $4::uuid, $4::uuid)`,
+      [scriptId, seeded.tenantId, `${sentinel} script`, user(ownerEmail)],
+    );
+    await c.query(
+      `insert into platform.script_versions
+         (id, script_id, tenant_id, number, state, source, compiled, author_id, author_name,
+          role_key, connections, approval, submitted_at, activated_at)
+       values ($1::uuid, $2::uuid, $3::uuid, 1, 'active', $4, $4, $5::uuid, 'K1', 'k1_role',
+               $6::jsonb, 'second_staff', now(), now())`,
+      [
+        scriptVersionId,
+        scriptId,
+        seeded.tenantId,
+        `export default () => '${sentinel} code'`,
+        user(ownerEmail),
+        JSON.stringify([{ key: 'k1_conn', host: `k1-${sentinel}.example.test` }]),
+      ],
+    );
+    await c.query(`update platform.scripts set active_version_id = $2::uuid where id = $1::uuid`, [
+      scriptId,
+      scriptVersionId,
+    ]);
+    await c.query(
+      `insert into platform.script_deployments (name, tenant_id, version_id)
+       values ($1, $2::uuid, $3::uuid)`,
+      [`erp-s-${scriptVersionId.replaceAll('-', '')}`, seeded.tenantId, scriptVersionId],
+    );
+    // An OAuth flow in progress of the tenant (TOAUS01): a state stored under the SHA-256 of
+    // `k1-state-<tenant id>`, so the swapped calls of `oauth_state_put` meet it (never
+    // overwritten); its verifier box carries the sentinel, so a peek or take of it would leak.
+    await c.query(
+      `insert into platform.oauth_states (state_hash, tenant_id, connection_id, code_verifier_box)
+       values ($1, $2::uuid, $3::uuid, $4::jsonb)`,
+      [
+        createHash('sha256').update(`k1-state-${seeded.tenantId}`).digest('hex'),
+        seeded.tenantId,
+        recordId,
+        JSON.stringify({ v: 1, data: `${sentinel} verifier` }),
+      ],
+    );
+    // The Calendly route of the tenant (TSCHS03b): a key named after the tenant id, held by a
+    // connection with the id of its record.
+    await c.query(
+      `insert into platform.schedule_hook_routes (kind, external_id, tenant_id, connection_id)
+       values ('test', $1, $2::uuid, $3::uuid)`,
+      [`k1-sroute-${seeded.tenantId}`, seeded.tenantId, recordId],
     );
     return String(row?.id);
   });
@@ -407,7 +941,218 @@ async function buildTenant(
     },
   );
 
+  // A notification of the owner about the tenant's own record, whose label carries the sentinel.
+  const notified = await commitNotify(db, actor, {
+    kind: 'system.test',
+    userIds: [user(ownerEmail)],
+    actorUserId: null,
+    typeId: shared.sharedTypeId,
+    recordId,
+  });
+  const [notificationId] = notified.ids;
+  if (notified.created !== 1 || !notificationId) {
+    throw new Error('world: commitNotify created no notification for the owner');
+  }
+
+  // A device of the owner registered for push; its endpoint carries the sentinel.
+  const pushEndpoint = `https://fcm.googleapis.com/fcm/send/${sentinel}-${newId()}`;
+  const subscribed = await subscribePush(db, actor, user(ownerEmail), pushEndpoint, 'k1-world');
+
+  // A comment of the owner on the tenant's record (T07CS03), posted as the product posts one; its
+  // body carries the sentinel and a mention of the member, so an answer that holds it shows it.
+  const commented = await as.call('comments.create', {
+    typeId: shared.sharedTypeId,
+    recordId,
+    body: `${sentinel} comment for @[${user(email('member'))}]`,
+  });
+  if (commented.status !== 200) {
+    throw new Error(`world: comments.create answered ${commented.status}`);
+  }
+  const commentId = (commented.data as { entry: { id: string } }).entry.id;
+
   const versions = await listVersions(db);
+  // The workflow's rows: its definition, a run of the owner's click on the record with one queued
+  // step run, an open approval of that run (the owner its assignee), a hook and a schedule row.
+  const body = workflowBody(shared, own, sentinel);
+  const defHash = definitionHash(body);
+  const wf = { runId: newId(), stepRunId: newId(), approvalId: newId(), hookId: newId() };
+  const ownerId = user(ownerEmail);
+  await seedWorkflowRows(seeded.tenantId, [
+    {
+      table: 'workflow_definitions',
+      values: { workflow_id: own.workflowId, hash: defHash, body: JSON.parse(canonicalJson(body)) },
+    },
+    {
+      table: 'workflow_runs',
+      values: {
+        id: wf.runId,
+        workflow_id: own.workflowId,
+        def_hash: defHash,
+        config_version: Math.max(...versions.map((v) => v.version)),
+        trigger_kind: 'button',
+        trigger_key: `btn:${newId()}`,
+        type_id: shared.sharedTypeId,
+        record_id: recordId,
+        started_by: ownerId,
+        principal_kind: 'user',
+        principal_user_id: ownerId,
+        status: 'running',
+      },
+    },
+    {
+      table: 'workflow_step_runs',
+      values: { id: wf.stepRunId, run_id: wf.runId, step_id: own.stepId, seq: 1, status: 'queued' },
+    },
+    {
+      table: 'workflow_approvals',
+      values: {
+        id: wf.approvalId,
+        run_id: wf.runId,
+        step_run_id: wf.stepRunId,
+        workflow_id: own.workflowId,
+        type_id: shared.sharedTypeId,
+        record_id: recordId,
+        title: en(`${sentinel} approval`),
+      },
+    },
+    {
+      table: 'workflow_approval_assignees',
+      values: { approval_id: wf.approvalId, user_id: ownerId },
+    },
+    { table: 'workflow_hooks', values: { id: wf.hookId, workflow_id: own.workflowId } },
+    { table: 'workflow_schedules', values: { workflow_id: own.workflowId } },
+  ]);
+  // The customer portal's settings (T20AS11): an enabled row (version 1) whose title carries the
+  // sentinel, so an answer that holds it shows it.
+  await seedWorkflowRows(seeded.tenantId, [
+    { table: 'portal_settings', values: { enabled: true, title: en(`${sentinel} portal`) } },
+  ]);
+  // One invited portal user (T20AS12) whose name and address carry the sentinel.
+  const portalUserId = newId();
+  await seedWorkflowRows(seeded.tenantId, [
+    {
+      table: 'portal_users',
+      values: {
+        id: portalUserId,
+        email: `portal.${sentinel}@example.test`,
+        name: `${sentinel} portal user`,
+        status: 'invited',
+      },
+    },
+  ]);
+  // An active portal user (T20AS14) whose name and address carry the sentinel, signed in on the
+  // tenant's portal host through the sign-in routes (a code by email, then its check), as a
+  // person signs in: the portal session of isolation/portal.test.ts. The plan `isolation` has the
+  // feature `portal` and the settings row above is enabled.
+  const portalHost = portalHostFor(sentinel);
+  const portalEmail = `portal.active.${sentinel}@example.test`;
+  const portalActiveUserId = newId();
+  await seedWorkflowRows(seeded.tenantId, [
+    {
+      table: 'portal_users',
+      values: {
+        id: portalActiveUserId,
+        email: portalEmail,
+        name: `${sentinel} portal member`,
+        status: 'invited',
+      },
+    },
+  ]);
+  const portalSession = await portalSignIn(portalEmail, portalHost);
+  if (portalSession.portalUserId !== portalActiveUserId) {
+    throw new Error('world: the portal sign-in signed in another portal user');
+  }
+  // A print output the owner asked for (part 10), `queued`: the job `print.render` makes it.
+  const printOutputId = newId();
+  await commitChange(db, {
+    actor: { userId: user(ownerEmail), staffId: null, requestId: actor.requestId },
+    action: 'print.requested',
+    object: { kind: 'print_output', id: printOutputId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: (tx) =>
+      createOutput(tx, {
+        id: printOutputId,
+        userId: user(ownerEmail),
+        pageId: own.printPageId,
+        typeId: shared.sharedTypeId,
+        recordId,
+        lang: 'en',
+        permVersion: permissionsVersion(
+          [shared.roleId],
+          Math.max(...versions.map((v) => v.version)),
+        ),
+      }),
+    audit: (row) => ({
+      outputId: row.id,
+      pageId: own.printPageId,
+      typeId: shared.sharedTypeId,
+      recordId,
+    }),
+    events: (row) => [{ topic: 'print.requested', payload: { outputId: row.id } }],
+  });
+  // A report export of each format the owner asked for (part 10, T10B), `queued`: the jobs
+  // `reports.export.pdf` and `reports.export.xlsx` make them.
+  const reportOutput = async (format: 'pdf' | 'xlsx'): Promise<string> => {
+    const outputId = newId();
+    await commitChange(db, {
+      actor: { userId: user(ownerEmail), staffId: null, requestId: actor.requestId },
+      action: 'report.export_requested',
+      object: { kind: 'print_output', id: outputId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: (tx) =>
+        createOutput(tx, {
+          id: outputId,
+          userId: user(ownerEmail),
+          source: 'report',
+          format,
+          pageId: own.reportPageId,
+          lang: 'en',
+          vars: {},
+          permVersion: permissionsVersion(
+            [shared.roleId],
+            Math.max(...versions.map((v) => v.version)),
+          ),
+        }),
+      audit: (row) => ({ outputId: row.id, pageId: own.reportPageId, format }),
+      events: (row) => [{ topic: 'report.export_requested', payload: { outputId: row.id } }],
+    });
+    return outputId;
+  };
+  const reportPdfOutputId = await reportOutput('pdf');
+  const reportXlsxOutputId = await reportOutput('xlsx');
+  // Offline use allowed for every member (part 21) and one active device of the owner, its label
+  // the sentinel's, written as `offline.settingsSet` and `offline.enroll` write them.
+  const offlineDeviceId = newId();
+  await commitChange(db, {
+    actor: { userId: user(ownerEmail), staffId: null, requestId: actor.requestId },
+    action: 'offline.device_enroll',
+    object: { kind: 'offline_device', id: offlineDeviceId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await tx.query(
+        `insert into tenant.offline_settings
+           (tenant_id, allowed, max_days, role_ids, consent_at, consent_by, updated_by)
+         values ($1::uuid, true, 3, null, now(), $2::uuid, $2::uuid)`,
+        [tx.tenantId, user(ownerEmail)],
+      );
+      await tx.query(
+        `insert into tenant.offline_devices (tenant_id, id, user_id, label)
+         values ($1::uuid, $2::uuid, $3::uuid, $4)`,
+        [tx.tenantId, offlineDeviceId, user(ownerEmail), `${sentinel} device`],
+      );
+      return { deviceId: offlineDeviceId, label: `${sentinel} device` };
+    },
+    audit: (result) => result,
+    events: (result) => [
+      {
+        topic: 'offline.device_enrolled',
+        payload: { deviceId: result.deviceId, userId: user(ownerEmail) },
+      },
+    ],
+  });
   const ids: TenantIds = {
     tenantId: seeded.tenantId,
     host: seeded.host,
@@ -425,6 +1170,9 @@ async function buildTenant(
     signupId: signup.id,
     sharedTypeId: shared.sharedTypeId,
     nameFieldId: shared.nameFieldId,
+    uniqueFieldId: shared.uniqueFieldId,
+    numberFieldId: shared.numberFieldId,
+    attachmentFieldId: shared.attachmentFieldId,
     typeId: own.typeId,
     fieldId: own.fieldId,
     pageId: own.pageId,
@@ -432,8 +1180,24 @@ async function buildTenant(
     recordId,
     spareRecordId,
     fileId,
+    attachmentFileId,
+    uploadingFileId,
+    unscannedFileId,
+    staleFileId,
     staffAccessId,
     connectionId: connection.id,
+    oauthConnectionId: oauthConnection.id,
+    inboxChannelId: inboxChannel.id,
+    inboxChannelVersion: inboxChannel.version,
+    inboxLeadId: inbox.leadId,
+    inboxConversationId: inbox.conversationId,
+    inboxConversationVersion: 0,
+    inboxMessageId: inbox.messageId,
+    inboxFailedMessageId: inbox.failedMessageId,
+    knowledgeSourceId: knowledge.sourceId,
+    knowledgeSourceVersion: 1,
+    knowledgeItemId: knowledge.itemId,
+    knowledgeItemVersion: 1,
     version: Math.max(...versions.map((v) => v.version)),
     draftRev: 0,
     latestVersion: 0,
@@ -445,6 +1209,31 @@ async function buildTenant(
     entityId: entity.id,
     entityVersion: entity.version,
     manualRateDay: plan.manualRate.day,
+    notificationId,
+    pushEndpoint,
+    pushSubscriptionId: subscribed.id,
+    workflowId: own.workflowId,
+    runId: wf.runId,
+    stepRunId: wf.stepRunId,
+    approvalId: wf.approvalId,
+    hookId: wf.hookId,
+    commentId,
+    printPageId: own.printPageId,
+    printEmailPageId: own.printEmailPageId,
+    printOutputId,
+    reportPageId: own.reportPageId,
+    reportPdfOutputId,
+    reportXlsxOutputId,
+    offlineDeviceId,
+    scheduleBookingId: schedule.bookingId,
+    scheduleSlotId: schedule.slotId,
+    scheduleSettingsVersion: 0,
+    scheduleCalendlyConnectionId: schedule.calendlyConnectionId,
+    portalSettingsVersion: 1,
+    portalUserId,
+    portalUserVersion: 1,
+    portalHost,
+    portalActiveUserId,
   };
   const tenant: Tenant = {
     ids,
@@ -453,6 +1242,7 @@ async function buildTenant(
     owner,
     ownerApp,
     ownerEmail,
+    memberEmail: email('member'),
     ownIds: [
       ids.tenantId,
       ids.ownerId,
@@ -471,38 +1261,291 @@ async function buildTenant(
       ids.recordId,
       ids.spareRecordId,
       ids.fileId,
+      ids.attachmentFileId,
+      ids.uploadingFileId,
+      ids.unscannedFileId,
+      ids.staleFileId,
       ids.staffAccessId,
       ids.connectionId,
+      ids.oauthConnectionId,
+      ids.inboxChannelId,
+      ids.inboxLeadId,
+      ids.inboxConversationId,
+      ids.inboxMessageId,
+      ids.inboxFailedMessageId,
+      ids.knowledgeSourceId,
+      ids.knowledgeItemId,
       draftType.id,
       ids.orgUnitId,
       ids.groupId,
       ids.entityId,
+      ids.notificationId,
+      ids.pushEndpoint,
+      ids.pushSubscriptionId,
+      ids.workflowId,
+      ids.runId,
+      ids.stepRunId,
+      ids.approvalId,
+      ids.hookId,
+      ids.commentId,
+      ids.printPageId,
+      ids.printEmailPageId,
+      ids.printOutputId,
+      ids.reportPageId,
+      ids.reportPdfOutputId,
+      ids.reportXlsxOutputId,
+      ids.offlineDeviceId,
+      ids.scheduleBookingId,
+      ids.scheduleCalendlyConnectionId,
+      ids.portalUserId,
+      ids.portalActiveUserId,
+      // The token of the portal session: an answer to A that holds B's shows it.
+      portalSession.cookie.slice(portalSession.cookie.indexOf('=') + 1),
     ],
     draftTypeId: draftType.id,
+    portal: { cookie: portalSession.cookie, portalUserId: portalActiveUserId, email: portalEmail },
   };
   await refresh(tenant);
   return { tenant, draftTypeId: draftType.id, dualId: user(plan.dualEmail) };
 }
 
 /**
+ * The schedule of a tenant (TSCHS09): bound to the CRM booking type, `SCHEDULE_WORLD_RULES` saved,
+ * one meeting booked by the owner through `schedule.slots` and `schedule.book` (its title and
+ * customer carry the sentinel), and a `calendly` connection with the test token sealed in its box,
+ * not linked (the valid calls of `schedule.calendly.*` link it against the fake of Calendly).
+ * Answers the booking, a second free slot and the connection.
+ */
+async function seedSchedule(
+  db: TenantDb,
+  as: ReturnType<TestApp['as']>,
+  sentinel: string,
+): Promise<{ bookingId: string; slotId: string; calendlyConnectionId: string }> {
+  await bindSchedule(db, actor, await publishedSchema(db.tenantId));
+  const { version } = await readScheduleSettings(db);
+  await setScheduleSettings(db, actor, SCHEDULE_WORLD_RULES, version);
+  const offered = await as.call('schedule.slots', { days: 3 });
+  const slots = (offered.data as { slots?: { id: string }[] }).slots ?? [];
+  const [first, second] = slots;
+  if (offered.status !== 200 || !first || !second) {
+    throw new Error(`world: schedule.slots answered ${offered.status} with ${slots.length} slots`);
+  }
+  const booked = await as.call('schedule.book', {
+    slotId: first.id,
+    title: `${sentinel} meeting`,
+    customer: { name: `${sentinel} customer`, email: `meeting@${sentinel}.example.test` },
+    notes: `${sentinel} notes`,
+    commandId: newId(),
+  });
+  if (booked.status !== 200) {
+    throw new Error(
+      `world: schedule.book answered ${booked.status} ${JSON.stringify(booked.data)}`,
+    );
+  }
+  const calendlyConnectionId = await addCalendlyConnection(db, actor);
+  return { bookingId: (booked.data as { id: string }).id, slotId: second.id, calendlyConnectionId };
+}
+
+/**
+ * The knowledge base of a tenant (TKNWS09): its website source, `ready` (no crawl queued, so the
+ * valid `crawl` is not refused `knowledge_crawl_running`), and one fact a person wrote, both
+ * named after the tenant. Written with plain SQL as the migrator (no audit row, no event, no job);
+ * the same rows again (`on conflict do nothing`) when a call removed the source.
+ */
+export async function seedKnowledge(
+  tenantId: string,
+  sentinel: string,
+  ids: { sourceId: string; itemId: string } = { sourceId: newId(), itemId: newId() },
+): Promise<{ sourceId: string; itemId: string }> {
+  const host = `www.${sentinel}.example.com`;
+  await withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await c.query(
+      `insert into tenant.knowledge_sources (tenant_id, id, url, host, status)
+       values ($1::uuid, $2::uuid, $3, $4, 'ready') on conflict do nothing`,
+      [tenantId, ids.sourceId, `https://${host}/`, host],
+    );
+    await c.query(
+      `insert into tenant.knowledge_items (tenant_id, id, origin, category, title, content)
+       values ($1::uuid, $2::uuid, 'manual', 'services', $3, $4) on conflict do nothing`,
+      [
+        tenantId,
+        ids.itemId,
+        `${sentinel} roof repairs`,
+        `${sentinel} repairs roofs and gutters across the county.`,
+      ],
+    );
+    await c.query('commit');
+  });
+  return ids;
+}
+
+/**
+ * The inbox's records of a tenant (TINBS17): an inbound message from a customer named after the
+ * sentinel, staged on the tenant's test channel and stored by the ingest (a lead, its
+ * conversation and the message), then an outbound reply the send job failed (`failed`, so
+ * `inbox.messages.retry` has one to queue again).
+ */
+async function seedInbox(
+  db: TenantDb,
+  tenantId: string,
+  sentinel: string,
+  channelId: string,
+): Promise<{ leadId: string; conversationId: string; messageId: string; failedMessageId: string }> {
+  const staged = await stageInbound(
+    db,
+    { id: channelId, kind: 'test' },
+    {
+      channel: 'test',
+      externalAccountId: `${sentinel}-test-account`,
+      externalMessageId: `${sentinel}-message-1`,
+      externalThreadId: null,
+      sender: {
+        externalId: `${sentinel}-customer`,
+        displayName: `${sentinel} customer`,
+        phone: null,
+        email: `customer@${sentinel}.example.test`,
+      },
+      sentAt: new Date().toISOString(),
+      kind: 'text',
+      text: `${sentinel} asks about a roof`,
+      attachments: [],
+      location: null,
+      interactiveReply: null,
+      reaction: null,
+      replyToExternalMessageId: null,
+      email: null,
+      metadata: {},
+    },
+    { requestId: actor.requestId },
+  );
+  const eventId = newId();
+  await ingestStaged({
+    job: INBOX_INGEST_JOB,
+    tenantId,
+    attempt: 1,
+    lastAttempt: false,
+    signal: new AbortController().signal,
+    db,
+    actor: { userId: null, staffId: null, requestId: `job:${eventId}` },
+    event: {
+      id: eventId,
+      topic: INBOX_MESSAGE_STAGED,
+      payload: { messageId: staged.messageId },
+      createdAt: new Date(),
+    },
+    idempotencyKey: `${INBOX_INGEST_JOB}:${eventId}`,
+    commit: (change) => commitChange(db, change),
+  });
+  const [stored] = await db.read((tx) =>
+    tx.query<{ state: string; conversation_id: string; lead_id: string | null }>(
+      `select m.state, m.conversation_id, i.lead_id
+         from tenant.inbox_messages m
+         join tenant.inbox_threads t
+           on t.tenant_id = m.tenant_id and t.conversation_id = m.conversation_id
+         join tenant.inbox_identities i on i.tenant_id = t.tenant_id and i.id = t.identity_id
+        where m.tenant_id = $1::uuid and m.message_id = $2::uuid`,
+      [tx.tenantId, staged.messageId],
+    ),
+  );
+  if (stored?.state !== 'stored' || !stored.lead_id) {
+    throw new Error(`world: the ingest left the message ${stored?.state ?? 'missing'}`);
+  }
+  const { store } = await inboxRecords(tenantId, { requestId: actor.requestId });
+  const reply = await queueOutbound(
+    db,
+    actor,
+    { conversationId: stored.conversation_id, author: 'system', text: `${sentinel} reply` },
+    store,
+  );
+  await commitChange(db, {
+    actor,
+    action: 'k1.inbox.fail',
+    object: { kind: 'inbox_message', id: reply.messageId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await tx.query(
+        `update tenant.inbox_messages
+            set state = 'failed', error_code = 'send_failed', failed_at = now(), updated_at = now()
+          where tenant_id = $1::uuid and message_id = $2::uuid`,
+        [tx.tenantId, reply.messageId],
+      );
+    },
+    audit: () => ({}),
+    events: () => [{ topic: 'k1.inbox.failed', payload: { messageId: reply.messageId } }],
+  });
+  return {
+    leadId: stored.lead_id,
+    conversationId: stored.conversation_id,
+    messageId: staged.messageId,
+    failedMessageId: reply.messageId,
+  };
+}
+
+/**
  * Reads the live values of a tenant again: draft rev, newest version, the versions of the
- * record, the org unit, the group and the legal entity.
+ * record, the inbox channel, the inbox conversation, the schedule settings, the org unit, the
+ * group and the legal entity.
  */
 export async function refresh(t: Tenant): Promise<void> {
   const draft = await getDraft(t.db);
   const versions = await listVersions(t.db);
   t.ids.draftRev = draft?.rev ?? 0;
   t.ids.latestVersion = Math.max(0, ...versions.map((v) => v.version));
-  const [row] = await withConn('migrator', 'tenant', async (c) => {
+  // The record table of the tenant's own storage state (the seam of @erp/records/testing): the
+  // run's layout for the world's tenants, and still right for a tenant moved to the other one.
+  const { records } = await recordTablesOf(t.db);
+  const [row] = await onHeld('tenant', async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [t.ids.tenantId]);
-    const rows = await c.query('select version from tenant.records where id = $1::uuid', [
+    const rows = await c.query(`select version from ${records} where id = $1::uuid`, [
       t.ids.recordId,
     ]);
+    const channels = await c.query(
+      'select version from tenant.inbox_channels where id = $1::uuid',
+      [t.ids.inboxChannelId],
+    );
+    const conversations = await c.query(`select version from ${records} where id = $1::uuid`, [
+      t.ids.inboxConversationId,
+    ]);
+    const schedule = await c.query(
+      'select version from tenant.schedule_settings where tenant_id = $1::uuid',
+      [t.ids.tenantId],
+    );
+    const knowledgeSources = await c.query(
+      'select version from tenant.knowledge_sources where id = $1::uuid',
+      [t.ids.knowledgeSourceId],
+    );
+    const knowledgeItems = await c.query(
+      'select version from tenant.knowledge_items where id = $1::uuid',
+      [t.ids.knowledgeItemId],
+    );
     await c.query('commit');
-    return rows;
+    if (!rows[0]) return [];
+    return [
+      {
+        ...rows[0],
+        channelVersion: channels[0]?.version,
+        conversationVersion: conversations[0]?.version,
+        scheduleVersion: schedule[0]?.version,
+        knowledgeSourceVersion: knowledgeSources[0]?.version,
+        knowledgeItemVersion: knowledgeItems[0]?.version,
+      },
+    ];
   });
-  t.ids.recordVersion = Number(row?.version ?? 1);
+  // The record exists from the build on (removal is soft): no row means the table of the run's
+  // layout is not the tenant's, and a version guessed from nothing would prove nothing.
+  if (!row) {
+    throw new Error(`refresh: ${records} holds no row ${t.ids.recordId} of tenant A`);
+  }
+  t.ids.recordVersion = Number(row.version);
+  t.ids.inboxChannelVersion = Number(row.channelVersion ?? 1);
+  t.ids.inboxConversationVersion = Number(row.conversationVersion ?? 1);
+  t.ids.scheduleSettingsVersion = Number(row.scheduleVersion ?? 0);
+  t.ids.knowledgeSourceVersion = Number(row.knowledgeSourceVersion ?? 1);
+  t.ids.knowledgeItemVersion = Number(row.knowledgeItemVersion ?? 1);
   const unit = (await listOrgUnits(t.db)).find((u) => u.id === t.ids.orgUnitId);
   const group = (await listGroups(t.db)).find((g) => g.id === t.ids.groupId);
   t.ids.orgUnitVersion = unit?.version ?? 1;
@@ -510,14 +1553,51 @@ export async function refresh(t: Tenant): Promise<void> {
   t.ids.entityVersion = (await getEntity(t.db, t.ids.entityId))?.version ?? 1;
 }
 
+/**
+ * The fake code-flow connector of the suite (`connections.oauth.*`) and its client id and secret,
+ * so `connections.oauth.start` of A's own connection answers its URL.
+ */
+const OAUTH_PROBE = defineFakeOAuthConnector({
+  key: 'oauth_probe',
+  host: 'oauth-probe.example.test',
+  flow: 'code',
+});
+function configureOAuth(): void {
+  const oauth = OAUTH_PROBE.oauth;
+  if (oauth === undefined) throw new Error('the connector oauth_probe has no oauth');
+  // The variables the connector names (`OAUTH_FAKE_OAUTH_PROBE_*`), test values only.
+  process.env[oauth.clientIdEnv] = 'k1-oauth-probe-client';
+  process.env[oauth.clientSecretEnv] = 'k1-oauth-probe-secret';
+}
+
+/**
+ * Push for the suite: a VAPID pair, the fake push service in a temp folder (no push leaves the
+ * process), and the adapter's lookup seam answering a public address for every host.
+ */
+function configurePush(): void {
+  const keys = generateVapidKeys();
+  process.env.VAPID_PUBLIC_KEY = keys.publicKey;
+  process.env.VAPID_PRIVATE_KEY = keys.privateKey;
+  process.env.VAPID_SUBJECT = 'mailto:k1@example.test';
+  process.env.FAKE_PUSH_DIR = mkdtempSync(join(tmpdir(), 'k1-push-'));
+  setPushLookup(async () => [{ address: '142.250.74.10', family: 4 }]);
+}
+
 /** Builds the world: A with one published version, B with three, both with an open draft. */
 export async function createWorld(app: TestApp): Promise<World> {
+  configurePush();
+  configureOAuth();
   await ensurePlan();
   const run = hex(10);
   const shared = {
     sharedTypeId: newId(),
     nameFieldId: newId(),
+    uniqueFieldId: newId(),
     refFieldId: newId(),
+    multiRefFieldId: newId(),
+    cascadeFieldId: newId(),
+    numberFieldId: newId(),
+    attachmentFieldId: newId(),
     roleId: newId(),
   };
   const dualEmail = `dual.k1${run}@example.test`;
@@ -544,14 +1624,22 @@ export async function createWorld(app: TestApp): Promise<World> {
   };
 }
 
+/**
+ * The migrator's connections for the reads `fingerprint` and `refresh` repeat after every case,
+ * kept open between them (`heldConn`): a fresh connection per read loads the catalog entries of
+ * every tenant table and partition again, which cost most of a fingerprint.
+ */
+const held = { tenant: heldConn('migrator', 'tenant'), platform: heldConn('migrator', 'platform') };
+const onHeld = <T>(target: 'tenant' | 'platform', fn: (c: SqlRunner) => Promise<T>): Promise<T> =>
+  held[target].run(fn);
+
+const TENANT_TABLES_SQL = `select c.relname::text as name
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'tenant' and c.relkind in ('r', 'p') order by 1`;
+
 /** Tables of schema `tenant`, from the catalog. */
 export async function tenantTables(): Promise<string[]> {
-  const rows = await withConn('migrator', 'tenant', (c) =>
-    c.query(
-      `select c.relname::text as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
-        where n.nspname = 'tenant' and c.relkind in ('r', 'p') order by 1`,
-    ),
-  );
+  const rows = await withConn('migrator', 'tenant', (c) => c.query(TENANT_TABLES_SQL));
   return rows.map((r) => String(r.name));
 }
 
@@ -562,18 +1650,29 @@ export async function tenantTables(): Promise<string[]> {
  */
 export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
-  const tables = await tenantTables();
-  await withConn('migrator', 'tenant', async (c) => {
+  await onHeld('tenant', async (c) => {
     await c.query('begin');
-    await c.query(`select set_config('app.tenant_id', $1, true)`, [t.ids.tenantId]);
-    for (const table of tables) {
-      const [row] = await c.query(
-        `select count(*)::int as n, coalesce(md5(string_agg(x::text, '|' order by x::text)), '') as h
-           from tenant."${table}" x`,
+    try {
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [t.ids.tenantId]);
+      // The statement below spans every table: PostgreSQL would start parallel workers for it,
+      // which takes longer than reading one tenant's rows. The result is the same either way.
+      await c.query('set local max_parallel_workers_per_gather = 0');
+      const tables = (await c.query(TENANT_TABLES_SQL)).map((r) => String(r.name));
+      // One statement for all tables: per table the same count and hash as a query of its own.
+      const rows = await c.query<{ i: number; n: number; h: string }>(
+        tables
+          .map(
+            (table, i) =>
+              `select ${i} as i, count(*)::int as n,
+                      coalesce(md5(string_agg(x::text, '|' order by x::text)), '') as h
+                 from tenant."${table}" x`,
+          )
+          .join('\nunion all\n'),
       );
-      out[`tenant.${table}`] = `${row?.n}:${row?.h}`;
+      for (const row of rows) out[`tenant.${tables[Number(row.i)]}`] = `${row.n}:${row.h}`;
+    } finally {
+      await c.query('commit');
     }
-    await c.query('commit');
   });
   // [what of a row counts, the rows of B]; `$1` is B's tenant id, `$2` its owner's user id; with
   // a third element `owner`, `$1` is the owner's user id.
@@ -617,22 +1716,53 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.email_tenant_state x where x.tenant_id = $1::uuid',
     ],
+    'platform.inbox_routes': ['x::text', 'platform.inbox_routes x where x.tenant_id = $1::uuid'],
+    'platform.scripts': ['x::text', 'platform.scripts x where x.tenant_id = $1::uuid'],
+    'platform.script_versions': [
+      'x::text',
+      'platform.script_versions x where x.tenant_id = $1::uuid',
+    ],
+    'platform.script_deployments': [
+      'x::text',
+      'platform.script_deployments x where x.tenant_id = $1::uuid',
+    ],
+    'platform.script_tenant_policy': [
+      'x::text',
+      'platform.script_tenant_policy x where x.tenant_id = $1::uuid',
+    ],
+    'platform.script_operations': [
+      'x::text',
+      'platform.script_operations x where x.tenant_id = $1::uuid',
+    ],
+    'platform.oauth_states': ['x::text', 'platform.oauth_states x where x.tenant_id = $1::uuid'],
+    'platform.schedule_hook_routes': [
+      'x::text',
+      'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',
+    ],
   };
-  await withConn('migrator', 'platform', async (c) => {
-    for (const [name, [expr, from, key]] of Object.entries(platform)) {
-      const params =
-        key === 'owner'
-          ? [t.ids.ownerId]
-          : from.includes('$2')
-            ? [t.ids.tenantId, t.ids.ownerId]
-            : [t.ids.tenantId];
-      const [row] = await c.query(
-        `select coalesce(string_agg(${expr}, '|' order by ${expr}), '') as v from ${from}`,
-        params,
-      );
-      out[name] = String(row?.v ?? '');
-    }
+  // One statement for all entries, each with its own parameters: an entry's `$1` and `$2` are
+  // renumbered to its place in the list.
+  const entries = Object.entries(platform);
+  const params: string[] = [];
+  const selects = entries.map(([, [expr, from, key]], i) => {
+    const own =
+      key === 'owner'
+        ? [t.ids.ownerId]
+        : from.includes('$2')
+          ? [t.ids.tenantId, t.ids.ownerId]
+          : [t.ids.tenantId];
+    const at = params.length;
+    params.push(...own);
+    const renumbered = from.replace(/\$([12])\b/g, (_, n: string) => `$${at + Number(n)}`);
+    return `select ${i} as i, (select coalesce(string_agg(${expr}, '|' order by ${expr}), '')
+              from ${renumbered}) as v`;
   });
+  const rows = await onHeld('platform', (c) =>
+    c.query<{ i: number; v: string | null }>(selects.join('\nunion all\n'), params),
+  );
+  for (const row of rows) {
+    out[(entries[Number(row.i)] as [string, unknown])[0]] = String(row.v ?? '');
+  }
   return out;
 }
 

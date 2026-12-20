@@ -1,5 +1,6 @@
 // The figure and chart blocks: queries sent to the totals call, numbers from a fake `useTotals` in
 // the figure and in the chart's hidden table.
+import { readFileSync } from 'node:fs';
 import type { BlockNode } from '@erp/config';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -11,7 +12,8 @@ import {
 import { chartBlock } from '../../src/blocks/chart/definition.ts';
 import { chartData } from '../../src/blocks/chart/query.ts';
 import { figureBlock } from '../../src/blocks/figure/definition.ts';
-import { type Mounted, mount } from '../contract/helpers.tsx';
+import { formatNumber } from '../../src/fields/format.ts';
+import { i18n, type Mounted, mount } from '../contract/helpers.tsx';
 import { listRuntime, PRICE, QTY, STATUS, TYPE, wait } from '../list/helpers.tsx';
 
 const ID = '0190a2c4-0000-7000-8000-0000000000b1';
@@ -103,6 +105,61 @@ describe('figure block', () => {
     expect(view.host.querySelector('[data-slot="figure-value"]')?.textContent).toBe('1,234');
     expect(view.host.textContent).toContain('Quantity');
     expect(rt.totals[0]?.measures).toEqual([{ fn: 'sum', field: QTY }]);
+  });
+  describe('capped count', () => {
+    const capped = (extra: object = {}) => {
+      const rt = listRuntime();
+      rt.totalsState = {
+        status: 'success',
+        truncated: false,
+        error: null,
+        groups: [{ key: null, values: [10000] }],
+        ...extra,
+      };
+      return rt;
+    };
+    const value = () => view.host.querySelector('[data-slot="figure-value"]')?.textContent;
+    it('shows 10,000+ in English', async () => {
+      await show(
+        node('figure', { typeId: TYPE, measure: { fn: 'count' } }),
+        capped({ capped: true }),
+      );
+      expect(value()).toBe('10,000+');
+    });
+    it('shows the test language form in the test language', async () => {
+      const bundle = JSON.parse(readFileSync('packages/i18n/locales/ar-XB.json', 'utf8')) as {
+        records: unknown;
+      };
+      i18n.addResourceBundle('ar-XB', 'records', bundle.records, true, true);
+      await i18n.changeLanguage('ar-XB');
+      try {
+        await show(
+          node('figure', { typeId: TYPE, measure: { fn: 'count' } }),
+          capped({ capped: true }),
+        );
+        expect(value()).toBe(`⟦${formatNumber(10000, 'ar-XB')}+⟧`);
+      } finally {
+        await i18n.changeLanguage('en');
+      }
+    });
+    it('uses the compact format when the block asks for it', async () => {
+      await show(
+        node('figure', { typeId: TYPE, measure: { fn: 'count' }, format: 'compact' }),
+        capped({ capped: true }),
+      );
+      expect(value()).toBe('10K+');
+    });
+    it('shows a count without capped as before', async () => {
+      await show(node('figure', { typeId: TYPE, measure: { fn: 'count' } }), capped());
+      expect(value()).toBe('10,000');
+    });
+    it('never shows a sum with a plus', async () => {
+      await show(
+        node('figure', { typeId: TYPE, measure: { fn: 'sum', field: QTY } }),
+        capped({ capped: true }),
+      );
+      expect(value()).toBe('10,000');
+    });
   });
   it('shows one figure per currency', async () => {
     const rt = listRuntime();

@@ -1,0 +1,731 @@
+{
+  "now": "2026-12-11T10:00:00.000Z",
+  "today": "2026-12-11",
+  "timeZone": "UTC",
+  "logo": {
+    "mime": "image/png",
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAJUlEQVR4nGOQi1rwn5aYYdSCUQtGLRi1YNSCUQtGLRi1YGhYAABQibP9mcH3fgAAAABJRU5ErkJggg=="
+  },
+  "records": [
+    {
+      "id": "c0ffee02-0000-4000-8000-000000000001",
+      "typeId": "c0ffee00-0000-4000-8000-000000000001",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee01-0000-4000-8000-000000000001": "Harbour Office Fit-out",
+        "c0ffee01-0000-4000-8000-000000000002": "Supply and installation of desks, shelving and lighting for the new harbour office.",
+        "c0ffee01-0000-4000-8000-000000000003": 12,
+        "c0ffee01-0000-4000-8000-000000000004": {
+          "amount": 1999900,
+          "currency": "EUR"
+        },
+        "c0ffee01-0000-4000-8000-000000000005": "2026-12-31",
+        "c0ffee01-0000-4000-8000-000000000006": "2026-12-10T14:30:00.000Z",
+        "c0ffee01-0000-4000-8000-000000000007": true,
+        "c0ffee01-0000-4000-8000-000000000008": "open",
+        "c0ffee01-0000-4000-8000-000000000009": ["red", "blue"],
+        "c0ffee01-0000-4000-8000-000000000010": "c0ffee02-0000-4000-8000-000000000002",
+        "c0ffee01-0000-4000-8000-000000000011": "c0ffee03-0000-4000-8000-000000000001",
+        "c0ffee01-0000-4000-8000-000000000012": "dana@example.com",
+        "c0ffee01-0000-4000-8000-000000000013": "+49 30 1234567",
+        "c0ffee01-0000-4000-8000-000000000014": "https://example.com",
+        "c0ffee01-0000-4000-8000-000000000015": [
+          "c0ffee02-0000-4000-8000-000000000003",
+          "c0ffee02-0000-4000-8000-000000000002"
+        ],
+        "c0ffee01-0000-4000-8000-000000000016": [
+          "c0ffee06-0000-4000-8000-000000000001",
+          "c0ffee06-0000-4000-8000-000000000002"
+        ]
+      }
+    },
+    {
+      "id": "c0ffee02-0000-4000-8000-000000000002",
+      "typeId": "c0ffee00-0000-4000-8000-000000000001",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee01-0000-4000-8000-000000000001": "Harbour Campus"
+      }
+    },
+    {
+      "id": "c0ffee02-0000-4000-8000-000000000003",
+      "typeId": "c0ffee00-0000-4000-8000-000000000001",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee01-0000-4000-8000-000000000001": "Warehouse Annex"
+      }
+    }
+  ],
+  "labels": {
+    "c0ffee00-0000-4000-8000-000000000001": {
+      "c0ffee02-0000-4000-8000-000000000002": "Harbour Campus",
+      "c0ffee02-0000-4000-8000-000000000003": "Warehouse Annex",
+      "c0ffee02-0000-4000-8000-000000000001": "Harbour Office Fit-out"
+    }
+  },
+  "people": {
+    "c0ffee03-0000-4000-8000-000000000001": "Dana Smith"
+  },
+  "formulas": {
+    "x_title": {
+      "en": "Harbour Office Fit-out",
+      "ar": "تجهيز مكتب الميناء"
+    },
+    "x_title & \" / \" & x_status": {
+      "en": "Harbour Office Fit-out / Open",
+      "ar": "تجهيز مكتب الميناء / مفتوح"
+    },
+    "x_price * x_quantity": {
+      "money": {
+        "amount": 23998800,
+        "currency": "EUR"
+      }
+    },
+    "qr(x_title)": {
+      "en": "ITEM:Harbour Office Fit-out",
+      "ar": "ITEM:Harbour Office Fit-out"
+    }
+  },
+  "lines": [
+    {
+      "id": "c0ffee05-0000-4000-8000-000000000001",
+      "typeId": "c0ffee00-0000-4000-8000-000000000002",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee04-0000-4000-8000-000000000001": "c0ffee02-0000-4000-8000-000000000001",
+        "c0ffee04-0000-4000-8000-000000000002": "Consulting 1",
+        "c0ffee04-0000-4000-8000-000000000003": 1,
+        "c0ffee04-0000-4000-8000-000000000004": {
+          "amount": 1250,
+          "currency": "EUR"
+        }
+      },
+      "formulas": {
+        "x_qty * x_unit": {
+          "amount": 1250,
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "id": "c0ffee05-0000-4000-8000-000000000002",
+      "typeId": "c0ffee00-0000-4000-8000-000000000002",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee04-0000-4000-8000-000000000001": "c0ffee02-0000-4000-8000-000000000001",
+        "c0ffee04-0000-4000-8000-000000000002": "Hosting 2",
+        "c0ffee04-0000-4000-8000-000000000003": 2,
+        "c0ffee04-0000-4000-8000-000000000004": {
+          "amount": 1625,
+          "currency": "EUR"
+        }
+      },
+      "formulas": {
+        "x_qty * x_unit": {
+          "amount": 3250,
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "id": "c0ffee05-0000-4000-8000-000000000003",
+      "typeId": "c0ffee00-0000-4000-8000-000000000002",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee04-0000-4000-8000-000000000001": "c0ffee02-0000-4000-8000-000000000001",
+        "c0ffee04-0000-4000-8000-000000000002": "Support 3",
+        "c0ffee04-0000-4000-8000-000000000003": 3,
+        "c0ffee04-0000-4000-8000-000000000004": {
+          "amount": 2000,
+          "currency": "EUR"
+        }
+      },
+      "formulas": {
+        "x_qty * x_unit": {
+          "amount": 6000,
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "id": "c0ffee05-0000-4000-8000-000000000004",
+      "typeId": "c0ffee00-0000-4000-8000-000000000002",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee04-0000-4000-8000-000000000001": "c0ffee02-0000-4000-8000-000000000001",
+        "c0ffee04-0000-4000-8000-000000000002": "Licence 4",
+        "c0ffee04-0000-4000-8000-000000000003": 4,
+        "c0ffee04-0000-4000-8000-000000000004": {
+          "amount": 2375,
+          "currency": "EUR"
+        }
+      },
+      "formulas": {
+        "x_qty * x_unit": {
+          "amount": 9500,
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "id": "c0ffee05-0000-4000-8000-000000000005",
+      "typeId": "c0ffee00-0000-4000-8000-000000000002",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee04-0000-4000-8000-000000000001": "c0ffee02-0000-4000-8000-000000000001",
+        "c0ffee04-0000-4000-8000-000000000002": "Training 5",
+        "c0ffee04-0000-4000-8000-000000000003": 1,
+        "c0ffee04-0000-4000-8000-000000000004": {
+          "amount": 2750,
+          "currency": "USD"
+        }
+      },
+      "formulas": {
+        "x_qty * x_unit": {
+          "amount": 2750,
+          "currency": "USD"
+        }
+      }
+    },
+    {
+      "id": "c0ffee05-0000-4000-8000-000000000006",
+      "typeId": "c0ffee00-0000-4000-8000-000000000002",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee04-0000-4000-8000-000000000001": "c0ffee02-0000-4000-8000-000000000001",
+        "c0ffee04-0000-4000-8000-000000000002": "Consulting 6",
+        "c0ffee04-0000-4000-8000-000000000003": 2,
+        "c0ffee04-0000-4000-8000-000000000004": {
+          "amount": 3125,
+          "currency": "EUR"
+        }
+      },
+      "formulas": {
+        "x_qty * x_unit": {
+          "amount": 6250,
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "id": "c0ffee05-0000-4000-8000-000000000007",
+      "typeId": "c0ffee00-0000-4000-8000-000000000002",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee04-0000-4000-8000-000000000001": "c0ffee02-0000-4000-8000-000000000001",
+        "c0ffee04-0000-4000-8000-000000000002": "Hosting 7",
+        "c0ffee04-0000-4000-8000-000000000003": 3,
+        "c0ffee04-0000-4000-8000-000000000004": {
+          "amount": 3500,
+          "currency": "EUR"
+        }
+      },
+      "formulas": {
+        "x_qty * x_unit": {
+          "amount": 10500,
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "id": "c0ffee05-0000-4000-8000-000000000008",
+      "typeId": "c0ffee00-0000-4000-8000-000000000002",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee04-0000-4000-8000-000000000001": "c0ffee02-0000-4000-8000-000000000001",
+        "c0ffee04-0000-4000-8000-000000000002": "Support 8",
+        "c0ffee04-0000-4000-8000-000000000003": 4,
+        "c0ffee04-0000-4000-8000-000000000004": {
+          "amount": 3875,
+          "currency": "EUR"
+        }
+      },
+      "formulas": {
+        "x_qty * x_unit": {
+          "amount": 15500,
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "id": "c0ffee05-0000-4000-8000-000000000009",
+      "typeId": "c0ffee00-0000-4000-8000-000000000002",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee04-0000-4000-8000-000000000001": "c0ffee02-0000-4000-8000-000000000001",
+        "c0ffee04-0000-4000-8000-000000000002": "Licence 9",
+        "c0ffee04-0000-4000-8000-000000000003": 1,
+        "c0ffee04-0000-4000-8000-000000000004": {
+          "amount": 4250,
+          "currency": "EUR"
+        }
+      },
+      "formulas": {
+        "x_qty * x_unit": {
+          "amount": 4250,
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "id": "c0ffee05-0000-4000-8000-000000000010",
+      "typeId": "c0ffee00-0000-4000-8000-000000000002",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee04-0000-4000-8000-000000000001": "c0ffee02-0000-4000-8000-000000000001",
+        "c0ffee04-0000-4000-8000-000000000002": "Training 10",
+        "c0ffee04-0000-4000-8000-000000000003": 2,
+        "c0ffee04-0000-4000-8000-000000000004": {
+          "amount": 4625,
+          "currency": "USD"
+        }
+      },
+      "formulas": {
+        "x_qty * x_unit": {
+          "amount": 9250,
+          "currency": "USD"
+        }
+      }
+    },
+    {
+      "id": "c0ffee05-0000-4000-8000-000000000011",
+      "typeId": "c0ffee00-0000-4000-8000-000000000002",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee04-0000-4000-8000-000000000001": "c0ffee02-0000-4000-8000-000000000001",
+        "c0ffee04-0000-4000-8000-000000000002": "Consulting 11",
+        "c0ffee04-0000-4000-8000-000000000003": 3,
+        "c0ffee04-0000-4000-8000-000000000004": {
+          "amount": 5000,
+          "currency": "EUR"
+        }
+      },
+      "formulas": {
+        "x_qty * x_unit": {
+          "amount": 15000,
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "id": "c0ffee05-0000-4000-8000-000000000012",
+      "typeId": "c0ffee00-0000-4000-8000-000000000002",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee04-0000-4000-8000-000000000001": "c0ffee02-0000-4000-8000-000000000001",
+        "c0ffee04-0000-4000-8000-000000000002": "Hosting 12",
+        "c0ffee04-0000-4000-8000-000000000003": 4,
+        "c0ffee04-0000-4000-8000-000000000004": {
+          "amount": 5375,
+          "currency": "EUR"
+        }
+      },
+      "formulas": {
+        "x_qty * x_unit": {
+          "amount": 21500,
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "id": "c0ffee05-0000-4000-8000-000000000013",
+      "typeId": "c0ffee00-0000-4000-8000-000000000002",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee04-0000-4000-8000-000000000001": "c0ffee02-0000-4000-8000-000000000001",
+        "c0ffee04-0000-4000-8000-000000000002": "Support 13",
+        "c0ffee04-0000-4000-8000-000000000003": 1,
+        "c0ffee04-0000-4000-8000-000000000004": {
+          "amount": 5750,
+          "currency": "EUR"
+        }
+      },
+      "formulas": {
+        "x_qty * x_unit": {
+          "amount": 5750,
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "id": "c0ffee05-0000-4000-8000-000000000014",
+      "typeId": "c0ffee00-0000-4000-8000-000000000002",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee04-0000-4000-8000-000000000001": "c0ffee02-0000-4000-8000-000000000001",
+        "c0ffee04-0000-4000-8000-000000000002": "Licence 14",
+        "c0ffee04-0000-4000-8000-000000000003": 2,
+        "c0ffee04-0000-4000-8000-000000000004": {
+          "amount": 6125,
+          "currency": "EUR"
+        }
+      },
+      "formulas": {
+        "x_qty * x_unit": {
+          "amount": 12250,
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "id": "c0ffee05-0000-4000-8000-000000000015",
+      "typeId": "c0ffee00-0000-4000-8000-000000000002",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee04-0000-4000-8000-000000000001": "c0ffee02-0000-4000-8000-000000000001",
+        "c0ffee04-0000-4000-8000-000000000002": "Training 15",
+        "c0ffee04-0000-4000-8000-000000000003": 3,
+        "c0ffee04-0000-4000-8000-000000000004": {
+          "amount": 6500,
+          "currency": "USD"
+        }
+      },
+      "formulas": {
+        "x_qty * x_unit": {
+          "amount": 19500,
+          "currency": "USD"
+        }
+      }
+    },
+    {
+      "id": "c0ffee05-0000-4000-8000-000000000016",
+      "typeId": "c0ffee00-0000-4000-8000-000000000002",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee04-0000-4000-8000-000000000001": "c0ffee02-0000-4000-8000-000000000001",
+        "c0ffee04-0000-4000-8000-000000000002": "Consulting 16",
+        "c0ffee04-0000-4000-8000-000000000003": 4,
+        "c0ffee04-0000-4000-8000-000000000004": {
+          "amount": 6875,
+          "currency": "EUR"
+        }
+      },
+      "formulas": {
+        "x_qty * x_unit": {
+          "amount": 27500,
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "id": "c0ffee05-0000-4000-8000-000000000017",
+      "typeId": "c0ffee00-0000-4000-8000-000000000002",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee04-0000-4000-8000-000000000001": "c0ffee02-0000-4000-8000-000000000001",
+        "c0ffee04-0000-4000-8000-000000000002": "Hosting 17",
+        "c0ffee04-0000-4000-8000-000000000003": 1,
+        "c0ffee04-0000-4000-8000-000000000004": {
+          "amount": 7250,
+          "currency": "EUR"
+        }
+      },
+      "formulas": {
+        "x_qty * x_unit": {
+          "amount": 7250,
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "id": "c0ffee05-0000-4000-8000-000000000018",
+      "typeId": "c0ffee00-0000-4000-8000-000000000002",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee04-0000-4000-8000-000000000001": "c0ffee02-0000-4000-8000-000000000001",
+        "c0ffee04-0000-4000-8000-000000000002": "Support 18",
+        "c0ffee04-0000-4000-8000-000000000003": 2,
+        "c0ffee04-0000-4000-8000-000000000004": {
+          "amount": 7625,
+          "currency": "EUR"
+        }
+      },
+      "formulas": {
+        "x_qty * x_unit": {
+          "amount": 15250,
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "id": "c0ffee05-0000-4000-8000-000000000019",
+      "typeId": "c0ffee00-0000-4000-8000-000000000002",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee04-0000-4000-8000-000000000001": "c0ffee02-0000-4000-8000-000000000001",
+        "c0ffee04-0000-4000-8000-000000000002": "Licence 19",
+        "c0ffee04-0000-4000-8000-000000000003": 3,
+        "c0ffee04-0000-4000-8000-000000000004": {
+          "amount": 8000,
+          "currency": "EUR"
+        }
+      },
+      "formulas": {
+        "x_qty * x_unit": {
+          "amount": 24000,
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "id": "c0ffee05-0000-4000-8000-000000000020",
+      "typeId": "c0ffee00-0000-4000-8000-000000000002",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee04-0000-4000-8000-000000000001": "c0ffee02-0000-4000-8000-000000000001",
+        "c0ffee04-0000-4000-8000-000000000002": "Training 20",
+        "c0ffee04-0000-4000-8000-000000000003": 4,
+        "c0ffee04-0000-4000-8000-000000000004": {
+          "amount": 8375,
+          "currency": "USD"
+        }
+      },
+      "formulas": {
+        "x_qty * x_unit": {
+          "amount": 33500,
+          "currency": "USD"
+        }
+      }
+    },
+    {
+      "id": "c0ffee05-0000-4000-8000-000000000021",
+      "typeId": "c0ffee00-0000-4000-8000-000000000002",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee04-0000-4000-8000-000000000001": "c0ffee02-0000-4000-8000-000000000001",
+        "c0ffee04-0000-4000-8000-000000000002": "Consulting 21",
+        "c0ffee04-0000-4000-8000-000000000003": 1,
+        "c0ffee04-0000-4000-8000-000000000004": {
+          "amount": 8750,
+          "currency": "EUR"
+        }
+      },
+      "formulas": {
+        "x_qty * x_unit": {
+          "amount": 8750,
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "id": "c0ffee05-0000-4000-8000-000000000022",
+      "typeId": "c0ffee00-0000-4000-8000-000000000002",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee04-0000-4000-8000-000000000001": "c0ffee02-0000-4000-8000-000000000001",
+        "c0ffee04-0000-4000-8000-000000000002": "Hosting 22",
+        "c0ffee04-0000-4000-8000-000000000003": 2,
+        "c0ffee04-0000-4000-8000-000000000004": {
+          "amount": 9125,
+          "currency": "EUR"
+        }
+      },
+      "formulas": {
+        "x_qty * x_unit": {
+          "amount": 18250,
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "id": "c0ffee05-0000-4000-8000-000000000023",
+      "typeId": "c0ffee00-0000-4000-8000-000000000002",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee04-0000-4000-8000-000000000001": "c0ffee02-0000-4000-8000-000000000001",
+        "c0ffee04-0000-4000-8000-000000000002": "Support 23",
+        "c0ffee04-0000-4000-8000-000000000003": 3,
+        "c0ffee04-0000-4000-8000-000000000004": {
+          "amount": 9500,
+          "currency": "EUR"
+        }
+      },
+      "formulas": {
+        "x_qty * x_unit": {
+          "amount": 28500,
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "id": "c0ffee05-0000-4000-8000-000000000024",
+      "typeId": "c0ffee00-0000-4000-8000-000000000002",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee04-0000-4000-8000-000000000001": "c0ffee02-0000-4000-8000-000000000001",
+        "c0ffee04-0000-4000-8000-000000000002": "Licence 24",
+        "c0ffee04-0000-4000-8000-000000000003": 4,
+        "c0ffee04-0000-4000-8000-000000000004": {
+          "amount": 9875,
+          "currency": "EUR"
+        }
+      },
+      "formulas": {
+        "x_qty * x_unit": {
+          "amount": 39500,
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "id": "c0ffee05-0000-4000-8000-000000000025",
+      "typeId": "c0ffee00-0000-4000-8000-000000000002",
+      "ownerId": null,
+      "createdAt": "2026-12-01T09:00:00.000Z",
+      "createdBy": null,
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "updatedBy": null,
+      "version": 1,
+      "values": {
+        "c0ffee04-0000-4000-8000-000000000001": "c0ffee02-0000-4000-8000-000000000001",
+        "c0ffee04-0000-4000-8000-000000000002": "Training 25",
+        "c0ffee04-0000-4000-8000-000000000003": 1,
+        "c0ffee04-0000-4000-8000-000000000004": {
+          "amount": 10250,
+          "currency": "USD"
+        }
+      },
+      "formulas": {
+        "x_qty * x_unit": {
+          "amount": 10250,
+          "currency": "USD"
+        }
+      }
+    }
+  ]
+}

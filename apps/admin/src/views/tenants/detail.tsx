@@ -22,7 +22,7 @@ type Tab = (typeof TABS)[number];
 export function TenantPage({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation('admin');
   const me = useQuery(meQuery());
-  const tenant = useQuery(tenantQuery(tenantId));
+  const tenant = useQuery({ ...tenantQuery(tenantId), refetchOnMount: false, retryOnMount: false });
   const [tab, setTab] = useState<Tab>('overview');
   const data = tenant.data;
   if (tenant.isError) {

@@ -1,0 +1,8 @@
+// expect: eval_not_allowed line 7 column 26
+import type { Json, ScriptContext } from '@erp/script-sdk';
+
+// Ünïcödé, 日本語 and 🎉 before the error: positions count bytes in swc, characters here.
+export default async (ctx: ScriptContext): Promise<Json> => {
+  const label = 'ü 日本 🎉';
+  return { label, value: (label, eval)(String(ctx.input)) };
+};

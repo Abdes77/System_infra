@@ -107,6 +107,16 @@ export function formatDateTime(iso: string, lang: string): string {
   );
 }
 
+/** The `records` catalog key of "n files": `field.files_one` for one file, else `field.files_other`. */
+export function filesKey(count: number): string {
+  return count === 1 ? 'field.files_one' : 'field.files_other';
+}
+
+/** The catalog text of a number of files (an `attachment` value) with its `{{count}}` filled in. */
+export function filesText(template: string, count: number, lang: string): string {
+  return template.replace('{{count}}', formatNumber(count, lang));
+}
+
 export function sameValue(a: StoredValue | null | undefined, b: StoredValue | null | undefined) {
   return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 }

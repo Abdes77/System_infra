@@ -22,6 +22,9 @@ const TYPES: Record<FieldTypeKey, string[]> = {
   email: ['text', 'text', TEXT, 'sg'],
   phone: ['text', 'text', TEXT, 'sg'],
   url: ['text', 'text', TEXT, 'sg'],
+  multiReference: ['jsonb', 'multiChoice', 'hasAny hasAll', ''],
+  attachment: ['jsonb', 'multiChoice', 'hasAny hasAll', ''],
+  orgUnit: ['uuid', 'id', 'eq ne in', 'g'],
 };
 
 const ID = '018f3c00-0000-7000-8000-00000000000a';

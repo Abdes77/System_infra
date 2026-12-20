@@ -2,6 +2,7 @@
 // language and in the test language. See e2e/a11y/scan.ts.
 import { expect, test } from '@playwright/test';
 import { movePastDueBack, subscriptionIdOf } from '../db';
+import { ACME as DEVICE_HOST, setDeviceCopy } from '../device/helpers';
 import { call, signIn, tenantHost, unique } from '../helpers';
 import { emailedCode, signInOnPage } from '../ui';
 import { scanBoth } from './scan';
@@ -134,6 +135,20 @@ test("the builder's page editor, roles editor and version history", async ({ pag
     page.locator('[data-slot="version-row"], [data-slot="versions-none"]').first(),
   ).toBeVisible();
   await scanBoth(page, 'version history');
+});
+
+test('the settings page "Data on devices"', async ({ page }) => {
+  test.setTimeout(180_000);
+  await setDeviceCopy([DEVICE_HOST], true);
+  try {
+    await signIn(page, 'admin@acme.test', ACME);
+    await page.goto(`http://${ACME}/settings/device`);
+    await expect(page.getByRole('heading', { name: 'Data on devices', level: 1 })).toBeVisible();
+    await expect(page.getByRole('radio', { name: 'Keep nothing on devices' })).toBeVisible();
+    await scanBoth(page, 'data on devices');
+  } finally {
+    await setDeviceCopy([DEVICE_HOST], false);
+  }
 });
 
 test('a read-only workspace with its banner, and the payment page of a shut one', async ({

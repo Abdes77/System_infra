@@ -1,0 +1,68 @@
+{
+ "step": "TK3S03",
+ "n": 5,
+ "treeKey": "78a41e89b0e4746c7be05d8b4b42c9ec5f3d09f2a6812ce4957ae7edc0d50540",
+ "inARow": 5,
+ "runs": [
+  {
+   "started": "2026-12-10T20:40:27.660Z",
+   "loadavg": 1.9,
+   "autovacuum": 0,
+   "before": true,
+   "after": true,
+   "listP95Ms": 35.1,
+   "totalMs": 653.2,
+   "conditionApplied": true,
+   "met": true,
+   "ok": true
+  },
+  {
+   "started": "2026-12-10T20:40:50.713Z",
+   "loadavg": 1.88,
+   "autovacuum": 0,
+   "before": true,
+   "after": true,
+   "listP95Ms": 34.3,
+   "totalMs": 641.5,
+   "conditionApplied": true,
+   "met": true,
+   "ok": true
+  },
+  {
+   "started": "2026-12-10T20:41:14.139Z",
+   "loadavg": 1.76,
+   "autovacuum": 0,
+   "before": true,
+   "after": true,
+   "listP95Ms": 38.1,
+   "totalMs": 662.4,
+   "conditionApplied": true,
+   "met": true,
+   "ok": true
+  },
+  {
+   "started": "2026-12-10T20:41:46.977Z",
+   "loadavg": 1.76,
+   "autovacuum": 0,
+   "before": true,
+   "after": true,
+   "listP95Ms": 33.8,
+   "totalMs": 681.7,
+   "conditionApplied": true,
+   "met": true,
+   "ok": true
+  },
+  {
+   "started": "2026-12-10T20:42:09.986Z",
+   "loadavg": 1.92,
+   "autovacuum": 0,
+   "before": true,
+   "after": true,
+   "listP95Ms": 32.5,
+   "totalMs": 645.3,
+   "conditionApplied": true,
+   "met": true,
+   "ok": true
+  }
+ ]
+}

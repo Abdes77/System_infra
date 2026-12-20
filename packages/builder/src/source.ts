@@ -71,6 +71,10 @@ export interface DraftSource {
    * objects start with; a template's keys never do (configuration.md §1.4), so its source says ''.
    */
   keyPrefix?: string;
+  /** The draft already loaded (a route loader's): the store starts ready with it, loading nothing. */
+  initial?: DraftState;
+  /** The error of a load already made: the store starts failed with it, loading nothing. */
+  initialError?: string;
   load(): Promise<DraftState>;
   /** Applies the operations to the state; resolves to the state after them. */
   apply(state: DraftState, ops: DraftOp[]): Promise<DraftState>;

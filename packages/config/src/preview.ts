@@ -1,11 +1,14 @@
 // The tenant document of a preview for a user who may not publish (configuration.md §8.3, design
 // part 4, 2.9): the published document with the draft's pages, navigation items and theme laid
-// over it. Roles, record types and fields stay the published ones, so nothing unpublished can
-// widen what the user may read or write. Pure and browser-safe; no argument is changed.
+// over it. Roles, record types, fields and workflows stay the published ones, so nothing
+// unpublished can widen what the user may read or write. Pure and browser-safe; no argument is changed.
 import type { ConfigDoc, ConfigObject, ObjectKind } from './contract.ts';
 import { byCodeUnit } from './format/issues.ts';
 
-/** The kinds a preview takes from the draft; every other kind of `OBJECT_KINDS` is published. */
+/**
+ * The kinds a preview takes from the draft; every other kind of `OBJECT_KINDS` is published. A
+ * workflow (part 8) is never taken from the draft: a preview runs no unpublished automation.
+ */
 export const PREVIEW_DRAFT_KINDS: readonly ObjectKind[] = ['page', 'nav_item', 'theme'];
 
 const fromDraft = (entry: ConfigObject | undefined): boolean =>

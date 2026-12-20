@@ -47,6 +47,8 @@ const KEY: Record<ObjectKind, string> = {
   page: 'start',
   role: 'agent',
   theme: 'theme',
+  workflow: 'follow_up',
+  view: 'open_tickets',
 };
 
 const layer = (kind: ObjectKind, version: number, body: Obj | null): ConfigLayer => ({

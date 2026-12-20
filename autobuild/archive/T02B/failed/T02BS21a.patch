@@ -1,0 +1,324 @@
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index dd332d6d..ac94e930 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -31,12 +31,12 @@
+   },
+   "K6": {
+     "value": {
+-      "navP95Ms": 69.7,
+-      "shellKb": 271.56
++      "navP95Ms": 44.1,
++      "shellKb": 271.64
+     },
+     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
+     "pass": true,
+-    "detail": "navigation p95 69.7 ms (visited 29.7 ms over 60, hovered 69.7 ms over 20, 7 pages); shell 271.56 kB gzip (production build)"
++    "detail": "navigation p95 44.1 ms (visited 44.1 ms over 60, hovered 39.7 ms over 20, 7 pages); shell 271.64 kB gzip (production build)"
+   },
+   "K7": {
+     "value": 100,
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index 082a8eae..d868632b 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -277,3 +277,17 @@ fails unless this table has a row for that KPI.
+ | 2026-12-10 | T02BS19 | KS4 | split: 0 fields p50 12 ms / p95 16.7 ms; 3 fields p50 12.5 ms / p95 18.7 ms; 6 fields p50 11.6 ms / p95 16.6 ms | recorded, no target |
+ | 2026-12-10 | T02BS19 | KS4 | legacy: 0 fields p50 6.8 ms / p95 10.2 ms; 3 fields p50 8.7 ms / p95 11.5 ms; 6 fields p50 7.3 ms / p95 10.6 ms | recorded, no target |
+ | 2026-12-10 | T02BS19 | KS4 | split: 0 fields p50 11.4 ms / p95 14.2 ms; 3 fields p50 11.7 ms / p95 15.9 ms; 6 fields p50 15.6 ms / p95 21.3 ms | recorded, no target |
++| 2026-12-10 | T02BS21a-main | K6 | navigation p95 55.5 ms; shell 294.13 kB gzip | target met; visited p95 55.5 ms, hovered p95 52.1 ms; browser test e2e/perf/navigation.spec.ts; main c7b99318 |
++| 2026-12-10 | T02BS21a-branch | K6 | navigation p95 117.6 ms; shell 271.59 kB gzip | target met; visited p95 45.7 ms, hovered p95 117.6 ms; browser test e2e/perf/navigation.spec.ts |
++| 2026-12-10 | T02BS21a-main | K6 | navigation p95 46.1 ms; shell 294.13 kB gzip | target met; visited p95 46.1 ms, hovered p95 44.1 ms; browser test e2e/perf/navigation.spec.ts; main c7b99318 |
++| 2026-12-10 | T02BS21a-branch | K6 | navigation p95 91.7 ms; shell 271.58 kB gzip | target met; visited p95 45.2 ms, hovered p95 91.7 ms; browser test e2e/perf/navigation.spec.ts |
++| 2026-12-10 | T02BS21a-main | K6 | navigation p95 49.9 ms; shell 294.13 kB gzip | target met; visited p95 45.9 ms, hovered p95 49.9 ms; browser test e2e/perf/navigation.spec.ts; main c7b99318 |
++| 2026-12-10 | T02BS21a-branch | K6 | navigation p95 101.2 ms; shell 271.59 kB gzip | target met; visited p95 44.5 ms, hovered p95 101.2 ms; browser test e2e/perf/navigation.spec.ts |
++| 2026-12-10 | T02BS21a-main | K6 | navigation p95 44.4 ms; shell 294.13 kB gzip | target met; visited p95 44.4 ms, hovered p95 40.4 ms; browser test e2e/perf/navigation.spec.ts; main c7b99318 |
++| 2026-12-10 | T02BS21a-branch | K6 | navigation p95 43.9 ms; shell 271.64 kB gzip | target met; visited p95 43.9 ms, hovered p95 37.4 ms; browser test e2e/perf/navigation.spec.ts |
++| 2026-12-10 | T02BS21a-main | K6 | navigation p95 44.6 ms; shell 294.13 kB gzip | target met; visited p95 44.6 ms, hovered p95 39.2 ms; browser test e2e/perf/navigation.spec.ts; main c7b99318 |
++| 2026-12-10 | T02BS21a-branch | K6 | navigation p95 43.5 ms; shell 271.65 kB gzip | target met; visited p95 43.5 ms, hovered p95 33.2 ms; browser test e2e/perf/navigation.spec.ts |
++| 2026-12-10 | T02BS21a-main | K6 | navigation p95 49.4 ms; shell 294.13 kB gzip | target met; visited p95 39.2 ms, hovered p95 49.4 ms; browser test e2e/perf/navigation.spec.ts; main c7b99318 |
++| 2026-12-10 | T02BS21a-branch | K6 | navigation p95 44.4 ms; shell 271.64 kB gzip | target met; visited p95 44.4 ms, hovered p95 35.1 ms; browser test e2e/perf/navigation.spec.ts |
++| 2026-12-10 | T02BS21a-gate | K6 | navigation p95 44.5 ms; shell 271.64 kB gzip | target met; visited p95 37.2 ms, hovered p95 44.5 ms; browser test e2e/perf/navigation.spec.ts |
++| 2026-12-10 | T02BS21a-gate | K6 | navigation p95 44.1 ms; shell 271.64 kB gzip | target met; visited p95 44.1 ms, hovered p95 39.7 ms; browser test e2e/perf/navigation.spec.ts |
+diff --git a/packages/blocks/src/blocks/list/Component.tsx b/packages/blocks/src/blocks/list/Component.tsx
+index 2155e1c2..a29a8028 100644
+--- a/packages/blocks/src/blocks/list/Component.tsx
++++ b/packages/blocks/src/blocks/list/Component.tsx
+@@ -29,6 +29,7 @@ import {
+   fieldOf,
+   filterableFields,
+   isSortable,
++  knownSort,
+   type ListField,
+   nextSort,
+   totalsQuery,
+@@ -97,8 +98,7 @@ function ListView({
+     [settings.columns, type],
+   );
+   const sort: RecordSort[] = useMemo(
+-    () =>
+-      userSort ? [userSort] : settings.sort.filter((s) => fieldOf(type, s.field) !== undefined),
++    () => (userSort ? [userSort] : knownSort(type, settings.sort)),
+     [userSort, settings.sort, type],
+   );
+   const filter = andExpr(bindScope(settings.filter, scope), userFilter);
+diff --git a/packages/blocks/src/blocks/list/query.ts b/packages/blocks/src/blocks/list/query.ts
+index 226fbc01..6bf1d120 100644
+--- a/packages/blocks/src/blocks/list/query.ts
++++ b/packages/blocks/src/blocks/list/query.ts
+@@ -34,6 +34,16 @@ export function filterableFields(type: ResolvedRecordType): ListField[] {
+   return type.fields.map((f) => ({ ref: f.id, system: false, name: f.name, field: f }));
+ }
+ 
++/**
++ * The sort a list asks the record store for: the entries whose field the type has, in their
++ * order. A stored sort may name a field that is gone, one hidden from the user, or no field at
++ * all; the record store refuses a sort on a field it does not know. The list block reads with
++ * this sort and the prefetch of a page (`@erp/runtime`) warms the same query, so both use it.
++ */
++export function knownSort(type: ResolvedRecordType, sort: readonly RecordSort[]): RecordSort[] {
++  return sort.filter((s) => fieldOf(type, s.field) !== undefined);
++}
++
+ export function isSortable(field: ListField): boolean {
+   return field.ref === 'id' || FIELD_TYPES[field.field.type].sortable;
+ }
+diff --git a/packages/blocks/src/index.ts b/packages/blocks/src/index.ts
+index bf0c3780..01b3643d 100644
+--- a/packages/blocks/src/index.ts
++++ b/packages/blocks/src/index.ts
+@@ -8,6 +8,7 @@ export {
+   type PlaceholderReason,
+   preloadBlock,
+ } from './Boundary.tsx';
++export { knownSort } from './blocks/list/query.ts';
+ export * from './contract.ts';
+ export * from './fields/index.ts';
+ export * from './hooks.ts';
+diff --git a/packages/blocks/test/list/component.test.tsx b/packages/blocks/test/list/component.test.tsx
+index ab98c2d2..94073f81 100644
+--- a/packages/blocks/test/list/component.test.tsx
++++ b/packages/blocks/test/list/component.test.tsx
+@@ -96,6 +96,21 @@ describe('list block', () => {
+     expect(q(`th[data-column="${QTY}"]`)?.getAttribute('aria-sort')).toBe('ascending');
+   });
+ 
++  it('asks without a stored sort on a field the type does not have', async () => {
++    // `created_at` is no field (the system field is `createdAt`) and `secret` is hidden from the
++    // user: the record store would refuse either.
++    await show({
++      ...settings,
++      sort: [
++        { field: 'created_at', dir: 'desc' },
++        { field: SECRET, dir: 'asc' },
++        { field: QTY, dir: 'desc' },
++      ],
++    });
++    expect(lastRecords()?.sort).toEqual([{ field: QTY, dir: 'desc' }]);
++    expect(all('tbody tr')).toHaveLength(3);
++  });
++
+   it('sorts on the server by a click on a column header', async () => {
+     await show();
+     await click(q(`th[data-column="${QTY}"] button`));
+diff --git a/packages/blocks/test/list/definition.test.ts b/packages/blocks/test/list/definition.test.ts
+index 40118384..f57704fc 100644
+--- a/packages/blocks/test/list/definition.test.ts
++++ b/packages/blocks/test/list/definition.test.ts
+@@ -10,8 +10,15 @@ import {
+   settingsJsonSchema,
+ } from '../../src';
+ import { listBlock } from '../../src/blocks/list/definition.ts';
+-import { andExpr, bindScope, fieldOf, nextSort, totalsQuery } from '../../src/blocks/list/query.ts';
+-import { itemType, PRICE, QTY, STATUS, TITLE, TYPE } from './helpers.tsx';
++import {
++  andExpr,
++  bindScope,
++  fieldOf,
++  knownSort,
++  nextSort,
++  totalsQuery,
++} from '../../src/blocks/list/query.ts';
++import { itemType, PRICE, QTY, SECRET, STATUS, TITLE, TYPE } from './helpers.tsx';
+ 
+ const minimal = { typeId: TYPE, columns: [{ field: TITLE }] };
+ const scope = { user: { id: null }, now: '2030-01-01T00:00:00.000Z' };
+@@ -162,6 +169,22 @@ describe('list block queries', () => {
+     expect(nextSort([{ field: QTY, dir: 'desc' }], TITLE)).toEqual({ field: TITLE, dir: 'asc' });
+   });
+ 
++  it('keeps of a stored sort only the fields the type has, in their order', () => {
++    const type = itemType();
++    expect(
++      knownSort(type, [
++        { field: 'created_at', dir: 'desc' },
++        { field: QTY, dir: 'asc' },
++        { field: SECRET, dir: 'asc' },
++        { field: 'createdAt', dir: 'desc' },
++      ]),
++    ).toEqual([
++      { field: QTY, dir: 'asc' },
++      { field: 'createdAt', dir: 'desc' },
++    ]);
++    expect(knownSort(type, [])).toEqual([]);
++  });
++
+   it('totals only what the store can total and skips hidden fields', () => {
+     const type = itemType();
+     const cols = [
+diff --git a/packages/runtime/src/nav/prefetch.ts b/packages/runtime/src/nav/prefetch.ts
+index cc08f756..5b0c8386 100644
+--- a/packages/runtime/src/nav/prefetch.ts
++++ b/packages/runtime/src/nav/prefetch.ts
+@@ -1,8 +1,10 @@
+ // Prefetch of a page: when its navigation item is hovered or focused, the chunks of its blocks
+ // are loaded and the data they declare (`BlockDefinition.data`) is read into the query cache
+ // under the keys the data hooks use, so that a click shows the page at once. A prefetch only
+-// warms the cache: it never throws, and a failed read is simply read again by the block.
+-import { type BlockNode, type DataNeed, migrateNode, preloadBlock } from '@erp/blocks';
++// warms the cache: it never throws, and a failed read is simply read again by the block. A list
++// is read with the sort the list block reads it with (`knownSort`): a sort on a field the user's
++// record type does not have is refused by the record store, and would warm a key no block reads.
++import { type BlockNode, type DataNeed, knownSort, migrateNode, preloadBlock } from '@erp/blocks';
+ import type { QueryClient } from '@tanstack/react-query';
+ import { ME_KEY } from '../data/keys.ts';
+ import { listOptions, recordOptions, totalsOptions } from '../data/queries.ts';
+@@ -28,7 +30,10 @@ function prefetchNeed(rt: RuntimeShared, client: QueryClient, tenantId: string,
+   const staleTime = PREFETCH_STALE_MS;
+   switch (need.kind) {
+     case 'list': {
+-      const { source: _s, kind: _k, ...query } = need;
++      const { source: _s, kind: _k, ...declared } = need;
++      const type = rt.config.recordTypes.find((t) => t.id === declared.typeId);
++      const query =
++        type && declared.sort ? { ...declared, sort: knownSort(type, declared.sort) } : declared;
+       void client
+         .prefetchInfiniteQuery({ ...listOptions(rt.api, tenantId, query), staleTime })
+         .catch(ignore);
+diff --git a/packages/runtime/test/render/prefetch.test.tsx b/packages/runtime/test/render/prefetch.test.tsx
+index 38d76157..1bf53ce2 100644
+--- a/packages/runtime/test/render/prefetch.test.tsx
++++ b/packages/runtime/test/render/prefetch.test.tsx
+@@ -1,9 +1,10 @@
+-import { type BlockDefinition, createRegistry } from '@erp/blocks';
++import { type BlockDefinition, createRegistry, registerStandardBlocks } from '@erp/blocks';
++import type { ResolvedRecordType } from '@erp/config';
+ import { act } from 'react';
+ import { afterEach, describe, expect, it, vi } from 'vitest';
+ import { z } from 'zod';
+ import { PageView, RuntimeShell } from '../../src/index.ts';
+-import { fakeApi } from '../data/helpers.tsx';
++import { fakeApi, row } from '../data/helpers.tsx';
+ import { config, h1, type MountedApp, mountApp, nav, node, page, settle } from './helpers.tsx';
+ 
+ let app: MountedApp | undefined;
+@@ -113,3 +114,109 @@ describe('prefetch of a page from its navigation item', () => {
+     expect(api.list).not.toHaveBeenCalled();
+   });
+ });
++
++// The standard list block on a page whose stored sort names a field the record type does not have
++// (the CRM template's Notes page sorts by `created_at`; the system field is `createdAt`).
++describe('prefetch of a page with a list whose stored sort names an unknown field', () => {
++  const TYPE = '0190a2c4-0000-7000-8000-000000000001';
++  const TITLE = '0190a2c4-0000-7000-8000-000000000011';
++  const noteType = {
++    id: TYPE,
++    key: 'x_note',
++    name: { en: 'Note' },
++    pluralName: { en: 'Notes' },
++    storage: 'json',
++    labelFieldId: TITLE,
++    fields: [
++      {
++        id: TITLE,
++        key: 'x_title',
++        typeId: TYPE,
++        type: 'text',
++        name: { en: 'Title' },
++        order: 10,
++        readonly: false,
++      },
++    ],
++    access: {
++      read: { allow: true },
++      create: { allow: false },
++      update: { allow: false },
++      delete: { allow: false },
++    },
++  } as unknown as ResolvedRecordType;
++  const noteRow = (n: number) => ({ ...row(`n${n}`, { [TITLE]: `Note ${n}` }), typeId: TYPE });
++  const list = (sort: unknown[]) =>
++    node('list', { typeId: TYPE, columns: [{ field: TITLE }], sort, pageSize: 25 });
++
++  async function mountNotes(sort: unknown[]) {
++    const api = fakeApi([noteRow(1), noteRow(2)]);
++    const registry = createRegistry();
++    registerStandardBlocks(registry);
++    registry.register(rowsBlock);
++    const cfg = {
++      ...config(
++        [page('notes', 'Notes', list(sort)), page('other', 'Other', node('rows'))],
++        [nav('i-notes', 'Notes', 'notes'), nav('i-other', 'Other', 'other')],
++      ),
++      recordTypes: [noteType],
++    };
++    app = await mountApp(cfg, '/p/other', {
++      api: api.api,
++      registry,
++      children: (
++        <RuntimeShell
++          user={{ name: 'Ada' }}
++          toggleLabel="Toggle"
++          sidebarTitle="Sidebar"
++          sidebarDescription="Mobile sidebar"
++          closeLabel="Close"
++        >
++          <PageView />
++        </RuntimeShell>
++      ),
++    });
++    api.list.mockClear();
++    return api;
++  }
++
++  const hover = async () => {
++    await act(async () => {
++      link('/p/notes')?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
++    });
++    await settle();
++  };
++
++  it('reads the list with the sort the list block asks with, so the click shows it from the cache', async () => {
++    const api = await mountNotes([
++      { field: 'created_at', dir: 'desc' },
++      { field: TITLE, dir: 'asc' },
++    ]);
++    await hover();
++    const asked = { typeId: TYPE, sort: [{ field: TITLE, dir: 'asc' }], limit: 25 };
++    expect(api.list).toHaveBeenCalledTimes(1);
++    expect(api.list.mock.calls[0]?.[0]).toEqual(asked);
++
++    // From here on the server does not answer: what the page shows comes from the hover's read.
++    api.list.mockImplementation(() => new Promise(() => {}));
++    await act(async () => (link('/p/notes') as HTMLElement).click());
++    for (let i = 0; i < 50 && !document.querySelector('[data-slot="list-block"] tbody tr'); i++) {
++      await settle();
++    }
++    expect(h1()).toBe('Notes');
++    expect(document.querySelectorAll('[data-slot="list-block"] tbody tr')).toHaveLength(2);
++    // The block reads under the key the hover warmed: whatever it asks again is the same query.
++    for (const call of api.list.mock.calls) expect(call[0]).toEqual(asked);
++  });
++
++  it('leaves a sort on fields the type has as it is', async () => {
++    const api = await mountNotes([{ field: 'createdAt', dir: 'desc' }]);
++    await hover();
++    expect(api.list).toHaveBeenCalledTimes(1);
++    expect(api.list.mock.calls[0]?.[0]).toEqual({
++      typeId: TYPE,
++      sort: [{ field: 'createdAt', dir: 'desc' }],
++      limit: 25,
++    });
++  });
++});

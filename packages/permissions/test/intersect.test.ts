@@ -280,3 +280,86 @@ describe('intersectPolicies', () => {
     for (const action of ACTIONS.slice(1)) expect(joined.types[T1]?.[action]).toEqual(ALLOW);
   });
 });
+
+describe('intersectPolicies with link rules (design part 12, 2.10)', () => {
+  const FALSE: Expr = { v: 1, root: { op: 'or', args: [] } };
+  const onlyBranches: AccessRule = { allow: true, when: FALSE, via: [{ field: F1 }] };
+  const plainAndBranches: AccessRule = {
+    allow: true,
+    when: fieldIs(F2, 'x'),
+    via: [{ field: F1, when: fieldIs(F3, 'y') }],
+  };
+  const withRead = (read: AccessRule): AccessPolicy => ({ types: { [T1]: entry({ read }) } });
+  const noVia = (p: AccessPolicy): void => {
+    for (const e of [...Object.values(p.types), ...(p.all ? [p.all] : [])]) {
+      for (const action of ACTIONS) expect(e[action]).not.toHaveProperty('via');
+    }
+  };
+
+  it('never returns a branch; a side with only branches has the false `when`', () => {
+    for (const other of [everything(), withRead(ALLOW), withRead(when(fieldIs(F2, 'z')))]) {
+      for (const out of both(withRead(onlyBranches), other)) {
+        noVia(out);
+        const read = out.types[T1]?.read;
+        expect(read?.allow).toBe(true);
+        // The false `when`, alone or joined: no record is allowed.
+        expect(JSON.stringify(read?.when)).toContain('{"op":"or","args":[]}');
+      }
+    }
+    const [ab] = both(withRead(onlyBranches), everything());
+    expect(ab.types[T1]?.read).toEqual({ allow: true, when: FALSE });
+  });
+
+  it('keeps the join of the plain `when`s, which allows at most what both allow', () => {
+    const [ab, ba] = both(withRead(plainAndBranches), withRead(when(fieldIs(F3, 'z'))));
+    expect(ab.types[T1]?.read).toEqual({
+      allow: true,
+      when: { v: 1, root: { op: 'and', args: [fieldIs(F2, 'x').root, fieldIs(F3, 'z').root] } },
+    });
+    expect(ba.types[T1]?.read).toEqual({
+      allow: true,
+      when: { v: 1, root: { op: 'and', args: [fieldIs(F3, 'z').root, fieldIs(F2, 'x').root] } },
+    });
+    for (const out of [ab, ba]) noVia(out);
+    // Both with branches: the branches of neither are kept.
+    const [cd] = both(withRead(plainAndBranches), withRead(onlyBranches));
+    noVia(cd);
+    expect(cd.types[T1]?.read).toEqual({
+      allow: true,
+      when: { v: 1, root: { op: 'and', args: [fieldIs(F2, 'x').root, FALSE.root] } },
+    });
+  });
+
+  it('allows nothing a side refuses', () => {
+    for (const out of both(withRead(onlyBranches), withRead(DENY))) {
+      expect(out.types[T1]?.read).toEqual(DENY);
+    }
+    // A branch-only rule from roles, against a side that refuses reading.
+    const roles = buildAccessPolicy(
+      [
+        {
+          id: '0190e000-0000-7000-8000-000000000001',
+          grants: {},
+          rules: { [T1]: { read: { allow: true, via: [{ field: F1 }] } } },
+        },
+      ],
+      { id: '0190e000-0000-7000-8000-000000000301' },
+    );
+    expect(roles.types[T1]?.read.via).toEqual([{ field: F1 }]);
+    for (const out of both(roles, { types: { [T1]: entry({ read: DENY }) } })) {
+      expect(out.types[T1]?.read).toEqual(DENY);
+    }
+  });
+
+  it('reads a rule with branches but no `when` as the false condition (fail closed)', () => {
+    const broken = { allow: true, via: [{ field: F1 }] } as AccessRule;
+    for (const out of both(withRead(broken), everything())) {
+      expect(out.types[T1]?.read).toEqual({ allow: true, when: FALSE });
+    }
+    for (const out of both(withRead(broken), withRead(when(fieldIs(F2, 'x'))))) {
+      noVia(out);
+      expect(out.types[T1]?.read.when).toBeDefined();
+      expect(JSON.stringify(out.types[T1]?.read.when)).toContain('{"op":"or","args":[]}');
+    }
+  });
+});

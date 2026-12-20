@@ -5,21 +5,59 @@
 // called too, and must contain the sentinel, which shows that the sentinel would be seen. The
 // tenant is closed and deleted last. Every call that changed something left its
 // `platform.staff_audit` row, and no read left one.
+// `templates.versions` and `upgrades.candidates` read the published configuration of every active
+// tenant, one tenant after another, and the shared `erp_test` holds the active tenants of every
+// file running at the same time (about 500 under the full suite): the case's run time grew with
+// them past its 5 s limit (TFX2S01). Their list of active tenants is narrowed to this file's own
+// tenant (`owned`): the list is still the answer of the real query, and every read of tenant data
+// stays real.
 import { gunzipSync } from 'node:zlib';
 import { adminContract, procedurePaths } from '@erp/api-contract-admin';
 import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { testApp } from '@erp/server/testing';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { changesSomething } from '../../src/audit.ts';
+import { setIsolationCheckForTests } from '../../src/fleet/isolation.ts';
 import {
   ADMIN_TEST_HOST,
   type StaffTestSession,
   signInStaff,
   staffApp,
 } from '../../src/testing.ts';
+import { fakeIsolationSeam } from '../fleet/isolation-seam.ts';
 import { COMPANY, COMPANY_FIELDS, crmWorkspace, unique, type Workspace } from './support.ts';
+
+const owned = vi.hoisted(() => ({
+  ids: new Set<string>(),
+  /** The lists of active tenants narrowed so far. */
+  narrowed: 0,
+}));
+
+/** The query of the active tenants of `templates.versions` and `upgrades.candidates`. */
+const ACTIVE_TENANTS =
+  /^\s*select id::text as id\b[\s\S]*\bfrom platform\.tenants\s+where status = 'active'/;
+
+vi.mock('@erp/db', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@erp/db')>();
+  return {
+    ...real,
+    authDb(...args: Parameters<typeof real.authDb>) {
+      const db = real.authDb(...args);
+      const query: typeof db.query = async <R extends Record<string, unknown>>(
+        text: string,
+        params?: readonly unknown[],
+      ) => {
+        const rows = await db.query<R>(text, params);
+        if (!ACTIVE_TENANTS.test(text)) return rows;
+        owned.narrowed += 1;
+        return rows.filter((r) => owned.ids.has(String(r.id)));
+      };
+      return { ...db, query };
+    },
+  };
+});
 
 const SENTINEL = 'zq9sentinel7x4k';
 /** Returns record data by design (S075): its archive must hold the sentinel. */
@@ -30,9 +68,18 @@ const LAST = ['tenants.close', 'tenants.delete'];
 const staff = staffApp();
 let ws: Workspace;
 let owner: StaffTestSession;
+/** `isolation.run` succeeds here through the seam, never with the real probe. */
+const isolation = fakeIsolationSeam('nrd');
+
+afterAll(async () => {
+  setIsolationCheckForTests(null);
+  await isolation.cleanup();
+});
 
 beforeAll(async () => {
+  setIsolationCheckForTests(isolation.options);
   ws = await crmWorkspace();
+  owned.ids.add(ws.tenantId);
   owner = await signInStaff('owner');
   const created = await testApp()
     .as(ws.session, ws.host)
@@ -83,6 +130,8 @@ describe('no record data in a staff answer', () => {
     expect(JSON.stringify(listed.data)).toContain(SENTINEL);
   });
 
+  // About sixty staff calls one after another, some of which create, upgrade or delete a
+  // tenant: under the full parallel run they need more than the default 5 seconds.
   it('every staff procedure but the export answers without the sentinel', async () => {
     const tenantId = ws.tenantId;
     const crm = (await staff.call('templates.list', {}, owner.cookie)).data as {
@@ -135,14 +184,18 @@ describe('no record data in a staff answer', () => {
       'overrides.setFeature': { tenantId, key: 'builder', enabled: null },
       'overrides.setLimit': { tenantId, key: 'projects', value: null },
       'overrides.setGrace': { tenantId, graceDays: 14 },
+      // Refused without a write: no stage field, a reason that is missing, an id that is no id.
+      'overrides.setStage': { tenantId },
       'audit.list': { tenantId },
       'connectorTypes.list': undefined,
+      'recordStorage.tenant': { tenantId },
       'usage.daily': { tenantId, from: '2020-01-01', to: '2030-01-01' },
       'emailOps.domains': {},
       'emailOps.paused': {},
       'emailOps.pause': { tenantId, reason: `sentinel test` },
       'emailOps.resume': { tenantId, reason: `sentinel test` },
       'support.start': { tenantId, userId: member.members[0]?.userId, reason: 'sentinel test' },
+      'signin.authenticatorRemove': { tenantId, userId: member.members[0]?.userId },
       'jobs.overview': undefined,
       'jobs.failures': { tenantId },
       'jobs.retry': { id: newId() },
@@ -157,6 +210,77 @@ describe('no record data in a staff answer', () => {
       'credits.apply': { month: '2014-01' },
       'credits.hold': { month: '2014-01', held: true },
       'credits.waive': { tenantId, month: '2014-01', reason: 'sentinel test' },
+      // Refused before a run is written: the feature `tenant_restore` (off unless switched on),
+      // a restore point before the tenant, no dry run, no run of that id.
+      'tenantRestore.preview': { tenantId, at: '2020-01-01T00:00:00Z', reason: 'sentinel test' },
+      'tenantRestore.start': { previewRunId: newId(), confirmSubdomain: 'sentinel' },
+      'tenantRestore.cancel': { runId: newId() },
+      'tenantRestore.get': { runId: newId() },
+      'tenantRestore.list': { tenantId },
+      // Plans and billing policies hold no tenant data; each write is refused without a write:
+      // a malformed key, an unknown plan, a malformed `expectedUpdatedAt`.
+      'plans.list': undefined,
+      'plans.get': { key: 'standard' },
+      'plans.save': {
+        key: 'NR',
+        name: 'Nope',
+        description: {},
+        public: false,
+        sort: 0,
+        seatMin: 1,
+        seatMax: null,
+        billingPolicy: null,
+        status: 'active',
+      },
+      'plans.setFeature': { key: 'nr-no-such-plan', feature: 'core', on: true },
+      'plans.setLimit': { key: 'nr-no-such-plan', limitKey: 'projects', value: 1 },
+      'trials.offers.list': {},
+      'trials.offers.save': {
+        scope: 'campaign',
+        planKey: 'standard',
+        days: 14,
+        cardRequired: false,
+      },
+      'trials.offers.end': { id: 'not an id' },
+      'trials.extend': { tenantId, until: '2020-01-01T00:00:00Z', reason: 'sentinel test' },
+      'billingPolicies.list': undefined,
+      'billingPolicies.save': {
+        key: 'nr-no-such-policy',
+        name: 'Nope',
+        graceDays: 14,
+        shutDays: 30,
+        trialReadonlyDays: 30,
+        reminderDays: [0],
+        trialReminderDays: [1],
+        readonlyFeatures: null,
+        expectedUpdatedAt: 'not a date',
+      },
+      // The fleet: the tenant's health and alerts, the checks; no alert of that id to acknowledge.
+      'fleet.overview': undefined,
+      'fleet.health': { tenantId, days: 90 },
+      'alerts.list': { tenantId, state: 'all' },
+      'alerts.acknowledge': { id: newId() },
+      'isolation.checks': { limit: 5 },
+      'isolation.run': undefined,
+      // The platform default is read; the change is refused (an unknown key), so the shared row
+      // other files assert is never written here.
+      'design.platformGet': undefined,
+      'design.platformSet': { pack: 'no-such-pack' },
+      // Presets of module settings hold no record data; `set` names no declared module and is
+      // refused, `remove` of a value that is not there and `assign` succeed.
+      'staff.settingPresets.list': { preset: 'sentinel-test' },
+      'staff.settingPresets.set': {
+        preset: 'sentinel-test',
+        module: 'sentinel_test',
+        key: 'sentinel',
+        value: 1,
+      },
+      'staff.settingPresets.remove': {
+        preset: 'sentinel-test',
+        module: 'sentinel_test',
+        key: 'sentinel',
+      },
+      'staff.settingPresets.assign': { tenantId, preset: null },
     };
     // A procedure added to the contract must be listed here.
     const paths = procedurePaths(adminContract).filter((p) => p !== EXPORT);
@@ -173,6 +297,8 @@ describe('no record data in a staff answer', () => {
       if (res.status === 200) succeeded.push(name);
     };
     for (const name of Object.keys(inputs).filter((n) => !LAST.includes(n))) await callOne(name);
+    // Both walks ran on this file's tenant only.
+    expect(owned.narrowed).toBe(2);
 
     // No credits write succeeded: each was refused for the reason pinned by its input.
     const refusal = (name: string) => {
@@ -198,6 +324,44 @@ describe('no record data in a staff answer', () => {
     });
     expect(refusal('credits.hold')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
     expect(refusal('credits.waive')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    expect(refusal('plans.save')).toMatchObject({ status: 422, data: issue('key', 'invalid_key') });
+    expect(refusal('plans.setFeature')).toMatchObject({
+      status: 422,
+      data: issue('key', 'unknown_plan'),
+    });
+    expect(refusal('plans.setLimit')).toMatchObject({
+      status: 422,
+      data: issue('key', 'unknown_plan'),
+    });
+    expect(refusal('overrides.setStage')).toMatchObject({
+      status: 422,
+      data: issue('policy', 'required'),
+    });
+    expect(refusal('trials.offers.save')).toMatchObject({
+      status: 422,
+      data: issue('code', 'required'),
+    });
+    expect(refusal('trials.offers.end')).toMatchObject({
+      status: 422,
+      data: issue('id', 'invalid_id'),
+    });
+    expect(refusal('trials.extend')).toMatchObject({
+      status: 422,
+      data: issue('until', 'not_future'),
+    });
+    expect(refusal('billingPolicies.save')).toMatchObject({
+      status: 422,
+      data: issue('expectedUpdatedAt', 'invalid_date'),
+    });
+    // The fleet's write without an alert answers NOT_FOUND; the check (fake probe) succeeded.
+    expect(refusal('alerts.acknowledge')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    expect(succeeded).toEqual(
+      expect.arrayContaining(['fleet.overview', 'fleet.health', 'alerts.list', 'isolation.run']),
+    );
+    expect(refusal('design.platformSet')).toMatchObject({
+      status: 422,
+      data: issue('pack', 'unknown_pack'),
+    });
 
     // The export is the one answer with record data: the archive holds the sentinel.
     const exported = await staff.fetch(
@@ -238,5 +402,5 @@ describe('no record data in a staff answer', () => {
     for (const name of [...actions].filter((a) => procedurePaths(adminContract).includes(a))) {
       expect(changesSomething(name), name).toBe(true);
     }
-  });
+  }, 60_000);
 });

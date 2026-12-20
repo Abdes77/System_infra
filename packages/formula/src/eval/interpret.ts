@@ -500,7 +500,8 @@ export function assertPlanShape(plan: Plan): void {
  */
 export function evaluatePlan(plan: Plan, ctx: EvalContext): EvalResult {
   assertPlanShape(plan);
-  const meter = new Meter(ctx.deadlineMs ?? FORMULA_LIMITS.deadlineServerMs);
+  const clock = typeof ctx.clock === 'function' ? ctx.clock : undefined;
+  const meter = new Meter(ctx.deadlineMs ?? FORMULA_LIMITS.deadlineServerMs, clock);
   try {
     const value = new Interpreter(ctx, meter).run(plan.ast);
     checkSize(value);

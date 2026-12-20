@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-09T00:28:48Z",
+  "runner": "016VpDmkZ14aaWEVWjqAAbEU",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TK4S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T01:06:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TK4S02": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "TK4S03": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-09T03:56:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TK4S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T04:30:23Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TK4S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T05:00:00Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TK4S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T06:10:52Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TK4S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T06:33:47Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TK4S02a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-09T02:04:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TK4S01",
+    "TK4S02a",
+    "TK4S03",
+    "TK4S04",
+    "TK4S05",
+    "TK4S06",
+    "TK4S07"
+  ],
+  "watchdog": "trig_01P4nhYGeBraAsAPiemZw2KU",
+  "runner_started_at": "2026-12-09T00:28:53Z",
+  "finished_at": "2026-12-09T06:33:50Z"
+}

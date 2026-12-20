@@ -1,0 +1,1584 @@
+# K3 scoped: the plans of list at 10000 unit ids (tools/perf/k3-scoped.ts --explain)
+
+2026-12-11T21:46:59.653Z; 2000000 records; page 50; the unit field indexed and ready; role erp_client, the tenant set; lines over 2000 characters are cut.
+
+## orgUnits (user.orgUnits), 10000 ids, page 1: 4 statements, answered by walk2
+
+### statement 1 of 4
+
+select set_config('jit', 'off', true)
+
+parameters: 0
+
+Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.007..0.007 rows=1 loops=1)
+Planning Time: 0.021 ms
+Execution Time: 0.016 ms
+
+### statement 2 of 4
+
+select s.field_id::text as field_id from tenant.record_index_fields s where s.tenant_id = $1::uuid and s.type_id = $2::uuid and s.field_id = any($3::uuid[]) and s.ready
+
+parameters: 3 (first 3: "01a266a3-fd24-71e3-89b2-3fdd975a503b", "01a266a3-fd29-7160-9b1a-3f8b1580d3be", ["01a266a3-fd29-7161-9ebd-d5487ee1d3b7","01a266a3-fd29-7163-ba3e-cbd92fac755d","01a266a3-fd29-7165-9046-47f6db68d9a5","01a266a3-fd29-7168-a732-04814b2db20c"])
+
+Result  (cost=0.28..11.87 rows=2 width=32) (actual time=0.022..0.027 rows=4 loops=1)
+  One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid)
+  Buffers: shared hit=4
+  ->  Index Scan using record_index_fields_pkey on record_index_fields s  (cost=0.28..11.86 rows=2 width=16) (actual time=0.017..0.021 rows=4 loops=1)
+        Index Cond: ((tenant_id = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid))
+        Filter: (ready AND (field_id = ANY ('{01a266a3-fd29-7161-9ebd-d5487ee1d3b7,01a266a3-fd29-7163-ba3e-cbd92fac755d,01a266a3-fd29-7165-9046-47f6db68d9a5,01a266a3-fd29-7168-a732-04814b2db20c}'::uuid[])))
+        Buffers: shared hit=4
+Planning Time: 0.096 ms
+Execution Time: 0.043 ms
+
+### statement 3 of 4
+
+select (select count(*)::int from (select 1 from tenant.record_index_v2 i where i.tenant_id = $2::uuid and i.type_id = $1::uuid and i.field_id = $3::uuid and i.v_text is not null and i.v_text = any(array(select v::text from jsonb_array_elements_text($4::jsonb) as e(v))) limit $5::int) p) as plan_0, (select count(*)::int from (select 1 from tenant.record_index_v2 i where i.tenant_id = $6::uuid and i.type_id = $1::uuid and i.field_id = $7::uuid and i.v_id is not null and i.v_id = any($8::uuid[]) limit $9::int) p) as plan_1
+
+parameters: 9 (first 9: "01a266a3-fd29-7160-9b1a-3f8b1580d3be", "01a266a3-fd24-71e3-89b2-3fdd975a503b", "01a266a3-fd29-7161-9ebd-d5487ee1d3b7", "[\"status_1\"]", 20001, "01a266a3-fd24-71e3-89b2-3fdd975a503b", "01a266a3-fd29-7168-a732-04814b2db20c", ["01a266a3-fd29-7169-8c8d-b184ed3f6df4","01a266a3-fd29-716a-8449-5e63d1e904e5","01a266a3-fd29-716b-a3ad-3a6912008f70","01a266a3-fd29-716c-b59c-327e525c805d","01a266a3-fd29-716d-aadd-0dfbcde43165","01a266a3-fd29-716e-bc04-abbcf8a8eb92","01a266a3-fd29-716f-9dd6-2c781969a105","01a266a3-fd29-7170-b6be-446077b2f34b","01a266a3-fd29-7171-a1f8-24215f270395","01a266a3-fd29-7172-9a5d-26a8f40eeaff","01a266a3-fd29-7173-a511-29406d08c3a4","01a266a3-fd29-7174-b354-b8f1ee6d3582","01a266a3-fd29-7175-9dce-ed30f53fca93","01a26712-de93-73d5-a85f-6dbf6e5d2bce","01a26712-de93-73d6-897e-7f419b26e805","01a26712-de93-73d7-815b-3c160b9114bf","01a26712-de93-73d8-8925-52e751895e6e","01a26712-de93-73d9-a10c-f9c169c1a3c8","01a26712-de93-73da-851b-72c6d88946ba","01a26712-de93-73db-afbe-200bdb19ca6d","01a26712-de93-73dc-9afc-34e6105fa34c","01a26712-de93-73dd-a8b1-5c5428e49e9f","01a26712-de93-73de-a424-e7306af26a21","01a26712-de93-73df-ac47-fca85eab9358","01a26712-de93-73e0-972a-c8971dbd2b14","01a26712-de93-73e1-ab4a-fc872ad77e98","01a26712-de93-73e2-924a-121f01731549","01a26712-de93-73e3-b003-ec6c3585cba2","01a26712-de93-73e4-88fe-6fd75c4046be","01a26712-de93-73e5-a3bc-239e3b5ef071","01a26712-de93-73e6-be21-1374a1d4fc07","01a26712-de93-73e7-b4a4-a77b85cc25d7","01a26712-de93-73e8-9b22-dda93a894eae","01a26712-de93-73e9-93b2-327f17b9bb43","01a26712-de93-73ea-9af0-56ce8f4c9ab5","01a26712-de93-73eb-9f87-4094733f2599","01a26712-de93-73ec-874f-4f01fad33eb6","01a26712-de93-73ed-8d1f-1399836475ec","01a26712-de93-73ee-9e02-1efdcb1de751","01a26712-de93-73ef-9371-51871f156df4","01a26712-de93-73f0-bd00-bea1c6f29151","01a26712-de93-73f1-9a56-2efbf8d72ae7","01a26712-de93-73f2-8671-d4409342ee3d","01a26712-de93-73f3-a65a-19520a4fa476","01a26712-de93-73f4-ad9c-0040c8f2c … [388258 more characters]
+
+Result  (cost=38189.51..38189.52 rows=1 width=8) (actual time=14.821..14.827 rows=1 loops=1)
+  Buffers: shared hit=900 read=18
+  InitPlan 2 (returns $1)
+    ->  Aggregate  (cost=8335.78..8335.79 rows=1 width=4) (actual time=6.750..6.754 rows=1 loops=1)
+          Buffers: shared hit=459
+          ->  Limit  (cost=1.55..8085.77 rows=20001 width=4) (actual time=0.045..5.745 rows=20001 loops=1)
+                Buffers: shared hit=459
+                InitPlan 1 (returns $0)
+                  ->  Function Scan on jsonb_array_elements_text e  (cost=0.00..1.00 rows=100 width=32) (actual time=0.009..0.010 rows=1 loops=1)
+                ->  Result  (cost=0.55..56091.28 rows=138773 width=4) (actual time=0.044..4.321 rows=20001 loops=1)
+                      One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid)
+                      Buffers: shared hit=459
+                      ->  Index Only Scan using record_index_v2_p00_tenant_id_type_id_field_id_v_text_recor_idx on record_index_v2_p00 i  (cost=0.55..56091.28 rows=138773 width=0) (actual time=0.038..2.732 rows=20001 loops=1)
+                            Index Cond: ((tenant_id = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (field_id = '01a266a3-fd29-7161-9ebd-d5487ee1d3b7'::uuid) AND (v_text = ANY ($0)))
+                            Heap Fetches: 0
+                            Buffers: shared hit=459
+  InitPlan 3 (returns $2)
+    ->  Aggregate  (cost=29853.70..29853.71 rows=1 width=4) (actual time=8.060..8.062 rows=1 loops=1)
+          Buffers: shared hit=441 read=18
+          ->  Limit  (cost=0.55..29603.69 rows=20001 width=4) (actual time=0.164..6.879 rows=20001 loops=1)
+                Buffers: shared hit=441 read=18
+                ->  Result  (cost=0.55..44642.81 rows=30162 width=4) (actual time=0.162..5.338 rows=20001 loops=1)
+                      One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid)
+                      Buffers: shared hit=441 read=18
+                      ->  Index Only Scan using record_index_v2_p00_tenant_id_type_id_field_id_v_id_record__idx on record_index_v2_p00 i_1  (cost=0.55..44642.81 rows=30162 width=0) (actual time=0.156..3.519 rows=20001 loops=1)
+                            Index Cond: ((tenant_id = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (field_id = '01a266a3-fd29-7168-a732-04814b2db20c'::uuid) AND (v_id = ANY ('{01a266a3-fd29-7169-8c8d-b184ed3f6df4,01a266a3-fd29-716a-8449-5e63d1e904e5,01a266a3-fd29-716b-a3ad-3a6912008f70,01a266a3-fd29-716c-b59c-327e525c805d,01a266a3-fd29-716d-aadd-0dfbcde43165,01a266a3-fd29-716e-bc04-abbcf8a8eb92,01a266a3-fd29-716f-9dd6-2c781969a105,01a266a3-fd29-7170-b6be-446077b2f34b,01a266a3-fd29-7171-a1f8-24215f270395,01a266a3-fd29-7172-9a5d-26a8f40eeaff,01a266a3-fd29-7173-a511-29406d08c3a4,01a266a3-fd29-7174-b354-b8f1ee6d3582,01a266a3-fd29-7175-9dce-ed30f53fca93,01a26712-de93-73d5-a85f-6dbf6e5d2bce,01a26712-de93-73d6-897e-7f419b26e805,01a26712-de93-73d7-815b-3c160b9114bf,01a26712-de93-73d8-8925-52e751895e6e,01a26712-de93-73d9-a10c-f9c169c1a3c8,01a26712-de93-73da-851b-72c6d88946ba,01a26712-de93-73db-afbe-200bdb19ca6d,01a26712-de93-73dc-9afc-34e6105fa34c,01a26712-de93-73dd-a8b1-5c5428e49e9f,01a26712-de93-73de-a424-e7306af26a21,01a26712-de93-73df-ac47-fca85eab9358,01a26712-de93-73e0-972a-c8971dbd2b14,01a26712-de93-73e1-ab4a-fc872ad77e98,01a26712-de93-73e2-924a-121f01731549,01a26712-de93-73e3-b003-ec6c3585cba2,01a26712-de93-73e4-88fe-6fd75c4046be,01a26712-de93-73e5-a3bc-239e3b5ef071,01a26712-de93-73e6-be21-1374a1d4fc07,01a26712-de93-73e7-b4a4-a77b85cc25d7,01a26712-de93-73e8-9b22-dda93a894eae,01a26712-de93-73e9-93b2-327f17b9bb43,01a26712-de93-73ea-9af0-56ce8f4c9ab5,01a26712-de93-73eb-9f87-4094733f2599,01a26712-de93-73ec-874f-4f01fad33eb6,01a26712-de93-73ed-8d1f-1399836475ec,01a26712-de93-73ee-9e02-1efdcb1de751,01a26712-de93-73ef-9371-51871f156df4,01a26712-de93-73f0-bd00-bea1c6f29151,01a26712-de93-73f1-9a56-2efbf8d72ae7,01a26712-de93-73f2-8671-d4409342ee3d,01a26712-de93-73f3-a65a-19520a4fa476,01a26712-de93-73f4-ad9c-0040c8f2c3d1,01a26712-de93-73f5-83cf-09c0ccf316f6,01a26712-de93-73f6-96b2-b1b5f7cda402,01a26712-de93-73f7- … [368254 more characters]
+                            Heap Fetches: 0
+                            Buffers: shared hit=441 read=18
+Planning:
+  Buffers: shared hit=2
+Planning Time: 5.525 ms
+Execution Time: 14.888 ms
+
+### statement 4 of 4
+
+with plan_head as materialized (select i.v_date as v from tenant.record_index_v2 i where i.tenant_id = $10006::uuid and i.type_id = $1::uuid and i.field_id = $10007::uuid and i.v_date is not null order by i.v_date desc limit $10008::int), plan_bound as (select count(*)::int as plan_left, min(plan_head.v) as plan_b from plan_head), plan_count as (select count(*)::int as plan_cands from (select 1 from tenant.record_index_v2 i where i.tenant_id = $10006::uuid and i.type_id = $1::uuid and i.field_id = $10007::uuid and i.v_date is not null and i.v_date >= (select plan_bound.plan_b from plan_bound) limit $10009::int) c), plan_stream as materialized (select i.record_id from tenant.record_index_v2 i where i.tenant_id = $10006::uuid and i.type_id = $1::uuid and i.field_id = $10007::uuid and i.v_date is not null and i.v_date >= (select plan_bound.plan_b from plan_bound) and (select plan_count.plan_cands from plan_count) < $10009::int and exists (select 1 from tenant.records_v2 r where r.id = i.record_id and (r.data->>'01a266a3-fd29-7165-9046-47f6db68d9a5')::date = i.v_date and r.type_id = $1::uuid and r.deleted_at is null and ((((r.data->>'01a266a3-fd29-7161-9ebd-d5487ee1d3b7') = $10002::text) is true) and (((r.data->>'01a266a3-fd29-7163-ba3e-cbd92fac755d')::numeric >= $10003::numeric) is true) and (((r.data->>'01a266a3-fd29-7163-ba3e-cbd92fac755d')::numeric <= $10004::numeric) is true)) and ((((((r.data->>'01a266a3-fd29-7168-a732-04814b2db20c')::uuid = any((select array[$2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid, $7::uuid, $8::uuid, $9::uuid, $10::uuid, $11::uuid, $12::uuid, $13::uuid, $14::uuid, $15::uuid, $16::uuid, $17::uuid, $18::uuid, $19::uuid, $20::uuid, $21::uuid, $22::uuid, $23::uuid, $24::uuid, $25::uuid, $26::uuid, $27::uuid, $28::uuid, $29::uuid, $30::uuid, $31::uuid, $32::uuid, $33::uuid, $34::uuid, $35::uuid, $36::uuid, $37::uuid, $38::uuid, $39::uuid, $40::uuid, $41::uuid, $42::uuid, $43::uuid, $44::uuid, $45::uuid, $46::uuid, $47::uuid, $48::uuid, $49:: … [269030 more characters]
+
+parameters: 10010 (first 12: "01a266a3-fd29-7160-9b1a-3f8b1580d3be", "01a266a3-fd29-7169-8c8d-b184ed3f6df4", "01a266a3-fd29-716a-8449-5e63d1e904e5", "01a266a3-fd29-716b-a3ad-3a6912008f70", "01a266a3-fd29-716c-b59c-327e525c805d", "01a266a3-fd29-716d-aadd-0dfbcde43165", "01a266a3-fd29-716e-bc04-abbcf8a8eb92", "01a266a3-fd29-716f-9dd6-2c781969a105", "01a266a3-fd29-7170-b6be-446077b2f34b", "01a266a3-fd29-7171-a1f8-24215f270395", "01a266a3-fd29-7172-9a5d-26a8f40eeaff", "01a266a3-fd29-7173-a511-29406d08c3a4")
+
+Sort  (cost=800463.50..801737.90 rows=509760 width=732) (actual time=61.346..61.400 rows=51 loops=1)
+  Sort Key: (row_number() OVER (?))
+  Sort Method: quicksort  Memory: 63kB
+  Buffers: shared hit=23923 read=3
+  CTE plan_head
+    ->  Limit  (cost=0.55..2082.50 rows=20000 width=4) (actual time=0.032..6.370 rows=20000 loops=1)
+          Buffers: shared hit=467
+          ->  Result  (cost=0.55..52943.96 rows=508596 width=4) (actual time=0.031..4.539 rows=20000 loops=1)
+                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid)
+                Buffers: shared hit=467
+                ->  Index Only Scan Backward using record_index_v2_p00_tenant_id_type_id_field_id_v_date_recor_idx on record_index_v2_p00 i  (cost=0.55..52943.96 rows=508596 width=4) (actual time=0.029..2.911 rows=20000 loops=1)
+                      Index Cond: ((tenant_id = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (field_id = '01a266a3-fd29-7165-9046-47f6db68d9a5'::uuid))
+                      Heap Fetches: 0
+                      Buffers: shared hit=467
+  CTE plan_bound
+    ->  Aggregate  (cost=500.00..500.01 rows=1 width=8) (actual time=11.635..11.636 rows=1 loops=1)
+          Buffers: shared hit=467
+          ->  CTE Scan on plan_head  (cost=0.00..400.00 rows=20000 width=4) (actual time=0.034..9.723 rows=20000 loops=1)
+                Buffers: shared hit=467
+  CTE plan_count
+    ->  Aggregate  (cost=34827.77..34827.78 rows=1 width=4) (actual time=8.502..8.506 rows=1 loops=1)
+          Buffers: shared hit=488
+          ->  Limit  (cost=0.57..33827.75 rows=80001 width=4) (actual time=0.045..7.299 rows=20876 loops=1)
+                Buffers: shared hit=488
+                InitPlan 3 (returns $2)
+                  ->  CTE Scan on plan_bound  (cost=0.00..0.02 rows=1 width=4) (actual time=0.001..0.002 rows=1 loops=1)
+                ->  Result  (cost=0.55..71684.53 rows=169532 width=4) (actual time=0.043..5.609 rows=20876 loops=1)
+                      One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid)
+                      Buffers: shared hit=488
+                      ->  Index Only Scan using record_index_v2_p00_tenant_id_type_id_field_id_v_date_recor_idx on record_index_v2_p00 i_1  (cost=0.55..71684.53 rows=169532 width=0) (actual time=0.031..3.655 rows=20876 loops=1)
+                            Index Cond: ((tenant_id = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (field_id = '01a266a3-fd29-7165-9046-47f6db68d9a5'::uuid) AND (v_date >= $2))
+                            Heap Fetches: 0
+                            Buffers: shared hit=488
+  CTE plan_stream
+    ->  Limit  (cost=0.59..3379.37 rows=51 width=20) (actual time=0.263..40.332 rows=57 loops=1)
+          Buffers: shared hit=22536 read=3
+          InitPlan 5 (returns $4)
+            ->  CTE Scan on plan_bound plan_bound_1  (cost=0.00..0.02 rows=1 width=4) (actual time=0.002..0.002 rows=1 loops=1)
+          InitPlan 6 (returns $5)
+            ->  CTE Scan on plan_count  (cost=0.00..0.02 rows=1 width=4) (actual time=0.001..0.001 rows=1 loops=1)
+          ->  Result  (cost=0.55..5615801.05 rows=84766 width=20) (actual time=0.261..40.308 rows=58 loops=1)
+                One-Time Filter: (($5 < 80001) AND ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid))
+                Buffers: shared hit=22536 read=3
+                ->  Index Only Scan Backward using record_index_v2_p00_tenant_id_type_id_field_id_v_date_recor_idx on record_index_v2_p00 i_2  (cost=0.55..5615801.05 rows=84766 width=20) (actual time=0.248..40.278 rows=58 loops=1)
+                      Index Cond: ((tenant_id = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (field_id = '01a266a3-fd29-7165-9046-47f6db68d9a5'::uuid) AND (v_date >= $4))
+                      Filter: (SubPlan 57)
+                      Rows Removed by Filter: 5545
+                      Heap Fetches: 0
+                      Buffers: shared hit=22536 read=3
+                      SubPlan 57
+                        ->  Append  (cost=0.94..234.75 rows=32 width=4) (actual time=0.007..0.007 rows=0 loops=5603)
+                              Buffers: shared hit=22409 read=3
+                              Subplans Removed: 31
+                              InitPlan 7 (returns $6)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 8 (returns $7)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.002 rows=1 loops=1)
+                              InitPlan 9 (returns $8)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.002..0.002 rows=1 loops=1)
+                              InitPlan 10 (returns $9)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.002 rows=1 loops=1)
+                              InitPlan 11 (returns $10)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 12 (returns $11)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 13 (returns $12)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 14 (returns $13)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 15 (returns $14)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 16 (returns $15)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 17 (returns $16)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 18 (returns $17)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 19 (returns $18)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 20 (returns $19)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 21 (returns $20)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 22 (returns $21)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 23 (returns $22)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.002 rows=1 loops=1)
+                              InitPlan 24 (returns $23)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 25 (returns $24)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 26 (returns $25)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 27 (returns $26)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 28 (returns $27)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 29 (returns $28)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 30 (returns $29)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 31 (returns $30)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 32 (returns $31)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 33 (returns $32)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 34 (returns $33)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 35 (returns $34)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 36 (returns $35)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 37 (returns $36)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 38 (returns $37)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 39 (returns $38)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 40 (returns $39)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 41 (returns $40)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 42 (returns $41)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 43 (returns $42)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 44 (returns $43)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 45 (returns $44)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 46 (returns $45)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 47 (returns $46)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 48 (returns $47)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 49 (returns $48)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 50 (returns $49)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 51 (returns $50)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 52 (returns $51)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 53 (returns $52)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 54 (returns $53)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 55 (returns $54)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 56 (returns $55)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              ->  Index Scan using records_v2_p00_pkey on records_v2_p00 r_5  (cost=0.44..9.50 rows=1 width=4) (actual time=0.006..0.006 rows=0 loops=5603)
+                                    Index Cond: ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (id = i_2.record_id))
+                                    Filter: ((deleted_at IS NULL) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (((data ->> '01a266a3-fd29-7161-9ebd-d5487ee1d3b7'::text) = 'status_1'::text) IS TRUE) AND (((data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date = i_2.v_date) AND ((((data ->> '01a266a3-fd29-7163-ba3e-cbd92fac755d'::text))::numeric >= '2000'::numeric) IS TRUE) AND ((((data ->> '01a266a3-fd29-7163-ba3e-cbd92fac755d'::text))::numeric <= '6000'::numeric) IS TRUE) AND (((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($6)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($7)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($8)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($9)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($10)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($11)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($12)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($13)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($14)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($15)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($16)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($17)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($18)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($19)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($20)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($21)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732- … [3054 more characters]
+                                    Rows Removed by Filter: 1
+                                    Buffers: shared hit=22409 read=3
+  CTE plan_state
+    ->  CTE Scan on plan_bound plan_bound_2  (cost=0.02..0.04 rows=1 width=8) (actual time=20.153..20.154 rows=1 loops=1)
+          Buffers: shared hit=955
+          InitPlan 59 (returns $59)
+            ->  CTE Scan on plan_count plan_count_1  (cost=0.00..0.02 rows=1 width=4) (actual time=8.508..8.510 rows=1 loops=1)
+                  Buffers: shared hit=488
+  ->  Nested Loop Left Join  (cost=340792.51..380298.93 rows=509760 width=732) (actual time=61.251..61.334 rows=51 loops=1)
+        Buffers: shared hit=23923 read=3
+        ->  CTE Scan on plan_state  (cost=0.00..0.02 rows=1 width=8) (actual time=20.155..20.156 rows=1 loops=1)
+              Buffers: shared hit=955
+        ->  WindowAgg  (cost=340792.51..370103.71 rows=509760 width=744) (actual time=41.090..41.165 rows=51 loops=1)
+              Buffers: shared hit=22968 read=3
+              ->  Sort  (cost=340792.51..342066.91 rows=509760 width=608) (actual time=41.067..41.082 rows=51 loops=1)
+                    Sort Key: (((r.data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date) DESC NULLS LAST, r.id
+                    Sort Method: quicksort  Memory: 56kB
+                    Buffers: shared hit=22968 read=3
+                    ->  Nested Loop  (cost=7596.49..17172.65 rows=509760 width=608) (actual time=40.923..41.044 rows=51 loops=1)
+                          Buffers: shared hit=22968 read=3
+                          ->  HashAggregate  (cost=7596.06..7596.57 rows=51 width=16) (actual time=40.910..40.925 rows=51 loops=1)
+                                Group Key: r_2.id
+                                Batches: 1  Memory Usage: 24kB
+                                Buffers: shared hit=22764 read=3
+                                ->  Limit  (cost=7595.29..7595.42 rows=51 width=20) (actual time=40.890..40.907 rows=51 loops=1)
+                                      Buffers: shared hit=22764 read=3
+                                      InitPlan 61 (returns $61)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                                      InitPlan 62 (returns $62)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 63 (returns $63)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 64 (returns $64)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 65 (returns $65)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 66 (returns $66)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 67 (returns $67)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 68 (returns $68)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 69 (returns $69)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 70 (returns $70)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 71 (returns $71)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 72 (returns $72)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 73 (returns $73)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 74 (returns $74)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 75 (returns $75)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 76 (returns $76)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 77 (returns $77)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 78 (returns $78)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 79 (returns $79)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 80 (returns $80)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 81 (returns $81)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 82 (returns $82)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 83 (returns $83)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 84 (returns $84)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 85 (returns $85)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 86 (returns $86)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 87 (returns $87)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 88 (returns $88)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 89 (returns $89)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 90 (returns $90)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 91 (returns $91)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 92 (returns $92)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 93 (returns $93)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 94 (returns $94)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 95 (returns $95)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 96 (returns $96)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 97 (returns $97)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 98 (returns $98)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 99 (returns $99)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 100 (returns $100)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 101 (returns $101)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 102 (returns $102)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 103 (returns $103)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 104 (returns $104)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 105 (returns $105)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 106 (returns $106)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 107 (returns $107)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 108 (returns $108)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 109 (returns $109)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 110 (returns $110)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 111 (returns $111)
+                                        ->  CTE Scan on plan_bound plan_bound_3  (cost=0.00..0.02 rows=1 width=4) (actual time=0.003..0.003 rows=1 loops=1)
+                                      InitPlan 112 (returns $112)
+                                        ->  CTE Scan on plan_state plan_state_1  (cost=0.00..0.02 rows=1 width=4) (actual time=0.001..0.002 rows=1 loops=1)
+                                      ->  Sort  (cost=7594.75..7594.99 rows=95 width=20) (actual time=40.887..40.892 rows=51 loops=1)
+                                            Sort Key: (((r_2.data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date) DESC NULLS LAST, r_2.id
+                                            Sort Method: quicksort  Memory: 29kB
+                                            Buffers: shared hit=22764 read=3
+                                            ->  Result  (cost=1.59..7591.63 rows=95 width=20) (actual time=40.454..40.866 rows=57 loops=1)
+                                                  One-Time Filter: ($112 < 80001)
+                                                  Buffers: shared hit=22764 read=3
+                                                  ->  Nested Loop  (cost=1.59..7590.92 rows=95 width=536) (actual time=40.447..40.840 rows=57 loops=1)
+                                                        Buffers: shared hit=22764 read=3
+                                                        ->  HashAggregate  (cost=1.15..1.66 rows=51 width=16) (actual time=40.408..40.418 rows=57 loops=1)
+                                                              Group Key: plan_stream.record_id
+                                                              Batches: 1  Memory Usage: 24kB
+                                                              Buffers: shared hit=22536 read=3
+                                                              ->  CTE Scan on plan_stream  (cost=0.00..1.02 rows=51 width=16) (actual time=0.266..40.355 rows=57 loops=1)
+                                                                    Buffers: shared hit=22536 read=3
+                                                        ->  Append  (cost=0.44..184.04 rows=32 width=536) (actual time=0.007..0.007 rows=1 loops=57)
+                                                              Buffers: shared hit=228
+                                                              Subplans Removed: 31
+                                                              ->  Index Scan using records_v2_p00_pkey on records_v2_p00 r_3  (cost=0.44..9.50 rows=1 width=536) (actual time=0.007..0.007 rows=1 loops=57)
+                                                                    Index Cond: ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (id = plan_stream.record_id))
+                                                                    Filter: ((deleted_at IS NULL) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (((data ->> '01a266a3-fd29-7161-9ebd-d5487ee1d3b7'::text) = 'status_1'::text) IS TRUE) AND ((((data ->> '01a266a3-fd29-7163-ba3e-cbd92fac755d'::text))::numeric >= '2000'::numeric) IS TRUE) AND ((((data ->> '01a266a3-fd29-7163-ba3e-cbd92fac755d'::text))::numeric <= '6000'::numeric) IS TRUE) AND (((data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date >= $111) AND (((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($61)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($62)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($63)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($64)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($65)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($66)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($67)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($68)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($69)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($70)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($71)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($72)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($73)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($74)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($75)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($76)) IS TRUE) OR ((((dat … [3096 more characters]
+                                                                    Buffers: shared hit=228
+                          ->  Append  (cost=0.44..150.92 rows=32 width=604) (actual time=0.002..0.002 rows=1 loops=51)
+                                Buffers: shared hit=204
+                                Subplans Removed: 31
+                                ->  Index Scan using records_v2_p00_pkey on records_v2_p00 r_1  (cost=0.44..8.46 rows=1 width=604) (actual time=0.001..0.001 rows=1 loops=51)
+                                      Index Cond: ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (id = r_2.id))
+                                      Filter: (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid)
+                                      Buffers: shared hit=204
+Planning:
+  Buffers: shared hit=3
+Planning Time: 27.146 ms
+Execution Time: 62.077 ms
+
+## orgUnits (user.orgUnits), 10000 ids, the late page: 4 statements, answered by walk2
+
+### statement 1 of 4
+
+select set_config('jit', 'off', true)
+
+parameters: 0
+
+Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.004..0.005 rows=1 loops=1)
+Planning Time: 0.009 ms
+Execution Time: 0.011 ms
+
+### statement 2 of 4
+
+select s.field_id::text as field_id from tenant.record_index_fields s where s.tenant_id = $1::uuid and s.type_id = $2::uuid and s.field_id = any($3::uuid[]) and s.ready
+
+parameters: 3 (first 3: "01a266a3-fd24-71e3-89b2-3fdd975a503b", "01a266a3-fd29-7160-9b1a-3f8b1580d3be", ["01a266a3-fd29-7161-9ebd-d5487ee1d3b7","01a266a3-fd29-7163-ba3e-cbd92fac755d","01a266a3-fd29-7165-9046-47f6db68d9a5","01a266a3-fd29-7168-a732-04814b2db20c"])
+
+Result  (cost=0.28..11.87 rows=2 width=32) (actual time=0.023..0.028 rows=4 loops=1)
+  One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid)
+  Buffers: shared hit=4
+  ->  Index Scan using record_index_fields_pkey on record_index_fields s  (cost=0.28..11.86 rows=2 width=16) (actual time=0.018..0.022 rows=4 loops=1)
+        Index Cond: ((tenant_id = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid))
+        Filter: (ready AND (field_id = ANY ('{01a266a3-fd29-7161-9ebd-d5487ee1d3b7,01a266a3-fd29-7163-ba3e-cbd92fac755d,01a266a3-fd29-7165-9046-47f6db68d9a5,01a266a3-fd29-7168-a732-04814b2db20c}'::uuid[])))
+        Buffers: shared hit=4
+Planning Time: 0.104 ms
+Execution Time: 0.045 ms
+
+### statement 3 of 4
+
+select (select count(*)::int from (select 1 from tenant.record_index_v2 i where i.tenant_id = $2::uuid and i.type_id = $1::uuid and i.field_id = $3::uuid and i.v_text is not null and i.v_text = any(array(select v::text from jsonb_array_elements_text($4::jsonb) as e(v))) limit $5::int) p) as plan_0, (select count(*)::int from (select 1 from tenant.record_index_v2 i where i.tenant_id = $6::uuid and i.type_id = $1::uuid and i.field_id = $7::uuid and i.v_id is not null and i.v_id = any($8::uuid[]) limit $9::int) p) as plan_1
+
+parameters: 9 (first 9: "01a266a3-fd29-7160-9b1a-3f8b1580d3be", "01a266a3-fd24-71e3-89b2-3fdd975a503b", "01a266a3-fd29-7161-9ebd-d5487ee1d3b7", "[\"status_1\"]", 20001, "01a266a3-fd24-71e3-89b2-3fdd975a503b", "01a266a3-fd29-7168-a732-04814b2db20c", ["01a266a3-fd29-7169-8c8d-b184ed3f6df4","01a266a3-fd29-716a-8449-5e63d1e904e5","01a266a3-fd29-716b-a3ad-3a6912008f70","01a266a3-fd29-716c-b59c-327e525c805d","01a266a3-fd29-716d-aadd-0dfbcde43165","01a266a3-fd29-716e-bc04-abbcf8a8eb92","01a266a3-fd29-716f-9dd6-2c781969a105","01a266a3-fd29-7170-b6be-446077b2f34b","01a266a3-fd29-7171-a1f8-24215f270395","01a266a3-fd29-7172-9a5d-26a8f40eeaff","01a266a3-fd29-7173-a511-29406d08c3a4","01a266a3-fd29-7174-b354-b8f1ee6d3582","01a266a3-fd29-7175-9dce-ed30f53fca93","01a26712-de93-73d5-a85f-6dbf6e5d2bce","01a26712-de93-73d6-897e-7f419b26e805","01a26712-de93-73d7-815b-3c160b9114bf","01a26712-de93-73d8-8925-52e751895e6e","01a26712-de93-73d9-a10c-f9c169c1a3c8","01a26712-de93-73da-851b-72c6d88946ba","01a26712-de93-73db-afbe-200bdb19ca6d","01a26712-de93-73dc-9afc-34e6105fa34c","01a26712-de93-73dd-a8b1-5c5428e49e9f","01a26712-de93-73de-a424-e7306af26a21","01a26712-de93-73df-ac47-fca85eab9358","01a26712-de93-73e0-972a-c8971dbd2b14","01a26712-de93-73e1-ab4a-fc872ad77e98","01a26712-de93-73e2-924a-121f01731549","01a26712-de93-73e3-b003-ec6c3585cba2","01a26712-de93-73e4-88fe-6fd75c4046be","01a26712-de93-73e5-a3bc-239e3b5ef071","01a26712-de93-73e6-be21-1374a1d4fc07","01a26712-de93-73e7-b4a4-a77b85cc25d7","01a26712-de93-73e8-9b22-dda93a894eae","01a26712-de93-73e9-93b2-327f17b9bb43","01a26712-de93-73ea-9af0-56ce8f4c9ab5","01a26712-de93-73eb-9f87-4094733f2599","01a26712-de93-73ec-874f-4f01fad33eb6","01a26712-de93-73ed-8d1f-1399836475ec","01a26712-de93-73ee-9e02-1efdcb1de751","01a26712-de93-73ef-9371-51871f156df4","01a26712-de93-73f0-bd00-bea1c6f29151","01a26712-de93-73f1-9a56-2efbf8d72ae7","01a26712-de93-73f2-8671-d4409342ee3d","01a26712-de93-73f3-a65a-19520a4fa476","01a26712-de93-73f4-ad9c-0040c8f2c … [388258 more characters]
+
+Result  (cost=38189.51..38189.52 rows=1 width=8) (actual time=14.795..14.801 rows=1 loops=1)
+  Buffers: shared hit=705 read=213
+  InitPlan 2 (returns $1)
+    ->  Aggregate  (cost=8335.78..8335.79 rows=1 width=4) (actual time=6.880..6.884 rows=1 loops=1)
+          Buffers: shared hit=459
+          ->  Limit  (cost=1.55..8085.77 rows=20001 width=4) (actual time=0.046..5.863 rows=20001 loops=1)
+                Buffers: shared hit=459
+                InitPlan 1 (returns $0)
+                  ->  Function Scan on jsonb_array_elements_text e  (cost=0.00..1.00 rows=100 width=32) (actual time=0.009..0.010 rows=1 loops=1)
+                ->  Result  (cost=0.55..56091.28 rows=138773 width=4) (actual time=0.045..4.459 rows=20001 loops=1)
+                      One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid)
+                      Buffers: shared hit=459
+                      ->  Index Only Scan using record_index_v2_p00_tenant_id_type_id_field_id_v_text_recor_idx on record_index_v2_p00 i  (cost=0.55..56091.28 rows=138773 width=0) (actual time=0.039..2.822 rows=20001 loops=1)
+                            Index Cond: ((tenant_id = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (field_id = '01a266a3-fd29-7161-9ebd-d5487ee1d3b7'::uuid) AND (v_text = ANY ($0)))
+                            Heap Fetches: 0
+                            Buffers: shared hit=459
+  InitPlan 3 (returns $2)
+    ->  Aggregate  (cost=29853.70..29853.71 rows=1 width=4) (actual time=7.904..7.905 rows=1 loops=1)
+          Buffers: shared hit=246 read=213
+          ->  Limit  (cost=0.55..29603.69 rows=20001 width=4) (actual time=0.191..6.820 rows=20001 loops=1)
+                Buffers: shared hit=246 read=213
+                ->  Result  (cost=0.55..44642.81 rows=30162 width=4) (actual time=0.190..5.328 rows=20001 loops=1)
+                      One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid)
+                      Buffers: shared hit=246 read=213
+                      ->  Index Only Scan using record_index_v2_p00_tenant_id_type_id_field_id_v_id_record__idx on record_index_v2_p00 i_1  (cost=0.55..44642.81 rows=30162 width=0) (actual time=0.182..3.575 rows=20001 loops=1)
+                            Index Cond: ((tenant_id = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (field_id = '01a266a3-fd29-7168-a732-04814b2db20c'::uuid) AND (v_id = ANY ('{01a266a3-fd29-7169-8c8d-b184ed3f6df4,01a266a3-fd29-716a-8449-5e63d1e904e5,01a266a3-fd29-716b-a3ad-3a6912008f70,01a266a3-fd29-716c-b59c-327e525c805d,01a266a3-fd29-716d-aadd-0dfbcde43165,01a266a3-fd29-716e-bc04-abbcf8a8eb92,01a266a3-fd29-716f-9dd6-2c781969a105,01a266a3-fd29-7170-b6be-446077b2f34b,01a266a3-fd29-7171-a1f8-24215f270395,01a266a3-fd29-7172-9a5d-26a8f40eeaff,01a266a3-fd29-7173-a511-29406d08c3a4,01a266a3-fd29-7174-b354-b8f1ee6d3582,01a266a3-fd29-7175-9dce-ed30f53fca93,01a26712-de93-73d5-a85f-6dbf6e5d2bce,01a26712-de93-73d6-897e-7f419b26e805,01a26712-de93-73d7-815b-3c160b9114bf,01a26712-de93-73d8-8925-52e751895e6e,01a26712-de93-73d9-a10c-f9c169c1a3c8,01a26712-de93-73da-851b-72c6d88946ba,01a26712-de93-73db-afbe-200bdb19ca6d,01a26712-de93-73dc-9afc-34e6105fa34c,01a26712-de93-73dd-a8b1-5c5428e49e9f,01a26712-de93-73de-a424-e7306af26a21,01a26712-de93-73df-ac47-fca85eab9358,01a26712-de93-73e0-972a-c8971dbd2b14,01a26712-de93-73e1-ab4a-fc872ad77e98,01a26712-de93-73e2-924a-121f01731549,01a26712-de93-73e3-b003-ec6c3585cba2,01a26712-de93-73e4-88fe-6fd75c4046be,01a26712-de93-73e5-a3bc-239e3b5ef071,01a26712-de93-73e6-be21-1374a1d4fc07,01a26712-de93-73e7-b4a4-a77b85cc25d7,01a26712-de93-73e8-9b22-dda93a894eae,01a26712-de93-73e9-93b2-327f17b9bb43,01a26712-de93-73ea-9af0-56ce8f4c9ab5,01a26712-de93-73eb-9f87-4094733f2599,01a26712-de93-73ec-874f-4f01fad33eb6,01a26712-de93-73ed-8d1f-1399836475ec,01a26712-de93-73ee-9e02-1efdcb1de751,01a26712-de93-73ef-9371-51871f156df4,01a26712-de93-73f0-bd00-bea1c6f29151,01a26712-de93-73f1-9a56-2efbf8d72ae7,01a26712-de93-73f2-8671-d4409342ee3d,01a26712-de93-73f3-a65a-19520a4fa476,01a26712-de93-73f4-ad9c-0040c8f2c3d1,01a26712-de93-73f5-83cf-09c0ccf316f6,01a26712-de93-73f6-96b2-b1b5f7cda402,01a26712-de93-73f7- … [368254 more characters]
+                            Heap Fetches: 0
+                            Buffers: shared hit=246 read=213
+Planning:
+  Buffers: shared hit=2
+Planning Time: 5.678 ms
+Execution Time: 14.896 ms
+
+### statement 4 of 4
+
+with plan_head as materialized (select i.v_date as v from tenant.record_index_v2 i where i.tenant_id = $10008::uuid and i.type_id = $1::uuid and i.field_id = $10009::uuid and i.v_date is not null and i.v_date <= $10010::date and (i.v_date < $10010::date or i.record_id > $10011::uuid) order by i.v_date desc limit $10012::int), plan_bound as (select count(*)::int as plan_left, min(plan_head.v) as plan_b from plan_head), plan_count as (select count(*)::int as plan_cands from (select 1 from tenant.record_index_v2 i where i.tenant_id = $10008::uuid and i.type_id = $1::uuid and i.field_id = $10009::uuid and i.v_date is not null and i.v_date <= $10010::date and (i.v_date < $10010::date or i.record_id > $10011::uuid) and i.v_date >= (select plan_bound.plan_b from plan_bound) limit $10013::int) c), plan_stream as materialized (select i.record_id from tenant.record_index_v2 i where i.tenant_id = $10008::uuid and i.type_id = $1::uuid and i.field_id = $10009::uuid and i.v_date is not null and i.v_date <= $10010::date and (i.v_date < $10010::date or i.record_id > $10011::uuid) and i.v_date >= (select plan_bound.plan_b from plan_bound) and (select plan_count.plan_cands from plan_count) < $10013::int and exists (select 1 from tenant.records_v2 r where r.id = i.record_id and (r.data->>'01a266a3-fd29-7165-9046-47f6db68d9a5')::date = i.v_date and r.type_id = $1::uuid and r.deleted_at is null and ((((r.data->>'01a266a3-fd29-7161-9ebd-d5487ee1d3b7') = $10002::text) is true) and (((r.data->>'01a266a3-fd29-7163-ba3e-cbd92fac755d')::numeric >= $10003::numeric) is true) and (((r.data->>'01a266a3-fd29-7163-ba3e-cbd92fac755d')::numeric <= $10004::numeric) is true)) and ((r.data->>'01a266a3-fd29-7165-9046-47f6db68d9a5')::date is null or (r.data->>'01a266a3-fd29-7165-9046-47f6db68d9a5')::date < $10006::date or ((r.data->>'01a266a3-fd29-7165-9046-47f6db68d9a5')::date = $10006::date and r.id > $10005::uuid)) and ((((((r.data->>'01a266a3-fd29-7168-a732-04814b2db20c')::uuid = any((select array[$2: … [269861 more characters]
+
+parameters: 10014 (first 12: "01a266a3-fd29-7160-9b1a-3f8b1580d3be", "01a266a3-fd29-7169-8c8d-b184ed3f6df4", "01a266a3-fd29-716a-8449-5e63d1e904e5", "01a266a3-fd29-716b-a3ad-3a6912008f70", "01a266a3-fd29-716c-b59c-327e525c805d", "01a266a3-fd29-716d-aadd-0dfbcde43165", "01a266a3-fd29-716e-bc04-abbcf8a8eb92", "01a266a3-fd29-716f-9dd6-2c781969a105", "01a266a3-fd29-7170-b6be-446077b2f34b", "01a266a3-fd29-7171-a1f8-24215f270395", "01a266a3-fd29-7172-9a5d-26a8f40eeaff", "01a266a3-fd29-7173-a511-29406d08c3a4")
+
+Sort  (cost=523407.25..524231.86 rows=329845 width=732) (actual time=55.754..55.804 rows=51 loops=1)
+  Sort Key: (row_number() OVER (?))
+  Sort Method: quicksort  Memory: 63kB
+  Buffers: shared hit=19617 read=1583
+  CTE plan_head
+    ->  Limit  (cost=0.55..19359.76 rows=20000 width=4) (actual time=0.048..5.831 rows=20000 loops=1)
+          Buffers: shared hit=489
+          ->  Result  (cost=0.55..54280.85 rows=56077 width=4) (actual time=0.047..4.413 rows=20000 loops=1)
+                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid)
+                Buffers: shared hit=489
+                ->  Index Only Scan Backward using record_index_v2_p00_tenant_id_type_id_field_id_v_date_recor_idx on record_index_v2_p00 i  (cost=0.55..54280.85 rows=56077 width=4) (actual time=0.045..2.887 rows=20000 loops=1)
+                      Index Cond: ((tenant_id = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (field_id = '01a266a3-fd29-7165-9046-47f6db68d9a5'::uuid) AND (v_date <= '2025-10-08'::date))
+                      Filter: ((v_date < '2025-10-08'::date) OR (record_id > 'b68b1c21-f38f-43aa-9f37-649b6de15163'::uuid))
+                      Rows Removed by Filter: 626
+                      Heap Fetches: 0
+                      Buffers: shared hit=489
+  CTE plan_bound
+    ->  Aggregate  (cost=500.00..500.01 rows=1 width=8) (actual time=9.606..9.607 rows=1 loops=1)
+          Buffers: shared hit=489
+          ->  CTE Scan on plan_head  (cost=0.00..400.00 rows=20000 width=4) (actual time=0.051..8.422 rows=20000 loops=1)
+                Buffers: shared hit=489
+  CTE plan_count
+    ->  Aggregate  (cost=1166.94..1166.95 rows=1 width=4) (actual time=6.924..6.927 rows=1 loops=1)
+          Buffers: shared hit=489 read=12
+          ->  Limit  (cost=0.57..1152.40 rows=1163 width=4) (actual time=0.054..5.905 rows=20516 loops=1)
+                Buffers: shared hit=489 read=12
+                InitPlan 3 (returns $2)
+                  ->  CTE Scan on plan_bound  (cost=0.00..0.02 rows=1 width=4) (actual time=0.001..0.002 rows=1 loops=1)
+                ->  Result  (cost=0.55..1152.38 rows=1163 width=4) (actual time=0.052..4.508 rows=20516 loops=1)
+                      One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid)
+                      Buffers: shared hit=489 read=12
+                      ->  Index Only Scan using record_index_v2_p00_tenant_id_type_id_field_id_v_date_recor_idx on record_index_v2_p00 i_1  (cost=0.55..1152.38 rows=1163 width=0) (actual time=0.045..2.906 rows=20516 loops=1)
+                            Index Cond: ((tenant_id = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (field_id = '01a266a3-fd29-7165-9046-47f6db68d9a5'::uuid) AND (v_date <= '2025-10-08'::date) AND (v_date >= $2))
+                            Filter: ((v_date < '2025-10-08'::date) OR (record_id > 'b68b1c21-f38f-43aa-9f37-649b6de15163'::uuid))
+                            Rows Removed by Filter: 626
+                            Heap Fetches: 0
+                            Buffers: shared hit=489 read=12
+  CTE plan_stream
+    ->  Limit  (cost=0.59..7428.04 rows=51 width=20) (actual time=1.069..38.268 rows=60 loops=1)
+          Buffers: shared hit=18195 read=1571
+          InitPlan 5 (returns $4)
+            ->  CTE Scan on plan_bound plan_bound_1  (cost=0.00..0.02 rows=1 width=4) (actual time=0.001..0.001 rows=1 loops=1)
+          InitPlan 6 (returns $5)
+            ->  CTE Scan on plan_count  (cost=0.00..0.02 rows=1 width=4) (actual time=0.001..0.001 rows=1 loops=1)
+          ->  Result  (cost=0.55..84615.21 rows=581 width=20) (actual time=1.068..38.244 rows=61 loops=1)
+                One-Time Filter: (($5 < 80001) AND ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid))
+                Buffers: shared hit=18195 read=1571
+                ->  Index Only Scan Backward using record_index_v2_p00_tenant_id_type_id_field_id_v_date_recor_idx on record_index_v2_p00 i_2  (cost=0.55..84615.21 rows=581 width=20) (actual time=1.060..38.217 rows=61 loops=1)
+                      Index Cond: ((tenant_id = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (field_id = '01a266a3-fd29-7165-9046-47f6db68d9a5'::uuid) AND (v_date <= '2025-10-08'::date) AND (v_date >= $4))
+                      Filter: (((v_date < '2025-10-08'::date) OR (record_id > 'b68b1c21-f38f-43aa-9f37-649b6de15163'::uuid)) AND (SubPlan 57))
+                      Rows Removed by Filter: 5473
+                      Heap Fetches: 0
+                      Buffers: shared hit=18195 read=1571
+                      SubPlan 57
+                        ->  Append  (cost=0.94..235.71 rows=32 width=4) (actual time=0.007..0.007 rows=0 loops=4908)
+                              Buffers: shared hit=18061 read=1571
+                              Subplans Removed: 31
+                              InitPlan 7 (returns $6)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 8 (returns $7)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 9 (returns $8)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 10 (returns $9)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 11 (returns $10)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 12 (returns $11)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 13 (returns $12)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 14 (returns $13)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 15 (returns $14)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 16 (returns $15)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 17 (returns $16)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 18 (returns $17)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 19 (returns $18)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 20 (returns $19)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 21 (returns $20)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 22 (returns $21)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 23 (returns $22)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 24 (returns $23)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 25 (returns $24)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 26 (returns $25)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 27 (returns $26)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 28 (returns $27)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 29 (returns $28)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 30 (returns $29)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 31 (returns $30)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 32 (returns $31)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 33 (returns $32)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 34 (returns $33)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 35 (returns $34)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 36 (returns $35)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.000 rows=1 loops=1)
+                              InitPlan 37 (returns $36)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 38 (returns $37)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 39 (returns $38)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.000 rows=1 loops=1)
+                              InitPlan 40 (returns $39)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 41 (returns $40)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 42 (returns $41)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 43 (returns $42)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 44 (returns $43)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 45 (returns $44)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 46 (returns $45)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 47 (returns $46)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 48 (returns $47)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.000 rows=1 loops=1)
+                              InitPlan 49 (returns $48)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 50 (returns $49)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 51 (returns $50)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.000 rows=1 loops=1)
+                              InitPlan 52 (returns $51)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 53 (returns $52)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 54 (returns $53)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 55 (returns $54)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 56 (returns $55)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              ->  Index Scan using records_v2_p00_pkey on records_v2_p00 r_5  (cost=0.44..9.53 rows=1 width=4) (actual time=0.007..0.007 rows=0 loops=4908)
+                                    Index Cond: ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (id = i_2.record_id))
+                                    Filter: ((deleted_at IS NULL) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (((data ->> '01a266a3-fd29-7161-9ebd-d5487ee1d3b7'::text) = 'status_1'::text) IS TRUE) AND (((data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date = i_2.v_date) AND ((((data ->> '01a266a3-fd29-7163-ba3e-cbd92fac755d'::text))::numeric >= '2000'::numeric) IS TRUE) AND ((((data ->> '01a266a3-fd29-7163-ba3e-cbd92fac755d'::text))::numeric <= '6000'::numeric) IS TRUE) AND ((((data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date IS NULL) OR (((data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date < '2025-10-08'::date) OR ((((data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date = '2025-10-08'::date) AND (id > 'b68b1c21-f38f-43aa-9f37-649b6de15163'::uuid))) AND (((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($6)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($7)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($8)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($9)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($10)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($11)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($12)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($13)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($14)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($15)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($16)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($17)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($18)) IS TR … [3372 more characters]
+                                    Rows Removed by Filter: 1
+                                    Buffers: shared hit=18061 read=1571
+  CTE plan_state
+    ->  CTE Scan on plan_bound plan_bound_2  (cost=0.02..0.04 rows=1 width=8) (actual time=16.539..16.541 rows=1 loops=1)
+          Buffers: shared hit=978 read=12
+          InitPlan 59 (returns $59)
+            ->  CTE Scan on plan_count plan_count_1  (cost=0.00..0.02 rows=1 width=4) (actual time=6.927..6.928 rows=1 loops=1)
+                  Buffers: shared hit=489 read=12
+  ->  Nested Loop Left Join  (cost=224949.79..250512.80 rows=329845 width=732) (actual time=55.659..55.742 rows=51 loops=1)
+        Buffers: shared hit=19617 read=1583
+        ->  CTE Scan on plan_state  (cost=0.00..0.02 rows=1 width=8) (actual time=16.542..16.542 rows=1 loops=1)
+              Buffers: shared hit=978 read=12
+        ->  WindowAgg  (cost=224949.79..243915.88 rows=329845 width=744) (actual time=39.111..39.188 rows=51 loops=1)
+              Buffers: shared hit=18639 read=1571
+              ->  Sort  (cost=224949.79..225774.40 rows=329845 width=608) (actual time=39.058..39.073 rows=51 loops=1)
+                    Sort Key: (((r.data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date) DESC NULLS LAST, r.id
+                    Sort Method: quicksort  Memory: 56kB
+                    Buffers: shared hit=18639 read=1571
+                    ->  Nested Loop  (cost=9471.82..16581.14 rows=329845 width=608) (actual time=38.918..39.038 rows=51 loops=1)
+                          Buffers: shared hit=18639 read=1571
+                          ->  HashAggregate  (cost=9471.38..9471.71 rows=33 width=16) (actual time=38.906..38.921 rows=51 loops=1)
+                                Group Key: r_2.id
+                                Batches: 1  Memory Usage: 24kB
+                                Buffers: shared hit=18435 read=1571
+                                ->  Limit  (cost=9470.88..9470.97 rows=33 width=20) (actual time=38.886..38.902 rows=51 loops=1)
+                                      Buffers: shared hit=18435 read=1571
+                                      InitPlan 61 (returns $61)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.002 rows=1 loops=1)
+                                      InitPlan 62 (returns $62)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 63 (returns $63)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 64 (returns $64)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 65 (returns $65)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 66 (returns $66)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 67 (returns $67)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 68 (returns $68)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 69 (returns $69)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 70 (returns $70)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 71 (returns $71)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 72 (returns $72)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 73 (returns $73)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 74 (returns $74)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 75 (returns $75)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 76 (returns $76)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 77 (returns $77)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 78 (returns $78)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 79 (returns $79)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 80 (returns $80)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 81 (returns $81)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 82 (returns $82)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 83 (returns $83)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 84 (returns $84)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 85 (returns $85)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 86 (returns $86)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 87 (returns $87)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 88 (returns $88)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 89 (returns $89)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 90 (returns $90)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 91 (returns $91)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 92 (returns $92)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 93 (returns $93)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 94 (returns $94)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 95 (returns $95)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 96 (returns $96)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 97 (returns $97)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 98 (returns $98)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 99 (returns $99)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 100 (returns $100)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 101 (returns $101)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 102 (returns $102)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 103 (returns $103)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 104 (returns $104)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 105 (returns $105)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 106 (returns $106)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 107 (returns $107)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 108 (returns $108)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 109 (returns $109)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 110 (returns $110)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 111 (returns $111)
+                                        ->  CTE Scan on plan_bound plan_bound_3  (cost=0.00..0.02 rows=1 width=4) (actual time=0.002..0.003 rows=1 loops=1)
+                                      InitPlan 112 (returns $112)
+                                        ->  CTE Scan on plan_state plan_state_1  (cost=0.00..0.02 rows=1 width=4) (actual time=0.001..0.002 rows=1 loops=1)
+                                      ->  Sort  (cost=9470.34..9470.43 rows=33 width=20) (actual time=38.885..38.889 rows=51 loops=1)
+                                            Sort Key: (((r_2.data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date) DESC NULLS LAST, r_2.id
+                                            Sort Method: quicksort  Memory: 29kB
+                                            Buffers: shared hit=18435 read=1571
+                                            ->  Result  (cost=1.59..9469.51 rows=33 width=20) (actual time=38.416..38.863 rows=60 loops=1)
+                                                  One-Time Filter: ($112 < 80001)
+                                                  Buffers: shared hit=18435 read=1571
+                                                  ->  Nested Loop  (cost=1.59..9469.26 rows=33 width=532) (actual time=38.410..38.839 rows=60 loops=1)
+                                                        Buffers: shared hit=18435 read=1571
+                                                        ->  HashAggregate  (cost=1.15..1.66 rows=51 width=16) (actual time=38.354..38.364 rows=60 loops=1)
+                                                              Group Key: plan_stream.record_id
+                                                              Batches: 1  Memory Usage: 32kB
+                                                              Buffers: shared hit=18195 read=1571
+                                                              ->  CTE Scan on plan_stream  (cost=0.00..1.02 rows=51 width=16) (actual time=1.072..38.297 rows=60 loops=1)
+                                                                    Buffers: shared hit=18195 read=1571
+                                                        ->  Append  (cost=0.44..185.32 rows=32 width=532) (actual time=0.008..0.008 rows=1 loops=60)
+                                                              Buffers: shared hit=240
+                                                              Subplans Removed: 31
+                                                              ->  Index Scan using records_v2_p00_pkey on records_v2_p00 r_3  (cost=0.44..9.54 rows=1 width=536) (actual time=0.007..0.007 rows=1 loops=60)
+                                                                    Index Cond: ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (id = plan_stream.record_id))
+                                                                    Filter: ((deleted_at IS NULL) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (((data ->> '01a266a3-fd29-7161-9ebd-d5487ee1d3b7'::text) = 'status_1'::text) IS TRUE) AND ((((data ->> '01a266a3-fd29-7163-ba3e-cbd92fac755d'::text))::numeric >= '2000'::numeric) IS TRUE) AND ((((data ->> '01a266a3-fd29-7163-ba3e-cbd92fac755d'::text))::numeric <= '6000'::numeric) IS TRUE) AND (((data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date <= '2025-10-08'::date) AND (((data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date >= $111) AND ((((data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date IS NULL) OR (((data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date < '2025-10-08'::date) OR ((((data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date = '2025-10-08'::date) AND (id > 'b68b1c21-f38f-43aa-9f37-649b6de15163'::uuid))) AND (((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($61)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($62)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($63)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($64)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($65)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($66)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($67)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($68)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($69)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($70)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($71)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c': … [3506 more characters]
+                                                                    Buffers: shared hit=240
+                          ->  Append  (cost=0.44..165.16 rows=32 width=604) (actual time=0.002..0.002 rows=1 loops=51)
+                                Buffers: shared hit=204
+                                Subplans Removed: 31
+                                ->  Index Scan using records_v2_p00_pkey on records_v2_p00 r_1  (cost=0.44..8.46 rows=1 width=604) (actual time=0.001..0.001 rows=1 loops=51)
+                                      Index Cond: ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (id = r_2.id))
+                                      Filter: (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid)
+                                      Buffers: shared hit=204
+Planning:
+  Buffers: shared hit=3
+Planning Time: 28.367 ms
+Execution Time: 56.427 ms
+
+## orgUnitsBelow (user.orgUnitsBelow), 10000 ids, page 1: 4 statements, answered by walk2
+
+### statement 1 of 4
+
+select set_config('jit', 'off', true)
+
+parameters: 0
+
+Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.002..0.003 rows=1 loops=1)
+Planning Time: 0.004 ms
+Execution Time: 0.006 ms
+
+### statement 2 of 4
+
+select s.field_id::text as field_id from tenant.record_index_fields s where s.tenant_id = $1::uuid and s.type_id = $2::uuid and s.field_id = any($3::uuid[]) and s.ready
+
+parameters: 3 (first 3: "01a266a3-fd24-71e3-89b2-3fdd975a503b", "01a266a3-fd29-7160-9b1a-3f8b1580d3be", ["01a266a3-fd29-7161-9ebd-d5487ee1d3b7","01a266a3-fd29-7163-ba3e-cbd92fac755d","01a266a3-fd29-7165-9046-47f6db68d9a5","01a266a3-fd29-7168-a732-04814b2db20c"])
+
+Result  (cost=0.28..11.87 rows=2 width=32) (actual time=0.014..0.018 rows=4 loops=1)
+  One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid)
+  Buffers: shared hit=4
+  ->  Index Scan using record_index_fields_pkey on record_index_fields s  (cost=0.28..11.86 rows=2 width=16) (actual time=0.011..0.014 rows=4 loops=1)
+        Index Cond: ((tenant_id = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid))
+        Filter: (ready AND (field_id = ANY ('{01a266a3-fd29-7161-9ebd-d5487ee1d3b7,01a266a3-fd29-7163-ba3e-cbd92fac755d,01a266a3-fd29-7165-9046-47f6db68d9a5,01a266a3-fd29-7168-a732-04814b2db20c}'::uuid[])))
+        Buffers: shared hit=4
+Planning Time: 0.063 ms
+Execution Time: 0.029 ms
+
+### statement 3 of 4
+
+select (select count(*)::int from (select 1 from tenant.record_index_v2 i where i.tenant_id = $2::uuid and i.type_id = $1::uuid and i.field_id = $3::uuid and i.v_text is not null and i.v_text = any(array(select v::text from jsonb_array_elements_text($4::jsonb) as e(v))) limit $5::int) p) as plan_0, (select count(*)::int from (select 1 from tenant.record_index_v2 i where i.tenant_id = $6::uuid and i.type_id = $1::uuid and i.field_id = $7::uuid and i.v_id is not null and i.v_id = any($8::uuid[]) limit $9::int) p) as plan_1
+
+parameters: 9 (first 9: "01a266a3-fd29-7160-9b1a-3f8b1580d3be", "01a266a3-fd24-71e3-89b2-3fdd975a503b", "01a266a3-fd29-7161-9ebd-d5487ee1d3b7", "[\"status_1\"]", 20001, "01a266a3-fd24-71e3-89b2-3fdd975a503b", "01a266a3-fd29-7168-a732-04814b2db20c", ["01a266a3-fd29-7169-8c8d-b184ed3f6df4","01a266a3-fd29-716a-8449-5e63d1e904e5","01a266a3-fd29-716b-a3ad-3a6912008f70","01a266a3-fd29-716c-b59c-327e525c805d","01a266a3-fd29-716d-aadd-0dfbcde43165","01a266a3-fd29-716e-bc04-abbcf8a8eb92","01a266a3-fd29-716f-9dd6-2c781969a105","01a266a3-fd29-7170-b6be-446077b2f34b","01a266a3-fd29-7171-a1f8-24215f270395","01a266a3-fd29-7172-9a5d-26a8f40eeaff","01a266a3-fd29-7173-a511-29406d08c3a4","01a266a3-fd29-7174-b354-b8f1ee6d3582","01a266a3-fd29-7175-9dce-ed30f53fca93","01a26712-de93-73d5-a85f-6dbf6e5d2bce","01a26712-de93-73d6-897e-7f419b26e805","01a26712-de93-73d7-815b-3c160b9114bf","01a26712-de93-73d8-8925-52e751895e6e","01a26712-de93-73d9-a10c-f9c169c1a3c8","01a26712-de93-73da-851b-72c6d88946ba","01a26712-de93-73db-afbe-200bdb19ca6d","01a26712-de93-73dc-9afc-34e6105fa34c","01a26712-de93-73dd-a8b1-5c5428e49e9f","01a26712-de93-73de-a424-e7306af26a21","01a26712-de93-73df-ac47-fca85eab9358","01a26712-de93-73e0-972a-c8971dbd2b14","01a26712-de93-73e1-ab4a-fc872ad77e98","01a26712-de93-73e2-924a-121f01731549","01a26712-de93-73e3-b003-ec6c3585cba2","01a26712-de93-73e4-88fe-6fd75c4046be","01a26712-de93-73e5-a3bc-239e3b5ef071","01a26712-de93-73e6-be21-1374a1d4fc07","01a26712-de93-73e7-b4a4-a77b85cc25d7","01a26712-de93-73e8-9b22-dda93a894eae","01a26712-de93-73e9-93b2-327f17b9bb43","01a26712-de93-73ea-9af0-56ce8f4c9ab5","01a26712-de93-73eb-9f87-4094733f2599","01a26712-de93-73ec-874f-4f01fad33eb6","01a26712-de93-73ed-8d1f-1399836475ec","01a26712-de93-73ee-9e02-1efdcb1de751","01a26712-de93-73ef-9371-51871f156df4","01a26712-de93-73f0-bd00-bea1c6f29151","01a26712-de93-73f1-9a56-2efbf8d72ae7","01a26712-de93-73f2-8671-d4409342ee3d","01a26712-de93-73f3-a65a-19520a4fa476","01a26712-de93-73f4-ad9c-0040c8f2c … [388258 more characters]
+
+Result  (cost=38189.51..38189.52 rows=1 width=8) (actual time=14.506..14.515 rows=1 loops=1)
+  Buffers: shared hit=842 read=76
+  InitPlan 2 (returns $1)
+    ->  Aggregate  (cost=8335.78..8335.79 rows=1 width=4) (actual time=7.217..7.222 rows=1 loops=1)
+          Buffers: shared hit=459
+          ->  Limit  (cost=1.55..8085.77 rows=20001 width=4) (actual time=0.064..6.194 rows=20001 loops=1)
+                Buffers: shared hit=459
+                InitPlan 1 (returns $0)
+                  ->  Function Scan on jsonb_array_elements_text e  (cost=0.00..1.00 rows=100 width=32) (actual time=0.011..0.012 rows=1 loops=1)
+                ->  Result  (cost=0.55..56091.28 rows=138773 width=4) (actual time=0.063..4.776 rows=20001 loops=1)
+                      One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid)
+                      Buffers: shared hit=459
+                      ->  Index Only Scan using record_index_v2_p00_tenant_id_type_id_field_id_v_text_recor_idx on record_index_v2_p00 i  (cost=0.55..56091.28 rows=138773 width=0) (actual time=0.055..3.168 rows=20001 loops=1)
+                            Index Cond: ((tenant_id = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (field_id = '01a266a3-fd29-7161-9ebd-d5487ee1d3b7'::uuid) AND (v_text = ANY ($0)))
+                            Heap Fetches: 0
+                            Buffers: shared hit=459
+  InitPlan 3 (returns $2)
+    ->  Aggregate  (cost=29853.70..29853.71 rows=1 width=4) (actual time=7.276..7.277 rows=1 loops=1)
+          Buffers: shared hit=383 read=76
+          ->  Limit  (cost=0.55..29603.69 rows=20001 width=4) (actual time=0.192..6.227 rows=20001 loops=1)
+                Buffers: shared hit=383 read=76
+                ->  Result  (cost=0.55..44642.81 rows=30162 width=4) (actual time=0.191..4.738 rows=20001 loops=1)
+                      One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid)
+                      Buffers: shared hit=383 read=76
+                      ->  Index Only Scan using record_index_v2_p00_tenant_id_type_id_field_id_v_id_record__idx on record_index_v2_p00 i_1  (cost=0.55..44642.81 rows=30162 width=0) (actual time=0.182..3.060 rows=20001 loops=1)
+                            Index Cond: ((tenant_id = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (field_id = '01a266a3-fd29-7168-a732-04814b2db20c'::uuid) AND (v_id = ANY ('{01a266a3-fd29-7169-8c8d-b184ed3f6df4,01a266a3-fd29-716a-8449-5e63d1e904e5,01a266a3-fd29-716b-a3ad-3a6912008f70,01a266a3-fd29-716c-b59c-327e525c805d,01a266a3-fd29-716d-aadd-0dfbcde43165,01a266a3-fd29-716e-bc04-abbcf8a8eb92,01a266a3-fd29-716f-9dd6-2c781969a105,01a266a3-fd29-7170-b6be-446077b2f34b,01a266a3-fd29-7171-a1f8-24215f270395,01a266a3-fd29-7172-9a5d-26a8f40eeaff,01a266a3-fd29-7173-a511-29406d08c3a4,01a266a3-fd29-7174-b354-b8f1ee6d3582,01a266a3-fd29-7175-9dce-ed30f53fca93,01a26712-de93-73d5-a85f-6dbf6e5d2bce,01a26712-de93-73d6-897e-7f419b26e805,01a26712-de93-73d7-815b-3c160b9114bf,01a26712-de93-73d8-8925-52e751895e6e,01a26712-de93-73d9-a10c-f9c169c1a3c8,01a26712-de93-73da-851b-72c6d88946ba,01a26712-de93-73db-afbe-200bdb19ca6d,01a26712-de93-73dc-9afc-34e6105fa34c,01a26712-de93-73dd-a8b1-5c5428e49e9f,01a26712-de93-73de-a424-e7306af26a21,01a26712-de93-73df-ac47-fca85eab9358,01a26712-de93-73e0-972a-c8971dbd2b14,01a26712-de93-73e1-ab4a-fc872ad77e98,01a26712-de93-73e2-924a-121f01731549,01a26712-de93-73e3-b003-ec6c3585cba2,01a26712-de93-73e4-88fe-6fd75c4046be,01a26712-de93-73e5-a3bc-239e3b5ef071,01a26712-de93-73e6-be21-1374a1d4fc07,01a26712-de93-73e7-b4a4-a77b85cc25d7,01a26712-de93-73e8-9b22-dda93a894eae,01a26712-de93-73e9-93b2-327f17b9bb43,01a26712-de93-73ea-9af0-56ce8f4c9ab5,01a26712-de93-73eb-9f87-4094733f2599,01a26712-de93-73ec-874f-4f01fad33eb6,01a26712-de93-73ed-8d1f-1399836475ec,01a26712-de93-73ee-9e02-1efdcb1de751,01a26712-de93-73ef-9371-51871f156df4,01a26712-de93-73f0-bd00-bea1c6f29151,01a26712-de93-73f1-9a56-2efbf8d72ae7,01a26712-de93-73f2-8671-d4409342ee3d,01a26712-de93-73f3-a65a-19520a4fa476,01a26712-de93-73f4-ad9c-0040c8f2c3d1,01a26712-de93-73f5-83cf-09c0ccf316f6,01a26712-de93-73f6-96b2-b1b5f7cda402,01a26712-de93-73f7- … [368254 more characters]
+                            Heap Fetches: 0
+                            Buffers: shared hit=383 read=76
+Planning:
+  Buffers: shared hit=2
+Planning Time: 5.894 ms
+Execution Time: 14.602 ms
+
+### statement 4 of 4
+
+with plan_head as materialized (select i.v_date as v from tenant.record_index_v2 i where i.tenant_id = $10006::uuid and i.type_id = $1::uuid and i.field_id = $10007::uuid and i.v_date is not null order by i.v_date desc limit $10008::int), plan_bound as (select count(*)::int as plan_left, min(plan_head.v) as plan_b from plan_head), plan_count as (select count(*)::int as plan_cands from (select 1 from tenant.record_index_v2 i where i.tenant_id = $10006::uuid and i.type_id = $1::uuid and i.field_id = $10007::uuid and i.v_date is not null and i.v_date >= (select plan_bound.plan_b from plan_bound) limit $10009::int) c), plan_stream as materialized (select i.record_id from tenant.record_index_v2 i where i.tenant_id = $10006::uuid and i.type_id = $1::uuid and i.field_id = $10007::uuid and i.v_date is not null and i.v_date >= (select plan_bound.plan_b from plan_bound) and (select plan_count.plan_cands from plan_count) < $10009::int and exists (select 1 from tenant.records_v2 r where r.id = i.record_id and (r.data->>'01a266a3-fd29-7165-9046-47f6db68d9a5')::date = i.v_date and r.type_id = $1::uuid and r.deleted_at is null and ((((r.data->>'01a266a3-fd29-7161-9ebd-d5487ee1d3b7') = $10002::text) is true) and (((r.data->>'01a266a3-fd29-7163-ba3e-cbd92fac755d')::numeric >= $10003::numeric) is true) and (((r.data->>'01a266a3-fd29-7163-ba3e-cbd92fac755d')::numeric <= $10004::numeric) is true)) and ((((((r.data->>'01a266a3-fd29-7168-a732-04814b2db20c')::uuid = any((select array[$2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid, $7::uuid, $8::uuid, $9::uuid, $10::uuid, $11::uuid, $12::uuid, $13::uuid, $14::uuid, $15::uuid, $16::uuid, $17::uuid, $18::uuid, $19::uuid, $20::uuid, $21::uuid, $22::uuid, $23::uuid, $24::uuid, $25::uuid, $26::uuid, $27::uuid, $28::uuid, $29::uuid, $30::uuid, $31::uuid, $32::uuid, $33::uuid, $34::uuid, $35::uuid, $36::uuid, $37::uuid, $38::uuid, $39::uuid, $40::uuid, $41::uuid, $42::uuid, $43::uuid, $44::uuid, $45::uuid, $46::uuid, $47::uuid, $48::uuid, $49:: … [269030 more characters]
+
+parameters: 10010 (first 12: "01a266a3-fd29-7160-9b1a-3f8b1580d3be", "01a266a3-fd29-7169-8c8d-b184ed3f6df4", "01a266a3-fd29-716a-8449-5e63d1e904e5", "01a266a3-fd29-716b-a3ad-3a6912008f70", "01a266a3-fd29-716c-b59c-327e525c805d", "01a266a3-fd29-716d-aadd-0dfbcde43165", "01a266a3-fd29-716e-bc04-abbcf8a8eb92", "01a266a3-fd29-716f-9dd6-2c781969a105", "01a266a3-fd29-7170-b6be-446077b2f34b", "01a266a3-fd29-7171-a1f8-24215f270395", "01a266a3-fd29-7172-9a5d-26a8f40eeaff", "01a266a3-fd29-7173-a511-29406d08c3a4")
+
+Sort  (cost=800463.50..801737.90 rows=509760 width=732) (actual time=56.832..56.880 rows=51 loops=1)
+  Sort Key: (row_number() OVER (?))
+  Sort Method: quicksort  Memory: 63kB
+  Buffers: shared hit=23923 read=3
+  CTE plan_head
+    ->  Limit  (cost=0.55..2082.50 rows=20000 width=4) (actual time=0.033..5.357 rows=20000 loops=1)
+          Buffers: shared hit=467
+          ->  Result  (cost=0.55..52943.96 rows=508596 width=4) (actual time=0.032..4.012 rows=20000 loops=1)
+                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid)
+                Buffers: shared hit=467
+                ->  Index Only Scan Backward using record_index_v2_p00_tenant_id_type_id_field_id_v_date_recor_idx on record_index_v2_p00 i  (cost=0.55..52943.96 rows=508596 width=4) (actual time=0.030..2.533 rows=20000 loops=1)
+                      Index Cond: ((tenant_id = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (field_id = '01a266a3-fd29-7165-9046-47f6db68d9a5'::uuid))
+                      Heap Fetches: 0
+                      Buffers: shared hit=467
+  CTE plan_bound
+    ->  Aggregate  (cost=500.00..500.01 rows=1 width=8) (actual time=9.159..9.160 rows=1 loops=1)
+          Buffers: shared hit=467
+          ->  CTE Scan on plan_head  (cost=0.00..400.00 rows=20000 width=4) (actual time=0.035..7.982 rows=20000 loops=1)
+                Buffers: shared hit=467
+  CTE plan_count
+    ->  Aggregate  (cost=34827.77..34827.78 rows=1 width=4) (actual time=6.866..6.869 rows=1 loops=1)
+          Buffers: shared hit=488
+          ->  Limit  (cost=0.57..33827.75 rows=80001 width=4) (actual time=0.028..5.837 rows=20876 loops=1)
+                Buffers: shared hit=488
+                InitPlan 3 (returns $2)
+                  ->  CTE Scan on plan_bound  (cost=0.00..0.02 rows=1 width=4) (actual time=0.001..0.001 rows=1 loops=1)
+                ->  Result  (cost=0.55..71684.53 rows=169532 width=4) (actual time=0.027..4.329 rows=20876 loops=1)
+                      One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid)
+                      Buffers: shared hit=488
+                      ->  Index Only Scan using record_index_v2_p00_tenant_id_type_id_field_id_v_date_recor_idx on record_index_v2_p00 i_1  (cost=0.55..71684.53 rows=169532 width=0) (actual time=0.020..2.634 rows=20876 loops=1)
+                            Index Cond: ((tenant_id = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (field_id = '01a266a3-fd29-7165-9046-47f6db68d9a5'::uuid) AND (v_date >= $2))
+                            Heap Fetches: 0
+                            Buffers: shared hit=488
+  CTE plan_stream
+    ->  Limit  (cost=0.59..3379.37 rows=51 width=20) (actual time=0.193..39.946 rows=57 loops=1)
+          Buffers: shared hit=22536 read=3
+          InitPlan 5 (returns $4)
+            ->  CTE Scan on plan_bound plan_bound_1  (cost=0.00..0.02 rows=1 width=4) (actual time=0.001..0.001 rows=1 loops=1)
+          InitPlan 6 (returns $5)
+            ->  CTE Scan on plan_count  (cost=0.00..0.02 rows=1 width=4) (actual time=0.000..0.001 rows=1 loops=1)
+          ->  Result  (cost=0.55..5615801.05 rows=84766 width=20) (actual time=0.192..39.919 rows=58 loops=1)
+                One-Time Filter: (($5 < 80001) AND ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid))
+                Buffers: shared hit=22536 read=3
+                ->  Index Only Scan Backward using record_index_v2_p00_tenant_id_type_id_field_id_v_date_recor_idx on record_index_v2_p00 i_2  (cost=0.55..5615801.05 rows=84766 width=20) (actual time=0.185..39.891 rows=58 loops=1)
+                      Index Cond: ((tenant_id = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (field_id = '01a266a3-fd29-7165-9046-47f6db68d9a5'::uuid) AND (v_date >= $4))
+                      Filter: (SubPlan 57)
+                      Rows Removed by Filter: 5545
+                      Heap Fetches: 0
+                      Buffers: shared hit=22536 read=3
+                      SubPlan 57
+                        ->  Append  (cost=0.94..234.75 rows=32 width=4) (actual time=0.007..0.007 rows=0 loops=5603)
+                              Buffers: shared hit=22409 read=3
+                              Subplans Removed: 31
+                              InitPlan 7 (returns $6)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 8 (returns $7)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 9 (returns $8)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 10 (returns $9)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 11 (returns $10)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 12 (returns $11)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 13 (returns $12)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 14 (returns $13)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.000 rows=1 loops=1)
+                              InitPlan 15 (returns $14)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 16 (returns $15)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.000 rows=1 loops=1)
+                              InitPlan 17 (returns $16)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 18 (returns $17)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 19 (returns $18)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 20 (returns $19)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 21 (returns $20)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 22 (returns $21)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 23 (returns $22)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 24 (returns $23)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 25 (returns $24)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 26 (returns $25)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 27 (returns $26)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 28 (returns $27)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 29 (returns $28)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 30 (returns $29)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 31 (returns $30)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 32 (returns $31)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.000 rows=1 loops=1)
+                              InitPlan 33 (returns $32)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.000 rows=1 loops=1)
+                              InitPlan 34 (returns $33)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 35 (returns $34)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 36 (returns $35)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 37 (returns $36)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 38 (returns $37)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 39 (returns $38)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.000 rows=1 loops=1)
+                              InitPlan 40 (returns $39)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 41 (returns $40)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 42 (returns $41)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 43 (returns $42)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 44 (returns $43)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 45 (returns $44)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 46 (returns $45)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 47 (returns $46)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 48 (returns $47)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 49 (returns $48)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 50 (returns $49)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 51 (returns $50)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.000 rows=1 loops=1)
+                              InitPlan 52 (returns $51)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.000 rows=1 loops=1)
+                              InitPlan 53 (returns $52)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 54 (returns $53)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 55 (returns $54)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 56 (returns $55)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              ->  Index Scan using records_v2_p00_pkey on records_v2_p00 r_5  (cost=0.44..9.50 rows=1 width=4) (actual time=0.006..0.006 rows=0 loops=5603)
+                                    Index Cond: ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (id = i_2.record_id))
+                                    Filter: ((deleted_at IS NULL) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (((data ->> '01a266a3-fd29-7161-9ebd-d5487ee1d3b7'::text) = 'status_1'::text) IS TRUE) AND (((data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date = i_2.v_date) AND ((((data ->> '01a266a3-fd29-7163-ba3e-cbd92fac755d'::text))::numeric >= '2000'::numeric) IS TRUE) AND ((((data ->> '01a266a3-fd29-7163-ba3e-cbd92fac755d'::text))::numeric <= '6000'::numeric) IS TRUE) AND (((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($6)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($7)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($8)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($9)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($10)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($11)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($12)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($13)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($14)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($15)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($16)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($17)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($18)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($19)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($20)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($21)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732- … [3054 more characters]
+                                    Rows Removed by Filter: 1
+                                    Buffers: shared hit=22409 read=3
+  CTE plan_state
+    ->  CTE Scan on plan_bound plan_bound_2  (cost=0.02..0.04 rows=1 width=8) (actual time=16.037..16.039 rows=1 loops=1)
+          Buffers: shared hit=955
+          InitPlan 59 (returns $59)
+            ->  CTE Scan on plan_count plan_count_1  (cost=0.00..0.02 rows=1 width=4) (actual time=6.872..6.873 rows=1 loops=1)
+                  Buffers: shared hit=488
+  ->  Nested Loop Left Join  (cost=340792.51..380298.93 rows=509760 width=732) (actual time=56.740..56.825 rows=51 loops=1)
+        Buffers: shared hit=23923 read=3
+        ->  CTE Scan on plan_state  (cost=0.00..0.02 rows=1 width=8) (actual time=16.040..16.041 rows=1 loops=1)
+              Buffers: shared hit=955
+        ->  WindowAgg  (cost=340792.51..370103.71 rows=509760 width=744) (actual time=40.695..40.773 rows=51 loops=1)
+              Buffers: shared hit=22968 read=3
+              ->  Sort  (cost=340792.51..342066.91 rows=509760 width=608) (actual time=40.676..40.692 rows=51 loops=1)
+                    Sort Key: (((r.data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date) DESC NULLS LAST, r.id
+                    Sort Method: quicksort  Memory: 56kB
+                    Buffers: shared hit=22968 read=3
+                    ->  Nested Loop  (cost=7596.49..17172.65 rows=509760 width=608) (actual time=40.518..40.659 rows=51 loops=1)
+                          Buffers: shared hit=22968 read=3
+                          ->  HashAggregate  (cost=7596.06..7596.57 rows=51 width=16) (actual time=40.507..40.526 rows=51 loops=1)
+                                Group Key: r_2.id
+                                Batches: 1  Memory Usage: 24kB
+                                Buffers: shared hit=22764 read=3
+                                ->  Limit  (cost=7595.29..7595.42 rows=51 width=20) (actual time=40.489..40.508 rows=51 loops=1)
+                                      Buffers: shared hit=22764 read=3
+                                      InitPlan 61 (returns $61)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                                      InitPlan 62 (returns $62)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 63 (returns $63)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 64 (returns $64)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 65 (returns $65)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 66 (returns $66)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 67 (returns $67)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 68 (returns $68)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 69 (returns $69)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 70 (returns $70)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 71 (returns $71)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 72 (returns $72)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 73 (returns $73)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 74 (returns $74)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 75 (returns $75)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 76 (returns $76)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 77 (returns $77)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 78 (returns $78)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 79 (returns $79)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 80 (returns $80)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 81 (returns $81)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 82 (returns $82)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 83 (returns $83)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 84 (returns $84)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 85 (returns $85)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 86 (returns $86)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 87 (returns $87)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 88 (returns $88)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 89 (returns $89)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 90 (returns $90)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 91 (returns $91)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 92 (returns $92)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 93 (returns $93)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 94 (returns $94)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 95 (returns $95)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 96 (returns $96)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 97 (returns $97)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 98 (returns $98)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 99 (returns $99)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 100 (returns $100)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 101 (returns $101)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 102 (returns $102)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 103 (returns $103)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 104 (returns $104)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 105 (returns $105)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 106 (returns $106)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 107 (returns $107)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 108 (returns $108)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 109 (returns $109)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 110 (returns $110)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 111 (returns $111)
+                                        ->  CTE Scan on plan_bound plan_bound_3  (cost=0.00..0.02 rows=1 width=4) (actual time=0.002..0.002 rows=1 loops=1)
+                                      InitPlan 112 (returns $112)
+                                        ->  CTE Scan on plan_state plan_state_1  (cost=0.00..0.02 rows=1 width=4) (actual time=0.001..0.003 rows=1 loops=1)
+                                      ->  Sort  (cost=7594.75..7594.99 rows=95 width=20) (actual time=40.486..40.491 rows=51 loops=1)
+                                            Sort Key: (((r_2.data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date) DESC NULLS LAST, r_2.id
+                                            Sort Method: quicksort  Memory: 29kB
+                                            Buffers: shared hit=22764 read=3
+                                            ->  Result  (cost=1.59..7591.63 rows=95 width=20) (actual time=40.077..40.466 rows=57 loops=1)
+                                                  One-Time Filter: ($112 < 80001)
+                                                  Buffers: shared hit=22764 read=3
+                                                  ->  Nested Loop  (cost=1.59..7590.92 rows=95 width=536) (actual time=40.070..40.442 rows=57 loops=1)
+                                                        Buffers: shared hit=22764 read=3
+                                                        ->  HashAggregate  (cost=1.15..1.66 rows=51 width=16) (actual time=40.029..40.059 rows=57 loops=1)
+                                                              Group Key: plan_stream.record_id
+                                                              Batches: 1  Memory Usage: 24kB
+                                                              Buffers: shared hit=22536 read=3
+                                                              ->  CTE Scan on plan_stream  (cost=0.00..1.02 rows=51 width=16) (actual time=0.195..39.974 rows=57 loops=1)
+                                                                    Buffers: shared hit=22536 read=3
+                                                        ->  Append  (cost=0.44..184.04 rows=32 width=536) (actual time=0.006..0.006 rows=1 loops=57)
+                                                              Buffers: shared hit=228
+                                                              Subplans Removed: 31
+                                                              ->  Index Scan using records_v2_p00_pkey on records_v2_p00 r_3  (cost=0.44..9.50 rows=1 width=536) (actual time=0.006..0.006 rows=1 loops=57)
+                                                                    Index Cond: ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (id = plan_stream.record_id))
+                                                                    Filter: ((deleted_at IS NULL) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (((data ->> '01a266a3-fd29-7161-9ebd-d5487ee1d3b7'::text) = 'status_1'::text) IS TRUE) AND ((((data ->> '01a266a3-fd29-7163-ba3e-cbd92fac755d'::text))::numeric >= '2000'::numeric) IS TRUE) AND ((((data ->> '01a266a3-fd29-7163-ba3e-cbd92fac755d'::text))::numeric <= '6000'::numeric) IS TRUE) AND (((data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date >= $111) AND (((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($61)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($62)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($63)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($64)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($65)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($66)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($67)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($68)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($69)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($70)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($71)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($72)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($73)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($74)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($75)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($76)) IS TRUE) OR ((((dat … [3096 more characters]
+                                                                    Buffers: shared hit=228
+                          ->  Append  (cost=0.44..150.92 rows=32 width=604) (actual time=0.002..0.002 rows=1 loops=51)
+                                Buffers: shared hit=204
+                                Subplans Removed: 31
+                                ->  Index Scan using records_v2_p00_pkey on records_v2_p00 r_1  (cost=0.44..8.46 rows=1 width=604) (actual time=0.001..0.001 rows=1 loops=51)
+                                      Index Cond: ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (id = r_2.id))
+                                      Filter: (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid)
+                                      Buffers: shared hit=204
+Planning:
+  Buffers: shared hit=3
+Planning Time: 24.729 ms
+Execution Time: 57.436 ms
+
+## orgUnitsBelow (user.orgUnitsBelow), 10000 ids, the late page: 4 statements, answered by walk2
+
+### statement 1 of 4
+
+select set_config('jit', 'off', true)
+
+parameters: 0
+
+Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.008..0.008 rows=1 loops=1)
+Planning Time: 0.020 ms
+Execution Time: 0.052 ms
+
+### statement 2 of 4
+
+select s.field_id::text as field_id from tenant.record_index_fields s where s.tenant_id = $1::uuid and s.type_id = $2::uuid and s.field_id = any($3::uuid[]) and s.ready
+
+parameters: 3 (first 3: "01a266a3-fd24-71e3-89b2-3fdd975a503b", "01a266a3-fd29-7160-9b1a-3f8b1580d3be", ["01a266a3-fd29-7161-9ebd-d5487ee1d3b7","01a266a3-fd29-7163-ba3e-cbd92fac755d","01a266a3-fd29-7165-9046-47f6db68d9a5","01a266a3-fd29-7168-a732-04814b2db20c"])
+
+Result  (cost=0.28..11.87 rows=2 width=32) (actual time=0.028..0.037 rows=4 loops=1)
+  One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid)
+  Buffers: shared hit=4
+  ->  Index Scan using record_index_fields_pkey on record_index_fields s  (cost=0.28..11.86 rows=2 width=16) (actual time=0.021..0.028 rows=4 loops=1)
+        Index Cond: ((tenant_id = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid))
+        Filter: (ready AND (field_id = ANY ('{01a266a3-fd29-7161-9ebd-d5487ee1d3b7,01a266a3-fd29-7163-ba3e-cbd92fac755d,01a266a3-fd29-7165-9046-47f6db68d9a5,01a266a3-fd29-7168-a732-04814b2db20c}'::uuid[])))
+        Buffers: shared hit=4
+Planning Time: 0.139 ms
+Execution Time: 0.061 ms
+
+### statement 3 of 4
+
+select (select count(*)::int from (select 1 from tenant.record_index_v2 i where i.tenant_id = $2::uuid and i.type_id = $1::uuid and i.field_id = $3::uuid and i.v_text is not null and i.v_text = any(array(select v::text from jsonb_array_elements_text($4::jsonb) as e(v))) limit $5::int) p) as plan_0, (select count(*)::int from (select 1 from tenant.record_index_v2 i where i.tenant_id = $6::uuid and i.type_id = $1::uuid and i.field_id = $7::uuid and i.v_id is not null and i.v_id = any($8::uuid[]) limit $9::int) p) as plan_1
+
+parameters: 9 (first 9: "01a266a3-fd29-7160-9b1a-3f8b1580d3be", "01a266a3-fd24-71e3-89b2-3fdd975a503b", "01a266a3-fd29-7161-9ebd-d5487ee1d3b7", "[\"status_1\"]", 20001, "01a266a3-fd24-71e3-89b2-3fdd975a503b", "01a266a3-fd29-7168-a732-04814b2db20c", ["01a266a3-fd29-7169-8c8d-b184ed3f6df4","01a266a3-fd29-716a-8449-5e63d1e904e5","01a266a3-fd29-716b-a3ad-3a6912008f70","01a266a3-fd29-716c-b59c-327e525c805d","01a266a3-fd29-716d-aadd-0dfbcde43165","01a266a3-fd29-716e-bc04-abbcf8a8eb92","01a266a3-fd29-716f-9dd6-2c781969a105","01a266a3-fd29-7170-b6be-446077b2f34b","01a266a3-fd29-7171-a1f8-24215f270395","01a266a3-fd29-7172-9a5d-26a8f40eeaff","01a266a3-fd29-7173-a511-29406d08c3a4","01a266a3-fd29-7174-b354-b8f1ee6d3582","01a266a3-fd29-7175-9dce-ed30f53fca93","01a26712-de93-73d5-a85f-6dbf6e5d2bce","01a26712-de93-73d6-897e-7f419b26e805","01a26712-de93-73d7-815b-3c160b9114bf","01a26712-de93-73d8-8925-52e751895e6e","01a26712-de93-73d9-a10c-f9c169c1a3c8","01a26712-de93-73da-851b-72c6d88946ba","01a26712-de93-73db-afbe-200bdb19ca6d","01a26712-de93-73dc-9afc-34e6105fa34c","01a26712-de93-73dd-a8b1-5c5428e49e9f","01a26712-de93-73de-a424-e7306af26a21","01a26712-de93-73df-ac47-fca85eab9358","01a26712-de93-73e0-972a-c8971dbd2b14","01a26712-de93-73e1-ab4a-fc872ad77e98","01a26712-de93-73e2-924a-121f01731549","01a26712-de93-73e3-b003-ec6c3585cba2","01a26712-de93-73e4-88fe-6fd75c4046be","01a26712-de93-73e5-a3bc-239e3b5ef071","01a26712-de93-73e6-be21-1374a1d4fc07","01a26712-de93-73e7-b4a4-a77b85cc25d7","01a26712-de93-73e8-9b22-dda93a894eae","01a26712-de93-73e9-93b2-327f17b9bb43","01a26712-de93-73ea-9af0-56ce8f4c9ab5","01a26712-de93-73eb-9f87-4094733f2599","01a26712-de93-73ec-874f-4f01fad33eb6","01a26712-de93-73ed-8d1f-1399836475ec","01a26712-de93-73ee-9e02-1efdcb1de751","01a26712-de93-73ef-9371-51871f156df4","01a26712-de93-73f0-bd00-bea1c6f29151","01a26712-de93-73f1-9a56-2efbf8d72ae7","01a26712-de93-73f2-8671-d4409342ee3d","01a26712-de93-73f3-a65a-19520a4fa476","01a26712-de93-73f4-ad9c-0040c8f2c … [388258 more characters]
+
+Result  (cost=38189.51..38189.52 rows=1 width=8) (actual time=27.760..27.770 rows=1 loops=1)
+  Buffers: shared hit=894 read=24
+  InitPlan 2 (returns $1)
+    ->  Aggregate  (cost=8335.78..8335.79 rows=1 width=4) (actual time=13.798..13.804 rows=1 loops=1)
+          Buffers: shared hit=459
+          ->  Limit  (cost=1.55..8085.77 rows=20001 width=4) (actual time=0.080..11.711 rows=20001 loops=1)
+                Buffers: shared hit=459
+                InitPlan 1 (returns $0)
+                  ->  Function Scan on jsonb_array_elements_text e  (cost=0.00..1.00 rows=100 width=32) (actual time=0.015..0.017 rows=1 loops=1)
+                ->  Result  (cost=0.55..56091.28 rows=138773 width=4) (actual time=0.078..8.946 rows=20001 loops=1)
+                      One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid)
+                      Buffers: shared hit=459
+                      ->  Index Only Scan using record_index_v2_p00_tenant_id_type_id_field_id_v_text_recor_idx on record_index_v2_p00 i  (cost=0.55..56091.28 rows=138773 width=0) (actual time=0.067..5.688 rows=20001 loops=1)
+                            Index Cond: ((tenant_id = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (field_id = '01a266a3-fd29-7161-9ebd-d5487ee1d3b7'::uuid) AND (v_text = ANY ($0)))
+                            Heap Fetches: 0
+                            Buffers: shared hit=459
+  InitPlan 3 (returns $2)
+    ->  Aggregate  (cost=29853.70..29853.71 rows=1 width=4) (actual time=13.944..13.946 rows=1 loops=1)
+          Buffers: shared hit=435 read=24
+          ->  Limit  (cost=0.55..29603.69 rows=20001 width=4) (actual time=0.341..11.860 rows=20001 loops=1)
+                Buffers: shared hit=435 read=24
+                ->  Result  (cost=0.55..44642.81 rows=30162 width=4) (actual time=0.338..8.976 rows=20001 loops=1)
+                      One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid)
+                      Buffers: shared hit=435 read=24
+                      ->  Index Only Scan using record_index_v2_p00_tenant_id_type_id_field_id_v_id_record__idx on record_index_v2_p00 i_1  (cost=0.55..44642.81 rows=30162 width=0) (actual time=0.324..5.752 rows=20001 loops=1)
+                            Index Cond: ((tenant_id = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (field_id = '01a266a3-fd29-7168-a732-04814b2db20c'::uuid) AND (v_id = ANY ('{01a266a3-fd29-7169-8c8d-b184ed3f6df4,01a266a3-fd29-716a-8449-5e63d1e904e5,01a266a3-fd29-716b-a3ad-3a6912008f70,01a266a3-fd29-716c-b59c-327e525c805d,01a266a3-fd29-716d-aadd-0dfbcde43165,01a266a3-fd29-716e-bc04-abbcf8a8eb92,01a266a3-fd29-716f-9dd6-2c781969a105,01a266a3-fd29-7170-b6be-446077b2f34b,01a266a3-fd29-7171-a1f8-24215f270395,01a266a3-fd29-7172-9a5d-26a8f40eeaff,01a266a3-fd29-7173-a511-29406d08c3a4,01a266a3-fd29-7174-b354-b8f1ee6d3582,01a266a3-fd29-7175-9dce-ed30f53fca93,01a26712-de93-73d5-a85f-6dbf6e5d2bce,01a26712-de93-73d6-897e-7f419b26e805,01a26712-de93-73d7-815b-3c160b9114bf,01a26712-de93-73d8-8925-52e751895e6e,01a26712-de93-73d9-a10c-f9c169c1a3c8,01a26712-de93-73da-851b-72c6d88946ba,01a26712-de93-73db-afbe-200bdb19ca6d,01a26712-de93-73dc-9afc-34e6105fa34c,01a26712-de93-73dd-a8b1-5c5428e49e9f,01a26712-de93-73de-a424-e7306af26a21,01a26712-de93-73df-ac47-fca85eab9358,01a26712-de93-73e0-972a-c8971dbd2b14,01a26712-de93-73e1-ab4a-fc872ad77e98,01a26712-de93-73e2-924a-121f01731549,01a26712-de93-73e3-b003-ec6c3585cba2,01a26712-de93-73e4-88fe-6fd75c4046be,01a26712-de93-73e5-a3bc-239e3b5ef071,01a26712-de93-73e6-be21-1374a1d4fc07,01a26712-de93-73e7-b4a4-a77b85cc25d7,01a26712-de93-73e8-9b22-dda93a894eae,01a26712-de93-73e9-93b2-327f17b9bb43,01a26712-de93-73ea-9af0-56ce8f4c9ab5,01a26712-de93-73eb-9f87-4094733f2599,01a26712-de93-73ec-874f-4f01fad33eb6,01a26712-de93-73ed-8d1f-1399836475ec,01a26712-de93-73ee-9e02-1efdcb1de751,01a26712-de93-73ef-9371-51871f156df4,01a26712-de93-73f0-bd00-bea1c6f29151,01a26712-de93-73f1-9a56-2efbf8d72ae7,01a26712-de93-73f2-8671-d4409342ee3d,01a26712-de93-73f3-a65a-19520a4fa476,01a26712-de93-73f4-ad9c-0040c8f2c3d1,01a26712-de93-73f5-83cf-09c0ccf316f6,01a26712-de93-73f6-96b2-b1b5f7cda402,01a26712-de93-73f7- … [368254 more characters]
+                            Heap Fetches: 0
+                            Buffers: shared hit=435 read=24
+Planning:
+  Buffers: shared hit=2
+Planning Time: 12.438 ms
+Execution Time: 27.905 ms
+
+### statement 4 of 4
+
+with plan_head as materialized (select i.v_date as v from tenant.record_index_v2 i where i.tenant_id = $10008::uuid and i.type_id = $1::uuid and i.field_id = $10009::uuid and i.v_date is not null and i.v_date <= $10010::date and (i.v_date < $10010::date or i.record_id > $10011::uuid) order by i.v_date desc limit $10012::int), plan_bound as (select count(*)::int as plan_left, min(plan_head.v) as plan_b from plan_head), plan_count as (select count(*)::int as plan_cands from (select 1 from tenant.record_index_v2 i where i.tenant_id = $10008::uuid and i.type_id = $1::uuid and i.field_id = $10009::uuid and i.v_date is not null and i.v_date <= $10010::date and (i.v_date < $10010::date or i.record_id > $10011::uuid) and i.v_date >= (select plan_bound.plan_b from plan_bound) limit $10013::int) c), plan_stream as materialized (select i.record_id from tenant.record_index_v2 i where i.tenant_id = $10008::uuid and i.type_id = $1::uuid and i.field_id = $10009::uuid and i.v_date is not null and i.v_date <= $10010::date and (i.v_date < $10010::date or i.record_id > $10011::uuid) and i.v_date >= (select plan_bound.plan_b from plan_bound) and (select plan_count.plan_cands from plan_count) < $10013::int and exists (select 1 from tenant.records_v2 r where r.id = i.record_id and (r.data->>'01a266a3-fd29-7165-9046-47f6db68d9a5')::date = i.v_date and r.type_id = $1::uuid and r.deleted_at is null and ((((r.data->>'01a266a3-fd29-7161-9ebd-d5487ee1d3b7') = $10002::text) is true) and (((r.data->>'01a266a3-fd29-7163-ba3e-cbd92fac755d')::numeric >= $10003::numeric) is true) and (((r.data->>'01a266a3-fd29-7163-ba3e-cbd92fac755d')::numeric <= $10004::numeric) is true)) and ((r.data->>'01a266a3-fd29-7165-9046-47f6db68d9a5')::date is null or (r.data->>'01a266a3-fd29-7165-9046-47f6db68d9a5')::date < $10006::date or ((r.data->>'01a266a3-fd29-7165-9046-47f6db68d9a5')::date = $10006::date and r.id > $10005::uuid)) and ((((((r.data->>'01a266a3-fd29-7168-a732-04814b2db20c')::uuid = any((select array[$2: … [269861 more characters]
+
+parameters: 10014 (first 12: "01a266a3-fd29-7160-9b1a-3f8b1580d3be", "01a266a3-fd29-7169-8c8d-b184ed3f6df4", "01a266a3-fd29-716a-8449-5e63d1e904e5", "01a266a3-fd29-716b-a3ad-3a6912008f70", "01a266a3-fd29-716c-b59c-327e525c805d", "01a266a3-fd29-716d-aadd-0dfbcde43165", "01a266a3-fd29-716e-bc04-abbcf8a8eb92", "01a266a3-fd29-716f-9dd6-2c781969a105", "01a266a3-fd29-7170-b6be-446077b2f34b", "01a266a3-fd29-7171-a1f8-24215f270395", "01a266a3-fd29-7172-9a5d-26a8f40eeaff", "01a266a3-fd29-7173-a511-29406d08c3a4")
+
+Sort  (cost=523407.25..524231.86 rows=329845 width=732) (actual time=64.583..64.640 rows=51 loops=1)
+  Sort Key: (row_number() OVER (?))
+  Sort Method: quicksort  Memory: 63kB
+  Buffers: shared hit=19587 read=1613
+  CTE plan_head
+    ->  Limit  (cost=0.55..19359.76 rows=20000 width=4) (actual time=0.040..5.852 rows=20000 loops=1)
+          Buffers: shared hit=489
+          ->  Result  (cost=0.55..54280.85 rows=56077 width=4) (actual time=0.039..4.447 rows=20000 loops=1)
+                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid)
+                Buffers: shared hit=489
+                ->  Index Only Scan Backward using record_index_v2_p00_tenant_id_type_id_field_id_v_date_recor_idx on record_index_v2_p00 i  (cost=0.55..54280.85 rows=56077 width=4) (actual time=0.037..2.918 rows=20000 loops=1)
+                      Index Cond: ((tenant_id = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (field_id = '01a266a3-fd29-7165-9046-47f6db68d9a5'::uuid) AND (v_date <= '2025-10-08'::date))
+                      Filter: ((v_date < '2025-10-08'::date) OR (record_id > 'b68b1c21-f38f-43aa-9f37-649b6de15163'::uuid))
+                      Rows Removed by Filter: 626
+                      Heap Fetches: 0
+                      Buffers: shared hit=489
+  CTE plan_bound
+    ->  Aggregate  (cost=500.00..500.01 rows=1 width=8) (actual time=9.765..9.767 rows=1 loops=1)
+          Buffers: shared hit=489
+          ->  CTE Scan on plan_head  (cost=0.00..400.00 rows=20000 width=4) (actual time=0.042..8.536 rows=20000 loops=1)
+                Buffers: shared hit=489
+  CTE plan_count
+    ->  Aggregate  (cost=1166.94..1166.95 rows=1 width=4) (actual time=7.507..7.510 rows=1 loops=1)
+          Buffers: shared hit=489 read=12
+          ->  Limit  (cost=0.57..1152.40 rows=1163 width=4) (actual time=0.056..6.531 rows=20516 loops=1)
+                Buffers: shared hit=489 read=12
+                InitPlan 3 (returns $2)
+                  ->  CTE Scan on plan_bound  (cost=0.00..0.02 rows=1 width=4) (actual time=0.001..0.002 rows=1 loops=1)
+                ->  Result  (cost=0.55..1152.38 rows=1163 width=4) (actual time=0.055..5.086 rows=20516 loops=1)
+                      One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid)
+                      Buffers: shared hit=489 read=12
+                      ->  Index Only Scan using record_index_v2_p00_tenant_id_type_id_field_id_v_date_recor_idx on record_index_v2_p00 i_1  (cost=0.55..1152.38 rows=1163 width=0) (actual time=0.046..3.445 rows=20516 loops=1)
+                            Index Cond: ((tenant_id = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (field_id = '01a266a3-fd29-7165-9046-47f6db68d9a5'::uuid) AND (v_date <= '2025-10-08'::date) AND (v_date >= $2))
+                            Filter: ((v_date < '2025-10-08'::date) OR (record_id > 'b68b1c21-f38f-43aa-9f37-649b6de15163'::uuid))
+                            Rows Removed by Filter: 626
+                            Heap Fetches: 0
+                            Buffers: shared hit=489 read=12
+  CTE plan_stream
+    ->  Limit  (cost=0.59..7428.04 rows=51 width=20) (actual time=1.148..46.219 rows=60 loops=1)
+          Buffers: shared hit=18165 read=1601
+          InitPlan 5 (returns $4)
+            ->  CTE Scan on plan_bound plan_bound_1  (cost=0.00..0.02 rows=1 width=4) (actual time=0.001..0.001 rows=1 loops=1)
+          InitPlan 6 (returns $5)
+            ->  CTE Scan on plan_count  (cost=0.00..0.02 rows=1 width=4) (actual time=0.001..0.001 rows=1 loops=1)
+          ->  Result  (cost=0.55..84615.21 rows=581 width=20) (actual time=1.147..46.184 rows=61 loops=1)
+                One-Time Filter: (($5 < 80001) AND ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid))
+                Buffers: shared hit=18165 read=1601
+                ->  Index Only Scan Backward using record_index_v2_p00_tenant_id_type_id_field_id_v_date_recor_idx on record_index_v2_p00 i_2  (cost=0.55..84615.21 rows=581 width=20) (actual time=1.138..46.146 rows=61 loops=1)
+                      Index Cond: ((tenant_id = '01a266a3-fd24-71e3-89b2-3fdd975a503b'::uuid) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (field_id = '01a266a3-fd29-7165-9046-47f6db68d9a5'::uuid) AND (v_date <= '2025-10-08'::date) AND (v_date >= $4))
+                      Filter: (((v_date < '2025-10-08'::date) OR (record_id > 'b68b1c21-f38f-43aa-9f37-649b6de15163'::uuid)) AND (SubPlan 57))
+                      Rows Removed by Filter: 5473
+                      Heap Fetches: 0
+                      Buffers: shared hit=18165 read=1601
+                      SubPlan 57
+                        ->  Append  (cost=0.94..235.71 rows=32 width=4) (actual time=0.009..0.009 rows=0 loops=4908)
+                              Buffers: shared hit=18031 read=1601
+                              Subplans Removed: 31
+                              InitPlan 7 (returns $6)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 8 (returns $7)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 9 (returns $8)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 10 (returns $9)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 11 (returns $10)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 12 (returns $11)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 13 (returns $12)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 14 (returns $13)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 15 (returns $14)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 16 (returns $15)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 17 (returns $16)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 18 (returns $17)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 19 (returns $18)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.002 rows=1 loops=1)
+                              InitPlan 20 (returns $19)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 21 (returns $20)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 22 (returns $21)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 23 (returns $22)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 24 (returns $23)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 25 (returns $24)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 26 (returns $25)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 27 (returns $26)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 28 (returns $27)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 29 (returns $28)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 30 (returns $29)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 31 (returns $30)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 32 (returns $31)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 33 (returns $32)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 34 (returns $33)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 35 (returns $34)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 36 (returns $35)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 37 (returns $36)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 38 (returns $37)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 39 (returns $38)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 40 (returns $39)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 41 (returns $40)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.000 rows=1 loops=1)
+                              InitPlan 42 (returns $41)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 43 (returns $42)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 44 (returns $43)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 45 (returns $44)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 46 (returns $45)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.000 rows=1 loops=1)
+                              InitPlan 47 (returns $46)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 48 (returns $47)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.000 rows=1 loops=1)
+                              InitPlan 49 (returns $48)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 50 (returns $49)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.000 rows=1 loops=1)
+                              InitPlan 51 (returns $50)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 52 (returns $51)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 53 (returns $52)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 54 (returns $53)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              InitPlan 55 (returns $54)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=1)
+                              InitPlan 56 (returns $55)
+                                ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.000..0.001 rows=1 loops=1)
+                              ->  Index Scan using records_v2_p00_pkey on records_v2_p00 r_5  (cost=0.44..9.53 rows=1 width=4) (actual time=0.008..0.008 rows=0 loops=4908)
+                                    Index Cond: ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (id = i_2.record_id))
+                                    Filter: ((deleted_at IS NULL) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (((data ->> '01a266a3-fd29-7161-9ebd-d5487ee1d3b7'::text) = 'status_1'::text) IS TRUE) AND (((data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date = i_2.v_date) AND ((((data ->> '01a266a3-fd29-7163-ba3e-cbd92fac755d'::text))::numeric >= '2000'::numeric) IS TRUE) AND ((((data ->> '01a266a3-fd29-7163-ba3e-cbd92fac755d'::text))::numeric <= '6000'::numeric) IS TRUE) AND ((((data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date IS NULL) OR (((data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date < '2025-10-08'::date) OR ((((data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date = '2025-10-08'::date) AND (id > 'b68b1c21-f38f-43aa-9f37-649b6de15163'::uuid))) AND (((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($6)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($7)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($8)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($9)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($10)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($11)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($12)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($13)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($14)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($15)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($16)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($17)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($18)) IS TR … [3372 more characters]
+                                    Rows Removed by Filter: 1
+                                    Buffers: shared hit=18031 read=1601
+  CTE plan_state
+    ->  CTE Scan on plan_bound plan_bound_2  (cost=0.02..0.04 rows=1 width=8) (actual time=17.287..17.289 rows=1 loops=1)
+          Buffers: shared hit=978 read=12
+          InitPlan 59 (returns $59)
+            ->  CTE Scan on plan_count plan_count_1  (cost=0.00..0.02 rows=1 width=4) (actual time=7.514..7.515 rows=1 loops=1)
+                  Buffers: shared hit=489 read=12
+  ->  Nested Loop Left Join  (cost=224949.79..250512.80 rows=329845 width=732) (actual time=64.486..64.577 rows=51 loops=1)
+        Buffers: shared hit=19587 read=1613
+        ->  CTE Scan on plan_state  (cost=0.00..0.02 rows=1 width=8) (actual time=17.290..17.291 rows=1 loops=1)
+              Buffers: shared hit=978 read=12
+        ->  WindowAgg  (cost=224949.79..243915.88 rows=329845 width=744) (actual time=47.191..47.273 rows=51 loops=1)
+              Buffers: shared hit=18609 read=1601
+              ->  Sort  (cost=224949.79..225774.40 rows=329845 width=608) (actual time=47.168..47.189 rows=51 loops=1)
+                    Sort Key: (((r.data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date) DESC NULLS LAST, r.id
+                    Sort Method: quicksort  Memory: 56kB
+                    Buffers: shared hit=18609 read=1601
+                    ->  Nested Loop  (cost=9471.82..16581.14 rows=329845 width=608) (actual time=46.987..47.152 rows=51 loops=1)
+                          Buffers: shared hit=18609 read=1601
+                          ->  HashAggregate  (cost=9471.38..9471.71 rows=33 width=16) (actual time=46.974..46.992 rows=51 loops=1)
+                                Group Key: r_2.id
+                                Batches: 1  Memory Usage: 24kB
+                                Buffers: shared hit=18405 read=1601
+                                ->  Limit  (cost=9470.88..9470.97 rows=33 width=20) (actual time=46.954..46.973 rows=51 loops=1)
+                                      Buffers: shared hit=18405 read=1601
+                                      InitPlan 61 (returns $61)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (actual time=0.001..0.002 rows=1 loops=1)
+                                      InitPlan 62 (returns $62)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 63 (returns $63)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 64 (returns $64)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 65 (returns $65)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 66 (returns $66)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 67 (returns $67)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 68 (returns $68)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 69 (returns $69)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 70 (returns $70)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 71 (returns $71)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 72 (returns $72)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 73 (returns $73)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 74 (returns $74)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 75 (returns $75)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 76 (returns $76)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 77 (returns $77)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 78 (returns $78)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 79 (returns $79)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 80 (returns $80)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 81 (returns $81)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 82 (returns $82)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 83 (returns $83)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 84 (returns $84)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 85 (returns $85)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 86 (returns $86)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 87 (returns $87)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 88 (returns $88)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 89 (returns $89)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 90 (returns $90)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 91 (returns $91)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 92 (returns $92)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 93 (returns $93)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 94 (returns $94)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 95 (returns $95)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 96 (returns $96)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 97 (returns $97)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 98 (returns $98)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 99 (returns $99)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 100 (returns $100)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 101 (returns $101)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 102 (returns $102)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 103 (returns $103)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 104 (returns $104)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 105 (returns $105)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 106 (returns $106)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 107 (returns $107)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 108 (returns $108)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 109 (returns $109)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 110 (returns $110)
+                                        ->  Result  (cost=0.00..0.01 rows=1 width=32) (never executed)
+                                      InitPlan 111 (returns $111)
+                                        ->  CTE Scan on plan_bound plan_bound_3  (cost=0.00..0.02 rows=1 width=4) (actual time=0.003..0.003 rows=1 loops=1)
+                                      InitPlan 112 (returns $112)
+                                        ->  CTE Scan on plan_state plan_state_1  (cost=0.00..0.02 rows=1 width=4) (actual time=0.001..0.002 rows=1 loops=1)
+                                      ->  Sort  (cost=9470.34..9470.43 rows=33 width=20) (actual time=46.952..46.957 rows=51 loops=1)
+                                            Sort Key: (((r_2.data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date) DESC NULLS LAST, r_2.id
+                                            Sort Method: quicksort  Memory: 29kB
+                                            Buffers: shared hit=18405 read=1601
+                                            ->  Result  (cost=1.59..9469.51 rows=33 width=20) (actual time=46.426..46.930 rows=60 loops=1)
+                                                  One-Time Filter: ($112 < 80001)
+                                                  Buffers: shared hit=18405 read=1601
+                                                  ->  Nested Loop  (cost=1.59..9469.26 rows=33 width=532) (actual time=46.421..46.907 rows=60 loops=1)
+                                                        Buffers: shared hit=18405 read=1601
+                                                        ->  HashAggregate  (cost=1.15..1.66 rows=51 width=16) (actual time=46.375..46.387 rows=60 loops=1)
+                                                              Group Key: plan_stream.record_id
+                                                              Batches: 1  Memory Usage: 32kB
+                                                              Buffers: shared hit=18165 read=1601
+                                                              ->  CTE Scan on plan_stream  (cost=0.00..1.02 rows=51 width=16) (actual time=1.151..46.283 rows=60 loops=1)
+                                                                    Buffers: shared hit=18165 read=1601
+                                                        ->  Append  (cost=0.44..185.32 rows=32 width=532) (actual time=0.008..0.008 rows=1 loops=60)
+                                                              Buffers: shared hit=240
+                                                              Subplans Removed: 31
+                                                              ->  Index Scan using records_v2_p00_pkey on records_v2_p00 r_3  (cost=0.44..9.54 rows=1 width=536) (actual time=0.008..0.008 rows=1 loops=60)
+                                                                    Index Cond: ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (id = plan_stream.record_id))
+                                                                    Filter: ((deleted_at IS NULL) AND (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid) AND (((data ->> '01a266a3-fd29-7161-9ebd-d5487ee1d3b7'::text) = 'status_1'::text) IS TRUE) AND ((((data ->> '01a266a3-fd29-7163-ba3e-cbd92fac755d'::text))::numeric >= '2000'::numeric) IS TRUE) AND ((((data ->> '01a266a3-fd29-7163-ba3e-cbd92fac755d'::text))::numeric <= '6000'::numeric) IS TRUE) AND (((data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date <= '2025-10-08'::date) AND (((data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date >= $111) AND ((((data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date IS NULL) OR (((data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date < '2025-10-08'::date) OR ((((data ->> '01a266a3-fd29-7165-9046-47f6db68d9a5'::text))::date = '2025-10-08'::date) AND (id > 'b68b1c21-f38f-43aa-9f37-649b6de15163'::uuid))) AND (((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($61)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($62)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($63)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($64)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($65)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($66)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($67)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($68)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($69)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($70)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c'::text))::uuid = ANY ($71)) IS TRUE) OR ((((data ->> '01a266a3-fd29-7168-a732-04814b2db20c': … [3506 more characters]
+                                                                    Buffers: shared hit=240
+                          ->  Append  (cost=0.44..165.16 rows=32 width=604) (actual time=0.002..0.002 rows=1 loops=51)
+                                Buffers: shared hit=204
+                                Subplans Removed: 31
+                                ->  Index Scan using records_v2_p00_pkey on records_v2_p00 r_1  (cost=0.44..8.46 rows=1 width=604) (actual time=0.001..0.001 rows=1 loops=51)
+                                      Index Cond: ((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (id = r_2.id))
+                                      Filter: (type_id = '01a266a3-fd29-7160-9b1a-3f8b1580d3be'::uuid)
+                                      Buffers: shared hit=204
+Planning:
+  Buffers: shared hit=3
+Planning Time: 40.430 ms
+Execution Time: 65.335 ms
+

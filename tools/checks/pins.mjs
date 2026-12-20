@@ -23,6 +23,9 @@ const allowedMajor = {
   '@orpc/server': '1',
   '@orpc/contract': '1',
   '@orpc/client': '1',
+  // The OpenAPI generator and its Zod 4 converter of pnpm api:openapi (T09DS02, design part 9 2.3; MIT).
+  '@orpc/openapi': '1',
+  '@orpc/zod': '1',
   zod: '4',
   'drizzle-orm': '0.45',
   'drizzle-kit': '0.31',
@@ -48,11 +51,17 @@ const allowedMajor = {
   ai: '7',
   // The Anthropic provider of `ai` 7 for the AI chat (S096, docs/DECISIONS.md; Apache-2.0).
   '@ai-sdk/anthropic': '4',
+  // The Bedrock provider of `ai` 7 for the EU route of askModel (T13C, T13CS08; Apache-2.0).
+  '@ai-sdk/amazon-bedrock': '5',
   // The PostgreSQL driver of packages/db (Unlicense; S007, docs/DECISIONS.md).
   postgres: '4',
   // The job queue inside PostgreSQL (decision 016, T02AS01; MIT, needs Node 22.12).
   'pg-boss': '12',
   '@react-pdf/renderer': '4',
+  // Bundles the hosted function of each app (tools/build/functions.mjs, TDEPS01; MIT).
+  esbuild: '0.28',
+  // Vercel's route merging, emulated by tools/build/test (TDEPS01; Apache-2.0, development only).
+  '@vercel/routing-utils': '6',
   // Not named in SPEC section 4: companions of the stack, kept on the major their host needs.
   // Accessibility scan of `pnpm test:a11y` (S080); MPL-2.0, development only.
   '@axe-core/playwright': '4',
@@ -90,9 +99,45 @@ const allowedMajor = {
   'big.js': '7',
   // Types of big.js, which ships none (T07B; MIT, development only).
   '@types/big.js': '7',
-  // The s3 driver of the nightly copy, tools/backup/s3.mjs (T01CS09; Apache-2.0, development only).
+  // The s3 driver of the nightly copy, tools/backup/s3.mjs (T01CS09; Apache-2.0, development only),
+  // and the object store of packages/server/src/adapters/object-store.ts (T03S14; Apache-2.0).
   '@aws-sdk/client-s3': '3',
   '@aws-sdk/lib-storage': '3',
+  // Presigned links of the object store (T03S14, design part 3 section 4.5; Apache-2.0).
+  '@aws-sdk/s3-request-presigner': '3',
+  // Finds the type of an upload by its first bytes (T03S15, design part 3 section 4.4; MIT).
+  'file-type': '22',
+  // In-memory IndexedDB for the device store tests of @erp/runtime (T13AS04; Apache-2.0, development only).
+  'fake-indexeddb': '6',
+  // IMAP and SMTP clients of packages/server/src/adapters/mail-socket.ts only (TINBS04, design
+  // part 36 D6; MIT and MIT-0).
+  imapflow: '2',
+  nodemailer: '10',
+  // Fake IMAP and SMTP servers of the server tests (TINBS04; MIT and MIT-0, development only).
+  imapkit: '5',
+  'smtp-server': '3',
+  // Reads a raw email (parseEmail) and turns an HTML email into text (TINBS05, design part 36;
+  // MIT-0 and MIT).
+  'postal-mime': '4',
+  htmlparser2: '12',
+  // robots.txt rules of the knowledge base crawl, packages/knowledge/src/robots.ts only (TKNWS01,
+  // design part 37 M1; MIT).
+  'robots-parser': '3',
+  // Normalizes a phone number to E.164 for lead resolution (TINBS07, design part 36 13 L2; MIT).
+  'libphonenumber-js': '1',
+  // Passkeys of the client and staff sign-in, the Better Auth plugin (T05S01, design part 5 2.1; MIT).
+  '@better-auth/passkey': '1',
+  // The browser side of passkeys, for the deferred sign-in screens (T05S01; MIT).
+  '@simplewebauthn/browser': '13',
+  // CBOR and COSE helpers of the software authenticator in the server tests (T05S01; MIT, development only).
+  '@simplewebauthn/server': '13',
+  // TOTP codes of the authenticator stand-in in the server tests (T05S01; MIT, development only).
+  '@better-auth/utils': '0.5',
+  // Signs the identity tokens of the Google and Microsoft stand-ins in the server tests (T05S01; MIT, development only).
+  jose: '6',
+  // SHA-256 of the rollup definition hash of @erp/records, browser-safe (TS9MS02, design part 32
+  // 2.7; MIT, no dependencies), and of the value hash of @erp/settings-registry (TSETS01).
+  '@noble/hashes': '2',
 };
 
 const errors = [];

@@ -1,0 +1,203 @@
+// The restore manifest (design part 38, 2.4): every table of schema `tenant` has a restore kind.
+// `packages/db/test/tenant-tables.test.ts` reads the catalog of every tenant database and fails
+// for a table without an entry and for an entry without a table, so no table is silently left
+// out of a tenant restore. A track that adds a tenant table adds its entry here
+// (`autobuild/CHAIN.md`, "Tenant tables and the restore manifest"). Keep each entry on one line.
+
+/**
+ * What a tenant restore does with a table:
+ * - `restore`: the tenant's rows are replaced by the snapshot's;
+ * - `keep`: never rewound, the live rows stay as they are;
+ * - `counter`: the snapshot's rows are loaded, then every column in `columns` is merged to the
+ *   larger of live and snapshot;
+ * - `guard`: as `restore`, but the run is refused when the live rows differ from the snapshot's;
+ * - `transient`: not copied, not kept (the run's own working rows).
+ */
+export type RestoreKind = 'restore' | 'keep' | 'counter' | 'guard' | 'transient';
+
+export interface TenantTableInfo {
+  restore: RestoreKind;
+  /** `counter`: the columns merged to the greater value. */
+  columns?: readonly string[];
+  /** Rows per stage page; 500 when not given. */
+  pageRows?: number;
+}
+
+export const TENANT_TABLES: Record<string, TenantTableInfo> = {
+  // restore: the tenant's business data, its configuration and what is derived from them.
+  records: { restore: 'restore' },
+  rt_sample: { restore: 'restore' },
+  record_versions: { restore: 'restore' },
+  record_links: { restore: 'restore' },
+  record_unique_fields: { restore: 'restore' },
+  record_unique_keys: { restore: 'restore' },
+  record_index: { restore: 'restore' },
+  record_index_fields: { restore: 'restore' },
+  search_index: { restore: 'restore' },
+  config_versions: { restore: 'restore' },
+  config_state: { restore: 'restore' },
+  config_draft_entries: { restore: 'restore' },
+  config_object_revs: { restore: 'restore' },
+  files: { restore: 'restore', pageRows: 20 },
+  file_objects: { restore: 'restore' },
+  notifications: { restore: 'restore' },
+  notification_defaults: { restore: 'restore' },
+  notification_prefs: { restore: 'restore' },
+  notification_users: { restore: 'restore' },
+  org_units: { restore: 'restore' },
+  org_unit_closure: { restore: 'restore' },
+  user_org_units: { restore: 'restore' },
+  user_groups: { restore: 'restore' },
+  user_group_members: { restore: 'restore' },
+  user_roles: { restore: 'restore' },
+  records_v2: { restore: 'restore' },
+  record_index_v2: { restore: 'restore' },
+  record_counts: { restore: 'restore' },
+  comments: { restore: 'restore' },
+  activity: { restore: 'restore' },
+  print_outputs: { restore: 'restore' },
+  inbox_settings: { restore: 'restore' },
+  inbox_threads: { restore: 'restore' },
+  inbox_lead_state: { restore: 'restore' },
+  module_settings: { restore: 'restore' },
+  // TKNW: the knowledge sources and facts are the tenant's configuration and data; the crawl's
+  // frontier is derived from them (a restored page with a stale hash is only read again).
+  knowledge_sources: { restore: 'restore' },
+  knowledge_items: { restore: 'restore' },
+  knowledge_crawl_pages: { restore: 'restore' },
+  // T08E: a workflow's published bodies, its runs and their approvals go back with the records and
+  // the configuration they act on; schedules are armed from the configuration (`workflows.arm`
+  // arms anew a row whose job is no longer pending). Pages of at most about 10 MB: a body is at
+  // most 256 KiB, a run's `vars` and `input` at most 96 KiB.
+  workflow_definitions: { restore: 'restore', pageRows: 40 },
+  workflow_runs: { restore: 'restore', pageRows: 100 },
+  workflow_step_runs: { restore: 'restore' },
+  workflow_approvals: { restore: 'restore' },
+  workflow_approval_assignees: { restore: 'restore' },
+  workflow_schedules: { restore: 'restore' },
+  // T07D: the state of each stored computed field and the record each source row of a stored
+  // rollup last counted for, derived from the configuration and the records they go back with
+  // (as `record_index_fields`); the republished configuration's `config.published` starts
+  // `formula.reconcile`, which compares each field's formula hash anew.
+  computed_fields: { restore: 'restore' },
+  formula_links: { restore: 'restore' },
+  // TSCH: the schedule's bindings and meeting rules (configuration, as inbox_settings), and the
+  // holds of the booking records, restored with those records.
+  schedule_settings: { restore: 'restore' },
+  schedule_holds: { restore: 'restore' },
+  // T14E: the legal entities, the enabled currencies and the manual exchange rates are the
+  // tenant's configuration and data; records name an entity id and amounts are converted with the
+  // rates, so they go back together (the swap's owner functions write them, so the missing
+  // `DELETE` of `legal_entities` for the app roles does not matter, as for `file_objects`).
+  legal_entities: { restore: 'restore' },
+  currencies: { restore: 'restore' },
+  exchange_rates: { restore: 'restore' },
+  // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
+  // security settings.
+  audit_log: { restore: 'keep' },
+  outbox: { restore: 'keep' },
+  // T11A: the dated twins of the audit log and the outbox (docs/design/part-11.md 2.2).
+  audit_log_v2: { restore: 'keep' },
+  outbox_v2: { restore: 'keep' },
+  jobs_done: { restore: 'keep' },
+  command_log: { restore: 'keep' },
+  staff_access: { restore: 'keep' },
+  email_messages: { restore: 'keep' },
+  email_suppressions: { restore: 'keep' },
+  email_senders: { restore: 'keep' },
+  email_settings: { restore: 'keep' },
+  integration_connections: { restore: 'keep' },
+  // TOAU: the OAuth token metadata of a connection, kept with the tokens in its secret box.
+  integration_oauth: { restore: 'keep' },
+  connector_calls: { restore: 'keep' },
+  push_subscriptions: { restore: 'keep' },
+  device_settings: { restore: 'keep' },
+  // T05: the sign-in policy, a security setting a restore must never weaken.
+  signin_policy: { restore: 'keep' },
+  // TDSN: the workspace's chosen design pack (appearance setting), kept like the device settings.
+  design_settings: { restore: 'keep' },
+  offline_settings: { restore: 'keep' },
+  offline_working_sets: { restore: 'keep' },
+  offline_devices: { restore: 'keep' },
+  inbox_channels: { restore: 'keep' },
+  inbox_identities: { restore: 'keep' },
+  inbox_identity_keys: { restore: 'keep' },
+  inbox_messages: { restore: 'keep' },
+  inbox_message_parts: { restore: 'keep' },
+  // T19A: a run records what was done outside the database and holds a run token hash; never
+  // rewound.
+  script_invocations: { restore: 'keep' },
+  // Model calls already made and paid (TINB3, 3621): never rewound, like `inbox_messages`.
+  inbox_ai_turns: { restore: 'keep' },
+  // T20A: the portal's settings (on/off, session limits: a security setting), its users (personal
+  // data; a disabled or removed portal user must not come back), their codes and sessions.
+  portal_settings: { restore: 'keep' },
+  portal_users: { restore: 'keep' },
+  portal_codes: { restore: 'keep' },
+  portal_sessions: { restore: 'keep' },
+  // T08E: hook signing secrets (credentials), the receipts that refuse a replayed call, and the
+  // usage that the limits count (runs started, calls made and mails sent stay done).
+  workflow_hooks: { restore: 'keep' },
+  workflow_hook_receipts: { restore: 'keep' },
+  workflow_usage: { restore: 'keep' },
+  // T06A: the change log is evidence of what changed (and the feed's readers count on it moving
+  // only forward); a feed epoch never goes back, or a cursor of the earlier numbers would pass.
+  change_log: { restore: 'keep' },
+  change_feed_epoch: { restore: 'keep' },
+  // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
+  // not undo them.
+  schedule_calendly: { restore: 'keep' },
+  // counter: sequences of issued numbers.
+  record_counters: { restore: 'counter', columns: ['next_value'] },
+  // T07D: the counters of number patterns, one per field and scope (period, `perFieldId` value).
+  record_counter_scopes: { restore: 'counter', columns: ['next_value'] },
+  // guard: a run is refused when the tenant's live rows differ from the snapshot's.
+  storage_state: { restore: 'guard' },
+  // transient: the run's own working rows, and working rows of another process that are no
+  // tenant content.
+  restore_stage: { restore: 'transient' },
+  records_copy_dirty: { restore: 'transient' },
+};
+
+/** The tables of kind `transient`: neither restored nor exported. */
+export const TRANSIENT_TABLES: readonly string[] = Object.entries(TENANT_TABLES)
+  .filter(([, info]) => info.restore === 'transient')
+  .map(([name]) => name);
+
+const KINDS: readonly RestoreKind[] = ['restore', 'keep', 'counter', 'guard', 'transient'];
+
+/**
+ * One message per catalog table without an entry, per entry without a table, per entry of an
+ * unknown kind, per `counter` entry without columns and per `pageRows` that is not a positive
+ * whole number. Empty when the manifest matches the catalog.
+ */
+export function tenantTableIssues(
+  catalogNames: Iterable<string>,
+  manifest: Record<string, TenantTableInfo>,
+): string[] {
+  const catalog = new Set(catalogNames);
+  const issues: string[] = [];
+  for (const name of [...catalog].sort()) {
+    if (!Object.hasOwn(manifest, name)) {
+      issues.push(`tenant.${name}: no entry in TENANT_TABLES (give it a restore kind)`);
+    }
+  }
+  for (const [name, info] of Object.entries(manifest).sort(([x], [y]) => x.localeCompare(y))) {
+    if (!catalog.has(name)) issues.push(`tenant.${name}: entry in TENANT_TABLES without a table`);
+    if (!KINDS.includes(info.restore)) {
+      issues.push(`tenant.${name}: unknown restore kind "${String(info.restore)}"`);
+    }
+    if (info.restore === 'counter' && !(info.columns && info.columns.length > 0)) {
+      issues.push(`tenant.${name}: a counter entry names no columns`);
+    }
+    if (
+      info.pageRows !== undefined &&
+      !(Number.isSafeInteger(info.pageRows) && info.pageRows > 0)
+    ) {
+      issues.push(
+        `tenant.${name}: pageRows ${String(info.pageRows)} is not a positive whole number`,
+      );
+    }
+  }
+  return issues;
+}

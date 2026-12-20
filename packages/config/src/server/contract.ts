@@ -4,6 +4,7 @@ import type {
   ConfigDoc,
   ConfigIssue,
   ConfigLayer,
+  ConfigStack,
   DraftOp,
   Pin,
   VersionSource,
@@ -76,6 +77,20 @@ export interface RollbackInput {
   toVersion: number;
   note?: string;
 }
+/**
+ * What the optional check of `publish` and `rollback` sees (§7.3, §7.14, §7.15): read under the
+ * lock of the write, in its transaction, after every other refusal of the write was passed.
+ */
+export interface PublishCheckInput {
+  /** The stack of the published version. */
+  before: ConfigStack;
+  /** The stack the write publishes: the draft's (publish) or the target version's (rollback). */
+  after: ConfigStack;
+  /** The role ids of a user in `tenant.user_roles`, ascending, read in the write's transaction. */
+  roleIdsOf(userId: string): Promise<string[]>;
+}
+/** Refuses the write by throwing; nothing is written then. */
+export type PublishCheck = (input: PublishCheckInput) => Promise<void>;
 /** Writes a version with given pins: the first one of a tenant, or a template upgrade. */
 export interface CommitVersionInput {
   source: 'provision' | 'upgrade';

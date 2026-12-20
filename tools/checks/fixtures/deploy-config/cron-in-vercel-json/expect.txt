@@ -1,0 +1,1 @@
+apps/admin/vercel.json must have no crons

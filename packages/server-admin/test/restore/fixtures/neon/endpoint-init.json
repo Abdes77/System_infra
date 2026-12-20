@@ -1,0 +1,11 @@
+{
+  "endpoint": {
+    "host": "ep-calm-river-d4e5f6.eu-central-1.aws.neon.tech",
+    "id": "ep-calm-river-d4e5f6",
+    "project_id": "restless-cell-39913324",
+    "branch_id": "br-quiet-moon-a1b2c3",
+    "type": "read_only",
+    "current_state": "init",
+    "pending_state": "active"
+  }
+}

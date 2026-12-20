@@ -172,3 +172,11 @@ is built by Fable.
 
 Order: S01, S02, S03; S04 after S03 and S01; S05 after S04; S06 after S01; S07 after S02, S04,
 S06; S08 after S02; S09 after S01; S10 after S01; S11 after S07 to S10; then S12 to S15.
+
+## Note from the inbox design (10 December 2026, chain session)
+
+Customer identities in `tenant.inbox_identities` (TINB) are personal data: erasure must cover them (and the lead's messages per the erasure rules).
+
+## Notes from TRST1 "Restore one tenant" (10 December 2026, chain session; docs/design/part-38.md)
+
+An erased person must never come back on a restore. T12I's tables are kept live by TRST1; T12I registers the replay hook `privacy.erasures` (re-applies every erasure inside the restore swap) and an excluded-users provider. If `tenant.erasures` exists and no hook is registered, TRST1 refuses (`REPLAY_REQUIRED`). Classify T12I's tables in TRST1's manifest.

@@ -8,7 +8,8 @@
 // .tmp/print-samples/<name>.html and <name>.pdf. The renderer is PDF_RENDERER_URL when it is an
 // http(s) address; else the stand-in on port 3120 when /health answers there; else this script
 // starts tools/print/renderer.mjs on port 3120, waits for /health and stops it at the end (also
-// on failure). Not part of `pnpm verify`.
+// on failure). The print templates of tools/print/samples/ follow, as template-<name>-<lang>.
+// Not part of `pnpm verify`.
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,6 +17,7 @@ import { buildDocument } from '../../packages/print/src/html/index.ts';
 import { SAMPLES } from '../../packages/print/test/fixtures/samples.ts';
 import { renderPdf } from '../../packages/server/src/adapters/pdf.ts';
 import { PORTS } from '../dev/lib.mjs';
+import { buildTemplateSample, LANGS, templateNames } from './samples/build.mjs';
 
 const OUT = '.tmp/print-samples';
 const START_TIMEOUT_MS = 60_000;
@@ -97,7 +99,25 @@ try {
       `${join(OUT, `${name}.pdf`)}  (${pdf.length} bytes, ${ms} ms)`,
     );
   }
-  console.log(`print:samples: wrote ${Object.keys(SAMPLES).length} samples to ${OUT}/`);
+  // The print templates of tools/print/samples/, in English and in Arabic.
+  let templates = 0;
+  for (const name of templateNames()) {
+    for (const lang of LANGS) {
+      const file = `template-${name}-${lang}`;
+      const { document } = buildTemplateSample(name, lang);
+      writeFileSync(join(OUT, `${file}.html`), document.html);
+      const { pdf, ms } = await renderPdf({ document, timeoutMs: 60_000 });
+      writeFileSync(join(OUT, `${file}.pdf`), pdf);
+      lines.push(
+        `${join(OUT, `${file}.html`)}`,
+        `${join(OUT, `${file}.pdf`)}  (${pdf.length} bytes, ${ms} ms)`,
+      );
+      templates += 1;
+    }
+  }
+  console.log(
+    `print:samples: wrote ${Object.keys(SAMPLES).length} samples and ${templates} template samples to ${OUT}/`,
+  );
   for (const line of lines) console.log(`  ${line}`);
 } catch (error) {
   failed = true;

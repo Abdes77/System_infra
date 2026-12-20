@@ -3,8 +3,13 @@
 // (S029) are in `./format`; the draft operations and the rebase (S031) are in `./ops`; the change
 // list of a template upgrade (S033) is in `./diff`; the document of a non-publisher's preview
 // (T04S03) is in `./preview`; what of a body needs `builder.role_apps` (T04S10) is in `./role-apps`;
-// the patches of overrides and their merge (T04S14) are in `./merge`.
+// the patches of overrides and their merge (T04S14) are in `./merge`. The kind `workflow` (part 8,
+// T08CS01) is checked by `workflowObjectBodySchema`, the body schema of `@erp/workflow`; its formulas
+// and tree (T08CS04) by `./workflow-check`, the one file that loads the formula parser. What of a
+// body needs `access.rules` (T12CS06) is in `./access-rules`. The kind `view` (part 9, T09BS01) is
+// checked by `viewObjectBodySchema`; `viewFieldRefs` lists the fields a view names.
 
+export { type AccessRuleUnits, accessRuleUnits } from './access-rules.ts';
 export * from './contract.ts';
 export { planUpgrade } from './diff.ts';
 export * from './features.ts';
@@ -18,6 +23,10 @@ export {
   rolesOf,
   stackIssues,
   toSchemaView,
+  type ViewFieldRef,
+  viewFieldRefs,
+  viewObjectBodySchema,
+  workflowObjectBodySchema,
 } from './format/index.ts';
 export {
   CONFIG_LIMIT_KEYS,
@@ -37,3 +46,15 @@ export { applyOps, rebaseDraft } from './ops.ts';
 export { PREVIEW_DRAFT_KINDS, previewDoc } from './preview.ts';
 export { resolveConfig } from './resolve.ts';
 export { type RoleAppUnits, roleAppUnits } from './role-apps.ts';
+export {
+  checkerFor,
+  resetWorkflowCheckCache,
+  WORKFLOW_CHECK_CACHE_MAX,
+  WORKFLOW_PURPOSE_RULES,
+  type WorkflowEnvOptions,
+  type WorkflowFormulaRead,
+  workflowCheckCounters,
+  workflowFormulaEnv,
+  workflowFormulaIssues,
+  workflowFormulaReads,
+} from './workflow-check.ts';

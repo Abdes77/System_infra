@@ -3,8 +3,9 @@
 // `settings`: it is opaque (§2.6). Conditions (`when`, `visibleWhen`) are only required to be
 // objects here; `parseExpr` judges them in `document.ts`.
 
-import { GRANT_KEYS } from '@erp/permissions';
-import { FIELD_TYPE_KEYS } from '@erp/records/model';
+import { GRANT_KEYS, VIA_BRANCHES_MAX } from '@erp/permissions';
+import { FIELD_TYPE_KEYS, SYSTEM_FIELDS } from '@erp/records/model';
+import { workflowBodySchema } from '@erp/workflow';
 import { z } from 'zod';
 import {
   EVENT_PATTERN,
@@ -17,6 +18,12 @@ import {
   PAGE_PARAMS_MAX,
   PAGE_VARS_MAX,
   TEXT_MAX,
+  VIEW_COLUMNS_MAX,
+  VIEW_MEASURES_MAX,
+  VIEW_PERIODS,
+  VIEW_SORT_MAX,
+  type ViewBody,
+  type WorkflowBody,
 } from '../contract.ts';
 
 const isPlain = (x: unknown): x is Record<string, unknown> =>
@@ -60,7 +67,7 @@ export const operandSchema = z.union([
 const paramKey = z.string().regex(NAME_PATTERN);
 const operands = <K extends z.ZodType<string>>(keys: K) => z.record(keys, operandSchema);
 
-/** One of the six actions; `setVariable` is checked against the page's variables elsewhere. */
+/** One of the seven actions; `setVariable` is checked against the page's variables elsewhere. */
 export const actionSchema = z.discriminatedUnion('do', [
   z.strictObject({
     do: z.literal('openPage'),
@@ -89,11 +96,25 @@ export const actionSchema = z.discriminatedUnion('do', [
     pageId: idSchema,
     params: operands(paramKey).optional(),
   }),
+  z.strictObject({
+    do: z.literal('runWorkflow'),
+    workflowId: idSchema,
+    recordId: operandSchema.optional(),
+  }),
 ]);
 
 export const eventNameSchema = z.string().regex(EVENT_PATTERN);
 
 // ---------- bodies (§2.2 to §2.8) ----------
+
+/** The longest text of a formula (docs/design/part-07.md 4.6). */
+export const FORMULA_TEXT_MAX = 4000;
+/** The most rules of a record type (docs/design/part-07.md 4.6). */
+export const RULES_MAX = 50;
+/** The longest number pattern of `autoNumber` (docs/design/part-07.md 2.27). */
+export const NUMBER_PATTERN_MAX = 60;
+/** The text of a formula; what it means is judged by the schema rule (records.md §3.2). */
+const formulaSchema = z.string().min(1).max(FORMULA_TEXT_MAX);
 
 export const recordTypeBodySchema = z.strictObject({
   name: localizedTextSchema,
@@ -101,6 +122,17 @@ export const recordTypeBodySchema = z.strictObject({
   storage: z.enum(['json', 'table']),
   table: z.string().optional(),
   labelFieldId: idSchema.optional(),
+  rules: z
+    .array(
+      z.strictObject({
+        id: idSchema,
+        check: formulaSchema,
+        message: localizedTextSchema,
+        fieldId: idSchema.optional(),
+      }),
+    )
+    .max(RULES_MAX)
+    .optional(),
 });
 
 export const fieldBodySchema = z.strictObject({
@@ -113,6 +145,21 @@ export const fieldBodySchema = z.strictObject({
   column: z.string().optional(),
   options: z.array(z.strictObject({ id: z.string(), label: localizedTextSchema })).optional(),
   targetTypeId: idSchema.optional(),
+  unique: z.boolean().optional(),
+  onDelete: z.enum(['clear', 'block', 'cascade']).optional(),
+  autoNumber: z
+    .strictObject({
+      prefix: z.string().max(20).optional(),
+      digits: z.number().int().min(1).max(12).optional(),
+      pattern: z.string().max(NUMBER_PATTERN_MAX).optional(),
+      dateFieldId: idSchema.optional(),
+      perFieldId: idSchema.optional(),
+    })
+    .optional(),
+  computed: z.strictObject({ formula: formulaSchema, stored: z.boolean().optional() }).optional(),
+  defaultValue: z.strictObject({ formula: formulaSchema }).optional(),
+  showWhen: z.strictObject({ formula: formulaSchema }).optional(),
+  orgUnitDefault: z.literal('creator').optional(),
 });
 
 export const navItemBodySchema = z.strictObject({
@@ -184,9 +231,19 @@ export const pageHeadSchema = z.strictObject({
   feature: z.string().regex(FEATURE_PATTERN).optional(),
 });
 
+/**
+ * A role's rule for one action (§2.8). `when` is judged by `parseRoleCondition` in `document.ts`;
+ * `via` (design part 12, 2.9) lists 1 to 20 link fields, each exactly `{ field }`, which the stack
+ * checks against the rule's record type (`stack.ts`).
+ */
 const accessRule = z.strictObject({
   allow: z.boolean(),
   when: z.custom<Record<string, unknown>>(isPlain).optional(),
+  via: z
+    .array(z.strictObject({ field: idSchema }))
+    .min(1)
+    .max(VIA_BRANCHES_MAX)
+    .optional(),
 });
 const typeRule = z.strictObject({
   read: accessRule.optional(),
@@ -223,6 +280,68 @@ export const themeBodySchema = z.strictObject({
     .optional(),
 });
 
+/**
+ * §2.10: the body of a workflow (part 8), `workflowBodySchema` of `@erp/workflow`. Exported from
+ * the package index so that a package that may not import `@erp/workflow` (`@erp/api-contract`)
+ * checks the same shape. Typed with its input too: the schema has no transform, so what it accepts
+ * is a `WorkflowBody` (the API's input types are read from it).
+ */
+export const workflowObjectBodySchema = workflowBodySchema as z.ZodType<WorkflowBody, WorkflowBody>;
+
+/** §2.11: a field a view names, a lower-case UUID or the name of a system field (records.md §2.5). */
+const viewFieldSchema = z
+  .string()
+  .refine((f) => ID_PATTERN.test(f) || Object.hasOwn(SYSTEM_FIELDS, f));
+const viewGroupBySchema = z.strictObject({
+  field: viewFieldSchema,
+  period: z.enum(VIEW_PERIODS).optional(),
+});
+/**
+ * §2.11 (part 9): the body of a view. `filter` is only required to be an object here (a record, so
+ * that the API's JSON description can say it); `parseExpr` judges it in `document.ts`
+ * (`invalid_condition`). `sort` holds 1 to 3 entries on different fields (records.md
+ * `SORT_KEYS_MAX`), `columns` 1 to 50 different fields, `measures` 1 to 10 (records.md
+ * `MEASURES_MAX`); `thenBy` only with `groupBy`.
+ */
+export const viewBodySchema = z
+  .strictObject({
+    name: localizedTextSchema,
+    typeId: idSchema,
+    filter: z.record(z.string(), z.unknown()).optional(),
+    sort: z
+      .array(z.strictObject({ field: viewFieldSchema, dir: z.enum(['asc', 'desc']) }))
+      .min(1)
+      .max(VIEW_SORT_MAX)
+      .refine((l) => new Set(l.map((s) => s.field)).size === l.length)
+      .optional(),
+    columns: z
+      .array(viewFieldSchema)
+      .min(1)
+      .max(VIEW_COLUMNS_MAX)
+      .refine((l) => new Set(l).size === l.length)
+      .optional(),
+    groupBy: viewGroupBySchema.optional(),
+    thenBy: viewGroupBySchema.optional(),
+    measures: z
+      .array(
+        z.union([
+          z.strictObject({ fn: z.literal('count') }),
+          z.strictObject({ fn: z.enum(['sum', 'avg']), field: viewFieldSchema }),
+        ]),
+      )
+      .min(1)
+      .max(VIEW_MEASURES_MAX)
+      .optional(),
+    roles: roleList.optional(),
+  })
+  .refine((b) => b.thenBy === undefined || b.groupBy !== undefined);
+/**
+ * §2.11: `viewBodySchema` typed as `ViewBody`, exported from the package index so that
+ * `@erp/api-contract` checks the same shape. It has no transform, so what it accepts is a
+ * `ViewBody` (its `filter` an object that `parseExpr` judges where the document is read).
+ */
+export const viewObjectBodySchema = viewBodySchema as unknown as z.ZodType<ViewBody, ViewBody>;
+
 /** The bodies of the kinds that are checked by one schema alone; a page also walks its tree. */
 export const bodySchemas = {
   record_type: recordTypeBodySchema,
@@ -230,6 +349,8 @@ export const bodySchemas = {
   nav_item: navItemBodySchema,
   role: roleBodySchema,
   theme: themeBodySchema,
+  workflow: workflowObjectBodySchema,
+  view: viewBodySchema,
 } as const;
 
 // ---------- the entry and the document (§1.1, §1.2) ----------

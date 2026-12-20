@@ -34,11 +34,22 @@ export interface JobCaseEvent {
 
 export interface JobEntry {
   /**
+   * Optional: what must exist before the events are written (a row the events name, a capture),
+   * called once per case before B's and C's rows are read and before `events`.
+   */
+  setup?: (ids: JobCaseIds) => Promise<void>;
+  /**
    * The events written into tenant A that start the job: at least one valid event built from
    * A's ids, and the same event naming B's and C's ids in place of A's. Staff jobs
    * (`staff.<…>`) are written as the admin role, every other job as the client role.
    */
   events: (ids: JobCaseIds) => JobCaseEvent[];
+  /**
+   * Optional: brings tenant A into the state in which a run of the job has an effect (a field
+   * flagged for the index, say), through A's own rows only. Called after B's and C's rows are
+   * read and before the events are written.
+   */
+  prepare?: (ids: JobCaseIds) => Promise<void>;
   /**
    * What the job produced outside the tenant tables (mail sent, files written), read after the
    * run; it must hold nothing of B or C. Optional: a job that only writes tenant rows has none.

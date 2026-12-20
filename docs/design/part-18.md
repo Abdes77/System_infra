@@ -1175,3 +1175,70 @@ behaviour described here; if the behaviour is missing, it stops and reports.
   §6.10, permissions §5.2, §6.1 and §6.2 (section 6), not "None beyond L2".
 - `docs/plan/ROADMAP.md`, M5: holds; filing stays out (decision 024); SIE is the Swedish exchange format
   of the ledger.
+
+## Country packs re-cut (9 December 2026)
+
+Owner decisions of 9 December 2026, afternoon, and its correction (`docs/DECISIONS.md`;
+`docs/REQUIREMENTS.md` section 7): each legal entity keeps its books by the country pack of its country
+(`docs/design/part-14.md`, "Country packs re-cut", P1 to P12): starter chart, tax accounts, tax return,
+SIE. There is no generic chart: an entity in a country without a pack has no accounting
+(`no_country_pack`). The full track table is in `autobuild/designs/recut-country-packs.md`.
+
+| Track | Change | Needs (new) | Steps |
+| --- | --- | --- | ---: |
+| T18P | no starter charts, no Swedish boxes; `checkChart`; `gross_profit` (L1, L2) | | 13 → 12 |
+| T18L | chart install from the pack and the `chart` applier; one chart per pack (L3); `requirePack` | + T14K, T14S | 25 → 26 |
+| T18A | tax accounts keyed by pack and code; filled from the pack (L4) | | 17 |
+| T18R | labels and income-statement layout from the pack (L2) | | 11 |
+| T18V | the tax return from the pack's definition; purchase fixtures of T17V (L5) | + T14S | 9 → 10 |
+| T18S | SIE only for packs listing `sie4`; imports into the entity's pack chart (L6) | + T14S | 11 |
+| T18W, T18X | unchanged | | 5, 6 |
+
+**L1. Charts are pack data.** D20 is replaced: `se-bas` is the Sweden pack's chart (T14S) and
+`us-gaap-starter` the US pack's (T14U); `@erp/ledger` keeps the vocabulary (`ACCOUNT_KINDS`,
+`REPORT_LINES`, `ACCOUNT_ROLES`) and gains `checkChart(chart)` returning `{ path, code }[]`
+(`unknown_report_line`, `kind_report_line`, `unknown_role`, `role_unmapped`, `role_kind`,
+`unknown_account`, `duplicate_number`, `bad_number`). `@erp/country-packs` holds the same key lists
+(`REPORT_LINE_KEYS`, `ACCOUNT_ROLE_KEYS`) so it can validate packs without importing the ledger; T18L
+proves the lists equal and that every registered pack's chart passes `checkChart`. Rejected: the pack
+package importing `@erp/ledger` (it would wait for T18P and tie data to code); charts kept in the ledger
+package (a new country would change core code).
+
+**L2. Statements follow the pack.** `incomeStatement` adds `gross_profit` (`pl.revenue` − `pl.goods`);
+T18R shows it for `statementLayout: 'by_function'` (US) and labels lines with the pack's `reportLabels`
+(for example `bs.vat.output` "Sales tax payable"). Fiscal years from any month: `fiscalYearOf` (T14P)
+and `fiscal_year_start_month` (T14E) already serve every report; nothing new.
+
+**L3. One chart per pack, not per tenant.** D3 chose one chart per tenant and named what would change
+it: entities that need charts with overlapping numbers. A tenant with a Swedish and a US entity is that
+case. `rt_ledger_account` gains `pack_id text not null` (a system column; check `^[a-z]{2}$`) and the
+unique index becomes `(tenant_id, pack_id, number) where deleted_at is null`. An account made by a
+person takes the pack of the entity named in the save, or the only pack applied in the tenant
+(`pack_required` otherwise). Posting refuses a line on an account of another pack than the entry's
+entity (`account_other_pack`, also in `ledger_entry_check`). Settings map roles per entity to accounts of
+its pack. Two entities of one country share their pack's chart, as D3 intended. Reports, SIE and the
+account picker read the entity's pack only.
+
+**L4. Tax accounts by pack and code.** `1810_ledger_tax_accounts.sql`: `tenant.ledger_tax_accounts`
+(`tenant_id`, `pack_id text not null`, `tax_code text not null` check `^[A-Z0-9_]{1,12}$`,
+`output_account_id`, `input_account_id`, `reverse_output_account_id`, `reverse_input_account_id`,
+`version`, `updated_at`, `updated_by`; primary key `(tenant_id, pack_id, tax_code)`). Filled from the
+pack's `chart.taxAccounts` by the `chart` applier and by `ledger.taxAccounts.fromPack`
+(`.installStarter` is not built). `loadAccountMap` reads by the entity's pack. US sales tax goes to the
+account of `US_ST`; jurisdictions are not split in the ledger (T15R reports them from invoice tax rows).
+
+**L5. The tax return from the pack.** `ledger.vat.report` answers `boxes` from
+`evaluateTaxReport(reportOf(pack, 'tax_return'), figures)` (or `null` when the pack has none), with
+`returnId`; figures carry `purchaseKind` from the pack codes (T15K `taxCodesAt`); `ecSales` needs an
+`ec_sales_list` report in the pack (`not_in_pack`). The purchase boxes of part 17 D24 are in the Sweden
+pack's definition; T17V is removed and its fixtures run in T18V.
+
+**L6. SIE belongs to the Sweden pack.** Export and import require `sie4` in the pack's `exports`; import
+adds accounts to the entity's pack chart with kind and report line from `chart.classReportLines`.
+
+**Isolation.** No new table; `pack_id` is a column of a table already protected. The reviewer of T18LS08
+examines that the cross-pack refusal holds in the database as well as in the store.
+
+**Corrections.** `autobuild/tracks.json` (chain session): T18L needs T14K and T14S; T18V and T18S need
+T14S; step estimates as the table above. Section 10: "One chart per tenant" reads "one chart per pack in
+a tenant"; `starterChart` is not an interface; `ledger_tax_accounts` is keyed by pack and code.

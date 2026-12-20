@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-10T20:14:39Z",
+  "runner": "016VpDmo1RLhnJQ89zXX4QbN",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TDEPS01": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-10T22:03:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TDEPS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T23:02:51Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TDEPS03": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-11T00:50:40Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TDEPS04": {
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-11T03:39:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TDEPS05": {
+      "status": "done",
+      "attempts": 2,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-11T05:10:44Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TDEPS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T06:57:58Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    }
+  },
+  "known": [
+    "TDEPS01",
+    "TDEPS02",
+    "TDEPS03",
+    "TDEPS04",
+    "TDEPS05",
+    "TDEPS06"
+  ],
+  "watchdog": "trig_01WfG9LJPMs4dAQ14JmQnYhH",
+  "runner_started_at": "2026-12-10T20:14:43Z",
+  "finished_at": "2026-12-11T06:58:02Z"
+}

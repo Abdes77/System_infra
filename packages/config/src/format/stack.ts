@@ -1,12 +1,17 @@
 // Layers, the live objects of a stack and the rules on a stack (configuration.md §3.2 to §3.6,
 // §4.2, §4.4). Pure and browser-safe. A patch entry (format 2) is applied to the body live below
 // it; when it does not apply cleanly the body below stays live, unpatched (`stale_patch`).
-import { type RoleDef, RULE_ACTIONS } from '@erp/permissions';
-import { ExprError, evaluate, type Scope } from '@erp/records/expr';
+import { FORMULA_ISSUE_CODES } from '@erp/formula';
+import { parseRoleCondition, type RoleDef, RoleVarsError, RULE_ACTIONS } from '@erp/permissions';
+import { type Expr, ExprError, evaluate, parseExpr, type Scope } from '@erp/records/expr';
 import {
+  FIELD_TYPES,
   type FieldDef,
+  type FieldTypeKey,
+  type RecordRuleDef,
   type RecordTypeDef,
   type SchemaView,
+  SYSTEM_FIELDS,
   schemaIssues,
 } from '@erp/records/model';
 import {
@@ -22,14 +27,18 @@ import {
   OBJECT_KINDS,
   type ObjectKind,
   type PatchEntry,
+  type RecordRuleBody,
   type RecordTypeBody,
   type RoleBody,
   TENANT_KEY_PREFIX,
+  VIEW_ISSUE_MESSAGES,
+  type ViewIssueMessage,
 } from '../contract.ts';
 import { applyPatch } from '../merge.ts';
+import { workflowFormulaIssues } from '../workflow-check.ts';
 import { documentIssues, parseConfigDoc } from './document.ts';
 import { byCodeUnit, IssueList, isPatchEntry } from './issues.ts';
-import { refsOf } from './refs.ts';
+import { refsOf, viewFieldRefs } from './refs.ts';
 
 const isLive = (o: ConfigObject): o is LiveObject => o.removed !== true;
 
@@ -135,8 +144,23 @@ function fieldDef(object: Extract<LiveObject, { kind: 'field' }>): FieldDef {
     ...(b.column === undefined ? {} : { column: b.column }),
     ...(b.options === undefined ? {} : { options: b.options.map((o) => ({ id: o.id })) }),
     ...(b.targetTypeId === undefined ? {} : { targetTypeId: b.targetTypeId }),
+    ...(b.unique === undefined ? {} : { unique: b.unique }),
+    ...(b.onDelete === undefined ? {} : { onDelete: b.onDelete }),
+    ...(b.autoNumber === undefined ? {} : { autoNumber: { ...b.autoNumber } }),
+    ...(b.computed === undefined ? {} : { computed: { ...b.computed } }),
+    ...(b.defaultValue === undefined ? {} : { defaultValue: { ...b.defaultValue } }),
+    ...(b.showWhen === undefined ? {} : { showWhen: { ...b.showWhen } }),
+    ...(b.orgUnitDefault === undefined ? {} : { orgUnitDefault: b.orgUnitDefault }),
   };
 }
+
+/** A rule of a record type as `RecordTypeDef.rules` takes it: the members it has, nothing more. */
+const ruleDef = (r: RecordRuleBody): RecordRuleDef => ({
+  id: r.id,
+  check: r.check,
+  message: { ...r.message },
+  ...(r.fieldId === undefined ? {} : { fieldId: r.fieldId }),
+});
 
 /** configuration.md §3.6: the record types and fields as the record store takes them. */
 export function toSchemaView(effective: EffectiveConfig): SchemaView {
@@ -154,6 +178,7 @@ export function toSchemaView(effective: EffectiveConfig): SchemaView {
         ...(b.table === undefined ? {} : { table: b.table }),
         ...(b.labelFieldId === undefined ? {} : { labelFieldId: b.labelFieldId }),
         fields: fields.filter((f) => f.body.typeId === t.id).map(fieldDef),
+        ...(b.rules === undefined ? {} : { rules: b.rules.map(ruleDef) }),
       };
     }),
   };
@@ -256,14 +281,36 @@ const SCHEMA_CODES = new Set<string>([
   'invalid_options',
   'invalid_target',
   'invalid_label',
+  'invalid_setting',
+  // The formulas of fields and record types (records.md §3.2, docs/design/part-07.md 4.6).
+  'invalid_formula',
+  'formula_type',
+  'formula_cycle',
+  'too_many_formulas',
+  'needs_index',
 ]);
+
+/**
+ * The object a schema issue names: `types.<t>.fields.<f>` and any member under it
+ * (`.computed`, `.defaultValue`, `.showWhen`, `.autoNumber`) is the field `f`; `types.<t>` and
+ * `types.<t>.rules.<r>` are the record type `t`. A path of another form names its last segment,
+ * so no issue is ever dropped.
+ */
+function schemaIssueObject(path: string): string {
+  const parts = path.split('.');
+  if (parts[0] === 'types' && parts.length >= 2) {
+    if (parts.length >= 4 && parts[2] === 'fields') return parts[3] as string;
+    if (parts.length === 2 || (parts.length === 4 && parts[2] === 'rules')) {
+      return parts[1] as string;
+    }
+  }
+  return parts[parts.length - 1] as string;
+}
 
 function schemaRules(schema: SchemaView, issues: IssueList): void {
   for (const issue of schemaIssues(schema)) {
     if (!SCHEMA_CODES.has(issue.code)) continue;
-    const parts = issue.path.split('.');
-    const id = parts[parts.length - 1] as string;
-    issues.add(`objects.${id}`, issue.code as ConfigIssueCode);
+    issues.add(`objects.${schemaIssueObject(issue.path)}`, issue.code as ConfigIssueCode);
   }
 }
 
@@ -309,6 +356,30 @@ function nestingRules(live: LiveObject[], issues: IssueList): void {
   }
 }
 
+/**
+ * §4.2: whether a condition is refused when checked as `evaluate` checks it (records.md §4.6) on a
+ * record of `type` without values, in a scope of no consequence. `parse` gives the expression: a
+ * role's `when` after `parseRoleCondition`, a view's filter after `parseExpr`.
+ */
+function conditionRefused(parse: () => Expr, type: RecordTypeDef): boolean {
+  try {
+    evaluate(parse(), { type, row: { values: {} } }, CHECK_SCOPE);
+    return false;
+  } catch (error) {
+    if (!(error instanceof ExprError) && !(error instanceof RoleVarsError)) throw error;
+    return true;
+  }
+}
+
+/** The field types a link rule may go through (design part 12, 2.9). */
+const LINK_TYPES: ReadonlySet<string> = new Set(['reference', 'multiReference']);
+
+/**
+ * §4.2, §2.8: the `when` of a rule of a live record type, after `parseRoleCondition` gave each role
+ * variable a placeholder id, is checked as `evaluate` checks it; each `via` entry names a
+ * `reference` or `multiReference` field of the rule's own type whose target is a live record type
+ * (design part 12, 2.9). A `via` field that is no field of the type is `missing_ref` (`refs.ts`).
+ */
 function conditionRules(live: LiveObject[], schema: SchemaView, issues: IssueList): void {
   const types = new Map(schema.types.map((t) => [t.id, t]));
   for (const o of live) {
@@ -318,15 +389,107 @@ function conditionRules(live: LiveObject[], schema: SchemaView, issues: IssueLis
       if (!type) continue;
       for (const action of RULE_ACTIONS) {
         const when = rule[action]?.when;
-        if (!when) continue;
-        try {
-          evaluate(when, { type, row: { values: {} } }, CHECK_SCOPE);
-        } catch (error) {
-          if (!(error instanceof ExprError)) throw error;
+        if (when && conditionRefused(() => parseRoleCondition(when), type)) {
           issues.add(`objects.${o.id}`, 'invalid_condition');
+        }
+        for (const { field } of rule[action]?.via ?? []) {
+          const def = type.fields.find((f) => f.id === field);
+          if (!def) continue;
+          const target = def.targetTypeId;
+          if (!LINK_TYPES.has(def.type) || target === undefined || !types.has(target)) {
+            issues.add(`objects.${o.id}`, 'invalid_condition');
+          }
         }
       }
     }
+  }
+}
+
+const FORMULA_CODES = new Set<string>(FORMULA_ISSUE_CODES);
+
+/** The code at the workflow of an issue of `workflowIssues` (design 4.3, `stack.ts`). */
+const workflowCode = (code: string): ConfigIssueCode =>
+  FORMULA_CODES.has(code)
+    ? 'invalid_formula'
+    : code === 'start_missing'
+      ? code
+      : 'invalid_workflow';
+
+/**
+ * Part 8 (design 2.24, 4.3): what is wrong with each live workflow, at `objects.<id>`. A formula
+ * issue (a name the tree does not know included) is `invalid_formula`, every other issue of
+ * `workflowIssues` `invalid_workflow` but `start_missing` (also with no steps); `run_as_required`
+ * for a schedule or incoming call that does not run as a role; `trigger_needs_type` for a record
+ * trigger whose type is not live (that is a `missing_ref` too).
+ */
+function workflowRules(live: LiveObject[], schema: SchemaView, issues: IssueList): void {
+  const types = new Set(schema.types.map((t) => t.id));
+  for (const o of live) {
+    if (o.kind !== 'workflow') continue;
+    const path = `objects.${o.id}`;
+    const { trigger, runAs, start } = o.body;
+    if ((trigger.kind === 'schedule' || trigger.kind === 'webhook') && runAs.kind !== 'role') {
+      issues.add(path, 'run_as_required');
+    }
+    if (trigger.kind === 'record' && !types.has(trigger.typeId)) {
+      issues.add(path, 'trigger_needs_type');
+    }
+    if (start === undefined) issues.add(path, 'start_missing');
+    for (const issue of workflowFormulaIssues(schema, o.body)) {
+      issues.add(path, workflowCode(issue.code));
+    }
+  }
+}
+
+/**
+ * Part 9 (§4.2, design 4.5): what is wrong with each live view whose record type is live, at
+ * `objects.<id>`. Its filter is checked as a role's `when` is (`invalid_condition`). `invalid_view`
+ * applies the rules of the record store (`records.list`, `records.totals`) to the type of each
+ * field the view names (a live field's `type`, a system field's of `SYSTEM_FIELDS`) with the flags
+ * of `FIELD_TYPES`; its `message` is the first of `VIEW_ISSUE_MESSAGES` found, in that order. A
+ * field that is not live is `missing_ref` (`refs.ts`) and judged by nothing here.
+ */
+function viewRules(live: LiveObject[], schema: SchemaView, issues: IssueList): void {
+  const types = new Map(schema.types.map((t) => [t.id, t]));
+  const fields = new Map<string, FieldBody>();
+  for (const o of live) if (o.kind === 'field') fields.set(o.id, o.body);
+  for (const o of live) {
+    if (o.kind !== 'view') continue;
+    const type = types.get(o.body.typeId);
+    if (!type) continue;
+    const path = `objects.${o.id}`;
+    const { filter, groupBy, measures } = o.body;
+    if (filter !== undefined && conditionRefused(() => parseExpr(filter), type)) {
+      issues.add(path, 'invalid_condition');
+    }
+    const refs = viewFieldRefs(o.body).filter((r) => r.place !== 'filter');
+    /** The type of a field of the view's record type; undefined for any other name. */
+    const typeOf = (field: string): FieldTypeKey | undefined => {
+      if (Object.hasOwn(SYSTEM_FIELDS, field)) {
+        return SYSTEM_FIELDS[field as keyof typeof SYSTEM_FIELDS].type;
+      }
+      const body = fields.get(field);
+      return body?.typeId === type.id ? body.type : undefined;
+    };
+    const found: ViewIssueMessage[] = [];
+    if (refs.some((r) => fields.has(r.field) && fields.get(r.field)?.typeId !== type.id)) {
+      found.push('field_of_other_type');
+    }
+    for (const r of refs) {
+      const t = typeOf(r.field);
+      if (t === undefined) continue;
+      const info = FIELD_TYPES[t];
+      if (r.place === 'measures' && !info.totalable) found.push('measure_needs_number');
+      if (r.place === 'groupBy' || r.place === 'thenBy') {
+        const ok = r.period === undefined ? info.groupable && r.field !== 'id' : info.periods;
+        if (!ok) found.push('not_groupable');
+      }
+      if (r.place === 'sort' && !info.sortable && r.field !== 'id') found.push('not_sortable');
+    }
+    if (groupBy !== undefined && measures === undefined) found.push('group_without_measure');
+    const order: readonly ViewIssueMessage[] = VIEW_ISSUE_MESSAGES;
+    found.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    for (const message of found) issues.add(path, 'invalid_view', message);
   }
 }
 
@@ -343,5 +506,7 @@ export function stackIssues(stack: ConfigStack): ConfigIssue[] {
   referenceRules(live, issues);
   nestingRules(live, issues);
   conditionRules(live, schema, issues);
+  workflowRules(live, schema, issues);
+  viewRules(live, schema, issues);
   return issues.toArray();
 }

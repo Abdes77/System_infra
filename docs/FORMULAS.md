@@ -662,6 +662,8 @@ Every 256 steps the clock is read; when the time since the evaluation started is
 `ctx.deadlineMs` (default 50), the evaluation stops with `limit_time`. With `deadlineMs: 0` the
 check at step 256 stops (elapsed >= deadline); 255 steps finish.
 
+`EvalContext.clock` (optional, tests only): the time source of the deadline check in milliseconds; omitted, the meter reads `performance.now()`. The corpus runs pass a frozen clock, so their results never depend on the machine's speed; `deadlineMs: 0` still stops at the check of step 256 (track TFX2).
+
 ## Issue codes and positions
 
 Every issue is `{ code, from, to, name? }`; `name` is set for `unknown_name` only.

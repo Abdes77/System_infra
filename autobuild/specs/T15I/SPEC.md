@@ -4,9 +4,17 @@ Part 15 of `docs/plan/BUILD_ORDER.md`, the core of work group M2 of `docs/plan/R
 invoices that are written as drafts, posted under the EU VAT rules with a gap-free number,
 credited and paid. The design is `docs/design/part-15.md` (D11 to D16, D20, D21, sections 3.3,
 4.6, 5, 6, 7, 8, 9, 10 "Invoices"); it holds the exact names and this spec points at them. Step
-ids are `T15IS01` to `T15IS19`. Migrations: tenant `1520_invoicing_payments.sql`,
+ids are `T15IS01` to `T15IS20`. Migrations: tenant `1520_invoicing_payments.sql`,
 `1521_invoicing_settings.sql`. No online step. Branch `claude/final-build-t15i`. Needs: T15D
-(document foundations), T15K (tax setup), T12D (named actions).
+(document foundations), T15K (tax setup from the country pack, which brings T14K), T12D (named actions),
+T15J (`determineSaleTax`).
+
+Re-cut of 9 December 2026 (country packs; `docs/design/part-15.md` section "Country packs re-cut (9
+December 2026)", R1, R2, R5): tax codes and rates come from the entity's country pack through T15K, never
+from a tenant table; posting first calls `requirePack(ctx, entity, 'invoicing')`, so an entity in a
+country without a pack cannot invoice (`no_country_pack`); tax is chosen per line by `determineSaleTax`
+(seller entity, buyer location, item type) through a tax-engine seam whose `pack` engine this track
+builds (EU VAT) and whose `provider` engine T15U adds (US sales tax).
 
 Words: *posting* turns a draft into a legal document; a *credit note* cancels all or part of a
 posted invoice; the *tax point* is the delivery date, or the issue date without one; the *base
@@ -18,8 +26,10 @@ currency* is the legal entity's. *Admin* means a member holding the grant `custo
   registry (`documentTypeOf`, `fieldOfColumn`, `isSystemField`); `lockDocument`, `readChildren`,
   `writeSystemColumns`, `replaceSystemRows`, `takePostingNumber` in `@erp/records/system`;
   `autoNumber.at`; `assertPeriodOpen`; the `finance` group; the K1 and K2 files of part 15.
-- From T15K: `taxCodesAt`, `checkVatNumber`, `finance.tax.codes.list`, `tenant.tax_registrations`;
-  `@erp/tax` (T15T): `determineTax`, `calculateDocument`, `lineNet`.
+- From T15K: `taxCodesAt(db, legalEntityId, day)` and `taxFind` (pack codes and rates),
+  `checkVatNumber`, `finance.tax.codes.list`, `tenant.tax_registrations`; from T14K: `requirePack`,
+  `entityPack`; `@erp/tax` (T15T, T15J): `determineSaleTax`, `determineTax`, `calculateDocument`,
+  `lineNet`.
 - From part 14: `getEntity`, `lockEntityCurrency`, `rateSourceFor`, `convertAmount`,
   `CURRENCY_CODES`, the `legalEntity` field and the default entity, `{FY}` numbering.
 - From T12D: `TypeRule.actions`, `store.allows(typeId, action, recordId?)`; an absent key never
@@ -50,7 +60,8 @@ currency* is the legal entity's. *Admin* means a member holding the grant `custo
   `invoicing.recalc:<delivery id>`; registered in `registerServerJobs()`.
 - **Q15.65 Posting.** `post.ts` and `invoicing.documents.post` with every step, check and refusal
   code of design 4.6 (`invoicing_not_installed`, `archived_entity`, `no_rate`, `not_draft`,
-  `no_lines`, `currency_mix`, `unknown_tax_code`, `credit_exceeds`, the `determineTax` issues at the
+  `no_lines`, `currency_mix`, `unknown_tax_code`, `credit_exceeds`, `no_country_pack`,
+  `entity_country_missing`, `pack_not_applied`, `tax_engine_missing`, the `determineSaleTax` issues at the
   line's path, `period_locked`, `CONFLICT` on version), buyer fields filled through the poster's
   store (design D16), base amounts that balance (design D14), the OCR reference, the events, the
   history entry naming the poster; a repeated `commandId` returns the first answer.
@@ -68,6 +79,12 @@ currency* is the legal entity's. *Admin* means a member holding the grant `custo
   `invoicing.summary`, `invoicing.payments` of design 4.6 (registration in `standard.ts` with
   feature `invoicing.core`, lazy loading, `docs/BLOCKS.md`) are deferred to UI_DEFERRED.md
   (owner, 9 December 2026).
+- **Q15.74 The tax-engine seam.** `packages/server/src/invoicing/tax-engine.ts` (design R5):
+  `defineTaxEngine(name, engine)`, `taxEngineFor(pack)` (the pack's `tax.engine`); the `pack` engine
+  (`determineSaleTax` with the pack's regime and `taxFind`, then `calculateDocument` with the pack's
+  rates on the tax point) used by `calculate.ts` and `post.ts`; an entity whose pack names an engine not
+  registered is refused `tax_engine_missing`; posted lines and tax rows keep the code and the rate used,
+  so a later pack update never changes a posted document.
 - **Q15.70 System importers.** permissions.md §6.1 and §6.2 and `system-importers.allow.json` with
   `packages/server/src/invoicing/post.ts`, `recalc.ts`, `payments.ts`, with a record line.
 - **Q15.71 Isolation and permissions.** K1 cases 8 to 11 and K2 cases 4 to 6 of design section 5;
@@ -110,7 +127,8 @@ Each with a `- CONTRACT` line and the review report of its step naming the file.
 ## Out of scope
 
 - The PDF, the e-invoice, sending (T15S); workflows (T15W); quotes (T15Q).
-- US and Canadian sales tax; document-level allowances; recurring invoices; dunning fees.
+- US sales tax (T15U, through the seam built here); other regimes; document-level allowances;
+  recurring invoices; dunning fees.
 - Ledger entries (part 18); stock (part 16).
 
 ## Decisions taken by default
@@ -139,7 +157,7 @@ Step ids were renumbered when the screens were taken out (the design may still n
 
 ## Step outline
 
-Tier and effort are suggestions. T15IS05, T15IS06, T15IS08, T15IS09 and T15IS11 decide who may
+Tier and effort are suggestions. T15IS06, T15IS07, T15IS09, T15IS10 and T15IS12 decide who may
 post and pay and write documents as the system; their review is by Fable at `high`, an agent
 that did not see the work. Each step leaves `pnpm verify` green.
 
@@ -149,22 +167,23 @@ that did not see the work. Each step leaves `pnpm verify` green.
 | T15IS02 | Tables and key | build | `1520`, `1521`, Drizzle, factories, extras, tenancy.md §1.4 with its record line; `invoicing.core`. Proven by `pnpm db:migrate`, `pnpm test packages/db` | opus, high | opus, high | Q15.61, Q15.62 |
 | T15IS03 | Contract | build | `invoicing.ts` contract and schemas for every procedure of 4.6, the group in both indexes. Proven by `pnpm verify` | sonnet, high | opus, medium | Q15.63 to Q15.68 |
 | T15IS04 | Calculation | build | `context.ts`, `calculate.ts`, the handler, tests (every rule of design D11 through the fixtures, hidden totals refused). Proven by `pnpm test packages/server/test/invoicing/calculate.test.ts` | opus, high | opus, high | Q15.63 |
-| T15IS05 | Posting | build | `post.ts`, the handler, permissions.md §6.1/§6.2 and the allow list with a record line; `post.test.ts` (every refusal, every VAT case, foreign currency, OCR, repeat-safe). Proven by the test, `pnpm test:contract` | opus, high | fable, high | Q15.65, Q15.70 |
-| T15IS06 | Gap-free and latency | test | `gap-free.test.ts` (KD2), `post-latency.test.ts` (KI1), the balance assertions (KI2). Proven by both tests | opus, high | fable, high | Q15.65 |
-| T15IS07 | Draft totals | build | `recalc.ts`, the job, its registration, tests (loop ends, drafts only, other types ignored). Proven by `pnpm test packages/server/test/invoicing/recalc.test.ts` | opus, high | opus, high | Q15.64 |
-| T15IS08 | Credit notes | build | `credit.ts`, the handler, the credit branch of posting, tests. Proven by `pnpm test packages/server/test/invoicing/credit.test.ts` | opus, high | fable, high | Q15.66 |
-| T15IS09 | Payments | build | `payments.ts`, the handlers, tests (overpayment, refund, void, locked period). Proven by `pnpm test packages/server/test/invoicing/payments.test.ts` | opus, high | fable, high | Q15.67 |
-| T15IS10 | Settings | build | `settings.ts`, handlers. Proven by `pnpm test packages/server/test/invoicing/settings.test.ts` | sonnet, high | opus, medium | Q15.68 |
-| T15IS11 | Isolation and matrix | test | K1 cases 8 to 11 (the job case included) and K2 cases 4 to 6. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q15.71 |
-| T15IS12 | Hook | build | The `invoicing` hook member and provider; tests. Proven by `pnpm test packages/blocks/test/invoicing packages/runtime` | opus, high | opus, medium | Q15.69 |
-| T15IS13 | Roles | build | `roles.json` rules with `post` and `pay`, the `finance` role. Proven by the template test, `pnpm seed:templates` | sonnet, high | opus, high | Q15.60 |
-| T15IS14 | Upgrade test | test | The upgrade test of Q15.72. Proven by `pnpm test packages/server/test/invoicing/upgrade.test.ts` | opus, medium | opus, medium | Q15.72 |
-| T15IS15 | Integration | integrate | The whole flow with tax setup, period locks and numbering through the API and the template; repairs. Proven by `pnpm verify` | opus, high | opus, high | all |
-| T15IS16 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q15.60 to Q15.72 |
-| T15IS17 | Upgrade measurement | test | `pnpm kpi:k4 --gate` with the two migrations; result in the report | sonnet, medium | none | Q15.62 |
-| T15IS18 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; KI1, KI2, KD2 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
-| T15IS19 | Documents | docs | The lines of Q15.73. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q15.73 |
+| T15IS05 | Tax-engine seam | build | `tax-engine.ts`, the `pack` engine, its use in `calculate.ts`; `tax-engine.test.ts` (fixture packs: each EU reason, a rate change on the tax point, an unregistered engine, an entity without a pack). Proven by `pnpm test packages/server/test/invoicing/tax-engine.test.ts` | opus, high | opus, high | Q15.74 |
+| T15IS06 | Posting | build | `post.ts`, the handler, permissions.md §6.1/§6.2 and the allow list with a record line; `post.test.ts` (every refusal, every VAT case, foreign currency, OCR, repeat-safe). Proven by the test, `pnpm test:contract` | opus, high | fable, high | Q15.65, Q15.70 |
+| T15IS07 | Gap-free and latency | test | `gap-free.test.ts` (KD2), `post-latency.test.ts` (KI1), the balance assertions (KI2). Proven by both tests | opus, high | fable, high | Q15.65 |
+| T15IS08 | Draft totals | build | `recalc.ts`, the job, its registration, tests (loop ends, drafts only, other types ignored). Proven by `pnpm test packages/server/test/invoicing/recalc.test.ts` | opus, high | opus, high | Q15.64 |
+| T15IS09 | Credit notes | build | `credit.ts`, the handler, the credit branch of posting, tests. Proven by `pnpm test packages/server/test/invoicing/credit.test.ts` | opus, high | fable, high | Q15.66 |
+| T15IS10 | Payments | build | `payments.ts`, the handlers, tests (overpayment, refund, void, locked period). Proven by `pnpm test packages/server/test/invoicing/payments.test.ts` | opus, high | fable, high | Q15.67 |
+| T15IS11 | Settings | build | `settings.ts`, handlers. Proven by `pnpm test packages/server/test/invoicing/settings.test.ts` | sonnet, high | opus, medium | Q15.68 |
+| T15IS12 | Isolation and matrix | test | K1 cases 8 to 11 (the job case included) and K2 cases 4 to 6. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q15.71 |
+| T15IS13 | Hook | build | The `invoicing` hook member and provider; tests. Proven by `pnpm test packages/blocks/test/invoicing packages/runtime` | opus, high | opus, medium | Q15.69 |
+| T15IS14 | Roles | build | `roles.json` rules with `post` and `pay`, the `finance` role. Proven by the template test, `pnpm seed:templates` | sonnet, high | opus, high | Q15.60 |
+| T15IS15 | Upgrade test | test | The upgrade test of Q15.72. Proven by `pnpm test packages/server/test/invoicing/upgrade.test.ts` | opus, medium | opus, medium | Q15.72 |
+| T15IS16 | Integration | integrate | The whole flow with tax setup, period locks and numbering through the API and the template; repairs. Proven by `pnpm verify` | opus, high | opus, high | all |
+| T15IS17 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q15.60 to Q15.72, Q15.74 |
+| T15IS18 | Upgrade measurement | test | `pnpm kpi:k4 --gate` with the two migrations; result in the report | sonnet, medium | none | Q15.62 |
+| T15IS19 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; KI1, KI2, KD2 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
+| T15IS20 | Documents | docs | The lines of Q15.73. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q15.73 |
 
 Order: T15IS01 and T15IS02 first (either order); T15IS03 after both; T15IS04 after T15IS03;
-T15IS05 after T15IS04; T15IS06 after T15IS05; T15IS07 after T15IS04; T15IS08 and T15IS09 after
-T15IS05; T15IS10 after T15IS03; T15IS11 after T15IS07 to T15IS10; T15IS12 after T15IS04; T15IS13 after T15IS01; T15IS14 after T15IS13; then T15IS15 to T15IS19 in order.
+T15IS05 after T15IS04; T15IS06 after T15IS05; T15IS07 after T15IS06; T15IS08 after T15IS04; T15IS09 and T15IS10 after
+T15IS06; T15IS11 after T15IS03; T15IS12 after T15IS08 to T15IS11; T15IS13 after T15IS04; T15IS14 after T15IS01; T15IS15 after T15IS14; then T15IS16 to T15IS20 in order.

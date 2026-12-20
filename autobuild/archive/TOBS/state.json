@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-09T09:31:14Z",
+  "runner": "016VpDmoL4m1bjvZs6nWsxFP",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TOBS01": {
+      "status": "done",
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live sentry",
+          "missing": [
+            "SENTRY_DSN"
+          ]
+        }
+      ],
+      "done_at": "2026-12-09T10:04:48Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TOBS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T10:38:36Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TOBS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T11:11:27Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TOBS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T11:44:37Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TOBS05": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/request-path/sentry-envelope.test.ts packages/jobs/test/report.test.ts packages/server/test/background/job-report.test.ts packages/server-admin/test/report/jobs-report.test.ts packages/server/test/request-path/one-reporter.test.ts packages/server-admin/test/report/api-report.test.ts packages/server/test/request-path packages/server/test/security/F-12-scrub.test.ts packages/server/test/connectors/leak.test.ts packages/server/test/isolation/queue.test.ts packages/server/test/background packages/jobs/test packages/server-admin/test/gate packages/server-admin/test/cron packages/server-admin/test/boundary"
+      ],
+      "done_at": "2026-12-09T12:23:41Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TOBS06": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-09T12:59:41Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TOBS01",
+    "TOBS02",
+    "TOBS03",
+    "TOBS04",
+    "TOBS05",
+    "TOBS06"
+  ],
+  "watchdog": "trig_011Xrrp9ekFnAvMyMEq3w35z",
+  "runner_started_at": "2026-12-09T09:31:20Z",
+  "finished_at": "2026-12-09T12:59:44Z"
+}

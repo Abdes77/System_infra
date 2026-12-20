@@ -3,6 +3,7 @@
 
 export { type ConsumeDeadOptions, consumeDead } from './dead.ts';
 export {
+  buildsOverlap,
   DISPATCH_MAX_TRIES,
   type DispatchCounts,
   type DispatchOptions,
@@ -35,6 +36,12 @@ export {
   scrubMessage,
   subscribersOf,
 } from './registry.ts';
+export {
+  type JobErrorReporter,
+  reportableError,
+  settleReports,
+  throttledReport,
+} from './report.ts';
 export { RUN_LIMIT_MS, type RunJobOptions, type RunOutcome, runJob } from './run.ts';
 export {
   runSchedules,
@@ -46,6 +53,7 @@ export {
 export {
   BEAT_MS,
   DISPATCH_EVERY_MS,
+  reportStray,
   STOP_GRACE_MS,
   type StartWorkerOptions,
   startWorker,

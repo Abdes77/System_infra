@@ -181,6 +181,8 @@ visited and moves up on every page; `ready_at` is set when the field is done. A 
 not ready and whose `fill_after` does not move: check that the scheduled job runs (the section
 "When the scheduled job stops") and that the row is older than 60 seconds.
 
+Since track T02B the scheduled job `record-index-fill` is gone: the fill is the queue job `records.index.fill`, started by every publish of the configuration and once an hour as a safety net (it runs 5 seconds at a time, waits 60 seconds after a field was flagged, and is described under "A large list cannot be loaded (QUERY_LIMIT)"). `pnpm db:online` still fills at the first release.
+
 ## Release a new build and require clients to refresh
 
    A push to `main` is released by the CI job `deploy`, never by Vercel itself (`git.deploymentEnabled.main`
@@ -206,6 +208,9 @@ not ready and whose `fill_after` does not move: check that the scheduled job run
 6. Part 4 (track T04): its release sets `MIN_CLIENT_BUILD` to its own build id once, so every
    open page loads the build that knows the action `openModal` (one refresh prompt for
    everyone; `docs/HUMAN_TODO.md` item 5.T04-1).
+7. After a release, run `pnpm contract:export` on main and commit the three files
+   (`contracts/<date>-<build id>.json`, `-admin.json`, `-public.json`). `pnpm check:contract` keeps
+   public procedures for 365 days from that export.
 
 ## Extend a tenant's grace period
 
@@ -357,6 +362,88 @@ request id is in the `x-request-id` header of the answer and in the Vercel logs:
 the project, then Logs, and search for it. The staff audit log in the admin app shows who did
 what.
 
+What Sentry receives (track TOBS): an event is sent for a request that ends in a 500 in the client
+API or in the admin API (errors inside procedures too), for a failed drain or failed sweep job of
+the cron routes, for a job that failed on its last attempt (in the client worker, the staff worker
+and the cron drains), and for an unhandled rejection or uncaught exception in a worker. Each event
+holds the error's type, its stack frames (oldest first, the frame that threw last; frames outside
+`node_modules` and Node's internals are marked `in_app`), the `release` (the commit, from
+`VERCEL_GIT_COMMIT_SHA`; the worker hosts have none), the `environment` and the tag `requestId`
+(the request id, the queue job's id or the worker's id). The message is stated truthfully: for a
+background error it is withheld, and only the job or route name, the code and a count are sent;
+for an API error it is kept with addresses, tokens, keys and the query values of URLs removed, so
+an unmapped error that quotes a request value can still carry that value (`docs/DECISIONS.md`,
+TOBS01). An event never holds `server_name`, the raw stack text or a tenant id in a background
+report. Quota guard: at most one report per job or route and code every 10 minutes per process; a
+failing sweep job is one report per call, with the number of tenants. Not sent: errors a handler
+answered (4xx); a worker's own queue or database errors (see the worker's log lines and the
+heartbeat, "When the scheduled job stops"); jobs that expired (see `jobs.failures` in the staff
+app). To check it: `SENTRY_DSN=<dsn> pnpm test:live sentry` (`docs/HUMAN_TODO.md` item 9.3).
+
+## Readiness: GET /api/health/ready (track TOBX)
+
+`GET /api/health/ready` answers on every hostname without a session: `200` when the deployment is
+ready, `503` when it is not. Every answer carries `cache-control: no-store`. One evaluation of the
+facts answers a whole process for 15 s (a second one never starts while one is running), so a
+monitor that polls faster sees the same answer. Anyone gets `{"status":"ready"}` or
+`{"status":"not_ready"}`; the caller who sends `Authorization: Bearer <CRON_SECRET>` (or the
+header `x-cron-secret`, as the cron route accepts) also gets `{"status":…,"codes":[…]}`, the codes
+below in this order. Without the token, or with a wrong one,
+no code is shown.
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `database-unavailable` | The database did not answer the role check or `select 1` within 5 s. | Check the database host and the `CLIENT_*DATABASE_URL` settings; see "Restore a backup or a point in time" if the data is lost. |
+| `database-role-unsafe` | The client role may do more than it should (for example it is a superuser or owns tables). | Fix the connection string so the client uses the client role; `GET /api/health` names the reason. |
+| `migrations-pending` | Migration files are not applied. | Run `pnpm db:migrate` as in "Run migrations and online steps". |
+| `queue-lag` | The oldest ready job or due pointer has waited more than 600 s. | Check that the job workers run and the cron route is called; see "When the scheduled job stops" and "Run the job workers". |
+| `jobs-dead` | More than 50 jobs failed after their last attempt in the last hour. | Open the failed jobs and fix the cause; see "Failed jobs". |
+| `configuration-missing` | A setting production needs (`AUTH_SECRET`, `TENANT_SECRETS_KEYS`, `CRON_SECRET`, the job queue) is empty. | Set it in the host's environment and redeploy. The names are in the logs (`health: configuration_missing`), never in the answer. |
+
+The limits: queue lag above 600 s (the work queues of the clients and their due pointers; the
+`staff` queue is not counted); more than 50 open job failures of the last hour, `staff` not
+counted (one page of 100 failures is read). A fact that cannot be read gives no code.
+
+The client API leaves the migrations fact out: `schema_migrations` can be read only by the admin
+database role, and this track adds no grant. `migrations-pending` therefore appears only where a
+process can read it; in the client API it does not appear, so run `pnpm db:migrate` as part of
+every release.
+
+How it differs from `/api/health`: `/api/health` is liveness and the safe role (what the uptime
+monitors call); it keeps its answer. `/api/health/ready` says whether the deployment can do its
+work (queue, failed jobs, settings). When the deployment settings are unfit, every route, this one
+included, answers `503 {ok:false, reason}` first. The later uptime step (T11D) may read this
+route.
+
+## Open routes answer 429 (route limiter, track TOBX)
+
+The open routes without a session answer `429` with a `retry-after` header (seconds) when one
+address calls them too often. The limits are the rows of `OPEN_ROUTE_LIMITS` in
+`packages/server/src/middleware/route-limiter.ts`:
+
+| Route | Limit per address and minute |
+| --- | --- |
+| `/api/inbox/hooks/*`, `/api/schedule/hooks/*`, `/api/hooks/*` (webhooks) | 600 |
+| `/api/inbox/widget/session` | 20 |
+| `/api/inbox/widget/config` | 60 |
+
+Message polling of the widget is not limited here (many visitors share one address; the session
+token and the database counters bound it).
+
+The count is per process: on a serverless host each instance counts on its own. It is kept per
+address and route, and on `/api/hooks/*` also per hostname; an IPv6 address counts by its /64
+prefix. The address is the entry of `x-forwarded-for` that is `TRUSTED_PROXY_HOPS` from the right
+(a whole number from 1 to 5; anything else counts as the default 1), or the header named by
+`CLIENT_IP_HEADER` when the edge sets one (letters, digits and `-`, 2 to 64 characters, not
+`x-forwarded-for` or `forwarded`; any other value is ignored). The provider prefixes share one
+count per address across tenants (accepted, `docs/DECISIONS.md`, track TOBX). A request without
+any address header is not counted.
+
+The database counters (the sign-in limit and the webhook endpoint's 120 calls a minute) stay the
+deployment-wide limits. To change a limit, edit `middleware/route-limiter.ts` and release; there is
+no setting for it. If a caller behind a CDN is refused although it called rarely, check
+`TRUSTED_PROXY_HOPS` first: too low a count makes all visitors share the CDN's address.
+
 ## Exchange rates: the hourly fetch and repairs
 
 The scheduled job ("When the scheduled job stops") fetches the European Central Bank's reference rates once an
@@ -470,6 +557,24 @@ that clash). Nothing is changed by a plan. Choose Apply to upgrade; each custome
 its own, so one refusal does not stop the others. To undo, open Upgrades, choose the customer
 and Rollback: the newest upgrade is undone by a new version holding the pins and document from
 before, so history is kept. Rehearse with `pnpm rehearse:upgrade`.
+
+## Apply the CRM upgrade of track T10D
+
+Track T10D added the record types `quote`, `quote_line` and `interaction` and a quote print template to
+the template `crm`.
+
+1. On deploy, `pnpm seed:templates` publishes the new `crm` version. New customers get it at once.
+2. In the staff app open Upgrades and plan for the customers on the older version. The change list
+   shows the three record types with their fields and the quote print template added, and the roles
+   `admin`, `sales` and `viewer` changed. There is no conflict with a customer's own changes; this is
+   proved by `packages/server-admin/test/crm-upgrade.test.ts`. Then apply.
+3. The stored totals of existing records fill in the background; watch them with `formulas.status`.
+4. To undo, roll back as in "Upgrade a customer to a new template version, and roll it back".
+
+The quote print template is reachable only through the print procedures (`print.preview`,
+`print.render`) until the deferred quote page and `print.button` (T10AS11, `autobuild/UI_DEFERRED.md`)
+exist. Giving a customer the feature `print.templates` does not yet give its people a quote PDF in the
+app.
 
 ## Export and delete a tenant from the admin app
 
@@ -730,6 +835,53 @@ What the person printing sees when it fails:
 | `renderer_failed` | the renderer answered 5xx, something other than a PDF, or the connection broke | look at the renderer's log; printing again may work |
 | `renderer_timeout` | no answer within the time given (15 seconds by default; the renderer's own limit is 30) | print a shorter document, or check the renderer's load |
 
+## Print outputs, their cleanup and renderer failures
+
+Use this when someone says a PDF "never came", a file is missing from their list, or the renderer is down (track T10A; `docs/ARCHITECTURE.md`, "Print templates and made files").
+
+**Where things are.** One row per requested file in `tenant.print_outputs` of the tenant's database (state `queued`, `running`, `done`, `failed` or `expired`), and the bytes in the object store as a `tenant.file_objects` row of kind `print_output`. Files are kept seven days; one the person attached to a record is an ordinary attachment and is never removed. Rows hold no record data, only ids, codes and catalog keys. To see them (as the migrator, in the tenant's database): `select id, state, error, created_at, finished_at from tenant.print_outputs where tenant_id = '<tenant id>' order by created_at desc limit 20;`
+
+**What `failed` codes mean** (column `error`):
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `renderer_failed` | the renderer answered 5xx or the connection broke, on every attempt | see "Run the PDF renderer"; the person asks again |
+| `renderer_timeout` | the renderer did not answer in time, on every attempt | check the renderer's load; a shorter document |
+| `renderer_missing`, `renderer_refused` | no renderer address, or it refused the document | see "Run the PDF renderer" |
+| `print_timeout` | the row stayed `queued` or `running` for an hour: no worker ran the job | check that `pnpm worker` runs (Operations in the staff app) |
+| `print_template_missing`, `print_record_missing`, `print_member_missing` | the template page, the record or the person is gone or unreadable now | nothing to repair; the person asks again from a record they can read |
+| `print_unavailable` | no object store in this environment (the job could not keep the file) | set the file store (`FILES_S3_BUCKET`, `docs/HUMAN_TODO.md` item 9.T03-1) |
+| `print_failed` | the job failed on its last attempt with an error of no known kind | look at the worker's log for the job `print.render`; the person asks again |
+
+**The daily cleanup.** The job `print.outputs.cleanup` (queue `bulk`) runs once a day per tenant by its schedule. It removes the bytes of `done` rows past their expiry, then marks them `expired`; removes the files of `failed` rows; and fails `queued` or `running` rows older than an hour with `print_timeout`. A removal that fails leaves the row `done`, so the next run tries again. It takes at most 1,000 rows a run and runs again at once when it filled a slice. To see that it runs: in the staff app, Operations lists the queues and failed jobs (`jobs.failures`, the code only), and a worker must be alive (`pnpm worker` does the client jobs). Rows `done` with `expires_at` far in the past mean it is not running.
+
+**When the renderer is down.** People see a failed file with `renderer_failed` or `renderer_timeout`; when no renderer address is configured at all (or no file store), `print.render` is refused with `print_unavailable` and no row is made; the preview in the page keeps working because it is built in the request without the renderer. Nothing is lost: bring the renderer back (see "Run the PDF renderer"; locally `pnpm print:renderer`) and ask again. Rows that stayed `queued` are failed after an hour by the cleanup.
+
+## Report exports: failures and report_too_large
+
+Use this when someone says a report's PDF or spreadsheet "never came", says "too large", or the notification `report.failed` appears (track T10B; `docs/ARCHITECTURE.md`, "Report pages and exports").
+
+**Where things are.** A report export is one row of `tenant.print_outputs` of the tenant's database with `source = 'report'` (state `queued`, `running`, `done`, `failed` or `expired`; format `pdf` or `xlsx`), and its bytes are an object-store file with a `tenant.file_objects` row of kind `report_export`. The two jobs are `reports.export.pdf` (queue `pdf`) and `reports.export.xlsx` (queue `bulk`). Files are kept seven days and cleaned up by the daily job `print.outputs.cleanup`, as print outputs are ("Print outputs, their cleanup and renderer failures"). Rows hold no record data, only ids, codes and catalog keys. To see them (as the migrator, in the tenant's database): `select id, state, format, error, created_at, finished_at from tenant.print_outputs where tenant_id = '<tenant id>' and source = 'report' order by created_at desc limit 20;`
+
+**What `failed` codes mean** (column `error`):
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `report_too_large` | the export passed its 15 seconds, or the document or workbook went over a limit of the print engine (`PRINT_LIMITS` of `packages/print/src/model.ts`: for example more than 1,000 rows in one table of a PDF, more than 20 sheets, more than 100,000 rows in a sheet). The caps of a report do not fail it but cut the file: 1,000 groups in a total, 50 pivot columns (the rest in "Other"), 1,000 rows of a list in a PDF and 10,000 in a spreadsheet ("first n rows") | the person narrows the period, uses fewer blocks on the page, or takes the list as a spreadsheet; for raw data the CSV export of a list (`records.exportCsv`) has no such limit on blocks. The row is failed at once; trying again gives the same answer |
+| `renderer_failed`, `renderer_timeout` | the renderer answered 5xx, broke or was too slow, on every attempt (PDF only) | see "Run the PDF renderer"; the person asks again |
+| `renderer_missing`, `renderer_refused` | no renderer address, or it refused the document | see "Run the PDF renderer" |
+| `print_template_missing`, `print_member_missing` | the page is gone or is no longer a report, or the person is no longer a member | nothing to repair; the person asks again from a page they can open |
+| `print_unavailable` | no object store (or no renderer for a PDF) in this environment | set the file store (`FILES_S3_BUCKET`, `docs/HUMAN_TODO.md` item 9.T03-1); the procedure `reports.export` refuses the request with this code before a row is made |
+| `report_feature_off` | the tenant's plan lacks `reports.pages` | give the tenant the feature in the admin app (plans, or an override) |
+| `print_timeout` | the row stayed `queued` or `running` for an hour: no worker ran the job, or `reports.export` is off for the tenant (the queue skips the job) | check that `pnpm worker` runs and the feature is on |
+| `print_failed` | the job failed on its last attempt with an error of no known kind | look at the worker's log for the job `reports.export.pdf` or `reports.export.xlsx` |
+
+A person who cannot see a field gets an empty column and a notice on the file, not a failure; that is by design and needs no repair.
+
+**Seeing the jobs.** In the staff app, Operations lists the queues and failed jobs (`jobs.failures`, the code only); a worker must be alive (`pnpm worker`). A row `queued` for long with a worker running usually means the feature `reports.export` is off for that tenant. The person is told by the notification `report.failed` (title only, link to their files) and finds the row in their files with its state.
+
+**What a person can do.** Narrow the period, put fewer blocks on the page, ask for the spreadsheet instead of the PDF (it holds ten times as many list rows), or take the raw rows with the CSV export of the list. No operator action changes the limits.
+
 ## Service credits each month
 
 Use this when a month's availability fell below 99.9 % and customers are owed a credit (track
@@ -842,6 +994,77 @@ The command also ends that person's staff sessions, so they sign in again. Set `
 
 After that, manage staff in the admin app under Staff: roles at `/staff/roles`, users at `/staff/users`.
 
+## Move old logos to the object store
+
+Before the object store exists every logo is a row of `tenant.files`. Once the bucket variables
+(`FILES_S3_BUCKET` and the three that go with it, `docs/HUMAN_TODO.md` item 5.T03-1) are set, new logos
+go to the bucket and old ones keep being read from the database. `pnpm files:move-logos` copies the
+old ones to the bucket; every logo URL keeps answering while and after it runs, and nothing is
+deleted from `tenant.files`.
+
+**When.** Once, after the bucket variables are set in the environment of the shell you run it from
+and the release that carries them is live. It can be run again at any time and can be stopped and
+started again: a logo whose id is already in `tenant.file_objects` is skipped.
+
+```
+pnpm files:move-logos                       # every tenant of the database in the environment
+pnpm files:move-logos --tenant <tenant id>  # one tenant
+pnpm files:move-logos --target dev          # a local database (dev, test, split, e2e, perf)
+```
+
+Without a bucket in production it prints `no object store (no bucket in production); nothing to
+do` and changes nothing.
+
+**Check it.** The last line is `files:move-logos ok (s3): <n> tenant(s), <m> moved, <k> skipped`; a
+second run says `0 moved`. In the tenant database the two counts match:
+
+```
+select count(*) from tenant.files where kind = 'logo';
+select count(*) from tenant.file_objects where kind = 'logo' and deleted_at is null;
+```
+
+The counts match only when no logo was saved after the bucket came: such a logo is only in
+`tenant.file_objects`, so the second count can be higher. The check that always holds is that no
+old logo is left without its copy; this must give 0:
+
+```
+select count(*) from tenant.files f
+ where f.kind = 'logo'
+   and not exists (select 1 from tenant.file_objects o
+                    where o.tenant_id = f.tenant_id and o.id = f.id);
+```
+
+Then open one tenant's logo URL (`/api/files/<id>`): it must still show the logo. If the command
+stops with an error, read it, fix the cause (usually the bucket variables) and run it again.
+
+## A unique field that failed its check
+
+A field marked `unique` is enforced only once the check of the existing records found no duplicate
+(`docs/ARCHITECTURE.md` section 24.6). If it found some, the state is `failed` and nothing is
+enforced for that field.
+
+1. **Read the state.** As a person with the grant `customize`, call `records.uniqueStatus` with the
+   record type; or in the tenant database:
+
+   ```
+   select field_id, state, duplicates, sample, started_at, finished_at
+     from tenant.record_unique_fields where tenant_id = '<tenant id>';
+   ```
+
+   `building` is a check still running (a large type takes a while; the job works in the
+   background); `active` is enforced; `failed` has `duplicates` (the number) and `sample` (up to
+   20 record ids of duplicates).
+2. **Find the duplicates.** Open the sample records. To see all of them, export the type with
+   `records.exportCsv` and look for repeated values in the column of the field (text, e-mail, phone
+   and URL compare without case). Ask the customer which record to change or delete; never delete
+   one for them.
+3. **Check again.** After the duplicates are gone, call `records.uniqueRecheck` with the field id
+   (the feature `builder` and the grant `customize`). The state goes back to `building`, the job
+   `records.unique.build` runs, and the state becomes `active` or, if some remain, `failed` with
+   the new number.
+4. **If the state stays `building`.** Check that the job workers run (the sections "Run the job
+   workers" and "Failed jobs"): the job is `records.unique.build`, queue `bulk`.
+
 ## Where the service keys live (9 December 2026)
 
 The owner's service keys are Vercel team shared environment variables (encrypted): `RESEND_API_KEY`
@@ -855,6 +1078,7 @@ The Neon project exists, empty (created 9 December 2026): `vanyre-erp` (id `rest
 organisation Vanyre Group, region `aws-eu-central-1`, PostgreSQL 16, free plan. No roles,
 migrations or data yet; build sessions do not touch it. Setting it up (roles, `pnpm db:migrate`
 against it) is the owner's step at go-live (`docs/HUMAN_TODO.md`).
+
 ## Resume a workspace's paused email
 
 A workspace's external mail (anything to people outside it) pauses by itself when, in the last 7 days, at least 100 of its external messages reached a final status and more than 5 % bounced or more than 0.1 % were complaints. Mail to its own members keeps going. The workspace's alert address gets an email, and the Email page of the workspace shows a banner. Staff can also pause one by hand.
@@ -882,3 +1106,934 @@ Every sending domain of a workspace exists twice: a row in `platform.email_domai
 2. Run `pnpm email:orphans`. It prints each domain the provider holds that no row holds, then `orphans: N`. The platform's own sending domains (the ones of `APP_DOMAIN` and `FALLBACK_EMAIL_DOMAIN`) are never listed.
 3. Read the list. When every name belongs to a deleted workspace, run `pnpm email:orphans --remove`. It prints `removed ...` for each and `removed: N`, and exits 1 when a removal failed; run it again.
 4. Do this after deleting workspaces, and when the count on the staff Email page nears the provider's limit.
+
+## Device copies: AUTH_SECRET rotation and switching them off
+
+- Rotating `AUTH_SECRET` signs everyone out (sessions no longer verify) and also changes the device
+  key that `deriveDevice` derives from it, so every copy on every device becomes unreadable. Nothing
+  else has to be done: the next sign-in is a new session with a new key and store id, `device.open`
+  answers `fresh`, and the old entries are wiped and deleted at the next start. Nothing readable
+  was in them (only names, sizes, times and versions).
+- A tenant switches its copy off itself: Settings, "Data on devices", "Keep nothing on devices"
+  (needs the grant `customize`). Each open page and each device follows at the next start, when the
+  page is shown again, or within about 15 minutes, and wipes its copy.
+- Staff switch the whole feature off for one customer by removing the feature `device.copy` (see
+  "Turn a feature on or off for one customer"); the copy is wiped at the next start. The feature is
+  off in every plan.
+- A support sign-in never writes a copy and wipes the one of the same browser's user.
+- The fastest wipe for one person is signing out: it deletes every profile of the address.
+## Notifications: an email stuck in "sending"
+
+A notification email is sent by the job `notifications.deliver`. It claims the row with a plain
+commit (`email_state` from `queued` to `sending`, `email_at` set), sends the email outside any
+transaction with the idempotency key `<job>:<event id>`, and records the result (`sent`, `failed`
+or `skipped`) in the job's one final commit. If the process dies between the claim and the final
+commit, the row stays `sending`.
+
+- A run that finds `sending` younger than 10 minutes does nothing and returns `again`: the next run
+  looks again. An older `sending` is claimed again and the email is sent with the same idempotency
+  key, so the provider does not send it twice. Nothing needs doing in most cases: wait 10 minutes
+  and the next run settles it.
+- To see the rows (as the migrator, in the tenant's database):
+  `select id, user_id, email_state, email_at from tenant.notifications where tenant_id = '<tenant id>' and email_state = 'sending' order by email_at;`
+- Act only when a row is `sending` and older than an hour: look at "Failed jobs" for
+  `notifications.deliver` (`jobs.failures`, the code only) and check that a worker is alive. Fix
+  the cause (no `RESEND_API_KEY`, a worker down) and the next run sends it; do not edit the row.
+
+## Notifications: a digest that failed
+
+`notifications.digest` runs hourly and sends one summary email per user once their local hour is at
+or after their digest hour and the summary of that local day was not sent. Its rows (`email_state =
+'digest'`) end `sent`, `skipped` (the person is no longer a member, or no email key and no fake
+inbox is set) or `failed` (no host, the provider refused). A `failed` row is not sent again.
+An error before the send (reading the rows, rendering) fails the run after the day is claimed: the
+rows stay `digest` and go into the next local day's summary. To see them:
+`select user_id, count(*) from tenant.notifications where tenant_id = '<tenant id>' and email_state = 'digest' group by user_id;`
+Act when many rows stay `digest` for more than a day (check the failed jobs, the worker and the
+email key) or `failed` rows pile up (check the provider's dashboard).
+
+## Push: rotate the VAPID keys
+
+1. `pnpm push:keys` prints a new key pair.
+2. Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` address) in the
+   client and worker hosting projects and redeploy both.
+3. Every existing subscription was made with the old public key and stops working: the push
+   services refuse it and the rows are removed over time (the cleanup also removes a subscription
+   that failed 10 times). People turn push on again with the push button on their notification
+   settings, once it is built (`autobuild/UI_DEFERRED.md`; until then nobody can).
+4. What people see: no push on their devices until they turn it on again; the inbox and emails are
+   not affected.
+
+## Move the records to the split tables after a release
+
+Since track T02B a workspace's records live in one of two places: the old tables, or the new split
+tables (the same records, cut into 32 parts so that a very large workspace stays fast). A release
+that brings the split tables moves every workspace over by itself, while people keep working; the
+old tables are not deleted and keep their rows. Nothing about the move is visible to users. At
+most a save of one workspace waits a few milliseconds, once.
+
+**Steps, at every release** (after `pnpm db:migrate`, see "Run migrations and online steps"):
+
+1. Deploy the new build, then wait until the old build has stopped answering requests.
+2. Run `pnpm db:online` once, with the same variables as `pnpm db:migrate` (the direct address).
+3. Confirm with `pnpm db:storage status`. It must print `default split`, `legacy 0`, `copying 0`
+   (and `split <n>`, the number of workspaces). If you reach several tenant databases, the same
+   lines appear under `database <id>: default split`. A line `database <id>: not reached by this
+   target` means that database's variables are missing; set them and run the command again.
+
+**What the log lines say.** The step prints one line per workspace and a closing line:
+
+```
+records-split: tenant <id>: <rows> rows in <ms> ms, longest lock <ms> ms, repaired <n>
+records-split: database <id>: default split after walk <n>
+records-split: done: <tenants> tenants, <rows> rows in <ms> ms, longest lock <ms> ms, repaired <n>
+```
+
+"Longest lock" is how long saves of that workspace had to wait; it should be a few tens of
+milliseconds (the limit the build was accepted on is 500). "Repaired" counts records the final check
+found missing in the new table and copied; 0 is normal, a small number means a save came from the
+old build at the last moment and was caught, and it is not an error. A line `records-split: tenant
+<id> is in database ..., which this run does not reach` stops the step with an error: that
+tenant's database has no variables in this run; set them and run the step again.
+
+**Stopping and running again.** The step can be stopped at any time (close the terminal, press
+Ctrl-C, lose the connection). Run `pnpm db:online` again: it continues where it stopped and a
+second run on a finished database changes nothing. While a workspace is being moved, the old
+build, if it is still alive, keeps working: its changes are noted and copied again. That is why
+the step is run after the old build has stopped (step 1): it then has almost nothing left to copy
+again.
+
+## Put one workspace back on the old tables
+
+This is an emergency tool, for the case that one workspace shows wrong or missing records after the
+move and Claude has not yet found the cause. It does not repair anything by itself.
+
+```
+pnpm db:storage revert --tenant <workspace id>
+```
+
+Use the same variables as for `pnpm db:online`. What it does: it takes the workspace's lock, copies
+every record of the split tables back into the old tables where the old one is missing or older
+(and removes an old record that was removed later), replaces the old index entries, and marks the
+workspace `legacy`. **While it runs, the workspace's saves wait** until it ends (a save that waits
+longer than its time limit fails with an error, and can be tried again); reading is not stopped. The
+command itself waits up to 10 seconds for the lock. It prints one line `tenant <id>: reverted from split to legacy: ...`.
+A workspace that is `copying` (being moved) is refused: wait until its move ends. A workspace
+that is already `legacy` is left as it is.
+
+**Afterwards the workspace stays `legacy`.** `pnpm db:online` does not run its step again once it is
+done, so nothing moves the workspace back by itself. `pnpm db:storage status` shows it as
+`legacy 1`; that is expected until Claude has found the cause and moved it again. The split tables keep their
+rows. Never run this for all workspaces in a loop.
+
+## A large list cannot be loaded (QUERY_LIMIT)
+
+A workspace that holds many records of one kind (a record type with 25,000 or more) is protected
+against a list or a figure that would take the database too long. A list, board, chart or figure
+then shows "could not be loaded" instead of its content, because the system refused the question or
+stopped it after 2 seconds. In the technical log and the answer of the system the error is called
+`QUERY_LIMIT`, and it has three codes:
+
+- `FILTER_NOT_INDEXED`: the record type has 50,000 or more records and the list filters or sorts by
+  a field that has no index. The list was refused at once (nothing was read). The answer names the
+  field to index.
+- `FILTER_INDEX_FILLING`: the field is already marked `indexed`, but the system is still preparing
+  the index. Nothing is wrong; try again in a few minutes. The answer names the field.
+- `QUERY_TOO_SLOW`: the question was started and stopped after 2 seconds. With a field named, indexing it
+  would help; without one, no index can help (a filter on long text, a sort by the time of the last
+  change, a total) and the list or figure has to ask less, for example filter by an indexed field.
+
+Below 25,000 records of a type nothing is ever stopped or refused. A count of 10,000 or more is shown
+as "10,000+" (not an error). Counts of records are refreshed every 10 minutes.
+
+**To cure it.** Flag the named field `indexed` in the workspace's configuration and publish it: in
+the record type's field set `"indexed": true` (it works for number, date, date-time, choice,
+relation, user, text, email, phone and URL fields), apply the draft and publish (`builder.draftApply`,
+`builder.publish`). The builder screen has no "Indexed" checkbox yet (the screen is deferred), so
+Claude does this through the configuration. Publishing starts the background job
+`records.index.fill`; it waits at least 60 seconds, then fills the index 1,000 records at a time
+for about 5 seconds per run, and runs again until the field is ready. Expect about a minute
+before it starts. On the local machine the build's own test fills 100,000 records in a few
+seconds of work; a type with millions of records takes minutes. The time on the hosted database
+is not measured yet. The job
+needs a worker, or the scheduled call, which runs it within about a minute. The list answers
+normally once the field is ready. Until then the answer is `FILTER_INDEX_FILLING`.
+
+**Staff can read the numbers** through the staff procedure `recordStorage.tenant`: for one
+workspace, whether it is `legacy`, `copying` or `split`, the number of records of each record type
+with the time of the count, and the indexed fields still being filled and since when. (Its page in
+the staff app is not built yet; Claude reads it through the API.) A field that stays "filling" for
+much longer than expected: check that the job queue is running ("Failed jobs", "When no worker is
+alive (drain mode)").
+
+## Comments: a mention that notified no one
+
+A person was mentioned (or replied to, or owns the record) and sees nothing in their inbox. Check in
+order:
+
+1. The tenant has the features `records.comments` and `notifications.inbox` (admin app, the
+   customer's features). Without `notifications.inbox` the job runs and writes nothing.
+2. The person may read the record: `comments.notify` tells only people whose own record store
+   answers the record now. Someone who lost the right, left the tenant or is not a member is skipped
+   on purpose. A mention of an id that is not a member of the tenant stays plain text.
+3. Their notification preferences for `comment.mention`, `comment.reply` or `comment.on_owned`
+   (the inbox channel may be off). Also, the author is never told, and a person gets one
+   notification per comment, with the first kind that fits them.
+4. The job `comments.notify`: look at "Failed jobs" (`jobs.failures`) and the job tables as in
+   "Notifications: an email stuck in "sending"" and check that a worker is alive. A run that
+   finishes cleanly with nobody to tell is normal. A second run of the same comment creates
+   nothing (dedupe key `comment:<id>`).
+5. Do not insert into `tenant.notifications` by hand.
+
+## Comments: take a comment down
+
+A member with the grant `customize` (or the comment's author) removes a comment with
+`comments.remove` (the comment id and the record's type and record id). The row stays: `body` and
+`mentions` are emptied and `deleted_at` is set, so replies keep their place; nothing else of the
+text is kept. The audit log has the row `comment.deleted` with identifiers only. A deleted comment
+with no live reply no longer appears in `comments.list`; with one it appears as deleted, without a
+body. A support session writes nothing. The tenant's feature `records.comments` must be on for the
+call.
+
+## Deploy the repository as it is (track TDEP)
+
+A plain Vercel deploy of the committed repository works; nothing is built by hand. The
+`buildCommand` of `apps/client/vercel.json` and `apps/admin/vercel.json` is
+`pnpm build && node ../../tools/build/functions.mjs <app>` (`client` or `admin`).
+
+- It writes `apps/<app>/.vercel/output` (Build Output API v3): `static/` (the Vite build),
+  `functions/api/index.func/index.mjs` with its `.vc-config.json` (Node 22, `maxDuration` 30), and
+  `config.json` (the filesystem handle and the app's crons from `apps/<app>/server/crons.json`).
+- The function is `apps/<app>/server/hosted.ts` bundled by esbuild into one module with every
+  `@erp/*` package and every dependency inside, so nothing imports a `.ts` file or a workspace
+  package when it runs. The hosted entries are `apps/client/server/hosted.ts` and
+  `apps/admin/server/hosted.ts`.
+- `vercel.json` stays the only source of the headers, the rewrites (`/api/*` to `/api/index`) and
+  the region (`fra1`): Vercel merges them with the output itself, so the build does not write them.
+- A plain Vercel deploy from git and the CI deploy (`vercel build`, then `vercel deploy
+  --prebuilt`) both run this build command.
+
+`pnpm check:deploy-build` (it also runs inside `pnpm verify`) proves it on your computer. For each
+app it builds the function as the buildCommand does, scans the bundle, copies the function out of
+the repository and starts it with plain `node` (no tsx, no loader), then calls it over HTTP. When
+it fails, the message says:
+
+- `unresolved @erp/ module <name>`: the bundle still asks for a workspace package at run time.
+  Look at the package's `exports` and at how `server/hosted.ts` reaches it.
+- `does not start under plain node: <first error line>`: the built function crashes when it starts
+  (a missing module, a `.ts` file, a syntax plain node does not read). The first error line is the
+  cause. A function that does not listen and answer every call within 30 seconds is killed with
+  `no answer within 30 s, killed`; `esbuild could not bundle: <warning>` means esbuild left code
+  out of the bundle (a dynamic import, a `require`, `__dirname`).
+- `.ts import left in the bundle: <path>`: a `.ts`, `.tsx`, `.mts` or `.cts` file is imported from
+  outside the bundle; `@erp/ import left in the bundle: <path>` is the same for a workspace package.
+- `external outside the allowed list: <module>`: a dependency was left out of the bundle. Only
+  Node's own modules and `pg-native` (which `pg` requires only inside `try`) may stay outside.
+- `<call> answered <status>: <body>`: a call did not answer as expected. The checked calls are
+  `/api/health` (200 and `ok: true`), the cron route with `CRON_SECRET` (200) and a session route
+  (any answer below 500); for the admin, `/api/health` with `TENANT_SECRETS_KEYS` set
+  answers 503. The body and the function's stderr follow the message. The functions use a scratch
+  database of their own (`erp_deploy_build_<pid>_<hex>`, made and migrated at the start of the run
+  and dropped at its end, never erp_test); `the scratch database could not be made` or
+  `database-unavailable` means the local database is not running (`pg_ctlcluster 16 main start`,
+  then `pnpm db:setup`).
+
+## Test hosting on a shared platform domain (track TDEP)
+
+A free test on `*.vercel.app` (for example Vercel Hobby). It is a test, never the real domain, and
+never for customers: both apps sit on one shared domain, workspaces are created by staff only, and
+production refuses the mode. Set these in each project (the other variables as in "First
+deployment" and `.env.example`):
+
+| Variable | Client project | Admin project |
+| --- | --- | --- |
+| `DEPLOY_MODE` | `test` | `test` |
+| `APP_ENV` | `staging` | `staging` |
+| `TENANT_DOMAIN` | `vercel.app` | `vercel.app` |
+| `APP_DOMAIN` | the client project's host, e.g. `erp-test.vercel.app` | the same value |
+| `ADMIN_HOST` | the admin project's host, e.g. `erp-test-admin.vercel.app` | the same value |
+| `CRON_MODE` (build variable) | `external` on Hobby | `external` on Hobby |
+
+`APP_DOMAIN` and `ADMIN_HOST` are each one label under `vercel.app`, not a reserved name (`app`,
+`admin`, `www`, ...) and different from each other. `APP_ENV` must be a plain name such as
+`staging` (set `APP_ENV=staging`); `production`, `development`, `test` and empty are refused.
+
+**The order:**
+
+1. Deploy both projects (Vercel assigns their `*.vercel.app` hosts; set the variables above to
+   those hosts and redeploy if they were not known before).
+2. Create the staff owner: `pnpm staff:owner` prints `https://<ADMIN_HOST>` as the address to sign
+   in at (not `admin.<APP_DOMAIN>`).
+3. Add the `<name>.vercel.app` alias of each future workspace to the client project (a domain
+   under `vercel.app` is added to the project in Vercel, as an alias).
+4. Create the workspace from the staff app. Self-signup is refused in test mode (`signup.start`
+   and `signup.status` answer `VALIDATION`, issue `self_signup_off`).
+
+What is refused: with `DEPLOY_MODE` set, `APP_DOMAIN` and `ADMIN_HOST` never resolve to a workspace
+(staff creation of such a name answers `reserved_subdomain`). When the mode cannot be honoured (an
+unknown `DEPLOY_MODE`, `APP_ENV` empty, `production`, `development` or `test`, `TENANT_DOMAIN` not
+`vercel.app`, an `APP_DOMAIN` or `ADMIN_HOST` that is not one label under it, or the two equal)
+both APIs answer 503 on every route, and `/api/health` gives the reason `deploy-mode-invalid`; the
+function log names the problem (`api: refusing to serve: <problem>`, `admin api: refusing to
+serve: <problem>`).
+
+To leave test mode: empty `DEPLOY_MODE` and `ADMIN_HOST`, set `APP_ENV=production`, `TENANT_DOMAIN`
+and `APP_DOMAIN` to the real domain as in "First deployment", and redeploy. Production refuses the
+mode on purpose: `DEPLOY_MODE=test` lifts the rule that `APP_DOMAIN` and `TENANT_DOMAIN` may not
+sit one under the other, which only a shared platform domain can need.
+
+## Background work without an every-minute cron (track TDEP)
+
+Vercel Hobby refuses a cron that runs more often than once a day. On that plan build both
+projects with the build variable `CRON_MODE=external`: `config.json` then has no cron and the
+deployment is accepted. Empty (the default) keeps the every-minute cron; any other value fails the
+build.
+
+Then an external monitor (the test used Better Stack) calls `GET` or `POST
+/api/internal/cron` of each project (client and admin) with the header `Authorization: Bearer
+<CRON_SECRET>` (or `x-cron-secret: <CRON_SECRET>`; `packages/server/src/routes/cron.ts`) every 15
+or 30 minutes; 15 minutes is the recommended interval. Each call runs one bounded drain pass of
+the waiting jobs (up to 12 seconds) and, on the client project, the sweep, as in "When no worker
+is alive (drain mode)"; the admin project's call drains the staff queue only.
+
+What changes: background work (invitation emails, automations, imports) waits up to one interval
+instead of about a minute, and the work the sweep does (usage, custom-domain checks) runs less
+often. Nothing in the code is weakened, and a worker host, when you add one, still takes over
+("Run the job workers"). The header value is a secret: keep it in the monitor's secret field, never
+in the URL. See also "Uptime from outside" for the monitors and the check by hand.
+## Inbox: a channel in error
+
+A channel whose sign-in or connection failed is `error` (the poll sets it; `inbox.channels.list` shows `status` and `lastErrorCode`). To handle it:
+
+1. Read `last_error_code` in `tenant.inbox_channels` (or `lastErrorCode` from `inbox.channels.list`): `auth_failed` (wrong or revoked password), `tls` (certificate or port), `timeout` or `connect_failed` (host unreachable), a gate code such as `host` (the host is private or refused by the outgoing-call gate), `secrets_unavailable` (the sealing key is missing in this environment).
+2. Test it: `inbox.channels.test` with the channel id (at most 10 tests an hour for one channel, then `rate_limited`). It returns `{ ok, code }`.
+3. Rebind: fix the cause, then `inbox.channels.update` with `expectedVersion`, giving the new secrets again (a changed host needs its password given again: `secret_required`) and `status: "active"`. The next poll (within 60 seconds) clears the error. Mail that arrived meanwhile stays in the mailbox and is read then; nothing is lost.
+4. If the tenant changed the CRM so the binding no longer fits, the answer is `inbox_binding_stale`, not a channel error: publish a fitting version and call `inbox.settings.bind`.
+
+The live mailbox check is `pnpm test:live inbox-email` (`docs/HUMAN_TODO.md`, 9.TINB-1).
+
+## Inbox: routes out of step
+
+`platform.inbox_routes` maps a provider account to its tenant. The schedule `inbox.routes.reconcile` runs daily for every tenant with `inbox.core` and compares the routes with the tenant's channel rows: it releases a route whose channel does not exist (after 900 seconds, so a channel being created is not taken), and claims one a channel lacks. An account claimed by another tenant stays with that tenant and the run reports `inbox_route_taken` (`ROUTE_TAKEN`) in the event `inbox.routes.reconciled`; the channel that lost it receives nothing. To resolve: find which tenant holds the route (`platform_api.inbox_route_find(kind, externalId)`), decide with the owner of the account who keeps it, remove the channel of the other tenant (`inbox.channels.remove` releases the route), then update or recreate the channel of the right tenant.
+
+## Inbox: personal data and deleting a tenant
+
+`tenant.inbox_identities` and `tenant.inbox_identity_keys` hold personal data (names, email addresses, phone numbers). The erasure of one person (T12I) must erase their rows in both tables, as well as their records. Deleting a tenant (`packages/server-admin/src/procedures/delete.ts`) removes its `platform.inbox_routes` rows since TINBS01.
+
+## Workflows: a stuck run
+
+Use this when a workflow's run does not finish, or a person says "nothing happened".
+
+1. Find it: `workflows.runs` (Settings, Workflows, Runs) filtered by workflow and status; the run's
+   drawer (`workflows.runGet`) lists its step runs, each with its status and error code (the text of
+   each code is in the catalog namespace `workflows`).
+   The Settings screen is not built yet (`autobuild/UI_DEFERRED.md`): call the procedure.
+2. Read the status. `running` is a step in progress or queued: wait a minute, the job `workflows.step`
+   retries a transient error five times. `waiting` is a `wait` step until its time or an `approval`
+   until a decision (or its escalation): nothing is wrong. `paused` means the tenant could not write
+   (billing stage `restricted` or `shut`) when a writing step came up: the run goes on by itself when
+   the tenant can write again; fix the billing stage first. `failed` carries its `error_code`.
+3. `workflows.retry` starts the failed step again as the run's principal (same step run and command
+   id, so a record written before the failure is not written twice). A run that failed with
+   `principal_gone`, `role_gone` or `definition_stale` fails again until the person, the role or the
+   formula is repaired.
+   Correction to this item: `workflows.retry` takes a `failed` run only and starts the step it
+   failed at as a new step run with a new command id; what the failed attempt already committed is
+   not undone, so check the step's record before you retry.
+4. Dead letters: a `workflows.step`, `workflows.trigger`, `workflows.fire`, `workflows.arm` or
+   `workflows.escalate` job that failed its last attempt is in the jobs list of the admin app
+   (Operations) with its error text; fix the cause (for example a feature key or a connection),
+   then retry the job there or `workflows.retry` the run.
+   Correction to this item: those jobs are rows of the staff procedure `jobs.failures` (filter
+   by tenant), retried with `jobs.retry`. A `workflows.step` job never ends there: on its last
+   attempt it fails the step and the run with `retries_exhausted`, so `workflows.retry` the run.
+
+## Workflows: cancel all runs of a workflow
+
+Use this when a workflow is doing something wrong and must stop now.
+
+1. Disable the workflow first (the builder, publish with the workflow disabled), so no new run
+   starts: a trigger of a disabled workflow is skipped (`disabled`).
+2. `workflows.cancel` with `workflowId` ends every run of that workflow that is not over (`running`,
+   `waiting`, `paused`); with `runId` it ends one. Open approvals of a cancelled run are closed and
+   their notifications archived. A step that was already running may finish its last action.
+3. Check with `workflows.runs` that no run of the workflow is still open.
+
+## Workflows: raise a tenant's limits
+
+Four limits keep a tenant's automation bounded: `workflows.runsPerMonth` (default 2000),
+`workflows.callsPerMonth` (5000), `workflows.emailsPerDay` (200) and `workflows.active` (50 enabled
+workflows). The tenant's plan sets them; staff raise one for one tenant with the override.
+
+1. Admin app, Tenants, the tenant, Plan: the four limits are shown with the tenant's usage. (The
+   screen is not built yet, `autobuild/UI_DEFERRED.md`; the procedure is.)
+2. `overrides.setLimit` with the tenant, the key (one of the four above) and a whole number above
+   zero. The change shows within the tenant's runtime cache time.
+3. Take the override off with the same procedure to go back to the plan's value.
+   Pass `value: null` to take it off (a value of 0 also counts as unset: the plan's value applies).
+
+## Restore one tenant to a past moment
+
+Use this when one customer asks to go back to how their workspace was at a moment of the last
+days (the owner's decision of 10 December 2026, `docs/design/part-38.md`). Only that tenant
+changes: no row of another tenant is read for writing, written or locked, and the platform's own
+rows (billing, domains, plan) stay as they are. This is not "Restore a backup or a point in time"
+above, which puts the whole database at an earlier host state; use that one when the damage is
+wider than one tenant. Only a staff member with the `owner` role holds the permission
+`tenants.restore`; `support` does not.
+
+1. **Switch the feature on for that tenant.** The feature `tenant_restore` is off for every
+   tenant and every plan. In the admin app (or `overrides.setFeature` with
+   `{ tenantId, key: "tenant_restore", enabled: true }`, permission `plans.write`; the change is
+   audited) turn it on for the one tenant. Without it every procedure, the job and the command
+   answer `feature_off`. Switch it off again when the work is done.
+2. **Check the source and the window.** `RESTORE_SOURCE` must be `neon` in production (`fake` is
+   for a local computer only; the default `none` refuses every run with `source_unavailable`).
+   How far back a restore can go is the Neon plan's history window; a moment before it is
+   refused `at_too_old` (so is a moment before the tenant was created). The moment must be at
+   least one minute in the past (`at_in_future`).
+3. **Preview.** `tenantRestore.preview` with `{ tenantId, at, reason }` (`at` in ISO 8601 with `Z`
+   or an offset; the reason is 3 to 500 characters and stays in the staff audit log) or
+   `pnpm tenant:restore preview --tenant <id> --at <ISO> --reason <text> --staff <email>`. A
+   preview counts and changes nothing. It makes a copy of the databases as they were at `at`
+   (a Neon branch named `erp-restore-<run id>`), reads the tenant's rows from it and writes the
+   report into the run row. Follow it with `tenantRestore.get` (`{ runId }`) or
+   `pnpm tenant:restore status --run <id>` until the state is `done`; `pnpm tenant:restore list
+   [--tenant <id>]` lists the runs.
+4. **Read the report** (counts and ids only, never a value of a record):
+   - `tables`: per table of schema `tenant`, its kind and the rows that go (`removed`: live only),
+     come back (`added`: in the snapshot only) and stay (`kept`: in both). `keepLive` counts the
+     tables that are never rewound (audit log, outbox, sent mail and the like).
+   - `records`: the same counts per record type.
+   - `outbox`: events set aside (written after `at`, not yet sent: they will never go out), by
+     topic, with up to 10,000 ids. Events already sent stay marked sent and are not sent again.
+   - `access`: members removed (added after `at`), members not restored, roles lowered, roles
+     kept live, invitations removed, sessions ended, and `tenantRolesChanged` (user ids whose
+     rows in the tenant's own role, group and unit tables change).
+   - `objects`: `missing` (a restored file row whose bytes are gone from the object store) and
+     `newerKept` (files uploaded after `at`: their rows go, their bytes stay).
+   - `schema`: migrations and online steps done since `at`.
+   - `refusals`, when the run ended `failed` at its check phase. The codes:
+     - `tenant_absent_at`: the tenant did not exist at `at`.
+     - `online_step_since:<id>`: an online step finished after `at`; its conversion would be
+       missing from the restored rows. Choose a later moment.
+     - `no_owner_after`: the sign-in rows would leave the tenant without an `owner` member.
+     - `replay_missing:<hook>`: a table of the tenant needs a replay step that is not
+       registered (for erased persons, `privacy.erasures`); the restore refuses rather than bring
+       an erased person back.
+     - `changed_since:<table>`: a table of posted documents changed after `at`; those are never
+       rewound. `changed_since:storage_state`: the tenant's record layout (`legacy`, `copying`,
+       `split`) is not the one it had at `at`; choose a moment after the move to the split table.
+     - `records_copying`: the tenant's records are being moved to the split table (the online
+       step `0250_records_split`), live or at `at`; wait until the step is done and choose a
+       moment after it. Also checked again while the run counts and in the swap (the run then
+       ends `failed` with this code or `changed_since:storage_state`, nothing changed).
+     - `access_review_required`: see step 5.
+     - `source_unavailable`, `source_failed`: the source could not make the copy. `internal`:
+       read the run's `errorCode` and the error reports (`## Where the error reports are`).
+5. **Start.** `tenantRestore.start` with `{ previewRunId, confirmSubdomain, restoreRemovedAccess?,
+   confirmAccessChanges? }` or `pnpm tenant:restore start --preview <run id> --confirm
+   <subdomain> [--restore-removed-access] [--confirm-access-changes] --staff <email>`. The
+   preview must be a finished dry run of the same tenant, at most 24 hours old
+   (`preview_required`, `preview_expired`); type the tenant's subdomain exactly
+   (`subdomain_mismatch`). The real run uses the preview's `at` and reason. When the preview's
+   `access.tenantRolesChanged` is not empty, give `confirmAccessChanges: true` after you have
+   looked at those users, else `access_review_required`. Memberships are only narrowed: members
+   added after `at` are removed and roles are lowered to the snapshot's. A member removed
+   after `at` stays removed, and a role lowered after `at` stays lowered, unless
+   `restoreRemovedAccess` is true. An erased person and a deleted account are never added back.
+   Only one run per tenant can be open (`run_open`), and a tenant with an open run cannot be
+   deleted.
+6. **Follow, and cancel before the swap.** The run goes through the states `requested`,
+   `snapshot`, `checking`, `counting`, `staging`, `swapping`, `auth`, `finishing` and ends
+   `done`, `failed` or `cancelled`. A staff job (`staff.tenant_restore.run`, queue `staff`) does
+   the work in slices of 20 seconds; the staff worker or the admin cron route must be running
+   (`## Run the job workers`). Until the swap nothing live has changed: `tenantRestore.cancel`
+   (`{ runId }`) or `pnpm tenant:restore cancel --run <id> --staff <email>` ends the run
+   `cancelled` and removes the copy. From `swapping` on it answers `not_cancellable`. A run that
+   stopped for a crash is picked up again when its lease (60 seconds) ends; nothing is done twice.
+7. **When the job cannot finish.** The swap is one database transaction on the tenant's rows. The
+   worker's transaction limit is 30 seconds (5 seconds on the admin cron route). When the swap does
+   not fit, it is rolled back, nothing live has changed, and the run waits in the state
+   `needs_command`. Run the swap in your own process, which sets no limit:
+
+   ```
+   pnpm tenant:restore resume --run <id> --staff <email>
+   ```
+
+   The command needs the admin database URLs and the restore source variables in its environment,
+   checks that the staff member holds `tenants.restore` and that the feature is on, and prints one
+   line per phase and a last line `tenant:restore <run id>: <state> ...`. It exits 0 when the run
+   ends `done`. The same command can run a whole restore (`preview`, `start`) when the admin app
+   is not available.
+8. **Undo.** When the run is `done`, its report carries `undoAt`, the second before the swap
+   began. A second restore (preview, then start) of the same tenant to `undoAt` brings the tenant
+   back to just before the first one, while the host's history window still reaches `undoAt`.
+   Files uploaded after the first `at` kept their bytes, so the second run finds them.
+9. **What happens to people.** Everyone of the tenant is signed out (all their sessions are
+   deleted) and signs in again; the new session has a new device key, so every device copy of the
+   tenant is wiped at its next start (`## Device copies: AUTH_SECRET rotation and switching them
+   off`). They see the workspace as it was at `at`. Invitations made after `at` stop working.
+   The configuration is published again as a new version above every earlier one, so version
+   numbers never go back.
+
+What is restored and what is not (design 2.4, 2.8, 2.9):
+
+- Restored: the tenant's records and their versions, links, indexes and search rows, the
+  configuration (published and draft), users' roles, groups and org units, notifications, the
+  files table and its rows. Counters of issued numbers (`record_counters`) go to the larger of
+  live and snapshot, so a number is never issued twice.
+- Restored: workflow runs, their step runs and approvals, the workflow bodies they ran and the
+  schedule rows. After the swap `workflows.arm` arms anew every schedule whose job is no longer
+  pending, so schedules go on firing from now (a missed time is not made up). A run that was
+  `running` or `waiting` at `at` and whose step, wait or escalation job ran after `at` comes back
+  with no job left to move it on: list the open runs started before `at` with `workflows.runs`
+  and end each one that does not move within a few minutes with `workflows.cancel` (`runId`).
+- Never rewound (workflows): the signing secrets of workflow hooks, the receipts that refuse a
+  replayed call, and the usage the limits count (`workflow_usage`).
+- Never rewound: the tenant's audit log (the restore adds its own entries
+  `tenant.restore.requested`, `.previewed`, `.applied`, `.failed`, `.cancelled`), the outbox,
+  sent mail and suppressions, integration connections and their call log, command log, push and
+  device registrations and settings, staff access.
+- Not restored (platform rows): the tenant's name, subdomain, plan, billing and Stripe ids,
+  domains, overrides, usage meter, signups and staff audit. They record the outside world or the
+  platform's own decisions.
+- Not restored: the bytes of files in the object store (they are not versioned). A file removed
+  after `at` whose bytes the sweep already deleted shows as missing (`objects.missing`).
+- The queue is rebuilt from the outbox for this tenant after the swap; events set aside never run.
+
+Stray copies and `sweep`. A run removes its copy at its end, whatever the end. When a run died
+without that, `pnpm tenant:restore sweep` removes the copies older than 24 hours (a Neon branch
+named `erp-restore-…`; with `fake`, the databases `erp_rstrun_…`). Neon also expires a branch
+after 24 hours when the API accepts the field. Check the Neon console for branches named
+`erp-restore-…` after any run that failed in an odd way.
+
+Variables (`docs/ARCHITECTURE.md` section 18): `RESTORE_SOURCE` (`none`, `fake`, `neon`),
+`NEON_PROJECT_ID` (and `NEON_PROJECT_ID_<DATABASE ID>` for another tenant database), `NEON_API_URL`
+(empty: Neon's own) and the secret `NEON_API_KEY`. The live check on Neon is
+`docs/HUMAN_TODO.md` item 12.TRST1-1.
+
+## Passkeys and the platform domain (track T05)
+
+A passkey is bound to the platform address `app.<APP_DOMAIN>` (its relying party id, design
+2.11 of `docs/design/part-05.md`). Changing `APP_DOMAIN` makes every passkey unusable: people
+then sign in with the emailed code (or a password) and add a passkey again on the account page.
+Announce such a change before making it.
+
+## Switch sign-in methods on, and what a secret or domain change breaks
+
+Passkeys and the platform domain: see "Passkeys and the platform domain (track T05)" above.
+
+- **Switch on.** Set `SIGNIN_METHODS` in the client project, for example
+  `password,passkey,totp,google,microsoft` (Google and Microsoft also need their client id and
+  secret, `docs/HUMAN_TODO.md` item 5.T05-1), and redeploy. Unset or empty keeps the emailed code
+  only. Then give each workspace the two feature keys `signin.methods` (accept the deployed methods)
+  and `signin.policy` (the workspace's own policy) in the admin app, tenant number one first. Both
+  keys start off.
+- **Switching a method off** (removing it from `SIGNIN_METHODS`) ends no session row: a session
+  proven only by that method answers 401 at its next request, and works again if the method is
+  switched back on within the session's own limits.
+- **Never remove `totp` from `SIGNIN_METHODS` once anyone has enrolled an authenticator**, and going
+  back to dormant (an empty `SIGNIN_METHODS`) counts as removing it. The authenticator routes then
+  answer 404 while the rule that a person with an authenticator needs the second factor still holds,
+  so that person can sign in only with a passkey. The API logs a warning at start when
+  `SIGNIN_METHODS` is set without `totp`.
+- **`AUTH_SECRET` changed:** everyone is signed out and every authenticator becomes unusable (its
+  secret is encrypted with it); people need a staff removal (below) and enrol again. Change it only
+  if it leaked, and announce it.
+- **`APP_DOMAIN` changed:** every passkey becomes unusable (it is bound to `app.<APP_DOMAIN>`);
+  people sign in with the emailed code or a password and add a passkey again.
+- **A browser cookie from before the release** (30 days) is not set again now that renewal is off
+  and ends 30 days after the library last set it; the session rows are kept. Say so if someone
+  asks why they were asked to sign in after a month.
+- **A person lost their authenticator and backup codes.** Staff with `tenants.write` (the `owner`
+  role) call the admin procedure `signin.authenticatorRemove` with `tenantId` (a workspace the
+  person belongs to) and `userId`. It deletes the authenticator, ends all the person's sessions on every
+  host, writes the audit row and emails the person a notice. A workspace admin cannot do this. The
+  person signs in with the emailed code and may enrol again. The admin screen for this is deferred
+  (`autobuild/UI_DEFERRED.md`).
+
+## Live updates: after a restore or failover
+
+The change feed (`changes.feed`, `docs/ARCHITECTURE.md` "Live updates: the change feed") hands out
+cursors that name a database and an epoch per tenant. After a restore or a failover the database
+may be at an earlier point than the browsers' cursors.
+
+After every restore or failover run `pnpm feed:reset -- --all`.
+
+It raises `tenant.change_feed_epoch` of every tenant (`--target <name>` picks another database) as
+the migrator through `commitChange`, so every cursor in a browser is refused with `reset: true` at
+its next poll and the page re-reads what is on screen. It is safe to run again. `pnpm
+rehearse:restore` runs it on the copy and checks that every epoch is above the source's.
+
+`FEED_POLL_SECONDS` (environment of the API, default 15, never below 15) lengthens the poll period
+of the browsers that are active, for everyone, without a release. Set it when the polling load
+needs to go down; idle tabs already poll every 60 s.
+
+## Inbox AI: the daily limit
+
+Every AI turn of the inbox counts one request on the same counter as `ai.ask` (`ai-requests:<tenant id>:<UTC day>`). The limit is `limits.aiRequests` of the tenant's plan, default 200 a day. Past it the model is not asked, the turn is recorded as `limit` in `tenant.inbox_ai_turns`, the conversation is handed over to people, and the notification `inbox.handoff` with reason `ai_limit` goes out once a UTC day (key `inbox.handoff:ai_limit:<day>`).
+
+Correction (review of TINB3S12): past the limit the conversation is not held. The customer's message counts as handled (`handled_through_seq` moves to it) and is left to members, with no hold set; the AI answers the customer's next message once the limit allows.
+
+To raise the limit for one tenant: `overrides.setLimit` (admin app, Tenants, the tenant, Plan; permission `plans.write`) with the tenant, key `aiRequests` and a whole number; `value: null` takes the override off. The change shows within the tenant's runtime cache time (30 seconds). The counter resets at 00:00 UTC.
+
+## Inbox AI: a stuck lease or an unanswered conversation
+
+Use this when a customer wrote and the AI did not answer, though the channel is in mode `auto`.
+
+1. Read the thread row in `tenant.inbox_threads`: `reply_lease_until` is the reply job's claim; it runs out by itself after 60 seconds, so a crashed turn blocks the conversation for a minute at most. `ai_paused_until` (a future time or `infinity`) and `ai_paused_reason` (`member`, `provider`, `ai`) say whether the AI is held on purpose.
+2. Read `handled_through_seq` against `message_seq`: the AI answers only while `message_seq` is greater. Equal means the AI believes it has answered (or chose not to).
+3. Read the turn rows: `select seq, outcome, guard_codes, created_at from tenant.inbox_ai_turns where conversation_id = ... order by created_at desc`. `failed` and `handoff` with a guard code tell why nothing was sent; `limit` points to "Inbox AI: the daily limit".
+4. If the hold is wrong, a member with the update right calls `inbox.conversations.release` for the conversation: it lifts the hold and starts a turn where a customer message is unanswered.
+5. Check the channel's `ai_mode` and the tenant's AI settings (`inbox.ai.settings.get`, `enabled`).
+
+## Connections: an OAuth refresh failed
+
+When a vendor refuses to renew a connection's access, the tenant's administrators get the notification `connections.oauth.failed` once (in the inbox and by email), with a link to `/settings/connections`.
+
+1. Read the state with `connections.oauth.status` for the connection id: `connected`, `expiresAt`, `refreshFailedAt` and `refreshFailedCode` (the vendor's error code, never a token).
+2. A code-flow connection is not refreshed again until someone signs in again: call `connections.oauth.start` for the connection and open the `url` it answers; the finish clears the failure. A client-credentials connection is tried again by itself at most every 15 minutes.
+3. A failure that repeats for every tenant usually means the platform's app at the vendor: check that `OAUTH_<VENDOR>_CLIENT_ID` and `OAUTH_<VENDOR>_CLIENT_SECRET` (the names are in `.env.example`) are set and still valid, and that the redirect URL `https://app.<APP_DOMAIN>/api/connections/oauth/callback` is registered at the vendor.
+4. The schedule `connections.oauth.refresh` runs every 30 minutes and refreshes every token that runs out within the hour; its runs are in the job queue.
+
+Deleting a tenant removes its `platform.oauth_states` rows.
+
+
+## Offline use: switching it on for a tenant, and revoking a lost device
+
+Switch it on: in the admin app, give the tenant the feature `offline.use` through a feature override ("Turn a feature on or off for one customer"); it is in no plan. Until then every `offline.*` procedure answers `NOT_FOUND`. The tenant's own admin (grant `customize`) then allows offline use and chooses the window, the roles and the working sets (`docs/HOWTO.md`, "How a tenant allows offline use"); staff do not write those rows (`erp_admin` only reads them).
+
+A lost device: its owner, or a member with `manageMembers`, calls `offline.deviceRevoke`; turning offline use off with `offline.settingsSet` revokes every device of the tenant. A revocation marks the row (`revoked_at`, `revoked_by`, `revoked_reason`) and stops new re-checks. It does not reach into the device: a lost device keeps its sealed copy until it connects again, for at most the tenant's window (`max_days`, 1 to 13). Revoking works while the workspace is locked or read-only (`offline.deviceRevoke` is lock-exempt). Device rows are never deleted by the app, so the list shows which devices held data.
+
+What does not revoke anything: switching the feature `offline.use` off for the tenant revokes nothing (the procedures answer `NOT_FOUND` and the rows stay active until track T21C's check refuses them), and removing a member leaves their device rows unrevoked. Revoke a member's devices first (`offline.devicesAll`, then `offline.deviceRevoke`), then remove the member. Likewise, to shut offline use for a tenant, have the admin turn `allowed` off before staff switch the feature off.
+
+## Alerts and fleet health (track T11D)
+
+The platform raises alerts by itself: the fleet tick (the admin cron route after its drain, and the
+staff worker every 30 seconds) evaluates five rules and refreshes each tenant's health
+(`docs/ARCHITECTURE.md`, "The fleet tick, health and alerts"). Warning and critical alerts are
+emailed once to the addresses in `ALERT_EMAILS` (admin project; without it they are only shown in
+the app). Staff with `fleet.read` (owner, support) read alerts with `alerts.list`; `alerts.manage`
+acknowledges one. The email's link `/alerts?id=<id>` opens a screen that is not built yet (it waits
+for the owner's mockups); until then read the alert through `alerts.list`.
+
+**What each alert means and what to do.**
+
+- `tenant_bad` (warning): a tenant's health is `bad`: at least 50 server errors in 7 days and 2 % of
+  its calls, or 10 or more open failed jobs. Read the tenant's health and reasons (below), look at its
+  errors and failed jobs ("Failed jobs"), fix the cause or contact the tenant. It resolves when the
+  next snapshot (every 15 minutes) is no longer `bad`, or the tenant is closed.
+- `worker_down` (critical): the `worker` or `staff` job worker of a database reported in the last 24
+  hours and then nothing for 5 minutes. Background jobs of that database are not running. Follow "Run
+  the job workers" and "When no worker is alive (drain mode)"; the alert resolves by itself a minute
+  after the worker reports again.
+- `jobs_failing` (warning): 20 or more failed jobs are open across all tenant databases. Open
+  "Failed jobs", find the common cause, fix it, retry or close the failures. It resolves when fewer
+  than 20 are open.
+- `isolation_defect` (critical): the hourly isolation check found a defect, or could not run, in a
+  database. Treat it as urgent: follow "The hourly isolation check" below. It resolves when the next
+  check of that database is clean.
+- `credits_pending` (info, no email): a month's service credits are computed and still not applied 6
+  days after the month ended. Open the credits ("Service credits each month"), then apply, hold or
+  waive them. It resolves when the month is applied or waived.
+
+**Acknowledge.** `alerts.acknowledge` (permission `alerts.manage`, audited as `alert:<id>`) marks an
+open alert as seen, with who and when; it does not close it. An alert closes only when its rule no
+longer finds the condition (the times above); a resolved alert is never reopened: if the condition
+returns, a new alert is opened and a new email is sent. While an alert stays open and unchanged, no
+second email is sent. If an email failed, the next evaluation sends it again.
+
+**Read a tenant's health.** `tenants.list` shows `health: { state, reasons }` for each tenant (`null`
+before its first snapshot, at most 15 minutes after the tenant is created) and takes the filter
+`health: 'ok' | 'watch' | 'bad'`. `fleet.health` gives one tenant's snapshot and its last 30 or 90
+days. The state is the worst reason: `errors_high` (watch from 10 errors and 0.5 % of calls in 7 days,
+bad from 50 and 2 %), `jobs_failing` (watch from 1 open failure, bad from 10), `near_limit` (watch: a
+usage metric is at 90 % or more of its plan limit; the reason names the metric), `inactive` (watch:
+no call for 14 days) and `unreadable` (watch: the tenant's database could not be read; look at the
+platform logs). A tenant without a snapshot, or one older than an hour, means the tick is not running:
+check the staff worker (`worker_down`) and `FLEET_TICKS` (it must not be `off`).
+
+**Credits.** The daily credits call is now made by the fleet tick (the sentence under "Service
+credits each month" that nothing calls it yet no longer holds); `pnpm credits:run` stays for a
+manual run.
+
+## The hourly isolation check (track T11D)
+
+Once an hour the fleet tick runs the isolation probe (`probeIsolation` of `@erp/db`, "Check tenant
+isolation on a running database") as `erp_admin` over every database listed in `platform.databases`.
+It reads the catalog and probes with live reads, in read-only transactions, with no tenant set and
+with a random one: every tenant table has security on and forced, the exact policy, `tenant_id` first
+in its key, and no app role sees a row where none may be. It writes nothing to tenant data and
+changes no role or table.
+
+**Where results are kept.** One row per run in `platform.isolation_checks` (`checked_at`, `ok`,
+`duration_ms`, and `databases`: per database its defects, or an error code when the database could not
+be probed). Rows older than 90 days are deleted by the daily sweep. Read them with `isolation.checks`.
+A defect or an error opens the critical alert `isolation_defect` for that database at once and emails
+`ALERT_EMAILS`.
+
+**Run it now.** Staff with `alerts.manage` call `isolation.run` (audited; it answers
+`isolation_running` when a check is already running, and its lease ends after 15 minutes). From a
+terminal on demand: `pnpm isolation:probe --role admin` with the admin database variables set (see
+"Check tenant isolation on a running database"; this one prints but does not store a row).
+
+**On a defect.** Do not wait for the next hour. Read the check's `databases` (`isolation.checks`):
+each defect names the table or role, never a tenant's data. Fix it (a missing policy or a changed role
+setting is a migration or a role repair, both of which need the independent review of
+`docs/REQUIREMENTS.md` section 12), then run the check again with `isolation.run`; the alert resolves
+by itself on the first clean check. Until it is fixed, treat tenant isolation of that database as not
+guaranteed. An `error` instead of defects (for example `ECONNREFUSED`) means the probe could not reach
+the database: check the connection and the role, then run it again.
+## Formulas: a computed field is failed
+
+A computed field shows `failed`: its recalculation ended five failed runs.
+
+1. Find it: `formulas.status` (needs `config.edit.data`) lists `fieldId`, `typeId`, `state`,
+   `done`, `total` and `error`; or read the row of `tenant.computed_fields` for the tenant.
+2. Read `error`: the code of the last failed run (`recalc_failed` when none was kept). Look at
+   "Failed jobs" (`jobs.failures`) for `formula.recalc` and `formula.recompute` of the tenant.
+3. Fix the cause: a formula that cannot run on some records (check it with `formulas.check`), a
+   rollup over a reference that is not `indexed` (`needs_index`), or the data. Publish a changed
+   formula; the reconcile starts a new recalculation by itself.
+4. Without a change, call `formulas.retry { fieldId }`: the field goes back to `filling` and the
+   recalculation continues. Do not edit `tenant.computed_fields` by hand.
+   The retry starts the recalculation again from the first record (cursor and `done` are reset).
+
+Meanwhile users see the computed value of `save` fields (calculated from the row), the old value of
+`job` fields, and `field_not_ready` for filter, sort and totals on the field.
+
+## Formulas: a recalculation is slow
+
+A field stays `filling` for long on a large record type.
+
+1. `formulas.status` gives `done` and `total`; if `done` grows, it is working. The rate target
+   (KD2) is at least 5,000 records per second in a slice run; the job `formula.recalc` runs on the
+   `bulk` queue, so it waits behind other bulk work. Check the queue as in "Failed jobs".
+   Correction: KD2's target is at least 1,000 records per second (`autobuild/SPEC.md`); the build
+   measured 5,066 records per second on 20,000 records.
+2. If `done` does not grow, check that a worker is alive and the field is not `failed`. A change of
+   the formula during a run restarts it from the start.
+3. A `job` field waits until the computed fields it reads are `ready`; look at those first.
+4. What users see meanwhile: new values at once in records they open and in lists; "field_not_ready"
+   (shown as "being calculated") for filter, sort, grouping and totals on that field; `job` values
+   with `stale: true`. Publishing and saving are not held back.
+
+## Scheduling: Calendly not delivering
+
+Bookings made at Calendly do not arrive. Read `tenant.schedule_calendly` for the tenant (or `schedule.settings.get`, which answers `calendly.syncedAt` and `calendly.errorCode`):
+
+1. No row: the tenant is not connected (`schedule.calendly.connect` with a `calendly` connection, feature `schedule.calendly`).
+2. `error_code` set: the daily job `schedule.calendly.sync` found a refusal that trying again cannot change (`http_401` or `http_403`: the token is revoked or lacks rights; `409`; a secret box that does not open). Fix the connection's token, then run the sync again or disconnect and connect.
+   The codes stored are exactly: `http_<status>` of the call (`http_401`, `http_403`, `http_409`, ...), `secrets_unavailable` (the secret box does not open) or `invalid_answer` (Calendly's answer lacked the user or the subscription URI).
+3. `synced_at` old and no `error_code`: the job is not running; check the job `schedule.calendly.sync` and its retries (a timeout, `429` or `5xx` is retried by the queue).
+4. Disconnect and connect again: `schedule.calendly.disconnect` deletes the subscription and releases the route; a transient Calendly failure answers `schedule_calendly_call_failed` and changes nothing, so repeat it. Then `schedule.calendly.connect` makes a new route key and signing key.
+5. `schedule_calendly_connected` on connect means the row still exists: disconnect first. A route key that `platform.schedule_hook_routes` holds for another tenant is refused at the claim; the key is random, so repeat the connect, and report it if it repeats. A delivery for a released route answers `401`.
+
+The live check against Calendly is `pnpm test:live schedule-calendly` (`docs/HUMAN_TODO.md`, 12.TSCHS06-1).
+
+## Scheduling: a slot stays taken
+
+A time is taken by a live hold in `tenant.schedule_holds` (state `held` or `confirmed`) whose buffered span overlaps it. When no booking shows for it:
+
+1. Find the hold by `booking_id` (and `external_id` for Calendly). Read its record through the record store, by that id.
+2. A `held` hold without a record is a crashed book: `schedule.holds.sweep` (every 600 seconds) deletes it after 10 minutes. A `confirmed` hold whose record is `cancelled` is cancelled by the sweep; one whose record has moved takes the record's times.
+3. If the sweep does not settle it, check the job ran (`schedule.holds.sweep` for the tenant; at most 500 holds a run, oldest first) and that the booking type is bound (`schedule_not_bound` makes the sweep skip the tenant).
+4. A booking the member cancelled is cancelled by `schedule.cancel`, which also gives the time back; a record cancelled by another path is given back by the next sweep.
+
+## Knowledge: a website crawl that fails
+
+Read the source: `knowledge.sources.list` gives `status`, `lastErrorCode`, `lastCrawlAt` and `pagesFound`; the table `tenant.knowledge_crawl_pages` (through the tenant's own connection) gives each page's `state` (`queued`, `read`, `unchanged`, `disallowed`, `off_site`, `failed`) and `error_code`. Crawl codes are on the source; page codes are on the page rows. The audit actions `knowledge.crawl.start`, `.page`, `.fail`, `.finish` and `knowledge.extract.mark` show what the job did.
+
+| Code | Where | Meaning and what to tell the tenant |
+| --- | --- | --- |
+| `robots_unavailable` | page or source | The site's robots.txt answered with a server error, so nothing is read. Ask them to fix it or wait; try again later. |
+| `address_not_public` | source or page | The address points to a private or internal network. A site must be on the public internet. |
+| `host_not_allowed` | source or page | The address is not a valid web address, or a page left the site. Check the address typed. |
+| `knowledge_crawl_failed` | source | The run stopped for good (for example a source left `crawling` more than 30 minutes). Press "Read the site now" again. |
+| `knowledge_ai_limit` | page | The workspace's daily AI allowance was used up; the page is read again by the next crawl, tomorrow or after the limit is raised. |
+| `knowledge_spend_paused` | page | The workspace's billing stage is `restricted` or `shut`; extraction resumes when it is back to normal, on the next crawl. |
+| `knowledge_extract_failed` | page | The model call failed on its last attempt; try the crawl again, and look at the model adapter's logs if every page fails. |
+
+`knowledge_crawl_limit` is not a failure: 3 crawls of one site in a UTC day; tell the tenant to wait for the next day. A site that forbids `VanyreBot` in robots.txt has its pages in state `disallowed`; this is correct and is not worked around.
+
+Two rows above, as the code has them (review of TKNWS13b): `knowledge_crawl_failed` is set only when a run of the job `knowledge.crawl` starts its last attempt (the earlier attempts threw); a source left `queued` or `crawling` for more than 30 minutes (`CRAWL_STALE_MINUTES`) keeps its status and gets no code, and "Read the site now" (`knowledge.sources.crawl`) may start it again. A link or a redirect that leaves the site's two hosts is recorded as page state `off_site` with no code; `host_not_allowed` is the gate's own refusal: on `knowledge.sources.add` as the message of `knowledge_url_refused`, on the source when the start host's robots.txt call was refused, or on a page whose call the gate refused. A source whose address no longer reads as a website ends `failed` with `knowledge_url_refused`. Other page codes: `timeout`, `http_error`, `not_html`, `too_many_redirects` and the gate's codes (such as `connect_failed` or `response_too_large`).
+
+## Dated parts: the hourly warnings
+
+The admin cron route looks at the parts of `tenant.outbox_v2` and `tenant.audit_log_v2` once per
+hour per tenant database (T11AS08) and never changes them: only the owner run makes parts and drops
+old outbox days (`pnpm db:migrate` at every release, the daily `pnpm db:parts`). Each look writes
+one log line `lifecycle.parts` (database id, where the last parts end, the default parts'
+estimated rows, the warnings). A warning reaches the error reports as
+`lifecycle.parts: <warning> on database <id>: …`:
+
+- `horizon_short`: the last part of the outbox ends less than 14 days ahead, or that of the audit
+  log less than 3 months ahead; the owner run has not run for about a month.
+- `overflow`: a default part holds rows (saves beyond the last part); the next owner run moves them.
+- `drops_late`: an outbox day that ended more than 16 days ago is still there (the warning names
+  it); the owner run drops days at 14 unless a row is still to deliver.
+
+For each: run the owner run with the direct `erp_migrator` URLs,
+`MIGRATOR_PLATFORM_DATABASE_URL=<direct erp_migrator URL> MIGRATOR_TENANT_DATABASE_URL=<direct erp_migrator URL> pnpm db:parts`
+(add `MIGRATOR_TENANT_DATABASE_URL_<ID>` for further tenant databases), and find out why the daily
+schedule stopped. A `drops_late` that stays after the run means a day still holds a row to
+deliver: see "Failed jobs". An error of the look itself is reported as
+`admin cron: lifecycle.parts failed` and retried the next hour.
+
+## Dated logs: the switch after a release and the daily parts (track T11A)
+
+Since track T11A the audit log and the outbox are written to two new tables cut into parts by time
+(`tenant.audit_log_v2`, `tenant.outbox_v2`; `docs/ARCHITECTURE.md`, "Dated audit log and outbox (track
+T11A)"). The old tables stay. A database that held audit rows when the release was migrated keeps
+writing the old tables (`lifecycle.settings` key `logs` is `legacy`) until you run the switch;
+a new database starts on `v2`. People notice nothing: no write pause, no waiting screen.
+
+**Switch, once, after the release that brings the dated tables** (the steps of "Move the records to the
+split tables after a release" apply the same way):
+
+1. `pnpm db:migrate` with the direct `erp_migrator` URLs (at every release; it also makes the parts).
+2. Deploy the new build, then wait until the old build (the API and the job workers) has stopped.
+3. Run `pnpm db:online` once with the same variables. Its step `1150_logs_switch` sets the flag to `v2`,
+   waits 75 seconds (so that no process still writes the old tables), then copies the audit rows of
+   every active tenant to `audit_log_v2` and deletes the old rows that have an identical twin. It can
+   be stopped and run again at any point; a second run on a finished database changes nothing. Log
+   lines: `logs.switch {"tenantId","databaseId","copied","deleted","mismatched","left"}` per tenant
+   that had old rows, `logs.switch.parts` when a part was `skipped`, and `logs.switch.done` at the end.
+4. Confirm with `pnpm db:logs status` (same variables; `--tenant <uuid>` shows one tenant). Per
+   database it prints `database <id>: logs v2 since <time>`; per tenant with switch rows or old rows
+   `tenant <id> (<status>): copied <n>, deleted <n>, mismatched <n>, old rows <n>`; then
+   `database <id>: <n> tenant(s) shown, <m> with nothing to switch`. It must print `v2` for every
+   database and `mismatched 0`. Old rows may remain only for closed tenants (they are not walked;
+   their rows are still read, and leave with the tenant's deletion).
+
+`pnpm db:logs switch` runs the same engine on demand, without the online step's saved state; use it
+to run the switch again after a stop or on one more database, then check `pnpm db:logs status`.
+
+**What the numbers mean.** `copied` and `deleted` are equal when all went well. `mismatched` counts old
+rows whose twin in `audit_log_v2` has a different value: nothing is deleted for them and an
+investigation is needed (compare the two rows by id; a tool or a person wrote the old row after the
+copy). `left` (in the `logs.switch` line) are old rows still without a twin after three rounds,
+copied by the next run; nothing is lost, readers read both tables. `old rows` in `status` that
+does not go to 0 for an active tenant: run `pnpm db:logs switch` again.
+
+**The owner run of the parts, `pnpm db:parts`.** Parts are made and dropped only with the migrator's
+direct URL, never by the app. The run happens at every `pnpm db:migrate` and in the switch; the daily
+schedule of `docs/HUMAN_TODO.md` section 6 runs
+
+`MIGRATOR_PLATFORM_DATABASE_URL=<direct erp_migrator URL> MIGRATOR_TENANT_DATABASE_URL=<direct erp_migrator URL> pnpm db:parts`
+
+(plus `MIGRATOR_TENANT_DATABASE_URL_<ID>` for each further tenant database; `--target <t>` for a local
+target; `--from YYYY-MM-DD` also makes the months back to that day, for a database that was restored
+from older data). It prints one line per action, `database <id>: <action> <part> (<detail>)`, or
+`database <id>: nothing to do`, and exits 1 when any database failed (the others are still done).
+Parts are made 24 months ahead for the audit log and 45 days for the outbox, so a gap of a few weeks
+between runs does no harm; a save beyond the last part still succeeds and lands in the default part.
+
+| Action | Meaning | What to do |
+| --- | --- | --- |
+| `created` | a new part was attached | nothing |
+| `moved` | rows that had landed in the default part (overflow) were moved into the new part | nothing; this clears an `overflow` warning |
+| `dropped` | an outbox day over 14 days old with no row left to deliver was dropped | nothing |
+| `kept` | an outbox day over 14 days old still holds a row that is not delivered (`processed_at` empty, fewer than 10 attempts) | nothing to do for the run; the day stays until the row is delivered or fails. Find the job in Operations ("Failed jobs"); a `kept` day that stays for weeks is a stuck event |
+| `skipped` | a lock was not granted within 500 ms (people were writing), or another run holds the advisory lock | run `pnpm db:parts` again; the next run retries it by itself |
+| `waited` | this run waited for another one | nothing |
+
+A refusal ends the run with an error and changes nothing: `owner_required` (the URL is not the
+migrator's, or it is a pooler or superuser URL: use the direct `erp_migrator` URL), `part_name_taken`
+(a table of the part's name exists in `tenant_time` and is not a part of the parent: investigate before
+touching it), `dated_table_invalid` (a registry row names a table that is not partitioned by range of
+`id`), `invalid_from` (a bad `--from`).
+
+**The hourly warnings** of the admin cron route (`lifecycle.parts` in the error reports) are
+explained in "Dated parts: the hourly warnings" above. In short: `horizon_short` means the owner run has not
+run for weeks (run `pnpm db:parts` and repair the daily schedule); `overflow` means a default part holds
+rows (run `pnpm db:parts`; the run moves them: a `moved` line); `drops_late` means an outbox day that
+ended over 16 days ago is still there (run `pnpm db:parts`; if it stays, the day is `kept` because an
+event is not delivered). A warning that returns after a successful `pnpm db:parts` on the same
+database id is real: check that the schedule uses that database's variables (`_<ID>`).
+
+**The daily sweep** (job `lifecycle.sweep`, shown in Operations like any job) deletes delivered or failed
+rows of the old outbox over 14 days old and `jobs_done` rows over 15 days old, per tenant, in batches. It
+needs nothing from you; a failed run is retried the next day and shows in "Failed jobs".
+
+**Look at the flag by hand** (read only, as `erp_admin` or `erp_migrator`):
+`select value, updated_at from lifecycle.settings where key = 'logs'`. Put a database back on the old
+tables only with the owner's decision: the readers read both tables, so rows of both stay visible.
+
+## The portal project (track T20A)
+
+The hosting project `portal` (`apps/portal`) serves the portal API only: sign-in by emailed code and
+`portal.me` and `portal.profileSet`, on hosts `<workspace>.<PORTAL_DOMAIN>`. There is no sign-in page
+yet (the screens are deferred), so `GET /api/portal/bootstrap` answering 200 is the proof it works.
+
+**Settings.** The same database settings as the client project, `RESEND_API_KEY`, `EMAIL_FROM`,
+`APP_DOMAIN`, `TENANT_DOMAIN`, `SENTRY_DSN` and `PORTAL_DOMAIN`. `PORTAL_DOMAIN` is `portal.<tenant
+domain>` or unset (the default is the same); the client project needs the same value (invitation
+links). In production a value the code refuses (`portalDomainProblem()`) makes every route answer
+`portal-domain-invalid`, `/api/health` included. Locally `pnpm dev:stack` starts the portal API on port 3102.
+
+**Switch a tenant's portal on.** (1) Staff switch the feature `portal` on for the tenant (admin app,
+or `overrides.setFeature` with `{ tenantId, key: "portal", enabled: true }`, permission `plans.write`).
+(2) The tenant's admin (grant `manageMembers`) calls `portalSettings.set` with `enabled: true` (and a
+title and session limits if wanted; `version` 0 for the first write), then `portalUsers.invite`.
+Until both, every portal route answers 404.
+
+**End a portal user's sessions.** `portalUsers.sessionsEnd` with `{ id }` (the tenant's admin), or
+`portalUsers.disable`, `remove` or a new address, which end them in the same transaction. Switching
+the portal off deletes every portal session and code of the tenant.
+
+**Throttles.** 5 codes per portal user and 200 per tenant in 60 minutes, 5 wrong tries per code, a
+code valid 10 minutes, the start and verify answer no sooner than 800 ms, at most 5 invitations per
+user in 24 hours. A throttled start still answers `{ challengeId }`.
+
+**A portal user gets no code.** The code is platform mail (not held, not suppressed): look in the
+mail provider's log for the platform sender, not the tenant's `email_messages`. The portal must be on,
+the user `invited` or `active` and the address exactly the invited one. After 5 codes in an hour wait.
+The invitation is tenant mail: see the tenant's mail log (kind `portal.invitation`); `resendInvitation`
+sends again. Locally both are files in the fake inbox (`FAKE_INBOX_DIR`, default `.tmp/inbox`).
+
+## AI model, effort and the EU route (track T13C)
+
+Variables (all optional except as noted; `.env.example` has each with a comment):
+
+- `ANTHROPIC_API_KEY`: turns the stand-in off. With it `AI_MODEL` is required (no default in code).
+- `AI_MODEL`: the model id of the default route; `'default'` in a task row means this.
+- `AI_FALLBACK_MODEL`: the model a declined question is asked of once more (default route).
+- `AI_TASK_OVERRIDES`: JSON per task, e.g. `{"chat":{"effort":"medium"}}`. When malformed, start is
+  refused and health answers 503 with reason `ai-task-overrides-invalid`; fix or empty the value.
+- `AI_BEDROCK_REGION`, `AI_BEDROCK_MODEL`, `AI_BEDROCK_ACCESS_KEY_ID`,
+  `AI_BEDROCK_SECRET_ACCESS_KEY`: the EU route (Amazon Bedrock).
+- `AI_BEDROCK_FALLBACK_MODEL`: the fallback of the EU route (optional).
+
+**Switch a tenant to the EU route.** Set the four Bedrock variables and deploy, run
+`pnpm test:live` (the Bedrock case), then switch `ai.route_eu` on for that tenant with a staff
+override. Switch it off the same way; the EU route never falls back to the default route.
+
+**EU rules.** `AI_BEDROCK_REGION` must be an `eu-` region. `AI_BEDROCK_MODEL` must be an EU
+inference profile (`eu.`) or a plain model id, never `global.`, `us.` or `apac.`. No `AWS_*`
+variable is read; only the four above.
+
+**`AI_UNAVAILABLE`.** Users see the "unavailable" text. `reason: route` means the tenant is on the
+EU route but the Bedrock settings are missing or refused: check the four variables, the region and
+the model id. `reason: provider` means the vendor failed or refused the call: check the key or the
+access key, the model id, the vendor's status page and the quota. `AI_DECLINED` is not an outage:
+the model declined the question.
+
+After changing this section run `node tools/checks/runbook.mjs`; it must pass.
+
+## Plans, trial offers, stage overrides and the billing sweep (track T06B)
+
+The staff pages for these are deferred (`autobuild/UI_DEFERRED.md`); until they are built, call the staff API procedures named below with a staff session (`plans.*` and `trials.offers.save`/`end` need `plans.write`, the owner role; `overrides.setStage` and `trials.extend` need `billing.override`, which support also holds). Each call is audited with its reason.
+
+**Make a plan.** `plans.save` (key, name, description as a language map, `seatMin`, `seatMax`, `sort`, `public`, `status`, `billingPolicy`; null policy means `default`), then `plans.setFeature` once per feature and `plans.setLimit` once per limit (`plans.get` shows the result, `plans.list` the tenant counts). A plan is listed to tenants only when it is `public` and `active`, and it needs a Stripe price whose lookup key equals the plan key (`docs/HUMAN_TODO.md` item 5.3). No plan has the feature `billing.self_service` until the owner decides: giving it with `plans.setFeature` is what switches the billing user's plan and seat changes on for that plan's tenants. `billingPolicies.save` changes the grace days, shut days, trial read-only days, reminder days and the features kept in read-only mode (`expectedUpdatedAt` guards two people editing).
+
+**Make a trial offer.** Three scopes, all with `trials.offers.save`: a campaign offer (a code the visitor puts in the signup link, `?offer=<code>`), a prospect offer (one email address) and a plan offer (every signup for that plan; one active per plan). Set the days, `cardRequired` (false makes a card-less trial: a code is sent to the address and `signup.verify` checks it), `featuresOff`, `limits`, `maxUses` and `validUntil`. `trials.offers.list` shows uses; `trials.offers.end` stops one (the tenants already on it keep their trial). The scope of an offer cannot change: end it and make a new one. A card-less trial is refused (and the visitor is offered the normal Checkout) when the address had a card-less trial before, or a fourth comes from one network address within 24 hours.
+
+**Override a stage.** `overrides.setStage` for a tenant: `policy` (a key of `billingPolicies.list`, or null for the plan's), `graceDays` and `shutDays` (0 to 3650, or null for the policy's), `graceUntil` and `shutUntil` (a future ISO time, or null to clear) and a `reason` (1 to 500 characters; required with an `until`; at least one field must be sent). Who, when and why are stored and shown by `overrides.get`. It changes what the tenant may do at once (the state is computed, not stored by a job); the tenant's cached state is at most 30 s old.
+
+**Extend a trial.** `trials.extend` with `tenantId`, a new end `until` (an ISO time) and a `reason`: only for a card-less trial that never paid and is not yet closed (`no_trial` otherwise; a tenant already past its read-only days is refused, even before the sweep has closed it).
+
+**What the sweep does.** `billing-advance` runs from the every-minute cron but at most once in ten minutes for the whole installation. It stores each tenant's computed state, closes a card-less trial whose read-only time is over (never a failed payment), and sends the reminder notices: payment failed (policy days after the failure), trial ending (days before the end) and the moves to `restricted`, `shut` and `closed`. Each notice is mailed once per recipient. To see what it sent: the audit rows with action `billing.notice` in the tenant's audit log, the `platform.billing_notices` rows (`sent_at` null means not yet mailed; it is claimed again after an hour, three times at most) and the mail provider's log (idempotency key `billing-notice:<tenant>:<key>:<recipient>`). A failed notice is logged as `billing.notice_failed` with its kind and error code. `pnpm kpi:billing` runs the sweep against 200 tenants and kills the worker five times.
+
+**Deleting a tenant cancels its subscriptions.** `tenants.delete` now cancels each open Stripe subscription before it removes anything, so the manual step 12.8 of the launch checklist is gone. If Stripe refuses, the answer is `CONFLICT` with reason `stripe_cancel_failed` and the subscription id in `fields`, and nothing was deleted: cancel that subscription in the Stripe dashboard (or fix the key, `STRIPE_SECRET_KEY`), then call `tenants.delete` again; a subscription Stripe already cancelled counts as done. Cancelling the customer is still the accounts team's choice. `trial_uses` rows stay, so a deleted tenant's address cannot take a second card-less trial.

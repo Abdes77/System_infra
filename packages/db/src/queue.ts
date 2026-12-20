@@ -41,7 +41,13 @@
 //                                   `dead`).
 //   work(queue, handler)            the worker loop with the limits of design 2.5. A handler that
 //                                   throws a `JobFailure` fails the job with its code and message;
-//                                   anything else thrown fails it with code `internal`.
+//                                   anything else thrown fails it with code `internal`. It starts
+//                                   `localConcurrency` pg-boss workers of one fetch loop each. A loop
+//                                   whose fetch brought a job fetches again as soon as that job is
+//                                   settled (pg-boss's in-process `notifyWorker`, no LISTEN/NOTIFY);
+//                                   a loop whose fetch brought nothing waits the polling interval,
+//                                   so an idle worker polls as before (TK4S03). Resolves to the id
+//                                   of the first loop and the queue's options.
 //   beat(worker, { at? })           inserts or updates the row of `jobs.workers` (`seen_at` = `at` or now;
 //                                   `started_at` stays as first written).
 //   liveWorker(kind, seconds, { now?, ids? })
@@ -69,6 +75,9 @@
 //                                   `retried` or `discarded`, only from `open`; true when it changed.
 //   failures.deleteOlderThan(days)  deletes rows failed more than `days` days ago; resolves to the
 //                                   number deleted.
+//   failures.openCounts(tenantIds?) one grouped count of the `open` rows (of those tenants, when
+//                                   named): `{ total, byTenant }` (a row without a tenant counts in
+//                                   `total` only).
 //   stats()                         the output of `jobs.overview` (design section 4): the workers seen
 //                                   in the last 24 hours, the waiting and active jobs of the six
 //                                   queues (counted from the queue's own job table, so the numbers
@@ -83,6 +92,9 @@
 //   SETTLE_JOB (`@settle`)
 //   queueOptionsFor(name, overrides?), workOptionsFor(name)
 //                                   what `ensureQueues` and `work` pass to pg-boss for a queue.
+//                                   A worker loop that got a job asks for the next one at once
+//                                   while jobs wait (BURST_READY); only an idle loop waits out
+//                                   the polling interval.
 //   jobKey(data)                    `<job>:<ref or tenantId>#<n>`.
 //   parseQueueData(data)            exactly `QueueJobData` or `QueueDataError`.
 //   isQueueJobName(name)            true for a job name the queue takes (data, keys, failures).
@@ -194,6 +206,14 @@ export const CLAIM_SECONDS = 60;
 export const MAX_CLAIM = 500;
 /** The job name of the job that settles events nobody subscribed to. */
 export const SETTLE_JOB = '@settle';
+/**
+ * pg-boss's `burstWhenReadyExceeds` of every queue: a worker loop whose last fetch got a job
+ * fetches again at once while more than this many jobs of the queue are ready (the count pg-boss
+ * caches from its monitor pass, refreshed every supervise interval). Without it a busy loop waits
+ * out the polling interval after each job, so one tenant's jobs ran at most `perTenant` per
+ * interval (4 a second on `interactive`) however short they were (T03S30a).
+ */
+export const BURST_READY = 1;
 
 /** Overrides of `ensureQueues`, for scratch queues in tests only; the product passes none. */
 export interface QueueOverrides {
@@ -229,11 +249,12 @@ export interface QueueWorkOptions {
   localConcurrency: number;
   groupConcurrency?: number;
   pollingIntervalSeconds: number;
+  burstWhenReadyExceeds: number;
 }
 
 /** The worker `work` started. */
 export interface WorkerInfo {
-  /** pg-boss's worker id. */
+  /** pg-boss's worker id of the first of its `localConcurrency` fetch loops. */
   id: string;
   queue: QueueName;
   options: QueueWorkOptions;
@@ -482,6 +503,13 @@ export interface QueueFailures {
   list(options?: ListFailuresOptions): Promise<FailurePage>;
   resolve(id: string, state: 'retried' | 'discarded', staffId: string): Promise<boolean>;
   deleteOlderThan(days: number): Promise<number>;
+  /**
+   * The open failures, counted by tenant in one grouped query (the fleet's health pass, T11DS02);
+   * `tenantIds` limits the count to those tenants. Counts only, never a row.
+   */
+  openCounts(
+    tenantIds?: readonly string[],
+  ): Promise<{ total: number; byTenant: Map<string, number> }>;
 }
 
 /** The numbers of `stats()`: the output of `jobs.overview` (design section 4). */
@@ -626,6 +654,7 @@ export function workOptionsFor(name: QueueName): QueueWorkOptions {
     localConcurrency: s.perWorker,
     ...(s.perTenant === null ? {} : { groupConcurrency: s.perTenant }),
     pollingIntervalSeconds: s.pollingSeconds,
+    burstWhenReadyExceeds: BURST_READY,
   };
 }
 
@@ -757,6 +786,9 @@ interface DueRow {
   created_at: Date;
 }
 
+// The claim locks what its update needs (`for no key update`: `seq` stays), so two claims never
+// take one pointer, and a pointer another transaction holds `for key share` (kept from deletion,
+// as the stats test of queue-tables.test.ts does) is still claimed, not skipped.
 const CLAIM_DUE = `update jobs.due d
      set run_at = now() + make_interval(secs => ${CLAIM_SECONDS}), tries = d.tries + 1
    where d.seq in (
@@ -764,7 +796,7 @@ const CLAIM_DUE = `update jobs.due d
       where run_at <= now() and ($2::uuid[] is null or tenant_id = any($2::uuid[]))
       order by run_at, seq
       limit $1
-      for update skip locked)
+      for no key update skip locked)
   returning d.seq::text as seq, d.tenant_id::text as tenant_id, d.outbox_id::text as outbox_id,
             d.topic, d.run_at, d.tries, d.created_at`;
 
@@ -885,6 +917,9 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
     supervise: options.supervise ?? false,
     superviseIntervalSeconds: intervalSeconds,
     monitorIntervalSeconds: intervalSeconds,
+    // The ready counts `burstWhenReadyExceeds` reads are refreshed as often as the monitor writes
+    // them (pg-boss's default is every 60 s).
+    queueCacheIntervalSeconds: intervalSeconds,
     // Our own heartbeats live in `jobs.workers` (design 2.7).
     registerInstance: false,
     useListenNotify: false,
@@ -1000,22 +1035,41 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
     async work(name, handler) {
       assertQueueName(name);
       const workOptions = workOptionsFor(name);
-      const id = await boss.work<unknown, void, WorkOptions & { includeMetadata: true }>(
-        name,
-        { ...workOptions },
-        async (jobs: JobWithMetadata<unknown>[]) => {
-          for (const job of jobs) {
-            try {
-              await handler(toQueueJob(name, job), job.signal);
-            } catch (error) {
-              // pg-boss stores what is thrown; a plain `{ code, message }` is stored as it is,
-              // where an Error would bring its stack and every property along.
-              throw failureOf(error);
+      // One pg-boss worker per loop, so that each loop knows its own worker id. pg-boss's `run()`
+      // waits the polling interval after every fetch, also after one that brought a job; the 8
+      // loops of `interactive` then fetch in phase once per 0.5 s and a tenant gets at most its 2
+      // slots per 0.5 s (TK4S01). A loop that got a job marks itself notified (pg-boss's own
+      // in-process `notifyWorker`; no LISTEN/NOTIFY, decision 016), so `run()` skips that one wait
+      // and fetches again once the job is settled. A loop whose fetch was empty runs no handler and
+      // is not notified: it waits the polling interval, as an idle worker did before. The limits
+      // stay those of design 2.5: `localConcurrency` loops of one job each, `groupConcurrency`
+      // checked by every fetch, the queue's expiry and the runner's own run limit per job.
+      const loopOptions = { ...workOptions, localConcurrency: 1 };
+      const ids: string[] = [];
+      for (let loop = 0; loop < workOptions.localConcurrency; loop++) {
+        let own: string | null = null;
+        const id = await boss.work<unknown, void, WorkOptions & { includeMetadata: true }>(
+          name,
+          { ...loopOptions },
+          async (jobs: JobWithMetadata<unknown>[]) => {
+            // Called only with jobs (pg-boss skips the handler on an empty fetch). The mark lasts
+            // until this loop's next fetch, so it holds whether the job completes or fails.
+            if (own !== null && jobs.length > 0) boss.notifyWorker(own);
+            for (const job of jobs) {
+              try {
+                await handler(toQueueJob(name, job), job.signal);
+              } catch (error) {
+                // pg-boss stores what is thrown; a plain `{ code, message }` is stored as it is,
+                // where an Error would bring its stack and every property along.
+                throw failureOf(error);
+              }
             }
-          }
-        },
-      );
-      return { id, queue: name, options: workOptions };
+          },
+        );
+        own = id;
+        ids.push(id);
+      }
+      return { id: ids[0] as string, queue: name, options: workOptions };
     },
 
     async beat(worker, beatOptions = {}) {
@@ -1265,6 +1319,29 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
           [days],
         );
         return Number((rows[0] as { n: number } | undefined)?.n ?? 0);
+      },
+
+      async openCounts(tenantIds) {
+        if (tenantIds !== undefined) {
+          if (!Array.isArray(tenantIds) || !tenantIds.every(isUuid)) {
+            throw new TypeError('failures.openCounts: tenantIds are UUIDs');
+          }
+          if (tenantIds.length === 0) return { total: 0, byTenant: new Map() };
+        }
+        const { rows } = await db.executeSql(
+          `select tenant_id::text as tenant_id, count(*)::int as n from jobs.failures
+            where state = 'open' and ($1::uuid[] is null or tenant_id = any($1::uuid[]))
+            group by tenant_id`,
+          [tenantIds === undefined ? null : [...tenantIds]],
+        );
+        const byTenant = new Map<string, number>();
+        let total = 0;
+        for (const r of rows as { tenant_id: string | null; n: number }[]) {
+          const n = Number(r.n);
+          total += n;
+          if (r.tenant_id !== null) byTenant.set(r.tenant_id, n);
+        }
+        return { total, byTenant };
       },
     },
 
