@@ -1,11 +1,23 @@
 // The online steps in the upgrade rehearsal (docs/design/part-04.md 9, K4): what
 // `pnpm db:online --target rehearsal` left in `meta.online_steps` of the rehearsal database, read
-// as plain lines, and whether the two steps of the configuration storage ran to their end with
-// no tenant failed or skipped. The rehearsal stops without a `K4_RESULT` line when they did not.
+// as plain lines, and whether the steps of this release (the move to the split record tables of
+// track T02B, the two of track T03, the two of the configuration storage and the switch of the audit log of track T11A) ran to their end with no tenant failed or skipped. The rehearsal stops without a `K4_RESULT` line when they did not.
 import { psql } from '../db/lib.mjs';
 
-/** The steps the rehearsal requires: rows per object (0400), overrides as patches (0401). */
-export const REQUIRED_STEPS = ['0400_config_object_rows', '0401_config_overrides'];
+/**
+ * The steps of this release the rehearsal requires: the move to the split record tables (0250,
+ * track T02B), the history and the links of existing records (0300, 0301, track T03), rows per
+ * object (0400), overrides as patches (0401), the switch of the audit log to the dated tables
+ * (1150, track T11A).
+ */
+export const REQUIRED_STEPS = [
+  '0250_records_split',
+  '0300_record_versions',
+  '0301_record_links',
+  '0400_config_object_rows',
+  '0401_config_overrides',
+  '1150_logs_switch',
+];
 
 /**
  * The steps of earlier releases: the ids, in file order, that come before the first of

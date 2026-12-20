@@ -7,7 +7,9 @@
     ".": "./src/index.ts",
     "./testing": "./src/testing.ts",
     "./queue": "./src/queue.ts",
-    "./id": "./src/id.ts"
+    "./id": "./src/id.ts",
+    "./storage": "./src/storage.ts",
+    "./snapshot-fake": "./src/snapshot-fake.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

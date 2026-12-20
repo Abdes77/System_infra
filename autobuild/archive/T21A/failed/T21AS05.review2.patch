@@ -1,0 +1,74 @@
+diff --git a/packages/runtime/src/offline/replay.ts b/packages/runtime/src/offline/replay.ts
+index 07a3920e..1aab1615 100644
+--- a/packages/runtime/src/offline/replay.ts
++++ b/packages/runtime/src/offline/replay.ts
+@@ -127,7 +127,12 @@ export function createReplayer(options: ReplayerOptions): Replayer {
+           break;
+         }
+         const item = await queue.markSending(picked.seq);
+-        if (!item) continue;
++        if (!item) {
++          // The stored item is no longer pending (another tab sent or removed it): read the
++          // storage again before the next pick, or `next` would answer the same item forever.
++          await queue.reload();
++          continue;
++        }
+         if (!running || connection.state() === 'offline') {
+           // Stopped or offline while it was marked: back to `pending` unsent, no attempt counted.
+           await queue.settle(item.seq, { kind: 'refresh' });
+diff --git a/packages/runtime/test/offline/replay.test.ts b/packages/runtime/test/offline/replay.test.ts
+index 72e34a49..48596243 100644
+--- a/packages/runtime/test/offline/replay.test.ts
++++ b/packages/runtime/test/offline/replay.test.ts
+@@ -12,6 +12,7 @@ import {
+   OFFLINE_QUEUE_TEXT,
+   type OfflineQueue,
+   type QueueItem,
++  type QueueStorage,
+   type Replayer,
+   type SendOutcome,
+ } from '../../src/index.ts';
+@@ -117,10 +118,12 @@ interface Rig {
+ 
+ let rig: Rig | undefined;
+ 
+-async function makeRig(opts: { onLine?: boolean; probe?: () => Promise<boolean> } = {}) {
++async function makeRig(
++  opts: { onLine?: boolean; probe?: () => Promise<boolean>; storage?: QueueStorage } = {},
++) {
+   let id = 0;
+   const queue = await createOfflineQueue({
+-    storage: memoryQueueStorage(),
++    storage: opts.storage ?? memoryQueueStorage(),
+     profile: { tenantId: 'ten', userId: 'u' },
+     newId: () => `cmd${++id}`,
+     now: Date.now,
+@@ -226,6 +229,28 @@ describe('sending the queue', () => {
+     expect(r.queue.items()).toHaveLength(1);
+   });
+ 
++  it('picks again from the storage when markSending answers null, never the same item forever', async () => {
++    const storage = memoryQueueStorage();
++    const other = await createOfflineQueue({
++      storage,
++      profile: { tenantId: 'ten', userId: 'u' },
++      newId: () => 'other',
++      now: Date.now,
++    });
++    const r = await makeRig({ storage });
++    await r.queue.enqueue(create('r1'));
++    await r.queue.enqueue(create('r2'));
++    // Another tab of the same profile marks r1 `sending`; this queue's memory still says pending.
++    await other.reload();
++    expect(await other.markSending(1)).toMatchObject({ seq: 1, state: 'sending' });
++    expect(r.stored(1)?.state).toBe('pending');
++    r.replayer.start();
++    await flush();
++    expect(r.send.fn).toHaveBeenCalledTimes(1);
++    expect(r.send.last().item).toMatchObject({ seq: 2, recordId: 'r2' });
++    expect(r.stored(1)?.state).toBe('sending');
++  });
++
+   it('wakes on a queue change and on kick(), never sending two at once', async () => {
+     const r = await makeRig();
+     r.replayer.start();

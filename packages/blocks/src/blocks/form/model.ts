@@ -95,6 +95,7 @@ function fitted(field: ResolvedField, value: ScopeValue | undefined): StoredValu
         : undefined;
     case 'reference':
     case 'user':
+    case 'orgUnit':
       return typeof value === 'string' && UUID.test(value) ? value : undefined;
     default:
       return undefined;
@@ -202,13 +203,19 @@ export function isEmpty(value: StoredValue | null | undefined): boolean {
   );
 }
 
-/** Ids of the required fields that have no value; a boolean always has one. */
+/**
+ * Ids of the required fields that have no value; a boolean always has one. A numbered field
+ * (`autoNumber`) is never asked for: the record store gives its value (records.md §6.8).
+ */
 export function missingRequired(
   fields: readonly ListField[],
   valueOfField: (id: string) => StoredValue | null | undefined,
 ): string[] {
   return fields
-    .filter((f) => f.field.required && !f.field.readonly && f.field.type !== 'boolean')
+    .filter(
+      (f) =>
+        f.field.required && !f.field.readonly && f.field.type !== 'boolean' && !f.field.autoNumber,
+    )
     .filter((f) => isEmpty(valueOfField(f.ref)))
     .map((f) => f.ref);
 }

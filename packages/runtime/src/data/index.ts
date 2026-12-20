@@ -1,5 +1,24 @@
-export { clearRuntimeCache, createRuntimeQueryClient, POLL_MS } from './cache.ts';
+export {
+  clearRuntimeCache,
+  createRuntimeQueryClient,
+  FEED_ME_POLL_MS,
+  FRESH_MS,
+  feedPolling,
+  POLL_MS,
+  type RuntimeQueryClientOptions,
+  setFeedPolling,
+} from './cache.ts';
 export { RuntimeDataError, toDataError } from './errors.ts';
+export {
+  dependentsFromTypes,
+  type FeedAnswer,
+  type FeedListener,
+  type FeedTypeShape,
+  onFeed,
+  useFeedSubject,
+} from './feed.ts';
+export { COMPUTED_CHUNK, COMPUTED_STALE_MS, type FormulasApi } from './formulas.ts';
+export { browserTimeZone, PRINT_POLL_MS, PRINT_WAIT_MS, type PrintApi } from './print.ts';
 export {
   type RecordChanges,
   type RuntimeApi,
@@ -8,3 +27,13 @@ export {
   type RuntimeExtension,
   useRecordChanges,
 } from './RuntimeDataProvider.tsx';
+export { createReportsRuntime, type ReportsApi } from './reports.ts';
+export {
+  type CommentsApi,
+  TIMELINE_PAGE_DEFAULT,
+  TIMELINE_PAGE_MAX,
+  TIMELINE_PAGE_MIN,
+  type TimelinePage,
+  timelineLimit,
+} from './timeline.ts';
+export { expandView, type ViewExpandError, type ViewsSource } from './views.ts';

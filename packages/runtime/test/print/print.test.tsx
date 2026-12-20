@@ -237,4 +237,51 @@ describe('loadPrintContext', () => {
     expect(ctx.record(TYPE, record.id)).toEqual(record);
     expect(ctx.list?.({ typeId: TYPE })).toEqual([]);
   });
+
+  it('loads the labels of the records a multiReference field points to', async () => {
+    const RELATED = '0190a2c4-0000-7000-8000-000000000016';
+    const [a, b] = [row(8).id, row(9).id];
+    const base = itemType();
+    const withList = {
+      ...base,
+      fields: [
+        ...base.fields,
+        {
+          ...(base.fields[0] as (typeof base.fields)[number]),
+          id: RELATED,
+          key: 'x_related',
+          type: 'multiReference' as const,
+          name: { en: 'Related' },
+          order: 90,
+          targetTypeId: TYPE,
+        },
+      ],
+    };
+    const linked = { ...record, values: { ...record.values, [RELATED]: [a, b] } };
+    const api = {
+      records: {
+        list: vi.fn(async () => ({ rows: [] })),
+        get: vi.fn(async ({ id }: { id: string }) => (id === record.id ? linked : null)),
+        labels: vi.fn(async () => ({ [a]: 'Item 8' })),
+      },
+    };
+    const e = { ...env(detail, api), recordTypes: [withList] } as PrintEnv;
+    const ctx = await loadPrintContext(e);
+    expect(api.records.labels).toHaveBeenCalledTimes(1);
+    expect(api.records.labels).toHaveBeenCalledWith({ typeId: TYPE, ids: [a, b] });
+    expect(ctx.label(TYPE, a)).toBe('Item 8');
+    expect(ctx.label(TYPE, b)).toBeUndefined();
+
+    // More ids than one labels call takes (200) are asked for in batches.
+    const many = Array.from({ length: 250 }, (_, i) => row(100 + i).id);
+    api.records.get.mockImplementation(async ({ id }: { id: string }) =>
+      id === record.id ? { ...record, values: { ...record.values, [RELATED]: many } } : null,
+    );
+    api.records.labels.mockClear();
+    await loadPrintContext(e);
+    const sizes = api.records.labels.mock.calls.map(
+      (c) => (c as unknown as [{ ids: string[] }])[0].ids.length,
+    );
+    expect(sizes).toEqual([200, 50]);
+  });
 });

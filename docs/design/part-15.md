@@ -1297,3 +1297,193 @@ behaviour described here; if the behaviour is missing, it stops and reports.
   (section 6).
 - Webhook events `invoice.posted` and `invoice.paid` (T09E's registry) are not in this part; a
   small follow-up after T09E and T15I are merged adds them with one file each.
+
+## Country packs re-cut (9 December 2026)
+
+Owner decisions of 9 December 2026, afternoon, and its correction (`docs/DECISIONS.md`;
+`docs/REQUIREMENTS.md` section 7): tax codes and rates come only from the entity's country pack
+(`docs/design/part-14.md`, section "Country packs re-cut", P1 to P12) or, in the US, from the tax
+provider; a tenant never types a rate; there is no generic fallback; an entity in a country without a
+pack gets no invoicing (`no_country_pack`); the tax of a line is chosen by seller entity, buyer location
+and item type; US sales tax goes through a tax-provider adapter (Stripe Tax first, a fake in tests, no
+manual-rate fallback: an unavailable provider leaves the invoice a draft that a job retries). D11's
+"the rates are tenant data" is replaced by R1. The full track table is in
+`autobuild/designs/recut-country-packs.md`.
+
+| Track | Change | Needs (new) | Steps |
+| --- | --- | --- | ---: |
+| T15T | merged; unchanged (its `starter.ts` is removed by T15K, R1) | | 8 |
+| T15X, T15V | running; unchanged; they serve the Sweden pack (Peppol format, VIES, access point) | | 9, 9 |
+| T15K | re-scoped: "tax setup from the country pack" (R1) | T14E, T15T, T15V, T14K, T14S | 11 → 12 |
+| T15D | unchanged (period locks by date: fiscal years from any month already work) | | 17 |
+| T15I | the tax-engine seam and the `pack` engine; `requirePack` (R5) | + T15J | 19 → 20 |
+| T15S | legal mentions, locale and e-invoice format from the pack (R9) | | 15 → 16 |
+| T15W, T15Q | unchanged (T15U adds the `waiting_tax_provider` outcome to T15W's step if merged) | | 4, 3 |
+| T15J (new) | `determineSaleTax` and nexus arithmetic in `@erp/tax` (R2, R3) | none | 8 |
+| T15P (new) | the tax-provider adapter: Stripe Tax driver and fake (R4) | none | 8 |
+| T15U (new) | US sales tax on invoices: provider engine, waiting drafts, retry job, transactions (R5) | T15I, T15J, T15P, T14U | 14 |
+| T15N (new) | economic nexus per US state (R6) | T15U, T15K | 9 |
+| T15R (new) | sales tax due per jurisdiction (R6) | T15U | 6 |
+
+**R1. Tax setup from the pack (T15K).** Section 3.1 is replaced:
+
+- `1500_tax_entity_settings.sql`: `tenant.tax_entity_settings`: `tenant_id`, `legal_entity_id uuid not
+  null`, `pack_id text not null` (check `^[a-z]{2}$`), `offered_codes text[]` (null = every code of the
+  pack; else codes of the pack, checked in code), `default_sales_code text`, `default_purchase_code
+  text`, `exemption_options text[] not null default '{}'`, `version integer not null default 1`,
+  `updated_at timestamptz not null default now()`, `updated_by uuid`. Primary key `(tenant_id,
+  legal_entity_id)`. Default grants. No rate column anywhere.
+- `1501_tax_registrations.sql`: as 3.1 plus `region text` (check `region is null or region ~
+  '^[A-Z]{2}$'`), scheme check `in ('vat','oss','us_sales_tax')`, check `(scheme = 'us_sales_tax') =
+  (region is not null)`; unique `(tenant_id, legal_entity_id, country, coalesce(region, ''), scheme)`.
+- `1502_tax_vat_checks.sql`: as 3.1.
+- `tenant.tax_codes` and `tenant.tax_rates` are not built.
+
+`packages/server/src/finance/tax.ts`: `taxCodesAt(db, legalEntityId, day)` (the pack's codes through
+`taxCodesOn`, filtered by `offered_codes`; P4's shape), `taxFind(db, legalEntityId, day)` (P4's
+`findTaxCode`), `settingsOf`, `setSettings`, registration changes; the `tax` applier. Procedures
+(feature `finance.tax`):
+
+| Procedure | Who, effect | Input | Output |
+| --- | --- | --- | --- |
+| `finance.tax.codes.list` | member, read | `{ legalEntityId, day? }` | `{ packId, packVersion, codes: (TaxCodeInfo & { offered, providerRated, purchaseKind? })[] }` |
+| `finance.tax.settings.get` | member, read | `{ legalEntityId }` | the settings, or the pack defaults with `version: 0` |
+| `finance.tax.settings.set` | admin, change | `{ legalEntityId, expectedVersion, offeredCodes?, defaultSalesCode?, defaultPurchaseCode?, exemptionOptions? }` | the settings |
+| `finance.tax.registrations.list`, `.create`, `.update`, `.remove` | admin | the columns of `1501` | registrations |
+| `finance.vat.check`, `finance.vat.history` | as 4.5 | as 4.5 | as 4.5 |
+
+Refusals: `no_country_pack`, `entity_country_missing`, `pack_not_applied` (T14K), `unknown_code`,
+`unknown_exemption`, `scheme_not_in_pack`, `region_required`, `unknown_region`, `CONFLICT`
+`stale_version`. The `starter`, `installStarter`, `codes.create`, `codes.update`, `codes.setArchived` and
+`rates.*` procedures of 4.5 are not built. T15KS06 removes `packages/tax/src/starter.ts` (the data now
+lives in the Sweden pack and the EU layer) with a `docs/DECISIONS.md` line. K1 cases 1 to 3 of section 5
+become: settings and registrations of tenant A unseen by B; a VAT check of A unseen by B; the applier
+writes only in the caller's transaction. Frozen clause: tenancy.md §1.4 for `tax_vat_checks` only.
+
+**R2. One determination for every regime (T15J).** In `@erp/tax` (`src/sale.ts`):
+
+```ts
+interface SaleTaxInput {
+  seller: { country: string; regime: 'eu_vat' | 'us_sales_tax';
+            registrations: { country: string; region?: string | null; scheme: 'vat' | 'oss' | 'us_sales_tax' }[] };
+  buyer: { country: string | null; region: string | null; postalCode: string | null;
+           vatNumber: string | null; vatValid: boolean | null };
+  item: { supply: 'goods' | 'services'; taxClass: string | null; regionHasSalesTax?: boolean };
+  chosen: TaxCodeInfo;                       // the line's or the product's code, else the pack default
+  find: DetermineInput['find'];
+}
+type SaleTaxResult =
+  | { ok: true; engine: 'pack'; code: TaxCodeInfo; reason: DetermineReason }
+  | { ok: true; engine: 'provider'; jurisdiction: { country: 'US'; region: string; postalCode: string | null }; taxClass: string | null; reason: 'us_destination' }
+  | { ok: true; engine: 'none'; code: TaxCodeInfo | null; reason: 'us_export' | 'us_no_sales_tax' | 'us_not_registered' }
+  | { ok: false; issue: DetermineIssue | 'buyer_region_required' | 'regime_not_supported' };
+```
+
+`eu_vat` delegates to `determineTax` unchanged. `us_sales_tax`: buyer outside `US` → `us_export`
+(`find('US', { category: 'O' })`); no region → `buyer_region_required`; `regionHasSalesTax === false` →
+`us_no_sales_tax`; no `us_sales_tax` registration for the region valid now → `us_not_registered`; else
+`provider`. Item type: `supply` plus the pack's `taxClass` (whose provider tax code the engine sends).
+Rejected: putting the US branches into `determineTax` (T15T's tested contract would change).
+
+**R3. Nexus arithmetic (T15J).** `nexusPeriod(rule, day)` → ranges: `current_or_previous_calendar_year`
+→ the current year up to `day` and the whole previous year; `previous_calendar_year` → the previous
+year; `rolling_12_months` → the twelve months ending on `day`; `previous_four_quarters` → the four
+calendar quarters before the quarter of `day`. `nexusStatus(rule, totals[])` → `{ reached, range }`:
+reached when, in any range, sales ≥ `salesThreshold` (when set) `combine` transactions ≥
+`transactionThreshold` (when set).
+
+**R4. The tax-provider adapter (T15P).** `packages/server/src/adapters/tax-provider.ts`:
+
+```ts
+interface TaxProvider {
+  provider: 'stripe_tax' | 'fake';
+  calculate(account: string, req: TaxCalcRequest): Promise<TaxCalcAnswer>;
+  recordTransaction(account: string, r: { calculationId: string; reference: string }): Promise<{ ok: true; transactionId: string } | TaxProviderFailure>;
+  reverseTransaction(account: string, r: { transactionId: string; reference: string; lines?: { reference: string; amount: number }[] }): Promise<{ ok: true; transactionId: string } | TaxProviderFailure>;
+}
+interface TaxCalcRequest { currency: string; taxDate: string;
+  customer: { line1: string; city: string; region: string; postalCode: string; country: string; exempt: boolean };
+  lines: { reference: string; amount: number; quantity: string; taxCode: string }[] }
+type TaxCalcAnswer = { ok: true; calculationId: string; expiresAt: string; totalTax: number;
+    lines: { reference: string; tax: number; breakdown: { level: 'country' | 'state' | 'county' | 'city' | 'district';
+      country: string; region: string | null; name: string; code: string | null; rate: string; taxable: number; tax: number; reason: string | null }[] }[] }
+  | TaxProviderFailure;
+type TaxProviderFailure = { ok: false; kind: 'unavailable' | 'invalid_address' | 'not_registered' | 'rejected'; detail: string };
+```
+
+The account is the tenant's connected Stripe account (`acct_…`, `Stripe-Account` header), because Stripe
+Tax computes only where that account is registered. Choice: `TAX_PROVIDER` (`stripe` | `fake`), fail-safe
+fake only in development and test; `STRIPE_TAX_API_KEY` (the platform's key, used with the header).
+Rejected: the platform's own account without the header (wrong registrations); the `stripe` npm package
+(three form posts do not need it; the gate and the fake stay simple).
+
+**R5. The tax-engine seam, the provider engine and waiting drafts (T15I, T15U).**
+`packages/server/src/invoicing/tax-engine.ts` (T15I): `interface TaxEngine { name: 'pack' | 'provider';
+compute(ctx, doc, opts: { quote: boolean }): Promise<EngineResult> }` where `EngineResult` is `{ ok: true;
+lines: { lineId; taxCode; category; rate; reason }[]; rows: TaxRow[] }` or `{ ok: false; issues }` or
+`{ ok: false; waiting: true; detail }`; `defineTaxEngine`, `taxEngineFor(pack)` (`tax_engine_missing`).
+T15I builds `pack` (EU). T15U builds `provider`, its tables and jobs:
+
+- `1540_invoicing_us_tax.sql`: `rt_invoice` + `buyer_line1`, `buyer_city`, `buyer_region`,
+  `buyer_postal_code` (text, user columns copied at posting as D16), `tax_state text not null default
+  'none'` (operational; check in `('none','waiting','failed')`), `tax_calculation_ref text`,
+  `tax_transaction_ref text` (system); `rt_invoice_tax` + `jurisdiction_level` (check in
+  `('country','state','county','city','district')`), `jurisdiction_region`, `jurisdiction_name`,
+  `jurisdiction_code`, `taxability_reason` (system text). The two guard triggers are dropped and created
+  again with the new column lists in the same migration (additive in effect: no data changes).
+- `1541_invoicing_tax_waits.sql`: `tenant.invoicing_tax_waits`: `tenant_id`, `id`, `document_id uuid not
+  null`, `legal_entity_id uuid not null`, `requested_by uuid not null`, `command_id uuid not null`,
+  `state text not null` (check in `('waiting','done','failed')`), `attempts integer not null default 0`,
+  `next_attempt_at timestamptz not null`, `last_issue text not null default ''`, `created_at`,
+  `updated_at`. Primary key `(tenant_id, id)`; unique `(tenant_id, document_id) where state =
+  'waiting'`; index `(tenant_id, state, next_attempt_at)`. Grants `SELECT, INSERT, UPDATE`.
+- `1542_tax_provider_accounts.sql`: `tenant.tax_provider_accounts`: `tenant_id`, `legal_entity_id`,
+  `provider text not null` (check `'stripe_tax'`), `account_ref text not null` (check
+  `^acct_[A-Za-z0-9]{8,64}$`), `version`, `updated_at`, `updated_by`. Primary key `(tenant_id,
+  legal_entity_id)`. Default grants.
+
+Posting a provider invoice: checks of T15I, then `determineSaleTax` per line, then one `calculate` call
+outside the transaction (lines `provider` only), then the posting transaction with the answer (refusing
+a calculation past `expiresAt`). `unavailable` → the draft stays, `tax_state = 'waiting'`, a wait row,
+answer `{ status: 'waiting_tax_provider' }`. Job `invoicing.taxRetry` (schedule 300 s) posts due waits as
+`requested_by` (permissions.md §6.1 and §6.2: the job uses the requester's store; the action `post`
+rechecked), backoff 5 min × 2ⁿ up to 6 h, 48 attempts, then `failed` and event `invoicing.tax.failed`.
+Job `invoicing.taxRecord` records the transaction after posting and reverses it for a credit note.
+Rejected: posting with the last known rate (owner: never a guessed rate); a manual rate (owner).
+
+**R6. Nexus tracking and the sales-tax-due report (T15N, T15R).** `1545_tax_nexus_alerts.sql`:
+`tenant.tax_nexus_alerts` (`tenant_id`, `id`, `legal_entity_id`, `region`, `reached_on date`,
+`period_from date`, `period_to date`, `pack_version text`, `notified_at`, `acknowledged_at`,
+`acknowledged_by`, `created_at`; unique `(tenant_id, legal_entity_id, region, period_from)`; grants
+`SELECT, INSERT, UPDATE`). No amount is stored: figures are computed through the caller's store each
+time (`CLAUDE.md`, copies of record data). `finance.nexus.list`, `finance.nexus.acknowledge`; schedule
+`finance.nexus.check` daily. `finance.salesTax.due` sums `rt_invoice_tax` rows by jurisdiction
+(posted invoices plus, posted credit notes minus, by issue date) through the caller's store; the ledger
+keeps one sales-tax account per pack code, so jurisdictions come from the tax rows.
+
+**R7. Isolation and permissions.** New tenant tables (`tax_entity_settings`, `invoicing_tax_waits`,
+`tax_provider_accounts`, `tax_nexus_alerts`) protected and covered by K1; jobs `invoicing.taxRetry`,
+`invoicing.taxRecord`, `finance.nexus.check` each get a K1 case (they read and write one tenant per
+delivery, through `getTenantDb`); the retry posts as the stored requester only after checking the
+requester is still a member with the action `post` (Fable review); K2: `finance.taxProvider.*`,
+`finance.tax.settings.set`, `finance.tax.registrations.*`, `finance.nexus.acknowledge` need
+`customize`. The adapter receives the account id and figures, never a tenant id, and logs neither.
+
+**R8. Stand-ins and `docs/HUMAN_TODO.md` lines.** The build uses the fake provider only. Lines: (T15P)
+the Stripe Tax key `STRIPE_TAX_API_KEY`, Stripe Tax enabled on the platform account, Stripe Connect for
+tenants' accounts (onboarding is a later track with mockups), and the live check `TAX_PROVIDER=stripe
+pnpm test:live tax-provider` (the script the step adds, skipped without the key); the request and answer
+shapes of R4 checked against Stripe's API reference; (T15U) each US tenant registers in Stripe for the
+states where it holds a `us_sales_tax` registration. The T15T starter-rate line is replaced by T14S's
+pack-source line.
+
+**R9. Issuing from the pack (T15S).** The render reads `legalMentions(pack, facts)`, formats with the
+pack's locale, embeds the e-invoice only when `einvoice.default` is set, and refuses Peppol otherwise
+(`no_einvoice_format`); a required seller field of the pack that is empty is a strict refusal.
+
+**R10. Interfaces and corrections.** Section 10 "Tax" now reads: `taxCodesAt(db, legalEntityId, day)`,
+`taxFind`, `tenant.tax_entity_settings`, `tenant.tax_registrations` (with `region`), `checkVatNumber`;
+`determineSaleTax`, `nexusPeriod`, `nexusStatus` from `@erp/tax`; `taxProviderAdapter()`;
+`defineTaxEngine`. Purchase documents (part 17) read pack codes with `purchaseKind`. The note "a North
+American tax provider later" is done by T15P and T15U. `autobuild/tracks.json` (chain session): T15K
+needs T14K; T15I needs T15J; new tracks T15J, T15P, T15U, T15N, T15R (part 15, priority 2, prepared).

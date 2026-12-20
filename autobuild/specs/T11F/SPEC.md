@@ -229,3 +229,11 @@ Order: T11FS02 and T11FS03 need T11FS01 (T11FS02 may run beside T11FS01); T11FS0
 T11FS02 and T11FS03; T11FS05 needs T11FS04; T11FS06 needs T11FS02 and T11FS03; T11FS07 needs
 T11FS06; T11FS08 needs T11FS02 and T11FS03; T11FS09 needs T11FS04 to T11FS08; T11FS10 needs
 T11FS09; T11FS11 to T11FS13 come after every build step.
+
+## Note from the inbox design (10 December 2026, chain session)
+
+`platform.inbox_routes` rows (TINB) must be released when a tenant is deleted.
+
+## Notes from TRST1 "Restore one tenant" (10 December 2026, chain session; docs/design/part-38.md)
+
+`tenants.delete` refuses while a restore is open. Reuse TRST1's `snapshotTenantDb` (an override object) and its Neon restore source; add a guard for T11F's own open operations; keep skipping `tenant.restore_stage` in exports. Classify every new tenant table in TRST1's `TENANT_TABLES` manifest (its coverage tests fail otherwise).

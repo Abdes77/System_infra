@@ -1,0 +1,345 @@
+// What other parts add to a tenant restore, and the guards of its check phase
+// (docs/design/part-38.md §2.10 to §2.12, §10; track TRST1):
+// - `registerRestoreGuard(name, check)`: a guard that may refuse a run at the check phase (T11F
+//   adds "an open deletion or export");
+// - `registerRestoreReplay({ name, run })`: a hook the swap runs inside its transaction after the
+//   rows are loaded and the built-in step `config.republish` has run (T12I registers
+//   `privacy.erasures`);
+// - `registerRestoreExcludedUsers(provider)`: users the auth phase never adds back;
+// - `REPLAY_REQUIRED`: a live table that needs a hook of that name, else the run is refused.
+// Each register function answers a function that removes what it registered.
+//
+// The built-in guards: `tenant_absent_at` (the snapshot has no `platform.tenants` row of the
+// tenant), `online_step_since:<id>` (an online step done live but not in the snapshot, in the
+// platform database or the tenant's), `changed_since:<table>` (a `guard` table whose tenant rows
+// differ between live and snapshot), `records_copying` and `changed_since:storage_state` by
+// layout (the record layout of design part-02 2.15, below) and `replay_missing:<name>`. The
+// engine's check phase adds `no_owner_after` (access.ts, TRST1S07).
+// Guards answer codes only.
+import type { Row, SqlRunner, TenantDb, TenantTableInfo, TenantWriteTx } from '@erp/db';
+import { REFUSAL_CODE } from './errors.ts';
+
+/** What a guard reads: the tenant and the run, live and in the snapshot, all read only. */
+export interface RestoreGuardContext {
+  runId: string;
+  tenantId: string;
+  at: Date;
+  dryRun: boolean;
+  /** The tenant's database id (`main`, ...). */
+  databaseId: string;
+  /** The tenant's live data (`getTenantDb(tenantId, 'admin')`). */
+  live: TenantDb;
+  /** The live platform database, admin role. */
+  livePlatform: SqlRunner;
+  /** The tenant's data in the snapshot (`snapshotTenantDb`). */
+  snapshot: TenantDb;
+  /** The platform database in the snapshot (`snapshotPlatformDb`). */
+  snapshotPlatform: SqlRunner;
+  /** The restore manifest the run uses (`TENANT_TABLES` unless a test gives another). */
+  manifest: Readonly<Record<string, TenantTableInfo>>;
+}
+
+/** A guard: no refusal (null, undefined or an empty list), or one or more refusal codes. */
+export type RestoreGuardCheck = (
+  ctx: RestoreGuardContext,
+) => Promise<string | readonly string[] | null | undefined>;
+
+/** What a replay hook is given besides the swap's transaction. */
+export interface RestoreReplayContext {
+  runId: string;
+  tenantId: string;
+  /** The restore point. */
+  at: Date;
+}
+
+export interface RestoreReplayHook {
+  name: string;
+  /** Runs inside the swap's transaction; a throw rolls the whole swap back. */
+  run(tx: TenantWriteTx, ctx: RestoreReplayContext): Promise<void>;
+}
+
+/** What an excluded-users provider is given: the tenant's live data, read only. */
+export interface RestoreExcludedUsersContext {
+  runId: string;
+  tenantId: string;
+  live: TenantDb;
+}
+
+/** Names user ids the auth phase never adds back to the tenant. */
+export type RestoreExcludedUsersProvider = (
+  ctx: RestoreExcludedUsersContext,
+) => Promise<Iterable<string>>;
+
+/**
+ * The replay step built into the swap (swap.ts): the restored configuration is published again as
+ * a new version above the live one. Its name cannot be registered.
+ */
+export const CONFIG_REPUBLISH = 'config.republish';
+/** The names of the swap's built-in replay steps. */
+const BUILT_IN_REPLAYS: ReadonlySet<string> = new Set([CONFIG_REPUBLISH]);
+
+/** A live table of schema `tenant` that needs the replay hook of that name (design 2.10). */
+export const REPLAY_REQUIRED: Readonly<Record<string, string>> = Object.freeze({
+  erasures: 'privacy.erasures',
+});
+
+const NAME = /^[a-z][a-z0-9_]*(?:[.:-][a-z0-9_]+)*$/;
+const TABLE = /^[a-z_][a-z0-9_]{0,62}$/;
+
+const guards = new Map<string, RestoreGuardCheck>();
+const replays = new Map<string, RestoreReplayHook>();
+const excludedUsers = new Set<{ provider: RestoreExcludedUsersProvider }>();
+
+function checkName(fn: string, name: unknown): string {
+  if (typeof name !== 'string' || !NAME.test(name) || name.length > 100) {
+    throw new TypeError(`${fn}: the name must be lower-case words joined by ".", ":", "-" or "_"`);
+  }
+  return name;
+}
+
+/** Adds a guard of the check phase; a name is registered once. */
+export function registerRestoreGuard(name: string, check: RestoreGuardCheck): () => void {
+  const key = checkName('registerRestoreGuard', name);
+  if (typeof check !== 'function') throw new TypeError('registerRestoreGuard: check is a function');
+  if (guards.has(key)) throw new Error(`registerRestoreGuard: "${key}" is already registered`);
+  guards.set(key, check);
+  return () => {
+    if (guards.get(key) === check) guards.delete(key);
+  };
+}
+
+/** Adds a replay hook of the swap; a name is registered once. */
+export function registerRestoreReplay(hook: RestoreReplayHook): () => void {
+  const key = checkName('registerRestoreReplay', hook?.name);
+  if (typeof hook.run !== 'function')
+    throw new TypeError('registerRestoreReplay: run is a function');
+  if (replays.has(key) || BUILT_IN_REPLAYS.has(key)) {
+    throw new Error(`registerRestoreReplay: "${key}" is already registered`);
+  }
+  replays.set(key, hook);
+  return () => {
+    if (replays.get(key) === hook) replays.delete(key);
+  };
+}
+
+/** Adds a provider of users the auth phase never adds back. */
+export function registerRestoreExcludedUsers(provider: RestoreExcludedUsersProvider): () => void {
+  if (typeof provider !== 'function') {
+    throw new TypeError('registerRestoreExcludedUsers: the provider is a function');
+  }
+  const entry = { provider };
+  excludedUsers.add(entry);
+  return () => {
+    excludedUsers.delete(entry);
+  };
+}
+
+/** The replay hooks in the order they were registered. */
+export function restoreReplays(): RestoreReplayHook[] {
+  return [...replays.values()];
+}
+
+/** The excluded-users providers in the order they were registered. */
+export function restoreExcludedUsersProviders(): RestoreExcludedUsersProvider[] {
+  return [...excludedUsers].map((e) => e.provider);
+}
+
+/** The registered guards by name, in the order they were registered. */
+export function restoreGuards(): [string, RestoreGuardCheck][] {
+  return [...guards.entries()];
+}
+
+// ---- the built-in guards ----
+
+/** What `checkRestoreGuards` reads besides the context; tests give their own. */
+export interface RestoreGuardOptions {
+  /** Table to hook name; `REPLAY_REQUIRED` unless given. */
+  replayRequired?: Readonly<Record<string, string>>;
+  /** The schema of the bookkeeping tables (`meta`); tests give a scratch schema. */
+  metaSchema?: string;
+}
+
+type Query = (text: string, params?: readonly unknown[]) => Promise<Row[]>;
+
+const onTenant =
+  (db: TenantDb): ((fn: (q: Query) => Promise<unknown>) => Promise<unknown>) =>
+  (fn) =>
+    db.read(async (tx) => {
+      // Times inside `to_jsonb` are written in the session's zone: the same zone on both sides.
+      await tx.query(`select set_config('TimeZone', 'UTC', true)`);
+      return fn((text, params) => tx.query(text, params ?? []));
+    });
+
+const MISSING_RELATION = new Set(['42P01', '3F000']);
+
+/** The ids of the online steps `done` in one database; empty when it has no such table. */
+async function doneSteps(query: Query, schema: string): Promise<Set<string>> {
+  try {
+    const rows = await query(`select id from "${schema}".online_steps where status = 'done'`);
+    return new Set(rows.map((r) => String(r.id)));
+  } catch (error) {
+    if (MISSING_RELATION.has(String((error as { code?: unknown }).code))) return new Set();
+    throw error;
+  }
+}
+
+/** The columns of `tenant.<table>` in order, or null when the table is not there. */
+async function columnsOf(query: Query, table: string): Promise<string[] | null> {
+  const rows = await query(
+    `select a.attname::text as name, c.oid is not null as present
+       from (select to_regclass(format('tenant.%I', $1::text)) as oid) c
+       left join pg_catalog.pg_attribute a
+         on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+      order by a.attnum`,
+    [table],
+  );
+  if (rows.length === 0 || rows[0]?.present !== true) return null;
+  return rows.filter((r) => typeof r.name === 'string').map((r) => String(r.name));
+}
+
+/** The number of the tenant's rows of a table and one hash of them all, `leaveOut` columns aside. */
+async function fingerprint(
+  query: Query,
+  table: string,
+  tenantId: string,
+  leaveOut: readonly string[],
+): Promise<string> {
+  const [row] = await query(
+    `select count(*)::int as n, coalesce(md5(string_agg(h, '' order by h)), '') as h
+       from (select md5((to_jsonb(t) - $2::text[])::text) as h
+               from tenant."${table}" t where t.tenant_id = $1::uuid) s`,
+    [tenantId, [...leaveOut]],
+  );
+  return `${Number(row?.n ?? 0)}:${String(row?.h ?? '')}`;
+}
+
+/** Whether the tenant's rows of a `guard` table differ between live and snapshot. */
+async function guardTableChanged(ctx: RestoreGuardContext, table: string): Promise<boolean> {
+  const before = (await onTenant(ctx.snapshot)(async (snap) => {
+    const columns = await columnsOf(snap, table);
+    return columns === null
+      ? { columns: null, print: '0:' }
+      : { columns, print: await fingerprint(snap, table, ctx.tenantId, []) };
+  })) as { columns: string[] | null; print: string };
+  return (await onTenant(ctx.live)(async (live) => {
+    const liveColumns = await columnsOf(live, table);
+    if (liveColumns === null) return false;
+    // Columns added since the restore point are left out of the live rows: the snapshot's rows
+    // have only the columns it knew. A table the snapshot did not have counts as empty there.
+    const known = new Set(before.columns ?? liveColumns);
+    const newer = liveColumns.filter((c) => !known.has(c));
+    return (await fingerprint(live, table, ctx.tenantId, newer)) !== before.print;
+  })) as boolean;
+}
+
+/** The refusal of a run whose tenant's records are being moved to the split table. */
+export const RECORDS_COPYING = 'records_copying';
+
+/** The record layout of the tenant a transaction reads (`legacy`, `copying` or `split`). */
+export const recordLayoutOf = (db: TenantDb): Promise<string> =>
+  db.read(async (tx) => tx.storage.records);
+
+/** The refusals of the record layout guard for a live and a snapshot layout, in order. */
+export function layoutRefusals(now: string, then: string): string[] {
+  const out: string[] = [];
+  if (now !== then) out.push('changed_since:storage_state');
+  if (now === 'copying' || then === 'copying') out.push(RECORDS_COPYING);
+  return out;
+}
+
+/**
+ * The record layout guard (design part-02 2.15; TRST1 merge review). `records_copying`: the
+ * tenant's records are being moved to the split table, live or in the snapshot. The ids the copy
+ * engine still has to copy again are its working rows (`records_copy_dirty`, `transient`, never
+ * restored): a swap would leave the snapshot's old and new record tables apart with nothing noting
+ * where (a record deleted before the point but not yet removed from the new table would come back
+ * at the flip). `changed_since:storage_state`: the layout of the tenant differs between live and
+ * snapshot although its `storage_state` rows may not (a tenant without a row follows the default
+ * of its database). The swap checks both again under the tenant's lock (swap.ts).
+ */
+export async function recordLayoutRefusals(live: TenantDb, snapshot: TenantDb): Promise<string[]> {
+  return layoutRefusals(await recordLayoutOf(live), await recordLayoutOf(snapshot));
+}
+
+/**
+ * The refusals of the check phase, in order: the built-in guards, then the registered ones. Empty
+ * when the run may go on. A registered guard that answers something other than codes refuses
+ * with `internal`.
+ */
+export async function checkRestoreGuards(
+  ctx: RestoreGuardContext,
+  opts: RestoreGuardOptions = {},
+): Promise<string[]> {
+  const refusals: string[] = [];
+  const add = (code: string) => {
+    if (!refusals.includes(code)) refusals.push(code);
+  };
+
+  // tenant_absent_at: the tenant did not exist at the restore point.
+  const present = await ctx.snapshotPlatform.query(
+    'select 1 as one from platform.tenants where id = $1::uuid',
+    [ctx.tenantId],
+  );
+  if (present.length === 0) add('tenant_absent_at');
+
+  // online_step_since:<id>: done live, not done in the snapshot, per database.
+  const schema = opts.metaSchema ?? 'meta';
+  if (!TABLE.test(schema)) throw new TypeError('checkRestoreGuards: the meta schema is not a name');
+  const tenantSteps = (db: TenantDb) =>
+    onTenant(db)((q) => doneSteps(q, schema)) as Promise<Set<string>>;
+  const pairs: [Set<string>, Set<string>][] = [
+    [
+      await doneSteps((t, p) => ctx.livePlatform.query(t, p), schema),
+      await doneSteps((t, p) => ctx.snapshotPlatform.query(t, p), schema),
+    ],
+    [await tenantSteps(ctx.live), await tenantSteps(ctx.snapshot)],
+  ];
+  const since = new Set<string>();
+  for (const [live, snap] of pairs) for (const id of live) if (!snap.has(id)) since.add(id);
+  for (const id of [...since].sort()) {
+    const code = `online_step_since:${id}`;
+    add(REFUSAL_CODE.test(code) ? code : 'online_step_since');
+  }
+
+  // changed_since:<table>: a legally fixed table whose rows differ.
+  for (const [table, info] of Object.entries(ctx.manifest).sort(([a], [b]) => a.localeCompare(b))) {
+    if (info.restore !== 'guard') continue;
+    if (!TABLE.test(table)) throw new TypeError(`checkRestoreGuards: "${table}" is not a name`);
+    if (await guardTableChanged(ctx, table)) add(`changed_since:${table}`);
+  }
+
+  // records_copying, changed_since:storage_state: the record layout, live and in the snapshot.
+  for (const code of await recordLayoutRefusals(ctx.live, ctx.snapshot)) add(code);
+
+  // replay_missing:<name>: a table that needs a hook is there live, the hook is not registered.
+  const required = opts.replayRequired ?? REPLAY_REQUIRED;
+  for (const [table, hook] of Object.entries(required)) {
+    if (!TABLE.test(table)) throw new TypeError(`checkRestoreGuards: "${table}" is not a name`);
+    if (replays.has(hook) || BUILT_IN_REPLAYS.has(hook)) continue;
+    const there = (await onTenant(ctx.live)(async (q) => {
+      const [row] = await q(
+        `select to_regclass(format('tenant.%I', $1::text)) is not null as present`,
+        [table],
+      );
+      return row?.present === true;
+    })) as boolean;
+    if (there)
+      add(
+        REFUSAL_CODE.test(`replay_missing:${hook}`) ? `replay_missing:${hook}` : 'replay_missing',
+      );
+  }
+
+  // The registered guards.
+  for (const [, check] of restoreGuards()) {
+    const answer = await check(ctx);
+    if (answer === null || answer === undefined) continue;
+    const codes = typeof answer === 'string' ? [answer] : answer;
+    if (!Array.isArray(codes)) {
+      add('internal');
+      continue;
+    }
+    for (const code of codes)
+      add(typeof code === 'string' && REFUSAL_CODE.test(code) ? code : 'internal');
+  }
+  return refusals;
+}

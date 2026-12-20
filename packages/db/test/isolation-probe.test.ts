@@ -2,12 +2,19 @@
 // defect for any role; then every defect kind is planted in a scratch schema `tenant_selftest`
 // and with scratch roles, and each is reported with its code and where. After every probe no
 // pooled connection keeps a tenant setting and the planted objects are unchanged.
+//
+// What the file reads is the cluster's, so two things are kept out of it (TFX1S05): a second
+// run of this same file (another `pnpm test` on the cluster) waits for this one to end, as the
+// clean databases are only clean without the other's planted schema; and the snapshot compares
+// the roles this run owns (the app roles of `pnpm db:setup` and the scratch roles of PREFIX), not
+// every `erp_*` role, since other files make and drop roles of their own (tools/backup/test).
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DbRole } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
 import { type IsolationProbeOptions, type IsolationReport, probeIsolation } from '../src/index.ts';
 import { poolProbe, tenantDatabases, unsafeDbEnv, withConn } from '../src/testing.ts';
+import { SCRATCH_TIMEOUT_MS, scratchDatabases } from './dated/scratch.ts';
 
 const SCHEMA = 'tenant_selftest';
 const ROLES: DbRole[] = ['admin', 'client', 'migrator'];
@@ -26,8 +33,18 @@ const scratch = {
   owner: `${PREFIX}owner`,
   client: `${PREFIX}client`,
 };
+/** The app roles `pnpm db:setup` makes (tools/db/lib.mjs): the ones the snapshot compares. */
+const SETUP_ROLES = ['erp_admin', 'erp_client', 'erp_dispatch', 'erp_migrator'];
+const SNAPSHOT_ROLES = `(r.rolname in (${SETUP_ROLES.map((n) => `'${n}'`).join(', ')})
+  or left(r.rolname, ${PREFIX.length}) = '${PREFIX}')`;
+/** Held from the first hook to the last: a second run of this file waits for it to be released. */
+const FILE_LOCK = `hashtextextended('packages/db/test/isolation-probe.test.ts', 0)`;
 const POLICY = `tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid`;
 const LEAKY_ROW = { tenantId: newId(), id: newId() };
+// T11AS09: the grants of tenancy §1.5 on the objects of part 11 are planted for the real client
+// role, so on a scratch database of its own (a copy of the global setup's template), never on the
+// shared test databases, whose grants other files read at the same time.
+const scratchDbs = scratchDatabases('erp_isoprobe_t11a_');
 
 /** One statement per call as the local superuser, on one tenant database of this run. */
 async function asSuperuser<T = Record<string, unknown>>(databaseId: string, statements: string[]) {
@@ -88,9 +105,12 @@ async function snapshot(): Promise<Snapshot> {
          (select count(*)::int from pg_roles where left(rolname, ${PREFIX.length}) = '${PREFIX}') as roles,
          (select count(*)::int from pg_auth_members m join pg_roles r on r.oid = m.member
            where left(r.rolname, ${PREFIX.length}) = '${PREFIX}') as memberships,
-         (select count(*)::int from pg_db_role_setting) as role_settings,
+         (select count(*)::int from pg_db_role_setting s
+           where s.setdatabase in (0, (select oid from pg_database where datname = current_database()))
+             and (s.setrole = 0 or s.setrole in (select r.oid from pg_roles r where ${SNAPSHOT_ROLES})))
+           as role_settings,
          (select string_agg(r.rolname || r.rolbypassrls || r.rolsuper, ',' order by r.rolname)
-            from pg_roles r where r.rolname ~ '^erp_') as app_roles`,
+            from pg_roles r where r.rolname ~ '^erp_' and ${SNAPSHOT_ROLES}) as app_roles`,
     ]);
     const relations = Number((catalog as { relations?: number } | undefined)?.relations ?? 0);
     const [rows = []] =
@@ -145,12 +165,28 @@ const pairs = (report: IsolationReport, id: string): string[] =>
     .map((d) => `${d.code} ${d.relation ?? '-'} ${d.role ?? '-'}`)
     .sort();
 
+/** The connection that holds FILE_LOCK for as long as this file runs. */
+let lockHolder: postgres.Sql | undefined;
+/** Set once FILE_LOCK is held: until then the scratch objects are another run's, not this one's. */
+let locked = false;
+
 beforeAll(async () => {
+  const env = unsafeDbEnv('superuser');
+  lockHolder = postgres(env.CLIENT_TENANT_DATABASE_URL ?? '', { max: 1, onnotice: () => {} });
+  // Waits until a run of this file elsewhere on the cluster has dropped its scratch objects.
+  await lockHolder.unsafe(`select pg_advisory_lock(${FILE_LOCK})`);
+  locked = true;
   await dropScratch();
   before = await snapshot();
 });
 afterAll(async () => {
-  await dropScratch();
+  // A run whose wait for the lock failed must not drop the scratch objects of the run holding it.
+  try {
+    if (locked) await dropScratch();
+  } finally {
+    if (locked) await lockHolder?.unsafe(`select pg_advisory_unlock(${FILE_LOCK})`);
+    await lockHolder?.end({ timeout: 5 });
+  }
 });
 
 describe('probeIsolation on the clean test databases (runs before anything is planted)', () => {
@@ -313,4 +349,85 @@ describe('probeIsolation reports each planted defect', () => {
     });
     expect(report.ok).toBe(true);
   });
+});
+
+describe('probeIsolation reports the grants tenancy §1.5 forbids on the objects of part 11 (T11A)', () => {
+  it(
+    'reports more than INSERT on tenant.audit_log_v2, any grant in schema tenant_time and anything but SELECT on lifecycle.settings to erp_client; a clean copy gives no defect',
+    async () => {
+      const db = await scratchDbs.createMigrated();
+      const opts: IsolationProbeOptions = { role: 'migrator', env: db.env, databaseIds: ['main'] };
+      const clean = await probeIsolation(opts);
+      expect(clean.databases.map((d) => d.defects)).toEqual([[]]);
+      expect(clean.databases[0]?.relations).toBeGreaterThan(70);
+      expect(clean.ok).toBe(true);
+
+      const dayPart = db.psql(
+        `select c.oid::regclass::text from pg_inherits i join pg_class c on c.oid = i.inhrelid
+          where i.inhparent = 'tenant.outbox_v2'::regclass and c.relname like 'outbox\\_v2\\_d%'
+          order by 1 limit 1`,
+      );
+      expect(dayPart).toMatch(/^tenant_time\.outbox_v2_d\d{8}$/);
+      // What the contract allows (INSERT on audit_log_v2, SELECT on lifecycle.settings) is held
+      // already and stays unreported; each grant below breaks one clause of §1.5.
+      for (const statement of [
+        'grant select, update on tenant.audit_log_v2 to erp_client',
+        'grant usage on schema tenant_time to erp_client',
+        'grant select on tenant_time.audit_log_v2_default to erp_client',
+        `grant delete on ${dayPart} to erp_client`,
+        'grant insert, update on lifecycle.settings to erp_client',
+      ]) {
+        db.psql(statement);
+      }
+      const report = await probeIsolation(opts);
+      expect(report.ok).toBe(false);
+      const found = (report.databases[0]?.defects ?? []).map((d) => ({
+        code: d.code,
+        relation: d.relation,
+        role: d.role,
+        rule: d.detail.replace(/^.*tenancy §1\.5 says /, ''),
+        what: d.detail.replace(/^Role erp_client holds (\w+) on (.+?), and .*$/, '$1 $2'),
+      }));
+      const want = (what: string, relation: string, rule: string) => ({
+        code: 'client_privilege',
+        relation,
+        role: 'erp_client',
+        rule: `${rule}.`,
+        what,
+      });
+      const sortKey = (d: { what: string }) => d.what;
+      expect(found.sort((x, y) => sortKey(x).localeCompare(sortKey(y)))).toEqual(
+        [
+          want(
+            'SELECT tenant.audit_log_v2',
+            'tenant.audit_log_v2',
+            'nothing but INSERT on tenant.audit_log_v2',
+          ),
+          want(
+            'UPDATE tenant.audit_log_v2',
+            'tenant.audit_log_v2',
+            'nothing but INSERT on tenant.audit_log_v2',
+          ),
+          want('USAGE schema tenant_time', 'tenant_time', 'nothing in schema tenant_time'),
+          want(
+            'SELECT tenant_time.audit_log_v2_default',
+            'tenant_time.audit_log_v2_default',
+            'nothing in schema tenant_time',
+          ),
+          want(`DELETE ${dayPart}`, dayPart, 'nothing in schema tenant_time'),
+          want(
+            'INSERT lifecycle.settings',
+            'lifecycle.settings',
+            'nothing but SELECT on lifecycle.settings',
+          ),
+          want(
+            'UPDATE lifecycle.settings',
+            'lifecycle.settings',
+            'nothing but SELECT on lifecycle.settings',
+          ),
+        ].sort((x, y) => sortKey(x).localeCompare(sortKey(y))),
+      );
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
 });

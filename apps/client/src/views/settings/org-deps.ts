@@ -5,7 +5,16 @@
 // of their own and grew the shell past the 1 kB that K6 allows (docs/DECISIONS.md, T12BS06 and
 // T12BS07). Data still comes only from `api.*` through TanStack Query.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, errorCode, meQuery } from '../../api';
+import { api, errorCode, meQuery, queryClient } from '../../api';
 
-export const orgDeps = { api, errorCode, meQuery, useQuery, useMutation, useQueryClient };
+// `queryClient` is the app's client, where the groups page's route loader puts its list (TNAV2S04).
+export const orgDeps = {
+  api,
+  errorCode,
+  meQuery,
+  queryClient,
+  useQuery,
+  useMutation,
+  useQueryClient,
+};
 export type OrgDeps = typeof orgDeps;

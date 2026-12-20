@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const expected = {
-  apps: ['client', 'admin', 'worker'],
+  apps: ['client', 'admin', 'portal', 'worker'],
   packages: [
     'ui',
     'i18n',
@@ -24,10 +24,18 @@ const expected = {
     'api-contract-admin',
     'server',
     'server-admin',
+    'settings-registry',
     'egress',
     'formula',
     'money',
     'tax',
+    'einvoice',
+    'script-sdk',
+    'script-sandbox',
+    'ai-evals',
+    'regions',
+    'scheduling',
+    'knowledge',
   ],
 };
 

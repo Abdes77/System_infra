@@ -4,7 +4,8 @@
 // the jobs of its queues through `runJob`, and, when asked, dispatches the due pointers once a
 // second, syncs its schedules at start and claims the due ones every 10 seconds (client only),
 // and takes the final failures of queue `dead`. On `stop()` it takes no new job, stops
-// dispatching, lets the running jobs end for up to 25 seconds and closes its queues. A job cut off
+// dispatching, leaves the live builds (a heartbeat without its build), lets the running jobs end for
+// up to 25 seconds and closes its queues. A job cut off
 // returns to the queue when it expires. A lost database connection is logged and tried again; it
 // never ends the process.
 import type { DbRole } from '@erp/db';
@@ -22,8 +23,9 @@ import {
   type WorkQueueName,
 } from '@erp/db/queue';
 import { consumeDead } from './dead.ts';
-import { dispatchOnce } from './dispatch.ts';
-import { scrubMessage } from './registry.ts';
+import { buildsOverlap, dispatchOnce } from './dispatch.ts';
+import { configuredReporter, scrubMessage } from './registry.ts';
+import { reportableError, settleReports, throttledReport } from './report.ts';
 import { runJob } from './run.ts';
 import { runSchedules, SCHEDULE_EVERY_MS, syncSchedules } from './schedules.ts';
 
@@ -33,6 +35,12 @@ export const STOP_GRACE_MS = 25_000;
 export const BEAT_MS = 10_000;
 /** The pause between two dispatch passes that found fewer than 500 pointers. */
 export const DISPATCH_EVERY_MS = 1_000;
+/**
+ * How long after its first heartbeat an event still counts as one an older build may have sent
+ * without a job of this build (T08ES16b; `runJob`'s `since`): the clocks of the process and the
+ * database may differ by that much.
+ */
+const SINCE_SLACK_MS = 10_000;
 /** The pause between two passes over queue `dead` (its polling interval). */
 const DEAD_EVERY_MS = 2_000;
 /** How often old rows of `jobs.failures` are deleted, and from what age (days). */
@@ -62,6 +70,8 @@ export interface StartWorkerOptions {
   /**
    * Test seam: dispatch only the pointers of these tenants, and queue scheduled jobs only for
    * them (tests share one database). With `tenantIds` and no `scheduleNames` no schedule runs.
+   * With `tenantIds` the worker deletes no old row of `jobs.failures`: the table is shared, and a
+   * test that plants an old failure deletes it itself.
    */
   tenantIds?: readonly string[];
   /** Sync and claim only these of the registered schedules (with `dispatch`, client only). */
@@ -105,7 +115,10 @@ const CODE = /^[A-Za-z0-9_.-]{1,64}$/;
  * As for a failed run, the line keeps the code when it looks like one, and the message only
  * through the scrubber of failure messages (`scrubMessage`).
  */
-function logStray(step: 'unhandled' | 'uncaught', error: unknown): void {
+function logStray(
+  step: 'unhandled' | 'uncaught',
+  error: unknown,
+): { code: string | undefined; message: string } {
   const e = error as { code?: unknown; message?: unknown } | null | undefined;
   let message: string;
   try {
@@ -114,13 +127,33 @@ function logStray(step: 'unhandled' | 'uncaught', error: unknown): void {
     // A scrubber that throws must not show its input.
     message = 'error message withheld (the scrubber failed)';
   }
-  console.error(
-    `worker.error ${JSON.stringify({
-      step,
-      code: typeof e?.code === 'string' && CODE.test(e.code) ? e.code : undefined,
-      message,
-    })}`,
-  );
+  const code = typeof e?.code === 'string' && CODE.test(e.code) ? e.code : undefined;
+  console.error(`worker.error ${JSON.stringify({ step, code, message })}`);
+  return { code, message };
+}
+
+/**
+ * Writes the `worker.error` line of a stray error, then hands it to the configured reporter
+ * (TOBS02): the report holds the scrubbed message of that line, never the error's own, and the
+ * frames of its stack. Resolves when the report has settled, after 2 s at the latest.
+ */
+export async function reportStray(
+  step: 'unhandled' | 'uncaught',
+  error: unknown,
+  workerId: string,
+): Promise<void> {
+  const line = logStray(step, error);
+  try {
+    throttledReport(
+      configuredReporter(),
+      `worker:${step}:${line.code ?? 'none'}`,
+      reportableError(error, `worker ${step}: ${line.message}`),
+      { requestId: workerId },
+    );
+  } catch {
+    // Reporting never changes what the worker does next.
+  }
+  await settleReports(2000);
 }
 
 /**
@@ -129,7 +162,12 @@ function logStray(step: 'unhandled' | 'uncaught', error: unknown): void {
  * answered here and handed to pg-boss: a fail becomes a thrown `JobFailure` with the runner's
  * cleaned `{ code, message }`, a complete becomes a normal return. One job, one settle.
  */
-function workHandler(queue: Queue, role: DbRole): WorkHandler {
+function workHandler(
+  queue: Queue,
+  role: DbRole,
+  overlap: () => Promise<boolean>,
+  since: Date,
+): WorkHandler {
   return async (job) => {
     let failure: JobFailureInfo | null = null;
     const view: Queue = {
@@ -146,7 +184,7 @@ function workHandler(queue: Queue, role: DbRole): WorkHandler {
         return queue.fail(name, id, info);
       },
     };
-    await runJob(job, { queue: view, role });
+    await runJob(job, { queue: view, role, overlap, since });
     const failed = failure as JobFailureInfo | null;
     if (failed) throw new JobFailure(failed.code, failed.message);
   };
@@ -195,6 +233,8 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     await queue.beat({ id, kind, queues, build, startedAt });
   };
 
+  /** A worker scoped to `tenantIds` (a test) leaves the shared `jobs.failures` alone. */
+  const cleans = options.tenantIds === undefined;
   const cleanup = (queue: Queue) =>
     queue.failures
       .deleteOlderThan(FAILURE_DAYS)
@@ -237,7 +277,11 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
       if (options.schema === undefined) await queue.ensureQueues();
       // The first heartbeat comes before the first job.
       await beat(queue);
-      const handler = workHandler(queue, role);
+      // Builds are counted as the dispatcher counts them (with `tenantIds`, a test: this worker).
+      const counted = options.tenantIds ? [id] : undefined;
+      const lane = queue;
+      const since = new Date(Date.now() + SINCE_SLACK_MS);
+      const handler = workHandler(queue, role, () => buildsOverlap(lane, counted, build), since);
       for (const name of queues) await queue.work(name, handler);
       // A stop meanwhile has not seen this queue: it is closed here instead.
       if (stopping) throw new Error('the worker stopped while it started');
@@ -247,7 +291,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     }
     const q = queue;
     open.set(databaseId, q);
-    void cleanup(q);
+    if (cleans) void cleanup(q);
     if (dispatch) {
       const dispatchOptions = options.tenantIds
         ? { tenantIds: options.tenantIds, workerIds: [id] }
@@ -321,7 +365,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     }
   }, BEAT_MS);
   const cleanups = setInterval(() => {
-    for (const q of open.values()) void cleanup(q);
+    if (cleans) for (const q of open.values()) void cleanup(q);
   }, CLEANUP_EVERY_MS);
 
   console.log(
@@ -336,6 +380,18 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     console.log(`worker.stopping ${JSON.stringify({ id, kind, graceMs })}`);
     // The dispatch and dead passes under way end first: they use the queue's connections.
     await Promise.allSettled(loops);
+    // It leaves the live builds before its last jobs end (T08ES16b): a heartbeat without its
+    // build, which `liveBuilds` does not count. Another build alone may then close events; this
+    // one's last runs close none (`buildsOverlap` misses this process's own build).
+    await Promise.allSettled(
+      [...open.values()].map((q) =>
+        q
+          .beat({ id, kind, queues, build: null, startedAt })
+          .catch((error) =>
+            logError('worker.error', { step: 'leave', databaseId: q.databaseId }, error),
+          ),
+      ),
+    );
     // No new job from here; running jobs end within the grace, then the connections close.
     await Promise.allSettled(
       [...open.values()].map((q) =>
@@ -361,15 +417,26 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
 
 /**
  * Process wiring of a worker entry: `SIGTERM` or `SIGINT` stops the worker and exits 0 (1 when
- * the stop failed). An unhandled rejection is logged instead of ending the process. An uncaught
- * exception ends it with exit code 1, as Node does, but with the worker's own line in place of
- * Node's print of the error: both lines hold the error's code and no text of it (`logStray`).
+ * the stop failed). An unhandled rejection is logged (and reported) instead of ending the process.
+ * An uncaught exception ends it with exit code 1, as Node does, but with the worker's own line in
+ * place of Node's print of the error: both lines hold the error's code and no text of it
+ * (`logStray`). It stops claiming first; with a reporter it waits up to 2 s for the report.
  */
 export function stopOnSignal(worker: WorkerHandle): void {
-  process.on('unhandledRejection', (error) => logStray('unhandled', error));
+  process.on('unhandledRejection', (error) => {
+    void reportStray('unhandled', error, worker.id).catch(() => {});
+  });
   process.on('uncaughtException', (error) => {
-    logStray('uncaught', error);
-    process.exit(1);
+    // Claiming stops first, before anything is awaited.
+    try {
+      void worker.stop().catch(() => {});
+    } catch {
+      // The exit below does not depend on it.
+    }
+    const reported = reportStray('uncaught', error, worker.id).catch(() => {});
+    // Without a reporter there is nothing to wait for: exit at once.
+    if (!configuredReporter()) process.exit(1);
+    else void reported.then(() => process.exit(1));
   });
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     process.once(signal, () => {

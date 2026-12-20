@@ -4,15 +4,22 @@
 // nothing of B's, signed in or not; B's icon through `/api/files/:id` on A's hostname is not found,
 // and a file of another kind is not found on its own host either. `builder.themeUpload` as A
 // stores only A's rows, and refuses what is no image or an icon of the wrong size.
+// The design pack (TDSNS08): B has the feature `design.packs` and its own pack and mode (dark) in a
+// row, A has neither; A's host answers A's pack (the platform default) and no mode, never B's,
+// and the app host's
+// `/api/design/default` answers the platform default (set inside `withPlatformDesignPack`).
 import './faults.ts';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { brandingColors } from '../../../../apps/client/server/index.ts';
+import { brandingColors, designDefault } from '../../../../apps/client/server/index.ts';
 import { storeFile } from '../../src/adapters/index.ts';
+import { DESIGN_PACKS_FEATURE } from '../../src/design.ts';
 import { routes } from '../../src/routes/index.ts';
-import { testApp } from '../../src/testing.ts';
+import { testApp, withPlatformDesignPack } from '../../src/testing.ts';
 import { b64, jpeg, notAnImage, png } from '../branding/images.ts';
+import { APP_HOST } from '../request-path/support.ts';
 import { callAs } from './api.ts';
 import { changed, createWorld, fingerprint, leaksOf, type Tenant, type World } from './world.ts';
 
@@ -23,8 +30,15 @@ vi.mock('../../src/routes/handoff.ts', async (importOriginal) =>
   (await import('./faults.ts')).handoffModule(await importOriginal()),
 );
 
-/** The client API with the client server's colours route, as `apps/client/server` mounts it. */
-const app = testApp({ routes: [...routes, brandingColors] });
+/**
+ * The client API with the client server's colours and default-design routes, as
+ * `apps/client/server` mounts them.
+ */
+const app = testApp({ routes: [...routes, brandingColors, designDefault] });
+/** B's own design pack; A has none and shows the platform default. */
+const B_PACK = 'compact-dark-topbar';
+/** B's fixed mode (Settings, Design): A's host must never answer it. */
+const B_MODE = 'light';
 let w: World;
 let before: Record<string, string>;
 const savedEnv = process.env.APP_ENV;
@@ -128,6 +142,34 @@ const get = (host: string, path: string, cookie?: string) =>
       redirect: 'manual',
     }),
   );
+/** Grants B the feature `design.packs` and stores B's own pack and mode, in B's tenant context. */
+async function chooseB(): Promise<void> {
+  const tenantId = w.b.ids.tenantId;
+  await withConn('migrator', 'platform', async (c) => {
+    await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
+      DESIGN_PACKS_FEATURE,
+    ]);
+    await c.query(
+      `insert into platform.tenant_overrides (tenant_id, features)
+       values ($1, $2::jsonb)
+       on conflict (tenant_id) do update
+         set features = platform.tenant_overrides.features || $2::jsonb`,
+      [tenantId, JSON.stringify({ [DESIGN_PACKS_FEATURE]: true })],
+    );
+  });
+  await withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await c.query(
+      `insert into tenant.design_settings (tenant_id, pack, mode, updated_by)
+       values ($1, $2, $3, null)
+       on conflict (tenant_id) do update
+         set pack = excluded.pack, mode = excluded.mode, updated_at = now()`,
+      [tenantId, B_PACK, B_MODE],
+    );
+    await c.query('commit');
+  });
+}
 const expectBUnchanged = async () => {
   expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
 };
@@ -136,6 +178,7 @@ beforeAll(async () => {
   w = await createWorld(app);
   themes.a = await publishTheme(w.a, 'a', '#a1a1a1', '#a2a2a2');
   themes.b = await publishTheme(w.b, 'b', '#b1b1b1', '#b2b2b2');
+  await chooseB();
   before = await fingerprint(w.b);
 }, 240_000);
 afterAll(() => {
@@ -199,6 +242,55 @@ describe("K1 case 5: the public theme on A's host", () => {
       colors: Record<string, string>;
     };
     expect(onB.colors.primary).toBe(themes.b.primary);
+    await expectBUnchanged();
+  });
+
+  it("theme-public: /api/branding/colors on A's host carries A's design pack, never B's", async () => {
+    await withPlatformDesignPack(null, async () => {
+      for (const cookie of cookies()) {
+        const res = await get(w.a.ids.host, '/api/branding/colors', cookie);
+        expect(res.status).toBe(200);
+        expect(res.headers.get('cache-control')).toBe('no-cache');
+        const body = (await res.json()) as {
+          colors: Record<string, string>;
+          design: string;
+          mode: string | null;
+        };
+        expect(Object.keys(body).sort()).toEqual(['colors', 'design', 'mode']);
+        expect(body.design).toBe('default');
+        expect(body.design).not.toBe(B_PACK);
+        expect(body.mode).toBeNull();
+        expect(leaks(body)).toEqual([]);
+      }
+      // Control: B's host answers B's own pack.
+      const onB = (await (await get(w.b.ids.host, '/api/branding/colors')).json()) as {
+        design: string;
+        mode: string | null;
+      };
+      expect(onB.design).toBe(B_PACK);
+      expect(onB.mode).toBe(B_MODE);
+    });
+    await expectBUnchanged();
+  });
+
+  it("theme-public: the app host's /api/design/default answers the platform default", async () => {
+    for (const pack of [null, B_PACK] as const) {
+      await withPlatformDesignPack(pack, async () => {
+        const want = pack ?? 'default';
+        for (const cookie of [undefined, w.a.owner.cookie, w.b.owner.cookie]) {
+          const res = await get(APP_HOST, '/api/design/default', cookie);
+          expect(res.status).toBe(200);
+          expect(res.headers.get('cache-control')).toBe('no-cache');
+          expect(await res.json()).toEqual({ design: want });
+        }
+        // The route answers on a workspace host too, with the platform's pack, not the tenant's.
+        expect(await (await get(w.b.ids.host, '/api/design/default')).json()).toEqual({
+          design: want,
+        });
+      });
+    }
+    // A host without a tenant still has no colours.
+    expect((await get(APP_HOST, '/api/branding/colors')).status).toBe(404);
     await expectBUnchanged();
   });
 

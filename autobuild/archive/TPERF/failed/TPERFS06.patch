@@ -1,0 +1,387 @@
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index d9ebdbf2..3bc8f7a2 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -12,16 +12,16 @@
+     "detail": "12007 of 12007 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, matrix folder 4392)"
+   },
+   "K3": {
+-    "value": 39.7,
++    "value": 28.1,
+     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
+     "pass": true,
+-    "detail": "list p95 39.7 ms, grouped total 520 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 39.7 ms; page 21 p95 39.3 ms; count and money sum by status 520 ms; count by month 404.7 ms; pages found by walk1 231)"
++    "detail": "list p95 28.1 ms, grouped total 436.7 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 26.9 ms; page 21 p95 28.1 ms; count and money sum by status 436.7 ms; count by month 339.4 ms; pages found by walk1 231)"
+   },
+   "K4": {
+     "value": 0,
+     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
+     "pass": true,
+-    "detail": "0 failed of 5105 requests (60/s over 85 s; A 766, B 4339; latency p50 36 ms, p95 1402 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 84 open request(s) in 805 ms; jobs: 1531 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 130 rows, 0301_record_links 218 rows"
++    "detail": "0 failed of 5103 requests (60/s over 85 s; A 362, B 4741; latency p50 15 ms, p95 67 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 2 open request(s) in 46 ms; jobs: 1531 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 130 rows, 0301_record_links 218 rows"
+   },
+   "K5": {
+     "value": 3.52,
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index 13e528b6..773401e5 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -715,3 +715,8 @@ fails unless this table has a row for that KPI.
+ | 2026-12-12 | TPERFS04a | K4 p95 | head median 389 ms (501, 389, 368, 402, 242); base 42269c6 median 294 ms (339, 384, 294, 288, 277) | at level; limit 600 ms; 0.6 s met; node tools/kpi/k4-compare.mjs |
+ | 2026-12-12 | TPERFS04a | K4 p95 | head median 57 ms (62, 57, 48); base 42269c6 median 58 ms (43, 58, 70) | at level; limit 600 ms; 0.6 s met; node tools/kpi/k4-compare.mjs |
+ | 2026-12-12 | TPERFS04b | K4 p95 | head median 63 ms (63, 84, 56, 67, 38); base 42269c6 median 69 ms (56, 93, 64, 87, 69) | at level; limit 600 ms; 0.6 s met; node tools/kpi/k4-compare.mjs |
++| 2026-12-12 | S083 | K4 | 0 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 15 ms, p95 67 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
++| 2026-12-12 | TPERFS06 | K3 | no reading: `pnpm exec tsx tools/perf/k3-run.ts` failed (1) | |
++| 2026-12-12 | TPERFS06 | K3 | list p95 28.1 ms; total 436.7 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
++| 2026-12-12 | TPERFS06 | K3 vs base | branch median total 426.9 ms, base 433.4 ms (ratio 0.985); list p95 median 28.3 ms | not worse than bb4554b6; 3 rounds each; absolute 1000 ms met |
++| 2026-12-12 | TPERFS06 | K3 scoped | worst list p95 141.7 ms (both scopes) | target met (list p95 + policy build at most 300 ms at every size); 2000000 records, unit field index ready; my units (orgUnits): 13 ids: list p95 45.6 ms + policy build 0.2 ms, plan walk2 210, 520611 visible; 201 ids: list p95 46.5 ms + policy build 0.2 ms, plan walk2 210, 520611 visible; 2000 ids: list p95 64.5 ms + policy build 0.9 ms, plan walk2 210, 520611 visible; 10000 ids: list p95 135.4 ms + policy build 4.7 ms, plan walk2 210, 520611 visible; my units and below (orgUnitsBelow): 13 ids: list p95 41 ms + policy build 0 ms, plan walk2 210, 520611 visible; 201 ids: list p95 45.3 ms + policy build 0.1 ms, plan walk2 210, 520611 visible; 2000 ids: list p95 65.4 ms + policy build 1 ms, plan walk2 210, 520611 visible; 10000 ids: list p95 141.7 ms + policy build 5 ms, plan walk2 210, 520611 visible |
+diff --git a/docs/acceptance/k3-scoped.json b/docs/acceptance/k3-scoped.json
+index 3e66354a..77e23374 100644
+--- a/docs/acceptance/k3-scoped.json
++++ b/docs/acceptance/k3-scoped.json
+@@ -1,6 +1,6 @@
+ {
+-  "step": "TPERFS03",
+-  "at": "2026-12-12T01:00:59.386Z",
++  "step": "TPERFS06",
++  "at": "2026-12-12T05:47:52.184Z",
+   "targetMs": 300,
+   "records": 2000000,
+   "unitFieldIndexReady": true,
+@@ -11,7 +11,7 @@
+         {
+           "unitIds": 13,
+           "visible": 520611,
+-          "listP95Ms": 66.4,
++          "listP95Ms": 45.6,
+           "policyBuildMs": 0.2,
+           "plan": {
+             "lookup": 0,
+@@ -23,7 +23,7 @@
+         {
+           "unitIds": 201,
+           "visible": 520611,
+-          "listP95Ms": 58.4,
++          "listP95Ms": 46.5,
+           "policyBuildMs": 0.2,
+           "plan": {
+             "lookup": 0,
+@@ -35,8 +35,8 @@
+         {
+           "unitIds": 2000,
+           "visible": 520611,
+-          "listP95Ms": 75.2,
+-          "policyBuildMs": 1.2,
++          "listP95Ms": 64.5,
++          "policyBuildMs": 0.9,
+           "plan": {
+             "lookup": 0,
+             "walk1": 0,
+@@ -47,8 +47,8 @@
+         {
+           "unitIds": 10000,
+           "visible": 520611,
+-          "listP95Ms": 162.8,
+-          "policyBuildMs": 6.1,
++          "listP95Ms": 135.4,
++          "policyBuildMs": 4.7,
+           "plan": {
+             "lookup": 0,
+             "walk1": 0,
+@@ -64,7 +64,7 @@
+         {
+           "unitIds": 13,
+           "visible": 520611,
+-          "listP95Ms": 56.2,
++          "listP95Ms": 41,
+           "policyBuildMs": 0,
+           "plan": {
+             "lookup": 0,
+@@ -76,8 +76,8 @@
+         {
+           "unitIds": 201,
+           "visible": 520611,
+-          "listP95Ms": 60.9,
+-          "policyBuildMs": 0.2,
++          "listP95Ms": 45.3,
++          "policyBuildMs": 0.1,
+           "plan": {
+             "lookup": 0,
+             "walk1": 0,
+@@ -88,8 +88,8 @@
+         {
+           "unitIds": 2000,
+           "visible": 520611,
+-          "listP95Ms": 81.7,
+-          "policyBuildMs": 1.1,
++          "listP95Ms": 65.4,
++          "policyBuildMs": 1,
+           "plan": {
+             "lookup": 0,
+             "walk1": 0,
+@@ -100,8 +100,8 @@
+         {
+           "unitIds": 10000,
+           "visible": 520611,
+-          "listP95Ms": 165.2,
+-          "policyBuildMs": 6.6,
++          "listP95Ms": 141.7,
++          "policyBuildMs": 5,
+           "plan": {
+             "lookup": 0,
+             "walk1": 0,
+@@ -112,6 +112,6 @@
+       ]
+     }
+   ],
+-  "worstListP95Ms": 165.2,
++  "worstListP95Ms": 141.7,
+   "pass": true
+ }
+diff --git a/docs/acceptance/k3-vs-base.json b/docs/acceptance/k3-vs-base.json
+index 35c54322..7eceb12c 100644
+--- a/docs/acceptance/k3-vs-base.json
++++ b/docs/acceptance/k3-vs-base.json
+@@ -1,46 +1,46 @@
+ {
+-  "step": "T12CS14b",
+-  "date": "2026-12-11",
++  "step": "TPERFS06",
++  "date": "2026-12-12",
+   "base": {
+-    "commit": "79b9d7802e9f0a9328acf732fb25a3b88b5ce493",
++    "commit": "bb4554b6fa19cf334e6b0969b404ee4859e984cc",
+     "readings": [
+       {
+-        "totalMs": 816.1,
+-        "listP95Ms": 32.5
++        "totalMs": 428.6,
++        "listP95Ms": 27.5
+       },
+       {
+-        "totalMs": 814.3,
+-        "listP95Ms": 40.3
++        "totalMs": 449.5,
++        "listP95Ms": 29.7
+       },
+       {
+-        "totalMs": 792.6,
+-        "listP95Ms": 30.2
++        "totalMs": 433.4,
++        "listP95Ms": 29
+       }
+     ],
+-    "medianTotalMs": 814.3,
+-    "medianListP95Ms": 32.5
++    "medianTotalMs": 433.4,
++    "medianListP95Ms": 29
+   },
+   "branch": {
+-    "commit": "9b2f9dba97afe18a535947ad5b42d3faed22a315",
++    "commit": "cc472248da9ce4df3a72789e8ba55702ecc9b8a0",
+     "dirty": true,
+     "readings": [
+       {
+-        "totalMs": 804.4,
+-        "listP95Ms": 31.7
++        "totalMs": 440.1,
++        "listP95Ms": 28.3
+       },
+       {
+-        "totalMs": 807.8,
+-        "listP95Ms": 33
++        "totalMs": 424.8,
++        "listP95Ms": 29.2
+       },
+       {
+-        "totalMs": 798.5,
+-        "listP95Ms": 33.9
++        "totalMs": 426.9,
++        "listP95Ms": 27.2
+       }
+     ],
+-    "medianTotalMs": 804.4,
+-    "medianListP95Ms": 33
++    "medianTotalMs": 426.9,
++    "medianListP95Ms": 28.3
+   },
+-  "ratio": 0.988,
++  "ratio": 0.985,
+   "maxWorsePct": 5,
+   "listMaxMs": null,
+   "absoluteTotalMaxMs": 1000,
+diff --git a/docs/acceptance/suites.json b/docs/acceptance/suites.json
+index f2a47562..b3ac5a63 100644
+--- a/docs/acceptance/suites.json
++++ b/docs/acceptance/suites.json
+@@ -4,17 +4,17 @@
+     "command": "pnpm verify",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 723.3,
+-    "at": "2026-12-11T08:54:24.316Z",
+-    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nlive egress: skipped, LIVE_EGRESS is not set (run on a hosted machine: docs/HUMAN_TODO.md section 9)\npush live check skipped: no keys\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nlive slack: skipped, LIVE_SLACK_WEBHOOK_PATH is not set (docs/HUMAN_TODO.md section 9)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  738 passed | 15 skipped (753)\n      Tests  26255 passed | 24 skipped (26279)\n   Start at  08:44:23\n   Duration  600.34s (tests 74%, import 23%, environment 2%)\n\n\nverify: ok"
++    "seconds": 624.8,
++    "at": "2026-12-12T04:32:54.720Z",
++    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nlive egress: skipped, LIVE_EGRESS is not set (run on a hosted machine: docs/HUMAN_TODO.md section 9)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\npush live check skipped: no keys\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nlive slack: skipped, LIVE_SLACK_WEBHOOK_PATH is not set (docs/HUMAN_TODO.md section 9)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  793 passed | 15 skipped (808)\n      Tests  30988 passed | 25 skipped (31013)\n   Start at  04:24:02\n   Duration  532.29s (tests 75%, import 22%, environment 2%)\n\n\nverify: ok"
+   },
+   {
+     "id": "test:e2e",
+     "command": "pnpm test:e2e",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 2038.9,
+-    "at": "2026-12-11T12:00:22.267Z",
++    "seconds": 1937.4,
++    "at": "2026-12-12T05:44:23.461Z",
+     "counts": {
+       "passed": 184,
+       "failed": 0,
+@@ -22,7 +22,7 @@
+       "skipped": 0,
+       "didNotRun": 0
+     },
+-    "tail": "[WebServer] stripe-mock: invoice.paid evt_mock0849675ed31a6eadd3 -> 200\n[WebServer] stripe-mock: checkout.session.completed evt_mock59b8bc792b0205f606 -> 200\nK5_RESULT {\"signupMs\":3811,\"provisionMs\":896}\n  ✓  171 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (4.0s)\n  ✓  172 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (2.2s)\n  ✓  173 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (1.2s)\n  ✓  174 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (779ms)\n  ✓  175 [chromium] › e2e/skeleton.spec.ts:46:1 › gallery: member signs in and the sidebar shows what the role allows (3.2s)\n  ✓  176 [chromium] › e2e/skeleton.spec.ts:81:1 › acme: sales signs in and records.list returns the ten seeded companies (1.3s)\n  ✓  177 [chromium] › e2e/skeleton.spec.ts:97:1 › acme: viewer gets the deals without the amount field (1.3s)\n  ✓  178 [chromium] › e2e/skeleton.spec.ts:106:1 › a signed-in globex user calling the API on acme gets 403 (1.0s)\n  ✓  179 [chromium] › e2e/smoke.spec.ts:8:1 › the API answers through the client app (7ms)\n  ✓  180 [chromium] › e2e/smoke.spec.ts:13:1 › the start page loads (753ms)\n  ✓  181 [chromium] › e2e/smoke.spec.ts:19:1 › sign-in works and me.get returns the tenant (213ms)\n  ✓  182 [chromium] › e2e/smoke.spec.ts:33:1 › a record created by an earlier run is gone (288ms)\n[WebServer] fx.fetch { days: 5, inserted: 150 }\n  ✓  183 [chromium] › e2e/support.spec.ts:102:1 › staff start a support session; the browser lands with the banner, edits an item and ends it (4.7s)\n  ✓  184 [chromium] › e2e/support.spec.ts:221:1 › a user without manageMembers gets the not-found page on the staff access page (1.0s)\n\n  184 passed (33.9m)"
++    "tail": "[WebServer] stripe-mock: invoice.paid evt_mock5d09cd7755ac855ab5 -> 200\n[WebServer] stripe-mock: checkout.session.completed evt_mock6f5ae451bb11c779b1 -> 200\nK5_RESULT {\"signupMs\":2378,\"provisionMs\":502}\n  ✓  171 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (2.5s)\n  ✓  172 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (1.4s)\n  ✓  173 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (871ms)\n  ✓  174 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (548ms)\n  ✓  175 [chromium] › e2e/skeleton.spec.ts:46:1 › gallery: member signs in and the sidebar shows what the role allows (2.1s)\n  ✓  176 [chromium] › e2e/skeleton.spec.ts:81:1 › acme: sales signs in and records.list returns the ten seeded companies (887ms)\n  ✓  177 [chromium] › e2e/skeleton.spec.ts:97:1 › acme: viewer gets the deals without the amount field (854ms)\n  ✓  178 [chromium] › e2e/skeleton.spec.ts:106:1 › a signed-in globex user calling the API on acme gets 403 (658ms)\n  ✓  179 [chromium] › e2e/smoke.spec.ts:8:1 › the API answers through the client app (5ms)\n  ✓  180 [chromium] › e2e/smoke.spec.ts:13:1 › the start page loads (524ms)\n  ✓  181 [chromium] › e2e/smoke.spec.ts:19:1 › sign-in works and me.get returns the tenant (140ms)\n  ✓  182 [chromium] › e2e/smoke.spec.ts:33:1 › a record created by an earlier run is gone (176ms)\n[WebServer] fx.fetch { days: 5, inserted: 150 }\n  ✓  183 [chromium] › e2e/support.spec.ts:102:1 › staff start a support session; the browser lands with the banner, edits an item and ends it (3.1s)\n  ✓  184 [chromium] › e2e/support.spec.ts:221:1 › a user without manageMembers gets the not-found page on the staff access page (753ms)\n\n  184 passed (32.2m)"
+   },
+   {
+     "id": "test:a11y",
+@@ -52,10 +52,12 @@
+   {
+     "id": "test:split",
+     "command": "pnpm test:split",
+-    "result": "pass",
+-    "exitCode": 0,
+-    "seconds": 93.9,
+-    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  196 passed | 4 skipped (200)\n      Tests  3892 passed | 4 skipped (3896)\n   Start at  08:30:41\n   Duration  93.44s (tests 66%, import 29%, environment 4%, transform 1%)"
++    "result": "fail",
++    "exitCode": null,
++    "seconds": 200,
++    "at": "2026-12-12T04:54:21.581Z",
++    "timedOut": true,
++    "tail": "db ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target split\n\nmigrate: ok, 0 file(s) applied\nKC1 month view 500 entries first render 53.9 ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ELIFECYCLE  Command failed.\n\ntimed out after 200 s"
+   },
+   {
+     "id": "check:selftest",
+@@ -80,20 +82,20 @@
+     "command": "pnpm kpi:k1",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 66.9,
+-    "at": "2026-12-11T09:28:43.300Z",
++    "seconds": 65,
++    "at": "2026-12-12T04:39:27.679Z",
+     "kpi": "K1",
+-    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-lX7AlX/report.json\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK1: 0 leaks (1226 cases, 0 failed; tenant tables covered 47 of 47; tenant procedures covered 100 of 100; tenant jobs covered 20 of 20)"
++    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-YO3xoH/report.json\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK1: 0 leaks (1231 cases, 0 failed; tenant tables covered 47 of 47; tenant procedures covered 100 of 100; tenant jobs covered 20 of 20)"
+   },
+   {
+     "id": "kpi:k2",
+     "command": "pnpm kpi:k2",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 40.9,
+-    "at": "2026-12-11T09:29:24.241Z",
++    "seconds": 39.6,
++    "at": "2026-12-12T04:40:07.271Z",
+     "kpi": "K2",
+-    "tail": "\n> erp@ kpi:k2 /home/user/System_infra\n> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts packages/permissions/test/preview-matrix.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/permissions/test/matrix/part-03.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/permissions/test/matrix/part-10a.test.ts --reporter=json --outputFile=/tmp/kpi-suite-mdHR67/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-mdHR67/report.json\nK2: 100% (8403 of 8403 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, matrix folder 788))"
++    "tail": "\n> erp@ kpi:k2 /home/user/System_infra\n> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts packages/permissions/test/preview-matrix.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/permissions/test/matrix/part-03.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/permissions/test/matrix/part-10a.test.ts packages/permissions/test/matrix/scopes.test.ts --reporter=json --outputFile=/tmp/kpi-suite-NIpIc9/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-NIpIc9/report.json\nK2: 100% (12007 of 12007 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, matrix folder 4392))"
+   },
+   {
+     "id": "kpi:k3",
+@@ -110,10 +112,10 @@
+     "command": "pnpm kpi:k4",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 177.3,
+-    "at": "2026-12-11T09:32:21.550Z",
++    "seconds": 176.1,
++    "at": "2026-12-12T04:43:03.332Z",
+     "kpi": "K4",
+-    "tail": "online: running 0301_record_links\nonline: running 0400_config_object_rows\nconfig rows: 3 tenant(s) moved to storage 2, 0 left alone, 0 failed\nonline: running 0401_config_overrides\nconfig patches: 3 tenant(s) converted, 0 left alone, 0 skipped, 0 failed\nonline: ok on erp_rehearsal, 5 step(s) run, 3 already done\nconfig storage: every active tenant with a configuration is in storage 2 (3 checked)\nconfig patches: no tenant in storage 2 holds a whole-body override of an object live below (3 checked)\noverrides: acme: storage 2, version 3 holds page company_list and role viewer as patches, showing the same\noverrides: globex: storage 2, version 3 holds page company_list and role viewer as patches, showing the same\nrehearse: online steps 0250_records_split, 0300_record_versions, 0301_record_links, 0400_config_object_rows, 0401_config_overrides ran in 25664 ms under load (1490 request(s) meanwhile) at 123.4 s: 0300_record_versions 130 rows, 0301_record_links 218 rows\nrehearse: browser: record edited on the old session at 125.0 s\nrehearse: browser: deals board open on the old session at 125.5 s\nrehearse: jobs: 1531 events, 0 lost, 0 run twice (queue empty after 1088 ms); record.created while both workers ran: 3, 3 reached rehearsal.probe.b\nrehearse: worker B: worker.stopping {\"id\":\"01a26471-13b9-750f-985c-a965b96310d8\",\"kind\":\"worker\",\"graceMs\":25000}\nrehearse: worker B: worker.stopped {\"id\":\"01a26471-13b9-750f-985c-a965b96310d8\",\"kind\":\"worker\"}\nrehearse: worker B exited (exit 0) 44 ms after SIGTERM\nrehearse: totals: 5102 requests, 0 failed (60/s over 85 s; A 422, B 4680); old session worked\nK4_RESULT {\"failed\":0,\"total\":5102,\"oldSession\":true,\"rate\":60,\"seconds\":85,\"latencyMs\":{\"p50\":21,\"p95\":347,\"max\":805},\"byBuild\":{\"A\":422,\"B\":4680},\"byOp\":{\"list\":{\"total\":1532,\"failed\":0},\"get\":{\"total\":1020,\"failed\":0},\"create\":{\"total\":510,\"failed\":0},\"me\":{\"total\":510,\"failed\":0},\"update\":{\"total\":1020,\"failed\":0},\"config\":{\"total\":510,\"failed\":0}},\"beforeSwitch\":415,\"openOnAAtSwitch\":2,\"drainMs\":49,\"migrationMs\":488,\"online\":{\"ms\":25664,\"requests\":1490,\"steps\":[\"0250_records_split\",\"0300_record_versions\",\"0301_record_links\",\"0400_config_object_rows\",\"0401_config_overrides\"],\"rows\":{\"0300_record_versions\":130,\"0301_record_links\":218},\"preT03\":{\"versions\":130,\"links\":218}},\"builds\":{\"A\":\"20261211T092924Z-fab6ab0\",\"B\":\"20261211T093057Z-fab6ab0\"},\"jobs\":{\"events\":1531,\"lost\":0,\"twice\":0,\"lostBy\":{\"updatedWithoutProbe\":0,\"createdWithoutProbeB\":0,\"unprocessed\":0},\"created\":{\"afterBeatB\":471,\"bothAlive\":3,\"bothAliveReachedB\":3},\"settleMs\":1088,\"left\":{\"pointers\":0,\"jobs\":0}},\"workers\":{\"beatB\":\"2026-12-11 09:31:02.014792+00\",\"stopA\":\"2026-12-11 09:31:02.416867+00\",\"stopAMs\":48},\"scripts\":{\"A\":\"/assets/index-DetiJ3WV.js\",\"B\":\"/assets/index-C6yuSekq.js\"},\"old\":{\"edited\":true,\"board\":true,\"sameDocument\":true,\"errors\":[],\"script\":\"/assets/index-DetiJ3WV.js\",\"refreshPrompt\":0},\"failures\":[]}\nK4: 0 failed of 5102 requests (60/s over 85 s; A 422, B 4680; latency p50 21 ms, p95 347 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 2 open request(s) in 49 ms; jobs: 1531 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 130 rows, 0301_record_links 218 rows; target met"
++    "tail": "online: running 0301_record_links\nonline: running 0400_config_object_rows\nconfig rows: 3 tenant(s) moved to storage 2, 0 left alone, 0 failed\nonline: running 0401_config_overrides\nconfig patches: 3 tenant(s) converted, 0 left alone, 0 skipped, 0 failed\nonline: ok on erp_rehearsal, 5 step(s) run, 3 already done\nconfig storage: every active tenant with a configuration is in storage 2 (3 checked)\nconfig patches: no tenant in storage 2 holds a whole-body override of an object live below (3 checked)\noverrides: acme: storage 2, version 3 holds page company_list and role viewer as patches, showing the same\noverrides: globex: storage 2, version 3 holds page company_list and role viewer as patches, showing the same\nrehearse: online steps 0250_records_split, 0300_record_versions, 0301_record_links, 0400_config_object_rows, 0401_config_overrides ran in 24191 ms under load (1441 request(s) meanwhile) at 119.7 s: 0300_record_versions 130 rows, 0301_record_links 218 rows\nrehearse: browser: record edited on the old session at 121.2 s\nrehearse: browser: deals board open on the old session at 121.7 s\nrehearse: jobs: 1531 events, 0 lost, 0 run twice (queue empty after 1070 ms); record.created while both workers ran: 0, 0 reached rehearsal.probe.b\nrehearse: worker B: worker.stopping {\"id\":\"01a2688e-8e82-739e-acf6-131439a14f37\",\"kind\":\"worker\",\"graceMs\":25000}\nrehearse: worker B: worker.stopped {\"id\":\"01a2688e-8e82-739e-acf6-131439a14f37\",\"kind\":\"worker\"}\nrehearse: worker B exited (exit 0) 25 ms after SIGTERM\nrehearse: totals: 5103 requests, 0 failed (60/s over 85 s; A 362, B 4741); old session worked\nK4_RESULT {\"failed\":0,\"total\":5103,\"oldSession\":true,\"rate\":60,\"seconds\":85,\"latencyMs\":{\"p50\":15,\"p95\":67,\"max\":547},\"latencyBy\":{\"marks\":{\"switch\":2,\"firstB\":6.5,\"switchEnd\":16.5,\"online\":6.2,\"after\":30.3},\"phases\":{\"before\":{\"p50\":53,\"p95\":194,\"max\":256,\"count\":118,\"byOp\":{\"config\":{\"p50\":50,\"p95\":175,\"max\":175,\"count\":10},\"create\":{\"p50\":44,\"p95\":207,\"max\":207,\"count\":12},\"get\":{\"p50\":54,\"p95\":177,\"max\":194,\"count\":24},\"list\":{\"p50\":49,\"p95\":194,\"max\":201,\"count\":36},\"me\":{\"p50\":29,\"p95\":100,\"max\":100,\"count\":12},\"update\":{\"p50\":75,\"p95\":195,\"max\":256,\"count\":24}},\"byBuild\":{\"A\":{\"p50\":53,\"p95\":194,\"max\":256,\"count\":118}}},\"switch\":{\"p50\":23,\"p95\":352,\"max\":547,\"count\":871,\"byOp\":{\"config\":{\"p50\":15,\"p95\":275,\"max\":376,\"count\":88},\"create\":{\"p50\":21,\"p95\":447,\"max\":543,\"count\":87},\"get\":{\"p50\":18,\"p95\":358,\"max\":469,\"count\":174},\"list\":{\"p50\":21,\"p95\":353,\"max\":447,\"count\":261},\"me\":{\"p50\":13,\"p95\":314,\"max\":337,\"count\":87},\"update\":{\"p50\":31,\"p95\":438,\"max\":547,\"count\":174}},\"byBuild\":{\"A\":{\"p50\":53,\"p95\":112,\"max\":149,\"count\":244},\"B\":{\"p50\":18,\"p95\":391,\"max\":547,\"count\":627}}},\"online\":{\"p50\":15,\"p95\":29,\"max\":69,\"count\":831,\"byOp\":{\"config\":{\"p50\":13,\"p95\":21,\"max\":32,\"count\":82},\"create\":{\"p50\":14,\"p95\":28,\"max\":31,\"count\":84},\"get\":{\"p50\":13,\"p95\":30,\"max\":41,\"count\":167},\"list\":{\"p50\":15,\"p95\":26,\"max\":37,\"count\":249},\"me\":{\"p50\":10,\"p95\":26,\"max\":29,\"count\":84},\"update\":{\"p50\":23,\"p95\":37,\"max\":69,\"count\":165}},\"byBuild\":{\"B\":{\"p50\":15,\"p95\":29,\"max\":69,\"count\":831}}},\"after\":{\"p50\":14,\"p95\":27,\"max\":182,\"count\":3283,\"byOp\":{\"config\":{\"p50\":12,\"p95\":23,\"max\":134,\"count\":330},\"create\":{\"p50\":13,\"p95\":20,\"max\":157,\"count\":327},\"get\":{\"p50\":12,\"p95\":23,\"max\":160,\"count\":655},\"list\":{\"p50\":15,\"p95\":25,\"max\":172,\"count\":987},\"me\":{\"p50\":10,\"p95\":16,\"max\":92,\"count\":327},\"update\":{\"p50\":22,\"p95\":35,\"max\":182,\"count\":657}},\"byBuild\":{\"B\":{\"p50\":14,\"p95\":27,\"max\":182,\"count\":3283}}}},\"steady\":{\"p50\":14,\"p95\":38,\"max\":256,\"count\":3401}},\"byBuild\":{\"A\":362,\"B\":4741},\"byOp\":{\"list\":{\"total\":1533,\"failed\":0},\"get\":{\"total\":1020,\"failed\":0},\"create\":{\"total\":510,\"failed\":0},\"me\":{\"total\":510,\"failed\":0},\"update\":{\"total\":1020,\"failed\":0},\"config\":{\"total\":510,\"failed\":0}},\"beforeSwitch\":358,\"openOnAAtSwitch\":2,\"drainMs\":46,\"migrationMs\":447,\"online\":{\"ms\":24191,\"requests\":1441,\"steps\":[\"0250_records_split\",\"0300_record_versions\",\"0301_record_links\",\"0400_config_object_rows\",\"0401_config_overrides\"],\"rows\":{\"0300_record_versions\":130,\"0301_record_links\":218},\"preT03\":{\"versions\":130,\"links\":218}},\"builds\":{\"A\":\"20261212T044007Z-cc47224\",\"B\":\"20261212T044139Z-cc47224\"},\"jobs\":{\"events\":1531,\"lost\":0,\"twice\":0,\"lostBy\":{\"updatedWithoutProbe\":0,\"createdWithoutProbeB\":0,\"unprocessed\":0},\"created\":{\"afterBeatB\":474,\"bothAlive\":0,\"bothAliveReachedB\":0},\"settleMs\":1070,\"left\":{\"pointers\":0,\"jobs\":0}},\"workers\":{\"beatB\":\"2026-12-12 04:41:42.837849+00\",\"stopA\":\"2026-12-12 04:41:43.212026+00\",\"stopAMs\":26},\"scripts\":{\"A\":\"/assets/index-vtdFPyrU.js\",\"B\":\"/assets/index-1q171l_e.js\"},\"old\":{\"edited\":true,\"board\":true,\"sameDocument\":true,\"errors\":[],\"script\":\"/assets/index-vtdFPyrU.js\",\"refreshPrompt\":0},\"failures\":[]}\nK4: 0 failed of 5103 requests (60/s over 85 s; A 362, B 4741; latency p50 15 ms, p95 67 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 2 open request(s) in 46 ms; jobs: 1531 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 130 rows, 0301_record_links 218 rows; target met"
+   },
+   {
+     "id": "kpi:k5",
+@@ -442,7 +444,7 @@
+     "result": "pass",
+     "exitCode": 0,
+     "seconds": 0.2,
+-    "at": "2026-12-11T09:34:33.488Z",
++    "at": "2026-12-12T04:43:03.519Z",
+     "tail": "frozen ok: 52 frozen files match the manifest and are reviewed"
+   },
+   {
+@@ -451,7 +453,7 @@
+     "result": "pass",
+     "exitCode": 0,
+     "seconds": 0,
+-    "at": "2026-12-11T09:34:33.522Z",
++    "at": "2026-12-12T04:43:03.548Z",
+     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
+   },
+   {
+@@ -468,9 +470,9 @@
+     "command": "pnpm test packages/records/test/index-plan.test.ts",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 29.6,
+-    "at": "2026-12-08T10:49:13.267Z",
+-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/records/test/index-plan.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n\n Test Files  1 passed (1)\n      Tests  85 passed (85)\n   Start at  10:48:44\n   Duration  29.10s (tests 100%)"
++    "seconds": 37.6,
++    "at": "2026-12-12T04:43:41.169Z",
++    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/records/test/index-plan.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n\n Test Files  1 passed (1)\n      Tests  91 passed (91)\n   Start at  04:43:04\n   Duration  37.09s (tests 100%)"
+   },
+   {
+     "id": "workflow-format",
+@@ -514,9 +516,9 @@
+     "command": "pnpm test packages/permissions/test/org/units.test.ts",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 22.6,
+-    "at": "2026-12-08T20:24:55.863Z",
+-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/permissions/test/org/units.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n\n Test Files  1 passed (1)\n      Tests  46 passed (46)\n   Start at  20:24:33\n   Duration  22.08s (tests 99%)"
++    "seconds": 5.8,
++    "at": "2026-12-12T04:38:14.908Z",
++    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/permissions/test/org/units.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n\n Test Files  1 passed (1)\n      Tests  47 passed (47)\n   Start at  04:38:09\n   Duration  5.30s (tests 96%, import 3%, transform 1%)"
+   },
+   {
+     "id": "egress:attacks",
+@@ -586,18 +588,18 @@
+     "command": "pnpm test:legacy",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 135.2,
+-    "at": "2026-12-10T16:27:24.369Z",
+-    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  75 passed (75)\n      Tests  3713 passed (3713)\n   Start at  16:25:09\n   Duration  134.57s (tests 90%, import 9%, transform 1%)"
++    "seconds": 114.3,
++    "at": "2026-12-12T04:38:09.101Z",
++    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  96 passed (96)\n      Tests  4048 passed | 1 skipped (4049)\n   Start at  04:36:15\n   Duration  113.82s (tests 89%, import 10%, transform 1%)"
+   },
+   {
+     "id": "records:slow",
+     "command": "ERP_SLOW_TESTS=1 pnpm test packages/records/test/guard packages/server/test/background/records-index-fill-volume.slow.test.ts",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 73.1,
+-    "at": "2026-12-10T16:30:47.171Z",
+-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/records/test/guard packages/server/test/background/records-index-fill-volume.slow.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  3 passed (3)\n      Tests  21 passed (21)\n   Start at  16:29:34\n   Duration  72.50s (tests 97%, import 2%, transform 1%)"
++    "seconds": 15.3,
++    "at": "2026-12-12T04:43:56.506Z",
++    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/records/test/guard packages/server/test/background/records-index-fill-volume.slow.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  3 passed (3)\n      Tests  21 passed (21)\n   Start at  04:43:41\n   Duration  14.79s (tests 91%, import 6%, transform 2%)"
+   },
+   {
+     "id": "rehearse:split",
+@@ -613,8 +615,8 @@
+     "command": "pnpm test packages/permissions/test/vars.test.ts packages/records/test/org-unit-field packages/records/test/via packages/server/test/request-path/access-attributes.test.ts",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 12.1,
+-    "at": "2026-12-11T12:57:15.681Z",
+-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/permissions/test/vars.test.ts packages/records/test/org-unit-field packages/records/test/via packages/server/test/request-path/access-attributes.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  13 passed (13)\n      Tests  365 passed | 1 skipped (366)\n   Start at  12:57:04\n   Duration  11.38s (tests 82%, import 13%, transform 5%)"
++    "seconds": 7.8,
++    "at": "2026-12-12T04:38:22.695Z",
++    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/permissions/test/vars.test.ts packages/records/test/org-unit-field packages/records/test/via packages/server/test/request-path/access-attributes.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  13 passed (13)\n      Tests  365 passed | 1 skipped (366)\n   Start at  04:38:15\n   Duration  7.29s (tests 80%, import 15%, transform 5%)"
+   }
+ ]

@@ -10,6 +10,18 @@ import { STAFF_PERMISSIONS } from './roles.ts';
 const tenantId = z.object({ tenantId: z.string() });
 const opaque = z.record(z.string(), z.unknown());
 
+// The health of a tenant (the fleet section at the end of this file explains the figures).
+export const healthStateSchema = z.enum(['ok', 'watch', 'bad']);
+export type HealthStateValue = z.infer<typeof healthStateSchema>;
+
+/** Why a tenant is not `ok`; `near_limit` names its metric, its value and its limit. */
+export const healthReasonSchema = z.object({
+  code: z.enum(['errors_high', 'jobs_failing', 'near_limit', 'inactive', 'unreadable']),
+  metric: z.string().optional(),
+  value: z.number().optional(),
+  limit: z.number().optional(),
+});
+
 export const tenantSummarySchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -22,6 +34,14 @@ export const tenantSummarySchema = z.object({
   databaseId: z.string().optional(),
   /** `YYYY-MM-DD`: the latest day with `api_calls`; absent when there is none. */
   lastActiveDay: z.string().optional(),
+  /**
+   * The tenant's health snapshot (`tenants.list` sets it; codes and numbers only); `null` when it
+   * has none yet.
+   */
+  health: z
+    .object({ state: healthStateSchema, reasons: z.array(healthReasonSchema) })
+    .nullable()
+    .optional(),
 });
 
 /** What the tenant page shows: the summary plus plan, hostnames, billing state, members and template. */
@@ -64,9 +84,61 @@ export const staffMeSchema = z.object({
   permissions: z.array(z.string()),
 });
 
+/** One value of a module setting in a preset (`platform.module_setting_presets`). */
+export const settingPresetRowSchema = z.object({
+  preset: z.string(),
+  module: z.string(),
+  key: z.string(),
+  value: z.unknown(),
+  updatedAt: z.string(),
+  /** The staff id that wrote the value; null for a row written outside the staff API. */
+  updatedBy: z.string().nullable(),
+});
+export type SettingPresetRow = z.infer<typeof settingPresetRowSchema>;
+
+const settingPresetKey = z.object({ preset: z.string(), module: z.string(), key: z.string() });
+
+/**
+ * Presets of module settings (autobuild/SPEC.md Q37.121, Q37.123): a plan's preset
+ * (`plan:<plan key>`, for every tenant on that plan) or a named one (`[a-z][a-z0-9_-]{0,39}`) that
+ * `assign` gives one tenant instead of its plan's. Tenants only read the result.
+ */
+const settingPresets = {
+  /** The rows of one preset by module and key, one page at a time, and every preset name in use. */
+  list: adminProcedure('tenants.read')
+    .input(
+      z.object({
+        preset: z.string().min(1),
+        cursor: z.string().optional(),
+        limit: z.number().int().min(1).max(200).default(100),
+      }),
+    )
+    .output(
+      z.object({
+        rows: z.array(settingPresetRowSchema),
+        nextCursor: z.string().nullable(),
+        /** Every preset name that has a row, at most 500. */
+        presets: z.array(z.string()),
+      }),
+    ),
+  /** Sets one value of a preset, validated against the setting's declaration. */
+  set: adminProcedure('plans.write')
+    .input(settingPresetKey.extend({ value: z.unknown() }))
+    .output(settingPresetKey),
+  /** Removes one value of a preset; `removed` is false when there was none. */
+  remove: adminProcedure('plans.write')
+    .input(settingPresetKey)
+    .output(z.object({ removed: z.boolean() })),
+  /** Gives one tenant a named preset instead of its plan's; null returns it to its plan's. */
+  assign: adminProcedure('plans.write')
+    .input(z.object({ tenantId: z.string(), preset: z.string().nullable() }))
+    .output(z.object({ tenantId: z.string(), preset: z.string().nullable() })),
+};
+
 const staff = {
   /** Who the staff session is; both roles hold its permission. */
   me: adminProcedure('tenants.read').output(staffMeSchema),
+  settingPresets,
 };
 
 /** One approved kind of outside system, read from the code registry (no tenant data). */
@@ -101,6 +173,8 @@ const tenants = {
         planKey: z.string().optional(),
         region: z.string().optional(),
         databaseId: z.string().optional(),
+        /** Active tenants whose health snapshot has this state (a closed tenant's never counts). */
+        health: healthStateSchema.optional(),
         sort: z.enum(['created_desc', 'name_asc']).optional(),
       }),
     )
@@ -333,8 +407,21 @@ const tenantConfig = {
 
 /** Where a feature of a tenant comes from: its plan, or a staff override on or off. */
 export const featureSourceSchema = z.enum(['plan', 'override_on', 'override_off']);
-/** The state of a tenant's payments. */
-export const billingStateSchema = z.enum(['ok', 'grace', 'restricted', 'shut', 'locked']);
+/**
+ * The state of a tenant's payments: the five values the admin screen reads today, and the billing
+ * states of `platform_api.billing_state` (docs/design/part-06.md 2.13).
+ */
+export const billingStateSchema = z.enum([
+  'ok',
+  'grace',
+  'restricted',
+  'shut',
+  'locked',
+  'trialing',
+  'active',
+  'past_due',
+  'closed',
+]);
 
 /** What the plan and billing tabs show, computed on the admin server. */
 export const overridesSchema = z.object({
@@ -387,6 +474,18 @@ export const overridesSchema = z.object({
     restrictedAt: z.string().nullable(),
     /** When the workspace shuts; null while nothing is overdue. */
     shutAt: z.string().nullable(),
+    /** The state of `platform_api.billing_state` (docs/design/part-06.md 2.13); `state` above keeps its five values. */
+    billingState: z.enum(['trialing', 'active', 'past_due', 'restricted', 'shut', 'closed']),
+    /** The end of a trial (a card-less trial's, or a trialing subscription's); null otherwise. */
+    trialEndsAt: z.string().nullable(),
+    /** The billing policy named in the tenant's overrides; null: the plan's (else `default`). */
+    policy: z.string().nullable(),
+    /** The policy the tenant follows: its override, else its plan's, else `default`. */
+    effectivePolicy: z.string(),
+    /** Who set the overrides last, when and why (`overrides.setStage`, `trials.extend`); null: never. */
+    override: z
+      .object({ reason: z.string().nullable(), by: z.string().nullable(), at: z.string() })
+      .nullable(),
   }),
 });
 export type Overrides = z.infer<typeof overridesSchema>;
@@ -420,6 +519,26 @@ const overrides = {
       }),
     )
     .output(opaque),
+  /**
+   * The stage rules of a tenant with a reason (docs/design/part-06.md 4.3): `policy` a key of
+   * `platform.billing_policy` or null (the plan's); `graceDays` and `shutDays` 0 to 3650 or null
+   * (the policy's); `graceUntil` and `shutUntil` an ISO time in the future, or null to clear it.
+   * `reason` (1 to 500 characters) is required with an `until`. An omitted field stays as it is.
+   * Answers with what `get` answers after the change.
+   */
+  setStage: adminProcedure('billing.override')
+    .input(
+      z.object({
+        tenantId: z.string(),
+        policy: z.string().nullable().optional(),
+        graceDays: z.number().int().nullable().optional(),
+        shutDays: z.number().int().nullable().optional(),
+        graceUntil: z.string().nullable().optional(),
+        shutUntil: z.string().nullable().optional(),
+        reason: z.string().optional(),
+      }),
+    )
+    .output(overridesSchema),
 };
 
 const support = {
@@ -427,6 +546,17 @@ const support = {
   start: adminProcedure('support.signin')
     .input(z.object({ tenantId: z.string(), userId: z.string(), reason: z.string() }))
     .output(z.object({ url: z.string() })),
+};
+
+const signin = {
+  /**
+   * Removes the authenticator of a member of the tenant who lost it and their backup codes
+   * (docs/design/part-05.md 2.10, "Recovery"): ends the person's sessions, writes the staff audit
+   * row and emails the person. `removed` is false when the person had no authenticator.
+   */
+  authenticatorRemove: adminProcedure('tenants.write')
+    .input(z.object({ tenantId: z.string(), userId: z.string() }))
+    .output(z.object({ removed: z.boolean(), sessionsEnded: z.number().int() })),
 };
 
 /** One row of a tenant's audit log, as staff see it: record values are removed from `detail`. */
@@ -791,6 +921,477 @@ const credits = {
     .output(creditRowSchema),
 };
 
+export const recordStorageTenantSchema = z.object({
+  /** The layout the tenant's records use: the old table, being copied, or the new table. */
+  records: z.enum(['legacy', 'copying', 'split']),
+  /** The live records of each record type, as the counts job last wrote them (no record value). */
+  types: z.array(
+    z.object({
+      typeId: z.string(),
+      /** The type's key in the tenant's published configuration; null when it is not in it. */
+      key: z.string().nullable(),
+      count: z.number(),
+      /** ISO time of the counting. */
+      countedAt: z.string(),
+    }),
+  ),
+  /** The indexed fields whose index is still being filled, oldest first. */
+  filling: z.array(z.object({ typeId: z.string(), fieldId: z.string(), createdAt: z.string() })),
+});
+export type RecordStorageTenant = z.infer<typeof recordStorageTenantSchema>;
+
+const recordStorage = {
+  /** Which storage layout one tenant's records use, their counts per type and the fields being indexed. */
+  tenant: adminProcedure('tenants.read').input(tenantId).output(recordStorageTenantSchema),
+};
+
+// The restore of one tenant to a past moment (docs/design/part-38.md 4.1; track TRST1): a dry run
+// (`preview`) whose report staff read, then the real run of exactly that dry run (`start`). Both
+// only write the run row and queue the staff job `staff.tenant_restore.run`; the tenant's feature
+// `tenant_restore` must be on. No procedure returns record data or a URL: `get` returns the
+// run's report (counts and ids).
+const restoreState = z.enum([
+  'requested',
+  'snapshot',
+  'checking',
+  'counting',
+  'staging',
+  'swapping',
+  'auth',
+  'finishing',
+  'needs_command',
+  'done',
+  'failed',
+  'cancelled',
+]);
+const restoreRunId = z.object({ runId: z.string() });
+
+export const restoreRunSchema = z.object({
+  id: z.string(),
+  tenantId: z.string(),
+  /** The restore point, ISO in UTC. */
+  at: z.string(),
+  dryRun: z.boolean(),
+  /** A real run's dry run; null for a dry run. */
+  previewId: z.string().nullable(),
+  state: restoreState,
+  reason: z.string(),
+  options: z.object({
+    restoreRemovedAccess: z.boolean().optional(),
+    confirmAccessChanges: z.boolean().optional(),
+  }),
+  /** The report of design 3.3: counts and ids only. */
+  report: opaque,
+  errorCode: z.string().nullable(),
+  /** The staff user who asked. */
+  requestedBy: z.string(),
+  via: z.enum(['api', 'command']),
+  createdAt: z.string(),
+  startedAt: z.string().nullable(),
+  swappedAt: z.string().nullable(),
+  finishedAt: z.string().nullable(),
+});
+export type RestoreRunDetail = z.infer<typeof restoreRunSchema>;
+
+export const restoreRunSummarySchema = restoreRunSchema.pick({
+  id: true,
+  tenantId: true,
+  at: true,
+  dryRun: true,
+  state: true,
+  createdAt: true,
+  finishedAt: true,
+});
+
+const tenantRestore = {
+  /** A dry run of the tenant to `at`: its report says what a real run would change. */
+  preview: adminProcedure('tenants.restore')
+    .input(
+      z.object({
+        tenantId: z.string(),
+        /** ISO 8601 with `Z` or an offset, at least one minute ago. */
+        at: z.string(),
+        /** Why (3 to 500 characters); kept in the run row and the staff log. */
+        reason: z.string(),
+      }),
+    )
+    .output(restoreRunId),
+  /** The real run of a dry run that finished within 24 hours, with its `at` and `reason`. */
+  start: adminProcedure('tenants.restore')
+    .input(
+      z.object({
+        previewRunId: z.string(),
+        /** The tenant's subdomain, typed again. */
+        confirmSubdomain: z.string(),
+        restoreRemovedAccess: z.boolean().optional(),
+        /** Required when the dry run found sign-in access that changes. */
+        confirmAccessChanges: z.boolean().optional(),
+      }),
+    )
+    .output(restoreRunId),
+  /** Ends a run before its swap. */
+  cancel: adminProcedure('tenants.restore')
+    .input(restoreRunId)
+    .output(z.object({ state: restoreState })),
+  get: adminProcedure('tenants.read').input(restoreRunId).output(restoreRunSchema),
+  /** Newest first; without `tenantId` the runs of every tenant whose `tenant_restore` is on. */
+  list: adminProcedure('tenants.read')
+    .input(
+      z.object({
+        tenantId: z.string().optional(),
+        /** The `nextCursor` of the page before. */
+        cursor: z.string().optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+      }),
+    )
+    .output(
+      z.object({
+        rows: z.array(restoreRunSummarySchema),
+        /** `null` when no row follows the page. */
+        nextCursor: z.string().nullable(),
+      }),
+    ),
+};
+
+/** Whether a plan is offered: a `retired` plan stays with the tenants on it but is not sold. */
+export const planStatusSchema = z.enum(['active', 'retired']);
+
+/** A plan as staff manage it (`platform.plans`, docs/design/part-06.md 3.3). */
+export const planSchema = z.object({
+  /** The identity of the plan; never changes. */
+  key: z.string(),
+  name: z.string(),
+  /** A language map: language tag to text. */
+  description: z.record(z.string(), z.string()),
+  status: planStatusSchema,
+  /** Shown to tenants in the client's plan list (when also `active`). */
+  public: z.boolean(),
+  sort: z.number().int(),
+  seatMin: z.number().int(),
+  /** `null`: no upper bound. */
+  seatMax: z.number().int().nullable(),
+  /** The billing policy the plan's tenants follow; `null` is the policy `default`. */
+  billingPolicy: z.string().nullable(),
+  /** The feature keys of the plan, sorted. */
+  features: z.array(z.string()),
+  limits: z.record(z.string(), z.number()),
+  /** The tenants on the plan, closed ones included. */
+  tenantCount: z.number().int(),
+});
+export type Plan = z.infer<typeof planSchema>;
+
+export const planSaveInputSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  description: z.record(z.string(), z.string()),
+  public: z.boolean(),
+  sort: z.number().int(),
+  seatMin: z.number().int(),
+  seatMax: z.number().int().nullable(),
+  billingPolicy: z.string().nullable(),
+  status: planStatusSchema,
+});
+export type PlanSaveInput = z.infer<typeof planSaveInputSchema>;
+
+const planKey = z.object({ key: z.string() });
+
+/** Plans as data (Q6.33, Q6.46). Every write answers with the plan after the change. */
+const plans = {
+  list: adminProcedure('tenants.read').output(z.object({ plans: z.array(planSchema) })),
+  get: adminProcedure('tenants.read').input(planKey).output(planSchema),
+  /** Creates the plan of `key`, or edits it; a plan with tenants cannot be retired (`CONFLICT`). */
+  save: adminProcedure('plans.write').input(planSaveInputSchema).output(planSchema),
+  /** `on` true gives the plan the feature, false takes it away; never `admin.core`. */
+  setFeature: adminProcedure('plans.write')
+    .input(z.object({ key: z.string(), feature: z.string(), on: z.boolean() }))
+    .output(planSchema),
+  /** `value` null removes the limit from the plan. */
+  setLimit: adminProcedure('plans.write')
+    .input(z.object({ key: z.string(), limitKey: z.string(), value: z.number().int().nullable() }))
+    .output(planSchema),
+};
+
+/** The stage rules of a plan or tenant (`platform.billing_policy`, docs/design/part-06.md 2.14). */
+export const billingPolicySchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  graceDays: z.number().int(),
+  shutDays: z.number().int(),
+  trialReadonlyDays: z.number().int(),
+  /** Days after the payment failed on which a reminder goes out, ascending. */
+  reminderDays: z.array(z.number().int()),
+  /** Days before a trial ends on which a reminder goes out, descending. */
+  trialReminderDays: z.array(z.number().int()),
+  /** The features that stay on while read-only; `null`: all of them. */
+  readonlyFeatures: z.array(z.string()).nullable(),
+  /** ISO time of the last change; `billingPolicies.save` takes it back as `expectedUpdatedAt`. */
+  updatedAt: z.string(),
+  updatedBy: z.string().nullable(),
+  /** The plans that name the policy. */
+  plans: z.array(z.string()),
+});
+export type BillingPolicy = z.infer<typeof billingPolicySchema>;
+
+export const billingPolicySaveInputSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  graceDays: z.number().int(),
+  shutDays: z.number().int(),
+  trialReadonlyDays: z.number().int(),
+  reminderDays: z.array(z.number().int()),
+  trialReminderDays: z.array(z.number().int()),
+  readonlyFeatures: z.array(z.string()).nullable(),
+  /**
+   * `new` for a policy that does not exist yet, else the `updatedAt` the policy was read with: a
+   * policy someone changed in between is refused (`CONFLICT`, reason `stale`).
+   */
+  expectedUpdatedAt: z.string(),
+});
+export type BillingPolicySaveInput = z.infer<typeof billingPolicySaveInputSchema>;
+
+/** The billing policies; there is no delete, and `default` keeps its key. */
+const billingPolicies = {
+  list: adminProcedure('tenants.read').output(z.object({ policies: z.array(billingPolicySchema) })),
+  save: adminProcedure('plans.write')
+    .input(billingPolicySaveInputSchema)
+    .output(billingPolicySchema),
+};
+
+/** Who a trial offer is for: a code, one address, or everyone who signs up for the plan. */
+export const trialOfferScopeSchema = z.enum(['campaign', 'plan', 'prospect']);
+export const trialOfferStatusSchema = z.enum(['active', 'ended']);
+
+/** A trial offer as staff manage it (`platform.trial_offers`, docs/design/part-06.md 3.3). */
+export const trialOfferSchema = z.object({
+  id: z.string(),
+  scope: trialOfferScopeSchema,
+  /** Scope `campaign` only. */
+  code: z.string().nullable(),
+  planKey: z.string(),
+  /** Scope `prospect` only, lower case. */
+  email: z.string().nullable(),
+  days: z.number().int(),
+  cardRequired: z.boolean(),
+  /** Feature keys that are off during the trial. */
+  featuresOff: z.array(z.string()),
+  /** Limits that apply during the trial, by key. */
+  limits: z.record(z.string(), z.number()),
+  maxUses: z.number().int().nullable(),
+  /** Written by signups only. */
+  uses: z.number().int(),
+  validUntil: z.string().nullable(),
+  status: trialOfferStatusSchema,
+  createdBy: z.string(),
+  createdAt: z.string(),
+});
+export type TrialOffer = z.infer<typeof trialOfferSchema>;
+
+export const trialOfferSaveInputSchema = z.object({
+  /** Absent: a new offer; present: the offer to edit (its scope cannot change). */
+  id: z.string().optional(),
+  scope: trialOfferScopeSchema,
+  code: z.string().nullable().optional(),
+  planKey: z.string(),
+  email: z.string().nullable().optional(),
+  days: z.number().int(),
+  cardRequired: z.boolean(),
+  /** Omitted: the column's default for a new offer, unchanged for an edit. */
+  featuresOff: z.array(z.string()).optional(),
+  limits: z.record(z.string(), z.number().int()).optional(),
+  maxUses: z.number().int().nullable().optional(),
+  validUntil: z.string().nullable().optional(),
+  /** Omitted: `active` for a new offer, unchanged for an edit. */
+  status: trialOfferStatusSchema.optional(),
+});
+export type TrialOfferSaveInput = z.infer<typeof trialOfferSaveInputSchema>;
+
+/** Trial offers and the extension of a card-less trial (Q6.34, Q6.35). */
+const trials = {
+  offers: {
+    /** Every offer, newest first; each filter is optional. */
+    list: adminProcedure('tenants.read')
+      .input(
+        z.object({
+          scope: trialOfferScopeSchema.optional(),
+          status: trialOfferStatusSchema.optional(),
+          planKey: z.string().optional(),
+        }),
+      )
+      .output(z.object({ offers: z.array(trialOfferSchema) })),
+    /** Creates an offer or edits one; at most one active `plan` offer per plan (`CONFLICT`). */
+    save: adminProcedure('plans.write').input(trialOfferSaveInputSchema).output(trialOfferSchema),
+    /** Ends the offer; ending an ended offer changes nothing. */
+    end: adminProcedure('plans.write')
+      .input(z.object({ id: z.string() }))
+      .output(trialOfferSchema),
+  },
+  /** Sets the end of a card-less trial that is running or just ended; `reason` is required. */
+  extend: adminProcedure('billing.override')
+    .input(z.object({ tenantId: z.string(), until: z.string(), reason: z.string() }))
+    .output(overridesSchema),
+};
+
+// The fleet for staff (docs/design/part-11.md 4.4, track T11D): the figures of every active tenant,
+// one tenant's health, the alerts and the isolation checks. `fleet.read` reads them (owner,
+// support); `alerts.manage` acknowledges an alert and runs the isolation check now. Health holds
+// numbers, codes and dates; an alert's `title` and `body` come from the server's catalog, filled
+// with its parameters (ids, days, counts, codes), never a value of tenant data.
+/** One tenant's health snapshot (the row of `platform.tenant_health`), refreshed every 15 minutes. */
+export const tenantHealthSchema = z.object({
+  tenantId: z.string(),
+  /** ISO time of the snapshot. */
+  refreshedAt: z.string(),
+  state: healthStateSchema,
+  reasons: z.array(healthReasonSchema),
+  /** `YYYY-MM-DD`: the latest day with `api_calls`. */
+  lastActiveDay: z.string().nullable(),
+  apiCalls7d: z.number(),
+  apiErrors7d: z.number(),
+  emails30d: z.number(),
+  aiTokens30d: z.number(),
+  records: z.number().nullable(),
+  seats: z.number().nullable(),
+  storageBytes: z.number().nullable(),
+  openJobFailures: z.number(),
+  configVersion: z.number().nullable(),
+  pins: z.array(z.object({ templateId: z.string(), key: z.string(), version: z.number().int() })),
+});
+export type TenantHealthSnapshot = z.infer<typeof tenantHealthSchema>;
+
+export const alertSeveritySchema = z.enum(['info', 'warning', 'critical']);
+
+/** One alert (a row of `platform.alerts`) with its text resolved from the catalog. */
+export const alertSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  rule: z.string(),
+  severity: alertSeveritySchema,
+  code: z.string(),
+  subjectKind: z.enum(['platform', 'database', 'tenant', 'rollout', 'operation']),
+  subjectId: z.string().nullable(),
+  /** Ids, days, months, times, counts and codes: what the rule declared, never free text. */
+  params: z.record(z.string(), z.union([z.number(), z.string()])),
+  firstSeenAt: z.string(),
+  lastSeenAt: z.string(),
+  resolvedAt: z.string().nullable(),
+  acknowledgedAt: z.string().nullable(),
+  acknowledgedBy: z.string().nullable(),
+  notifiedAt: z.string().nullable(),
+  title: z.string(),
+  body: z.string(),
+});
+export type AlertEntry = z.infer<typeof alertSchema>;
+
+/** One database of an isolation check: what the probe found, or the code of its error. */
+export const isolationCheckDatabaseSchema = z.object({
+  id: z.string(),
+  relations: z.number(),
+  defects: z.array(
+    z.object({
+      code: z.string(),
+      relation: z.string().optional(),
+      role: z.string().optional(),
+      detail: z.string(),
+    }),
+  ),
+  error: z.string().optional(),
+});
+
+/** One run of the isolation check (a row of `platform.isolation_checks`). */
+export const isolationCheckSchema = z.object({
+  id: z.string(),
+  checkedAt: z.string(),
+  ok: z.boolean(),
+  durationMs: z.number(),
+  databases: z.array(isolationCheckDatabaseSchema),
+});
+export type IsolationCheckEntry = z.infer<typeof isolationCheckSchema>;
+
+export const fleetOverviewSchema = z.object({
+  /** Active tenants by the state of their snapshot; `unknown` for those without one. */
+  states: z.object({
+    ok: z.number(),
+    watch: z.number(),
+    bad: z.number(),
+    unknown: z.number(),
+  }),
+  /** ISO time of the oldest snapshot of an active tenant; null when there is none. */
+  oldestRefresh: z.string().nullable(),
+  openAlerts: z.object({ critical: z.number(), warning: z.number(), info: z.number() }),
+  lastIsolationCheck: z.object({ checkedAt: z.string(), ok: z.boolean() }).nullable(),
+});
+export type FleetOverview = z.infer<typeof fleetOverviewSchema>;
+
+/** A page size of the fleet lists: 1 to 100, default 50. */
+const fleetPageLimit = z.number().int().min(1).max(100).optional();
+
+const fleet = {
+  /** The figures of the fleet: health states, the oldest snapshot, open alerts, the last check. */
+  overview: adminProcedure('fleet.read').output(fleetOverviewSchema),
+  /** One tenant's snapshot and its daily metrics of the last `days` (30 or 90, default 30) days. */
+  health: adminProcedure('fleet.read')
+    .input(
+      z.object({ tenantId: z.string(), days: z.union([z.literal(30), z.literal(90)]).optional() }),
+    )
+    .output(
+      z.object({
+        snapshot: tenantHealthSchema.nullable(),
+        /** One entry per day with usage, oldest first. */
+        series: z.array(z.object({ day: z.string(), metrics: z.record(z.string(), z.number()) })),
+      }),
+    ),
+};
+
+const alerts = {
+  /**
+   * Critical, warning, info, then the latest seen first; `state` default `open`; `tenantId` the
+   * alerts about that tenant; `cursor` the `nextCursor` of the page before.
+   */
+  list: adminProcedure('fleet.read')
+    .input(
+      z.object({
+        state: z.enum(['open', 'resolved', 'all']).optional(),
+        severity: alertSeveritySchema.optional(),
+        tenantId: z.string().optional(),
+        cursor: z.string().optional(),
+        limit: fleetPageLimit,
+      }),
+    )
+    .output(z.object({ items: z.array(alertSchema), nextCursor: z.string().nullable() })),
+  /** Acknowledges an open alert; an acknowledged one is returned unchanged, a resolved one is `CONFLICT`. */
+  acknowledge: adminProcedure('alerts.manage')
+    .input(z.object({ id: z.string() }))
+    .output(alertSchema),
+};
+
+const isolation = {
+  /** The runs of the isolation check, newest first. */
+  checks: adminProcedure('fleet.read')
+    .input(z.object({ cursor: z.string().optional(), limit: fleetPageLimit }))
+    .output(z.object({ items: z.array(isolationCheckSchema), nextCursor: z.string().nullable() })),
+  /** Runs the isolation check now; `CONFLICT` `isolation_running` while another one runs. */
+  run: adminProcedure('alerts.manage').output(isolationCheckSchema),
+};
+
+// The platform's default design pack (QDSN.3, QDSN.6; track TDSNS): the pack every workspace
+// shows unless it has its own choice and the feature `design.packs`. Every role that can open the
+// admin app reads it; `design.manage` changes it.
+export const platformDesignSchema = z.object({
+  /** The stored default; `default` without a row or for a key the registry does not know. */
+  pack: z.string(),
+  /** Every pack of the registry with its catalog name, `default` first. */
+  packs: z.array(z.object({ key: z.string(), nameKey: z.string() })),
+});
+export type PlatformDesign = z.infer<typeof platformDesignSchema>;
+
+const design = {
+  platformGet: adminProcedure('tenants.read').output(platformDesignSchema),
+  /** A key the registry does not know: `VALIDATION` `unknown_pack`. One staff audit row per call. */
+  platformSet: adminProcedure('design.manage')
+    .input(z.object({ pack: z.string().max(100) }))
+    .output(platformDesignSchema),
+};
+
 export const adminContract = {
   staff,
   staffRoles,
@@ -801,11 +1402,21 @@ export const adminContract = {
   tenantConfig,
   overrides,
   support,
+  signin,
   audit,
   usage,
+  recordStorage,
   emailOps,
   connectorTypes,
   jobs,
   credits,
+  tenantRestore,
+  plans,
+  billingPolicies,
+  trials,
+  fleet,
+  alerts,
+  isolation,
+  design,
 };
 export type AdminContract = typeof adminContract;

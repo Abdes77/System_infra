@@ -1,0 +1,333 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-09T03:25:39Z",
+  "runner": "016VpDmpAputRprUkDGVxYx9",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T02BS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T04:24:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02BS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T05:04:08Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02BS03": {
+      "status": "done",
+      "attempts": 2,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-09T06:42:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02BS04": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-09T07:57:14Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02BS05": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-09T08:44:57Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02BS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T09:28:31Z",
+      "model": "haiku",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T02BS07": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-09T11:00:19Z",
+      "model": "opus",
+      "effort": "xhigh",
+      "review": "applied"
+    },
+    "T02BS08": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-09T12:10:04Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T02BS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T13:13:19Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "T02BS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T14:04:43Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T02BS11": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-09T14:57:30Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T02BS12": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-09T16:36:38Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02BS13": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T18:14:21Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T02BS14": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-09T19:42:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02BS15": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T20:29:28Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02BS16": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-09T21:34:01Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02BS17": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T22:20:56Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02BS18": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "T02BS19": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T02:03:51Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T02BS20": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T03:17:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02BS21": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "T02BS22": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T02BS21b, which was not built"
+    },
+    "T02BS18a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-10T00:57:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02BS18b": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-10T01:44:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02BS21a": {
+      "status": "blocked",
+      "attempts": 4,
+      "rescue_child": true,
+      "partial_work": "autobuild/failed/T02BS21a.patch",
+      "reason": "it failed every attempt and its one rescue. Last failure: \"! grep -qF '<K6 bound, T02BS21a>' autobuild/steps/T02BS21b.md && grep -qF 'K6 acceptance bound' autobuild/steps/T02BS21b.md\" exited with code 1 (twice in a row). Last output:",
+      "blocked_at": "2026-12-10T05:53:03Z"
+    },
+    "T02BS21b": {
+      "status": "skipped",
+      "attempts": 0,
+      "rescue_child": true,
+      "reason": "depends on T02BS21a, which was not built"
+    },
+    "T02BS21c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T06:38:21Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T02BS21d": {
+      "status": "todo",
+      "attempts": 2,
+      "rescued": true
+    },
+    "T02BS22b": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T02BS21f, which was not built"
+    },
+    "T02BS21e": {
+      "status": "done",
+      "attempts": 2,
+      "rescue_child": true,
+      "done_at": "2026-12-10T11:53:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02BS21f": {
+      "status": "blocked",
+      "attempts": 1,
+      "rescue_child": true,
+      "partial_work": "autobuild/failed/T02BS21f.patch",
+      "reason": "its builder reported BLOCKED again after a rescue. Blocked on K5: the signup time is above the brief's bound of 4.5 s in both runs of `pnpm kpi:k5`. Command 1 to command 4 and the K6 and K7 readings are green. Per the red-command rule the list stopped after the second K5 run, so command 6 was not run in this step (see below).",
+      "blocked_at": "2026-12-10T12:44:32Z"
+    },
+    "T02BS21g": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T13:34:45Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02BS21h": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T15:20:20Z",
+      "model": "haiku",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T02BS22c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T15:41:56Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
+    }
+  },
+  "known": [
+    "T02BS01",
+    "T02BS02",
+    "T02BS03",
+    "T02BS04",
+    "T02BS05",
+    "T02BS06",
+    "T02BS07",
+    "T02BS08",
+    "T02BS09",
+    "T02BS10",
+    "T02BS11",
+    "T02BS12",
+    "T02BS13",
+    "T02BS14",
+    "T02BS15",
+    "T02BS16",
+    "T02BS17",
+    "T02BS18a",
+    "T02BS18b",
+    "T02BS19",
+    "T02BS20",
+    "T02BS21a",
+    "T02BS21b",
+    "T02BS22",
+    "T02BS21c",
+    "T02BS21e",
+    "T02BS21f",
+    "T02BS22b",
+    "T02BS21g",
+    "T02BS21h",
+    "T02BS22c"
+  ],
+  "watchdog": "trig_017NGc64Xc2tJsBX4C9k7MNh",
+  "runner_started_at": "2026-12-09T03:25:44Z",
+  "last_failure": {
+    "id": "T02BS21f",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T02BS21f.md) says:\nBlocked on K5: the signup time is above the brief's bound of 4.5 s in both runs of `pnpm kpi:k5`. Command 1 to command 4 and the K6 and K7 readings are green. Per the red-command rule the list stopped after the second K5 run, so command 6 was not run in this step (see below).\n\n## Commands, results and readings\n\n| # | Command | Result | Seconds | Reading |\n| --- | --- | --- | --- | --- |\n| 1 | `pnpm perf:seed --resplit` | exit 0 | 2.6 | records default legacy, `tenant.records_v2`, `record_index_v2`, `storage_state`, `records_copy_dirty`, `record_counts` emptied; progress of 0250_records_split cleared |\n| 2 | `K4_STEP=T02BS21f KS1_STEP=T02BS21f K3_STEP=T02BS21f pnpm accept:run --only verify,test:e2e,test:legacy,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k3,rehearse:split,records:slow --strict` | exit 0, all 10 suites pass | 2595 (43 min 15 s) | see the suite rows below |\n| 3 | `K4_STEP=T02BS21f pnpm kpi:k4` | exit 0 | 239.5 (real time) | K4 0 failed of 8231 requests; 0 jobs lost, 0 run twice |\n| 4 | `node tools/checks/kpi-log.mjs KS1 && ... KS2 && ... KS4` | exit 0: \"kpi-log ok\" for KS1, KS2, KS4 | not timed | KS2 row says target met |\n| 5a | `K5_STEP=T02BS21f pnpm kpi:k5` (fir",
+    "log": null,
+    "at": "2026-12-10T12:44:32Z"
+  },
+  "finished_at": "2026-12-10T15:42:01Z"
+}

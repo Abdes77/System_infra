@@ -55,4 +55,19 @@ export const FIELD_FIXTURES: FieldFixture[] = [
   { key: 'email', field: { type: 'email' }, values: ['a@example.com', null] },
   { key: 'phone', field: { type: 'phone' }, values: ['+49 30 1234567', null] },
   { key: 'url', field: { type: 'url' }, values: ['https://example.com/x', null] },
+  {
+    key: 'multiReference',
+    field: { type: 'multiReference', targetTypeId: 'type-customer' },
+    values: [['rec-known', 'rec-unknown'], ['rec-unknown'], ['rec-known'], [], null],
+  },
+  {
+    key: 'attachment',
+    field: { type: 'attachment' },
+    values: [['file-1', 'file-2'], ['file-1'], [], null],
+  },
+  {
+    key: 'orgUnit',
+    field: { type: 'orgUnit' },
+    values: ['0190a5e0-0000-7000-8000-0000000000aa', null],
+  },
 ];

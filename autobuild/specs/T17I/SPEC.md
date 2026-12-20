@@ -8,9 +8,19 @@ entered stock; a payment block on mismatches and its release; supplier payments;
 entity; the purchase kind of tax codes. The design is `docs/design/part-17.md` (D9, D11 to D18, sections
 3.2, 3.3, 4.4, 4.5, 4.6, 5, 6, 7, 8, 9, 10); it holds the exact names and this spec points at them. Step
 ids are `T17IS01` to `T17IS24`. Migrations: tenant `1710_purchasing_invoices.sql`,
-`1711_purchasing_payments.sql`, `1712_purchasing_settings.sql`, `1713_purchasing_tax_codes.sql`. No
-online step. Branch `claude/final-build-t17i`. Needs: T17O (orders, receipts, the purchasing group, the
-hooks, `@erp/purchasing` through T17P, and through T15I the document machinery, tax codes and part 14).
+`1711_purchasing_payments.sql`, `1712_purchasing_settings.sql` (`1713` is not built, re-cut of 9
+December 2026). No online step. Branch `claude/final-build-t17i`. Needs: T17O (orders, receipts, the purchasing group, the
+hooks, `@erp/purchasing` through T17P, and through T15I the document machinery, the pack tax codes of
+T15K, T14K and part 14).
+
+Re-cut of 9 December 2026 (country packs; `docs/design/part-17.md` section "Country packs re-cut (9
+December 2026)", U5, U6): the purchase kind of a tax code is data of the entity's country pack (the Sweden
+pack's purchase codes carry `purchaseKind`), so `tenant.purchasing_tax_codes`, `setKind` and
+`installStarter` are not built; `purchaseCodesAt` reads the pack codes through T15K's `taxCodesAt`.
+Posting calls `requirePack(ctx, entity, 'purchasing')`. For an entity whose pack regime is
+`us_sales_tax`, purchases carry no recoverable tax: a tax code is optional (`tax_code_required` is not
+raised), a supplier's stated sales tax is added to the line's cost, and no purchase VAT row is written.
+A test proves `PURCHASE_KINDS` of `@erp/purchasing` equals the vocabulary of `@erp/country-packs`.
 
 Words: a *supplier invoice* is a document of type `purchase_invoice`, kind `invoice` or `credit_note`;
 *payables* is what is owed to the supplier (`total`, net plus the VAT the supplier charged); a *purchase
@@ -29,7 +39,7 @@ action `approve` releases it. *Admin* means a member holding the grant `customiz
   hook member `purchasing`; `purchasing_pages.json`, the role `purchasing`; the K1 and K2 files of part 17;
   `document_line_guard_op`.
 - From T17P: `matchLine`, `matchStateOf`, `grniClearing`, `determinePurchaseTax`, `calculatePurchase`,
-  `applyStatedTax`, `allocate`, `checkPayment`, `paymentStateOf`, `toInvoice`, `starterPurchaseCodes`.
+  `applyStatedTax`, `allocate`, `checkPayment`, `paymentStateOf`, `toInvoice`.
 - From T15D, T15I, T15K, T15T and part 14 (through T17O): `lockDocument`, `readChildren`,
   `writeSystemColumns`, `insertSystemRows`, `replaceSystemRows`, `takePostingNumber`, `period_guard`,
   `assertPeriodOpen`; the shape of `packages/server/src/invoicing/post.ts`, `credit.ts`, `payments.ts` (and how
@@ -41,7 +51,7 @@ action `approve` releases it. *Admin* means a member holding the grant `customiz
 
 ## Requirements
 
-- **Q17.32 Tables.** `1710` to `1713` exactly as design 3.2 (columns, checks, indexes, triggers and their
+- **Q17.32 Tables.** `1710` to `1712` exactly as design 3.2 (columns, checks, indexes, triggers and their
   arguments, `purchasing_payment_guard`, the period guard on payments, grants, `tenant_fn.protect`);
   Drizzle descriptions, row factories, extras lines; the three typed tables in the registry; the
   trigger-argument test; tenancy.md §1.4 with a record line. As the client role: a posted invoice, its lines
@@ -57,9 +67,10 @@ action `approve` releases it. *Admin* means a member holding the grant `customiz
 - **Q17.36 Context.** `purchasingTypes` returns the invoice members when installed.
 - **Q17.37 Settings.** `settings.ts` and `purchasing.settings.get`, `.set` (defaults without a row; checks of
   the columns; one change, audit `purchasing.settings.set`, event `purchasing.settings.changed`).
-- **Q17.38 Purchase tax kinds.** `tax-codes.ts` with `purchaseCodesAt`, `setKind` (`not_purchase_code`,
-  `kind_category`, `code_in_use`) and `installStarter` (codes created through T15K's function, kind rows, in
-  one change; `added` and `taken`), and the three `purchasing.taxCodes.*` procedures.
+- **Q17.38 Purchase codes from the pack.** `tax-codes.ts` with `purchaseCodesAt(db, legalEntityId, day)`
+  (the pack codes that apply to purchases, with `purchaseKind` and the rate on the day) and the procedure
+  `purchasing.taxCodes.list` (member, read); no kind is set by a tenant and no code is installed (re-cut
+  of 9 December 2026); US-regime entities as said above.
 - **Q17.39 Calculation and recalc.** `calculateInvoice` and `purchasing.invoices.calculate` (design 4.4:
   through the caller's store; `FORBIDDEN` when `total`, `tax_total` or a line's `net_amount` is hidden); the
   invoice and invoice-line types join `purchasing.recalc` (lines' system columns, tax rows by
@@ -106,8 +117,8 @@ action `approve` releases it. *Admin* means a member holding the grant `customiz
   9 December 2026).
 - **Q17.51 Settings page.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
   screens built later: `apps/client/src/views/settings/purchasing.tsx` at `/settings/purchasing`
-  with a menu line (design 4.5): settings per entity, the purchase kinds of tax codes, the
-  starter button.
+  with a menu line (design 4.5): settings per entity and the pack's purchase codes with their kinds
+  (read only; re-cut of 9 December 2026).
 - **Q17.52 Template pages and roles.** `roles.json` as design 4.6 (`post`, `pay`, `approve` for
   `admin` and `finance`). The pages "Supplier invoices", "Supplier invoice", "To pay" in
   `purchasing_pages.json` and the invoice button on the order page are deferred to
@@ -174,7 +185,7 @@ Each with a `- CONTRACT` line and the review report of its step naming the file.
   not revalued (D12, D13).
 - Credit notes keep their order links and undo matching; unlinked lines are amounts, `returned` ones clear
   GRNI (D14).
-- Purchase kinds live in `tenant.purchasing_tax_codes`; self-assessed VAT takes the domestic standard code's
+- Purchase kinds are pack data (re-cut of 9 December 2026); self-assessed VAT takes the domestic standard code's
   rate of the same class; no VIES check on purchases (D16).
 - A stated VAT within one minor unit per line is accepted and booked (D17).
 - One series `PI-{FY}-{seq:6}` per entity for invoices and credit notes; period area `purchases` (D8).
@@ -190,7 +201,7 @@ Existing screens keep working and their tests stay as they are.
 | Old step | What the screen must do | API procedures |
 | --- | --- | --- |
 | old T17IS15 (part) | `invoice` variant of `purchasing.lines` and `purchasing.summary` (feature `purchasing.invoices`), block `purchasing.payments`, `docs/BLOCKS.md` | the `purchasing` hook → `purchasing.invoices.calculate`, `.post`, `.credit`, `.release`, `purchasing.payments.*` |
-| old T17IS16 | Client `/settings/purchasing` with a menu line: settings per entity, the purchase kinds of tax codes, the starter button | `purchasing.settings.get`, `purchasing.settings.set` |
+| old T17IS16 | Client `/settings/purchasing` with a menu line: settings per entity, the pack's purchase codes with their kinds (read only) | `purchasing.settings.get`, `purchasing.settings.set` |
 | old T17IS19 (part) | Template pages "Supplier invoices", "Supplier invoice", "To pay" and the invoice button on the order page | records procedures, the `purchasing` hook |
 | old T17IS21 | `e2e/purchasing-invoices.spec.ts` (invoice from a received order posted; above the order's price posted, blocked, payment refused, released, paid; a credit note); accessibility scans | as above |
 
@@ -205,11 +216,11 @@ green.
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| T17IS01 | Tables | build | `1710` to `1713`, Drizzle, factories, extras, registry entries, the trigger-argument test, guard and payment-guard cases as the client role; tenancy.md §1.4 with its record line; `purchasing.invoices`. Proven by `pnpm db:migrate`, `pnpm test packages/db`, `pnpm test packages/records` | opus, high | fable, high | Q17.32, Q17.33 |
+| T17IS01 | Tables | build | `1710` to `1712`, Drizzle, factories, extras, registry entries, the trigger-argument test, guard and payment-guard cases as the client role; tenancy.md §1.4 with its record line; `purchasing.invoices`. Proven by `pnpm db:migrate`, `pnpm test packages/db`, `pnpm test packages/records` | opus, high | fable, high | Q17.32, Q17.33 |
 | T17IS02 | Template types | build | The three type files and the `company`, `product` fields; the template test. Proven by `pnpm test packages/server/test/crm-template.test.ts`, `pnpm seed:templates` | opus, high | opus, high | Q17.34 |
 | T17IS03 | Contract and context | build | `purchasing-invoices.ts` composed into the group; `purchasingTypes` invoice members. Proven by `pnpm verify`, `pnpm test packages/server/test/purchasing/context.test.ts` | sonnet, high | opus, medium | Q17.35, Q17.36 |
 | T17IS04 | Settings | build | `settings.ts`, the two handlers, `settings.test.ts`. Proven by the test | sonnet, high | opus, medium | Q17.37 |
-| T17IS05 | Purchase tax kinds | build | `tax-codes.ts`, the three handlers, `tax-codes.test.ts` (starter through T15K's function, `code_in_use`). Proven by the test | opus, high | opus, high | Q17.38 |
+| T17IS05 | Purchase codes from the pack | build | `tax-codes.ts` (`purchaseCodesAt` over the pack codes), `purchasing.taxCodes.list`, `tax-codes.test.ts` (Swedish purchase kinds, a US entity without purchase VAT, the vocabulary equality). Proven by the test | opus, high | opus, high | Q17.38 |
 | T17IS06 | Calculation | build | `calculateInvoice`, the handler, `calculate.test.ts` (hidden fields, each tax case, stated VAT). Proven by the test | opus, high | opus, high | Q17.39 |
 | T17IS07 | Recalc for invoices | build | The invoice types in `purchasing.recalc`, tests (loop ends, tax rows replaced). Proven by `pnpm test packages/server/test/purchasing/recalc.test.ts` | opus, medium | opus, high | Q17.39 |
 | T17IS08 | From an order | build | `invoiceFromOrder`, the handler, tests for both policies. Proven by `pnpm test packages/server/test/purchasing/invoices/from-order.test.ts` | sonnet, high | opus, medium | Q17.40 |

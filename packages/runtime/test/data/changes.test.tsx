@@ -125,6 +125,7 @@ describe('optimistic changes', () => {
       id: 'a',
       expectedVersion: 1,
       values: { title: 'Changed', note: null },
+      commandId: expect.stringMatching(/^[0-9a-f-]{36}$/),
     });
     await act(async () => {
       answer.reject(new FakeApiError('VALIDATION'));

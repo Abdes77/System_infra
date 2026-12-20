@@ -1,0 +1,876 @@
+{
+  "version": 1,
+  "project": "erp-final-T11D",
+  "branch": "claude/final-build-t11d",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex3VmwfrNWSxrP77spC",
+  "requirements": {
+    "Q11.40": "Migration 1110_fleet_health.sql creates platform.tenant_health, platform.alerts and platform.isolation_checks exactly as design 3.4, additive",
+    "Q11.41": "runFleetTick({ budgetMs, now }) is called by the admin cron route after the drain and by the staff worker every 30 s; it starts no new work with less than 2 s left; two processes never take the same unit (cursor claimed in one statement); health every 15 min, rules at their intervals, the isolation check hourly, runMonthlyCredits daily, isolation_checks older than 90 days deleted",
+    "Q11.42": "Per page of 100 active tenants: one usage_daily query, open job failures per tenant from jobs.failures per database, published version and pins through getPublished(getTenantDb(id, admin)), limits from tenant_runtime; state and reasons by the constants of fleet/rules.ts (design 2.20); an unreadable tenant is watch/unreadable; no record read, nothing written to a tenant table",
+    "Q11.43": "defineAlertRule, raiseAlert, resolveAlert, evaluateRules behave as design 2.21: one open alert per key, last_seen_at updated, resolved when the rule no longer returns its key, acknowledged alerts stay open until resolved",
+    "Q11.44": "Rules tenant_bad (warning), worker_down (critical), jobs_failing (warning), isolation_defect (critical), credits_pending (info), each with title and body in the catalog, params only numbers, codes, ids and dates",
+    "Q11.45": "A new critical or warning alert is emailed once to each address of ALERT_EMAILS through sendEmail (catalog text, link to the alert in the admin app), notified_at set; without ALERT_EMAILS nothing is sent and nothing fails",
+    "Q11.46": "probeIsolation({ role: admin }) over every database id of platform.databases once per hour; a row of isolation_checks; a defect opens isolation_defect at once",
+    "Q11.47": "The tick calls runMonthlyCredits(now) once a day (cursor fleet.credits)",
+    "Q11.48": "The six staff procedures of design 4.4, tenants.list input health and summary field health; permissions fleet.read (owner, support) and alerts.manage (owner, support) in roles.ts; acknowledge and run leave staff audit rows",
+    "Q11.49": "Pages deferred to autobuild/UI_DEFERRED.md (owner, 9 December 2026): the procedures they call exist; no screen or browser test is added",
+    "Q11.50": "The T11D isolation cases of design section 5 in the K1 suite; staff rows (K2 rows) for the six procedures and the new tenants.list input",
+    "Q11.51": "KF2 added to pnpm kpi:fleet (and the health filter to KF1)",
+    "Q11.52": "docs/ARCHITECTURE.md, docs/RUNBOOK.md, docs/HOWTO.md (Add an alert rule), docs/HUMAN_TODO.md (design section 8, T11D), docs/BUILD_REPORT.md; added lines only"
+  },
+  "kpis": [
+    {
+      "id": "KF2",
+      "name": "Health pass",
+      "target": "every one of 5,000 tenants refreshed within 10 ticks of one minute at 8 s each; no tick over its budget",
+      "how": "pnpm kpi:fleet --gate (tools/perf/fleet-tick-run.ts: 8 s ticks, one of them running the hourly isolation check, fleet tenants with real published configurations) in T11DS05b and in the acceptance run; node autobuild/steps/t11d-checks.mjs kpi KF2",
+      "step": "T11DS07"
+    },
+    {
+      "id": "KF1",
+      "name": "Staff tenant list",
+      "target": "p95 <= 200 ms at 5,000 tenants, the health filter included",
+      "how": "pnpm kpi:fleet --gate in the acceptance run",
+      "step": "T11DS07"
+    },
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0, the fleet cases of design 5 included",
+      "how": "pnpm accept:run --only ...,kpi:k1 --strict in T11DS07",
+      "step": "T11DS07"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix (tenant)",
+      "target": "100 %, unchanged (no tenant procedure is added)",
+      "how": "pnpm accept:run --only ...,kpi:k2 --strict in T11DS07",
+      "step": "T11DS07"
+    },
+    {
+      "id": "K2S",
+      "name": "Staff rows of the six fleet procedures and the tenants.list health input",
+      "target": "every row passes (owner, support, custom roles, no session)",
+      "how": "packages/server-admin/test/fleet/permissions.test.ts and packages/server-admin/test/tenants/health.test.ts, rerun by the T11DS07 gate, reported as \"K2 (staff rows, T11D)\"",
+      "step": "T11DS07"
+    },
+    {
+      "id": "K4",
+      "name": "Upgrade under load",
+      "target": "0 failed of at least 5,000 with 1110 and 1205 in the tree",
+      "how": "K4_STEP=T11DS07 pnpm accept:run --only ...,kpi:k4 --strict",
+      "step": "T11DS07"
+    },
+    {
+      "id": "KR",
+      "name": "K3, K5, K6, K7 not worse than at the start",
+      "target": "K3 not worse than the plan commit (k3-compare); K5, K6, K7 pass",
+      "how": "pnpm accept:run --only kpi:k3 then node tools/kpi/k3-compare.mjs --base <plan commit>; pnpm accept:run --only kpi:k5,kpi:k6,kpi:k7 --strict; the gate reads the records (t11d-checks accept)",
+      "step": "T11DS07"
+    },
+    {
+      "id": "KB",
+      "name": "Browser suite",
+      "target": "100 % pass; no browser test added",
+      "how": "pnpm accept:run --only ...,test:e2e --strict and node tools/accept/run.mjs --floor",
+      "step": "T11DS07"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Fleet tick, health, alerts, isolation check, staff procedures and their proof"
+    },
+    {
+      "id": "M2",
+      "title": "Acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T11DS01",
+      "title": "Tables, cursors and the fleet tick",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "The tables are fixed column by column by design 3.4 and the tick frame by the contract file, so opus at medium as the spec says; the review is raised to opus at high because the one-statement claims, the lease and the budget rule are concurrency code whose subtle mistakes tests catch only partly.",
+      "depends_on": [],
+      "covers": [
+        "Q11.40",
+        "Q11.41",
+        "Q11.47"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:setup && pnpm db:migrate",
+          "timeout_s": 900
+        },
+        "pnpm check:migrations",
+        {
+          "cmd": "pnpm test:contract packages/server/test/isolation/dispatch-role.test.ts",
+          "timeout_s": 600
+        },
+        "node autobuild/steps/t11d-checks.mjs files packages/db/migrations/platform/1110_fleet_health.sql packages/server-admin/src/fleet/tick.ts packages/server-admin/src/fleet/cursors.ts packages/server-admin/test/fleet/tick.test.ts packages/server-admin/test/fleet/schema.test.ts packages/server-admin/test/fleet/cursors.test.ts",
+        "node autobuild/steps/t11d-checks.mjs words packages/server-admin/src/app.ts runFleetTick FLEET_CRON_BUDGET_MS && node autobuild/steps/t11d-checks.mjs words apps/admin/server/worker.ts startFleetTicks FLEET_TICKS && node autobuild/steps/t11d-checks.mjs words packages/server-admin/src/restore/outside.ts platform.tenant_health && grep -q '^FLEET_TICKS=off' .env.e2e && grep -q '^FLEET_TICKS=' .env.example",
+        "node autobuild/steps/t11d-checks.mjs durations",
+        "node autobuild/steps/t11d-checks.mjs scope",
+        "node autobuild/steps/t11d-checks.mjs decision T11DS01"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "e2e",
+        "apps/admin/src",
+        "apps/client/src",
+        "packages/blocks-staff",
+        "packages/server-admin/src/credits",
+        "packages/db/src",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11DS02",
+      "title": "Health snapshot",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "The rules are constants of design 2.20 and the reads are named in the contract, so opus at medium; the admin process reads every tenant database here, so an opus review at high by an agent that did not see the work (tenant isolation, owed to Fable).",
+      "depends_on": [
+        "T11DS01"
+      ],
+      "covers": [
+        "Q11.42"
+      ],
+      "checks": [
+        "node autobuild/steps/t11d-checks.mjs files packages/server-admin/src/fleet/health.ts packages/server-admin/src/fleet/rules.ts packages/server-admin/test/fleet/rules.test.ts packages/server-admin/test/fleet/health.test.ts",
+        "node autobuild/steps/t11d-checks.mjs words packages/db/src/queue.ts openCounts && node autobuild/steps/t11d-checks.mjs words packages/server-admin/src/fleet/rules.ts errors_high jobs_failing near_limit inactive unreadable && node autobuild/steps/t11d-checks.mjs words packages/server-admin/src/fleet/health.ts healthPart",
+        "node autobuild/steps/t11d-checks.mjs kept T11DS01 packages/db/migrations packages/server-admin/test/fleet/tick.test.ts packages/server-admin/test/fleet/schema.test.ts packages/server-admin/test/fleet/cursors.test.ts",
+        "node autobuild/steps/t11d-checks.mjs durations",
+        "node autobuild/steps/t11d-checks.mjs scope",
+        "node autobuild/steps/t11d-checks.mjs decision T11DS02"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "e2e",
+        "apps/admin/src",
+        "apps/client/src",
+        "packages/blocks-staff",
+        "packages/db/migrations",
+        "packages/server-admin/test/fleet/tick.test.ts",
+        "packages/server-admin/test/fleet/schema.test.ts",
+        "packages/server-admin/test/fleet/cursors.test.ts",
+        "packages/server-admin/src/credits",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11DS03",
+      "title": "Alert engine, alert text and alert email",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Reconciling alerts under concurrent and restricted evaluators, keeping data out of the text and sending each email once are judgment work that later tracks build their rules on, so opus at high with an opus review at high, as the spec gives this work.",
+      "depends_on": [
+        "T11DS01",
+        "T11DS02"
+      ],
+      "covers": [
+        "Q11.43",
+        "Q11.45"
+      ],
+      "checks": [
+        "pnpm check:literal-text",
+        "grep -q '^ALERT_EMAILS=' .env.example && node autobuild/steps/t11d-checks.mjs files packages/server-admin/src/fleet/alerts.ts packages/server-admin/src/fleet/text.ts packages/server-admin/src/fleet/locales/en.json packages/server/src/emails/platform-notice.tsx packages/server/test/email/platform-notice.test.ts packages/server-admin/test/fleet/alerts.test.ts packages/server-admin/test/fleet/text.test.ts",
+        "node autobuild/steps/t11d-checks.mjs words packages/server-admin/src/fleet/locales/en.json tenant_bad worker_down jobs_failing isolation_defect credits_pending unknown && node autobuild/steps/t11d-checks.mjs words packages/server/src/emails/text.ts catalogText && node autobuild/steps/t11d-checks.mjs words packages/server-admin/src/fleet/text.ts catalogText",
+        "node autobuild/steps/t11d-checks.mjs kept T11DS02 packages/db/migrations packages/server-admin/test/fleet/tick.test.ts packages/server-admin/test/fleet/schema.test.ts packages/server-admin/test/fleet/cursors.test.ts packages/server-admin/test/fleet/rules.test.ts packages/server-admin/test/fleet/health.test.ts",
+        "node autobuild/steps/t11d-checks.mjs durations",
+        "node autobuild/steps/t11d-checks.mjs scope",
+        "node autobuild/steps/t11d-checks.mjs decision T11DS03"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "e2e",
+        "apps/admin/src",
+        "apps/client/src",
+        "packages/blocks-staff",
+        "packages/db/migrations",
+        "packages/server-admin/test/fleet/tick.test.ts",
+        "packages/server-admin/test/fleet/schema.test.ts",
+        "packages/server-admin/test/fleet/cursors.test.ts",
+        "packages/server-admin/test/fleet/rules.test.ts",
+        "packages/server-admin/test/fleet/health.test.ts",
+        "packages/server/src/adapters/email.ts",
+        "packages/server-admin/src/credits",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11DS03b",
+      "title": "The five alert rules and the hourly isolation check",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Split from the spec's T11DS03 so the isolation check gets its own focused review; the rules and the check follow the written rule table, lease and seams of the contract, so opus at medium, and as a change near tenant isolation an opus review at high by an agent that did not see the work (owed to Fable).",
+      "depends_on": [
+        "T11DS02",
+        "T11DS03"
+      ],
+      "covers": [
+        "Q11.44",
+        "Q11.46"
+      ],
+      "checks": [
+        "node autobuild/steps/t11d-checks.mjs files packages/server-admin/src/fleet/alert-rules.ts packages/server-admin/src/fleet/isolation.ts packages/server-admin/test/fleet/alert-rules.test.ts packages/server-admin/test/fleet/isolation.test.ts",
+        "node autobuild/steps/t11d-checks.mjs words packages/server-admin/src/fleet/alert-rules.ts tenant_bad worker_down jobs_failing isolation_defect credits_pending rulesPart && node autobuild/steps/t11d-checks.mjs words packages/server-admin/src/fleet/isolation.ts probeIsolation runIsolationCheck isolationPart IsolationRunningError setIsolationCheckForTests",
+        "node autobuild/steps/t11d-checks.mjs kept T11DS03 packages/db/migrations packages/server-admin/test/fleet/tick.test.ts packages/server-admin/test/fleet/schema.test.ts packages/server-admin/test/fleet/cursors.test.ts packages/server-admin/test/fleet/rules.test.ts packages/server-admin/test/fleet/health.test.ts packages/server-admin/test/fleet/alerts.test.ts packages/server-admin/test/fleet/text.test.ts",
+        "node autobuild/steps/t11d-checks.mjs durations",
+        "node autobuild/steps/t11d-checks.mjs scope",
+        "node autobuild/steps/t11d-checks.mjs decision T11DS03b"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "e2e",
+        "apps/admin/src",
+        "apps/client/src",
+        "packages/blocks-staff",
+        "packages/db/migrations",
+        "packages/db/src/isolation-probe.ts",
+        "packages/db/test/isolation-probe.test.ts",
+        "packages/server-admin/test/fleet/tick.test.ts",
+        "packages/server-admin/test/fleet/schema.test.ts",
+        "packages/server-admin/test/fleet/cursors.test.ts",
+        "packages/server-admin/test/fleet/rules.test.ts",
+        "packages/server-admin/test/fleet/health.test.ts",
+        "packages/server-admin/test/fleet/alerts.test.ts",
+        "packages/server-admin/test/fleet/text.test.ts",
+        "packages/server-admin/src/credits",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11DS04",
+      "title": "Staff procedures and permissions",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Thin handlers over the fleet functions behind two new permissions, written to the design 4.4 table and the contract, so opus at medium as the spec says; the spec's fable review (permissions) runs on opus at high by an agent that did not see the work (owner rule of 9 December 2026), and is owed to Fable.",
+      "depends_on": [
+        "T11DS02",
+        "T11DS03",
+        "T11DS03b"
+      ],
+      "covers": [
+        "Q11.48",
+        "Q11.49"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate",
+          "timeout_s": 900
+        },
+        "pnpm check:migrations",
+        "pnpm check:contract",
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        "node tools/checks/frozen.mjs",
+        "node autobuild/steps/t11d-checks.mjs files packages/db/migrations/platform/1205_fleet_staff_permissions.sql packages/server-admin/src/procedures/fleet.ts packages/server-admin/test/fleet/permissions.test.ts packages/server-admin/test/fleet/procedures.test.ts && node autobuild/steps/t11d-checks.mjs words packages/api-contract-admin/src/roles.ts fleet.read alerts.manage && node autobuild/steps/t11d-checks.mjs words packages/db/migrations/platform/1205_fleet_staff_permissions.sql fleet.read alerts.manage support owner && node autobuild/steps/t11d-checks.mjs words packages/server-admin/src/audit.ts fleet.overview fleet.health alerts.list isolation.checks",
+        "node autobuild/steps/t11d-checks.mjs kept T11DS03b packages/db/migrations/platform/1110_fleet_health.sql packages/server-admin/test/fleet/tick.test.ts packages/server-admin/test/fleet/schema.test.ts packages/server-admin/test/fleet/cursors.test.ts packages/server-admin/test/fleet/rules.test.ts packages/server-admin/test/fleet/health.test.ts packages/server-admin/test/fleet/alerts.test.ts packages/server-admin/test/fleet/text.test.ts packages/server-admin/test/fleet/alert-rules.test.ts packages/server-admin/test/fleet/isolation.test.ts",
+        "node autobuild/steps/t11d-checks.mjs durations",
+        "node autobuild/steps/t11d-checks.mjs scope",
+        "node autobuild/steps/t11d-checks.mjs decision T11DS04"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "e2e",
+        "apps/admin/src",
+        "apps/client/src",
+        "packages/blocks-staff",
+        "packages/db/migrations/platform/1110_fleet_health.sql",
+        "packages/server-admin/test/fleet/tick.test.ts",
+        "packages/server-admin/test/fleet/schema.test.ts",
+        "packages/server-admin/test/fleet/cursors.test.ts",
+        "packages/server-admin/test/fleet/rules.test.ts",
+        "packages/server-admin/test/fleet/health.test.ts",
+        "packages/server-admin/test/fleet/alerts.test.ts",
+        "packages/server-admin/test/fleet/text.test.ts",
+        "packages/server-admin/test/fleet/alert-rules.test.ts",
+        "packages/server-admin/test/fleet/isolation.test.ts",
+        "packages/server-admin/src/procedures/tenants.ts",
+        "packages/server-admin/test/tenants",
+        "packages/server-admin/src/credits",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11DS04b",
+      "title": "Health in the tenant list",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Split from T11DS04 (review S11): an optional filter and field on one list query with its paging rules written down, so sonnet at high; an opus review at high checks that the filter cannot widen what tenants.read shows and that paging and the KF1 indexes hold.",
+      "depends_on": [
+        "T11DS04"
+      ],
+      "covers": [
+        "Q11.48"
+      ],
+      "checks": [
+        "pnpm check:contract",
+        "node autobuild/steps/t11d-checks.mjs files packages/server-admin/test/tenants/health.test.ts && node autobuild/steps/t11d-checks.mjs words packages/server-admin/src/procedures/tenants.ts tenant_health",
+        "node autobuild/steps/t11d-checks.mjs kept T11DS04 packages/server-admin/test/fleet packages/server-admin/src/procedures/fleet.ts packages/server-admin/src/fleet packages/db/migrations",
+        "node autobuild/steps/t11d-checks.mjs durations",
+        "node autobuild/steps/t11d-checks.mjs scope",
+        "node autobuild/steps/t11d-checks.mjs decision T11DS04b"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "e2e",
+        "apps/admin/src",
+        "apps/client/src",
+        "packages/blocks-staff",
+        "packages/server-admin/src/fleet",
+        "packages/server-admin/src/procedures/fleet.ts",
+        "packages/server-admin/test/fleet",
+        "packages/db/migrations",
+        "packages/server-admin/src/credits",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11DS05",
+      "title": "Isolation cases of the fleet (K1)",
+      "milestone": "M1",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding what the earlier tests do not prove about records, tenant writes, alert text and pooled settings is judgment, so opus at high as the spec says; the review is raised from the spec's opus medium to opus at high because it is a tenant-isolation change that needs an agent that did not see the work (owed to Fable).",
+      "depends_on": [
+        "T11DS04b"
+      ],
+      "covers": [
+        "Q11.50"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test:contract packages/server/test/isolation/fleet.test.ts packages/server/test/isolation/staff.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1200
+        },
+        "node -e \"const t=require('fs').readFileSync('packages/server/test/isolation/fleet.test.ts','utf8');const n=(t.match(/['\\\"\\x60]fleet:/g)||[]).length;if(n<6){console.error('fleet.test.ts has '+n+' cases titled fleet:, at least 6 are needed');process.exit(1)}\"",
+        "node autobuild/steps/t11d-checks.mjs kept T11DS04b packages/server-admin/test/fleet packages/server-admin/test/tenants packages/db/migrations",
+        "node autobuild/steps/t11d-checks.mjs durations",
+        "node autobuild/steps/t11d-checks.mjs scope",
+        "node autobuild/steps/t11d-checks.mjs decision T11DS05"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "e2e",
+        "apps/admin/src",
+        "apps/client/src",
+        "packages/blocks-staff",
+        "packages/server-admin/test/fleet",
+        "packages/server-admin/test/tenants",
+        "packages/db/src/isolation-probe.ts",
+        "packages/db/test",
+        "packages/db/migrations",
+        "tools/kpi",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11DS05b",
+      "title": "KF2 and the health filter in pnpm kpi:fleet",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Split from the spec's T11DS05 (two unrelated verbs); seeding real configurations, the isolation tick and possible tuning of health.ts need more judgment than an exemplar copy, so opus at medium rather than sonnet; an opus review at high checks the honesty of the measurement, the rebalanced suite limits and, if health.ts changed, isolation.",
+      "depends_on": [
+        "T11DS04b",
+        "T11DS05"
+      ],
+      "covers": [
+        "Q11.51"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test:contract packages/server/test/isolation/fleet.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:fleet --gate",
+          "timeout_s": 1800
+        },
+        "node autobuild/steps/t11d-checks.mjs kpi KF1 KF2",
+        "node autobuild/steps/t11d-checks.mjs files tools/perf/fleet-tick-run.ts && node autobuild/steps/t11d-checks.mjs words tools/kpi/fleet.mjs KF2 fleet-tick-run",
+        "node -e \"const s=require('./tools/accept/suites.json').suites.find((x)=>x.id==='kpi:fleet');if(!(s&&s.timeout>70)){console.error('the kpi:fleet limit was not raised: '+(s&&s.timeout));process.exit(1)}\"",
+        "node autobuild/steps/t11d-checks.mjs kept T11DS05 packages/server-admin/test packages/server/test packages/db/migrations packages/server-admin/src/fleet/alerts.ts packages/server-admin/src/fleet/alert-rules.ts packages/server-admin/src/fleet/isolation.ts packages/server-admin/src/fleet/text.ts packages/server-admin/src/procedures/fleet.ts",
+        "node autobuild/steps/t11d-checks.mjs scope",
+        "node autobuild/steps/t11d-checks.mjs decision T11DS05b"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "e2e",
+        "apps/admin/src",
+        "apps/client/src",
+        "packages/blocks-staff",
+        "tools/kpi/lib.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "packages/server-admin/test",
+        "packages/server/test",
+        "packages/db/migrations",
+        "packages/server-admin/src/fleet/alerts.ts",
+        "packages/server-admin/src/fleet/alert-rules.ts",
+        "packages/server-admin/src/fleet/isolation.ts",
+        "packages/server-admin/src/fleet/text.ts",
+        "packages/server-admin/src/procedures/fleet.ts",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11DS06",
+      "title": "Integration: planted failures and defects raise, mail and resolve their alerts",
+      "milestone": "M1",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Wires the parts together against a written scenario with the seams the earlier steps built, so opus at medium as the spec says; no review because it may change only the tick, cursors, cron route and worker (the reviewed modules are protected and checked unchanged), and the slow end-to-end test and the full browser suite prove it.",
+      "depends_on": [
+        "T11DS05b"
+      ],
+      "covers": [
+        "Q11.41",
+        "Q11.42",
+        "Q11.43",
+        "Q11.44",
+        "Q11.45",
+        "Q11.46",
+        "Q11.47"
+      ],
+      "checks": [
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server-admin/test/fleet/stack.slow.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:e2e",
+          "timeout_s": 2700
+        },
+        "node autobuild/steps/t11d-checks.mjs kept T11DS05b packages/server-admin/src/fleet/health.ts packages/server-admin/src/fleet/rules.ts packages/server-admin/src/fleet/alerts.ts packages/server-admin/src/fleet/text.ts packages/server-admin/src/fleet/locales packages/server-admin/src/fleet/alert-rules.ts packages/server-admin/src/fleet/isolation.ts packages/server-admin/src/procedures packages/api-contract-admin packages/db/src packages/server/test/isolation/fleet.test.ts packages/server-admin/test/fleet/tick.test.ts packages/server-admin/test/fleet/schema.test.ts packages/server-admin/test/fleet/rules.test.ts packages/server-admin/test/fleet/health.test.ts packages/server-admin/test/fleet/alerts.test.ts packages/server-admin/test/fleet/text.test.ts packages/server-admin/test/fleet/alert-rules.test.ts packages/server-admin/test/fleet/isolation.test.ts packages/server-admin/test/fleet/permissions.test.ts packages/server-admin/test/fleet/procedures.test.ts",
+        "node autobuild/steps/t11d-checks.mjs report T11DS06 'Plan changes needed:'",
+        "test -z \"$(pgrep -f 'dev/[s]tack.mjs')\"",
+        "node autobuild/steps/t11d-checks.mjs scope"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "e2e",
+        "apps/admin/src",
+        "apps/client/src",
+        "packages/blocks-staff",
+        "packages/server-admin/src/fleet/health.ts",
+        "packages/server-admin/src/fleet/rules.ts",
+        "packages/server-admin/src/fleet/alerts.ts",
+        "packages/server-admin/src/fleet/text.ts",
+        "packages/server-admin/src/fleet/locales",
+        "packages/server-admin/src/fleet/alert-rules.ts",
+        "packages/server-admin/src/fleet/isolation.ts",
+        "packages/server-admin/src/procedures",
+        "packages/api-contract-admin",
+        "packages/db/src",
+        "packages/server/test/isolation/fleet.test.ts",
+        "packages/server-admin/test/fleet/tick.test.ts",
+        "packages/server-admin/test/fleet/schema.test.ts",
+        "packages/server-admin/test/fleet/rules.test.ts",
+        "packages/server-admin/test/fleet/health.test.ts",
+        "packages/server-admin/test/fleet/alerts.test.ts",
+        "packages/server-admin/test/fleet/text.test.ts",
+        "packages/server-admin/test/fleet/alert-rules.test.ts",
+        "packages/server-admin/test/fleet/isolation.test.ts",
+        "packages/server-admin/test/fleet/permissions.test.ts",
+        "packages/server-admin/test/fleet/procedures.test.ts",
+        "packages/db/migrations",
+        "tools",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": null
+    },
+    {
+      "id": "T11DS07",
+      "title": "Acceptance: run and record",
+      "milestone": "M2",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs fixed commands once and writes their readings; the gate checks that each suite was recorded pass after the newest code commit and reruns the short proofs, so sonnet at medium as the spec says and no review.",
+      "depends_on": [
+        "T11DS06"
+      ],
+      "covers": [
+        "Q11.50",
+        "Q11.51"
+      ],
+      "checks": [
+        "node autobuild/steps/t11d-checks.mjs accept",
+        "node tools/accept/run.mjs --floor",
+        "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4 && node autobuild/steps/t11d-checks.mjs kpi KF1 KF2",
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server-admin/test/fleet/stack.slow.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/server/test/isolation/fleet.test.ts packages/server/test/isolation/staff.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server-admin/test/fleet packages/server-admin/test/coverage.test.ts packages/server-admin/test/gate packages/server-admin/test/staff-roles packages/server-admin/test/tenants",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/t11d-checks.mjs report T11DS07 'K1:' 'K2:' 'K2 (staff rows, T11D):' 'K4:' 'KF1:' 'KF2:' 'K3:' 'K5:' 'K6:' 'K7:' 'E2E:' 'Skipped:' 'Steps:'",
+        "node autobuild/steps/t11d-checks.mjs decision T11DS07",
+        "node autobuild/steps/t11d-checks.mjs scope",
+        "test \"$(git worktree list | wc -l)\" -eq 1"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "e2e",
+        "apps/admin/src",
+        "apps/client/src",
+        "packages/blocks-staff",
+        "packages",
+        "apps",
+        "templates",
+        "tools",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "T11DS08",
+      "title": "Documents",
+      "milestone": "M2",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added lines written from the reports and the code into named sections, so sonnet at medium; no code changes, so the gate runs the check phase and the tests that read these documents instead of the full verify, and its checks prove that no line was removed and that every named part is described.",
+      "depends_on": [
+        "T11DS07"
+      ],
+      "covers": [
+        "Q11.49",
+        "Q11.52"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "f=$(grep -rlE --include='*.test.ts' --include='*.test.tsx' --exclude-dir=node_modules --exclude-dir=fixtures '(ARCHITECTURE|RUNBOOK|HOWTO|HUMAN_TODO|BUILD_REPORT|DECISIONS|THREAT_MODEL)\\.md' packages apps tools | grep -vE '\\.(live|slow)\\.test\\.'); test -n \"$f\" && pnpm test $f",
+          "timeout_s": 1800
+        },
+        "node autobuild/steps/t11d-checks.mjs scope",
+        "node tools/checks/report.mjs",
+        "node tools/checks/runbook.mjs",
+        "node autobuild/steps/t11d-checks.mjs words docs/ARCHITECTURE.md 1110_fleet_health 1205_fleet_staff_permissions runFleetTick defineAlertRule evaluateRules fleet.read alerts.manage ALERT_EMAILS FLEET_TICKS isolation_checks tenant_health KF2 locales/en.json",
+        "grep -q \"^## Alerts and fleet health\" docs/RUNBOOK.md && grep -q \"^## The hourly isolation check\" docs/RUNBOOK.md && grep -q \"^## Add an alert rule\" docs/HOWTO.md && grep -q \"^## Final build, track T11D\" docs/BUILD_REPORT.md",
+        "grep -q \"(from T11D) .*ALERT_EMAILS\" docs/HUMAN_TODO.md",
+        "node autobuild/steps/t11d-checks.mjs decision T11DS08"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "e2e",
+        "apps/admin/src",
+        "apps/client/src",
+        "packages/blocks-staff",
+        "packages",
+        "apps",
+        "templates",
+        "tools",
+        "docs/acceptance",
+        "docs/KPI_LOG.md",
+        "docs/contracts"
+      ],
+      "review": null,
+      "skip_verify": true
+    }
+  ]
+}

@@ -285,3 +285,10 @@ T08D (the workflow editor) is only UI and waits for the owner's mockups. T08E no
 the end-to-end proof that went through the editor is made through the API procedures of T08C
 (publish a workflow as data, then run it), and the editor path is listed in
 `autobuild/UI_DEFERRED.md`.
+
+## Open points handed over by T08C (10 December 2026, chain session)
+
+T08C (workflows in the configuration, merged via PR 33) left these for T08E; each needs a test and, where it touches permissions, the independent review of CLAUDE.md:
+1. A trigger's `runAs` is not checked against its author's rights (an author could make a workflow run with more rights than they hold).
+2. Trigger watched fields and step value keys are not checked against hidden fields (field tags, T12D).
+3. `upgrades.rollback` and template upgrades skip the workflow checks.

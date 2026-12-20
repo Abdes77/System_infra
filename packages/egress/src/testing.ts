@@ -10,6 +10,7 @@ import https from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { addressClass } from './ranges.ts';
 import { type ConnectTarget, createEgress } from './request.ts';
+import { createSocketResolver, type SocketTargetResolver } from './socket.ts';
 import type { Egress } from './types.ts';
 
 const CERT = readFileSync(new URL('./testing/cert.pem', import.meta.url), 'utf8');
@@ -58,6 +59,45 @@ export function createTestEgress(opts: TestEgressOptions): Egress {
       return typeof answer === 'function' ? answer(host) : [...answer];
     },
     tls: { ca: CERT, checkServerIdentity: () => undefined },
+  });
+}
+
+export interface TestSocketOptions {
+  /** Host to addresses; a host missing here does not resolve (`dns_failed`). */
+  resolve: Record<string, TestResolveAnswer>;
+  /** Loopback addresses that count as public for this instance only. */
+  allowAddresses?: string[];
+  /** Checked port to the port of a local test server; the checked address is kept. */
+  ports?: Record<number, number>;
+  blocked?: string[];
+  selfDomains?: string[];
+}
+
+/**
+ * A socket resolver (`resolveSocketTarget` of the gate) that resolves through `resolve`. Every
+ * check is the production code; only the lookup, the loopback addresses allowed and the port the
+ * socket uses differ. The mail adapter takes it through its own test seam.
+ */
+export function createTestSocketResolver(opts: TestSocketOptions): SocketTargetResolver {
+  for (const address of opts.allowAddresses ?? []) {
+    if (addressClass(address) !== 'loopback') {
+      throw new TypeError(`allowAddresses takes loopback addresses only: ${address}`);
+    }
+  }
+  const answers = new Map<string, TestResolveAnswer>();
+  for (const [host, answer] of Object.entries(opts.resolve)) {
+    answers.set(host.toLowerCase().replace(/\.$/, ''), answer);
+  }
+  return createSocketResolver({
+    blocked: opts.blocked ?? [],
+    selfDomains: opts.selfDomains ?? [],
+    allowAddresses: opts.allowAddresses ?? [],
+    ports: opts.ports ?? {},
+    resolve: async (host) => {
+      const answer = answers.get(host);
+      if (answer === undefined) throw Object.assign(new Error('not found'), { code: 'ENOTFOUND' });
+      return typeof answer === 'function' ? answer(host) : [...answer];
+    },
   });
 }
 

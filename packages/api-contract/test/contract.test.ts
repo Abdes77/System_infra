@@ -126,7 +126,7 @@ describe('tenant contract', () => {
 });
 
 describe('feature keys', () => {
-  it('has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extra org.units, then email.domains, re-exported unchanged from @erp/config', () => {
+  it('has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email and inbox.test, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core and schedule.calendly, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal key portal, then the AI route key ai.route_eu, re-exported unchanged from @erp/config', () => {
     expect(FEATURES).toBe(CONFIG_FEATURES);
     expect(FEATURES.map((f) => f.key)).toEqual([
       'core',
@@ -142,13 +142,51 @@ describe('feature keys', () => {
       'builder.role_apps',
       'builder.theme',
       'calendar.view',
+      'records.history',
+      'files.attachments',
       'device.copy',
       'staff',
       'connectors.core',
       'connectors.http',
       'connectors.slack',
       'org.units',
+      'access.rules',
+      'workflows.core',
+      'workflows.schedule',
+      'workflows.incoming',
+      'workflows.approvals',
+      'workflows.connectors',
+      'notifications.inbox',
+      'notifications.email',
+      'notifications.push',
+      'records.comments',
+      'records.formulas',
       'email.domains',
+      'design.packs',
+      'print.templates',
+      'print.emails',
+      'inbox.core',
+      'inbox.email',
+      'inbox.test',
+      'tenant_restore',
+      'billing.self_service',
+      'signin.methods',
+      'signin.policy',
+      'offline.use',
+      'views.core',
+      'settings.module',
+      'connectors.oauth',
+      'schedule.core',
+      'schedule.calendly',
+      'reports.pages',
+      'reports.export',
+      'knowledge.core',
+      'knowledge.crawl',
+      'inbox.ai.reply',
+      'api.keys',
+      'changes.feed',
+      'portal',
+      'ai.route_eu',
     ]);
     for (const f of FEATURES) {
       expect(f.key).toMatch(/^[a-z][a-z0-9_.]{0,39}$/);
@@ -169,7 +207,45 @@ describe('error codes', () => {
       TENANT_READ_ONLY: 402,
       REFRESH_REQUIRED: 409,
       SEAT_LIMIT: 402,
+      QUERY_LIMIT: 422,
+      SIGNIN_REQUIRED: 403,
+      AI_DECLINED: 422,
+      AI_UNAVAILABLE: 503,
     });
+  });
+
+  it('carries the reason, the methods and the second factor on SIGNIN_REQUIRED', () => {
+    const data = { reason: 'policy', methods: ['email-code', 'passkey'], secondFactor: true };
+    expect(ERRORS.SIGNIN_REQUIRED.data.parse(data)).toEqual(data);
+    expect(ERRORS.SIGNIN_REQUIRED.data.parse({ reason: 'fresh' })).toEqual({ reason: 'fresh' });
+    expect(ERRORS.SIGNIN_REQUIRED.data.safeParse({ reason: 'other' }).success).toBe(false);
+  });
+
+  it('carries the model on AI_DECLINED and the reason, route or provider, on AI_UNAVAILABLE', () => {
+    expect(ERRORS.AI_DECLINED.data.parse({ model: 'm' })).toEqual({ model: 'm' });
+    expect(ERRORS.AI_DECLINED.data.safeParse({}).success).toBe(false);
+    for (const reason of ['route', 'provider']) {
+      expect(ERRORS.AI_UNAVAILABLE.data.parse({ reason })).toEqual({ reason });
+    }
+    expect(ERRORS.AI_UNAVAILABLE.data.safeParse({ reason: 'other' }).success).toBe(false);
+  });
+
+  it('carries the code, the type and the field on QUERY_LIMIT, and never a count', () => {
+    const typeId = '0190a0b0-0000-7000-8000-000000000002';
+    for (const code of ['FILTER_NOT_INDEXED', 'FILTER_INDEX_FILLING', 'QUERY_TOO_SLOW']) {
+      const data = { code, typeId, field: '0190a0b0-0000-7000-8000-000000000003' };
+      expect(ERRORS.QUERY_LIMIT.data.parse(data)).toEqual(data);
+    }
+    // QUERY_TOO_SLOW without a field that would help.
+    expect(ERRORS.QUERY_LIMIT.data.parse({ code: 'QUERY_TOO_SLOW', typeId })).toEqual({
+      code: 'QUERY_TOO_SLOW',
+      typeId,
+    });
+    expect(ERRORS.QUERY_LIMIT.data.safeParse({ code: 'TOO_MANY', typeId }).success).toBe(false);
+    // A count is no part of the data: an extra key is dropped.
+    expect(
+      ERRORS.QUERY_LIMIT.data.parse({ code: 'QUERY_TOO_SLOW', typeId, count: 60_000 }),
+    ).toEqual({ code: 'QUERY_TOO_SLOW', typeId });
   });
 
   it('carries the current row on CONFLICT and the issues on VALIDATION', () => {
@@ -215,6 +291,15 @@ describe('schemas', () => {
     expect(schemas.listQuerySchema.safeParse(bad).success).toBe(false);
     const badVar = { ...q, filter: { v: 1, root: { op: 'empty', arg: { var: 'other' } } } };
     expect(schemas.listQuerySchema.safeParse(badVar).success).toBe(false);
+  });
+
+  it('accepts a list result with and without the optional notice of a guarded list', () => {
+    const plain = { rows: [], nextCursor: null };
+    expect(schemas.listResultSchema.parse(plain)).toEqual(plain);
+    const noted = { ...plain, notice: { code: 'INDEX_SUGGESTED', fields: ['f1', 'f2'] } };
+    expect(schemas.listResultSchema.parse(noted)).toEqual(noted);
+    const other = { ...plain, notice: { code: 'OTHER', fields: [] } };
+    expect(schemas.listResultSchema.safeParse(other).success).toBe(false);
   });
 
   it('accepts each draft operation form', () => {

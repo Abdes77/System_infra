@@ -110,12 +110,19 @@ export function tenantEditor(tenantId: string, texts: EditorTexts): TenantEditor
       get: async () => null,
       totals: async () => ({ groups: [], truncated: false }),
       labels: async () => ({}),
+      // No record, so no value computed on read.
+      computed: async () => ({}),
       create: refuse,
       update: refuse,
       remove: refuse,
       exportCsv: refuse,
       importCsv: refuse,
       search: refuse,
+      // The preview has no records, so no record has a history either.
+      history: async () => ({ entries: [] }),
+      // Nothing is enforced in a preview, and nothing can be checked again.
+      uniqueStatus: async () => ({ fields: [] }),
+      uniqueRecheck: refuse,
     },
     config: {
       async resolved() {

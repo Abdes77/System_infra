@@ -1,0 +1,1272 @@
+diff --git a/packages/einvoice/src/index.ts b/packages/einvoice/src/index.ts
+index 6a748207..a73ca162 100644
+--- a/packages/einvoice/src/index.ts
++++ b/packages/einvoice/src/index.ts
+@@ -17,5 +17,5 @@ export type { ParticipantId } from './participant.ts';
+ export { parseParticipantId, participantOf } from './participant.ts';
+ export type { RuleIssue } from './rules.ts';
+ export { checkInvoice, RULE_IDS } from './rules.ts';
+-export { CUSTOMIZATION_ID, PROFILE_ID, toUbl } from './ubl.ts';
++export { CUSTOMIZATION_ID, EINVOICE_FORMATS, PROFILE_ID, toUbl } from './ubl.ts';
+ export { escapeXml } from './xml.ts';
+diff --git a/packages/einvoice/src/ubl.ts b/packages/einvoice/src/ubl.ts
+index 17bf2b0d..5e9234ad 100644
+--- a/packages/einvoice/src/ubl.ts
++++ b/packages/einvoice/src/ubl.ts
+@@ -7,6 +7,11 @@
+ // `PaymentMeans/PaymentDueDate`, and a due date without payment means is not written, as
+ // `PaymentMeansCode` is mandatory and not for the writer to invent). BG-3 is written when
+ // `preceding` is given; BT-6 and the second `TaxTotal` (BT-111) only when `taxCurrency` is given.
++// A JavaScript caller's input gets a defined answer, never a TypeError or a silently changed file:
++// a null or missing object member (`seller`, `buyer`, `paymentMeans`, `preceding`, `totals`) is
++// absent and a null or missing list (`lines`, `taxRows`, `addressLines`) is empty; a member of
++// another type, a list entry that is not an object, a text that is not a string and a fourth
++// address line are RangeErrors naming what is wrong (docs/DECISIONS.md, T15XS10).
+ 
+ import type { EInvoice, Line, Party, PaymentMeans, TaxRow } from './model.ts';
+ import { el, leaf, writeXml, type XmlNode } from './xml.ts';
+@@ -17,6 +22,24 @@ export const CUSTOMIZATION_ID =
+ /** BT-23: the Peppol billing business process. */
+ export const PROFILE_ID = 'urn:fdc:peppol.eu:2017:poacc:billing:01:1.0';
+ 
++/** A format `toUbl` writes, chosen by its id: the syntax and the two header identifiers. */
++export interface EInvoiceFormat {
++  readonly id: string;
++  readonly syntax: 'ubl';
++  readonly customizationId: string;
++  readonly profileId: string;
++}
++
++/** The formats `toUbl` writes; the first is the default. Country packs add entries as data. */
++export const EINVOICE_FORMATS: readonly EInvoiceFormat[] = Object.freeze([
++  Object.freeze({
++    id: 'peppol-bis-3',
++    syntax: 'ubl',
++    customizationId: CUSTOMIZATION_ID,
++    profileId: PROFILE_ID,
++  } as const),
++]);
++
+ const NS_INVOICE = 'urn:oasis:names:specification:ubl:schema:xsd:Invoice-2';
+ const NS_CREDIT_NOTE = 'urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2';
+ const NS_CAC = 'urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2';
+@@ -39,6 +62,34 @@ function formatAmount(value: number, digits: number, what: string): string {
+ 
+ type Ctx = { currency: string; digits: number };
+ 
++/** The type of a value as a message names it (`null`, `array`, `number`, ...). */
++function kind(value: unknown): string {
++  if (value === null) return 'null';
++  if (Array.isArray(value)) return 'array';
++  return typeof value;
++}
++
++/** An object member: null or undefined is absent (null); an array or a value of another type is a RangeError. */
++function objectOf<T>(value: T | null | undefined, what: string): T | null {
++  if (value === null || value === undefined) return null;
++  if (typeof value !== 'object' || Array.isArray(value)) {
++    throw new RangeError(`${what} must be an object or null, got ${kind(value)}`);
++  }
++  return value;
++}
++
++/** A list member: null or undefined is empty; another type, or an entry that is not an object, is a RangeError. */
++function listOf<T>(value: readonly T[] | null | undefined, what: string): readonly T[] {
++  if (value === null || value === undefined) return [];
++  if (!Array.isArray(value)) throw new RangeError(`${what} must be an array, got ${kind(value)}`);
++  value.forEach((entry: unknown, i) => {
++    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
++      throw new RangeError(`${what}[${i}] must be an object, got ${kind(entry)}`);
++    }
++  });
++  return value;
++}
++
+ function amountLeaf(name: string, value: number, ctx: Ctx, what: string): XmlNode | null {
+   return leaf(name, formatAmount(value, ctx.digits, what), { currencyID: ctx.currency });
+ }
+@@ -79,9 +130,19 @@ function taxCategory(
+   );
+ }
+ 
+-/** Address lines go to `StreetName`, `AdditionalStreetName` and `AddressLine/Line`, in that order. */
+-function postalAddress(party: Party): XmlNode | null {
+-  const lines = party.addressLines ?? [];
++/**
++ * Address lines go to `StreetName`, `AdditionalStreetName` and `AddressLine/Line`, in that order.
++ * A fourth line has no place (BT-162 is the last), so it is a RangeError rather than dropped.
++ */
++function postalAddress(party: Party, what: string): XmlNode | null {
++  const raw: unknown = party.addressLines;
++  if (raw !== null && raw !== undefined && !Array.isArray(raw)) {
++    throw new RangeError(`${what}.addressLines must be an array, got ${kind(raw)}`);
++  }
++  const lines: readonly (string | null | undefined)[] = Array.isArray(raw) ? raw : [];
++  if (lines.length > 3) {
++    throw new RangeError(`${what}.addressLines holds ${lines.length} lines; at most 3 are written`);
++  }
+   return el(
+     'cac:PostalAddress',
+     null,
+@@ -103,12 +164,15 @@ function partyTaxScheme(companyId: string | null, scheme: string): XmlNode | nul
+ }
+ 
+ /** `cac:Party` of the seller (BG-4) or the buyer (BG-7). BT-32 (scheme `TAX`) is a seller term only. */
+-function party(p: Party, seller: boolean): XmlNode | null {
++function party(given: Party | null | undefined, seller: boolean): XmlNode | null {
++  const what = seller ? 'seller' : 'buyer';
++  const p = objectOf(given, what);
++  if (!p) return null;
+   return el(
+     'cac:Party',
+     null,
+     leaf('cbc:EndpointID', p.endpointId, { schemeID: p.endpointScheme }),
+-    postalAddress(p),
++    postalAddress(p, what),
+     partyTaxScheme(p.vatId, 'VAT'),
+     seller ? partyTaxScheme(p.taxRegistrationId, 'TAX') : null,
+     el(
+@@ -125,7 +189,8 @@ function party(p: Party, seller: boolean): XmlNode | null {
+  * The giro schemes take the place of the BIC; the BIC is written only with an IBAN. `dueDate` is
+  * the credit note's BT-9 (`PaymentDueDate`), null for an invoice, whose BT-9 is `cbc:DueDate`.
+  */
+-function paymentMeans(pm: PaymentMeans | null, dueDate: string | null): XmlNode | null {
++function paymentMeans(given: PaymentMeans | null, dueDate: string | null): XmlNode | null {
++  const pm = objectOf(given, 'paymentMeans');
+   if (!pm) return null;
+   const branch =
+     pm.accountScheme === 'iban'
+@@ -213,7 +278,8 @@ function documentLine(line: Line, i: number, ctx: Ctx, credit: boolean): XmlNode
+ }
+ 
+ /** BG-3 `cac:BillingReference`: the invoice a credit note (or a correction) refers to. */
+-function billingReference(preceding: EInvoice['preceding']): XmlNode | null {
++function billingReference(given: EInvoice['preceding']): XmlNode | null {
++  const preceding = objectOf(given, 'preceding');
+   // BT-25 (`cbc:ID`) is mandatory in the group: a date alone is not a reference.
+   const id = preceding ? leaf('cbc:ID', preceding.number) : null;
+   if (!preceding || !id) return null;
+@@ -225,10 +291,19 @@ function billingReference(preceding: EInvoice['preceding']): XmlNode | null {
+ }
+ 
+ /**
+- * The Peppol BIS Billing 3.0 UBL document of `doc` (UTF-8 XML text): an `Invoice` for type code
+- * 380, a `CreditNote` for 381.
++ * The UBL document of `doc` (UTF-8 XML text) in the format named `format` (`EINVOICE_FORMATS`,
++ * Peppol BIS Billing 3.0 by default): an `Invoice` for type code 380, a `CreditNote` for 381.
++ * Any other format id is a RangeError naming it.
+  */
+-export function toUbl(doc: EInvoice): string {
++export function toUbl(doc: EInvoice, format = 'peppol-bis-3'): string {
++  const chosen = EINVOICE_FORMATS.find((f) => f.id === format);
++  if (!chosen) {
++    const known = EINVOICE_FORMATS.map((f) => f.id).join(', ');
++    throw new RangeError(`format ${JSON.stringify(format)} is not written (known: ${known})`);
++  }
++  if (doc === null || typeof doc !== 'object' || Array.isArray(doc)) {
++    throw new RangeError(`the document must be an object, got ${kind(doc)}`);
++  }
+   const typeCode = doc.typeCode as number;
+   if (typeCode !== 380 && typeCode !== 381) {
+     throw new RangeError(`type code ${String(typeCode)} is not written (only 380 and 381)`);
+@@ -265,7 +340,9 @@ export function toUbl(doc: EInvoice): string {
+       );
+     }
+   }
+-  const t = doc.totals;
++  const t: Partial<EInvoice['totals']> = objectOf(doc.totals, 'totals') ?? {};
++  const lines = listOf(doc.lines, 'lines');
++  const taxRows = listOf(doc.taxRows, 'taxRows');
+   const root = el(
+     credit ? 'CreditNote' : 'Invoice',
+     {
+@@ -273,8 +350,8 @@ export function toUbl(doc: EInvoice): string {
+       'xmlns:cac': NS_CAC,
+       'xmlns:cbc': NS_CBC,
+     },
+-    leaf('cbc:CustomizationID', CUSTOMIZATION_ID),
+-    leaf('cbc:ProfileID', PROFILE_ID),
++    leaf('cbc:CustomizationID', chosen.customizationId),
++    leaf('cbc:ProfileID', chosen.profileId),
+     leaf('cbc:ID', doc.number),
+     leaf('cbc:IssueDate', doc.issueDate),
+     credit ? null : leaf('cbc:DueDate', doc.dueDate),
+@@ -306,19 +383,19 @@ export function toUbl(doc: EInvoice): string {
+     el(
+       'cac:TaxTotal',
+       null,
+-      amountLeaf('cbc:TaxAmount', t.tax, ctx, 'totals.tax'),
+-      ...doc.taxRows.map((row, i) => taxSubtotal(row, i, ctx)),
++      amountLeaf('cbc:TaxAmount', t.tax as number, ctx, 'totals.tax'),
++      ...taxRows.map((row, i) => taxSubtotal(row, i, ctx)),
+     ),
+     taxTotalInTaxCurrency,
+     el(
+       'cac:LegalMonetaryTotal',
+       null,
+-      amountLeaf('cbc:LineExtensionAmount', t.lineNet, ctx, 'totals.lineNet'),
+-      amountLeaf('cbc:TaxExclusiveAmount', t.taxExclusive, ctx, 'totals.taxExclusive'),
+-      amountLeaf('cbc:TaxInclusiveAmount', t.taxInclusive, ctx, 'totals.taxInclusive'),
+-      amountLeaf('cbc:PayableAmount', t.payable, ctx, 'totals.payable'),
++      amountLeaf('cbc:LineExtensionAmount', t.lineNet as number, ctx, 'totals.lineNet'),
++      amountLeaf('cbc:TaxExclusiveAmount', t.taxExclusive as number, ctx, 'totals.taxExclusive'),
++      amountLeaf('cbc:TaxInclusiveAmount', t.taxInclusive as number, ctx, 'totals.taxInclusive'),
++      amountLeaf('cbc:PayableAmount', t.payable as number, ctx, 'totals.payable'),
+     ),
+-    ...doc.lines.map((line, i) => documentLine(line, i, ctx, credit)),
++    ...lines.map((line, i) => documentLine(line, i, ctx, credit)),
+   );
+   if (!root) throw new RangeError('the document has nothing to write');
+   return writeXml(root);
+diff --git a/packages/einvoice/src/xml.ts b/packages/einvoice/src/xml.ts
+index a1149778..bfdf4abb 100644
+--- a/packages/einvoice/src/xml.ts
++++ b/packages/einvoice/src/xml.ts
+@@ -12,12 +12,43 @@ export type XmlNode = {
+ const NAME = /^[A-Za-z_][A-Za-z0-9_.-]*(:[A-Za-z_][A-Za-z0-9_.-]*)?$/;
+ const BLANK = /^[ \t\n\r]*$/;
+ 
++/** The type of a value as a message names it (`null`, `array`, `number`, ...). */
++function kind(value: unknown): string {
++  if (value === null) return 'null';
++  if (Array.isArray(value)) return 'array';
++  return typeof value;
++}
++
++/** The attributes of `name` that are given: null, undefined and white-space-only values are left out. */
++function attrList(
++  name: string,
++  attrs: Record<string, string | null | undefined> | null | undefined,
++): [string, string][] {
++  const list: [string, string][] = [];
++  if (attrs) {
++    for (const [k, v] of Object.entries(attrs)) {
++      if (v === null || v === undefined) continue;
++      if (typeof v !== 'string') {
++        throw new RangeError(`attribute ${k} of ${name} must be text, got ${kind(v)}`);
++      }
++      if (!BLANK.test(v)) list.push([k, v]);
++    }
++  }
++  return list;
++}
++
+ function hex(code: number): string {
+   return `U+${code.toString(16).toUpperCase().padStart(4, '0')}`;
+ }
+ 
+-/** Escapes `text` for an element or attribute value; throws a RangeError on a character XML 1.0 forbids. */
++/**
++ * Escapes `text` for an element or attribute value; throws a RangeError on a character XML 1.0
++ * forbids (naming its code point) and on a value that is not a string.
++ */
+ export function escapeXml(text: string): string {
++  if (typeof text !== 'string') {
++    throw new RangeError(`escapeXml needs text, got ${kind(text)}`);
++  }
+   let out = '';
+   for (const ch of text) {
+     const c = ch.codePointAt(0) as number;
+@@ -54,20 +85,20 @@ export function escapeXml(text: string): string {
+   return out;
+ }
+ 
+-/** An element with text, or `null` when `text` is absent or white space only. Attributes of that kind are left out. */
++/**
++ * An element with text, or `null` when `text` is absent (null, undefined) or white space only.
++ * Attributes of that kind are left out. Text or an attribute value that is not a string is a
++ * RangeError naming the element: a number or an object is never printed as some text.
++ */
+ export function leaf(
+   name: string,
+   text: string | null | undefined,
+   attrs?: Record<string, string | null | undefined>,
+ ): XmlNode | null {
+-  if (text === null || text === undefined || BLANK.test(text)) return null;
+-  const list: [string, string][] = [];
+-  if (attrs) {
+-    for (const [k, v] of Object.entries(attrs)) {
+-      if (v !== null && v !== undefined && !BLANK.test(v)) list.push([k, v]);
+-    }
+-  }
+-  return { name, attrs: list, text, children: [] };
++  if (text === null || text === undefined) return null;
++  if (typeof text !== 'string') throw new RangeError(`${name} must be text, got ${kind(text)}`);
++  if (BLANK.test(text)) return null;
++  return { name, attrs: attrList(name, attrs), text, children: [] };
+ }
+ 
+ /** An element with the non-empty children in the order given, or `null` when none is left. */
+@@ -79,13 +110,7 @@ export function el(
+   const kept: XmlNode[] = [];
+   for (const c of children) if (c) kept.push(c);
+   if (kept.length === 0) return null;
+-  const list: [string, string][] = [];
+-  if (attrs) {
+-    for (const [k, v] of Object.entries(attrs)) {
+-      if (v !== null && v !== undefined && !BLANK.test(v)) list.push([k, v]);
+-    }
+-  }
+-  return { name, attrs: list, text: null, children: kept };
++  return { name, attrs: attrList(name, attrs), text: null, children: kept };
+ }
+ 
+ function checkName(name: string): void {
+diff --git a/packages/einvoice/test/edge.test.ts b/packages/einvoice/test/edge.test.ts
+new file mode 100644
+index 00000000..1e1bee6f
+--- /dev/null
++++ b/packages/einvoice/test/edge.test.ts
+@@ -0,0 +1,412 @@
++// Inputs a JavaScript caller can really send (T15XS10): frozen objects, empty and missing members,
++// `NaN`, `-0`, huge numbers and members of the wrong type. Each gets a defined answer: `toUbl`
++// writes the document or throws a RangeError naming what it cannot write, never a TypeError or a
++// silently changed file; `checkInvoice`, `parseParticipantId`, `participantOf` and `ocrOk` never
++// throw. The answers are recorded as `- T15XS10:` lines in docs/DECISIONS.md.
++import { describe, expect, it } from 'vitest';
++import type { EInvoice } from '../src/index.ts';
++import {
++  checkInvoice,
++  escapeXml,
++  ocrOk,
++  parseParticipantId,
++  participantOf,
++  toUbl,
++} from '../src/index.ts';
++import { SAMPLE_NAMES, SAMPLES } from './samples.ts';
++import { readXml } from './xml-read.ts';
++
++function sample(name = 'domestic-se'): EInvoice {
++  return structuredClone(SAMPLES[name] as EInvoice);
++}
++
++function changed(f: (doc: EInvoice) => void, name = 'domestic-se'): EInvoice {
++  const doc = sample(name);
++  f(doc);
++  return doc;
++}
++
++/** `doc` with any member replaced, whatever its type (what a JavaScript caller can send). */
++function loose(f: (doc: Record<string, unknown>) => void, name = 'domestic-se'): EInvoice {
++  const doc = sample(name) as unknown as Record<string, unknown>;
++  f(doc);
++  return doc as unknown as EInvoice;
++}
++
++function deepFreeze<T>(value: T): T {
++  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
++    Object.freeze(value);
++    for (const v of Object.values(value)) deepFreeze(v);
++  }
++  return value;
++}
++
++function rules(doc: unknown): string[] {
++  return checkInvoice(doc as EInvoice).map((i) => i.rule);
++}
++
++/** The text of the first element `name` in `xml`, or null. */
++function first(xml: string, name: string): string | null {
++  const m = new RegExp(`<${name}(?: [^>]*)?>([^<]*)</${name}>`).exec(xml);
++  return m ? (m[1] as string) : null;
++}
++
++const NUMBER_SEK = 'currencyID="SEK"';
++
++describe('deeply frozen samples', () => {
++  for (const name of SAMPLE_NAMES) {
++    it(`${name}: toUbl writes the same file and checkInvoice finds nothing`, () => {
++      const frozen = deepFreeze(sample(name));
++      expect(Object.isFrozen(frozen.lines[0])).toBe(true);
++      expect(toUbl(frozen)).toBe(toUbl(sample(name)));
++      expect(checkInvoice(frozen)).toEqual([]);
++    });
++  }
++});
++
++describe('empty and missing parts', () => {
++  it('an empty lines array: written without lines, BR-16 reported', () => {
++    const doc = changed((d) => {
++      d.lines = [];
++    });
++    const xml = toUbl(doc);
++    readXml(xml);
++    expect(xml).not.toContain('<cac:InvoiceLine>');
++    expect(rules(doc)).toContain('BR-16');
++  });
++
++  it('no paymentMeans: no PaymentMeans; a credit note then has no due date either', () => {
++    const inv = toUbl(
++      changed((d) => {
++        d.paymentMeans = null;
++      }),
++    );
++    readXml(inv);
++    expect(inv).not.toContain('<cac:PaymentMeans>');
++    expect(first(inv, 'cbc:DueDate')).toBe('2026-12-31');
++    const cn = toUbl(
++      changed((d) => {
++        d.paymentMeans = null;
++      }, 'credit-note'),
++    );
++    expect(cn).not.toContain('PaymentMeans');
++    expect(cn).not.toContain('DueDate');
++    expect(() =>
++      checkInvoice(
++        changed((d) => {
++          d.paymentMeans = null;
++        }),
++      ),
++    ).not.toThrow();
++  });
++
++  it('null or missing lists are empty; null or missing parties and BG-3 are absent', () => {
++    for (const v of [null, undefined]) {
++      const xml = toUbl(
++        loose((d) => {
++          d.lines = v;
++          d.taxRows = v;
++          d.preceding = v;
++          (d.seller as Record<string, unknown>).addressLines = v;
++          d.buyer = v;
++        }),
++      );
++      readXml(xml);
++      expect(xml).not.toContain('InvoiceLine');
++      expect(xml).not.toContain('TaxSubtotal');
++      expect(xml).not.toContain('AccountingCustomerParty');
++      expect(xml).not.toContain('cbc:StreetName');
++      expect(xml).toContain('<cbc:TaxAmount currencyID="SEK">4288.68</cbc:TaxAmount>');
++    }
++    const r = rules(
++      loose((d) => {
++        d.buyer = null;
++        d.lines = undefined;
++      }),
++    );
++    expect(r).toContain('BR-16');
++    expect(r).toContain('BR-07');
++  });
++
++  it('totals missing: a RangeError naming the first amount', () => {
++    for (const v of [null, undefined, {}]) {
++      expect(() =>
++        toUbl(
++          loose((d) => {
++            d.totals = v;
++          }),
++        ),
++      ).toThrow(/^totals\.tax must be a safe integer of minor units, got undefined$/);
++    }
++  });
++});
++
++describe('digits', () => {
++  for (const digits of [-1, 5, 1.5, Number.NaN]) {
++    it(`digits ${digits}: toUbl throws a RangeError; checkInvoice reports BR-DEC rules`, () => {
++      const doc = changed((d) => {
++        d.digits = digits;
++      });
++      expect(() => toUbl(doc)).toThrow(RangeError);
++      expect(() => toUbl(doc)).toThrow(`digits must be an integer from 0 to 4, got ${digits}`);
++      const r = rules(doc);
++      expect(r.length).toBeGreaterThan(0);
++      expect(r.every((id) => id.startsWith('BR-DEC-'))).toBe(true);
++    });
++  }
++});
++
++describe('amounts', () => {
++  it('-0 is written as 0 and checked as 0; a discount of -0 is no allowance', () => {
++    const zero = changed((d) => {
++      d.totals.payable = 0;
++    });
++    const negZero = changed((d) => {
++      d.totals.payable = -0;
++    });
++    expect(toUbl(negZero)).toBe(toUbl(zero));
++    expect(first(toUbl(negZero), 'cbc:PayableAmount')).toBe('0.00');
++    expect(checkInvoice(negZero)).toEqual(checkInvoice(zero));
++    const noDiscount = changed((d) => {
++      d.lines[0] = { ...(d.lines[0] as EInvoice['lines'][number]), discount: -0 };
++    });
++    expect(toUbl(noDiscount)).toBe(toUbl(sample()));
++    expect(checkInvoice(noDiscount)).toEqual([]);
++  });
++
++  it('Number.MAX_SAFE_INTEGER is written exactly and counts as present', () => {
++    const doc = changed((d) => {
++      d.totals.payable = Number.MAX_SAFE_INTEGER;
++    });
++    const xml = toUbl(doc);
++    expect(xml).toContain(`<cbc:PayableAmount ${NUMBER_SEK}>90071992547409.91</cbc:PayableAmount>`);
++    const negative = toUbl(
++      changed((d) => {
++        d.totals.payable = -Number.MAX_SAFE_INTEGER;
++      }),
++    );
++    expect(first(negative, 'cbc:PayableAmount')).toBe('-90071992547409.91');
++    const r = rules(doc);
++    expect(r).toContain('BR-CO-16');
++    expect(r).not.toContain('BR-15');
++  });
++
++  it('one above Number.MAX_SAFE_INTEGER: a RangeError naming the member; absent for checkInvoice', () => {
++    const doc = changed((d) => {
++      d.totals.payable = Number.MAX_SAFE_INTEGER + 1;
++    });
++    expect(() => toUbl(doc)).toThrow(
++      'totals.payable must be a safe integer of minor units, got 9007199254740992',
++    );
++    expect(rules(doc)).toEqual(['BR-15']);
++  });
++
++  it('NaN and a fraction: a RangeError naming the member', () => {
++    for (const v of [Number.NaN, 0.5, Number.POSITIVE_INFINITY]) {
++      const doc = changed((d) => {
++        (d.lines[1] as EInvoice['lines'][number]).netAmount = v;
++      });
++      expect(() => toUbl(doc)).toThrow(`lines[1].netAmount must be a safe integer of minor units`);
++      expect(() => checkInvoice(doc)).not.toThrow();
++    }
++  });
++});
++
++describe('tax currency', () => {
++  it('taxCurrency with taxDigits null: toUbl throws a RangeError; checkInvoice reports BR-DEC-15', () => {
++    const doc = changed((d) => {
++      d.taxDigits = null;
++    }, 'eur-from-sek');
++    expect(() => toUbl(doc)).toThrow(
++      new RangeError('taxDigits must be an integer from 0 to 4, got null'),
++    );
++    expect(rules(doc)).toEqual(['BR-DEC-15']);
++  });
++});
++
++describe('toUbl: members of the wrong type', () => {
++  it('a document that is not an object', () => {
++    for (const v of [null, undefined, 5, 'x', [], true]) {
++      expect(() => toUbl(v as unknown as EInvoice)).toThrow(RangeError);
++    }
++    expect(() => toUbl(null as unknown as EInvoice)).toThrow(
++      'the document must be an object, got null',
++    );
++    expect(() => toUbl([] as unknown as EInvoice)).toThrow(
++      'the document must be an object, got array',
++    );
++  });
++
++  it('a text member that is not a string names its element', () => {
++    const cases: [string, (d: Record<string, unknown>) => void, string][] = [
++      ['number', (d) => (d.number = 1001), 'cbc:ID must be text, got number'],
++      ['note', (d) => (d.note = { text: 'x' }), 'cbc:Note must be text, got object'],
++      ['issueDate', (d) => (d.issueDate = new Date(0)), 'cbc:IssueDate must be text, got object'],
++      [
++        'currency',
++        (d) => (d.currency = true),
++        'cbc:DocumentCurrencyCode must be text, got boolean',
++      ],
++      [
++        'seller.name',
++        (d) => ((d.seller as Record<string, unknown>).name = 7),
++        'cbc:RegistrationName must be text, got number',
++      ],
++      [
++        'paymentMeans.code',
++        (d) => ((d.paymentMeans as Record<string, unknown>).code = 30),
++        'cbc:PaymentMeansCode must be text, got number',
++      ],
++      [
++        'seller.addressLines[0]',
++        (d) => ((d.seller as { addressLines: unknown[] }).addressLines[0] = 44),
++        'cbc:StreetName must be text, got number',
++      ],
++      [
++        'lines[0].unitCode',
++        (d) =>
++          (((d.lines as Record<string, unknown>[])[0] as Record<string, unknown>).unitCode = 1),
++        'attribute unitCode of cbc:InvoicedQuantity must be text, got number',
++      ],
++      [
++        'seller.endpointScheme',
++        (d) => ((d.seller as Record<string, unknown>).endpointScheme = 7),
++        'attribute schemeID of cbc:EndpointID must be text, got number',
++      ],
++    ];
++    for (const [what, f, message] of cases) {
++      expect(() => toUbl(loose(f)), what).toThrow(new RangeError(message));
++      expect(() => checkInvoice(loose(f)), what).not.toThrow();
++    }
++  });
++
++  it('an object or list member of another type, or a list entry that is not an object', () => {
++    const cases: [(d: Record<string, unknown>) => void, string][] = [
++      [(d) => (d.seller = 'Åkesson'), 'seller must be an object or null, got string'],
++      [(d) => (d.buyer = []), 'buyer must be an object or null, got array'],
++      [(d) => (d.paymentMeans = '30'), 'paymentMeans must be an object or null, got string'],
++      [(d) => (d.preceding = 'INV-1'), 'preceding must be an object or null, got string'],
++      [(d) => (d.totals = 5), 'totals must be an object or null, got number'],
++      [(d) => (d.lines = 'x'), 'lines must be an array, got string'],
++      [(d) => (d.lines = { 0: {} }), 'lines must be an array, got object'],
++      [(d) => (d.taxRows = 1), 'taxRows must be an array, got number'],
++      [(d) => (d.lines = [null]), 'lines[0] must be an object, got null'],
++      [(d) => (d.taxRows = [{}, 'S']), 'taxRows[1] must be an object, got string'],
++      [
++        (d) => ((d.seller as Record<string, unknown>).addressLines = 'Sveavägen 44'),
++        'seller.addressLines must be an array, got string',
++      ],
++    ];
++    for (const [f, message] of cases) {
++      expect(() => toUbl(loose(f)), message).toThrow(new RangeError(message));
++      expect(() => checkInvoice(loose(f)), message).not.toThrow();
++    }
++  });
++
++  it('a fourth address line is a RangeError, not dropped', () => {
++    const doc = changed((d) => {
++      d.buyer.addressLines = ['Kungsgatan 5', 'Plan 2', 'Box 9', '411 19 Göteborg'];
++    });
++    expect(() => toUbl(doc)).toThrow(
++      new RangeError('buyer.addressLines holds 4 lines; at most 3 are written'),
++    );
++  });
++
++  it('escapeXml refuses a value that is not a string', () => {
++    for (const v of [5, null, undefined, {}]) {
++      expect(() => escapeXml(v as unknown as string)).toThrow(RangeError);
++    }
++    expect(() => escapeXml(5 as unknown as string)).toThrow('escapeXml needs text, got number');
++  });
++});
++
++describe('checkInvoice never throws', () => {
++  it('on {} and on values that are not a document', () => {
++    const r = rules({});
++    for (const id of ['BR-02', 'BR-03', 'BR-05', 'BR-06', 'BR-07', 'BR-16']) {
++      expect(r).toContain(id);
++    }
++    for (const v of [null, undefined, 5, 'x', [], true, () => 1]) {
++      expect(() => checkInvoice(v as unknown as EInvoice)).not.toThrow();
++      expect(checkInvoice(v as unknown as EInvoice).length).toBeGreaterThan(0);
++    }
++  });
++
++  it('on every member replaced by a value of another type', () => {
++    const wrong: unknown[] = [5, 'x', true, [], {}, null, undefined, Number.NaN, -0, 10n];
++    const top = Object.keys(sample('eur-from-sek'));
++    const nested = [
++      ['seller', 'name'],
++      ['seller', 'addressLines'],
++      ['seller', 'country'],
++      ['seller', 'vatId'],
++      ['seller', 'legalId'],
++      ['seller', 'endpointId'],
++      ['paymentMeans', 'code'],
++      ['paymentMeans', 'accountScheme'],
++      ['paymentMeans', 'accountId'],
++      ['preceding', 'number'],
++      ['totals', 'tax'],
++    ];
++    let runs = 0;
++    for (const name of SAMPLE_NAMES) {
++      for (const v of wrong) {
++        for (const key of top) {
++          checkInvoice(loose((d) => (d[key] = v), name));
++          runs += 1;
++        }
++        for (const [a, b] of nested) {
++          const doc = loose(() => {}, name) as unknown as Record<string, Record<string, unknown>>;
++          if (!doc[a as string]) continue;
++          (doc[a as string] as Record<string, unknown>)[b as string] = v;
++          checkInvoice(doc as unknown as EInvoice);
++          runs += 1;
++        }
++        for (const member of ['quantity', 'rate', 'category', 'netAmount', 'price', 'discount']) {
++          checkInvoice(
++            loose((d) => {
++              ((d.lines as Record<string, unknown>[])[0] as Record<string, unknown>)[member] = v;
++              ((d.taxRows as Record<string, unknown>[])[0] as Record<string, unknown>)[member] = v;
++            }, name),
++          );
++          runs += 1;
++        }
++        checkInvoice(
++          loose((d) => {
++            d.lines = [v];
++            d.taxRows = [v];
++          }, name),
++        );
++        runs += 1;
++      }
++    }
++    expect(runs).toBeGreaterThan(1500);
++  });
++});
++
++describe('participant ids and OCR from JavaScript', () => {
++  it('parseParticipantId: null for null, undefined and numbers', () => {
++    for (const v of [null, undefined, 5560360793, 7, Number.NaN, {}, [], true]) {
++      expect(parseParticipantId(v as unknown as string)).toBeNull();
++    }
++  });
++
++  it('participantOf: null for null and numbers', () => {
++    expect(participantOf(null as unknown as string, '5567890123', null)).toBeNull();
++    expect(participantOf(46 as unknown as string, '5567890123', null)).toBeNull();
++    expect(participantOf('SE', 5567890123 as unknown as string, null)).toBeNull();
++    expect(participantOf('SE', null, 556789012301 as unknown as string)).toBeNull();
++    expect(
++      participantOf('SE', undefined as unknown as null, undefined as unknown as null),
++    ).toBeNull();
++    expect(participantOf('SE', '5567890123', null)).toEqual({ scheme: '0007', id: '5567890123' });
++  });
++
++  it('ocrOk: false for null, undefined and numbers', () => {
++    for (const v of [null, undefined, 202610010, 0, Number.NaN, {}, []]) {
++      expect(ocrOk(v as unknown as string)).toBe(false);
++    }
++    expect(ocrOk('202610010')).toBe(true);
++    expect(ocrOk('202610010', null as unknown as undefined)).toBe(true);
++  });
++});
+diff --git a/packages/einvoice/test/formats.test.ts b/packages/einvoice/test/formats.test.ts
+new file mode 100644
+index 00000000..74c1294e
+--- /dev/null
++++ b/packages/einvoice/test/formats.test.ts
+@@ -0,0 +1,49 @@
++// The format chosen by name (T15XS10): `EINVOICE_FORMATS` is a frozen list of frozen entries, the
++// default of `toUbl` is `peppol-bis-3` and writes the golden files byte for byte, and any other id
++// is a RangeError naming it.
++import { describe, expect, it } from 'vitest';
++import { EINVOICE_FORMATS, toUbl } from '../src/index.ts';
++import { SAMPLE_NAMES, SAMPLES } from './samples.ts';
++import { readXml } from './xml-read.ts';
++
++const PEPPOL = {
++  id: 'peppol-bis-3',
++  syntax: 'ubl',
++  customizationId: 'urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0',
++  profileId: 'urn:fdc:peppol.eu:2017:poacc:billing:01:1.0',
++};
++
++describe('EINVOICE_FORMATS', () => {
++  it('is exactly the Peppol BIS Billing 3.0 entry, frozen', () => {
++    expect(EINVOICE_FORMATS).toEqual([PEPPOL]);
++    expect(Object.isFrozen(EINVOICE_FORMATS)).toBe(true);
++    for (const f of EINVOICE_FORMATS) expect(Object.isFrozen(f)).toBe(true);
++  });
++
++  it('peppol-bis-3 is the default and its identifiers head every document', () => {
++    for (const name of SAMPLE_NAMES) {
++      const doc = SAMPLES[name];
++      if (!doc) throw new Error(`no sample ${name}`);
++      const xml = toUbl(doc);
++      expect(toUbl(doc, 'peppol-bis-3')).toBe(xml);
++      expect(toUbl(doc, undefined)).toBe(xml);
++      const root = readXml(xml).root;
++      expect(root.children[0]?.text).toBe(PEPPOL.customizationId);
++      expect(root.children[1]?.text).toBe(PEPPOL.profileId);
++    }
++  });
++
++  it('refuses any other format id with a RangeError naming it', () => {
++    const doc = SAMPLES['domestic-se'];
++    if (!doc) throw new Error('no sample');
++    for (const id of ['peppol-bis-2', 'PEPPOL-BIS-3', '', 'xrechnung', ' peppol-bis-3']) {
++      expect(() => toUbl(doc, id)).toThrow(RangeError);
++      expect(() => toUbl(doc, id)).toThrow(`format ${JSON.stringify(id)} is not written`);
++    }
++    for (const id of [null, 3]) {
++      expect(() => toUbl(doc, id as unknown as string)).toThrow(
++        `format ${JSON.stringify(id)} is not written (known: peppol-bis-3)`,
++      );
++    }
++  });
++});
+diff --git a/packages/einvoice/test/fuzz.test.ts b/packages/einvoice/test/fuzz.test.ts
+new file mode 100644
+index 00000000..03a8a6e8
+--- /dev/null
++++ b/packages/einvoice/test/fuzz.test.ts
+@@ -0,0 +1,425 @@
++// `toUbl` under a seeded fuzz (T15XS10): every text member the writer emits comes out as XML that
++// the strict `readXml` reads, and reads back to exactly the same text; a text of white space only
++// leaves no element; no raw control character but line feeds is printed; every character XML 1.0
++// forbids is refused with a RangeError naming its code point. The documents are built from the six
++// samples. `MEMBERS` lists every string member of the model with how it is treated here, and the
++// first test fails when a sample holds a string member that is neither fuzzed nor excluded.
++import { describe, expect, it } from 'vitest';
++import type { EInvoice } from '../src/index.ts';
++import { toUbl } from '../src/index.ts';
++import { SAMPLE_NAMES, SAMPLES } from './samples.ts';
++import { type ReadNode, readXml } from './xml-read.ts';
++
++const SEED = 20261209;
++const COUNT = 2400;
++
++/** mulberry32: a small seeded PRNG, numbers in [0, 1). */
++function prng(seed: number): () => number {
++  let a = seed >>> 0;
++  return () => {
++    a = (a + 0x6d2b79f5) >>> 0;
++    let t = a;
++    t = Math.imul(t ^ (t >>> 15), t | 1);
++    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
++    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
++  };
++}
++
++/** Pieces of the random texts: markup, references, white space, diacritics, right to left, astral. */
++const ALPHABET: readonly string[] = [
++  '&',
++  '<',
++  '>',
++  '"',
++  "'",
++  '\t',
++  '\n',
++  '\r',
++  ']]>',
++  '--',
++  '<!--',
++  '&amp;',
++  'é',
++  'Å',
++  'ø',
++  'ü',
++  'ש',
++  'ל',
++  'م',
++  'ع',
++  '\u{1F600}',
++  'a',
++  'b',
++  'Z',
++  '7',
++  ' ',
++  '.',
++];
++
++/** A text of 0 to 40 characters (code points) from `ALPHABET`. */
++function randomText(rnd: () => number): string {
++  const target = Math.floor(rnd() * 41);
++  let out: string[] = [];
++  while (out.length < target) {
++    out = out.concat(Array.from(ALPHABET[Math.floor(rnd() * ALPHABET.length)] as string));
++  }
++  return out.slice(0, target).join('');
++}
++
++type Kind = 'fuzzed' | 'enumerated' | 'decimal';
++
++/**
++ * Every string member of the model, as a path with `[]` for a list entry. `fuzzed` members get
++ * random texts. The others are excluded from the random texts, with the reason: `decimal` members
++ * are validated by `toUbl` as decimal text; `enumerated` members (codes, dates) instead get the one
++ * fixed text `FIXED`, which must come out escaped and read back unchanged.
++ */
++const MEMBERS: Record<string, { kind: Kind; reason?: string }> = {
++  number: { kind: 'fuzzed' },
++  buyerReference: { kind: 'fuzzed' },
++  orderReference: { kind: 'fuzzed' },
++  note: { kind: 'fuzzed' },
++  paymentTerms: { kind: 'fuzzed' },
++  'preceding.number': { kind: 'fuzzed' },
++  'paymentMeans.accountId': { kind: 'fuzzed' },
++  'paymentMeans.bic': { kind: 'fuzzed' },
++  'paymentMeans.paymentId': { kind: 'fuzzed' },
++  'lines[].id': { kind: 'fuzzed' },
++  'lines[].unitCode': { kind: 'fuzzed' },
++  'lines[].itemName': { kind: 'fuzzed' },
++  'lines[].description': { kind: 'fuzzed' },
++  'taxRows[].exemptionCode': { kind: 'fuzzed' },
++  'taxRows[].exemptionText': { kind: 'fuzzed' },
++  'lines[].quantity': { kind: 'decimal', reason: 'toUbl validates it as decimal text' },
++  'lines[].rate': { kind: 'decimal', reason: 'toUbl validates it as decimal text' },
++  'taxRows[].rate': { kind: 'decimal', reason: 'toUbl validates it as decimal text' },
++  issueDate: { kind: 'enumerated', reason: 'a date' },
++  dueDate: { kind: 'enumerated', reason: 'a date' },
++  deliveryDate: { kind: 'enumerated', reason: 'a date' },
++  'preceding.issueDate': { kind: 'enumerated', reason: 'a date' },
++  currency: { kind: 'enumerated', reason: 'an ISO 4217 code' },
++  taxCurrency: { kind: 'enumerated', reason: 'an ISO 4217 code' },
++  deliveryCountry: { kind: 'enumerated', reason: 'an ISO 3166 code' },
++  'paymentMeans.code': { kind: 'enumerated', reason: 'a UNCL4461 code' },
++  'paymentMeans.accountScheme': { kind: 'enumerated', reason: 'chooses the branch; not written' },
++  'lines[].category': { kind: 'enumerated', reason: 'a UNCL5305 code' },
++  'taxRows[].category': { kind: 'enumerated', reason: 'a UNCL5305 code' },
++};
++for (const p of ['seller', 'buyer']) {
++  for (const m of [
++    'name',
++    'vatId',
++    'legalId',
++    'legalIdScheme',
++    'taxRegistrationId',
++    'addressLines[]',
++    'city',
++    'postalCode',
++    'endpointId',
++    'endpointScheme',
++    'email',
++  ]) {
++    MEMBERS[`${p}.${m}`] = { kind: 'fuzzed' };
++  }
++  MEMBERS[`${p}.country`] = { kind: 'enumerated', reason: 'an ISO 3166 code' };
++}
++
++/** The one text the enumerated members get: the five characters `escapeXml` turns into entities. */
++const FIXED = `X&<>"'Y`;
++const FIXED_ESCAPED = 'X&amp;&lt;&gt;&quot;&apos;Y';
++
++/** Characters XML 1.0 forbids: C0 controls but tab, line feed, carriage return; lone surrogates; U+FFFE, U+FFFF. */
++const FORBIDDEN: readonly number[] = [
++  ...Array.from({ length: 0x20 }, (_, i) => i).filter((c) => c !== 9 && c !== 10 && c !== 13),
++  0xd800,
++  0xdc00,
++  0xfffe,
++  0xffff,
++];
++
++type Path = (string | number)[];
++
++const BLANK = /^[ \t\n\r]*$/;
++const given = (v: unknown): v is string => typeof v === 'string' && !BLANK.test(v);
++
++function pattern(path: Path): string {
++  return path
++    .map((s) => (typeof s === 'number' ? '[]' : `.${s}`))
++    .join('')
++    .replace(/^\./, '')
++    .replace(/\.\[\]/g, '[]');
++}
++
++function get(doc: unknown, path: Path): unknown {
++  let o: unknown = doc;
++  for (const s of path)
++    o = o === null || o === undefined ? undefined : (o as Record<string, unknown>)[s];
++  return o;
++}
++
++function set(doc: unknown, path: Path, value: unknown): void {
++  const parent = get(doc, path.slice(0, -1)) as Record<string | number, unknown>;
++  parent[path[path.length - 1] as string | number] = value;
++}
++
++/** The concrete paths of the members of `kinds` in `doc`, where their aggregate exists. */
++function targets(doc: EInvoice, kinds: readonly Kind[]): Path[] {
++  const out: Path[] = [];
++  for (const [p, m] of Object.entries(MEMBERS)) {
++    if (!kinds.includes(m.kind)) continue;
++    const parts = p.split('.').flatMap((s) => (s.endsWith('[]') ? [s.slice(0, -2), '[]'] : [s]));
++    let paths: Path[] = [[]];
++    for (const part of parts) {
++      const next: Path[] = [];
++      for (const base of paths) {
++        if (part === '[]') {
++          const list = get(doc, base);
++          if (Array.isArray(list)) for (let i = 0; i < list.length; i++) next.push([...base, i]);
++        } else {
++          const parent = get(doc, base);
++          if (parent !== null && typeof parent === 'object') next.push([...base, part]);
++        }
++      }
++      paths = next;
++    }
++    out.push(...paths);
++  }
++  return out;
++}
++
++/**
++ * The string members `toUbl` writes for `doc`, by model path, with the writer's conditions: no
++ * member of an absent aggregate; BG-3 only with a number; a scheme only with its id; BT-32 for the
++ * seller only; the BIC only with the scheme `iban` and an account id; a credit note's due date
++ * only with payment means; `Percent` (the rate) not for category `O`.
++ */
++function emitted(doc: EInvoice): [string, string][] {
++  const out: [string, string][] = [];
++  const add = (path: string, v: unknown) => {
++    if (typeof v === 'string') out.push([path, v]);
++  };
++  const credit = doc.typeCode === 381;
++  add('number', doc.number);
++  add('issueDate', doc.issueDate);
++  if (!credit || doc.paymentMeans) add('dueDate', doc.dueDate);
++  add('note', doc.note);
++  add('paymentTerms', doc.paymentTerms);
++  add('currency', doc.currency);
++  add('taxCurrency', doc.taxCurrency);
++  add('buyerReference', doc.buyerReference);
++  add('orderReference', doc.orderReference);
++  if (doc.preceding && given(doc.preceding.number)) {
++    add('preceding.number', doc.preceding.number);
++    add('preceding.issueDate', doc.preceding.issueDate);
++  }
++  for (const key of ['seller', 'buyer'] as const) {
++    const p = doc[key];
++    add(`${key}.name`, p.name);
++    add(`${key}.vatId`, p.vatId);
++    add(`${key}.legalId`, p.legalId);
++    if (given(p.legalId)) add(`${key}.legalIdScheme`, p.legalIdScheme);
++    if (key === 'seller') add(`${key}.taxRegistrationId`, p.taxRegistrationId);
++    p.addressLines.forEach((l, i) => {
++      add(`${key}.addressLines[${i}]`, l);
++    });
++    add(`${key}.city`, p.city);
++    add(`${key}.postalCode`, p.postalCode);
++    add(`${key}.country`, p.country);
++    add(`${key}.endpointId`, p.endpointId);
++    if (given(p.endpointId)) add(`${key}.endpointScheme`, p.endpointScheme);
++    add(`${key}.email`, p.email);
++  }
++  add('deliveryDate', doc.deliveryDate);
++  add('deliveryCountry', doc.deliveryCountry);
++  const pm = doc.paymentMeans;
++  if (pm) {
++    add('paymentMeans.code', pm.code);
++    add('paymentMeans.paymentId', pm.paymentId);
++    add('paymentMeans.accountId', pm.accountId);
++    if (given(pm.accountId) && pm.accountScheme === 'iban') add('paymentMeans.bic', pm.bic);
++  }
++  doc.taxRows.forEach((r, i) => {
++    add(`taxRows[${i}].category`, r.category);
++    if (r.category !== 'O') add(`taxRows[${i}].rate`, r.rate);
++    add(`taxRows[${i}].exemptionCode`, r.exemptionCode);
++    add(`taxRows[${i}].exemptionText`, r.exemptionText);
++  });
++  doc.lines.forEach((l, i) => {
++    add(`lines[${i}].id`, l.id);
++    add(`lines[${i}].quantity`, l.quantity);
++    add(`lines[${i}].unitCode`, l.unitCode);
++    add(`lines[${i}].description`, l.description);
++    add(`lines[${i}].itemName`, l.itemName);
++    add(`lines[${i}].category`, l.category);
++    if (l.category !== 'O') add(`lines[${i}].rate`, l.rate);
++  });
++  return out;
++}
++
++function dotted(path: Path): string {
++  return path
++    .map((s) => (typeof s === 'number' ? `[${s}]` : `.${s}`))
++    .join('')
++    .replace(/^\./, '');
++}
++
++/** Every text and attribute value of the read tree. */
++function readValues(node: ReadNode, out: string[] = []): string[] {
++  for (const [, v] of node.attrs) out.push(v);
++  if (node.text !== null) out.push(node.text);
++  for (const c of node.children) readValues(c, out);
++  return out;
++}
++
++/** True when `xml` holds a raw C0 control character other than a line feed (tab and carriage return included). */
++function rawControl(xml: string): boolean {
++  for (let i = 0; i < xml.length; i++) {
++    const c = xml.charCodeAt(i);
++    if (c < 0x20 && c !== 0x0a) return true;
++  }
++  return false;
++}
++
++/** Writes `doc`, reads it back and checks every emitted text; returns how many texts were checked. */
++function roundTrip(doc: EInvoice): number {
++  const xml = toUbl(doc);
++  expect(rawControl(xml)).toBe(false);
++  const values = readValues(readXml(xml).root);
++  const found = new Set(values);
++  // A text of white space only leaves no element and no attribute.
++  expect(values.filter((v) => BLANK.test(v))).toEqual([]);
++  let checked = 0;
++  for (const [path, text] of emitted(doc)) {
++    if (!given(text)) continue;
++    if (!found.has(text)) throw new Error(`${path} ${JSON.stringify(text)} not read back`);
++    checked += 1;
++  }
++  return checked;
++}
++
++function sample(name: string): EInvoice {
++  return structuredClone(SAMPLES[name] as EInvoice);
++}
++
++/** Document `n` of the fuzz: a sample with random texts, now and then without payment means or with BG-3. */
++function fuzzed(n: number, rnd: () => number): EInvoice {
++  const doc = sample(SAMPLE_NAMES[n % SAMPLE_NAMES.length] as string);
++  if (rnd() < 0.15) doc.paymentMeans = null;
++  if (!doc.preceding && rnd() < 0.2) doc.preceding = { number: '', issueDate: '2026-11-01' };
++  for (const party of [doc.seller, doc.buyer]) {
++    party.addressLines = Array.from({ length: Math.floor(rnd() * 4) }, () => '');
++  }
++  for (const path of targets(doc, ['fuzzed'])) {
++    const r = rnd();
++    if (r < 0.05) set(doc, path, null);
++    else if (r >= 0.15) set(doc, path, randomText(rnd));
++  }
++  return doc;
++}
++
++describe('toUbl fuzz: escaping', () => {
++  it('classifies every string member of every sample', () => {
++    const unknown: string[] = [];
++    const walk = (v: unknown, path: Path, name: string) => {
++      if (typeof v === 'string') {
++        if (!MEMBERS[pattern(path)]) unknown.push(`${name}: ${dotted(path)}`);
++      } else if (Array.isArray(v)) {
++        v.forEach((x, i) => {
++          walk(x, [...path, i], name);
++        });
++      } else if (v !== null && typeof v === 'object') {
++        for (const [k, x] of Object.entries(v)) walk(x, [...path, k], name);
++      }
++    };
++    for (const name of SAMPLE_NAMES) walk(SAMPLES[name], [], name);
++    expect(unknown).toEqual([]);
++    for (const [p, m] of Object.entries(MEMBERS)) {
++      if (m.kind !== 'fuzzed') expect(m.reason, p).toBeTruthy();
++    }
++  });
++
++  it(`seed ${SEED}: ${COUNT} documents with random texts read back unchanged`, () => {
++    const rnd = prng(SEED);
++    let checked = 0;
++    let blanks = 0;
++    for (let n = 0; n < COUNT; n++) {
++      const doc = fuzzed(n, rnd);
++      blanks += emitted(doc).filter(([, t]) => !given(t)).length;
++      checked += roundTrip(doc);
++    }
++    // Every document has dozens of texts; white-space-only and empty texts occur too.
++    expect(checked).toBeGreaterThan(COUNT * 20);
++    expect(blanks).toBeGreaterThan(COUNT);
++    console.info(
++      `fuzz: seed ${SEED}, ${COUNT} documents, ${checked} texts checked, ${blanks} blank`,
++    );
++  });
++
++  it('writes the fixed text of every enumerated member escaped and reads it back', () => {
++    for (const name of SAMPLE_NAMES) {
++      const doc = sample(name);
++      const paths = targets(doc, ['enumerated']).filter((p) => typeof get(doc, p) === 'string');
++      for (const p of paths) set(doc, p, FIXED);
++      const xml = toUbl(doc);
++      const written = emitted(doc).filter(
++        ([path]) => MEMBERS[pattern(parse(path))]?.kind === 'enumerated',
++      );
++      expect(written.length).toBeGreaterThan(5);
++      for (const [, text] of written) expect(text).toBe(FIXED);
++      expect(xml).toContain(`>${FIXED_ESCAPED}<`);
++      expect(xml).toContain(`currencyID="${FIXED_ESCAPED}"`);
++      expect(xml.includes(FIXED)).toBe(false);
++      roundTrip(doc);
++    }
++  });
++
++  it('refuses each character XML 1.0 forbids in each member it writes, naming the code point', () => {
++    let refused = 0;
++    let unwritten = 0;
++    for (const name of SAMPLE_NAMES) {
++      const base = sample(name);
++      // BG-3 and the buyer's BT-32 exist so that their members are tried too.
++      if (!base.preceding) base.preceding = { number: 'P-1', issueDate: '2026-11-01' };
++      base.buyer.taxRegistrationId = 'T';
++      for (const path of targets(base, ['fuzzed', 'enumerated', 'decimal'])) {
++        // An enumerated member the sample leaves null stays null (a tax currency needs its digits).
++        if (MEMBERS[pattern(path)]?.kind === 'enumerated' && get(base, path) === null) continue;
++        for (const code of FORBIDDEN) {
++          const doc = structuredClone(base);
++          set(doc, path, `a${String.fromCharCode(code)}b`);
++          const where = dotted(path);
++          const written = emitted(doc).some(([p]) => p === where);
++          if (!written) {
++            expect(() => toUbl(doc), where).not.toThrow();
++            unwritten += 1;
++            continue;
++          }
++          const hex = `U+${code.toString(16).toUpperCase().padStart(4, '0')}`;
++          let error: unknown = null;
++          try {
++            toUbl(doc);
++          } catch (e) {
++            error = e;
++          }
++          expect(error, `${where} ${hex}`).toBeInstanceOf(RangeError);
++          if (MEMBERS[pattern(path)]?.kind !== 'decimal') {
++            expect((error as RangeError).message, where).toContain(hex);
++          }
++          refused += 1;
++        }
++      }
++    }
++    expect(refused).toBeGreaterThan(5000);
++    // The buyer's BT-32, the BIC of a giro account and the account scheme: not written, not refused.
++    expect(unwritten).toBeGreaterThan(0);
++  });
++});
++
++/** `taxRows[0].rate` to a path. */
++function parse(dottedPath: string): Path {
++  const out: Path = [];
++  for (const m of dottedPath.matchAll(/([A-Za-z]+)|\[(\d+)\]/g)) {
++    out.push(m[1] !== undefined ? m[1] : Number(m[2]));
++  }
++  return out;
++}
+diff --git a/packages/einvoice/test/surface.test.ts b/packages/einvoice/test/surface.test.ts
+new file mode 100644
+index 00000000..000c3e1d
+--- /dev/null
++++ b/packages/einvoice/test/surface.test.ts
+@@ -0,0 +1,48 @@
++// @vitest-environment node
++// The package's shape at the edges (T15XS10): no star export, every exported array frozen, and no
++// module that does work at load beyond defining constants (no clock, no random number, no `node:`
++// module), so `"sideEffects": false` holds.
++import { readdirSync, readFileSync } from 'node:fs';
++import { dirname, join } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { describe, expect, it } from 'vitest';
++import * as index from '../src/index.ts';
++import * as participant from '../src/participant.ts';
++import * as rules from '../src/rules.ts';
++import * as ubl from '../src/ubl.ts';
++
++const src = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
++const files = readdirSync(src).filter((f) => f.endsWith('.ts'));
++
++describe('public surface of @erp/einvoice', () => {
++  it('has no star export', () => {
++    for (const f of files) {
++      expect(readFileSync(join(src, f), 'utf8'), f).not.toMatch(/export\s*\*/);
++    }
++  });
++
++  it('freezes every exported array and every entry of an exported list', () => {
++    let arrays = 0;
++    for (const mod of [index, participant, rules, ubl]) {
++      for (const [name, value] of Object.entries(mod)) {
++        if (!Array.isArray(value)) continue;
++        arrays += 1;
++        expect(Object.isFrozen(value), name).toBe(true);
++        for (const entry of value) {
++          if (entry !== null && typeof entry === 'object')
++            expect(Object.isFrozen(entry)).toBe(true);
++        }
++      }
++    }
++    expect(arrays).toBeGreaterThanOrEqual(3);
++  });
++
++  it('reads no clock, no random number and no node module', () => {
++    for (const f of files) {
++      const text = readFileSync(join(src, f), 'utf8');
++      expect(text, f).not.toMatch(
++        /Date\.now|Math\.random|crypto\.getRandom|from ['"]node:|import\(['"]node:|require\(/,
++      );
++    }
++  });
++});

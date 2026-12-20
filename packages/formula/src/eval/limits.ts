@@ -22,8 +22,20 @@ export class Meter {
   private nextCheck: number = FORMULA_LIMITS.checkEvery;
   private readonly start: number;
 
-  constructor(private readonly deadlineMs: number) {
-    this.start = performance.now();
+  /**
+   * `clock` is the time source in milliseconds; without it (production) the meter reads
+   * `performance.now()` at each check. A test passes its own clock to make the time check
+   * deterministic (`EvalContext.clock`).
+   */
+  constructor(
+    private readonly deadlineMs: number,
+    private readonly clock?: () => number,
+  ) {
+    this.start = this.now();
+  }
+
+  private now(): number {
+    return this.clock === undefined ? performance.now() : this.clock();
   }
 
   /** The steps counted so far. */
@@ -45,7 +57,7 @@ export class Meter {
     if (this.steps >= this.nextCheck) {
       const every = FORMULA_LIMITS.checkEvery;
       this.nextCheck = this.steps - (this.steps % every) + every;
-      if (performance.now() - this.start >= this.deadlineMs) stop('limit_time');
+      if (this.now() - this.start >= this.deadlineMs) stop('limit_time');
     }
   }
 }

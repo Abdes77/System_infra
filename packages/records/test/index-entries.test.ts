@@ -7,24 +7,25 @@ import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRecordStore, type RecordStore, type RecordTypeDef } from '../src/index.ts';
-import { tableOf } from '../src/store/get.ts';
 import { INDEX_FIELD_TYPES, indexColumnOf, indexValueSql } from '../src/store/index-entries.ts';
 import { systemPolicy } from '../src/system.ts';
-import { sampleSchema } from '../src/testing.ts';
+import { recordTablesOf, sampleSchema, testIndexTable } from '../src/testing.ts';
 
 const STORAGES = ['json', 'table'] as const;
 const USER = newId();
-const SUPPORTED = ['number', 'date', 'date_time', 'choice', 'reference', 'user'];
-const UNSUPPORTED = [
+const SUPPORTED = [
+  'number',
+  'date',
+  'date_time',
+  'choice',
+  'reference',
+  'user',
   'text',
-  'long_text',
-  'money',
-  'boolean',
-  'multi_choice',
   'email',
   'phone',
   'url',
 ];
+const UNSUPPORTED = ['long_text', 'money', 'boolean', 'multi_choice'];
 
 interface Entry {
   field: string;
@@ -33,17 +34,33 @@ interface Entry {
 }
 
 describe('which fields the index keeps', () => {
-  it('keeps number, date, date-time, choice, reference and user, each in its column', () => {
+  it('keeps number, date, date-time, choice, reference, user, org unit and the text types, each in its column', () => {
     expect([...INDEX_FIELD_TYPES].sort()).toEqual(
-      ['choice', 'date', 'dateTime', 'number', 'reference', 'user'].sort(),
+      [
+        'choice',
+        'date',
+        'dateTime',
+        'number',
+        'orgUnit',
+        'reference',
+        'user',
+        'text',
+        'email',
+        'phone',
+        'url',
+      ].sort(),
     );
+    for (const type of ['text', 'email', 'phone', 'url'] as const) {
+      expect(indexColumnOf({ type })).toBe('v_text');
+    }
     expect(indexColumnOf({ type: 'number' })).toBe('v_num');
     expect(indexColumnOf({ type: 'date' })).toBe('v_date');
     expect(indexColumnOf({ type: 'dateTime' })).toBe('v_time');
     expect(indexColumnOf({ type: 'choice' })).toBe('v_text');
     expect(indexColumnOf({ type: 'reference' })).toBe('v_id');
     expect(indexColumnOf({ type: 'user' })).toBe('v_id');
-    for (const type of ['text', 'longText', 'money', 'boolean', 'multiChoice', 'email'] as const) {
+    expect(indexColumnOf({ type: 'orgUnit' })).toBe('v_id');
+    for (const type of ['longText', 'money', 'boolean', 'multiChoice'] as const) {
       expect(indexColumnOf({ type })).toBeNull();
     }
   });
@@ -105,7 +122,7 @@ describe.each(STORAGES)('index entries on %s storage', (storage) => {
       q(
         `select field_id::text, v_num::text, v_date::text, v_time::text, v_text, v_id::text,
                 num_nonnulls(v_num, v_date, v_time, v_text, v_id) as set
-           from tenant.record_index
+           from ${testIndexTable()}
           where type_id = $1::uuid and record_id = $2::uuid`,
         [base.id, recordId],
       ),
@@ -129,12 +146,15 @@ describe.each(STORAGES)('index entries on %s storage', (storage) => {
   /** What `indexValueSql` reads from the stored row, for every supported field with a value. */
   const indexed = async (recordId: string, keys: readonly string[]) => {
     const out: Record<string, string> = {};
+    // The record table of the tenant's layout; a typed type keeps its own table.
+    const table =
+      base.storage === 'json' ? (await recordTablesOf(db)).records : `tenant."${base.table}"`;
     for (const key of keys) {
       const field = base.fields.find((x) => x.key === key);
       if (!field) throw new Error(`no field ${key}`);
       const [row] = await read<{ v: string | null }>((q) =>
         q(
-          `select (${indexValueSql(base, field)})::text as v from ${tableOf(base)} r
+          `select (${indexValueSql(base, field)})::text as v from ${table} r
             where r.type_id = $1::uuid and r.id = $2::uuid`,
           [base.id, recordId],
         ),
@@ -204,10 +224,14 @@ describe.each(STORAGES)('index entries on %s storage', (storage) => {
     expect(new Date(String(got.date_time?.value)).toISOString()).toBe(FULL.date_time);
     expect(got.choice).toMatchObject({ column: 'v_text', value: 'doing' });
     expect(got.reference).toMatchObject({ column: 'v_id', value: REF });
+    expect(got.text).toMatchObject({ column: 'v_text', value: 'Alpha' });
+    expect(got.email).toMatchObject({ column: 'v_text', value: 'a@example.test' });
+    expect(got.phone).toMatchObject({ column: 'v_text', value: '+49301234' });
+    expect(got.url).toMatchObject({ column: 'v_text', value: 'https://example.test' });
     const want = await indexed(row.id, kept);
     expect(Object.fromEntries(Object.entries(got).map(([k, e]) => [k, e.value]))).toEqual(want);
-    // No text, boolean, money or multi-choice entry; no entry for `user`, neither flagged nor
-    // with a state row.
+    // No long-text, boolean, money or multi-choice entry; no entry for `user`, neither flagged
+    // nor with a state row.
     for (const key of [...UNSUPPORTED, 'user']) expect(got[key]).toBeUndefined();
   });
 
@@ -221,7 +245,15 @@ describe.each(STORAGES)('index entries on %s storage', (storage) => {
     const { number: _n, choice: _c, ...rest } = FULL;
     const row = await storeWith(FLAGGED).create(base.id, { values: byKey(rest) });
     const got = await entries(row.id);
-    expect(Object.keys(got).sort()).toEqual(['date', 'date_time', 'reference']);
+    expect(Object.keys(got).sort()).toEqual([
+      'date',
+      'date_time',
+      'email',
+      'phone',
+      'reference',
+      'text',
+      'url',
+    ]);
   });
 
   it('an update that changes a value replaces its entry, one that clears it deletes it', async () => {
@@ -232,8 +264,17 @@ describe.each(STORAGES)('index entries on %s storage', (storage) => {
       values: byKey({ number: -3, choice: 'done', date: null, reference: null, text: 'Beta' }),
     });
     const got = await entries(saved.id);
-    expect(Object.keys(got).sort()).toEqual(['choice', 'date_time', 'number']);
+    expect(Object.keys(got).sort()).toEqual([
+      'choice',
+      'date_time',
+      'email',
+      'number',
+      'phone',
+      'text',
+      'url',
+    ]);
     expect(got.number).toMatchObject({ column: 'v_num', value: '-3' });
+    expect(got.text).toMatchObject({ column: 'v_text', value: 'Beta' });
     expect(got.choice).toMatchObject({ column: 'v_text', value: 'done' });
     // `user` has a value but neither a flag nor a state row: it is not in the index.
     const want = await indexed(
@@ -246,7 +287,7 @@ describe.each(STORAGES)('index entries on %s storage', (storage) => {
   it('remove leaves no entry', async () => {
     const store = storeWith(FLAGGED);
     const row = await store.create(base.id, { values: byKey(FULL) });
-    expect(Object.keys(await entries(row.id)).length).toBe(5);
+    expect(Object.keys(await entries(row.id)).length).toBe(9);
     await store.remove(base.id, row.id, { expectedVersion: 1 });
     expect(await entries(row.id)).toEqual({});
   });
@@ -254,14 +295,23 @@ describe.each(STORAGES)('index entries on %s storage', (storage) => {
   it('keeps the entries of a field un-flagged after it got a state row up to date', async () => {
     const flagged = storeWith(FLAGGED);
     const row = await flagged.create(base.id, { values: byKey(FULL) });
-    // No field is flagged now; the state rows still name five of them.
+    // No field is flagged now; the state rows still name nine of them.
     const plain = storeWith([]);
     await plain.update(base.id, row.id, {
       expectedVersion: 1,
       values: byKey({ number: 99, date_time: null, user: newId() }),
     });
     const got = await entries(row.id);
-    expect(Object.keys(got).sort()).toEqual(['choice', 'date', 'number', 'reference']);
+    expect(Object.keys(got).sort()).toEqual([
+      'choice',
+      'date',
+      'email',
+      'number',
+      'phone',
+      'reference',
+      'text',
+      'url',
+    ]);
     expect(got.number?.value).toBe('99');
     const made = await plain.create(base.id, { values: byKey({ ...FULL, choice: 'todo' }) });
     const fresh = await entries(made.id);
@@ -269,8 +319,12 @@ describe.each(STORAGES)('index entries on %s storage', (storage) => {
       'choice',
       'date',
       'date_time',
+      'email',
       'number',
+      'phone',
       'reference',
+      'text',
+      'url',
     ]);
     expect(fresh.choice?.value).toBe('todo');
     expect(await indexed(made.id, Object.keys(fresh))).toEqual(
@@ -311,6 +365,30 @@ describe.each(STORAGES)('index entries on %s storage', (storage) => {
     expect(await indexed(row.id, ['number'])).toEqual({ number: '12.5' });
     await store.remove(base.id, row.id, { expectedVersion: 2 });
     expect(await entries(row.id)).toEqual({});
+  });
+
+  it('a text value longer than 200 characters has the first 200 as its entry', async () => {
+    const store = storeWith(FLAGGED);
+    const head = 'Ä'.repeat(150) + 'b'.repeat(50);
+    const long = { ...FULL, text: `${head}one`, url: `https://example.test/${'x'.repeat(300)}` };
+    const row = await store.create(base.id, { values: byKey(long) });
+    const got = await entries(row.id);
+    expect(got.text).toMatchObject({ column: 'v_text', value: head });
+    expect(got.url?.value).toBe(long.url.slice(0, 200));
+    expect(Object.fromEntries(Object.entries(got).map(([k, e]) => [k, e.value]))).toEqual(
+      await indexed(row.id, Object.keys(got)),
+    );
+    // Another value with the same first 200 characters keeps the same entry; a short one replaces it.
+    await store.update(base.id, row.id, {
+      expectedVersion: 1,
+      values: byKey({ text: `${head}two` }),
+    });
+    expect((await entries(row.id)).text?.value).toBe(head);
+    await store.update(base.id, row.id, { expectedVersion: 2, values: byKey({ text: 'short' }) });
+    expect((await entries(row.id)).text?.value).toBe('short');
+    // An empty text is no value (records.md §2.2): its entry goes.
+    await store.update(base.id, row.id, { expectedVersion: 3, values: byKey({ text: '  ' }) });
+    expect((await entries(row.id)).text).toBeUndefined();
   });
 
   it('every sample field flagged: entries equal indexValueSql for every supported field', async () => {

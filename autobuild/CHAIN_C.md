@@ -1,0 +1,98 @@
+# Chain C
+
+A third Claude account runs "chain C" (started 20 December 2026). It builds accounting tracks that
+no chain owns: chain A's scope leaves accounting out (`autobuild/CHAIN.md`, "Scope from 17 December
+2026"), and chain B runs only the tracks listed in its `autobuild/CHAIN_B.md`. The owner paused
+accounting on 9 December 2026; the person in chain C's conversation asked on 20 December 2026 to
+start the accounting tracks that need nothing unmerged and were never started.
+
+Chain C's tracks: T18P, T17P, T16V, T15J, T15P. Each runs in a session of its own on the branch
+`autobuild/tracks.json` names for it (`claude/final-build-<track id>`), started from `main`
+809a598c plus this file.
+
+A chain C track session follows `autobuild/CHAIN.md`, "A track session, step by step", with the
+differences below. Where the two disagree, this file wins.
+
+## Differences
+
+1. **The chain session** is `session_01Mqro979HbLfCbgtLjGDPkD`. The `chain_session` of
+   `autobuild/tracks.json` belongs to another account and cannot be reached: send it nothing.
+2. **Only your own branch.** Push to no other branch. Do not change `autobuild/tracks.json`, the
+   build tooling (`autobuild/ab.mjs`, `RULES.md`, `ORCHESTRATOR.md`, `PLANNING.md`, `kit/`), or any
+   branch or pull request of chain A or chain B (pull requests 50 and 71 among them). The half-built
+   accounting tracks T14E, T14C and T15V stay on chain A's branches: do not touch or copy them.
+3. **Check-in.** As step 1 of `autobuild/CHAIN.md` says, with "and autobuild/CHAIN_C.md" added
+   after "read autobuild/CHAIN.md" in its prompt.
+4. **No Fable.** `autobuild/CHAIN.md`, "Fable reviews wait for the owner", holds: every agent the
+   plan or a brief names for `fable` runs on `opus` at `high`, with its line in
+   `autobuild/FABLE_OWED.md`.
+5. **Verify time.** On a 4-CPU container `main`'s own `pnpm verify` takes about 1,000 to 1,200 s
+   with every test passing (chain B's log, 19 December 2026), so a step gate can run out of its
+   1,000 s on time alone. The OWNER line of 18 December 2026 in `docs/DECISIONS.md` applies: no
+   pause and no new container for it. Rebuild the local test database and run the gate again, as
+   T06B did (`docs/DECISIONS.md`, "T06B second merge of main"). If it still fails on time only,
+   with every test passing, close the step with a note in its report and a line in
+   `docs/DECISIONS.md` and go on. Do not `block` a step for time only: `block` skips every step
+   that needs it. The limit is never raised, no test is removed or loosened, and a step with a
+   failing test is never closed this way.
+6. **Closing** (step 6 of `autobuild/CHAIN.md`). Do a, b and c. Then, in place of d to g:
+   - Open no pull request and merge nothing into `main`.
+   - Send the chain session one message: the track id, the branch's head commit, "ready", and at
+     most six lines (steps done, steps blocked or skipped, KPI readings, what is not verified,
+     how `pnpm verify` and `pnpm test:e2e` ended).
+   - Keep the check-in and wait. If the chain session answers that `main` moved, repeat b and c
+     and report again. When it answers "done", delete the check-in and stop.
+7. **If the track cannot be finished**, step 7 of `autobuild/CHAIN.md` holds, without the pull
+   request: say plainly in the message what is missing.
+
+## The chain session
+
+The person in chain C's conversation said on 20 December 2026: "just do what you think is best,
+don't ask me for anything and make sure the work is uninterrupted and resumes when the 5 hour
+limit resets if reached." So nobody is asked anything; each decision gets one line under
+"Decisions" below.
+
+- **Check-in.** A scheduled task fires into the chain session every two hours. On a check-in:
+  `git fetch origin`; read each running track (its branch head, `autobuild/state.json`, its
+  session with `list_sessions` and `get_session`). A track with no commit for three hours, or
+  idle with a failed last turn, gets one message asking it to continue from `autobuild/CHAIN.md`
+  and this file. If its session is dead, start a new session on the same branch with the same
+  prompt plus "The track was started before; continue it: `node autobuild/ab.mjs takeover`, then
+  carry on." Then do "Ready" for every track that reported, and "Next tracks". If nothing is
+  due, answer with one short line.
+- **Ready.** When a track reports "ready": check that its branch contains the current `main`
+  (if not, answer "main moved, merge again"); check that every new tenant table starts its key
+  with `tenant_id` and uses `tenant_fn.protect`, that no test was removed or loosened, that the
+  acceptance time caps are unchanged, and that `node tools/checks/frozen.mjs --reviewed` exits 0.
+  Then open the pull request into `main`, titled `Final build, <track id>: <name>`, with the
+  body step 6 d of `autobuild/CHAIN.md` describes. One pull request at a time.
+- **Merge.** A pull request of chain C is merged when GitHub's checks `verify` and `e2e` are
+  green on its head and its branch contains the current `main` (OWNER line of 19 December 2026
+  in `docs/DECISIONS.md`: Claude merges its own pull requests when `verify` and `e2e` are
+  green), and while `origin/claude/final-build-b` holds no unexpired `MERGE_LOCK`. If GitHub
+  starts no jobs, the clean-copy gate of `autobuild/CHAIN.md` runs here instead. Never merge
+  red, never weaken a check. After the merge answer the track "done".
+- **Next tracks.** No limit on the number of tracks running (the person in the conversation, 20
+  December 2026: "run as many things as possible at once, its not your concern if it leaves
+  tracks unfinished"). Every track that can start is started at once, the moment its needs are
+  in `main`: T14F, T14S, T14U, T14K, T14N, T15K, T15D and the rest of parts 14 to 18. Tracks that
+  need chain B's T12D (T15I, T18L and what follows them) wait until `main` has it.
+- **The end.** When nothing runs and nothing can start, disable the check-in and tell the
+  person in the conversation what is in `main`, what is not, and what waits on the other chains.
+
+## Decisions
+
+- 20 December 2026: the five tracks run on Opus, the sessions' default effort, not on the
+  account's default model (cost).
+- 20 December 2026: chain C opens and merges its own pull requests by the rule above; merging
+  while chains A and B stand still (A since 18 December, B until 24 December 21:00 GMT) costs
+  their tracks the fewest merge rounds.
+- 20 December 2026 (later): the limit of five running tracks, set by the chain session an hour
+  earlier, is withdrawn at the person's word; T14E, T14C and T15V start now.
+- 20 December 2026: T14E, T14C and T15V were paused on 9 December and are outside chain A's
+  scope (OWNER line of 17 December 2026: accounting stays out, these three named), and all of the
+  remaining accounting waits on them. Chain C continues them on copies, branches
+  `claude/final-build-c-t14e`, `-c-t14c` and `-c-t15v`, each started from chain A's branch of the
+  track and never pushed back to it; `plan.json`'s `branch` is set to the copy. Chain A's three
+  branches stay as they are. This replaces "do not touch or copy them" in difference 2 for these
+  three sessions only.

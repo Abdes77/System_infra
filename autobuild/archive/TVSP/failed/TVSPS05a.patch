@@ -1,0 +1,3310 @@
+diff --git a/packages/db/test/held-conn.test.ts b/packages/db/test/held-conn.test.ts
+new file mode 100644
+index 00000000..0415ac91
+--- /dev/null
++++ b/packages/db/test/held-conn.test.ts
+@@ -0,0 +1,97 @@
++// heldConn: one connection for many short reads, taking turns, closed when idle or failed.
++import { withConn } from '@erp/db/testing';
++import { describe, expect, it } from 'vitest';
++import { heldConn } from './held-conn.ts';
++
++const pidOf = async (c: { query: (t: string) => Promise<Record<string, unknown>[]> }) =>
++  Number((await c.query('select pg_backend_pid() as pid'))[0]?.pid);
++const alive = async (pid: number): Promise<boolean> =>
++  withConn('migrator', 'tenant', async (c) => {
++    const rows = await c.query('select 1 from pg_stat_activity where pid = $1', [pid]);
++    return rows.length === 1;
++  });
++const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
++
++describe('heldConn', () => {
++  it('runs one read after another on the same connection', async () => {
++    const held = heldConn('migrator', 'tenant');
++    try {
++      const first = await held.run(pidOf);
++      const second = await held.run(pidOf);
++      expect(second).toBe(first);
++      expect(await held.run(async (c) => (await c.query('select current_user as u'))[0]?.u)).toBe(
++        'erp_migrator',
++      );
++    } finally {
++      held.close();
++    }
++  });
++
++  it('lets runs started together take turns: a transaction of one is never seen by the other', async () => {
++    const held = heldConn('migrator', 'tenant');
++    try {
++      const order: string[] = [];
++      const inTx = held.run(async (c) => {
++        await c.query('begin');
++        await c.query(`select set_config('app.tenant_id', $1, true)`, ['x']);
++        await sleep(50);
++        const [row] = await c.query(`select current_setting('app.tenant_id', true) as v`);
++        await c.query('commit');
++        order.push('first');
++        return row?.v;
++      });
++      const after = held.run(async (c) => {
++        const [row] = await c.query(`select current_setting('app.tenant_id', true) as v`);
++        order.push('second');
++        return row?.v;
++      });
++      expect(await inTx).toBe('x');
++      expect(await after).toBe('');
++      expect(order).toEqual(['first', 'second']);
++    } finally {
++      held.close();
++    }
++  });
++
++  it('closes the connection after the idle time, and the next run opens a new one', async () => {
++    const held = heldConn('migrator', 'tenant', 100);
++    try {
++      const first = await held.run(pidOf);
++      expect(await alive(first)).toBe(true);
++      await sleep(400);
++      let gone = false;
++      for (let i = 0; i < 20 && !gone; i++) {
++        gone = !(await alive(first));
++        if (!gone) await sleep(100);
++      }
++      expect(gone).toBe(true);
++      expect(await held.run(pidOf)).not.toBe(first);
++    } finally {
++      held.close();
++    }
++  });
++
++  it('closes the connection when a run fails, rethrows, and the next run gets a fresh one', async () => {
++    const held = heldConn('migrator', 'tenant');
++    try {
++      const first = await held.run(pidOf);
++      await expect(
++        held.run(async (c) => {
++          await c.query('begin');
++          await c.query('select 1 / 0');
++        }),
++      ).rejects.toThrow(/division by zero/);
++      const next = await held.run(async (c) => {
++        const [row] = await c.query(
++          'select pg_backend_pid() as pid, now() = statement_timestamp() as fresh',
++        );
++        return { pid: Number(row?.pid), fresh: row?.fresh };
++      });
++      expect(next.pid).not.toBe(first);
++      // Not inside the failed transaction: a new transaction's now() is this statement's time.
++      expect(next.fresh).toBe(true);
++    } finally {
++      held.close();
++    }
++  });
++});
+diff --git a/packages/db/test/held-conn.ts b/packages/db/test/held-conn.ts
+new file mode 100644
+index 00000000..9a3d0767
+--- /dev/null
++++ b/packages/db/test/held-conn.ts
+@@ -0,0 +1,77 @@
++// One `withConn` connection kept open across many short reads of a test: a fresh connection per
++// read starts a server process that authenticates and loads the catalog entries of every table
++// it touches again, which costs more than the read itself when a test repeats it after every case
++// (a fingerprint of a tenant's rows, a row inserted as the table owner). The runs take turns on
++// the one connection; it is closed after `idleMs` without a run, and at once when a run fails
++// (the next run opens a new one), so a test file never leaves it open behind it.
++import type { DbRole, DbTarget, SqlRunner } from '@erp/db';
++import { withConn } from '@erp/db/testing';
++
++export interface HeldConn {
++  /**
++   * Runs `fn` on the held connection, after the runs started before it ended. `fn` leaves the
++   * connection as it found it: a transaction it opens it also ends.
++   */
++  run<T>(fn: (conn: SqlRunner) => Promise<T>): Promise<T>;
++  /** Closes the connection now; a later run opens a new one. */
++  close(): void;
++}
++
++interface Open {
++  conn: Promise<SqlRunner>;
++  end: () => void;
++}
++
++/** A connection of `role` to `target` that is opened on the first run and kept while in use. */
++export function heldConn(role: DbRole, target: DbTarget, idleMs = 1000): HeldConn {
++  let open: Open | null = null;
++  let timer: ReturnType<typeof setTimeout> | undefined;
++  let turn: Promise<unknown> = Promise.resolve();
++
++  const connect = (): Open => {
++    let end!: () => void;
++    const ended = new Promise<void>((resolve) => {
++      end = resolve;
++    });
++    const conn = new Promise<SqlRunner>((resolve, reject) => {
++      withConn(role, target, async (c) => {
++        resolve(c);
++        await ended;
++      }).catch(reject);
++    });
++    return { conn, end };
++  };
++  const close = (which: Open | null = open): void => {
++    if (!which) return;
++    if (open === which) {
++      open = null;
++      clearTimeout(timer);
++    }
++    which.end();
++  };
++
++  return {
++    run<T>(fn: (conn: SqlRunner) => Promise<T>): Promise<T> {
++      const step = async (): Promise<T> => {
++        clearTimeout(timer);
++        if (!open) open = connect();
++        const mine = open;
++        try {
++          return await fn(await mine.conn);
++        } catch (e) {
++          close(mine);
++          throw e;
++        } finally {
++          if (open === mine) {
++            timer = setTimeout(() => close(mine), idleMs);
++            timer.unref();
++          }
++        }
++      };
++      const result = turn.then(step, step);
++      turn = result.catch(() => {});
++      return result;
++    },
++    close: () => close(),
++  };
++}
+diff --git a/packages/db/test/resolve-tenant-domain.test.ts b/packages/db/test/resolve-tenant-domain.test.ts
+index 2dc479a3..7e4729fa 100644
+--- a/packages/db/test/resolve-tenant-domain.test.ts
++++ b/packages/db/test/resolve-tenant-domain.test.ts
+@@ -9,6 +9,12 @@ import type { TestTenant } from '../src/contract.ts';
+ import { RESERVED_SUBDOMAINS, resolveTenant } from '../src/index.ts';
+ import { createTestTenant, withConn } from '../src/testing.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
+ const suffix = Math.random().toString(36).slice(2, 8);
+ const APP = `erp-${suffix}.test`;
+ const WS = `ws-${suffix}.test`;
+diff --git a/packages/db/test/role-safety/assert-safe-db-role.test.ts b/packages/db/test/role-safety/assert-safe-db-role.test.ts
+index b363d949..02c70cdb 100644
+--- a/packages/db/test/role-safety/assert-safe-db-role.test.ts
++++ b/packages/db/test/role-safety/assert-safe-db-role.test.ts
+@@ -6,6 +6,12 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
+ import { assertSafeDbRole, UnsafeDbRoleError } from '../../src/index.ts';
+ import { LOCAL_SUPERUSER, unsafeDbEnv } from '../../src/testing.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
+ const tag = randomBytes(4).toString('hex');
+ const PASSWORD = 'scratch_local';
+ const scratch = { bypass: `scratch_bypass_${tag}`, reader: `scratch_reader_${tag}` };
+diff --git a/packages/db/test/security/F-10-statement-timeout.test.ts b/packages/db/test/security/F-10-statement-timeout.test.ts
+index 9a6cd455..e0ef57e4 100644
+--- a/packages/db/test/security/F-10-statement-timeout.test.ts
++++ b/packages/db/test/security/F-10-statement-timeout.test.ts
+@@ -1,7 +1,7 @@
+ // F-10 (docs/security/findings.json): a statement of a tenant transaction that runs longer than
+ // TENANT_STATEMENT_TIMEOUT_MS is cancelled (SQLSTATE 57014); the setting ends with the
+ // transaction, and the migrator role is not limited.
+-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+ import type { Change, TestTenant } from '../../src/contract.ts';
+ import { commitChange, getTenantDb } from '../../src/index.ts';
+ import {
+@@ -12,6 +12,12 @@ import {
+   withConn,
+ } from '../../src/testing.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
+ const COUNT = `select (select count(*) from tenant.audit_log where request_id = $1)::int as audit,
+   (select count(*) from tenant.outbox where payload->>'request' = $1)::int as outbox,
+   (select count(*) from tenant.files where kind = $1)::int as files`;
+@@ -26,11 +32,10 @@ describe('F-10: statement timeout of tenant transactions', () => {
+     await purgeTenant(tenant.tenantId);
+   });
+   beforeEach(() => {
+-    process.env.TENANT_STATEMENT_TIMEOUT_MS = '200';
++    vi.stubEnv('TENANT_STATEMENT_TIMEOUT_MS', '200');
+   });
+   afterEach(() => {
+-    if (saved === undefined) delete process.env.TENANT_STATEMENT_TIMEOUT_MS;
+-    else process.env.TENANT_STATEMENT_TIMEOUT_MS = saved;
++    vi.stubEnv('TENANT_STATEMENT_TIMEOUT_MS', saved);
+   });
+ 
+   const stored = (request: string) =>
+@@ -105,7 +110,7 @@ describe('F-10: statement timeout of tenant transactions', () => {
+   });
+ 
+   it('F-10: without the variable the limit is 10 s', async () => {
+-    delete process.env.TENANT_STATEMENT_TIMEOUT_MS;
++    vi.stubEnv('TENANT_STATEMENT_TIMEOUT_MS', undefined);
+     const rows = await getTenantDb(tenant.tenantId).read((tx) =>
+       tx.query<{ t: string }>(`show statement_timeout`),
+     );
+diff --git a/packages/db/test/tenant/resolve-tenant-env.test.ts b/packages/db/test/tenant/resolve-tenant-env.test.ts
+index c724f097..43c4ff8f 100644
+--- a/packages/db/test/tenant/resolve-tenant-env.test.ts
++++ b/packages/db/test/tenant/resolve-tenant-env.test.ts
+@@ -1,10 +1,16 @@
+ // resolveTenant beyond the frozen contract test (docs/contracts/tenancy.md §4.2): how APP_ENV is
+ // written must not open the preview parameter in production.
+-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
++import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+ import type { TestTenant } from '../../src/contract.ts';
+ import { resolveTenant } from '../../src/index.ts';
+ import { createTestTenant } from '../../src/testing.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
+ describe('resolveTenant and APP_ENV', () => {
+   let one: TestTenant;
+   let two: TestTenant;
+diff --git a/packages/egress/test/request.test.ts b/packages/egress/test/request.test.ts
+index 2688ab43..dbed9944 100644
+--- a/packages/egress/test/request.test.ts
++++ b/packages/egress/test/request.test.ts
+@@ -1,7 +1,7 @@
+ // The pinned request (step T08AS02): one lookup, every answer public, the socket on the first
+ // answer, no proxy, one timer, the size limits, forbidden headers, the connect map of the test
+ // factory, and the gate built from the environment.
+-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+ import * as egressIndex from '../src/index.ts';
+ import { EgressError, type EgressPolicy, egressFromEnv } from '../src/index.ts';
+ import { createEgress } from '../src/request.ts';
+@@ -12,6 +12,12 @@ import {
+   type TestServer,
+ } from '../src/testing.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.useRealTimers();
++});
++
+ const HOST = 'api.example.com';
+ let server: TestServer;
+ let reply: TestHandler;
+diff --git a/packages/egress/test/socket.test.ts b/packages/egress/test/socket.test.ts
+index c598f20f..33fd073b 100644
+--- a/packages/egress/test/socket.test.ts
++++ b/packages/egress/test/socket.test.ts
+@@ -4,7 +4,7 @@
+ // a port outside the policy; after the one lookup, a name with one private address among public
+ // ones. The cases of the source's `core.test.ts` ("mail server addresses") are kept.
+ import { createServer } from 'node:net';
+-import { afterEach, describe, expect, it } from 'vitest';
++import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+ import {
+   checkSocketHost,
+   EgressError,
+@@ -15,6 +15,12 @@ import {
+ } from '../src/index.ts';
+ import { createTestSocketResolver } from '../src/testing.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
+ const IMAP: SocketPolicy = { ports: [993] };
+ const SMTP: SocketPolicy = { ports: [465, 587] };
+ const settings = {
+@@ -48,8 +54,7 @@ function counted(answers: Record<string, string[]>) {
+ const saved = { ...process.env };
+ afterEach(() => {
+   for (const name of ['EGRESS_BLOCKED_HOSTS', 'APP_DOMAIN', 'TENANT_DOMAIN']) {
+-    if (saved[name] === undefined) delete process.env[name];
+-    else process.env[name] = saved[name];
++    vi.stubEnv(name, saved[name]);
+   }
+ });
+ 
+@@ -301,9 +306,9 @@ describe('the socket resolver', () => {
+ 
+ describe('resolveSocketTarget from the environment', () => {
+   it('refuses the platform own domains and EGRESS_BLOCKED_HOSTS', async () => {
+-    process.env.APP_DOMAIN = 'app.erp.example:8443';
+-    process.env.TENANT_DOMAIN = 'tenants.erp.example';
+-    process.env.EGRESS_BLOCKED_HOSTS = 'metadata.cloud.example, *.corp.example';
++    vi.stubEnv('APP_DOMAIN', 'app.erp.example:8443');
++    vi.stubEnv('TENANT_DOMAIN', 'tenants.erp.example');
++    vi.stubEnv('EGRESS_BLOCKED_HOSTS', 'metadata.cloud.example, *.corp.example');
+     expect(await codeOf(resolveSocketTarget('imap.app.erp.example', 993, IMAP))).toBe('self_host');
+     expect(await codeOf(resolveSocketTarget('acme.tenants.erp.example', 993, IMAP))).toBe(
+       'self_host',
+@@ -320,7 +325,7 @@ describe('resolveSocketTarget from the environment', () => {
+     expect(() => socketResolverFromEnv({ EGRESS_BLOCKED_HOSTS: 'bad host' })).toThrow(
+       /EGRESS_BLOCKED_HOSTS/,
+     );
+-    process.env.EGRESS_BLOCKED_HOSTS = 'bad host';
++    vi.stubEnv('EGRESS_BLOCKED_HOSTS', 'bad host');
+     await expect(resolveSocketTarget('mail.acme-roofing.com', 993, IMAP)).rejects.toThrow(
+       /EGRESS_BLOCKED_HOSTS/,
+     );
+diff --git a/packages/permissions/test/matrix/part-03.test.ts b/packages/permissions/test/matrix/part-03.test.ts
+index e4206ceb..97735c53 100644
+--- a/packages/permissions/test/matrix/part-03.test.ts
++++ b/packages/permissions/test/matrix/part-03.test.ts
+@@ -15,7 +15,7 @@ import {
+   ValidationError,
+ } from '@erp/db';
+ import { newId } from '@erp/db/id';
+-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
++import { createTestTenant, purgeTenant } from '@erp/db/testing';
+ import {
+   applyDeleteRules,
+   attachedFiles,
+@@ -33,6 +33,7 @@ import {
+ } from '@erp/records';
+ import { systemPolicy } from '@erp/records/system';
+ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { type HeldConn, heldConn } from '../../../db/test/held-conn.ts';
+ import { buildAccessPolicy, type RoleDef } from '../../src/index.ts';
+ import { actorOf, fieldId, OTHER, STORAGES, tableOf, USER } from '../contract/support.ts';
+ import {
+@@ -96,9 +97,11 @@ describe.each(STORAGES)('permission matrix of part 03 on %s storage', (storage)
+       actor: actorOf(USER),
+     });
+   const stored = (id: string) => sys().get(typeId, id);
++  /** The table owner's connection, kept open between the reads of the cases (`heldConn`). */
++  let owner: HeldConn;
+   /** Runs `sql` as the table owner, under the tenant's row security. */
+   const asOwner = <T>(sql: string, params: unknown[]): Promise<T[]> =>
+-    withConn('admin', tenant.target, async (c) => {
++    owner.run(async (c) => {
+       await c.query('begin');
+       await c.query(`select set_config('app.tenant_id', $1, true)`, [tenant.tenantId]);
+       const rows = await c.query<T & Record<string, unknown>>(sql, params);
+@@ -109,6 +112,7 @@ describe.each(STORAGES)('permission matrix of part 03 on %s storage', (storage)
+   beforeAll(async () => {
+     tenant = await createTestTenant();
+     db = getTenantDb(tenant.tenantId);
++    owner = heldConn('admin', tenant.target);
+     // `text` is unique: start its keys the way a publish does, and build them to the end.
+     for (const { fieldId: field } of await reconcileFieldSettings({ db, schema: SCHEMA })) {
+       for (let more = true; more; ) {
+@@ -117,6 +121,7 @@ describe.each(STORAGES)('permission matrix of part 03 on %s storage', (storage)
+     }
+   });
+   afterAll(async () => {
++    owner?.close();
+     await purgeTenant(tenant.tenantId);
+   });
+ 
+@@ -436,8 +441,10 @@ describe.each(STORAGES)(
+       const store = createRecordStore({ db, schema: FILE_SCHEMA, policy, actor: actorOf(USER) });
+       return { db, store, schema: FILE_SCHEMA, policy };
+     };
++    /** The table owner's connection, kept open between the writes of the cases (`heldConn`). */
++    let owner: HeldConn;
+     const asOwner = <T>(sql: string, params: unknown[]): Promise<T[]> =>
+-      withConn('admin', tenant.target, async (c) => {
++      owner.run(async (c) => {
+         await c.query('begin');
+         await c.query(`select set_config('app.tenant_id', $1, true)`, [tenant.tenantId]);
+         const rows = await c.query<T & Record<string, unknown>>(sql, params);
+@@ -491,6 +498,7 @@ describe.each(STORAGES)(
+     beforeAll(async () => {
+       tenant = await createTestTenant();
+       db = getTenantDb(tenant.tenantId);
++      owner = heldConn('admin', tenant.target);
+       for (const { fieldId: field } of await reconcileFieldSettings({ db, schema: FILE_SCHEMA })) {
+         for (let more = true; more; ) {
+           ({ more } = await buildUniqueKeys(
+@@ -501,6 +509,7 @@ describe.each(STORAGES)(
+       }
+     });
+     afterAll(async () => {
++      owner?.close();
+       await purgeTenant(tenant.tenantId);
+     });
+ 
+diff --git a/packages/records/test/capped-count.test.ts b/packages/records/test/capped-count.test.ts
+index f0c750f1..4926a730 100644
+--- a/packages/records/test/capped-count.test.ts
++++ b/packages/records/test/capped-count.test.ts
+@@ -23,6 +23,12 @@ import {
+   viewOf,
+ } from './guard/support.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
+ vi.stubEnv('SAMPLE_FORCE_INDEXED', '');
+ vi.stubEnv('RECORD_INDEX', '');
+ 
+diff --git a/packages/records/test/index-fill.test.ts b/packages/records/test/index-fill.test.ts
+index 7b60d9d5..cc74d073 100644
+--- a/packages/records/test/index-fill.test.ts
++++ b/packages/records/test/index-fill.test.ts
+@@ -26,6 +26,12 @@ import {
+   testRecordTable,
+ } from '../src/testing.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
+ const STORAGES = ['json', 'table'] as const;
+ const ACTOR = { userId: newId(), staffId: null, requestId: 'test.index-fill' };
+ 
+diff --git a/packages/records/test/layouts.test.ts b/packages/records/test/layouts.test.ts
+index b52fea16..5f84119f 100644
+--- a/packages/records/test/layouts.test.ts
++++ b/packages/records/test/layouts.test.ts
+@@ -23,6 +23,12 @@ import { indexTableOf, jsonRecordTable, tableOf } from '../src/store/get.ts';
+ import { systemPolicy } from '../src/system.ts';
+ import { insertRawRecord, recordTablesOf, sampleSchema } from '../src/testing.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
+ type Layout = 'legacy' | 'split';
+ const LAYOUTS: readonly Layout[] = ['legacy', 'split'];
+ const USER = newId();
+diff --git a/packages/records/test/long-text.test.ts b/packages/records/test/long-text.test.ts
+index bc0f985c..cd4b9f93 100644
+--- a/packages/records/test/long-text.test.ts
++++ b/packages/records/test/long-text.test.ts
+@@ -20,6 +20,12 @@ import { fieldSql } from '../src/sql/field-sql.ts';
+ import { systemPolicy } from '../src/system.ts';
+ import { insertRawRecord, sampleSchema } from '../src/testing.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
+ type Layout = 'legacy' | 'split';
+ const LAYOUTS: readonly Layout[] = ['legacy', 'split'];
+ const ACTOR: Actor = { userId: newId(), staffId: null, requestId: 'test.long-text' };
+diff --git a/packages/records/test/records-split-store.test.ts b/packages/records/test/records-split-store.test.ts
+index c083bea4..466fb130 100644
+--- a/packages/records/test/records-split-store.test.ts
++++ b/packages/records/test/records-split-store.test.ts
+@@ -26,6 +26,12 @@ import {
+ import { systemPolicy } from '../src/system.ts';
+ import { sampleSchema } from '../src/testing.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
+ const ACTOR: Actor = { userId: newId(), staffId: null, requestId: 'test.records-split-store' };
+ const UNLIMITED: FillBudget = {
+   remainingMs: () => Number.POSITIVE_INFINITY,
+diff --git a/packages/server-admin/test/auth/routes.test.ts b/packages/server-admin/test/auth/routes.test.ts
+index fd1912fb..0009a183 100644
+--- a/packages/server-admin/test/auth/routes.test.ts
++++ b/packages/server-admin/test/auth/routes.test.ts
+@@ -1,6 +1,6 @@
+ // The staff sign-in instance is contained (R21): every route it registers is either on the
+ // allow-list or explicitly blocked, and only an allowed route reaches the library.
+-import { describe, expect, it, vi } from 'vitest';
++import { afterAll, describe, expect, it, vi } from 'vitest';
+ import {
+   createStaffAuth,
+   STAFF_AUTH_ALLOWED,
+@@ -9,6 +9,12 @@ import {
+ } from '../../src/auth/index.ts';
+ import { staffAuthRequest } from '../../src/testing.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.restoreAllMocks();
++});
++
+ const allowed: readonly string[] = STAFF_AUTH_ALLOWED;
+ const blocked: readonly string[] = STAFF_AUTH_BLOCKED;
+ 
+diff --git a/packages/server-admin/test/boundary/startup.test.ts b/packages/server-admin/test/boundary/startup.test.ts
+index aa6495f2..5128f067 100644
+--- a/packages/server-admin/test/boundary/startup.test.ts
++++ b/packages/server-admin/test/boundary/startup.test.ts
+@@ -1,19 +1,38 @@
+ // The admin entry refuses to start without its own signing secret: ADMIN_AUTH_SECRET unset, blank
+ // or equal to AUTH_SECRET (R21). With a secret of its own it starts (test/gate/entry.test.ts).
+-import { spawnSync } from 'node:child_process';
++import { spawn } from 'node:child_process';
+ import { resolve } from 'node:path';
+-import { describe, expect, it } from 'vitest';
++import { beforeAll, describe, expect, it } from 'vitest';
+ import { adminAuthSecret, adminSecretProblem } from '../../src/auth/index.ts';
+ 
+ const root = resolve(__dirname, '../../../..');
+ const entry = resolve(root, 'apps/admin/server/index.ts');
+ 
+-function startWith(env: Record<string, string>) {
+-  return spawnSync(process.execPath, ['--import', 'tsx', entry], {
+-    cwd: root,
+-    env: { ...process.env, PORT: '0', ...env },
+-    encoding: 'utf8',
+-    timeout: 60_000,
++interface Run {
++  status: number | null;
++  stdout: string;
++  stderr: string;
++}
++
++/** Starts the entry with `env` and resolves to its exit status and output once it ended. */
++function startWith(env: Record<string, string>): Promise<Run> {
++  return new Promise((done, fail) => {
++    const child = spawn(process.execPath, ['--import', 'tsx', entry], {
++      cwd: root,
++      env: { ...process.env, PORT: '0', ...env },
++      stdio: ['ignore', 'pipe', 'pipe'],
++      timeout: 60_000,
++    });
++    let stdout = '';
++    let stderr = '';
++    child.stdout.on('data', (d) => {
++      stdout += String(d);
++    });
++    child.stderr.on('data', (d) => {
++      stderr += String(d);
++    });
++    child.on('error', fail);
++    child.on('close', (status) => done({ status, stdout, stderr }));
+   });
+ }
+ 
+@@ -33,16 +52,27 @@ describe('the admin signing secret', () => {
+ });
+ 
+ describe('the admin entry', () => {
++  const same = 'the-same-secret-for-both-instances-0123456789';
++  // Each start is a tsx process that loads the whole admin API: both start once, side by side,
++  // when the file starts, and each case reads the run of its own environment.
++  let unset: Run;
++  let equal: Run;
++  beforeAll(async () => {
++    [unset, equal] = await Promise.all([
++      startWith({ ADMIN_AUTH_SECRET: '' }),
++      startWith({ ADMIN_AUTH_SECRET: same, AUTH_SECRET: same }),
++    ]);
++  });
++
+   it('refuses to start with ADMIN_AUTH_SECRET unset', () => {
+-    const run = startWith({ ADMIN_AUTH_SECRET: '' });
++    const run = unset;
+     expect(run.status).not.toBe(0);
+     expect(run.stderr).toContain('ADMIN_AUTH_SECRET is not set');
+     expect(run.stdout).not.toContain('listening');
+   });
+ 
+   it('refuses to start with ADMIN_AUTH_SECRET equal to AUTH_SECRET', () => {
+-    const same = 'the-same-secret-for-both-instances-0123456789';
+-    const run = startWith({ ADMIN_AUTH_SECRET: same, AUTH_SECRET: same });
++    const run = equal;
+     expect(run.status).not.toBe(0);
+     expect(run.stderr).toContain('ADMIN_AUTH_SECRET must differ from AUTH_SECRET');
+     expect(run.stdout).not.toContain('listening');
+diff --git a/packages/server-admin/test/email-ops.test.ts b/packages/server-admin/test/email-ops.test.ts
+index c010a641..932f3b24 100644
+--- a/packages/server-admin/test/email-ops.test.ts
++++ b/packages/server-admin/test/email-ops.test.ts
+@@ -10,10 +10,16 @@ import { newId } from '@erp/db/id';
+ import { purgeTenant, withConn } from '@erp/db/testing';
+ import { sendEmail } from '@erp/server/adapters';
+ import { seedTenant } from '@erp/server/testing';
+-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+ import { type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
+ import { staffAuditRows } from './overrides/support.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
+ const staff = staffApp();
+ const RUN = newId().replaceAll('-', '').slice(-10);
+ 
+@@ -228,9 +234,9 @@ describe('emailOps.domains', () => {
+ 
+ describe('pause and resume', () => {
+   const sendExternal = async (tenantId: string) => {
+-    process.env.FAKE_INBOX_DIR = await mkdtemp(join(tmpdir(), 'inbox-ops-'));
+-    process.env.EMAIL_FROM = 'Platform <platform@example.test>';
+-    delete process.env.RESEND_API_KEY;
++    vi.stubEnv('FAKE_INBOX_DIR', await mkdtemp(join(tmpdir(), 'inbox-ops-')));
++    vi.stubEnv('EMAIL_FROM', 'Platform <platform@example.test>');
++    vi.stubEnv('RESEND_API_KEY', undefined);
+     return sendEmail({
+       to: `to-${newId()}@example.test`,
+       subject: 'Hello',
+diff --git a/packages/server-admin/test/export-delete/export-delete.test.ts b/packages/server-admin/test/export-delete/export-delete.test.ts
+index 4eb490a9..a88c548a 100644
+--- a/packages/server-admin/test/export-delete/export-delete.test.ts
++++ b/packages/server-admin/test/export-delete/export-delete.test.ts
+@@ -23,6 +23,12 @@ import {
+   staffApp,
+ } from '../../src/testing.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
+ const unique = (prefix: string): string =>
+   `${prefix}${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
+ const app = staffApp();
+diff --git a/packages/server-admin/test/restore/dry-run.test.ts b/packages/server-admin/test/restore/dry-run.test.ts
+index 5c6d2362..b4803737 100644
+--- a/packages/server-admin/test/restore/dry-run.test.ts
++++ b/packages/server-admin/test/restore/dry-run.test.ts
+@@ -30,6 +30,13 @@ import {
+   seedRestoreTenant,
+ } from './support.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++  vi.restoreAllMocks();
++});
++
+ const kit = restoreKit('admin-restore-dry-run');
+ const HOOK_MS = 120_000;
+ /** A case that runs a whole dry or real run (a snapshot of copies), under the load of `pnpm verify`. */
+@@ -303,7 +310,7 @@ beforeAll(async () => {
+   await kit.cleanUp();
+   filesDirBefore = process.env.FILES_DIR;
+   objectsDir = mkdtempSync(join(tmpdir(), 'erp-restore-dry-run-'));
+-  process.env.FILES_DIR = objectsDir;
++  vi.stubEnv('FILES_DIR', objectsDir);
+   store = createLocalObjectStore(objectsDir);
+   // The staff member and the tenants are independent of each other: made side by side.
+   [staff, a, b, s, q, v, w] = await Promise.all([
+@@ -429,8 +436,7 @@ beforeAll(async () => {
+ 
+ afterAll(async () => {
+   await kit.cleanUp();
+-  if (filesDirBefore === undefined) delete process.env.FILES_DIR;
+-  else process.env.FILES_DIR = filesDirBefore;
++  vi.stubEnv('FILES_DIR', filesDirBefore);
+   if (objectsDir) rmSync(objectsDir, { recursive: true, force: true });
+   expect(await kit.leftovers()).toEqual([]);
+ }, HOOK_MS);
+diff --git a/packages/server-admin/test/support/start.test.ts b/packages/server-admin/test/support/start.test.ts
+index 7887503a..04bf8fca 100644
+--- a/packages/server-admin/test/support/start.test.ts
++++ b/packages/server-admin/test/support/start.test.ts
+@@ -10,10 +10,16 @@ import type { SqlRunner } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { createTestTenant, withConn } from '@erp/db/testing';
+ import { seedTenant, testApp } from '@erp/server/testing';
+-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
++import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+ import { redeemUrl } from '../../src/procedures/support.ts';
+ import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
+ const unique = (prefix: string): string =>
+   `${prefix}${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
+ const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
+@@ -307,23 +313,22 @@ describe('redeemUrl', () => {
+   const saved = process.env.APP_DOMAIN;
+   afterEach(() => {
+     // Assigning `undefined` to `process.env` would store the text "undefined".
+-    if (saved === undefined) delete process.env.APP_DOMAIN;
+-    else process.env.APP_DOMAIN = saved;
++    vi.stubEnv('APP_DOMAIN', saved);
+   });
+ 
+   it('is https on the hostname without a port for a hosted domain', () => {
+-    process.env.APP_DOMAIN = 'erp.example';
++    vi.stubEnv('APP_DOMAIN', 'erp.example');
+     expect(redeemUrl('acme.erp.example', 'ab')).toBe(
+       'https://acme.erp.example/api/handoff/redeem?token=ab',
+     );
+-    process.env.APP_DOMAIN = 'erp.example:8443';
++    vi.stubEnv('APP_DOMAIN', 'erp.example:8443');
+     expect(redeemUrl('acme.erp.example', 'ab')).toBe(
+       'https://acme.erp.example/api/handoff/redeem?token=ab',
+     );
+   });
+ 
+   it('keeps the port of a local domain, over plain HTTP', () => {
+-    process.env.APP_DOMAIN = 'localhost:3000';
++    vi.stubEnv('APP_DOMAIN', 'localhost:3000');
+     expect(redeemUrl('acme.localhost', 'ab')).toBe(
+       'http://acme.localhost:3000/api/handoff/redeem?token=ab',
+     );
+diff --git a/packages/server-admin/test/tenant-domain/deploy-mode.test.ts b/packages/server-admin/test/tenant-domain/deploy-mode.test.ts
+index 811d3d10..a48caac9 100644
+--- a/packages/server-admin/test/tenant-domain/deploy-mode.test.ts
++++ b/packages/server-admin/test/tenant-domain/deploy-mode.test.ts
+@@ -5,7 +5,7 @@
+ // under VERCEL_ENV=production. The staff sign-in's base URL for calls without a request is
+ // `https://<ADMIN_HOST>` in test mode and `admin.<APP_DOMAIN>` otherwise, and staff cannot give a
+ // workspace the name of a platform host.
+-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
++import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+ import { createAdminApp } from '../../src/app.ts';
+ import {
+   createStaffAuthInstance,
+@@ -14,6 +14,12 @@ import {
+ } from '../../src/auth/instance.ts';
+ import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.restoreAllMocks();
++});
++
+ afterEach(() => vi.unstubAllEnvs());
+ 
+ const tag = () => crypto.randomUUID().replaceAll('-', '').slice(0, 10);
+diff --git a/packages/server/test/adapters/adapters.test.ts b/packages/server/test/adapters/adapters.test.ts
+index 693b3c9f..396a49a8 100644
+--- a/packages/server/test/adapters/adapters.test.ts
++++ b/packages/server/test/adapters/adapters.test.ts
+@@ -14,13 +14,20 @@ import {
+   storeFile,
+ } from '../../src/adapters/index.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++  vi.unstubAllGlobals();
++});
++
+ const actor = () => ({ userId: null, staffId: newId(), requestId: newId() });
+ const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+ 
+ describe('email', () => {
+   it('round-trips through the fake inbox', async () => {
+-    delete process.env.RESEND_API_KEY;
+-    process.env.FAKE_INBOX_DIR = await mkdtemp(join(tmpdir(), 'inbox-'));
++    vi.stubEnv('RESEND_API_KEY', undefined);
++    vi.stubEnv('FAKE_INBOX_DIR', await mkdtemp(join(tmpdir(), 'inbox-')));
+     const to = `${newId()}@example.test`;
+     await sendEmail({ to, subject: 'Code', html: '<b>123456</b>', text: '123456', platform: true });
+     await sendEmail({
+@@ -36,8 +43,8 @@ describe('email', () => {
+   });
+ 
+   it('keeps one message per idempotency key in the fake inbox', async () => {
+-    delete process.env.RESEND_API_KEY;
+-    process.env.FAKE_INBOX_DIR = await mkdtemp(join(tmpdir(), 'inbox-'));
++    vi.stubEnv('RESEND_API_KEY', undefined);
++    vi.stubEnv('FAKE_INBOX_DIR', await mkdtemp(join(tmpdir(), 'inbox-')));
+     const to = `${newId()}@example.test`;
+     // Platform mail (T09C: every send chooses); the key rides in the message.
+     const message = { to, subject: 'Once', html: 'x', text: 'x', platform: true as const };
+@@ -61,7 +68,7 @@ describe('email', () => {
+   it('sends the idempotency key to Resend as the header Idempotency-Key', async () => {
+     const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
+     vi.stubGlobal('fetch', fetchMock);
+-    process.env.RESEND_API_KEY = 'test-key-not-real';
++    vi.stubEnv('RESEND_API_KEY', 'test-key-not-real');
+     try {
+       const message = {
+         to: 'a@example.test',
+@@ -84,7 +91,7 @@ describe('email', () => {
+       expect(own[0]).not.toBe(own[1]);
+       expect(own).not.toContain('auth.invitation.email:1');
+     } finally {
+-      delete process.env.RESEND_API_KEY;
++      vi.stubEnv('RESEND_API_KEY', undefined);
+       vi.unstubAllGlobals();
+     }
+   });
+diff --git a/packages/server/test/adapters/email-usage.test.ts b/packages/server/test/adapters/email-usage.test.ts
+index 9787fe91..aaa62e35 100644
+--- a/packages/server/test/adapters/email-usage.test.ts
++++ b/packages/server/test/adapters/email-usage.test.ts
+@@ -9,6 +9,14 @@ import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/d
+ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+ import { readFakeInbox, sendEmail } from '../../src/adapters/index.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++  vi.unstubAllGlobals();
++  vi.restoreAllMocks();
++});
++
+ const today = () => new Date().toISOString().slice(0, 10);
+ const message = (to: string) => ({
+   to,
+@@ -27,8 +35,8 @@ afterAll(async () => {
+   await purgeTenant(t.tenantId);
+ });
+ beforeEach(async () => {
+-  delete process.env.RESEND_API_KEY;
+-  process.env.FAKE_INBOX_DIR = await mkdtemp(join(tmpdir(), 'inbox-'));
++  vi.stubEnv('RESEND_API_KEY', undefined);
++  vi.stubEnv('FAKE_INBOX_DIR', await mkdtemp(join(tmpdir(), 'inbox-')));
+ });
+ afterEach(() => {
+   vi.unstubAllGlobals();
+@@ -37,8 +45,7 @@ afterEach(() => {
+     ['RESEND_API_KEY', saved.key],
+     ['FAKE_INBOX_DIR', saved.inbox],
+   ] as const) {
+-    if (value === undefined) delete process.env[name];
+-    else process.env[name] = value;
++    vi.stubEnv(name, value);
+   }
+ });
+ 
+@@ -114,7 +121,7 @@ describe('emails_sent', () => {
+   });
+ 
+   it('a failed send throws and writes no usage', async () => {
+-    process.env.RESEND_API_KEY = 're_test_key';
++    vi.stubEnv('RESEND_API_KEY', 're_test_key');
+     vi.stubGlobal(
+       'fetch',
+       vi.fn(async () => new Response('no', { status: 500 })),
+@@ -127,7 +134,7 @@ describe('emails_sent', () => {
+   });
+ 
+   it('sends Resend the same body as before: no tenantId in it', async () => {
+-    process.env.RESEND_API_KEY = 're_test_key';
++    vi.stubEnv('RESEND_API_KEY', 're_test_key');
+     const fetchSpy = vi.fn(
+       async (_url: string, _init: RequestInit) => new Response('{}', { status: 200 }),
+     );
+diff --git a/packages/server/test/adapters/sign-in-inbox.test.ts b/packages/server/test/adapters/sign-in-inbox.test.ts
+index ec1ecfeb..b1be371b 100644
+--- a/packages/server/test/adapters/sign-in-inbox.test.ts
++++ b/packages/server/test/adapters/sign-in-inbox.test.ts
+@@ -4,21 +4,26 @@
+ import { mkdtemp, writeFile } from 'node:fs/promises';
+ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
+-import { afterEach, describe, expect, it } from 'vitest';
++import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+ import { readFakeInbox } from '../../src/adapters/email.ts';
+ import { seedTenant, signInAs } from '../../src/testing.ts';
+ import { unique } from '../request-path/support.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
+ const saved = process.env.FAKE_INBOX_DIR;
+ afterEach(() => {
+-  if (saved === undefined) delete process.env.FAKE_INBOX_DIR;
+-  else process.env.FAKE_INBOX_DIR = saved;
++  vi.stubEnv('FAKE_INBOX_DIR', saved);
+ });
+ 
+ describe('signInAs and the fake inbox', () => {
+   it('signs in without opening the mail written before its send', async () => {
+     const dir = await mkdtemp(join(tmpdir(), 'inbox-sign-in-'));
+-    process.env.FAKE_INBOX_DIR = dir;
++    vi.stubEnv('FAKE_INBOX_DIR', dir);
+     const email = `${unique('inbox')}@example.test`;
+     // Earlier mail of other files, as unreadable as can be: a reader that opened one would fail.
+     const earlier = Date.now() - 60_000;
+diff --git a/packages/server/test/auth/sign-in.test.ts b/packages/server/test/auth/sign-in.test.ts
+index 16d1f3cb..c5a92975 100644
+--- a/packages/server/test/auth/sign-in.test.ts
++++ b/packages/server/test/auth/sign-in.test.ts
+@@ -4,22 +4,27 @@ import { mkdtempSync } from 'node:fs';
+ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
+ import { createTestTenant } from '@erp/db/testing';
+-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+ import { readFakeInbox } from '../../src/adapters/email.ts';
+ import { authRouter, createAuth, getSession, SESSION_SECONDS } from '../../src/auth/index.ts';
+ import { signInAs } from '../../src/testing.ts';
+ import { codeBox, cookieOf, get, post, sql, unique } from './support.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
+ const DAY_MS = 24 * 60 * 60 * 1000;
+ const appHost = `app.${process.env.APP_DOMAIN ?? 'erp.test'}`;
+ const savedInbox = process.env.FAKE_INBOX_DIR;
+ 
+ beforeAll(() => {
+-  process.env.FAKE_INBOX_DIR = mkdtempSync(join(tmpdir(), 'erp-inbox-'));
++  vi.stubEnv('FAKE_INBOX_DIR', mkdtempSync(join(tmpdir(), 'erp-inbox-')));
+ });
+ afterAll(() => {
+-  if (savedInbox === undefined) delete process.env.FAKE_INBOX_DIR;
+-  else process.env.FAKE_INBOX_DIR = savedInbox;
++  vi.stubEnv('FAKE_INBOX_DIR', savedInbox);
+ });
+ 
+ const tenantsOf = async (userId: string): Promise<string[]> =>
+diff --git a/packages/server/test/background/usage.test.ts b/packages/server/test/background/usage.test.ts
+index b0d0fab3..e3ddfda4 100644
+--- a/packages/server/test/background/usage.test.ts
++++ b/packages/server/test/background/usage.test.ts
+@@ -10,6 +10,12 @@ import { usageStage } from '../../src/middleware/usage.ts';
+ import type { RouteModule } from '../../src/routes/index.ts';
+ import { testApp } from '../../src/testing.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.restoreAllMocks();
++});
++
+ const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+ const today = () => new Date().toISOString().slice(0, 10);
+ 
+diff --git a/packages/server/test/connectors/secret-box.test.ts b/packages/server/test/connectors/secret-box.test.ts
+index 3d1f030e..de6e7cf8 100644
+--- a/packages/server/test/connectors/secret-box.test.ts
++++ b/packages/server/test/connectors/secret-box.test.ts
+@@ -1,7 +1,7 @@
+ import { execFileSync, spawnSync } from 'node:child_process';
+ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
+ import { newId } from '@erp/db/id';
+-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
++import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+ import {
+   openSecrets,
+   type SecretBox,
+@@ -9,6 +9,12 @@ import {
+   sealSecrets,
+ } from '../../src/connectors/secret-box.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
+ const original = process.env.TENANT_SECRETS_KEYS;
+ const keyA = randomBytes(32).toString('base64');
+ const keyB = randomBytes(32).toString('base64');
+@@ -79,11 +85,10 @@ function openByHand(box: SecretBox, key: Buffer, aad: string): string {
+ }
+ 
+ beforeEach(() => {
+-  process.env.TENANT_SECRETS_KEYS = `a1:${keyA}`;
++  vi.stubEnv('TENANT_SECRETS_KEYS', `a1:${keyA}`);
+ });
+ afterEach(() => {
+-  if (original === undefined) delete process.env.TENANT_SECRETS_KEYS;
+-  else process.env.TENANT_SECRETS_KEYS = original;
++  vi.stubEnv('TENANT_SECRETS_KEYS', original);
+ });
+ 
+ describe('secret box', () => {
+@@ -106,7 +111,7 @@ describe('secret box', () => {
+   });
+ 
+   it('opens with the key of .env.test', () => {
+-    process.env.TENANT_SECRETS_KEYS = original;
++    vi.stubEnv('TENANT_SECRETS_KEYS', original);
+     const box = sealSecrets(tenant, owner, values);
+     expect(box.kid).toBe('t1');
+     expect(openSecrets(tenant, owner, box)).toEqual(values);
+@@ -146,10 +151,10 @@ describe('secret box', () => {
+ 
+   it('does not open a box of an unknown kid', () => {
+     const box = sealSecrets(tenant, owner, values);
+-    process.env.TENANT_SECRETS_KEYS = `b1:${keyB}`;
++    vi.stubEnv('TENANT_SECRETS_KEYS', `b1:${keyB}`);
+     expectUnavailable(() => openSecrets(tenant, owner, box));
+     // The same key under another name is still an unknown kid.
+-    process.env.TENANT_SECRETS_KEYS = `zz:${keyA}`;
++    vi.stubEnv('TENANT_SECRETS_KEYS', `zz:${keyA}`);
+     expectUnavailable(() => openSecrets(tenant, owner, box));
+   });
+ 
+@@ -174,10 +179,10 @@ describe('secret box', () => {
+   });
+ 
+   it('seals with the first key and opens with any (rotation)', () => {
+-    process.env.TENANT_SECRETS_KEYS = `a1:${keyA},b1:${keyB}`;
++    vi.stubEnv('TENANT_SECRETS_KEYS', `a1:${keyA},b1:${keyB}`);
+     const old = sealSecrets(tenant, owner, values);
+     expect(old.kid).toBe('a1');
+-    process.env.TENANT_SECRETS_KEYS = `b1:${keyB}, a1:${keyA}`;
++    vi.stubEnv('TENANT_SECRETS_KEYS', `b1:${keyB}, a1:${keyA}`);
+     const fresh = sealSecrets(tenant, owner, { token: 'next' });
+     expect(fresh.kid).toBe('b1');
+     expect(openSecrets(tenant, owner, old)).toEqual(values);
+@@ -187,8 +192,7 @@ describe('secret box', () => {
+   it('refuses to seal or open when the variable is missing or empty', () => {
+     const box = sealSecrets(tenant, owner, values);
+     for (const value of [undefined, '', '  ']) {
+-      if (value === undefined) delete process.env.TENANT_SECRETS_KEYS;
+-      else process.env.TENANT_SECRETS_KEYS = value;
++      vi.stubEnv('TENANT_SECRETS_KEYS', value);
+       expectUnavailable(() => sealSecrets(tenant, owner, values));
+       expectUnavailable(() => openSecrets(tenant, owner, box));
+     }
+@@ -208,7 +212,7 @@ describe('secret box', () => {
+       [`a1:${keyA},a1:${keyB}`, /entry 2 repeats a kid/],
+     ];
+     for (const [value, message] of cases) {
+-      process.env.TENANT_SECRETS_KEYS = value;
++      vi.stubEnv('TENANT_SECRETS_KEYS', value);
+       expect(expectUnavailable(() => sealSecrets(tenant, owner, values)).message).toMatch(message);
+       expectUnavailable(() =>
+         openSecrets(tenant, owner, { v: 1, kid: 'a1', iv: '', tag: '', data: '' }),
+@@ -233,7 +237,7 @@ describe('secret box', () => {
+   it('opens a box stored by an earlier build (the stored format is pinned)', () => {
+     // Made once with Node's crypto alone from the key of .env.test. If this stops opening, every
+     // box in a database stops opening too: change the format only with a new `v`.
+-    process.env.TENANT_SECRETS_KEYS = 't1:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=';
++    vi.stubEnv('TENANT_SECRETS_KEYS', 't1:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=');
+     const stored: SecretBox = {
+       v: 1,
+       kid: 't1',
+@@ -262,7 +266,7 @@ describe('secret box', () => {
+       }
+     }
+     // The missing key still comes first: nothing about the call matters without it.
+-    delete process.env.TENANT_SECRETS_KEYS;
++    vi.stubEnv('TENANT_SECRETS_KEYS', undefined);
+     expectUnavailable(() => sealSecrets('', '', values));
+   });
+ 
+@@ -322,7 +326,7 @@ describe('secret box', () => {
+     caught(() => openSecrets(tenant, newId(), box));
+     caught(() => openSecrets(tenant, owner, { ...box, data: flip(box.data) }));
+     for (const value of [keyA, `a1:${keyA}x`, `a1:${keyA},${keyB}`, `${values.token}:${keyA}`]) {
+-      process.env.TENANT_SECRETS_KEYS = value;
++      vi.stubEnv('TENANT_SECRETS_KEYS', value);
+       caught(() => sealSecrets(tenant, owner, values));
+       caught(() => openSecrets(tenant, owner, box));
+     }
+@@ -339,7 +343,7 @@ describe('pnpm secrets:key', () => {
+     const out = execFileSync('node', ['tools/secrets/key.mjs'], { encoding: 'utf8' });
+     expect(out).toMatch(/^k1:[A-Za-z0-9+/]{43}=\n$/);
+     const line = out.trim();
+-    process.env.TENANT_SECRETS_KEYS = line;
++    vi.stubEnv('TENANT_SECRETS_KEYS', line);
+     const box = sealSecrets(tenant, owner, values);
+     expect(box.kid).toBe('k1');
+     expect(openSecrets(tenant, owner, box)).toEqual(values);
+diff --git a/packages/server/test/device/key.test.ts b/packages/server/test/device/key.test.ts
+index 850ae7a0..a09d846c 100644
+--- a/packages/server/test/device/key.test.ts
++++ b/packages/server/test/device/key.test.ts
+@@ -2,7 +2,7 @@
+ // store id come from HKDF-SHA256 over `authSecret()` and the session; the sealed index is opened
+ // exactly as the browser seals it (Web Crypto AES-GCM, 12-byte IV, 128-bit tag at the end of the
+ // data, additional data `erp-device-index-v1`, base64url) and anything else gives `null`.
+-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+ import { offDeviceFields, typeDigest } from '../../src/device/digest.ts';
+ import {
+   DEVICE_CHANGED_MAX,
+@@ -15,6 +15,13 @@ import {
+   type Sealed,
+ } from '../../src/device/key.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++  vi.restoreAllMocks();
++});
++
+ const SESSION = '0190f400-0000-7000-8000-000000000001';
+ const USER = '0190f400-0000-7000-8000-000000000002';
+ const TENANT = '0190f400-0000-7000-8000-000000000003';
+@@ -56,11 +63,10 @@ const indexText = (items: unknown = ITEMS) => JSON.stringify({ v: 1, items });
+ 
+ const saved = { secret: process.env.AUTH_SECRET };
+ beforeEach(() => {
+-  process.env.AUTH_SECRET = SECRET;
++  vi.stubEnv('AUTH_SECRET', SECRET);
+ });
+ afterEach(() => {
+-  if (saved.secret === undefined) delete process.env.AUTH_SECRET;
+-  else process.env.AUTH_SECRET = saved.secret;
++  vi.stubEnv('AUTH_SECRET', saved.secret);
+   vi.restoreAllMocks();
+ });
+ 
+@@ -121,7 +127,7 @@ describe('deriveDevice', () => {
+       deriveDevice(SESSION, other, TENANT),
+       deriveDevice(SESSION, USER, other),
+     ];
+-    process.env.AUTH_SECRET = `${SECRET}-rotated`;
++    vi.stubEnv('AUTH_SECRET', `${SECRET}-rotated`);
+     variants.push(deriveDevice(SESSION, USER, TENANT));
+     const keys = new Set([base, ...variants].map((d) => d.key.toString('hex')));
+     const stores = new Set([base, ...variants].map((d) => d.storeId));
+@@ -172,14 +178,13 @@ describe('deriveDevice', () => {
+   });
+ 
+   it('throws when AUTH_SECRET is missing outside a local environment', () => {
+-    delete process.env.AUTH_SECRET;
++    vi.stubEnv('AUTH_SECRET', undefined);
+     const env = process.env.APP_ENV;
+-    process.env.APP_ENV = 'production';
++    vi.stubEnv('APP_ENV', 'production');
+     try {
+       expect(() => deriveDevice(SESSION, USER, TENANT)).toThrow('AUTH_SECRET is not set');
+     } finally {
+-      if (env === undefined) delete process.env.APP_ENV;
+-      else process.env.APP_ENV = env;
++      vi.stubEnv('APP_ENV', env);
+     }
+   });
+ });
+diff --git a/packages/server/test/email/daily.test.ts b/packages/server/test/email/daily.test.ts
+index d98baf17..42c1b8f1 100644
+--- a/packages/server/test/email/daily.test.ts
++++ b/packages/server/test/email/daily.test.ts
+@@ -25,6 +25,13 @@ import {
+   tenant,
+ } from './tenant-support.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++  vi.restoreAllMocks();
++});
++
+ const actor: Actor = { userId: null, staffId: null, requestId: 'email-daily-test' };
+ const open: Budget = { remainingMs: () => 60_000, expired: () => false };
+ const spent: Budget = { remainingMs: () => 0, expired: () => true };
+@@ -45,12 +52,11 @@ async function newTenant(label: string): Promise<string> {
+ const savedVerified = process.env.EMAIL_FAKE_VERIFIED;
+ beforeEach(async () => {
+   await freshEnv();
+-  delete process.env.EMAIL_FAKE_VERIFIED;
++  vi.stubEnv('EMAIL_FAKE_VERIFIED', undefined);
+ });
+ afterEach(() => {
+   restoreEnv();
+-  if (savedVerified === undefined) delete process.env.EMAIL_FAKE_VERIFIED;
+-  else process.env.EMAIL_FAKE_VERIFIED = savedVerified;
++  vi.stubEnv('EMAIL_FAKE_VERIFIED', savedVerified);
+ });
+ afterAll(async () => {
+   for (const id of tenants) await dropTenant(id);
+@@ -132,7 +138,7 @@ describe('pending domains', () => {
+     const t = await newTenant('dv');
+     const name = fresh();
+     await addEmailDomain(t, actor, name);
+-    process.env.EMAIL_FAKE_VERIFIED = name;
++    vi.stubEnv('EMAIL_FAKE_VERIFIED', name);
+     const result = await runEmailDaily(t, open);
+     expect(result.checked).toBe(1);
+     const d = await row(t, name);
+@@ -176,11 +182,11 @@ describe('pending domains', () => {
+ 
+ describe('verified domains', () => {
+   it('fails at once when it no longer verifies; mail falls back and the alert goes out once', async () => {
+-    process.env.FALLBACK_EMAIL_DOMAIN = 'mail.erp.test';
++    vi.stubEnv('FALLBACK_EMAIL_DOMAIN', 'mail.erp.test');
+     const t = await newTenant('dfail');
+     const name = fresh();
+     await addEmailDomain(t, actor, name);
+-    process.env.EMAIL_FAKE_VERIFIED = name;
++    vi.stubEnv('EMAIL_FAKE_VERIFIED', name);
+     await runEmailDaily(t, open);
+     expect((await row(t, name)).status).toBe('verified');
+     await addSender(t, { localPart: 'hello', domain: name, displayName: 'Hello', isDefault: true });
+@@ -196,7 +202,7 @@ describe('verified domains', () => {
+     expect((await messageRows(t)).at(-1)).toMatchObject({ via: 'own' });
+ 
+     // The records break: the provider stops counting the domain as verified.
+-    delete process.env.EMAIL_FAKE_VERIFIED;
++    vi.stubEnv('EMAIL_FAKE_VERIFIED', undefined);
+     await makeDue(t, name);
+     await runEmailDaily(t, open);
+     const failed = await row(t, name);
+@@ -230,9 +236,9 @@ describe('verified domains', () => {
+     const t = await newTenant('dnoalert');
+     const name = fresh();
+     await addEmailDomain(t, actor, name);
+-    process.env.EMAIL_FAKE_VERIFIED = name;
++    vi.stubEnv('EMAIL_FAKE_VERIFIED', name);
+     await runEmailDaily(t, open);
+-    delete process.env.EMAIL_FAKE_VERIFIED;
++    vi.stubEnv('EMAIL_FAKE_VERIFIED', undefined);
+     await makeDue(t, name);
+     await runEmailDaily(t, open);
+     expect((await row(t, name)).status).toBe('failed');
+@@ -242,7 +248,7 @@ describe('verified domains', () => {
+     const t = await newTenant('dkeep');
+     const name = fresh();
+     await addEmailDomain(t, actor, name);
+-    process.env.EMAIL_FAKE_VERIFIED = name;
++    vi.stubEnv('EMAIL_FAKE_VERIFIED', name);
+     await runEmailDaily(t, open);
+     const first = await row(t, name);
+     await makeDue(t, name);
+@@ -285,7 +291,7 @@ describe('which domains are asked', () => {
+     const t = await newTenant('derr');
+     const name = fresh();
+     await addEmailDomain(t, actor, name);
+-    process.env.EMAIL_FAKE_VERIFIED = name;
++    vi.stubEnv('EMAIL_FAKE_VERIFIED', name);
+     await runEmailDaily(t, open);
+     await makeDue(t, name);
+     const before = await row(t, name);
+diff --git a/packages/server/test/email/dmarc.test.ts b/packages/server/test/email/dmarc.test.ts
+index 01c361bd..0f43a698 100644
+--- a/packages/server/test/email/dmarc.test.ts
++++ b/packages/server/test/email/dmarc.test.ts
+@@ -1,7 +1,7 @@
+ // The DMARC verdict of a sending domain (T09CS07, design part 9, 2.27): each verdict through an
+ // injected resolver, a lookup that does not answer in time, DNS errors, and the fake resolver
+ // chosen whenever the fake email provider is active (no RESEND_API_KEY), so no test queries DNS.
+-import { afterEach, describe, expect, it, vi } from 'vitest';
++import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+ import {
+   checkDmarc,
+   DMARC_TIMEOUT_MS,
+@@ -12,6 +12,13 @@ import {
+   type TxtResolver,
+ } from '../../src/email/dmarc.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++  vi.useRealTimers();
++});
++
+ /** A resolver answering `records` for `_dmarc.example.test` and recording the names asked. */
+ function resolverOf(records: string[][]): TxtResolver & { asked: string[] } {
+   const asked: string[] = [];
+@@ -32,8 +39,7 @@ const dnsError =
+ const savedKey = process.env.RESEND_API_KEY;
+ afterEach(() => {
+   vi.useRealTimers();
+-  if (savedKey === undefined) delete process.env.RESEND_API_KEY;
+-  else process.env.RESEND_API_KEY = savedKey;
++  vi.stubEnv('RESEND_API_KEY', savedKey);
+ });
+ 
+ describe('each verdict through an injected resolver', () => {
+@@ -105,7 +111,7 @@ describe('the timeout', () => {
+ 
+ describe('the default resolver', () => {
+   it('is the fake, which finds no record, while RESEND_API_KEY is unset', async () => {
+-    delete process.env.RESEND_API_KEY;
++    vi.stubEnv('RESEND_API_KEY', undefined);
+     expect(defaultTxtResolver()).toBe(fakeTxtResolver);
+     expect(await fakeTxtResolver('_dmarc.example.com')).toEqual([]);
+     // Without an injected resolver the check never reaches DNS: `missing`.
+@@ -113,7 +119,7 @@ describe('the default resolver', () => {
+   });
+ 
+   it('is the real lookup when RESEND_API_KEY is set', () => {
+-    process.env.RESEND_API_KEY = 're_test_not_a_key';
++    vi.stubEnv('RESEND_API_KEY', 're_test_not_a_key');
+     const resolver = defaultTxtResolver();
+     expect(resolver).not.toBe(fakeTxtResolver);
+     expect(typeof dnsTxtResolver()).toBe('function');
+diff --git a/packages/server/test/email/domains.test.ts b/packages/server/test/email/domains.test.ts
+index 36434bb2..f4b51101 100644
+--- a/packages/server/test/email/domains.test.ts
++++ b/packages/server/test/email/domains.test.ts
+@@ -28,6 +28,13 @@ import {
+   tenant,
+ } from './tenant-support.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++  vi.restoreAllMocks();
++});
++
+ const actor: Actor = { userId: null, staffId: null, requestId: 'email-domains-test' };
+ let seq = 0;
+ /** A fresh domain name of this run. */
+@@ -87,7 +94,7 @@ afterAll(async () => {
+ });
+ beforeEach(async () => {
+   await freshEnv();
+-  delete process.env.EMAIL_FAKE_VERIFIED;
++  vi.stubEnv('EMAIL_FAKE_VERIFIED', undefined);
+ });
+ afterEach(() => {
+   restoreEnv();
+@@ -95,8 +102,7 @@ afterEach(() => {
+     ['EMAIL_FAKE_VERIFIED', savedEnv.verified],
+     ['FALLBACK_EMAIL_DOMAIN', savedEnv.fallback],
+   ] as const) {
+-    if (value === undefined) delete process.env[name];
+-    else process.env[name] = value;
++    vi.stubEnv(name, value);
+   }
+ });
+ 
+@@ -151,7 +157,7 @@ describe('add', () => {
+     for (const name of [app, `mail.${app}`, `MAIL.${app.toUpperCase()}.`]) {
+       expect(await refusal(() => addEmailDomain(a, actor, name)), name).toBe('reserved_domain');
+     }
+-    process.env.FALLBACK_EMAIL_DOMAIN = 'Mail.Platform-Fallback.test';
++    vi.stubEnv('FALLBACK_EMAIL_DOMAIN', 'Mail.Platform-Fallback.test');
+     expect(isReservedEmailDomain('mail.platform-fallback.test')).toBe(true);
+     expect(await refusal(() => addEmailDomain(a, actor, 'x.mail.platform-fallback.test'))).toBe(
+       'reserved_domain',
+@@ -159,7 +165,7 @@ describe('add', () => {
+     // A neighbour of a reserved name is not under it.
+     expect(isReservedEmailDomain('platform-fallback.test')).toBe(false);
+     expect(isReservedEmailDomain(`not${app}`)).toBe(false);
+-    delete process.env.FALLBACK_EMAIL_DOMAIN;
++    vi.stubEnv('FALLBACK_EMAIL_DOMAIN', undefined);
+     expect(isReservedEmailDomain('x.mail.platform-fallback.test')).toBe(false);
+   });
+ 
+@@ -217,7 +223,7 @@ describe('check', () => {
+     expect(early?.checkedAt).not.toBeNull();
+     expect(early?.verifiedAt).toBeNull();
+ 
+-    process.env.EMAIL_FAKE_VERIFIED = `other.example.test, ${name.toUpperCase()}`;
++    vi.stubEnv('EMAIL_FAKE_VERIFIED', `other.example.test, ${name.toUpperCase()}`);
+     const done = await checkEmailDomain(a, actor, name, {
+       resolveTxt: async () => [['v=DMARC1; p=quarantine']],
+     });
+@@ -411,8 +417,8 @@ describe('the reserved names in any spelling of the environment (T09CS13)', () =
+   it('APP_DOMAIN with capitals and a port, FALLBACK_EMAIL_DOMAIN with capitals and a final dot', async () => {
+     const saved = process.env.APP_DOMAIN;
+     try {
+-      process.env.APP_DOMAIN = ` App.Reserved-${RUN}.TEST:8443 `;
+-      process.env.FALLBACK_EMAIL_DOMAIN = ` Mail.Fallback-${RUN}.Test. `;
++      vi.stubEnv('APP_DOMAIN', ` App.Reserved-${RUN}.TEST:8443 `);
++      vi.stubEnv('FALLBACK_EMAIL_DOMAIN', ` Mail.Fallback-${RUN}.Test. `);
+       for (const name of [
+         `app.reserved-${RUN}.test`,
+         `MAIL.APP.RESERVED-${RUN}.TEST.`,
+@@ -425,8 +431,7 @@ describe('the reserved names in any spelling of the environment (T09CS13)', () =
+       expect(isReservedEmailDomain(`reserved-${RUN}.test`)).toBe(false);
+       expect(isReservedEmailDomain(`fallback-${RUN}.test`)).toBe(false);
+     } finally {
+-      if (saved === undefined) delete process.env.APP_DOMAIN;
+-      else process.env.APP_DOMAIN = saved;
++      vi.stubEnv('APP_DOMAIN', saved);
+     }
+   });
+ });
+@@ -435,7 +440,7 @@ describe('the domains T01A added to the platform (merge review of T09C)', () =>
+   it('refuses TENANT_DOMAIN, with capitals and a port, and what lies under it', async () => {
+     const saved = process.env.TENANT_DOMAIN;
+     try {
+-      process.env.TENANT_DOMAIN = ` Ws-${RUN}.TEST:3000 `;
++      vi.stubEnv('TENANT_DOMAIN', ` Ws-${RUN}.TEST:3000 `);
+       for (const name of [
+         `ws-${RUN}.test`,
+         `globex.ws-${RUN}.test`,
+@@ -446,8 +451,7 @@ describe('the domains T01A added to the platform (merge review of T09C)', () =>
+       }
+       expect(isReservedEmailDomain(`notws-${RUN}.test`)).toBe(false);
+     } finally {
+-      if (saved === undefined) delete process.env.TENANT_DOMAIN;
+-      else process.env.TENANT_DOMAIN = saved;
++      vi.stubEnv('TENANT_DOMAIN', saved);
+     }
+   });
+ });
+diff --git a/packages/server/test/email/events.test.ts b/packages/server/test/email/events.test.ts
+index 6e23ba5f..9a977a03 100644
+--- a/packages/server/test/email/events.test.ts
++++ b/packages/server/test/email/events.test.ts
+@@ -21,6 +21,13 @@ import {
+   tenant,
+ } from './tenant-support.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++  vi.restoreAllMocks();
++});
++
+ let a: { tenantId: string; subdomain: string };
+ let b: { tenantId: string; subdomain: string };
+ const savedSecret = process.env.EMAIL_WEBHOOK_SECRET;
+@@ -34,12 +41,11 @@ afterAll(async () => {
+ });
+ beforeEach(async () => {
+   await freshEnv();
+-  delete process.env.EMAIL_WEBHOOK_SECRET;
++  vi.stubEnv('EMAIL_WEBHOOK_SECRET', undefined);
+ });
+ afterEach(() => {
+   restoreEnv();
+-  if (savedSecret === undefined) delete process.env.EMAIL_WEBHOOK_SECRET;
+-  else process.env.EMAIL_WEBHOOK_SECRET = savedSecret;
++  vi.stubEnv('EMAIL_WEBHOOK_SECRET', savedSecret);
+ });
+ 
+ /** A message of the tenant sent through the tenant path: its id and the provider's id. */
+@@ -127,7 +133,7 @@ describe('a call that is not proven', () => {
+   it('with Resend and no EMAIL_WEBHOOK_SECRET, the public test secret is refused', async () => {
+     const m = await sent(a.tenantId);
+     const before = await snapshot(a.tenantId);
+-    process.env.RESEND_API_KEY = 're_dummy_key_for_tests';
++    vi.stubEnv('RESEND_API_KEY', 're_dummy_key_for_tests');
+     const res = await postFakeEmailEvent('bounced', m.providerId);
+     expect(res.status).toBe(401);
+     expect(await snapshot(a.tenantId)).toEqual(before);
+@@ -135,8 +141,8 @@ describe('a call that is not proven', () => {
+ 
+   it('with Resend and EMAIL_WEBHOOK_SECRET, an event signed with it is taken', async () => {
+     const m = await sent(a.tenantId);
+-    process.env.RESEND_API_KEY = 're_dummy_key_for_tests';
+-    process.env.EMAIL_WEBHOOK_SECRET = 'whsec_cmVzZW5kLXdlYmhvb2stc2VjcmV0LXRlc3Q=';
++    vi.stubEnv('RESEND_API_KEY', 're_dummy_key_for_tests');
++    vi.stubEnv('EMAIL_WEBHOOK_SECRET', 'whsec_cmVzZW5kLXdlYmhvb2stc2VjcmV0LXRlc3Q=');
+     expect((await postFakeEmailEvent('delivered', m.providerId)).status).toBe(204);
+     expect(await statusOf(a.tenantId, m.messageId)).toBe('delivered');
+   });
+diff --git a/packages/server/test/email/limit.test.ts b/packages/server/test/email/limit.test.ts
+index 718accd2..c892bcee 100644
+--- a/packages/server/test/email/limit.test.ts
++++ b/packages/server/test/email/limit.test.ts
+@@ -20,6 +20,13 @@ import {
+   usageSpy,
+ } from './tenant-support.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++  vi.restoreAllMocks();
++});
++
+ let t: { tenantId: string; subdomain: string };
+ beforeAll(async () => {
+   t = await tenant('limit');
+diff --git a/packages/server/test/email/provider-fake.test.ts b/packages/server/test/email/provider-fake.test.ts
+index 153b8ad7..5d82df8b 100644
+--- a/packages/server/test/email/provider-fake.test.ts
++++ b/packages/server/test/email/provider-fake.test.ts
+@@ -5,7 +5,7 @@
+ import { mkdtemp, readdir, readFile } from 'node:fs/promises';
+ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
+-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
++import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+ import {
+   FAKE_WEBHOOK_SECRET,
+   fakeEmailProvider,
+@@ -15,6 +15,12 @@ import {
+   signFakeEvent,
+ } from '../../src/adapters/index.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
+ const SECRET = `whsec_${Buffer.from('configured-secret-key').toString('base64')}`;
+ 
+ const saved = {
+@@ -27,10 +33,10 @@ let dir: string;
+ 
+ beforeEach(async () => {
+   dir = await mkdtemp(join(tmpdir(), 'fake-provider-'));
+-  process.env.FAKE_INBOX_DIR = dir;
+-  delete process.env.EMAIL_FAKE_VERIFIED;
+-  delete process.env.EMAIL_WEBHOOK_SECRET;
+-  process.env.APP_ENV = 'test';
++  vi.stubEnv('FAKE_INBOX_DIR', dir);
++  vi.stubEnv('EMAIL_FAKE_VERIFIED', undefined);
++  vi.stubEnv('EMAIL_WEBHOOK_SECRET', undefined);
++  vi.stubEnv('APP_ENV', 'test');
+ });
+ afterEach(() => {
+   for (const [name, value] of [
+@@ -39,8 +45,7 @@ afterEach(() => {
+     ['EMAIL_WEBHOOK_SECRET', saved.secret],
+     ['APP_ENV', saved.appEnv],
+   ] as const) {
+-    if (value === undefined) delete process.env[name];
+-    else process.env[name] = value;
++    vi.stubEnv(name, value);
+   }
+ });
+ 
+@@ -143,7 +148,7 @@ describe('domains', () => {
+     const reader = fakeEmailProvider();
+     await reader.verifyDomain(providerId);
+     expect((await reader.getDomain(providerId)).status).toBe('pending');
+-    process.env.EMAIL_FAKE_VERIFIED = 'other.test, ACME.test';
++    vi.stubEnv('EMAIL_FAKE_VERIFIED', 'other.test, ACME.test');
+     const got = await fakeEmailProvider().getDomain(providerId);
+     expect(got.status).toBe('verified');
+     expect(got.records.every((r) => r.status === 'verified')).toBe(true);
+@@ -192,7 +197,7 @@ describe('events', () => {
+   });
+ 
+   it('uses EMAIL_WEBHOOK_SECRET when it is set, and then not the public one', () => {
+-    process.env.EMAIL_WEBHOOK_SECRET = SECRET;
++    vi.stubEnv('EMAIL_WEBHOOK_SECRET', SECRET);
+     const fake = fakeEmailProvider();
+     const configured = signFakeEvent(body, undefined, now);
+     expect(fake.verifyEvent(configured, body, now)).toBe(true);
+@@ -202,11 +207,11 @@ describe('events', () => {
+ 
+   it('takes the public test secret only with APP_ENV development or test', () => {
+     const headers = signFakeEvent(body, FAKE_WEBHOOK_SECRET, now);
+-    process.env.APP_ENV = 'development';
++    vi.stubEnv('APP_ENV', 'development');
+     expect(fakeEmailProvider().verifyEvent(headers, body, now)).toBe(true);
+-    process.env.APP_ENV = 'production';
++    vi.stubEnv('APP_ENV', 'production');
+     expect(fakeEmailProvider().verifyEvent(headers, body, now)).toBe(false);
+-    delete process.env.APP_ENV;
++    vi.stubEnv('APP_ENV', undefined);
+     expect(fakeEmailProvider().verifyEvent(headers, body, now)).toBe(false);
+   });
+ 
+@@ -217,13 +222,13 @@ describe('events', () => {
+     expect(resend.verifyEvent(headers, body, now)).toBe(false);
+     expect(resend.verifyEvent(signFakeEvent(body, SECRET, now), body, now)).toBe(false);
+     // Set to the public secret itself: still refused.
+-    process.env.EMAIL_WEBHOOK_SECRET = FAKE_WEBHOOK_SECRET;
++    vi.stubEnv('EMAIL_WEBHOOK_SECRET', FAKE_WEBHOOK_SECRET);
+     expect(resend.verifyEvent(headers, body, now)).toBe(false);
+     // Set to the public key without its prefix: still refused.
+-    process.env.EMAIL_WEBHOOK_SECRET = FAKE_WEBHOOK_SECRET.slice('whsec_'.length);
++    vi.stubEnv('EMAIL_WEBHOOK_SECRET', FAKE_WEBHOOK_SECRET.slice('whsec_'.length));
+     expect(resend.verifyEvent(headers, body, now)).toBe(false);
+     // Set to a real secret: that one works, the public one does not.
+-    process.env.EMAIL_WEBHOOK_SECRET = SECRET;
++    vi.stubEnv('EMAIL_WEBHOOK_SECRET', SECRET);
+     expect(resend.verifyEvent(signFakeEvent(body, SECRET, now), body, now)).toBe(true);
+     expect(resend.verifyEvent(headers, body, now)).toBe(false);
+   });
+diff --git a/packages/server/test/email/provider-resend.test.ts b/packages/server/test/email/provider-resend.test.ts
+index 0af5f721..675a20ae 100644
+--- a/packages/server/test/email/provider-resend.test.ts
++++ b/packages/server/test/email/provider-resend.test.ts
+@@ -12,6 +12,13 @@ import {
+ } from '../../src/adapters/index.ts';
+ import { type ResendStub, startResendStub } from './resend-stub.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++  vi.unstubAllGlobals();
++});
++
+ const KEY = 're_test_key_123';
+ const SECRET = `whsec_${Buffer.from('resend-test-secret-key-bytes').toString('base64')}`;
+ const OTHER_SECRET = `whsec_${Buffer.from('another-secret-key-bytes').toString('base64')}`;
+@@ -44,8 +51,8 @@ afterAll(async () => {
+ beforeEach(() => {
+   stub.requests.length = 0;
+   stub.answer(() => ({ status: 200, json: {} }));
+-  delete process.env.EMAIL_WEBHOOK_SECRET;
+-  delete process.env.EMAIL_REGION;
++  vi.stubEnv('EMAIL_WEBHOOK_SECRET', undefined);
++  vi.stubEnv('EMAIL_REGION', undefined);
+ });
+ afterEach(() => {
+   vi.unstubAllGlobals();
+@@ -54,8 +61,7 @@ afterEach(() => {
+     ['EMAIL_WEBHOOK_SECRET', saved.secret],
+     ['EMAIL_REGION', saved.region],
+   ] as const) {
+-    if (value === undefined) delete process.env[name];
+-    else process.env[name] = value;
++    vi.stubEnv(name, value);
+   }
+ });
+ 
+@@ -63,9 +69,9 @@ const provider = () => resendEmailProvider({ apiKey: KEY, baseUrl: stub.baseUrl
+ 
+ describe('choosing the driver', () => {
+   it('is Resend with RESEND_API_KEY, else the fake', () => {
+-    process.env.RESEND_API_KEY = KEY;
++    vi.stubEnv('RESEND_API_KEY', KEY);
+     expect(emailProvider().name).toBe('resend');
+-    delete process.env.RESEND_API_KEY;
++    vi.stubEnv('RESEND_API_KEY', undefined);
+     expect(emailProvider().name).toBe('fake');
+   });
+ });
+@@ -233,7 +239,7 @@ describe('domains', () => {
+   it('defaults the region to EMAIL_REGION, then eu-west-1', async () => {
+     stub.answer(() => ({ json: { id: 'd_1', records: [] } }));
+     await provider().createDomain('acme.test', { region: '' });
+-    process.env.EMAIL_REGION = 'sa-east-1';
++    vi.stubEnv('EMAIL_REGION', 'sa-east-1');
+     await provider().createDomain('acme.test', { region: '' });
+     expect(stub.requests.map((r) => (r.body as { region: string }).region)).toEqual([
+       'eu-west-1',
+@@ -333,7 +339,7 @@ describe('delivery events', () => {
+   }
+ 
+   it('accepts a valid signature, in any header case', () => {
+-    process.env.EMAIL_WEBHOOK_SECRET = SECRET;
++    vi.stubEnv('EMAIL_WEBHOOK_SECRET', SECRET);
+     const headers = svix(SECRET, body, now);
+     expect(provider().verifyEvent(headers, body, now)).toBe(true);
+     const upper = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toUpperCase(), v]));
+@@ -343,7 +349,7 @@ describe('delivery events', () => {
+   });
+ 
+   it('refuses a changed body, another secret and a stale or future timestamp', () => {
+-    process.env.EMAIL_WEBHOOK_SECRET = SECRET;
++    vi.stubEnv('EMAIL_WEBHOOK_SECRET', SECRET);
+     const headers = svix(SECRET, body, now);
+     expect(provider().verifyEvent(headers, `${body} `, now)).toBe(false);
+     expect(provider().verifyEvent(svix(OTHER_SECRET, body, now), body, now)).toBe(false);
+@@ -354,7 +360,7 @@ describe('delivery events', () => {
+   });
+ 
+   it('accepts two signatures of which one is right', () => {
+-    process.env.EMAIL_WEBHOOK_SECRET = SECRET;
++    vi.stubEnv('EMAIL_WEBHOOK_SECRET', SECRET);
+     const right = svix(SECRET, body, now)['svix-signature'];
+     const wrong = svix(OTHER_SECRET, body, now)['svix-signature'];
+     for (const both of [`${wrong} ${right}`, `${right} ${wrong}`]) {
+@@ -366,7 +372,7 @@ describe('delivery events', () => {
+   });
+ 
+   it('answers false, never throws, for missing, oversized or malformed headers', () => {
+-    process.env.EMAIL_WEBHOOK_SECRET = SECRET;
++    vi.stubEnv('EMAIL_WEBHOOK_SECRET', SECRET);
+     const good = svix(SECRET, body, now);
+     const junk: Record<string, string>[] = [
+       {},
+@@ -401,9 +407,9 @@ describe('delivery events', () => {
+   });
+ 
+   it('refuses an unusable secret', () => {
+-    process.env.EMAIL_WEBHOOK_SECRET = 'whsec_';
++    vi.stubEnv('EMAIL_WEBHOOK_SECRET', 'whsec_');
+     expect(provider().verifyEvent(svix(SECRET, body, now), body, now)).toBe(false);
+-    process.env.EMAIL_WEBHOOK_SECRET = 'whsec_not base64!';
++    vi.stubEnv('EMAIL_WEBHOOK_SECRET', 'whsec_not base64!');
+     expect(provider().verifyEvent(svix(SECRET, body, now), body, now)).toBe(false);
+   });
+ 
+diff --git a/packages/server/test/email/sender.test.ts b/packages/server/test/email/sender.test.ts
+index be14ebdd..3526b480 100644
+--- a/packages/server/test/email/sender.test.ts
++++ b/packages/server/test/email/sender.test.ts
+@@ -4,7 +4,7 @@
+ // the fallback name is cleaned; the reply address is the message's, else the sender's, else the
+ // tenant's setting.
+ 
+-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+ import { readFakeInbox, sendEmail } from '../../src/adapters/index.ts';
+ import {
+   chooseSender,
+@@ -28,6 +28,12 @@ import {
+   tenant,
+ } from './tenant-support.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
+ const A = '00000000-0000-7000-8000-00000000000a';
+ const B = '00000000-0000-7000-8000-00000000000b';
+ const env: SenderEnv = {
+@@ -370,8 +376,8 @@ describe('through sendEmail, per tenant', () => {
+   });
+ 
+   it('uses <subdomain>@FALLBACK_EMAIL_DOMAIN when it is set', async () => {
+-    process.env.FALLBACK_EMAIL_DOMAIN = 'mail.erp.test';
+-    process.env.PLATFORM_NAME = 'Ledger';
++    vi.stubEnv('FALLBACK_EMAIL_DOMAIN', 'mail.erp.test');
++    vi.stubEnv('PLATFORM_NAME', 'Ledger');
+     const to = address();
+     await sendEmail({
+       ...content(to),
+diff --git a/packages/server/test/email/suppression.test.ts b/packages/server/test/email/suppression.test.ts
+index 875c32e3..16586f8f 100644
+--- a/packages/server/test/email/suppression.test.ts
++++ b/packages/server/test/email/suppression.test.ts
+@@ -18,6 +18,13 @@ import {
+   usageSpy,
+ } from './tenant-support.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++  vi.restoreAllMocks();
++});
++
+ let a: { tenantId: string; subdomain: string };
+ let b: { tenantId: string; subdomain: string };
+ beforeAll(async () => {
+diff --git a/packages/server/test/email/tenant-support.ts b/packages/server/test/email/tenant-support.ts
+index ae388dbc..c8b50da1 100644
+--- a/packages/server/test/email/tenant-support.ts
++++ b/packages/server/test/email/tenant-support.ts
+@@ -181,11 +181,11 @@ const ENV = [
+ /** A fresh fake inbox, EMAIL_FROM set, no fallback domain or platform name. */
+ export async function freshEnv(): Promise<void> {
+   for (const name of ENV) savedEnv[name] = process.env[name];
+-  delete process.env.RESEND_API_KEY;
+-  delete process.env.FALLBACK_EMAIL_DOMAIN;
+-  delete process.env.PLATFORM_NAME;
+-  process.env.EMAIL_FROM = 'Platform <platform@example.test>';
+-  process.env.FAKE_INBOX_DIR = await mkdtemp(join(tmpdir(), 'inbox-tenant-'));
++  vi.stubEnv('RESEND_API_KEY', undefined);
++  vi.stubEnv('FALLBACK_EMAIL_DOMAIN', undefined);
++  vi.stubEnv('PLATFORM_NAME', undefined);
++  vi.stubEnv('EMAIL_FROM', 'Platform <platform@example.test>');
++  vi.stubEnv('FAKE_INBOX_DIR', await mkdtemp(join(tmpdir(), 'inbox-tenant-')));
+ }
+ 
+ export function restoreEnv(): void {
+@@ -193,7 +193,6 @@ export function restoreEnv(): void {
+   vi.restoreAllMocks();
+   for (const name of ENV) {
+     const value = savedEnv[name];
+-    if (value === undefined) delete process.env[name];
+-    else process.env[name] = value;
++    vi.stubEnv(name, value);
+   }
+ }
+diff --git a/packages/server/test/email/trial.test.ts b/packages/server/test/email/trial.test.ts
+index 57af362e..6ac42f67 100644
+--- a/packages/server/test/email/trial.test.ts
++++ b/packages/server/test/email/trial.test.ts
+@@ -14,6 +14,13 @@ import {
+   usageSpy,
+ } from './tenant-support.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++  vi.restoreAllMocks();
++});
++
+ let t: { tenantId: string; subdomain: string };
+ let open: { tenantId: string; subdomain: string };
+ beforeAll(async () => {
+diff --git a/packages/server/test/email/union.test.ts b/packages/server/test/email/union.test.ts
+index d9d176b5..f3a6c77a 100644
+--- a/packages/server/test/email/union.test.ts
++++ b/packages/server/test/email/union.test.ts
+@@ -17,6 +17,13 @@ import {
+ } from '../../src/adapters/index.ts';
+ import { addSender, domainOf, dropTenant, messageRows, tenant } from './tenant-support.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++  vi.unstubAllGlobals();
++});
++
+ const here = dirname(fileURLToPath(import.meta.url));
+ const saved = {
+   RESEND_API_KEY: process.env.RESEND_API_KEY,
+@@ -25,22 +32,21 @@ const saved = {
+ };
+ 
+ beforeEach(async () => {
+-  delete process.env.RESEND_API_KEY;
+-  process.env.FAKE_INBOX_DIR = await mkdtemp(join(tmpdir(), 'inbox-union-'));
+-  process.env.EMAIL_FROM = 'Platform <platform@example.test>';
++  vi.stubEnv('RESEND_API_KEY', undefined);
++  vi.stubEnv('FAKE_INBOX_DIR', await mkdtemp(join(tmpdir(), 'inbox-union-')));
++  vi.stubEnv('EMAIL_FROM', 'Platform <platform@example.test>');
+ });
+ afterEach(() => {
+   vi.unstubAllGlobals();
+   for (const [name, value] of Object.entries(saved)) {
+-    if (value === undefined) delete process.env[name];
+-    else process.env[name] = value;
++    vi.stubEnv(name, value);
+   }
+ });
+ 
+ const content = (to: string) => ({ to, subject: 'Hello', html: '<p>Hi</p>', text: 'Hi' });
+ 
+ const failWith = (status: number) => {
+-  process.env.RESEND_API_KEY = 're_test_key';
++  vi.stubEnv('RESEND_API_KEY', 're_test_key');
+   vi.stubGlobal(
+     'fetch',
+     vi.fn(async () => new Response('{"message":"no"}', { status })),
+@@ -66,7 +72,7 @@ describe('platform mail', () => {
+   });
+ 
+   it('defaults to the Resend test sender without EMAIL_FROM', async () => {
+-    delete process.env.EMAIL_FROM;
++    vi.stubEnv('EMAIL_FROM', undefined);
+     const to = `${newId()}@example.test`;
+     await sendEmail({ ...content(to), platform: true });
+     expect((await readFakeInbox(to))[0]?.from).toBe('onboarding@resend.dev');
+@@ -99,7 +105,7 @@ describe('platform mail', () => {
+ 
+ describe('platform mail through Resend', () => {
+   const capture = () => {
+-    process.env.RESEND_API_KEY = 're_test_key';
++    vi.stubEnv('RESEND_API_KEY', 're_test_key');
+     const fetchSpy = vi.fn(
+       async (_url: string, _init: RequestInit) => new Response('{"id":"re_1"}', { status: 200 }),
+     );
+@@ -316,7 +322,7 @@ describe('a refused send', () => {
+   });
+ 
+   it('a network error is transient', async () => {
+-    process.env.RESEND_API_KEY = 're_test_key';
++    vi.stubEnv('RESEND_API_KEY', 're_test_key');
+     vi.stubGlobal(
+       'fetch',
+       vi.fn(async () => {
+diff --git a/packages/server/test/isolation/world.ts b/packages/server/test/isolation/world.ts
+index 4056e9bd..fbb10b92 100644
+--- a/packages/server/test/isolation/world.ts
++++ b/packages/server/test/isolation/world.ts
+@@ -24,7 +24,7 @@ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
+ import { FEATURE_KEYS, type Pin } from '@erp/config';
+ import { applyDraftOps, commitVersion, getDraft, listVersions, publish } from '@erp/config/server';
+-import { commitChange, getTenantDb, platformApi, type TenantDb } from '@erp/db';
++import { commitChange, getTenantDb, platformApi, type SqlRunner, type TenantDb } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { withConn } from '@erp/db/testing';
+ import {
+@@ -40,6 +40,7 @@ import { canonicalJson } from '@erp/workflow';
+ import { generateVapidKeys } from '../../../../tools/push/keys.mjs';
+ import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
+ import { insertSql } from '../../../db/test/contract/support.ts';
++import { heldConn } from '../../../db/test/held-conn.ts';
+ import { tenantRows } from '../../../db/test/tenant-rows.ts';
+ import { storeFile } from '../../src/adapters/files.ts';
+ import { setPushLookup } from '../../src/adapters/push.ts';
+@@ -1120,7 +1121,7 @@ export async function refresh(t: Tenant): Promise<void> {
+   // The record table of the tenant's own storage state (the seam of @erp/records/testing): the
+   // run's layout for the world's tenants, and still right for a tenant moved to the other one.
+   const { records } = await recordTablesOf(t.db);
+-  const [row] = await withConn('migrator', 'tenant', async (c) => {
++  const [row] = await onHeld('tenant', async (c) => {
+     await c.query('begin');
+     await c.query(`select set_config('app.tenant_id', $1, true)`, [t.ids.tenantId]);
+     const rows = await c.query(`select version from ${records} where id = $1::uuid`, [
+@@ -1200,14 +1201,22 @@ export async function createWorld(app: TestApp): Promise<World> {
+   };
+ }
+ 
++/**
++ * The migrator's connections for the reads `fingerprint` and `refresh` repeat after every case,
++ * kept open between them (`heldConn`): a fresh connection per read loads the catalog entries of
++ * every tenant table and partition again, which cost most of a fingerprint.
++ */
++const held = { tenant: heldConn('migrator', 'tenant'), platform: heldConn('migrator', 'platform') };
++const onHeld = <T>(target: 'tenant' | 'platform', fn: (c: SqlRunner) => Promise<T>): Promise<T> =>
++  held[target].run(fn);
++
++const TENANT_TABLES_SQL = `select c.relname::text as name
++    from pg_class c join pg_namespace n on n.oid = c.relnamespace
++   where n.nspname = 'tenant' and c.relkind in ('r', 'p') order by 1`;
++
+ /** Tables of schema `tenant`, from the catalog. */
+ export async function tenantTables(): Promise<string[]> {
+-  const rows = await withConn('migrator', 'tenant', (c) =>
+-    c.query(
+-      `select c.relname::text as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
+-        where n.nspname = 'tenant' and c.relkind in ('r', 'p') order by 1`,
+-    ),
+-  );
++  const rows = await withConn('migrator', 'tenant', (c) => c.query(TENANT_TABLES_SQL));
+   return rows.map((r) => String(r.name));
+ }
+ 
+@@ -1218,18 +1227,29 @@ export async function tenantTables(): Promise<string[]> {
+  */
+ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
+   const out: Record<string, string> = {};
+-  const tables = await tenantTables();
+-  await withConn('migrator', 'tenant', async (c) => {
++  await onHeld('tenant', async (c) => {
+     await c.query('begin');
+-    await c.query(`select set_config('app.tenant_id', $1, true)`, [t.ids.tenantId]);
+-    for (const table of tables) {
+-      const [row] = await c.query(
+-        `select count(*)::int as n, coalesce(md5(string_agg(x::text, '|' order by x::text)), '') as h
+-           from tenant."${table}" x`,
++    try {
++      await c.query(`select set_config('app.tenant_id', $1, true)`, [t.ids.tenantId]);
++      // The statement below spans every table: PostgreSQL would start parallel workers for it,
++      // which takes longer than reading one tenant's rows. The result is the same either way.
++      await c.query('set local max_parallel_workers_per_gather = 0');
++      const tables = (await c.query(TENANT_TABLES_SQL)).map((r) => String(r.name));
++      // One statement for all tables: per table the same count and hash as a query of its own.
++      const rows = await c.query<{ i: number; n: number; h: string }>(
++        tables
++          .map(
++            (table, i) =>
++              `select ${i} as i, count(*)::int as n,
++                      coalesce(md5(string_agg(x::text, '|' order by x::text)), '') as h
++                 from tenant."${table}" x`,
++          )
++          .join('\nunion all\n'),
+       );
+-      out[`tenant.${table}`] = `${row?.n}:${row?.h}`;
++      for (const row of rows) out[`tenant.${tables[Number(row.i)]}`] = `${row.n}:${row.h}`;
++    } finally {
++      await c.query('commit');
+     }
+-    await c.query('commit');
+   });
+   // [what of a row counts, the rows of B]; `$1` is B's tenant id, `$2` its owner's user id; with
+   // a third element `owner`, `$1` is the owner's user id.
+@@ -1275,21 +1295,29 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
+     ],
+     'platform.inbox_routes': ['x::text', 'platform.inbox_routes x where x.tenant_id = $1::uuid'],
+   };
+-  await withConn('migrator', 'platform', async (c) => {
+-    for (const [name, [expr, from, key]] of Object.entries(platform)) {
+-      const params =
+-        key === 'owner'
+-          ? [t.ids.ownerId]
+-          : from.includes('$2')
+-            ? [t.ids.tenantId, t.ids.ownerId]
+-            : [t.ids.tenantId];
+-      const [row] = await c.query(
+-        `select coalesce(string_agg(${expr}, '|' order by ${expr}), '') as v from ${from}`,
+-        params,
+-      );
+-      out[name] = String(row?.v ?? '');
+-    }
++  // One statement for all entries, each with its own parameters: an entry's `$1` and `$2` are
++  // renumbered to its place in the list.
++  const entries = Object.entries(platform);
++  const params: string[] = [];
++  const selects = entries.map(([, [expr, from, key]], i) => {
++    const own =
++      key === 'owner'
++        ? [t.ids.ownerId]
++        : from.includes('$2')
++          ? [t.ids.tenantId, t.ids.ownerId]
++          : [t.ids.tenantId];
++    const at = params.length;
++    params.push(...own);
++    const renumbered = from.replace(/\$([12])\b/g, (_, n: string) => `$${at + Number(n)}`);
++    return `select ${i} as i, (select coalesce(string_agg(${expr}, '|' order by ${expr}), '')
++              from ${renumbered}) as v`;
+   });
++  const rows = await onHeld('platform', (c) =>
++    c.query<{ i: number; v: string | null }>(selects.join('\nunion all\n'), params),
++  );
++  for (const row of rows) {
++    out[(entries[Number(row.i)] as [string, unknown])[0]] = String(row.v ?? '');
++  }
+   return out;
+ }
+ 
+diff --git a/packages/server/test/money/fx-fetch-hardening.test.ts b/packages/server/test/money/fx-fetch-hardening.test.ts
+index f3aa3158..1e21d880 100644
+--- a/packages/server/test/money/fx-fetch-hardening.test.ts
++++ b/packages/server/test/money/fx-fetch-hardening.test.ts
+@@ -2,7 +2,7 @@
+ // fetch once, a claim left by a hung run expires, and no failure of a platform call throws into
+ // the cron route.
+ import type { PlatformApi } from '@erp/db';
+-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
++import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+ import type { FxDay } from '../../src/adapters/fx.ts';
+ import {
+   FX_FETCH_CURSOR,
+@@ -24,6 +24,12 @@ import {
+   spyLogs,
+ } from './fakes.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.restoreAllMocks();
++});
++
+ const START = '2026-12-09T10:05:00Z';
+ const HOUR = '2026-12-09T10';
+ const TENANT = '0193d1f4-7d3a-7c55-9a1e-5e1a7e9a3b21';
+diff --git a/packages/server/test/money/fx-fetch.test.ts b/packages/server/test/money/fx-fetch.test.ts
+index 57a60cd0..a40de031 100644
+--- a/packages/server/test/money/fx-fetch.test.ts
++++ b/packages/server/test/money/fx-fetch.test.ts
+@@ -1,7 +1,7 @@
+ // The hourly fetch of reference rates (docs/design/part-14.md D15, 4.1 "Fetch"), with the shared
+ // fakes: the guards that make an idle run free, KR1 with the fixture adapter, the choice of
+ // `latest()` or `recent()`, mismatches, refused days, failures and the tenant id left unused.
+-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
++import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+ import { fxAdapter } from '../../src/adapters/fx.ts';
+ import { jobs } from '../../src/cron.ts';
+ import {
+@@ -24,6 +24,13 @@ import {
+   spyLogs,
+ } from './fakes.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++  vi.restoreAllMocks();
++});
++
+ // A Wednesday; the fixture's five weekdays before it are 2026-12-02 to 2026-12-08.
+ const START = '2026-12-09T10:05:00Z';
+ const TODAY = '2026-12-09';
+@@ -45,7 +52,7 @@ beforeEach(() => {
+ });
+ afterEach(() => {
+   logs.restore();
+-  delete process.env.FX_SOURCE;
++  vi.stubEnv('FX_SOURCE', undefined);
+ });
+ 
+ const fixture = () => fxAdapter({ FX_SOURCE: 'fixture' }, { now: clock.now });
+@@ -182,7 +189,7 @@ describe('money-rates-fetch: the guards', () => {
+   });
+ 
+   it('an invalid FX_SOURCE is logged fx.fetch_failed once in the hour and run never rejects', async () => {
+-    process.env.FX_SOURCE = 'nonsense';
++    vi.stubEnv('FX_SOURCE', 'nonsense');
+     const job = fxFetchJob({ now: clock.now, platform: platform.api, memory });
+     for (let i = 0; i < 50; i++) {
+       await expect(job.run(TENANT, enough)).resolves.toBeUndefined();
+@@ -200,11 +207,11 @@ describe('money-rates-fetch: the guards', () => {
+   });
+ 
+   it('the adapter is resolved at each run, not when the job is made', async () => {
+-    process.env.FX_SOURCE = 'off';
++    vi.stubEnv('FX_SOURCE', 'off');
+     const job = fxFetchJob({ now: clock.now, platform: platform.api, memory });
+     await job.run(TENANT, enough);
+     expect(platform.calls).toEqual([]);
+-    process.env.FX_SOURCE = 'fixture';
++    vi.stubEnv('FX_SOURCE', 'fixture');
+     await job.run(TENANT, enough);
+     expect(platform.count('fx_rates_put')).toBe(5);
+   });
+diff --git a/packages/server/test/money/fx-path.test.ts b/packages/server/test/money/fx-path.test.ts
+index 7b4a37af..ac61f5f1 100644
+--- a/packages/server/test/money/fx-path.test.ts
++++ b/packages/server/test/money/fx-path.test.ts
+@@ -16,11 +16,17 @@ import {
+   platformApi,
+ } from '@erp/db';
+ import { withConn } from '@erp/db/testing';
+-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+ import { type FxAdapter, type FxDay, fxAdapter } from '../../src/adapters/fx.ts';
+ import { FX_FETCH_MAX_ITEMS, fxFetchJob, fxFetchMemory } from '../../src/money/fx-fetch.ts';
+ import { fakeBudget, type LogSpy, shiftDay, spyLogs, trimRate } from './fakes.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.restoreAllMocks();
++});
++
+ const TENANT = '0193d1f4-7d3a-7c55-9a1e-5e1a7e9a3b21';
+ const BAND = { from: 118, to: 105 } as const;
+ 
+diff --git a/packages/server/test/permissions/support.ts b/packages/server/test/permissions/support.ts
+index 3dc2ecbc..8422086b 100644
+--- a/packages/server/test/permissions/support.ts
++++ b/packages/server/test/permissions/support.ts
+@@ -1,6 +1,7 @@
+ // Helpers of the builder permission tests: the CRM workspace of the procedure tests with one
+ // published tenant role per grant set (none, and each of the seven keys alone), and the `mover`
+ // member, whose role a test sets to one of them.
++import { getDraft } from '@erp/config/server';
+ import { newId } from '@erp/db/id';
+ import { withConn } from '@erp/db/testing';
+ import { GRANT_KEYS, type GrantKey } from '@erp/permissions';
+@@ -37,7 +38,7 @@ export interface GrantWorkspace {
+     input?: unknown,
+     headers?: Record<string, string>,
+   ) => Promise<{ status: number; data: unknown }>;
+-  /** The draft as the admin (`customize`) reads it. */
++  /** The draft as the store holds it (the `draft` of `builder.draftGet`, without `limits`). */
+   draft: () => Promise<View>;
+   /** Discards the open draft as the admin, if one is open. */
+   discard: () => Promise<void>;
+@@ -99,8 +100,14 @@ export async function grantWorkspace(
+     return { status: res.status, data: text ? (JSON.parse(text) as { json?: unknown }).json : {} };
+   };
+   const admin = ws.members.admin;
+-  const draft = async () =>
+-    (await answer<{ draft: View }>(call(admin, 'builder.draftGet'))).data.draft;
++  // Read from the store: what `builder.draftGet` answers as `draft` without its `limits`. The
++  // procedure loads and parses every template layer for its `layers` as well, which the helper
++  // does not use and which cost most of a builder test's time.
++  const draft = async () => {
++    const view = await getDraft(ws.db);
++    if (!view) throw new Error('the workspace has no configuration');
++    return view as unknown as View;
++  };
+   const discard = async () => {
+     const d = await draft();
+     if (!d.open) return;
+diff --git a/packages/server/test/procedures/email-senders.test.ts b/packages/server/test/procedures/email-senders.test.ts
+index 488f2ddd..ea8f95c5 100644
+--- a/packages/server/test/procedures/email-senders.test.ts
++++ b/packages/server/test/procedures/email-senders.test.ts
+@@ -15,6 +15,12 @@ import { inTenant, setLimits } from '../email/tenant-support.ts';
+ import { seedPlan, unique } from '../request-path/support.ts';
+ import { answer, crmWorkspace, type Workspace } from './support.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
+ interface SenderOut {
+   id: string;
+   address: string;
+@@ -79,9 +85,10 @@ const settings = async (w: Workspace) => (await call<SettingsOut>(w, 'emailSetti
+ /** Adds a domain to the workspace and checks it; it is verified when `EMAIL_FAKE_VERIFIED` lists it. */
+ async function addDomain(w: Workspace, name: string, isVerified: boolean): Promise<void> {
+   if (isVerified) {
+-    process.env.EMAIL_FAKE_VERIFIED = [process.env.EMAIL_FAKE_VERIFIED, name]
+-      .filter(Boolean)
+-      .join(',');
++    vi.stubEnv(
++      'EMAIL_FAKE_VERIFIED',
++      [process.env.EMAIL_FAKE_VERIFIED, name].filter(Boolean).join(','),
++    );
+   }
+   expect((await call(w, 'emailDomains.add', { domain: name })).status).toBe(200);
+   const checked = await call<{ status: string }>(w, 'emailDomains.check', { domain: name });
+@@ -134,10 +141,10 @@ const plant = (
+   );
+ 
+ beforeAll(async () => {
+-  delete process.env.RESEND_API_KEY;
+-  process.env.EMAIL_FROM = 'Platform <platform@example.test>';
+-  delete process.env.FALLBACK_EMAIL_DOMAIN;
+-  process.env.FAKE_INBOX_DIR = await mkdtemp(join(tmpdir(), 'inbox-senders-'));
++  vi.stubEnv('RESEND_API_KEY', undefined);
++  vi.stubEnv('EMAIL_FROM', 'Platform <platform@example.test>');
++  vi.stubEnv('FALLBACK_EMAIL_DOMAIN', undefined);
++  vi.stubEnv('FAKE_INBOX_DIR', await mkdtemp(join(tmpdir(), 'inbox-senders-')));
+   a = await crmWorkspace();
+   b = await crmWorkspace();
+   plain = await crmWorkspace(await seedPlan(['core', 'builder']));
+@@ -160,8 +167,7 @@ afterAll(async () => {
+     ['EMAIL_FROM', savedEnv.from],
+     ['FALLBACK_EMAIL_DOMAIN', savedEnv.fallback],
+   ] as const) {
+-    if (value === undefined) delete process.env[name];
+-    else process.env[name] = value;
++    vi.stubEnv(name, value);
+   }
+   await withConn('migrator', 'platform', (c) =>
+     c.query('delete from platform.email_domains where tenant_id = any($1::uuid[])', [
+diff --git a/packages/server/test/procedures/email.test.ts b/packages/server/test/procedures/email.test.ts
+index a2dd62dc..ef55e6fc 100644
+--- a/packages/server/test/procedures/email.test.ts
++++ b/packages/server/test/procedures/email.test.ts
+@@ -13,6 +13,14 @@ import { inTenant, setLimits, suppress } from '../email/tenant-support.ts';
+ import { seedPlan, unique } from '../request-path/support.ts';
+ import { answer, crmWorkspace, type Workspace } from './support.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++  vi.unstubAllGlobals();
++  vi.restoreAllMocks();
++});
++
+ interface DomainOut {
+   domain: string;
+   status: 'pending' | 'verified' | 'failed';
+@@ -64,7 +72,7 @@ const issue = (code: string) => ({ data: { issues: [{ path: 'domain', code }] }
+ const savedEnv = { key: process.env.RESEND_API_KEY, verified: process.env.EMAIL_FAKE_VERIFIED };
+ 
+ beforeAll(async () => {
+-  delete process.env.RESEND_API_KEY;
++  vi.stubEnv('RESEND_API_KEY', undefined);
+   a = await crmWorkspace();
+   b = await crmWorkspace();
+   plain = await crmWorkspace(await seedPlan(['core', 'builder']));
+@@ -81,10 +89,9 @@ afterEach(() => {
+     ['RESEND_API_KEY', savedEnv.key],
+     ['EMAIL_FAKE_VERIFIED', savedEnv.verified],
+   ] as const) {
+-    if (value === undefined) delete process.env[name];
+-    else process.env[name] = value;
++    vi.stubEnv(name, value);
+   }
+-  delete process.env.RESEND_API_KEY;
++  vi.stubEnv('RESEND_API_KEY', undefined);
+ });
+ afterAll(async () => {
+   await withConn('migrator', 'platform', (c) =>
+@@ -148,7 +155,7 @@ describe('add, check, list, remove', () => {
+     expect(early.status).toBe(200);
+     expect(early.data).toMatchObject({ domain: name, status: 'pending', dmarc: 'missing' });
+ 
+-    process.env.EMAIL_FAKE_VERIFIED = name;
++    vi.stubEnv('EMAIL_FAKE_VERIFIED', name);
+     const done = await check(a, name);
+     expect(done.data).toMatchObject({ domain: name, status: 'verified', dmarc: 'missing' });
+     expect(done.data.verifiedAt).not.toBeNull();
+@@ -223,13 +230,13 @@ describe('each refusal', () => {
+       asked.push(url);
+       return new Response('{"message":"down"}', { status: 500 });
+     });
+-    process.env.RESEND_API_KEY = 're_test_not_a_real_key';
++    vi.stubEnv('RESEND_API_KEY', 're_test_not_a_real_key');
+     const name = domain();
+     const r = await add(a, name);
+     expect(r.status).toBe(422);
+     expect(r.data).toMatchObject(issue('provider_error'));
+     expect(asked).toEqual(['https://api.resend.com/domains']);
+-    delete process.env.RESEND_API_KEY;
++    vi.stubEnv('RESEND_API_KEY', undefined);
+     expect((await list(a)).items.map((d) => d.domain)).not.toContain(name);
+   });
+ 
+diff --git a/packages/server/test/security/F-03-rate-limit.test.ts b/packages/server/test/security/F-03-rate-limit.test.ts
+index c3be9b52..03d7bd5f 100644
+--- a/packages/server/test/security/F-03-rate-limit.test.ts
++++ b/packages/server/test/security/F-03-rate-limit.test.ts
+@@ -6,22 +6,27 @@ import { mkdtempSync } from 'node:fs';
+ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
+ import type { SqlRunner } from '@erp/db';
+-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+ import { readFakeInbox } from '../../src/adapters/email.ts';
+ import { keyUuid } from '../../src/auth/adapter.ts';
+ import { AUTH_BASE_PATH, authRouter, createAuth } from '../../src/auth/index.ts';
+ import { countRequest, rateLimitStorage } from '../../src/auth/rate-limit.ts';
+ import { sql, unique } from '../auth/support.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
+ const appHost = `app.${process.env.APP_DOMAIN ?? 'erp.test'}`;
+ const savedInbox = process.env.FAKE_INBOX_DIR;
+ 
+ beforeAll(() => {
+-  process.env.FAKE_INBOX_DIR = mkdtempSync(join(tmpdir(), 'erp-inbox-f03-'));
++  vi.stubEnv('FAKE_INBOX_DIR', mkdtempSync(join(tmpdir(), 'erp-inbox-f03-')));
+ });
+ afterAll(() => {
+-  if (savedInbox === undefined) delete process.env.FAKE_INBOX_DIR;
+-  else process.env.FAKE_INBOX_DIR = savedInbox;
++  vi.stubEnv('FAKE_INBOX_DIR', savedInbox);
+ });
+ 
+ /** A client address of this run (198.18.<random>.<random>), never used twice by it. */
+diff --git a/packages/server/test/security/F-09-body-limit.test.ts b/packages/server/test/security/F-09-body-limit.test.ts
+index d2057734..48d4988b 100644
+--- a/packages/server/test/security/F-09-body-limit.test.ts
++++ b/packages/server/test/security/F-09-body-limit.test.ts
+@@ -6,12 +6,18 @@
+ import { newId } from '@erp/db/id';
+ import { withConn } from '@erp/db/testing';
+ import { testRecordTable } from '@erp/records/testing';
+-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
++import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+ import { MAX_ATTACHMENT_BYTES, type ObjectStore, objectStore } from '../../src/adapters/index.ts';
+ import { testApp } from '../../src/testing.ts';
+ import { sha256Hex, useLocalStore } from '../files/support.ts';
+ import { crmWorkspace, DEAL, NAME, STAGE, type Workspace } from '../procedures/support.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
+ const LIMIT = 2 * 1024 * 1024;
+ let ws: Workspace;
+ const app = testApp();
+diff --git a/packages/server/test/security/F-12-scrub.test.ts b/packages/server/test/security/F-12-scrub.test.ts
+index 906ad765..c125eba0 100644
+--- a/packages/server/test/security/F-12-scrub.test.ts
++++ b/packages/server/test/security/F-12-scrub.test.ts
+@@ -3,12 +3,18 @@
+ // packages/server-admin/test/security/F-12-reporter.test.ts.
+ import { randomUUID } from 'node:crypto';
+ import { platformApi } from '@erp/db';
+-import { afterEach, describe, expect, it, vi } from 'vitest';
++import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+ import { scrubSecrets } from '../../src/adapters/index.ts';
+ import { envelopeOf } from '../../src/middleware/report.ts';
+ import { CRON_CURSOR, cronRoute } from '../../src/routes/cron.ts';
+ import { testApp } from '../../src/testing.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
+ const TOKEN = 'a1b2c3d4'.repeat(8);
+ const SECRETS = [
+   'a@b.co',
+diff --git a/packages/server/test/staff-access/outbox-email.test.ts b/packages/server/test/staff-access/outbox-email.test.ts
+index 01ce1155..885d9c11 100644
+--- a/packages/server/test/staff-access/outbox-email.test.ts
++++ b/packages/server/test/staff-access/outbox-email.test.ts
+@@ -11,7 +11,7 @@ import { processOutbox } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { withConn } from '@erp/db/testing';
+ import { setUserRoles } from '@erp/permissions/server';
+-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
++import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+ import { readFakeInbox } from '../../src/adapters/email.ts';
+ import { type CronJob, outboxHandlers, outboxJob } from '../../src/cron.ts';
+ import { cronRoute } from '../../src/routes/cron.ts';
+@@ -21,6 +21,12 @@ import { testApp } from '../../src/testing.ts';
+ import { cookieOf } from '../contract/support.ts';
+ import { crmWorkspace, ROLE_IDS, type Workspace } from '../procedures/support.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
+ const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
+ const SECRET = 'staff-access-cron-secret';
+ const actor = { userId: null, staffId: null, requestId: 'staff-access-email-test' };
+diff --git a/packages/server/test/support/support-signin.test.ts b/packages/server/test/support/support-signin.test.ts
+index 44c4675d..bcfe5e4b 100644
+--- a/packages/server/test/support/support-signin.test.ts
++++ b/packages/server/test/support/support-signin.test.ts
+@@ -5,13 +5,19 @@
+ import { createHash, randomBytes } from 'node:crypto';
+ import { newId } from '@erp/db/id';
+ import { withConn } from '@erp/db/testing';
+-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
++import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+ import { readFakeInbox } from '../../src/adapters/email.ts';
+ import { SUPPORT_SESSION_SECONDS } from '../../src/auth/index.ts';
+ import { seedTenant, testApp } from '../../src/testing.ts';
+ import { cookieOf, unique } from '../contract/support.ts';
+ import { answer, crmWorkspace, DEAL, NAME, PROBABILITY, STAGE } from '../procedures/support.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.useRealTimers();
++});
++
+ const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
+ const REDEEM = '/api/handoff/redeem?token=';
+ 
+diff --git a/tools/email/test/orphans.test.ts b/tools/email/test/orphans.test.ts
+index 8dd2a646..991f693b 100644
+--- a/tools/email/test/orphans.test.ts
++++ b/tools/email/test/orphans.test.ts
+@@ -2,13 +2,19 @@
+ // `platform.email_domains` and a fake provider that holds more domains; the listing names exactly
+ // the domains no row holds, `--remove` removes exactly those, and a second run finds none.
+ 
+-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+ import { newId } from '../../../packages/db/src/id.ts';
+ import { purgeTenant, withConn } from '../../../packages/db/src/testing.ts';
+ import { fakeEmailProvider } from '../../../packages/server/src/adapters/email-provider.ts';
+ import { seedTenant } from '../../../packages/server/src/testing.ts';
+ import { adminPlatformUrl, isPlatformDomain, platformDomains, runOrphans } from '../orphans.mjs';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
+ const RUN = newId().replaceAll('-', '').slice(-10);
+ const name = (label: string) => `${label}-${RUN}.example.test`;
+ let tenantId = '';
+@@ -221,14 +227,14 @@ describe('email:orphans', () => {
+ 
+   it('prints a count of 0 with the default fake provider', async () => {
+     const saved = process.env.RESEND_API_KEY;
+-    delete process.env.RESEND_API_KEY;
++    vi.stubEnv('RESEND_API_KEY', undefined);
+     try {
+       const lines: string[] = [];
+       const result = await runOrphans({ argv: [], log: (l) => lines.push(l) });
+       expect(result).toEqual({ orphans: [], removed: 0, failed: 0 });
+       expect(lines).toEqual(['orphans: 0']);
+     } finally {
+-      if (saved !== undefined) process.env.RESEND_API_KEY = saved;
++      if (saved !== undefined) vi.stubEnv('RESEND_API_KEY', saved);
+     }
+   });
+ });
+diff --git a/tools/kpi/test/kpi.test.ts b/tools/kpi/test/kpi.test.ts
+index 364b8622..d781ea53 100644
+--- a/tools/kpi/test/kpi.test.ts
++++ b/tools/kpi/test/kpi.test.ts
+@@ -4,7 +4,9 @@ import { spawnSync } from 'node:child_process';
+ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
+-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
++import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
++import { withConn } from '../../../packages/db/src/testing.ts';
++import { TEST_LOCKS } from '../../db/lib.mjs';
+ import { ifBuilt } from '../if-built.mjs';
+ import { isBuilt, readKpi, repoRoot, writeReading } from '../lib.mjs';
+ import { runSuite } from '../suite.mjs';
+@@ -215,6 +217,25 @@ describe('runSuite', () => {
+   const fakeRun = (body: object) => (_paths: string[], outFile: string) => {
+     writeFileSync(outFile, JSON.stringify(body));
+   };
++  // The real suite is a Vitest process of its own, with its global setup: it runs once, when
++  // the file starts, and its case reads the summary. That setup also deletes the closed test
++  // tenants past its cutoffs unless another process holds the delete lock (`TEST_LOCKS`); the
++  // delete is not this test's subject, and the connection pools it opens keep the nested Vitest
++  // from exiting for its 10 s close limit. The lock is held here while the suite runs (or is found
++  // held by a delete already running), so the nested setup skips the delete as it does beside any
++  // other one.
++  let real: ReturnType<typeof runSuite>;
++  beforeAll(async () => {
++    const key = [TEST_LOCKS.namespace, TEST_LOCKS.delete];
++    await withConn('migrator', 'platform', async (c) => {
++      const [lock] = await c.query('select pg_try_advisory_lock($1, $2) as got', key);
++      try {
++        real = runSuite(['tools/test/sample.test.ts'], { minCases: 1 });
++      } finally {
++        if (lock?.got) await c.query('select pg_advisory_unlock($1, $2)', key);
++      }
++    });
++  });
+ 
+   it('returns the summary of the Vitest JSON report, failures included', () => {
+     const summary = runSuite(['tools/x.test.ts'], { run: fakeRun(report(10, 8, 2)) });
+@@ -232,7 +253,7 @@ describe('runSuite', () => {
+   });
+ 
+   it('runs the real contract suite on the sample test', () => {
+-    const summary = runSuite(['tools/test/sample.test.ts'], { minCases: 1 });
++    const summary = real;
+     expect(summary.total).toBeGreaterThanOrEqual(1);
+     expect(summary.failed).toBe(0);
+   });
+diff --git a/tools/records/test/index-fill-step.test.ts b/tools/records/test/index-fill-step.test.ts
+index 9470d399..615ead80 100644
+--- a/tools/records/test/index-fill-step.test.ts
++++ b/tools/records/test/index-fill-step.test.ts
+@@ -20,6 +20,12 @@ import {
+ } from '../../../packages/records/src/testing.ts';
+ import { fillRecordIndexStep } from '../index-fill.ts';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
+ vi.stubEnv('SAMPLE_FORCE_INDEXED', '');
+ 
+ const cid = (n: number) => `0190f501-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
+diff --git a/tools/rehearse/test/hosted-restore.test.ts b/tools/rehearse/test/hosted-restore.test.ts
+index 028ac6ac..c6b20c12 100644
+--- a/tools/rehearse/test/hosted-restore.test.ts
++++ b/tools/rehearse/test/hosted-restore.test.ts
+@@ -14,6 +14,12 @@ import { psql } from '../../db/lib.mjs';
+ // @ts-expect-error a plain module without types
+ import { checkRestored, logRestore, main, parseStarted, timing } from '../hosted-restore.mjs';
+ 
++// Undone after the last case, so the file can share its worker with other files
++// (UNDOABLE_REASONS of vitest.config.ts).
++afterAll(() => {
++  vi.restoreAllMocks();
++});
++
+ const PREFIX = 'erp_hosted_restore_';
+ const name = `${PREFIX}${randomBytes(4).toString('hex')}`;
+ const base = new URL(loadDbEnv('migrator', process.env).platformUrl);
+diff --git a/tools/test/vitest-projects.test.ts b/tools/test/vitest-projects.test.ts
+index cf94091b..a47eb397 100644
+--- a/tools/test/vitest-projects.test.ts
++++ b/tools/test/vitest-projects.test.ts
+@@ -5,17 +5,22 @@
+ // working directory, fake timers, spy, change module state, add process listeners, read module
+ // state another file changes, or belong to the isolation and permission suites), `node` for the
+ // rest, which share their worker's modules.
+-import { readdirSync, readFileSync } from 'node:fs';
+-import { matchesGlob } from 'node:path';
+-import { describe, expect, it } from 'vitest';
++import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
++import { join, matchesGlob } from 'node:path';
++import { afterAll, describe, expect, it } from 'vitest';
+ import config, {
++  ALONE_FILES,
+   globMatches,
+   ISOLATION_PATTERNS,
++  KEEP_ISOLATED_FILES,
+   literalGlob,
+   MODULE_STATE_FILES,
+   nodeIsolationReasons,
+   nodeTestFiles,
++  nodeUndoneReasons,
+   SlowFirstSequencer,
++  scanTopLevel,
++  UNDOABLE_REASONS,
+ } from '../../vitest.config.ts';
+ 
+ type Project = {
+@@ -27,6 +32,7 @@ type Project = {
+     env: Record<string, string>;
+     globalSetup?: string[];
+     isolate?: boolean;
++    maxWorkers?: number;
+   };
+ };
+ const projects = (config as { test: { projects: Project[] } }).test.projects;
+@@ -83,7 +89,9 @@ describe('the node side: shared and isolated files', () => {
+     const wrong: { file: string; projects: string[]; reasons: string[] }[] = [];
+     for (const file of files) {
+       const reasons = nodeIsolationReasons(file);
+-      const want = [reasons.length > 0 ? 'node-isolated' : 'node'];
++      const want = [
++        file in ALONE_FILES ? 'node-alone' : reasons.length > 0 ? 'node-isolated' : 'node',
++      ];
+       const got = projectsOf(file);
+       if (JSON.stringify(got) !== JSON.stringify(want))
+         wrong.push({ file, projects: got, reasons });
+@@ -122,8 +130,15 @@ describe('the node side: shared and isolated files', () => {
+     expect(shared.length).toBeGreaterThan(100);
+     for (const file of shared) {
+       const text = readFileSync(file, 'utf8');
++      const hooks = scanTopLevel(text)?.afterHooks.join('\n') ?? '';
+       for (const [why, re] of Object.entries(ISOLATION_PATTERNS)) {
+-        expect(re.test(text), `${file}: ${why}`).toBe(false);
++        if (!re.test(text)) continue;
++        // only a reason the file undoes itself (TVSPS05a), with each of its causes undone in a
++        // top-level after hook of the file; every other reason never in a shared file
++        expect(nodeUndoneReasons(file), `${file}: ${why}`).toContain(why);
++        for (const { cause, undo } of UNDOABLE_REASONS[why] ?? []) {
++          if (cause.test(text)) expect(undo.test(hooks), `${file}: ${why}, undone`).toBe(true);
++        }
+       }
+     }
+   });
+@@ -176,7 +191,14 @@ describe('the node side: shared and isolated files', () => {
+     });
+     expect(users.length).toBeGreaterThan(0);
+     for (const file of users) {
+-      expect(nodeIsolationReasons(file), file).toContain('stubs env or globals');
++      // isolated through it, or undoing it in a top-level after hook of its own (TVSPS05a): the
++      // helper's reason is found either way
++      const hooks = scanTopLevel(readFileSync(file, 'utf8'))?.afterHooks.join('\n') ?? '';
++      if (/vi\.unstubAllEnvs\(\)/.test(hooks)) {
++        expect(nodeUndoneReasons(file), file).toContain('stubs env or globals');
++      } else {
++        expect(nodeIsolationReasons(file), file).toContain('stubs env or globals');
++      }
+     }
+   });
+ 
+@@ -188,6 +210,34 @@ describe('the node side: shared and isolated files', () => {
+     }
+   });
+ 
++  it('keeps the files named in KEEP_ISOLATED_FILES isolated, with their reason, though they undo what they change', () => {
++    expect(Object.keys(KEEP_ISOLATED_FILES)).toContain(
++      'packages/server-admin/test/gate/entry.test.ts',
++    );
++    for (const [file, why] of Object.entries(KEEP_ISOLATED_FILES)) {
++      expect(files, file).toContain(file);
++      expect(nodeIsolationReasons(file), file).toContain(why);
++      expect(projectsOf(file), file).toEqual(['node-isolated']);
++    }
++  });
++
++  it('runs the files named in ALONE_FILES in `node-alone`: one worker, isolated, same environment and setup', () => {
++    const alone = project('node-alone');
++    const shared = project('node');
++    expect(Object.keys(ALONE_FILES)).toContain('packages/db/test/contract/sql-isolation.test.ts');
++    for (const file of Object.keys(ALONE_FILES)) {
++      expect(files, file).toContain(file);
++      expect(projectsOf(file), file).toEqual(['node-alone']);
++    }
++    // a file next to it stays where it was
++    expect(projectsOf('packages/db/test/contract/zz-added-later.test.ts')).toEqual(['node']);
++    expect(alone?.maxWorkers).toBe(1);
++    expect(alone?.isolate).toBe(true);
++    expect(alone?.environment).toBe(shared?.environment);
++    expect(alone?.env).toEqual(shared?.env);
++    expect(alone?.globalSetup).toEqual(shared?.globalSetup);
++  });
++
+   it('gives both node projects the same environment and setup; only `node` shares modules', () => {
+     const shared = project('node');
+     const isolated = project('node-isolated');
+@@ -220,6 +270,153 @@ describe('the node side: shared and isolated files', () => {
+   });
+ });
+ 
++describe('a file that undoes what it changes', () => {
++  // Fixture files in a scratch folder under the root (as test files and helpers are found).
++  const dir = mkdtempSync(join('.tmp', 'undo-'));
++  mkdirSync(dir, { recursive: true });
++  afterAll(() => rmSync(dir, { recursive: true, force: true }));
++  const file = (name: string, text: string) => {
++    writeFileSync(join(dir, name), text);
++    return join(dir, name);
++  };
++  const head = "import { afterAll, afterEach, describe, it, vi } from 'vitest';\n";
++
++  it('reads the top level of a file: after hooks, comments, strings, templates and regular expressions', () => {
++    const text = [
++      head,
++      "const a = '}{(';",
++      'const b = "})]";',
++      ['const c = `x $', '{`$', '{"}"}`} {`;'].join(''),
++      'const d = /[/}]\\/{/g.test(a) ? 1 / 2 : 0;',
++      '// afterAll(() => vi.unstubAllEnvs()) {',
++      '/* afterEach(() => { */',
++      'afterEach(() => vi.unstubAllEnvs());',
++      "describe('x', () => {",
++      '  afterAll(() => vi.restoreAllMocks());',
++      "  it('y', () => vi.stubEnv('A', '}'));",
++      '});',
++      'afterAll(async () => { await Promise.resolve(c); vi.useRealTimers(); });',
++      'export const e = { a, b, d };',
++    ].join('\n');
++    const scan = scanTopLevel(text);
++    expect(scan).not.toBeNull();
++    expect(scan?.afterHooks.map((h) => h.replace(/\s+/g, ' '))).toEqual([
++      'afterEach(() => vi.unstubAllEnvs())',
++      'afterAll(async () => { await Promise.resolve(c); vi.useRealTimers(); })',
++    ]);
++    // the stub inside the describe is not at the top level
++    expect(scan?.depth[text.indexOf("vi.stubEnv('A'")]).toBeGreaterThan(0);
++    expect(scan?.depth[text.indexOf('export const e')]).toBe(0);
++    // text that does not end balanced is not read
++    expect(scanTopLevel(`${head}describe('x', () => {`)).toBeNull();
++    expect(scanTopLevel("const s = 'open;\n")).toBeNull();
++  });
++
++  it('shares a file only when a top-level after hook of the file undoes every cause', () => {
++    const reasonsOf = (name: string, text: string) => nodeIsolationReasons(file(name, text));
++    const stub = "describe('x', () => { it('y', () => { vi.stubEnv('A', '1'); }); });\n";
++    // undone at the top level: shared, and the reason is named as undone
++    const undone = file('env-undone.ts', `${head}afterAll(() => vi.unstubAllEnvs());\n${stub}`);
++    expect(nodeIsolationReasons(undone)).toEqual([]);
++    expect(nodeUndoneReasons(undone)).toEqual(['stubs env or globals']);
++    expect(
++      reasonsOf('env-each.ts', `${head}afterEach(() => {\n  vi.unstubAllEnvs();\n});\n${stub}`),
++    ).toEqual([]);
++    // not undone, undone only inside a describe, in a comment or a string, or by another call
++    expect(reasonsOf('env-kept.ts', `${head}${stub}`)).toEqual(['stubs env or globals']);
++    expect(
++      reasonsOf(
++        'env-nested.ts',
++        `${head}describe('x', () => { afterEach(() => vi.unstubAllEnvs()); it('y', () => { vi.stubEnv('A', '1'); }); });\n`,
++      ),
++    ).toEqual(['stubs env or globals']);
++    expect(
++      reasonsOf(
++        'env-comment.ts',
++        `${head}afterAll(() => {\n  // vi.unstubAllEnvs();\n});\n${stub}`,
++      ),
++    ).toEqual(['stubs env or globals']);
++    expect(
++      reasonsOf('env-string.ts', `${head}afterAll(() => { void 'vi.unstubAllEnvs()'; });\n${stub}`),
++    ).toEqual(['stubs env or globals']);
++    expect(
++      reasonsOf(
++        'global-wrong.ts',
++        `${head}afterAll(() => vi.unstubAllEnvs());\nit('y', () => { vi.stubEnv('A', '1'); vi.stubGlobal('fetch', null); });\n`,
++      ),
++    ).toEqual(['stubs env or globals']);
++    expect(
++      reasonsOf(
++        'global-both.ts',
++        `${head}afterAll(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });\nit('y', () => { vi.stubEnv('A', '1'); vi.stubGlobal('fetch', null); });\n`,
++      ),
++    ).toEqual([]);
++    // spies and fake timers, each with its own undo
++    const spy = "it('y', () => { vi.spyOn(console, 'warn'); });\n";
++    expect(
++      reasonsOf('spy-undone.ts', `${head}afterAll(() => vi.restoreAllMocks());\n${spy}`),
++    ).toEqual([]);
++    expect(reasonsOf('spy-kept.ts', `${head}afterAll(() => vi.unstubAllEnvs());\n${spy}`)).toEqual([
++      'spies on shared objects',
++    ]);
++    const timers = "it('y', () => { vi.useFakeTimers(); });\n";
++    expect(
++      reasonsOf('timers-undone.ts', `${head}afterEach(() => vi.useRealTimers());\n${timers}`),
++    ).toEqual([]);
++    expect(reasonsOf('timers-kept.ts', `${head}${timers}`)).toEqual(['fakes timers']);
++    // what cannot be undone this way keeps the file isolated
++    expect(
++      reasonsOf(
++        'mock-and-env.ts',
++        `${head}vi.mock('./x.ts');\nafterAll(() => vi.unstubAllEnvs());\n${stub}`,
++      ),
++    ).toEqual(['mocks modules']);
++    expect(
++      reasonsOf(
++        'env-write.ts',
++        `${head}afterAll(() => vi.unstubAllEnvs());\nprocess.env.A = '1';\n`,
++      ),
++    ).toEqual(['writes process.env']);
++  });
++
++  it('counts a helper’s cause undone only by the test file, and never one at the helper’s top level', () => {
++    file(
++      'helper-fn.ts',
++      "import { vi } from 'vitest';\nexport function use(): void {\n  vi.stubEnv('A', '1');\n}\n",
++    );
++    file(
++      'helper-top.ts',
++      "import { vi } from 'vitest';\nvi.stubEnv('A', '1');\nexport const x = 1;\n",
++    );
++    file(
++      'helper-undoes.ts',
++      "import { afterAll, vi } from 'vitest';\nafterAll(() => vi.unstubAllEnvs());\nexport function use(): void {\n  vi.stubEnv('A', '1');\n}\n",
++    );
++    const user = (name: string, helper: string, undo: boolean) =>
++      nodeIsolationReasons(
++        file(
++          name,
++          `${head}import { use } from './${helper}';\n${undo ? 'afterAll(() => vi.unstubAllEnvs());\n' : ''}it('y', () => { use(); });\n`,
++        ),
++      );
++    expect(user('uses-fn.ts', 'helper-fn.ts', true)).toEqual([]);
++    expect(user('uses-fn-kept.ts', 'helper-fn.ts', false)).toEqual(['stubs env or globals']);
++    expect(user('uses-top.ts', 'helper-top.ts', true)).toEqual(['stubs env or globals']);
++    // a helper's own hook runs only for the first file of a shared worker that imports it
++    expect(user('uses-helper-hook.ts', 'helper-undoes.ts', false)).toEqual([
++      'stubs env or globals',
++    ]);
++  });
++
++  it('moves no file of the isolation and permission suites, whatever it undoes', () => {
++    for (const f of nodeTestFiles().filter((x) =>
++      /^(packages\/server\/test\/(isolation|permissions)\/|packages\/permissions\/test\/)/.test(x),
++    )) {
++      expect(nodeIsolationReasons(f), f).toContain('isolation or permission suite');
++    }
++  });
++});
++
+ describe('the order of the files', () => {
+   type Spec = { project: FakeProject; moduleId: string };
+   type FakeProject = {
+diff --git a/vitest.config.ts b/vitest.config.ts
+index 9e031e07..5c90f1d5 100644
+--- a/vitest.config.ts
++++ b/vitest.config.ts
+@@ -17,7 +17,8 @@ import type { TestSequencer, TestSpecification, Vitest } from 'vitest/node';
+ // package (including ones added later) and the apps. The node side is two projects with the same
+ // environment and setup: `node-isolated` takes the files that need a fresh module context
+ // (`nodeIsolationReasons`), `node` the rest, which share their worker's modules (`isolate: false`:
+-// a file's imports are loaded once per worker instead of once per file).
++// a file's imports are loaded once per worker instead of once per file); `node-alone` takes the
++// few files that run alone at the end of the run (`ALONE_FILES`).
+ const nodePackages = [
+   'db',
+   'jobs',
+@@ -88,11 +89,227 @@ export const MODULE_STATE_FILES: Record<string, string> = {
+   // the sweep of expired verification rows runs at most once per process
+   'packages/server/test/auth/adapter-functions.test.ts': 'reads module state',
+ };
++/**
++ * Files that undo what they change (UNDOABLE_REASONS) but stay isolated all the same: the shared
++ * files run first, while the run starts its workers and the lane of typecheck, lint and check
++ * runs beside it, and these files have cases near their 5 s limit there (TVSPS05a).
++ */
++export const KEEP_ISOLATED_FILES: Record<string, string> = {
++  // five tsx starts of the admin entry, 4.1 to 4.4 s a case isolated (TVSPS05 runs), 4.9 to 5.3 s
++  // and four of them over 5 s among the first shared files (TVSPS05a run 1)
++  'packages/server-admin/test/gate/entry.test.ts': 'starts processes near its 5 s limit',
++  // two tsx starts of the server entry, up to 4.2 s a case isolated (TVSPS05 runs), 5.1 s among
++  // the first shared files (TVSPS05a run 2)
++  'packages/server/test/request-path/request-path.test.ts': 'starts processes near its 5 s limit',
++};
+ const OWN_FILE_PATTERNS: Record<string, RegExp> = {
+   'adds process listeners':
+     /process\.(on|once|addListener|prependListener|setMaxListeners|removeAllListeners)\s*\(|process\.exitCode\s*=/,
+ };
+ 
++/**
++ * The isolation reasons a test file can undo itself, by cause: the cause (searched in the test
++ * file and every local file it imports, as `ISOLATION_PATTERNS`) and the call that undoes every
++ * use of it. A reason is undone, and the file may share its worker's modules, when for every
++ * cause of the reason that the file or a helper shows, an `afterEach` or `afterAll` hook at the
++ * top level of the test file itself calls the undo (it then runs after every case of the file,
++ * whatever describe the cause is in), and no helper shows the cause at its own top level (a
++ * helper's top-level code runs once per shared worker, not once per file).
++ */
++export const UNDOABLE_REASONS: Record<string, { cause: RegExp; undo: RegExp }[]> = {
++  'stubs env or globals': [
++    { cause: /\bvi\s*\.\s*stubEnv\b/, undo: /\bvi\s*\.\s*unstubAllEnvs\s*\(\s*\)/ },
++    { cause: /\bvi\s*\.\s*stubGlobal\b/, undo: /\bvi\s*\.\s*unstubAllGlobals\s*\(\s*\)/ },
++  ],
++  'spies on shared objects': [
++    { cause: /\bvi\s*\.\s*spyOn\b/, undo: /\bvi\s*\.\s*restoreAllMocks\s*\(\s*\)/ },
++  ],
++  'fakes timers': [
++    { cause: /\bvi\s*\.\s*useFakeTimers\b/, undo: /\bvi\s*\.\s*useRealTimers\s*\(\s*\)/ },
++  ],
++};
++
++/** The code of a file at its top level: nesting depth per character, comments and strings blanked. */
++export interface TopLevel {
++  /** The depth of brackets (`(`, `[`, `{`, `${`) at each character. */
++  depth: Uint16Array;
++  /** The text with comments, string and template text and regular expressions blanked. */
++  code: string;
++  /** The `afterEach(…)` and `afterAll(…)` calls at the top level, as code. */
++  afterHooks: string[];
++}
++
++const REGEX_AFTER = new Set([...'(,=:[!&|?{};+-*%<>~^']);
++const REGEX_AFTER_WORDS = new Set([
++  'return',
++  'typeof',
++  'case',
++  'do',
++  'else',
++  'in',
++  'of',
++  'void',
++  'yield',
++  'await',
++  'delete',
++  'new',
++  'throw',
++]);
++
++/**
++ * Reads a file's structure: what is at its top level and its top-level after hooks. A small
++ * scanner of TypeScript text (comments, strings, template literals, regular expressions,
++ * brackets); null when the text does not end balanced, and the file is then taken to undo nothing.
++ */
++export function scanTopLevel(text: string): TopLevel | null {
++  const n = text.length;
++  const depth = new Uint16Array(n);
++  const code = text.split('');
++  const stack: string[] = [];
++  const afterHooks: string[] = [];
++  const blank = (from: number, to: number) => {
++    for (let k = from; k < to && k < n; k++) if (code[k] !== '\n') code[k] = ' ';
++  };
++  let hookStart = -1;
++  let prev = '';
++  let word = '';
++  let template = false;
++  let i = 0;
++  while (i < n) {
++    depth[i] = stack.length;
++    const c = text[i] as string;
++    if (template) {
++      if (c === '\\') {
++        blank(i, i + 2);
++        i += 2;
++      } else if (c === '`') {
++        template = false;
++        prev = 'a';
++        i++;
++      } else if (c === '$' && text[i + 1] === '{') {
++        stack.push('${');
++        template = false;
++        prev = '{';
++        i += 2;
++      } else {
++        blank(i, i + 1);
++        i++;
++      }
++      continue;
++    }
++    if (c === '/' && text[i + 1] === '/') {
++      const end = text.indexOf('\n', i);
++      const to = end < 0 ? n : end;
++      blank(i, to);
++      i = to;
++      continue;
++    }
++    if (c === '/' && text[i + 1] === '*') {
++      const end = text.indexOf('*/', i + 2);
++      if (end < 0) return null;
++      blank(i, end + 2);
++      i = end + 2;
++      continue;
++    }
++    if (c === '/' && (prev === '' || REGEX_AFTER.has(prev) || REGEX_AFTER_WORDS.has(word))) {
++      let k = i + 1;
++      let inClass = false;
++      for (; k < n; k++) {
++        const r = text[k];
++        if (r === '\\') k++;
++        else if (r === '\n') return null;
++        else if (inClass) inClass = r !== ']';
++        else if (r === '[') inClass = true;
++        else if (r === '/') break;
++      }
++      if (k >= n) return null;
++      k++;
++      while (k < n && /[a-z]/i.test(text[k] as string)) k++;
++      blank(i, k);
++      prev = 'a';
++      word = '';
++      i = k;
++      continue;
++    }
++    if (c === "'" || c === '"') {
++      let k = i + 1;
++      for (; k < n && text[k] !== c; k++) {
++        if (text[k] === '\\') k++;
++        else if (text[k] === '\n') return null;
++      }
++      if (k >= n) return null;
++      blank(i + 1, k);
++      prev = 'a';
++      word = '';
++      i = k + 1;
++      continue;
++    }
++    if (c === '`') {
++      template = true;
++      i++;
++      continue;
++    }
++    if (/[\w$]/.test(c)) {
++      if (!/[\w$]/.test(text[i - 1] ?? '')) {
++        word = '';
++        if (stack.length === 0 && hookStart < 0 && text[i - 1] !== '.') {
++          const m = /^(afterEach|afterAll)\s*\(/.exec(text.slice(i, i + 40));
++          if (m) hookStart = i;
++        }
++      }
++      word += c;
++      prev = c;
++      i++;
++      continue;
++    }
++    if (c === '(' || c === '[' || c === '{') {
++      stack.push(c);
++    } else if (c === ')' || c === ']' || c === '}') {
++      const open = stack.pop();
++      if (open === undefined) return null;
++      if (open === '${') {
++        if (c !== '}') return null;
++        template = true;
++        i++;
++        continue;
++      }
++      if ('([{'.indexOf(open) !== ')]}'.indexOf(c)) return null;
++      if (c === ')' && stack.length === 0 && hookStart >= 0) {
++        afterHooks.push(code.slice(hookStart, i + 1).join(''));
++        hookStart = -1;
++      }
++    }
++    if (!/\s/.test(c)) {
++      prev = c;
++      word = '';
++    }
++    i++;
++  }
++  if (stack.length > 0 || template) return null;
++  return { depth, code: code.join(''), afterHooks };
++}
++
++/** The causes of UNDOABLE_REASONS a file's text shows (`<reason>#<index>`), and where. */
++function causesOf(text: string): { causes: string[]; topCauses: string[]; undoes: string[] } {
++  const scan = scanTopLevel(text);
++  const causes: string[] = [];
++  const topCauses: string[] = [];
++  const undoes: string[] = [];
++  for (const [why, list] of Object.entries(UNDOABLE_REASONS)) {
++    list.forEach(({ cause, undo }, index) => {
++      const key = `${why}#${index}`;
++      // the undo counts in the hooks of a file that does not show the cause (a helper may)
++      if (scan?.afterHooks.some((hook) => undo.test(hook))) undoes.push(key);
++      const at = [...text.matchAll(new RegExp(cause.source, 'g'))].map((m) => m.index ?? 0);
++      if (at.length === 0) return;
++      causes.push(key);
++      // a cause outside every bracket is top-level code; one whose place cannot be read counts so
++      if (!scan || at.some((p) => scan.depth[p] === 0)) topCauses.push(key);
++    });
++  }
++  return { causes, topCauses, undoes };
++}
++
+ const IMPORT =
+   /(?:import|export)\s[^'"]*?from\s*['"](\.[^'"]+)['"]|import\s*\(\s*['"](\.[^'"]+)['"]\s*\)|import\s+['"](\.[^'"]+)['"]/g;
+ 
+@@ -110,6 +327,12 @@ function resolveLocal(from: string, spec: string): string | null {
+ interface FileFacts {
+   /** The reasons of ISOLATION_PATTERNS this file's own text shows. */
+   shared: string[];
++  /** The causes of UNDOABLE_REASONS it shows (`<reason>#<index>`), anywhere in its text. */
++  causes: string[];
++  /** Those of them it shows at its top level (or anywhere, when its text cannot be read). */
++  topCauses: string[];
++  /** The causes its own top-level `afterEach` / `afterAll` hooks undo. */
++  undoes: string[];
+   /** The reasons of OWN_FILE_PATTERNS this file's own text shows. */
+   own: string[];
+   /** The local files it imports (absolute), outside product code. */
+@@ -121,12 +344,26 @@ const facts = new Map<string, FileFacts>();
+ // time stay the same and the patterns are the ones they were found with: the configuration loads
+ // in every vitest process, and reading every node test file each time costs a few hundred ms.
+ const FACTS_FILE = join(root, 'node_modules', '.cache', 'erp-vitest-isolation.json');
+-const FACTS_KEY = JSON.stringify(
+-  [ISOLATION_PATTERNS, OWN_FILE_PATTERNS, IMPORT].map((p) =>
++const FACTS_KEY = JSON.stringify([
++  ...[ISOLATION_PATTERNS, OWN_FILE_PATTERNS, IMPORT].map((p) =>
+     p instanceof RegExp ? p.source : Object.entries(p).map(([why, re]) => [why, re.source]),
+   ),
+-);
+-type StoredFacts = { stamp: string; shared: string[]; own: string[]; imports: string[] };
++  Object.entries(UNDOABLE_REASONS).map(([why, list]) => [
++    why,
++    list.map(({ cause, undo }) => [cause.source, undo.source]),
++  ]),
++  scanTopLevel.toString(),
++  causesOf.toString(),
++]);
++type StoredFacts = {
++  stamp: string;
++  shared: string[];
++  own: string[];
++  imports: string[];
++  causes: string[];
++  topCauses: string[];
++  undoes: string[];
++};
+ let stored: Record<string, StoredFacts> = {};
+ try {
+   const saved = JSON.parse(readFileSync(FACTS_FILE, 'utf8'));
+@@ -149,13 +386,20 @@ function factsOf(abs: string): FileFacts {
+     const st = statSync(abs);
+     stamp = `${st.size}:${st.mtimeMs}:${st.ctimeMs}`;
+   } catch {
+-    f = { shared: [], own: [], imports: [] };
++    f = { shared: [], own: [], imports: [], causes: [], topCauses: [], undoes: [] };
+     facts.set(abs, f);
+     return f;
+   }
+   const saved = stored[rel];
+   if (saved?.stamp === stamp) {
+-    f = { shared: saved.shared, own: saved.own, imports: saved.imports.map((r) => join(root, r)) };
++    f = {
++      shared: saved.shared,
++      own: saved.own,
++      imports: saved.imports.map((r) => join(root, r)),
++      causes: saved.causes,
++      topCauses: saved.topCauses,
++      undoes: saved.undoes,
++    };
+     facts.set(abs, f);
+     return f;
+   }
+@@ -174,9 +418,22 @@ function factsOf(abs: string): FileFacts {
+     }
+     imports.push(target);
+   }
+-  f = { shared: hits(ISOLATION_PATTERNS), own: hits(OWN_FILE_PATTERNS), imports };
++  f = {
++    shared: hits(ISOLATION_PATTERNS),
++    own: hits(OWN_FILE_PATTERNS),
++    imports,
++    ...causesOf(text),
++  };
+   facts.set(abs, f);
+-  stored[rel] = { stamp, shared: f.shared, own: f.own, imports: imports.map(relOf) };
++  stored[rel] = {
++    stamp,
++    shared: f.shared,
++    own: f.own,
++    imports: imports.map(relOf),
++    causes: f.causes,
++    topCauses: f.topCauses,
++    undoes: f.undoes,
++  };
+   storedChanged = true;
+   return f;
+ }
+@@ -200,15 +457,32 @@ function storeFacts(): void {
+  * when it may share its worker's modules with other files.
+  */
+ export function nodeIsolationReasons(file: string): string[] {
++  return isolationOf(file).reasons;
++}
++
++/**
++ * The reasons of UNDOABLE_REASONS a node test file (path relative to the root) shows and undoes
++ * itself; they are not among its `nodeIsolationReasons`.
++ */
++export function nodeUndoneReasons(file: string): string[] {
++  return isolationOf(file).undone;
++}
++
++function isolationOf(file: string): { reasons: string[]; undone: string[] } {
+   const reasons = new Set<string>();
+   if (ISOLATED_DIRS.some((dir) => file.startsWith(`${dir}/`))) {
+     reasons.add('isolation or permission suite');
+   }
+   const state = MODULE_STATE_FILES[file];
+   if (state) reasons.add(state);
++  const keep = KEEP_ISOLATED_FILES[file];
++  if (keep) reasons.add(keep);
+   const start = join(root, file);
+-  if (!existsSync(start)) return [...reasons].sort();
+-  for (const why of factsOf(start).own) reasons.add(why);
++  if (!existsSync(start)) return { reasons: [...reasons].sort(), undone: [] };
++  const own = factsOf(start);
++  for (const why of own.own) reasons.add(why);
++  const causes = new Set<string>();
++  const helperTop = new Set<string>();
+   const seen = new Set<string>();
+   const stack = [start];
+   while (stack.length > 0) {
+@@ -217,9 +491,20 @@ export function nodeIsolationReasons(file: string): string[] {
+     seen.add(abs);
+     const f = factsOf(abs);
+     for (const why of f.shared) reasons.add(why);
++    for (const c of f.causes) causes.add(c);
++    if (abs !== start) for (const c of f.topCauses) helperTop.add(c);
+     stack.push(...f.imports);
+   }
+-  return [...reasons].sort();
++  const undone: string[] = [];
++  for (const [why, list] of Object.entries(UNDOABLE_REASONS)) {
++    if (!reasons.has(why)) continue;
++    const shown = list.map((_, i) => `${why}#${i}`).filter((c) => causes.has(c));
++    if (shown.length > 0 && shown.every((c) => !helperTop.has(c) && own.undoes.includes(c))) {
++      reasons.delete(why);
++      undone.push(why);
++    }
++  }
++  return { reasons: [...reasons].sort(), undone: undone.sort() };
+ }
+ 
+ /**
+@@ -278,7 +563,24 @@ export function globMatches(file: string, glob: string): boolean {
+   return match(file);
+ }
+ 
+-const isolatedFiles = nodeTestFiles().filter((f) => nodeIsolationReasons(f).length > 0);
++/**
++ * Node files that run alone, after every other file of the run (project `node-alone`: one worker,
++ * a fresh module context, the same environment and setup; Vitest runs such a project as a group
++ * of its own at the end). Only files that are measured to be near their 5 s limit even with
++ * nothing else running, so that the load of a full run pushes them over it.
++ */
++export const ALONE_FILES: Record<string, string> = {
++  // A fresh connection per table, role and tenant database in every test: 3.7 to 4.1 s a test
++  // alone under `pnpm test:split` (two tenant databases), 4.1 to 4.4 s a test beside the suite
++  // in `pnpm verify`; 5 s timeouts in whole `pnpm test:split` runs while other files ran beside
++  // it (TVSPS04 review, TVSPS05).
++  'packages/db/test/contract/sql-isolation.test.ts': 'near its 5 s limit when not alone',
++};
++const aloneGlobs = Object.keys(ALONE_FILES).map(literalGlob);
++
++const isolatedFiles = nodeTestFiles().filter(
++  (f) => !(f in ALONE_FILES) && nodeIsolationReasons(f).length > 0,
++);
+ storeFacts();
+ const isolatedGlobs = [...ISOLATED_SUITES, ...isolatedFiles.map(literalGlob)];
+ 
+@@ -358,7 +660,7 @@ export default defineConfig({
+           name: 'node',
+           environment: 'node',
+           include: nodeInclude,
+-          exclude: [...exclude, ...isolatedGlobs],
++          exclude: [...exclude, ...isolatedGlobs, ...aloneGlobs],
+           env,
+           globalSetup,
+           isolate: false,
+@@ -369,9 +671,21 @@ export default defineConfig({
+           name: 'node-isolated',
+           environment: 'node',
+           include: isolatedGlobs,
++          exclude: [...exclude, ...aloneGlobs],
++          env,
++          globalSetup,
++        },
++      },
++      {
++        test: {
++          name: 'node-alone',
++          environment: 'node',
++          include: aloneGlobs,
+           exclude,
+           env,
+           globalSetup,
++          isolate: true,
++          maxWorkers: 1,
+         },
+       },
+       {

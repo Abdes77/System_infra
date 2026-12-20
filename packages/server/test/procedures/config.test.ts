@@ -12,6 +12,7 @@ import {
   crmWorkspace,
   DEAL,
   type Member,
+  ROLE_IDS,
   type RoleName,
   type Workspace,
 } from './support.ts';
@@ -146,6 +147,92 @@ describe('the preview of an open draft', () => {
       expect(res.status, role).toBe(200);
       expect(keysOf(res), role).not.toContain('x_nickname');
     }
+  });
+});
+
+describe('a page with a runWorkflow action', () => {
+  const PAGE = newId();
+  const WORKFLOW = newId();
+  const BUTTON = newId();
+  const STEP = newId();
+  afterAll(async () => {
+    const draft = await getDraft(ws.db);
+    if (draft?.open) await discardDraft(ws.db, actor, { expectedRev: draft.rev });
+  });
+
+  it('is answered whole by config.resolved (the output schema accepts the action)', async () => {
+    const draft = await getDraft(ws.db);
+    const action = { do: 'runWorkflow', workflowId: WORKFLOW, recordId: { field: 'id' } };
+    await applyDraftOps(ws.db, actor, {
+      expectedRev: draft?.rev ?? 0,
+      ops: [
+        {
+          op: 'add',
+          object: {
+            id: WORKFLOW,
+            kind: 'workflow',
+            key: 'x_alert',
+            body: {
+              name: { en: 'Alert' },
+              enabled: true,
+              trigger: { kind: 'record', typeId: DEAL, on: ['created'] },
+              runAs: { kind: 'trigger' },
+              start: STEP,
+              steps: [
+                {
+                  id: STEP,
+                  type: 'notify',
+                  to: { roles: [ROLE_IDS.viewer] },
+                  title: { en: '{record}' },
+                },
+              ],
+            },
+          },
+        },
+        {
+          op: 'add',
+          object: {
+            id: PAGE,
+            kind: 'page',
+            key: 'x_run',
+            body: {
+              title: { en: 'Run' },
+              params: [],
+              vars: [],
+              root: {
+                id: newId(),
+                type: 'stack',
+                v: 1,
+                settings: {},
+                children: [
+                  { id: BUTTON, type: 'button', v: 1, settings: {}, on: { press: action } },
+                ],
+              },
+            },
+          },
+        },
+      ],
+    });
+    const res = await app.fetch(
+      new Request(`https://${ws.host}/api/rpc/config/resolved`, {
+        method: 'POST',
+        headers: {
+          origin: `https://${ws.host}`,
+          cookie: ws.members.admin.session.cookie,
+          'content-type': 'application/json',
+          'x-config-preview': '1',
+        },
+        body: JSON.stringify({ json: {} }),
+      }),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      json: {
+        config: { pages: { id: string; root: { children: { id: string; on: unknown }[] } }[] };
+      };
+    };
+    const page = body.json.config.pages.find((p) => p.id === PAGE);
+    expect(page?.root.children.find((c) => c.id === BUTTON)?.on).toEqual({ press: action });
   });
 });
 

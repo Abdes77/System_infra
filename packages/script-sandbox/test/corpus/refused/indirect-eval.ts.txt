@@ -1,0 +1,6 @@
+// expect: eval_not_allowed line 5 column 19
+import type { Json, ScriptContext } from '@erp/script-sdk';
+
+export default async (ctx: ScriptContext): Promise<Json> => {
+  return { value: (0, eval)(String(ctx.input)) };
+};

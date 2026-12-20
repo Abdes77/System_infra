@@ -1,0 +1,1 @@
+packages/jobs/src/c.ts:1: names records outside the record seam (use tableOf / indexTableOf of @erp/records)

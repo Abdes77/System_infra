@@ -16,7 +16,18 @@ export const billingStatusQuery = () => ({
 
 export function BillingPage() {
   const { t, i18n } = useTranslation('billing');
-  const status = useQuery({ ...billingStatusQuery(), refetchInterval: POLL_MS });
+  // The route's loader has the status in the app's client (a user of a workspace that is not
+  // locked sees this page inside the page runtime, which has a client of its own): read from there,
+  // with no second request; an error the loader met is drawn as it is. The poll goes on.
+  const status = useQuery(
+    {
+      ...billingStatusQuery(),
+      refetchInterval: POLL_MS,
+      refetchOnMount: false,
+      retryOnMount: false,
+    },
+    queryClient,
+  );
   const portal = useMutation({
     mutationFn: () => api.billing.portal(),
     onSuccess: ({ url }) => window.location.assign(url),

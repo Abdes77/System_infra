@@ -16,28 +16,71 @@ export const ERROR_CODES = [
   'TENANT_READ_ONLY',
   'REFRESH_REQUIRED',
   'SEAT_LIMIT',
+  'QUERY_LIMIT',
+  'SIGNIN_REQUIRED',
+  'AI_DECLINED',
+  'AI_UNAVAILABLE',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
+/**
+ * `FORBIDDEN`: optional; a refusal that says why carries `reason` (`offline.enroll` gives the
+ * reason of `offline.policy`: `not_allowed`, `role`, `support`, `preview`). A bare `FORBIDDEN` (the
+ * request path's grant check, every other handler) has no data.
+ */
+export const forbiddenDataSchema = z.object({ reason: z.string() }).optional();
 /** `VALIDATION`: what was refused; the issues of a `ValidationError` or `ConfigFormatError`. */
 export const validationDataSchema = z.object({ issues: z.array(issueSchema) });
 /**
  * `CONFLICT`: a write based on an outdated state. A record write carries `current`, the stored row
- * as the caller may see it (records.md §6.11); a configuration write carries the `reason` of its
- * `ConfigConflictError` (`draft_rev`, `stale_base`, `no_draft`, `not_provisioned`).
+ * as the caller may see it (records.md §6.11), and after a refused merge `fields`, the sorted ids
+ * of the fields the caller sent that someone else changed meanwhile (records.md §6.9,
+ * permissions.md §4.4); a configuration write carries the `reason` of its `ConfigConflictError`
+ * (`draft_rev`, `stale_base`, `no_draft`, `not_provisioned`).
  */
 export const conflictDataSchema = z.object({
   current: recordRowSchema.optional(),
+  fields: z.array(z.string()).optional(),
   reason: z.string().optional(),
 });
 /** `REFRESH_REQUIRED`: the oldest client build the server still accepts. */
 export const refreshRequiredDataSchema = z.object({ minBuild: z.string() });
 /** `SEAT_LIMIT`: the seats in use (members and open invitations) and the tenant's limit. */
 export const seatLimitDataSchema = z.object({ used: z.number().int(), limit: z.number().int() });
+/**
+ * `QUERY_LIMIT`: a list or total on a large record type that the guard refused or stopped
+ * (records.md §6.13): `FILTER_NOT_INDEXED` (an administrator can flag `field`),
+ * `FILTER_INDEX_FILLING` (`field` is flagged and its index is being prepared), `QUERY_TOO_SLOW`
+ * (stopped after its time limit; `field` is absent when no index would help). Never a count.
+ */
+export const queryLimitDataSchema = z.object({
+  code: z.enum(['FILTER_NOT_INDEXED', 'FILTER_INDEX_FILLING', 'QUERY_TOO_SLOW']),
+  typeId: z.string(),
+  field: z.string().optional(),
+});
+
+/**
+ * `SIGNIN_REQUIRED` (docs/design/part-05.md 4.6): the session may not do this until the person
+ * signs in again. `reason`: `second-factor` (the session lacks the second factor the tenant
+ * requires), `fresh` (the sign-in is older than the step allows), `policy` (the sign-in does not
+ * satisfy the tenant's policy); `methods` the accepted ones, `secondFactor` whether one is needed.
+ */
+export const signinRequiredDataSchema = z.object({
+  reason: z.enum(['second-factor', 'fresh', 'policy']),
+  methods: z.array(z.string()).optional(),
+  secondFactor: z.boolean().optional(),
+});
+/** `AI_DECLINED`: the model declined the question, also after the fallback; `model` answered last. */
+export const aiDeclinedDataSchema = z.object({ model: z.string() });
+/**
+ * `AI_UNAVAILABLE`: the AI cannot answer now: the workspace's route is not configured (`route`),
+ * or the provider is overloaded or out of reach (`provider`).
+ */
+export const aiUnavailableDataSchema = z.object({ reason: z.enum(['route', 'provider']) });
 
 export const ERRORS = {
   UNAUTHENTICATED: { status: 401, message: 'Sign-in required' },
-  FORBIDDEN: { status: 403, message: 'Not allowed' },
+  FORBIDDEN: { status: 403, message: 'Not allowed', data: forbiddenDataSchema },
   NOT_FOUND: { status: 404, message: 'Not found' },
   VALIDATION: { status: 422, message: 'Invalid input', data: validationDataSchema },
   CONFLICT: { status: 409, message: 'Changed by someone else', data: conflictDataSchema },
@@ -46,6 +89,14 @@ export const ERRORS = {
   TENANT_READ_ONLY: { status: 402, message: 'The workspace is read-only' },
   REFRESH_REQUIRED: { status: 409, message: 'Reload required', data: refreshRequiredDataSchema },
   SEAT_LIMIT: { status: 402, message: 'No seat left', data: seatLimitDataSchema },
+  QUERY_LIMIT: { status: 422, message: 'The query needs an index', data: queryLimitDataSchema },
+  SIGNIN_REQUIRED: { status: 403, message: 'Sign in again', data: signinRequiredDataSchema },
+  AI_DECLINED: { status: 422, message: 'The assistant declined', data: aiDeclinedDataSchema },
+  AI_UNAVAILABLE: {
+    status: 503,
+    message: 'The assistant is not available',
+    data: aiUnavailableDataSchema,
+  },
 } as const satisfies Record<ErrorCode, { status: number; message: string; data?: z.ZodType }>;
 
 /** The HTTP status of each code. */
@@ -53,7 +104,12 @@ export const ERROR_STATUS: Readonly<Record<ErrorCode, number>> = Object.fromEntr
   ERROR_CODES.map((c) => [c, ERRORS[c].status]),
 ) as Record<ErrorCode, number>;
 
+export type ForbiddenData = z.infer<typeof forbiddenDataSchema>;
 export type ValidationData = z.infer<typeof validationDataSchema>;
 export type ConflictData = z.infer<typeof conflictDataSchema>;
 export type RefreshRequiredData = z.infer<typeof refreshRequiredDataSchema>;
 export type SeatLimitData = z.infer<typeof seatLimitDataSchema>;
+export type QueryLimitData = z.infer<typeof queryLimitDataSchema>;
+export type SigninRequiredData = z.infer<typeof signinRequiredDataSchema>;
+export type AiDeclinedData = z.infer<typeof aiDeclinedDataSchema>;
+export type AiUnavailableData = z.infer<typeof aiUnavailableDataSchema>;

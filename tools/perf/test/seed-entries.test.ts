@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { newId } from '../../../packages/db/src/id.ts';
 import type { TestTenant } from '../../../packages/db/src/index.ts';
 import { getTenantDb } from '../../../packages/db/src/index.ts';
+import { setRecordStorage } from '../../../packages/db/src/storage.ts';
 import { createTestTenant, purgeTenant, withConn } from '../../../packages/db/src/testing.ts';
 import { createRecordStore } from '../../../packages/records/src/index.ts';
 import { systemPolicy } from '../../../packages/records/src/system.ts';
@@ -73,6 +74,9 @@ const entries = () =>
 
 beforeAll(async () => {
   tenant = await createTestTenant();
+  // The perf seed writes the old tables (T02BS18 moves it): this tenant stays on them, whatever
+  // the layout of the run, so the store writes where the seed's SQL and `entries()` read.
+  await setRecordStorage(tenant.tenantId, 'legacy');
 });
 afterAll(async () => {
   await purgeTenant(tenant.tenantId);

@@ -27,8 +27,73 @@ export const totalsKey = (tenantId: string, q: TotalsQuery) =>
   [
     ...typeKey(tenantId, q.typeId),
     'totals',
-    { filter: q.filter ?? null, groupBy: q.groupBy ?? null, measures: q.measures },
+    {
+      filter: q.filter ?? null,
+      groupBy: q.groupBy ?? null,
+      // Only a two-level total carries `thenBy`, so a one-level total keeps the key it had.
+      ...(q.thenBy ? { thenBy: q.thenBy } : {}),
+      measures: q.measures,
+    },
   ] as const;
 
 export const labelsKey = (tenantId: string, typeId: string, ids: readonly string[]) =>
   [...typeKey(tenantId, typeId), 'labels', [...new Set(ids)].sort()] as const;
+
+// People (`people.list`): `['people', tenantId, ...]`, so a tenant switch never reads the
+// previous tenant's names.
+export const peopleKey = (tenantId: string) => ['people', tenantId] as const;
+
+export const peopleSearchKey = (tenantId: string, query: string) =>
+  [...peopleKey(tenantId), 'search', query] as const;
+
+export const peopleNamesKey = (tenantId: string, ids: readonly string[]) =>
+  [...peopleKey(tenantId), 'names', [...new Set(ids)].sort()] as const;
+
+/** The name of one user id as `people.list` gave it, or null when they are not a member. */
+export const personKey = (tenantId: string, id: string) =>
+  [...peopleKey(tenantId), 'person', id] as const;
+
+// A record's timeline (`comments.list`): `['timeline', tenantId, typeId, recordId, limit]`. Not
+// under `records`, so the device copy never stores it.
+export const timelinePrefix = (tenantId: string) => ['timeline', tenantId] as const;
+
+export const timelineRecordKey = (tenantId: string, typeId: string, recordId: string | null) =>
+  [...timelinePrefix(tenantId), typeId, recordId] as const;
+
+export const timelineKey = (
+  tenantId: string,
+  typeId: string,
+  recordId: string | null,
+  limit: number,
+) => [...timelineRecordKey(tenantId, typeId, recordId), limit] as const;
+
+// Printing (`print.*`): `['print', tenantId, ...]`, so a tenant switch never reads the previous
+// tenant's templates, previews or files.
+export const printKey = (tenantId: string) => ['print', tenantId] as const;
+
+export const printTemplatesKey = (tenantId: string, typeId: string) =>
+  [...printKey(tenantId), 'templates', typeId] as const;
+
+export const printPreviewKey = (
+  tenantId: string,
+  input: { pageId: string; recordId: string; lang: string | null; timeZone: string },
+) => [...printKey(tenantId), 'preview', input] as const;
+
+export const printEmailKey = (
+  tenantId: string,
+  input: { pageId: string; recordId: string | null },
+) => [...printKey(tenantId), 'email', input] as const;
+
+export const printOutputKey = (tenantId: string, outputId: string) =>
+  [...printKey(tenantId), 'output', outputId] as const;
+
+// Formulas (`formulas.plans`, `records.computed`): `['formulas', tenantId, ...]`. Not under
+// `records`, so the device copy never stores them. The plans carry the configuration version they
+// were loaded for, so a new version loads them again.
+export const formulasKey = (tenantId: string) => ['formulas', tenantId] as const;
+
+export const plansKey = (tenantId: string, configVersion: number) =>
+  [...formulasKey(tenantId), 'plans', configVersion] as const;
+
+export const computedKey = (tenantId: string, typeId: string, ids: readonly string[]) =>
+  [...formulasKey(tenantId), 'computed', typeId, [...new Set(ids)].sort()] as const;

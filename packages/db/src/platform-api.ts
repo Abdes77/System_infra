@@ -3,7 +3,12 @@
 // An error the function raises (`raise exception '<CODE>'`) becomes a PlatformApiError.
 import postgres from 'postgres';
 import type {
+  BillingAdvance,
+  BillingNotice,
+  BillingNoticeKind,
   BillingStage,
+  BillingState,
+  BillingStateName,
   Branding,
   CustomDomain,
   DbRole,
@@ -15,19 +20,27 @@ import type {
   FxRateItem,
   FxRateRow,
   Handoff,
+  HandoffProof,
   HandoffStaff,
   HandoffTicket,
   Json,
+  JsonObject,
   ListedDomain,
+  OAuthState,
   PlatformApi,
   PlatformErrorCode,
+  PublicPlan,
   Row,
+  ScriptConnection,
+  SigninSession,
   Signup,
   SignupInput,
   SqlRunner,
   TemplateVersion,
   TenantRef,
   TenantRuntime,
+  TenantScript,
+  TrialOfferMatch,
   UsageItem,
 } from './contract.ts';
 import { PlatformApiError } from './contract.ts';
@@ -55,6 +68,11 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'DOMAIN_TAKEN',
   'DOMAIN_NOT_FOUND',
   'UNKNOWN_PROVIDER',
+  'ROUTE_TAKEN',
+  'SIGNUP_NOT_STARTED',
+  'OFFER_NOT_VALID',
+  'SIGNIN_POLICY_INVALID',
+  'OAUTH_STATE_LIMIT',
 ]);
 
 type Sql = ReturnType<typeof postgres>;
@@ -76,33 +94,57 @@ function poolOf(role: DbRole, env?: Env): Sql {
 export const PING_LIMIT_MS = 5000;
 
 /**
- * `select 1` on the pooled platform connection of `role`; it reads no table. It rejects when the
+ * `select 1` on a pooled platform connection of `role`; it reads no table. It rejects when the
  * database does not answer within `limitMs` (5 s), and the query is then cancelled, so a slow
  * database cannot fill the pool with waiting pings.
+ *
+ * The ping holds its connection as its own (`reserve`). After a timeout the connection goes back
+ * to the pool only when the server has served the cancel request and the cancelled query has
+ * settled: the cancel travels on a connection of its own and may reach the server after the
+ * answer it was meant to stop, and it must not then stop the next query sent on that backend.
  */
 export async function pingDb(
   role: DbRole = 'client',
   env?: Env,
   limitMs: number = PING_LIMIT_MS,
 ): Promise<void> {
-  const query = poolOf(role, env).unsafe('select 1');
-  // Whatever happens to the query after the race is settled is not an unhandled rejection.
-  query.catch(() => {});
+  const lease = poolOf(role, env).reserve();
+  let timedOut = false;
+  let conn: postgres.ReservedSql | undefined;
+  let query: postgres.PendingQuery<postgres.Row[]> | undefined;
+  const answer = (async (): Promise<unknown> => {
+    const reserved = await lease;
+    // The limit passed while the ping waited for its connection: nothing was sent on it.
+    if (timedOut) return reserved.release();
+    conn = reserved;
+    query = reserved.unsafe('select 1');
+    return await query;
+  })();
+  // Whatever happens to the ping after the race is settled is not an unhandled rejection.
+  answer.catch(() => {});
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
-      // The cancel travels on its own connection; whether it fails, now or later, is not the
-      // caller's concern (an unhandled rejection of it would crash the process).
-      try {
-        query.cancel().catch(() => {});
-      } catch {}
+      timedOut = true;
+      // Reject first: cancelling a query that is still queued settles it at once with a cancel
+      // error of its own, which would otherwise win the race.
       reject(new Error(`the database did not answer within ${limitMs} ms`));
+      if (conn && query) {
+        const reserved = conn;
+        // The cancel travels on its own connection; whether it fails, now or later, is not the
+        // caller's concern (an unhandled rejection of it would crash the process).
+        const cancelled = query.cancel().catch(() => {});
+        void Promise.allSettled([cancelled, query]).then(() => reserved.release());
+      } else {
+        void lease.cancel().catch(() => {});
+      }
     }, limitMs);
   });
   try {
-    await Promise.race([query, timeout]);
+    await Promise.race([answer, timeout]);
   } finally {
     clearTimeout(timer);
+    if (!timedOut) conn?.release();
   }
 }
 
@@ -133,6 +175,13 @@ const domainOf = (r: Row): CustomDomain => ({
   hostname: r.hostname as string,
   status: r.status as CustomDomain['status'],
   verifiedAt: r.verified_at as Date | null,
+});
+
+/** A row of `oauth_state_peek` or `oauth_state_take`. */
+const oauthStateOf = (r: Row): OAuthState => ({
+  tenantId: r.tenant_id as string,
+  connectionId: r.connection_id as string,
+  codeVerifierBox: r.code_verifier_box as JsonObject,
 });
 
 const emailDomainOf = (r: Row): EmailDomain => ({
@@ -212,6 +261,9 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     (await rows(text, params))[0] ?? null;
   // A jsonb argument travels as text and is cast in SQL, so the driver never encodes it twice.
   const jsonText = (value: unknown): string => JSON.stringify(value) ?? 'null';
+  // A text[] argument travels as a JSON array (text) and becomes an array in SQL.
+  const textArray = (n: number): string =>
+    `array(select jsonb_array_elements_text($${n}::text::jsonb))::text[]`;
 
   return {
     async resolve_host(host) {
@@ -253,6 +305,66 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       };
       return stage;
     },
+    async billing_state(tenantId) {
+      const r = (await first('select * from platform_api.billing_state($1::uuid)', [
+        tenantId,
+      ])) as Row;
+      const state: BillingState = {
+        state: r.state as BillingState['state'],
+        stage: r.stage as BillingState['stage'],
+        trialEndsAt: r.trial_ends_at as Date | null,
+        restrictedAt: r.restricted_at as Date | null,
+        shutAt: r.shut_at as Date | null,
+        closeAt: r.close_at as Date | null,
+        policyKey: r.policy_key as string,
+        reminderDays: r.reminder_days as number[],
+        readonlyFeatures: r.readonly_features as string[] | null,
+        trialFeaturesOff: r.trial_features_off as string[] | null,
+        trialLimits: r.trial_limits as Record<string, number> | null,
+      };
+      return state;
+    },
+    async tenant_set_plan(tenantId, planKey) {
+      await rows('select platform_api.tenant_set_plan($1::uuid, $2::text)', [tenantId, planKey]);
+    },
+    async plans_public() {
+      const list = await rows('select * from platform_api.plans_public()', []);
+      return list.map(
+        (r): PublicPlan => ({
+          key: r.key as string,
+          name: r.name as string,
+          description: r.description as Record<string, string>,
+          seatMin: r.seat_min as number,
+          seatMax: r.seat_max as number | null,
+          sort: r.sort as number,
+          features: r.features as string[],
+          limits: r.limits as Record<string, number>,
+        }),
+      );
+    },
+    async billing_advance(limit) {
+      const list = await rows('select * from platform_api.billing_advance($1::int)', [limit]);
+      return list.map(
+        (r): BillingAdvance => ({
+          tenantId: r.tenant_id as string,
+          fromState: r.from_state as BillingStateName,
+          toState: r.to_state as BillingStateName,
+        }),
+      );
+    },
+    async billing_notices_claim(limit) {
+      const list = await rows('select * from platform_api.billing_notices_claim($1::int)', [limit]);
+      return list.map(
+        (r): BillingNotice => ({
+          tenantId: r.tenant_id as string,
+          key: r.key as string,
+          kind: r.kind as BillingNoticeKind,
+        }),
+      );
+    },
+    async billing_notice_sent(tenantId, key) {
+      await rows('select platform_api.billing_notice_sent($1::uuid, $2::text)', [tenantId, key]);
+    },
     async template_version(templateId, version) {
       const r = await first('select * from platform_api.template_version($1::uuid, $2::int)', [
         templateId,
@@ -285,6 +397,33 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async signup_mark_paid(id) {
       const r = await first('select * from platform_api.signup_mark_paid($1::uuid)', [id]);
       return signupOf(r as Row);
+    },
+    async trial_offer_resolve(planKey, code, email) {
+      const r = await first(
+        'select * from platform_api.trial_offer_resolve($1::text, $2::text, $3::text)',
+        [planKey, code, email],
+      );
+      if (!r) return null;
+      const offer: TrialOfferMatch = {
+        id: r.id as string,
+        days: r.days as number,
+        cardRequired: r.card_required as boolean,
+      };
+      return offer;
+    },
+    async signup_set_offer(signupId, offerId) {
+      const r = await first('select * from platform_api.signup_set_offer($1::uuid, $2::uuid)', [
+        signupId,
+        offerId,
+      ]);
+      return signupOf(r as Row);
+    },
+    async signup_mark_trial(signupId, ipHash) {
+      const r = await first('select platform_api.signup_mark_trial($1::uuid, $2::text) as marked', [
+        signupId,
+        ipHash,
+      ]);
+      return (r as Row).marked as boolean;
     },
     async provision_tenant(signupId, tenantId, ownerUserId, hostname) {
       const r = await first(
@@ -335,6 +474,114 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         staffName: r.staff_name as string | null,
       };
       return staff;
+    },
+    async signin_session_touch(token) {
+      const r = await first('select platform_api.signin_session_touch($1::text) as expires_at', [
+        token,
+      ]);
+      return ((r as Row).expires_at as Date | null) ?? null;
+    },
+    async signin_session_add_passkey(token) {
+      const r = await first('select platform_api.signin_session_add_passkey($1::text) as added', [
+        token,
+      ]);
+      return (r as Row).added === true;
+    },
+    async signin_sessions_of_user(userId) {
+      const result = await rows('select * from platform_api.signin_sessions_of_user($1::uuid)', [
+        userId,
+      ]);
+      return result.map(
+        (r): SigninSession => ({
+          id: r.id as string,
+          tenantId: r.tenant_id as string | null,
+          host: r.host as string | null,
+          userAgent: r.user_agent as string | null,
+          createdAt: r.created_at as Date,
+          authenticatedAt: r.authenticated_at as Date,
+          updatedAt: r.updated_at as Date,
+          expiresAt: r.expires_at as Date,
+          methods: r.methods as string[],
+        }),
+      );
+    },
+    async signin_session_end_one(userId, sessionId) {
+      const r = await first(
+        'select platform_api.signin_session_end_one($1::uuid, $2::uuid) as ended',
+        [userId, sessionId],
+      );
+      return (r as Row).ended === true;
+    },
+    async signin_sessions_end_others(userId, keepToken) {
+      const r = await first(
+        'select platform_api.signin_sessions_end_others($1::uuid, $2::text) as ended',
+        [userId, keepToken],
+      );
+      return Number((r as Row).ended);
+    },
+    async signin_sessions_end_weak(userId, keepToken) {
+      const r = await first(
+        'select platform_api.signin_sessions_end_weak($1::uuid, $2::text) as ended',
+        [userId, keepToken],
+      );
+      return Number((r as Row).ended);
+    },
+    async signin_sessions_end_in_tenant(userId, tenantId) {
+      const r = await first(
+        'select platform_api.signin_sessions_end_in_tenant($1::uuid, $2::uuid) as ended',
+        [userId, tenantId],
+      );
+      return Number((r as Row).ended);
+    },
+    async signin_sessions_apply_policy(input) {
+      const r = await first(
+        `select platform_api.signin_sessions_apply_policy($1::uuid, ${textArray(2)}, $3::boolean,
+           $4::int, $5::int, $6::int, $7::text, $8::boolean) as deleted`,
+        [
+          input.tenantId,
+          jsonText(input.methods),
+          input.secondFactor,
+          input.idleSeconds,
+          input.rememberIdleSeconds,
+          input.absoluteSeconds,
+          input.keepToken,
+          input.dryRun,
+        ],
+      );
+      return Number((r as Row).deleted);
+    },
+    async signin_handoff_create(userId, tenantId, proof) {
+      const r = (await first(
+        `select * from platform_api.signin_handoff_create($1::uuid, $2::uuid, ${textArray(3)},
+           $4::timestamptz, $5::boolean)`,
+        [userId, tenantId, jsonText(proof.methods), iso(proof.authenticatedAt), proof.remember],
+      )) as Row;
+      const ticket: HandoffTicket = {
+        id: r.id as string,
+        token: r.token as string,
+        expiresAt: r.expires_at as Date,
+      };
+      return ticket;
+    },
+    async signin_handoff_proof(handoffId) {
+      const r = await first('select * from platform_api.signin_handoff_proof($1::uuid)', [
+        handoffId,
+      ]);
+      if (!r) return null;
+      const proof: HandoffProof = {
+        methods: r.methods as string[] | null,
+        authenticatedAt: r.authenticated_at as Date | null,
+        remember: r.remember as boolean | null,
+        expiresAt: r.expires_at as Date,
+      };
+      return proof;
+    },
+    async signin_invitation_open(tenantId, email) {
+      const r = await first(
+        'select platform_api.signin_invitation_open($1::uuid, $2::text) as open',
+        [tenantId, email],
+      );
+      return (r as Row).open === true;
     },
     async branding_set(tenantId, branding) {
       await rows('select platform_api.branding_set($1::uuid, $2::text::jsonb)', [
@@ -436,6 +683,128 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         providerId,
       ]);
     },
+    async inbox_route_claim(tenantId, kind, externalId, channelId) {
+      await rows('select platform_api.inbox_route_claim($1::uuid, $2::text, $3::text, $4::uuid)', [
+        tenantId,
+        kind,
+        externalId,
+        channelId,
+      ]);
+    },
+    async inbox_route_release(tenantId, kind, externalId) {
+      const r = await first(
+        'select platform_api.inbox_route_release($1::uuid, $2::text, $3::text) as released',
+        [tenantId, kind, externalId],
+      );
+      return (r as Row).released as boolean;
+    },
+    async inbox_route_find(kind, externalId) {
+      const r = await first('select * from platform_api.inbox_route_find($1::text, $2::text)', [
+        kind,
+        externalId,
+      ]);
+      if (!r) return null;
+      return { tenantId: r.tenant_id as string, channelId: r.channel_id as string };
+    },
+    async inbox_routes_of(tenantId) {
+      const result = await rows('select * from platform_api.inbox_routes_of($1::uuid)', [tenantId]);
+      return result.map((r) => ({
+        kind: r.kind as string,
+        externalId: r.external_id as string,
+        channelId: r.channel_id as string,
+        createdAt: r.created_at as Date,
+      }));
+    },
+    async script_run_target(tenantId, scriptId, key) {
+      const r = await first(
+        'select * from platform_api.script_run_target($1::uuid, $2::uuid, $3::text)',
+        [tenantId, scriptId, key],
+      );
+      if (!r) return null;
+      return {
+        scriptId: r.script_id as string,
+        key: r.key as string,
+        name: r.name as string,
+        versionId: (r.version_id as string | null) ?? null,
+        number: (r.number as number | null) ?? null,
+        deployedAs: (r.deployed_as as string | null) ?? null,
+        roleId: (r.role_id as string | null) ?? null,
+        roleKey: (r.role_key as string | null) ?? null,
+        roleHash: (r.role_hash as string | null) ?? null,
+        connections: (r.connections as ScriptConnection[] | null) ?? null,
+        limits: (r.limits as JsonObject | null) ?? null,
+        killed: r.killed as boolean,
+        blocked: r.blocked as boolean,
+      };
+    },
+    async scripts_of_tenant(tenantId) {
+      const result = await rows('select * from platform_api.scripts_of_tenant($1::uuid)', [
+        tenantId,
+      ]);
+      return result.map((r) => ({
+        key: r.key as string,
+        name: r.name as string,
+        purpose: r.purpose as string,
+        roleKey: (r.role_key as string | null) ?? null,
+        hosts: (r.hosts as string[] | null) ?? [],
+        number: (r.number as number | null) ?? null,
+        approval: (r.approval as TenantScript['approval']) ?? null,
+        activatedAt: (r.activated_at as Date | null) ?? null,
+        killed: r.killed as boolean,
+        blocked: r.blocked as boolean,
+      }));
+    },
+    async oauth_state_put(stateHash, tenantId, connectionId, box) {
+      await rows(
+        'select platform_api.oauth_state_put($1::text, $2::uuid, $3::uuid, $4::text::jsonb)',
+        [stateHash, tenantId, connectionId, jsonText(box)],
+      );
+    },
+    async oauth_state_peek(stateHash) {
+      const r = await first('select * from platform_api.oauth_state_peek($1::text)', [stateHash]);
+      return r ? oauthStateOf(r) : null;
+    },
+    async oauth_state_take(stateHash) {
+      const r = await first('select * from platform_api.oauth_state_take($1::text)', [stateHash]);
+      return r ? oauthStateOf(r) : null;
+    },
+    async module_setting_presets_of(preset) {
+      const result = await rows('select * from platform_api.module_setting_presets_of($1::text)', [
+        preset,
+      ]);
+      return result.map((r) => ({
+        module: r.module as string,
+        key: r.key as string,
+        value: r.value as Json,
+      }));
+    },
+    async module_setting_preset_name(tenantId) {
+      const r = await first('select platform_api.module_setting_preset_name($1::uuid) as preset', [
+        tenantId,
+      ]);
+      return ((r as Row).preset as string | null) ?? null;
+    },
+    async schedule_route_claim(tenantId, kind, externalId, connectionId) {
+      await rows(
+        'select platform_api.schedule_route_claim($1::uuid, $2::text, $3::text, $4::uuid)',
+        [tenantId, kind, externalId, connectionId],
+      );
+    },
+    async schedule_route_release(tenantId, kind, externalId) {
+      const r = await first(
+        'select platform_api.schedule_route_release($1::uuid, $2::text, $3::text) as released',
+        [tenantId, kind, externalId],
+      );
+      return (r as Row).released as boolean;
+    },
+    async schedule_route_find(kind, externalId) {
+      const r = await first('select * from platform_api.schedule_route_find($1::text, $2::text)', [
+        kind,
+        externalId,
+      ]);
+      if (!r) return null;
+      return { tenantId: r.tenant_id as string, connectionId: r.connection_id as string };
+    },
     async email_send_find(providerId) {
       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);
       if (!r) return null;
@@ -504,6 +873,10 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         currency: r.currency as string,
         rate: r.rate as string,
       }));
+    },
+    async design_default() {
+      const r = await first('select platform_api.design_default() as pack');
+      return String((r as Row).pack);
     },
   };
 }

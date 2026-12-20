@@ -25,42 +25,73 @@ describe('the online steps of the rehearsal', () => {
     ]);
   });
 
-  it('requires both steps of the configuration storage, done, with no tenant failed or skipped', () => {
-    expect(REQUIRED_STEPS).toEqual(['0400_config_object_rows', '0401_config_overrides']);
-    expect(
-      onlineProblems([done(REQUIRED_STEPS[0] as string), done(REQUIRED_STEPS[1] as string)]),
-    ).toEqual([]);
+  it('requires the steps of this release (tracks T02B, T03 and T11A and the configuration storage), done, with no tenant failed or skipped', () => {
+    expect(REQUIRED_STEPS).toEqual([
+      '0250_records_split',
+      '0300_record_versions',
+      '0301_record_links',
+      '0400_config_object_rows',
+      '0401_config_overrides',
+      '1150_logs_switch',
+    ]);
+    expect(onlineProblems(REQUIRED_STEPS.map((id) => done(id)))).toEqual([]);
+    const t03 = [
+      done('0250_records_split'),
+      done('0300_record_versions'),
+      done('0301_record_links'),
+    ];
     expect(
       onlineProblems([
+        ...t03,
         done('0400_config_object_rows', { failed: [] }),
         done('0401_config_overrides', { failed: [], skipped: [] }),
+        done('1150_logs_switch', { v: 1, flippedAt: { main: null }, mismatched: 0 }),
       ]),
     ).toEqual([]);
-    expect(onlineProblems([done('0400_config_object_rows')])).toEqual([
+    expect(onlineProblems([...t03, done('0400_config_object_rows')])).toEqual([
       '0401_config_overrides did not run',
+      '1150_logs_switch did not run',
     ]);
     expect(
       onlineProblems([
+        done('0400_config_object_rows'),
+        done('0401_config_overrides'),
+        done('1150_logs_switch'),
+      ]),
+    ).toEqual([
+      '0250_records_split did not run',
+      '0300_record_versions did not run',
+      '0301_record_links did not run',
+    ]);
+    expect(
+      onlineProblems([
+        ...t03,
         { id: '0400_config_object_rows', status: 'running', state: null },
         done('0401_config_overrides', {
           failed: [{ tenantId: 't1', reason: 'proof failed' }],
           skipped: [{ tenantId: 't2', reason: 'in storage 1' }],
         }),
+        { id: '1150_logs_switch', status: 'running', state: null },
       ]),
     ).toEqual([
       '0400_config_object_rows is running, not done',
       '0401_config_overrides: tenant t1 failed: proof failed',
       '0401_config_overrides: tenant t2 skipped: in storage 1',
+      '1150_logs_switch is running, not done',
     ]);
   });
 
   it('runs the steps of earlier releases before the load: every step before the first required one', () => {
     const files = [
       '0401_config_overrides',
+      '0301_record_links',
       '0002_search_index',
+      '0300_record_versions',
       '0400_config_object_rows',
       '0101_launch_record_index_fill',
+      '0250_records_split',
       '0500_later',
+      '1150_logs_switch',
     ];
     expect(earlierSteps(files)).toEqual(['0002_search_index', '0101_launch_record_index_fill']);
     expect(earlierSteps(['0400_config_object_rows', '0401_config_overrides'])).toEqual([]);

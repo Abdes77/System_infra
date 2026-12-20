@@ -1,0 +1,171 @@
+diff --git a/e2e/blocks-board.spec.ts b/e2e/blocks-board.spec.ts
+index 1d6f6ad..1b106a2 100644
+--- a/e2e/blocks-board.spec.ts
++++ b/e2e/blocks-board.spec.ts
+@@ -71,9 +71,20 @@ test('board: a dragged card is in the new column, also after a reload', async ({
+ 
+   await page.goto(`http://${GALLERY}/p/${s.pageId}`);
+   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Board');
+-  await expect(board(page).locator('[data-slot="board-column"]')).toHaveCount(3);
++  // One column per status option. Items other specs made without a status (the "Create item"
++  // button of e2e/blocks-actions.spec.ts) add the column "No value" (`data-column-id=""`) when
++  // they are on the board's first page, so the status columns are counted without it.
++  await expect(
++    board(page).locator('[data-slot="board-column"]:not([data-column-id=""])'),
++  ).toHaveCount(3);
++  for (const option of ['draft', 'open', 'closed'])
++    await expect(column(page, option)).toHaveCount(1);
+   await expect(card(column(page, 'draft'), id)).toBeVisible();
+   await expect(column(page, 'draft').locator('[data-slot="board-column-total"]')).toBeVisible();
++  // The totals arrive after the cards and can move the cards: drag once none shows `…`.
++  await expect(
++    board(page).locator('[data-slot="board-column-total"]').filter({ hasText: '…' }),
++  ).toHaveCount(0);
+ 
+   await dragTo(page, card(column(page, 'draft'), id), column(page, 'open'));
+   await expect(card(column(page, 'open'), id)).toBeVisible();
+diff --git a/packages/builder/src/store.ts b/packages/builder/src/store.ts
+index 45bf548..aa1f551 100644
+--- a/packages/builder/src/store.ts
++++ b/packages/builder/src/store.ts
+@@ -135,7 +135,12 @@ export function useDraftStore(source: DraftSource): DraftStore {
+ 
+   const reload = useCallback(async () => {
+     try {
+-      adopt(await sourceRef.current.load());
++      const loaded = await sourceRef.current.load();
++      // A load that answers after a save is older than what the save returned (the draft's
++      // revision only grows): keeping it would make the next save stale, refused, and its edits
++      // dropped. React's development double mount starts two loads at once.
++      const held = stateRef.current;
++      if (!held || loaded.rev >= held.rev) adopt(loaded);
+       setStatus('ready');
+       setError(null);
+     } catch (e) {
+diff --git a/packages/builder/test/store/stale-load.test.tsx b/packages/builder/test/store/stale-load.test.tsx
+new file mode 100644
+index 0000000..7e0b476
+--- /dev/null
++++ b/packages/builder/test/store/stale-load.test.tsx
+@@ -0,0 +1,121 @@
++// A draft load that answers late must not take the store back to an older revision. In the
++// browser, React's development double mount loads the draft twice; when the second answer
++// arrives after a save, the store held the older revision, the next save was refused as stale
++// and the edit in it was dropped (e2e/builder-page.spec.ts lost the text of the new block).
++import type { PageBody } from '@erp/config';
++import { act } from 'react';
++import { afterEach, describe, expect, it } from 'vitest';
++import type { DraftSource, DraftState, DraftStore } from '../../src';
++import { useDraftStore } from '../../src';
++import { type Mounted, mount } from '../forms/helpers.tsx';
++import { memorySource, PAGE_ID } from '../puck/session.tsx';
++
++const page: PageBody = {
++  title: { en: 'Sample' },
++  params: [],
++  vars: [],
++  root: {
++    id: '0190f200-0000-7000-8000-0000000000b1',
++    type: 'text',
++    v: 1,
++    settings: { text: { en: 'Hello' } },
++  },
++};
++
++/** The memory source, with a way to hold a load: it reads the draft at once, answers later. */
++function heldSource() {
++  const inner = memorySource(page);
++  let hold = false;
++  const held: { answer: DraftState; release(): void }[] = [];
++  const source: DraftSource = {
++    ...inner,
++    async load() {
++      const answer = await inner.load();
++      if (!hold) return answer;
++      return new Promise<DraftState>((resolve) => {
++        held.push({ answer, release: () => resolve(answer) });
++      });
++    },
++  };
++  return {
++    inner,
++    source,
++    holdNextLoad() {
++      hold = true;
++    },
++    release() {
++      hold = false;
++      for (const h of held.splice(0)) h.release();
++    },
++  };
++}
++
++function Probe({ source, out }: { source: DraftSource; out: { store?: DraftStore } }) {
++  out.store = useDraftStore(source);
++  return null;
++}
++
++let view: Mounted | undefined;
++afterEach(() => {
++  view?.unmount();
++  view = undefined;
++});
++
++describe('draft store: a late load', () => {
++  it('keeps the newer revision a save returned, so the next save is not refused', async () => {
++    const s = heldSource();
++    const out: { store?: DraftStore } = {};
++    view = mount();
++    await view.render(<Probe source={s.source} out={out} />);
++    const store = () => out.store as DraftStore;
++    expect(store().state?.rev).toBe(0);
++
++    // A second load starts (as React's double mount does) and reads revision 0.
++    s.holdNextLoad();
++    let reloaded: Promise<void> | undefined;
++    act(() => {
++      reloaded = store().reload();
++    });
++
++    // A save goes out and comes back as revision 1.
++    act(() => store().editPage(PAGE_ID, (b) => ({ ...b, title: { en: 'One' } })));
++    await act(async () => {
++      await store().flush();
++    });
++    expect(store().state?.rev).toBe(1);
++
++    // The late load answers with revision 0.
++    s.release();
++    await act(async () => {
++      await reloaded;
++    });
++    expect(store().state?.rev).toBe(1);
++
++    // The next edit is saved, not refused and dropped.
++    act(() => store().editPage(PAGE_ID, (b) => ({ ...b, title: { en: 'Two' } })));
++    await act(async () => {
++      await store().flush();
++    });
++    expect(store().error).toBeNull();
++    expect(store().state?.rev).toBe(2);
++    expect(s.inner.stored().title).toEqual({ en: 'Two' });
++    expect(store().pages.find((p) => p.id === PAGE_ID)?.body.title).toEqual({ en: 'Two' });
++  });
++
++  it('still takes a newer revision from a load', async () => {
++    const s = heldSource();
++    const out: { store?: DraftStore } = {};
++    view = mount();
++    await view.render(<Probe source={s.source} out={out} />);
++    const store = () => out.store as DraftStore;
++    // Another tab saves: the source is at revision 1, the store still at 0.
++    await s.inner.apply((await s.inner.load()) as DraftState, [
++      { op: 'update', id: PAGE_ID, body: { ...page, title: { en: 'Elsewhere' } } },
++    ]);
++    await act(async () => {
++      await store().reload();
++    });
++    expect(store().state?.rev).toBe(1);
++    expect(store().pages.find((p) => p.id === PAGE_ID)?.body.title).toEqual({ en: 'Elsewhere' });
++  });
++});

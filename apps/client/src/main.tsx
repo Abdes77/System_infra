@@ -6,6 +6,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { queryClient } from './api';
 import { preloadStartScreen, startDevice } from './device';
+import { learnHostKind } from './host';
 import { registerServiceWorker, watchChunkErrors } from './pwa';
 import { router } from './router';
 import { registry } from './views/shell';
@@ -17,10 +18,15 @@ if (!root) throw new Error('missing #root');
 // device copy seeds `me`, the configuration and the branding (never longer than its deadline), so
 // the router's loaders find them and ask nothing.
 // A start from the copy draws the stored page in its first render: the code of the page's blocks
-// is loaded before it (briefly bounded).
+// is loaded before it (briefly bounded). Before the device start, once per address, the kind of
+// the address (workspace or the shared one) is learned from the API where its first label does
+// not say it (test hosting, `learnHostKind`; briefly bounded too): `startDevice` reads it, so on
+// the shared address it must not start a workspace's device copy.
 const [i18n] = await Promise.all([
   initI18n({ lang: 'en' }),
-  startDevice().then(() => preloadStartScreen(registry)),
+  learnHostKind()
+    .then(() => startDevice())
+    .then(() => preloadStartScreen(registry)),
 ]);
 
 createRoot(root).render(

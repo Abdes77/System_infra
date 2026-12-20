@@ -305,6 +305,101 @@ describe('the resolved-configuration cache', () => {
   });
 });
 
+describe('views in the cached result (T09BS04, design part 9, 2.36)', () => {
+  // On the CRM template: a role of the tenant that reads deals without their amount, a view of the
+  // deals' titles and one of the sum of their amounts. The key (tenant, version, features, held
+  // roles) holds everything a view's keep rule reads.
+  const DEAL = id('102');
+  const TITLE = id('202');
+  const AMOUNT = id('203');
+  const HIDER = newId();
+  const TITLES = newId();
+  const AMOUNTS = newId();
+  const KEYED = ['core', 'views.core'];
+  const doc = {
+    schemaVersion: 2,
+    objects: [
+      {
+        id: HIDER,
+        kind: 'role',
+        key: 'x_hider',
+        rev: 1,
+        body: {
+          name: en('Hider'),
+          grants: {},
+          rules: { [DEAL]: { read: { allow: true }, fields: { [AMOUNT]: 'hidden' } } },
+        },
+      },
+      {
+        id: TITLES,
+        kind: 'view',
+        key: 'x_titles',
+        rev: 1,
+        body: {
+          name: en('Titles'),
+          typeId: DEAL,
+          sort: [{ field: TITLE, dir: 'asc' }],
+          columns: [TITLE, 'createdAt'],
+        },
+      },
+      {
+        id: AMOUNTS,
+        kind: 'view',
+        key: 'x_amounts',
+        rev: 1,
+        body: {
+          name: en('Amounts'),
+          typeId: DEAL,
+          measures: [{ fn: 'count' }, { fn: 'sum', field: AMOUNT }],
+        },
+      },
+    ],
+  } as unknown as ConfigDoc;
+  const [A1, A2, H1, H2] = [newId(), newId(), newId(), newId()];
+  const ids = (config: { views?: { id: string }[] }) => config.views?.map((v) => v.id);
+
+  it('two users with the same held roles and features share the views; views.core or a role changes them', async () => {
+    const t = await tenantWith(doc, PINS);
+    const table: Record<string, string[]> = {
+      [A1]: [ADMIN],
+      [A2]: [ADMIN],
+      [H1]: [HIDER],
+      [H2]: [HIDER],
+    };
+    const run = (user: string, features = KEYED) =>
+      loadAccess({ tenantId: t.tenantId, user: { id: user }, features, roles: rolesOf(table) });
+
+    const a1 = (await run(A1)).config;
+    expect(ids(a1)).toEqual([AMOUNTS, TITLES]);
+    expect((await run(A2)).config).toBe(a1);
+    expect(loaderStats()).toEqual({ resolved: 1, hits: 1 });
+
+    const h1 = (await run(H1)).config;
+    expect(ids(h1)).toEqual([TITLES]);
+    expect(text(h1.views)).not.toContain(AMOUNT);
+    expect((await run(H2)).config).toBe(h1);
+    expect(loaderStats()).toEqual({ resolved: 2, hits: 2 });
+
+    // views.core off: computed anew, and no view at all; on again: the kept result.
+    const off = (await run(A1, FEATURES)).config;
+    expect('views' in off).toBe(false);
+    expect(loaderStats()).toEqual({ resolved: 3, hits: 2 });
+    expect((await run(A1)).config).toBe(a1);
+    expect(loaderStats()).toEqual({ resolved: 3, hits: 3 });
+
+    // A2 now holds the hider role: the answer of that role set, never the admin's kept one.
+    table[A2] = [HIDER];
+    const moved = (await run(A2)).config;
+    expect(moved).toBe(h1);
+    expect(ids(moved)).toEqual([TITLES]);
+    expect(loaderStats()).toEqual({ resolved: 3, hits: 4 });
+    // Both roles: the amount is visible through the admin role, so both views.
+    table[A2] = [HIDER, ADMIN];
+    expect(ids((await run(A2)).config)).toEqual([AMOUNTS, TITLES]);
+    expect(loaderStats().resolved).toBe(4);
+  });
+});
+
 /** A document of `n` objects of the tenant's own: one record type, `roleCount` roles, pages. */
 function largeDoc(n: number, roleCount: number): { doc: ConfigDoc; roleIds: string[] } {
   const typeId = newId();

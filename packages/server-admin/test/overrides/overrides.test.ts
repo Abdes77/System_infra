@@ -6,14 +6,19 @@
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { ROLES_PER_USER_KEY, rolesPerUserLimit } from '@erp/permissions';
+import { DEFAULT_WORKFLOW_LIMITS, workflowLimitsOf } from '@erp/server';
 import { testApp } from '@erp/server/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 import {
+  ADMIN_ROLE,
   auditRows,
   COMPANY,
   COMPANY_FIELDS,
   crmWorkspace,
+  ensureFeatures,
+  SALES_ROLE,
   staffAuditRows,
   unique,
   type Workspace,
@@ -66,6 +71,7 @@ let support: StaffTestSession;
 beforeAll(async () => {
   owner = await signInStaff('owner');
   support = await signInStaff('support');
+  await ensureFeatures('workflows.core');
 });
 
 const call = (name: string, input: unknown, as = owner) => staff.call(name, input, as.cookie);
@@ -216,6 +222,123 @@ describe('plan and limits', () => {
       expect((await call('overrides.setLimit', { tenantId: ws.tenantId, ...bad })).status).toBe(
         422,
       );
+    }
+  });
+
+  it('sets the four workflow limits, whose camelCase keys workflowLimitsOf then reads (T08ES02)', async () => {
+    const values = {
+      'workflows.runsPerMonth': 10_000,
+      'workflows.callsPerMonth': 9_000,
+      'workflows.emailsPerDay': 400,
+      'workflows.active': 75,
+    };
+    for (const [key, value] of Object.entries(values)) {
+      const set = await call('overrides.setLimit', { tenantId: ws.tenantId, key, value });
+      expect(set.status, JSON.stringify(set.data)).toBe(200);
+      expect((await get(ws.tenantId)).limits.find((l) => l.key === key)).toMatchObject({
+        override: value,
+        effective: value,
+      });
+    }
+    const runtime = await platformApi('admin').tenant_runtime(ws.tenantId);
+    expect(workflowLimitsOf(runtime?.limits ?? {})).toEqual({
+      runsPerMonth: 10_000,
+      callsPerMonth: 9_000,
+      emailsPerDay: 400,
+      active: 75,
+    });
+    for (const key of Object.keys(values)) {
+      expect(
+        (await call('overrides.setLimit', { tenantId: ws.tenantId, key, value: null })).status,
+      ).toBe(200);
+    }
+    const after = await platformApi('admin').tenant_runtime(ws.tenantId);
+    expect(workflowLimitsOf(after?.limits ?? {})).toEqual(DEFAULT_WORKFLOW_LIMITS);
+    // Still refused: an upper-case first letter (of the key or of a segment), a space, an empty
+    // segment, and a key over 64 characters.
+    for (const key of [
+      'Workflows.runsPerMonth',
+      'workflows.RunsPerMonth',
+      'workflows.runs PerMonth',
+      'workflows .runsPerMonth',
+      'workflows..runsPerMonth',
+      '.workflows',
+      'workflows.',
+      '',
+      `w${'a'.repeat(64)}`,
+    ]) {
+      const res = await call('overrides.setLimit', { tenantId: ws.tenantId, key, value: 1 });
+      expect(res.status, key).toBe(422);
+      expect(JSON.stringify(res.data), key).toContain('invalid_key');
+    }
+    // 64 characters is still allowed.
+    const longest = `w${'a'.repeat(63)}`;
+    expect(
+      (await call('overrides.setLimit', { tenantId: ws.tenantId, key: longest, value: 1 })).status,
+    ).toBe(200);
+    expect(
+      (await call('overrides.setLimit', { tenantId: ws.tenantId, key: longest, value: null }))
+        .status,
+    ).toBe(200);
+  });
+
+  it('sets a limit whose key has a capital letter: roles.perUser reaches members.setRoles (T12CS08)', async () => {
+    const key = ROLES_PER_USER_KEY;
+    // A tenant of its own: the plan of `ws` was changed above.
+    const ws = await crmWorkspace();
+    const setRoles = (roleIds: string[]) =>
+      client
+        .as(ws.session, ws.host)
+        .call('members.setRoles', { userId: ws.session.userId, roleIds });
+    // The default of 200 holds: two roles are accepted.
+    expect((await setRoles([ADMIN_ROLE, SALES_ROLE])).status).toBe(200);
+
+    const set = await call('overrides.setLimit', { tenantId: ws.tenantId, key, value: 1 });
+    expect(set.status, JSON.stringify(set.data)).toBe(200);
+    expect((await get(ws.tenantId)).limits.find((l) => l.key === key)).toMatchObject({
+      override: 1,
+      effective: 1,
+    });
+    const runtime = await platformApi('admin').tenant_runtime(ws.tenantId);
+    expect(rolesPerUserLimit(runtime?.limits)).toBe(1);
+    pastCache();
+    const refused = await setRoles([ADMIN_ROLE, SALES_ROLE]);
+    expect([refused.status, JSON.stringify(refused.data)]).toEqual([
+      422,
+      expect.stringContaining('out_of_range'),
+    ]);
+    expect((await setRoles([ADMIN_ROLE])).status).toBe(200);
+
+    // Removing the override puts the default back.
+    expect(
+      (await call('overrides.setLimit', { tenantId: ws.tenantId, key, value: null })).status,
+    ).toBe(200);
+    pastCache();
+    expect((await setRoles([ADMIN_ROLE, SALES_ROLE])).status).toBe(200);
+    expect((await setRoles([ADMIN_ROLE])).status).toBe(200);
+
+    // The other fair-use keys are written the same way.
+    for (const other of ['config.rolesPerItem', 'org.unitsPerUser', 'email.perDay']) {
+      const res = await call('overrides.setLimit', { tenantId: ws.tenantId, key: other, value: 9 });
+      expect([other, res.status]).toEqual([other, 200]);
+      expect(
+        (await call('overrides.setLimit', { tenantId: ws.tenantId, key: other, value: null }))
+          .status,
+      ).toBe(200);
+    }
+    for (const bad of [
+      'Roles.perUser',
+      'roles perUser',
+      'roles-perUser',
+      '.roles',
+      `a${'B'.repeat(64)}`,
+    ]) {
+      const res = await call('overrides.setLimit', { tenantId: ws.tenantId, key: bad, value: 1 });
+      expect([bad, res.status, JSON.stringify(res.data)]).toEqual([
+        bad,
+        422,
+        expect.stringContaining('invalid_key'),
+      ]);
     }
   });
 });
@@ -594,6 +717,63 @@ describe('the tenant configuration edited by staff', () => {
       expectedRev: (applied.data as { rev: number }).rev,
     });
     expect(discard.status, JSON.stringify(discard.data)).toBe(200);
+  });
+
+  it("judges a workflow by the tenant's own features, though staff hold every grant (part 8, 2.29)", async () => {
+    const workflow = (trigger: Record<string, unknown>) => {
+      const step = newId();
+      const objectId = newId();
+      return {
+        op: 'add' as const,
+        object: {
+          id: objectId,
+          kind: 'workflow' as const,
+          key: `x_staff_wf_${objectId.slice(-8)}`,
+          body: {
+            name: { en: 'W' },
+            enabled: true,
+            start: step,
+            trigger,
+            runAs: { kind: 'role', roleId: ADMIN_ROLE },
+            steps: [{ id: step, type: 'notify', to: { roles: [ADMIN_ROLE] }, title: { en: 'T' } }],
+          },
+        },
+      };
+    };
+    const record = { kind: 'record', typeId: COMPANY, on: ['created'] };
+    const schedule = { kind: 'schedule', every: 'hour', minute: 5, timeZone: 'UTC' };
+    const apply = async (ops: unknown[]) => {
+      const start = (await call('tenantConfig.draftGet', { tenantId: ws.tenantId })).data as {
+        draft: { rev: number };
+      };
+      return call('tenantConfig.draftApply', {
+        tenantId: ws.tenantId,
+        expectedRev: start.draft.rev,
+        ops,
+      });
+    };
+    const featureOffAt = (res: { status: number; data: unknown }, index: number) => {
+      expect(res.status, JSON.stringify(res.data)).toBe(422);
+      expect(res.data).toMatchObject({
+        data: { issues: [{ path: `ops.${index}`, code: 'feature_off' }] },
+      });
+    };
+    try {
+      // The plan holds no workflow key.
+      featureOffAt(await apply([field('x_staff_before_wf'), workflow(record)]), 1);
+      expect((await setFeature(ws.tenantId, 'workflows.core', true)).status).toBe(200);
+      // `workflows.core` alone: a schedule trigger still needs its own key.
+      featureOffAt(await apply([workflow(schedule)]), 0);
+      const applied = await apply([workflow(record)]);
+      expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+      const discard = await call('tenantConfig.draftDiscard', {
+        tenantId: ws.tenantId,
+        expectedRev: (applied.data as { rev: number }).rev,
+      });
+      expect(discard.status, JSON.stringify(discard.data)).toBe(200);
+    } finally {
+      await setFeature(ws.tenantId, 'workflows.core', null);
+    }
   });
 
   it('works for a tenant whose plan lacks the builder, and refuses a bad op and an unknown tenant', async () => {

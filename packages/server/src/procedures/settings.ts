@@ -1,0 +1,119 @@
+// `settings.module`: a workspace's module settings (track TSET, docs/design/part-37.md section 4;
+// autobuild/SPEC.md Q37.123, Q37.125). The request path has checked the feature key
+// `settings.module` and the grant `customize` before a handler runs. The tenant is the request's
+// (`t.db`, `t.actor`, the per-request reader of `moduleSettingsFor`), never the input's. The
+// request-facing checks of the owner's `viewForUser` and `updateForUser` (unknown setting, not
+// editable, invalid value, stale version) already live in the ported store and reader of
+// ../settings-module, so no code is copied here; the agency and client-portal rules do not apply.
+import { type Json, ValidationError } from '@erp/db';
+import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import {
+  moduleSettingsFor,
+  moduleSettingsRegistry,
+  resetTenantValue,
+  SettingConflictError,
+  SettingNotEditableError,
+  SettingNotFoundError,
+  setTenantValue,
+} from '../settings-module/index.ts';
+import { impl } from './base.ts';
+
+type Raise = Record<string, (options?: { data?: unknown }) => Error>;
+
+/** The contract's error for a refusal of the store or reader; anything else is thrown as it is. */
+function mapped(errors: unknown, error: unknown): unknown {
+  const raise = errors as Raise;
+  if (error instanceof SettingNotFoundError) return raise.NOT_FOUND?.() ?? error;
+  if (error instanceof SettingNotEditableError) return raise.FORBIDDEN?.() ?? error;
+  if (error instanceof SettingConflictError) {
+    return raise.CONFLICT?.({ data: { reason: error.reason } }) ?? error;
+  }
+  if (error instanceof ValidationError) {
+    return raise.VALIDATION?.({ data: { issues: error.issues } }) ?? error;
+  }
+  return error;
+}
+
+/** Runs a store call and answers its refusals with the contract's errors. */
+async function guarded<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    throw mapped(errors, error);
+  }
+}
+
+/** A field description as plain JSON (no `undefined` members). */
+const asJson = (value: unknown): Record<string, Json> =>
+  JSON.parse(JSON.stringify(value)) as Record<string, Json>;
+
+/** What `settings.module.get` answers for one module of the request's tenant. */
+async function viewOf(t: TenantContext, module: string) {
+  const reader = moduleSettingsFor(t);
+  // An unknown module is `SettingNotFoundError` here, before anything is read.
+  const view = await reader.view(module);
+  const resolved = await reader.resolve(module);
+  const declared = moduleSettingsRegistry().module(module);
+  if (declared === undefined) throw new SettingNotFoundError();
+  const entries = new Map(view.entries.map((entry) => [entry.key, entry]));
+  return {
+    module: declared.module,
+    hash: resolved.hash,
+    settings: declared.settings.map((declaration) => {
+      const entry = entries.get(declaration.key);
+      if (entry === undefined) throw new Error('module view without a declared setting');
+      return {
+        key: declaration.key,
+        labelKey: declaration.labelKey,
+        helpKey: declaration.helpKey,
+        field: asJson(declaration.field.description),
+        default: declaration.default,
+        scopes: [...declaration.scopes],
+        tenantEditable: declaration.tenantEditable,
+        value: entry.value,
+        source: entry.source,
+        inherited: entry.inherited,
+        tenant: entry.tenant,
+        tenantVersion: entry.tenantVersion,
+      };
+    }),
+    issues: view.issues.map((issue) => ({
+      layer: issue.layer,
+      key: issue.key,
+      reason: issue.reason,
+      codes: issue.problems.map((problem) => problem.code),
+    })),
+  };
+}
+
+export const settings = {
+  module: {
+    get: impl.settings.module.get.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, () => viewOf(t, input.module));
+    }),
+
+    set: impl.settings.module.set.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, () =>
+        setTenantValue(t.db, t.actor, {
+          module: input.module,
+          key: input.key,
+          value: input.value,
+          expectedVersion: input.expectedVersion,
+        }),
+      );
+    }),
+
+    reset: impl.settings.module.reset.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, () =>
+        resetTenantValue(t.db, t.actor, {
+          module: input.module,
+          key: input.key,
+          expectedVersion: input.expectedVersion,
+        }),
+      );
+    }),
+  },
+};

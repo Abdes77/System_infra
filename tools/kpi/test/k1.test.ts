@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { currentContracts } from '../../contract/current.mjs';
 import {
   casesOf,
   coverageOf,
@@ -16,11 +17,16 @@ import {
   measureK1,
 } from '../k1.mjs';
 import {
+  FAULT_TABLES,
   FAULT_VARIABLE,
+  layoutTable,
+  policyFaultProblems,
+  policyFaultSql,
   productSwitches,
   UNCOVERED_JOB,
   uncoveredJobProof,
 } from '../k1-selftest.mjs';
+import { repoRoot } from '../lib.mjs';
 
 const expected = { tables: ['records', 'files'], procedures: ['me.get', 'records.get'] };
 
@@ -209,6 +215,54 @@ describe('K1', () => {
     expect(all.procedures.length).toBeGreaterThan(0);
   }, 60_000);
 
+  it('expects every procedure of the portal contract by its path, besides the tenant procedures', async () => {
+    const all = await expectedCoverage();
+    const { tenant, portal } = await currentContracts(repoRoot);
+    const portalPaths = portal.procedures.map((p: { path: string }) => p.path);
+    expect(portalPaths).toEqual(expect.arrayContaining(['portal.me', 'portal.profileSet']));
+    expect(all.procedures).toEqual([
+      ...tenant.procedures.map((p: { path: string }) => p.path),
+      ...portalPaths,
+    ]);
+    // The four tables of the portal (T20A, migration 2000) are tenant tables K1 asks a case for.
+    expect(all.tables).toEqual(
+      expect.arrayContaining([
+        'portal_settings',
+        'portal_users',
+        'portal_codes',
+        'portal_sessions',
+      ]),
+    );
+  }, 60_000);
+
+  it('fails the reading for a portal procedure without a case "tenant procedure portal.<name>:" and names it', () => {
+    const withPortal = {
+      ...expected,
+      procedures: [...expected.procedures, 'portal.me', 'portal.profileSet'],
+    };
+    const covered = [
+      ...titles,
+      "tenant procedure portal.me: A's portal session on B's portal host 401",
+      // A title that names the procedure elsewhere is no case of it.
+      "tenant portal: portal.profileSet answers 401 with A's member cookie",
+    ];
+    const seen = { cases: covered.map((title) => ({ title, status: 'passed' })), failedFiles: [] };
+    const reading = k1Reading({ total: 44, passed: 44, failed: 0 }, seen, withPortal);
+    expect(reading.pass).toBe(false);
+    expect(reading.detail).toContain('tenant procedures covered 3 of 4');
+    expect(reading.detail).toContain('not covered: procedure portal.profileSet');
+    const all = [
+      ...seen.cases,
+      {
+        title: 'tenant procedure portal.profileSet: the valid call as A answers 200',
+        status: 'passed',
+      },
+    ];
+    expect(
+      k1Reading({ total: 44, passed: 44, failed: 0 }, { ...seen, cases: all }, withPortal),
+    ).toMatchObject({ value: 0, pass: true });
+  });
+
   it('passes only with no failed case, no failed file, 40 cases and full coverage', () => {
     const all = titles.map((title) => ({ title, status: 'passed' }));
     const seen = { cases: all, failedFiles: [] as string[] };
@@ -264,5 +318,40 @@ describe('K1', () => {
 
   it('finds no product switch in this repository', () => {
     expect(productSwitches()).toEqual([]);
+  });
+});
+
+describe('the policy fault of the K1 self-test', () => {
+  const split = {};
+  const legacy = { RECORDS_TEST_LAYOUT: 'legacy' };
+
+  it('hits the record table the suite uses in each layout, and the other one too', () => {
+    expect(layoutTable(split)).toBe('records_v2');
+    expect(layoutTable(legacy)).toBe('records');
+    expect(FAULT_TABLES).toEqual(['records_v2', 'records']);
+    for (const env of [split, legacy]) {
+      const sql = policyFaultSql(env);
+      for (const table of FAULT_TABLES) {
+        expect(sql).toContain(`drop policy tenant_isolation on tenant.${table};`);
+        expect(sql).toContain(`alter table tenant.${table} disable row level security;`);
+        expect(sql).toContain(`alter table tenant.${table} no force row level security;`);
+      }
+    }
+    expect(policyFaultSql(split)).toContain(`set value = 'split' where key = 'records'`);
+    expect(policyFaultSql(legacy)).toContain(`set value = 'legacy' where key = 'records'`);
+  });
+
+  it("asks for a red case of the layout's table, not only of the other one", () => {
+    const run = (failedTitles: string[]) => ({ red: failedTitles.length > 0, failedTitles });
+    const v2 = 'tenant table records_v2: with no tenant set, no row is reached';
+    const old = 'tenant table records: with no tenant set, no row is reached';
+    expect(policyFaultProblems(run([v2, old]), split)).toEqual([]);
+    expect(policyFaultProblems(run([old]), split)).toEqual([
+      "the policy fault was not caught on tenant.records_v2, the table the suite's tenants use",
+    ]);
+    expect(policyFaultProblems(run([old]), legacy)).toEqual([]);
+    expect(policyFaultProblems(run([v2]), legacy)).toHaveLength(1);
+    // A green run is reported by the harness as green; nothing more here.
+    expect(policyFaultProblems(run([]), split)).toEqual([]);
   });
 });

@@ -215,7 +215,12 @@ test('a chunk that cannot be loaded shows the prompt, and a block chunk its plac
   await builderPage.goto(`${HOME}/`);
   await builderPage.locator('[data-slot="user-menu"]').click();
   await builderPage.getByRole('menuitem', { name: 'Customize', exact: true }).click();
-  await expect(builderPage.getByRole('alert')).toContainText('A new version is available');
+  // Since TNAV2S02 the failed chunk also fails the route's load (its ErrorView is an alert too),
+  // so the assertion is scoped to the refresh prompt.
+  const prompt = builderPage.locator('[data-slot="refresh-prompt"]');
+  await expect(prompt).toBeVisible();
+  await expect(prompt).toHaveAttribute('role', 'alert');
+  await expect(prompt).toContainText('A new version is available');
   await second.close();
 });
 

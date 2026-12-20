@@ -11,7 +11,7 @@ import { processOutbox } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInbox } from '../../src/adapters/email.ts';
 import { type CronJob, outboxHandlers, outboxJob } from '../../src/cron.ts';
 import { cronRoute } from '../../src/routes/cron.ts';
@@ -20,6 +20,12 @@ import { tenantAdmins } from '../../src/tenant-admins.ts';
 import { testApp } from '../../src/testing.ts';
 import { cookieOf } from '../contract/support.ts';
 import { crmWorkspace, ROLE_IDS, type Workspace } from '../procedures/support.ts';
+
+// Undone after the last case, so the file can share its worker with other files
+// (UNDOABLE_REASONS of vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 const SECRET = 'staff-access-cron-secret';
@@ -135,7 +141,10 @@ describe('staff access email', () => {
       run: (tenantId, budget) =>
         tenantId === ws.tenantId ? real.run(tenantId, budget) : Promise.resolve(),
     };
-    const route = testApp({ routes: [cronRoute({ jobs: [job] })] });
+    // The drain of the job queue is off, as in every cron test but cron-drain-default.test.ts: it
+    // would run the due jobs of every test file before (up to DRAIN_BUDGET_MS, 12 s) and is not
+    // what this test is about.
+    const route = testApp({ routes: [cronRoute({ drain: false, jobs: [job] })] });
     const res = await route.fetch(
       new Request(`https://app.${process.env.APP_DOMAIN ?? 'erp.test'}/api/internal/cron`, {
         method: 'POST',

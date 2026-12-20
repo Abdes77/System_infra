@@ -368,67 +368,125 @@ describe('failures', () => {
     expect(await queue.failures.get(recent.id)).not.toBeNull();
     await expect(queue.failures.deleteOlderThan(0)).rejects.toThrow(TypeError);
   });
+
+  it('openCounts counts the open rows of the named tenants in one grouped query (T11DS02)', async () => {
+    const [a, b, none] = [newTenant(), newTenant(), newTenant()];
+    for (const row of [failure(a), failure(a), failure(a), failure(b)]) {
+      await queue.failures.add(row);
+    }
+    const done = failure(b);
+    await queue.failures.add(done);
+    await queue.failures.resolve(done.id, 'discarded', randomUUID());
+    const counts = await queue.failures.openCounts([a, b, none]);
+    expect(counts.total).toBe(4);
+    expect([...counts.byTenant].sort()).toEqual(
+      [
+        [a, 3],
+        [b, 1],
+      ].sort(),
+    );
+    // Only the named tenants: another tenant's open row is not counted.
+    expect(await queue.failures.openCounts([b])).toEqual({ total: 1, byTenant: new Map([[b, 1]]) });
+    expect(await queue.failures.openCounts([])).toEqual({ total: 0, byTenant: new Map() });
+    // Without names: every open row of the table, so at least these.
+    const all = await queue.failures.openCounts();
+    expect(all.total).toBeGreaterThanOrEqual(4);
+    expect(all.byTenant.get(a)).toBe(3);
+    await expect(queue.failures.openCounts(['x'])).rejects.toThrow(TypeError);
+  });
 });
+
+// `jobs.due` and `jobs.failures` are shared by every test file running at the same time: their
+// cleanups, dispatchers and `purgeTenant`, and the pruning of every new vitest run, delete pointers
+// and delete or resolve failures, so a count could go down between `before` and `after` (TFX2S01).
+// Connection `hold` keeps every row `before` counts until `after` is read. While `gate` holds a
+// SHARE lock on both tables, no transaction writes them (the ones in flight end first), so `hold`
+// locks each pointer (`for key share`: it is still claimed, never deleted) and each open failure
+// (`for share`: never resolved or deleted) without waiting, and `before` counts exactly those
+// rows. Rows written after `gate` commits may come and go; they were not counted.
+const LOCK_DUE = `select count(*)::int as n from (
+    select seq from jobs.due where $1::uuid is null or tenant_id = $1::uuid for key share) l`;
+const LOCK_OPEN_FAILURES = `select count(*)::int as n from (
+    select id from jobs.failures
+     where state = 'open' and ($1::uuid is null or tenant_id = $1::uuid) for share) l`;
 
 describe('stats', () => {
   it('has the shape of jobs.overview and counts a waiting job, an active job, a due pointer and an open failure', async () => {
-    const before = await queue.stats();
-    expect(before.queues.map((q) => q.name)).toEqual([
-      'interactive',
-      'automation',
-      'bulk',
-      'pdf',
-      'staff',
-      'dead',
-    ]);
+    await withConn('dispatch', 'tenant', async (hold) => {
+      await hold.query('begin');
+      try {
+        const before = await withConn('dispatch', 'tenant', async (gate) => {
+          await gate.query('begin');
+          await gate.query('lock table jobs.due, jobs.failures in share mode');
+          await hold.query(LOCK_DUE, [null]);
+          await hold.query(LOCK_OPEN_FAILURES, [null]);
+          const counted = await queue.stats();
+          await gate.query('commit');
+          return counted;
+        });
+        expect(before.queues.map((q) => q.name)).toEqual([
+          'interactive',
+          'automation',
+          'bulk',
+          'pdf',
+          'staff',
+          'dead',
+        ]);
 
-    const tenant = newTenant();
-    const data = (n: number): QueueJobData => ({
-      v: 1,
-      job: `t05.${RUN}`,
-      tenantId: tenant,
-      ref: randomUUID(),
-      n,
+        const tenant = newTenant();
+        const data = (n: number): QueueJobData => ({
+          v: 1,
+          job: `t05.${RUN}`,
+          tenantId: tenant,
+          ref: randomUUID(),
+          n,
+        });
+        const waiting = await queue.send('pdf', data(0));
+        const running = await queue.send('automation', data(1));
+        expect(waiting).not.toBeNull();
+        expect(running).not.toBeNull();
+        const claimed = await queue.fetch('automation');
+        expect(claimed.map((j) => j.id)).toEqual([running]);
+
+        dueTenants.push(tenant);
+        await withConn('dispatch', 'tenant', (c) =>
+          c.query(
+            "insert into jobs.due (tenant_id, outbox_id, topic, created_at) values ($1, $2, $3, now() - interval '2 minutes')",
+            [tenant, randomUUID(), `t05.${RUN}`],
+          ),
+        );
+        await queue.failures.add(failure(tenant));
+        // The case's own pointer and failure are kept too.
+        await hold.query(LOCK_DUE, [tenant]);
+        await hold.query(LOCK_OPEN_FAILURES, [tenant]);
+        const workerId = newWorkerId();
+        await queue.beat({ id: workerId, kind: 'worker', queues: ['pdf'], build: `b-${RUN}` });
+
+        const after = await queue.stats();
+        const q = (s: typeof after, name: string) => s.queues.find((x) => x.name === name);
+        expect(q(after, 'pdf')?.queued).toBe((q(before, 'pdf')?.queued ?? 0) + 1);
+        expect(q(after, 'pdf')?.active).toBe(q(before, 'pdf')?.active);
+        expect(q(after, 'automation')?.active).toBe((q(before, 'automation')?.active ?? 0) + 1);
+        expect(q(after, 'automation')?.queued).toBe(q(before, 'automation')?.queued);
+        expect(q(after, 'pdf')?.oldestQueuedSeconds).toBeGreaterThanOrEqual(0);
+        expect(after.due.count).toBeGreaterThanOrEqual(before.due.count + 1);
+        expect(after.due.oldestSeconds).toBeGreaterThanOrEqual(119);
+        expect(after.openFailures).toBeGreaterThanOrEqual(before.openFailures + 1);
+        const mine = after.workers.find((w) => w.id === workerId);
+        expect(mine).toMatchObject({ kind: 'worker', queues: ['pdf'], build: `b-${RUN}` });
+        expect(mine?.seenAt).toBeInstanceOf(Date);
+        expect(Object.keys(after).sort()).toEqual(['due', 'openFailures', 'queues', 'workers']);
+        expect(Object.keys(after.queues[0] ?? {}).sort()).toEqual([
+          'active',
+          'name',
+          'oldestQueuedSeconds',
+          'queued',
+        ]);
+        expect(Object.keys(after.due).sort()).toEqual(['count', 'oldestSeconds']);
+        expect(Object.keys(mine ?? {}).sort()).toEqual(['build', 'id', 'kind', 'queues', 'seenAt']);
+      } finally {
+        await hold.query('rollback');
+      }
     });
-    const waiting = await queue.send('pdf', data(0));
-    const running = await queue.send('automation', data(1));
-    expect(waiting).not.toBeNull();
-    expect(running).not.toBeNull();
-    const claimed = await queue.fetch('automation');
-    expect(claimed.map((j) => j.id)).toEqual([running]);
-
-    dueTenants.push(tenant);
-    await withConn('dispatch', 'tenant', (c) =>
-      c.query(
-        "insert into jobs.due (tenant_id, outbox_id, topic, created_at) values ($1, $2, $3, now() - interval '2 minutes')",
-        [tenant, randomUUID(), `t05.${RUN}`],
-      ),
-    );
-    await queue.failures.add(failure(tenant));
-    const workerId = newWorkerId();
-    await queue.beat({ id: workerId, kind: 'worker', queues: ['pdf'], build: `b-${RUN}` });
-
-    const after = await queue.stats();
-    const q = (s: typeof after, name: string) => s.queues.find((x) => x.name === name);
-    expect(q(after, 'pdf')?.queued).toBe((q(before, 'pdf')?.queued ?? 0) + 1);
-    expect(q(after, 'pdf')?.active).toBe(q(before, 'pdf')?.active);
-    expect(q(after, 'automation')?.active).toBe((q(before, 'automation')?.active ?? 0) + 1);
-    expect(q(after, 'automation')?.queued).toBe(q(before, 'automation')?.queued);
-    expect(q(after, 'pdf')?.oldestQueuedSeconds).toBeGreaterThanOrEqual(0);
-    expect(after.due.count).toBeGreaterThanOrEqual(before.due.count + 1);
-    expect(after.due.oldestSeconds).toBeGreaterThanOrEqual(119);
-    expect(after.openFailures).toBeGreaterThanOrEqual(before.openFailures + 1);
-    const mine = after.workers.find((w) => w.id === workerId);
-    expect(mine).toMatchObject({ kind: 'worker', queues: ['pdf'], build: `b-${RUN}` });
-    expect(mine?.seenAt).toBeInstanceOf(Date);
-    expect(Object.keys(after).sort()).toEqual(['due', 'openFailures', 'queues', 'workers']);
-    expect(Object.keys(after.queues[0] ?? {}).sort()).toEqual([
-      'active',
-      'name',
-      'oldestQueuedSeconds',
-      'queued',
-    ]);
-    expect(Object.keys(after.due).sort()).toEqual(['count', 'oldestSeconds']);
-    expect(Object.keys(mine ?? {}).sort()).toEqual(['build', 'id', 'kind', 'queues', 'seenAt']);
   });
 });

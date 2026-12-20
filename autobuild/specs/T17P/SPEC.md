@@ -8,6 +8,14 @@ sections 4.1, 9, 10); it holds the exact names and this spec points at them. Ste
 `T17PS09`. No migration, no online step. Branch `claude/final-build-t17p`. Needs: nothing; the track
 starts on `main` as it is.
 
+Re-cut of 9 December 2026 (country packs; `docs/design/part-17.md` section "Country packs re-cut (9
+December 2026)", U5): the Swedish purchase tax codes are no longer code of this package. They are data of
+the Sweden pack (T14S, `packs/se/tax.json`, codes with `purchaseKind`); `starter.ts`,
+`starterPurchaseCodes` and `STARTER_PURCHASE_CHECKED_ON` are not built. `determinePurchaseTax` and
+`calculatePurchase` take `PurchaseCode` values that the server builds from pack codes; their rules do not
+change. The constant `PURCHASE_KINDS` must equal the vocabulary of `@erp/country-packs` (checked by T17I,
+which needs both).
+
 Words: a *quantity* is a decimal with at most 6 digits after the point, held as a `BigInt` scaled by
 10^6 (the scale of part 16's `@erp/stock`). An *amount* is whole minor units of one currency as a
 `BigInt`. A *percentage* or *rate* is a decimal string with at most 4 digits after the point. An *order
@@ -55,14 +63,9 @@ rate of its own country's standard code of the same rate class.
   unit per line, at least 1, onto the domestic row with the largest VAT; `tax_mismatch` with the
   difference otherwise) and `allocate` (the difference to the target on the part with the largest
   absolute value, ties to the first).
-- **Q17.7 Payments, suggestions, starter codes.** `payables.ts` (`paymentStateOf`, `checkPayment` with
+- **Q17.7 Payments and suggestions.** `payables.ts` (`paymentStateOf`, `checkPayment` with
   `overpayment`, `refund_exceeds`, `amount_zero`, rule 6), `suggest.ts` (`suggestQuantity`, rule 7),
-  `starter.ts` (`starterPurchaseCodes`, `STARTER_PURCHASE_CHECKED_ON`, rule 8: the fourteen Swedish codes
-  with English and Swedish names written for this platform, the four standard codes for another EU
-  country, none outside the EU). The Swedish codes and names are written from memory: the step checks
-  Skatteverket's guidance on reverse charge when it can be reached, records the day in
-  `STARTER_PURCHASE_CHECKED_ON`, and otherwise keeps them and says so in its report (T17I writes the
-  `docs/HUMAN_TODO.md` line).
+  and no starter codes (rule 8 moved to the Sweden pack, T14S, re-cut of 9 December 2026).
 - **Q17.8 Proof.** `packages/purchasing/test/`: at least 90 fixed cases covering every rule and issue code
   of design 4.1, run in the `browser` project of `vitest.config.ts` and in a file marked
   `// @vitest-environment node`; 3,000 generated sequences (seeded, reproducible) of receipts, receipt
@@ -117,7 +120,7 @@ Tier and effort are suggestions. No step changes isolation, sign-in or permissio
 | T17PS02 | Arithmetic and line quantities | build | `math.ts`, `lines.ts` and their fixed cases (both environments). Proven by `pnpm test packages/purchasing` | opus, high | opus, high | Q17.2, Q17.3 |
 | T17PS03 | Matching and GRNI | build | `match.ts`, `grni.ts` and their fixed cases. Proven by `pnpm test packages/purchasing` | opus, high | opus, high | Q17.4, Q17.5 |
 | T17PS04 | Purchase VAT | build | `tax.ts`, `calculate.ts` and their fixed cases (each rule of D16, stated VAT within and beyond tolerance, allocation). Proven by `pnpm test packages/purchasing` | opus, high | opus, high | Q17.6 |
-| T17PS05 | Payments, suggestions, starter codes | build | `payables.ts`, `suggest.ts`, `starter.ts` and their cases; the check against Skatteverket's guidance when reachable. Proven by `pnpm test packages/purchasing` | sonnet, high | opus, medium | Q17.7 |
+| T17PS05 | Payments and suggestions | build | `payables.ts`, `suggest.ts` and their cases. Proven by `pnpm test packages/purchasing` | sonnet, high | opus, medium | Q17.7 |
 | T17PS06 | Generated cases | test | The reference with exact fractions and the 3,000 generated sequences (KP1). Proven by `pnpm test packages/purchasing` | opus, high | opus, high | Q17.8 |
 | T17PS07 | Harden | harden | Edge cases the reviews left open (zero received value, a credit back to 0, bounds); the public surface exported from `src/index.ts` only. Proven by `pnpm test packages/purchasing`, `pnpm verify` | opus, medium | opus, medium | Q17.1 to Q17.8 |
 | T17PS08 | Acceptance | accept | `pnpm accept:run --only verify,check:selftest --strict`; KP1 and `pnpm kpi:k6 --gate` in the report | sonnet, medium | none | all |

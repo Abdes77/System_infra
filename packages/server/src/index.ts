@@ -9,12 +9,39 @@ export {
   type StageInput,
   stageOf,
 } from './billing/grace.ts';
-export { createStripeClient, customerOfTenant, stripeClient } from './billing/index.ts';
+export {
+  type CancelOutcome,
+  cancelSubscription,
+  createStripeClient,
+  customerOfTenant,
+  stripeClient,
+} from './billing/index.ts';
 export { brandingOf, type TenantBranding } from './branding.ts';
 export {
+  DESIGN_PACKS_FEATURE,
+  type DesignModeChoice,
+  designChoiceOf,
+  designOf,
+  platformDesignPack,
+  tenantDesign,
+  tenantDesignPack,
+} from './design.ts';
+export {
+  adminHost,
   appDomain,
+  DEPLOY_MODE_INVALID,
+  deployMode,
+  deployModeProblem,
+  deployModeTest,
   domainSettingsProblem,
   domainSettingsResponse,
+  isPlatformHost,
+  isPlatformSubdomain,
+  PLATFORM_DOMAINS,
+  platformAppHost,
+  platformHosts,
+  resolveWorkspace,
+  staffSettingsRefusal,
   TENANT_DOMAIN_INVALID,
   tenantDomain,
 } from './domain.ts';
@@ -28,6 +55,7 @@ export type {
   UserInfo,
 } from './middleware/context.ts';
 export { tenantContext, tenantOf } from './middleware/context.ts';
+export { type ErrorReporter, reportError } from './middleware/report.ts';
 export { procedures } from './procedures/index.ts';
 export {
   ProvisionError,
@@ -37,6 +65,7 @@ export {
   provision,
 } from './provision.ts';
 export {
+  CRON_BUDGET_MS,
   type CronDrain,
   type CronDrainSummary,
   DRAIN_BUDGET_MS,
@@ -45,6 +74,45 @@ export {
 } from './routes/cron.ts';
 export type { RouteModule } from './routes/index.ts';
 export { routes } from './routes/index.ts';
+export {
+  createModuleSettingsReader,
+  type ModuleSettingsReader,
+  moduleSettingsFor,
+  moduleSettingsRegistry,
+  registerModuleSettings,
+  SettingConflictError,
+  SettingNotEditableError,
+  SettingNotFoundError,
+} from './settings-module/index.ts';
+export {
+  DEFAULT_WORKFLOW_LIMITS,
+  WORKFLOW_LIMIT_KEYS,
+  type WorkflowLimits,
+  workflowLimitsOf,
+} from './workflows/limits.ts';
+export {
+  conditionIssues,
+  entryIds,
+  hiddenFor,
+  hiddenNameIssues,
+  hiddenNames,
+  type PublishHolder,
+  readsEveryRecord,
+  roleDefOf,
+  roleDiffers,
+  type TriggerReadIssue,
+  type TriggerWriteIssue,
+  triggerReadIssues,
+  triggerWriteIssues,
+  WORKFLOWS_ACTIVE_KEY,
+  type WorkflowName,
+  type WorkflowRead,
+  type WorkflowWrite,
+  workflowNames,
+  workflowReads,
+  workflowsActiveOf,
+  workflowWrites,
+} from './workflows/publish-check.ts';
 
 /** The Stripe client of the product (`@erp/server-admin` uses this type: it has no `stripe` dependency). */
 export type StripeClient = ReturnType<typeof stripeClient>;

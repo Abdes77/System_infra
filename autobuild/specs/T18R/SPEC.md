@@ -4,7 +4,15 @@ Part 18 of `docs/plan/BUILD_ORDER.md`, work group M5 of `docs/plan/ROADMAP.md`: 
 balance sheet, income statement, account statement and journal of a legal entity, as procedures,
 blocks and template pages. The design is `docs/design/part-18.md` (D8 to D10, sections 4.4, 5, 9);
 it holds the exact names and this spec points at them. Step ids are `T18RS01` to `T18RS11`. No
-migration, no online step. Branch `claude/final-build-t18r`. Needs: T18L (the ledger core).
+migration, no online step. Branch `claude/final-build-t18r`. Needs: T18L (the ledger core, which brings T14K).
+
+Re-cut of 9 December 2026 (country packs; `docs/design/part-18.md` section "Country packs re-cut (9
+December 2026)", L2): statements read the entity's pack for the labels of report lines
+(`chart.reportLabels`, falling back to the labels of `REPORT_LINES`) and the layout of the income
+statement (`statementLayout`: `by_nature` as before; `by_function`, the US, also shows `gross_profit`);
+reports cover only accounts of the entity's pack (T18L Q18.36); an entity without a pack is refused
+`no_country_pack`. A fiscal year may start in any month (T14P `fiscalYearOf`, the entity's
+`fiscal_year_start_month`).
 
 Words: the *balances engine* sums monthly balances and serves full ledger readers only; the *records
 engine* sums lines through the person's own store (design D9, D10). A *fiscal year* runs twelve months
@@ -54,6 +62,10 @@ from the entity's start month.
   screens built later: Pages "Trial balance", "Balance sheet", "Income statement", "Journal
   report" in "Accounting"; `ledger.accountStatement` on the "Account" page; feature
   `ledger.reports`.
+- **Q18.71 Pack labels and layout.** `reports/statements.ts` takes labels and the layout from the
+  entity's pack; `ledger.reports.incomeStatement` answers `layout` and, for `by_function`, the
+  `gross_profit` subtotal; tests with the fixture packs `xa` (by nature) and `xu` (by function) and a
+  fiscal year from July.
 - **Q18.69 Isolation and permissions.** K1 case 9 and K2 case 6 of design section 5.
 - **Q18.70 Documents.** `docs/ARCHITECTURE.md` (ledger reports and the two engines), `docs/BLOCKS.md`,
   `docs/RUNBOOK.md` (`pnpm perf:ledger`), `docs/BUILD_REPORT.md`.
@@ -114,7 +126,7 @@ T18L's); T18RS07 is reviewed at `opus` `high` because it proves restricted reade
 | --- | --- | --- | --- | --- | --- | --- |
 | T18RS01 | Key and contract | build | `ledger.reports`; `ledger-reports.ts`, schemas, the member. Proven by `pnpm verify` | sonnet, high | opus, medium | Q18.60 |
 | T18RS02 | Trial balance | build | `trial-balance.ts`, `periods`, `trialBalance`, tests. Proven by `pnpm test packages/server/test/ledger/reports/trial-balance.test.ts` | opus, high | opus, high | Q18.61, Q18.64 |
-| T18RS03 | Statements | build | `statements.ts`, `balanceSheet`, `incomeStatement`, tests. Proven by `pnpm test packages/server/test/ledger/reports/statements.test.ts` | opus, high | opus, high | Q18.62, Q18.64 |
+| T18RS03 | Statements | build | `statements.ts`, `balanceSheet`, `incomeStatement` with the pack's labels and layout (Q18.71), tests. Proven by `pnpm test packages/server/test/ledger/reports/statements.test.ts` | opus, high | opus, high | Q18.62, Q18.64, Q18.71 |
 | T18RS04 | Account statement and journal | build | The two files and procedures, cursor tests. Proven by `pnpm test packages/server/test/ledger/reports/account-statement.test.ts` | opus, high | opus, medium | Q18.63 |
 | T18RS05 | Engines agree | test | `engines.test.ts` (KR2). Proven by the test | opus, high | opus, high | Q18.65 |
 | T18RS06 | Speed | build | `tools/perf/ledger.ts`, `perf:ledger`, the reading (KR1). Proven by `pnpm perf:ledger --gate` | opus, high | opus, medium | Q18.66 |

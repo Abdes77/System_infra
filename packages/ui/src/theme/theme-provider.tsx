@@ -1,5 +1,6 @@
 import { Direction } from 'radix-ui';
 import { createContext, type ReactNode, useContext, useLayoutEffect, useMemo } from 'react';
+import { type AppliedDesign, DEFAULT_APPLIED_DESIGN } from './design';
 
 export type ThemeColors = { primary?: string; accent?: string };
 export type Dir = 'ltr' | 'rtl';
@@ -46,11 +47,21 @@ export function themeVariables(colors: ThemeColors): Record<string, string> {
   return vars;
 }
 
-type ThemeValue = { colors: ThemeColors; lang: string; dir: Dir };
-const ThemeContext = createContext<ThemeValue>({ colors: {}, lang: 'en', dir: 'ltr' });
+type ThemeValue = { colors: ThemeColors; lang: string; dir: Dir; design: AppliedDesign };
+const ThemeContext = createContext<ThemeValue>({
+  colors: {},
+  lang: 'en',
+  dir: 'ltr',
+  design: DEFAULT_APPLIED_DESIGN,
+});
 
 export function useTheme(): ThemeValue {
   return useContext(ThemeContext);
+}
+
+/** The design applied by the nearest `ThemeProvider` (pack `default` in light mode outside one). */
+export function useDesign(): AppliedDesign {
+  return useContext(ThemeContext).design;
 }
 
 export type ThemeProviderProps = {
@@ -61,28 +72,63 @@ export type ThemeProviderProps = {
   dir?: Dir;
   /** Element that receives the attributes and variables; the document element by default. */
   root?: HTMLElement;
+  /**
+   * Design pack applied to the root (QDSN.4): `data-design`, dark mode and the pack's variables.
+   * The `colors` (the tenant's branding) are written after it and win. `DEFAULT_APPLIED_DESIGN`
+   * when absent, which leaves the page as the stylesheet draws it.
+   */
+  design?: AppliedDesign;
   children?: ReactNode;
 };
 
-export function ThemeProvider({ colors, lang, dir, root, children }: ThemeProviderProps) {
+export function ThemeProvider({
+  colors,
+  lang,
+  dir,
+  root,
+  design = DEFAULT_APPLIED_DESIGN,
+  children,
+}: ThemeProviderProps) {
   const activeDir = dir ?? directionOf(lang);
   const primary = colors?.primary;
   const accent = colors?.accent;
+  const { key, mode, variables, layout, sidebarVariant } = design;
+  // Depends on the design's fields and the identity of its variables, not on a new object each
+  // render; the element tree below is the same for every design, so a switch never remounts.
   const value = useMemo<ThemeValue>(
-    () => ({ colors: { primary, accent }, lang, dir: activeDir }),
-    [primary, accent, lang, activeDir],
+    () => ({
+      colors: { primary, accent },
+      lang,
+      dir: activeDir,
+      design: { key, mode, variables, layout, sidebarVariant },
+    }),
+    [primary, accent, lang, activeDir, key, mode, variables, layout, sidebarVariant],
   );
 
   useLayoutEffect(() => {
     const el = root ?? document.documentElement;
     el.setAttribute('dir', activeDir);
     el.setAttribute('lang', lang);
-    const vars = themeVariables({ primary, accent });
+  }, [root, activeDir, lang]);
+
+  useLayoutEffect(() => {
+    const el = root ?? document.documentElement;
+    el.setAttribute('data-design', key);
+    const dark = mode === 'dark';
+    // Only what this effect added is taken away again.
+    const addedClass = dark && !el.classList.contains('dark');
+    if (addedClass) el.classList.add('dark');
+    if (dark) el.style.colorScheme = 'dark';
+    // The branding is written last, so it wins over the pack's --primary, --accent and twins.
+    const vars = { ...variables, ...themeVariables({ primary, accent }) };
     for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
     return () => {
       for (const k of Object.keys(vars)) el.style.removeProperty(k);
+      if (dark) el.style.removeProperty('color-scheme');
+      if (addedClass) el.classList.remove('dark');
+      el.removeAttribute('data-design');
     };
-  }, [root, activeDir, lang, primary, accent]);
+  }, [root, key, mode, variables, primary, accent]);
 
   return (
     <ThemeContext.Provider value={value}>

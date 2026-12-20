@@ -1,0 +1,469 @@
+diff --git a/docs/contracts/configuration.md b/docs/contracts/configuration.md
+index 1893072..9a674e9 100644
+--- a/docs/contracts/configuration.md
++++ b/docs/contracts/configuration.md
+@@ -20,7 +20,7 @@ Every body has exactly the members listed; `?` marks an optional one, which is a
+ - **2.4** `nav_item` (R12): `{ label, order, icon?, parentId?, pageId?, roles? }`. `label` is `LocalizedText`; `order` a finite number; `icon` matches `^[a-z][a-z0-9-]{0,39}$`; `parentId` names the item it sits under (absent: top level of the sidebar); `pageId` names the page it opens, and an item without it is a *group*; an item with a page under an item with a page is a subpage. `roles` limits the item to these roles: 1 or more different role ids, at most as many as the fair-use limit `config.rolesPerItem` lets a tenant write (§6.7); absent means everyone.
+ - **2.5** `page` (R13, R40): `{ title, params, vars, root, roles?, feature? }`. `title` is `LocalizedText`. `params` (at most 20): `{ name, type, required? }`, the values a page is opened with, `page.<name>` in expressions. `vars` (at most 50): `{ name, type, initial? }`, the state of an open page, `vars.<name>` in expressions. `name` matches `^[A-Za-z][A-Za-z0-9_]{0,63}$` and is unique among the params, and among the vars, of the page; `type` is one of `PARAM_TYPES`: `text`, `number`, `boolean`, `date`, `id`; `required` is a boolean; `initial` is a value of the type (a string, a finite number, a boolean, a real `YYYY-MM-DD`, a lower-case UUID). `root` is a `BlockNode`. `roles` is as in §2.4. `feature` is a feature key (`^[a-z][a-z0-9_.]{0,39}$`), not checked against any list.
+ - **2.6** `BlockNode = { id, type, v, settings, on?, visibleWhen?, roles?, children?, slots? }`. This is the platform's own page format; no editor library's format is ever stored (R39), an editor converts to and from it. `id` is unique within the page; `type` matches `^[a-z][A-Za-z0-9_.-]{0,63}$` and is checked against no registry, so a new block type needs no change here (R40); `v` is a positive integer, the version of the block type the settings were written for. `settings` is a JSON object and **opaque**: `@erp/config` stores it and hands it on exactly as it is and never reads, compares by meaning, validates or migrates it (the block's own `migrate` does). `on` maps an event name (`^[a-z][A-Za-z0-9]{0,39}$`) to an `Action`. `visibleWhen` is an expression that `parseExpr` accepts; nothing more of it is checked. `roles` (format 2) limits the node to these roles, a list as in §2.4; absent means everyone. `children` is `BlockNode[]`; `slots` maps a slot name (`^[a-z][A-Za-z0-9_-]{0,39}$`) to `BlockNode[]`; a node has one of the two or neither. A page has depth 12 at most (`PAGE_DEPTH_MAX`; `root` is depth 1); the number of its nodes is the fair-use limit `config.pageNodes` of §6.7, which no reader checks. Tabs are a container block whose active tab is a page variable; a drawer is a page opened with `openDrawer`.
+-- **2.7** `Action` binds an event to one of six actions (`ACTION_KINDS`, R40; `openModal` since format 2), each with exactly these members; an operand is that of records.md §4.2. A modal is a page opened with `openModal`:
++- **2.7** `Action` binds an event to one of seven actions (`ACTION_KINDS`, R40; `openModal` since format 2, `runWorkflow` since part 8), each with exactly these members; an operand is that of records.md §4.2. A modal is a page opened with `openModal`:
+ 
+   | `do` | Members |
+   | --- | --- |
+@@ -28,6 +28,7 @@ Every body has exactly the members listed; `?` marks an optional one, which is a
+   | `createRecord` | `typeId`, `values`: field id to operand |
+   | `updateRecord` | `typeId`, `id`: operand, `values`: field id to operand |
+   | `setVariable` | `name`: a variable of the same page, `value`: operand |
++  | `runWorkflow` | `workflowId` (a workflow), `recordId?`: operand |
+ 
+ - **2.8** `role`: `{ name, grants, rules, homePageId?, order? }`. `name` is `LocalizedText`; `grants` and `rules` are exactly those of permissions.md §1.2 to §1.5, and `{ id: <object id>, grants, rules }` is the `RoleDef` that `buildAccessPolicy` takes. Since format 2: `homePageId` names a page, the one the role's app opens on; `order` is a finite number, roles are listed by `order` (absent counts as 0), then id. The shape check that permissions.md §1.6 leaves to this contract: `grants` has only keys of `GRANT_KEYS` (the seven of permissions.md §1.2) with boolean values; `rules` has record type ids as keys and `TypeRule`s with only `read`, `create`, `update`, `delete` (`{ allow: boolean, when? }`, `when` accepted by `parseExpr`) and `fields` (field id to `hidden` or `readonly`).
+ - **2.9** `theme` (format 2): `{ appName?, shortName?, colors?, logoFileId?, icons? }`, the look of the tenant's app. `appName` has 1 to 60 characters, `shortName` 1 to 12; `colors` is `{ primary?, accent? }`, each value matching `^#[0-9a-f]{6}$`; `logoFileId` is a lower-case UUID (a file); `icons` is `{ s192, s512, maskable512? }`, each a lower-case UUID (a file). A stack has at most one live theme (§4.2).
+@@ -76,6 +77,7 @@ An issue is `ConfigIssue = { path, code, message? }`; tests and callers rely on
+   | `field.targetTypeId`, `record_type.labelFieldId` | checked by the schema rule of §4.2 |
+   | `nav_item.parentId` | a navigation item |
+   | `nav_item.pageId`; `pageId` of an `openPage`, `openDrawer` or `openModal` action anywhere in a page; `role.homePageId` | a page |
++  | `workflowId` of a `runWorkflow` action anywhere in a page | a workflow |
+   | `roles` of a navigation item, a page or a block node anywhere in a page | roles |
+   | `typeId` of a `createRecord` or `updateRecord` action | a record type |
+   | the keys of such an action's `values` | fields of that record type |
+diff --git a/packages/api-contract/src/schemas/config.ts b/packages/api-contract/src/schemas/config.ts
+index dfe368c..25fba0b 100644
+--- a/packages/api-contract/src/schemas/config.ts
++++ b/packages/api-contract/src/schemas/config.ts
+@@ -108,6 +108,11 @@ export const actionSchema = z.union([
+   }),
+   z.object({ do: z.literal('setVariable'), name: z.string(), value: operandSchema }),
+   z.object({ do: z.literal('openModal'), pageId: z.string(), params: operandMap.optional() }),
++  z.object({
++    do: z.literal('runWorkflow'),
++    workflowId: z.string(),
++    recordId: operandSchema.optional(),
++  }),
+ ]);
+ 
+ export const blockNodeSchema: z.ZodType<BlockNode, BlockNode> = z.lazy(() =>
+diff --git a/packages/builder/src/forms/ActionEditor.tsx b/packages/builder/src/forms/ActionEditor.tsx
+index 3c895b9..60fb42c 100644
+--- a/packages/builder/src/forms/ActionEditor.tsx
++++ b/packages/builder/src/forms/ActionEditor.tsx
+@@ -1,5 +1,6 @@
+-// The action editor: one of the six actions of `@erp/config` with its parameters. The values
+-// the action hands on are operands: a value, a page variable or a field of the event.
++// The action editor: one of the actions of `@erp/config` with its parameters (the list offers
++// six; `runWorkflow` joins it with the workflow editor, track T08D). The values the action hands
++// on are operands: a value, a page variable or a field of the event.
+ import type { Action } from '@erp/config';
+ import { useTranslation } from '@erp/i18n';
+ import type { Operand } from '@erp/records/expr';
+@@ -34,6 +35,8 @@ export function newAction(kind: Action['do']): Action {
+       return { do: 'updateRecord', typeId: '', id: emptyOperand(), values: {} };
+     case 'setVariable':
+       return { do: 'setVariable', name: '', value: emptyOperand() };
++    case 'runWorkflow':
++      return { do: 'runWorkflow', workflowId: '' };
+   }
+ }
+ 
+diff --git a/packages/config/src/contract.ts b/packages/config/src/contract.ts
+index b2f57ab..09c0763 100644
+--- a/packages/config/src/contract.ts
++++ b/packages/config/src/contract.ts
+@@ -143,9 +143,10 @@ export const ACTION_KINDS = [
+   'updateRecord',
+   'setVariable',
+   'openModal',
++  'runWorkflow',
+ ] as const;
+ export type ActionKind = (typeof ACTION_KINDS)[number];
+-/** What an event of a block does (R40): one of six, never code. */
++/** What an event of a block does (R40): one of seven, never code. */
+ export type Action =
+   | { do: 'openPage'; pageId: string; params?: Record<string, Operand> }
+   | { do: 'openDrawer'; pageId: string; params?: Record<string, Operand> }
+@@ -153,7 +154,9 @@ export type Action =
+   | { do: 'updateRecord'; typeId: string; id: Operand; values: Record<string, Operand> }
+   | { do: 'setVariable'; name: string; value: Operand }
+   /** Format 2: a page shown as a modal; the members of `openDrawer`. */
+-  | { do: 'openModal'; pageId: string; params?: Record<string, Operand> };
++  | { do: 'openModal'; pageId: string; params?: Record<string, Operand> }
++  /** Part 8: starts a workflow (the engine, track T08E, runs it); an older client ignores it. */
++  | { do: 'runWorkflow'; workflowId: string; recordId?: Operand };
+ 
+ export interface BlockNode {
+   /** Unique within the page. */
+diff --git a/packages/config/src/format/refs.ts b/packages/config/src/format/refs.ts
+index e7c3a59..3515e8a 100644
+--- a/packages/config/src/format/refs.ts
++++ b/packages/config/src/format/refs.ts
+@@ -50,6 +50,9 @@ function actionRefs(action: Action, refs: Ref[]): void {
+         refs.push({ id, kind: 'field', inType: action.typeId });
+       }
+       return;
++    case 'runWorkflow':
++      refs.push({ id: action.workflowId, kind: 'workflow' });
++      return;
+     case 'setVariable':
+       return;
+   }
+diff --git a/packages/config/src/format/schema.ts b/packages/config/src/format/schema.ts
+index 8e20a90..5bd9c67 100644
+--- a/packages/config/src/format/schema.ts
++++ b/packages/config/src/format/schema.ts
+@@ -62,7 +62,7 @@ export const operandSchema = z.union([
+ const paramKey = z.string().regex(NAME_PATTERN);
+ const operands = <K extends z.ZodType<string>>(keys: K) => z.record(keys, operandSchema);
+ 
+-/** One of the six actions; `setVariable` is checked against the page's variables elsewhere. */
++/** One of the seven actions; `setVariable` is checked against the page's variables elsewhere. */
+ export const actionSchema = z.discriminatedUnion('do', [
+   z.strictObject({
+     do: z.literal('openPage'),
+@@ -91,6 +91,11 @@ export const actionSchema = z.discriminatedUnion('do', [
+     pageId: idSchema,
+     params: operands(paramKey).optional(),
+   }),
++  z.strictObject({
++    do: z.literal('runWorkflow'),
++    workflowId: idSchema,
++    recordId: operandSchema.optional(),
++  }),
+ ]);
+ 
+ export const eventNameSchema = z.string().regex(EVENT_PATTERN);
+diff --git a/packages/config/test/workflow-action.test.ts b/packages/config/test/workflow-action.test.ts
+new file mode 100644
+index 0000000..5a5cc5b
+--- /dev/null
++++ b/packages/config/test/workflow-action.test.ts
+@@ -0,0 +1,155 @@
++// The action `runWorkflow` (T08CS02, design part 8, 2.23 and 4.3; configuration.md §2.7, §4.3): a
++// block of a page can name a workflow to start. The format checks its shape, `referencedIds` of
++// the page names the workflow, and a workflow that is not live is a `missing_ref`.
++import { describe, expect, it } from 'vitest';
++import {
++  ACTION_KINDS,
++  type Action,
++  type BlockNode,
++  type ConfigDoc,
++  ConfigFormatError,
++  type ConfigIssue,
++  type ConfigObject,
++  type ConfigStack,
++  parseConfigDoc,
++  referencedIds,
++  stackIssues,
++  type WorkflowBody,
++} from '../src/index.ts';
++
++const id = (n: number): string => `0190f108-0000-7000-8000-${String(n).padStart(12, '0')}`;
++const TEMPLATE = id(9000);
++const TYPE = id(1);
++const ROLE = id(21);
++const PAGE = id(301);
++const WORKFLOW = id(101);
++const STEP = id(201);
++const NODE = (n: number) => id(400 + n);
++
++const workflow = (objectId: string): ConfigObject => {
++  const body: WorkflowBody = {
++    name: { en: 'Alert' },
++    enabled: true,
++    trigger: { kind: 'record', typeId: TYPE, on: ['created'] },
++    runAs: { kind: 'trigger' },
++    start: STEP,
++    steps: [{ id: STEP, type: 'notify', to: { roles: [ROLE] }, title: { en: '{record}' } }],
++  };
++  return { id: objectId, kind: 'workflow', key: 'x_alert', rev: 1, body };
++};
++const button = (action: unknown): BlockNode => ({
++  id: NODE(1),
++  type: 'button',
++  v: 1,
++  settings: {},
++  on: { press: action as Action },
++});
++const page = (action: unknown, objectId = PAGE): ConfigObject => ({
++  id: objectId,
++  kind: 'page',
++  key: 'x_home',
++  rev: 1,
++  body: {
++    title: { en: 'Home' },
++    params: [],
++    vars: [],
++    root: { id: NODE(0), type: 'stack', v: 1, settings: {}, children: [button(action)] },
++  },
++});
++const docOf = (...objects: ConfigObject[]): ConfigDoc => ({ schemaVersion: 2, objects });
++const stackOf = (...tenant: ConfigObject[]): ConfigStack => ({
++  layers: [
++    {
++      templateId: TEMPLATE,
++      version: 1,
++      doc: docOf(
++        {
++          id: TYPE,
++          kind: 'record_type',
++          key: 'ticket',
++          rev: 1,
++          body: { name: { en: 'Ticket' }, pluralName: { en: 'Tickets' }, storage: 'json' },
++        },
++        {
++          id: ROLE,
++          kind: 'role',
++          key: 'agent',
++          rev: 1,
++          body: { name: { en: 'Agent' }, grants: {}, rules: {} },
++        },
++      ),
++    },
++  ],
++  doc: docOf(...tenant),
++});
++function formatIssues(doc: unknown): ConfigIssue[] {
++  try {
++    parseConfigDoc(doc);
++    return [];
++  } catch (error) {
++    if (error instanceof ConfigFormatError) return error.issues;
++    throw error;
++  }
++}
++
++describe('the action runWorkflow (§2.7, §4.3)', () => {
++  it('is the last of ACTION_KINDS', () => {
++    expect(ACTION_KINDS.at(-1)).toBe('runWorkflow');
++    expect(ACTION_KINDS).toHaveLength(7);
++  });
++
++  it.each([
++    ['a workflow id', { do: 'runWorkflow', workflowId: WORKFLOW }],
++    ['a field operand', { do: 'runWorkflow', workflowId: WORKFLOW, recordId: { field: 'id' } }],
++    ['a value operand', { do: 'runWorkflow', workflowId: WORKFLOW, recordId: { value: 'x' } }],
++    ['a page variable', { do: 'runWorkflow', workflowId: WORKFLOW, recordId: { var: 'page.r' } }],
++  ])('a page with %s parses, unchanged', (_what, action) => {
++    const doc = docOf(page(action));
++    const copy = structuredClone(doc);
++    expect(parseConfigDoc(doc)).toEqual(copy);
++    expect(doc).toEqual(copy);
++  });
++
++  it.each([
++    ['no workflowId', { do: 'runWorkflow' }],
++    ['a workflowId that is no id', { do: 'runWorkflow', workflowId: 'alert' }],
++    ['a workflowId that is no string', { do: 'runWorkflow', workflowId: 5 }],
++    ['an unknown member', { do: 'runWorkflow', workflowId: WORKFLOW, input: {} }],
++    ['a recordId that is no operand', { do: 'runWorkflow', workflowId: WORKFLOW, recordId: 'x' }],
++    ['a bad variable operand', { do: 'runWorkflow', workflowId: WORKFLOW, recordId: { var: 'x' } }],
++  ])('refuses %s as invalid_shape at the page', (_what, action) => {
++    const issues = formatIssues(docOf(page(action)));
++    expect(
++      issues.filter((i) => i.path === `objects.${PAGE}` && i.code === 'invalid_shape'),
++    ).toHaveLength(1);
++  });
++
++  it('the page names the workflow, each once', () => {
++    const object = page({ do: 'runWorkflow', workflowId: WORKFLOW });
++    expect(referencedIds(object)).toEqual([WORKFLOW]);
++    const twice = page({ do: 'runWorkflow', workflowId: WORKFLOW });
++    (twice.body as { root: BlockNode }).root.children?.push({
++      ...button({ do: 'runWorkflow', workflowId: WORKFLOW, recordId: { field: 'id' } }),
++      id: NODE(2),
++    });
++    expect(referencedIds(twice)).toEqual([WORKFLOW]);
++  });
++
++  it('a live workflow is no missing_ref; one that is not live is, at the page', () => {
++    const action = { do: 'runWorkflow', workflowId: WORKFLOW };
++    const ok = stackIssues(stackOf(page(action), workflow(WORKFLOW)));
++    expect(ok.filter((i) => i.code === 'missing_ref')).toEqual([]);
++
++    const missing = stackIssues(stackOf(page(action)));
++    expect(missing.filter((i) => i.code === 'missing_ref')).toEqual([
++      { path: `objects.${PAGE}`, code: 'missing_ref' },
++    ]);
++  });
++
++  it('an id of another kind is a missing_ref too', () => {
++    const issues = stackIssues(stackOf(page({ do: 'runWorkflow', workflowId: TYPE })));
++    expect(issues.filter((i) => i.code === 'missing_ref')).toEqual([
++      { path: `objects.${PAGE}`, code: 'missing_ref' },
++    ]);
++  });
++});
+diff --git a/packages/runtime/src/actions.ts b/packages/runtime/src/actions.ts
+index 72f553f..ecaa33c 100644
+--- a/packages/runtime/src/actions.ts
++++ b/packages/runtime/src/actions.ts
+@@ -1,5 +1,6 @@
+-// The six actions a block event can be bound to (configuration.md §2.7, R40): `openPage`,
+-// `openDrawer`, `openModal`, `createRecord`, `updateRecord`, `setVariable`. Operands resolve against the event
++// The seven actions a block event can be bound to (configuration.md §2.7, R40): `openPage`,
++// `openDrawer`, `openModal`, `createRecord`, `updateRecord`, `setVariable` and `runWorkflow`, which
++// this runtime ignores with a warning (the engine of part 8 starts workflows). Operands resolve against the event
+ // payload (`{ field: name }` reads the payload member `name`), the page parameters, the variables
+ // and the user (`{ var: … }`). Nothing else can be bound: any other action is ignored with a
+ // console warning.
+@@ -121,6 +122,8 @@ export async function runAction(
+       await env.changes.updateRecord(a.typeId, id, version, values);
+       return;
+     }
++    case 'runWorkflow':
++      return ignore(a, 'workflows start with the engine, which this client does not call yet');
+     case 'setVariable': {
+       if (typeof a.name !== 'string') return ignore(a, 'no variable name');
+       env.setVariable(a.name, resolveOperand(a.value, payload, scope));
+diff --git a/packages/runtime/test/render/actions.test.tsx b/packages/runtime/test/render/actions.test.tsx
+index 6948da5..98161f0 100644
+--- a/packages/runtime/test/render/actions.test.tsx
++++ b/packages/runtime/test/render/actions.test.tsx
+@@ -92,6 +92,11 @@ function actionPage() {
+           { mode: 'edit' },
+         ),
+         press('unknown', { do: 'runScript', code: 'alert(1)' }),
++        press(
++          'workflow',
++          { do: 'runWorkflow', workflowId: 'w1', recordId: { field: 'id' } },
++          { id: 'a' },
++        ),
+         press(
+           'modal',
+           {
+@@ -132,7 +137,7 @@ async function mount() {
+   return fake;
+ }
+ 
+-describe('the six actions', () => {
++describe('the seven actions', () => {
+   it('openPage goes to the page with its parameters from the payload, page and user', async () => {
+     await mount();
+     await click(button('openPage'));
+@@ -207,6 +212,22 @@ describe('the six actions', () => {
+     expect(fake.update).not.toHaveBeenCalled();
+   });
+ 
++  it('runWorkflow is ignored with a warning that workflows start with the engine', async () => {
++    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
++    const fake = await mount();
++    await click(button('workflow'));
++    expect(warn).toHaveBeenCalledTimes(1);
++    expect(warn).toHaveBeenCalledWith(expect.stringContaining('workflows start with the engine'), {
++      do: 'runWorkflow',
++      workflowId: 'w1',
++      recordId: { field: 'id' },
++    });
++    expect(app?.navigate).not.toHaveBeenCalled();
++    expect(fake.create).not.toHaveBeenCalled();
++    expect(fake.update).not.toHaveBeenCalled();
++    expect(scopeOf('s').vars).toEqual({ mode: 'view' });
++  });
++
+   it('openModal keeps the page and adds the modal with its parameters', async () => {
+     await mount();
+     await click(button('modal'));
+diff --git a/packages/server/test/procedures/config.test.ts b/packages/server/test/procedures/config.test.ts
+index e4f6295..80fe295 100644
+--- a/packages/server/test/procedures/config.test.ts
++++ b/packages/server/test/procedures/config.test.ts
+@@ -12,6 +12,7 @@ import {
+   crmWorkspace,
+   DEAL,
+   type Member,
++  ROLE_IDS,
+   type RoleName,
+   type Workspace,
+ } from './support.ts';
+@@ -149,6 +150,92 @@ describe('the preview of an open draft', () => {
+   });
+ });
+ 
++describe('a page with a runWorkflow action', () => {
++  const PAGE = newId();
++  const WORKFLOW = newId();
++  const BUTTON = newId();
++  const STEP = newId();
++  afterAll(async () => {
++    const draft = await getDraft(ws.db);
++    if (draft?.open) await discardDraft(ws.db, actor, { expectedRev: draft.rev });
++  });
++
++  it('is answered whole by config.resolved (the output schema accepts the action)', async () => {
++    const draft = await getDraft(ws.db);
++    const action = { do: 'runWorkflow', workflowId: WORKFLOW, recordId: { field: 'id' } };
++    await applyDraftOps(ws.db, actor, {
++      expectedRev: draft?.rev ?? 0,
++      ops: [
++        {
++          op: 'add',
++          object: {
++            id: WORKFLOW,
++            kind: 'workflow',
++            key: 'x_alert',
++            body: {
++              name: { en: 'Alert' },
++              enabled: true,
++              trigger: { kind: 'record', typeId: DEAL, on: ['created'] },
++              runAs: { kind: 'trigger' },
++              start: STEP,
++              steps: [
++                {
++                  id: STEP,
++                  type: 'notify',
++                  to: { roles: [ROLE_IDS.viewer] },
++                  title: { en: '{record}' },
++                },
++              ],
++            },
++          },
++        },
++        {
++          op: 'add',
++          object: {
++            id: PAGE,
++            kind: 'page',
++            key: 'x_run',
++            body: {
++              title: { en: 'Run' },
++              params: [],
++              vars: [],
++              root: {
++                id: newId(),
++                type: 'stack',
++                v: 1,
++                settings: {},
++                children: [
++                  { id: BUTTON, type: 'button', v: 1, settings: {}, on: { press: action } },
++                ],
++              },
++            },
++          },
++        },
++      ],
++    });
++    const res = await app.fetch(
++      new Request(`https://${ws.host}/api/rpc/config/resolved`, {
++        method: 'POST',
++        headers: {
++          origin: `https://${ws.host}`,
++          cookie: ws.members.admin.session.cookie,
++          'content-type': 'application/json',
++          'x-config-preview': '1',
++        },
++        body: JSON.stringify({ json: {} }),
++      }),
++    );
++    expect(res.status).toBe(200);
++    const body = (await res.json()) as {
++      json: {
++        config: { pages: { id: string; root: { children: { id: string; on: unknown }[] } }[] };
++      };
++    };
++    const page = body.json.config.pages.find((p) => p.id === PAGE);
++    expect(page?.root.children.find((c) => c.id === BUTTON)?.on).toEqual({ press: action });
++  });
++});
++
+ describe('a tenant without a configuration', () => {
+   it('answers with no record type, no grant and no role', async () => {
+     const email = `${unique('bare')}@example.test`;

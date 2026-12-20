@@ -20,6 +20,8 @@ export interface PrintEnv {
   t(key: string): string;
 }
 
+/** The most ids one `records.labels` call takes (records.md, `LABEL_IDS_MAX`). */
+const LABEL_BATCH = 200;
 const recordKey = (typeId: string, id: string) => `${typeId}/${id}`;
 
 /** A list need as the key its rows are found by: the query without `source` and `kind`. */
@@ -65,23 +67,38 @@ export async function loadPrintContext(env: PrintEnv): Promise<PrintContext> {
       if (row) rows.set(recordKey(n.typeId, n.id), row);
     }),
   ]);
-  // Reference fields print the label of the record they point to.
+  // Reference and multiReference fields print the labels of the records they point to.
   const wanted = new Map<string, Set<string>>();
   for (const row of rows.values()) {
     const type = env.recordTypes.find((x) => x.id === row.typeId);
     for (const f of type?.fields ?? []) {
       const v = row.values[f.id];
-      if (f.type === 'reference' && f.targetTypeId && typeof v === 'string') {
+      const ids =
+        f.type === 'reference' && typeof v === 'string'
+          ? [v]
+          : f.type === 'multiReference' && Array.isArray(v)
+            ? v.filter((x): x is string => typeof x === 'string')
+            : [];
+      if (f.targetTypeId && ids.length > 0) {
         const set = wanted.get(f.targetTypeId) ?? new Set<string>();
-        set.add(v);
+        for (const id of ids) set.add(id);
         wanted.set(f.targetTypeId, set);
       }
     }
   }
   const labels = new Map<string, string>();
+  // One call takes at most LABEL_IDS_MAX (200) ids; a multiReference alone may hold 100.
+  const batches = [...wanted].flatMap(([typeId, ids]) => {
+    const all = [...ids];
+    const out: { typeId: string; ids: string[] }[] = [];
+    for (let i = 0; i < all.length; i += LABEL_BATCH) {
+      out.push({ typeId, ids: all.slice(i, i + LABEL_BATCH) });
+    }
+    return out;
+  });
   await Promise.all(
-    [...wanted].map(async ([typeId, ids]) => {
-      const found = await env.api.records.labels({ typeId, ids: [...ids] });
+    batches.map(async ({ typeId, ids }) => {
+      const found = await env.api.records.labels({ typeId, ids });
       for (const [id, label] of Object.entries(found)) labels.set(recordKey(typeId, id), label);
     }),
   );

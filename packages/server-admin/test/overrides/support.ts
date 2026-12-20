@@ -11,9 +11,10 @@ import { seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs
 export const unique = (prefix: string): string =>
   `${prefix}${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
 
-/** The ids of the CRM template (`templates/crm`): the company type, its text fields and the admin role. */
+/** The ids of the CRM template (`templates/crm`): the company type, its text fields, the admin role and the sales role. */
 export const COMPANY = '0190f200-0000-7000-8000-000000000101';
 export const ADMIN_ROLE = '0190f200-0000-7000-8000-000000002001';
+export const SALES_ROLE = '0190f200-0000-7000-8000-000000002002';
 /** The text fields of a company. */
 export const COMPANY_FIELDS = {
   name: '0190f200-0000-7000-8000-000000011101',
@@ -30,6 +31,21 @@ export interface Workspace {
   db: TenantDb;
   email: string;
   session: TestSession;
+}
+
+/**
+ * Makes sure feature keys exist in `platform.features`, as `pnpm seed:platform` does, so
+ * `overrides.setFeature` may name them. A key that no test plan holds (`workflows.core`) has a row
+ * only when some file put it there first, and no file may count on another having run before it.
+ */
+export async function ensureFeatures(...keys: string[]): Promise<void> {
+  await withConn('migrator', 'platform', async (c) => {
+    for (const key of keys) {
+      await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
+        key,
+      ]);
+    }
+  });
 }
 
 /** A tenant provisioned on the seeded CRM template, with its admin signed in. */

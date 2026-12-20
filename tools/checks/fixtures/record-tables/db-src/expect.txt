@@ -1,0 +1,1 @@
+packages/db/src/z.ts:1: names records_v2 outside the record seam (use tableOf / indexTableOf of @erp/records)

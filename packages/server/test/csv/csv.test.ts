@@ -3,6 +3,7 @@
 
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { testRecordTable } from '@erp/records/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { IMPORT_MAX_ROWS, neutralise, parseCsv, restore } from '../../src/procedures/csv.ts';
 import { testApp } from '../../src/testing.ts';
@@ -92,7 +93,7 @@ async function counts(): Promise<{ deals: number; audit: Record<string, number> 
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
     const deals = await c.query(
-      `select count(*)::int as n from tenant.records where type_id = $1::uuid`,
+      `select count(*)::int as n from ${testRecordTable()} where type_id = $1::uuid`,
       [DEAL],
     );
     const audit = await c.query(

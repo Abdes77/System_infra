@@ -37,7 +37,10 @@ export default function FigureBlock({ id, settings, children }: BlockProps<Figur
   else if (totals.status === 'error') shown = [];
   else if (Array.isArray(value)) {
     shown = value.length === 0 ? ['—'] : value.map((m) => formatMoney(m, lang));
-  } else shown = [value === null || value === undefined ? '—' : num(value)];
+  } else if (value === null || value === undefined) shown = ['—'];
+  else if (totals.capped && settings.measure.fn === 'count') {
+    shown = [t('count.capped', { count: num(value) })];
+  } else shown = [num(value)];
 
   return (
     <section data-slot="figure-block" data-block-id={id} className="flex flex-col gap-1">

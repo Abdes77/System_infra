@@ -1,0 +1,230 @@
+{
+  "title": {
+    "en": "Record card",
+    "ar": "بطاقة السجل"
+  },
+  "root": {
+    "id": "n35",
+    "type": "print.document",
+    "v": 1,
+    "settings": {
+      "typeId": "c0ffee00-0000-4000-8000-000000000001",
+      "paper": "A4",
+      "orientation": "portrait",
+      "accent": "#1e5aa0"
+    },
+    "slots": {
+      "body": [
+        {
+          "id": "n12",
+          "type": "print.image",
+          "v": 1,
+          "settings": {
+            "source": {
+              "kind": "logo"
+            },
+            "widthMm": 24,
+            "align": "start"
+          }
+        },
+        {
+          "id": "n13",
+          "type": "print.text",
+          "v": 1,
+          "settings": {
+            "text": {
+              "en": "{= x_title }",
+              "ar": "{= x_title }"
+            },
+            "style": "title"
+          }
+        },
+        {
+          "id": "n14",
+          "type": "print.divider",
+          "v": 1,
+          "settings": {}
+        },
+        {
+          "id": "n31",
+          "type": "print.columns",
+          "v": 1,
+          "settings": {
+            "widths": [1, 1, 1]
+          },
+          "slots": {
+            "c1": [
+              {
+                "id": "n15",
+                "type": "print.field",
+                "v": 1,
+                "settings": {
+                  "fieldId": "c0ffee01-0000-4000-8000-000000000001"
+                }
+              },
+              {
+                "id": "n16",
+                "type": "print.field",
+                "v": 1,
+                "settings": {
+                  "fieldId": "c0ffee01-0000-4000-8000-000000000002"
+                }
+              },
+              {
+                "id": "n17",
+                "type": "print.field",
+                "v": 1,
+                "settings": {
+                  "fieldId": "c0ffee01-0000-4000-8000-000000000003"
+                }
+              },
+              {
+                "id": "n18",
+                "type": "print.field",
+                "v": 1,
+                "settings": {
+                  "fieldId": "c0ffee01-0000-4000-8000-000000000004"
+                }
+              },
+              {
+                "id": "n19",
+                "type": "print.field",
+                "v": 1,
+                "settings": {
+                  "fieldId": "c0ffee01-0000-4000-8000-000000000005"
+                }
+              }
+            ],
+            "c2": [
+              {
+                "id": "n20",
+                "type": "print.field",
+                "v": 1,
+                "settings": {
+                  "fieldId": "c0ffee01-0000-4000-8000-000000000006"
+                }
+              },
+              {
+                "id": "n21",
+                "type": "print.field",
+                "v": 1,
+                "settings": {
+                  "fieldId": "c0ffee01-0000-4000-8000-000000000007"
+                }
+              },
+              {
+                "id": "n22",
+                "type": "print.field",
+                "v": 1,
+                "settings": {
+                  "fieldId": "c0ffee01-0000-4000-8000-000000000008"
+                }
+              },
+              {
+                "id": "n23",
+                "type": "print.field",
+                "v": 1,
+                "settings": {
+                  "fieldId": "c0ffee01-0000-4000-8000-000000000009"
+                }
+              },
+              {
+                "id": "n24",
+                "type": "print.field",
+                "v": 1,
+                "settings": {
+                  "fieldId": "c0ffee01-0000-4000-8000-000000000010"
+                }
+              }
+            ],
+            "c3": [
+              {
+                "id": "n25",
+                "type": "print.field",
+                "v": 1,
+                "settings": {
+                  "fieldId": "c0ffee01-0000-4000-8000-000000000011"
+                }
+              },
+              {
+                "id": "n26",
+                "type": "print.field",
+                "v": 1,
+                "settings": {
+                  "fieldId": "c0ffee01-0000-4000-8000-000000000012"
+                }
+              },
+              {
+                "id": "n27",
+                "type": "print.field",
+                "v": 1,
+                "settings": {
+                  "fieldId": "c0ffee01-0000-4000-8000-000000000013"
+                }
+              },
+              {
+                "id": "n28",
+                "type": "print.field",
+                "v": 1,
+                "settings": {
+                  "fieldId": "c0ffee01-0000-4000-8000-000000000014"
+                }
+              },
+              {
+                "id": "n29",
+                "type": "print.field",
+                "v": 1,
+                "settings": {
+                  "fieldId": "c0ffee01-0000-4000-8000-000000000015"
+                }
+              },
+              {
+                "id": "n30",
+                "type": "print.field",
+                "v": 1,
+                "settings": {
+                  "fieldId": "c0ffee01-0000-4000-8000-000000000016"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "n32",
+          "type": "print.spacer",
+          "v": 1,
+          "settings": {
+            "mm": 8
+          }
+        },
+        {
+          "id": "n33",
+          "type": "print.divider",
+          "v": 1,
+          "settings": {}
+        },
+        {
+          "id": "n34",
+          "type": "print.text",
+          "v": 1,
+          "settings": {
+            "text": {
+              "en": "Printed from the record card sample.",
+              "ar": "طُبع من نموذج بطاقة السجل."
+            },
+            "style": "small",
+            "align": "center"
+          }
+        }
+      ],
+      "footer": [
+        {
+          "id": "n1",
+          "type": "print.pageNumber",
+          "v": 1,
+          "settings": {}
+        }
+      ]
+    }
+  }
+}

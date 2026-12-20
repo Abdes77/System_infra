@@ -23,7 +23,7 @@
 import { commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { FieldDef, RecordTypeDef, SchemaView } from './contract.ts';
-import { tableOf } from './store/get.ts';
+import { indexTableOf, tableOf } from './store/get.ts';
 import { INDEX_FIELD_TYPES, indexColumnOf, indexValueSql } from './store/index-entries.ts';
 
 /** Records per fill page. */
@@ -232,7 +232,9 @@ async function fillRange(
   field: FieldDef,
   after: string | null,
 ): Promise<PageResult> {
+  // Both tables are named here, inside the page's transaction, for the tenant's layout.
   const table = tableOf(type);
+  const index = indexTableOf();
   const value = indexValueSql(type, field);
   const column = indexColumnOf(field) as (typeof COLUMNS)[number];
   const base = [tx.tenantId, type.id, field.id, after];
@@ -256,7 +258,7 @@ async function fillRange(
   if (last === null) {
     // No live record after `fill_after`: entries left there belong to records that are gone.
     await tx.query(
-      `delete from tenant.record_index i
+      `delete from ${index} i
         where i.tenant_id = $1::uuid and i.type_id = $2::uuid and i.field_id = $3::uuid
           and ($4::uuid is null or i.record_id > $4::uuid) and ${unkept}`,
       base,
@@ -269,7 +271,7 @@ async function fillRange(
     return { count: 0, ready: true };
   }
   await tx.query(
-    `insert into tenant.record_index (tenant_id, type_id, record_id, field_id, ${column})
+    `insert into ${index} (tenant_id, type_id, record_id, field_id, ${column})
      select $1::uuid, $2::uuid, s.id, $3::uuid, s.v
        from (select r.id, ${value} as v from ${table} r
               where r.tenant_id = $1::uuid and r.type_id = $2::uuid and r.deleted_at is null
@@ -280,7 +282,7 @@ async function fillRange(
     [tx.tenantId, type.id, field.id, page.map((p) => p.id)],
   );
   await tx.query(
-    `delete from tenant.record_index i
+    `delete from ${index} i
       where i.tenant_id = $1::uuid and i.type_id = $2::uuid and i.field_id = $3::uuid
         and ($4::uuid is null or i.record_id > $4::uuid) and i.record_id <= $5::uuid
         and ${unkept}`,
