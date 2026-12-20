@@ -262,8 +262,6 @@ export async function closureMove(
 ): Promise<void> {
   await tx.query(
     `delete from tenant.org_unit_closure c
-      using (select array(select s.descendant_id from tenant.org_unit_closure s
-                           where s.tenant_id = $1::uuid and s.ancestor_id = $2::uuid) as ids) sub
       where c.tenant_id = $1::uuid
         and c.descendant_id = any (array(
               select s.descendant_id from tenant.org_unit_closure s
