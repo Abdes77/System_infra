@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-20T22:17:39Z",
+  "runner": "01Mqro971MqhCLrdtRk62Cnb",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "T15JS01",
+    "T15JS02",
+    "T15JS03",
+    "T15JS04",
+    "T15JS05",
+    "T15JS06",
+    "T15JS07",
+    "T15JS08"
+  ],
+  "watchdog": null
+}
