@@ -72,11 +72,11 @@ limit resets if reached." So nobody is asked anything; each decision gets one li
   green), and while `origin/claude/final-build-b` holds no unexpired `MERGE_LOCK`. If GitHub
   starts no jobs, the clean-copy gate of `autobuild/CHAIN.md` runs here instead. Never merge
   red, never weaken a check. After the merge answer the track "done".
-- **Next tracks.** At most five tracks run at once: the usage allowance is the limit, not the
-  number of places, and more sessions only leave more work half done at each stop. As places
-  free, start what can start, in this order: T14E, T14C, T15V; then T14F, T14S, T14U, T14K,
-  T14N, T15K, T15D as their needs merge. Tracks that need chain B's T12D (T15I, T18L and what
-  follows them) wait until `main` has it.
+- **Next tracks.** No limit on the number of tracks running (the person in the conversation, 20
+  December 2026: "run as many things as possible at once, its not your concern if it leaves
+  tracks unfinished"). Every track that can start is started at once, the moment its needs are
+  in `main`: T14F, T14S, T14U, T14K, T14N, T15K, T15D and the rest of parts 14 to 18. Tracks that
+  need chain B's T12D (T15I, T18L and what follows them) wait until `main` has it.
 - **The end.** When nothing runs and nothing can start, disable the check-in and tell the
   person in the conversation what is in `main`, what is not, and what waits on the other chains.
 
@@ -87,6 +87,8 @@ limit resets if reached." So nobody is asked anything; each decision gets one li
 - 20 December 2026: chain C opens and merges its own pull requests by the rule above; merging
   while chains A and B stand still (A since 18 December, B until 24 December 21:00 GMT) costs
   their tracks the fewest merge rounds.
+- 20 December 2026 (later): the limit of five running tracks, set by the chain session an hour
+  earlier, is withdrawn at the person's word; T14E, T14C and T15V start now.
 - 20 December 2026: T14E, T14C and T15V were paused on 9 December and are outside chain A's
   scope (OWNER line of 17 December 2026: accounting stays out, these three named), and all of the
   remaining accounting waits on them. Chain C continues them on copies, branches
