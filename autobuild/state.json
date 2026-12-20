@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-20T22:15:41Z",
+  "runner": "01Mqro95WG6mK6Q29cgAFhbb",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "T16VS01",
+    "T16VS02",
+    "T16VS03",
+    "T16VS04",
+    "T16VS04B",
+    "T16VS05",
+    "T16VS06",
+    "T16VS07",
+    "T16VS08"
+  ],
+  "watchdog": null
+}
