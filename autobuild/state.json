@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-20T22:15:41Z",
   "runner": "01Mqro95WG6mK6Q29cgAFhbb",
   "lean": true,
@@ -46,7 +46,8 @@
     "T16VS01b": {
       "status": "todo",
       "attempts": 0,
-      "rescue_child": true
+      "rescue_child": true,
+      "corrected": 1
     }
   },
   "known": [
@@ -69,5 +70,6 @@
     "summary": "The agent changed files it must not touch: autobuild/plan.json. They were restored. Do the work without editing them.",
     "log": null,
     "at": "2026-12-20T23:31:41Z"
-  }
+  },
+  "reason": "correcting the T16VS01b brief"
 }
