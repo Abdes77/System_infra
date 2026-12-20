@@ -5,12 +5,14 @@ export {
   type BlockBoundaryProps,
   BlockChunkError,
   BlockPlaceholder,
+  loadBlock,
   type PlaceholderReason,
   preloadBlock,
 } from './Boundary.tsx';
-export { knownSort } from './blocks/list/query.ts';
+export { andExpr, bindScope, knownSort } from './blocks/list/query.ts';
 export * from './contract.ts';
 export * from './fields/index.ts';
 export * from './hooks.ts';
 export * from './registry.ts';
 export { registerStandardBlocks } from './standard.ts';
+export * from './timeline-merge.ts';

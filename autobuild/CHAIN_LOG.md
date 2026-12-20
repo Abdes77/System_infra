@@ -142,3 +142,58 @@ recovery) and T07B (the formula language). Nothing is merged yet. The coordinati
 build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-09T14:15Z country packs re-cut (fc611c1b): +T14C T14S T14U T14K T15J T15P T15U T15N T15R T17N, T17V removed, accounting P2 steps 278 -> 368
 - 2026-12-09T14:16Z TOBS merged 2a59d62 (PR 28); main merged into claude/final-build
+- 2026-12-09T14:37Z T15X paused (waits for TAB1 ab.mjs fix, owner's conversation chose b); T14C started (session_016VpDmkhiRXic2JMWoRmMWJ); TAB1 fix agent working
+- 2026-12-09T16:11Z TAB1 merged 3648cd0 (PR 30); T15X told to resume; units.test.ts flake added to TFX1
+- 2026-12-09T19:21Z T07A merged 45a6628 (PR 31)
+- 2026-12-09T21:10Z accounting paused (owner): T14E T14C T15X T15V pause after current step; freed places stay empty until T03 merges, then T07C T07D T10A T12C, then T08E T10B T10D T12D; weekly rule kept (owner's conversation)
+- 2026-12-09T21:31Z T14E paused at T14ES07, 6/14, head 65ea11ea
+- 2026-12-09T21:35Z T15V paused at T15VS08, 7/10, head a128fb88
+- 2026-12-09T22:01Z T14C paused at T14CS06, 5/10, head 7ed1fa8f
+- 2026-12-09T23:14Z TFX1 merged 4401e5d (PR 32); TFX2 created (priority 1, approved)
+- 2026-12-09T23:15Z TFX2 started (session_016VpDmpDPTrdiuhBGoYeFcM)
+- 2026-12-10T01:44Z T08C merged 18191e2 (PR 33); T15X to merge main; K3 readiness check added to TFX2; no workflows.* key on before T08E
+- 2026-12-10T02:30Z T15X merged c7b9931 (PR 34)
+- 2026-12-10T06:22Z T03 merged 8f3c6e6 (PR 35)
+- 2026-12-10T06:23Z started T07C, T10A, T12C, T08E (priority 2, after T03); T07D waits for T02B
+- 2026-12-10T13:30Z TINB started (session_016VpDmk2Grp1JcSFiJThQwz); owner widened the customer-support port to separate modules
+- 2026-12-10T13:46Z part 37 modules added (TKNW..TWEM, 116 steps); TCH cut down; notes to T12I, T11F
+- 2026-12-10T15:57Z TRST1 designed (809df490, 13 steps, part 38); notes to T11F, T12I, TS6E; manifest rule in CHAIN.md
+- 2026-12-10T16:23Z TFX2 merged 22d72d2 (PR 36); TK3 approved (P1)
+- 2026-12-10T16:27Z TDEP added (P1, from the test deployment): next free place
+- 2026-12-10T19:48Z T02B merged a10c716 (PR 37); its 7 Fable-owed lines added to FABLE_OWED.md
+- 2026-12-10T21:46Z T07C merged 7159fa5 (PR 38)
+- 2026-12-11T00:49Z TK3 merged a0e1981 (PR 39); review test gaps added as T12D steps (QT12D-TK3.1-4) and a TS9B note
+- 2026-12-11T09:51Z TDEP merged fdcfdbe (PR 40)
+- 2026-12-11T10:31Z T10A merged 42269c6 (PR 41); HUMAN_TODO 11.TDEP-1 done (test deploy from committed build)
+- 2026-12-11T13:57Z T12C merged 70afa92 (PR 42); Fable-done line; TPERF approved (P1)
+- 2026-12-11T15:52Z TNAV merged 8952e69 (PR 43); TNAV2 approved (P1)
+- 2026-12-11T16:01Z owner: postpone until Tue 15 Dec 16:00 UTC; pausing TDSN, T07D, T08E, T10B
+- 2026-12-11T16:21Z TDSN paused at TDSNS08, 7/14, head 04fbaf7d
+- 2026-12-11T16:34Z T10B paused at T10BS03 review, 3/14, head 09e564bd
+- 2026-12-11T16:53Z T08E paused at T08ES16b review, 20/24, head d7f4b4c4
+- 2026-12-11T17:20Z T07D paused after T07DS12a, 14/20, head e7b86d0a; all four paused
+- 2026-12-11T19:18Z owner: finish the workflow too: T08E resumed
+- 2026-12-11T19:47Z TINB merged 9a88351 (PR 44); rule: no inbox.* key on before TINB2
+- 2026-12-12T01:17Z TFX3 merged a2e35ac (PR 45): calendar-dependent red main repaired
+- 2026-12-12T04:20Z TNAV2 merged 7eec602 (PR 48); QDSN.8 added to TDSN for its resume
+- 2026-12-12T05:22Z TRST1 merged f810617 (PR 47); restore-manifest rule now active (CHAIN.md)
+- 2026-12-12T06:27Z T08E merged 84f7ea7 (PR 46); trigger_user finding must close before workflows.* on
+- 2026-12-12T12:39Z TPERF merged 718ef6a (PR 49); all kept tracks merged; idle until Tue 15 Dec 16:00 UTC
+- 2026-12-14T08:16Z owner: finish calculated fields: T07D resumed
+- 2026-12-14T13:29Z TVSP started early (P1 repair: main verify over limit); T07D paused until TVSP merges
+- 2026-12-14T13:41Z owner: pause everything until Tue 15 Dec 16:00 UTC (TVSP pausing)
+- 2026-12-15T16:06Z reset: TVSP, TDSN, T10B resumed; TINB2, TINB3 started; part 37 modules held until TVSP lands (verify time blocks every gate)
+- 2026-12-15T16:53Z T10B paused again: verify 1,083 s > 1,000 s; waits for TVSP
+- 2026-12-15T17:22Z TINB2 paused at S01 gate (verify 1,350 s); waits for TVSP
+- 2026-12-15 17:35 UTC: TINB3 paused at TINB3S01 attempt 1 (verify 900 s gate; no limit raised); WIP patch saved; resumes after TVSP merges.
+- 2026-12-15 18:27 UTC: TDSN paused at TDSNS08 attempt 1 (verify 900 s gate; 7 of 15 done, head 6ed61eb4); resumes after TVSP merges. Only TVSP is running.
+- 2026-12-16 11:40 UTC: information from the owner's conversation "Leadrank automation integration": part 39 (lead finding, 17 tracks TLF*, 303 steps) designed in pull request 50 (documents only). Not in the 15 December scope; no track started; starts only if the owner adds it to the scope.
+- 2026-12-16 12:25 UTC: OWNER line (relayed): run as many tracks in parallel as possible after TVSP merges; max_running 14; 12 tracks to start/resume at TVSP merge.
+- 2026-12-16 12:24 UTC: TKNW2 need T13C dropped (owner's conversation): reuse existing model adapter (askModel); starts once TKNW merges.
+- 2026-12-17 10:12 UTC: TVSP opened pull request 51 (head c3918442; local verify 709 s on a fresh database); GitHub checks running.
+- 2026-12-17 10:30 UTC: OWNER line (relayed): chain B owns 41 tracks (state external, owner chain-b); none needed by this chain's scope.
+- 2026-12-17 10:36 UTC: OWNER (relayed): start part 37 modules before TVSP merges. Started TKNW, TSCH, TOAU, TINT, TEVL, TSET, TOBX (each pauses at its first verify gate if TVSP is not in main). Paused TDSN, T10B, T07D, TINB2, TINB3 have only gate work left (next action is a gate retry), so they stay paused until TVSP merges.
+- 2026-12-17 13:05 UTC: TVSP PR 51 ready (head a4125877, verify+e2e green); independent review OK TO MERGE (autobuild/merge-checks/TVSP.md); merge request sent. TKNW, TSCH, TOAU, TEVL, TOBX, TSET, TINT paused at first gate awaiting TVSP.
+- 2026-12-17 13:00 UTC: TVSP merged (3f8d8bec, PR 51). Resuming TDSN, T10B, T07D, TINB2, TINB3, TKNW, TSCH, TOAU, TINT, TEVL, TSET, TOBX. Open SHOULD for a later track: packages/server/test/security into the isolated test dirs.
+- 2026-12-17 13:45 UTC: OWNER (in this session): step-gate verify_timeout_s 900 -> 1,000 for every track plan; acceptance limit stays 1,000 s. Resuming TDSN; all running tracks told.
+- 2026-12-17 13:55 UTC: OWNER (approved in this session): scope adds scaling groups. 12 of 14 places used: starting TS7D and TS9M now; TS6A, TS7A, TS9A, TS10A start as places free.

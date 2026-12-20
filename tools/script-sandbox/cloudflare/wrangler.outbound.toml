@@ -1,0 +1,18 @@
+# The outbound Worker of the namespace `erp-scripts` (docs/design/part-19.md 2.5, 4.1 and section
+# 8; README.md in this folder). It is called only by the namespace, never from the internet.
+# Deploy (before the dispatch Worker):
+#   npx wrangler deploy --config tools/script-sandbox/cloudflare/wrangler.outbound.toml
+# Its parameter `apiHost` is declared on the dispatch Worker's namespace binding
+# (wrangler.dispatch.toml, `outbound.parameters`) and arrives here as `env.apiHost`.
+name = "erp-scripts-outbound"
+main = "outbound.mjs"
+account_id = "<account id>"
+# Equal to CLOUDFLARE_COMPATIBILITY_DATE of packages/script-sandbox/src/cloudflare.ts.
+compatibility_date = "2026-11-01"
+# No public address: only the dispatch namespace calls it.
+workers_dev = false
+# Workers Logs off (decision 018: the provider keeps no console output).
+logpush = false
+
+[observability]
+enabled = false

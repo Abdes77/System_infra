@@ -19,11 +19,25 @@ export interface SqlRunner {
 
 // ---------- tenant context (tenancy.md §4) ----------
 
+/**
+ * Where a tenant's records live (design part-02 2.15): `legacy` the old table, `copying` the old
+ * table while the online step copies it (changed ids are noted), `split` the new table.
+ */
+export type RecordStorage = 'legacy' | 'copying' | 'split';
+/** The storage state a tenant transaction read in its prologue (§4.1). */
+export interface TenantStorage {
+  readonly records: RecordStorage;
+}
+
 export interface TenantReadTx extends SqlRunner {
   readonly tenantId: string;
+  /** The tenant's storage state, read once at the start of the transaction. */
+  readonly storage: TenantStorage;
 }
 export interface TenantWriteTx extends SqlRunner {
   readonly tenantId: string;
+  /** The tenant's storage state, read after the shared lock of a write (§4.1). */
+  readonly storage: TenantStorage;
 }
 export interface TenantDb {
   readonly tenantId: string;
@@ -66,18 +80,99 @@ export interface TenantRuntime {
   locked: boolean;
 }
 /**
- * The non-payment stage of a tenant (`platform_api.billing_stage`, docs/design/part-01.md 2.5):
- * `ok` while nothing is overdue, `past_due` before `restrictedAt`, `restricted` (read-only) before
- * `shutAt`, then `shut`.
+ * The non-payment stage of a tenant (`platform_api.billing_stage`, docs/design/part-01.md 2.5,
+ * computed by `billing_state` since docs/design/part-06.md 2.13): `ok` while nothing is overdue,
+ * `past_due` before `restrictedAt`, `restricted` (read-only) before `shutAt`, then `shut`.
  */
 export const BILLING_STAGES = ['ok', 'past_due', 'restricted', 'shut'] as const;
 export type BillingStageName = (typeof BILLING_STAGES)[number];
 export interface BillingStage {
   stage: BillingStageName;
-  /** When the workspace becomes read-only; null while nothing is overdue. */
+  /**
+   * When the workspace becomes read-only; null while nothing is overdue and no card-less trial
+   * runs (for one, the end of the trial).
+   */
   restrictedAt: Date | null;
-  /** When the workspace shuts; null while nothing is overdue. */
+  /**
+   * When the workspace shuts; null while nothing is overdue and no card-less trial runs (for one,
+   * when it closes).
+   */
   shutAt: Date | null;
+}
+/**
+ * The billing state of a tenant (`platform_api.billing_state`, docs/design/part-06.md 2.13 and
+ * 3.3), computed from dates and rules on every read; `stage` is the `BillingStage` the request
+ * path follows. Only a card-less trial that ended unpaid is `closed` by the dates; a failed
+ * payment never is.
+ */
+export const BILLING_STATES = [
+  'trialing',
+  'active',
+  'past_due',
+  'restricted',
+  'shut',
+  'closed',
+] as const;
+export type BillingStateName = (typeof BILLING_STATES)[number];
+export interface BillingState {
+  state: BillingStateName;
+  stage: BillingStageName;
+  /** The end of a trial: the card-less trial's, or the trialing subscription's; else null. */
+  trialEndsAt: Date | null;
+  /** When the workspace becomes (or became) read-only; null with nothing overdue and no card-less trial. */
+  restrictedAt: Date | null;
+  /** When the workspace shuts; for a card-less trial the same as `closeAt`. */
+  shutAt: Date | null;
+  /** When a card-less trial that ended unpaid is closed; null otherwise. */
+  closeAt: Date | null;
+  /** The policy the tenant follows: its overrides', else its plan's, else `default`. */
+  policyKey: string;
+  /** Days after the start of an overdue payment on which a reminder is due. */
+  reminderDays: number[];
+  /** Feature keys that stay on in `restricted`; null means all of them. */
+  readonlyFeatures: string[] | null;
+  /** In state `trialing` with a trial offer: the offer's features that are off; else null. */
+  trialFeaturesOff: string[] | null;
+  /** In state `trialing` with a trial offer: the offer's limits; else null. */
+  trialLimits: Record<string, number> | null;
+}
+/** A tenant whose stored billing state `platform_api.billing_advance` moved. */
+export interface BillingAdvance {
+  tenantId: string;
+  fromState: BillingStateName;
+  toState: BillingStateName;
+}
+/**
+ * The kinds of billing notice (`platform_api.billing_notices_claim`, docs/design/part-06.md
+ * 3.3): a reminder of an overdue payment, a reminder before a trial ends, and the entry into
+ * `restricted`, `shut` or `closed`.
+ */
+export const BILLING_NOTICE_KINDS = [
+  'payment_failed',
+  'trial_ending',
+  'restricted',
+  'shut',
+  'closed',
+] as const;
+export type BillingNoticeKind = (typeof BILLING_NOTICE_KINDS)[number];
+/** A claimed billing notice: its tenant, its key (unique per tenant) and its kind. */
+export interface BillingNotice {
+  tenantId: string;
+  key: string;
+  kind: BillingNoticeKind;
+}
+/** An active public plan (`platform_api.plans_public`). */
+export interface PublicPlan {
+  key: string;
+  name: string;
+  /** A language map. */
+  description: Record<string, string>;
+  seatMin: number;
+  seatMax: number | null;
+  sort: number;
+  /** Feature keys of the plan, sorted. */
+  features: string[];
+  limits: Record<string, number>;
 }
 export interface TemplateVersion {
   templateId: string;
@@ -86,7 +181,8 @@ export interface TemplateVersion {
   doc: Json;
   publishedAt: Date;
 }
-export type SignupStatus = 'started' | 'paid' | 'provisioned';
+/** `trial`: a trial without card whose address was proven (`signup_mark_trial`, migration 0643). */
+export type SignupStatus = 'started' | 'paid' | 'trial' | 'provisioned';
 export interface SignupInput {
   id: string;
   email: string;
@@ -101,6 +197,14 @@ export interface Signup extends SignupInput {
   status: SignupStatus;
   tenantId: string | null;
   createdAt: Date;
+}
+/** The trial offer a signup gets (`platform_api.trial_offer_resolve`, docs/design/part-06.md 3.3). */
+export interface TrialOfferMatch {
+  id: string;
+  /** The trial's length in days (1 to 90). */
+  days: number;
+  /** True: a Stripe subscription with a trial period; false: a card-less trial (T06BS07b). */
+  cardRequired: boolean;
 }
 export interface HandoffTicket {
   id: string;
@@ -120,6 +224,52 @@ export interface HandoffStaff {
   staffId: string;
   staffName: string | null;
 }
+/**
+ * The sign-in a session or a hand-off carries (docs/design/part-05.md 2.9): how the person proved
+ * who they are, when, and the stay-signed-in choice.
+ */
+export interface SigninProof {
+  methods: string[];
+  authenticatedAt: Date;
+  remember: boolean;
+}
+/** What `signin_handoff_proof` reads; the three values are null on a row of `handoff_create`. */
+export interface HandoffProof {
+  methods: string[] | null;
+  authenticatedAt: Date | null;
+  remember: boolean | null;
+  expiresAt: Date;
+}
+/** A session as `signin_sessions_of_user` lists it: never its token. */
+export interface SigninSession {
+  id: string;
+  tenantId: string | null;
+  host: string | null;
+  userAgent: string | null;
+  createdAt: Date;
+  /** `created_at` for a session from before migration 0500. */
+  authenticatedAt: Date;
+  updatedAt: Date;
+  expiresAt: Date;
+  /** `['email-code']` for a session from before migration 0500. */
+  methods: string[];
+}
+/** The arguments of `signin_sessions_apply_policy`: a tenant's policy in seconds. */
+export interface SigninPolicyApply {
+  tenantId: string;
+  /** The first factors the policy accepts. */
+  methods: string[];
+  /** A second factor is required. */
+  secondFactor: boolean;
+  idleSeconds: number;
+  /** Null when "Stay signed in" is not offered. */
+  rememberIdleSeconds: number | null;
+  absoluteSeconds: number;
+  /** The caller's own session: never deleted. */
+  keepToken: string | null;
+  /** Count only; change nothing. */
+  dryRun: boolean;
+}
 export interface UsageItem {
   tenantId: string;
   /** `YYYY-MM-DD` (UTC). */
@@ -129,7 +279,12 @@ export interface UsageItem {
   /** True replaces the counter (daily gauges); otherwise the value is added. */
   set?: boolean;
 }
-export type FunnelEvent = 'signup_started' | 'payment_completed' | 'workspace_first_opened';
+export type FunnelEvent =
+  | 'signup_started'
+  | 'payment_completed'
+  | 'workspace_first_opened'
+  | 'trial_started'
+  | 'trial_refused';
 
 /** One method per function of schema `platform_api`, under the SQL name. */
 export interface PlatformApi {
@@ -137,6 +292,24 @@ export interface PlatformApi {
   tenant_runtime(tenantId: string): Promise<TenantRuntime | null>;
   /** The tenant's non-payment stage and its two dates; `TENANT_NOT_FOUND` for an unknown tenant. */
   billing_stage(tenantId: string): Promise<BillingStage>;
+  /**
+   * The tenant's billing state, its stage, dates and rules (docs/design/part-06.md 3.3);
+   * `TENANT_NOT_FOUND` for an unknown tenant.
+   */
+  billing_state(tenantId: string): Promise<BillingState>;
+  /** Sets the tenant's plan. `UNKNOWN_PLAN`, `TENANT_NOT_FOUND`. */
+  tenant_set_plan(tenantId: string, planKey: string): Promise<void>;
+  /** The active public plans, by `sort` then key. */
+  plans_public(): Promise<PublicPlan[]>;
+  /**
+   * Stores the computed billing state of at most `limit` tenants whose stored copy differs and
+   * closes a card-less trial that ended unpaid; answers what changed. `INVALID_LIMIT`.
+   */
+  billing_advance(limit: number): Promise<BillingAdvance[]>;
+  /** Claims at most `limit` due billing notices, each once (again after an hour, 3 times at most). `INVALID_LIMIT`. */
+  billing_notices_claim(limit: number): Promise<BillingNotice[]>;
+  /** Marks a claimed notice sent; a sent or unknown one stays as it is. */
+  billing_notice_sent(tenantId: string, key: string): Promise<void>;
   template_version(templateId: string, version: number): Promise<TemplateVersion | null>;
   latest_template(key: string): Promise<TemplateVersion | null>;
   signup_create(input: SignupInput): Promise<Signup>;
@@ -144,6 +317,28 @@ export interface PlatformApi {
   signup_create_staff(input: SignupInput): Promise<Signup>;
   signup_get(id: string): Promise<Signup | null>;
   signup_mark_paid(id: string): Promise<Signup>;
+  /**
+   * The first active offer with uses left for the plan: the campaign of `code` (null skips it),
+   * the prospect offer of `email`, the plan's offer. Null: no trial.
+   */
+  trial_offer_resolve(
+    planKey: string,
+    code: string | null,
+    email: string,
+  ): Promise<TrialOfferMatch | null>;
+  /**
+   * Stores the offer on a started signup after checking it again (active, in time, uses left,
+   * the signup's plan and, for a prospect offer, its address). `SIGNUP_NOT_FOUND`,
+   * `SIGNUP_NOT_STARTED`, `OFFER_NOT_VALID`.
+   */
+  signup_set_offer(signupId: string, offerId: string): Promise<Signup>;
+  /**
+   * Makes a started signup whose offer needs no card a `trial` (its address was proven): true
+   * once; false, the signup unchanged, when it is not started, its offer needs a card or is no
+   * longer active, in time or with uses left, the address had a card-less trial before (a
+   * prospect offer excepted), or 3 card-less trials came from `ipHash` in the last 24 hours.
+   */
+  signup_mark_trial(signupId: string, ipHash: string): Promise<boolean>;
   provision_tenant(
     signupId: string,
     tenantId: string,
@@ -157,6 +352,42 @@ export interface PlatformApi {
   handoff_redeem(tokenHash: string): Promise<Handoff | null>;
   /** The staff member of a `support` hand-off; null for a `self` one or an unknown id. */
   handoff_staff(handoffId: string): Promise<HandoffStaff | null>;
+  // The sign-in functions of migration 0501 (docs/design/part-05.md 3.2).
+  /**
+   * Extends the session of the token by its idle limit, never past its total limit, when less
+   * than 90 % of the idle limit is left; the first touch of a session from before migration 0500
+   * sets its total limit. The new expiry, or null when it did not move (unknown, expired or
+   * support session, more than 90 % left).
+   */
+  signin_session_touch(token: string): Promise<Date | null>;
+  /** Adds `passkey` to the session's methods when its user made a passkey in the last 5 minutes. */
+  signin_session_add_passkey(token: string): Promise<boolean>;
+  /** The user's unexpired sessions that are not support sessions, oldest first, at most 200. */
+  signin_sessions_of_user(userId: string): Promise<SigninSession[]>;
+  /** Ends that session when it is that user's and not a support session. */
+  signin_session_end_one(userId: string, sessionId: string): Promise<boolean>;
+  /** Ends the user's sessions but `keepToken`'s and the support sessions; the number ended. */
+  signin_sessions_end_others(userId: string, keepToken: string | null): Promise<number>;
+  /** As `signin_sessions_end_others`, only the sessions without passkey, totp or backup code. */
+  signin_sessions_end_weak(userId: string, keepToken: string | null): Promise<number>;
+  /** Ends the user's sessions of that tenant, support sessions excepted; the number ended. */
+  signin_sessions_end_in_tenant(userId: string, tenantId: string): Promise<number>;
+  /**
+   * Applies a tenant's new policy to its sessions: deletes those that no longer satisfy it or
+   * are past its limits, shortens the others (never lengthens). The number deleted, or that
+   * would be with `dryRun`. `SIGNIN_POLICY_INVALID`.
+   */
+  signin_sessions_apply_policy(input: SigninPolicyApply): Promise<number>;
+  /** As `handoff_create`, plus the sign-in the hand-off carries. `TENANT_NOT_FOUND`. */
+  signin_handoff_create(
+    userId: string,
+    tenantId: string,
+    proof: SigninProof,
+  ): Promise<HandoffTicket>;
+  /** The sign-in a hand-off carries; null for an unknown id. */
+  signin_handoff_proof(handoffId: string): Promise<HandoffProof | null>;
+  /** True when the tenant has a pending, unexpired invitation for the address (case ignored). */
+  signin_invitation_open(tenantId: string, email: string): Promise<boolean>;
   branding_set(tenantId: string, branding: Branding): Promise<void>;
   usage_add(batch: UsageItem[]): Promise<void>;
   funnel_track(
@@ -214,6 +445,11 @@ export interface PlatformApi {
    */
   fx_rates_on(provider: 'ecb', day: string): Promise<FxRateRow[]>;
   /**
+   * The platform's default design pack key (`platform.design_settings`), or `default` when none is
+   * stored (QDSN.3). The caller checks the key against the registry.
+   */
+  design_default(): Promise<string>;
+  /**
    * Adds a pending sending domain to an active tenant (`platform.email_domains`) and returns it.
    * `INVALID_DOMAIN` (not a lower-case DNS name), `DOMAIN_TAKEN` (a tenant, this one included,
    * holds it), `TOO_MANY_DOMAINS` (5 per tenant), `TENANT_NOT_FOUND`. The platform's own domains
@@ -249,6 +485,158 @@ export interface PlatformApi {
    * True only when this call paused it, so the caller alerts once.
    */
   email_tenant_pause(tenantId: string, reason: EmailPauseReason): Promise<boolean>;
+  /**
+   * Claims a provider's account id (`kind`, `externalId`) for the tenant's inbox channel. Held
+   * already by the same tenant and channel: nothing changes. `ROUTE_TAKEN` when another tenant,
+   * or another channel of this one, holds it; `TENANT_NOT_FOUND` for an unknown or closed tenant.
+   */
+  inbox_route_claim(
+    tenantId: string,
+    kind: string,
+    externalId: string,
+    channelId: string,
+  ): Promise<void>;
+  /** Releases the tenant's own route: true when it was there; another tenant's stays. */
+  inbox_route_release(tenantId: string, kind: string, externalId: string): Promise<boolean>;
+  /** The tenant and channel holding an account id; null for an unknown one. */
+  inbox_route_find(kind: string, externalId: string): Promise<InboxRouteTarget | null>;
+  /** The tenant's routes, by kind and account id (the reconcile job). */
+  inbox_routes_of(tenantId: string): Promise<InboxRoute[]>;
+  /**
+   * The script of the tenant with id `scriptId` (when not null) or key `key`, with what a run
+   * needs of its active version (docs/design/part-19.md 3.1); never its code. Another tenant's or
+   * an unknown script: null. The tenant id is trusted: the server passes the host's tenant.
+   */
+  script_run_target(
+    tenantId: string,
+    scriptId: string | null,
+    key: string | null,
+  ): Promise<ScriptRunTarget | null>;
+  /** The tenant's scripts that have or had an active version, by key; never their code. */
+  scripts_of_tenant(tenantId: string): Promise<TenantScript[]>;
+  /**
+   * Stores a new OAuth state of the tenant's connection: its SHA-256 (hex) and the sealed PKCE
+   * verifier. Removes the tenant's states older than 10 minutes first. `TENANT_NOT_FOUND` for an
+   * unknown or closed tenant, `OAUTH_STATE_LIMIT` when it holds 20 live states; a stored hash is
+   * never overwritten (the unique violation, 23505).
+   */
+  oauth_state_put(
+    stateHash: string,
+    tenantId: string,
+    connectionId: string,
+    box: JsonObject,
+  ): Promise<void>;
+  /**
+   * The state of that hash when it is less than 10 minutes old and its tenant active, else null.
+   * Consumes nothing.
+   */
+  oauth_state_peek(stateHash: string): Promise<OAuthState | null>;
+  /**
+   * Deletes the state of that hash and answers it when it was less than 10 minutes old and its
+   * tenant active, else null (an expired state is deleted all the same). Answers a state once.
+   */
+  oauth_state_take(stateHash: string): Promise<OAuthState | null>;
+  /**
+   * Every setting of one preset (`plan:<plan key>` or a named preset), ordered by module and key;
+   * an unknown preset has none. Presets are platform data of no tenant (track TSET).
+   */
+  module_setting_presets_of(preset: string): Promise<ModuleSettingPresetRow[]>;
+  /**
+   * The named preset staff assigned to the tenant (`tenant_overrides.setting_preset`); null when
+   * none, or for an unknown tenant. A plan's preset is never assigned: the caller builds
+   * `plan:<plan key>` from the tenant runtime.
+   */
+  module_setting_preset_name(tenantId: string): Promise<string | null>;
+  /**
+   * Claims a Calendly route key (`kind`, `externalId`) for the tenant's scheduling connection.
+   * Held already by the same tenant and connection: nothing changes. `ROUTE_TAKEN` when another
+   * tenant, or another connection of this one, holds it; `TENANT_NOT_FOUND` for an unknown or
+   * closed tenant.
+   */
+  schedule_route_claim(
+    tenantId: string,
+    kind: string,
+    externalId: string,
+    connectionId: string,
+  ): Promise<void>;
+  /** Releases the tenant's own route: true when it was there; another tenant's stays. */
+  schedule_route_release(tenantId: string, kind: string, externalId: string): Promise<boolean>;
+  /** The tenant and connection holding a route key; null for an unknown one. */
+  schedule_route_find(kind: string, externalId: string): Promise<ScheduleRouteTarget | null>;
+}
+
+/** A connection a script version may use, by key, with its host as of activation. */
+export interface ScriptConnection {
+  key: string;
+  host: string;
+}
+/**
+ * What `script_run_target` answers. The version members are those of the active version, null
+ * when the script has none; `deployedAs` is the sandbox name while a deployment of that version is
+ * live (`erp-s-<version id hex>`).
+ */
+export interface ScriptRunTarget {
+  scriptId: string;
+  key: string;
+  name: string;
+  versionId: string | null;
+  number: number | null;
+  deployedAs: string | null;
+  roleId: string | null;
+  roleKey: string | null;
+  roleHash: string | null;
+  connections: ScriptConnection[] | null;
+  limits: JsonObject | null;
+  /** The script was stopped (`killed_at` set). */
+  killed: boolean;
+  /** The tenant's scripts are switched off (`script_tenant_policy.blocked`). */
+  blocked: boolean;
+}
+/** A script of a tenant, as `scripts_of_tenant` lists it; version members of the active version. */
+export interface TenantScript {
+  key: string;
+  name: string;
+  purpose: string;
+  roleKey: string | null;
+  /** The hosts of the active version's connections; empty without an active version. */
+  hosts: string[];
+  number: number | null;
+  approval: 'second_staff' | 'step_up' | null;
+  activatedAt: Date | null;
+  killed: boolean;
+  blocked: boolean;
+}
+/** What `oauth_state_peek` and `oauth_state_take` answer: the verifier stays sealed. */
+export interface OAuthState {
+  tenantId: string;
+  connectionId: string;
+  codeVerifierBox: JsonObject;
+}
+
+/** One setting of a preset (`platform.module_setting_presets`), as `module_setting_presets_of` answers it. */
+export interface ModuleSettingPresetRow {
+  module: string;
+  key: string;
+  value: Json;
+}
+
+/** What `schedule_route_find` answers: the tenant and connection of a route key, nothing else. */
+export interface ScheduleRouteTarget {
+  tenantId: string;
+  connectionId: string;
+}
+
+/** What `inbox_route_find` answers: the tenant and channel of an account id, nothing else. */
+export interface InboxRouteTarget {
+  tenantId: string;
+  channelId: string;
+}
+/** A route of one tenant (`platform.inbox_routes`), as `inbox_routes_of` answers it. */
+export interface InboxRoute {
+  kind: string;
+  externalId: string;
+  channelId: string;
+  createdAt: Date;
 }
 
 /** A sending domain of a tenant (`platform.email_domains`). */
@@ -360,7 +748,12 @@ export type PlatformErrorCode =
   | 'INVALID_DOMAIN'
   | 'DOMAIN_TAKEN'
   | 'DOMAIN_NOT_FOUND'
-  | 'UNKNOWN_PROVIDER';
+  | 'UNKNOWN_PROVIDER'
+  | 'ROUTE_TAKEN'
+  | 'SIGNUP_NOT_STARTED'
+  | 'OFFER_NOT_VALID'
+  | 'SIGNIN_POLICY_INVALID'
+  | 'OAUTH_STATE_LIMIT';
 
 // ---------- write path (tenancy.md §5) ----------
 
@@ -374,6 +767,13 @@ export interface OutboxEvent {
   payload: Json;
   /** When the event is due; now when absent. Also the `run_at` of its pointer (§5.2). */
   availableAt?: Date;
+  /**
+   * A row of the change feed for a subject (tenancy §5.1): `subject` matches
+   * `^[a-z][a-z0-9_.]{0,39}$`; with `userId` (a UUID) the row is for that user only, else for
+   * every member. Written by `commitChange` only; anything else makes the change fail with
+   * `InvalidChangeError`.
+   */
+  feed?: { subject: string; userId?: string };
 }
 /** A pointer in `jobs.due` for an existing outbox row of the transaction's tenant (§5.1). */
 export interface DuePointer {
@@ -460,8 +860,18 @@ export interface OnlineStepContext {
    * tenant handle in that copy with `tenantDbFor(tenantId, 'migrator', ctx.env)`.
    */
   env: Record<string, string | undefined>;
-  /** Runs `fn` once per active tenant, in id order, resuming after the last finished one. */
-  forEachTenant(fn: (db: TenantDb, tenantId: string) => Promise<void>): Promise<void>;
+  /**
+   * Runs `fn` once per active tenant, in id order, resuming after the last finished one; with
+   * `{ all: true }` once per tenant of `platform.tenants` whatever its status.
+   */
+  forEachTenant(
+    fn: (db: TenantDb, tenantId: string) => Promise<void>,
+    options?: ForEachTenantOptions,
+  ): Promise<void>;
+}
+export interface ForEachTenantOptions {
+  /** Every tenant of `platform.tenants`, closed ones too, instead of the active ones (T02BS07). */
+  all?: boolean;
 }
 export interface OnlineStep {
   id: string;
@@ -481,6 +891,9 @@ export interface ValidationIssue {
   path: string;
   code: string;
   message?: string;
+  /** The rule of a record type that refused the save (`rule_failed`, `rule_error`; design
+   * part-07 2.24): the client shows the configuration's message of that rule. */
+  ruleId?: string;
 }
 export class ValidationError extends Error {
   readonly code = 'VALIDATION';

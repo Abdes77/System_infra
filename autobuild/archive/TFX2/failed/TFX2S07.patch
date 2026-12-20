@@ -1,0 +1,121 @@
+diff --git a/autobuild/PLAN_REVIEW.md b/autobuild/PLAN_REVIEW.md
+index a9ffb2b6..673f652e 100644
+--- a/autobuild/PLAN_REVIEW.md
++++ b/autobuild/PLAN_REVIEW.md
+@@ -80,3 +80,37 @@ load (`expected 16923 to be greater than or equal to 16925`): other files delete
+ - Validate: no errors; the one warning (no `harden` step) is answered above. With TFX2S07 of kind
+   `accept`, the earlier "last step is `docs`" warning no longer appears; M3 has two steps, so it
+   needs no `integrate` step.
++
++## Rescue of TFX2S07, 10 December 2026: TFX2S07a
++
++- What failed: TFX2S07 measured K3 on a ready index (list p95 44.8 ms, met; grouped total
++  1184.5 ms, missed against 1,000 ms; 813.2 ms at the plan commit), and its gate measured a second
++  time (1508.9 ms), so the committed reading differed from the documented one. Then
++  `node tools/checks/report.mjs` failed: `K3 verdict should be "missed" as in autobuild/kpi.json`,
++  because the first `K3` row of `docs/BUILD_REPORT.md` (line 55, track T01B's KPI table row) says
++  `pass`, and the brief forbade editing it. The check was right (the build report states each KPI
++  as last measured); the brief was wrong.
++- TFX2S07a replaces it (same milestone M3, `depends_on`, `covers`, `protect`, `skip_verify`; kind
++  `accept`; sonnet at high, no review, every item proven by a command). Changes to the brief: run
++  `tfx2-proof.mjs idle` first (no test, browser, KPI or proof process, no load lock) and measure
++  exactly once; the gate no longer runs `k3-accept`; the one K3 Verdict cell `report.mjs` compares
++  may change, to the verdict of `autobuild/kpi.json` (there is no write mode for it), with a
++  `- TFX2S07a:` line in `docs/DECISIONS.md`; TFX2S07's lines are re-applied from
++  `autobuild/failed/TFX2S07.patch`; the report names the track's product files and whether any is
++  on the K3 path, and the repair track `autobuild/FINDINGS.md` asks for when K3 misses on a ready
++  index.
++- `tfx2-proof.mjs`, additions only: `STEPS.TFX2S07a` (TFX2S07's paths); `idle`; `k3-once` (exactly
++  one `k3-accept` line since the last `autobuild: replan` commit, successful, the last of the log,
++  after an `idle: ok` line, its reading the start of `autobuild/kpi.json` K3's detail with the same
++  met/missed, and named in the TFX2 section); `k3-cell` (no removed line in the five shared
++  documents except the first `K3` row of the build report, changed in its Verdict column only, which
++  must equal `verdictOf` of `tools/checks/report.mjs`); `report TFX2S07a`. Two existing lines
++  changed: a comment above `k3-report` and the usage message. Nothing a done step runs changed
++  behaviour. The new checks were tried on a scratch clone: pass on the intended result; refuse two
++  runs, a run without `idle`, a changed Reading cell, a removed line, and a verdict that differs from
++  `autobuild/kpi.json`.
++- `docs/DECISIONS.md` keeps TFX2S07's `- TFX2S07:` line through the replan (`ab.mjs` does not park
++  that file), so the brief leaves it and the check reads it from the file, not the diff.
++- K3 in `plan.kpis` now names TFX2S07a and the single run.
++- Validate: no errors. Warnings answered: "brief is over 140 lines" (153): one task, the length is
++  the rescue context and the exact report lines; "no step of kind `harden`" as above.
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index 8ae570a3..80fddbc6 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -12,10 +12,10 @@
+     "detail": "6627 of 6627 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890)"
+   },
+   "K3": {
+-    "value": 30.9,
++    "value": 45.2,
+     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
+-    "pass": true,
+-    "detail": "list p95 30.9 ms, grouped total 813.2 ms (2000000 records, page 50; with the read condition; page 1 p95 30.9 ms; page 21 p95 25.1 ms; count and money sum by status 813.2 ms; count by month 719.1 ms)"
++    "pass": false,
++    "detail": "list p95 45.2 ms, grouped total 1508.9 ms (2000000 records, page 50; with the read condition; page 1 p95 41.6 ms; page 21 p95 45.2 ms; count and money sum by status 1508.9 ms; count by month 1303.8 ms)"
+   },
+   "K4": {
+     "value": 0,
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 2d98fbe7..2ea4a44a 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -2018,6 +2018,8 @@ The step tag of `pnpm kpi:k3` is `K3_STEP`, else the current step of `autobuild/
+ `manual`; a failed run adds the row "no reading: <reason>" and exits 1. Its data set is marked
+ `k3-volume-v2` (three indexed fields: `status`, `amount`, `day`).
+ 
++`tools/kpi/k3-ready.mjs` reads whether the K3 record index is ready (exit 0 ready, 1 not ready, 2 cannot check) and runs `psql` without a shell through `psql()` of `tools/db/lib.mjs`; run it before and after `pnpm kpi:k3` (track TFX2).
++
+ `KJ_STEP` labels the three rows of `pnpm kpi:jobs` (default T02AS18); `KJ_PROBE=unsafe` makes its
+ probe write the effect outside `ctx.commit`, which must show as double effects (no reading is
+ recorded in that run).
+diff --git a/docs/BUILD_REPORT.md b/docs/BUILD_REPORT.md
+index 89b3f07c..b80def15 100644
+--- a/docs/BUILD_REPORT.md
++++ b/docs/BUILD_REPORT.md
+@@ -1744,6 +1744,8 @@ Track TFX2 repaired the flaky tests that earlier closings had seen (`autobuild/S
+ | TFX2S03 | The formula corpus in the browser run: its wall-clock deadline made deterministic | done |
+ | TFX2S04 | Acceptance of track TFX2: verify, the browser suite, every 20-run proof under load, K1 and K2 | done |
+ | TFX2S05 | Documents: the track's section in the build report, decisions, owed reviews, test rules | done |
++| TFX2S06 | The K3 readiness check: a command of its own without su quoting, tested on the old command | done |
++| TFX2S07 | K3 acceptance on a ready record index, and its lines in the documents | done |
+ 
+ | Test | Cause | Repair | 20 runs in a row under load |
+ | --- | --- | --- | --- |
+@@ -1765,9 +1767,12 @@ Track TFX2 repaired the flaky tests that earlier closings had seen (`autobuild/S
+ | `node tools/checks/report.mjs` and `--extras` | exit 0, `report: ok`, 10 December 2026 |
+ | `node tools/checks/frozen.mjs --reviewed` | exit 0, 52 frozen files, 10 December 2026 |
+ | `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 10 December 2026 |
++| `node autobuild/steps/tfx2-proof.mjs k3-accept` | exit 0, K3: list p95 44.8 ms, grouped total 1184.5 ms, target missed (list p95 at most 300 ms met; grouped total at most 1,000 ms missed), against the start reading list p95 30.9 ms, grouped total 813.2 ms, on a ready index (3003 of 3003 index fields ready before and after), 10 December 2026 |
+ 
+ No check passed only on its rerun in the acceptance (`state.json` has no `flaky_checks` entry of a TFX2 step; `flaky --report` names 0 rerun passes). TFX2S03 reported that `pnpm verify` failed twice at `packages/db/test/reserved-subdomains.test.ts` (5 s timeout, tenants left in `erp_test` by load rounds) and passed after the local test database was recreated; that is a local database state, not a repaired test.
+ 
+ Not verified: GitHub's checks of the track's pull request (GitHub runs them on the pull request only); 20 runs in a row cannot rule out a flake rarer than about 1 in 20; `packages/server-admin/test/jobs.test.ts` (`jobs.overview`) was not reproduced, so it is not verified (its 100-run command is in the table); `search.test.ts` and `support-signin.test.ts` passed 100 natural runs under load and failed only with an inbox aid, so their natural failure was never seen and they are verified on the cause the aid showed.
+ 
+ Left to the chain session: every item under "For the chain session" of TFX2S01 to TFX2S04 and their reviews. About fifty test files build CRM workspaces through `crmWorkspace`; the `signInAs` repair covers them, but the files with two or more workspaces in one hook (`ai/ai.test.ts`, `csv/csv.test.ts`, `device/*.test.ts`, `domains/*.test.ts`, `procedures/connections.test.ts`, `email-senders.test.ts`, `email.test.ts` and more, listed in `autobuild/reports/TFX2S02.md`) are repaired through the helper, not proven one by one. While the `stats` case holds its SHARE lock (tens of ms) it briefly delays pointer inserts across the suite: a wait, not an error. `packages/formula/test/generated.test.ts` also meets `limit_time` on the wall clock (`DEADLINE_MS` 50 ms with `FORMULA_KPI=1`) and was not changed. The local `erp_test` accumulates tenants from load rounds, which slowed `reserved-subdomains.test.ts`; recreate it before a long run. Both sensitive-path steps (TFX2S01, TFX2S02) have their row in `autobuild/FABLE_OWED.md`. The `autobuild/FINDINGS.md` lines of these tests can be marked repaired (by the chain session, not here).
++
++QFX2.4 (added 10 December 2026): T08C's K3 readiness check ran `psql` through `su postgres -c` with escaped quotes inside `$( )`, so `su` stopped on `-d` unseen (stderr went to `/dev/null`) and a ready index read as not ready; tracks then wrote "K3 not measured". TFX2S06 repaired it with `tools/kpi/k3-ready.mjs` and its test, which failed on the old command (`su: invalid option -- 'd'`; `autobuild/reports/TFX2S06.md` and its review). The K3 reading taken on a ready index: list p95 44.8 ms, grouped total 1184.5 ms, target missed (grouped total over 1,000 ms), against the start reading list p95 30.9 ms, grouped total 813.2 ms; the gate measures once more, and its line goes to the same log and `autobuild/kpi.json`. Later plans check K3 with `node tools/kpi/k3-ready.mjs`.
+diff --git a/docs/HOWTO.md b/docs/HOWTO.md
+index 41e01fb5..b6f4a198 100644
+--- a/docs/HOWTO.md
++++ b/docs/HOWTO.md
+@@ -593,3 +593,7 @@ and so on.
+ - A walk over every active tenant of the shared database is narrowed to the file's own tenants (a mock of the tenant list that keeps the real query); never time such a walk against a fixed limit (track TFX2).
+ - A helper must not read what other files wrote: read only the inbox files written since your own send began (`readFakeInboxSince`), never the whole shared inbox (track TFX2).
+ - A deadline that decides a result is read through an injected clock (`EvalContext.clock`), never the wall clock of a busy machine (track TFX2).
++
++## Check that K3's record index is ready
++
++Run `node tools/kpi/k3-ready.mjs` before and after `pnpm kpi:k3` (exit 0 ready, 1 not ready, 2 cannot check; without 0 the reading is "not measured"), never `psql` in `su -c` inside `$( )` (track TFX2).
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index 209431a8..83f34aee 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -490,3 +490,5 @@ fails unless this table has a row for that KPI.
+ | 2026-12-09 | S083 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 30 ms, p95 786 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+ | 2026-12-09 | T07AS16 | KN1 | p95 22.2 ms over 10,000 notifications | target met (at most 50 ms); T07A inbox list; after merging main |
+ | 2026-12-09 | T07AS16 | KN2 | p95 +2.5 ms (on 17.5 ms, off 15.0 ms) over 10,000 notifications | target met (at most 5 ms more); T07A me.get unread; after merging main |
++| 2026-12-10 | TFX2S07 | K3 | list p95 44.8 ms; total 1184.5 ms | target missed; with the read condition; 2000000 records, page 50 |
++| 2026-12-10 | TFX2S07 | K3 | list p95 45.2 ms; total 1508.9 ms | target missed; with the read condition; 2000000 records, page 50 |

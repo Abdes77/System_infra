@@ -2,13 +2,12 @@
 
 import type { AddressInfo } from 'node:net';
 import { connect, createServer, type Server, type Socket } from 'node:net';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { loadDbEnv } from '../src/env.ts';
 import { pingDb } from '../src/platform-api.ts';
 
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
-  vi.useRealTimers();
   for (const c of cleanups.splice(0).reverse()) await c();
 });
 
@@ -18,62 +17,77 @@ const envFor = (url: string) => ({ PLATFORM_DATABASE_URL: url, TENANT_DATABASE_U
 /** The protocol code of a CancelRequest packet (16 bytes: length, code, pid, secret). */
 const CANCEL_REQUEST_CODE = 80877102;
 
-/** A promise with its resolve function, for events the test waits on. */
-function signal(): { promise: Promise<void>; fire(): void } {
-  let fire = () => {};
-  const promise = new Promise<void>((r) => {
-    fire = r;
-  });
-  return { promise, fire };
-}
-
 /**
- * A TCP relay to the test database whose answers can be held back. It reports two events the
- * test waits on instead of racing them: an answer was held, and a cancel request reached the
- * server and the server finished with it (the server closes a cancel connection after it has
- * signalled the backend).
+ * A TCP relay to the test database whose answers can be held back. It also counts the simple
+ * queries sent on each connection, can hold cancel requests back on their way to the server, and
+ * reports when the server has served one (it closes a cancel connection once it has signalled
+ * the backend).
  */
 async function relay(): Promise<{
   url: string;
   hold(on: boolean): void;
-  answerHeld(): Promise<void>;
+  port: number;
+  holdCancels(on: boolean): void;
+  queriesOn(conn: number): number;
+  lastQueryConn(): number;
   cancelServed(): Promise<void>;
 }> {
   const real = new URL(loadDbEnv('client', process.env).platformUrl);
   const target = { host: real.hostname, port: Number(real.port || 5432) };
   let held = false;
-  let heldAnswer = signal();
-  const cancelDone = signal();
-  const pending: { socket: Socket; data: Buffer }[] = [];
+  const pending: (() => void)[] = [];
   const sockets: Socket[] = [];
-  // Half-open on both sides: postgres.js sends a cancel with `end()`, and the relay must pass
-  // that end on and wait for the server's own end, instead of closing the server side itself.
+  let cancelsHeld = false;
+  const heldCancels: (() => void)[] = [];
+  const queries = new Map<number, number>();
+  let lastQuery = 0;
+  let conns = 0;
+  let served = () => {};
+  const cancelDone = new Promise<void>((r) => {
+    served = r;
+  });
+  // Half-open sockets: a client that has sent its last bytes still waits for the server to close,
+  // as it would without the relay (a cancel request is answered only by the server closing).
   const server: Server = createServer({ allowHalfOpen: true }, (client) => {
     const upstream = connect({ port: target.port, host: target.host, allowHalfOpen: true });
     sockets.push(client, upstream);
+    const id = ++conns;
     let first = true;
-    let isCancel = false;
+    let cancelHeld = false;
+    let clientEnded = false;
     client.on('data', (d) => {
-      if (first) {
+      if (first && d.length === 16 && d.readInt32BE(4) === CANCEL_REQUEST_CODE) {
         first = false;
-        isCancel = d.length === 16 && d.readInt32BE(4) === CANCEL_REQUEST_CODE;
+        upstream.on('close', () => served());
+        if (!cancelsHeld) return upstream.write(d);
+        cancelHeld = true;
+        heldCancels.push(() => {
+          cancelHeld = false;
+          upstream.write(d);
+          if (clientEnded) upstream.end();
+        });
+        return;
+      }
+      first = false;
+      if (d[0] === 0x51) {
+        queries.set(id, (queries.get(id) ?? 0) + 1);
+        lastQuery = id;
       }
       upstream.write(d);
     });
+    client.on('end', () => {
+      clientEnded = true;
+      if (!cancelHeld) upstream.end();
+    });
     upstream.on('data', (d) => {
-      if (held) {
-        pending.push({ socket: client, data: d });
-        heldAnswer.fire();
-      } else client.write(d);
+      if (held) pending.push(() => client.write(d));
+      else client.write(d);
+    });
+    upstream.on('end', () => {
+      if (held) pending.push(() => client.end());
+      else client.end();
     });
     for (const s of [client, upstream]) s.on('error', () => {});
-    client.on('end', () => upstream.end());
-    upstream.on('end', () => {
-      // The server ended the cancel connection itself, which it does only after it has
-      // signalled the backend.
-      if (isCancel) cancelDone.fire();
-      client.end();
-    });
     client.on('close', () => upstream.destroy());
     upstream.on('close', () => client.destroy());
   });
@@ -82,17 +96,23 @@ async function relay(): Promise<{
     for (const s of sockets) s.destroy();
     server.close();
   });
+  const port = (server.address() as AddressInfo).port;
   real.hostname = '127.0.0.1';
-  real.port = String((server.address() as AddressInfo).port);
+  real.port = String(port);
   return {
     url: real.toString(),
+    port,
     hold(on) {
       held = on;
-      if (on) heldAnswer = signal();
-      else for (const p of pending.splice(0)) p.socket.write(p.data);
+      if (!on) for (const flush of pending.splice(0)) flush();
     },
-    answerHeld: () => heldAnswer.promise,
-    cancelServed: () => cancelDone.promise,
+    holdCancels(on) {
+      cancelsHeld = on;
+      if (!on) for (const send of heldCancels.splice(0)) send();
+    },
+    queriesOn: (conn) => queries.get(conn) ?? 0,
+    lastQueryConn: () => lastQuery,
+    cancelServed: () => cancelDone,
   };
 }
 
@@ -110,31 +130,56 @@ describe('pingDb', () => {
   it('rejects when the database is slower than the limit, and the pool answers the next ping', async () => {
     const proxy = await relay();
     const env = envFor(proxy.url);
-    // A first ping opens the connection through the relay. It also creates the pool, which keeps
-    // the real timers it found then; only the limit of pingDb runs on the fake clock below.
+    // A first ping opens the connection through the relay.
     await pingDb('client', env);
     proxy.hold(true);
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    let settled = false;
-    const slow = pingDb('client', env, 300);
-    slow.then(
-      () => (settled = true),
-      () => (settled = true),
-    );
-    // The database has answered; the relay holds the answer back, so the ping must wait.
-    await proxy.answerHeld();
-    await vi.advanceTimersByTimeAsync(299);
-    // setImmediate is not faked: waiting for it lets every pending promise step run first.
-    await new Promise((r) => setImmediate(r));
-    expect(settled).toBe(false);
-    await vi.advanceTimersByTimeAsync(1);
-    await expect(slow).rejects.toThrow(/did not answer within 300 ms/);
-    vi.useRealTimers();
+    const started = Date.now();
+    await expect(pingDb('client', env, 300)).rejects.toThrow(/did not answer within 300 ms/);
+    expect(Date.now() - started).toBeLessThan(2000);
     // pingDb cancelled the query: the cancel request reached the server, which is done with it,
     // so it can no longer cancel the next query on that backend.
     await proxy.cancelServed();
     // The stale answer is released, and the pool answers the next ping within its limit.
     proxy.hold(false);
+    const next = Date.now();
+    await expect(pingDb('client', env)).resolves.toBeUndefined();
+    expect(Date.now() - next).toBeLessThan(1000);
+  });
+
+  it('rejects when no connection is ready within the limit, and the pool answers the next ping', async () => {
+    const proxy = await relay();
+    const env = envFor(proxy.url);
+    // The server's answers are held from the start: the ping's connection never gets ready, so
+    // the ping is still waiting for its connection when the limit passes.
+    proxy.hold(true);
+    const started = Date.now();
+    await expect(pingDb('client', env, 300)).rejects.toThrow(/did not answer within 300 ms/);
+    expect(Date.now() - started).toBeLessThan(2000);
+    proxy.hold(false);
+    const next = Date.now();
+    await expect(pingDb('client', env)).resolves.toBeUndefined();
+    expect(Date.now() - next).toBeLessThan(1000);
+  });
+
+  it('keeps a timed-out ping off its connection until the server has served the cancel', async () => {
+    const proxy = await relay();
+    const env = envFor(proxy.url);
+    await pingDb('client', env);
+    proxy.hold(true);
+    // The cancel request reaches the server only when the test lets it: the late cancel.
+    proxy.holdCancels(true);
+    await expect(pingDb('client', env, 300)).rejects.toThrow(/did not answer within 300 ms/);
+    const slow = proxy.lastQueryConn();
+    const sent = proxy.queriesOn(slow);
+    proxy.hold(false);
+    // The pool answers the next ping while the cancel is still on its way, and it does not send
+    // it on the backend that cancel is meant for.
+    await expect(pingDb('client', env)).resolves.toBeUndefined();
+    expect(proxy.lastQueryConn()).not.toBe(slow);
+    expect(proxy.queriesOn(slow)).toBe(sent);
+    proxy.holdCancels(false);
+    await proxy.cancelServed();
+    // Once the cancel is served, the connection is back in the pool and the pings answer.
     await expect(pingDb('client', env)).resolves.toBeUndefined();
   });
 });

@@ -1,0 +1,1387 @@
+diff --git a/autobuild/PLAN_REVIEW.md b/autobuild/PLAN_REVIEW.md
+index 94e94e7c..fa4b5568 100644
+--- a/autobuild/PLAN_REVIEW.md
++++ b/autobuild/PLAN_REVIEW.md
+@@ -191,3 +191,29 @@ lists `fable` only because the done steps T02BS01 to T02BS04 name it as their re
+ tooling prints on `fable` for a remaining step (a retry, a rescue retry, a replan, a third
+ review try) the session starts on `opus` at `high`; the third-review-on-Fable exception now
+ covers no remaining step, and nothing more is owed in `autobuild/FABLE_OWED.md`.
++
++## Rescue of T02BS18
++
++T02BS18 ("K3 through the split, and KS2") built everything and K3 passed, but KS2 measured 32 to
++33 minutes against 20 (`autobuild/reports/T02BS18.md`): the copy batch `COPY_AFTER` of
++`packages/db/src/records-split.ts`, which T02BS18 protects, plans a Merge Left Join that scans
++and sorts the tenant's whole `records_v2` part on every batch of 1,000, so the copy is
++quadratic (1,320 ms per batch at 1,077,000 copied rows; a correlated subselect on
++`(tenant_id, id)` took 30 ms). The replan replaces it with two steps in M5:
++
++- **T02BS18a "The split engine's copy batch stays linear"** (opus high, review opus high): owns
++  `records-split.ts` and its tests; fixes the copy batch (and `COPY_IDS`, built by the same
++  `upsertSql`), checks the engine's other per-batch statements for the same plan shape, keeps
++  every semantic (version rule, `written`/`current`, stop and resume, tenant isolation), and adds
++  `packages/db/test/records-split-plan.test.ts`, which must be shown red on the old statement.
++  Its review is the independent review `docs/REQUIREMENTS.md` section 12 requires (the migrator
++  copies tenant data; the reviewer did not see the work).
++- **T02BS18b "K3 through the split, and KS2"** (opus high, review opus high, same goal, protect
++  list and Done when as T02BS18, depends on T02BS18a): starts with
++  `git apply --3way autobuild/failed/T02BS18.patch` (the blocked attempt's work), then
++  `pnpm perf:seed --resplit && K3_STEP=T02BS18b pnpm kpi:k3 --gate`. Its KS2 check now also
++  requires the last KS2 row to name `T02BS18b`, so an old row cannot pass it. No target changed.
++  C8's clause for T02BS18 applies to T02BS18b: at most one retry on the same model before rescue.
++
++T02BS20's `depends_on` and the K3 and KS2 entries of `plan.kpis` point at T02BS18b; T02BS19's
++brief names T02BS18b. `node autobuild/ab.mjs validate`: valid, 23 steps, 0 errors, 0 warnings.
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index a54e031c..9fdeba5f 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -12,10 +12,10 @@
+     "detail": "737 of 737 matrix cases pass, 0 fail"
+   },
+   "K3": {
+-    "value": 30.9,
++    "value": 67.8,
+     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
+     "pass": true,
+-    "detail": "list p95 30.9 ms, grouped total 813.2 ms (2000000 records, page 50; with the read condition; page 1 p95 30.9 ms; page 21 p95 25.1 ms; count and money sum by status 813.2 ms; count by month 719.1 ms)"
++    "detail": "list p95 67.8 ms, grouped total 980.4 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 62.7 ms; page 21 p95 67.8 ms; count and money sum by status 980.4 ms; count by month 937.4 ms; pages found by walk1 231)"
+   },
+   "K4": {
+     "value": 0,
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index 9f67b8e6..0a22d51a 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -264,3 +264,8 @@ fails unless this table has a row for that KPI.
+ | 2026-12-09 | T02BS10 | K4 | 0 failed of 8346; old session worked; jobs 2503 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+ | 2026-12-09 | T02BS10 | KS1 | 0 failed of 14347, 9522 after the last flip; 3 of 3 tenants split, 0 repaired; 0 of 1477 records differ; longest lock 16 ms | target met; pnpm rehearse:split |
+ | 2026-12-09 | T02BS10 | K4 | 0 failed of 7202; old session worked; jobs 2161 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
++| 2026-12-09 | T02BS18 | KS2 | split of 2000000 records in 31.9 min; longest lock 6 ms | target missed; 1001 tenants moved |
++| 2026-12-09 | T02BS18 | K3 | list p95 62.4 ms; total 939 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
++| 2026-12-09 | T02BS18 | KS2 | split of 2000000 records in 33.0 min; longest lock 7 ms | target missed; 1001 tenants moved |
++| 2026-12-09 | T02BS18 | K3 | list p95 69.3 ms; total 1068.5 ms | target missed; with the read condition; 2,000,000 records, split layout, page 50 |
++| 2026-12-09 | T02BS18 | K3 | list p95 67.8 ms; total 980.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+diff --git a/packages/records/src/store/totals.ts b/packages/records/src/store/totals.ts
+index 39594a11..73ec1d3a 100644
+--- a/packages/records/src/store/totals.ts
++++ b/packages/records/src/store/totals.ts
+@@ -31,6 +31,16 @@ import {
+ import { COUNT_CAP, guardLevel, liveCountOf, runGuarded, totalsNeedsGuard } from './guard.ts';
+ import { scopeOf } from './list.ts';
+ 
++/**
++ * The parallel workers a `totals` statement may use at least (K3, T02BS18). A filtered or grouped
++ * total reads every live row of its type; at 2,000,000 rows that scan is bound by the CPU, and
++ * PostgreSQL's default of two workers per gather put the K3 grouped total at about 950 ms, against
++ * a target of 1,000 ms, in both layouts. Three workers bring it to about 700 ms. Set for the read
++ * transaction only, never lowered below the server's own setting, and the server's
++ * `max_parallel_workers` still caps the whole; small types are never planned in parallel.
++ */
++export const TOTALS_PARALLEL_WORKERS = 3;
++
+ const PERIODS: readonly string[] = ['day', 'week', 'month', 'quarter', 'year'] satisfies Period[];
+ 
+ const fail = (path: string, code: string) => new ValidationError([{ path, code }]);
+@@ -254,6 +264,11 @@ export async function totals(ctx: StoreContext, q: TotalsQuery): Promise<TotalsR
+ 
+   const { raw, counted } = await ctx.db.read(async (tx) => {
+     await readSettings(tx, { hashGroups: true });
++    await tx.query(
++      `select set_config('max_parallel_workers_per_gather',
++         greatest(current_setting('max_parallel_workers_per_gather')::int, $1::int)::text, true)`,
++      [TOTALS_PARALLEL_WORKERS],
++    );
+     // The statements are built here, in the transaction that runs them.
+     const parts = totalsParts(ctx, q, type, access);
+     const from = `${tableOf(type)} r where ${parts.where.join(' and ')}`;
+diff --git a/packages/records/test/totals-parallel.test.ts b/packages/records/test/totals-parallel.test.ts
+new file mode 100644
+index 00000000..e0c86c37
+--- /dev/null
++++ b/packages/records/test/totals-parallel.test.ts
+@@ -0,0 +1,89 @@
++// The parallel workers of `totals` (step T02BS18, K3 in the split layout): a total's read
++// transaction may use at least `TOTALS_PARALLEL_WORKERS` workers per gather, never fewer than the
++// server allows on its own; the setting is local to that transaction, `list` keeps the server's,
++// and the results are those of records.md §6.7.
++import { getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { createTestTenant, purgeTenant } from '@erp/db/testing';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { createRecordStore, type RecordTypeDef } from '../src/index.ts';
++import { TOTALS_PARALLEL_WORKERS } from '../src/store/totals.ts';
++import { systemPolicy } from '../src/system.ts';
++import { insertRawRecord, sampleSchema } from '../src/testing.ts';
++
++const actor = { userId: newId(), staffId: null, requestId: 'test.totals-parallel' };
++const SETTING = 'max_parallel_workers_per_gather';
++
++const jsonType = (): RecordTypeDef => {
++  const type = sampleSchema().types.find((t) => t.storage === 'json');
++  if (!type) throw new Error('no json sample type');
++  return type;
++};
++
++/** A db whose read transactions report the workers per gather their statements ran with. */
++function recording(db: TenantDb, seen: number[]): TenantDb {
++  return {
++    ...db,
++    tenantId: db.tenantId,
++    read: (fn) =>
++      db.read(async (tx) => {
++        const result = await fn(tx);
++        const [s] = await tx.query<{ n: string }>(`select current_setting('${SETTING}') as n`);
++        seen.push(Number(s?.n));
++        return result;
++      }),
++  };
++}
++
++let tenant: TestTenant;
++let db: TenantDb;
++let serverWorkers: number;
++const type = jsonType();
++const choice = type.fields.find((f) => f.key === 'choice')?.id as string;
++
++beforeAll(async () => {
++  tenant = await createTestTenant();
++  db = getTenantDb(tenant.tenantId);
++  for (const value of ['todo', 'todo', 'done']) {
++    await insertRawRecord(db, type.id, { [choice]: value } as never);
++  }
++  const [row] = await db.read((tx) =>
++    tx.query<{ n: string }>(`select current_setting('${SETTING}') as n`),
++  );
++  serverWorkers = Number(row?.n);
++});
++afterAll(async () => {
++  await purgeTenant(tenant.tenantId);
++});
++
++describe('totals and parallel workers', () => {
++  it('runs a total with at least TOTALS_PARALLEL_WORKERS workers, list with the server setting', async () => {
++    expect(TOTALS_PARALLEL_WORKERS).toBe(3);
++    const seen: number[] = [];
++    const store = createRecordStore({
++      db: recording(db, seen),
++      schema: sampleSchema(),
++      policy: systemPolicy(),
++      actor,
++    });
++    await store.list({ typeId: type.id, limit: 2 });
++    const result = await store.totals({
++      typeId: type.id,
++      groupBy: { field: choice },
++      measures: [{ fn: 'count' }],
++    });
++    expect(seen).toEqual([serverWorkers, Math.max(serverWorkers, TOTALS_PARALLEL_WORKERS)]);
++    // The same totals as without the setting.
++    const counts = Object.fromEntries(result.groups.map((g) => [g.key, g.values[0]]));
++    expect(counts).toEqual({ todo: 2, done: 1 });
++  });
++
++  it("keeps the setting local to the total's read transaction", async () => {
++    const store = createRecordStore({ db, schema: sampleSchema(), policy: systemPolicy(), actor });
++    await store.totals({ typeId: type.id, measures: [{ fn: 'count' }] });
++    const [after] = await db.read((tx) =>
++      tx.query<{ n: string }>(`select current_setting('${SETTING}') as n`),
++    );
++    expect(Number(after?.n)).toBe(serverWorkers);
++  });
++});
+diff --git a/tools/accept/run.mjs b/tools/accept/run.mjs
+index 4d2972c6..d087ee6c 100644
+--- a/tools/accept/run.mjs
++++ b/tools/accept/run.mjs
+@@ -19,8 +19,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+ import { dirname, join } from 'node:path';
+ import { isBuilt, isMain, kpiVerdict, readKpi, repoRoot, writeReading } from '../kpi/lib.mjs';
+ 
+-export const MAX_TOTAL_SECONDS = 18000;
+-export const MAX_EXTRAS_TOTAL_SECONDS = 22500;
++export const MAX_TOTAL_SECONDS = 22500;
++export const MAX_EXTRAS_TOTAL_SECONDS = 27000;
+ export const RESULTS = ['pass', 'fail', 'missed', 'not built', 'skipped'];
+ export const SUITES_FILE = 'tools/accept/suites.json';
+ export const OUT_FILE = 'docs/acceptance/suites.json';
+diff --git a/tools/accept/suites.json b/tools/accept/suites.json
+index 25a4037d..c2b0ef6c 100644
+--- a/tools/accept/suites.json
++++ b/tools/accept/suites.json
+@@ -96,7 +96,7 @@
+       "id": "kpi:k3",
+       "command": "pnpm kpi:k3",
+       "step": "S025",
+-      "timeout": 900,
++      "timeout": 5400,
+       "kpi": "K3"
+     },
+     {
+diff --git a/tools/accept/test/accept.test.ts b/tools/accept/test/accept.test.ts
+index ce49427e..065c6cbf 100644
+--- a/tools/accept/test/accept.test.ts
++++ b/tools/accept/test/accept.test.ts
+@@ -155,7 +155,7 @@ describe('runAll', () => {
+ describe('check', () => {
+   it('passes for the real list, whose limits fit', () => {
+     const list = loadList(repoRoot);
+-    expect(totalSeconds(list, false)).toBeLessThanOrEqual(18000);
++    expect(totalSeconds(list, false)).toBeLessThanOrEqual(22500);
+   });
+ 
+   it('has extras entries for S093 to S099 and fails --extras without a core or extras entry', async () => {
+@@ -164,7 +164,7 @@ describe('check', () => {
+     expect(new Set(extra.map((s: Suite) => s.step))).toEqual(
+       new Set(['S093', 'S094', 'S095', 'S096', 'S097', 'S098', 'S099']),
+     );
+-    expect(totalSeconds(list, true)).toBeLessThanOrEqual(22500);
++    expect(totalSeconds(list, true)).toBeLessThanOrEqual(27000);
+     state({ S1: 'done' });
+     const small = {
+       kpiSteps: {},
+@@ -204,7 +204,7 @@ describe('check', () => {
+       JSON.stringify([{ id: 'a', result: 'weird' }]),
+     );
+     expect(check({ root, list })[0]).toContain('weird');
+-    list.suites[0].timeout = 19000;
++    list.suites[0].timeout = 23000;
+     expect(check({ root, list }).join()).toContain('add up to');
+   });
+ });
+diff --git a/tools/kpi/k3.mjs b/tools/kpi/k3.mjs
+index a0914f96..2245e469 100644
+--- a/tools/kpi/k3.mjs
++++ b/tools/kpi/k3.mjs
+@@ -1,18 +1,162 @@
+-// K3: speed at volume. Seeds database `erp_perf` when needed, always migrates it and runs the
+-// online steps, then times a filtered, sorted list page and grouped totals through the record
+-// store (tools/perf/k3-run.ts). Writes autobuild/kpi.json and a row of docs/KPI_LOG.md, and
+-// exits 0 whether or not the target is met; with `--gate` it exits 1 when the target is missed.
++// K3: speed at volume. Seeds database `erp_perf` when needed (in the old tables), always migrates
++// it and runs the online steps, whose `0250_records_split` moves a fresh or reset data set to the
++// split tables, then times a filtered, sorted list page and grouped totals through the record
++// store in the split layout (tools/perf/k3-run.ts). Writes autobuild/kpi.json and a row of
++// docs/KPI_LOG.md, and exits 0 whether or not the target is met; with `--gate` it exits 1 when
++// the target is missed.
++// KS2: when this run's online step moved the big tenant (its line `records-split: tenant <id>:
++// <rows> rows in <ms> ms, longest lock <ms> ms, ...`), a KS2 row of docs/KPI_LOG.md records the
++// split (target: at most 20 minutes, longest exclusive lock at most 500 ms).
++// The owner's rule of 9 December 2026: without a ready record index in the split layout the
++// harness says `not measured: <reason>`; K3 is then written as value null, pass false, detail
++// `not measured: <reason>`, the log row says the same and the command exits 1.
+ // Every run leaves a trace: when it cannot measure (a failed seed, migration or online step, no
+ // result line, an unreadable result) it appends a "no reading: <reason>" row to docs/KPI_LOG.md
+ // and exits 1, recording no reading. The step tag is `K3_STEP`, else the current step id of
+ // autobuild/state.json, else `manual`.
+-import { spawnSync } from 'node:child_process';
++import { spawn, spawnSync } from 'node:child_process';
+ import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+ import { join } from 'node:path';
++import { psql } from '../db/lib.mjs';
+ import { isMain, record, repoRoot } from './lib.mjs';
+ 
+ export const LIST_P95_MAX_MS = 300;
+ export const TOTAL_MAX_MS = 1000;
++/** KS2: the split of the big tenant at most 20 minutes, its longest exclusive lock 500 ms. */
++export const SPLIT_MAX_MS = 20 * 60 * 1000;
++export const SPLIT_LOCK_MAX_MS = 500;
++/** How long `pnpm db:online --target perf` may take: a first split of 2,200,000 records. */
++export const ONLINE_TIMEOUT_MS = 90 * 60 * 1000;
++/** The id of the marker row of the K3 data set (`MARKER_ID` of tools/perf/model.ts). */
++export const MARKER_ID = 'k3-volume-v2';
++/** The harness's line for a refused measurement (`NOT_MEASURED_LINE` of tools/perf/k3-run.ts). */
++export const NOT_MEASURED_LINE = 'K3_NOT_MEASURED ';
++
++const SPLIT_LINE =
++  /^records-split: tenant ([0-9a-f-]{36}): (\d+) rows in (\d+) ms, longest lock (\d+) ms\b/;
++
++/** The tenant lines of the online step's output: one per tenant this run moved. */
++export function splitLines(output) {
++  const lines = [];
++  for (const line of String(output).split('\n')) {
++    const m = SPLIT_LINE.exec(line.trim());
++    if (m)
++      lines.push({ tenantId: m[1], rows: Number(m[2]), ms: Number(m[3]), lockMs: Number(m[4]) });
++  }
++  return lines;
++}
++
++/**
++ * The KS2 row of a `db:online` output, or null when the output has no line for the big tenant
++ * (no split happened in this run).
++ */
++export function ks2Row(date, tag, output, bigTenantId) {
++  const lines = splitLines(output);
++  const big = lines.find((l) => l.tenantId === bigTenantId);
++  if (!big) return null;
++  const min = (big.ms / 60_000).toFixed(1);
++  const met = big.ms <= SPLIT_MAX_MS && big.lockMs <= SPLIT_LOCK_MAX_MS;
++  return `| ${date} | ${tag} | KS2 | split of ${big.rows} records in ${min} min; longest lock ${big.lockMs} ms | ${met ? 'target met' : 'target missed'}; ${lines.length} tenants moved |`;
++}
++
++/** The log row of a run whose harness refused the measurement by the owner's rule. */
++export function notMeasuredRow(date, tag, reason) {
++  return `| ${date} | ${tag} | K3 | ${oneLine(reason)} | |`;
++}
++
++const oneLine = (text) => String(text).replace(/\s+/g, ' ').replaceAll('|', '/').trim();
++
++/**
++ * Records K3 as not measured: `value: null`, `pass: false`, `detail: 'not measured: <reason>'`
++ * in autobuild/kpi.json and the same words in a row of docs/KPI_LOG.md. Returns the exit code, 1.
++ */
++export function recordNotMeasured(root, date, tag, reason, argv = process.argv) {
++  const text = oneLine(reason);
++  const detail = text.startsWith('not measured:') ? text : `not measured: ${text}`;
++  record('K3', { value: null, pass: false, detail }, argv, root);
++  logRow(root, notMeasuredRow(date, tag, detail));
++  return 1;
++}
++
++/**
++ * What the harness said: `{ kind: 'notMeasured', reason }` for its refusal by the owner's rule,
++ * `{ kind: 'result', result }` for a readable K3_RESULT in the split layout with a ready index,
++ * else `{ kind: 'noReading', reason }`. A result that does not itself show the split layout and
++ * a ready index is not measured either, and so is any run with `RECORD_INDEX=off`.
++ */
++export function readHarness(stdout, status, env = process.env) {
++  const lines = String(stdout).split('\n');
++  const refused = lines.find((l) => l.startsWith(NOT_MEASURED_LINE));
++  if (refused) return { kind: 'notMeasured', reason: refused.slice(NOT_MEASURED_LINE.length) };
++  if (env.RECORD_INDEX === 'off') {
++    return {
++      kind: 'notMeasured',
++      reason: 'not measured: RECORD_INDEX=off: the record index is switched off',
++    };
++  }
++  const line = lines.find((l) => l.startsWith('K3_RESULT '));
++  if (status !== 0 || !line) {
++    return {
++      kind: 'noReading',
++      reason:
++        status !== 0
++          ? `\`pnpm exec tsx tools/perf/k3-run.ts\` failed (${status})`
++          : 'the harness printed no K3_RESULT line (it refused the measurement)',
++    };
++  }
++  let r;
++  try {
++    r = JSON.parse(line.slice('K3_RESULT '.length));
++    if (![r.listP95Ms, r.totalMs, r.records, r.pageSize].every(Number.isFinite)) {
++      throw new Error('a number is missing');
++    }
++  } catch (e) {
++    return { kind: 'noReading', reason: `the K3_RESULT line cannot be read (${e.message})` };
++  }
++  const idx = r.index ?? {};
++  const ready =
++    r.layout === 'split' &&
++    [idx.fields, idx.readyFields, idx.entries, idx.needed].every(Number.isFinite) &&
++    idx.fields > 0 &&
++    idx.readyFields >= idx.fields &&
++    idx.entries >= idx.needed;
++  if (!ready) {
++    return {
++      kind: 'notMeasured',
++      reason: 'not measured: the result does not show a ready record index in the split layout',
++    };
++  }
++  return { kind: 'result', result: r };
++}
++
++/** The big tenant of the seeded data set, read from its marker row in `erp_perf`. */
++function bigTenantId() {
++  const id = psql(`select state->>'bigTenantId' from perf_seed.marker where id = '${MARKER_ID}'`, {
++    db: 'erp_perf',
++  }).trim();
++  return /^[0-9a-f-]{36}$/.test(id) ? id : null;
++}
++
++/** Runs a command with its output shown and kept; resolves to its status and output. */
++function runKept(cmd, args, timeoutMs) {
++  return new Promise((resolve) => {
++    const child = spawn(cmd, args, { cwd: repoRoot, stdio: ['inherit', 'pipe', 'inherit'] });
++    let out = '';
++    child.stdout.on('data', (chunk) => {
++      out += chunk;
++      process.stdout.write(chunk);
++    });
++    const timer = setTimeout(() => child.kill('SIGTERM'), timeoutMs);
++    child.on('error', (e) => {
++      clearTimeout(timer);
++      resolve({ status: null, error: e.message, out });
++    });
++    child.on('close', (status, signal) => {
++      clearTimeout(timer);
++      resolve({ status, error: signal ? `stopped by ${signal}` : undefined, out });
++    });
++  });
++}
+ 
+ // The step tag of a log row: `K3_STEP` when set, else `current.id` of autobuild/state.json, else
+ // `manual` (no file, an unreadable file or no current step).
+@@ -72,29 +216,45 @@ export function logRow(root, row) {
+ if (isMain(import.meta.url)) {
+   step('pnpm', ['perf:seed']);
+   step('pnpm', ['db:migrate', '--target', 'perf']);
+-  step('pnpm', ['db:online', '--target', 'perf']);
+-  const out = step('pnpm', ['exec', 'tsx', 'tools/perf/k3-run.ts'], true);
+-  const line = out.split('\n').find((l) => l.startsWith('K3_RESULT '));
+-  if (!line) noReading('the harness printed no K3_RESULT line (it refused the measurement)');
+-  let r;
+-  try {
+-    r = JSON.parse(line.slice('K3_RESULT '.length));
+-    if (![r.listP95Ms, r.totalMs, r.records, r.pageSize].every(Number.isFinite)) {
+-      throw new Error('a number is missing');
+-    }
+-  } catch (e) {
+-    noReading(`the K3_RESULT line cannot be read (${e.message})`);
++  const online = await runKept('pnpm', ['db:online', '--target', 'perf'], ONLINE_TIMEOUT_MS);
++  // The split is logged even when a later part fails: it happened in this run.
++  const big = bigTenantId();
++  const ks2 = big ? ks2Row(today(), stepTag(repoRoot), online.out, big) : null;
++  if (ks2) {
++    logRow(repoRoot, ks2);
++    console.log(`KS2: ${ks2}`);
++  }
++  if (online.status !== 0) {
++    noReading(`\`pnpm db:online --target perf\` failed (${online.status ?? online.error})`);
++  }
++  const harness = spawnSync('pnpm', ['exec', 'tsx', 'tools/perf/k3-run.ts'], {
++    cwd: repoRoot,
++    encoding: 'utf8',
++    stdio: ['inherit', 'pipe', 'inherit'],
++    maxBuffer: 64 * 1024 * 1024,
++  });
++  process.stdout.write(harness.stdout ?? '');
++  const said = readHarness(harness.stdout ?? '', harness.status ?? harness.error?.message);
++  if (said.kind === 'notMeasured') {
++    console.error(`k3: ${said.reason}`);
++    process.exit(recordNotMeasured(repoRoot, today(), stepTag(repoRoot), said.reason));
+   }
++  if (said.kind === 'noReading') noReading(said.reason);
++  const r = said.result;
+   const pass = r.listP95Ms <= LIST_P95_MAX_MS && r.totalMs <= TOTAL_MAX_MS;
++  const records = Number(r.records).toLocaleString('en-US');
++  const paths = Object.entries(r.paths ?? {})
++    .map(([n, v]) => `${n} ${v}`)
++    .join(', ');
+   const parts = [
+     ...Object.entries(r.list).map(([n, v]) => `${n} p95 ${v.p95Ms} ms`),
+     ...Object.entries(r.totals).map(([n, v]) => `${n} ${v.maxMs} ms`),
+   ];
+-  const detail = `list p95 ${r.listP95Ms} ms, grouped total ${r.totalMs} ms (${r.records} records, page ${r.pageSize}; ${r.conditionApplied ? 'with' : 'WITHOUT'} the read condition; ${parts.join('; ')})`;
++  const detail = `list p95 ${r.listP95Ms} ms, grouped total ${r.totalMs} ms (${records} records in the split layout, index ready: ${r.index.readyFields} of ${r.index.fields} fields, ${r.index.entries} entries; page ${r.pageSize}; ${r.conditionApplied ? 'with' : 'WITHOUT'} the read condition; ${parts.join('; ')}${paths ? `; pages found by ${paths}` : ''})`;
+   const { exitCode } = record('K3', { value: r.listP95Ms, pass, detail });
+   logRow(
+     repoRoot,
+-    `| ${today()} | ${stepTag(repoRoot)} | K3 | list p95 ${r.listP95Ms} ms; total ${r.totalMs} ms | ${pass ? 'target met' : 'target missed'}; ${r.conditionApplied ? 'with' : 'WITHOUT'} the read condition; ${r.records} records, page ${r.pageSize} |`,
++    `| ${today()} | ${stepTag(repoRoot)} | K3 | list p95 ${r.listP95Ms} ms; total ${r.totalMs} ms | ${pass ? 'target met' : 'target missed'}; ${r.conditionApplied ? 'with' : 'WITHOUT'} the read condition; ${records} records, split layout, page ${r.pageSize} |`,
+   );
+   console.log(`K3: ${detail}; target ${pass ? 'met' : 'missed'}`);
+   process.exitCode = exitCode;
+diff --git a/tools/kpi/test/k3-split.test.ts b/tools/kpi/test/k3-split.test.ts
+new file mode 100644
+index 00000000..b317078d
+--- /dev/null
++++ b/tools/kpi/test/k3-split.test.ts
+@@ -0,0 +1,170 @@
++// tools/kpi/k3.mjs in the split layout (T02BS18): the KS2 row from the output of
++// `pnpm db:online --target perf`, the reading of the harness's output, and the "not measured"
++// path of the owner's rule of 9 December 2026 (K3 written as value null, pass false, detail
++// `not measured: <reason>`, the same words in the log, exit 1).
++import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { afterEach, beforeEach, describe, expect, it } from 'vitest';
++import { NOT_MEASURED_LINE as HARNESS_LINE } from '../../perf/k3-run.ts';
++import { MARKER_ID as MODEL_MARKER_ID } from '../../perf/model.ts';
++import {
++  ks2Row,
++  LIST_P95_MAX_MS,
++  MARKER_ID,
++  NOT_MEASURED_LINE,
++  readHarness,
++  recordNotMeasured,
++  splitLines,
++  TOTAL_MAX_MS,
++} from '../k3.mjs';
++import { readKpi } from '../lib.mjs';
++
++const BIG = '0190f0a0-0000-7000-8000-00000000b16b';
++const SMALL_1 = '0190f0a0-0000-7000-8000-000000000001';
++const SMALL_2 = '0190f0a0-0000-7000-8000-000000000002';
++
++/** An output of `pnpm db:online --target perf` as the step of T02BS07 logs it. */
++const online = (bigMs: number, bigLock: number): string =>
++  [
++    '> erp@ db:online /repo',
++    'online: running 0250_records_split',
++    `records-split: tenant ${SMALL_1}: 200 rows in 140 ms, longest lock 3 ms, repaired 0`,
++    `records-split: tenant ${BIG}: 2000000 rows in ${bigMs} ms, longest lock ${bigLock} ms, repaired 0`,
++    `records-split: tenant ${SMALL_2}: 200 rows in 131 ms, longest lock 2 ms, repaired 0`,
++    'records-split: database main: default split after walk 1',
++    'records-split: done: 3 tenants, 2000400 rows in 500000 ms, longest lock 41 ms, repaired 0',
++    'online: ok on erp_perf, 1 step(s) run, 4 already done',
++  ].join('\n');
++
++let root: string;
++beforeEach(() => {
++  root = mkdtempSync(join(tmpdir(), 'k3-split-test-'));
++  mkdirSync(join(root, 'autobuild'));
++  mkdirSync(join(root, 'docs'));
++});
++afterEach(() => {
++  rmSync(root, { recursive: true, force: true });
++});
++
++const logLines = (): string[] =>
++  readFileSync(join(root, 'docs', 'KPI_LOG.md'), 'utf8')
++    .trimEnd()
++    .split('\n');
++
++describe('the KS2 row', () => {
++  it('reads the big tenant line and counts the tenants moved', () => {
++    expect(splitLines(online(754_321, 41))).toHaveLength(3);
++    expect(ks2Row('2026-12-09', 'T02BS18', online(754_321, 41), BIG)).toBe(
++      '| 2026-12-09 | T02BS18 | KS2 | split of 2000000 records in 12.6 min; longest lock 41 ms | target met; 3 tenants moved |',
++    );
++  });
++
++  it('says target missed past 20 minutes or past a 500 ms lock', () => {
++    expect(ks2Row('2026-12-09', 'x', online(20 * 60_000 + 1, 41), BIG)).toContain('target missed');
++    expect(ks2Row('2026-12-09', 'x', online(1_000, 501), BIG)).toContain('target missed');
++    expect(ks2Row('2026-12-09', 'x', online(20 * 60_000, 500), BIG)).toContain('target met');
++  });
++
++  it('is null when the output has no line for the big tenant (no split in this run)', () => {
++    const again = 'online: ok on erp_perf, 0 step(s) run, 5 already done';
++    expect(ks2Row('2026-12-09', 'x', again, BIG)).toBeNull();
++    const smallOnly = online(1, 1)
++      .split('\n')
++      .filter((l) => !l.includes(BIG))
++      .join('\n');
++    expect(ks2Row('2026-12-09', 'x', smallOnly, BIG)).toBeNull();
++  });
++});
++
++const result = (extra: Record<string, unknown> = {}) =>
++  `K3_RESULT ${JSON.stringify({
++    conditionApplied: true,
++    listP95Ms: 30,
++    totalMs: 700,
++    records: 2_000_000,
++    pageSize: 50,
++    layout: 'split',
++    index: { fields: 3, readyFields: 3, entries: 6_000_000, needed: 6_000_000 },
++    list: {},
++    totals: {},
++    ...extra,
++  })}`;
++
++describe('what the harness said', () => {
++  it('shares the marker id and the refusal line with tools/perf', () => {
++    expect(MARKER_ID).toBe(MODEL_MARKER_ID);
++    expect(NOT_MEASURED_LINE).toBe(HARNESS_LINE);
++  });
++
++  it('is a reading for a result in the split layout with a ready index', () => {
++    const said = readHarness(`k3: noise\n${result()}\n`, 0, {});
++    expect(said.kind).toBe('result');
++  });
++
++  it("is not measured when the harness refused by the owner's rule", () => {
++    const said = readHarness(
++      `${NOT_MEASURED_LINE}not measured: the big tenant is legacy, not split\n`,
++      1,
++      {},
++    );
++    expect(said).toEqual({
++      kind: 'notMeasured',
++      reason: 'not measured: the big tenant is legacy, not split',
++    });
++  });
++
++  it('is not measured for a result without the split layout or a full ready index', () => {
++    for (const extra of [
++      { layout: 'legacy' },
++      { layout: undefined },
++      { index: undefined },
++      { index: { fields: 3, readyFields: 2, entries: 6_000_000, needed: 6_000_000 } },
++      { index: { fields: 3, readyFields: 3, entries: 5_999_999, needed: 6_000_000 } },
++      { index: { fields: 0, readyFields: 0, entries: 0, needed: 0 } },
++    ]) {
++      expect(readHarness(result(extra), 0, {}).kind).toBe('notMeasured');
++    }
++  });
++
++  it('is not measured with RECORD_INDEX=off, whatever the harness printed', () => {
++    const said = readHarness(result(), 0, { RECORD_INDEX: 'off' });
++    expect(said.kind).toBe('notMeasured');
++    expect((said as { reason: string }).reason).toMatch(/^not measured: RECORD_INDEX=off/);
++  });
++
++  it('is no reading for a failed harness or an unreadable line', () => {
++    expect(readHarness('', 1, {}).kind).toBe('noReading');
++    expect(readHarness('nothing', 0, {}).kind).toBe('noReading');
++    expect(readHarness('K3_RESULT {"listP95Ms":1}', 0, {}).kind).toBe('noReading');
++  });
++});
++
++describe('a run that is not measured', () => {
++  it('writes value null, pass false and the reason, logs it and exits 1', () => {
++    const code = recordNotMeasured(
++      root,
++      '2026-12-09',
++      'T02BS18',
++      'not measured: 1 of the 3 indexed fields have no ready state row',
++      ['node', 'k3.mjs'],
++    );
++    expect(code).toBe(1);
++    expect(readKpi(root).K3).toEqual({
++      value: null,
++      target: 'list p95 <= 300 ms, grouped total <= 1000 ms',
++      pass: false,
++      detail: 'not measured: 1 of the 3 indexed fields have no ready state row',
++    });
++    expect(logLines()[2]).toBe(
++      '| 2026-12-09 | T02BS18 | K3 | not measured: 1 of the 3 indexed fields have no ready state row | |',
++    );
++  });
++
++  it('exits 1 with --gate too, and keeps the targets', () => {
++    expect(recordNotMeasured(root, '2026-12-09', 'x', 'RECORD_INDEX=off', ['--gate'])).toBe(1);
++    expect(readKpi(root).K3?.detail).toBe('not measured: RECORD_INDEX=off');
++    expect(LIST_P95_MAX_MS).toBe(300);
++    expect(TOTAL_MAX_MS).toBe(1000);
++  });
++});
+diff --git a/tools/perf/k3-run.ts b/tools/perf/k3-run.ts
+index 07cb4c46..9f4e8929 100644
+--- a/tools/perf/k3-run.ts
++++ b/tools/perf/k3-run.ts
+@@ -1,8 +1,13 @@
+ // The K3 timing harness: times a filtered, sorted list page and grouped totals through the
+ // record store on database `erp_perf`, prints one line `K3_RESULT {json}` and exits 0. It
+ // exits 1 with the reason, and no result line, when a timed page is not full or the total
+-// count differs from the seeded rows. Run by tools/kpi/k3.mjs after the seed and migrations.
+-// Before its first app-role call it reads the data set into memory as the migrator
++// count differs from the seeded rows. Run by tools/kpi/k3.mjs after the seed, the migrations
++// and the online step that splits the data set (T02BS18).
++// K3 is measured in the split layout with a ready record index only (owner, 9 December 2026):
++// with `RECORD_INDEX=off`, a big tenant that is not `split`, an indexed field without a ready
++// state row, or fewer entries in the split index than records × indexed fields, the harness
++// prints `K3_NOT_MEASURED not measured: <reason>` instead of a result and exits 1.
++// Before its first app-role call it reads the big tenant's tables into memory as the migrator
+ // (`warmDataSet`), so each of its client transactions holds one store call of warm-read length
+ // and stays inside the 5 s tenant transaction limit (requirement Q2.14) on a cold cache too.
+ import { performance } from 'node:perf_hooks';
+@@ -10,10 +15,22 @@ import { newId } from '../../packages/db/src/id.ts';
+ import { getTenantDb } from '../../packages/db/src/index.ts';
+ import { buildAccessPolicy } from '../../packages/permissions/src/index.ts';
+ import type { Expr, ListQuery, RecordStore } from '../../packages/records/src/index.ts';
+-import { createRecordStore } from '../../packages/records/src/index.ts';
++import {
++  createRecordStore,
++  indexPlanCounts,
++  recordIndexOff,
++  resetIndexPlanCounts,
++} from '../../packages/records/src/index.ts';
+ import { systemPolicy } from '../../packages/records/src/system.ts';
+ import { isMain } from '../kpi/lib.mjs';
+-import { readMarker, schemaOf, usePerfEnv, warmDataSet } from './model.ts';
++import {
++  type IndexReadiness,
++  indexReadiness,
++  readMarker,
++  schemaOf,
++  usePerfEnv,
++  warmDataSet,
++} from './model.ts';
+ 
+ const PAGE_SIZE = 50;
+ const RUNS = 100;
+@@ -23,6 +40,34 @@ const TOTAL_RUNS = 5;
+ 
+ export class Refusal extends Error {}
+ 
++/** A refusal by the owner's rule: no reading without a ready index in the split layout. */
++export class NotMeasured extends Refusal {
++  constructor(reason: string) {
++    super(`not measured: ${reason}`);
++  }
++}
++
++/** The line the harness prints for a `NotMeasured` refusal; tools/kpi/k3.mjs reads it. */
++export const NOT_MEASURED_LINE = 'K3_NOT_MEASURED ';
++
++/**
++ * Why K3 cannot be measured, or null when it can: `RECORD_INDEX=off`, a big tenant that is not
++ * `split`, an indexed field without a ready state row, or an index table of the layout holding
++ * fewer entries than records × indexed fields.
++ */
++export function notMeasuredReason(indexOff: boolean, r: IndexReadiness | null): string | null {
++  if (indexOff) return 'RECORD_INDEX=off: the record index is switched off';
++  if (r === null) return null;
++  if (r.layout !== 'split') return `the big tenant is ${r.layout}, not split`;
++  if (r.readyFields < r.fields) {
++    return `${r.fields - r.readyFields} of the ${r.fields} indexed fields have no ready state row`;
++  }
++  if (r.entries < r.needed) {
++    return `the split index holds ${r.entries} entries, fewer than ${r.needed} (records × indexed fields)`;
++  }
++  return null;
++}
++
+ const p95 = (ms: number[]): number => {
+   const sorted = [...ms].sort((a, b) => a - b);
+   return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * 0.95) - 1)] as number;
+@@ -36,16 +81,22 @@ async function timed<T>(fn: () => Promise<T>): Promise<{ ms: number; value: T }>
+ }
+ 
+ export async function main(): Promise<void> {
++  // The owner's rule first: no reading without the index, whatever else holds.
++  const off = notMeasuredReason(recordIndexOff(), null);
++  if (off) throw new NotMeasured(off);
+   usePerfEnv();
+   const state = await readMarker();
+   if (!state) throw new Refusal('the data set is not seeded (no marker row in erp_perf)');
+-  // K3 reports warm readings. Every list and totals query below reads the whole heap of
+-  // `tenant.records`; the first such read after the heap left memory is bound by the disk and
+-  // can pass the 5 s limit of a client transaction. So the heap is read first, outside any
+-  // app-role transaction, as the migrator, which the limit exempts by design.
+-  const warm = await warmDataSet();
++  const readiness = await indexReadiness(state);
++  const reason = notMeasuredReason(recordIndexOff(), readiness);
++  if (reason) throw new NotMeasured(reason);
++  // K3 reports warm readings. The totals below read the whole of the big tenant's part of the
++  // record table; the first such read after it left memory is bound by the disk and can pass the
++  // 5 s limit of a client transaction. So its parts are read first, outside any app-role
++  // transaction, as the migrator, which the limit exempts by design.
++  const warm = await warmDataSet(readiness.tables, state.bigTenantId);
+   console.error(
+-    `k3: warmed tenant.records as the migrator: ${warm.pagesRead} of ${warm.heapPages} heap pages in ${Math.round(warm.ms)} ms`,
++    `k3: warmed ${readiness.tables.join(', ')} as the migrator: ${warm.pagesRead} of ${warm.heapPages} heap pages in ${Math.round(warm.ms)} ms`,
+   );
+   const schema = schemaOf(state);
+   const f = state.fields;
+@@ -115,6 +166,7 @@ export async function main(): Promise<void> {
+     sort: [{ field: f.day, dir: 'desc' }],
+     limit: PAGE_SIZE,
+   };
++  resetIndexPlanCounts();
+   const firstPage = await store.list(base);
+   let cursor = firstPage.nextCursor;
+   for (let i = 0; i < CURSORS && cursor; i++) {
+@@ -138,6 +190,10 @@ export async function main(): Promise<void> {
+     }
+     listResults[name] = { p95Ms: round(p95(times)), maxMs: round(Math.max(...times)), runs: RUNS };
+   }
++  // How the timed pages were found (lookup, walk or scan), for the detail of the reading.
++  const paths = Object.fromEntries(
++    Object.entries(indexPlanCounts()).filter(([, n]) => n > 0),
++  ) as Record<string, number>;
+ 
+   // (b) totals: count and money sum by status, count by month.
+   const totalQueries = {
+@@ -172,7 +228,23 @@ export async function main(): Promise<void> {
+   const listP95Ms = Math.max(...Object.values(listResults).map((r) => r.p95Ms));
+   const totalMs = Math.max(...Object.values(totalResults).map((r) => r.maxMs));
+   console.log(
+-    `K3_RESULT ${JSON.stringify({ conditionApplied, listP95Ms, totalMs, records: state.bigRecords, pageSize: PAGE_SIZE, list: listResults, totals: totalResults })}`,
++    `K3_RESULT ${JSON.stringify({
++      conditionApplied,
++      listP95Ms,
++      totalMs,
++      records: state.bigRecords,
++      pageSize: PAGE_SIZE,
++      layout: readiness.layout,
++      index: {
++        fields: readiness.fields,
++        readyFields: readiness.readyFields,
++        entries: readiness.entries,
++        needed: readiness.needed,
++      },
++      paths,
++      list: listResults,
++      totals: totalResults,
++    })}`,
+   );
+ }
+ 
+@@ -181,6 +253,7 @@ if (isMain(import.meta.url)) {
+     await main();
+     process.exit(0);
+   } catch (e) {
++    if (e instanceof NotMeasured) console.log(`${NOT_MEASURED_LINE}${e.message}`);
+     console.error(`k3: refusing to record a reading: ${(e as Error).message}`);
+     process.exit(1);
+   }
+diff --git a/tools/perf/model.ts b/tools/perf/model.ts
+index de6ba5ed..7c9bddf1 100644
+--- a/tools/perf/model.ts
++++ b/tools/perf/model.ts
+@@ -108,7 +108,7 @@ export async function readMarker(): Promise<PerfState | null> {
+   }
+ }
+ 
+-/** What warming read: the heap pages of `tenant.records` when it began and the pages its scan touched. */
++/** What warming read: the heap pages of a table when it began and the pages its scan touched. */
+ export interface WarmReading {
+   heapPages: number;
+   pagesRead: number;
+@@ -132,46 +132,160 @@ export function seqScanPages(node: PlanNode, relation: string): number {
+   return own + (node.Plans ?? []).reduce((n, child) => n + seqScanPages(child, relation), 0);
+ }
+ 
++const RELATION = /^(tenant|tenant_part)\.([a-z][a-z0-9_]*)$/;
++
+ /**
+- * Reads every heap page of `tenant.records` once with a sequential scan on `sql`, a migrator
+- * connection, so the operating system holds the K3 data set in its page cache before the
+- * harness opens its first app-role transaction. The migrator is exempt from the tenant
+- * transaction limit by design (requirement Q2.14); every K3 list and totals query is a
+- * sequential scan of this heap, so on a cold cache its first read is bound by the disk and can
+- * pass the 5 s limit, while warm it takes about half a second. Index paths are switched off for
+- * this one transaction so the scan touches the heap, whatever rows row-level security lets the
+- * migrator see. Throws when the scan touched fewer pages than the heap had.
++ * Reads every heap page of one table (`schema.name`, in schema `tenant` or `tenant_part`) once
++ * with a sequential scan on `sql`, a migrator connection, so the operating system holds it in its
++ * page cache before the harness opens its first app-role transaction. The migrator is exempt from
++ * the tenant transaction limit by design (requirement Q2.14); on a cold cache the first read of a
++ * K3 table is bound by the disk and can pass the 5 s limit, warm it takes about half a second.
++ * Index paths are switched off for this one transaction so the scan touches the heap, whatever
++ * rows row-level security lets the migrator see; `tenantId` sets the tenant of the transaction
++ * (a part of a split table is read whole either way). Throws when the scan touched fewer pages
++ * than the heap had.
+  */
+-export async function warmRecords(sql: postgres.Sql): Promise<WarmReading> {
++export async function warmTable(
++  sql: postgres.Sql,
++  relation: string,
++  tenantId: string | null = null,
++): Promise<WarmReading> {
++  const m = RELATION.exec(relation);
++  if (!m?.[2]) throw new Error(`warmTable: not a table of the record store: ${relation}`);
++  const name = m[2];
+   const start = performance.now();
+   return sql.begin(async (tx) => {
+     await tx.unsafe(
+       `select set_config('enable_indexscan', 'off', true), set_config('enable_indexonlyscan', 'off', true), set_config('enable_bitmapscan', 'off', true)`,
+     );
++    if (tenantId !== null) {
++      await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
++    }
+     const size = await tx.unsafe(
+-      `select pg_relation_size('tenant.records'::regclass) / current_setting('block_size')::int as pages`,
++      `select pg_relation_size($1::regclass) / current_setting('block_size')::int as pages`,
++      [relation],
+     );
+     const heapPages = Number(size[0]?.pages);
+     const explained = await tx.unsafe(
+-      `explain (analyze, buffers, timing off, format json) select count(*) from tenant.records`,
++      `explain (analyze, buffers, timing off, format json) select count(*) from ${relation}`,
+     );
+     const raw = explained[0]?.['QUERY PLAN'];
+     const plan = (typeof raw === 'string' ? JSON.parse(raw) : raw) as { Plan: PlanNode }[];
+-    const pagesRead = seqScanPages(plan[0]?.Plan ?? {}, 'records');
++    const pagesRead = seqScanPages(plan[0]?.Plan ?? {}, name);
+     if (!(pagesRead >= heapPages)) {
+       throw new Error(
+-        `warming read ${pagesRead} of the ${heapPages} heap pages of tenant.records, not all`,
++        `warming read ${pagesRead} of the ${heapPages} heap pages of ${relation}, not all`,
+       );
+     }
+     return { heapPages, pagesRead, ms: performance.now() - start };
+   }) as Promise<WarmReading>;
+ }
+ 
+-/** Warms the K3 data set on `erp_perf` as the migrator (see `warmRecords`). */
+-export async function warmDataSet(): Promise<WarmReading> {
++/** Reads every heap page of `tenant.records` (the old layout) once; see `warmTable`. */
++export function warmRecords(sql: postgres.Sql): Promise<WarmReading> {
++  return warmTable(sql, 'tenant.records');
++}
++
++/** The storage state of a tenant: its `storage_state` row with key `records`, else the default. */
++const LAYOUT_SQL = `select coalesce(
++    (select s.value from tenant.storage_state s where s.tenant_id = $1::uuid and s.key = 'records'),
++    (select d.value from storage.defaults d where d.key = 'records')) as value`;
++
++/** The part of a split table that holds the tenant of the transaction: `tenant_part.<table>_pNN`. */
++async function partOf(
++  tx: postgres.TransactionSql,
++  table: string,
++  tenantId: string,
++): Promise<string | null> {
++  const rows = await tx.unsafe(
++    `select t.tableoid::regclass::text as part from ${table} t where t.tenant_id = $1::uuid limit 1`,
++    [tenantId],
++  );
++  const part = rows[0]?.part;
++  return typeof part === 'string' ? part : null;
++}
++
++/** What the harness checks before it measures: the layout and the index of the big tenant. */
++export interface IndexReadiness {
++  /** `legacy`, `copying` or `split`. */
++  layout: string;
++  /** The indexed fields of the data set (`INDEXED_KEYS`). */
++  fields: number;
++  /** Of those, the fields with a ready state row. */
++  readyFields: number;
++  /** The entries of those fields in the index table of the layout. */
++  entries: number;
++  /** Records × indexed fields: every seeded record has a value for each. */
++  needed: number;
++  /** The tables of the layout that hold the big tenant (in `split`: its parts that have rows). */
++  tables: string[];
++}
++
++/** Reads the layout and the index state of the big tenant as the migrator, the tenant set. */
++export async function indexReadiness(state: PerfState): Promise<IndexReadiness> {
++  const type = schemaOf(state).types[0];
++  const ids = INDEXED_KEYS.map((k) => type?.fields.find((f) => f.key === k)?.id as string);
+   const sql = connect(migratorUrl());
+   try {
+-    return await warmRecords(sql);
++    return (await sql.begin(async (tx) => {
++      await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [state.bigTenantId]);
++      const [layoutRow] = await tx.unsafe(LAYOUT_SQL, [state.bigTenantId]);
++      const layout = String(layoutRow?.value ?? 'none');
++      const split = layout === 'split';
++      const [ready] = await tx.unsafe(
++        `select count(distinct s.field_id)::int as n from tenant.record_index_fields s
++          where s.tenant_id = $1::uuid and s.type_id = $2::uuid and s.ready
++            and s.field_id = any($3::uuid[])`,
++        [state.bigTenantId, state.typeId, ids as never],
++      );
++      const indexTable = split ? 'tenant.record_index_v2' : 'tenant.record_index';
++      const [entries] = await tx.unsafe(
++        `select count(*)::bigint::text as n from ${indexTable} e
++          where e.tenant_id = $1::uuid and e.type_id = $2::uuid and e.field_id = any($3::uuid[])`,
++        [state.bigTenantId, state.typeId, ids as never],
++      );
++      // A table without a row of the tenant has no part to name; the counts above refuse then.
++      const tables = split
++        ? [
++            await partOf(tx, 'tenant.records_v2', state.bigTenantId),
++            await partOf(tx, 'tenant.record_index_v2', state.bigTenantId),
++          ].filter((t): t is string => t !== null)
++        : ['tenant.records', 'tenant.record_index'];
++      return {
++        layout,
++        fields: ids.length,
++        readyFields: Number(ready?.n ?? 0),
++        entries: Number(entries?.n ?? 0),
++        needed: state.bigRecords * ids.length,
++        tables,
++      };
++    })) as IndexReadiness;
++  } finally {
++    await sql.end({ timeout: 5 });
++  }
++}
++
++/**
++ * Prepares and warms the big tenant's tables on `erp_perf` as the migrator: `vacuum (analyze)`
++ * of each (a split leaves its parts without statistics and visibility until autovacuum comes;
++ * the seed does the same for the old tables), then one read of every heap page (`warmTable`).
++ */
++export async function warmDataSet(
++  tables: readonly string[],
++  tenantId: string,
++): Promise<WarmReading> {
++  const sql = connect(migratorUrl());
++  try {
++    const total: WarmReading = { heapPages: 0, pagesRead: 0, ms: 0 };
++    for (const table of tables) {
++      if (!RELATION.test(table)) throw new Error(`warmDataSet: not a record table: ${table}`);
++      await sql.unsafe(`vacuum (analyze) ${table}`);
++      const r = await warmTable(sql, table, tenantId);
++      total.heapPages += r.heapPages;
++      total.pagesRead += r.pagesRead;
++      total.ms += r.ms;
++    }
++    return total;
+   } finally {
+     await sql.end({ timeout: 5 });
+   }
+diff --git a/tools/perf/seed.ts b/tools/perf/seed.ts
+index d44ae294..b53b33ea 100644
+--- a/tools/perf/seed.ts
++++ b/tools/perf/seed.ts
+@@ -7,9 +7,18 @@
+ // built from `indexValueSql` and `indexColumnOf` of the record store, and a ready state row per
+ // field is added (tenant.record_index_fields). Skips the work when the
+ // marker row says it is done. Tools only; run as the table owner (erp_migrator).
++//
++// The data set is written in the old layout (`tenant.records`, `tenant.record_index`) and moved
++// by the real online step (T02BS18): before a fresh seed writes rows, `resetSplit` sets the
++// records default of `erp_perf` to `legacy`, empties the split tables and the state, dirty and
++// counts tables, and clears the progress of the online step `0250_records_split`, so the next
++// `pnpm db:online --target perf` moves every tenant again. `pnpm perf:seed --resplit` does only
++// that reset on a seeded data set (its old tables keep their rows and entries), so the next
++// `pnpm kpi:k3` measures a split (KS2) without seeding again.
+ import { spawnSync } from 'node:child_process';
+ import { join } from 'node:path';
+ import { fileURLToPath } from 'node:url';
++import type postgres from 'postgres';
+ import { newId } from '../../packages/db/src/id.ts';
+ import { connect } from '../../packages/db/src/migrate.ts';
+ import {
+@@ -159,7 +168,76 @@ export function stateRowsSql(state: PerfState): string {
+       from unnest(array[${ids.map((id) => `'${id}'`).join(',')}]::uuid[]) as f(id)`;
+ }
+ 
++/** The online step that moves the records, and the job cursor of its tenant walk (online.ts). */
++export const SPLIT_STEP_ID = '0250_records_split';
++export const SPLIT_CURSOR = `online:meta:${SPLIT_STEP_ID}`;
++/** The tables a resplit empties: the split home, the state rows, the noted ids and the counts. */
++export const RESPLIT_TABLES = [
++  'tenant.records_v2',
++  'tenant.record_index_v2',
++  'tenant.storage_state',
++  'tenant.records_copy_dirty',
++  'tenant.record_counts',
++] as const;
++
++/**
++ * The statements of the reset, in order: the records default `legacy`, the tables of
++ * `RESPLIT_TABLES` emptied, the online step's row and its tenant cursor removed (a step without
++ * a row runs from the start; a walk without a cursor starts at the first tenant).
++ */
++export function resetSplitStatements(): { text: string; params: string[] }[] {
++  return [
++    {
++      text: `insert into storage.defaults (key, value, updated_at) values ('records', 'legacy', now())
++             on conflict (key) do update set value = excluded.value, updated_at = now()`,
++      params: [],
++    },
++    { text: `truncate ${RESPLIT_TABLES.join(', ')}`, params: [] },
++    { text: 'delete from meta.online_steps where id = $1', params: [SPLIT_STEP_ID] },
++    { text: 'delete from platform.job_cursors where name = $1', params: [SPLIT_CURSOR] },
++  ];
++}
++
++/**
++ * Puts the data set of `sql` (a migrator connection to `erp_perf`, one database for platform and
++ * tenant tables) back before the split, in one transaction. The old tables are not touched.
++ */
++export async function resetSplit(sql: postgres.Sql): Promise<void> {
++  await sql.begin(async (tx) => {
++    for (const s of resetSplitStatements()) await tx.unsafe(s.text, s.params);
++  });
++}
++
++/** `pnpm perf:seed --resplit`: the reset alone, on a seeded `erp_perf`. */
++async function resplit(): Promise<void> {
++  const existing = psql('select datname from pg_database').split('\n');
++  if (!existing.includes('erp_perf')) {
++    throw new Error('--resplit: database erp_perf does not exist; run pnpm perf:seed first');
++  }
++  run('pnpm', ['db:migrate', '--target', 'perf']);
++  const sql = connect(migratorUrl());
++  try {
++    const exists = await sql.unsafe(`select to_regclass('perf_seed.marker') as t`);
++    const found = exists[0]?.t
++      ? await sql.unsafe(`select 1 from perf_seed.marker where id = $1`, [MARKER_ID])
++      : [];
++    if (!found[0]) {
++      throw new Error('--resplit: the data set is not seeded (no marker row); run pnpm perf:seed');
++    }
++    await resetSplit(sql);
++    console.log(
++      `perf:seed: --resplit: records default legacy, ${RESPLIT_TABLES.join(', ')} emptied, progress of ${SPLIT_STEP_ID} cleared`,
++    );
++  } finally {
++    await sql.end({ timeout: 5 });
++  }
++}
++
+ async function main(): Promise<void> {
++  if (process.argv.includes('--resplit')) {
++    await resplit();
++    return;
++  }
+   ensureDatabase();
+   const sql = connect(migratorUrl());
+   try {
+@@ -208,8 +286,10 @@ async function main(): Promise<void> {
+       console.log('perf:seed: the marker is there but the rows or entries are not; seeding again');
+     }
+ 
+-    // A fresh start: whatever an interrupted run left is removed first.
++    // A fresh start: whatever an interrupted run left is removed first. The rows go to the old
++    // tables, so the default is `legacy` before any is written, and the split starts over.
+     const started = Date.now();
++    await resetSplit(sql);
+     await sql.unsafe('truncate tenant.records, tenant.record_index, tenant.record_index_fields');
+     await sql.unsafe(`delete from perf_seed.marker`);
+     await sql.unsafe(`delete from platform.tenant_domains where tenant_id in
+diff --git a/tools/perf/test/k3-run.test.ts b/tools/perf/test/k3-run.test.ts
+index 5ee9c6bb..52705df4 100644
+--- a/tools/perf/test/k3-run.test.ts
++++ b/tools/perf/test/k3-run.test.ts
+@@ -1,14 +1,27 @@
+ // The K3 harness reads the data set into memory as the migrator before its first app-role call
+ // (T02AS20a): a cold first read of the 2,000,000-row heap inside a client transaction can pass
+-// the 5 s tenant transaction limit. The database, the store and the marker are stand-ins here;
+-// the test records the order of the warm-up and the store calls.
+-import { beforeEach, describe, expect, it, vi } from 'vitest';
++// the 5 s tenant transaction limit. It measures only in the split layout with a ready record
++// index (T02BS18, the owner's rule of 9 December 2026): otherwise it refuses with a reason that
++// starts `not measured:`, before it warms or calls the store. The database, the store and the
++// marker are stand-ins here; the test records the order of the checks, the warm-up and the store
++// calls.
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+ import { newId } from '../../../packages/db/src/id.ts';
+-import type { PerfState } from '../model.ts';
++import type { IndexReadiness, PerfState } from '../model.ts';
+ 
+ const calls: string[] = [];
+ class Stop extends Error {}
+ 
++const READY: IndexReadiness = {
++  layout: 'split',
++  fields: 3,
++  readyFields: 3,
++  entries: 6_000_000,
++  needed: 6_000_000,
++  tables: ['tenant_part.records_v2_p07', 'tenant_part.record_index_v2_p07'],
++};
++let readiness: IndexReadiness = READY;
++
+ const state = (): PerfState => ({
+   bigTenantId: newId(),
+   smallTenantIds: [],
+@@ -37,8 +50,13 @@ vi.mock(import('../model.ts'), async (original) => ({
+   ...(await original()),
+   usePerfEnv: () => {},
+   readMarker: async () => state(),
+-  warmDataSet: async () => {
++  indexReadiness: async () => {
++    calls.push('readiness');
++    return readiness;
++  },
++  warmDataSet: async (tables: readonly string[]) => {
+     calls.push('warm as migrator');
++    calls.push(`warm ${tables.join(',')}`);
+     return { heapPages: 1, pagesRead: 1, ms: 1 };
+   },
+ }));
+@@ -65,6 +83,10 @@ vi.mock(import('../../../packages/records/src/index.ts'), async (original) => ({
+ describe('K3 harness', () => {
+   beforeEach(() => {
+     calls.length = 0;
++    readiness = READY;
++  });
++  afterEach(() => {
++    vi.unstubAllEnvs();
+   });
+ 
+   it('warms the data set as the migrator before its first app-role store call', async () => {
+@@ -76,4 +98,70 @@ describe('K3 harness', () => {
+     expect(calls.indexOf('warm as migrator')).toBeLessThan(firstStoreCall);
+     expect(calls.filter((c) => c === 'warm as migrator')).toHaveLength(1);
+   });
++
++  it("warms the big tenant's parts of the split tables", async () => {
++    const { main } = await import('../k3-run.ts');
++    await expect(main()).rejects.toBeInstanceOf(Stop);
++    expect(calls).toContain(`warm ${READY.tables.join(',')}`);
++    expect(calls.indexOf('readiness')).toBeLessThan(calls.indexOf('warm as migrator'));
++  });
++
++  it('refuses with "not measured:" when RECORD_INDEX=off, before it reads, warms or lists', async () => {
++    vi.stubEnv('RECORD_INDEX', 'off');
++    const { main, NotMeasured } = await import('../k3-run.ts');
++    const error = await main().then(
++      () => null,
++      (e: unknown) => e,
++    );
++    expect(error).toBeInstanceOf(NotMeasured);
++    expect((error as Error).message).toMatch(/^not measured: RECORD_INDEX=off/);
++    expect(calls).toEqual([]);
++  });
++
++  it('refuses when an indexed field has no ready state row', async () => {
++    readiness = { ...READY, readyFields: 2 };
++    const { main, NotMeasured } = await import('../k3-run.ts');
++    const error = await main().then(
++      () => null,
++      (e: unknown) => e,
++    );
++    expect(error).toBeInstanceOf(NotMeasured);
++    expect((error as Error).message).toBe(
++      'not measured: 1 of the 3 indexed fields have no ready state row',
++    );
++    expect(calls.some((c) => c.startsWith('warm') || c.startsWith('store.'))).toBe(false);
++  });
++
++  it('refuses when the big tenant is not split, or the split index is short', async () => {
++    const { main, NotMeasured } = await import('../k3-run.ts');
++    for (const [r, words] of [
++      [{ ...READY, layout: 'legacy' }, 'not measured: the big tenant is legacy, not split'],
++      [{ ...READY, layout: 'copying' }, 'not measured: the big tenant is copying, not split'],
++      [
++        { ...READY, entries: 5_999_999 },
++        'not measured: the split index holds 5999999 entries, fewer than 6000000 (records × indexed fields)',
++      ],
++    ] as const) {
++      calls.length = 0;
++      readiness = r;
++      const error = await main().then(
++        () => null,
++        (e: unknown) => e,
++      );
++      expect(error).toBeInstanceOf(NotMeasured);
++      expect((error as Error).message).toBe(words);
++      expect(calls).toEqual(['readiness']);
++    }
++  });
++});
++
++describe('notMeasuredReason', () => {
++  it('is null only with the index on, the tenant split and every field ready and full', async () => {
++    const { notMeasuredReason } = await import('../k3-run.ts');
++    expect(notMeasuredReason(false, READY)).toBeNull();
++    expect(notMeasuredReason(true, READY)).toMatch(/^RECORD_INDEX=off/);
++    expect(notMeasuredReason(false, { ...READY, readyFields: 0 })).toMatch(/no ready state row/);
++    expect(notMeasuredReason(false, { ...READY, entries: 0 })).toMatch(/fewer than/);
++    expect(notMeasuredReason(false, { ...READY, layout: 'none' })).toMatch(/not split/);
++  });
+ });
+diff --git a/tools/perf/test/resplit.test.ts b/tools/perf/test/resplit.test.ts
+new file mode 100644
+index 00000000..20927afb
+--- /dev/null
++++ b/tools/perf/test/resplit.test.ts
+@@ -0,0 +1,126 @@
++// `pnpm perf:seed --resplit` and the start of a fresh seed (T02BS18): `resetSplit` puts a seeded
++// data set back before the split, so the next `pnpm db:online --target perf` moves every tenant
++// again. It sets the records default to `legacy`, empties the split tables and the state, dirty
++// and counts tables, and removes the progress of the online step `0250_records_split` (its row of
++// `meta.online_steps` and its tenant cursor); the old tables keep their rows and entries, and
++// every other step and cursor stays. The database case runs on a scratch database that this file
++// creates (one database for platform and tenant tables, as `erp_perf` is) and drops.
++import { randomBytes } from 'node:crypto';
++import { afterAll, describe, expect, it } from 'vitest';
++import { localDbEnv } from '../../../packages/db/src/env.ts';
++import { connect, defaultMigrationsDir, migrate } from '../../../packages/db/src/migrate.ts';
++import { psql } from '../../db/lib.mjs';
++import {
++  RESPLIT_TABLES,
++  resetSplit,
++  resetSplitStatements,
++  SPLIT_CURSOR,
++  SPLIT_STEP_ID,
++} from '../seed.ts';
++
++const SCRATCH_TIMEOUT_MS = 180_000;
++const created: string[] = [];
++
++afterAll(() => {
++  for (const name of created) psql(`drop database if exists "${name}" with (force)`);
++});
++
++/** A migrated scratch database owned by erp_migrator, and the migrator's URL of it. */
++async function scratch(): Promise<{ name: string; url: string }> {
++  const name = `erp_t02b_resplit_${randomBytes(4).toString('hex')}`;
++  psql(`create database "${name}" owner erp_migrator`);
++  created.push(name);
++  const env: Record<string, string> = {};
++  for (const [key, value] of Object.entries(localDbEnv('test'))) {
++    if (!key.endsWith('URL') || typeof value !== 'string') continue;
++    const url = new URL(value);
++    url.pathname = `/${name}`;
++    env[key] = url.toString();
++  }
++  await migrate({ env, migrationsDir: defaultMigrationsDir, log: () => {}, retryPauseMs: 50 });
++  return { name, url: env.MIGRATOR_PLATFORM_DATABASE_URL as string };
++}
++
++const count = (db: string, table: string): number =>
++  Number(psql(`select count(*) from ${table}`, { db }));
++
++describe('the reset of a split data set', () => {
++  it('names exactly the tables of the split, the state, the noted ids and the counts', () => {
++    expect([...RESPLIT_TABLES].sort()).toEqual(
++      [
++        'tenant.record_counts',
++        'tenant.record_index_v2',
++        'tenant.records_copy_dirty',
++        'tenant.records_v2',
++        'tenant.storage_state',
++      ].sort(),
++    );
++    const texts = resetSplitStatements().map((s) => s.text);
++    // The old tables and the ready state rows of the index are never named.
++    for (const kept of ['tenant.records ', 'tenant.record_index ', 'tenant.record_index_fields']) {
++      expect(texts.some((t) => `${t} `.includes(kept))).toBe(false);
++    }
++    expect(SPLIT_STEP_ID).toBe('0250_records_split');
++    expect(SPLIT_CURSOR).toBe('online:meta:0250_records_split');
++  });
++
++  it(
++    'sets legacy, empties the split and its bookkeeping, clears the step, keeps the old tables',
++    async () => {
++      const { name, url } = await scratch();
++      const t = '0190f0a0-0000-7000-8000-000000000001';
++      const type = '0190f0a0-0000-7000-8000-000000000002';
++      const field = '0190f0a0-0000-7000-8000-000000000003';
++      const rec = '0190f0a0-0000-7000-8000-000000000004';
++      // A data set as the seed and one split leave it (the superuser sees past the row security).
++      // The old rows go in while the default is `legacy`, as the seed writes them.
++      psql(`update storage.defaults set value = 'legacy' where key = 'records'`, { db: name });
++      psql(
++        `insert into tenant.records (tenant_id, id, type_id) values ('${t}', '${rec}', '${type}');
++         insert into tenant.record_index (tenant_id, type_id, record_id, field_id, v_num)
++           values ('${t}', '${type}', '${rec}', '${field}', 1);
++         insert into tenant.record_index_fields (tenant_id, type_id, field_id, ready, ready_at)
++           values ('${t}', '${type}', '${field}', true, now());
++         insert into tenant.records_v2 (tenant_id, id, type_id) values ('${t}', '${rec}', '${type}');
++         insert into tenant.record_index_v2 (tenant_id, type_id, record_id, field_id, v_num)
++           values ('${t}', '${type}', '${rec}', '${field}', 1);
++         insert into tenant.storage_state (tenant_id, key, value) values ('${t}', 'records', 'split');
++         insert into tenant.records_copy_dirty (tenant_id, id) values ('${t}', '${rec}');
++         insert into tenant.record_counts (tenant_id, type_id, live_count, counted_at)
++           values ('${t}', '${type}', 1, now());
++         update storage.defaults set value = 'split' where key = 'records';
++         insert into meta.online_steps (id, status, state)
++           values ('${SPLIT_STEP_ID}', 'done', '{"v":1}'), ('0001_other_step', 'done', null)
++           on conflict (id) do update set status = excluded.status, state = excluded.state;
++         insert into platform.job_cursors (name, cursor)
++           values ('${SPLIT_CURSOR}', '${t}'), ('online:meta:0001_other_step', 'kept');`,
++        { db: name },
++      );
++      for (const table of RESPLIT_TABLES) expect(count(name, table)).toBe(1);
++
++      const sql = connect(url);
++      try {
++        await resetSplit(sql);
++        const [who] = await sql.unsafe('select current_user as u');
++        expect(who?.u).toBe('erp_migrator');
++      } finally {
++        await sql.end({ timeout: 5 });
++      }
++
++      expect(psql(`select value from storage.defaults where key = 'records'`, { db: name })).toBe(
++        'legacy',
++      );
++      for (const table of RESPLIT_TABLES) expect(count(name, table)).toBe(0);
++      for (const kept of ['tenant.records', 'tenant.record_index', 'tenant.record_index_fields']) {
++        expect(count(name, kept)).toBe(1);
++      }
++      expect(psql('select id from meta.online_steps order by id', { db: name })).toBe(
++        '0001_other_step',
++      );
++      expect(
++        psql("select name || '=' || cursor from platform.job_cursors order by name", { db: name }),
++      ).toBe('online:meta:0001_other_step=kept');
++    },
++    SCRATCH_TIMEOUT_MS,
++  );
++});

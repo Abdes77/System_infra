@@ -70,6 +70,16 @@ export const FEATURES = [
       'Calendar block: records of up to three record types by a date field in a month, week or agenda view; off unless granted',
   },
   {
+    key: 'records.history',
+    description:
+      'The history of a record: who changed which field when, only for the records and fields a user may see now; off unless granted',
+  },
+  {
+    key: 'files.attachments',
+    description:
+      'Files attached to records: upload to object storage, checked by their first bytes and scanned for malware before anyone downloads them; off unless granted',
+  },
+  {
     key: 'device.copy',
     description:
       'Keep a sealed copy of what a user has seen on their device, so the next start shows the last screen at once; off unless granted',
@@ -99,9 +109,183 @@ export const FEATURES = [
       'Org units (branches, departments, teams) and groups of members, with their settings pages; off unless granted',
   },
   {
+    key: 'access.rules',
+    description:
+      'Scopes by org unit and group, link rules and the org unit field type in the builder; what is published applies whatever the key; off unless granted',
+  },
+  {
+    key: 'workflows.core',
+    description:
+      'Workflows in the builder: record and button triggers, every step but approvals and connectors, run history; off unless granted',
+  },
+  {
+    key: 'workflows.schedule',
+    description: 'Workflows started on a schedule; off unless granted',
+  },
+  {
+    key: 'workflows.incoming',
+    description: 'Workflows started by an incoming call to their own address; off unless granted',
+  },
+  {
+    key: 'workflows.approvals',
+    description: 'The approval step of a workflow and the Approvals page; off unless granted',
+  },
+  {
+    key: 'workflows.connectors',
+    description:
+      'The workflow step that calls a connection (with connectors.core and the connector key); off unless granted',
+  },
+  {
+    key: 'notifications.inbox',
+    description:
+      'The bell, the inbox and the notification settings; without it no notification is created for the workspace; off unless granted',
+  },
+  {
+    key: 'notifications.email',
+    description:
+      'The email channel of notifications: one email per notification or a daily digest, as each person chooses; off unless granted',
+  },
+  {
+    key: 'notifications.push',
+    description:
+      'The push channel of notifications: a short neutral alert on the devices a person switched on; off unless granted',
+  },
+  {
+    key: 'records.comments',
+    description:
+      'Comments on a record with replies and @mentions, and the timeline of comments and entries; off unless granted',
+  },
+  {
+    key: 'records.formulas',
+    description:
+      'Computed fields, default values, show-when conditions, validation rules and number patterns: editing them and the formula procedures; off unless granted',
+  },
+  {
     key: 'email.domains',
     description:
       "Email from the workspace's own domain: sending domains, senders, email settings, the email log and suppressions; off unless granted",
+  },
+  {
+    key: 'design.packs',
+    description:
+      'A workspace chooses its own design pack instead of the platform default; off unless granted',
+  },
+  {
+    key: 'print.templates',
+    description:
+      "Print templates, their preview, PDFs made on the server and the person's files; off unless granted",
+  },
+  {
+    key: 'print.emails',
+    description: 'E-mail templates and their preview; off unless granted',
+  },
+  {
+    key: 'inbox.core',
+    description:
+      'The unified inbox (conversations): its channels, conversations and messages, procedures and jobs; off unless granted',
+  },
+  {
+    key: 'inbox.email',
+    description:
+      'The email channel of the inbox: a mailbox read and answered by the workspace; off unless granted',
+  },
+  {
+    key: 'inbox.test',
+    description:
+      'The test channel of the inbox: messages staged without a provider, to try the inbox; off unless granted',
+  },
+  {
+    key: 'tenant_restore',
+    description:
+      'Staff may restore this one tenant to a past moment (preview, start, the staff job, the command); off unless staff switch it on for the tenant',
+  },
+  {
+    key: 'billing.self_service',
+    description:
+      "The billing user changes the workspace's plan and seats in the app: the public plans with their prices, a preview of the amount, the change; off unless granted",
+  },
+  {
+    key: 'signin.methods',
+    description:
+      "The workspace's own sign-in page offers and accepts the sign-in methods the deployment has switched on (password, passkey, Google, Microsoft, authenticator) and offers 'Stay signed in'; off unless granted",
+  },
+  {
+    key: 'signin.policy',
+    description:
+      'Admins of the workspace set its sign-in policy: accepted methods, second factor, session limits; off unless granted',
+  },
+  {
+    key: 'offline.use',
+    description:
+      "Use the app without a connection: an enrolled device keeps the tenant's working sets and the user's changes for a set number of days and sends the changes when the connection returns; off unless granted",
+  },
+  {
+    key: 'views.core',
+    description: 'Saved views over one record type, used by blocks; off unless granted',
+  },
+  {
+    key: 'settings.module',
+    description:
+      'Module settings: read and change the typed settings modules declare, per workspace; off unless granted',
+  },
+  {
+    key: 'connectors.oauth',
+    description:
+      'OAuth 2 sign-in of connections to outside systems (authorization code with PKCE, client credentials, refresh); off unless granted',
+  },
+  {
+    key: 'schedule.core',
+    description:
+      'Meeting scheduling: the booking binding, meeting rules, free slots and bookings; off unless granted',
+  },
+  {
+    key: 'schedule.calendly',
+    description:
+      'Calendly for meeting scheduling: the connection and its invitee events as bookings; off unless granted',
+  },
+  {
+    key: 'reports.pages',
+    description:
+      'Report pages: parameters, tables, pivot tables, charts, comparisons and lists of totals; off unless granted',
+  },
+  {
+    key: 'reports.export',
+    description:
+      'Exports of a report page to a PDF or a spreadsheet, made in a job and kept in "My files"; off unless granted',
+  },
+  {
+    key: 'knowledge.core',
+    description:
+      'The knowledge base: facts about the business kept by administrators and read by AI features; off unless granted',
+  },
+  {
+    key: 'knowledge.crawl',
+    description: "Reading the workspace's own website into knowledge facts; off unless granted",
+  },
+  {
+    key: 'inbox.ai.reply',
+    description:
+      'AI replies in the inbox: the AI answers or drafts replies on the channels set to it, within the AI settings; off unless granted',
+  },
+  {
+    key: 'api.keys',
+    description:
+      'The API reference page and, with T09A, API keys, the public API under /api/v1 and the apiKeys.* procedures; off unless granted',
+  },
+  {
+    key: 'changes.feed',
+    description:
+      'The change feed: a signed-in member asks what changed since their cursor and learns only what their own rights let them see, instead of re-reading every list; off unless granted',
+  },
+  {
+    key: 'portal',
+    description:
+      "The portal of the tenant: its settings and portal users, for the tenant's own customers; off unless granted",
+  },
+  {
+    key: 'ai.route_eu',
+    description:
+      'AI requests of this workspace are processed in the EU (Amazon Bedrock, Frankfurt); off unless granted',
   },
 ] as const satisfies readonly FeatureInfo[];
 

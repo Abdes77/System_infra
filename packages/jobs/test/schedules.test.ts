@@ -231,6 +231,32 @@ describe('schedules', () => {
     expect((await runSchedules(queue, { tenantIds, scheduleNames: [s.name] })).claimed).toBe(0);
   });
 
+  it('a due schedule of a feature the tenants lack is claimed and queues nothing', async () => {
+    // The plan of `a` and `b` has `core` only: a run for them would only be skipped.
+    const seen: string[] = [];
+    const job = defineJob({
+      name: uniqueName('job'),
+      queue: 'interactive',
+      feature: `schedtest.${suffix}.off`,
+      async handler(ctx) {
+        seen.push(ctx.tenantId);
+      },
+    });
+    const name = uniqueName('every');
+    defineSchedule({ name, job, everySeconds: 60 });
+    await syncSchedules(queue, { scheduleNames: [name] });
+    expect(await runSchedules(queue, { tenantIds, scheduleNames: [name] })).toEqual({
+      claimed: 1,
+      sent: 0,
+      waiting: 0,
+    });
+    expect(await fetchJobs(queue, job)).toEqual([]);
+    expect(seen).toEqual([]);
+    // Claimed all the same: the next run is an interval away.
+    const [row] = await scheduleRow(name);
+    expect(row?.last_run_at).not.toBeNull();
+  });
+
   it('never claims a due row of a name this process did not register', async () => {
     const foreign = uniqueName('foreign');
     await withConn('dispatch', 'tenant', (c) =>

@@ -2,15 +2,25 @@
 // tenant of a run comes only from the queue job's data, and the event is read inside that
 // tenant, so a job naming tenant B with an outbox id of tenant A finds nothing. Nothing of an
 // error but a code and a scrubbed message reaches the queue or the log.
+//
+// Two builds alive (T08ES16b): a run is told by `overlap` whether more than one build is alive.
+// Then its list of subscribers may lack a job of the other build, so an event of a topic other
+// than `job.<name>` is recorded done for the job but not closed; it gets a new pointer instead
+// (`recordEventDone` with `hold`). Once one build is left, its dispatcher sends the event to that
+// build's jobs again: a job done already closes it (when the list is complete), a job not yet done
+// runs and closes it. With `since`, a run that leaves open an event written before that time also
+// points at it again: an older build may have sent it without a job of this build's list.
 import {
   type Change,
   commitChange,
   currentDbRole,
   type DbRole,
+  type EventDoneOptions,
   failEvent,
   getTenantDb,
   type Json,
   markEventDone,
+  outboxRow,
   platformApi,
   recordEventDone,
   settleEvents,
@@ -36,6 +46,8 @@ import {
 } from './registry.ts';
 import { reportableError, throttledReport } from './report.ts';
 
+/** The prefix of an explicit job's topic: its one job decides alone, in every build. */
+const JOB_TOPIC = 'job.';
 /** The time limit of one run (design 2.5); pg-boss's expiry of 30 s is the backstop. */
 export const RUN_LIMIT_MS = 20_000;
 const MAX_MESSAGE = 500;
@@ -54,6 +66,17 @@ export interface RunJobOptions {
   subscribersOf?: (topic: string) => readonly string[];
   /** The time limit of the handler in milliseconds (default 20000; tests pass less). */
   timeLimitMs?: number;
+  /**
+   * True while more than one build is alive (the worker passes `buildsOverlap`). Without it the
+   * runner closes events with its own list as one build alone does.
+   */
+  overlap?: () => Promise<boolean>;
+  /**
+   * The time from which this process's build counts as alive (the worker: its first heartbeat
+   * and 10 seconds). The first record of a job that leaves open an event of a topic other than
+   * `job.<name>` written before it writes a new pointer for the event (`pointBefore`).
+   */
+  since?: Date;
 }
 
 /** A failure the runner names itself: a fixed code and a fixed text, nothing of the data. */
@@ -93,40 +116,49 @@ interface EventRow {
   done: boolean;
 }
 
-/** The outbox row `ref` of this tenant with whether it is processed or done for `job`. */
+const IS_DONE = `select 1 from tenant.jobs_done d
+  where d.tenant_id = $1::uuid and d.outbox_id = $2::uuid and d.job = $3`;
+
+/**
+ * The outbox row `ref` of this tenant with whether it is processed or done for `job`. The row is
+ * read with `outboxRow` (part 11, 2.3): from the new outbox table, else from the old one, so an
+ * event written before or after the switch of the flag is found the same way.
+ */
 async function loadEvent(db: TenantDb, ref: string, job: string): Promise<EventRow | null> {
-  const rows = await db.read((tx) =>
-    tx.query<EventRow & Record<string, unknown>>(
-      `select o.id::text as id, o.topic, o.payload, o.created_at,
-              o.processed_at is not null as processed,
-              exists (select from tenant.jobs_done d
-                       where d.tenant_id = o.tenant_id and d.outbox_id = o.id and d.job = $3)
-                as done
-         from tenant.outbox o
-        where o.tenant_id = $1::uuid and o.id = $2::uuid`,
-      [tx.tenantId, ref, job],
-    ),
-  );
-  return rows[0] ?? null;
+  return db.read(async (tx) => {
+    const row = await outboxRow(tx, ref);
+    if (!row) return null;
+    const done = await tx.query(IS_DONE, [tx.tenantId, row.id, job]);
+    return {
+      id: row.id,
+      topic: row.topic,
+      payload: row.payload,
+      created_at: row.createdAt,
+      processed: row.processedAt !== null,
+      done: done.length > 0,
+    };
+  });
 }
 
 // Two runs of one job for one event can be open at once (a job that expired while its run was
 // still going, a continuation queued before a crash). Both read the event as open, and "done" is
 // recorded with `on conflict do nothing`, so without this check both would commit their effect.
-// The row lock makes the second wait for the first; the next statement then sees what the first
-// committed (two statements: one would read "done" with the snapshot from before the wait).
-const LOCK_EVENT = `select 1 from tenant.outbox o
-  where o.tenant_id = $1::uuid and o.id = $2::uuid for update`;
-const IS_DONE = `select 1 from tenant.jobs_done d
-  where d.tenant_id = $1::uuid and d.outbox_id = $2::uuid and d.job = $3`;
+// The row lock (`LOCK_EVENT`: `outboxRow` with `lock`, taken on the table that holds the row)
+// makes the second wait for the first; the next statement then sees what the first committed
+// (two statements: one would read "done" with the snapshot from before the wait).
+const LOCK_EVENT = { lock: true } as const;
 
 /** Inside a commit of `job` for event `ref`: true when the job is recorded done already. */
 async function doneAlready(tx: TenantWriteTx, ref: string, job: string): Promise<boolean> {
-  await tx.query(LOCK_EVENT, [tx.tenantId, ref]);
+  await outboxRow(tx, ref, LOCK_EVENT);
   return (await tx.query(IS_DONE, [tx.tenantId, ref, job])).length > 0;
 }
 
 const defaultSubscribers = (topic: string): string[] => subscribersOf(topic).map((j) => j.name);
+
+/** How a run records "done": held while builds overlap, else pointing at an older open event. */
+const doneOptions = (hold: boolean, since: Date | undefined): EventDoneOptions =>
+  hold ? { hold } : since ? { pointBefore: since } : {};
 
 /** The `{ code, message }` of a thrown value: nothing else of it is ever passed on. */
 function failureOf(error: unknown): { code: string; message: string } {
@@ -161,6 +193,7 @@ async function runHandler(
   db: TenantDb,
   event: JobContext['event'],
   subscribers: readonly string[],
+  recordOptions: EventDoneOptions,
   limitMs: number,
 ): Promise<JobResult> {
   const controller = new AbortController();
@@ -201,7 +234,7 @@ async function runHandler(
           throw new DoneElsewhere();
         }
         const result = await change.apply(tx);
-        if (ref) await recordEventDone(tx, ref, def.name, subscribers);
+        if (ref) await recordEventDone(tx, ref, def.name, subscribers, recordOptions);
         return result;
       };
       wrapped.events = (result) => {
@@ -272,20 +305,33 @@ async function decide(
   // another tenant leaves no trace, not even a "done" for a missing feature.
   let event: JobContext['event'];
   let names: readonly string[] = [];
+  // More than one build alive: the event is recorded done but not closed (see the top).
+  let hold = false;
+  let since: Date | undefined;
   if (ref) {
     const row = await loadEvent(db, ref, def.name);
-    if (!row || row.processed || row.done) return { kind: 'skipped' };
+    if (!row || row.processed) return { kind: 'skipped' };
+    names = [...subscribers(row.topic)];
+    if (!row.topic.startsWith(JOB_TOPIC)) {
+      if (options.overlap) hold = await options.overlap();
+      since = options.since;
+    }
+    if (row.done) {
+      // Done for this job, the event still open: sent again after builds overlapped, so this
+      // build's list decides now. Repeating it changes nothing.
+      if (!hold) await markEventDone(db, ref, def.name, names);
+      return { kind: 'skipped' };
+    }
     event = {
       id: row.id,
       topic: row.topic,
       payload: row.payload,
       createdAt: new Date(row.created_at),
     };
-    names = [...subscribers(row.topic)];
   }
   // `admin.core` is no tenant's feature: staff jobs are not checked.
   if (def.queue !== 'staff' && !runtime.features.includes(def.feature)) {
-    if (ref) await markEventDone(db, ref, def.name, names);
+    if (ref) await markEventDone(db, ref, def.name, names, doneOptions(hold, since));
     return { kind: 'skipped' };
   }
   const result = await runHandler(
@@ -295,11 +341,12 @@ async function decide(
     db,
     event,
     names,
+    doneOptions(hold, since),
     options.timeLimitMs ?? RUN_LIMIT_MS,
   );
   const after = againSeconds(result);
   if (after !== null) return { kind: 'again', afterSeconds: after, data, def };
-  if (ref) await markEventDone(db, ref, def.name, names);
+  if (ref) await markEventDone(db, ref, def.name, names, doneOptions(hold, since));
   return { kind: 'done' };
 }
 

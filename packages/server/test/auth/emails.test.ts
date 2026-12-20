@@ -7,6 +7,9 @@ import { describe, expect, it } from 'vitest';
 import {
   emailText,
   invitationMessage,
+  passwordCodeMessage,
+  SECURITY_NOTICE_KINDS,
+  securityNoticeMessage,
   signInCodeMessage,
   staffAccessMessage,
 } from '../../src/emails/index.ts';
@@ -79,5 +82,52 @@ describe('the templates', () => {
     expect(m.text).toContain('2026-12-08 15:30 UTC');
     expect(m.html).not.toContain('<b>Support</b>');
     expect(m.html).toContain('Sam Sales (sam@example.test)');
+  });
+
+  it('render the password code email from the catalog, saying it signs out everywhere', async () => {
+    const m = await passwordCodeMessage('d@example.test', { code: '305117', minutes: 10 });
+    expect(m.subject).toBe(emailText('passwordCode.subject', 'en', { code: '305117' }));
+    expect(m.subject).not.toBe(emailText('signInCode.subject', 'en', { code: '305117' }));
+    expect(m.html).toContain('305117');
+    expect(m.text).toContain(emailText('passwordCode.intro', 'en', { minutes: 10 }));
+    expect(m.text).toContain(en.passwordCode.sessions);
+    expect(m.text).toContain(en.passwordCode.ignore);
+  });
+
+  it('render the security notice: six texts, one template, the time in UTC, laid out with start and end', async () => {
+    const keys = {
+      'password-set': 'passwordSet',
+      'authenticator-added': 'authenticatorAdded',
+      'authenticator-removed': 'authenticatorRemoved',
+      'authenticator-removed-by-support': 'authenticatorRemovedBySupport',
+      'passkey-added': 'passkeyAdded',
+      'passkey-removed': 'passkeyRemoved',
+    } as const;
+    expect([...SECURITY_NOTICE_KINDS].sort()).toEqual(Object.keys(keys).sort());
+    const at = new Date('2026-12-18T09:05:30Z');
+    const subjects = new Set<string>();
+    for (const notice of SECURITY_NOTICE_KINDS) {
+      const key = keys[notice];
+      const m = await securityNoticeMessage('e@example.test', { notice, at });
+      expect(m.to).toBe('e@example.test');
+      expect(m.subject, notice).toBe(emailText(`securityNotice.${key}.subject`, 'en'));
+      expect(m.text, notice).toContain(
+        emailText(`securityNotice.${key}.intro`, 'en', { at: '2026-12-18 09:05 UTC' }),
+      );
+      expect(m.text, notice).toContain(en.securityNotice.notYou);
+      expect(m.text, notice).toContain(en.securityNotice.reason);
+      expect(m.html, notice).toMatch(/border-inline-start:/);
+      expect(m.html, notice).toMatch(/padding-inline-end:/);
+      expect(m.html, notice).toMatch(/text-align:start/);
+      subjects.add(m.subject);
+    }
+    expect(subjects.size).toBe(6);
+    // The direction `rtl` mirrors the same layout.
+    const rtl = await securityNoticeMessage('e@example.test', {
+      notice: 'password-set',
+      at,
+      dir: 'rtl',
+    });
+    expect(rtl.html).toMatch(/dir="rtl"/);
   });
 });

@@ -186,10 +186,30 @@ function stored(raw: Record<string, unknown>): StoredEmail {
 
 /** The messages written for one address, oldest first (tests only). */
 export async function readFakeInbox(to: string): Promise<StoredEmail[]> {
+  return readInbox(to, () => true);
+}
+
+/** The `Date.now()` a fake-inbox file was written at: its name starts with it (the fake provider). */
+function writtenAt(name: string): number {
+  const found = /^(\d+)-/.exec(name);
+  return found ? Number(found[1]) : Number.NaN;
+}
+
+/**
+ * The messages written for one address at or after `since` (a `Date.now()` of this process, taken
+ * before the send), oldest first (tests only). Only the files written since are opened, so the
+ * time it takes does not grow with the mail other tests leave in the shared inbox; a file whose
+ * name does not tell when it was written is read.
+ */
+export async function readFakeInboxSince(to: string, since: number): Promise<StoredEmail[]> {
+  return readInbox(to, (name) => !(writtenAt(name) < since));
+}
+
+async function readInbox(to: string, wanted: (name: string) => boolean): Promise<StoredEmail[]> {
   const dir = inboxDir();
   let names: string[];
   try {
-    names = (await readdir(dir)).filter((n) => n.endsWith('.json')).sort();
+    names = (await readdir(dir)).filter((n) => n.endsWith('.json') && wanted(n)).sort();
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw error;

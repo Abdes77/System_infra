@@ -1,6 +1,7 @@
 // @erp/records/model: field types, the schema view, value validation and the access policy types
 // (docs/contracts/records.md §2, §3). Safe for the browser.
 export type {
+  AccessBranch,
   AccessPolicy,
   AccessRule,
   ChoiceOption,
@@ -11,9 +12,13 @@ export type {
   FieldTypeInfo,
   FieldTypeKey,
   FieldValue,
+  HistoryCause,
+  HistoryEntry,
+  HistoryPage,
   Money,
   NormalizeResult,
   RecordRow,
+  RecordRuleDef,
   RecordTypeDef,
   SchemaView,
   StorageKind,
@@ -25,5 +30,11 @@ export type {
   ValuesResult,
 } from '../contract.ts';
 export { FIELD_TYPE_KEYS, FIELD_TYPES, SYSTEM_FIELDS } from '../contract.ts';
+export { effectivePolicy, type FormulaPlace, formulaReadsHidden } from '../formula/classify.ts';
 export { schemaChangeIssues, schemaIssues } from './schema.ts';
 export { normalizeValue, validateValues } from './values.ts';
+
+// T21AS06b: added for the offline answers (packages/runtime/src/offline/local.ts).
+import { LIST_LIMIT_DEFAULT } from '../contract.ts';
+
+export { LIST_LIMIT_DEFAULT };

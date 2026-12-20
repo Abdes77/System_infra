@@ -6,10 +6,11 @@
 // `api.emailSuppressions.*`. The route loads this file lazily.
 import { useTranslation } from '@erp/i18n';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@erp/ui';
-import { useQuery } from '@tanstack/react-query';
+import { type QueryClient, useQuery } from '@tanstack/react-query';
 import { meQuery } from '../../api';
+import type { PageMe } from '../../page-chunk';
 import { NotFound } from '../not-found';
-import { DomainsTab } from './email/domains';
+import { DomainsTab, loadDomains } from './email/domains';
 import { LogTab } from './email/log';
 import { SendersTab } from './email/senders';
 import { SettingsTab } from './email/settings';
@@ -22,6 +23,16 @@ const TABS = [
   ['log', LogTab],
   ['suppressions', SuppressionsTab],
 ] as const;
+
+/**
+ * The route's data loader (`pageChunk` calls it once this chunk is in): the first tab's fresh
+ * domains before the page shows, for the user the page lets in (its check, copied) and nobody else
+ * (TNAV2S04). The other tabs load when they are opened.
+ */
+export async function loadData(me: PageMe, client: QueryClient): Promise<void> {
+  if (!(me.features.includes('email.domains') && me.grants.customize === true)) return;
+  await loadDomains(client);
+}
 
 export function EmailPage() {
   const { t } = useTranslation('email');

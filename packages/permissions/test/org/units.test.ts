@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { inTenant } from '../../../db/test/contract/support.ts';
 import { ORG_DEPTH_MAX, ORG_UNIT_KINDS, type OrgUnit, type OrgUnitInput } from '../../src/index.ts';
 import { listOrgUnits, OrgConflictError, saveOrgUnit } from '../../src/server/index.ts';
+import { closureAdd, closureMove, parentFactsOf } from '../../src/server/org.ts';
 import { actorOf, errorOf, issuesIn } from '../contract/support.ts';
 
 const ADMIN = '018f3c00-0000-7000-8000-0000000000ad';
@@ -535,6 +536,65 @@ describe('org units and their closure', () => {
     for (const key of ['create ok', 'create too_deep', 'move ok', 'move cycle', 'move too_deep']) {
       expect(outcomes[key], `${key} in ${JSON.stringify(outcomes)}`).toBeGreaterThan(0);
     }
+  });
+
+  it('reads each set of closure rows once per statement, whatever plan the planner picks', async () => {
+    // With few rows per tenant in the table's statistics the planner expects one row where a
+    // tenant has thousands, and a nested loop over the closure then costs the square of the
+    // tenant's rows. Here the join methods that avoid it are switched off: every scan of the
+    // closure in the statements of a save must still run at most once.
+    const t = await createTestTenant();
+    tenants.push(t);
+    const db = getTenantDb(t.tenantId);
+    const root = await create(db, { name: { en: 'Root' } });
+    const path = [root];
+    for (let level = 2; level <= 5; level += 1) {
+      path.push(await create(db, { parentId: path.at(-1)?.id ?? null, name: { en: `L${level}` } }));
+    }
+    const moved = await create(db, { parentId: root.id, name: { en: 'Moved' } });
+    for (let n = 0; n < 30; n += 1) {
+      const leaf = await create(db, { parentId: moved.id, name: { en: `Leaf ${n}` } });
+      if (n < 3) await create(db, { parentId: leaf.id, name: { en: `Below ${n}` } });
+    }
+    const target = path[3] as OrgUnit;
+    type Plan = Record<string, unknown> & { Plans?: Plan[] };
+    const scans: { node: string; loops: number }[] = [];
+    const walk = (plan: Plan): void => {
+      if (plan['Relation Name'] === 'org_unit_closure' && plan['Node Type'] !== 'ModifyTable') {
+        scans.push({ node: String(plan['Node Type']), loops: Number(plan['Actual Loops']) });
+      }
+      for (const child of plan.Plans ?? []) walk(child);
+    };
+    const facts = await inTenant('client', t.target, t.tenantId, async (c) => {
+      for (const setting of ['hashjoin', 'mergejoin', 'material', 'seqscan', 'bitmapscan']) {
+        await c.query(`select set_config('enable_${setting}', 'off', true)`);
+      }
+      const explaining = {
+        tenantId: t.tenantId,
+        query: async <R>(text: string, params?: readonly unknown[]): Promise<R[]> => {
+          const [row] = await c.query<{ 'QUERY PLAN': { Plan: Plan }[] }>(
+            `explain (analyze, format json) ${text}`,
+            params,
+          );
+          const plan = row?.['QUERY PLAN'][0]?.Plan;
+          if (!plan) throw new Error(`no plan for ${text}`);
+          walk(plan);
+          return [{}] as R[];
+        },
+      };
+      // The checks before a move under a deeper unit, the move, a move to the root, a new unit.
+      await parentFactsOf(explaining, moved.id, target.id);
+      await closureMove(explaining, moved.id, target.id);
+      await closureMove(explaining, moved.id, null);
+      await closureAdd(explaining, newId(), moved.id);
+      const runner = { tenantId: t.tenantId, query: c.query.bind(c) };
+      return parentFactsOf(runner, moved.id, target.id);
+    });
+    expect(scans.length).toBeGreaterThanOrEqual(10);
+    expect(scans.filter((scan) => scan.loops > 1)).toEqual([]);
+    // Read back in the same transaction: the subtree of 34 units and one new unit hangs at the
+    // root again, and the target is still on level 4.
+    expect(facts).toEqual({ archived: false, in_subtree: false, height: 2, level: 4 });
   });
 
   it('two concurrent moves of A under B and B under A: one is refused as a cycle', async () => {

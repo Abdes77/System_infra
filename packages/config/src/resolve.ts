@@ -1,17 +1,32 @@
 // `resolveConfig` (docs/contracts/configuration.md §5): what one user sees, from the pinned
 // layers, the tenant's own document, the tenant's features and the user's roles. Pure: no I/O,
 // no clock, no randomness; no argument is changed. Browser-safe.
+// Step T07DS15: the policy is made effective (`effectivePolicy`, permissions.md §3.10) before the
+// record types are resolved, so a computed field over a hidden input is in no field list, every
+// computed field is read-only, and no default, show-when condition or rule whose formula reads a
+// hidden field or a type the policy may not read reaches the browser (§5.5, §5.8). A field whose
+// number pattern is dated by, or counted per, a hidden field is hidden in the same way (T07D close).
 import {
   buildAccessPolicy,
   grantsOf,
   type PolicyUser,
+  type RoleDef,
   RULE_ACTIONS,
   type RuleAction,
+  usesRoleVars,
 } from '@erp/permissions';
-import type { AccessRule, TypePolicy } from '@erp/records/model';
+import {
+  type AccessRule,
+  effectivePolicy,
+  type FormulaPlace,
+  formulaReadsHidden,
+  SYSTEM_FIELDS,
+  type TypePolicy,
+} from '@erp/records/model';
 import type {
   BlockNode,
   ConfigInput,
+  FieldBody,
   LiveObject,
   ResolvedAccess,
   ResolvedConfig,
@@ -20,10 +35,11 @@ import type {
   ResolvedPage,
   ResolvedRecordType,
   ResolvedRole,
+  ResolvedView,
 } from './contract.ts';
-import { effectiveConfig, rolesOf } from './format/index.ts';
+import { effectiveConfig, rolesOf, toSchemaView } from './format/index.ts';
 import { byCodeUnit } from './format/issues.ts';
-import { conditionFields } from './format/refs.ts';
+import { conditionFields, viewFieldRefs } from './format/refs.ts';
 
 type Of<K extends LiveObject['kind']> = Extract<LiveObject, { kind: K }>;
 
@@ -41,30 +57,98 @@ const byOrderThenId = (
 const byRoleOrder = (a: Of<'role'>, b: Of<'role'>): number =>
   (a.body.order ?? 0) - (b.body.order ?? 0) || byKeyThenId(a, b);
 
-/** §5.8: the policy's rule for one action as the browser sees it. */
-function accessOf(rule: AccessRule, hidden: ReadonlySet<string>): ResolvedAccess {
+/**
+ * §5.8: the policy's rule for one action as the browser sees it. A conditional rule is opaque when
+ * its `when` reads a hidden field, when it carries link-rule branches (`via`: which records they
+ * admit depends on another type's rule, and its `when` alone may be the false expression), or when
+ * `personal` is set: a held role that allows the action has a condition with a role variable,
+ * whose values are the user's attributes, which the browser is never given (design part 12, 2.7).
+ */
+function accessOf(
+  rule: AccessRule,
+  hidden: ReadonlySet<string>,
+  personal: boolean,
+): ResolvedAccess {
   if (!rule.allow) return { allow: false };
   if (rule.when === undefined) return { allow: true };
-  if (conditionFields(rule.when).some((id) => hidden.has(id))) {
+  if (
+    personal ||
+    rule.via !== undefined ||
+    conditionFields(rule.when).some((id) => hidden.has(id))
+  ) {
     return { allow: true, opaque: true };
   }
   return { allow: true, when: rule.when };
+}
+
+/**
+ * The actions of a record type for which a held role allows with a condition that names a role
+ * variable (design part 12, 2.7), read from the raw rules as stored.
+ */
+function personalActions(heldRoles: readonly RoleDef[], typeId: string): Set<RuleAction> {
+  const out = new Set<RuleAction>();
+  for (const role of heldRoles) {
+    const rule = Object.hasOwn(role.rules, typeId) ? role.rules[typeId] : undefined;
+    if (rule === undefined) continue;
+    for (const action of RULE_ACTIONS) {
+      const r = Object.hasOwn(rule, action) ? rule[action] : undefined;
+      if (r?.allow === true && usesRoleVars(r.when)) out.add(action);
+    }
+  }
+  return out;
+}
+
+/** Whether a formula of the type (a default, a show-when condition, a rule) reads something hidden. */
+type ReadsHidden = (place: FormulaPlace, id: string) => boolean;
+
+/** §5.8: a field's body without the default and show-when condition that read something hidden. */
+function bodyOf(field: Of<'field'>, readsHidden: ReadsHidden | undefined): FieldBody {
+  const body = field.body;
+  if (readsHidden === undefined) return body;
+  const dropDefault = body.defaultValue !== undefined && readsHidden('default', field.id);
+  const dropShowWhen = body.showWhen !== undefined && readsHidden('showWhen', field.id);
+  if (!dropDefault && !dropShowWhen) return body;
+  const { defaultValue, showWhen, ...rest } = body;
+  return {
+    ...rest,
+    ...(dropDefault || defaultValue === undefined ? {} : { defaultValue }),
+    ...(dropShowWhen || showWhen === undefined ? {} : { showWhen }),
+  };
 }
 
 function resolveType(
   type: Of<'record_type'>,
   policy: TypePolicy,
   fields: readonly Of<'field'>[],
+  personal: ReadonlySet<RuleAction>,
+  readsHidden: ReadsHidden | undefined,
 ): ResolvedRecordType {
   const hidden = new Set(policy.hidden);
   const readonly = new Set(policy.readonly);
   const own: ResolvedField[] = fields
     .filter((f) => f.body.typeId === type.id && !hidden.has(f.id))
     .sort(byOrderThenId)
-    .map((f) => ({ ...f.body, id: f.id, key: f.key, readonly: readonly.has(f.id) }));
+    .map((f) => ({
+      ...bodyOf(f, readsHidden),
+      id: f.id,
+      key: f.key,
+      readonly: readonly.has(f.id),
+    }));
   const { labelFieldId, ...rest } = type.body;
+  if (readsHidden !== undefined && rest.rules !== undefined) {
+    // §5.8: no rule whose formula reads something hidden, and no `fieldId` of a hidden field.
+    rest.rules = rest.rules
+      .filter((r) => !readsHidden('rule', r.id))
+      .map((r) => {
+        if (r.fieldId === undefined || !hidden.has(r.fieldId)) return r;
+        const { fieldId: _hidden, ...kept } = r;
+        return kept;
+      });
+  }
   const access = {} as Record<RuleAction, ResolvedAccess>;
-  for (const action of RULE_ACTIONS) access[action] = accessOf(policy[action], hidden);
+  for (const action of RULE_ACTIONS) {
+    access[action] = accessOf(policy[action], hidden, personal.has(action));
+  }
   return {
     ...rest,
     ...(labelFieldId !== undefined && own.some((f) => f.id === labelFieldId)
@@ -168,6 +252,64 @@ function resolveNavigation(
   return (childrenOf.get(undefined) ?? []).map(build);
 }
 
+/**
+ * Whether a live field has a formula (computed, default, show-when) or a number pattern that names
+ * another field (`autoNumber.dateFieldId`, `perFieldId`), or a type has rules.
+ */
+const hasFormulas = (objects: readonly LiveObject[]): boolean =>
+  objects.some((o) =>
+    o.kind === 'field'
+      ? o.body.computed !== undefined ||
+        o.body.defaultValue !== undefined ||
+        o.body.showWhen !== undefined ||
+        o.body.autoNumber?.dateFieldId !== undefined ||
+        o.body.autoNumber?.perFieldId !== undefined
+      : o.kind === 'record_type' && (o.body.rules?.length ?? 0) > 0,
+  );
+
+/** The feature without which no view is given (§5.11, design part 9, 2.36). */
+const VIEWS_FEATURE = 'views.core';
+
+/**
+ * §5.11 (design part 9, 2.36): the views a user is given, by key, then id. A live view is kept when
+ * its `roles`, if any, name a held role, its `typeId` is a record type kept for the user (§5.8), and
+ * every field `viewFieldRefs` lists for it (sort, columns, grouping, measures, the filter's
+ * operands) is a system field or one of that type's `fields`: live, of that type and not hidden
+ * from the user. A view that names a hidden field is not given at all, so its condition never
+ * tells what such a field holds. A kept view is its body as stored, without `roles`.
+ */
+function resolveViews(
+  views: readonly Of<'view'>[],
+  recordTypes: readonly ResolvedRecordType[],
+  held: ReadonlySet<string>,
+): ResolvedView[] {
+  const shownOf = new Map(recordTypes.map((t) => [t.id, new Set(t.fields.map((f) => f.id))]));
+  const kept: ResolvedView[] = [];
+  for (const view of [...views].sort(byKeyThenId)) {
+    const { name, typeId, filter, sort, columns, groupBy, thenBy, measures, roles } = view.body;
+    if (roles !== undefined && !roles.some((r) => held.has(r))) continue;
+    const shown = shownOf.get(typeId);
+    if (shown === undefined) continue;
+    const named = viewFieldRefs(view.body);
+    if (!named.every(({ field }) => Object.hasOwn(SYSTEM_FIELDS, field) || shown.has(field))) {
+      continue;
+    }
+    kept.push({
+      id: view.id,
+      key: view.key,
+      name,
+      typeId,
+      ...(filter === undefined ? {} : { filter }),
+      ...(sort === undefined ? {} : { sort }),
+      ...(columns === undefined ? {} : { columns }),
+      ...(groupBy === undefined ? {} : { groupBy }),
+      ...(thenBy === undefined ? {} : { thenBy }),
+      ...(measures === undefined ? {} : { measures }),
+    });
+  }
+  return kept;
+}
+
 /** configuration.md §5: what one user sees. */
 export function resolveConfig(
   input: ConfigInput,
@@ -175,13 +317,22 @@ export function resolveConfig(
   user: PolicyUser,
 ): ResolvedConfig {
   // §5.2, §5.3: every document is read (a bad one throws), the layers laid over each other
-  const { objects } = effectiveConfig(input);
+  const effective = effectiveConfig(input);
+  const { objects } = effective;
 
   // §5.5
   const heldRoles = user.id === null ? [] : rolesOf({ objects }, roles);
   const heldRoleIds = heldRoles.map((r) => r.id);
   const held = new Set(heldRoleIds);
-  const policy = buildAccessPolicy(heldRoles, user);
+  // Only the id: the result is cached per held roles (`loader.ts`), so it never depends on a
+  // user's attributes; a rule that uses them is opaque (§5.8).
+  // Then made effective (permissions.md §3.10) when the stack has formulas: a computed field over a
+  // hidden input is hidden, every computed field read-only, and a number pattern over a hidden
+  // field hides its number field. Without formulas it is the same.
+  const built = buildAccessPolicy(heldRoles, { id: user.id });
+  const schema = hasFormulas(objects) ? toSchemaView(effective) : undefined;
+  const policy = schema === undefined ? built : effectivePolicy(built, schema);
+  const hiddenFormulas = schema === undefined ? undefined : formulaReadsHidden(policy, schema);
   const grants = grantsOf(heldRoles);
 
   // §5.4, §5.6
@@ -213,7 +364,11 @@ export function resolveConfig(
     const typePolicy = Object.hasOwn(policy.types, type.id) ? policy.types[type.id] : undefined;
     if (typePolicy === undefined) continue;
     if (!RULE_ACTIONS.some((action) => typePolicy[action].allow)) continue;
-    recordTypes.push(resolveType(type, typePolicy, fields));
+    const readsHidden: ReadsHidden | undefined =
+      hiddenFormulas === undefined ? undefined : (place, id) => hiddenFormulas(type.id, place, id);
+    recordTypes.push(
+      resolveType(type, typePolicy, fields, personalActions(heldRoles, type.id), readsHidden),
+    );
   }
 
   // §5.9
@@ -229,6 +384,11 @@ export function resolveConfig(
     .sort(byKeyThenId)
     .map((r) => ({ id: r.id, key: r.key, name: r.body.name }));
 
+  // §5.11
+  const views = features.has(VIEWS_FEATURE)
+    ? resolveViews(ofKind(objects, 'view'), recordTypes, held)
+    : [];
+
   return {
     recordTypes,
     navigation,
@@ -237,5 +397,6 @@ export function resolveConfig(
     heldRoleIds,
     grants,
     ...(homePageId === undefined ? {} : { homePageId }),
+    ...(views.length === 0 ? {} : { views }),
   };
 }

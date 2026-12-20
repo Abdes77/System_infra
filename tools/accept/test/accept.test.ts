@@ -78,6 +78,22 @@ describe('runAll', () => {
     expect(res[2]).toMatchObject({ result: 'not built', notBuilt: 'S3' });
   });
 
+  it('runs the suites of the step in progress at its gate, and only of that step', async () => {
+    writeFileSync(
+      join(root, 'autobuild', 'state.json'),
+      JSON.stringify({
+        current: { id: 'S4', phase: 'build' },
+        steps: { S4: { status: 'todo' }, S5: { status: 'todo' } },
+      }),
+    );
+    const res = await run([
+      { id: 'own', command: 'node -e "0"', step: 'S4', timeout: 20 },
+      { id: 'later', command: 'node -e "0"', step: 'S5', timeout: 20 },
+    ]);
+    expect(res[0].result).toBe('pass');
+    expect(res[1]).toMatchObject({ result: 'not built', notBuilt: 'S5' });
+  });
+
   it('skips a live check whose variable is unset', async () => {
     state({ S1: 'done' });
     const res = await run([
@@ -254,6 +270,25 @@ describe('report checker', () => {
   it('fails when a KPI verdict differs from the readings', () => {
     write('pass');
     expect(checkReport({ root }).join()).toContain('K3 verdict');
+  });
+
+  it('matches a suite id with a colon like any other', () => {
+    write('not built (S1)');
+    const suites = join(root, 'docs', 'acceptance', 'suites.json');
+    writeFileSync(
+      suites,
+      JSON.stringify([
+        { id: 'verify', result: 'pass' },
+        { id: 'kpi:jobs', result: 'pass' },
+      ]),
+    );
+    expect(checkReport({ root }).join()).toContain('no row for suite kpi:jobs');
+    const report = join(root, 'docs', 'BUILD_REPORT.md');
+    writeFileSync(
+      report,
+      `${readFileSync(report, 'utf8')}\n| kpi:jobs | \`pnpm kpi:jobs --gate\` | pass | 415.4 | x |`,
+    );
+    expect(checkReport({ root }).join()).not.toContain('kpi:jobs');
   });
 
   it('fails when the R30 row says anything but "met" (F-01 is closed)', () => {

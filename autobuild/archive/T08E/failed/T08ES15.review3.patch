@@ -1,0 +1,66 @@
+diff --git a/packages/server/src/procedures/workflows.ts b/packages/server/src/procedures/workflows.ts
+index 97362c1d..eb7381c0 100644
+--- a/packages/server/src/procedures/workflows.ts
++++ b/packages/server/src/procedures/workflows.ts
+@@ -24,8 +24,9 @@
+ // declared output. `cancel` and `retry` are the engine's `cancelRun` and `retryRun`; `start` is
+ // `startRun` with the request's tenant state, after the checks of 2.36 made with the caller's own
+ // roles and store in the published configuration. T08ES15: a preview never starts a run when it
+-// is read-only (a click in the builder's preview changes nothing: `FORBIDDEN`), and in a `live`
+-// preview the record is read with the clicker's published rights, never the draft's.
++// is read-only (a click in the builder's preview changes nothing: `FORBIDDEN`; a preview as roles
++// is read-only, `live` or not), and in a `live` preview the record is read with the clicker's
++// published rights, never the draft's.
+ import { isDeepStrictEqual } from 'node:util';
+ import {
+   type ConfigStack,
+@@ -49,7 +50,13 @@ import {
+   workflowFeatureUnits,
+   workflowRefs,
+ } from '@erp/workflow';
+-import { accessFor, PREVIEW_HEADER, previewOptions } from '../context.ts';
++import {
++  accessFor,
++  PREVIEW_HEADER,
++  PREVIEW_ROLES_HEADER,
++  previewOptions,
++  previewRoles,
++} from '../context.ts';
+ import { type TenantContext, tenantContext } from '../middleware/context.ts';
+ import { workflowLimitsOf } from '../workflows/limits.ts';
+ import { publishedConfig } from '../workflows/principal.ts';
+@@ -722,10 +729,11 @@ export const workflows = {
+     const t = tenantContext(context);
+     const body = await startableButton(t, input.workflowId);
+     if (!body || body.trigger.kind !== 'button') throw raise.NOT_FOUND?.();
+-    // A read-only preview changes nothing, a run included (T08ES15).
+-    if (previewOptions(t.headers.get(PREVIEW_HEADER), t.features, t.grants)?.readOnly === true) {
+-      throw raise.FORBIDDEN?.();
+-    }
++    // A read-only preview changes nothing, a run included (T08ES15). A preview as roles is
++    // read-only whatever `x-config-preview` says (configuration.md §8.3), `live` included.
++    const preview = previewOptions(t.headers.get(PREVIEW_HEADER), t.features, t.grants);
++    const asRoles = previewRoles(t.headers.get(PREVIEW_ROLES_HEADER), preview, t.features);
++    if (preview !== null && (preview.readOnly || asRoles !== null)) throw raise.FORBIDDEN?.();
+     const trigger = body.trigger;
+     // The clicker's own roles in the published configuration (never a preview's).
+     if (trigger.roles !== undefined && trigger.roles.length > 0) {
+diff --git a/packages/server/test/workflows/permissions.test.ts b/packages/server/test/workflows/permissions.test.ts
+index 724870be..120885e3 100644
+--- a/packages/server/test/workflows/permissions.test.ts
++++ b/packages/server/test/workflows/permissions.test.ts
+@@ -1702,6 +1702,14 @@ describe('T08ES15: case 6 under a preview header', () => {
+       const readOnly = await start(untyped, { [PREVIEW_HEADER]: '1' });
+       expect(readOnly.status, JSON.stringify(readOnly.data)).toBe(403);
+       expect(readOnly.data).toMatchObject({ code: 'FORBIDDEN' });
++      // A preview as roles is read-only also under `live` (configuration.md §8.3; review of
++      // T08ES15): the mover's own live role, which the tenant's `builder.role_preview` honours.
++      const asRoles = await start(untyped, {
++        [PREVIEW_HEADER]: 'live',
++        [PREVIEW_ROLES_HEADER]: LIMITED_ROLE,
++      });
++      expect(asRoles.status, JSON.stringify(asRoles.data)).toBe(403);
++      expect(asRoles.data).toMatchObject({ code: 'FORBIDDEN' });
+       expect(await runIds(g, onCompany)).toEqual([]);
+       expect(await runIds(g, untyped)).toEqual([]);
+       // Without a preview, and in a live preview, the untyped button starts its run.

@@ -1,0 +1,1 @@
+apps/client/vercel.json: buildCommand does not run node ../../tools/build/functions.mjs client

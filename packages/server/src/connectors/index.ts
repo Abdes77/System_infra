@@ -8,7 +8,58 @@ export {
   type ConnectorCallResult,
   type ConnectorCallSource,
   callConnector,
+  OAUTH_REFRESH_WITHIN_SECONDS,
 } from './call.ts';
+export {
+  authorizeUrl,
+  DEFAULT_LIFETIME_SECONDS,
+  MAX_TOKEN_BYTES,
+  OAUTH_MAX_RESPONSE_BYTES,
+  OAUTH_TIMEOUT_MS,
+  type OAuthClient,
+  type OAuthRequest,
+  type OAuthTokens,
+  oauthClient,
+  readTokenAnswer,
+  revokeRequest,
+  type TokenAnswer,
+  type TokenGrant,
+  tokenRequest,
+  vendorErrorCode,
+} from './oauth/flow.ts';
+export { challengeOf, isVerifierShape, newVerifier } from './oauth/pkce.ts';
+export { OAUTH_CALLBACK_PATH, OAUTH_FINISH_PATH, oauthRedirectUri } from './oauth/redirect.ts';
+export {
+  CLIENT_CREDENTIALS_RETRY_MS,
+  REFRESH_CALL_LEASE_SECONDS,
+  REFRESH_CALL_MARGIN_SECONDS,
+  REFRESH_POLL_MS,
+  REFRESH_WAIT_MS,
+  type RefreshOptions,
+  type RefreshResult,
+  refreshConnection,
+} from './oauth/refresh.ts';
+export { type RevokeOutcome, revokeTokens } from './oauth/revoke.ts';
+export {
+  oauthStateOwner,
+  type StartOAuthFlowInput,
+  startOAuthFlow,
+} from './oauth/start.ts';
+export { isStateShape, newState, stateHash } from './oauth/state.ts';
+// `openTokens` is not exported: only the refresh and revoke code of `oauth/` opens the tokens.
+export {
+  claimRefreshLease,
+  ensureRefreshLease,
+  markRefreshFailed,
+  OAuthLeaseLostError,
+  type OAuthStatus,
+  REFRESH_LEASE_SECONDS,
+  readOAuthStatus,
+  refreshLeaseRunning,
+  releaseRefreshLease,
+  type StoreTokensInput,
+  storeTokens,
+} from './oauth/store.ts';
 export * from './registry.ts';
 export * from './secret-box.ts';
 export {
@@ -35,6 +86,7 @@ export {
   updateConnection,
 } from './store.ts';
 export { connectorText } from './text.ts';
+export { CALENDLY_HOST, CALENDLY_WEBHOOK_EVENTS, calendly } from './types/calendly.ts';
 export {
   buildUrl,
   convertOutput,

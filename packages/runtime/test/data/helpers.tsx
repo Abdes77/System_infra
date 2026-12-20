@@ -1,4 +1,4 @@
-import type { BlockRuntime } from '@erp/blocks';
+import type { BlockRuntime, TimelineEntry } from '@erp/blocks';
 import { useAction, useLabels, useRecord, useRecords, useTotals } from '@erp/blocks';
 import type { RecordRow } from '@erp/records/model';
 import type { QueryClient } from '@tanstack/react-query';
@@ -178,3 +178,135 @@ export function actions(): ReturnType<typeof useAction> {
 }
 
 export const titles = () => [...document.querySelectorAll('li')].map((li) => li.textContent);
+
+/** A comment of a timeline. */
+export type CommentEntry = Extract<TimelineEntry, { k: 'comment' }>;
+
+/** A comment entry of a timeline, as `comments.list` gives it. */
+export const comment = (
+  id: string,
+  at: string,
+  over: Partial<Omit<CommentEntry, 'k'>> = {},
+): CommentEntry => ({
+  k: 'comment',
+  id,
+  at,
+  author: { id: 'u2', name: 'Bea' },
+  body: `Body ${id}`,
+  mentions: [],
+  parentId: null,
+  editedAt: null,
+  deleted: false,
+  mine: false,
+  ...over,
+});
+
+/**
+ * A fake of `comments.*` over one record's entries (newest first): `list` pages them with the
+ * index of the next entry as the cursor; `create`, `edit` and `remove` change them and answer as
+ * the server does.
+ */
+export function fakeComments(entries: TimelineEntry[] = []) {
+  const list = vi.fn(async (input: { cursor?: string; limit?: number }) => {
+    const from = input.cursor ? Number(input.cursor) : 0;
+    const limit = input.limit ?? 25;
+    const page = entries.slice(from, from + limit);
+    const next = from + limit < entries.length ? String(from + limit) : null;
+    return { entries: page, nextCursor: next };
+  });
+  const create = vi.fn(async (input: { body: string; parentId?: string; commandId?: string }) => {
+    const entry = comment(`c-${create.mock.calls.length}`, '2026-12-10T10:00:00.000000Z', {
+      author: { id: 'u1', name: 'A' },
+      body: input.body,
+      parentId: input.parentId ?? null,
+      mine: true,
+    });
+    entries.unshift(entry);
+    return { entry };
+  });
+  const edit = vi.fn(
+    async (input: { id: string; body: string }): Promise<{ entry: CommentEntry }> => {
+      const found = entries.find((e) => e.id === input.id);
+      if (found?.k !== 'comment') throw new FakeApiError('NOT_FOUND');
+      const entry: CommentEntry = {
+        ...found,
+        body: input.body,
+        editedAt: '2026-12-10T11:00:00.000000Z',
+      };
+      entries.splice(entries.indexOf(found), 1, entry);
+      return { entry };
+    },
+  );
+  const remove = vi.fn(async (input: { id: string }) => {
+    const at = entries.findIndex((e) => e.id === input.id);
+    if (at < 0) throw new FakeApiError('NOT_FOUND');
+    const found = entries[at] as TimelineEntry;
+    const replied = entries.some((e) => e.k === 'comment' && e.parentId === input.id);
+    if (replied && found.k === 'comment') {
+      entries.splice(at, 1, { ...found, body: '', mentions: [], deleted: true });
+    } else entries.splice(at, 1);
+    return { ok: true as const };
+  });
+  return { comments: { list, create, edit, remove }, list, create, edit, remove };
+}
+
+/** A built document as `print.preview` answers it. */
+export const previewDoc = (title = 'Invoice A') => ({
+  html: `<h1>${title}</h1>`,
+  headerHtml: null,
+  footerHtml: '<p>1</p>',
+  paper: {
+    widthMm: 210,
+    heightMm: 297,
+    marginsMm: { top: 20, end: 15, bottom: 20, start: 15 },
+    landscape: false,
+  },
+  dir: 'ltr' as const,
+  title,
+  notices: [],
+  strictProblems: [],
+});
+
+/** One file as `print.outputGet` answers it, in `state`. */
+export const printOutput = (
+  id: string,
+  state: 'queued' | 'running' | 'done' | 'failed' | 'expired',
+) => ({
+  id,
+  source: 'print' as const,
+  format: 'pdf' as const,
+  state,
+  title: 'Invoice',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  finishedAt: state === 'done' || state === 'failed' ? '2026-01-01T00:00:05.000Z' : null,
+  expiresAt: '2026-01-08T00:00:00.000Z',
+  size: state === 'done' ? 1234 : null,
+  error: state === 'failed' ? 'renderer_failed' : null,
+  notices: [],
+  attached: false,
+});
+
+/** The `print.*` part of a fake client; each call answers as a working server would. */
+export function fakePrintApi() {
+  const templates = vi.fn(async (_input: { typeId: string }) => ({
+    templates: [{ pageId: 'invoice', title: 'Invoice' }],
+  }));
+  const preview = vi.fn(async (_input: { pageId: string; recordId: string }) => previewDoc());
+  const render = vi.fn(async (_input: { pageId: string; recordId: string }) => ({
+    outputId: 'o1',
+  }));
+  const outputGet = vi.fn(async (input: { outputId: string }) =>
+    printOutput(input.outputId, 'done'),
+  );
+  const outputDownload = vi.fn(async (input: { outputId: string }) => ({
+    url: `https://files.example.test/${input.outputId}.pdf`,
+    expiresAt: '2026-01-01T00:01:00.000Z',
+  }));
+  const emailPreview = vi.fn(async (_input: { pageId: string; recordId?: string }) => ({
+    subject: 'Your invoice',
+    html: '<p>Hello</p>',
+    text: 'Hello',
+  }));
+  const print = { templates, preview, render, outputGet, outputDownload, emailPreview };
+  return { print, templates, preview, render, outputGet, outputDownload, emailPreview };
+}

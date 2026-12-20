@@ -1,0 +1,3377 @@
+{
+ "step": "TK3S01",
+ "checkoutLabel": "22d72d2 (this branch claude/final-build-tk3 at e02110ce; packages and tools equal 22d72d2)",
+ "machine": {
+  "cpus": 4,
+  "memGB": 15,
+  "sharedBuffers": "128MB",
+  "postgres": 16,
+  "maxParallelWorkersPerGather": 2
+ },
+ "method": "One driver (scratchpad, not committed). Each timing: CHECKPOINT, wait until pg_stat_progress_vacuum is empty and no client backend is active, then node tools/kpi/k3-ready.mjs (this checkout), pnpm exec tsx tools/perf/k3-run.ts in the timed tree (writes nothing), k3-ready.mjs again. Trees interleaved A B C, C B A, A B C, C B A (4 passes). Older trees in detached worktrees with their own pnpm install --offline; @erp/db resolved inside each worktree. Round 1 = passes 1-2, round 2 = passes 3-4.",
+ "statementsIdentical": "The two totals statements and their parameters captured from the store of 22d72d2, 8f3c6e6 and c7b9931 on one database are byte-identical (sha256 status ce0d4d17296b..., month d1af034c5a18... for all three).",
+ "states": [
+  {
+   "name": "as-found",
+   "kind": "as-found",
+   "builtBy": "22d72d2",
+   "rebuilt": false,
+   "closedTestTenants": 0,
+   "description": "The machine as the step found it (fresh: no node_modules, no erp_perf, erp_test created by db:setup but never migrated, 0 test tenants). After pnpm install, db:setup, db:migrate and one `K3_STEP=TK3S01 pnpm kpi:k3` that seeded erp_perf from nothing with this tree (that tool run read list p95 31.8 ms, grouped total 1007 ms, its own KPI_LOG row). Seed, autovacuum and the seed's vacuum had finished: heap 183,334 pages, all visible, 0 dead tuples.",
+   "facts": {
+    "at": "2026-12-10T16:54:19.779Z",
+    "loadavg": 0.86,
+    "freeMemMB": 15417,
+    "databaseSizes": {
+     "erp_dev": 12303383,
+     "erp_perf": 4206803991,
+     "erp_test": 7748631,
+     "erp_test_platform": 7586319,
+     "erp_test_tenant": 7586319,
+     "erp_test_tenant_b": 7586319,
+     "postgres": 7683095,
+     "template0": 7520783,
+     "template1": 7748631
+    },
+    "osCachedMB": 6626,
+    "closedTestTenants": 0,
+    "erpTestMigrated": false,
+    "recordsRelpages": 183334,
+    "recordsRelallvisible": 183334,
+    "recordsReltuples": 2200008,
+    "recordsHeapPages": 183334,
+    "recordsTotalBytes": 1865957376,
+    "recordsVmAllVisible": 183334,
+    "recordsVmAllFrozen": 0,
+    "recordsDeadTuples": 0,
+    "recordsLiveTuples": 2214608,
+    "recordsStats": {
+     "n_live_tup": 2214608,
+     "n_dead_tup": 0,
+     "n_ins_since_vacuum": 14600,
+     "n_mod_since_analyze": 14600,
+     "last_vacuum": "2026-12-10T16:53:04.881863+00:00",
+     "last_autovacuum": "2026-12-10T16:51:04.936509+00:00",
+     "last_analyze": "2026-12-10T16:53:05.195041+00:00",
+     "last_autoanalyze": "2026-12-10T16:51:07.605408+00:00",
+     "vacuum_count": 1,
+     "autovacuum_count": 1,
+     "analyze_count": 1,
+     "autoanalyze_count": 1
+    },
+    "perfTenants": 1001,
+    "fleetTenants": 0,
+    "perfClosedTenants": 0,
+    "perfPlatformTenantsDeadTuples": 0,
+    "recordIndexBytes": 2327429120,
+    "recordVersionsRows": 0,
+    "perfMigrations": 39
+   }
+  },
+  {
+   "name": "post-gate",
+   "kind": "post-gate",
+   "builtBy": "22d72d2",
+   "rebuilt": false,
+   "closedTestTenants": 571,
+   "description": "Right after `pnpm verify` (exit 0), `pnpm kpi:k1 --gate` (exit 0) and `pnpm kpi:k2 --gate` (exit 0), the gate's order. erp_test then held 996 tenants, 571 closed; erp_perf untouched by them (same relpages, same vacuum counters as as-found). First run started at load 4.56 right after K2.",
+   "facts": {
+    "at": "2026-12-10T17:10:31.541Z",
+    "loadavg": 4.56,
+    "freeMemMB": 15350,
+    "databaseSizes": {
+     "erp_dev": 12303383,
+     "erp_perf": 4206803991,
+     "erp_test": 73333783,
+     "erp_test_platform": 7586319,
+     "erp_test_tenant": 7586319,
+     "erp_test_tenant_b": 7586319,
+     "postgres": 7691287,
+     "template0": 7520783,
+     "template1": 7748631
+    },
+    "osCachedMB": 6539,
+    "closedTestTenants": 571,
+    "erpTestMigrated": true,
+    "testTenants": 996,
+    "testTenantDomains": 1031,
+    "recordsRelpages": 183334,
+    "recordsRelallvisible": 183334,
+    "recordsReltuples": 2200008,
+    "recordsHeapPages": 183334,
+    "recordsTotalBytes": 1865957376,
+    "recordsVmAllVisible": 183334,
+    "recordsVmAllFrozen": 0,
+    "recordsDeadTuples": 0,
+    "recordsLiveTuples": 2214608,
+    "recordsStats": {
+     "n_live_tup": 2214608,
+     "n_dead_tup": 0,
+     "n_ins_since_vacuum": 14600,
+     "n_mod_since_analyze": 14600,
+     "last_vacuum": "2026-12-10T16:53:04.881863+00:00",
+     "last_autovacuum": "2026-12-10T16:51:04.936509+00:00",
+     "last_analyze": "2026-12-10T16:53:05.195041+00:00",
+     "last_autoanalyze": "2026-12-10T16:51:07.605408+00:00",
+     "vacuum_count": 1,
+     "autovacuum_count": 1,
+     "analyze_count": 1,
+     "autoanalyze_count": 1
+    },
+    "perfTenants": 1001,
+    "fleetTenants": 0,
+    "perfClosedTenants": 0,
+    "perfPlatformTenantsDeadTuples": 0,
+    "recordIndexBytes": 2327429120,
+    "recordVersionsRows": 0,
+    "perfMigrations": 39
+   }
+  },
+  {
+   "name": "clean",
+   "kind": "clean",
+   "builtBy": "22d72d2",
+   "rebuilt": true,
+   "closedTestTenants": 0,
+   "description": "erp_test dropped and recreated (db:setup, db:migrate --target test): 0 tenants. erp_perf dropped and rebuilt by this tree (perf:seed, db:migrate --target perf, db:online --target perf); after CHECKPOINT and an empty pg_stat_progress_vacuum, all three trees timed interleaved on this one database.",
+   "facts": {
+    "at": "2026-12-10T17:15:34.033Z",
+    "loadavg": 0.86,
+    "freeMemMB": 15388,
+    "databaseSizes": {
+     "erp_dev": 12303383,
+     "erp_perf": 4209736727,
+     "erp_test": 12311575,
+     "erp_test_platform": 7586319,
+     "erp_test_tenant": 7586319,
+     "erp_test_tenant_b": 7586319,
+     "postgres": 7691287,
+     "template0": 7520783,
+     "template1": 7748631
+    },
+    "osCachedMB": 6914,
+    "closedTestTenants": 0,
+    "erpTestMigrated": true,
+    "testTenants": 0,
+    "testTenantDomains": 0,
+    "recordsRelpages": 183334,
+    "recordsRelallvisible": 183334,
+    "recordsReltuples": 2200008,
+    "recordsHeapPages": 183334,
+    "recordsTotalBytes": 1866489856,
+    "recordsVmAllVisible": 183334,
+    "recordsVmAllFrozen": 0,
+    "recordsDeadTuples": 0,
+    "recordsLiveTuples": 2215408,
+    "recordsStats": {
+     "n_live_tup": 2215408,
+     "n_dead_tup": 0,
+     "n_ins_since_vacuum": 15400,
+     "n_mod_since_analyze": 15400,
+     "last_vacuum": "2026-12-10T17:14:57.100684+00:00",
+     "last_autovacuum": "2026-12-10T17:13:55.394444+00:00",
+     "last_analyze": "2026-12-10T17:14:57.391863+00:00",
+     "last_autoanalyze": "2026-12-10T17:13:56.372407+00:00",
+     "vacuum_count": 1,
+     "autovacuum_count": 2,
+     "analyze_count": 1,
+     "autoanalyze_count": 2
+    },
+    "perfTenants": 1001,
+    "fleetTenants": 0,
+    "perfClosedTenants": 0,
+    "perfPlatformTenantsDeadTuples": 0,
+    "recordIndexBytes": 2329812992,
+    "recordVersionsRows": 0,
+    "perfMigrations": 39
+   }
+  },
+  {
+   "name": "accumulated",
+   "kind": "accumulated",
+   "builtBy": "22d72d2",
+   "rebuilt": false,
+   "closedTestTenants": 20500,
+   "description": "The clean erp_perf, with 20,500 test tenants made in erp_test by createTestTenant (pool of 8), three tenant.records rows each, then closed by pruneTestTenants (prune-test-tenants.mjs) once older than a minute: 20,500 closed. erp_test grew from 12 MB to 50 MB; erp_perf unchanged.",
+   "facts": {
+    "at": "2026-12-10T17:22:01.457Z",
+    "loadavg": 1.63,
+    "freeMemMB": 15384,
+    "databaseSizes": {
+     "erp_dev": 12303383,
+     "erp_perf": 4209736727,
+     "erp_test": 50461719,
+     "erp_test_platform": 7586319,
+     "erp_test_tenant": 7586319,
+     "erp_test_tenant_b": 7586319,
+     "postgres": 7691287,
+     "template0": 7520783,
+     "template1": 7748631
+    },
+    "osCachedMB": 6951,
+    "closedTestTenants": 20500,
+    "erpTestMigrated": true,
+    "testTenants": 20500,
+    "testTenantDomains": 20500,
+    "recordsRelpages": 183334,
+    "recordsRelallvisible": 183334,
+    "recordsReltuples": 2200008,
+    "recordsHeapPages": 183334,
+    "recordsTotalBytes": 1866489856,
+    "recordsVmAllVisible": 183334,
+    "recordsVmAllFrozen": 0,
+    "recordsDeadTuples": 0,
+    "recordsLiveTuples": 2215408,
+    "recordsStats": {
+     "n_live_tup": 2215408,
+     "n_dead_tup": 0,
+     "n_ins_since_vacuum": 15400,
+     "n_mod_since_analyze": 15400,
+     "last_vacuum": "2026-12-10T17:14:57.100684+00:00",
+     "last_autovacuum": "2026-12-10T17:13:55.394444+00:00",
+     "last_analyze": "2026-12-10T17:14:57.391863+00:00",
+     "last_autoanalyze": "2026-12-10T17:13:56.372407+00:00",
+     "vacuum_count": 1,
+     "autovacuum_count": 2,
+     "analyze_count": 1,
+     "autoanalyze_count": 2
+    },
+    "perfTenants": 1001,
+    "fleetTenants": 0,
+    "perfClosedTenants": 0,
+    "perfPlatformTenantsDeadTuples": 0,
+    "recordIndexBytes": 2329812992,
+    "recordVersionsRows": 0,
+    "perfMigrations": 39
+   }
+  },
+  {
+   "name": "clean-again",
+   "kind": "clean-again",
+   "builtBy": "22d72d2",
+   "rebuilt": false,
+   "closedTestTenants": 0,
+   "description": "erp_test dropped and recreated empty again (0 tenants); erp_perf still the one built for clean. Shows drift over the session: none beyond the spread.",
+   "facts": {
+    "at": "2026-12-10T17:25:45.337Z",
+    "loadavg": 2.45,
+    "freeMemMB": 15351,
+    "databaseSizes": {
+     "erp_dev": 12303383,
+     "erp_perf": 4209736727,
+     "erp_test": 12262423,
+     "erp_test_platform": 7586319,
+     "erp_test_tenant": 7586319,
+     "erp_test_tenant_b": 7586319,
+     "postgres": 7691287,
+     "template0": 7520783,
+     "template1": 7748631
+    },
+    "osCachedMB": 6831,
+    "closedTestTenants": 0,
+    "erpTestMigrated": true,
+    "testTenants": 0,
+    "testTenantDomains": 0,
+    "recordsRelpages": 183334,
+    "recordsRelallvisible": 183334,
+    "recordsReltuples": 2200008,
+    "recordsHeapPages": 183334,
+    "recordsTotalBytes": 1866489856,
+    "recordsVmAllVisible": 183334,
+    "recordsVmAllFrozen": 0,
+    "recordsDeadTuples": 0,
+    "recordsLiveTuples": 2215408,
+    "recordsStats": {
+     "n_live_tup": 2215408,
+     "n_dead_tup": 0,
+     "n_ins_since_vacuum": 15400,
+     "n_mod_since_analyze": 15400,
+     "last_vacuum": "2026-12-10T17:14:57.100684+00:00",
+     "last_autovacuum": "2026-12-10T17:13:55.394444+00:00",
+     "last_analyze": "2026-12-10T17:14:57.391863+00:00",
+     "last_autoanalyze": "2026-12-10T17:13:56.372407+00:00",
+     "vacuum_count": 1,
+     "autovacuum_count": 2,
+     "analyze_count": 1,
+     "autoanalyze_count": 2
+    },
+    "perfTenants": 1001,
+    "fleetTenants": 0,
+    "perfClosedTenants": 0,
+    "perfPlatformTenantsDeadTuples": 0,
+    "recordIndexBytes": 2329812992,
+    "recordVersionsRows": 0,
+    "perfMigrations": 39
+   }
+  },
+  {
+   "name": "after-fleet",
+   "kind": "after-fleet",
+   "builtBy": "22d72d2",
+   "rebuilt": false,
+   "closedTestTenants": 0,
+   "description": "`pnpm kpi:fleet` (exit 0, KF1 met) seeded 5,000 then 50,000 fleet tenants into erp_perf platform.tenants and removed them again: 0 fleet tenants left, 48,999 dead tuples in platform.tenants (not read by K3), erp_perf +51 MB; tenant.records untouched.",
+   "facts": {
+    "at": "2026-12-10T17:27:28.717Z",
+    "loadavg": 1.83,
+    "freeMemMB": 15386,
+    "databaseSizes": {
+     "erp_dev": 12303383,
+     "erp_perf": 4260903959,
+     "erp_test": 12295191,
+     "erp_test_platform": 7586319,
+     "erp_test_tenant": 7586319,
+     "erp_test_tenant_b": 7586319,
+     "postgres": 7691287,
+     "template0": 7520783,
+     "template1": 7748631
+    },
+    "osCachedMB": 6869,
+    "closedTestTenants": 0,
+    "erpTestMigrated": true,
+    "testTenants": 0,
+    "testTenantDomains": 0,
+    "recordsRelpages": 183334,
+    "recordsRelallvisible": 183334,
+    "recordsReltuples": 2200008,
+    "recordsHeapPages": 183334,
+    "recordsTotalBytes": 1866489856,
+    "recordsVmAllVisible": 183334,
+    "recordsVmAllFrozen": 0,
+    "recordsDeadTuples": 0,
+    "recordsLiveTuples": 2215408,
+    "recordsStats": {
+     "n_live_tup": 2215408,
+     "n_dead_tup": 0,
+     "n_ins_since_vacuum": 15400,
+     "n_mod_since_analyze": 15400,
+     "last_vacuum": "2026-12-10T17:14:57.100684+00:00",
+     "last_autovacuum": "2026-12-10T17:13:55.394444+00:00",
+     "last_analyze": "2026-12-10T17:14:57.391863+00:00",
+     "last_autoanalyze": "2026-12-10T17:13:56.372407+00:00",
+     "vacuum_count": 1,
+     "autovacuum_count": 2,
+     "analyze_count": 1,
+     "autoanalyze_count": 2
+    },
+    "perfTenants": 1001,
+    "fleetTenants": 0,
+    "perfClosedTenants": 0,
+    "perfPlatformTenantsDeadTuples": 48999,
+    "recordIndexBytes": 2329812992,
+    "recordVersionsRows": 0,
+    "perfMigrations": 39
+   },
+   "factsBefore": {
+    "at": "2026-12-10T17:27:03.022Z",
+    "loadavg": 2.27,
+    "freeMemMB": 15359,
+    "databaseSizes": {
+     "erp_dev": 12303383,
+     "erp_perf": 4209736727,
+     "erp_test": 12132879,
+     "erp_test_platform": 7586319,
+     "erp_test_tenant": 7586319,
+     "erp_test_tenant_b": 7586319,
+     "postgres": 7691287,
+     "template0": 7520783,
+     "template1": 7748631
+    },
+    "osCachedMB": 6820,
+    "closedTestTenants": 0,
+    "erpTestMigrated": true,
+    "testTenants": 0,
+    "testTenantDomains": 0,
+    "recordsRelpages": 183334,
+    "recordsRelallvisible": 183334,
+    "recordsReltuples": 2200008,
+    "recordsHeapPages": 183334,
+    "recordsTotalBytes": 1866489856,
+    "recordsVmAllVisible": 183334,
+    "recordsVmAllFrozen": 0,
+    "recordsDeadTuples": 0,
+    "recordsLiveTuples": 2215408,
+    "recordsStats": {
+     "n_live_tup": 2215408,
+     "n_dead_tup": 0,
+     "n_ins_since_vacuum": 15400,
+     "n_mod_since_analyze": 15400,
+     "last_vacuum": "2026-12-10T17:14:57.100684+00:00",
+     "last_autovacuum": "2026-12-10T17:13:55.394444+00:00",
+     "last_analyze": "2026-12-10T17:14:57.391863+00:00",
+     "last_autoanalyze": "2026-12-10T17:13:56.372407+00:00",
+     "vacuum_count": 1,
+     "autovacuum_count": 2,
+     "analyze_count": 1,
+     "autoanalyze_count": 2
+    },
+    "perfTenants": 1001,
+    "fleetTenants": 0,
+    "perfClosedTenants": 0,
+    "perfPlatformTenantsDeadTuples": 0,
+    "recordIndexBytes": 2329812992,
+    "recordVersionsRows": 0,
+    "perfMigrations": 39
+   }
+  },
+  {
+   "name": "built",
+   "kind": "built",
+   "builtBy": "c7b9931",
+   "rebuilt": true,
+   "closedTestTenants": 0,
+   "description": "erp_perf dropped and rebuilt by c7b9931's own worktree (its perf:seed, db:migrate --target perf, db:online --target perf): no tenant migrations 0300-0305, no online steps 0300/0301 (32 tenant tables instead of 39). The facts query of the driver failed on this first build (it read tenant.record_versions, which this tree does not create), so `facts` are those measured on the identical second rebuild `built-2` by the same tree and seed (factsFrom).",
+   "facts": {
+    "at": "2026-12-10T17:42:37.730Z",
+    "loadavg": 0.74,
+    "freeMemMB": 15381,
+    "databaseSizes": {
+     "erp_dev": 12303383,
+     "erp_perf": 4204977175,
+     "erp_test": 12295191,
+     "erp_test_platform": 7586319,
+     "erp_test_tenant": 7586319,
+     "erp_test_tenant_b": 7586319,
+     "postgres": 7691287,
+     "template0": 7520783,
+     "template1": 7748631
+    },
+    "osCachedMB": 6914,
+    "closedTestTenants": 0,
+    "erpTestMigrated": true,
+    "testTenants": 0,
+    "testTenantDomains": 0,
+    "recordsRelpages": 183334,
+    "recordsRelallvisible": 183334,
+    "recordsReltuples": 2200008,
+    "recordsHeapPages": 183334,
+    "recordsTotalBytes": 1863966720,
+    "recordsVmAllVisible": 183334,
+    "recordsVmAllFrozen": 0,
+    "recordsDeadTuples": 0,
+    "recordsLiveTuples": 2214808,
+    "recordsStats": {
+     "n_live_tup": 2214808,
+     "n_dead_tup": 0,
+     "n_ins_since_vacuum": 14800,
+     "n_mod_since_analyze": 14800,
+     "last_vacuum": "2026-12-10T17:42:04.738457+00:00",
+     "last_autovacuum": "2026-12-10T17:40:55.334121+00:00",
+     "last_analyze": "2026-12-10T17:42:05.029525+00:00",
+     "last_autoanalyze": "2026-12-10T17:40:56.384597+00:00",
+     "vacuum_count": 1,
+     "autovacuum_count": 2,
+     "analyze_count": 1,
+     "autoanalyze_count": 2
+    },
+    "perfTenants": 1001,
+    "fleetTenants": 0,
+    "perfClosedTenants": 0,
+    "perfPlatformTenantsDeadTuples": 0,
+    "recordIndexBytes": 2327822336,
+    "recordVersionsRows": -1,
+    "perfMigrations": 32
+   },
+   "factsFrom": "built-2"
+  },
+  {
+   "name": "built-2",
+   "kind": "built",
+   "builtBy": "c7b9931",
+   "rebuilt": true,
+   "closedTestTenants": 0,
+   "description": "A second, identical rebuild of erp_perf by c7b9931's own tree, made to measure the facts the first build lacks and as a second interleaved round of c7b9931 against 22d72d2 on a database without T03's data changes.",
+   "facts": {
+    "at": "2026-12-10T17:42:37.730Z",
+    "loadavg": 0.74,
+    "freeMemMB": 15381,
+    "databaseSizes": {
+     "erp_dev": 12303383,
+     "erp_perf": 4204977175,
+     "erp_test": 12295191,
+     "erp_test_platform": 7586319,
+     "erp_test_tenant": 7586319,
+     "erp_test_tenant_b": 7586319,
+     "postgres": 7691287,
+     "template0": 7520783,
+     "template1": 7748631
+    },
+    "osCachedMB": 6914,
+    "closedTestTenants": 0,
+    "erpTestMigrated": true,
+    "testTenants": 0,
+    "testTenantDomains": 0,
+    "recordsRelpages": 183334,
+    "recordsRelallvisible": 183334,
+    "recordsReltuples": 2200008,
+    "recordsHeapPages": 183334,
+    "recordsTotalBytes": 1863966720,
+    "recordsVmAllVisible": 183334,
+    "recordsVmAllFrozen": 0,
+    "recordsDeadTuples": 0,
+    "recordsLiveTuples": 2214808,
+    "recordsStats": {
+     "n_live_tup": 2214808,
+     "n_dead_tup": 0,
+     "n_ins_since_vacuum": 14800,
+     "n_mod_since_analyze": 14800,
+     "last_vacuum": "2026-12-10T17:42:04.738457+00:00",
+     "last_autovacuum": "2026-12-10T17:40:55.334121+00:00",
+     "last_analyze": "2026-12-10T17:42:05.029525+00:00",
+     "last_autoanalyze": "2026-12-10T17:40:56.384597+00:00",
+     "vacuum_count": 1,
+     "autovacuum_count": 2,
+     "analyze_count": 1,
+     "autoanalyze_count": 2
+    },
+    "perfTenants": 1001,
+    "fleetTenants": 0,
+    "perfClosedTenants": 0,
+    "perfPlatformTenantsDeadTuples": 0,
+    "recordIndexBytes": 2327822336,
+    "recordVersionsRows": -1,
+    "perfMigrations": 32
+   }
+  },
+  {
+   "name": "final",
+   "kind": "final",
+   "builtBy": "22d72d2",
+   "rebuilt": true,
+   "closedTestTenants": 0,
+   "description": "erp_perf dropped and rebuilt by this tree after all states and left seeded and ready (k3-ready exit 0). The prototype was measured here; no K3 run is recorded in this state.",
+   "facts": {
+    "at": "2026-12-10T17:49:11.675Z",
+    "loadavg": 0.82,
+    "freeMemMB": 15378,
+    "databaseSizes": {
+     "erp_dev": 12303383,
+     "erp_perf": 4207909911,
+     "erp_test": 12295191,
+     "erp_test_platform": 7586319,
+     "erp_test_tenant": 7586319,
+     "erp_test_tenant_b": 7586319,
+     "postgres": 7691287,
+     "template0": 7520783,
+     "template1": 7748631
+    },
+    "osCachedMB": 6917,
+    "closedTestTenants": 0,
+    "erpTestMigrated": true,
+    "testTenants": 0,
+    "testTenantDomains": 0,
+    "recordsRelpages": 183334,
+    "recordsRelallvisible": 183334,
+    "recordsReltuples": 2200008,
+    "recordsHeapPages": 183334,
+    "recordsTotalBytes": 1866260480,
+    "recordsVmAllVisible": 183334,
+    "recordsVmAllFrozen": 0,
+    "recordsDeadTuples": 0,
+    "recordsLiveTuples": 2201408,
+    "recordsStats": {
+     "n_live_tup": 2201408,
+     "n_dead_tup": 0,
+     "n_ins_since_vacuum": 1400,
+     "n_mod_since_analyze": 1400,
+     "last_vacuum": "2026-12-10T17:48:32.236479+00:00",
+     "last_autovacuum": "2026-12-10T17:47:01.889073+00:00",
+     "last_analyze": "2026-12-10T17:48:32.567365+00:00",
+     "last_autoanalyze": "2026-12-10T17:47:02.928839+00:00",
+     "vacuum_count": 1,
+     "autovacuum_count": 1,
+     "analyze_count": 1,
+     "autoanalyze_count": 1
+    },
+    "perfTenants": 1001,
+    "fleetTenants": 0,
+    "perfClosedTenants": 0,
+    "perfPlatformTenantsDeadTuples": 0,
+    "recordIndexBytes": 2328223744,
+    "recordVersionsRows": 0,
+    "perfMigrations": 39
+   }
+  }
+ ],
+ "runs": [
+  {
+   "commit": "22d72d2",
+   "state": "as-found",
+   "at": "2026-12-10T16:54:20.510Z",
+   "loadavg": 0.95,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 29.7,
+   "totalMs": 951.5,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 29.7,
+     "maxMs": 32.6,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 29.1,
+     "maxMs": 32.9,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 951.5,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 873.7,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 234
+  },
+  {
+   "commit": "22d72d2",
+   "state": "as-found",
+   "at": "2026-12-10T16:54:38.408Z",
+   "loadavg": 1.27,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 33.4,
+   "totalMs": 985.1,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 33.4,
+     "maxMs": 41,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 30.1,
+     "maxMs": 32,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 985.1,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 895.8,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 233
+  },
+  {
+   "commit": "22d72d2",
+   "state": "as-found",
+   "at": "2026-12-10T16:54:57.050Z",
+   "loadavg": 1.5,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 34.9,
+   "totalMs": 1031.4,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 30.1,
+     "maxMs": 34,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 34.9,
+     "maxMs": 40.5,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 1031.4,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 894.2,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 252
+  },
+  {
+   "commit": "22d72d2",
+   "state": "as-found",
+   "at": "2026-12-10T16:55:16.047Z",
+   "loadavg": 1.8,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 32.1,
+   "totalMs": 1046.5,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 32.1,
+     "maxMs": 35.5,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 31.7,
+     "maxMs": 37.1,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 1046.5,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 893.8,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 237
+  },
+  {
+   "commit": "22d72d2",
+   "state": "as-found",
+   "at": "2026-12-10T16:55:34.883Z",
+   "loadavg": 1.93,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 33.5,
+   "totalMs": 1012.4,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 33.5,
+     "maxMs": 39.3,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 32.4,
+     "maxMs": 38.4,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 1012.4,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 827.5,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 243
+  },
+  {
+   "commit": "22d72d2",
+   "state": "post-gate",
+   "at": "2026-12-10T17:10:32.527Z",
+   "loadavg": 4.56,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 34.2,
+   "totalMs": 966.3,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 30.9,
+     "maxMs": 38.8,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 34.2,
+     "maxMs": 43.4,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 966.3,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 856.4,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 276
+  },
+  {
+   "commit": "22d72d2",
+   "state": "post-gate",
+   "at": "2026-12-10T17:10:51.619Z",
+   "loadavg": 3.86,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 34.7,
+   "totalMs": 1016.4,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 34.7,
+     "maxMs": 55.9,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 34.2,
+     "maxMs": 45.4,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 1016.4,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 820.7,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 237
+  },
+  {
+   "commit": "22d72d2",
+   "state": "post-gate",
+   "at": "2026-12-10T17:11:10.331Z",
+   "loadavg": 3.53,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 33.2,
+   "totalMs": 935.5,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 33.2,
+     "maxMs": 41.6,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 30.6,
+     "maxMs": 34.1,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 935.5,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 848.5,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 227
+  },
+  {
+   "commit": "22d72d2",
+   "state": "post-gate",
+   "at": "2026-12-10T17:11:28.806Z",
+   "loadavg": 3.24,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 30.4,
+   "totalMs": 958.7,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 30.4,
+     "maxMs": 35.5,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 30.2,
+     "maxMs": 44.3,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 958.7,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 812.4,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 237
+  },
+  {
+   "commit": "22d72d2",
+   "state": "clean",
+   "at": "2026-12-10T17:15:34.889Z",
+   "loadavg": 0.86,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 30.2,
+   "totalMs": 925.2,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 30.2,
+     "maxMs": 34.6,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 27.6,
+     "maxMs": 29.7,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 925.2,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 815,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 234
+  },
+  {
+   "commit": "8f3c6e6",
+   "state": "clean",
+   "at": "2026-12-10T17:15:52.539Z",
+   "loadavg": 1.47,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 31.9,
+   "totalMs": 910.8,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 31.9,
+     "maxMs": 38,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 28.8,
+     "maxMs": 36.1,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 910.8,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 828.6,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 230
+  },
+  {
+   "commit": "c7b9931",
+   "state": "clean",
+   "at": "2026-12-10T17:16:10.380Z",
+   "loadavg": 1.67,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 31.4,
+   "totalMs": 935.3,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 31.4,
+     "maxMs": 41.7,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 29.5,
+     "maxMs": 35,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 935.3,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 846.2,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 222
+  },
+  {
+   "commit": "c7b9931",
+   "state": "clean",
+   "at": "2026-12-10T17:16:28.047Z",
+   "loadavg": 1.79,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 32.2,
+   "totalMs": 941.1,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 28,
+     "maxMs": 33.5,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 32.2,
+     "maxMs": 35.5,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 941.1,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 841.7,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 230
+  },
+  {
+   "commit": "8f3c6e6",
+   "state": "clean",
+   "at": "2026-12-10T17:16:45.964Z",
+   "loadavg": 1.92,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 31.9,
+   "totalMs": 921.3,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 31.9,
+     "maxMs": 39.2,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 28.7,
+     "maxMs": 44,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 921.3,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 824.3,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 244
+  },
+  {
+   "commit": "22d72d2",
+   "state": "clean",
+   "at": "2026-12-10T17:17:03.831Z",
+   "loadavg": 2.03,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 30.1,
+   "totalMs": 934.5,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 30.1,
+     "maxMs": 33.3,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 29.2,
+     "maxMs": 32.7,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 934.5,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 856.5,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 227
+  },
+  {
+   "commit": "22d72d2",
+   "state": "clean",
+   "at": "2026-12-10T17:17:21.710Z",
+   "loadavg": 2.18,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 35,
+   "totalMs": 941.4,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 29.7,
+     "maxMs": 31.8,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 35,
+     "maxMs": 42.7,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 941.4,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 913.7,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 248
+  },
+  {
+   "commit": "8f3c6e6",
+   "state": "clean",
+   "at": "2026-12-10T17:17:40.439Z",
+   "loadavg": 2.23,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 36.4,
+   "totalMs": 1011.7,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 32.9,
+     "maxMs": 40.5,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 36.4,
+     "maxMs": 48.5,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 1011.7,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 870.2,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 243
+  },
+  {
+   "commit": "c7b9931",
+   "state": "clean",
+   "at": "2026-12-10T17:17:59.413Z",
+   "loadavg": 2.25,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 35.5,
+   "totalMs": 949.3,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 33.3,
+     "maxMs": 42.8,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 35.5,
+     "maxMs": 45.6,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 949.3,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 833.9,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 235
+  },
+  {
+   "commit": "c7b9931",
+   "state": "clean",
+   "at": "2026-12-10T17:18:17.912Z",
+   "loadavg": 2.2,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 33.9,
+   "totalMs": 959.4,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 28.7,
+     "maxMs": 31.7,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 33.9,
+     "maxMs": 42.7,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 959.4,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 839.6,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 231
+  },
+  {
+   "commit": "8f3c6e6",
+   "state": "clean",
+   "at": "2026-12-10T17:18:36.166Z",
+   "loadavg": 2.14,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 32.1,
+   "totalMs": 944.1,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 32.1,
+     "maxMs": 39.9,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 29.5,
+     "maxMs": 52,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 944.1,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 833.8,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 235
+  },
+  {
+   "commit": "22d72d2",
+   "state": "clean",
+   "at": "2026-12-10T17:18:54.422Z",
+   "loadavg": 2.2,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 34.5,
+   "totalMs": 1042.1,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 30,
+     "maxMs": 33,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 34.5,
+     "maxMs": 42.5,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 1042.1,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 846.7,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 267
+  },
+  {
+   "commit": "22d72d2",
+   "state": "accumulated",
+   "at": "2026-12-10T17:22:02.280Z",
+   "loadavg": 1.63,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 25.8,
+   "totalMs": 987,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 25.8,
+     "maxMs": 31.4,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 23.4,
+     "maxMs": 30.5,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 987,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 806.4,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 228
+  },
+  {
+   "commit": "8f3c6e6",
+   "state": "accumulated",
+   "at": "2026-12-10T17:22:19.185Z",
+   "loadavg": 1.87,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 31,
+   "totalMs": 956.5,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 28.6,
+     "maxMs": 33.9,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 31,
+     "maxMs": 40.1,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 956.5,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 838.7,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 242
+  },
+  {
+   "commit": "c7b9931",
+   "state": "accumulated",
+   "at": "2026-12-10T17:22:37.164Z",
+   "loadavg": 2,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 29.9,
+   "totalMs": 950.3,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 29.9,
+     "maxMs": 35.1,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 29.4,
+     "maxMs": 32.7,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 950.3,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 842,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 233
+  },
+  {
+   "commit": "c7b9931",
+   "state": "accumulated",
+   "at": "2026-12-10T17:22:55.142Z",
+   "loadavg": 2.15,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 30,
+   "totalMs": 961.1,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 30,
+     "maxMs": 38.1,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 29.4,
+     "maxMs": 32.3,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 961.1,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 849.8,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 243
+  },
+  {
+   "commit": "8f3c6e6",
+   "state": "accumulated",
+   "at": "2026-12-10T17:23:13.070Z",
+   "loadavg": 2.13,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 31.7,
+   "totalMs": 978.2,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 31.7,
+     "maxMs": 36.2,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 29.2,
+     "maxMs": 36.5,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 978.2,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 883.4,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 231
+  },
+  {
+   "commit": "22d72d2",
+   "state": "accumulated",
+   "at": "2026-12-10T17:23:31.576Z",
+   "loadavg": 2.03,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 33.2,
+   "totalMs": 1023.2,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 33.2,
+     "maxMs": 39,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 32.4,
+     "maxMs": 36.3,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 1023.2,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 832,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 236
+  },
+  {
+   "commit": "22d72d2",
+   "state": "accumulated",
+   "at": "2026-12-10T17:23:50.210Z",
+   "loadavg": 2.11,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 30.8,
+   "totalMs": 947.8,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 29.3,
+     "maxMs": 33.6,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 30.8,
+     "maxMs": 35.4,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 947.8,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 871.1,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 233
+  },
+  {
+   "commit": "8f3c6e6",
+   "state": "accumulated",
+   "at": "2026-12-10T17:24:08.414Z",
+   "loadavg": 2.04,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 29.9,
+   "totalMs": 953.6,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 29.9,
+     "maxMs": 33.5,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 28.2,
+     "maxMs": 33.2,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 953.6,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 870.5,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 266
+  },
+  {
+   "commit": "c7b9931",
+   "state": "accumulated",
+   "at": "2026-12-10T17:24:26.764Z",
+   "loadavg": 2.26,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 32.4,
+   "totalMs": 945.9,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 32.4,
+     "maxMs": 36,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 28.5,
+     "maxMs": 31.7,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 945.9,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 862.6,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 239
+  },
+  {
+   "commit": "c7b9931",
+   "state": "accumulated",
+   "at": "2026-12-10T17:24:44.840Z",
+   "loadavg": 2.29,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 31.3,
+   "totalMs": 958,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 31.3,
+     "maxMs": 39.4,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 30.7,
+     "maxMs": 34.7,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 958,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 853.2,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 231
+  },
+  {
+   "commit": "8f3c6e6",
+   "state": "accumulated",
+   "at": "2026-12-10T17:25:03.050Z",
+   "loadavg": 2.23,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 27.6,
+   "totalMs": 926.3,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 26.5,
+     "maxMs": 28.9,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 27.6,
+     "maxMs": 29.3,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 926.3,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 916.9,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 233
+  },
+  {
+   "commit": "22d72d2",
+   "state": "accumulated",
+   "at": "2026-12-10T17:25:20.741Z",
+   "loadavg": 2.27,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 32.4,
+   "totalMs": 956.6,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 32.4,
+     "maxMs": 34.6,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 28.6,
+     "maxMs": 33.5,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 956.6,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 881,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 243
+  },
+  {
+   "commit": "22d72d2",
+   "state": "clean-again",
+   "at": "2026-12-10T17:25:46.118Z",
+   "loadavg": 2.45,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 31.3,
+   "totalMs": 986.2,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 31.3,
+     "maxMs": 39.9,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 30.1,
+     "maxMs": 33.4,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 986.2,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 871,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 232
+  },
+  {
+   "commit": "22d72d2",
+   "state": "clean-again",
+   "at": "2026-12-10T17:26:04.324Z",
+   "loadavg": 2.35,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 32.1,
+   "totalMs": 942.6,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 32.1,
+     "maxMs": 35.5,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 29.1,
+     "maxMs": 38.2,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 942.6,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 865.8,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 228
+  },
+  {
+   "commit": "22d72d2",
+   "state": "clean-again",
+   "at": "2026-12-10T17:26:22.412Z",
+   "loadavg": 2.21,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 29.3,
+   "totalMs": 963.6,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 29.3,
+     "maxMs": 35.2,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 27.9,
+     "maxMs": 32,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 963.6,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 854.5,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 236
+  },
+  {
+   "commit": "22d72d2",
+   "state": "clean-again",
+   "at": "2026-12-10T17:26:40.468Z",
+   "loadavg": 2.25,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 30.4,
+   "totalMs": 957.6,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 30.4,
+     "maxMs": 35.8,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 27.2,
+     "maxMs": 30.1,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 957.6,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 850.8,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 237
+  },
+  {
+   "commit": "22d72d2",
+   "state": "after-fleet",
+   "at": "2026-12-10T17:27:29.576Z",
+   "loadavg": 1.83,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 31.6,
+   "totalMs": 941.4,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 31.6,
+     "maxMs": 37.8,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 29.7,
+     "maxMs": 33.7,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 941.4,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 874.4,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 271
+  },
+  {
+   "commit": "22d72d2",
+   "state": "after-fleet",
+   "at": "2026-12-10T17:27:48.000Z",
+   "loadavg": 1.9,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 29.9,
+   "totalMs": 970,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 25.8,
+     "maxMs": 41.8,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 29.9,
+     "maxMs": 32.5,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 970,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 867.8,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 232
+  },
+  {
+   "commit": "22d72d2",
+   "state": "after-fleet",
+   "at": "2026-12-10T17:28:05.929Z",
+   "loadavg": 2.01,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 36.7,
+   "totalMs": 1056.6,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 31.5,
+     "maxMs": 37.4,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 36.7,
+     "maxMs": 42.8,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 1056.6,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 1010.4,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 241
+  },
+  {
+   "commit": "22d72d2",
+   "state": "after-fleet",
+   "at": "2026-12-10T17:28:25.609Z",
+   "loadavg": 2.09,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 29.6,
+   "totalMs": 967.9,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 29.3,
+     "maxMs": 29.7,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 29.6,
+     "maxMs": 32.8,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 967.9,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 920,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 241
+  },
+  {
+   "commit": "c7b9931",
+   "state": "built",
+   "at": "2026-12-10T17:32:16.495Z",
+   "loadavg": 0.93,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 38.3,
+   "totalMs": 1020.5,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 35.7,
+     "maxMs": 40.5,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 38.3,
+     "maxMs": 61.9,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 1020.5,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 897.7,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 234
+  },
+  {
+   "commit": "22d72d2",
+   "state": "built",
+   "at": "2026-12-10T17:32:35.965Z",
+   "loadavg": 1.32,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 38.8,
+   "totalMs": 942.3,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 38.8,
+     "maxMs": 44.3,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 32,
+     "maxMs": 35.5,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 942.3,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 851,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 252
+  },
+  {
+   "commit": "22d72d2",
+   "state": "built",
+   "at": "2026-12-10T17:32:54.707Z",
+   "loadavg": 1.72,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 42.6,
+   "totalMs": 942,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 37.4,
+     "maxMs": 45.5,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 42.6,
+     "maxMs": 49.7,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 942,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 853,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 251
+  },
+  {
+   "commit": "c7b9931",
+   "state": "built",
+   "at": "2026-12-10T17:33:13.982Z",
+   "loadavg": 1.82,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 38,
+   "totalMs": 1032,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 33.1,
+     "maxMs": 35.6,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 38,
+     "maxMs": 40.9,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 1032,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 935.4,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 226
+  },
+  {
+   "commit": "c7b9931",
+   "state": "built",
+   "at": "2026-12-10T17:33:33.590Z",
+   "loadavg": 1.9,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 36.1,
+   "totalMs": 967.4,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 34.8,
+     "maxMs": 40.4,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 36.1,
+     "maxMs": 40.3,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 967.4,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 864.4,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 236
+  },
+  {
+   "commit": "22d72d2",
+   "state": "built",
+   "at": "2026-12-10T17:33:52.691Z",
+   "loadavg": 2.09,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 33.8,
+   "totalMs": 968.8,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 33.6,
+     "maxMs": 37.6,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 33.8,
+     "maxMs": 42,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 968.8,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 950.7,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 279
+  },
+  {
+   "commit": "22d72d2",
+   "state": "built",
+   "at": "2026-12-10T17:34:12.026Z",
+   "loadavg": 2.06,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 35,
+   "totalMs": 1084.2,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 33.2,
+     "maxMs": 41,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 35,
+     "maxMs": 37.3,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 1084.2,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 939.4,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 243
+  },
+  {
+   "commit": "c7b9931",
+   "state": "built",
+   "at": "2026-12-10T17:34:31.594Z",
+   "loadavg": 2.21,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 33.7,
+   "totalMs": 980.1,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 33.7,
+     "maxMs": 42.6,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 32.9,
+     "maxMs": 54.2,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 980.1,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 877.1,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 271
+  },
+  {
+   "commit": "c7b9931",
+   "state": "built-2",
+   "at": "2026-12-10T17:42:38.599Z",
+   "loadavg": 0.74,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 29.1,
+   "totalMs": 996.3,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 29.1,
+     "maxMs": 32.7,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 28.5,
+     "maxMs": 32.6,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 996.3,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 848.8,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 255
+  },
+  {
+   "commit": "22d72d2",
+   "state": "built-2",
+   "at": "2026-12-10T17:42:56.794Z",
+   "loadavg": 0.86,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 33.6,
+   "totalMs": 972,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 31.1,
+     "maxMs": 38.6,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 33.6,
+     "maxMs": 39.7,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 972,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 899.4,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 250
+  },
+  {
+   "commit": "22d72d2",
+   "state": "built-2",
+   "at": "2026-12-10T17:43:15.396Z",
+   "loadavg": 1.08,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 30.5,
+   "totalMs": 986.7,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 30.5,
+     "maxMs": 37.2,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 29.1,
+     "maxMs": 31.6,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 986.7,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 946,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 243
+  },
+  {
+   "commit": "c7b9931",
+   "state": "built-2",
+   "at": "2026-12-10T17:43:34.000Z",
+   "loadavg": 1.36,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 31.1,
+   "totalMs": 1008.8,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 29.1,
+     "maxMs": 39.4,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 31.1,
+     "maxMs": 35.6,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 1008.8,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 880.8,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 236
+  },
+  {
+   "commit": "c7b9931",
+   "state": "built-2",
+   "at": "2026-12-10T17:43:52.518Z",
+   "loadavg": 1.46,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 35.5,
+   "totalMs": 988.9,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 35.5,
+     "maxMs": 47.7,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 33.4,
+     "maxMs": 41.6,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 988.9,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 863.8,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 241
+  },
+  {
+   "commit": "22d72d2",
+   "state": "built-2",
+   "at": "2026-12-10T17:44:11.622Z",
+   "loadavg": 1.74,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 33,
+   "totalMs": 1016.6,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 33,
+     "maxMs": 36.7,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 32.8,
+     "maxMs": 40.8,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 1016.6,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 920.1,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 241
+  },
+  {
+   "commit": "22d72d2",
+   "state": "built-2",
+   "at": "2026-12-10T17:44:31.090Z",
+   "loadavg": 1.9,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 39.7,
+   "totalMs": 1059.9,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 35.4,
+     "maxMs": 44.2,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 39.7,
+     "maxMs": 48.6,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 1059.9,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 903.2,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 253
+  },
+  {
+   "commit": "c7b9931",
+   "state": "built-2",
+   "at": "2026-12-10T17:44:50.945Z",
+   "loadavg": 1.95,
+   "autovacuum": 0,
+   "autovacuumAfter": 0,
+   "listP95Ms": 38.6,
+   "totalMs": 1048.4,
+   "conditionApplied": true,
+   "readyBefore": true,
+   "readyAfter": true,
+   "records": 2000000,
+   "pageSize": 50,
+   "list": {
+    "page 1": {
+     "p95Ms": 38.6,
+     "maxMs": 45.3,
+     "runs": 100
+    },
+    "page 21": {
+     "p95Ms": 31.9,
+     "maxMs": 40.8,
+     "runs": 100
+    }
+   },
+   "totals": {
+    "count and money sum by status": {
+     "maxMs": 1048.4,
+     "runs": 5,
+     "groups": 8
+    },
+    "count by month": {
+     "maxMs": 895.4,
+     "runs": 5,
+     "groups": 73
+    }
+   },
+   "warmMs": 264
+  }
+ ],
+ "summary": [
+  {
+   "state": "as-found",
+   "commit": "22d72d2",
+   "totalMs": {
+    "n": 5,
+    "median": 1012.4,
+    "min": 951.5,
+    "max": 1046.5
+   },
+   "listP95Ms": {
+    "n": 5,
+    "median": 33.4,
+    "min": 29.7,
+    "max": 34.9
+   },
+   "statusStatementMaxMs": {
+    "n": 5,
+    "median": 1012.4,
+    "min": 951.5,
+    "max": 1046.5
+   },
+   "monthStatementMaxMs": {
+    "n": 5,
+    "median": 893.8,
+    "min": 827.5,
+    "max": 895.8
+   },
+   "totalMedianRound1": 985.1,
+   "totalMedianRound2": 1029.45
+  },
+  {
+   "state": "post-gate",
+   "commit": "22d72d2",
+   "totalMs": {
+    "n": 4,
+    "median": 962.5,
+    "min": 935.5,
+    "max": 1016.4
+   },
+   "listP95Ms": {
+    "n": 4,
+    "median": 33.7,
+    "min": 30.4,
+    "max": 34.7
+   },
+   "statusStatementMaxMs": {
+    "n": 4,
+    "median": 962.5,
+    "min": 935.5,
+    "max": 1016.4
+   },
+   "monthStatementMaxMs": {
+    "n": 4,
+    "median": 834.6,
+    "min": 812.4,
+    "max": 856.4
+   },
+   "totalMedianRound1": 991.35,
+   "totalMedianRound2": 947.1
+  },
+  {
+   "state": "clean",
+   "commit": "22d72d2",
+   "totalMs": {
+    "n": 4,
+    "median": 937.95,
+    "min": 925.2,
+    "max": 1042.1
+   },
+   "listP95Ms": {
+    "n": 4,
+    "median": 32.35,
+    "min": 30.1,
+    "max": 35
+   },
+   "statusStatementMaxMs": {
+    "n": 4,
+    "median": 937.95,
+    "min": 925.2,
+    "max": 1042.1
+   },
+   "monthStatementMaxMs": {
+    "n": 4,
+    "median": 851.6,
+    "min": 815,
+    "max": 913.7
+   },
+   "totalMedianRound1": 929.85,
+   "totalMedianRound2": 991.75
+  },
+  {
+   "state": "clean",
+   "commit": "8f3c6e6",
+   "totalMs": {
+    "n": 4,
+    "median": 932.7,
+    "min": 910.8,
+    "max": 1011.7
+   },
+   "listP95Ms": {
+    "n": 4,
+    "median": 32,
+    "min": 31.9,
+    "max": 36.4
+   },
+   "statusStatementMaxMs": {
+    "n": 4,
+    "median": 932.7,
+    "min": 910.8,
+    "max": 1011.7
+   },
+   "monthStatementMaxMs": {
+    "n": 4,
+    "median": 831.2,
+    "min": 824.3,
+    "max": 870.2
+   },
+   "totalMedianRound1": 916.05,
+   "totalMedianRound2": 977.9
+  },
+  {
+   "state": "clean",
+   "commit": "c7b9931",
+   "totalMs": {
+    "n": 4,
+    "median": 945.2,
+    "min": 935.3,
+    "max": 959.4
+   },
+   "listP95Ms": {
+    "n": 4,
+    "median": 33.05,
+    "min": 31.4,
+    "max": 35.5
+   },
+   "statusStatementMaxMs": {
+    "n": 4,
+    "median": 945.2,
+    "min": 935.3,
+    "max": 959.4
+   },
+   "monthStatementMaxMs": {
+    "n": 4,
+    "median": 840.65,
+    "min": 833.9,
+    "max": 846.2
+   },
+   "totalMedianRound1": 938.2,
+   "totalMedianRound2": 954.35
+  },
+  {
+   "state": "accumulated",
+   "commit": "22d72d2",
+   "totalMs": {
+    "n": 4,
+    "median": 971.8,
+    "min": 947.8,
+    "max": 1023.2
+   },
+   "listP95Ms": {
+    "n": 4,
+    "median": 31.6,
+    "min": 25.8,
+    "max": 33.2
+   },
+   "statusStatementMaxMs": {
+    "n": 4,
+    "median": 971.8,
+    "min": 947.8,
+    "max": 1023.2
+   },
+   "monthStatementMaxMs": {
+    "n": 4,
+    "median": 851.55,
+    "min": 806.4,
+    "max": 881
+   },
+   "totalMedianRound1": 1005.1,
+   "totalMedianRound2": 952.2
+  },
+  {
+   "state": "accumulated",
+   "commit": "8f3c6e6",
+   "totalMs": {
+    "n": 4,
+    "median": 955.05,
+    "min": 926.3,
+    "max": 978.2
+   },
+   "listP95Ms": {
+    "n": 4,
+    "median": 30.45,
+    "min": 27.6,
+    "max": 31.7
+   },
+   "statusStatementMaxMs": {
+    "n": 4,
+    "median": 955.05,
+    "min": 926.3,
+    "max": 978.2
+   },
+   "monthStatementMaxMs": {
+    "n": 4,
+    "median": 876.95,
+    "min": 838.7,
+    "max": 916.9
+   },
+   "totalMedianRound1": 967.35,
+   "totalMedianRound2": 939.95
+  },
+  {
+   "state": "accumulated",
+   "commit": "c7b9931",
+   "totalMs": {
+    "n": 4,
+    "median": 954.15,
+    "min": 945.9,
+    "max": 961.1
+   },
+   "listP95Ms": {
+    "n": 4,
+    "median": 30.65,
+    "min": 29.9,
+    "max": 32.4
+   },
+   "statusStatementMaxMs": {
+    "n": 4,
+    "median": 954.15,
+    "min": 945.9,
+    "max": 961.1
+   },
+   "monthStatementMaxMs": {
+    "n": 4,
+    "median": 851.5,
+    "min": 842,
+    "max": 862.6
+   },
+   "totalMedianRound1": 955.7,
+   "totalMedianRound2": 951.95
+  },
+  {
+   "state": "clean-again",
+   "commit": "22d72d2",
+   "totalMs": {
+    "n": 4,
+    "median": 960.6,
+    "min": 942.6,
+    "max": 986.2
+   },
+   "listP95Ms": {
+    "n": 4,
+    "median": 30.85,
+    "min": 29.3,
+    "max": 32.1
+   },
+   "statusStatementMaxMs": {
+    "n": 4,
+    "median": 960.6,
+    "min": 942.6,
+    "max": 986.2
+   },
+   "monthStatementMaxMs": {
+    "n": 4,
+    "median": 860.15,
+    "min": 850.8,
+    "max": 871
+   },
+   "totalMedianRound1": 964.4,
+   "totalMedianRound2": 960.6
+  },
+  {
+   "state": "after-fleet",
+   "commit": "22d72d2",
+   "totalMs": {
+    "n": 4,
+    "median": 968.95,
+    "min": 941.4,
+    "max": 1056.6
+   },
+   "listP95Ms": {
+    "n": 4,
+    "median": 30.75,
+    "min": 29.6,
+    "max": 36.7
+   },
+   "statusStatementMaxMs": {
+    "n": 4,
+    "median": 968.95,
+    "min": 941.4,
+    "max": 1056.6
+   },
+   "monthStatementMaxMs": {
+    "n": 4,
+    "median": 897.2,
+    "min": 867.8,
+    "max": 1010.4
+   },
+   "totalMedianRound1": 955.7,
+   "totalMedianRound2": 1012.25
+  },
+  {
+   "state": "built",
+   "commit": "c7b9931",
+   "totalMs": {
+    "n": 4,
+    "median": 1000.3,
+    "min": 967.4,
+    "max": 1032
+   },
+   "listP95Ms": {
+    "n": 4,
+    "median": 37.05,
+    "min": 33.7,
+    "max": 38.3
+   },
+   "statusStatementMaxMs": {
+    "n": 4,
+    "median": 1000.3,
+    "min": 967.4,
+    "max": 1032
+   },
+   "monthStatementMaxMs": {
+    "n": 4,
+    "median": 887.4,
+    "min": 864.4,
+    "max": 935.4
+   },
+   "totalMedianRound1": 1026.25,
+   "totalMedianRound2": 973.75
+  },
+  {
+   "state": "built",
+   "commit": "22d72d2",
+   "totalMs": {
+    "n": 4,
+    "median": 955.55,
+    "min": 942,
+    "max": 1084.2
+   },
+   "listP95Ms": {
+    "n": 4,
+    "median": 36.9,
+    "min": 33.8,
+    "max": 42.6
+   },
+   "statusStatementMaxMs": {
+    "n": 4,
+    "median": 955.55,
+    "min": 942,
+    "max": 1084.2
+   },
+   "monthStatementMaxMs": {
+    "n": 4,
+    "median": 896.2,
+    "min": 851,
+    "max": 950.7
+   },
+   "totalMedianRound1": 942.15,
+   "totalMedianRound2": 1026.5
+  },
+  {
+   "state": "built-2",
+   "commit": "c7b9931",
+   "totalMs": {
+    "n": 4,
+    "median": 1002.55,
+    "min": 988.9,
+    "max": 1048.4
+   },
+   "listP95Ms": {
+    "n": 4,
+    "median": 33.3,
+    "min": 29.1,
+    "max": 38.6
+   },
+   "statusStatementMaxMs": {
+    "n": 4,
+    "median": 1002.55,
+    "min": 988.9,
+    "max": 1048.4
+   },
+   "monthStatementMaxMs": {
+    "n": 4,
+    "median": 872.3,
+    "min": 848.8,
+    "max": 895.4
+   },
+   "totalMedianRound1": 1002.55,
+   "totalMedianRound2": 1018.65
+  },
+  {
+   "state": "built-2",
+   "commit": "22d72d2",
+   "totalMs": {
+    "n": 4,
+    "median": 1001.65,
+    "min": 972,
+    "max": 1059.9
+   },
+   "listP95Ms": {
+    "n": 4,
+    "median": 33.3,
+    "min": 30.5,
+    "max": 39.7
+   },
+   "statusStatementMaxMs": {
+    "n": 4,
+    "median": 1001.65,
+    "min": 972,
+    "max": 1059.9
+   },
+   "monthStatementMaxMs": {
+    "n": 4,
+    "median": 911.65,
+    "min": 899.4,
+    "max": 946
+   },
+   "totalMedianRound1": 979.35,
+   "totalMedianRound2": 1038.25
+  }
+ ],
+ "allRuns": {
+  "totalMs": {
+   "n": 57,
+   "median": 966.3,
+   "min": 910.8,
+   "max": 1084.2
+  },
+  "over1000": 15,
+  "n": 57
+ },
+ "explain": {
+  "status": "Every state: Finalize HashAggregate over Gather (2 workers launched) over Partial HashAggregate over Parallel Seq Scan of tenant.records; 183,334 shared pages (about 9,700 hit, 173,600 read from the OS cache through the 128 MB ring), no temp, 16 partial groups in 217 kB. Scan 632-676 ms, execution 952-1021 ms; the 300+ ms between scan end and aggregate end is the per-row jsonb extraction and numeric sum of the aggregate.",
+  "month": "Same shape, 2 workers; the key date_trunc((data->>day)::date) is computed in the scan: scan 776-835 ms, execution 877-942 ms.",
+  "perState": "as-found 987.9/933.1, post-gate 952.4/876.5, clean 959.9/916.7, accumulated 984.7/876.7, clean-again 963.4/892.9, after-fleet 967.8/893.0, built-2 (c7b9931 data) 992.5/942.4, final 1021.4/903.4 ms (status/month execution). Same plan, same pages in every state.",
+  "planMargin": "Planner cost of the month statement (final): serial 414,312; 2 workers 382,688 (8% margin); 3 workers 407,186 (1.7%); 4 workers: the serial plan wins and runs 2,360 ms. With parallel_tuple_cost 0.01 the 3-worker plan costs 321,370 against 414,312 serial (22% margin). The group count of the month key is estimated at 261,685 (73 real), which inflates the Gather cost."
+ },
+ "verdict": "No difference between commits or between states exceeds the spread within each: every commit x state range overlaps every other (all 57 runs 910.8-1084.2 ms, median 966.3), and the ordering of medians flips between round 1 and round 2. The miss is the 1,000 ms target sitting inside the run-to-run spread of unchanged code on this machine (15 of 57 runs above 1,000 ms). TFX2's 1,402.4 and 1,573.2 ms were not reproduced in any state (max 1,084.2); their list p95 (50.9 and 57 ms) was 1.5-1.8x this machine's median of 32 ms, the same factor as their totals: the whole machine was slower during those readings, not the grouped statement.",
+ "cause": [
+  "noise"
+ ],
+ "regression": {
+  "commit": null,
+  "query": null,
+  "note": "none: statements byte-identical across 22d72d2, 8f3c6e6, c7b9931; no commit or data state differs beyond the spread"
+ },
+ "repair": "TK3S02: make the grouped totals read faster than the spread, by a per-transaction setting in readSettings({ hashGroups: true }) (packages/records/src/store/get.ts, used by totals in packages/records/src/store/totals.ts): set_config('max_parallel_workers_per_gather', '3', true) and set_config('parallel_tuple_cost', '0.01', true), and an EXPLAIN-shape test that both K3 totals statements keep a 3-worker parallel plan. Not 4 workers: the month statement then flips to a serial plan of 2.4 s. This is an interpretation of QK3.2 for a noise cause (QK3.2 names repairs for a regression or a database state only).",
+ "prototype": {
+  "description": "Same store, same policy and read condition, same two totals statements in the store's own read transaction; right before the totals statement the transaction runs select set_config('max_parallel_workers_per_gather','3',true), set_config('parallel_tuple_cost','0.01',true). Each number is one K3-like block: 5 timed calls of each statement after a warm-up, the slowest of the 10 (= k3-run.ts grouped total). Current and prototype interleaved in the same process on the final erp_perf.",
+  "settings": {
+   "max_parallel_workers_per_gather": "3",
+   "parallel_tuple_cost": "0.01"
+  },
+  "currentMs": [
+   932.8,
+   944.7,
+   966.2,
+   1023.3,
+   964.6,
+   1011.8,
+   955.1,
+   965.3,
+   959.2,
+   943.5,
+   933.2,
+   972.2
+  ],
+  "prototypeMs": [
+   714.2,
+   706.6,
+   761.4,
+   714,
+   702.5,
+   739.1
+  ],
+  "workers3OnlyMs": [
+   710.7,
+   725,
+   717.4,
+   715.3,
+   739.4,
+   749.9
+  ],
+  "workers4Ms": [
+   2390.2,
+   2358.1,
+   2371.3,
+   2425.2,
+   2463.2,
+   2448.6
+  ],
+  "explain": "status: 3 workers, scan 483 ms, execution 728.8 ms (current 1021.4); month: 3 workers, scan 638 ms, execution 721.7 ms (current 903.4)",
+  "expectedSlowestOf5Ms": 761.4,
+  "expectedSlowestOf5Basis": "the slowest of the 12 measured 3-worker blocks (6 with parallel_tuple_cost 0.01, 6 without); current blocks reach 1,023.3"
+ },
+ "restored": {
+  "closedTestTenants": 0
+ }
+}

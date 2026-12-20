@@ -1,0 +1,58 @@
+diff --git a/packages/server/src/print/outputs.ts b/packages/server/src/print/outputs.ts
+index 481ed723..95637a5d 100644
+--- a/packages/server/src/print/outputs.ts
++++ b/packages/server/src/print/outputs.ts
+@@ -369,8 +369,9 @@ const downloadRefusal = (code: 'print_not_ready' | 'print_stale'): ValidationErr
+  * - state `done` with a file and not past `expires_at`, else `ValidationError`
+  *   `{ path: 'outputId', code: 'print_not_ready' }`;
+  * - the row's `perm_version` equal to the caller's `permissionsVersion` now (their held roles and
+- *   the configuration version of this request), and for a print of one record, the caller's
+- *   `store.get` of that record still a row; else `{ path: 'outputId', code: 'print_stale' }`.
++ *   the configuration version of this request), and for a file about one record (of any source),
++ *   the caller's `store.get` of that record still a row; else
++ *   `{ path: 'outputId', code: 'print_stale' }`.
+  *
+  * Answers the row; the caller signs the download.
+  */
+@@ -384,7 +385,8 @@ export async function outputForDownload(ctx: TenantContext, outputId: string): P
+   if (row.permVersion !== permissionsVersion(config.heldRoleIds, configVersion)) {
+     throw downloadRefusal('print_stale');
+   }
+-  if (row.source === 'print' && row.typeId !== null && row.recordId !== null) {
++  // Any file about one record (a print, or an export that names a record) follows that record.
++  if (row.typeId !== null && row.recordId !== null) {
+     let record = null;
+     try {
+       record = await store.get(row.typeId, row.recordId);
+diff --git a/packages/server/test/procedures/print.test.ts b/packages/server/test/procedures/print.test.ts
+index 9ed1ed26..211aaf1b 100644
+--- a/packages/server/test/procedures/print.test.ts
++++ b/packages/server/test/procedures/print.test.ts
+@@ -708,8 +708,17 @@ describe('print.outputDownload', () => {
+     const lead = await newDeal(`Lead ${newId().slice(-6)}`);
+     await setUserRoles(ws.db, seedActor, mover.userId, [COND_ROLE]);
+     const id = await render(mover, lead.id);
++    // A file of another source about the same record follows the record too.
++    const exported = await render(mover, lead.id);
+     await run();
+     expect((await download(mover, id)).status).toBe(200);
++    await inTenant(
++      ws.tenantId,
++      `update tenant.print_outputs set source = 'report'
++        where tenant_id = $1::uuid and id = $2::uuid`,
++      [ws.tenantId, exported],
++    );
++    expect((await download(mover, exported)).status).toBe(200);
+     const as = await accessOf(ws, ws.members.admin.userId);
+     await as.store.update(DEAL, lead.id, {
+       expectedVersion: lead.version,
+@@ -718,6 +727,9 @@ describe('print.outputDownload', () => {
+     expect(issuesOf(await download(mover, id))).toEqual([
+       { path: 'outputId', code: 'print_stale' },
+     ]);
++    expect(issuesOf(await download(mover, exported))).toEqual([
++      { path: 'outputId', code: 'print_stale' },
++    ]);
+     // Nor can the person ask for it again.
+     expectNotFound(await call(mover, 'print.render', { pageId: SHEET, recordId: lead.id }));
+     await setUserRoles(ws.db, seedActor, mover.userId, [ROLE_IDS.viewer]);

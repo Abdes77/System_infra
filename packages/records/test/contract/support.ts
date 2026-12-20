@@ -11,9 +11,16 @@ export function sampleType(storage: (typeof STORAGES)[number]): RecordTypeDef {
   if (!type) throw new Error(`sampleSchema() has no ${storage} type`);
   return type;
 }
-/** The table of a type, for SQL text. */
+/**
+ * The table of a type, for SQL text: a `json` type's table follows the layout of the run
+ * (`tenant.records_v2` unless `RECORDS_TEST_LAYOUT=legacy`).
+ */
 export const tableOf = (type: RecordTypeDef): string =>
-  `tenant.${type.storage === 'json' ? 'records' : type.table}`;
+  type.storage === 'json'
+    ? process.env.RECORDS_TEST_LAYOUT === 'legacy'
+      ? 'tenant.records'
+      : 'tenant.records_v2'
+    : `tenant.${type.table}`;
 
 export function fieldId(type: RecordTypeDef, key: string): string {
   const field = type.fields.find((f) => f.key === key);

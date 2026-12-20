@@ -1,0 +1,66 @@
+// Isolation inputs of the knowledge base's procedures (TKNWS09; docs/design/part-37.md sections 4
+// and 5; autobuild/SPEC.md Q37.8): every procedure that takes a source or fact id swaps in B's,
+// which must answer NOT_FOUND and leave B's source and fact unchanged. The world gives each tenant
+// a website source (`knowledgeSourceId`, seeded `ready` with plain SQL, so no crawl is queued and
+// the valid `crawl` is not refused `knowledge_crawl_running`) and a fact (`knowledgeItemId`); both
+// versions are read again before every call.
+//
+// The valid `add` runs in path order, before the valid calls with ids: its `prepare` removes A's
+// source through `knowledge.sources.remove`, so it is not refused `knowledge_one_source`, and it
+// adds `added.<subdomain>.example.com` (its first crawl queued; no job runs in this suite). The
+// valid `crawl` and `remove` then find A's world source again: their `prepare` writes it back
+// (`ready`, same id) when it is gone. `remove` comes last. `knowledge.search` has no id: its valid
+// call asks for A's own fact.
+import { seedKnowledge } from '../isolation/world.ts';
+import type { PrepareCall, ProcedureEntry, ProcedureInputs, TenantIds } from './types.ts';
+
+/** A's world source back in place (`ready`, same id, same fact) when a call removed it. */
+const ensureSource = async (_call: PrepareCall, t: TenantIds): Promise<void> => {
+  await seedKnowledge(t.tenantId, t.subdomain, {
+    sourceId: t.knowledgeSourceId,
+    itemId: t.knowledgeItemId,
+  });
+};
+
+const bySource = (
+  extra: (t: TenantIds) => Record<string, unknown> = () => ({}),
+): ProcedureEntry => ({
+  input: (t) => ({ id: t.knowledgeSourceId, ...extra(t) }),
+  swap: { knowledgeSourceId: 'knowledgeSourceId' },
+  prepare: ensureSource,
+});
+
+const byItem = (extra: (t: TenantIds) => Record<string, unknown> = () => ({})): ProcedureEntry => ({
+  input: (t) => ({ id: t.knowledgeItemId, expectedVersion: t.knowledgeItemVersion, ...extra(t) }),
+  swap: { knowledgeItemId: 'knowledgeItemId' },
+});
+
+export const procedures: ProcedureInputs = {
+  'knowledge.sources.list': { input: () => undefined, swap: {} },
+  'knowledge.sources.add': {
+    input: (t) => ({ url: `https://added.${t.subdomain}.example.com/` }),
+    swap: {},
+    prepare: async (call, t) => {
+      await call('knowledge.sources.remove', {
+        id: t.knowledgeSourceId,
+        expectedVersion: t.knowledgeSourceVersion,
+      });
+    },
+  },
+  'knowledge.items.list': { input: () => ({ includeArchived: true }), swap: {} },
+  // The valid call adds a second fact of A.
+  'knowledge.items.create': {
+    input: (t) => ({
+      category: 'faq',
+      title: `${t.subdomain} added fact`,
+      content: 'Estimates are free within the county.',
+    }),
+    swap: {},
+  },
+  'knowledge.search': { input: () => ({ query: 'Do you repair roofs and gutters?' }), swap: {} },
+  'knowledge.items.update': byItem((t) => ({ title: `${t.subdomain} roof and gutter repairs` })),
+  'knowledge.items.pin': byItem(() => ({ pinned: true })),
+  'knowledge.items.archive': byItem(() => ({ archived: true })),
+  'knowledge.sources.crawl': bySource(),
+  'knowledge.sources.remove': bySource((t) => ({ expectedVersion: t.knowledgeSourceVersion })),
+};

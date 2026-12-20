@@ -141,6 +141,7 @@ describe('the staff API: the cron route', () => {
     vi.spyOn(console, 'error').mockImplementation((...args) => void logged.push(args));
     const app = createAdminApp({
       getStaffSession: () => session(),
+      fleetTick: false,
       cronDrainSeams: { databaseIds: ['no-such-database'] },
     });
     try {

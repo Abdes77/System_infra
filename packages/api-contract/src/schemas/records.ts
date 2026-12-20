@@ -48,6 +48,29 @@ export const recordRowSchema = z.object({
   values: valuesSchema,
 });
 
+/** One version of a record as the reader may see it now (records.md §6.13). */
+export const historyEntrySchema = z.object({
+  version: z.number().int(),
+  at: z.string(),
+  action: z.enum(['create', 'update', 'delete']),
+  actor: z.object({ userId: z.string().nullable(), staff: z.boolean(), system: z.boolean() }),
+  changes: z.record(
+    z.string(),
+    z.tuple([fieldValueSchema.nullable(), fieldValueSchema.nullable()]),
+  ),
+  cause: z
+    .object({
+      kind: z.enum(['link', 'number']),
+      typeId: z.string().optional(),
+      recordId: z.string().optional(),
+    })
+    .optional(),
+});
+export const historyPageSchema = z.object({
+  entries: z.array(historyEntrySchema),
+  nextCursor: z.string().optional(),
+});
+
 // ---------- expressions (records.md §4) ----------
 
 export const literalSchema = z.union([z.string(), z.number(), z.boolean(), moneySchema]);
@@ -76,7 +99,14 @@ export const exprSchema = z.object({
   root: exprNodeSchema,
 }) satisfies z.ZodType<Expr, Expr>;
 
-export const accessRuleSchema = z.object({ allow: z.boolean(), when: exprSchema.optional() });
+/** A link-rule branch of a policy rule (records.md §3.4): the field it goes through and its own condition. */
+export const accessBranchSchema = z.object({ field: z.string(), when: exprSchema.optional() });
+/** A rule of a policy (records.md §3.4): with `via`, the records where `when` or a branch holds. */
+export const accessRuleSchema = z.object({
+  allow: z.boolean(),
+  when: exprSchema.optional(),
+  via: z.array(accessBranchSchema).optional(),
+});
 
 // ---------- store queries and results (records.md §6) ----------
 
@@ -102,15 +132,22 @@ export const listQuerySchema = z.object({
   limit: z.number().int().optional(),
   scope: queryScopeSchema.optional(),
 });
+/** records.md §6.13: on a guarded list that finished, the fields whose index would help. */
+export const listNoticeSchema = z.object({
+  code: z.literal('INDEX_SUGGESTED'),
+  fields: z.array(z.string()),
+});
 export const listResultSchema = z.object({
   rows: z.array(recordRowSchema),
   nextCursor: z.string().nullable(),
+  notice: listNoticeSchema.optional(),
 });
 
 export const totalsQuerySchema = z.object({
   typeId: z.string(),
   filter: exprSchema.optional(),
   groupBy: groupBySchema.optional(),
+  thenBy: groupBySchema.optional(),
   measures: z.array(measureSchema),
   scope: queryScopeSchema.optional(),
 });
@@ -120,8 +157,10 @@ export const totalsResultSchema = z.object({
   groups: z.array(
     z.object({
       key: z.union([z.string(), z.number(), z.boolean(), z.null()]),
+      key2: z.union([z.string(), z.number(), z.boolean(), z.null()]).optional(),
       values: z.array(measureValueSchema),
     }),
   ),
   truncated: z.boolean(),
+  capped: z.literal(true).optional(),
 });

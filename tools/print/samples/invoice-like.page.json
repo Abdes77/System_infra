@@ -1,0 +1,206 @@
+{
+  "title": {
+    "en": "Invoice",
+    "ar": "فاتورة"
+  },
+  "root": {
+    "id": "n11",
+    "type": "print.document",
+    "v": 1,
+    "settings": {
+      "typeId": "c0ffee00-0000-4000-8000-000000000001",
+      "paper": "A4",
+      "orientation": "portrait",
+      "accent": "#1e5aa0"
+    },
+    "slots": {
+      "header": [
+        {
+          "id": "n2",
+          "type": "print.text",
+          "v": 1,
+          "settings": {
+            "text": {
+              "en": "Harbour Trading Ltd",
+              "ar": "شركة الميناء للتجارة"
+            },
+            "style": "muted",
+            "align": "end"
+          }
+        }
+      ],
+      "body": [
+        {
+          "id": "n3",
+          "type": "print.text",
+          "v": 1,
+          "settings": {
+            "text": {
+              "en": "Invoice for {= x_title }",
+              "ar": "فاتورة لـ {= x_title }"
+            },
+            "style": "title"
+          }
+        },
+        {
+          "id": "n4",
+          "type": "print.fields",
+          "v": 1,
+          "settings": {
+            "columns": 2,
+            "fields": [
+              {
+                "fieldId": "c0ffee01-0000-4000-8000-000000000005"
+              },
+              {
+                "fieldId": "c0ffee01-0000-4000-8000-000000000008"
+              },
+              {
+                "fieldId": "c0ffee01-0000-4000-8000-000000000011"
+              },
+              {
+                "fieldId": "c0ffee01-0000-4000-8000-000000000012"
+              },
+              {
+                "fieldId": "c0ffee01-0000-4000-8000-000000000013"
+              },
+              {
+                "fieldId": "c0ffee01-0000-4000-8000-000000000010"
+              }
+            ]
+          }
+        },
+        {
+          "id": "n5",
+          "type": "print.spacer",
+          "v": 1,
+          "settings": {
+            "mm": 6
+          }
+        },
+        {
+          "id": "n6",
+          "type": "print.lines",
+          "v": 1,
+          "settings": {
+            "typeId": "c0ffee00-0000-4000-8000-000000000002",
+            "refFieldId": "c0ffee04-0000-4000-8000-000000000001",
+            "maxRows": 100,
+            "columns": [
+              {
+                "key": "note",
+                "fieldId": "c0ffee04-0000-4000-8000-000000000002",
+                "width": 4
+              },
+              {
+                "key": "qty",
+                "fieldId": "c0ffee04-0000-4000-8000-000000000003",
+                "align": "end",
+                "width": 1
+              },
+              {
+                "key": "unit",
+                "fieldId": "c0ffee04-0000-4000-8000-000000000004",
+                "align": "end",
+                "width": 2
+              },
+              {
+                "key": "amount",
+                "label": {
+                  "en": "Amount",
+                  "ar": "المبلغ"
+                },
+                "formula": "x_qty * x_unit",
+                "align": "end",
+                "width": 2
+              }
+            ],
+            "sort": [
+              {
+                "field": "c0ffee04-0000-4000-8000-000000000002",
+                "dir": "asc"
+              }
+            ],
+            "totals": [
+              {
+                "columnKey": "qty",
+                "label": {
+                  "en": "Units",
+                  "ar": "الوحدات"
+                }
+              },
+              {
+                "columnKey": "amount",
+                "label": {
+                  "en": "Total",
+                  "ar": "الإجمالي"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "n7",
+          "type": "print.spacer",
+          "v": 1,
+          "settings": {
+            "mm": 6
+          }
+        },
+        {
+          "id": "n8",
+          "type": "print.totals",
+          "v": 1,
+          "settings": {
+            "align": "end",
+            "rows": [
+              {
+                "label": {
+                  "en": "Item price",
+                  "ar": "سعر العنصر"
+                },
+                "fieldId": "c0ffee01-0000-4000-8000-000000000004"
+              },
+              {
+                "label": {
+                  "en": "Price for all units",
+                  "ar": "السعر لكل الوحدات"
+                },
+                "formula": "x_price * x_quantity",
+                "strong": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "n9",
+          "type": "print.spacer",
+          "v": 1,
+          "settings": {
+            "mm": 6
+          }
+        },
+        {
+          "id": "n10",
+          "type": "print.barcode",
+          "v": 1,
+          "settings": {
+            "format": "qr",
+            "source": {
+              "formula": "qr(x_title)"
+            },
+            "showText": true
+          }
+        }
+      ],
+      "footer": [
+        {
+          "id": "n1",
+          "type": "print.pageNumber",
+          "v": 1,
+          "settings": {}
+        }
+      ]
+    }
+  }
+}

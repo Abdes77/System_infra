@@ -1,0 +1,1361 @@
+{
+  "version": 1,
+  "project": "erp-final-T03",
+  "branch": "claude/final-build-t03",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 900,
+  "max_attempts": 3,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "requirements": {
+    "Q3.1": "Seven tenant tables in migrations 0300 to 0305 with the columns, keys, indexes, checks and grants of design 3.1; protected, no foreign key; row factories and grant extras",
+    "Q3.2": "Field types multiReference and attachment: jsonb, class multiChoice, hasAny/hasAll, value rules; sampleSchema keeps fourteen fields",
+    "Q3.3": "Field options unique, onDelete, autoNumber in FieldDef, the field body and toSchemaView; invalid_setting; every fixture and template unchanged",
+    "Q3.4": "Every create, update, remove and system write adds exactly one tenant.record_versions row in its transaction",
+    "Q3.5": "store.history and records.history: newest first, paged, through the reader's rules of today; NOT_FOUND for an unreadable record",
+    "Q3.6": "An older expectedVersion merges when no changed field clashes (judged from history rows), else ConflictError with fields; safe fallback",
+    "Q3.7": "commandId makes create, update, remove apply once; key_reused for another user, action or object; claims roll back; 14-day sweep",
+    "Q3.8": "tenant.record_links holds one row per pointed-at id of every reference and multiReference value, kept in the save's transaction",
+    "Q3.9": "onDelete block refuses with ReferencedError; clear and cascade run by the job records.links.apply in pages, as system writes with a cause",
+    "Q3.10": "Unique fields: building, active or failed by the job records.unique.build; not_unique while building or active; uniqueStatus and uniqueRecheck",
+    "Q3.11": "autoNumber text fields get prefix plus a padded number on create; sent values dropped; records.number.fill numbers existing records",
+    "Q3.12": "Online steps 0300_record_versions and 0301_record_links are resumable and repeatable; pnpm kpi:k4 --gate passes",
+    "Q3.13": "objectStore() adapter: S3 with FILES_S3_BUCKET, a local HMAC-signed stand-in otherwise, null in production without a bucket",
+    "Q3.14": "scanFile adapter: the EICAR stand-in, or the GuardDuty object tag with FILES_SCAN=guardduty",
+    "Q3.15": "files.uploadStart, files.uploadComplete, files.pending with the rules of design 4.4",
+    "Q3.16": "Completing queues files.scan in the same transaction; clean or infected with event files.scanned; infected bytes removed; no link unless clean",
+    "Q3.17": "An attachment value is a list of file ids, each newly added one claimed in the save or refused with unknown_file; removed ids detached",
+    "Q3.18": "files.info and files.download go through the record store and the visible field value; 60-second links with the headers of decision 021",
+    "Q3.19": "Daily per tenant: stale uploads become failed; unattached after 24 hours and detached after 30 days lose their bytes",
+    "Q3.20": "storeFile and readFile keep their signatures; new logos go to the object store when there is one; old logo URLs keep answering; pnpm files:move-logos",
+    "Q3.21": "storage_bytes metric; the staff export holds every stored file's bytes; tenant deletion removes every object first",
+    "Q3.22": "Client data layer: one commandId per action with at most two retries without an HTTP answer; BlockDataError fields and reason (owner rule 16: the useRecordHistory and file-transfer hooks are deferred with their screens, autobuild/UI_DEFERRED.md)",
+    "Q3.23": "The existing form keeps working with merged saves, with a CONFLICT that carries fields and with a required numbered field (owner rule 16: the per-field conflict choice and the blocked-delete message are deferred, autobuild/UI_DEFERRED.md)",
+    "Q3.24": "CSV moves multiReference ids (import validated, round trip) and attachment file names; an autoNumber column is ignored on import (owner rule 16: the input, value and filter widgets and the lazy attachment widgets are deferred, autobuild/UI_DEFERRED.md)",
+    "Q3.25": "The reads the blocks recordHistory, recordRelated and fileAttachments need work through the API: records.history, records.list with eq and hasAny, records.totals, files.info and files.download (owner rule 16: the three blocks are deferred, autobuild/UI_DEFERRED.md)",
+    "Q3.26": "The existing schema and condition editors keep working with the two types and the three options set through the API; hasAny/hasAll on multiReference and attachment convert both ways (owner rule 16: the new editor controls are deferred, autobuild/UI_DEFERRED.md)",
+    "Q3.27": "pnpm test:e2e passes with every existing spec kept, none skipped, removed or loosened; the one race corrected in e2e/blocks-actions.spec.ts (it now waits for the server, every assertion kept) is recorded in docs/DECISIONS.md and independently reviewed (T03S33b) (owner rule 16: no new browser spec; the records-merge, records-history, records-relations and files-attachments specs are deferred, autobuild/UI_DEFERRED.md)",
+    "Q3.28": "K1: 0 leaks with cases for the seven tables, the eight procedures, the new jobs and the eleven attack cases of design section 5",
+    "Q3.29": "K2: packages/permissions/test/matrix/part-03.test.ts with at least 120 cases on both storages, measured by tools/kpi/k2.mjs; 100 %",
+    "Q3.30": "Every step that changes tenant isolation or permissions is reviewed by an independent agent with the checklist of design section 5",
+    "Q3.31": "Exactly the frozen clauses of design section 6 change, each with its CONTRACT record line and review; frozen:reviewed passes",
+    "Q3.32": "pnpm kpi:k3 not worse than main; pnpm kpi:k6 --gate passes with a shell at most main's plus 5 kB",
+    "Q3.33": "ARCHITECTURE, HOWTO, RUNBOOK, BLOCKS and BUILD_REPORT describe what is built; HUMAN_TODO has the lines of design section 8 marked (from T03)"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0; tables, procedures and jobs covered n of n with the seven new tables, eight new procedures and the new jobs; the eleven attack cases of design 5",
+      "how": "pnpm kpi:k1 --gate writes autobuild/kpi.json",
+      "step": "T03S31"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 % of the frozen 737 cases and of at least 120 cases in packages/permissions/test/matrix",
+      "how": "pnpm kpi:k2 --gate (tools/kpi/k2.mjs runs the frozen matrix and packages/permissions/test/matrix/*.test.ts)",
+      "step": "T03S31"
+    },
+    {
+      "id": "K4",
+      "name": "Upgrade rehearsal",
+      "target": "0 failed of at least 5,000 requests, with online steps 0300 and 0301 run under load",
+      "how": "pnpm kpi:k4 --gate; its detail names both steps",
+      "step": "T03S31"
+    },
+    {
+      "id": "K3",
+      "name": "List speed",
+      "target": "not worse than main (autobuild/SPEC.md: K3 list speed, not worse than main): median grouped total of this branch at most 5 % above the median of the start-of-track commit c01fc3d4 on the same perf data, read interleaved, and list p95 at most 60 ms (main 30.9 ms); the absolute 1,000 ms grouped total is reported, not gated",
+      "how": "pnpm kpi:k3 (official reading) and node tools/kpi/k3-compare.mjs --base c01fc3d4 at T03S30a (writes docs/acceptance/k3-vs-base.json); pnpm kpi:k3 and that file at acceptance",
+      "step": "T03S30a"
+    },
+    {
+      "id": "K6",
+      "name": "Navigation and shell size",
+      "target": "pass; shell at most 274.09 kB gzip (main 269.09 kB plus 5 kB)",
+      "how": "pnpm kpi:k6 --gate",
+      "step": "T03S31"
+    },
+    {
+      "id": "K7",
+      "name": "Saved configurations open",
+      "target": "100 % of fixtures (the field body gains members)",
+      "how": "pnpm kpi:k7 --gate",
+      "step": "T03S02"
+    },
+    {
+      "id": "KL",
+      "name": "Lost changes",
+      "target": "0 in 200 generated pairs of concurrent saves",
+      "how": "pnpm test packages/records/test/merge",
+      "step": "T03S04"
+    },
+    {
+      "id": "KR",
+      "name": "Repeated saves",
+      "target": "each write sent 3 times gives 1 version step",
+      "how": "pnpm test packages/records/test/commands",
+      "step": "T03S05"
+    },
+    {
+      "id": "KU",
+      "name": "Duplicates in a unique field",
+      "target": "0 after 50 parallel creates",
+      "how": "pnpm test packages/records/test/unique",
+      "step": "T03S08"
+    },
+    {
+      "id": "KF",
+      "name": "Files served without a clean scan or without the record check",
+      "target": "0",
+      "how": "pnpm test packages/server/test/files",
+      "step": "T03S17"
+    },
+    {
+      "id": "KB",
+      "name": "Backfill",
+      "target": "stopped and resumed equals one run; a second run changes nothing",
+      "how": "pnpm test packages/server/test/online",
+      "step": "T03S11"
+    },
+    {
+      "id": "KE",
+      "name": "Browser suite",
+      "target": "100 % pass, none skipped; every existing spec unchanged (no new browser spec under owner rule 16, so minPassed stays)",
+      "how": "pnpm test:e2e through pnpm accept:run --only ... --strict, and node tools/accept/run.mjs --floor",
+      "step": "T03S31"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Foundations: tables, field types and options"
+    },
+    {
+      "id": "M2",
+      "title": "The record store: history, merge, replay, links, unique, numbers, backfills"
+    },
+    {
+      "id": "M3",
+      "title": "Files on the server"
+    },
+    {
+      "id": "M4",
+      "title": "The client data layer and the existing screens (no new UI: owner rule 16)"
+    },
+    {
+      "id": "M5",
+      "title": "Close: speed, acceptance, documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T03S01",
+      "title": "The seven side tables: migrations 0300 to 0305, descriptions, factories, grants",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "The columns, keys and grants are written out in design 3.1, so sonnet types them; the grants and protection are tenant isolation, so an independent Fable review checks them.",
+      "depends_on": [],
+      "covers": [
+        "Q3.1",
+        "Q3.30",
+        "Q3.31"
+      ],
+      "checks": [
+        "pnpm db:setup && pnpm db:migrate && pnpm db:migrate",
+        "pnpm test packages/db/test/part-03-tables.test.ts packages/db/test/contract packages/server/test/isolation/tables.test.ts",
+        "pnpm test:split packages/db/test/part-03-tables.test.ts",
+        "pnpm check:migrations",
+        "test \"$(ls packages/db/migrations/tenant | grep -cE '^030[0-5]_[a-z_]+\\.sql$')\" -eq 6 && ! grep -niE 'references |foreign key' packages/db/migrations/tenant/030[0-5]_*.sql",
+        "h=$(sha256sum docs/contracts/tenancy.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/tenancy.md`' | grep -qF 'review: autobuild/reports/T03S01.review.md'",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        "node -e \"const k=require('./autobuild/kpi.json').K1;const d=k.detail||'';const c=(n)=>{const m=new RegExp('tenant '+n+' covered ([0-9]+) of ([0-9]+)').exec(d);return m&&m[1]===m[2]?Number(m[1]):-1};if(!k.pass||c('tables')<19||c('procedures')<35||c('jobs')<1){console.error(d);process.exit(1)}\""
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/records.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/configuration.md"
+      ]
+    },
+    {
+      "id": "T03S02",
+      "title": "Field types multiReference and attachment and the three field options in contract, format and every type list",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Touches three frozen contracts, the shared configuration format and every list keyed by field type, where a wrong value rule breaks fixtures; opus, with an opus review that is the independent review of the frozen changes.",
+      "depends_on": [],
+      "covers": [
+        "Q3.2",
+        "Q3.3",
+        "Q3.31"
+      ],
+      "checks": [
+        "pnpm test packages/records packages/config packages/builder",
+        "pnpm test packages/print tools/seed/gallery.test.ts packages/blocks/test/fields",
+        "pnpm test:contract packages/records/test/contract packages/config/test/contract",
+        {
+          "cmd": "pnpm kpi:k7 --gate",
+          "timeout_s": 600
+        },
+        "h=$(sha256sum docs/contracts/records.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/records.md`' | grep -qF 'review: autobuild/reports/T03S02.review.md'",
+        "h=$(sha256sum docs/contracts/configuration.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/configuration.md`' | grep -qF 'review: autobuild/reports/T03S02.review.md'",
+        "h=$(sha256sum packages/records/test/contract/field-types.test.ts | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `packages/records/test/contract/field-types.test.ts`' | grep -qF 'review: autobuild/reports/T03S02.review.md'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/records/test/contract/expr-browser.test.ts",
+        "packages/records/test/contract/expr-cases.json",
+        "packages/records/test/contract/expr-sql.test.ts",
+        "packages/records/test/contract/storage-layout.test.ts",
+        "packages/records/test/contract/store-cases.json",
+        "packages/records/test/contract/store-read.test.ts",
+        "packages/records/test/contract/store-totals.test.ts",
+        "packages/records/test/contract/store-write.test.ts",
+        "packages/records/test/contract/support.ts",
+        "docs/contracts/permissions.md",
+        "docs/contracts/tenancy.md"
+      ]
+    },
+    {
+      "id": "T03S03",
+      "title": "History: one version row per write, read through the reader's rules",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A new read path of field values whose masking is a permission rule (D4); opus builds it against written rules and Fable reviews it independently.",
+      "depends_on": [
+        "T03S01",
+        "T03S02"
+      ],
+      "covers": [
+        "Q3.4",
+        "Q3.5",
+        "Q3.30",
+        "Q3.31"
+      ],
+      "checks": [
+        "pnpm test packages/records/test/history packages/records/test/contract packages/permissions/test/contract packages/server/test/procedures/records-history.test.ts packages/server/test/isolation/procedures.test.ts",
+        "grep -q \"key: 'records.history'\" packages/config/src/features.ts && ! grep -q 'records.history' tools/seed/platform.mjs",
+        "grep -q 'HistoryEntry' packages/records/src/model/index.ts",
+        "h=$(sha256sum docs/contracts/records.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/records.md`' | grep -qF 'review: autobuild/reports/T03S03.review.md'",
+        "h=$(sha256sum docs/contracts/permissions.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/permissions.md`' | grep -qF 'review: autobuild/reports/T03S03.review.md'"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/configuration.md",
+        "docs/contracts/tenancy.md"
+      ]
+    },
+    {
+      "id": "T03S04",
+      "title": "Merging of concurrent saves from the history rows",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A change to the write rule of every save with a row-lock and permission-order invariant; opus with a property suite of 200 generated pairs, Fable independent review because a stale save can now succeed.",
+      "depends_on": [
+        "T03S03"
+      ],
+      "covers": [
+        "Q3.6",
+        "Q3.30",
+        "Q3.31"
+      ],
+      "checks": [
+        "pnpm test packages/records/test/merge packages/records/test/history packages/records/test/contract packages/permissions/test/contract packages/server/test/procedures",
+        "h=$(sha256sum docs/contracts/records.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/records.md`' | grep -qF 'review: autobuild/reports/T03S04.review.md'",
+        "h=$(sha256sum docs/contracts/permissions.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/permissions.md`' | grep -qF 'review: autobuild/reports/T03S04.review.md'"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/configuration.md",
+        "docs/contracts/tenancy.md"
+      ]
+    },
+    {
+      "id": "T03S05",
+      "title": "Repeat-safe saves: commandId, the command log helpers and the daily sweep",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Concurrency and replay rules where a wrong answer returns another user's data; opus, with an independent Fable review.",
+      "depends_on": [
+        "T03S01",
+        "T03S03"
+      ],
+      "covers": [
+        "Q3.7",
+        "Q3.30",
+        "Q3.31"
+      ],
+      "checks": [
+        "pnpm test packages/records/test/commands packages/db/test/command-log.test.ts packages/records/test/contract packages/server/test/record-jobs packages/server/test/isolation/jobs.test.ts packages/server/test/procedures packages/jobs/test/registry.test.ts",
+        "pnpm test:split packages/db/test/command-log.test.ts",
+        "h=$(sha256sum docs/contracts/records.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/records.md`' | grep -qF 'review: autobuild/reports/T03S05.review.md'"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/permissions.md",
+        "docs/contracts/configuration.md",
+        "docs/contracts/tenancy.md"
+      ]
+    },
+    {
+      "id": "T03S06",
+      "title": "Links kept by the store, and the block delete rule",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The link table must stay exact under every write path and the block refusal tells that something points at a record (a permission matter, design 5), so opus with an independent Fable review.",
+      "depends_on": [
+        "T03S01",
+        "T03S02",
+        "T03S03",
+        "T03S04"
+      ],
+      "covers": [
+        "Q3.8",
+        "Q3.9",
+        "Q3.30",
+        "Q3.31"
+      ],
+      "checks": [
+        "pnpm test packages/records/test/links packages/records/test/contract packages/permissions/test/contract packages/server/test/procedures",
+        "h=$(sha256sum docs/contracts/records.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/records.md`' | grep -qF 'review: autobuild/reports/T03S06.review.md'",
+        "h=$(sha256sum docs/contracts/permissions.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/permissions.md`' | grep -qF 'review: autobuild/reports/T03S06.review.md'"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/configuration.md",
+        "docs/contracts/tenancy.md"
+      ]
+    },
+    {
+      "id": "T03S07",
+      "title": "Shared after-write helpers, and the delete rules clear and cascade by job",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "System writes that change records the deleting user may not edit, with stale-link handling, paging, a cycle guard and idempotency, and the one set of after-write helpers every later step uses; opus, Fable independent review.",
+      "depends_on": [
+        "T03S03",
+        "T03S05",
+        "T03S06"
+      ],
+      "covers": [
+        "Q3.9",
+        "Q3.30"
+      ],
+      "checks": [
+        "pnpm test packages/records/test/links packages/records/test/history packages/records/test/contract packages/server/test/record-jobs packages/server/test/isolation/jobs.test.ts"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "T03S08",
+      "title": "Unique fields: keys, states and the build job",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A constraint judged under concurrency with a state machine and a job, on every write path; the refusal must leak no value, so opus with an independent Fable review.",
+      "depends_on": [
+        "T03S01",
+        "T03S02",
+        "T03S03",
+        "T03S05",
+        "T03S06",
+        "T03S07"
+      ],
+      "covers": [
+        "Q3.10",
+        "Q3.30",
+        "Q3.31"
+      ],
+      "checks": [
+        "pnpm test packages/records/test/unique packages/records/test/links packages/records/test/contract packages/server/test/record-jobs packages/server/test/isolation/jobs.test.ts",
+        "h=$(sha256sum docs/contracts/records.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/records.md`' | grep -qF 'review: autobuild/reports/T03S08.review.md'"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/permissions.md",
+        "docs/contracts/configuration.md",
+        "docs/contracts/tenancy.md"
+      ]
+    },
+    {
+      "id": "T03S09",
+      "title": "Unique fields: started by a publish; uniqueStatus and uniqueRecheck",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "One event job and two procedures against functions T03S08 built, fully specified; sonnet, with an independent Fable review because the procedures read about a tenant's records.",
+      "depends_on": [
+        "T03S08"
+      ],
+      "covers": [
+        "Q3.10",
+        "Q3.30"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/record-jobs packages/server/test/procedures packages/server/test/isolation/jobs.test.ts packages/server/test/isolation/procedures.test.ts",
+        "! grep -nE 'valid: \\[[^]]*404' packages/server/test/isolation-inputs/records-part-03.ts"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "T03S10",
+      "title": "Automatic numbers: the counter on create and the fill job",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "The SQL and format are given in design 4.2 and the reconcile hook exists, so sonnet; Fable reviews independently because the fill is a system write (design 5 items 4 and 5).",
+      "depends_on": [
+        "T03S03",
+        "T03S07",
+        "T03S08",
+        "T03S09"
+      ],
+      "covers": [
+        "Q3.11",
+        "Q3.30",
+        "Q3.31"
+      ],
+      "checks": [
+        "pnpm test packages/records/test/numbering packages/records/test/contract packages/server/test/record-jobs packages/server/test/isolation/jobs.test.ts",
+        "h=$(sha256sum docs/contracts/records.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/records.md`' | grep -qF 'review: autobuild/reports/T03S10.review.md'"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/permissions.md",
+        "docs/contracts/configuration.md",
+        "docs/contracts/tenancy.md"
+      ]
+    },
+    {
+      "id": "T03S11",
+      "title": "Online steps 0300 and 0301 and the upgrade rehearsal that runs them on pre-T03 data",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Resumable backfills over every tenant, one reading the audit log as the migrator, and a rehearsal change; opus, independent Fable review because the migrator role crosses the tenant wall.",
+      "depends_on": [
+        "T03S03",
+        "T03S06",
+        "T03S07"
+      ],
+      "covers": [
+        "Q3.12",
+        "Q3.30"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/online tools/records/test tools/kpi/test/k4.test.ts",
+        "pnpm db:online --target test && pnpm db:online --target test",
+        {
+          "cmd": "K4_STEP=T03S11 pnpm kpi:k4 --gate",
+          "timeout_s": 1500
+        },
+        "node -e \"const d=require('./autobuild/kpi.json').K4.detail||'';if(!/0300_record_versions [1-9][0-9]* rows/.test(d)||!/0301_record_links [1-9][0-9]* rows/.test(d)){console.error(d);process.exit(1)}\"",
+        "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse' | grep -v pgrep | grep -q ."
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "T03S12",
+      "title": "K2 over the matrix folder, and the record-store permission matrix",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Writing at least 90 expected outcomes from the rules is judgment, so opus; a standard opus review checks the cases fail without their guards.",
+      "depends_on": [
+        "T03S03",
+        "T03S04",
+        "T03S05",
+        "T03S06",
+        "T03S07",
+        "T03S08",
+        "T03S10"
+      ],
+      "covers": [
+        "Q3.29"
+      ],
+      "checks": [
+        "pnpm test packages/permissions/test/matrix tools/kpi/test",
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        "node -e \"const d=require('./autobuild/kpi.json').K2.detail||'';const m=/([0-9]+) of ([0-9]+) matrix cases/.exec(d);if(!m||Number(m[2])<827){console.error(d);process.exit(1)}\""
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages/records/src"
+      ]
+    },
+    {
+      "id": "T03S13",
+      "title": "Integrate the record store: isolation attack cases and seams",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Reads the combined diff of T03S03 to T03S12, fixes seams and writes the attack cases, which needs judgment; Fable reviews this step's own diff independently.",
+      "depends_on": [
+        "T03S09",
+        "T03S11",
+        "T03S12"
+      ],
+      "covers": [
+        "Q3.28",
+        "Q3.30"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/isolation packages/permissions/test/matrix packages/records/test",
+        "for n in 1 2 3 5 7 8 10; do grep -q \"T03 attack $n:\" packages/server/test/isolation/part-03.test.ts || { echo \"no case for attack $n\"; exit 1; }; done",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        "node -e \"const k=require('./autobuild/kpi.json').K1;const d=k.detail||'';const c=(n)=>{const m=new RegExp('tenant '+n+' covered ([0-9]+) of ([0-9]+)').exec(d);return m&&m[1]===m[2]?Number(m[1]):-1};if(!k.pass||c('tables')<19||c('procedures')<38||c('jobs')<6){console.error(d);process.exit(1)}\"",
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        "grep -q 'Plan changes needed:' autobuild/reports/T03S13.md"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages/server/test/isolation/faults.ts",
+        "tools/kpi/k2.mjs"
+      ]
+    },
+    {
+      "id": "T03S14",
+      "title": "Object store and scan adapters with their local stand-ins, and the upload body limit",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Signing, key building, the body limit and the production guard decide whether bytes can cross tenants; opus with the existing-code rule for S3, Fable independent review.",
+      "depends_on": [],
+      "covers": [
+        "Q3.13",
+        "Q3.14",
+        "Q3.30"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/files/object-store.test.ts packages/server/test/files/scan.test.ts packages/server/test/files/files-local.test.ts packages/server/test/security",
+        "pnpm check:licences && pnpm check:db-access && node tools/checks/env-example.mjs",
+        "test -f packages/server/test/live/files.live.test.ts && env -u FILES_S3_BUCKET pnpm test:live files"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "T03S15",
+      "title": "Upload procedures and the file type detector",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Three procedures and first-bytes detection with rules a cheaper model would bend; opus, Fable independent review since files are a new way for bytes to enter.",
+      "depends_on": [
+        "T03S01",
+        "T03S14"
+      ],
+      "covers": [
+        "Q3.15",
+        "Q3.30"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/files packages/server/test/isolation/procedures.test.ts",
+        "grep -q \"key: 'files.attachments'\" packages/config/src/features.ts && ! grep -q 'files.attachments' tools/seed/platform.mjs",
+        "! grep -nE 'valid: \\[[^]]*404' packages/server/test/isolation-inputs/files.ts"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "T03S16",
+      "title": "The scan job and the daily file sweep",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A retrying job outside transactions with an age limit, and a sweep that removes bytes; opus, Fable independent review because these jobs decide whether bytes are ever served.",
+      "depends_on": [
+        "T03S05",
+        "T03S14",
+        "T03S15"
+      ],
+      "covers": [
+        "Q3.16",
+        "Q3.19",
+        "Q3.30"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/files packages/server/test/isolation/jobs.test.ts packages/jobs/test/registry.test.ts"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "T03S17",
+      "title": "Attachments in the record store; files.info and files.download through the record; CSV names",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The only way to a download link is a record read plus membership in the visible value; opus, Fable independent review, frozen permission clause.",
+      "depends_on": [
+        "T03S02",
+        "T03S03",
+        "T03S04",
+        "T03S06",
+        "T03S07",
+        "T03S08",
+        "T03S15",
+        "T03S16"
+      ],
+      "covers": [
+        "Q3.17",
+        "Q3.18",
+        "Q3.24",
+        "Q3.30",
+        "Q3.31"
+      ],
+      "checks": [
+        "pnpm test packages/records/test/attachments packages/server/test/files packages/server/test/csv packages/records/test/contract packages/permissions/test/contract packages/server/test/isolation/procedures.test.ts",
+        "h=$(sha256sum docs/contracts/records.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/records.md`' | grep -qF 'review: autobuild/reports/T03S17.review.md'",
+        "h=$(sha256sum docs/contracts/permissions.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/permissions.md`' | grep -qF 'review: autobuild/reports/T03S17.review.md'"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/configuration.md",
+        "docs/contracts/tenancy.md"
+      ]
+    },
+    {
+      "id": "T03S18",
+      "title": "Logos in the object store, and pnpm files:move-logos",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Wiring two functions and a command against the adapter with tests; sonnet builds, Fable reviews independently because the public logo route reads files before sign-in.",
+      "depends_on": [
+        "T03S14"
+      ],
+      "covers": [
+        "Q3.20",
+        "Q3.30"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/adapters packages/server/test/files packages/server/test/security tools/files/test",
+        "grep -q '\"files:move-logos\"' package.json"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "T03S19",
+      "title": "Storage metering",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One metric in an existing sweep, fully specified and proven by its tests; no review needed.",
+      "depends_on": [
+        "T03S15"
+      ],
+      "covers": [
+        "Q3.21"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/usage-sweep packages/server/test/background/usage.test.ts"
+      ],
+      "review": null,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "T03S20",
+      "title": "Staff export and tenant deletion with object-stored files",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Staff code that reads and deletes a tenant's objects by prefix; opus, Fable independent review because it crosses the tenant boundary.",
+      "depends_on": [
+        "T03S14",
+        "T03S15"
+      ],
+      "covers": [
+        "Q3.21",
+        "Q3.30"
+      ],
+      "checks": [
+        "pnpm test packages/server-admin",
+        "pnpm check:markers && pnpm check:imports"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "T03S21",
+      "title": "Integrate files: isolation and permission cases, threat model",
+      "milestone": "M3",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Reads the combined diff of T03S14 to T03S20, writes the file attack cases, matrix rows and threat-model rows; Fable reviews this step's own diff independently.",
+      "depends_on": [
+        "T03S13",
+        "T03S14",
+        "T03S15",
+        "T03S16",
+        "T03S17",
+        "T03S18",
+        "T03S19",
+        "T03S20"
+      ],
+      "covers": [
+        "Q3.28",
+        "Q3.29",
+        "Q3.30"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/isolation packages/permissions/test/matrix packages/server/test/files",
+        "for n in 1 2 3 4 5 6 7 8 9 10 11; do grep -q \"T03 attack $n:\" packages/server/test/isolation/part-03.test.ts || { echo \"no case for attack $n\"; exit 1; }; done",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        "node -e \"const k=require('./autobuild/kpi.json').K1;const d=k.detail||'';const c=(n)=>{const m=new RegExp('tenant '+n+' covered ([0-9]+) of ([0-9]+)').exec(d);return m&&m[1]===m[2]?Number(m[1]):-1};if(!k.pass||c('tables')<19||c('procedures')<43||c('jobs')<8){console.error(d);process.exit(1)}\"",
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        "node -e \"const d=require('./autobuild/kpi.json').K2.detail||'';const m=/([0-9]+) of ([0-9]+) matrix cases/.exec(d);if(!m||Number(m[2])<=1122){console.error(d);process.exit(1)}\"",
+        "node tools/checks/findings.mjs --inventory",
+        "grep -q 't/<tenant' docs/THREAT_MODEL.md",
+        "grep -q 'Plan changes needed:' autobuild/reports/T03S21.md"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages/server/test/isolation/faults.ts",
+        "tools/kpi/k2.mjs"
+      ]
+    },
+    {
+      "id": "T03S22",
+      "title": "Client data layer: commandId, retry and conflict fields",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Narrowed by owner rule 16 to the retry predicate and two error members against a precise brief and existing TanStack retry; sonnet, with the opus review of the retry predicate.",
+      "depends_on": [
+        "T03S03",
+        "T03S04",
+        "T03S05"
+      ],
+      "covers": [
+        "Q3.22"
+      ],
+      "checks": [
+        "pnpm test packages/blocks packages/runtime",
+        "pnpm check:imports",
+        "grep -q 'UI deferred:' autobuild/reports/T03S22.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "T03S24",
+      "title": "CSV ids of multiReference, and the related-record reads through the API",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Narrowed by owner rule 16 to the CSV cell rules beside the multiChoice case and one API-level test; sonnet with opus review.",
+      "depends_on": [
+        "T03S02",
+        "T03S06"
+      ],
+      "covers": [
+        "Q3.24",
+        "Q3.25"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/csv packages/server/test/procedures/records-related.test.ts",
+        "grep -q 'UI deferred:' autobuild/reports/T03S24.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "T03S33a",
+      "title": "Existing screens with the new record store: the logic repairs and their tests",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Rescue of T03S33: the repairs and tests are already written and saved as a patch, so the work is to apply them, check them against the brief and pass verify; sonnet at high is enough, and the same opus review as T03S33 judges the repairs.",
+      "depends_on": [
+        "T03S04",
+        "T03S10",
+        "T03S22"
+      ],
+      "covers": [
+        "Q3.23",
+        "Q3.24",
+        "Q3.26"
+      ],
+      "checks": [
+        "pnpm test packages/blocks/test/form packages/builder packages/runtime",
+        "test -f packages/blocks/test/form/store-answers.test.tsx && test -f packages/builder/test/forms/expr-id-lists.test.ts && test -f packages/builder/test/schema-editor/api-fields.test.tsx",
+        "test -z \"$(git status --short e2e playwright.config.ts tools/e2e-gate-allow.json)\"",
+        "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse' | grep -v pgrep | grep -q .",
+        "grep -q 'UI deferred:' autobuild/reports/T03S33a.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "e2e",
+        "playwright.config.ts",
+        "tools/e2e-gate-allow.json"
+      ]
+    },
+    {
+      "id": "T03S33b",
+      "title": "The browser spec that raced the create, and the whole browser suite",
+      "milestone": "M4",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Correcting a spec race without loosening any assertion, following the gate rules for a browser spec and running the whole suite twice needs judgment; opus at high, and the opus review is the independent review the spec change needs.",
+      "depends_on": [
+        "T03S33a"
+      ],
+      "covers": [
+        "Q3.27"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test:e2e",
+          "timeout_s": 2400
+        },
+        "node tools/checks/e2e-gate.mjs && node tools/checks/e2e-gate.mjs --reviewed",
+        "test \"$(git status --short e2e playwright.config.ts tools/e2e-gate-allow.json)\" = \" M e2e/blocks-actions.spec.ts\"",
+        "node -e \"const t=require('fs').readFileSync('e2e/blocks-actions.spec.ts','utf8');const need=['a button creates a record that appears in the list at once','await expect(block.getByText(title)).toHaveCount(0);','await expect(block.getByText(title)).toBeVisible();',\\\"getByRole('button', { name: 'Create item' }).click()\\\"];const miss=need.filter((n)=>!t.includes(n));const tests=(t.match(/^test\\(/gm)||[]).length;if(miss.length||!/toHaveLength\\(1\\)|toBe\\(1\\)/.test(t)||tests!==4){console.error('missing: '+miss.join(' | ')+' tests: '+tests);process.exit(1)}\"",
+        "grep -q '^- T03S33b: .*e2e/blocks-actions.spec.ts' docs/DECISIONS.md",
+        "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse' | grep -v pgrep | grep -q .",
+        "grep -q 'Plan changes needed:' autobuild/reports/T03S33b.md && grep -q 'UI deferred:' autobuild/reports/T03S33b.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages",
+        "apps",
+        "templates",
+        "tools",
+        "playwright.config.ts"
+      ]
+    },
+    {
+      "id": "T03S30a",
+      "title": "Speed, size and suite durations after the whole track (rescue)",
+      "milestone": "M5",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Rescue of T03S30, whose builder reported BLOCKED only on the absolute K3 grouped-total gate (1001.6/1017.9/1063.3 ms vs 1000 ms) while the start-of-track code c01fc3d4 reads 847-1199 ms with byte-identical SQL on the same data; CHAIN.md and autobuild/SPEC.md ask K3 only to be not worse than main, so the gate becomes an interleaved same-data comparison with the base; opus at high writes the small comparison command and re-applies the saved work, opus review checks the comparison is honest.",
+      "depends_on": [
+        "T03S21",
+        "T03S24",
+        "T03S33a",
+        "T03S33b"
+      ],
+      "covers": [
+        "Q3.32",
+        "Q3.30"
+      ],
+      "checks": [
+        {
+          "cmd": "K3_STEP=T03S30a pnpm kpi:k3",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "K3_STEP=T03S30a node tools/kpi/k3-compare.mjs --base c01fc3d4 --rounds 7 --max-worse 5 --list-max 60",
+          "timeout_s": 3600
+        },
+        "node -e \"const k=require('./autobuild/kpi.json').K3;const c=require('./docs/acceptance/k3-vs-base.json');if(typeof k.value!=='number'||k.value>60||c.verdict!=='not worse'||!(c.ratio<=1.05)||!(c.branch.medianListP95Ms<=60)||c.base.readings.length<3||c.branch.readings.length<3){console.error(JSON.stringify([k,c]));process.exit(1)}\"",
+        {
+          "cmd": "K4_STEP=T03S30a pnpm kpi:k4 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "K6_STEP=T03S30a pnpm kpi:k6 --gate",
+          "timeout_s": 1200
+        },
+        "node -e \"const v=require('./autobuild/kpi.json').K6.value;if(!v||v.shellKb>274.09){console.error(JSON.stringify(v));process.exit(1)}\"",
+        "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse' | grep -v pgrep | grep -q .",
+        "! git worktree list | grep -q k3-base"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/kpi/fleet.mjs",
+        "tools/kpi/if-built.mjs",
+        "tools/kpi/job-names.ts",
+        "tools/kpi/jobs-worker.ts",
+        "tools/kpi/jobs.mjs",
+        "tools/kpi/k1-selftest.mjs",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "tools/kpi/k3.mjs",
+        "tools/kpi/k4.mjs",
+        "tools/kpi/k5.mjs",
+        "tools/kpi/k6.mjs",
+        "tools/kpi/k7.mjs",
+        "tools/kpi/lib.mjs",
+        "tools/kpi/suite.mjs",
+        "tools/kpi/validate.mjs",
+        "tools/kpi/test/fleet.test.ts",
+        "tools/kpi/test/gate.test.ts",
+        "tools/kpi/test/jobs.test.ts",
+        "tools/kpi/test/k1.test.ts",
+        "tools/kpi/test/k2.test.ts",
+        "tools/kpi/test/k3.test.ts",
+        "tools/kpi/test/k4.test.ts",
+        "tools/kpi/test/k5.test.ts",
+        "tools/kpi/test/k6.test.ts",
+        "tools/kpi/test/kpi.test.ts",
+        "tools/kpi/test/record.test.ts",
+        "tools/perf",
+        "tools/rehearse/load.mjs"
+      ]
+    },
+    {
+      "id": "T03S31",
+      "title": "Acceptance run of track T03",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "haiku",
+      "effort": "medium",
+      "why": "Runs a fixed list of commands and records readings, repairing nothing; haiku is enough because the commands are the proof, and verify runs inside the acceptance command.",
+      "depends_on": [
+        "T03S30a"
+      ],
+      "covers": [
+        "Q3.27",
+        "Q3.28",
+        "Q3.29",
+        "Q3.31",
+        "Q3.32"
+      ],
+      "checks": [
+        {
+          "cmd": "K4_STEP=T03S31 K6_STEP=T03S31 pnpm accept:run --only verify,test:e2e,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6,kpi:k7 --strict",
+          "timeout_s": 9000
+        },
+        {
+          "cmd": "pnpm test packages/records/test/history packages/records/test/merge packages/records/test/commands packages/records/test/links packages/records/test/unique packages/records/test/numbering packages/records/test/attachments",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/files packages/server/test/record-jobs packages/server/test/online packages/permissions/test/matrix",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "K3_STEP=T03S31 pnpm kpi:k3",
+          "timeout_s": 2400
+        },
+        "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4 --pass K6 --pass K7 --has K3",
+        "node -e \"const k=require('./autobuild/kpi.json');const c=require('./docs/acceptance/k3-vs-base.json');if(k.K3.value>60||c.verdict!=='not worse'||!(c.ratio<=1.05)||!(c.branch.medianListP95Ms<=60)||c.base.readings.length<3||c.branch.readings.length<3||k.K6.value.shellKb>274.09){console.error(JSON.stringify([k.K3,c,k.K6]));process.exit(1)}\"",
+        "node tools/accept/run.mjs --floor",
+        "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
+        "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse' | grep -v pgrep | grep -q ."
+      ],
+      "review": null,
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages",
+        "apps",
+        "e2e",
+        "templates",
+        "playwright.config.ts",
+        "tools/kpi",
+        "tools/checks",
+        "tools/rehearse",
+        "tools/perf"
+      ]
+    },
+    {
+      "id": "T03S32",
+      "title": "Document refresh: what track T03 built",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Writes sections from the reports and the code into shared documents, checking each name against the code; sonnet at high, with an opus review of accuracy.",
+      "depends_on": [
+        "T03S31"
+      ],
+      "covers": [
+        "Q3.25",
+        "Q3.33"
+      ],
+      "checks": [
+        "grep -q 'Records, second pass (track T03)' docs/ARCHITECTURE.md && for w in record_versions record_links record_unique_keys record_counters command_log file_objects claimCommand objectStore scanFile records.links.apply records.unique.build records.number.fill files.scan; do grep -qF -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE lacks $w\"; exit 1; }; done",
+        "grep -q '^## Final build, track T03' docs/BUILD_REPORT.md && for n in $(seq 1 33); do grep -q \"^| Q3\\.$n |\" docs/BUILD_REPORT.md || { echo \"no row Q3.$n\"; exit 1; }; done",
+        "test \"$(grep -c '(from T03)' docs/HUMAN_TODO.md)\" -ge 9 && grep -F '(from T03)' docs/HUMAN_TODO.md | grep -q 'files:move-logos' && grep -F '(from T03)' docs/HUMAN_TODO.md | grep -q 'connect-src'",
+        "grep -q 'autobuild/UI_DEFERRED.md' docs/BUILD_REPORT.md && grep -q 'autobuild/UI_DEFERRED.md' docs/ARCHITECTURE.md",
+        "grep -q '^## Mark a field unique, numbered or with a delete rule' docs/HOWTO.md && grep -q '^## Store a file of a new kind' docs/HOWTO.md && grep -q '^## Move old logos to the object store' docs/RUNBOOK.md && grep -q '^## A unique field that failed its check' docs/RUNBOOK.md",
+        "test \"$(git diff HEAD -U0 -- docs/ARCHITECTURE.md docs/HOWTO.md docs/HUMAN_TODO.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/RUNBOOK.md docs/BLOCKS.md | grep -v '^--- ' | grep -c '^-')\" -eq 0",
+        "node -e \"const {execSync}=require('child_process');const s=require('./package.json').scripts;const d=execSync('git diff HEAD -U0 -- docs',{encoding:'utf8'});const bad=new Set();for(const l of d.split('\\n')){if(!l.startsWith('+')||l.startsWith('+++'))continue;for(const m of l.matchAll(/\\x60pnpm ([a-z][a-z0-9:-]*)/g)){if(!(m[1] in s)&&!['install','exec','dlx','run'].includes(m[1]))bad.add(m[1])}}if(bad.size){console.error('no such script: '+[...bad].join(', '));process.exit(1)}\""
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages",
+        "apps",
+        "tools",
+        "e2e",
+        "templates",
+        "CLAUDE.md",
+        "docs/README.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/BLOCKS.md",
+        "autobuild/UI_DEFERRED.md"
+      ]
+    }
+  ]
+}

@@ -20,6 +20,9 @@ export const FIELD_TYPE_KEYS = [
   'email',
   'phone',
   'url',
+  'multiReference',
+  'attachment',
+  'orgUnit',
 ] as const;
 export type FieldTypeKey = (typeof FIELD_TYPE_KEYS)[number];
 
@@ -95,6 +98,9 @@ export const FIELD_TYPES: Readonly<Record<FieldTypeKey, FieldTypeInfo>> = {
   email: info('text', 'text', TEXT_OPS, 'sg'),
   phone: info('text', 'text', TEXT_OPS, 'sg'),
   url: info('text', 'text', TEXT_OPS, 'sg'),
+  multiReference: info('jsonb', 'multiChoice', ['hasAny', 'hasAll'], ''),
+  attachment: info('jsonb', 'multiChoice', ['hasAny', 'hasAll'], ''),
+  orgUnit: info('uuid', 'id', ID_OPS, 'g'),
 };
 
 /** The system values of every record: a field name, its column and the type it behaves as (§2.5). */
@@ -157,8 +163,48 @@ export interface FieldDef {
   column?: string;
   /** `choice` and `multiChoice`: the options in their order. */
   options?: ChoiceOption[];
-  /** `reference`: the record type the value points to. */
+  /** `reference` and `multiReference`: the record type the value points to. */
   targetTypeId?: string;
+  /**
+   * No two live records of the type hold the same value. Only on `text`, `number`, `date`,
+   * `email`, `phone`, `url` and `reference`; never together with `autoNumber`.
+   */
+  unique?: boolean;
+  /** `reference` and `multiReference`: what happens when the target record is deleted. */
+  onDelete?: 'clear' | 'block' | 'cascade';
+  /** `text` only: the store numbers new records, `<prefix><number padded to digits>`. */
+  autoNumber?: {
+    prefix?: string;
+    digits?: number;
+    /** A number pattern (docs/design/part-07.md 2.27); never together with `prefix` or `digits`. */
+    pattern?: string;
+    /** A `date` field of the type whose value the pattern's date parts read. */
+    dateFieldId?: string;
+    /** A `choice` or `reference` field of the type: one counter per value. */
+    perFieldId?: string;
+  };
+  /**
+   * The value is computed by a formula; `type` is the result type, one of `text`, `number`,
+   * `money`, `boolean`, `date`, `dateTime` (docs/design/part-07.md 2.20, 2.21). `stored: true`
+   * keeps a value that reads other records in the record (mode `job`).
+   */
+  computed?: { formula: string; stored?: boolean };
+  /** A formula that gives the value of a new record that has none. */
+  defaultValue?: { formula: string };
+  /** A boolean formula: the field is shown when it is true. */
+  showWhen?: { formula: string };
+  /** `orgUnit` only: `create` fills an empty value with the creator's primary unit (§6.8). */
+  orgUnitDefault?: 'creator';
+}
+/** A rule of a record type: `check` is a boolean formula that must hold for a record to be saved. */
+export interface RecordRuleDef {
+  /** A lower-case UUID, unique within the type. */
+  id: string;
+  check: string;
+  /** The configuration's language map; the store never reads it. */
+  message: Record<string, string>;
+  /** The field the message is shown at. */
+  fieldId?: string;
 }
 export interface RecordTypeDef {
   id: string;
@@ -170,16 +216,34 @@ export interface RecordTypeDef {
   /** A text-class field whose value is the label of a record (`store.labels`). */
   labelFieldId?: string;
   fields: FieldDef[];
+  /** At most 50 (docs/design/part-07.md 4.6). */
+  rules?: RecordRuleDef[];
 }
 /** The record types and fields a store works with. */
 export interface SchemaView {
   types: RecordTypeDef[];
 }
 
+/**
+ * One link-rule branch (design part 12, 2.9, 2.10): the records whose target through `field` (a
+ * `reference` or `multiReference` field of the type) the same policy lets the caller read, by the
+ * target type's `read` condition without its own branches, and on which `when` (absent: always)
+ * holds.
+ */
+export interface AccessBranch {
+  field: string;
+  when?: Expr;
+}
 export interface AccessRule {
   allow: boolean;
-  /** With `allow: true`: only for the records on which it is true. */
+  /** With `allow: true`: only for the records on which it is true (or a branch of `via` holds). */
   when?: Expr;
+  /**
+   * Link rules. On a role (permissions.md §1.3): 1 to 20 `{ field }`, the action's own `when`
+   * applying to each. On a policy (§2.2): the branches; a rule with `via` always has `when`, and
+   * the allowed records are those on which `when` holds or any branch holds.
+   */
+  via?: AccessBranch[];
 }
 export interface TypePolicy {
   read: AccessRule;
@@ -321,17 +385,35 @@ export interface ListQuery {
   limit?: number;
   scope?: QueryScope;
 }
+/** §6.13: on a guarded list that finished, the fields whose index would help it. */
+export interface ListNotice {
+  code: 'INDEX_SUGGESTED';
+  /** Field ids, each once; only fields the query names and the caller can see. */
+  fields: string[];
+}
 export interface ListResult {
   rows: RecordRow[];
   /** Null exactly when no row follows. */
   nextCursor: string | null;
+  /** §6.13: present only on a guarded list that an index would help. */
+  notice?: ListNotice;
 }
 export interface TotalsQuery {
   typeId: string;
   filter?: Expr;
   groupBy?: GroupBy;
+  /**
+   * A second grouping (records.md §6.7) with the rules of `groupBy`, which it needs: the groups
+   * are then pairs of `key` and `key2`.
+   */
+  thenBy?: GroupBy;
   measures: Measure[];
   scope?: QueryScope;
+  /**
+   * For server code only (records.md §6.7): without it a `count` without `groupBy` stops at
+   * 10,000. The API schema has no such key, so no request can set it.
+   */
+  exactCount?: boolean;
 }
 export interface MoneyTotal {
   currency: string;
@@ -342,31 +424,133 @@ export type MeasureValue = number | null | MoneyTotal[];
 export interface TotalsGroup {
   /** The group value; a period is its first day `YYYY-MM-DD`; `null` for rows without a value. */
   key: string | number | boolean | null;
+  /** The value of the second grouping, in the forms of `key`; present exactly with `thenBy`. */
+  key2?: string | number | boolean | null;
   /** One per measure, in the order of the query. */
   values: MeasureValue[];
 }
 export interface TotalsResult {
   groups: TotalsGroup[];
-  /** True when more than `TOTALS_GROUPS_MAX` groups exist and only the first are returned. */
+  /**
+   * True when more than `TOTALS_GROUPS_MAX` groups (pairs with `thenBy`) exist and only the first
+   * are returned.
+   */
   truncated: boolean;
+  /**
+   * Present (true) only on a result without `groupBy` whose every `count` value is capped at
+   * 10,000 (records.md §6.7): the number of rows is 10,000 or more.
+   */
+  capped?: true;
 }
 export interface CreateInput {
   /** A lower-case UUID made by the caller with `newId()`; made by the store when absent. */
   id?: string;
   values: ValuesPatch;
+  /**
+   * A lower-case UUID made by the client per user action (records.md §6.14): the same id again,
+   * from the same user for the same action and object, writes nothing and answers as the first.
+   */
+  commandId?: string;
 }
 export interface UpdateInput {
   expectedVersion: number;
   /** A patch: a key sets the field, `null` clears it, an absent field stays. */
   values: ValuesPatch;
+  /** As `CreateInput.commandId` (records.md §6.14). */
+  commandId?: string;
 }
 export interface RemoveInput {
   expectedVersion: number;
+  /** As `CreateInput.commandId` (records.md §6.14). */
+  commandId?: string;
+}
+/** `history`: the default and largest number of entries of a page (records.md §6.13). */
+export const HISTORY_LIMIT_DEFAULT = 25;
+export const HISTORY_LIMIT_MAX = 100;
+/** What a write changed: field id to `[old, new]`, `null` for no value (records.md §6.12). */
+export type FieldChanges = Record<string, [FieldValue | null, FieldValue | null]>;
+/** Why a system write happened: a link of another record, or a number given by the store. */
+export interface HistoryCause {
+  kind: 'link' | 'number';
+  typeId?: string;
+  recordId?: string;
+}
+/**
+ * One version of a record as the reader may see it now (records.md §6.13, permissions.md §3.9):
+ * `changes` holds only fields of the type that the reader may see today.
+ */
+export interface HistoryEntry {
+  /** The record's version after the write. */
+  version: number;
+  /** When the write happened, in the stored date-time form. */
+  at: string;
+  action: 'create' | 'update' | 'delete';
+  /** `staff`: a staff id made the write (the id is never given); `system`: neither a user nor staff. */
+  actor: { userId: string | null; staff: boolean; system: boolean };
+  changes: FieldChanges;
+  cause?: HistoryCause;
+}
+/** Newest first; `nextCursor` is absent exactly when no further entry follows. */
+export interface HistoryPage {
+  entries: HistoryEntry[];
+  nextCursor?: string;
+}
+export interface HistoryOptions {
+  /** The `nextCursor` of the page before. */
+  cursor?: string;
+  /** 1 to `HISTORY_LIMIT_MAX`; default `HISTORY_LIMIT_DEFAULT`. */
+  limit?: number;
+}
+/** The options of `store.totals`. */
+export interface TotalsOptions {
+  /**
+   * Computed now, never answered from the totals memory (design part-06 2.6): the browser asks so
+   * for 5 seconds after its own write. Without a memory every total is computed anyway.
+   */
+  fresh?: boolean;
+}
+/** The tenant's highest known change tick (`FeedHeads.headOf`); null when none is known. */
+export type TotalsHead = bigint | null;
+/**
+ * The totals memory (`createTotalsMemory`, `store/totals-memory.ts`; design part-06 2.6): results
+ * per key, which `store/totals.ts` builds. Shared between stores only through the key.
+ */
+export interface TotalsMemory {
+  /** The kept result of `key`, or undefined when there is none or it is stale (it is dropped). */
+  read(key: string, head: TotalsHead): TotalsResult | undefined;
+  /** Keeps `result` under `key`, written at the tenant's `head`. */
+  write(key: string, head: TotalsHead, result: TotalsResult): void;
+  /**
+   * The kept result of `key`; else the computation of `key` already in flight; else `compute()`,
+   * kept under `key` at `head` when it succeeds. A failure is not kept; every waiter gets it.
+   */
+  run(key: string, head: TotalsHead, compute: () => Promise<TotalsResult>): Promise<TotalsResult>;
+  /**
+   * Forgets every kept result whose key starts with `prefix`, and keeps nothing of the
+   * computations of such keys in flight (their waiters still get their result).
+   */
+  forget(prefix: string): void;
+  /** Forgets every kept result (`forget('')`). */
+  clear(): void;
+  /** The number of kept entries, stale ones included until they are read. */
+  readonly size: number;
+}
+/** `RecordStoreDeps.totals`: the memory a store keeps its totals in, and what keys them. */
+export interface RecordStoreTotals {
+  memory: TotalsMemory;
+  /** The tenant's head now, from memory only (never a statement). */
+  head: () => TotalsHead;
+  /** The configuration version the store's schema and policy were resolved from; in the key. */
+  version: number;
 }
 export interface RecordStore {
   list(q: ListQuery): Promise<ListResult>;
   get(typeId: string, id: string): Promise<RecordRow | null>;
-  totals(q: TotalsQuery): Promise<TotalsResult>;
+  /**
+   * records.md §6.7. With `RecordStoreDeps.totals` an equal total of a caller with an equal key
+   * may come from memory (at most 60 s old); `fresh: true` always computes.
+   */
+  totals(q: TotalsQuery, options?: TotalsOptions): Promise<TotalsResult>;
   labels(typeId: string, ids: string[]): Promise<Record<string, string>>;
   /**
    * permissions.md §5: the records among `ids` the caller may read, without hidden fields, in
@@ -377,7 +561,42 @@ export interface RecordStore {
   update(typeId: string, id: string, input: UpdateInput): Promise<RecordRow>;
   /** Soft delete. */
   remove(typeId: string, id: string, input: RemoveInput): Promise<void>;
+  /**
+   * records.md §6.13: the versions of a record the caller may read, newest first, each cut to the
+   * fields the caller may see now. An unknown or unreadable record is `NotFoundError`.
+   */
+  history(typeId: string, id: string, options?: HistoryOptions): Promise<HistoryPage>;
+  /**
+   * records.md §1.9, docs/design/part-07.md 2.21, 4.7: for at most `GET_MANY_IDS_MAX` ids, the
+   * values of the type's fields computed on read (`read`), and of its `job` fields that are not
+   * ready (their stored value, `stale: true`), of the records the caller may read, computed under
+   * the caller's permissions. All of them, or those among `fieldIds`; an id the caller may not
+   * read is absent, and a field hidden from the caller is never computed nor answered.
+   */
+  computed(typeId: string, ids: string[], fieldIds?: string[]): Promise<ComputedValues>;
+  /**
+   * records.md §1.9, docs/design/part-07.md 4.7, 10.3: recomputes now, as the system, the `job`
+   * fields (values from other records) of the records among `ids` (at most `GET_MANY_IDS_MAX`)
+   * that the caller may read (`getMany`), with the `save` fields that read them, in one
+   * `commitChange`. Ids the caller may not read are skipped without a sign; more than 200 ids is
+   * a `ValidationError`. No version, history row or `record.*` event. A record that still counts
+   * a source moved to one of them in a stored rollup is recomputed in the same change.
+   */
+  recompute(typeId: string, ids: string[]): Promise<void>;
 }
+/**
+ * One value of `RecordStore.computed`: `null` for no value; `partial` when something the reader
+ * may not see was left out of its inputs; `error` the formula's evaluation error; `stale` for the
+ * stored value of a `job` field that is being recalculated.
+ */
+export interface ComputedValue {
+  value: FieldValue | null;
+  partial: boolean;
+  error?: string;
+  stale?: boolean;
+}
+/** `RecordStore.computed`: record id to field id to its value. */
+export type ComputedValues = Record<string, Record<string, ComputedValue>>;
 export interface RecordStoreDeps {
   db: TenantDb;
   schema: SchemaView;
@@ -385,6 +604,16 @@ export interface RecordStoreDeps {
   actor: Actor;
   /** The clock behind the variable `now`; default `() => new Date()`. */
   now?: () => Date;
+  /**
+   * The creator's primary org unit, for `orgUnitDefault: 'creator'` (§6.8): an id, `null` when
+   * the user has none, absent when the caller did not load it (the store then reads it).
+   */
+  actorOrgUnitId?: string | null;
+  /**
+   * The totals memory (design part-06 2.6); absent: every total is computed. Given only by a
+   * request of a tenant with `changes.feed` that is not a preview.
+   */
+  totals?: RecordStoreTotals;
 }
 
 export class NotFoundError extends Error {
@@ -397,12 +626,66 @@ export class NotFoundError extends Error {
 /** A save based on an outdated version. `current` is the stored row as the caller may see it. */
 export class ConflictError extends Error {
   readonly code = 'CONFLICT';
+  /**
+   * After a refused merge (§6.9, §6.11): the sorted ids of the fields this save and a save since
+   * its `expectedVersion` both changed. Only fields the caller sent and may write; absent otherwise.
+   */
+  declare readonly fields?: string[];
   constructor(
     readonly current: RecordRow,
     message = 'the record was changed by someone else',
+    fields?: string[],
   ) {
     super(message);
     this.name = 'ConflictError';
+    if (fields !== undefined) this.fields = fields;
+  }
+}
+
+/**
+ * records.md §6.10, §6.11: a `remove` refused because a live record points at the record through a
+ * field with `onDelete: 'block'`. It names nothing of the pointing record, which the caller may not
+ * be allowed to see.
+ */
+export class ReferencedError extends Error {
+  readonly code = 'REFERENCED';
+  constructor(message = 'another record points at this record') {
+    super(message);
+    this.name = 'ReferencedError';
+  }
+}
+
+/** Why the guard of §6.13 refused or stopped a query. */
+export type QueryLimitCode = 'FILTER_NOT_INDEXED' | 'FILTER_INDEX_FILLING' | 'QUERY_TOO_SLOW';
+export const QUERY_LIMIT_CODES = [
+  'FILTER_NOT_INDEXED',
+  'FILTER_INDEX_FILLING',
+  'QUERY_TOO_SLOW',
+] as const satisfies readonly QueryLimitCode[];
+/**
+ * §6.13: a `list` or `totals` on a large record type that the guard refused (`FILTER_NOT_INDEXED`:
+ * an administrator can flag `field`; `FILTER_INDEX_FILLING`: `field` is flagged and its index is
+ * not ready yet) or stopped after its time limit (`QUERY_TOO_SLOW`). It names a field, never a
+ * count, and is the same whatever the caller may read; `field` is absent for `QUERY_TOO_SLOW`
+ * when no index would help.
+ */
+export class QueryLimitError extends Error {
+  // `declare`: no own property unless set, so `field` is absent, not undefined, without one.
+  declare readonly field?: string;
+  constructor(
+    readonly code: QueryLimitCode,
+    readonly typeId: string,
+    field?: string,
+  ) {
+    super(
+      code === 'QUERY_TOO_SLOW'
+        ? 'the query took too long on a large record type'
+        : code === 'FILTER_INDEX_FILLING'
+          ? 'the index this query needs is being prepared'
+          : 'this query on a large record type needs an indexed field',
+    );
+    this.name = 'QueryLimitError';
+    if (field !== undefined) this.field = field;
   }
 }
 

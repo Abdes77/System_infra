@@ -3,6 +3,7 @@
 
 export { type ConsumeDeadOptions, consumeDead } from './dead.ts';
 export {
+  buildsOverlap,
   DISPATCH_MAX_TRIES,
   type DispatchCounts,
   type DispatchOptions,

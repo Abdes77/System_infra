@@ -1,4 +1,5 @@
 // The only place that turns a field into SQL (docs/contracts/records.md §5).
+import { currentTenantStorage } from '@erp/db';
 import {
   ExprError,
   FIELD_TYPES,
@@ -11,6 +12,29 @@ import {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
+
+/** True for a long-text field of a `json` type: the one kind of value `data_long` holds (2.20). */
+export function isLongText(type: RecordTypeDef, field: { type: string }): boolean {
+  return type.storage === 'json' && field.type === 'longText';
+}
+
+/** True when the type has a long-text field (the `data_long` column may hold a value of it). */
+export function hasLongText(type: RecordTypeDef): boolean {
+  return type.fields.some((f) => isLongText(type, f));
+}
+
+/**
+ * True inside a tenant transaction whose records are in the `split` layout. Outside a tenant
+ * transaction it is false, not an error: the SQL is then today's, which is exact for rows whose
+ * values are all in `data` (docs/DECISIONS.md, T02BS05).
+ */
+function splitTransaction(): boolean {
+  try {
+    return currentTenantStorage().records === 'split';
+  } catch {
+    return false;
+  }
+}
 
 /** SQL over the row alias `r` for a custom field or a system field of the type. */
 export function fieldSql(type: RecordTypeDef, ref: FieldRef): FieldSql {
@@ -38,6 +62,15 @@ export function fieldSql(type: RecordTypeDef, ref: FieldRef): FieldSql {
   const data = type.storage === 'table' ? 'r.extra' : 'r.data';
   switch (kind) {
     case 'text':
+      // A long-text value of the split layout is in `data_long`; one saved before the split is
+      // still in `data` until its record is saved again (design part-02 2.20).
+      if (isLongText(type, field) && splitTransaction()) {
+        return {
+          type: field.type,
+          sql: `coalesce(r.data_long->>'${field.id}', r.data->>'${field.id}')`,
+          field,
+        };
+      }
       return { type: field.type, sql: `(${data}->>'${field.id}')`, field };
     case 'jsonb':
       return { type: field.type, sql: `(${data}->'${field.id}')`, field };

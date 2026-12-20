@@ -2,8 +2,11 @@
 // hidden field, the version rule, and a role change reaching the API within 60 s. The tenant is
 // the CRM template plus a role of its own; enforcement is the record store's, so these tests
 // look at what the API answers, never at how.
+import { withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
+import { QueryLimitError } from '@erp/records';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mapped } from '../../src/procedures/records.ts';
 import { testApp } from '../../src/testing.ts';
 import {
   AMOUNT,
@@ -28,7 +31,13 @@ interface Row {
 interface Failure {
   code: string;
   status: number;
-  data?: { current?: Row; issues?: { path: string; code: string }[] };
+  data?: {
+    current?: Row;
+    issues?: { path: string; code: string }[];
+    code?: string;
+    typeId?: string;
+    field?: string;
+  };
 }
 
 let ws: Workspace;
@@ -385,5 +394,98 @@ describe('a role change', () => {
     clock += 60_000;
     expect((await attempt()).status).toBe(403);
     expect((await meOf()).permissionsVersion).toBe(before.permissionsVersion);
+  });
+});
+
+describe('the guard on a large record type (records.md §6.13)', () => {
+  /** Sets the live count of deals as the job `records.counts` writes it; `null` removes it. */
+  const setDealCount = (count: number | null) =>
+    withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+      await c.query(`delete from tenant.record_counts where type_id = $1::uuid`, [DEAL]);
+      if (count !== null) {
+        await c.query(
+          `insert into tenant.record_counts (tenant_id, type_id, live_count, counted_at)
+           values ($1::uuid, $2::uuid, $3::bigint, now())`,
+          [ws.tenantId, DEAL, String(count)],
+        );
+      }
+      await c.query('commit');
+    });
+  const byName = { v: 1, root: { op: 'eq', left: { field: NAME }, right: { value: 'x' } } };
+
+  afterAll(() => setDealCount(null));
+
+  it('answers 422 QUERY_LIMIT with code, typeId and field, the same for every role, and no count', async () => {
+    await setDealCount(60_000);
+    const answers: Failure[] = [];
+    for (const role of ['admin', 'sales', 'viewer', 'limited'] as const) {
+      const res = await answer<Failure>(
+        as(ws.members[role]).call('records.list', { typeId: DEAL, filter: byName }),
+      );
+      expect(res.status, role).toBe(422);
+      expect(res.data.code, role).toBe('QUERY_LIMIT');
+      expect(res.data.data, role).toEqual({
+        code: 'FILTER_NOT_INDEXED',
+        typeId: DEAL,
+        field: NAME,
+      });
+      expect(JSON.stringify(res.data)).not.toMatch(/60[,.]?000/);
+      answers.push(res.data);
+    }
+    for (const a of answers) expect(a).toEqual(answers[0]);
+  });
+
+  it('leaves lists on system fields and totals answering at that count', async () => {
+    await setDealCount(60_000);
+    const plain = await answer<{ rows: Row[] }>(
+      as(ws.members.admin).call('records.list', {
+        typeId: DEAL,
+        sort: [{ field: 'createdAt', dir: 'asc' }],
+      }),
+    );
+    expect(plain.status).toBe(200);
+    const totals = await answer<{ groups: unknown[] }>(
+      as(ws.members.admin).call('records.totals', {
+        typeId: DEAL,
+        filter: byName,
+        measures: [{ fn: 'count' }],
+      }),
+    );
+    expect(totals.status).toBe(200);
+    expect(totals.data.groups).toEqual([{ key: null, values: [0] }]);
+  });
+
+  it('carries the notice on a guarded list that finished, from 25,000', async () => {
+    await setDealCount(30_000);
+    const res = await answer<{ rows: Row[]; notice?: unknown }>(
+      as(ws.members.viewer).call('records.list', { typeId: DEAL, filter: byName }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.data.notice).toEqual({ code: 'INDEX_SUGGESTED', fields: [NAME] });
+  });
+
+  it('maps QUERY_TOO_SLOW without a field to data without one', async () => {
+    const raised: unknown[] = [];
+    const errors = {
+      QUERY_LIMIT: (options?: { data?: unknown }) => {
+        raised.push(options?.data);
+        return new Error('QUERY_LIMIT');
+      },
+    };
+    await expect(
+      mapped(errors, () => Promise.reject(new QueryLimitError('QUERY_TOO_SLOW', DEAL))),
+    ).rejects.toThrow('QUERY_LIMIT');
+    await expect(
+      mapped(errors, () =>
+        Promise.reject(new QueryLimitError('FILTER_INDEX_FILLING', DEAL, STAGE)),
+      ),
+    ).rejects.toThrow('QUERY_LIMIT');
+    expect(raised).toEqual([
+      { code: 'QUERY_TOO_SLOW', typeId: DEAL },
+      { code: 'FILTER_INDEX_FILLING', typeId: DEAL, field: STAGE },
+    ]);
+    expect(Object.keys(raised[0] as object)).toEqual(['code', 'typeId']);
   });
 });

@@ -1,0 +1,75 @@
+diff --git a/tools/checks/fixtures/no-crm-code/einvoice-other-prefix/expect.txt b/tools/checks/fixtures/no-crm-code/einvoice-other-prefix/expect.txt
+new file mode 100644
+index 00000000..23de10a3
+--- /dev/null
++++ b/tools/checks/fixtures/no-crm-code/einvoice-other-prefix/expect.txt
+@@ -0,0 +1 @@
++the word "Contact" in a string
+diff --git a/tools/checks/fixtures/no-crm-code/einvoice-other-prefix/packages/einvoice/src/a.ts b/tools/checks/fixtures/no-crm-code/einvoice-other-prefix/packages/einvoice/src/a.ts
+new file mode 100644
+index 00000000..e9687641
+--- /dev/null
++++ b/tools/checks/fixtures/no-crm-code/einvoice-other-prefix/packages/einvoice/src/a.ts
+@@ -0,0 +1 @@
++export const n = 'cbc:Contact';
+diff --git a/tools/checks/fixtures/no-crm-code/einvoice-plain-word/expect.txt b/tools/checks/fixtures/no-crm-code/einvoice-plain-word/expect.txt
+new file mode 100644
+index 00000000..cf425dac
+--- /dev/null
++++ b/tools/checks/fixtures/no-crm-code/einvoice-plain-word/expect.txt
+@@ -0,0 +1 @@
++the word "contact" in a string
+diff --git a/tools/checks/fixtures/no-crm-code/einvoice-plain-word/packages/einvoice/src/a.ts b/tools/checks/fixtures/no-crm-code/einvoice-plain-word/packages/einvoice/src/a.ts
+new file mode 100644
+index 00000000..5f39f08f
+--- /dev/null
++++ b/tools/checks/fixtures/no-crm-code/einvoice-plain-word/packages/einvoice/src/a.ts
+@@ -0,0 +1 @@
++export const n = 'contact';
+diff --git a/tools/checks/fixtures/no-crm-code/ubl-name-elsewhere/expect.txt b/tools/checks/fixtures/no-crm-code/ubl-name-elsewhere/expect.txt
+new file mode 100644
+index 00000000..23de10a3
+--- /dev/null
++++ b/tools/checks/fixtures/no-crm-code/ubl-name-elsewhere/expect.txt
+@@ -0,0 +1 @@
++the word "Contact" in a string
+diff --git a/tools/checks/fixtures/no-crm-code/ubl-name-elsewhere/packages/other/src/a.ts b/tools/checks/fixtures/no-crm-code/ubl-name-elsewhere/packages/other/src/a.ts
+new file mode 100644
+index 00000000..4caa6146
+--- /dev/null
++++ b/tools/checks/fixtures/no-crm-code/ubl-name-elsewhere/packages/other/src/a.ts
+@@ -0,0 +1 @@
++export const n = 'cac:Contact';
+diff --git a/tools/checks/no-crm-code.mjs b/tools/checks/no-crm-code.mjs
+index e31da182..a94864cd 100644
+--- a/tools/checks/no-crm-code.mjs
++++ b/tools/checks/no-crm-code.mjs
+@@ -1,12 +1,15 @@
+ // Fails when the words deal, contact, company or companies appear as identifiers or in strings
+ // in apps/**/src or packages/**/src: everything specific to the CRM lives in templates/crm, and
+ // the platform code knows record types only by id. Comments are not code and are not read;
+-// `companyName` is one identifier and not the word `company`.
++// `companyName` is one identifier and not the word `company`. One exception: in
++// packages/einvoice/src the exact string `cac:Contact` is the UBL element name of a party's contact
++// (design part 15 section 4.2), not CRM code.
+ import { finish, lineOf, read, rootFromArgs, sourceFiles } from './lib.mjs';
+ 
+ const root = rootFromArgs();
+ const WORDS = new Set(['deal', 'contact', 'company', 'companies']);
+ const inString = /(?<![A-Za-z0-9_])(deal|contact|company|companies)(?![A-Za-z0-9_])/gi;
++const ublContact = /(?<![A-Za-z0-9_:])cac:Contact(?![A-Za-z0-9_])/g;
+ const identifier = /[A-Za-z_$][\w$]*/y;
+ 
+ /** The identifiers and the string contents of a source text, comments left out: `{ at, text, string }`. */
+@@ -45,7 +48,10 @@ for (const rel of files) {
+   const text = read(root, rel);
+   for (const t of tokens(text)) {
+     if (t.string) {
+-      for (const m of t.text.matchAll(inString)) {
++      const scanned = rel.startsWith('packages/einvoice/src/')
++        ? t.text.replace(ublContact, (x) => ' '.repeat(x.length))
++        : t.text;
++      for (const m of scanned.matchAll(inString)) {
+         errors.push(`${rel}:${lineOf(text, t.at + m.index)}: the word "${m[1]}" in a string`);
+       }
+     } else if (WORDS.has(t.text.toLowerCase())) {

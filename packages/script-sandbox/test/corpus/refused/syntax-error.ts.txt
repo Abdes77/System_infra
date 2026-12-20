@@ -1,0 +1,8 @@
+// expect: syntax line 6 column 17
+import type { Json, ScriptContext } from '@erp/script-sdk';
+
+// ü 日本 before the error.
+export default async (ctx: ScriptContext): Promise<Json> => {
+  const value = ;
+  return { value, tenant: ctx.tenant.id };
+};

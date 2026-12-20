@@ -10,6 +10,9 @@ import { connect } from '../../packages/db/src/migrate.ts';
 import { withConn } from '../../packages/db/src/testing.ts';
 import { STAFF_ROLE_NAMES, STANDARD_PLAN, seedPlatform, seedStaffRoles } from './platform.mjs';
 
+/** The names `owner` holds by definition only, never written into its row. */
+const OWNER_BY_DEFINITION: readonly string[] = ['tenants.restore', 'design.manage'];
+
 const EIGHT = [
   'core',
   'builder',
@@ -40,6 +43,27 @@ async function dropPlan(key: string): Promise<void> {
 }
 
 describe('seed:platform', () => {
+  it('inserts a plan with the public flag it carries, so a fresh database gets standard public', async () => {
+    expect(STANDARD_PLAN.public).toBe(true);
+    const sql = connect(loadDbEnv('admin', process.env).platformUrl);
+    const keys = [planKey('pub'), planKey('prv')];
+    try {
+      await seedPlatform(sql, { key: keys[0] as string, name: 'Pub', public: true, features: [] });
+      await seedPlatform(sql, { key: keys[1] as string, name: 'Prv', features: [] });
+      const rows = await sql.unsafe(
+        'select key, public from platform.plans where key = any($1) order by key',
+        [keys],
+      );
+      expect(Object.fromEntries(rows.map((r) => [r.key, r.public]))).toEqual({
+        [keys[0] as string]: true,
+        [keys[1] as string]: false,
+      });
+    } finally {
+      await sql.end({ timeout: 5 });
+      for (const key of keys) await dropPlan(key);
+    }
+  });
+
   it('copies FEATURES and creates the standard plan, idempotently', async () => {
     const sql = connect(loadDbEnv('admin', process.env).platformUrl);
     try {
@@ -64,9 +88,13 @@ describe('seed:platform', () => {
         'select key, permissions from staff.roles where key = any($1) order by key',
         [Object.keys(STAFF_ROLES)],
       );
+      // `owner` holds the names added after the roles became rows by definition only, never in
+      // its row (`tenants.restore`, docs/HOWTO.md "Add a staff permission", docs/DECISIONS.md).
+      const inRow = (key: string, permissions: readonly string[]) =>
+        key === 'owner' ? permissions.filter((p) => !OWNER_BY_DEFINITION.includes(p)) : permissions;
       expect(roles.map((r) => ({ key: r.key, permissions: [...r.permissions].sort() }))).toEqual(
         Object.entries(STAFF_ROLES)
-          .map(([key, permissions]) => ({ key, permissions: [...permissions].sort() }))
+          .map(([key, permissions]) => ({ key, permissions: [...inRow(key, permissions)].sort() }))
           .sort((a, b) => (a.key < b.key ? -1 : 1)),
       );
     } finally {

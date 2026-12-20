@@ -1,0 +1,750 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index ac988e1..1c0966a 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -2687,3 +2687,9 @@ T02BS16: catalog key records.count.capped is "{{count}}+" (double braces as the
+ - T06A after TVSP: `tools/db/feed-reset.test.ts` tests the tool in-process (its `main` and argument parser, as `tools/db/storage.test.ts`), with no `tsx` process per case, and never runs `--all` on the shared test database; `--all` is exercised by T06AS03's gate command only.
+ - T06A after TVSP: the "5 seconds" after a write in T06AS06's `totals.test.ts` pass on an injected clock of the totals memory (a `…ForTests` seam or `vi.setSystemTime` with only `Date` faked), never as a real sleep (HOWTO: a time that decides a result is read through an injected clock).
+ - T06A after TVSP: tests assert on rows in the two change-log or tick slots ahead only for their own tenant and right after their own `feed.expire()` call, because every file of the run shares those parts and any of them may empty them.
++- T06AS01: `tenant.change_log` keeps only the standard protection of `tenant_fn.protect` (no restrictive insert policy checking `txid`): the frozen `packages/db/test/contract/rls-catalog.test.ts` refuses a table of schema `tenant` with more than the one `tenant_isolation` policy ("has not exactly one policy (§2.2)"). A forged `txid` in a change-log row only misplaces the caller's own tenant's row (the reader filters by tenant), and `feed.ticks`, which the "nothing changed" answer reads across tenants, has the guard.
++- T06AS01: `feed.expire()` decides that a part "holds a row" by its storage (`pg_relation_size(part) > 0`), not by reading it: forced row-level security binds the owner too, so a definer function sees only the rows of the tenant set and would leave other tenants' rows in a part it judged empty. A part has no storage after a truncate; a part whose rows were all purged keeps storage and is truncated once more, which removes nothing. So a second call in a row truncates nothing (`packages/db/test/feed-roles.test.ts` compares the parts' file nodes).
++- T06AS01: the four tick parts `feed_part.ticks_s0` to `_s3` have no row-level security of their own: no app role holds anything on schema `feed_part` (a statement reaches a part only through `feed.ticks`, whose policies apply), and the migrator, which owns them, can already do everything there; the expiry test writes ticks of past and coming hours straight into the parts as the migrator, which the guard of `feed.ticks` (this hour's slot only) would refuse.
++- T06AS01: the `change_log` row factory of `packages/db/test/tenant-rows.ts` gives `slot` (part of the primary key, which the frozen tests match a row by) as yesterday's slot, never one of the two slots ahead that any file's `feed.expire()` may empty, whatever clock is read near midnight.
++- T06AS01: `packages/db/test/tenant-tables.test.ts` case "has 40 restore, 21 keep, …" keeps its name (T06A tests rule 5: no case is renamed) and counts the keep tables other than T06A's two; the new case "keeps the change log and the feed epoch, 23 keep in all (T06A)" pins the two entries and the total.
++- CONTRACT 2026-12-17 | file: `docs/contracts/tenancy.md` | sha256: b1d9fc3ad33e02c1a1abbc1f522ef383d1d3ad1ad3cdb9bd7ba8429884b994ef | clause: tenancy.md §1 (roles and grants), new item 1.9 appended after 1.8 (schema `feed`, `feed.ticks` and its forced row-level security, `feed.expire()`, no privilege on `feed_part`, `tenant.change_log` select and insert only, `tenant.change_feed_epoch` select only); items 1.1 to 1.8 unchanged | reason: T06AS01, migration 0600 of the change feed (docs/design/part-06.md section 6, row "T06A, §1", with "has no row-level security" replaced by the guard of decision "T06A plan review round 1") | review: autobuild/reports/T06AS01.review.md
+diff --git a/docs/contracts/tenancy.md b/docs/contracts/tenancy.md
+index 54524e4..2ba6cc4 100644
+--- a/docs/contracts/tenancy.md
++++ b/docs/contracts/tenancy.md
+@@ -34,6 +34,7 @@ Four login roles, created by `pnpm db:setup`. `erp_migrator` owns every schema,
+ - **1.6** `erp_client` is refused with SQLSTATE `42501` when it creates a table, schema, function or policy, disables or un-forces row-level security, drops the policy, truncates, runs `set role erp_migrator`, calls `tenant_fn.purge_tenant`, or reads a tenant table after `set row_security = off`.
+ - **1.7** `erp_admin`: table privileges on `staff`, `platform` and `auth`; `EXECUTE` on every `platform_api` function and on `tenant_fn.purge_tenant`, `tenant_fn.restore_stage_put`, `tenant_fn.restore_stage_clear` and `tenant_fn.restore_swap`; `tenant` as `erp_client` plus `SELECT` on `audit_log`; `USAGE` on schema `meta` and `SELECT` only on `meta.schema_migrations` and `meta.online_steps` of every database (granted by the migrator's `ensureMetaTables`; the tenant restore reads which migrations and online steps a database and its snapshot have, part 38 §2.11). No `UPDATE`, `DELETE` or `TRUNCATE` on `tenant.audit_log` and `platform.staff_audit`. It reaches tenant data one tenant at a time through §4, like the client.
+ - **1.8** `erp_dispatch` moves work into the job queue. It holds `USAGE` on schemas `jobs` and `pgboss`, table privileges there, and nothing else: no privilege on `tenant`, `tenant_part`, `platform`, `staff`, `auth`, `tenant_fn`, `platform_api`. It is not superuser, has no `BYPASSRLS`, owns nothing.
++- **1.9** Schema `feed` holds `feed.ticks` and `feed.expire()`. `feed.ticks` holds a tenant id, a transaction number and a time, and has forced row-level security that lets `erp_client` and `erp_admin` select every row and insert only a row of the tenant set with the inserting transaction's own number: `erp_client` and `erp_admin` may insert and select. No app role holds a privilege on schema `feed_part`. `tenant.change_log`: app roles select and insert only. `tenant.change_feed_epoch`: app roles select only.
+ 
+ ## 2. Tenant tables (schema `tenant`)
+ 
+diff --git a/packages/db/migrations/tenant/0600_change_feed.sql b/packages/db/migrations/tenant/0600_change_feed.sql
+new file mode 100644
+index 0000000..39957f4
+--- /dev/null
++++ b/packages/db/migrations/tenant/0600_change_feed.sql
+@@ -0,0 +1,138 @@
++-- The change feed (docs/design/part-06.md 2.3, 2.4, 3.1; docs/contracts/tenancy.md §1.9, track
++-- T06A). `tenant.change_log` holds one row per changed record or subject, split by the day number
++-- modulo 16 into 16 parts made here; `feed.ticks` holds one row per write transaction (tenant id,
++-- transaction number, time, nothing else), split by the hour number modulo 4; `feed.expire()`
++-- empties the parts of the two days (hours) ahead, so no table is created or dropped at run time.
++-- The parts live in schema `feed_part`, on which the app roles hold nothing: a query reaches them
++-- through the parent, whose grants and policies apply (the pattern of `tenant_part`, 0251).
++create schema feed;
++revoke all on schema feed from public;
++grant usage on schema feed to erp_client, erp_admin;
++
++create schema feed_part;
++revoke all on schema feed_part from public;
++
++-- The log: no field value, only which record (or subject) changed, how, and in which transaction.
++create table tenant.change_log (
++  tenant_id uuid not null,
++  slot smallint not null default ((extract(epoch from now())::bigint / 86400) % 16),
++  id uuid not null,
++  txid bigint not null default (pg_current_xact_id()::text::bigint),
++  type_id uuid,
++  record_id uuid,
++  subject text,
++  user_id uuid,
++  kind text not null,
++  version int,
++  at timestamptz not null default now(),
++  primary key (tenant_id, slot, id),
++  constraint change_log_record_or_subject check (
++    (subject is null) = (type_id is not null and record_id is not null)
++  ),
++  constraint change_log_subject_form check (subject ~ '^[a-z][a-z0-9_.]{0,39}$'),
++  constraint change_log_kind check (
++    kind in ('created', 'updated', 'deleted', 'restored', 'subject')
++  )
++) partition by list (slot);
++
++do $parts$
++begin
++  for n in 0..15 loop
++    execute format(
++      'create table feed_part.%I partition of tenant.change_log for values in (%s)',
++      'change_log_s' || lpad(n::text, 2, '0'), n);
++  end loop;
++end
++$parts$;
++
++create index change_log_txid on tenant.change_log (tenant_id, txid);
++
++-- The parent gets the default grants of schema `tenant` (0001), narrowed to select and insert: a
++-- row of the log is never changed or removed by an app role, only expired with its whole part.
++-- The parts, in another schema, get none. The parent and every part carry the one tenant policy.
++select tenant_fn.protect('tenant.change_log');
++select tenant_fn.protect(format('feed_part.%I', 'change_log_s' || lpad(n::text, 2, '0'))::regclass)
++  from generate_series(0, 15) as n;
++revoke update, delete on tenant.change_log from erp_client, erp_admin;
++
++-- The ticks: a pointer per write transaction that holds no tenant data, read across tenants by
++-- the API process to answer "nothing changed" from memory (design 2.3). Guarded like `jobs.due`
++-- (0201): every row may be read, but a row is inserted only for the tenant set, with the
++-- inserting transaction's own number and the slot of this hour, so SQL run as an app role cannot
++-- forge another tenant's tick nor a transaction number. No column grant (tenancy §1.5).
++create table feed.ticks (
++  slot smallint not null default ((extract(epoch from now())::bigint / 3600) % 4),
++  txid bigint not null default (pg_current_xact_id()::text::bigint),
++  tenant_id uuid not null,
++  at timestamptz not null default now(),
++  primary key (slot, txid, tenant_id)
++) partition by list (slot);
++
++do $parts$
++begin
++  for n in 0..3 loop
++    execute format(
++      'create table feed_part.%I partition of feed.ticks for values in (%s)',
++      'ticks_s' || n, n);
++  end loop;
++end
++$parts$;
++
++create index ticks_txid on feed.ticks (txid);
++
++alter table feed.ticks enable row level security;
++alter table feed.ticks force row level security;
++create policy ticks_read on feed.ticks for select to erp_client, erp_admin, erp_migrator
++  using (true);
++create policy ticks_insert on feed.ticks for insert to erp_client, erp_admin, erp_migrator
++  with check (
++    tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
++    and txid = pg_current_xact_id()::text::bigint
++    and slot = ((extract(epoch from now())::bigint / 3600) % 4)
++  );
++revoke all on feed.ticks from public;
++grant insert, select on feed.ticks to erp_client, erp_admin;
++
++-- The feed's epoch of a tenant: raised when its transaction numbers start again (a database
++-- restore or failover), so every cursor of the earlier numbers is refused. App roles read it.
++create table tenant.change_feed_epoch (
++  tenant_id uuid primary key,
++  epoch int not null default 1,
++  bumped_at timestamptz not null default now()
++);
++select tenant_fn.protect('tenant.change_feed_epoch');
++revoke insert, update, delete on tenant.change_feed_epoch from erp_client, erp_admin;
++
++-- Expiry (design 2.4): empties the change-log parts of the two days ahead (14 and 15 days back)
++-- and the tick parts of the two hours ahead, so the ring keeps today and the 13 days before (and
++-- this hour and the one before). A part is truncated only when it has storage: forced row-level
++-- security hides other tenants' rows from the owner too, so whether a part holds a row is read
++-- from its size, which is 0 after a truncate; a part that is empty but has storage (its rows
++-- were purged) is truncated once more, which removes nothing. No other part can be named.
++create function feed.expire() returns pg_catalog.void
++language plpgsql
++security definer
++set search_path = pg_catalog, pg_temp
++set lock_timeout = '1s'
++as $fn$
++declare
++  v_day pg_catalog.int8 := extract(epoch from pg_catalog.now())::pg_catalog.int8 / 86400;
++  v_hour pg_catalog.int8 := extract(epoch from pg_catalog.now())::pg_catalog.int8 / 3600;
++  v_part pg_catalog.text;
++begin
++  foreach v_part in array array[
++    'change_log_s' || pg_catalog.lpad(((v_day + 1) % 16)::pg_catalog.text, 2, '0'),
++    'change_log_s' || pg_catalog.lpad(((v_day + 2) % 16)::pg_catalog.text, 2, '0'),
++    'ticks_s' || ((v_hour + 1) % 4)::pg_catalog.text,
++    'ticks_s' || ((v_hour + 2) % 4)::pg_catalog.text
++  ] loop
++    if pg_catalog.pg_relation_size(
++         pg_catalog.format('feed_part.%I', v_part)::pg_catalog.regclass) > 0 then
++      execute pg_catalog.format('truncate table feed_part.%I', v_part);
++    end if;
++  end loop;
++end
++$fn$;
++
++revoke all on function feed.expire() from public;
++grant execute on function feed.expire() to erp_client, erp_admin;
+diff --git a/packages/db/src/tenant-tables.ts b/packages/db/src/tenant-tables.ts
+index d5a1441..f7d6c9f 100644
+--- a/packages/db/src/tenant-tables.ts
++++ b/packages/db/src/tenant-tables.ts
+@@ -94,6 +94,10 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
+   workflow_hooks: { restore: 'keep' },
+   workflow_hook_receipts: { restore: 'keep' },
+   workflow_usage: { restore: 'keep' },
++  // T06A: the change log is evidence of what changed (and the feed's readers count on it moving
++  // only forward); a feed epoch never goes back, or a cursor of the earlier numbers would pass.
++  change_log: { restore: 'keep' },
++  change_feed_epoch: { restore: 'keep' },
+   // counter: sequences of issued numbers.
+   record_counters: { restore: 'counter', columns: ['next_value'] },
+   // guard: a run is refused when the tenant's live rows differ from the snapshot's.
+diff --git a/packages/db/test/client-role.extras.json b/packages/db/test/client-role.extras.json
+index ff3160f..b5db269 100644
+--- a/packages/db/test/client-role.extras.json
++++ b/packages/db/test/client-role.extras.json
+@@ -82,5 +82,10 @@
+   "SELECT, INSERT, UPDATE, DELETE on tenant.inbox_lead_state",
+   "SELECT, INSERT, UPDATE, DELETE on tenant.comments",
+   "SELECT, INSERT on tenant.activity",
+-  "SELECT, INSERT, UPDATE on tenant.print_outputs"
++  "SELECT, INSERT, UPDATE on tenant.print_outputs",
++  "USAGE on schema feed",
++  "INSERT, SELECT on feed.ticks",
++  "SELECT, INSERT on tenant.change_log",
++  "SELECT on tenant.change_feed_epoch",
++  "EXECUTE on feed.expire"
+ ]
+diff --git a/packages/db/test/feed-roles.test.ts b/packages/db/test/feed-roles.test.ts
+new file mode 100644
+index 0000000..fe97b6f
+--- /dev/null
++++ b/packages/db/test/feed-roles.test.ts
+@@ -0,0 +1,381 @@
++// T06AS01: the tables of the change feed and what the database itself refuses (migration 0600;
++// docs/design/part-06.md 2.3, 2.4, 3.1, 5.1; docs/contracts/tenancy.md §1.9). Runs in every
++// tenant database of the run (`pnpm test:split` has two). The parts of the ring are shared by
++// every tenant of a database and any file may empty the two slots ahead at any moment, so rows
++// there are asserted only for this file's own tenant, right after its own `feed.expire()` call
++// in the same transaction. Statements go on one held connection per role and database.
++import { afterAll, describe, expect, it } from 'vitest';
++import type { DbRole, SqlRunner } from '../src/contract.ts';
++import { newId } from '../src/id.ts';
++import { newTenantId, purgeTenant, tenantDatabases } from '../src/testing.ts';
++import { countOrCode, DENIED } from './contract/support.ts';
++import { type HeldConn, heldConn } from './held-conn.ts';
++
++const DBS = tenantDatabases();
++const SET = `select set_config('app.tenant_id', $1, true)`;
++const POLICY = `tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid`;
++const plain = (sql: unknown): string =>
++  String(sql)
++    .toLowerCase()
++    .replace(/::text|[\s()]/g, '');
++const pad = (n: number): string => String(n).padStart(2, '0');
++const range = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
++
++const held = new Map<string, HeldConn>();
++const conn = (role: DbRole, db: (typeof DBS)[number]): HeldConn => {
++  const key = `${role} ${db.id}`;
++  let h = held.get(key);
++  if (!h) {
++    h = heldConn(role, db.target);
++    held.set(key, h);
++  }
++  return h;
++};
++const tenants: string[] = [];
++const tenant = (): string => {
++  const t = newTenantId();
++  tenants.push(t);
++  return t;
++};
++
++afterAll(async () => {
++  for (const h of held.values()) h.close();
++  for (const t of tenants) await purgeTenant(t);
++});
++
++/** One transaction on `c` with `tenantId` set (null: none); rolled back unless `commit`. */
++async function inTx<T>(
++  c: HeldConn,
++  tenantId: string | null,
++  fn: (q: SqlRunner) => Promise<T>,
++  commit = false,
++): Promise<T> {
++  return c.run(async (q) => {
++    await q.query('begin');
++    try {
++      if (tenantId !== null) await q.query(SET, [tenantId]);
++      const out = await fn(q);
++      await q.query(commit ? 'commit' : 'rollback');
++      return out;
++    } catch (e) {
++      await q.query('rollback');
++      throw e;
++    }
++  });
++}
++
++/** The answer of one statement in a savepoint: the rows it reached, or its SQLSTATE. */
++const attempt = (q: SqlRunner, dml: string, params: unknown[] = []): Promise<number | string> =>
++  countOrCode(q, `with x as (${dml} returning 1) select count(*)::int as n from x`, params);
++/** 'ok', or the SQLSTATE of a statement that returns no rows, in a savepoint. */
++const codeOf = async (q: SqlRunner, text: string): Promise<string> => {
++  const r = await countOrCode(q, text);
++  return typeof r === 'string' ? r : 'ok';
++};
++const reading = (q: SqlRunner, text: string): Promise<number | string> =>
++  countOrCode(q, `select count(*)::int as n from (${text}) x`);
++
++const recordRow = `insert into tenant.change_log (tenant_id, id, type_id, record_id, kind)
++  values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'created')`;
++
++describe('the change feed tables, as erp_client (design 5.1)', () => {
++  it('reaches no part of feed_part directly', async () => {
++    for (const db of DBS) {
++      const got = await inTx(conn('client', db), tenant(), async (q) => ({
++        changeLog: await reading(q, 'select 1 from feed_part.change_log_s00'),
++        ticks: await reading(q, 'select 1 from feed_part.ticks_s0'),
++        insert: await attempt(
++          q,
++          `insert into feed_part.ticks_s0 (slot, txid, tenant_id) values (0, 1, $1::uuid)`,
++          [newTenantId()],
++        ),
++      }));
++      expect(got, db.id).toEqual({ changeLog: DENIED, ticks: DENIED, insert: DENIED });
++    }
++  });
++
++  it('may not update, delete or truncate tenant.change_log and feed.ticks', async () => {
++    for (const db of DBS) {
++      const t = tenant();
++      const got = await inTx(conn('client', db), t, async (q) => ({
++        logInsert: await attempt(q, recordRow, [t, newId(), newId(), newId()]),
++        logUpdate: await attempt(q, 'update tenant.change_log set kind = kind'),
++        logDelete: await attempt(q, 'delete from tenant.change_log'),
++        logTruncate: await codeOf(q, 'truncate tenant.change_log'),
++        tickInsert: await attempt(q, 'insert into feed.ticks (tenant_id) values ($1::uuid)', [t]),
++        tickUpdate: await attempt(q, 'update feed.ticks set at = at'),
++        tickDelete: await attempt(q, 'delete from feed.ticks'),
++        tickTruncate: await codeOf(q, 'truncate feed.ticks'),
++      }));
++      expect(got, db.id).toEqual({
++        logInsert: 1,
++        logUpdate: DENIED,
++        logDelete: DENIED,
++        logTruncate: DENIED,
++        tickInsert: 1,
++        tickUpdate: DENIED,
++        tickDelete: DENIED,
++        tickTruncate: DENIED,
++      });
++    }
++  });
++
++  it('may only read tenant.change_feed_epoch', async () => {
++    for (const db of DBS) {
++      const t = tenant();
++      const got = await inTx(conn('client', db), t, async (q) => ({
++        select: await reading(q, 'select 1 from tenant.change_feed_epoch'),
++        insert: await attempt(q, 'insert into tenant.change_feed_epoch (tenant_id) values ($1)', [
++          t,
++        ]),
++        update: await attempt(q, 'update tenant.change_feed_epoch set epoch = epoch + 1'),
++        delete: await attempt(q, 'delete from tenant.change_feed_epoch'),
++      }));
++      expect(got, db.id).toEqual({ select: 0, insert: DENIED, update: DENIED, delete: DENIED });
++    }
++  });
++
++  it('sees exactly the four columns of feed.ticks', async () => {
++    for (const db of DBS) {
++      const rows = await inTx(conn('client', db), null, (q) =>
++        q.query<{ name: string; type: string }>(
++          `select a.attname::text as name, format_type(a.atttypid, a.atttypmod) as type
++             from pg_attribute a
++            where a.attrelid = 'feed.ticks'::regclass and a.attnum > 0 and not a.attisdropped
++            order by a.attnum`,
++        ),
++      );
++      expect(rows, db.id).toEqual([
++        { name: 'slot', type: 'smallint' },
++        { name: 'txid', type: 'bigint' },
++        { name: 'tenant_id', type: 'uuid' },
++        { name: 'at', type: 'timestamp with time zone' },
++      ]);
++    }
++  });
++
++  it.each(['client', 'admin'] as const)(
++    'as erp_%s, inserts no tick of another tenant, another transaction or another slot',
++    async (role) => {
++      const INSERT = `insert into feed.ticks (tenant_id, txid, slot)
++        values ($1::uuid, $2::bigint, $3::smallint)`;
++      const OWN_TX = 'pg_current_xact_id()::text::bigint';
++      const SLOT = '((extract(epoch from now())::bigint / 3600) % 4)::smallint';
++      for (const db of DBS) {
++        const a = tenant();
++        const got = await inTx(conn(role, db), a, async (q) => {
++          const [own] = await q.query<{ txid: string; slot: number }>(
++            `select ${OWN_TX}::text as txid, ${SLOT}::int as slot`,
++          );
++          const txid = BigInt(own?.txid ?? '0');
++          const slot = own?.slot ?? 0;
++          const forged = (tenantId: string, tx: bigint, s: number) =>
++            attempt(q, INSERT, [tenantId, tx.toString(), s]);
++          return {
++            otherTenant: await forged(newTenantId(), txid, slot),
++            earlierTx: await forged(a, txid - 1n, slot),
++            laterTx: await forged(a, txid + 1n, slot),
++            zeroTx: await forged(a, 0n, slot),
++            otherSlot: await forged(a, txid, (slot + 1) % 4),
++            own: await forged(a, txid, slot),
++            otherTenantByDefaults: await attempt(
++              q,
++              'insert into feed.ticks (tenant_id) values ($1::uuid)',
++              [newTenantId()],
++            ),
++          };
++        });
++        expect(got, db.id).toEqual({
++          otherTenant: DENIED,
++          earlierTx: DENIED,
++          laterTx: DENIED,
++          zeroTx: DENIED,
++          otherSlot: DENIED,
++          own: 1,
++          otherTenantByDefaults: DENIED,
++        });
++        // With no tenant set, no tick at all.
++        const none = await inTx(conn(role, db), null, (q) =>
++          attempt(q, 'insert into feed.ticks (tenant_id) values ($1::uuid)', [a]),
++        );
++        expect(none, db.id).toBe(DENIED);
++      }
++    },
++  );
++
++  it('does not see a change-log row of tenant A with tenant B set', async () => {
++    for (const db of DBS) {
++      const a = tenant();
++      const b = tenant();
++      const id = newId();
++      await inTx(
++        conn('migrator', db),
++        a,
++        (q) => q.query(recordRow, [a, id, newId(), newId()]),
++        true,
++      );
++      const seen = async (t: string | null) =>
++        inTx(conn('client', db), t, (q) =>
++          reading(q, `select 1 from tenant.change_log where id = '${id}'`),
++        );
++      expect([await seen(a), await seen(b), await seen(null)], db.id).toEqual([1, 0, 0]);
++    }
++  });
++});
++
++describe('the parts of the ring (design 2.4)', () => {
++  const PARTS = `
++    select c.relname::text as name, n.nspname::text as schema, pc.relname::text as parent,
++           pg_get_expr(c.relpartbound, c.oid) as bound,
++           c.relrowsecurity and c.relforcerowsecurity as secured,
++           coalesce((select json_agg(json_build_object('name', p.polname, 'cmd', p.polcmd,
++                       'permissive', p.polpermissive, 'roles', p.polroles::oid[]::text,
++                       'using', pg_get_expr(p.polqual, p.polrelid),
++                       'check', pg_get_expr(p.polwithcheck, p.polrelid)))
++                       from pg_policy p where p.polrelid = c.oid), '[]'::json)::text as policies
++      from pg_inherits i
++      join pg_class c on c.oid = i.inhrelid
++      join pg_namespace n on n.oid = c.relnamespace
++      join pg_class pc on pc.oid = i.inhparent
++     where i.inhparent in ('tenant.change_log'::regclass, 'feed.ticks'::regclass)
++       and c.relkind in ('r', 'p')
++     order by pc.relname, c.relname`;
++  type Part = {
++    name: string;
++    schema: string;
++    parent: string;
++    bound: string;
++    secured: boolean;
++    policies: string;
++  };
++
++  it('are 16 protected change-log parts and 4 tick parts, all in feed_part', async () => {
++    for (const db of DBS) {
++      const parts = await conn('migrator', db).run((q) => q.query<Part>(PARTS));
++      const log = parts.filter((p) => p.parent === 'change_log');
++      const ticks = parts.filter((p) => p.parent === 'ticks');
++      expect(
++        log.map((p) => [p.schema, p.name, p.bound]),
++        db.id,
++      ).toEqual(
++        range(16).map((n) => ['feed_part', `change_log_s${pad(n)}`, `FOR VALUES IN ('${n}')`]),
++      );
++      expect(
++        ticks.map((p) => [p.schema, p.name, p.bound]),
++        db.id,
++      ).toEqual(range(4).map((n) => ['feed_part', `ticks_s${n}`, `FOR VALUES IN ('${n}')`]));
++      for (const p of log) {
++        const [policy, ...more] = JSON.parse(p.policies) as Record<string, unknown>[];
++        expect(p.secured, `${db.id}: ${p.name} forced row-level security`).toBe(true);
++        expect(more, `${db.id}: ${p.name} one policy`).toEqual([]);
++        expect(
++          {
++            name: policy?.name,
++            cmd: policy?.cmd,
++            roles: policy?.roles,
++            using: plain(policy?.using),
++            check: plain(policy?.check),
++          },
++          `${db.id}: ${p.name}`,
++        ).toEqual({
++          name: 'tenant_isolation',
++          cmd: '*',
++          roles: '{0}',
++          using: plain(POLICY),
++          check: plain(POLICY),
++        });
++      }
++    }
++  });
++
++  it('feed.expire() as erp_client keeps today and the 13 days before, empties the two slots ahead, and changes nothing when called again', async () => {
++    for (const db of DBS) {
++      const t = tenant();
++      // One change-log row in every slot and one tick in every part, as the migrator (the ticks
++      // straight into the parts: the guard of feed.ticks takes only this hour's slot).
++      await inTx(
++        conn('migrator', db),
++        t,
++        async (q) => {
++          const ids = range(16).map(() => newId());
++          await q.query(
++            `insert into tenant.change_log (tenant_id, slot, id, type_id, record_id, kind)
++             select $1::uuid, s.n - 1, s.id, s.id, s.id, 'created'
++               from unnest($2::uuid[]) with ordinality as s(id, n)`,
++            [t, ids],
++          );
++          for (const n of range(4)) {
++            await q.query(
++              `insert into feed_part.ticks_s${n} (slot, txid, tenant_id)
++               values (${n}, $1::bigint, $2::uuid)`,
++              [String(2 ** 50 + Math.floor(Math.random() * 2 ** 40)), t],
++            );
++          }
++        },
++        true,
++      );
++      const got = await inTx(
++        conn('client', db),
++        t,
++        async (q) => {
++          const [now] = await q.query<{ d: number; h: number }>(
++            `select (extract(epoch from now())::bigint / 86400 % 16)::int as d,
++                    (extract(epoch from now())::bigint / 3600 % 4)::int as h`,
++          );
++          const slots = async (table: string, size: number) => {
++            const rows = await q.query<{ slot: number; n: number }>(
++              `select slot::int as slot, count(*)::int as n from ${table}
++                where tenant_id = $1::uuid group by slot`,
++              [t],
++            );
++            return range(size).map((s) => rows.find((r) => r.slot === s)?.n ?? 0);
++          };
++          // The storage of every part; a truncate gives a part a new file.
++          const files = () =>
++            q.query<{ name: string; file: string }>(
++              `select c.relname::text as name, pg_relation_filenode(c.oid)::text as file
++                 from pg_class c join pg_namespace n on n.oid = c.relnamespace
++                where n.nspname = 'feed_part' and c.relkind = 'r' order by 1`,
++            );
++          const before = {
++            log: await slots('tenant.change_log', 16),
++            ticks: await slots('feed.ticks', 4),
++          };
++          await q.query('select feed.expire()');
++          const first = {
++            log: await slots('tenant.change_log', 16),
++            ticks: await slots('feed.ticks', 4),
++          };
++          const filesFirst = await files();
++          await q.query('select feed.expire()');
++          const second = {
++            log: await slots('tenant.change_log', 16),
++            ticks: await slots('feed.ticks', 4),
++          };
++          const filesSecond = await files();
++          return {
++            d: now?.d ?? -1,
++            h: now?.h ?? -1,
++            before,
++            first,
++            second,
++            filesFirst,
++            filesSecond,
++          };
++        },
++        true,
++      );
++      const ahead = (x: number, size: number) => [(x + 1) % size, (x + 2) % size];
++      expect(got.before, db.id).toEqual({ log: range(16).map(() => 1), ticks: [1, 1, 1, 1] });
++      expect(got.first, db.id).toEqual({
++        log: range(16).map((s) => (ahead(got.d, 16).includes(s) ? 0 : 1)),
++        ticks: range(4).map((s) => (ahead(got.h, 4).includes(s) ? 0 : 1)),
++      });
++      expect(got.second, `${db.id}: the second call`).toEqual(got.first);
++      expect(got.filesFirst.length, db.id).toBe(20);
++      expect(got.filesSecond, `${db.id}: the second call truncates nothing`).toEqual(
++        got.filesFirst,
++      );
++    }
++  });
++});
+diff --git a/packages/db/test/tenant-rows.ts b/packages/db/test/tenant-rows.ts
+index ed9d509..1edd637 100644
+--- a/packages/db/test/tenant-rows.ts
++++ b/packages/db/test/tenant-rows.ts
+@@ -429,6 +429,22 @@ export const tenantRows: Record<string, TenantRowFactory> = {
+       expires_at: '2030-01-01T00:00:00Z',
+     },
+   }),
++  // The change feed (T06A, migration 0600): a record row written by the inserting transaction
++  // (the default `txid`), and a tenant's epoch. `slot` is part of the primary key, so it is given:
++  // yesterday's slot (day number modulo 16), which is never one of the two slots ahead that
++  // `feed.expire()` empties, whichever of this process's clock and the database's is read near
++  // midnight. Neither app role may insert an epoch row: the client's insert cases answer 42501.
++  change_log: (tenantId) => ({
++    row: {
++      tenant_id: tenantId,
++      slot: (Math.floor(Math.round(Date.now() / 1000) / 86400) + 15) % 16,
++      id: newId(),
++      type_id: newId(),
++      record_id: newId(),
++      kind: 'created',
++    },
++  }),
++  change_feed_epoch: (tenantId) => ({ row: { tenant_id: tenantId } }),
+   // One staged page of a restore run (part 38, migration 3810). Neither app role holds any
+   // privilege on it: the client's cases answer 42501, the migrator's reach the rows.
+   restore_stage: (tenantId) => ({
+diff --git a/packages/db/test/tenant-tables.test.ts b/packages/db/test/tenant-tables.test.ts
+index 818a78b..71507bc 100644
+--- a/packages/db/test/tenant-tables.test.ts
++++ b/packages/db/test/tenant-tables.test.ts
+@@ -77,9 +77,17 @@ describe('the kinds of design part 38, 2.4', () => {
+   // The tables of the tracks merged into main before TRST1 (T02B, T07C, T10A, TINB) are classified
+   // at TRST1's merge of main (docs/DECISIONS.md, "TRST1 merge of main"); T08E's nine workflow
+   // tables at its merge (docs/DECISIONS.md, "T08E (restore manifest)").
++  // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
++  const FEED_KEEP = ['change_log', 'change_feed_epoch'];
++  it('keeps the change log and the feed epoch, 23 keep in all (T06A)', () => {
++    expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
++    expect(of('keep')).toHaveLength(23);
++  });
++
+   it('has 40 restore, 21 keep, one counter, two transient and one guard', () => {
+     expect(of('restore')).toHaveLength(40);
+-    expect(of('keep')).toHaveLength(21);
++    // T06A's two tables are counted by the case after this one.
++    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(21);
+     expect(of('counter')).toEqual(['record_counters']);
+     expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);
+     expect(of('transient')).toEqual(['restore_stage', 'records_copy_dirty']);
+diff --git a/packages/db/test/tenant/base-tables.test.ts b/packages/db/test/tenant/base-tables.test.ts
+index 965a586..beb1f68 100644
+--- a/packages/db/test/tenant/base-tables.test.ts
++++ b/packages/db/test/tenant/base-tables.test.ts
+@@ -143,8 +143,9 @@ describe('tenant_fn.purge_tenant (§2.5)', () => {
+       }
+       return out;
+     });
+-  const seed = async (c: SqlRunner, tenant: string): Promise<void> => {
++  const seed = async (c: SqlRunner, tenant: string, only?: string[]): Promise<void> => {
+     for (const [table, factory] of Object.entries(tenantRows)) {
++      if (only !== undefined && !only.includes(table)) continue;
+       const made = factory(tenant);
+       for (const p of [...(made.parents ?? []), { table, row: made.row }]) {
+         const { text, params } = insertSql(p.table, p.row);
+@@ -197,6 +198,56 @@ describe('tenant_fn.purge_tenant (§2.5)', () => {
+     }
+   });
+ 
++  // T06AS01: the two tenant tables of the change feed (migration 0600). `change_log` is split
++  // into parts of schema `feed_part`; the purge deletes through the parent.
++  it('clears the change log and the feed epoch of that tenant, and of no other (T06A)', async () => {
++    const FEED = ['change_log', 'change_feed_epoch'];
++    const c = newTenantId();
++    const d = newTenantId();
++    const own = (conn: SqlRunner, tenant: string): Promise<number[]> =>
++      Promise.all(
++        FEED.map(async (table) => {
++          const [row] = await conn.query(
++            `select count(*)::int as n from ${tbl(table)} where tenant_id = $1::uuid`,
++            [tenant],
++          );
++          return Number(row?.n);
++        }),
++      );
++    try {
++      for (const { id, target } of tenantDatabases()) {
++        const seen = await withConn('migrator', target, async (conn) => {
++          for (const t of [c, d]) {
++            await conn.query('begin');
++            await conn.query(SET, [t]);
++            await seed(conn, t, FEED);
++            await conn.query('commit');
++          }
++          const counts = async (t: string) => {
++            await conn.query('begin');
++            await conn.query(SET, [t]);
++            const n = await own(conn, t);
++            await conn.query('commit');
++            return n;
++          };
++          const before = [await counts(c), await counts(d)];
++          await conn.query('select tenant_fn.purge_tenant($1::uuid)', [c]);
++          return { before, after: [await counts(c), await counts(d)] };
++        });
++        expect(seen.before, `${id}: seeded`).toEqual([
++          [1, 1],
++          [1, 1],
++        ]);
++        expect(seen.after, `${id}: after the purge of one tenant`).toEqual([
++          [0, 0],
++          [1, 1],
++        ]);
++      }
++    } finally {
++      for (const t of [c, d]) await purgeTenant(t);
++    }
++  });
++
+   // Probe tables exist only inside the transaction, which is rolled back.
+   it('deletes rows that reference each other, whatever the order of the table names', async () => {
+     const tenant = newTenantId();
+diff --git a/packages/server-admin/src/restore/outside.ts b/packages/server-admin/src/restore/outside.ts
+index 6da2d04..fe5cb5c 100644
+--- a/packages/server-admin/src/restore/outside.ts
++++ b/packages/server-admin/src/restore/outside.ts
+@@ -38,6 +38,7 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
+   'auth.organization': { treatment: 'keep', reason: 'the organization holds the Stripe customer; Stripe is the truth for money' },
+   'auth.subscription': { treatment: 'keep', reason: 'the subscription is billing state; Stripe is the truth for money' },
+   'jobs.due': { treatment: 'pointers', reason: 'pointers are rebuilt from the outbox after the swap; a pointer is only a hint' },
++  'feed.ticks': { treatment: 'keep', reason: 'a tick is a pointer to a transaction that happened; transaction numbers only rise, so it is never rewound' },
+   'jobs.failures': { treatment: 'keep', reason: 'failures are evidence of what happened and stay' },
+   'platform.tenants': { treatment: 'keep', reason: 'name, subdomain, status, plan, branding and database are platform decisions a tenant moment does not change' },
+   'platform.tenant_domains': { treatment: 'keep', reason: 'DNS and certificates are outside facts' },
+diff --git a/packages/server/test/isolation-inputs/definer-functions.ts b/packages/server/test/isolation-inputs/definer-functions.ts
+index e2d0560..fc9f2c8 100644
+--- a/packages/server/test/isolation-inputs/definer-functions.ts
++++ b/packages/server/test/isolation-inputs/definer-functions.ts
+@@ -49,6 +49,10 @@ export const definers: DefinerInputs = {
+       { type: 'uuid', value: () => RUN },
+     ],
+   },
++  // The change feed's expiry (T06A, migration 0600), erp_client and erp_admin: no arguments. It
++  // empties only the parts of the two days and hours ahead; every session of the case is rolled
++  // back.
++  'feed.expire': { args: [] },
+   'tenant_fn.restore_swap': {
+     args: [
+       { type: 'uuid', value: () => NOBODY },
+diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
+index bc9c180..a5fc9d3 100644
+--- a/tools/contract-frozen.json
++++ b/tools/contract-frozen.json
+@@ -5,7 +5,7 @@
+     "docs/contracts/configuration.md": "1cb9ebddb0f2ff3619dd77886e64466b66e0a0086b7a3ac78f8575aba7b98fd3",
+     "docs/contracts/permissions.md": "36d0b25781a3a8bb950668e6cf1a616bff7d6bbffd43614c01a81f7e78f1f19c",
+     "docs/contracts/records.md": "842ebbf4f9a32b82a9ec4d250c52b8923238881703f48509557bd1455a421d4e",
+-    "docs/contracts/tenancy.md": "cbe8c46a03301c883f602790558650917f5a3fab9feb64598643937b165d78f9",
++    "docs/contracts/tenancy.md": "b1d9fc3ad33e02c1a1abbc1f522ef383d1d3ad1ad3cdb9bd7ba8429884b994ef",
+     "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
+     "packages/blocks/test/contract/define.test.ts": "9ba332da0a0de47cafe59c29a40ccdd7c3d02459aeea33d6cf9f3a03f01d0e2d",
+     "packages/blocks/test/contract/helpers.tsx": "bb35efc3e67d361a238b8dbaa20ab1db8b35fb66480175476e41490308af3a19",

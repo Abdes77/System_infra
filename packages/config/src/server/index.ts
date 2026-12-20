@@ -8,6 +8,8 @@ export type {
   DraftOpsCheck,
   DraftOpsTarget,
   DraftView,
+  PublishCheck,
+  PublishCheckInput,
   PublishedConfig,
   PublishInput,
   RollbackInput,
@@ -21,12 +23,14 @@ export type {
   PreviewOptions,
 } from './loader.ts';
 export {
+  holderAttributes,
   loadAccess,
   loadConfigInput,
   loaderStats,
   loadTheme,
   resetLoaderCaches,
   rolesOf,
+  roleVarsUsed,
   toSchemaView,
 } from './loader.ts';
 export {

@@ -108,7 +108,7 @@ export async function readMarker(): Promise<PerfState | null> {
   }
 }
 
-/** What warming read: the heap pages of `tenant.records` when it began and the pages its scan touched. */
+/** What warming read: the heap pages of a table when it began and the pages its scan touched. */
 export interface WarmReading {
   heapPages: number;
   pagesRead: number;
@@ -132,46 +132,160 @@ export function seqScanPages(node: PlanNode, relation: string): number {
   return own + (node.Plans ?? []).reduce((n, child) => n + seqScanPages(child, relation), 0);
 }
 
+const RELATION = /^(tenant|tenant_part)\.([a-z][a-z0-9_]*)$/;
+
 /**
- * Reads every heap page of `tenant.records` once with a sequential scan on `sql`, a migrator
- * connection, so the operating system holds the K3 data set in its page cache before the
- * harness opens its first app-role transaction. The migrator is exempt from the tenant
- * transaction limit by design (requirement Q2.14); every K3 list and totals query is a
- * sequential scan of this heap, so on a cold cache its first read is bound by the disk and can
- * pass the 5 s limit, while warm it takes about half a second. Index paths are switched off for
- * this one transaction so the scan touches the heap, whatever rows row-level security lets the
- * migrator see. Throws when the scan touched fewer pages than the heap had.
+ * Reads every heap page of one table (`schema.name`, in schema `tenant` or `tenant_part`) once
+ * with a sequential scan on `sql`, a migrator connection, so the operating system holds it in its
+ * page cache before the harness opens its first app-role transaction. The migrator is exempt from
+ * the tenant transaction limit by design (requirement Q2.14); on a cold cache the first read of a
+ * K3 table is bound by the disk and can pass the 5 s limit, warm it takes about half a second.
+ * Index paths are switched off for this one transaction so the scan touches the heap, whatever
+ * rows row-level security lets the migrator see; `tenantId` sets the tenant of the transaction
+ * (a part of a split table is read whole either way). Throws when the scan touched fewer pages
+ * than the heap had.
  */
-export async function warmRecords(sql: postgres.Sql): Promise<WarmReading> {
+export async function warmTable(
+  sql: postgres.Sql,
+  relation: string,
+  tenantId: string | null = null,
+): Promise<WarmReading> {
+  const m = RELATION.exec(relation);
+  if (!m?.[2]) throw new Error(`warmTable: not a table of the record store: ${relation}`);
+  const name = m[2];
   const start = performance.now();
   return sql.begin(async (tx) => {
     await tx.unsafe(
       `select set_config('enable_indexscan', 'off', true), set_config('enable_indexonlyscan', 'off', true), set_config('enable_bitmapscan', 'off', true)`,
     );
+    if (tenantId !== null) {
+      await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    }
     const size = await tx.unsafe(
-      `select pg_relation_size('tenant.records'::regclass) / current_setting('block_size')::int as pages`,
+      `select pg_relation_size($1::regclass) / current_setting('block_size')::int as pages`,
+      [relation],
     );
     const heapPages = Number(size[0]?.pages);
     const explained = await tx.unsafe(
-      `explain (analyze, buffers, timing off, format json) select count(*) from tenant.records`,
+      `explain (analyze, buffers, timing off, format json) select count(*) from ${relation}`,
     );
     const raw = explained[0]?.['QUERY PLAN'];
     const plan = (typeof raw === 'string' ? JSON.parse(raw) : raw) as { Plan: PlanNode }[];
-    const pagesRead = seqScanPages(plan[0]?.Plan ?? {}, 'records');
+    const pagesRead = seqScanPages(plan[0]?.Plan ?? {}, name);
     if (!(pagesRead >= heapPages)) {
       throw new Error(
-        `warming read ${pagesRead} of the ${heapPages} heap pages of tenant.records, not all`,
+        `warming read ${pagesRead} of the ${heapPages} heap pages of ${relation}, not all`,
       );
     }
     return { heapPages, pagesRead, ms: performance.now() - start };
   }) as Promise<WarmReading>;
 }
 
-/** Warms the K3 data set on `erp_perf` as the migrator (see `warmRecords`). */
-export async function warmDataSet(): Promise<WarmReading> {
+/** Reads every heap page of `tenant.records` (the old layout) once; see `warmTable`. */
+export function warmRecords(sql: postgres.Sql): Promise<WarmReading> {
+  return warmTable(sql, 'tenant.records');
+}
+
+/** The storage state of a tenant: its `storage_state` row with key `records`, else the default. */
+const LAYOUT_SQL = `select coalesce(
+    (select s.value from tenant.storage_state s where s.tenant_id = $1::uuid and s.key = 'records'),
+    (select d.value from storage.defaults d where d.key = 'records')) as value`;
+
+/** The part of a split table that holds the tenant of the transaction: `tenant_part.<table>_pNN`. */
+async function partOf(
+  tx: postgres.TransactionSql,
+  table: string,
+  tenantId: string,
+): Promise<string | null> {
+  const rows = await tx.unsafe(
+    `select t.tableoid::regclass::text as part from ${table} t where t.tenant_id = $1::uuid limit 1`,
+    [tenantId],
+  );
+  const part = rows[0]?.part;
+  return typeof part === 'string' ? part : null;
+}
+
+/** What the harness checks before it measures: the layout and the index of the big tenant. */
+export interface IndexReadiness {
+  /** `legacy`, `copying` or `split`. */
+  layout: string;
+  /** The indexed fields of the data set (`INDEXED_KEYS`). */
+  fields: number;
+  /** Of those, the fields with a ready state row. */
+  readyFields: number;
+  /** The entries of those fields in the index table of the layout. */
+  entries: number;
+  /** Records × indexed fields: every seeded record has a value for each. */
+  needed: number;
+  /** The tables of the layout that hold the big tenant (in `split`: its parts that have rows). */
+  tables: string[];
+}
+
+/** Reads the layout and the index state of the big tenant as the migrator, the tenant set. */
+export async function indexReadiness(state: PerfState): Promise<IndexReadiness> {
+  const type = schemaOf(state).types[0];
+  const ids = INDEXED_KEYS.map((k) => type?.fields.find((f) => f.key === k)?.id as string);
   const sql = connect(migratorUrl());
   try {
-    return await warmRecords(sql);
+    return (await sql.begin(async (tx) => {
+      await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [state.bigTenantId]);
+      const [layoutRow] = await tx.unsafe(LAYOUT_SQL, [state.bigTenantId]);
+      const layout = String(layoutRow?.value ?? 'none');
+      const split = layout === 'split';
+      const [ready] = await tx.unsafe(
+        `select count(distinct s.field_id)::int as n from tenant.record_index_fields s
+          where s.tenant_id = $1::uuid and s.type_id = $2::uuid and s.ready
+            and s.field_id = any($3::uuid[])`,
+        [state.bigTenantId, state.typeId, ids as never],
+      );
+      const indexTable = split ? 'tenant.record_index_v2' : 'tenant.record_index';
+      const [entries] = await tx.unsafe(
+        `select count(*)::bigint::text as n from ${indexTable} e
+          where e.tenant_id = $1::uuid and e.type_id = $2::uuid and e.field_id = any($3::uuid[])`,
+        [state.bigTenantId, state.typeId, ids as never],
+      );
+      // A table without a row of the tenant has no part to name; the counts above refuse then.
+      const tables = split
+        ? [
+            await partOf(tx, 'tenant.records_v2', state.bigTenantId),
+            await partOf(tx, 'tenant.record_index_v2', state.bigTenantId),
+          ].filter((t): t is string => t !== null)
+        : ['tenant.records', 'tenant.record_index'];
+      return {
+        layout,
+        fields: ids.length,
+        readyFields: Number(ready?.n ?? 0),
+        entries: Number(entries?.n ?? 0),
+        needed: state.bigRecords * ids.length,
+        tables,
+      };
+    })) as IndexReadiness;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+/**
+ * Prepares and warms the big tenant's tables on `erp_perf` as the migrator: `vacuum (analyze)`
+ * of each (a split leaves its parts without statistics and visibility until autovacuum comes;
+ * the seed does the same for the old tables), then one read of every heap page (`warmTable`).
+ */
+export async function warmDataSet(
+  tables: readonly string[],
+  tenantId: string,
+): Promise<WarmReading> {
+  const sql = connect(migratorUrl());
+  try {
+    const total: WarmReading = { heapPages: 0, pagesRead: 0, ms: 0 };
+    for (const table of tables) {
+      if (!RELATION.test(table)) throw new Error(`warmDataSet: not a record table: ${table}`);
+      await sql.unsafe(`vacuum (analyze) ${table}`);
+      const r = await warmTable(sql, table, tenantId);
+      total.heapPages += r.heapPages;
+      total.pagesRead += r.pagesRead;
+      total.ms += r.ms;
+    }
+    return total;
   } finally {
     await sql.end({ timeout: 5 });
   }

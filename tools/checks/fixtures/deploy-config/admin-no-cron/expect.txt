@@ -1,1 +1,1 @@
-apps/admin/vercel.json has no every-minute cron for /api/internal/cron
+apps/admin: the default build has no every-minute cron for /api/internal/cron

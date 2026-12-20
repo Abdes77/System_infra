@@ -160,3 +160,7 @@ did not see the work. No step builds on Fable. Each step leaves `pnpm verify` gr
 Order: TS6ES01 and TS6ES02 first (independent); TS6ES03 after TS6ES01 and TS6ES02; TS6ES04 and
 TS6ES05 after TS6ES03; TS6ES06 after TS6ES03; TS6ES07 after
 TS6ES05 and TS6ES06; then TS6ES08 and TS6ES09.
+
+## Note from TRST1 (10 December 2026, chain session)
+
+TS6E (side-by-side copy, staff copy-back of chosen records) stays as designed and reuses TRST1's restore source (`docs/design/part-38.md`). TS6D's tenant move refuses while a restore is open.

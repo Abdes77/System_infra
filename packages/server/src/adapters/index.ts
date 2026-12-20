@@ -11,6 +11,7 @@ export {
   type EmailResult,
   EmailSendError,
   readFakeInbox,
+  readFakeInboxSince,
   type SendEmailOptions,
   type StoredEmail,
   sendEmail,
@@ -37,6 +38,7 @@ export {
 export {
   FILE_TYPES,
   MAX_FILE_BYTES,
+  OBJECT_FILE_KINDS,
   readFile,
   type StoredFile,
   type StoreFileInput,
@@ -66,17 +68,45 @@ export {
 } from './hosting.ts';
 export { enqueueJob } from './jobs.ts';
 export {
+  type AiRoute,
   type AskModelInput,
+  type AskTextInput,
   askModel,
+  askText,
   type MockFixture,
   type MockStep,
   type ModelMessage,
+  type ModelStop,
   type ModelToolCall,
   type ModelToolResult,
   type ModelTools,
   type ModelTurn,
+  ModelUnavailableError,
+  type ModelUsage,
   setMockFixtures,
+  type TextAnswer,
 } from './model.ts';
+export {
+  contentDisposition,
+  createLocalObjectStore,
+  createS3ObjectStore,
+  INLINE_TYPES,
+  type LocalObjectStore,
+  MAX_ATTACHMENT_BYTES,
+  type ObjectRef,
+  type ObjectStat,
+  type ObjectStore,
+  ObjectStoreError,
+  type ObjectStoreErrorCode,
+  objectKey,
+  objectStore,
+  type ReadRangeInput,
+  type SignDownloadInput,
+  type SignedDownload,
+  type SignedUpload,
+  type SignUploadInput,
+  type WriteInput,
+} from './object-store.ts';
 export {
   type FakePdf,
   PdfRendererError,
@@ -88,4 +118,11 @@ export {
   readFakePdfs,
   renderPdf,
 } from './pdf.ts';
+export {
+  containsEicar,
+  EICAR_TEST_STRING,
+  type ScanResult,
+  type ScanVerdict,
+  scanFile,
+} from './scan.ts';
 export { scrubError, scrubSecrets } from './scrub.ts';

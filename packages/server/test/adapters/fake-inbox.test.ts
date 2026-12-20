@@ -1,11 +1,11 @@
 // The fake inbox while another test run prunes it: a message listed by `readdir` and removed
 // before it is read is skipped, never an error (tools/db/global-setup.mjs removes old messages).
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const phantom = vi.hoisted(() => ({ names: [] as string[] }));
+const phantom = vi.hoisted(() => ({ names: [] as string[], written: [] as string[] }));
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
@@ -13,14 +13,21 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     ...actual,
     // Lists the messages there are and the ones `phantom.names` says were there a moment ago.
     readdir: async (dir: string) => [...(await actual.readdir(dir)), ...phantom.names],
+    // Records the path of every file written, then writes it.
+    writeFile: (async (file: string, ...rest: unknown[]) => {
+      phantom.written.push(String(file));
+      return (actual.writeFile as (...args: unknown[]) => unknown)(file, ...rest);
+    }) as typeof actual.writeFile,
   };
 });
 
-const { readFakeInbox, sendEmail } = await import('../../src/adapters/email.ts');
+const email = await import('../../src/adapters/email.ts');
+const { readFakeInbox, readFakeInboxSince, sendEmail } = email;
 
 const saved = process.env.FAKE_INBOX_DIR;
 afterEach(() => {
   phantom.names = [];
+  phantom.written = [];
   if (saved === undefined) delete process.env.FAKE_INBOX_DIR;
   else process.env.FAKE_INBOX_DIR = saved;
 });
@@ -43,5 +50,58 @@ describe('readFakeInbox', () => {
     const { mkdir } = await import('node:fs/promises');
     await mkdir(join(process.env.FAKE_INBOX_DIR, '0000000000001-dir.json'));
     await expect(readFakeInbox('x@example.test')).rejects.toMatchObject({ code: 'EISDIR' });
+  });
+});
+
+describe('readFakeInboxSince', () => {
+  it('opens only the messages written since the time given, and those that do not say when', async () => {
+    delete process.env.RESEND_API_KEY;
+    const dir = await mkdtemp(join(tmpdir(), 'inbox-since-'));
+    process.env.FAKE_INBOX_DIR = dir;
+    const to = 'since@example.test';
+    const earlier = Date.now() - 60_000;
+    // Older mail: one message to the same address, and one that is not whole JSON, which would
+    // fail any reader that opened it.
+    const old = { to, subject: 'Old', html: '', text: '', sentAt: new Date(earlier).toISOString() };
+    await writeFile(join(dir, `${earlier}-old.json`), JSON.stringify(old), 'utf8');
+    await writeFile(join(dir, `${earlier + 1}-broken.json`), '{', 'utf8');
+    // A name without the time of its send is read whatever `since` is.
+    const undated = { ...old, subject: 'Undated', sentAt: new Date(earlier + 2).toISOString() };
+    await writeFile(join(dir, 'undated.json'), JSON.stringify(undated), 'utf8');
+    const since = Date.now();
+    await sendEmail({ to, subject: 'New', html: '<b>2</b>', text: '2', platform: true });
+    await sendEmail({
+      to: 'other@example.test',
+      subject: 'Other',
+      html: '',
+      text: '',
+      platform: true,
+    });
+
+    const box = await readFakeInboxSince(to, since);
+    expect(box.map((m) => m.subject)).toEqual(['Undated', 'New']);
+    expect(await readFakeInboxSince(to, Date.now() + 60_000)).toEqual([box[0]]);
+    // The whole-inbox reader opens every message, the broken one too.
+    await expect(readFakeInbox(to)).rejects.toThrow(SyntaxError);
+  });
+});
+
+describe('the fake provider', () => {
+  it('puts a message in the inbox whole: written under a name no reader lists, then renamed', async () => {
+    delete process.env.RESEND_API_KEY;
+    const dir = await mkdtemp(join(tmpdir(), 'inbox-whole-'));
+    process.env.FAKE_INBOX_DIR = dir;
+    const to = 'whole@example.test';
+    await sendEmail({ to, subject: 'Whole', html: '<b>3</b>', text: '3', platform: true });
+
+    const { readdir } = await import('node:fs/promises');
+    // The messages only: the provider keeps its idempotency markers in `.keys` beside them.
+    const names = (await readdir(dir)).filter((n) => n !== '.keys');
+    expect(names).toHaveLength(1);
+    const [name] = names as [string];
+    expect(name).toMatch(/^\d+-[0-9a-f-]{36}\.json$/);
+    // The one file written was the temporary; the message's own name was never half written.
+    expect(phantom.written.filter((f) => dirname(f) === dir)).toEqual([join(dir, `.${name}.tmp`)]);
+    expect((await readFakeInbox(to)).map((m) => m.subject)).toEqual(['Whole']);
   });
 });
