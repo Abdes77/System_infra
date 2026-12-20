@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-20T22:28:35Z",
+  "runner": "01Mqro96ybBgnXV7xn7Xji7U",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "T18PS01",
+    "T18PS02",
+    "T18PS03",
+    "T18PS04",
+    "T18PS05",
+    "T18PS06",
+    "T18PS07",
+    "T18PS08",
+    "T18PS09",
+    "T18PS10",
+    "T18PS11",
+    "T18PS12"
+  ],
+  "watchdog": null
+}
