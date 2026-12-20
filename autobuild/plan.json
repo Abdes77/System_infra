@@ -45,8 +45,8 @@
     {
       "id": "K3",
       "name": "List page and grouped total at volume",
-      "target": "not worse than at the plan commit (no statement change without moneyCounts); a reading without a ready record index is not measured",
-      "how": "suite kpi:k3 of the acceptance run; the store statement text is proven unchanged in T14ES09 against the plan commit's totals.ts",
+      "target": "not worse than on main (CHAIN.md) (no statement change without moneyCounts); a reading without a ready record index is not measured",
+      "how": "suite kpi:k3 of the acceptance run; the store statement text is proven unchanged in T14ES09 against main's totals.ts as last merged into the branch",
       "step": "T14ES13"
     },
     {
@@ -66,14 +66,14 @@
     {
       "id": "K6",
       "name": "Navigation and shell size",
-      "target": "not worse than at the plan commit; the shell loads no money query",
-      "how": "suite kpi:k6 of the acceptance run; pnpm kpi:k6 --gate and a comparison with the plan commit (at most +1.0 kB shell, +30 ms navigation p95) in T14ES11 and T14ES13",
+      "target": "not worse than on main (CHAIN.md); the shell loads no money query",
+      "how": "suite kpi:k6 of the acceptance run; pnpm kpi:k6 --gate and a comparison with autobuild/kpi.json of main as last merged into the branch (at most +1.0 kB shell, +30 ms navigation p95) in T14ES11 and T14ES13",
       "step": "T14ES13"
     },
     {
       "id": "K7",
       "name": "Saved configuration opens",
-      "target": "not worse than at the plan commit",
+      "target": "not worse than on main (CHAIN.md)",
       "how": "suite kpi:k7 of the acceptance run",
       "step": "T14ES13"
     },
@@ -1059,7 +1059,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A change to the record store's most performance-sensitive statement that must leave every statement text untouched without the option, proven against the plan commit's own totals.ts, plus a frozen clause with its record line: opus at high; the SQL-text comparison, the frozen store cases and the new tests run as checks (K3 itself is measured at acceptance), and an independent review examines design section 5 items 5 and 10 and the frozen change. The spec asked for a fable review; by owner order of 9 December 2026 no agent runs on fable, so it runs on opus at high (an agent that did not see the work) and the orchestrator writes its line in autobuild/FABLE_OWED.md.",
+      "why": "A change to the record store's most performance-sensitive statement that must leave every statement text untouched without the option, proven against main's own totals.ts as last merged into the branch (the plan commit predates main's thenBy and totals memory), plus a frozen clause with its record line: opus at high; the SQL-text comparison, the frozen store cases and the new tests run as checks (K3 itself is measured at acceptance), and an independent review examines design section 5 items 5 and 10 and the frozen change. The spec asked for a fable review; by owner order of 9 December 2026 no agent runs on fable, so it runs on opus at high (an agent that did not see the work) and the orchestrator writes its line in autobuild/FABLE_OWED.md.",
       "depends_on": [
         "T14ES01"
       ],
@@ -1072,7 +1072,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T14E\" | head -1); test -n \"$base\" || { echo \"no plan commit of T14E\"; exit 1; }; f=packages/records/src/store/totals.at-plan.ts; git show $base:packages/records/src/store/totals.ts > $f || exit 1; TOTALS_AT_PLAN=1 pnpm test packages/records/test/totals/sql-text.test.ts; rc=$?; rm -f $f; exit $rc",
+          "cmd": "m=$(git log -1 --first-parent --merges --format=%H); test -n \"$m\" || { echo \"no merge of main on the branch\"; exit 1; }; base=$(git rev-parse \"$m^2\") || exit 1; f=packages/records/src/store/totals.at-plan.ts; git show $base:packages/records/src/store/totals.ts > $f || exit 1; TOTALS_AT_PLAN=1 pnpm test packages/records/test/totals/sql-text.test.ts; rc=$?; rm -f $f; exit $rc",
           "timeout_s": 600
         },
         {
@@ -1081,7 +1081,7 @@
         },
         "grep -q 'moneyCounts' packages/records/src/contract.ts && grep -q 'moneyCounts' packages/records/test/totals/money-counts.test.ts && grep -q 'TOTALS_AT_PLAN' packages/records/test/totals/sql-text.test.ts && test ! -e packages/records/src/store/totals.at-plan.ts",
         "grep -q 'moneyCounts' docs/contracts/records.md && grep -E '^- CONTRACT [0-9-]+ \\| file: .?docs/contracts/records\\.md.? \\|.*\\| clause: [^|]*§6\\.7[^|]*\\| reason: .+\\| review: autobuild/reports/T14ES09\\.review\\.md *$' docs/DECISIONS.md >/dev/null || { echo 'no CONTRACT line for docs/contracts/records.md (T14ES09)'; exit 1; }",
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T14E\" | head -1); test -n \"$base\" || { echo \"no plan commit of T14E\"; exit 1; }; bad=$({ git diff --name-only $base -- docs/contracts ':(glob)packages/*/test/contract/**'; git ls-files --others --exclude-standard -- docs/contracts ':(glob)packages/*/test/contract/**'; } | sort -u | grep -v -E '^docs/contracts/tenancy\\.md$|^docs/contracts/records\\.md$'); test -z \"$bad\" || { echo \"frozen files changed: $bad\"; exit 1; }"
+        "m=$(git log -1 --first-parent --merges --format=%H); test -n \"$m\" || { echo \"no merge of main on the branch\"; exit 1; }; base=$(git rev-parse \"$m^2\") || exit 1; bad=$({ git diff --name-only $base -- docs/contracts ':(glob)packages/*/test/contract/**'; git ls-files --others --exclude-standard -- docs/contracts ':(glob)packages/*/test/contract/**'; } | sort -u | grep -v -E '^docs/contracts/tenancy\\.md$|^docs/contracts/records\\.md$'); test -z \"$bad\" || { echo \"frozen files changed: $bad\"; exit 1; }"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -1310,7 +1310,7 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "An optional runtime member with a fallback written out in design 4.4, two cached queries with feature gating and invalidation, and a one-line digits change: precise client plumbing, so sonnet at high; the frozen hook test, the new tests, a no-UI-files check, K6 and its comparison with the plan commit run as checks, and an opus review at high checks the fallback, the gating and that nothing visible was built.",
+      "why": "An optional runtime member with a fallback written out in design 4.4, two cached queries with feature gating and invalidation, and a one-line digits change: precise client plumbing, so sonnet at high; the frozen hook test, the new tests, a no-UI-files check, K6 and its comparison with main as last merged (CHAIN.md: not worse than on main) run as checks, and an opus review at high checks the fallback, the gating and that nothing visible was built.",
       "depends_on": [
         "T14ES08",
         "T14ES10"
@@ -1328,12 +1328,12 @@
           "timeout_s": 600
         },
         "grep -q 'currencyDigits' packages/blocks/src/fields/format.ts && grep -qE 'export (function|const) useMoney' packages/blocks/src/hooks.ts && grep -q 'MoneyState' packages/blocks/src/hooks.ts && grep -q '\"@erp/money\"' packages/blocks/package.json && grep -q 'convert' packages/blocks/src/contract.ts",
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T14E\" | head -1); test -n \"$base\" || { echo \"no plan commit of T14E\"; exit 1; }; bad=$({ git diff --name-only $base -- apps e2e packages/blocks/src/blocks packages/blocks/src/fields/FieldInput.tsx packages/i18n/locales; git ls-files --others --exclude-standard -- apps e2e packages/blocks/src/blocks packages/blocks/src/fields/FieldInput.tsx packages/i18n/locales; } | sort -u); test -z \"$bad\" || { echo \"UI files changed (deferred, rule 16): $bad\"; exit 1; }",
+        "m=$(git log -1 --first-parent --merges --format=%H); test -n \"$m\" || { echo \"no merge of main on the branch\"; exit 1; }; base=$(git rev-parse \"$m^2\") || exit 1; bad=$({ git diff --name-only $base -- apps e2e packages/blocks/src/blocks packages/blocks/src/fields/FieldInput.tsx packages/i18n/locales; git ls-files --others --exclude-standard -- apps e2e packages/blocks/src/blocks packages/blocks/src/fields/FieldInput.tsx packages/i18n/locales; } | sort -u); test -z \"$bad\" || { echo \"UI files changed (deferred, rule 16): $bad\"; exit 1; }",
         {
           "cmd": "K6_STEP=T14ES11 pnpm kpi:k6 --gate",
           "timeout_s": 1800
         },
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T14E\" | head -1); test -n \"$base\" || { echo \"no plan commit of T14E\"; exit 1; }; node -e \"const {execSync}=require('child_process');const now=require('./autobuild/kpi.json').K6;const start=JSON.parse(execSync('git show '+process.argv[1]+':autobuild/kpi.json').toString()).K6;const fs=require('fs');const ok=fs.readFileSync('docs/DECISIONS.md','utf8').split('\\n').some(l=>l.startsWith('- T14ES11: K6'));const a=now&&now.value,b=start&&start.value;if(!a||!b){console.error('no K6 reading now or at the plan commit');process.exit(1)}const bad=[];if(a.shellKb>b.shellKb+1.0)bad.push('shell '+a.shellKb+' kB > '+b.shellKb+' + 1.0');if(a.navP95Ms>b.navP95Ms+30)bad.push('navigation p95 '+a.navP95Ms+' ms > '+b.navP95Ms+' + 30');if(bad.length&&!ok){console.error(bad.join('; ')+' and no \\'- T14ES11: K6\\' line in docs/DECISIONS.md');process.exit(1)}\" \"$base\""
+        "m=$(git log -1 --first-parent --merges --format=%H); test -n \"$m\" || { echo \"no merge of main on the branch\"; exit 1; }; base=$(git rev-parse \"$m^2\") || exit 1; node -e \"const {execSync}=require('child_process');const now=require('./autobuild/kpi.json').K6;const start=JSON.parse(execSync('git show '+process.argv[1]+':autobuild/kpi.json').toString()).K6;const fs=require('fs');const ok=fs.readFileSync('docs/DECISIONS.md','utf8').split('\\n').some(l=>l.startsWith('- T14ES11: K6'));const a=now&&now.value,b=start&&start.value;if(!a||!b){console.error('no K6 reading now or in main as last merged');process.exit(1)}const bad=[];if(a.shellKb>b.shellKb+1.0)bad.push('shell '+a.shellKb+' kB > '+b.shellKb+' + 1.0');if(a.navP95Ms>b.navP95Ms+30)bad.push('navigation p95 '+a.navP95Ms+' ms > '+b.navP95Ms+' + 30');if(bad.length&&!ok){console.error(bad.join('; ')+' and no \\'- T14ES11: K6\\' line in docs/DECISIONS.md');process.exit(1)}\" \"$base\""
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -1463,8 +1463,8 @@
           "cmd": "pnpm db:migrate && pnpm db:migrate --target test && pnpm check:migrations",
           "timeout_s": 600
         },
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T14E\" | head -1); test -n \"$base\" || { echo \"no plan commit of T14E\"; exit 1; }; bad=$({ git diff --name-only $base -- packages/db/migrations; git ls-files --others --exclude-standard -- packages/db/migrations; } | sort -u | grep -v -E '/tenant/141[0-4]_money_[a-z0-9_]+\\.sql$'); test -z \"$bad\" || { echo \"migrations outside 1410-1414: $bad\"; exit 1; }",
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T14E\" | head -1); test -n \"$base\" || { echo \"no plan commit of T14E\"; exit 1; }; bad=$({ git diff --name-only $base -- docs/contracts ':(glob)packages/*/test/contract/**'; git ls-files --others --exclude-standard -- docs/contracts ':(glob)packages/*/test/contract/**'; } | sort -u | grep -v -E '^docs/contracts/tenancy\\.md$|^docs/contracts/records\\.md$'); test -z \"$bad\" || { echo \"frozen files changed: $bad\"; exit 1; }",
+        "m=$(git log -1 --first-parent --merges --format=%H); test -n \"$m\" || { echo \"no merge of main on the branch\"; exit 1; }; base=$(git rev-parse \"$m^2\") || exit 1; bad=$({ git diff --name-only $base -- packages/db/migrations; git ls-files --others --exclude-standard -- packages/db/migrations; } | sort -u | grep -v -E '/tenant/141[0-4]_money_[a-z0-9_]+\\.sql$'); test -z \"$bad\" || { echo \"migrations outside 1410-1414: $bad\"; exit 1; }",
+        "m=$(git log -1 --first-parent --merges --format=%H); test -n \"$m\" || { echo \"no merge of main on the branch\"; exit 1; }; base=$(git rev-parse \"$m^2\") || exit 1; bad=$({ git diff --name-only $base -- docs/contracts ':(glob)packages/*/test/contract/**'; git ls-files --others --exclude-standard -- docs/contracts ':(glob)packages/*/test/contract/**'; } | sort -u | grep -v -E '^docs/contracts/tenancy\\.md$|^docs/contracts/records\\.md$'); test -z \"$bad\" || { echo \"frozen files changed: $bad\"; exit 1; }",
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 1500
@@ -1593,8 +1593,8 @@
           "cmd": "K3_STEP=T14ES13 pnpm accept:run --only kpi:k3,kpi:k7",
           "timeout_s": 3600
         },
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T14E\" | head -1); test -n \"$base\" || { echo \"no plan commit of T14E\"; exit 1; }; node -e \"const {execSync}=require('child_process');const now=require('./autobuild/kpi.json');const start=JSON.parse(execSync('git show '+process.argv[1]+':autobuild/kpi.json').toString());const e=require('./docs/acceptance/suites.json');const list=Array.isArray(e)?e:(e.suites||e.readings||[]);const bad=[];for(const k of ['K3','K5','K6','K7'])if(start[k]&&start[k].pass===true&&!(now[k]&&now[k].pass===true))bad.push(k+' passed at the start and does not now');for(const id of ['verify','test:e2e','test:a11y','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k3','kpi:k4','kpi:k5','kpi:k6','kpi:k7']){const x=list.find(y=>y.id===id);if(!x||!(Date.now()-Date.parse(x.at)<8*3600000)||x.result!=='pass')bad.push(id+' has no fresh pass')}if(bad.length){console.error(bad.join(', '));process.exit(1)}\" \"$base\"",
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T14E\" | head -1); test -n \"$base\" || { echo \"no plan commit of T14E\"; exit 1; }; node -e \"const {execSync}=require('child_process');const now=require('./autobuild/kpi.json').K6;const start=JSON.parse(execSync('git show '+process.argv[1]+':autobuild/kpi.json').toString()).K6;const fs=require('fs');const ok=fs.readFileSync('docs/DECISIONS.md','utf8').split('\\n').some(l=>l.startsWith('- T14ES11: K6'));const a=now&&now.value,b=start&&start.value;if(!a||!b){console.error('no K6 reading now or at the plan commit');process.exit(1)}const bad=[];if(a.shellKb>b.shellKb+1.0)bad.push('shell '+a.shellKb+' kB > '+b.shellKb+' + 1.0');if(a.navP95Ms>b.navP95Ms+30)bad.push('navigation p95 '+a.navP95Ms+' ms > '+b.navP95Ms+' + 30');if(bad.length&&!ok){console.error(bad.join('; ')+' and no \\'- T14ES11: K6\\' line in docs/DECISIONS.md');process.exit(1)}\" \"$base\"",
+        "m=$(git log -1 --first-parent --merges --format=%H); test -n \"$m\" || { echo \"no merge of main on the branch\"; exit 1; }; base=$(git rev-parse \"$m^2\") || exit 1; node -e \"const {execSync}=require('child_process');const now=require('./autobuild/kpi.json');const start=JSON.parse(execSync('git show '+process.argv[1]+':autobuild/kpi.json').toString());const e=require('./docs/acceptance/suites.json');const list=Array.isArray(e)?e:(e.suites||e.readings||[]);const bad=[];for(const k of ['K3','K5','K6','K7'])if(start[k]&&start[k].pass===true&&!(now[k]&&now[k].pass===true))bad.push(k+' passed at the start and does not now');for(const id of ['verify','test:e2e','test:a11y','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k3','kpi:k4','kpi:k5','kpi:k6','kpi:k7']){const x=list.find(y=>y.id===id);if(!x||!(Date.now()-Date.parse(x.at)<8*3600000)||x.result!=='pass')bad.push(id+' has no fresh pass')}if(bad.length){console.error(bad.join(', '));process.exit(1)}\" \"$base\"",
+        "m=$(git log -1 --first-parent --merges --format=%H); test -n \"$m\" || { echo \"no merge of main on the branch\"; exit 1; }; base=$(git rev-parse \"$m^2\") || exit 1; node -e \"const {execSync}=require('child_process');const now=require('./autobuild/kpi.json').K6;const start=JSON.parse(execSync('git show '+process.argv[1]+':autobuild/kpi.json').toString()).K6;const fs=require('fs');const ok=fs.readFileSync('docs/DECISIONS.md','utf8').split('\\n').some(l=>l.startsWith('- T14ES11: K6'));const a=now&&now.value,b=start&&start.value;if(!a||!b){console.error('no K6 reading now or in main as last merged');process.exit(1)}const bad=[];if(a.shellKb>b.shellKb+1.0)bad.push('shell '+a.shellKb+' kB > '+b.shellKb+' + 1.0');if(a.navP95Ms>b.navP95Ms+30)bad.push('navigation p95 '+a.navP95Ms+' ms > '+b.navP95Ms+' + 30');if(bad.length&&!ok){console.error(bad.join('; ')+' and no \\'- T14ES11: K6\\' line in docs/DECISIONS.md');process.exit(1)}\" \"$base\"",
         "node tools/accept/run.mjs --floor && node tools/accept/run.mjs --check",
         "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4 --pass K5 --pass K6 --pass K7",
         "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
@@ -1694,7 +1694,7 @@
       ],
       "checks": [
         "node tools/checks/report.mjs && node tools/checks/report.mjs --extras && node tools/checks/findings.mjs --schema",
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T14E\" | head -1); test -n \"$base\" || { echo \"no plan commit of T14E\"; exit 1; }; node -e \"const {execSync}=require('child_process');const out=execSync('git diff -U0 '+process.argv[1]+' -- docs/ARCHITECTURE.md docs/RUNBOOK.md docs/HOWTO.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/HUMAN_TODO.md').toString();const ids=new Set(require('./docs/acceptance/suites.json').map?.(x=>x.id)||[]);let file='',bad=[];for(const l of out.split('\\\\n')){if(l.startsWith('+++ ')||l.startsWith('diff '))continue;if(l.startsWith('--- ')){file=l.slice(6);continue}if(!l.startsWith('-'))continue;const m=/^-\\\\|\\\\s*([^|]+?)\\\\s*\\\\|/.exec(l);const id=m&&m[1].replace(/\\\\x60/g,'');if(file==='docs/BUILD_REPORT.md'&&id&&(ids.has(id)||/^K[A-Z]?\\\\d+$/.test(id)||/^R\\\\d+$/.test(id)))continue;bad.push(file+': '+l)}if(bad.length){console.error('removed or changed lines:\\\\n'+bad.join('\\\\n'));process.exit(1)}\" \"$base\"",
+        "m=$(git log -1 --first-parent --merges --format=%H); test -n \"$m\" || { echo \"no merge of main on the branch\"; exit 1; }; base=$(git rev-parse \"$m^2\") || exit 1; node -e \"const {execSync}=require('child_process');const out=execSync('git diff -U0 '+process.argv[1]+' -- docs/ARCHITECTURE.md docs/RUNBOOK.md docs/HOWTO.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/HUMAN_TODO.md').toString();const ids=new Set(require('./docs/acceptance/suites.json').map?.(x=>x.id)||[]);let file='',bad=[];for(const l of out.split('\\\\n')){if(l.startsWith('+++ ')||l.startsWith('diff '))continue;if(l.startsWith('--- ')){file=l.slice(6);continue}if(!l.startsWith('-'))continue;const m=/^-\\\\|\\\\s*([^|]+?)\\\\s*\\\\|/.exec(l);const id=m&&m[1].replace(/\\\\x60/g,'');if(file==='docs/BUILD_REPORT.md'&&id&&(ids.has(id)||/^K[A-Z]?\\\\d+$/.test(id)||/^R\\\\d+$/.test(id)))continue;bad.push(file+': '+l)}if(bad.length){console.error('removed or changed lines:\\\\n'+bad.join('\\\\n'));process.exit(1)}\" \"$base\"",
         "for w in tenant.legal_entities tenant.currencies tenant.exchange_rates 1415_money_default_entity @erp/records/entities ensureDefaultEntity rateSourceFor pickRate moneyCounts convertedTotals money.context money.entities money.currencies money.rates.table useMoney MoneyState currencyDigits UI_DEFERRED; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE lacks $w\"; exit 1; }; done",
         "grep -q '1415_money_default_entity' docs/RUNBOOK.md && grep -q 'pnpm db:online' docs/RUNBOOK.md && grep -q 'tools/money/default-entities.ts --tenant' docs/RUNBOOK.md && grep -q 'rateSourceFor' docs/HOWTO.md",
         "grep -q '^## Final build, track T14E' docs/BUILD_REPORT.md && grep -q '^## Final build, track T14E' docs/DECISIONS.md && test \"$(grep -c '(from T14E)' docs/HUMAN_TODO.md)\" -ge 3 && grep -q '^- T14ES14:.*BLOCKS' docs/DECISIONS.md",
