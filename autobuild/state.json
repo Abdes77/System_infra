@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-09T14:14:38Z",
-  "runner": "016VpDmnY7HbEPdQmpaCH7M4",
-  "lean": true,
+  "runner": "01Mqro967382VoTuHUdQwP4f",
+  "lean": false,
   "current": {
     "id": "T15VS08",
     "phase": "build",
     "attempt": 1,
     "base": "584363fec20be1559edfefa09bf95a94ed3645bc",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-09T21:35:31Z"
   },
   "steps": {
@@ -108,7 +108,8 @@
     "T15VS09",
     "T15VS10"
   ],
-  "watchdog": "trig_018k6c79qe5xYNbdd9x93XNK",
+  "watchdog": null,
   "runner_started_at": "2026-12-09T14:14:44Z",
-  "reason": "owner paused accounting"
+  "reason": "owner paused accounting",
+  "taken_over_at": "2026-12-20T22:20:35Z"
 }
