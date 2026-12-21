@@ -141,5 +141,17 @@ check-in it created itself).
   tests and missed this `spawn` one). T16V was asked to pass `SPAWN_TIMEOUT` to that test on
   its branch and push; pull request 88 is merged when both checks are green on the new head.
   The test's own 45 s limit and its expectations stay.
+- 21 December 2026, 09:14 UTC: T16V pushed the repair (head a9212b0d). `e2e` is green on it;
+  `verify` failed again, on two other tests T16V does not touch, each at vitest's 5 s limit:
+  `packages/records/test/scope-index-review/implies.test.ts` "over 4,000 generated rules"
+  (5.1 s) and `packages/server/test/isolation/print.test.ts` "T10A case 8 ... print.render"
+  (5.0 s). T16V's own tests ran after both and took 3 s in all. The same two tests took 2.6 s
+  and 2.9 s in main's green run of 19 December 17:15 UTC (test phase 1,208 s) and 4.4 s and
+  4.3 s in main's green run of 21:08 UTC (1,650 s); this run's test phase took 1,947 s. So the
+  cause is the speed of the GitHub runner a run lands on, not the pull request. docs/HOWTO.md
+  ("Keep pnpm verify under its limit") forbids a raised time limit, so nothing was raised. The
+  failed job was re-run once (run 50761698730, attempt 2), as chain B did for main on
+  19 December. Rule for chain C: one re-run of a failed job; a second red on tests the pull
+  request does not touch gets one comment on the pull request and no merge until a head is green.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
