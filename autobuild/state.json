@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "finished",
   "started_at": "2026-12-09T11:27:50Z",
   "runner": "01Mqro98JgfL8kDtVgL3SSt3",
   "lean": true,
@@ -181,5 +181,6 @@
     "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n… the records out of scope 954ms\n   ✓ statements and rows of a scoped read on table storage (3)\n     ✓ a scoped lookup finds its entries through the v_id index, as many whatever the records out of scope 701ms\n ✓ |node-isolated| packages/config/test/server/resolve-cache.test.ts (11 tests) 3467ms\n   ✓ the resolved-configuration cache (9)\n     ✓ entry 501 pushes out the least recently used 1802ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/schedule/calendly-connect.test.ts (13 tests) 3901ms\n   ✓ calendly connect (10)\n     ✓ claims the route before any call, subscribes with the URL and the key, writes one row 532ms\n     ✓ refuses a second connect with schedule_calendly_connected and calls nothing 320ms\n     ✓ another tenant's connection id is NOT_FOUND, and nothing is claimed or called 351ms\n   ✓ calendly disconnect (3)\n     ✓ deletes the subscription, releases the route and deletes the row 392ms\n     ✓ a transient failure of the delete changes nothing; a lasting one disconnects anyway 327ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/crm-template-reach.test.ts (5 tests) 4101ms\n   ✓ the quote, quote line and interaction as each role reaches them (5)\n     ✓ records.get, list, totals and search give the viewer no money field of quote or quote_line 1101ms",
     "log": "autobuild/logs/T14ES14a.build.4.log",
     "at": "2026-12-21T19:47:51Z"
-  }
+  },
+  "finished_at": "2026-12-21T21:03:21Z"
 }
