@@ -100,7 +100,7 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 | TADK | Kernel and spending guard (`@erp/ads`) | merged only | prepared |
 | TADN | Signals (`@erp/ads-signals`) | merged only | running since 21 December 2026, `session_01LiNex2UYkiYGWBn1cqxMM9`, branch `claude/final-build-tadn` |
 | TADW | Ad text: rules, checker, AI task `ads.text` | merged only | running since 21 December 2026, `session_01LiNewzqJ7G1wHSipk44WoT`, branch `claude/final-build-tadw` |
-| TADH | The door: sign-in dialects, manager credentials, transport, pacing | merged only | prepared |
+| TADH | The door: sign-in dialects, manager credentials, transport, pacing | merged only | running since 21 December 2026, `session_01LiNex3Woxi9Zt6PJfe3G2D`, branch `claude/final-build-tadh` |
 | TADY | The money: ledger, prepaid charges, renewals, refunds | merged only | running since 21 December 2026, `session_01LiNex15go1CQAPNbHyPUEa`, branch `claude/final-build-tady` |
 | TADG | Wire: Google Ads | merged only | running since 21 December 2026, `session_01LiNex2pyKuECfmqtrWKvp9`, branch `claude/final-build-tadg` |
 | TADF | Wire: Meta | merged only | running since 21 December 2026, `session_01LiNewyb5KSy22DdJd25ANu`, branch `claude/final-build-tadf` |

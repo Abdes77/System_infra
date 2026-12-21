@@ -1105,6 +1105,19 @@ specs read.
     lead, which 4.2 forbids, so it is refused and section 3's "inside Performance Max" does not
     hold today. `setAccountCap` and `closeAccount` refuse; the cap works through invoicing only.
     A page of figures can reach 8 MiB, not 1 MiB.
+20. **The money rules of 4.2, 4.3 and 4.6 let limits be passed, and the kernel's spec wins where
+    they differ** (`autobuild/specs/TADK/SPEC.md`, Q41.110 to Q41.125 and "Decisions taken by
+    default" 1 to 6). The spec's writer ran a day-by-day model of one item against a greedy
+    platform: with this design's text 34 to 44 % of histories passed the worst case at Google,
+    Microsoft, Amazon and LinkedIn; with the spec's rules none did. What changes: a **lowered**
+    budget at Google or Microsoft starts the month's allowance anew, so it is judged like a raise
+    when the worst case grows (a pause always passes); `since` follows budget changes only, never
+    status changes; LinkedIn has no weekly limit once a campaign has an end day, so it counts
+    twice its budget every day and its daily budgets are about half of the others'; Amazon after
+    a budget change has the day rule only; a pause works after `effectMinutes` (up to 60), not 30;
+    the funds share that sets the watchdog's interval is this month's. Three exports are added to
+    14.5 without changing a shape: `itemAfter`, `largestBudget`, `planVersionProblems`. The model
+    was a sketch of one item; KAD1 is the proof.
 
 ## 12. Screens for later
 

@@ -312,3 +312,14 @@ Written by the chain session as each spec writer reported (21 December 2026). Th
 - TADF2: Meta's lead-form operations go through `sendWireAsPage`. TADT2: creating an ad at TikTok costs 2 in the pacing.
 - A second `401` comes back as `answered`: the wire's `parse` decides. TikTok sends `code` and `auth_code` together; the dialect decides. PKCE is off for Meta and LinkedIn.
 - The two staff permissions and the grant to `support` are the same lines in TADH (migration 4101) and TADY (4106); the labels of whichever merges first stand.
+
+### From TADK (the kernel and the spending guard)
+
+- **The kernel's spec wins over design 4.2, 4.3 and 4.6 where they differ** (design section 11 point 20): a lowered budget at Google or Microsoft is judged like a raise when the worst case grows; `since` follows budget changes only; LinkedIn counts twice its budget every day once a campaign has an end day; Amazon after a budget change has the day rule only; a pause works after `effectMinutes`; the watchdog's funds share is per month.
+- Exports added to 14.5, no shape changed: `itemAfter`, `largestBudget`, `planVersionProblems`.
+- TADS, state: `GuardItem.id` is the campaign's id, also at LinkedIn; `days` and `since` are kept with `itemAfter` only; `days` include changes in flight from the day they were sent; `from` starts no later than the week that holds the 1st of the month; LinkedIn accounts use the zone `UTC`.
+- TADS, calls: sets `figuresReadAt` only after a complete read; passes the higher of this and next month's rate; lists ads, ad groups and keywords being switched on as costless items; fills `objectId` before the claim; uses `largestBudget` when a cut or an end day is refused; lowers a budget to `largestBudget` when `next_month_cap` stops it from fitting.
+- `GuardInput` has no US dollar rate and no campaign kind: `below_minimum` is checked only where it can be; `checkPlan` does the rest.
+- Bindings: `set_end_day` is one change per campaign, looped over ad groups where needed; partly applied counts as in flight. Google joins the Performance Max ad group and ad. Microsoft's places are read back before any start.
+- `checkPlan` agrees with the refusals of the five wire specs; `sales` at Meta and TikTok gives a warning. TADY counts months in UTC, the guard in each account's zone.
+- Shared catalog lines, identical in every track: `fast-check` 5.0.1, `get-east-asian-width` 1.7.0.
