@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-20T22:17:39Z",
+  "runner": "01Mqro971MqhCLrdtRk62Cnb",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T15JS01": {
+      "status": "todo",
+      "attempts": 4,
+      "rescued": true
+    },
+    "T15JS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T02:21:59Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15JS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T03:03:43Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15JS04": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-21T04:06:25Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15JS05": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-21T05:58:14Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15JS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T06:25:47Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T15JS07": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-21T08:02:46Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
+    },
+    "T15JS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T08:08:42Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T15JS01a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-21T01:37:12Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "T15JS01a",
+    "T15JS02",
+    "T15JS03",
+    "T15JS04",
+    "T15JS05",
+    "T15JS06",
+    "T15JS07",
+    "T15JS08"
+  ],
+  "watchdog": "trig_01ENCsundRvhuwkREXWr6CQ2",
+  "runner_started_at": "2026-12-20T22:17:48Z",
+  "finished_at": "2026-12-21T08:08:48Z"
+}
