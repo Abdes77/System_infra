@@ -26,14 +26,14 @@
       "name": "Tax-provider adapter: shared cases on both drivers, no secret or address in logs",
       "target": "100 % of shared cases on both drivers; 0 secrets or addresses in logs",
       "how": "pnpm test packages/server/test/adapters/tax-provider.test.ts packages/server/test/adapters/tax-provider-stripe.test.ts, counted per driver by node autobuild/steps/t15p-cases.mjs ktp1 (written to autobuild/kpi.json)",
-      "step": "T15PS07"
+      "step": "T15PS07a"
     },
     {
       "id": "K1",
       "name": "Isolation leaks",
       "target": "0 (no tenant data; the account id is passed by the caller)",
       "how": "pnpm accept:run --only verify,check:selftest,kpi:k1 --strict (pnpm kpi:k1)",
-      "step": "T15PS07"
+      "step": "T15PS07a"
     }
   ],
   "milestones": [
@@ -662,13 +662,13 @@
       "skip_verify": true
     },
     {
-      "id": "T15PS07",
+      "id": "T15PS07a",
       "title": "Acceptance run of track T15P",
       "milestone": "M3",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Runs the acceptance commands and writes the KTP1 reading and the KPI log rows; every code path is protected so nothing can be repaired or weakened here, the accept:run suite already runs pnpm verify (so the gate's own verify is skipped), and the gate re-runs the strict suites, the case script, the browser suite and the review checks, so sonnet at medium without a review.",
+      "why": "Runs the acceptance commands and writes the KTP1 reading and the KPI log rows; every code path is protected so nothing can be repaired or weakened here, the accept:run suite already runs pnpm verify (so the gate's own verify is skipped), and the gate re-runs the strict suites, the case script, the browser suite and the review checks, so sonnet at medium without a review. Corrected to T15PS07a before its first agent ran (21 December 2026): accept:run runs pnpm verify under its own fixed 1,000 s limit, which this container exceeds on time only; the whole suite runs here in the two shards instead (docs/DECISIONS.md, T15P verify time) and the full pnpm verify runs again at closing.",
       "depends_on": [
         "T15PS01a",
         "T15PS02",
@@ -687,8 +687,28 @@
       "skip_verify": true,
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only verify,check:selftest,kpi:k1 --strict",
-          "timeout_s": 2400
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only check:selftest,kpi:k1 --strict",
+          "timeout_s": 1200
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/adapters/tax-provider.test.ts packages/server/test/adapters/tax-provider-stripe.test.ts",
@@ -767,7 +787,7 @@
       "effort": "medium",
       "why": "Added sections and lines whose facts come from the code, the step reports and the acceptance readings named in the brief; the checks prove nothing was removed and every name is present, and an opus review at medium compares the text with the code (a stronger reviewer than the builder).",
       "depends_on": [
-        "T15PS07"
+        "T15PS07a"
       ],
       "covers": [
         "Q15.125"

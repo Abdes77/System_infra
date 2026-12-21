@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "1956 cases, 0 failed; tenant tables covered 84 of 84; tenant procedures covered 180 of 180; tenant jobs covered 43 of 43"
+    "detail": "2296 cases, 0 failed; tenant tables covered 91 of 91; tenant procedures covered 204 of 204; tenant jobs covered 46 of 46"
   },
   "K2": {
     "value": 100,
@@ -181,5 +181,18 @@
     "target": "200 tenants, 50 sweeps, worker killed 5 times: each notice claimed and mailed once, 0 for the past, 0 unsent",
     "pass": true,
     "detail": "200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 9389 (9 sent, 3 open), 9447 (11 sent, 4 open), 9493 (8 sent, 8 open), 9533 (20 sent, 4 open), 9579 (8 sent, 4 open); 176 notices claimed and 176 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 0 recipients without their mail, 0 mails for notices before the migration (98 notices), 0 left unsent, 0 mails of no claimed notice; card-less trial signup 0.13 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside"
+  },
+  "KTP1": {
+    "value": {
+      "cases": 17,
+      "fake": 17,
+      "stripe_tax": 17,
+      "driverTests": 113,
+      "failed": 0,
+      "leakTest": "passed"
+    },
+    "target": "100 % of shared cases on both drivers; 0 secrets or addresses in logs",
+    "pass": true,
+    "detail": "fake 17 cases, stripe_tax 17 cases, 113 driver tests, all passed (packages/server/test/adapters/tax-provider.test.ts, packages/server/test/adapters/tax-provider-stripe.test.ts); the leak test \"leak: the key nowhere, the address only in the request body, the account only in its header\" passed"
   }
 }
