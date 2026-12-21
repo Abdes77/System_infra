@@ -126,3 +126,20 @@ export {
   scanFile,
 } from './scan.ts';
 export { scrubError, scrubSecrets } from './scrub.ts';
+export {
+  normalizeTaxRate,
+  reversedLineTax,
+  TAX_MAX_LINES,
+  type TaxBreakdownEntry,
+  type TaxCalcAnswer,
+  type TaxCalcLine,
+  type TaxCalcRequest,
+  type TaxProvider,
+  type TaxProviderFailure,
+  type TaxTransactionAnswer,
+  taxAccountProblem,
+  taxProviderChoice,
+  taxRecordProblem,
+  taxRequestProblem,
+  taxReverseProblem,
+} from './tax-provider.ts';
