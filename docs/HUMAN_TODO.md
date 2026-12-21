@@ -1038,8 +1038,10 @@ From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes
 12.TIMP-5 **The vendors' documentation sites cannot be reached from the build machines.** Before a connection is switched on, someone who can open them checks what its note marks as not read at the source, or the live check of 12.TIMP-3 proves it.
    - Confirm: the open points of the vendor's note are ticked or corrected.
 12.TIMP-6 (Claude, before `intake.files` is switched on for customers) **Check the files of an import once with a real export bundle** (12.TIMP-2) and the live scanner (item 2.13); for each connected platform, download one file with the test account.
-
-12.TIMP-7 (Claude, with a test account of 12.TIMP-3, before `intake.changes` is switched on for customers) **Try the keep-in-step path once for real**: start fetching changes, change a record on both sides, delete one at the vendor, then cut over and look in the vendor's settings that the access is gone.
-
-12.TIMP-8 (**owner, with the privacy notice**) **Add two sentences for the import**: column names, never contents, may be shared as a learned profile if an administrator allows it; and a trial period reads the old system on a schedule. The other lines for the notice are in `docs/design/part-40.md`, section 11.
    - Confirm: the files are on the right records, and the platform's file came from a host its code names.
+12.TIMP-7 (Claude, with a test account of 12.TIMP-3, before `intake.changes` is switched on for customers) **Try the keep-in-step path once for real**: start fetching changes, change a record on both sides, delete one at the vendor, then cut over and look in the vendor's settings that the access is gone.
+   - Confirm: no value typed here was lost, and the vendor's settings no longer list the access.
+12.TIMP-8 (**owner, with the privacy notice**) **Add two sentences for the import**: column names, never contents, may be shared as a learned profile if an administrator allows it; and a trial period reads the old system on a schedule. The other lines for the notice are in `docs/design/part-40.md`, section 11.
+   - Confirm: both sentences are in the published notice.
+12.TIMP-9 (**owner**) **Decide how hostile documents are read** (question D12 of `docs/OPEN_QUESTIONS.md`): allow one named file to start a separate process, run a separate small service, or leave documents and photos out for now. Imports from files and from connected platforms do not wait for this.
+   - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`. Until then `intake.documents` stays off.

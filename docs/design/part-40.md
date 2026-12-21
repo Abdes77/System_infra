@@ -550,6 +550,9 @@ in `docs/HUMAN_TODO.md`, "Part 40"):
   Airtable, Notion and monday.com reportedly limit use by a competing product or want a partner
   programme. Nobody has read them in full; a lawyer should before any of these connections is
   switched on (sources design, 7.1). Imports from files are not affected.
+- How hostile documents are read (question D12 of `docs/OPEN_QUESTIONS.md`): in a process of their own,
+  which two security checks forbid today, in a separate service, or not at all for now. Until the
+  answer, documents and photos stay off; files and connected platforms do not wait.
 - One real export of each system, in English and in Swedish, to confirm the column names.
 - A developer app at each vendor, with its client id and secret (`OAUTH_<VENDOR>_CLIENT_ID`,
   `_SECRET`) and the one redirect address, and a test account with sample data. For the eight vendors

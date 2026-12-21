@@ -123,6 +123,10 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   the master of `documents.sends`.
 - 21 December 2026 (one turn of the AI a call): a hosted function ends after 30 s, so a model turn of
   the mapping has at most 20 s and the caller asks again for the tables that are left (TIMPA, Q40.64).
+- 21 December 2026 (the reading process): TIMPU1 changes no security check; the reading process waits
+  for the owner (question D12 of `docs/OPEN_QUESTIONS.md`). TIMPU1 builds everything else and keeps
+  `packages/intake-docs/src/process/host.ts` and the two check lines as a last step that waits; until
+  the answer, documents and pictures do not go live.
 
 ## Where chain D is
 
