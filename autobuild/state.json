@@ -3,11 +3,66 @@
   "status": "running",
   "started_at": "2026-12-20T22:28:35Z",
   "runner": "01Mqro96ybBgnXV7xn7Xji7U",
-  "lean": false,
+  "lean": true,
   "current": null,
-  "steps": {},
+  "steps": {
+    "T18PS01": {
+      "status": "todo",
+      "attempts": 4,
+      "rescued": true
+    },
+    "T18PS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T18PS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T18PS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T18PS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T18PS06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T18PS07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T18PS08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T18PS09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T18PS10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T18PS11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T18PS12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T18PS01a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    }
+  },
   "known": [
-    "T18PS01",
+    "T18PS01a",
     "T18PS02",
     "T18PS03",
     "T18PS04",
@@ -21,5 +76,13 @@
     "T18PS12"
   ],
   "watchdog": "trig_01LFx2ZgDpbGTdr6y9Fwy9ie",
-  "runner_started_at": "2026-12-20T22:28:45Z"
+  "runner_started_at": "2026-12-20T22:28:45Z",
+  "last_failure": {
+    "id": "T18PS01",
+    "phase": "build",
+    "attempt": 4,
+    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…ai-evals/test/checks.test.ts (17 tests) 13ms\n ✓ |node-isolated| packages/server/test/notifications/people.test.ts (14 tests) 24ms\n ✓ |node-isolated| tools/print/samples.test.ts (9 tests) 24ms\n ✓ |node-isolated| packages/permissions/test/contract/policy.test.ts (19 tests) 31ms\n ✓ |browser| packages/runtime/test/offline/overlay.test.ts (26 tests) 23ms\n ✓ |browser| packages/formula/test/decimal.test.ts (23 tests) 19ms\n ✓ |browser| packages/money/test/currencies.test.ts (7 tests) 25ms\n ✓ |browser| packages/einvoice/test/formats.test.ts (3 tests) 19ms\n ✓ |browser| packages/tax/test/edge.test.ts (63 tests) 34ms\n ✓ |browser| packages/builder/test/forms/expr-id-lists.test.ts (11 tests) 18ms\n ✓ |browser| packages/blocks/test/fields/print-id-lists.test.ts (7 tests) 16ms\n ✓ |browser| packages/runtime/test/offline/texts.test.ts (4 tests) 16ms\n ✓ |browser| packages/formula/test/expr.test.ts (25 tests) 20ms\n ✓ |browser| packages/formula/test/messages.test.ts (6 tests) 14ms\n ✓ |browser| packages/runtime/test/offline/connection.test.ts (18 tests) 21ms\n ✓ |browser| packages/print/test/blocks/totals.test.ts (5 tests) 16ms\n ✓ |browser| packages/builder/test/roles-editor/copy.test.ts (15 tests) 12ms\n ✓ |browser| packages/blocks/test/list/definition.test.ts (10 tests) 21ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/permissions/test/read-only.test.ts (5 tests) 13ms\n ✓ |browser| packages/workflow/test/template.test.ts (11 tests) 16ms",
+    "log": "autobuild/logs/T18PS01.build.4.log",
+    "at": "2026-12-21T01:13:48Z"
+  }
 }

@@ -85,14 +85,15 @@
   ],
   "steps": [
     {
-      "id": "T18PS01",
-      "title": "Package @erp/ledger: skeleton, shared types, layout and import rules",
+      "id": "T18PS01a",
+      "title": "Re-apply T18PS01 (closed for time only): package @erp/ledger skeleton, shared types, layout and import rules",
       "milestone": "M1",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Wiring a package exactly as @erp/tax was wired (same files, same two shared check files) with every edge proven by commands (layout, import rules per folder, package.json shape, frozen lock file, the imports test, the exact type lines), so sonnet at medium and no review: the commands prove it completely.",
+      "why": "Wiring a package exactly as @erp/tax was wired (same files, same two shared check files) with every edge proven by commands (layout, import rules per folder, package.json shape, frozen lock file, the imports test, the exact type lines), so sonnet at medium and no review: the commands prove it completely. Rescue: T18PS01 was built and its own checks passed, but its gate failed all four attempts only because `pnpm verify` ran past the 1,000 s limit (CHAIN_C.md difference 5, owner rule of 18 December 2026, as T12G); this step re-applies autobuild/failed/T18PS01.patch and the gate runs the checks plus typecheck, lint and check, with the builder's own full verify proven by its report line.",
       "depends_on": [],
+      "skip_verify": true,
       "covers": [
         "Q18.1"
       ],
@@ -105,7 +106,27 @@
         "pnpm install --frozen-lockfile",
         "test ! -e packages/ledger/test/contract && ! grep -rn 'export \\*' packages/ledger/src && test -f packages/ledger/src/types.ts && node -e \"import('./packages/ledger/src/index.ts')\"",
         "grep -qx 'export type LanguageMap = Record<string, string>;' packages/ledger/src/types.ts && grep -qx \"export type AccountKind = 'asset' | 'liability' | 'equity' | 'income' | 'expense';\" packages/ledger/src/types.ts && grep -qx \"export type Side = 'debit' | 'credit';\" packages/ledger/src/types.ts",
-        "node --input-type=module -e 'const fs = await import(\"node:fs\"); const t = fs.readFileSync(\"packages/ledger/src/index.ts\", \"utf8\").replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\").replace(/\\/\\/.*$/gm, \"\"); const got = new Set([...t.matchAll(/export\\s+type\\s*\\{([^}]*)\\}/g)].flatMap((x) => x[1].split(\",\").map((s) => s.trim().split(/\\s+as\\s+/).pop()).filter(Boolean))); const miss = [\"AccountKind\",\"LanguageMap\",\"Side\"].filter((n) => !got.has(n)); if (miss.length) { console.error(\"src/index.ts has no export type { ... } of: \" + miss.join(\", \")); process.exit(1); }'"
+        "node --input-type=module -e 'const fs = await import(\"node:fs\"); const t = fs.readFileSync(\"packages/ledger/src/index.ts\", \"utf8\").replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\").replace(/\\/\\/.*$/gm, \"\"); const got = new Set([...t.matchAll(/export\\s+type\\s*\\{([^}]*)\\}/g)].flatMap((x) => x[1].split(\",\").map((s) => s.trim().split(/\\s+as\\s+/).pop()).filter(Boolean))); const miss = [\"AccountKind\",\"LanguageMap\",\"Side\"].filter((n) => !got.has(n)); if (miss.length) { console.error(\"src/index.ts has no export type { ... } of: \" + miss.join(\", \")); process.exit(1); }'",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        }
       ],
       "protect": [
         "apps",
@@ -266,8 +287,9 @@
       "effort": "high",
       "why": "Tables and small functions whose every key, kind, section and issue code the brief fixes and a plan command compares exactly, so sonnet at high suffices; an opus review at medium checks the labels and the checkChart order the command samples only.",
       "depends_on": [
-        "T18PS01"
+        "T18PS01a"
       ],
+      "skip_verify": true,
       "covers": [
         "Q18.2",
         "Q18.3",
@@ -280,7 +302,27 @@
         "node --input-type=module -e 'const fs = await import(\"node:fs\"); const t = fs.readFileSync(\"packages/ledger/src/index.ts\", \"utf8\").replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\").replace(/\\/\\/.*$/gm, \"\"); const got = new Set([...t.matchAll(/export\\s+type\\s*\\{([^}]*)\\}/g)].flatMap((x) => x[1].split(\",\").map((s) => s.trim().split(/\\s+as\\s+/).pop()).filter(Boolean))); const miss = [\"ReportLine\",\"AccountRole\",\"ChartInput\",\"ChartIssue\"].filter((n) => !got.has(n)); if (miss.length) { console.error(\"src/index.ts has no export type { ... } of: \" + miss.join(\", \")); process.exit(1); }'",
         "test ! -e packages/ledger/test/contract && ! grep -rn 'export \\*' packages/ledger/src",
         "! grep -rnP \"from ['\\\"](\\.\\./)+src/(?!index\\.ts['\\\"])\" packages/ledger/test",
-        "git diff --quiet HEAD -- packages/ledger/package.json packages/ledger/tsconfig.json packages/ledger/src/types.ts packages/ledger/test/imports.test.ts || { echo \"files of earlier steps changed:\"; git diff --stat HEAD -- packages/ledger/package.json packages/ledger/tsconfig.json packages/ledger/src/types.ts packages/ledger/test/imports.test.ts; exit 1; }"
+        "git diff --quiet HEAD -- packages/ledger/package.json packages/ledger/tsconfig.json packages/ledger/src/types.ts packages/ledger/test/imports.test.ts || { echo \"files of earlier steps changed:\"; git diff --stat HEAD -- packages/ledger/package.json packages/ledger/tsconfig.json packages/ledger/src/types.ts packages/ledger/test/imports.test.ts; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        }
       ],
       "protect": [
         "apps",
@@ -360,9 +402,10 @@
       "effort": "high",
       "why": "Four pure functions with every code, path and merge key fixed in the brief, a spot command and a case table of at least 30 entries; the rule types and test helpers it adds are copied from the brief; an opus review at medium checks the case table is honest.",
       "depends_on": [
-        "T18PS01",
+        "T18PS01a",
         "T18PS02"
       ],
+      "skip_verify": true,
       "covers": [
         "Q18.4",
         "Q18.10"
@@ -376,7 +419,27 @@
         "grep -q 'export interface AccountMap' packages/ledger/src/rules/types.ts && grep -q 'export type RuleResult' packages/ledger/src/rules/types.ts && test -f packages/ledger/test/helpers/account-map.ts && test -f packages/ledger/test/helpers/random.ts",
         "node --input-type=module -e 'const fs = await import(\"node:fs\"); const t = fs.readFileSync(\"packages/ledger/src/index.ts\", \"utf8\").replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\").replace(/\\/\\/.*$/gm, \"\"); const got = new Set([...t.matchAll(/export\\s+type\\s*\\{([^}]*)\\}/g)].flatMap((x) => x[1].split(\",\").map((s) => s.trim().split(/\\s+as\\s+/).pop()).filter(Boolean))); const miss = [\"EntryLine\",\"EntryIssue\",\"EntryTotals\",\"AccountMap\",\"RuleIssue\",\"RuleResult\"].filter((n) => !got.has(n)); if (miss.length) { console.error(\"src/index.ts has no export type { ... } of: \" + miss.join(\", \")); process.exit(1); }'",
         "! grep -rnP \"from ['\\\"](\\.\\./)+src/(?!index\\.ts['\\\"])\" packages/ledger/test",
-        "git diff --quiet HEAD -- packages/ledger/package.json packages/ledger/tsconfig.json packages/ledger/src/types.ts packages/ledger/test/imports.test.ts packages/ledger/test/accounts.test.ts || { echo \"files of earlier steps changed:\"; git diff --stat HEAD -- packages/ledger/package.json packages/ledger/tsconfig.json packages/ledger/src/types.ts packages/ledger/test/imports.test.ts packages/ledger/test/accounts.test.ts; exit 1; }"
+        "git diff --quiet HEAD -- packages/ledger/package.json packages/ledger/tsconfig.json packages/ledger/src/types.ts packages/ledger/test/imports.test.ts packages/ledger/test/accounts.test.ts || { echo \"files of earlier steps changed:\"; git diff --stat HEAD -- packages/ledger/package.json packages/ledger/tsconfig.json packages/ledger/src/types.ts packages/ledger/test/imports.test.ts packages/ledger/test/accounts.test.ts; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        }
       ],
       "protect": [
         "apps",
@@ -459,6 +522,7 @@
       "depends_on": [
         "T18PS03"
       ],
+      "skip_verify": true,
       "covers": [
         "Q18.5",
         "Q18.10"
@@ -476,7 +540,27 @@
         "! grep -rnP \"from ['\\\"](\\.\\./)+src/(?!index\\.ts['\\\"])\" packages/ledger/test",
         "git diff --quiet HEAD -- packages/ledger/package.json packages/ledger/tsconfig.json packages/ledger/src/types.ts packages/ledger/test/imports.test.ts packages/ledger/test/accounts.test.ts packages/ledger/src/rules/types.ts packages/ledger/test/entry-cases.ts packages/ledger/test/entry.test.ts packages/ledger/test/helpers || { echo \"files of earlier steps changed:\"; git diff --stat HEAD -- packages/ledger/package.json packages/ledger/tsconfig.json packages/ledger/src/types.ts packages/ledger/test/imports.test.ts packages/ledger/test/accounts.test.ts packages/ledger/src/rules/types.ts packages/ledger/test/entry-cases.ts packages/ledger/test/entry.test.ts packages/ledger/test/helpers; exit 1; }",
         "node --input-type=module -e 'const m = await import(\"./packages/ledger/src/index.ts\"); const bad = []; const canon = (v) => JSON.stringify(v, (k, x) => x && typeof x === \"object\" && !Array.isArray(x) && !(x instanceof Uint8Array) ? Object.fromEntries(Object.entries(x).sort()) : x); const eq = (a, b, w) => { if (canon(a) !== canon(b)) bad.push(w + \": got \" + canon(a)); }; const thr = (f, w) => { try { f(); bad.push(w + \": no RangeError\"); } catch (e) { if (!(e instanceof RangeError)) bad.push(w + \": not a RangeError\"); } }; \nconst L = (accountId, debit, credit, x = {}) => ({accountId, debit, credit, ...x});\neq(m.checkEntry([]), [{path:\"lines\",code:\"no_lines\"}], \"no_lines\");\neq(m.checkEntry([L(\"a\",1,0),L(\"b\",0,1),L(\"c\",0,0)], {maxLines:2}), [{path:\"lines\",code:\"too_many_lines\"}], \"too_many_lines\");\neq(m.checkEntry(Array.from({length:1001}, () => L(\"a\",1,0))), [{path:\"lines\",code:\"too_many_lines\"}], \"too_many_lines default 1000\");\neq(m.checkEntry(Array.from({length:1000}, (_, i) => i % 2 ? L(\"a\",0,5) : L(\"b\",5,0))), [], \"1000 lines\");\neq(m.checkEntry([L(\"a\",0,0),L(\"b\",5,5),L(\"c\",-1,0),L(\"d\",0,1.5),L(\"e\",2**53,0),L(\"f\",0,Number.NaN)]), [{path:\"lines.0\",code:\"line_empty\"},{path:\"lines.1\",code:\"line_both_sides\"},{path:\"lines.2.debit\",code:\"line_negative\"},{path:\"lines.3.credit\",code:\"out_of_range\"},{path:\"lines.4.debit\",code:\"out_of_range\"},{path:\"lines.5.credit\",code:\"out_of_range\"}], \"line issues\");\neq(m.checkEntry([L(\"a\",100,0),L(\"b\",0,99)]), [{path:\"lines\",code:\"unbalanced\"}], \"unbalanced\");\neq(m.checkEntry([L(\"a\",100,0)]), [{path:\"lines\",code:\"unbalanced\"}], \"one line\");\neq(m.checkEntry([L(\"a\",Number.MAX_SAFE_INTEGER,0),L(\"b\",1,0),L(\"c\",0,Number.MAX_SAFE_INTEGER),L(\"d\",0,1)]), [{path:\"lines\",code:\"out_of_range\"}], \"total out of range\");\neq(m.checkEntry([L(\"a\",100,0),L(\"b\",0,60),L(\"c\",0,40)]), [], \"balanced\");\neq(m.entryTotals([L(\"a\",100,0),L(\"b\",0,60),L(\"c\",5,40)]), {debit:105,credit:100,difference:5}, \"entryTotals\");\nconst src = [L(\"a\",100,0,{description:\"x\",taxCode:\"S25\"}),L(\"b\",0,100,{partnerId:\"p\"})];\neq(m.reverseLines(src), [L(\"a\",0,100,{description:\"x\",taxCode:\"S25\"}),L(\"b\",100,0,{partnerId:\"p\"})], \"reverseLines\");\neq(src[0].debit, 100, \"reverseLines leaves its input unchanged\");\neq(m.mergeLines([L(\"r\",0,100,{taxCode:\"S25\",description:\"one\",amountCurrency:{amount:10,currency:\"EUR\"}}),L(\"x\",50,0),L(\"r\",0,30,{taxCode:\"S25\",description:\"two\"}),L(\"r\",0,7,{taxCode:\"S12\"}),L(\"x\",0,50),L(\"r\",0,5,{taxCode:\"S12\",costCenterId:\"cc\"}),L(\"r\",0,9,{taxCode:\"S12\",partnerId:\"p\"}),L(\"y\",3,0,{amountCurrency:{amount:1,currency:\"EUR\"}})]), [L(\"r\",0,130,{taxCode:\"S25\",description:\"one\"}),L(\"r\",0,7,{taxCode:\"S12\"}),L(\"r\",0,5,{taxCode:\"S12\",costCenterId:\"cc\"}),L(\"r\",0,9,{taxCode:\"S12\",partnerId:\"p\"}),L(\"y\",3,0,{amountCurrency:{amount:1,currency:\"EUR\"}})], \"mergeLines\");\neq(m.mergeLines([L(\"r\",0,10,{vatNumber:\"SE1\"}),L(\"r\",25,0,{vatNumber:\"SE1\"}),L(\"r\",0,10,{vatNumber:\"DE1\"})]), [L(\"r\",15,0,{vatNumber:\"SE1\"}),L(\"r\",0,10,{vatNumber:\"DE1\"})], \"mergeLines nets sides\");\neq(m.mergeLines([L(\"r\",0,10,{projectId:\"p1\"}),L(\"r\",0,10,{projectId:\"p2\"}),L(\"r\",0,10,{projectId:null}),L(\"r\",0,10)]), [L(\"r\",0,10,{projectId:\"p1\"}),L(\"r\",0,10,{projectId:\"p2\"}),L(\"r\",0,20,{projectId:null})], \"mergeLines null and absent are one key\");\n if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); }'",
-        "node --input-type=module -e 'const m = await import(\"./packages/ledger/src/index.ts\"); const bad = []; const canon = (v) => JSON.stringify(v, (k, x) => x && typeof x === \"object\" && !Array.isArray(x) && !(x instanceof Uint8Array) ? Object.fromEntries(Object.entries(x).sort()) : x); const eq = (a, b, w) => { if (canon(a) !== canon(b)) bad.push(w + \": got \" + canon(a)); }; const thr = (f, w) => { try { f(); bad.push(w + \": no RangeError\"); } catch (e) { if (!(e instanceof RangeError)) bad.push(w + \": not a RangeError\"); } }; \nconst t = await import(\"./packages/ledger/test/entry-cases.ts\"); const a = t.ENTRY_CASES || [], g = t.MERGE_CASES || [];\nif (a.length < 30) bad.push(\"ENTRY_CASES has \" + a.length); if (g.length < 10) bad.push(\"MERGE_CASES has \" + g.length);\nfor (const c of [\"no_lines\",\"too_many_lines\",\"line_empty\",\"line_both_sides\",\"line_negative\",\"out_of_range\",\"unbalanced\"]) if (a.filter((x) => x.expected.some((i) => i.code === c)).length < 2) bad.push(\"fewer than 2 ENTRY_CASES with \" + c);\nif (a.filter((x) => x.expected.length === 0).length < 5) bad.push(\"fewer than 5 sound entries in ENTRY_CASES\");\nfor (const x of a) eq(m.checkEntry(x.lines, x.opts), x.expected, \"entry case \" + x.name);\nfor (const x of g) eq(m.mergeLines(x.lines), x.expected, \"merge case \" + x.name);\n if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); }'"
+        "node --input-type=module -e 'const m = await import(\"./packages/ledger/src/index.ts\"); const bad = []; const canon = (v) => JSON.stringify(v, (k, x) => x && typeof x === \"object\" && !Array.isArray(x) && !(x instanceof Uint8Array) ? Object.fromEntries(Object.entries(x).sort()) : x); const eq = (a, b, w) => { if (canon(a) !== canon(b)) bad.push(w + \": got \" + canon(a)); }; const thr = (f, w) => { try { f(); bad.push(w + \": no RangeError\"); } catch (e) { if (!(e instanceof RangeError)) bad.push(w + \": not a RangeError\"); } }; \nconst t = await import(\"./packages/ledger/test/entry-cases.ts\"); const a = t.ENTRY_CASES || [], g = t.MERGE_CASES || [];\nif (a.length < 30) bad.push(\"ENTRY_CASES has \" + a.length); if (g.length < 10) bad.push(\"MERGE_CASES has \" + g.length);\nfor (const c of [\"no_lines\",\"too_many_lines\",\"line_empty\",\"line_both_sides\",\"line_negative\",\"out_of_range\",\"unbalanced\"]) if (a.filter((x) => x.expected.some((i) => i.code === c)).length < 2) bad.push(\"fewer than 2 ENTRY_CASES with \" + c);\nif (a.filter((x) => x.expected.length === 0).length < 5) bad.push(\"fewer than 5 sound entries in ENTRY_CASES\");\nfor (const x of a) eq(m.checkEntry(x.lines, x.opts), x.expected, \"entry case \" + x.name);\nfor (const x of g) eq(m.mergeLines(x.lines), x.expected, \"merge case \" + x.name);\n if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); }'",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        }
       ],
       "protect": [
         "apps",
@@ -563,6 +647,7 @@
       "depends_on": [
         "T18PS03"
       ],
+      "skip_verify": true,
       "covers": [
         "Q18.6",
         "Q18.10"
@@ -580,7 +665,27 @@
         "! grep -rnP \"from ['\\\"](\\.\\./)+src/(?!index\\.ts['\\\"])\" packages/ledger/test",
         "git diff --quiet HEAD -- packages/ledger/package.json packages/ledger/tsconfig.json packages/ledger/src/types.ts packages/ledger/test/imports.test.ts packages/ledger/test/accounts.test.ts packages/ledger/src/rules/types.ts packages/ledger/test/entry-cases.ts packages/ledger/test/entry.test.ts packages/ledger/test/helpers packages/ledger/test/rules/invoice-cases.ts packages/ledger/test/rules/invoice.test.ts packages/ledger/test/rules/invoice-generate.ts packages/ledger/test/rules/invoice-generated.test.ts packages/ledger/src/rules/invoice.ts || { echo \"files of earlier steps changed:\"; git diff --stat HEAD -- packages/ledger/package.json packages/ledger/tsconfig.json packages/ledger/src/types.ts packages/ledger/test/imports.test.ts packages/ledger/test/accounts.test.ts packages/ledger/src/rules/types.ts packages/ledger/test/entry-cases.ts packages/ledger/test/entry.test.ts packages/ledger/test/helpers packages/ledger/test/rules/invoice-cases.ts packages/ledger/test/rules/invoice.test.ts packages/ledger/test/rules/invoice-generate.ts packages/ledger/test/rules/invoice-generated.test.ts packages/ledger/src/rules/invoice.ts; exit 1; }",
         "node --input-type=module -e 'const m = await import(\"./packages/ledger/src/index.ts\"); const bad = []; const canon = (v) => JSON.stringify(v, (k, x) => x && typeof x === \"object\" && !Array.isArray(x) && !(x instanceof Uint8Array) ? Object.fromEntries(Object.entries(x).sort()) : x); const eq = (a, b, w) => { if (canon(a) !== canon(b)) bad.push(w + \": got \" + canon(a)); }; const thr = (f, w) => { try { f(); bad.push(w + \": no RangeError\"); } catch (e) { if (!(e instanceof RangeError)) bad.push(w + \": not a RangeError\"); } }; \nconst L = (accountId, debit, credit, x = {}) => ({accountId, debit, credit, ...x});\neq(m.checkEntry([]), [{path:\"lines\",code:\"no_lines\"}], \"no_lines\");\neq(m.checkEntry([L(\"a\",1,0),L(\"b\",0,1),L(\"c\",0,0)], {maxLines:2}), [{path:\"lines\",code:\"too_many_lines\"}], \"too_many_lines\");\neq(m.checkEntry(Array.from({length:1001}, () => L(\"a\",1,0))), [{path:\"lines\",code:\"too_many_lines\"}], \"too_many_lines default 1000\");\neq(m.checkEntry(Array.from({length:1000}, (_, i) => i % 2 ? L(\"a\",0,5) : L(\"b\",5,0))), [], \"1000 lines\");\neq(m.checkEntry([L(\"a\",0,0),L(\"b\",5,5),L(\"c\",-1,0),L(\"d\",0,1.5),L(\"e\",2**53,0),L(\"f\",0,Number.NaN)]), [{path:\"lines.0\",code:\"line_empty\"},{path:\"lines.1\",code:\"line_both_sides\"},{path:\"lines.2.debit\",code:\"line_negative\"},{path:\"lines.3.credit\",code:\"out_of_range\"},{path:\"lines.4.debit\",code:\"out_of_range\"},{path:\"lines.5.credit\",code:\"out_of_range\"}], \"line issues\");\neq(m.checkEntry([L(\"a\",100,0),L(\"b\",0,99)]), [{path:\"lines\",code:\"unbalanced\"}], \"unbalanced\");\neq(m.checkEntry([L(\"a\",100,0)]), [{path:\"lines\",code:\"unbalanced\"}], \"one line\");\neq(m.checkEntry([L(\"a\",Number.MAX_SAFE_INTEGER,0),L(\"b\",1,0),L(\"c\",0,Number.MAX_SAFE_INTEGER),L(\"d\",0,1)]), [{path:\"lines\",code:\"out_of_range\"}], \"total out of range\");\neq(m.checkEntry([L(\"a\",100,0),L(\"b\",0,60),L(\"c\",0,40)]), [], \"balanced\");\neq(m.entryTotals([L(\"a\",100,0),L(\"b\",0,60),L(\"c\",5,40)]), {debit:105,credit:100,difference:5}, \"entryTotals\");\nconst src = [L(\"a\",100,0,{description:\"x\",taxCode:\"S25\"}),L(\"b\",0,100,{partnerId:\"p\"})];\neq(m.reverseLines(src), [L(\"a\",0,100,{description:\"x\",taxCode:\"S25\"}),L(\"b\",100,0,{partnerId:\"p\"})], \"reverseLines\");\neq(src[0].debit, 100, \"reverseLines leaves its input unchanged\");\neq(m.mergeLines([L(\"r\",0,100,{taxCode:\"S25\",description:\"one\",amountCurrency:{amount:10,currency:\"EUR\"}}),L(\"x\",50,0),L(\"r\",0,30,{taxCode:\"S25\",description:\"two\"}),L(\"r\",0,7,{taxCode:\"S12\"}),L(\"x\",0,50),L(\"r\",0,5,{taxCode:\"S12\",costCenterId:\"cc\"}),L(\"r\",0,9,{taxCode:\"S12\",partnerId:\"p\"}),L(\"y\",3,0,{amountCurrency:{amount:1,currency:\"EUR\"}})]), [L(\"r\",0,130,{taxCode:\"S25\",description:\"one\"}),L(\"r\",0,7,{taxCode:\"S12\"}),L(\"r\",0,5,{taxCode:\"S12\",costCenterId:\"cc\"}),L(\"r\",0,9,{taxCode:\"S12\",partnerId:\"p\"}),L(\"y\",3,0,{amountCurrency:{amount:1,currency:\"EUR\"}})], \"mergeLines\");\neq(m.mergeLines([L(\"r\",0,10,{vatNumber:\"SE1\"}),L(\"r\",25,0,{vatNumber:\"SE1\"}),L(\"r\",0,10,{vatNumber:\"DE1\"})]), [L(\"r\",15,0,{vatNumber:\"SE1\"}),L(\"r\",0,10,{vatNumber:\"DE1\"})], \"mergeLines nets sides\");\neq(m.mergeLines([L(\"r\",0,10,{projectId:\"p1\"}),L(\"r\",0,10,{projectId:\"p2\"}),L(\"r\",0,10,{projectId:null}),L(\"r\",0,10)]), [L(\"r\",0,10,{projectId:\"p1\"}),L(\"r\",0,10,{projectId:\"p2\"}),L(\"r\",0,20,{projectId:null})], \"mergeLines null and absent are one key\");\n if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); }'",
-        "node --input-type=module -e 'const m = await import(\"./packages/ledger/src/index.ts\"); const bad = []; const canon = (v) => JSON.stringify(v, (k, x) => x && typeof x === \"object\" && !Array.isArray(x) && !(x instanceof Uint8Array) ? Object.fromEntries(Object.entries(x).sort()) : x); const eq = (a, b, w) => { if (canon(a) !== canon(b)) bad.push(w + \": got \" + canon(a)); }; const thr = (f, w) => { try { f(); bad.push(w + \": no RangeError\"); } catch (e) { if (!(e instanceof RangeError)) bad.push(w + \": not a RangeError\"); } }; \nconst t = await import(\"./packages/ledger/test/entry-cases.ts\"); const a = t.ENTRY_CASES || [], g = t.MERGE_CASES || [];\nif (a.length < 30) bad.push(\"ENTRY_CASES has \" + a.length); if (g.length < 10) bad.push(\"MERGE_CASES has \" + g.length);\nfor (const c of [\"no_lines\",\"too_many_lines\",\"line_empty\",\"line_both_sides\",\"line_negative\",\"out_of_range\",\"unbalanced\"]) if (a.filter((x) => x.expected.some((i) => i.code === c)).length < 2) bad.push(\"fewer than 2 ENTRY_CASES with \" + c);\nif (a.filter((x) => x.expected.length === 0).length < 5) bad.push(\"fewer than 5 sound entries in ENTRY_CASES\");\nfor (const x of a) eq(m.checkEntry(x.lines, x.opts), x.expected, \"entry case \" + x.name);\nfor (const x of g) eq(m.mergeLines(x.lines), x.expected, \"merge case \" + x.name);\n if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); }'"
+        "node --input-type=module -e 'const m = await import(\"./packages/ledger/src/index.ts\"); const bad = []; const canon = (v) => JSON.stringify(v, (k, x) => x && typeof x === \"object\" && !Array.isArray(x) && !(x instanceof Uint8Array) ? Object.fromEntries(Object.entries(x).sort()) : x); const eq = (a, b, w) => { if (canon(a) !== canon(b)) bad.push(w + \": got \" + canon(a)); }; const thr = (f, w) => { try { f(); bad.push(w + \": no RangeError\"); } catch (e) { if (!(e instanceof RangeError)) bad.push(w + \": not a RangeError\"); } }; \nconst t = await import(\"./packages/ledger/test/entry-cases.ts\"); const a = t.ENTRY_CASES || [], g = t.MERGE_CASES || [];\nif (a.length < 30) bad.push(\"ENTRY_CASES has \" + a.length); if (g.length < 10) bad.push(\"MERGE_CASES has \" + g.length);\nfor (const c of [\"no_lines\",\"too_many_lines\",\"line_empty\",\"line_both_sides\",\"line_negative\",\"out_of_range\",\"unbalanced\"]) if (a.filter((x) => x.expected.some((i) => i.code === c)).length < 2) bad.push(\"fewer than 2 ENTRY_CASES with \" + c);\nif (a.filter((x) => x.expected.length === 0).length < 5) bad.push(\"fewer than 5 sound entries in ENTRY_CASES\");\nfor (const x of a) eq(m.checkEntry(x.lines, x.opts), x.expected, \"entry case \" + x.name);\nfor (const x of g) eq(m.mergeLines(x.lines), x.expected, \"merge case \" + x.name);\n if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); }'",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        }
       ],
       "protect": [
         "apps",
@@ -668,6 +773,7 @@
         "T18PS02",
         "T18PS03"
       ],
+      "skip_verify": true,
       "covers": [
         "Q18.7",
         "Q18.10"
@@ -683,7 +789,27 @@
         "grep -q 'generateLedgers(LEDGER_SEED, 1000)' packages/ledger/test/sums-generated.test.ts",
         "node --input-type=module -e 'const fs = await import(\"node:fs\"); const t = fs.readFileSync(\"packages/ledger/src/index.ts\", \"utf8\").replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\").replace(/\\/\\/.*$/gm, \"\"); const got = new Set([...t.matchAll(/export\\s+type\\s*\\{([^}]*)\\}/g)].flatMap((x) => x[1].split(\",\").map((s) => s.trim().split(/\\s+as\\s+/).pop()).filter(Boolean))); const miss = [\"SumRow\",\"LedgerAccount\",\"TrialBalance\",\"TrialBalanceRow\",\"Section\",\"BalanceSheet\",\"IncomeStatement\"].filter((n) => !got.has(n)); if (miss.length) { console.error(\"src/index.ts has no export type { ... } of: \" + miss.join(\", \")); process.exit(1); }'",
         "! grep -rnP \"from ['\\\"](\\.\\./)+src/(?!index\\.ts['\\\"])\" packages/ledger/test",
-        "git diff --quiet HEAD -- packages/ledger/package.json packages/ledger/tsconfig.json packages/ledger/src/types.ts packages/ledger/test/imports.test.ts packages/ledger/test/accounts.test.ts packages/ledger/src/rules/types.ts packages/ledger/test/entry-cases.ts packages/ledger/test/entry.test.ts packages/ledger/test/helpers packages/ledger/test/rules/invoice-cases.ts packages/ledger/test/rules/invoice.test.ts packages/ledger/test/rules/invoice-generate.ts packages/ledger/test/rules/invoice-generated.test.ts packages/ledger/test/rules/payment-cases.ts packages/ledger/test/rules/payment.test.ts packages/ledger/test/rules/payment-generate.ts packages/ledger/test/rules/payment-generated.test.ts || { echo \"files of earlier steps changed:\"; git diff --stat HEAD -- packages/ledger/package.json packages/ledger/tsconfig.json packages/ledger/src/types.ts packages/ledger/test/imports.test.ts packages/ledger/test/accounts.test.ts packages/ledger/src/rules/types.ts packages/ledger/test/entry-cases.ts packages/ledger/test/entry.test.ts packages/ledger/test/helpers packages/ledger/test/rules/invoice-cases.ts packages/ledger/test/rules/invoice.test.ts packages/ledger/test/rules/invoice-generate.ts packages/ledger/test/rules/invoice-generated.test.ts packages/ledger/test/rules/payment-cases.ts packages/ledger/test/rules/payment.test.ts packages/ledger/test/rules/payment-generate.ts packages/ledger/test/rules/payment-generated.test.ts; exit 1; }"
+        "git diff --quiet HEAD -- packages/ledger/package.json packages/ledger/tsconfig.json packages/ledger/src/types.ts packages/ledger/test/imports.test.ts packages/ledger/test/accounts.test.ts packages/ledger/src/rules/types.ts packages/ledger/test/entry-cases.ts packages/ledger/test/entry.test.ts packages/ledger/test/helpers packages/ledger/test/rules/invoice-cases.ts packages/ledger/test/rules/invoice.test.ts packages/ledger/test/rules/invoice-generate.ts packages/ledger/test/rules/invoice-generated.test.ts packages/ledger/test/rules/payment-cases.ts packages/ledger/test/rules/payment.test.ts packages/ledger/test/rules/payment-generate.ts packages/ledger/test/rules/payment-generated.test.ts || { echo \"files of earlier steps changed:\"; git diff --stat HEAD -- packages/ledger/package.json packages/ledger/tsconfig.json packages/ledger/src/types.ts packages/ledger/test/imports.test.ts packages/ledger/test/accounts.test.ts packages/ledger/src/rules/types.ts packages/ledger/test/entry-cases.ts packages/ledger/test/entry.test.ts packages/ledger/test/helpers packages/ledger/test/rules/invoice-cases.ts packages/ledger/test/rules/invoice.test.ts packages/ledger/test/rules/invoice-generate.ts packages/ledger/test/rules/invoice-generated.test.ts packages/ledger/test/rules/payment-cases.ts packages/ledger/test/rules/payment.test.ts packages/ledger/test/rules/payment-generate.ts packages/ledger/test/rules/payment-generated.test.ts; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        }
       ],
       "protect": [
         "apps",
@@ -770,6 +896,7 @@
       "depends_on": [
         "T18PS02"
       ],
+      "skip_verify": true,
       "covers": [
         "Q18.8",
         "Q18.10"
@@ -782,7 +909,27 @@
         "grep -q 'export interface VatFigure' packages/ledger/src/vat.ts && grep -q 'purchaseKind?: string | null' packages/ledger/src/vat.ts && ! grep -rniE 'swedish|box' packages/ledger/src/vat.ts",
         "node --input-type=module -e 'const fs = await import(\"node:fs\"); const t = fs.readFileSync(\"packages/ledger/src/index.ts\", \"utf8\").replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\").replace(/\\/\\/.*$/gm, \"\"); const got = new Set([...t.matchAll(/export\\s+type\\s*\\{([^}]*)\\}/g)].flatMap((x) => x[1].split(\",\").map((s) => s.trim().split(/\\s+as\\s+/).pop()).filter(Boolean))); const miss = [\"VatRole\",\"VatFigure\",\"EcInputRow\",\"EcRow\"].filter((n) => !got.has(n)); if (miss.length) { console.error(\"src/index.ts has no export type { ... } of: \" + miss.join(\", \")); process.exit(1); }'",
         "! grep -rnP \"from ['\\\"](\\.\\./)+src/(?!index\\.ts['\\\"])\" packages/ledger/test",
-        "git diff --quiet HEAD -- packages/ledger/package.json packages/ledger/tsconfig.json packages/ledger/src/types.ts packages/ledger/test/imports.test.ts packages/ledger/test/accounts.test.ts packages/ledger/src/rules/types.ts packages/ledger/test/entry-cases.ts packages/ledger/test/entry.test.ts packages/ledger/test/helpers packages/ledger/test/rules/invoice-cases.ts packages/ledger/test/rules/invoice.test.ts packages/ledger/test/rules/invoice-generate.ts packages/ledger/test/rules/invoice-generated.test.ts packages/ledger/test/rules/payment-cases.ts packages/ledger/test/rules/payment.test.ts packages/ledger/test/rules/payment-generate.ts packages/ledger/test/rules/payment-generated.test.ts packages/ledger/test/sums-cases.ts packages/ledger/test/sums.test.ts packages/ledger/test/sums-generate.ts packages/ledger/test/sums-generated.test.ts || { echo \"files of earlier steps changed:\"; git diff --stat HEAD -- packages/ledger/package.json packages/ledger/tsconfig.json packages/ledger/src/types.ts packages/ledger/test/imports.test.ts packages/ledger/test/accounts.test.ts packages/ledger/src/rules/types.ts packages/ledger/test/entry-cases.ts packages/ledger/test/entry.test.ts packages/ledger/test/helpers packages/ledger/test/rules/invoice-cases.ts packages/ledger/test/rules/invoice.test.ts packages/ledger/test/rules/invoice-generate.ts packages/ledger/test/rules/invoice-generated.test.ts packages/ledger/test/rules/payment-cases.ts packages/ledger/test/rules/payment.test.ts packages/ledger/test/rules/payment-generate.ts packages/ledger/test/rules/payment-generated.test.ts packages/ledger/test/sums-cases.ts packages/ledger/test/sums.test.ts packages/ledger/test/sums-generate.ts packages/ledger/test/sums-generated.test.ts; exit 1; }"
+        "git diff --quiet HEAD -- packages/ledger/package.json packages/ledger/tsconfig.json packages/ledger/src/types.ts packages/ledger/test/imports.test.ts packages/ledger/test/accounts.test.ts packages/ledger/src/rules/types.ts packages/ledger/test/entry-cases.ts packages/ledger/test/entry.test.ts packages/ledger/test/helpers packages/ledger/test/rules/invoice-cases.ts packages/ledger/test/rules/invoice.test.ts packages/ledger/test/rules/invoice-generate.ts packages/ledger/test/rules/invoice-generated.test.ts packages/ledger/test/rules/payment-cases.ts packages/ledger/test/rules/payment.test.ts packages/ledger/test/rules/payment-generate.ts packages/ledger/test/rules/payment-generated.test.ts packages/ledger/test/sums-cases.ts packages/ledger/test/sums.test.ts packages/ledger/test/sums-generate.ts packages/ledger/test/sums-generated.test.ts || { echo \"files of earlier steps changed:\"; git diff --stat HEAD -- packages/ledger/package.json packages/ledger/tsconfig.json packages/ledger/src/types.ts packages/ledger/test/imports.test.ts packages/ledger/test/accounts.test.ts packages/ledger/src/rules/types.ts packages/ledger/test/entry-cases.ts packages/ledger/test/entry.test.ts packages/ledger/test/helpers packages/ledger/test/rules/invoice-cases.ts packages/ledger/test/rules/invoice.test.ts packages/ledger/test/rules/invoice-generate.ts packages/ledger/test/rules/invoice-generated.test.ts packages/ledger/test/rules/payment-cases.ts packages/ledger/test/rules/payment.test.ts packages/ledger/test/rules/payment-generate.ts packages/ledger/test/rules/payment-generated.test.ts packages/ledger/test/sums-cases.ts packages/ledger/test/sums.test.ts packages/ledger/test/sums-generate.ts packages/ledger/test/sums-generated.test.ts; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        }
       ],
       "protect": [
         "apps",
@@ -865,6 +1012,7 @@
       "depends_on": [
         "T18PS03"
       ],
+      "skip_verify": true,
       "covers": [
         "Q18.9",
         "Q18.10"
@@ -879,7 +1027,27 @@
         "node --input-type=module -e 'const fs = await import(\"node:fs\"); const t = fs.readFileSync(\"packages/ledger/src/index.ts\", \"utf8\").replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\").replace(/\\/\\/.*$/gm, \"\"); const got = new Set([...t.matchAll(/export\\s+type\\s*\\{([^}]*)\\}/g)].flatMap((x) => x[1].split(\",\").map((s) => s.trim().split(/\\s+as\\s+/).pop()).filter(Boolean))); const miss = [\"SieBalance\",\"SieTrans\",\"SieVoucher\",\"SieExport\"].filter((n) => !got.has(n)); if (miss.length) { console.error(\"src/index.ts has no export type { ... } of: \" + miss.join(\", \")); process.exit(1); }'",
         "! grep -rnP \"from ['\\\"](\\.\\./)+src/(?!index\\.ts['\\\"])\" packages/ledger/test",
         "git diff --quiet HEAD -- packages/ledger/package.json packages/ledger/tsconfig.json packages/ledger/src/types.ts packages/ledger/test/imports.test.ts packages/ledger/test/accounts.test.ts packages/ledger/src/rules/types.ts packages/ledger/test/entry-cases.ts packages/ledger/test/entry.test.ts packages/ledger/test/helpers packages/ledger/test/rules/invoice-cases.ts packages/ledger/test/rules/invoice.test.ts packages/ledger/test/rules/invoice-generate.ts packages/ledger/test/rules/invoice-generated.test.ts packages/ledger/test/rules/payment-cases.ts packages/ledger/test/rules/payment.test.ts packages/ledger/test/rules/payment-generate.ts packages/ledger/test/rules/payment-generated.test.ts packages/ledger/test/sums-cases.ts packages/ledger/test/sums.test.ts packages/ledger/test/sums-generate.ts packages/ledger/test/sums-generated.test.ts packages/ledger/test/vat-cases.ts packages/ledger/test/vat.test.ts || { echo \"files of earlier steps changed:\"; git diff --stat HEAD -- packages/ledger/package.json packages/ledger/tsconfig.json packages/ledger/src/types.ts packages/ledger/test/imports.test.ts packages/ledger/test/accounts.test.ts packages/ledger/src/rules/types.ts packages/ledger/test/entry-cases.ts packages/ledger/test/entry.test.ts packages/ledger/test/helpers packages/ledger/test/rules/invoice-cases.ts packages/ledger/test/rules/invoice.test.ts packages/ledger/test/rules/invoice-generate.ts packages/ledger/test/rules/invoice-generated.test.ts packages/ledger/test/rules/payment-cases.ts packages/ledger/test/rules/payment.test.ts packages/ledger/test/rules/payment-generate.ts packages/ledger/test/rules/payment-generated.test.ts packages/ledger/test/sums-cases.ts packages/ledger/test/sums.test.ts packages/ledger/test/sums-generate.ts packages/ledger/test/sums-generated.test.ts packages/ledger/test/vat-cases.ts packages/ledger/test/vat.test.ts; exit 1; }",
-        "for w in 'Rule 14:' 'Sources:'; do grep -qF \"$w\" autobuild/reports/T18PS08.md || { echo \"report lacks $w\"; exit 1; }; done"
+        "for w in 'Rule 14:' 'Sources:'; do grep -qF \"$w\" autobuild/reports/T18PS08.md || { echo \"report lacks $w\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        }
       ],
       "protect": [
         "apps",
@@ -965,6 +1133,7 @@
       "depends_on": [
         "T18PS08"
       ],
+      "skip_verify": true,
       "covers": [
         "Q18.9",
         "Q18.10"
@@ -983,7 +1152,27 @@
         "node --input-type=module -e 'const fs = await import(\"node:fs\"); const t = fs.readFileSync(\"packages/ledger/src/index.ts\", \"utf8\").replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\").replace(/\\/\\/.*$/gm, \"\"); const got = new Set([...t.matchAll(/export\\s+type\\s*\\{([^}]*)\\}/g)].flatMap((x) => x[1].split(\",\").map((s) => s.trim().split(/\\s+as\\s+/).pop()).filter(Boolean))); const miss = [\"SieFile\",\"SieIssue\"].filter((n) => !got.has(n)); if (miss.length) { console.error(\"src/index.ts has no export type { ... } of: \" + miss.join(\", \")); process.exit(1); }'",
         "! grep -rnP \"from ['\\\"](\\.\\./)+src/(?!index\\.ts['\\\"])\" packages/ledger/test",
         "git diff --quiet HEAD -- packages/ledger/package.json packages/ledger/tsconfig.json packages/ledger/src/types.ts packages/ledger/test/imports.test.ts packages/ledger/test/accounts.test.ts packages/ledger/src/rules/types.ts packages/ledger/test/entry-cases.ts packages/ledger/test/entry.test.ts packages/ledger/test/helpers packages/ledger/test/rules/invoice-cases.ts packages/ledger/test/rules/invoice.test.ts packages/ledger/test/rules/invoice-generate.ts packages/ledger/test/rules/invoice-generated.test.ts packages/ledger/test/rules/payment-cases.ts packages/ledger/test/rules/payment.test.ts packages/ledger/test/rules/payment-generate.ts packages/ledger/test/rules/payment-generated.test.ts packages/ledger/test/sums-cases.ts packages/ledger/test/sums.test.ts packages/ledger/test/sums-generate.ts packages/ledger/test/sums-generated.test.ts packages/ledger/test/vat-cases.ts packages/ledger/test/vat.test.ts packages/ledger/test/sie/cp437.test.ts packages/ledger/test/sie/fixtures.ts packages/ledger/test/sie/write.test.ts packages/ledger/test/sie/golden || { echo \"files of earlier steps changed:\"; git diff --stat HEAD -- packages/ledger/package.json packages/ledger/tsconfig.json packages/ledger/src/types.ts packages/ledger/test/imports.test.ts packages/ledger/test/accounts.test.ts packages/ledger/src/rules/types.ts packages/ledger/test/entry-cases.ts packages/ledger/test/entry.test.ts packages/ledger/test/helpers packages/ledger/test/rules/invoice-cases.ts packages/ledger/test/rules/invoice.test.ts packages/ledger/test/rules/invoice-generate.ts packages/ledger/test/rules/invoice-generated.test.ts packages/ledger/test/rules/payment-cases.ts packages/ledger/test/rules/payment.test.ts packages/ledger/test/rules/payment-generate.ts packages/ledger/test/rules/payment-generated.test.ts packages/ledger/test/sums-cases.ts packages/ledger/test/sums.test.ts packages/ledger/test/sums-generate.ts packages/ledger/test/sums-generated.test.ts packages/ledger/test/vat-cases.ts packages/ledger/test/vat.test.ts packages/ledger/test/sie/cp437.test.ts packages/ledger/test/sie/fixtures.ts packages/ledger/test/sie/write.test.ts packages/ledger/test/sie/golden; exit 1; }",
-        "for w in 'Rule 14:' 'Sources:'; do grep -qF \"$w\" autobuild/reports/T18PS09.md || { echo \"report lacks $w\"; exit 1; }; done"
+        "for w in 'Rule 14:' 'Sources:'; do grep -qF \"$w\" autobuild/reports/T18PS09.md || { echo \"report lacks $w\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        }
       ],
       "protect": [
         "apps",
@@ -1071,7 +1260,7 @@
       "effort": "medium",
       "why": "Probing a small pure package that handles money for edges the reviews left open needs judgment but no new design, so opus at medium as the spec suggests, with an opus review at medium; every earlier test file stays protected and every earlier plan command runs again.",
       "depends_on": [
-        "T18PS01",
+        "T18PS01a",
         "T18PS02",
         "T18PS03",
         "T18PS04",
@@ -1081,6 +1270,7 @@
         "T18PS08",
         "T18PS09"
       ],
+      "skip_verify": true,
       "covers": [
         "Q18.1",
         "Q18.2",
@@ -1127,7 +1317,27 @@
         "node --input-type=module -e 'const m = await import(\"./packages/ledger/src/index.ts\"); const bad = []; const canon = (v) => JSON.stringify(v, (k, x) => x && typeof x === \"object\" && !Array.isArray(x) && !(x instanceof Uint8Array) ? Object.fromEntries(Object.entries(x).sort()) : x); const eq = (a, b, w) => { if (canon(a) !== canon(b)) bad.push(w + \": got \" + canon(a)); }; const thr = (f, w) => { try { f(); bad.push(w + \": no RangeError\"); } catch (e) { if (!(e instanceof RangeError)) bad.push(w + \": not a RangeError\"); } }; \nconst { createRequire } = await import(\"node:module\"); const fs = await import(\"node:fs\"); const dir = fs.readdirSync(\"node_modules/.pnpm\").find((n) => n.startsWith(\"iconv-lite@\")); const iconv = createRequire(import.meta.url)(\"./node_modules/.pnpm/\" + dir + \"/node_modules/iconv-lite\");\nconst enc = (t) => Uint8Array.from(iconv.encode(t, \"cp437\"));\nconst small = {\"program\":{\"name\":\"ERP Platform\",\"version\":\"1.0\"},\"generatedOn\":\"2027-01-15\",\"company\":{\"name\":\"Exempel AB\",\"orgNumber\":\"556677-8899\"},\"chartType\":\"BAS2014\",\"currency\":\"SEK\",\"digits\":2,\"years\":[{\"index\":0,\"start\":\"2026-01-01\",\"end\":\"2026-12-31\"},{\"index\":-1,\"start\":\"2025-01-01\",\"end\":\"2025-12-31\"}],\"accounts\":[{\"number\":\"1910\",\"name\":\"Kassa\",\"type\":\"T\",\"sru\":\"7281\"},{\"number\":\"1930\",\"name\":\"Företagskonto\",\"type\":\"T\",\"sru\":\"7281\"},{\"number\":\"2611\",\"name\":\"Utgående moms 25 %\",\"type\":\"S\",\"sru\":null},{\"number\":\"3001\",\"name\":\"Försäljning varor 25 %\",\"type\":\"I\",\"sru\":\"7410\"},{\"number\":\"5010\",\"name\":\"Lokalhyra\",\"type\":\"K\",\"sru\":null}],\"dimensions\":[],\"objects\":[],\"opening\":[{\"year\":0,\"account\":\"1930\",\"amount\":1000000}],\"closing\":[{\"year\":0,\"account\":\"1910\",\"amount\":125000},{\"year\":0,\"account\":\"1930\",\"amount\":800000},{\"year\":0,\"account\":\"2611\",\"amount\":-25000}],\"results\":[{\"year\":0,\"account\":\"3001\",\"amount\":-100000},{\"year\":0,\"account\":\"5010\",\"amount\":200000}],\"vouchers\":[{\"series\":\"A\",\"number\":\"1\",\"date\":\"2026-01-15\",\"text\":\"Kontantförsäljning\",\"lines\":[{\"account\":\"1910\",\"amount\":125000,\"costCenter\":null,\"project\":null,\"text\":null},{\"account\":\"3001\",\"amount\":-100000,\"costCenter\":null,\"project\":null,\"text\":null},{\"account\":\"2611\",\"amount\":-25000,\"costCenter\":null,\"project\":null,\"text\":null}]},{\"series\":\"A\",\"number\":\"2\",\"date\":\"2026-01-31\",\"text\":\"Hyra januari\",\"lines\":[{\"account\":\"5010\",\"amount\":200000,\"costCenter\":null,\"project\":null,\"text\":null},{\"account\":\"1930\",\"amount\":-200000,\"costCenter\":null,\"project\":null,\"text\":null}]}]};\nconst r = m.parseSie(m.writeSie4(small));\nif (!r.ok) bad.push(\"small: \" + JSON.stringify(r.issues)); else { const { flag, format, sieType, warnings, ...rest } = r.file; const { digits, ...want } = small; eq(rest, want, \"small round trip\"); eq([flag, format, sieType, warnings], [0, \"PC8\", 4, []], \"small header\"); }\nconst g = m.parseSie(fs.readFileSync(\"packages/ledger/test/sie/golden/small.se\")); eq(g.ok && g.file.vouchers.length, 2, \"golden small.se parses\");\nfor (const [text, issues] of [[\"#SIETYP 4\\n\",[[1,\"flag_missing\"]]],[\"#FLAGGA 0\\r\\n#SIETYP 4\\r\\n#KONTO 1910 \\\"Kassa\\r\\n\",[[3,\"syntax\"]]],[\"#FLAGGA 0\\n#FORMAT UTF8\\n\",[[2,\"format\"]]],[\"#FLAGGA 0\\n#SIETYP 5\\n\",[[2,\"sie_type\"]]],[\"#FLAGGA 0\\n#IB 0 1910 12,50\\n#UB 0 1910 1.005\\n\",[[2,\"bad_amount\"],[3,\"bad_amount\"]]],[\"#FLAGGA 0\\n#RAR 0 20260230 20261231\\n\",[[2,\"bad_date\"]]],[\"#FLAGGA 0\\n#KTYP 1910 X\\n\",[[2,\"bad_value\"]]],[\"#FLAGGA 0\\n#KONTO\\n\",[[2,\"missing_field\"]]],[\"#FLAGGA 0\\n#TRANS 1910 {} 5\\n\",[[2,\"brace\"]]],[\"#FLAGGA 0\\n#VER A 1 20260101 \\\"x\\\"\\n{\\n#TRANS 1910 {} 5\\n\",[[2,\"brace\"]]],[\"#FLAGGA 0\\n{\\n}\\n\",[[2,\"brace\"],[3,\"brace\"]]],[\"#FLAGGA 0\\n#VER A 1 20260101 \\\"x\\\"\\n{\\n#TRANS 1910 {1 \\\"10\\\" 6} 5\\n}\\n\",[[4,\"syntax\"]]]]) { const p = m.parseSie(enc(text)); eq(p.ok ? \"ok\" : p.issues, issues.map(([line, code]) => ({line, code})), \"issues of \" + JSON.stringify(text)); }\nconst w = m.parseSie(enc(\"#FLAGGA 0\\n#ADRESS \\\"x\\\"\\n#KSUMMA 123\\n#VER A 1 20260101 \\\"x\\\"\\n{\\n#TRANS 1910 {2 \\\"x\\\"} 5\\n#TRANS 1910 {} -5\\n}\\n\"));\neq(w.ok && w.file.warnings, [{line:2,code:\"unknown_label\"},{line:3,code:\"unknown_label\"},{line:6,code:\"unknown_dimension\"}], \"warnings\");\nconst loose = m.parseSie(enc(\"#FLAGGA 0\\n#KONTO\\t1910\\tKassa\\n#IB 0 1910 -0.00\\n#VER A 1 20260101 x\\n{\\n   #TRANS 1910 {} 1.5\\n\\t#TRANS 3001 {} -1.50 20260102 \\\"t\\\"\\n}\\n\"));\neq(loose.ok && [loose.file.accounts, loose.file.opening, loose.file.vouchers], [[{number:\"1910\",name:\"Kassa\",type:null,sru:null}], [{year:0,account:\"1910\",amount:0}], [{series:\"A\",number:\"1\",date:\"2026-01-01\",text:\"x\",lines:[{account:\"1910\",amount:150,costCenter:null,project:null,text:null},{account:\"3001\",amount:-150,costCenter:null,project:null,text:\"t\"}]}]], \"LF, tabs, indentation, bare names\");\neq(Object.is(loose.ok && loose.file.opening[0].amount, -0), false, \"-0.00 reads as 0\");\nconst j = m.parseSie(enc(\"#FLAGGA 0\\n#UB 0 1930 -5\\n\"), {digits:0}); eq(j.ok && j.file.closing, [{year:0,account:\"1930\",amount:-5}], \"digits 0\");\n if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); }'",
         "node --input-type=module -e 'const m = await import(\"./packages/ledger/src/index.ts\"); const bad = []; const canon = (v) => JSON.stringify(v, (k, x) => x && typeof x === \"object\" && !Array.isArray(x) && !(x instanceof Uint8Array) ? Object.fromEntries(Object.entries(x).sort()) : x); const eq = (a, b, w) => { if (canon(a) !== canon(b)) bad.push(w + \": got \" + canon(a)); }; const thr = (f, w) => { try { f(); bad.push(w + \": no RangeError\"); } catch (e) { if (!(e instanceof RangeError)) bad.push(w + \": not a RangeError\"); } }; \nconst { createRequire } = await import(\"node:module\"); const fs = await import(\"node:fs\"); const dir = fs.readdirSync(\"node_modules/.pnpm\").find((n) => n.startsWith(\"iconv-lite@\")); const iconv = createRequire(import.meta.url)(\"./node_modules/.pnpm/\" + dir + \"/node_modules/iconv-lite\");\nconst t = await import(\"./packages/ledger/test/sie/parse-cases.ts\"); const a = t.PARSE_CASES || [];\nif (a.length < 15) bad.push(\"PARSE_CASES has \" + a.length);\nfor (const c of [\"flag_missing\",\"format\",\"sie_type\",\"syntax\",\"missing_field\",\"bad_amount\",\"bad_date\",\"bad_value\",\"brace\"]) if (!a.some((x) => (x.issues || []).some((i) => i.code === c))) bad.push(\"no PARSE_CASES issue \" + c);\nfor (const c of [\"unknown_label\",\"unknown_dimension\"]) if (!a.some((x) => (x.warnings || []).some((i) => i.code === c))) bad.push(\"no PARSE_CASES warning \" + c);\nfor (const x of a) { const r = m.parseSie(Uint8Array.from(iconv.encode(x.text, \"cp437\")), x.digits === undefined ? undefined : {digits:x.digits}); if (x.issues) eq(r.ok ? \"ok\" : r.issues, x.issues, \"parse case \" + x.name); else eq(r.ok ? r.file.warnings : r.issues, x.warnings || [], \"parse case \" + x.name); }\n if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); }'",
         "node --input-type=module -e 'const m = await import(\"./packages/ledger/src/index.ts\"); const bad = []; const canon = (v) => JSON.stringify(v, (k, x) => x && typeof x === \"object\" && !Array.isArray(x) && !(x instanceof Uint8Array) ? Object.fromEntries(Object.entries(x).sort()) : x); const eq = (a, b, w) => { if (canon(a) !== canon(b)) bad.push(w + \": got \" + canon(a)); }; const thr = (f, w) => { try { f(); bad.push(w + \": no RangeError\"); } catch (e) { if (!(e instanceof RangeError)) bad.push(w + \": not a RangeError\"); } }; \nconst g = await import(\"./packages/ledger/test/sie/sie-generate.ts\");\nconst list = g.generateSieExports(g.SIE_SEED, 200);\nif (!Array.isArray(list) || list.length !== 200) bad.push(\"generateSieExports gave \" + (list && list.length));\nlet objs = 0, quotes = 0, vouchers = 0;\nfor (const [i, x] of list.entries()) {\n  const r = m.parseSie(m.writeSie4(x), {digits:x.digits});\n  if (!r.ok) { bad.push(\"export \" + i + \": \" + canon(r.issues.slice(0, 3))); continue; }\n  const { flag, format, sieType, warnings, ...rest } = r.file; const { digits, ...want } = x;\n  eq(rest, want, \"export \" + i); eq([flag, format, sieType, warnings], [0, \"PC8\", 4, []], \"export \" + i + \" header\");\n  vouchers += x.vouchers.length; if (x.objects.length) objs++; if (JSON.stringify(x).includes(\"\\\\\\\"\")) quotes++;\n  if (bad.length > 10) break;\n}\nif (objs < 100 || quotes < 100 || vouchers < 2000) bad.push(\"generated exports too narrow: \" + [objs, quotes, vouchers].join(\", \"));\n if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); }'",
-        "for w in 'Probed:' 'Review items:'; do grep -qF \"$w\" autobuild/reports/T18PS10.md || { echo \"report lacks $w\"; exit 1; }; done"
+        "for w in 'Probed:' 'Review items:'; do grep -qF \"$w\" autobuild/reports/T18PS10.md || { echo \"report lacks $w\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        }
       ],
       "protect": [
         "apps",
@@ -1234,7 +1444,7 @@
       "why": "Runs the package tests, writes the KP1 and KP2 readings and copies main readings; mechanical, with all code and every document but the KPI log protected so it cannot repair or weaken anything, and the gate itself runs the strict acceptance suites (verify once, inside accept:run, hence skip_verify) and the K6 gate, so sonnet at medium without a review; the browser suite runs at the track closing (CHAIN.md step 6c).",
       "skip_verify": true,
       "depends_on": [
-        "T18PS01",
+        "T18PS01a",
         "T18PS02",
         "T18PS03",
         "T18PS04",
@@ -1325,6 +1535,7 @@
       "depends_on": [
         "T18PS11"
       ],
+      "skip_verify": true,
       "covers": [
         "Q18.11"
       ],
@@ -1338,7 +1549,19 @@
         "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track T18P' && for w in KP1 KP2 K1 K2 K3 K4 K5 K6 K7 T18PS11 'pnpm test:e2e' 'pnpm kpi:k6 --gate' 'Not verified' 'SIE'; do awk '/^## Final build, track T18P$/{s=1} s' docs/BUILD_REPORT.md | grep -qF \"$w\" || { echo \"report section lacks $w\"; exit 1; }; done",
         "test \"$(grep '^## ' docs/DECISIONS.md | tail -n 1)\" = '## Final build, track T18P' && test \"$(awk '/^## Final build, track T18P$/{s=1;next} s' docs/DECISIONS.md | grep -c '^- T18P')\" -ge 12 && test \"$(awk '/^## Final build, track T18P$/{s=1;next} s' docs/DECISIONS.md | grep -c '^- T18PS12:')\" -ge 6 && awk '/^## Final build, track T18P$/{s=1;next} s' docs/DECISIONS.md | grep '^- T18PS12:' | grep -q 'KP1'",
         "awk '/^## 9\\. /{s=1;next} /^## /{s=0} s' docs/HUMAN_TODO.md | grep -A6 -E '^9\\.[^ ]+ \\(from T18PS09' | grep -q 'packages/ledger/src/sie.ts'",
-        "! awk '/^## Final build, track T18P$/{s=1} s' docs/BUILD_REPORT.md | grep -niE '\\bnone\\b[^.|]*\\bopen\\b'"
+        "! awk '/^## Final build, track T18P$/{s=1} s' docs/BUILD_REPORT.md | grep -niE '\\bnone\\b[^.|]*\\bopen\\b'",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
       ],
       "protect": [
         "apps",
