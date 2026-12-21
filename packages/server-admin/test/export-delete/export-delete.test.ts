@@ -16,6 +16,7 @@ import { seedTenant } from '@erp/server/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type StripeMock, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
+import { runOperationInline } from '../../src/lifecycle/tick.ts';
 import { deleteTenant } from '../../src/procedures/delete.ts';
 import { exportTenant } from '../../src/procedures/export.ts';
 import {
@@ -329,6 +330,23 @@ describe('tenant export and deletion', () => {
     );
   const del = (session: StaffTestSession, tenantId: string, confirmSubdomain: string) =>
     app.call('tenants.delete', { tenantId, confirmSubdomain }, session.cookie);
+  /**
+   * The deletion runs in the background (T11FS05): the answer names its operation, and `deleted`
+   * is true when it finished in the request; otherwise it is run here to its end, as the tick
+   * would.
+   */
+  const deletion = async (data: unknown): Promise<string> => {
+    expect(data).toEqual({ deleted: expect.any(Boolean), operationId: expect.any(String) });
+    const { deleted, operationId } = data as { deleted: boolean; operationId: string };
+    let state = deleted ? 'done' : null;
+    for (let i = 0; i < 20 && state !== 'done'; i++) {
+      state = await runOperationInline(operationId, 20_000);
+      expect(state, 'the deletion ends done').not.toMatch(/failed|cancelled/);
+    }
+    expect(state).toBe('done');
+    return operationId;
+  };
+  let deletionOfA = '';
   const auditRows = (action: string, tenantId: string) =>
     withConn('migrator', 'platform', (c) =>
       c.query<{ detail: Record<string, unknown>; staff_id: string }>(
@@ -349,6 +367,9 @@ describe('tenant export and deletion', () => {
     vi.stubEnv('NODE_ENV', 'test');
     vi.stubEnv('APP_ENV', 'test');
     vi.stubEnv('FILES_DIR', objectsDir);
+    // The retained audit log of a deleted tenant (T11FS05) goes to a folder of this file.
+    vi.stubEnv('OPS_S3_BUCKET', '');
+    vi.stubEnv('OPS_DIR', mkdtempSync(join(tmpdir(), 'erp-admin-ops-')));
     await withConn('migrator', 'platform', (c) =>
       c.query(
         `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict do nothing`,
@@ -581,7 +602,7 @@ describe('tenant export and deletion', () => {
     expect(existsSync(join(objectsDir, 't', a.tenantId))).toBe(true);
     const res = await del(owner, a.tenantId, a.subdomain);
     expect(res.status, JSON.stringify(res.data)).toBe(200);
-    expect(res.data).toEqual({ deleted: true });
+    deletionOfA = await deletion(res.data);
 
     // A's objects are gone; B's, in the same folder, are untouched.
     expect(existsSync(join(objectsDir, 't', a.tenantId))).toBe(false);
@@ -645,12 +666,29 @@ describe('tenant export and deletion', () => {
   });
 
   it('names the Stripe ids of the deleted tenant in the staff audit, and a second delete is not found', async () => {
+    // The request's row names the operation; the deletion's own row and its certificate name
+    // the Stripe ids (T11FS05).
     const rows = await auditRows('tenants.delete', a.tenantId);
     expect(rows).toHaveLength(1);
     expect(rows[0]?.staff_id).toBe(owner.staffId);
-    expect(rows[0]?.detail).toMatchObject({
+    expect(rows[0]?.detail).toMatchObject({ operationId: deletionOfA });
+    const own = await auditRows('lifecycle.delete', a.tenantId);
+    expect(own).toHaveLength(1);
+    expect(own[0]?.staff_id).toBe(owner.staffId);
+    expect(own[0]?.detail).toMatchObject({
+      operationId: deletionOfA,
       stripeCustomerId: a.stripeCustomerId,
       stripeSubscriptionIds: [a.stripeSubscriptionId],
+    });
+    const [certificate] = await withConn('migrator', 'platform', (c) =>
+      c.query<{ operation_id: string; stripe: unknown }>(
+        'select operation_id, stripe from platform.deletion_certificates where tenant_id = $1',
+        [a.tenantId],
+      ),
+    );
+    expect(certificate).toEqual({
+      operation_id: deletionOfA,
+      stripe: { customerId: a.stripeCustomerId, subscriptionIds: [a.stripeSubscriptionId] },
     });
     expect((await del(owner, a.tenantId, a.subdomain)).status).toBe(404);
   });

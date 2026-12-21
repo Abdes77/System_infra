@@ -26,6 +26,7 @@ import { newId } from '../../packages/db/src/id.ts';
 import { authDb } from '../../packages/db/src/index.ts';
 import { staffAudit, summarizeInput } from '../../packages/server-admin/src/audit.ts';
 import { findStaffByEmail } from '../../packages/server-admin/src/auth/command-staff.ts';
+import { registerLifecycleRestoreGuard } from '../../packages/server-admin/src/lifecycle/operations.ts';
 import {
   advanceRun,
   cancelRun,
@@ -51,6 +52,10 @@ import {
 } from '../../packages/server-admin/src/staff-roles.ts';
 import { rebuildEnv } from '../jobs/rebuild.ts';
 import { captureFakeSnapshot } from './capture.ts';
+
+// As `@erp/server-admin` does when it loads: no restore of a tenant with a queued or running
+// deletion or export (T11FS05).
+registerLifecycleRestoreGuard();
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PERMISSION = 'tenants.restore';

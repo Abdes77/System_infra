@@ -206,7 +206,8 @@ const tenants = {
   export: adminProcedure('tenants.write').input(tenantId).output(opaque),
   delete: adminProcedure('tenants.write')
     .input(z.object({ tenantId: z.string(), confirmSubdomain: z.string() }))
-    .output(z.object({ deleted: z.boolean() })),
+    // T11FS05: the deletion is an operation; `deleted` is true when it finished in the request.
+    .output(z.object({ deleted: z.boolean(), operationId: z.string() })),
 };
 
 const templateRef = z.object({ templateId: z.string() });

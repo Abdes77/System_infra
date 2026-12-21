@@ -4,6 +4,7 @@
 //   LIFECYCLE_PER_TICK  parts run on every tick after the operation slice (T11FS09's archive slice)
 //   LIFECYCLE_HOURLY    name → part, each run once per UTC hour on its own cursor
 //                       (T11FS06, T11FS07, T11FS08, T11FS09)
+import { deleteRunner } from './delete.ts';
 import type {
   LifecyclePart,
   LifecyclePartRun,
@@ -11,7 +12,9 @@ import type {
   OperationKind,
 } from './operations.ts';
 
-export const LIFECYCLE_RUNNERS: Readonly<Partial<Record<OperationKind, LifecycleRunner>>> = {};
+export const LIFECYCLE_RUNNERS: Readonly<Partial<Record<OperationKind, LifecycleRunner>>> = {
+  delete: deleteRunner,
+};
 
 export const LIFECYCLE_PER_TICK: readonly LifecyclePart[] = [];
 

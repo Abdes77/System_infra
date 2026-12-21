@@ -181,6 +181,8 @@ describe('the hourly look of the cron route', () => {
       cronDrainSeams: { databaseIds: [] },
       // The merge of main: the fleet tick (T11D) runs after this look; none here.
       fleetTick: false,
+      // T11FS05: the real lifecycle tick would claim deletions of other test files.
+      lifecycleTick: false,
       ...deps,
       cronPartsSeams: {
         databaseIds: async () => ids,
@@ -335,6 +337,8 @@ describe('the hourly look of the cron route', () => {
       cronDrainSeams: { databaseIds: [] },
       // The merge of main: the fleet tick (T11D) runs after this look; none here.
       fleetTick: false,
+      // T11FS05: the real lifecycle tick would claim deletions of other test files.
+      lifecycleTick: false,
       cronPartsSeams: {
         databaseIds: async () => {
           throw new Error('platform down');

@@ -141,8 +141,11 @@ function checkCursor(cursor: unknown, store: OpsStore, key: string): WriterCurso
   };
 }
 
-/** The SHA-256 and size of a finished object, read back in bounded slices. */
-async function hashBack(store: OpsStore, key: string): Promise<FinishedFile> {
+/**
+ * The SHA-256 and size of a finished object, read back in bounded slices. Also what a runner uses
+ * for a file whose `finish` completed before its cursor said so (retained.ts).
+ */
+export async function hashBack(store: OpsStore, key: string): Promise<FinishedFile> {
   const stat = await store.stat(key);
   if (!stat) throw new OpsStoreError('store_failed', 'the finished file is missing');
   const hash = createHash('sha256');

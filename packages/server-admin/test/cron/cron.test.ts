@@ -143,6 +143,7 @@ describe('the cron route of the admin API', () => {
       const app = adminTestApp({
         session: null,
         fleetTick,
+        lifecycleTick: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
       });
@@ -157,6 +158,7 @@ describe('the cron route of the admin API', () => {
       const app = adminTestApp({
         session: null,
         fleetTick,
+        lifecycleTick: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
       });
@@ -174,7 +176,12 @@ describe('the cron route of the admin API', () => {
     });
 
     it('a valid staff session without the secret is refused, and no session is read', async () => {
-      const staff = staffApp({ fleetTick, cronPartsSeams: NO_PARTS, cronDrainSeams: seams() });
+      const staff = staffApp({
+        fleetTick,
+        lifecycleTick: false,
+        cronPartsSeams: NO_PARTS,
+        cronDrainSeams: seams(),
+      });
       // The cookie is a valid owner session.
       expect((await staff.call('staff.me', undefined, owner.cookie)).status).toBe(200);
       await expect401(await staff.fetch(cronRequest({ cookie: owner.cookie }, 'GET')));
@@ -188,6 +195,7 @@ describe('the cron route of the admin API', () => {
       const app = createAdminApp({
         getStaffSession: reader,
         fleetTick,
+        lifecycleTick: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
       });
@@ -203,6 +211,7 @@ describe('the cron route of the admin API', () => {
     const app = createAdminApp({
       getStaffSession: reader,
       fleetTick,
+      lifecycleTick: false,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams(),
     });
@@ -236,6 +245,7 @@ describe('the cron route of the admin API', () => {
     const live = await adminTestApp({
       session: null,
       fleetTick,
+      lifecycleTick: false,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams([staffBeat]),
     }).fetch(cronRequest({ 'x-cron-secret': SECRET }));
@@ -247,6 +257,7 @@ describe('the cron route of the admin API', () => {
     const res = await adminTestApp({
       session: null,
       fleetTick,
+      lifecycleTick: false,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams([workerBeat]),
     }).fetch(cronRequest({ 'x-cron-secret': SECRET }));
@@ -263,6 +274,7 @@ describe('the cron route of the admin API', () => {
     const app = createAdminApp({
       getStaffSession: reader,
       fleetTick,
+      lifecycleTick: false,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams(),
     });

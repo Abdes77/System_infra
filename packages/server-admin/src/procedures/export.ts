@@ -19,9 +19,10 @@ import { once } from 'node:events';
 import { PassThrough, Readable, type Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGzip } from 'node:zlib';
-import { authDb, getTenantDb, type Row, type TenantReadTx, TRANSIENT_TABLES } from '@erp/db';
+import { authDb, getTenantDb, type TenantReadTx, TRANSIENT_TABLES } from '@erp/db';
 import { objectStore } from '@erp/server/adapters';
 import { exportAuthRows } from '../auth/tenant-data.ts';
+import { jsonLines } from '../lifecycle/jsonl.ts';
 import type { AdminContext } from './base.ts';
 import { impl } from './base.ts';
 
@@ -84,18 +85,6 @@ function tarWriter(gzip: Writable, mtime: number) {
 }
 
 // ---------- the content ----------
-
-/** JSON text of a value: big integers as strings, binary columns as base64. */
-function jsonText(row: Row): string {
-  return JSON.stringify(row, function (this: Record<string, unknown>, key, value: unknown) {
-    const original = this[key];
-    if (original instanceof Uint8Array) return Buffer.from(original).toString('base64');
-    return typeof value === 'bigint' ? value.toString() : value;
-  });
-}
-
-const jsonLines = (rows: Row[]): Buffer =>
-  Buffer.from(rows.map((row) => `${jsonText(row)}\n`).join(''), 'utf8');
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 

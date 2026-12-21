@@ -5,6 +5,11 @@
 // `running`) operation per tenant and kind: the unique index `tenant_operations_open_idx`.
 import { authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
+import {
+  type RestoreGuardContext,
+  registerRestoreGuard,
+  restoreGuards,
+} from '../restore/replay.ts';
 
 export type OperationKind = 'delete' | 'export';
 export type OperationState = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
@@ -221,9 +226,15 @@ export interface SliceContext {
   checkpoint(cursor: Record<string, unknown>, progress: Record<string, unknown>): Promise<void>;
 }
 
-/** What a slice answers. */
+/**
+ * What a slice answers. `wait` releases the lease and puts the operation back to `queued` with
+ * `not_before` = that time (T11FS05: a deletion waits while an export of its tenant runs); it is
+ * not an attempt. A runner may also end its operation `done` itself, inside the transaction of
+ * its last change (the deletion's certificate), and then answers `done`.
+ */
 export type SliceAnswer =
   | { more: true }
+  | { wait: Date }
   | { done: Record<string, unknown> }
   | { cancelled: string }
   | { failed: string };
@@ -262,4 +273,33 @@ export type LifecyclePartRun = (ctx: LifecyclePartContext) => Promise<LifecycleP
 export interface LifecyclePart {
   name: string;
   run: LifecyclePartRun;
+}
+
+// ---- the restore guard (T11FS05) ----
+
+/** The guard's name and its refusal code (part 38's check phase). */
+export const LIFECYCLE_RESTORE_GUARD = 'lifecycle.operation_open';
+export const LIFECYCLE_OPERATION_OPEN = 'lifecycle_operation_open';
+
+/** Refuses a restore of a tenant with a `queued` or `running` deletion or export. */
+export async function lifecycleOperationGuard(
+  ctx: Pick<RestoreGuardContext, 'tenantId' | 'livePlatform'>,
+): Promise<string | null> {
+  const [open] = await ctx.livePlatform.query(
+    `select 1 as one from platform.tenant_operations
+      where tenant_id = $1::uuid and kind in ('delete', 'export')
+        and state in ('queued', 'running')
+      limit 1`,
+    [ctx.tenantId],
+  );
+  return open ? LIFECYCLE_OPERATION_OPEN : null;
+}
+
+/**
+ * Registers the guard once (safe to call again). `@erp/server-admin` calls it when it loads, and
+ * `pnpm tenant:restore` at its start (this module is light: no Stripe, no app).
+ */
+export function registerLifecycleRestoreGuard(): void {
+  if (restoreGuards().some(([name]) => name === LIFECYCLE_RESTORE_GUARD)) return;
+  registerRestoreGuard(LIFECYCLE_RESTORE_GUARD, lifecycleOperationGuard);
 }

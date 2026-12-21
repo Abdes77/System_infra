@@ -89,6 +89,7 @@ export interface LifecycleTickOptions {
 /** How a slice of an operation ended for this holder. */
 export type SliceOutcome =
   | 'more'
+  | 'waiting'
   | 'done'
   | 'failed'
   | 'cancelled'
@@ -350,6 +351,15 @@ async function runSlice(run: Run, claimed: ClaimedOperation): Promise<SliceOutco
       if (await fenced(run, held, 'lease_until = null, attempts = 0, error_code = null', [])) {
         return 'more';
       }
+    } else if ('wait' in answer) {
+      const waited = await fenced(
+        run,
+        held,
+        `state = 'queued', not_before = $3::timestamptz, lease_until = null, attempts = 0,
+         error_code = null`,
+        [answer.wait.toISOString()],
+      );
+      if (waited) return 'waiting';
     } else if ('done' in answer) {
       const ok = await fenced(
         run,
@@ -359,6 +369,8 @@ async function runSlice(run: Run, claimed: ClaimedOperation): Promise<SliceOutco
         [JSON.stringify(answer.done), run.at().toISOString()],
       );
       if (ok) return 'done';
+      // The runner ended it itself, in the transaction of its last change (SliceAnswer).
+      if ((await readOperationRow(held.id, { db: run.db }))?.state === 'done') return 'done';
     } else if ('cancelled' in answer) {
       return await endWith(run, runner, claimed, held, 'cancelled', answer.cancelled);
     } else {
