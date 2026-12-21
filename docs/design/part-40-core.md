@@ -4,7 +4,9 @@ The detailed design of the piece `docs/design/part-40.md` section 5 calls TIMPS.
 part design" below; its decisions M1 to M15 hold except where section 11 corrects them. Checked
 against `main` at `25c73fd5`, which holds T06C (pull request 71). The design of reading from
 connected platforms, `docs/design/part-40-sources.md` ("the sources design", branch
-`claude/part-40-design-sources`), was read at `6366d9fa`; section 10 says how the two meet. Specs:
+`claude/part-40-design-sources`), was read at `e7dbefe7`, and `docs/design/part-40-documents.md`
+("the documents design", branch `claude/part-40-design-documents`) at `65ff3c6b`; section 10 says
+how they meet. Reviewed independently: `docs/design/part-40-core-review.md`. Specs:
 `autobuild/specs/TIMPS1/SPEC.md`, `TIMPS2/SPEC.md`, `TIMPS/SPEC.md`.
 
 Words. *Staging*: the tables that hold the rows of a source before they are records. *Object*: one
@@ -43,6 +45,10 @@ record type and one header; a reference can only be written once the record it p
 has failed for good; and a short batch keeps a cancelled load short. Rejected: calling the
 procedure `records.importStart` (it takes one CSV text of at most 5 MB, needs a request, and keeps
 the command ids to itself); one long import with rows appended (T06C fixes `rows` at the start).
+It rests on the queue `bulk` running one job at a time per workspace (`packages/db/src/queue.ts`):
+a cancelled import goes on writing until its slice of 4 seconds ends, and only because
+`intake.load`, `intake.undo` and `intake.sweep` wait for the same place do they never settle or undo
+beside it. None of the three may move to another queue.
 
 **C3. TIMPS changes no line of T06C's files.** What it needs is already there:
 
@@ -50,12 +56,12 @@ the command ids to itself); one long import with rows appended (T06C fixes `rows
 | --- | --- |
 | Start an import from a job | `packages/server/src/intake/hand-over.ts` inserts `tenant.imports` and `tenant.import_chunks` in the shape `importStart` writes (`header`; `lines` of `{ commandId, cells }`; 500 lines a chunk) and queues `jobEvent(RECORDS_IMPORT_JOB, { importId })`. The job reads nothing else |
 | Know when it ended | Its terminal commits emit `records.import.done`, `records.import.fail` and `records.import.cancel`, each with `importId`. `intake.load` subscribes to the three |
-| Know what each row became | `tenant.command_log.result` holds `{ typeId, id, version }` per command id, and `action` says created or updated |
+| Know what each row became | The record's history: the row of `tenant.record_versions` with that command id gives `version` and `action` (§6.13, §6.14). `writtenBy(db, typeId, writes: { recordId, commandId }[])` is new in `@erp/records` (`store/written.ts`, beside `commandIdOf`; TIMPS1) and answers a map from command id to `{ version, action }`, reading by the key `(type, record)`. Not `tenant.command_log`: it is emptied after 14 days, and a restore keeps it while it rewinds the records, so it would name writes that are gone |
 | Know why a row failed | `tenant.imports.errors` holds the first 100 with their row number; C9 gets the rest |
 | Mark the records | The command id is in the record's history (C5) |
 
 The insert repeats about 25 lines of `importStart`. Taking them out into a shared function would
-change `procedures/csv.ts`, which T06C, T12D and TS9A all change (part design 13.3). A test hands a
+change `procedures/csv.ts`, which T12D and TS9A change on unmerged branches (part design 13.3). A test hands a
 batch to T06C's real job, so a change of the shape there fails here.
 
 **C4. The intake gives every record its id before the write.** Each batch has an `id` column. The
@@ -81,13 +87,21 @@ isQuiet(db: TenantDb, w: { typeId: string; id: string; version: number }, kind: 
 ```
 
 `importMarkOf` takes the command id, then the ledger row whose `command_id` or `undo_command_id`
-is it, then the run's `sets_off`. Two reads by index, no record value.
+is it, then the run's `sets_off`. Two reads by index, no record value. The ledger row counts only
+when its `type_id` and `record_id` are those of the event, and, for `command_id`, when its `state`
+is neither `open` nor `refused` and its `version` is null (not settled yet) or the event's. So an
+id that was handed over and never used, or one used more than 14 days ago (the command log then
+lets it be used again, §6.14), makes no other write quiet, even for somebody who learned it from an
+export.
 
 - Nothing of `records.md` §6.12 changes ("the payload of every event is `{ typeId, id, version }`"),
   nor the store, `commitChange`, `Actor` or T06C's job. A member in the payload would change that
   clause and pass through `recipientAccess`, `accessFor` and the store.
-- It cannot be set from outside. Ledger rows are written only by the intake's jobs, command ids
-  are made there and no procedure answers one. A person who sends a command id of their own with
+- There is no race: the ledger row is committed before the import can write the record, and undo
+  commits its ids before it writes. The trigger's event exists only after the write.
+- It cannot be set from outside, and it hides nothing but the noise: the write still goes through
+  the store, with its rights, rules, audit entry and history. Ledger rows are written only by the
+  intake's jobs, command ids are made there and no procedure answers one. A person who sends a command id of their own with
   `records.create` gets no ledger row, so their record is as loud as ever.
 - It covers undo too: undo's writes have their own command ids in the same ledger.
 - The audit entry needs nothing: T06C's job writes as the importer with the request id
@@ -111,9 +125,17 @@ plus its import line. There, and not at the top: a tenant without a matching wor
 Returning without a commit makes the runner close the event, as for no match. TINT changes another
 part of that file (it exports `payloadOf`), so both sides merge.
 
+What stays loud on purpose, because it is bookkeeping: formulas, links, unique values, numbers,
+search, indexes, counts and the change feed. The CRM template ships no workflow today; one it ships
+later is a workflow like any other.
+
 Later consumers call `isQuiet` first thing: T09E's `webhooks.fanout` with `webhooks` (before a
 delivery row exists, else a paused endpoint would send it later), TINT's `integrations.plan` with
-`integrations`. `notifications` and `ai` are accepted and have no reader today. A workflow on a
+`integrations` (on TINT's branch it takes `record.*` and would push every imported record to the
+outside service). Whoever merges second adds the line: TIMPS1S09 looks whether
+`packages/server/src/integrations/jobs.ts` or the webhook fan-out is in `main` and adds it there
+with a test; if not, the chain session puts it into that track's spec (section 11).
+`notifications` and `ai` are accepted and have no reader today. A workflow on a
 schedule that looks for records will find imported ones; no mark can or should hide them.
 
 **C7. What sets off things is chosen per project, default nothing.** `setsOff` is a list of
@@ -129,7 +151,8 @@ values, record rules, conditions on a record) is found at the load and reported 
 of `preview.get` says so (`mayStillRefuse: true`).
 
 **C9. Every skipped row has a reason, although T06C keeps 100 errors an import.** After a batch, a
-row whose command id is in the log is written; a row named in `errors` is skipped with that reason;
+row whose command id is in its record's history is written; a row named in `errors` (row 2 or
+higher; 0 and 1 speak of the whole file) is skipped with that reason;
 any other row stays open and goes into the next batch with the same command id. A batch that ends
 `done` settles at least one row, or its open rows are closed as `refused`, so the load always ends.
 Cost: a batch of 1,000 rows that all fail with one error each is handed over ten times; nothing is
@@ -146,6 +169,11 @@ the last imported cells and the record's version after that write. Same hash: `u
 is written. Another version than the link's: the record was changed here since; the row is skipped
 as `changed_here` unless the project's `onChangedHere` is `overwrite`. A linked record the person
 cannot read or that is gone: skipped as `record_gone`, never created a second time.
+The version is compared when a batch is prepared. T06C's job then updates the record at the version
+it finds, so an edit made between the hand-over and the row's write (at most the time of one batch)
+is not seen; fields the import does not carry keep the edit, the others get the source's value.
+Settling sees it (the version written is not the link's plus 1) and counts it as the row issue
+`changed_during`; the edit stays in the record's history.
 
 **C12. Rows without an id of their own get one from their content.** With no `sourceId` in the
 plan the key is `h:<sha256 of the raw cells>:<n>`, `n` counting equal rows from 1. The same file
@@ -157,7 +185,13 @@ design has no merge rule, so M7's "merged by the plan's rule" is this fixed rule
 **C13. The owner of an imported record is the importer.** The store has no way to set `owner_id`
 (it is always the actor, §6.8). A plan field `{ system: 'ownerId' }` is therefore kept as
 `source_owner` on the link (M10) and counted in the preview as `owner_kept_for_later`. A mapped
-`user` field of the type does work, by e-mail among the workspace's members.
+`user` field of the type does work, by e-mail among the workspace's members. This is settled: the
+link is the one place for the source's owner, and no track of the core sets `owner_id`. Rejected: a
+field of the intake's own on the record (a second truth, in the customer's types); writing
+`owner_id` past the store (`CLAUDE.md`); writing as the owner (it would forge the audit entry).
+One consequence people must be told: a role that sees "own records only" sees none of the imported
+records until TIMPC can hand them over, which needs a change of the frozen clause §6.8 and its own
+review.
 
 **C14. What the workspace lacks is left out only when the person says so.** A plan may name new
 types, new fields and new options. TIMPC creates them. Until the plan names none, `load.start`
@@ -171,6 +205,9 @@ attachments always asks for `kind = 'attachment'`, so such a file can never be p
 downloaded, or swept after 24 hours. `intake.collect` asks the malware scanner (`scanFile`) itself
 before it reads a byte. So `procedures/files.ts`, `jobs/file-jobs.ts` and `files/detect.ts` are not
 touched. There is no way to download the file again.
+The accepted types are one list, `SOURCE_TYPES` in `intake/uploads.ts`: per extension its media
+types and its reader, `tables` or, once TIMPU adds its entries, `documents`. The collector for files
+leaves a source with the reader `documents` in state `uploaded` for TIMPU's jobs.
 
 **C16. At most 25 MB a file.** The object store refuses more in both its forms
 (`MAX_ATTACHMENT_BYTES`, `adapters/object-store.ts`). The key `intake.file_bytes` may lower it.
@@ -190,9 +227,11 @@ create (`records.csv`).
 **C19. Undo keeps whatever something else leans on.** Undo goes through the ledger newest first.
 A created record is deleted only if its version is still the one the import left and no live record
 points at it. Newest first means that a deal goes before its company, so a pointer that is still
-there belongs to a record the undo keeps or did not make. Consequences: undo never triggers the
-`clear` and `cascade` delete rules, so it changes no record the import did not write, and never
-leaves a deal without its company. What is kept is listed with its reason.
+there belongs to a record the undo keeps or did not make. Consequence: with nothing pointing at the
+record, the `clear` and `cascade` delete rules find nothing to do, so undo changes no record the
+import did not write and leaves no deal without its company. The question is asked directly before
+the delete, not inside its transaction: a pointer another person saves in that moment meets the
+same delete rules as after a delete by hand. What is kept is listed with its reason.
 
 **C20. Raw data goes 30 days after the last activity.** The part design says "after the project
 ends", and a project nobody closes would never end. `touched_at` moves with every call that
@@ -234,11 +273,11 @@ index `(tenant_id, batch_import_id) where batch_import_id is not null`:
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id`, `project_id` | `uuid not null` | |
-| `kind` | `text not null` | check in `('collect','preview','load','changes','undo')`; `changes` is TIMPD's |
-| `state` | `text not null default 'queued'` | check in `('queued','running','paused','done','failed','cancelled')`. `paused`: a read that waits for a person, for example to sign in again; only TIMPVW sets it. A paused run is cancelled at once |
+| `kind` | `text not null` | check in `('collect','preview','load','changes','undo','document','extract')`; `changes` is TIMPD's, the last two are TIMPU's. A check is widened later by a migration that drops and adds it |
+| `state` | `text not null default 'queued'` | check in `('queued','running','paused','done','failed','cancelled')`. `paused`: a read that waits for a person, for example to sign in again; only TIMPVW sets it, with the reason in `error_code`. A paused run is cancelled at once; the sweep cancels it after 30 days without activity and never calls it `stalled` |
 | `phase` | `text not null default ''` | the step a run stands at (section 5) |
-| `cursor` | `jsonb not null default '{}'` | where it goes on: numbers and ids only |
-| `progress` | `jsonb not null default '{}'` | the state of reading a connected source, written by TIMPVW only: per object cursor, `since`, mark, counts, tries, first refusal. No label, no name, no value of a row, and **not** the saved fields (see `intake_source_info`) |
+| `cursor` | `jsonb not null default '{}'` | where a run of the core goes on: numbers and ids only |
+| `progress` | `jsonb not null default '{}'` | the state of reading a source page by page. TIMPVW: per object cursor, `since`, mark, counts, tries, first refusal. TIMPU: its `ExtractState`. At most 1,048,576 bytes as JSON (`saveProgress(tx, …)` of `intake/store.ts` refuses more). Names of tables and columns may stand in it; no value of a row, and **not** the saved fields (see `intake_source_info`). No procedure answers it; the sweep empties it with the staging, but for `since` and mark |
 | `cancel_requested` | `boolean not null default false` | |
 | `plan`, `plan_version` | `jsonb`, `int` | a load keeps the plan it wrote with |
 | `sets_off` | `text[] not null default '{}'` | C7; check: a subset of the five kinds |
@@ -262,7 +301,9 @@ object_key)`: `object_no int not null` (from 1, never used again in a project), 
 not null` (1 to 200 characters; what the plan calls `source`), `source_id uuid`, `name text not
 null` (the reader's table name), `columns jsonb not null`, `signature text not null`
 (`signatureHash`), `rows int not null default 0`, `profiles jsonb not null` (`ColumnProfile[]`),
-`state text not null` check in `('staging','ready','stale')`, `level int` (set by the preview).
+`bytes bigint not null default 0` (of `cells` and `places` as text), `state text not null` check in
+`('staging','ready','stale')`, `level int` (set by the preview). Only `ready` objects are proposed,
+previewed and loaded.
 
 `tenant.intake_source_info` (what a connected source says about itself), key `(tenant_id,
 project_id, kind, object, seq)`: `kind text not null` check in `('fields','pipelines','users',
@@ -286,15 +327,22 @@ does not duplicate.
 | --- | --- | --- |
 | `project_id` | `uuid not null` | |
 | `object_no`, `row_no` | `int not null` | `row_no` from 1, the row's place in its table |
-| `cells` | `jsonb not null` | array of text or null, as many as the object's columns |
-| `read_id` | `text` | the vendor's id of the row, in the form of `source_key`; null for files |
+| `cells` | `jsonb not null` | array of text or null in the order of the object's `columns`; a shorter array ends in empty cells, since a document may add a column while it is read (`columns` grows only at its end, and only in state `staging`) |
+| `places` | `jsonb` | where a value was read from, per column name: the documents design's `RowPlaces`; null for every other source. Never a value |
+| `read_id` | `text` | what makes a page that is read twice write its rows once. A connected source: the vendor's id, in the form of `source_key`. A document: `<source_id>:<piece id>:<n>`, with the file in it, because two documents may fill one table. Null for files of tables |
 | `source_changed_at` | `timestamptz` | what the vendor says; null for files |
-| `source_key` | `text` | `read_id` when there is one; else `i:<id>` (or `s:<sha256>` when the id is over 200 characters) or C12's `h:` form; set by the preview |
+| `source_key` | `text` | `read_id` when the project's `source_kind` is `connector`; else `i:<id>` (or `s:<sha256>` when the id is over 200 characters) or C12's `h:` form; set by the preview |
 | `outcome` | `text` | check in `('create','update','unchanged','skip')`; what the preview decided |
 | `reason` | `text` | the code of a skip |
 | `issues` | `jsonb not null default '[]'` | `{ field, column, code }[]`, at most 20; no value |
 | `record_id` | `uuid` | C4 |
 | `result` | `text` | check in `('created','updated','skipped')`; null while open |
+
+*How big it gets.* 250,000 rows of 10 columns with 20 characters a cell are about 100 MB with the
+indexes (an estimate; TIMPS1S06 measures it). Preview and load write each row up to three times, so
+the table may hold about three times that until the database has cleaned up. A row count alone does
+not bound it: one file may unpack to 500 MB. Hence the limit `intake.staged_bytes` (4.4), by the sum
+of `intake_objects.bytes` of the project, with the code `too_many_bytes`.
 
 Indexes: unique `(tenant_id, project_id, object_no, read_id) where read_id is not null`, so that a
 page of a vendor read twice is an upsert; `(tenant_id, project_id, object_no, source_key)`; `(tenant_id, project_id, object_no,
@@ -329,7 +377,7 @@ seq)`; unique index `(tenant_id, undo_command_id) where undo_command_id is not n
 | `type_id`, `record_id` | `uuid not null` | |
 | `source_object`, `source_key` | `text not null` | the link |
 | `state` | `text not null default 'handed'` | check in `('open','handed','written','refused','undone','kept')` |
-| `action` | `text` | `create` or `update`; from the command log |
+| `action` | `text` | `create` or `update`; from the record's history |
 | `version` | `int` | the record's version after the write |
 | `undo_command_id` | `uuid` | set before undo writes |
 | `kept_reason` | `text` | why undo kept it |
@@ -338,9 +386,19 @@ Restore manifest (`packages/db/src/tenant-tables.ts`): `intake_projects`, `intak
 `intake_sources`, `intake_links`, `intake_writes`: `restore`; `intake_objects`, `intake_rows`,
 `intake_keys`, `intake_source_info`: `transient`. In this repository `transient` means that a restore neither copies nor
 empties the table. So a restore needs a hook: `registerRestoreReplay({ name: 'intake.stop' })` in
-`packages/server-admin/src/restore/intake.ts` sets active runs to `failed` with `error_code`
-`restored`, clears every `preview_run_id` and sets every object to `stale`; the sweep deletes the
-rows of a `stale` object. The person collects the files again. `transient` tables are also left out
+`packages/server-admin/src/restore/intake.ts`, imported by
+`packages/server-admin/src/jobs/tenant-restore.ts` (nothing registers a hook today), with the entry
+`intake_runs: 'intake.stop'` in `REPLAY_REQUIRED` of `restore/replay.ts`, so that a restore without
+the hook is refused. The hook:
+
+- sets active runs to `failed` with `error_code` `restored`; the sweep or the next preview settles
+  their ledger rows (5.4) from the history, which the restore rewound together with the records;
+- clears every `preview_run_id`, sets every object to `stale` and every source in state `staged`
+  back to `uploaded`, so that the person can collect the files again. A file whose bytes went after
+  the snapshot ends `failed` with `file_gone`.
+
+The sweep deletes the rows of a `stale` object, and rows whose project does not exist (one made
+after the snapshot). `transient` tables are also left out
 of the staff export; the raw source is the customer's own file.
 
 ## 4. Server and API
@@ -354,10 +412,12 @@ of the staff export; the raw source is the customer's own file.
 | `intake/uploads.ts`, `intake/collect.ts`, `intake/stage.ts` | TIMPS1 | uploads; the collector per source kind, with the one for files; writing staging. The folder `intake/sources/` beside them is TIMPV1's |
 | `intake/plan.ts` | TIMPS1 | `checkPlan`, the proposal |
 | `intake/mark.ts` | TIMPS1 | C5 |
+| `intake/settle.ts` | TIMPS1 `settleRun` and `ledgerOf`; TIMPS the rest | 5.4, "One end for every run" |
+| `packages/records/src/store/written.ts` | TIMPS1 | `writtenBy` (C3) |
 | `intake/settings.ts` | TIMPS1 | the module setting |
 | `intake/jobs.ts` | TIMPS1; one line each from TIMPS and TIMPS2 | `registerIntakeJobs()` |
 | `jobs/intake-collect.ts`, `jobs/intake-sweep.ts` | TIMPS1 | jobs |
-| `intake/rows.ts`, `intake/preview.ts`, `intake/hand-over.ts`, `intake/settle.ts`, `intake/report.ts`, `jobs/intake-preview.ts`, `jobs/intake-load.ts` | TIMPS | |
+| `intake/rows.ts`, `intake/preview.ts`, `intake/hand-over.ts`, `intake/report.ts`, `jobs/intake-preview.ts`, `jobs/intake-load.ts` | TIMPS | |
 | `intake/undo.ts`, `jobs/intake-undo.ts` | TIMPS2 | |
 | `packages/api-contract/src/contract/intake/` | `index.ts`, `projects.ts`, `files.ts`, `plan.ts` TIMPS1; `load.ts` TIMPS; `undo.ts` TIMPS2 | contracts |
 | `packages/server/src/procedures/intake/` | the same split | handlers |
@@ -393,7 +453,10 @@ type RunView = { id; kind; state; phase; done: number; total: number; counts: Ru
 ### 4.3 Procedures
 
 Contract meta of all: `feature: 'intake.core'`, `scope: 'tenant'`, no grant, not public; `effect`
-`read` or `change` as given. Any id that is not of a project of the caller is `NOT_FOUND`. Money
+`read` or `change` as given. Any id that is not of a project of the caller is `NOT_FOUND`. Every
+procedure with the effect `change` answers `FORBIDDEN` for a read-only preview of the configuration
+or a preview as roles (`readOnlyPreview`, `procedures/preview-guard.ts`): the job would act with the
+person's real rights, not with the previewed ones. Money
 sums are whole minor units.
 
 | Procedure | Effect | Input | Output and refusals | Track |
@@ -403,12 +466,12 @@ sums are whole minor units.
 | `intake.projects.get` | read | `{ projectId }` | the project, its options, sources (`state`, `errorCode`, `notices`), objects (`key`, `name`, `columns`, `rows`, `state`), `planVersion`, runs (the newest 50 `RunView`) | TIMPS1 |
 | `intake.projects.update` | change | `{ projectId, name?, options?, state?: 'closed' }` | the project; a change of an option other than `setsOff` clears `preview_run_id`; `CONFLICT` `run_active` | TIMPS1 |
 | `intake.projects.remove` | change | `{ projectId }` | `{ state: 'removing' }`; queues the sweep for it; the records stay, undo is gone; `CONFLICT` `run_active` | TIMPS1 |
-| `intake.files.start` | change | `{ projectId, name, size, sha256 }` | `{ sourceId, upload: { url, method, headers }, expiresAt }`; extensions `csv`, `tsv`, `txt`, `xlsx`, `vcf`, `json`, `zip`, else `file_type`; `file_size`; at most 20 sources a project (`too_many`); `CONFLICT` `files_not_configured` | TIMPS1 |
+| `intake.files.start` | change | `{ projectId, name, size, sha256 }` | `{ sourceId, upload: { url, method, headers }, expiresAt }`; extensions `csv`, `tsv`, `txt`, `xlsx`, `vcf`, `json`, `zip`, else `file_type` (the list is `SOURCE_TYPES`, C15); `file_size`; at most 20 sources a project (`too_many`); `CONFLICT` `files_not_configured` | TIMPS1 |
 | `intake.files.complete` | change | `{ projectId, sourceId }` | `{ state }`; compares size and hash with the store as `files.uploadComplete` does; a mismatch is `file_content` and the bytes go | TIMPS1 |
 | `intake.files.remove` | change | `{ projectId, sourceId }` | `{}`; its objects become `stale` | TIMPS1 |
 | `intake.collect.start` | change | `{ projectId }` | `{ runId }`; `CONFLICT` `run_active`, `nothing_to_collect` | TIMPS1 |
 | `intake.runs.get` | read | `{ projectId, runId }` | `RunView` | TIMPS1 |
-| `intake.runs.cancel` | change | `{ projectId, runId }` | `RunView`; a finished run stays as it is | TIMPS1 |
+| `intake.runs.cancel` | change | `{ projectId, runId }` | `RunView`; a finished run stays as it is; the run's own topic is queued again, so that a run whose event was lost ends too | TIMPS1 |
 | `intake.tables.get` | read | `{ projectId, object, rows?: 0 to 20 }` | columns, `ColumnProfile[]`, that many first rows | TIMPS1 |
 | `intake.plan.get` | read | `{ projectId }` | `{ plan, planVersion, open, issues: PlanIssue[], targets: TargetType[], needs }`; `needs` counts new types, fields and options | TIMPS1 |
 | `intake.plan.propose` | change | `{ projectId, expectedVersion, useAi: boolean }` | as `plan.get` plus `source: 'profile' \| 'rules' \| 'rules+ai'`; `CONFLICT` `version`, `run_active`, `nothing_staged` | TIMPS1 |
@@ -432,7 +495,8 @@ sums are whole minor units.
 - **Limits**: a file of their own, `packages/config/src/intake-limits.ts`, with
   `intakeLimitsOf(limits)`, read as `fairUseOf` reads (a positive whole number, else the default):
   `intake.rows` 250,000 staged rows a project; `intake.projects` 20 open projects a workspace;
-  `intake.file_bytes` 26,214,400 a file, never above it. (One table never passes 250,000 rows, the
+  `intake.file_bytes` 26,214,400 a file, never above it; `intake.staged_bytes` 524,288,000 bytes of
+  staged cells a project (section 3). (One table never passes 250,000 rows, the
   reader's own limit; a raised `intake.rows` helps a project with several tables.) They hold in both modes of T06C, like
   `import.rows`. Not in `fair-use.ts`: these are limits of one module, not of the workspace's use. Staff
   raise one with `overrides.setLimit`, which takes any key.
@@ -472,7 +536,10 @@ with `again`; progress with `commitChange(ctx.db, …)` guarded by a lock on the
 cursor; `ctx.commit` only for the last write for an event, because it closes the event. While the
 billing stage is `restricted` or `shut`: `again` after 900 s, nothing written. The person's access
 is built anew in every slice with `recipientAccess`; null ends the run `failed` with `no_access`.
-On `ctx.lastAttempt` an error ends the run `failed` with `internal`. A failed or cancelled run
+On `ctx.lastAttempt` an error ends the run `failed` with `internal`.
+Every `commitChange` needs an event (`packages/db/src/write-path.ts`): the intake's own are
+`intake.project.changed { projectId }` and `intake.run.changed { projectId, runId, state }`, ids and
+codes only; nothing subscribes to them. Audit actions are named `intake.<object>.<verb>`. A failed or cancelled run
 leaves what it wrote; it is not resumed: a new preview finds the links and goes on with the rest.
 `SLICE_MS` and `BULK_BATCH_ROWS` come from `limits/bulk.ts`; a job says where it goes beyond them
 (reading a file again costs up to 5 s, so `intake.collect` works up to 12).
@@ -492,7 +559,8 @@ type Collector = (c: { ctx: JobContext; run: IntakeRun; project: IntakeProject }
 
 TIMPS1 registers `files`; TIMPVW registers `connector`. A kind without a collector fails the run
 with `source_not_available`. `done` ends the run, `stopped` fails it, `paused` leaves it active until
-the collector's own track queues its event again. The rest of this section is `files`.
+the collector's own track queues its event again. A collector writes a page and `progress` with
+`commitChange(ctx.db, …)`, never `ctx.commit`, which would close the event before the next page. The rest of this section is `files`.
 
 For each source in state `uploaded`, oldest first:
 
@@ -502,8 +570,9 @@ For each source in state `uploaded`, oldest first:
 2. `objectStore().read(...)` and `readSource({ bytes, fileName, limits: { maxRows: intake.rows } })`.
    A refusal is the source's `error_code`; the other sources go on. When it refuses all, the run is
    `failed` with `no_source_read`.
-3. The rows of all tables plus those staged for objects that are not replaced must fit
-   `intake.rows`, else `too_many_rows` and nothing of the source is staged.
+3. The rows and bytes of all tables plus those staged for objects that are not replaced must fit
+   `intake.rows` and `intake.staged_bytes`, else `too_many_rows` or `too_many_bytes` and nothing of
+   the source is staged.
 4. Per table: the object's key (section 3), its `profiles` from `detectColumns`, state `staging`;
    the old rows of a replaced object deleted 20,000 at a time; the new rows inserted 1,000 a
    statement, 5,000 a commit, for up to 12 seconds a run; then `ready`. A run that goes on reads the
@@ -535,7 +604,9 @@ step TIMPS1S08 starts; if not, their call is one line in `intake/plan.ts` for wh
 
 ### 5.3 Preview
 
-Phases, each in slices of at most 5,000 rows:
+Before the first phase `settleRun` (5.4) runs for every ended load of the project that still has
+ledger rows in state `open` or `handed`; without it a new preview would take records that are there
+for new ones. Phases, each in slices of at most 5,000 rows:
 
 1. `keys`: per object `source_key` (C12) and, for each reference by column, `intake_keys`. The
    first slice clears the outcomes of an earlier preview. Then duplicates are marked.
@@ -570,17 +641,26 @@ named in `confirm.updates`; `QUOTA_EXCEEDED`. Then it writes the run with its co
 queues the job.
 
 **One turn of `intake.load`.** Started by its own topic, or by the end of a batch: then the run is
-the one with that `batch_import_id`, and none (somebody's ordinary import) ends the turn. The turn
-reads everything first, then makes one `ctx.commit` that locks the run, checks that
-`batch_import_id` is still what it read, and:
+the one with that `batch_import_id`, and none (somebody's ordinary import) ends the turn. The
+topic never says how the import ended: T06C emits `.done` and `.fail` also for one that was
+cancelled meanwhile (`status: 'unchanged'`). The turn reads `status` and `errors` of
+`tenant.imports`, and goes on only when it is neither `queued` nor `running`. One turn is one batch
+and is not cut into slices; it must stay under the runner's 20 seconds.
 
-1. **Settles** the batch. For each `handed` ledger row of the import: in `command_log`: `written`,
-   with `action` and `version` from it; the row's `result`; the link inserted or updated with
-   version, hash and owner. In `errors` (row number minus 2 is the `line`): `refused`, the row
-   `skipped` with the first code, all codes in `issues`. Otherwise: the ledger
-   row goes back to `open` (C9); the next batch of that object takes open ledger rows first, **with
-   the command id they have**. When the run ends for good, open and handed rows become `refused`
-   (reason `not_reached`).
+A turn makes two commits, each of which locks the run and checks that `batch_import_id` is still
+what the turn read. Step 1 is the first, with `commitChange(ctx.db, …)`; it **leaves
+`batch_import_id` as it is**. Steps 2 to 4 are the second, one `ctx.commit`, which replaces or
+clears it. They cannot be one: step 3 reads which rows of the level before were written, and that
+stands in the tables only after step 1. A turn cut off between the two is run again, finds nothing
+`handed` and goes on with step 2.
+
+1. **Settles** the batch. For each `handed` ledger row of the import: `writtenBy` (C3) knows its
+   command id: `written`, with `action` and `version` from there; the row's `result`; the link
+   inserted or updated with version, hash and owner. In `errors` with a row of 2 or higher (that
+   number minus 2 is the `line`): `refused`, the row `skipped` with the first code, all codes in
+   `issues`. Otherwise: the ledger row goes back to `open` (C9); the next batch of that object takes
+   open ledger rows first, **with the command id they have**. C9's test, whether the batch settled
+   anything at all, belongs to this commit.
 2. **Stops** when asked to (`cancel_requested`, or the import was cancelled): `cancelled`. When the
    import ended `failed`: the run `failed` with the import's code (`no_access`, `forbidden`,
    `not_found`, `expired`, `restored`, `rows_missing`; any other code: `import_failed`).
@@ -592,14 +672,26 @@ reads everything first, then makes one `ctx.commit` that locks the run, checks t
 4. **Hands over**: import (`mode: 'upsert'`, `created_by` the owner), chunks, ledger rows, the
    event; `batch_import_id` set.
 
+**One end for every run.** A load may end without a last turn: `internal` on its last attempt,
+`stalled`, `restored`. Rows it wrote would then have no link: the next preview would create them a
+second time and undo would never find them. So `settleRun(db, runId)` of `intake/settle.ts` does
+step 1 for all `open` and `handed` ledger rows of a run whose import is over, in slices, and then
+sets those not written to `refused` (reason `not_reached`). It is called by every turn that ends a
+run, by the first phase of a preview, by `intake.undo` before anything else, and by the daily sweep. It asks
+nothing of the person's rights: it records what happened. It works at any time later, because
+history is never swept; what staging no longer holds (hash, owner) stays null in the link.
+
 With nothing left at pass 1, pass 2 writes the references of an object to itself
 (`loadOrder().later`) as updates of `id` and that column. Then phase `verify` reads the written
 records back with `getMany` as the person, in slices, for the sum of each money field
 (`totals.written`), and the last commit ends the run and sends the notice.
 
 If a turn commits without a batch (all rows were skipped), it queues its own topic again in the
-same commit. If an event is lost, the daily sweep finds the run: an active run without progress for
-an hour whose import has ended or is gone gets a new event; after 7 days it fails with `stalled`.
+same commit. The daily sweep finds a run that stands still: any `queued` or `running` run without
+progress for an hour gets its event again, a load only when its import has ended or is gone. An
+import that T06C's own sweep ends after 7 days (`expired`) tells nobody, so this is the only way
+such a load goes on. After 8 days without progress a run fails with `stalled`. Workspaces in the
+stage `restricted` or `shut` are left out, since their runs wait on purpose.
 
 **`prepareRow(ctx, object, row, pass)`** gives `{ cells, leftOut, issues, skip? }`:
 
@@ -631,23 +723,29 @@ preview or the sweep it is `CONFLICT` `rows_gone`.
 ### 5.6 Undo
 
 `undo.start` refuses: `run_active`; a run that is not a load that ended (`done`, `failed` or
-`cancelled`) with something written (`nothing_to_undo`); one already undone (`already_undone`); one
+`cancelled`) with a ledger row in state `written`, `open` or `handed` (else `nothing_to_undo`; the
+job settles the last two first); one already undone (`already_undone`); one
 with a newer load of the project that is not undone (`newer_run`); one whose ledger is gone
 (`too_old`). It runs as the project's owner with their rights at that moment.
 
 `intake.undo` goes through the ledger rows in state `written` by `seq` downwards, 200 at a time.
-First one commit gives them `undo_command_id`s. Then per row, by its `action`:
+An undo run starts with the phase `ids`: of the rows that already have an `undo_command_id` (an
+earlier undo run failed), `writtenBy` says which were carried out, and these are only recorded; every
+other row gets a new one. An old id is never sent again by a new run: after a restore the command
+log, which is not rewound, would take it for a delete already done, and nothing would be deleted.
+Then per row, by its `action` (a turn that was cut off first asks `writtenBy` for its 200 rows):
 
 | Ledger row | What undo does | Kept with the reason |
 | --- | --- | --- |
 | `create` | `isPointedAt` false and the record at the link's `record_version`: `store.remove(typeId, id, { expectedVersion, commandId })`; the link is deleted | `changed` (another version, or `ConflictError`), `in_use` (something points at it, or `ReferencedError`), `forbidden`, `gone` |
-| `update` of a record this run also created (pass 2) | the reference is cleared again with `store.update`, only at the link's version | as above |
-| `update` of a record that was there before | the history entry of `version` (`store.history`) gives the old values; `store.update` with them and `expectedVersion: version`. The store merges when later saves touched other fields and refuses when they touched the same (§6.9) | `changed`, `rights_changed` (a field of the run's plan the person can no longer write), `cannot_restore` (`ValidationError`, for example a choice that no longer exists), `forbidden`, `gone` |
+| `update` of a record this run also created (pass 2) | the reference is cleared again with `store.update`, only at the link's version. If the record is then kept, it stays without this one reference, counted as `reference_cleared` | as above |
+| `update` of a record that was there before | the history entry of `version` (`store.history`) gives the old values; `store.update` with them and `expectedVersion: version`. The store merges when later saves touched other fields and refuses when they touched the same, or when there are more than 50 of them (§6.9), so the entry is on the first page of 100. No entry: the import changed nothing there, or nothing the person may see now; nothing is written. Computed and numbered fields are left out of the patch | `changed`, `rights_changed` (a field of the run's plan the person can no longer write), `cannot_restore` (`ValidationError`, for example a choice that no longer exists), `forbidden`, `gone` |
 
 After a write the link gets the new version, and `content_hash` null so that a later import writes
 again; when the store merged other people's changes, the link keeps its old version, so a further
 undo sees the record as changed. Then one commit sets `undone` or `kept` and the counts. A run cut
-off in between repeats the same command ids, which write nothing twice.
+off in between repeats the same command ids, which write nothing twice. An undo that failed or was
+cancelled can be started again and takes the rows still in state `written`.
 
 `isPointedAt(db, schema, typeId, recordId)` is new in `@erp/records` (`store/links.ts`, exported):
 whether a live record other than itself points at it, for any delete rule. It is `blockedBy`
@@ -661,9 +759,10 @@ a numbered field are not given back. Its writes are marked, so they are as quiet
 
 Per workspace, in slices: staging (`rows`, `keys`, `objects`, `source_info`), sources and their files of projects
 untouched for 30 days or `removing` (bytes first marked `deleted_at`, then removed from the store);
-rows of `stale` objects; uploads never completed after 24 hours; ledger rows of runs finished more
+rows of `stale` objects and rows of no project; uploads never completed after 24 hours; ledger rows of runs finished more
 than 30 days ago **and never sooner**, since a waiting `record.*` event still needs them; the links
-and runs of `removing` projects, then the project once its ledger is empty; stuck runs (5.4).
+and runs of `removing` projects, then the project once its ledger is empty; paused runs of untouched
+projects cancelled; ended loads with rows not settled (`settleRun`); stuck runs (5.4).
 
 ## 6. Isolation, sign-in and permissions
 
@@ -691,8 +790,9 @@ world.ts` gets a project with one staged row, a link, a ledger row and a run per
    never becomes that record's id; only the intake chooses record ids.
 7. A link to a record the person may not read any more: skipped as `record_gone`; the answer does
    not tell deleted from unreadable. The same for a reference.
-8. A person sends `records.create` with a command id of their own, or one a ledger row holds and
-   that was used: no quiet record comes of it, and the import's row is not taken for written.
+8. A person sends `records.create` or `records.update` with a command id of their own, or one a
+   ledger row holds: used, handed over, refused, or used and gone from the command log after 14
+   days: no quiet record comes of it, and the import's row is not taken for written.
 9. A record a person edits after the import: that edit's event starts workflows; only the import's
    version is quiet.
 10. A source file's id used in `files.pending`, `files.info`, `files.download`, or as the value of
@@ -707,6 +807,13 @@ world.ts` gets a project with one staged row, a link, a ledger row and a run per
     person already holds is a member's stays visible; every member can see the members' names in
     the people picker, so this is accepted.)
 
+16. A person previews a draft configuration or previews as other roles and calls any `intake.*`
+    procedure that changes something: `FORBIDDEN`, no run starts.
+17. Two members import the same type at the same time: neither's `batch_import_id`, ledger, counts
+    or errors hold a row of the other's.
+18. After a restore to a moment inside a load, and inside an undo: a new preview creates nothing
+    that is there, and a new undo deletes what the first one had deleted before the restore.
+
 **K2, the permission matrix.** `packages/permissions/test/matrix/part-40.test.ts` with its oracle:
 for roles with every mix of create, update and delete on a type, field hidden, field read-only, and
 "own records only": the outcome of a preview row, a loaded row and an undone row equals what
@@ -717,13 +824,15 @@ for roles with every mix of create, update and delete on a type, field hidden, f
 
 - TIMPS1: that all nine tables are protected and keyed; that `ownProject` is asked in every
   procedure before anything else is read; that no job takes a tenant or a person from its payload;
-  the new file kind (cases 10, 11); the mark: who can write a ledger row, whether an ordinary
+  the new file kind (cases 10, 11); that the staging tables and `progress` reach
+  no answer but the owner's (`tables.get`, `preview.get`) and no log; the mark: who can write a ledger row, whether an ordinary
   record can be made quiet, whether an imported one can leak a run.
 - TIMPS: whose rights a batch is written with and when they are read; that the insert into
   `tenant.imports` gives nothing `importStart` would refuse, but for the row count, which has its
-  own limit; ids chosen by the source (case 6); cases 4, 5, 7.
+  own limit; ids chosen by the source (case 6); that settling, which reads without a person's
+  rights, answers nobody; cases 4, 5, 7, 16, 17.
 - TIMPS2: that undo has only the person's rights, deletes nothing it did not create, and that
-  `isPointedAt` tells nobody more than yes or no.
+  `isPointedAt` tells nobody more than yes or no; what a restore does to a half-done undo (case 18).
 
 **Other rules.** Runs, counts, audit entries, events and error reports hold ids, numbers and codes,
 never a cell. `ErrorBoundary` texts and job failures are already withheld by the runner.
@@ -756,7 +865,8 @@ their turn between batches, and lists show the new records through the change fe
 file needs the bucket and the scanner of T03; without a bucket `files.start` answers
 `files_not_configured`.
 
-**Lines for `docs/HUMAN_TODO.md`**: switch `intake.core` (with `records.csv`) on for tenant number
+**Lines for `docs/HUMAN_TODO.md`**: tell a customer whose roles see "own records only" that the
+importer owns every imported record (C13); switch `intake.core` (with `records.csv`) on for tenant number
 one and import a real file of the company, then undo it; the privacy text (part design 11): source
 rows are kept at most 30 days after the last activity, and what `ai.sends` sends.
 
@@ -773,11 +883,11 @@ intake.test.ts`, `packages/records/test/links-pointed.test.ts`.
 | --- | --- | --- | --- |
 | KIMP1b every row ends | 100 % of the rows of TIMPR's fixture files end as created, updated, unchanged or skipped with a reason; the sums agree | `pnpm test packages/server/test/intake/report.test.ts` | TIMPS |
 | KIMP3 rights | every case of section 6 refused; K1 and K2 whole | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | all |
-| KIMP4 exactly once | a load of 5,000 rows stopped at 100 seeded points (between a row and its progress, between a batch and its settling, before and after the hand-over) and gone on with: 0 duplicates, 0 rows lost | `pnpm test packages/server/test/intake/load-once.slow.test.ts` | TIMPS |
+| KIMP4 exactly once | a load of 5,000 rows stopped at 100 seeded points (between a row and its progress, between a batch and its settling, before and after the hand-over) and gone on with: 0 duplicates, 0 rows lost | `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/load-once.slow.test.ts` (without the variable `vitest.config.ts` finds no test in a `*.slow.test.ts` file) | TIMPS |
 | KIMP5 speed | 100,000 records with references within 60 minutes; the preview of them within 10 | `pnpm kpi:intake --gate` (new, `tools/kpi/intake.mjs`) | TIMPS |
 | KIMP6 undo | counts per type and all values of the records there before equal those before the run | `pnpm test packages/server/test/intake/undo.test.ts` | TIMPS2, once more over a real load in TIMPS |
 | KIMP7 effort | from file to finished preview at most 3 decisions: pick the file, accept the reading, start | `whole-path.test.ts` counts the calls that need a person | TIMPS |
-| KIMP11 silence | 1,000 imported and undone records with a matching workflow: 0 runs; with `setsOff: ['workflows']`: 1,000; 1,000 records made by hand meanwhile: 1,000 | `pnpm test packages/server/test/intake/mark.test.ts` | TIMPS1 (written through the store), TIMPS (through a load) |
+| KIMP17 silence | 1,000 imported and undone records with a matching workflow: 0 runs; with `setsOff: ['workflows']`: 1,000; 1,000 records made by hand meanwhile: 1,000 | `pnpm test packages/server/test/intake/mark.test.ts` | TIMPS1 (written through the store), TIMPS (through a load) |
 | K3, K6 | not worse than at the start | `pnpm kpi:k3 --gate`, `pnpm kpi:k6 --gate` | all |
 
 ## 10. What other tracks may rely on
@@ -790,14 +900,29 @@ intake.test.ts`, `packages/records/test/links-pointed.test.ts`.
 - **TIMPVW**: `source_kind = 'connector'`, `connection_id`, `source_config`; one entry in the
   registry of 5.1; `progress` and the state `paused`; `intake_source_info`; and, of
   `intake/stage.ts`, `stagePage(tx, { projectId, runId, objectKey, table, readIds, changedAt })`,
-  which writes inside the caller's transaction, so that rows and cursor are saved together. It
+  which writes inside the caller's transaction, so that rows and cursor are saved together (with
+  `commitChange(ctx.db, …)`; `ctx.commit` would close the event after the first page). It
   locks the project, upserts by `read_id` (new rows get the next `row_no`) and answers
-  `too_many_rows` at `intake.rows`. `beginObject(tx, …)` empties an object before a full read and
-  before a run of kind `changes`: staging then holds only what changed, and references to the rest
+  `too_many_rows` at `intake.rows` and `too_many_bytes` at `intake.staged_bytes`. A row whose id
+  comes again replaces the old one. `beginObject(db, …)` empties an object before a full read and
+  before a run of kind `changes`, 20,000 rows a commit (a transaction may last 5 seconds,
+  `packages/db/src/tenant-db.ts`), and says whether it is done or to be called again: staging then holds only what changed, and references to the rest
   resolve through the links (5.4). `endObject(tx, …)` sets profiles, count and `ready`. The object
   key is the source's object key, with the plan's `sourceId` set to the id's column by the profile;
   `source_key` follows `read_id` in any case.
+  Users of the old system, pipelines, fields and the list of files go to `intake_source_info`, by
+  page. Ids the vendor reports as deleted are not kept: what to do with them is TIMPD's question.
   TIMPVW can start from TIMPS1 for everything but its whole-path test, which needs TIMPS.
+- **TIMPU**: its files are intake files (C15): it adds entries to `SOURCE_TYPES` and takes sources
+  whose reader is `documents`; `scanSource(ctx, source)` of `intake/collect.ts` asks the scanner;
+  `addSource(db, actor, { projectId, name, bytes })` of `intake/uploads.ts` adds a file the server
+  holds (an e-mail's attachment, `documents.addText`) with the checks of `files.start`, the
+  `storage.bytes` quota among them. Runs of kind `document` (exact reading) and `extract` (the
+  model) use `progress` for `ExtractState`; the one-active-run rule holds for them too. Rows go
+  through `stagePage` with one more argument, `places` (one `RowPlaces` or null a row), and
+  `read_id` as in section 3. The cells are an array in the order of `columns`, not an object by
+  column name. `SourceBundle.kind` gains `'document'` in TIMPU2, as the documents design says;
+  staging does not store the kind. No migration `4050` is needed.
 - **TIMPD**: runs of kind `changes`; `match.by = 'field'` becomes valid by removing one check and
   passing T09F's `match_field_id` in `hand-over.ts`.
 - **TIMPL**: `ownProject` is the one place that says whose project it is.
@@ -845,5 +970,10 @@ To `docs/design/part-40.md`; the chain session applies them there:
     TIMPC, TIMPF and TIMPL are unchanged; TIMPV1 needs none of them, TIMPVW needs TIMPS (sources
     design, sections 8 and 11).
 
-To `docs/design/part-37.md` and `autobuild/specs/TINT/SPEC.md` nothing: they write the topics as
-`records.created`, but the code on TINT's branch subscribes to `record.*` rightly.
+To the specs of TINT and T09E, one requirement each, by the chain session (no `TIMP` track edits
+them): if TIMPS1 is in `main` first, `integrations.plan` and `webhooks.fanout` call `isQuiet` before
+they write a row, with a test (C6). TINT's documents write the topics as `records.created`; its
+code subscribes to `record.*` rightly.
+
+To `docs/HOWTO.md`, "Add a tenant table", by TIMPS1: `transient` is no longer the restore's own
+rows only.
