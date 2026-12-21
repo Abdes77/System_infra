@@ -163,7 +163,7 @@ check-in it created itself).
 | T14C | session_01Mqro95bMwMqaJbJQehBHb5 | none: merged (trig_01CfdgafYbUA8FXHX8U1C4dD is switched off) |
 | T15V | session_01Mqro967382VoTuHUdQwP4f | none: merged (trig_01UoAJp5fHWcpAzwWCuLzKPE is switched off; its deletion was refused to the chain session on 21 December) |
 | T14S | session_01Mqro96FsCVaPfDYzkSxWz3 | none (its own) |
-| T14U | session_01Mqro98R6t2eCzGyTmAwkbH | none (its own) |
+| T14U | session_01Mqro98R6t2eCzGyTmAwkbH | none: merged 21 December 2026 (its own check-in is its own to remove) |
 
 ## Where chain C is
 
@@ -439,5 +439,9 @@ check-in it created itself).
   is open. Its facts are from memory (no public source could be read) and wait for a US
   accountant (`docs/HUMAN_TODO.md`). T14S edits the same `PACKS` line: it merges second and
   keeps both entries. Running: T14E (documents step), T14S (step 6).
+- 21 December 2026, 21:11 UTC: pull request 97 (T14U, head 1eeac209) was green in `verify` and
+  `e2e` on its first run and held main: merged into main as 94e5a6a5; T14U is answered "done".
+  T14S is told to merge main at its closing and keep `us`, `eu` and `se` in `PACKS`. No chain C
+  pull request is open but the held draft 90 (T15P). Running: T14E (documents step), T14S.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
