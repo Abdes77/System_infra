@@ -151,6 +151,18 @@ export function registerSaleTests(windowType: 'object' | 'undefined'): void {
     );
   });
 
+  describe('table sizes', () => {
+    it('has at least 80 SALE_CASES, 44 NEXUS_CASES and 24 SALE_INPUT_CASES, each why unique', () => {
+      expect(typeof window).toBe(windowType);
+      expect(SALE_CASES.length).toBeGreaterThanOrEqual(80);
+      expect(NEXUS_CASES.length).toBeGreaterThanOrEqual(44);
+      expect(SALE_INPUT_CASES.length).toBeGreaterThanOrEqual(24);
+      for (const table of [SALE_CASES, NEXUS_CASES, SALE_INPUT_CASES]) {
+        expect(new Set(table.map((c) => c.why)).size).toBe(table.length);
+      }
+    });
+  });
+
   describe('SALE_CASES', () => {
     it('has at least 32 eu_vat and 34 us_sales_tax rows, each with a unique why and known codes', () => {
       expect(typeof window).toBe(windowType);
