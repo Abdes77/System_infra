@@ -431,3 +431,518 @@ export const SALE_INPUT_CASES: readonly SaleInputCase[] = [
     error: 'RangeError',
   },
 ];
+
+// ---------- SALE_CASES (T15JS02: the eu_vat rows) ----------
+//
+// Each `expected` is derived by hand from the rules of `determine-cases.ts` (0 to 6), which the
+// eu_vat regime delegates to: a row's `item.taxClass`, `buyer.region`, `buyer.postalCode` and a
+// `us_sales_tax` registration change nothing there. `lookup` names the category of the one
+// `find` call of a `no_code_for_category` row, as `expected.lookup` does in `DETERMINE_CASES`.
+
+export type SaleSeller = {
+  country: string;
+  regime: 'eu_vat' | 'us_sales_tax';
+  registrations: {
+    country: string;
+    region?: string | null;
+    scheme: 'vat' | 'oss' | 'us_sales_tax';
+  }[];
+};
+export type SaleBuyer = {
+  country: string | null;
+  region: string | null;
+  postalCode: string | null;
+  vatNumber: string | null;
+  vatValid: boolean | null;
+};
+export type SaleItem = {
+  supply: 'goods' | 'services';
+  taxClass: string | null;
+  regionHasSalesTax?: boolean;
+};
+export type SaleExpected =
+  | {
+      ok: true;
+      engine: 'pack';
+      code: string;
+      reason:
+        | 'chosen'
+        | 'domestic'
+        | 'intra_eu_goods'
+        | 'reverse_charge'
+        | 'oss'
+        | 'export'
+        | 'outside_scope';
+    }
+  | {
+      ok: true;
+      engine: 'provider';
+      jurisdiction: { country: 'US'; region: string; postalCode: string | null };
+      taxClass: string | null;
+      reason: 'us_destination';
+    }
+  | {
+      ok: true;
+      engine: 'none';
+      code: string | null;
+      reason: 'us_export' | 'us_no_sales_tax' | 'us_not_registered';
+    }
+  | {
+      ok: false;
+      issue:
+        | 'buyer_vat_required'
+        | 'vat_number_unchecked'
+        | 'vat_number_invalid'
+        | 'no_code_for_country'
+        | 'no_code_for_category'
+        | 'buyer_region_required'
+        | 'regime_not_supported';
+    };
+export type SaleCase = {
+  why: string;
+  seller: SaleSeller;
+  buyer: SaleBuyer;
+  item: SaleItem;
+  /** an id of `SALE_CODES` */
+  chosen: string;
+  catalog?: 'eu_only';
+  /** the category of the one `find` call of a `no_code_for_category` row */
+  lookup?: 'K' | 'AE' | 'G' | 'O';
+  expected: SaleExpected;
+};
+
+type SaleReg = SaleSeller['registrations'][number];
+const rVat = (country: string): SaleReg => ({ country, scheme: 'vat' });
+const rOss = (country: string): SaleReg => ({ country, scheme: 'oss' });
+const rUs = (region: string): SaleReg => ({ country: 'US', region, scheme: 'us_sales_tax' });
+
+function euS(country: string, ...registrations: SaleReg[]): SaleSeller {
+  return { country, regime: 'eu_vat', registrations };
+}
+/** A consumer (no VAT number); `facts` adds a US region and postal code the EU rules ignore. */
+function cons(country: string | null, facts: [string, string] | null = null): SaleBuyer {
+  return {
+    country,
+    region: facts ? facts[0] : null,
+    postalCode: facts ? facts[1] : null,
+    vatNumber: null,
+    vatValid: null,
+  };
+}
+/** A buyer with a VAT number as typed and the answer of the VIES check. */
+function biz(
+  country: string | null,
+  vatNumber: string,
+  vatValid: boolean | null,
+  facts: [string, string] | null = null,
+): SaleBuyer {
+  return { ...cons(country, facts), vatNumber, vatValid };
+}
+const goods = (taxClass: string | null = null): SaleItem => ({ supply: 'goods', taxClass });
+const services = (taxClass: string | null = null): SaleItem => ({ supply: 'services', taxClass });
+const pack = (
+  code: string,
+  reason: Extract<SaleExpected, { engine: 'pack' }>['reason'],
+): SaleExpected => ({
+  ok: true,
+  engine: 'pack',
+  code,
+  reason,
+});
+const fail = (issue: Extract<SaleExpected, { ok: false }>['issue']): SaleExpected => ({
+  ok: false,
+  issue,
+});
+
+function sc(
+  why: string,
+  seller: SaleSeller,
+  buyer: SaleBuyer,
+  item: SaleItem,
+  chosen: string,
+  expected: SaleExpected,
+  lookup?: SaleCase['lookup'],
+): SaleCase {
+  return lookup === undefined
+    ? { why, seller, buyer, item, chosen, expected }
+    : { why, seller, buyer, item, chosen, lookup, expected };
+}
+
+const SE_N = 'SE556677889901';
+const DE_N = 'DE123456789';
+const FR_N = 'FR12345678901';
+const IE_N = 'IE6388047V';
+const XI_N = 'XI123456789';
+const US_N = 'US12-3456789';
+const NO_N = 'NO923456789MVA';
+const TX_ESS = 'electronically_supplied_services';
+
+export const SALE_CASES: readonly SaleCase[] = [
+  // Rule 1: a chosen code other than S is kept.
+  sc(
+    'eu 1: an E line abroad stays E',
+    euS('SE', rVat('SE')),
+    cons('US'),
+    goods(),
+    'SE-E',
+    pack('SE-E', 'chosen'),
+  ),
+  sc(
+    'eu 1: a Z line at home stays Z',
+    euS('SE', rVat('SE')),
+    cons('SE'),
+    goods(),
+    'SE-Z',
+    pack('SE-Z', 'chosen'),
+  ),
+  sc(
+    'eu 1: AE with a valid DE number stays AE',
+    euS('SE', rVat('SE')),
+    biz('DE', DE_N, true),
+    services(),
+    'SE-AE',
+    pack('SE-AE', 'chosen'),
+  ),
+  sc(
+    'eu 1: K to a Northern Ireland business for goods stays K',
+    euS('SE', rVat('SE')),
+    biz('XI', XI_N, true),
+    goods(),
+    'SE-K',
+    pack('SE-K', 'chosen'),
+  ),
+  sc(
+    'eu 1: an O line to a US business keeps O even with an invalid number',
+    euS('SE', rVat('SE')),
+    biz('US', US_N, false, ['CA', '94105']),
+    services(),
+    'SE-O',
+    pack('SE-O', 'chosen'),
+  ),
+
+  // Rule 2: domestic, or no buyer country.
+  sc(
+    'eu 2: goods at home to a consumer',
+    euS('SE', rVat('SE')),
+    cons('SE'),
+    goods(),
+    'SE-S25',
+    pack('SE-S25', 'domestic'),
+  ),
+  sc(
+    'eu 2: services, no buyer country',
+    euS('SE', rVat('SE')),
+    cons(null),
+    services(),
+    'SE-S12',
+    pack('SE-S12', 'domestic'),
+  ),
+  sc(
+    'eu 2: services at home ignore an invalid number and the tax class',
+    euS('SE', rVat('SE')),
+    biz('SE', SE_N, false),
+    services(TX_ESS),
+    'SE-S25',
+    pack('SE-S25', 'domestic'),
+  ),
+
+  // Rule 3: intra-EU supply to a business.
+  sc(
+    'eu 3: goods to a German business with a valid number',
+    euS('SE', rVat('SE')),
+    biz('DE', DE_N, true),
+    goods(),
+    'SE-S25',
+    pack('SE-K', 'intra_eu_goods'),
+  ),
+  sc(
+    'eu 3: goods to a French business, an oss registration does not matter',
+    euS('SE', rVat('SE'), rOss('SE')),
+    biz('FR', FR_N, true),
+    goods(),
+    'SE-S25',
+    pack('SE-K', 'intra_eu_goods'),
+  ),
+  sc(
+    'eu 3: goods to a Northern Ireland business (EU rules for goods)',
+    euS('SE', rVat('SE')),
+    biz('XI', XI_N, true),
+    goods(),
+    'SE-S25',
+    pack('SE-K', 'intra_eu_goods'),
+  ),
+  sc(
+    'eu 3: Greek seller, goods to a German business',
+    euS('GR', rVat('GR')),
+    biz('DE', DE_N, true),
+    goods(),
+    'GR-S24',
+    pack('GR-K', 'intra_eu_goods'),
+  ),
+  sc(
+    'eu 3: services to a German business with a valid number',
+    euS('SE', rVat('SE')),
+    biz('DE', DE_N, true),
+    services(),
+    'SE-S25',
+    pack('SE-AE', 'reverse_charge'),
+  ),
+  sc(
+    'eu 3: services to a French business, oss registered and an electronic tax class',
+    euS('SE', rVat('SE'), rOss('SE')),
+    biz('FR', FR_N, true),
+    services(TX_ESS),
+    'SE-S25',
+    pack('SE-AE', 'reverse_charge'),
+  ),
+  sc(
+    'eu 3: French seller, services to a German business',
+    euS('FR', rVat('FR')),
+    biz('DE', DE_N, true),
+    services(),
+    'FR-S20',
+    pack('FR-AE', 'reverse_charge'),
+  ),
+  sc(
+    'eu 3: services to an Irish business',
+    euS('SE', rVat('SE')),
+    biz('IE', IE_N, true),
+    services(),
+    'SE-S25',
+    pack('SE-AE', 'reverse_charge'),
+  ),
+
+  // Rule 4: a consumer in another member state.
+  sc(
+    'eu 4: oss, goods to a French consumer, standard class',
+    euS('SE', rOss('SE')),
+    cons('FR'),
+    goods(),
+    'SE-S25',
+    pack('FR-S20', 'oss'),
+  ),
+  sc(
+    'eu 4: oss, an electronically supplied service to a French consumer',
+    euS('SE', rOss('SE')),
+    cons('FR'),
+    services(TX_ESS),
+    'SE-S25',
+    pack('FR-S20', 'oss'),
+  ),
+  sc(
+    'eu 4: oss, reduced class to a German consumer',
+    euS('SE', rOss('SE')),
+    cons('DE'),
+    goods(),
+    'SE-S12',
+    pack('DE-S7', 'oss'),
+  ),
+  sc(
+    'eu 4: oss, reduced2 class to a Greek consumer',
+    euS('SE', rOss('SE')),
+    cons('GR'),
+    goods(),
+    'SE-S6',
+    pack('GR-S6', 'oss'),
+  ),
+  sc(
+    'eu 4: oss next to a vat and a us_sales_tax registration',
+    euS('SE', rVat('SE'), rOss('SE'), rUs('CA')),
+    cons('DE'),
+    services(TX_ESS),
+    'SE-S25',
+    pack('DE-S19', 'oss'),
+  ),
+  sc(
+    'eu 4: no oss registration, a German consumer stays domestic',
+    euS('SE', rVat('SE')),
+    cons('DE'),
+    goods(),
+    'SE-S25',
+    pack('SE-S25', 'domestic'),
+  ),
+  sc(
+    'eu 4: only a us_sales_tax registration, a French consumer stays domestic',
+    euS('SE', rUs('CA')),
+    cons('FR'),
+    services(TX_ESS),
+    'SE-S25',
+    pack('SE-S25', 'domestic'),
+  ),
+
+  // Rule 5: a buyer outside the EU for this line.
+  sc(
+    'eu 5: Swedish seller, goods to a US consumer',
+    euS('SE', rVat('SE')),
+    cons('US'),
+    goods(),
+    'SE-S25',
+    pack('SE-G', 'export'),
+  ),
+  sc(
+    'eu 5: goods to a US buyer with a region and a postal code answer as without',
+    euS('SE', rVat('SE')),
+    cons('US', ['CA', '94105']),
+    goods('general_goods'),
+    'SE-S25',
+    pack('SE-G', 'export'),
+  ),
+  sc(
+    'eu 5: goods to a Norwegian business',
+    euS('SE', rVat('SE')),
+    biz('NO', NO_N, true),
+    goods(),
+    'SE-S25',
+    pack('SE-G', 'export'),
+  ),
+  sc(
+    'eu 5: German seller, goods to a US business, a us_sales_tax registration held',
+    euS('DE', rVat('DE'), rUs('NY')),
+    biz('US', US_N, true, ['NY', '10001']),
+    goods(),
+    'DE-S19',
+    pack('DE-G', 'export'),
+  ),
+  sc(
+    'eu 5: services to a US business are outside scope',
+    euS('SE', rVat('SE')),
+    biz('US', US_N, true),
+    services(),
+    'SE-S25',
+    pack('SE-O', 'outside_scope'),
+  ),
+  sc(
+    'eu 5: services to a US business, the check answer is not consulted',
+    euS('SE', rVat('SE')),
+    biz('US', US_N, null, ['CA', '94105']),
+    services(TX_ESS),
+    'SE-S25',
+    pack('SE-O', 'outside_scope'),
+  ),
+  sc(
+    'eu 5: German seller, services to a Norwegian business',
+    euS('DE', rVat('DE')),
+    biz('NO', NO_N, true),
+    services(),
+    'DE-S19',
+    pack('DE-O', 'outside_scope'),
+  ),
+  sc(
+    'eu 5: French seller, services to a US business holding a us_sales_tax registration',
+    euS('FR', rVat('FR'), rUs('TX')),
+    biz('US', US_N, true),
+    services(),
+    'FR-S20',
+    pack('FR-O', 'outside_scope'),
+  ),
+  sc(
+    'eu 5: services to a Northern Ireland business follow UK rules',
+    euS('SE', rVat('SE')),
+    biz('XI', XI_N, true),
+    services(),
+    'SE-S25',
+    pack('SE-O', 'outside_scope'),
+  ),
+  sc(
+    'eu 5: services to a US consumer stay domestic',
+    euS('SE', rVat('SE')),
+    cons('US'),
+    services(),
+    'SE-S25',
+    pack('SE-S25', 'domestic'),
+  ),
+  sc(
+    'eu 5: an electronic service to a US consumer with a region and a postal code stays domestic',
+    euS('SE', rOss('SE')),
+    cons('US', ['CA', '94105']),
+    services(TX_ESS),
+    'SE-S25',
+    pack('SE-S25', 'domestic'),
+  ),
+
+  // Issues.
+  sc(
+    'eu issue: AE to a German consumer needs a VAT number',
+    euS('SE', rVat('SE')),
+    cons('DE'),
+    services(),
+    'SE-AE',
+    fail('buyer_vat_required'),
+  ),
+  sc(
+    'eu issue: goods to a German business with an unchecked number',
+    euS('SE', rVat('SE')),
+    biz('DE', DE_N, null),
+    goods(),
+    'SE-S25',
+    fail('vat_number_unchecked'),
+  ),
+  sc(
+    "eu issue: a number of the seller's own state is no intra-EU supply",
+    euS('SE', rVat('SE')),
+    biz('DE', SE_N, true),
+    goods(),
+    'SE-S25',
+    fail('vat_number_invalid'),
+  ),
+  sc(
+    'eu issue: services to a German business whose number VIES refused',
+    euS('SE', rVat('SE')),
+    biz('DE', DE_N, false),
+    services(),
+    'SE-S25',
+    fail('vat_number_invalid'),
+  ),
+  sc(
+    'eu issue: oss, no codes at all for Austria',
+    euS('SE', rOss('SE')),
+    cons('AT'),
+    goods(),
+    'SE-S25',
+    fail('no_code_for_country'),
+  ),
+  sc(
+    'eu issue: oss, Poland lacks the reduced class',
+    euS('SE', rOss('SE')),
+    cons('PL'),
+    services(TX_ESS),
+    'SE-S12',
+    fail('no_code_for_country'),
+  ),
+  sc(
+    'eu issue: Finnish seller has no K code',
+    euS('FI', rVat('FI')),
+    biz('DE', DE_N, true),
+    goods(),
+    'FI-S25_5',
+    fail('no_code_for_category'),
+    'K',
+  ),
+  sc(
+    'eu issue: Irish seller has no G code',
+    euS('IE', rVat('IE')),
+    cons('US'),
+    goods(),
+    'IE-S23',
+    fail('no_code_for_category'),
+    'G',
+  ),
+  sc(
+    'eu issue: Irish seller has no AE code',
+    euS('IE', rVat('IE')),
+    biz('DE', DE_N, true),
+    services(),
+    'IE-S23',
+    fail('no_code_for_category'),
+    'AE',
+  ),
+  sc(
+    'eu issue: Finnish seller has no O code',
+    euS('FI', rVat('FI')),
+    biz('US', US_N, true),
+    services(),
+    'FI-S25_5',
+    fail('no_code_for_category'),
+    'O',
+  ),
+];

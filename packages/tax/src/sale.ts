@@ -1,8 +1,13 @@
-// The tax of one sale (design part 15, R2): the types of the answer for both regimes and the
-// input checks that `determineSaleTax` runs first. Pure: no clock, no I/O. The rules and their
+// The tax of one sale (design part 15, R2): the types of the answer for both regimes, the
+// input checks that `determineSaleTax` runs first and the EU branch over `determineTax`. Pure: no clock, no I/O. The rules and their
 // order are fixed by autobuild/steps/T15J-contract.md, section 2.1.
 import { TAX_CATEGORIES } from './categories.ts';
-import type { DetermineInput, DetermineResult, TaxCodeInfo } from './determine.ts';
+import {
+  type DetermineInput,
+  type DetermineResult,
+  determineTax,
+  type TaxCodeInfo,
+} from './determine.ts';
 
 export type DetermineReason = Extract<DetermineResult, { ok: true }>['reason'];
 export type DetermineIssue = Extract<DetermineResult, { ok: false }>['issue'];
@@ -193,4 +198,37 @@ export function checkSaleInput(input: SaleTaxInput): void {
   if (typeof input.find !== 'function') {
     throw new TypeError('determineSaleTax: find must be a function');
   }
+}
+
+/**
+ * The tax of one sale. Checks the input first (`checkSaleInput`). For regime `eu_vat` it answers
+ * through `determineTax` unchanged, on the seller's registrations without the `us_sales_tax`
+ * ones, each as `{ country, scheme }`; `determineTax`'s answer and throws pass through, with the
+ * very `code` object `find` gave. The tax class, the region and the postal code change nothing
+ * there: the caller sets `item.supply` from the tax class. Never changes its input.
+ */
+export function determineSaleTax(input: SaleTaxInput): SaleTaxResult {
+  checkSaleInput(input);
+  const { seller, buyer, item, chosen, find } = input;
+
+  if (seller.regime === 'eu_vat') {
+    const registrations: { country: string; scheme: 'vat' | 'oss' }[] = [];
+    for (const registration of seller.registrations) {
+      if (registration.scheme === 'us_sales_tax') continue;
+      registrations.push({ country: registration.country, scheme: registration.scheme });
+    }
+    const answer = determineTax({
+      seller: { country: seller.country, registrations },
+      buyer: { country: buyer.country, vatNumber: buyer.vatNumber, vatValid: buyer.vatValid },
+      supply: item.supply,
+      chosen,
+      find,
+    });
+    return answer.ok
+      ? { ok: true, engine: 'pack', code: answer.code, reason: answer.reason }
+      : { ok: false, issue: answer.issue };
+  }
+
+  // Until T15JS03 the us_sales_tax regime is not answered; T15JS03 replaces this with the US branch.
+  return { ok: false, issue: 'regime_not_supported' };
 }
