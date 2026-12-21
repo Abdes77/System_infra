@@ -96,8 +96,16 @@ import {
 } from './timeline.ts';
 import { expandView, type ViewExpandError } from './views.ts';
 
+type RecordsClient = ContractRouterClient<TenantContract>['records'];
+/**
+ * The import as a job (`records.importStart`, `importStatus`, `importCancel`, design part 6,
+ * 2.11): the data layer never calls them, so a client (a preview) may leave them out.
+ */
+type JobImport = 'importStart' | 'importStatus' | 'importCancel';
+
 /** The part of the tenant API the data layer calls. */
-export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me' | 'records'> & {
+export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
+  records: Omit<RecordsClient, JobImport> & Partial<Pick<RecordsClient, JobImport>>;
   /** The chat's questions (feature `ai.chat`); a client without it offers no chat. */
   ai?: Pick<ContractRouterClient<TenantContract>['ai'], 'ask'>;
   /** Members by name (`people.list`); a client without it offers no people lookup. */
