@@ -1,0 +1,25 @@
+import type * as Sdk from '@erp/script-sdk';
+
+type Row = { n: number };
+
+// A namespace type import and local types; a class and an enum compile to plain JavaScript.
+enum Kind {
+  One = 1,
+  Two = 2,
+}
+
+class Counter {
+  #count = 0;
+  add(n: number): number {
+    this.#count += n;
+    return this.#count;
+  }
+}
+
+export default async (ctx: Sdk.ScriptContext): Promise<Sdk.Json> => {
+  const counter = new Counter();
+  const rows: Row[] = [{ n: Kind.One }, { n: Kind.Two }];
+  for (const row of rows) counter.add(row.n);
+  ctx.log?.('total', counter.add(0));
+  return { total: counter.add(0) };
+};

@@ -1,0 +1,19 @@
+[
+  {
+    "id": "us-sales-tax-due",
+    "kind": "jurisdiction_summary",
+    "name": { "en": "Sales tax due by jurisdiction" },
+    "periods": ["month", "quarter", "year"]
+  },
+  {
+    "id": "us-1099-nec",
+    "kind": "vendor_1099",
+    "name": { "en": "Form 1099-NEC totals" },
+    "form": "nec",
+    "thresholds": [
+      { "validFrom": "2020-01-01", "amount": 60000 },
+      { "validFrom": "2026-01-01", "amount": 200000 }
+    ],
+    "excludeMethods": ["card"]
+  }
+]

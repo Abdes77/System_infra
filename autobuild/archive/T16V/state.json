@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-20T22:15:41Z",
+  "runner": "01Mqro95WG6mK6Q29cgAFhbb",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T16VS01": {
+      "status": "todo",
+      "attempts": 4,
+      "rescued": true
+    },
+    "T16VS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T01:56:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T16VS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T02:38:17Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T16VS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T02:51:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T16VS04B": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T03:35:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T16VS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T04:23:16Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T16VS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T05:35:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T16VS07": {
+      "status": "todo",
+      "attempts": 3,
+      "rescued": true
+    },
+    "T16VS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T07:01:37Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T16VS01b": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "corrected": 1,
+      "done_at": "2026-12-21T01:13:34Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T16VS07b": {
+      "status": "done",
+      "attempts": 2,
+      "rescue_child": true,
+      "done_at": "2026-12-21T06:57:06Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
+    }
+  },
+  "known": [
+    "T16VS01b",
+    "T16VS02",
+    "T16VS03",
+    "T16VS04",
+    "T16VS04B",
+    "T16VS05",
+    "T16VS06",
+    "T16VS07b",
+    "T16VS08"
+  ],
+  "watchdog": "trig_01RAeihTU3cerwxFE1cCVWyR",
+  "runner_started_at": "2026-12-20T22:15:54Z",
+  "finished_at": "2026-12-21T07:01:51Z"
+}

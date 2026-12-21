@@ -170,6 +170,18 @@ function markUnmeasured(root, kpiSteps) {
   }
 }
 
+// True when `stepId` is the step the run has in progress (`current.id` of autobuild/state.json):
+// its gate checks the suites the step itself adds, before the step is marked done. A suite of a
+// step that is neither done nor in progress stays not built.
+export function atGate(stepId, root = repoRoot) {
+  try {
+    const state = JSON.parse(readFileSync(join(root, 'autobuild', 'state.json'), 'utf8'));
+    return typeof stepId === 'string' && stepId !== '' && state?.current?.id === stepId;
+  } catch {
+    return false;
+  }
+}
+
 // The ids of `only` that no suite of the list has.
 export function unknownSuites(list, only) {
   return only.filter((id) => !list.suites.some((s) => s.id === id));
@@ -227,7 +239,10 @@ export async function runAll({
     const base = { id: suite.id, command: suite.command };
     const at = () => new Date().toISOString();
     let entry;
-    if (!isBuilt(suite.step, root) || scriptMissing(suite.command, root)) {
+    if (
+      !(isBuilt(suite.step, root) || atGate(suite.step, root)) ||
+      scriptMissing(suite.command, root)
+    ) {
       entry = {
         ...base,
         result: 'not built',

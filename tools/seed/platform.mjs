@@ -15,6 +15,7 @@ import { connect } from '../../packages/db/src/migrate.ts';
 export const STANDARD_PLAN = {
   key: 'standard',
   name: 'Standard',
+  public: true,
   features: [
     'core',
     'builder',
@@ -64,8 +65,9 @@ export async function seedPlatform(sql, plan = STANDARD_PLAN) {
       );
     }
     await tx.unsafe(
-      `insert into platform.plans (key, name) values ($1, $2) on conflict (key) do nothing`,
-      [plan.key, plan.name],
+      `insert into platform.plans (key, name, public) values ($1, $2, $3)
+       on conflict (key) do nothing`,
+      [plan.key, plan.name, plan.public === true],
     );
     for (const feature of plan.features) {
       await tx.unsafe(
