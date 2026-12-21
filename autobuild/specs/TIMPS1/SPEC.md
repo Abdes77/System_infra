@@ -18,7 +18,8 @@ free for a repair. No online step. Branch `claude/final-build-timps1`. Needs: TI
   three is edited, nor `jobs/file-jobs.ts` nor `files/detect.ts` (C15).
 - `packages/server/src/jobs/workflows-trigger.ts`: `depthOfWrite` already finds the command id of
   a write. This track adds an import line and one `if` there (C6). TINT exports `payloadOf` in the
-  same file: leave that function alone.
+  same file: leave that function alone. TINT's `packages/server/src/integrations/jobs.ts` also takes
+  `record.*`; see Q40.110.
 - Setting modules: `packages/server/src/settings-module/`. Restore hooks:
   `packages/server-admin/src/restore/replay.ts`.
 - T06C is in `main`: `limits/bulk.ts` (the slice numbers), `limits/quota.ts` and `QUOTA_SITES` are
@@ -30,23 +31,28 @@ free for a repair. No online step. Branch `claude/final-build-timps1`. Needs: TI
 ## Requirements
 
 - **Q40.100 Tables.** The nine tables of section 3 with exactly those columns, keys, checks and
-  indexes, each protected with `tenant_fn.protect`; restore classes as given there.
+  indexes, each protected with `tenant_fn.protect`; restore classes as given there. The five
+  `restore` and four `transient` tables also change the lists and counts that
+  `packages/db/test/tenant-tables.test.ts` pins (`TRANSIENT_TABLES`, 50 `restore` tables on
+  `25c73fd5`) and the sentence on `transient` in `docs/HOWTO.md`, "Add a tenant table".
 - **Q40.101 Table types in one place.** `@erp/intake-files` imports `Cell`, `SourceTable` and
   `SourceBundle` from `@erp/intake` and its copy is gone (`part-40.md` 14.1); the dependency rules
   allow that and let `packages/server` import both packages; no app may import `intake-files`.
 - **Q40.102 Feature key and limits.** `intake.core`, off; `packages/config/src/intake-limits.ts`
-  with the three limits and defaults of 4.4.
+  with the four limits and defaults of 4.4, `intake.staged_bytes` among them.
 - **Q40.103 Projects.** The `intake.projects.*`, `intake.runs.*` procedures as 4.3. Everything of
   a project is `NOT_FOUND` for anyone but its owner, with an answer equal to an unknown id (C17).
+  Procedures that change something refuse a preview request (4.3).
 - **Q40.104 Uploads.** `intake.files.*` as 4.3 and C15: a kind of its own, size and hash compared
   with the store, 10 minutes to upload, `storage.bytes` checked with its line in `QUOTA_SITES`, never usable as an attachment and never downloadable.
 - **Q40.105 Collect.** The job as 5.1: nothing read before the scanner said clean; bounded slices;
-  a stop at any point and a second run leave the same rows; one bad file does not stop the others.
+  a stop at any point and a second run leave the same rows; one bad file does not stop the others;
+  `intake.rows` and `intake.staged_bytes` stop with their codes.
 - **Q40.115 Room for connected sources.** The registry of collectors, `stagePage`, `beginObject`
   and `endObject` as 5.1 and section 10, with `progress`, `paused`, `source_config`, `read_id`,
   `source_changed_at` and `intake_source_info`. The collector for files writes through the same
   functions. Proven with a made-up collector in the tests that reads pages, repeats one, pauses and
-  goes on: every row once. A `connector` project answers `source_not_available`.
+  goes on: every row once; with `places` and with rows shorter than the columns. A `connector` project answers `source_not_available`.
 - **Q40.106 The same table again.** A replaced table keeps its object key by name, or by signature
   when the name is new (section 3).
 - **Q40.107 Targets and the check of a plan.** `targetsFor` and `checkPlan` as 5.2; a hidden field
@@ -57,12 +63,19 @@ free for a repair. No online step. Branch `claude/final-build-timps1`. Needs: TI
 - **Q40.109 What the AI may see.** Setting `intake` / `ai.sends` with the four choices of 4.4,
   default `examples`; `off` sends nothing; the caller can only lower it.
 - **Q40.110 The import mark.** `importMarkOf` and `isQuiet` as C5; the line in
-  `workflows-trigger.ts` as C6; a tenant without a matching workflow makes no extra query. No
-  frozen clause, no event payload, no store code changes.
+  `workflows-trigger.ts` as C6; a tenant without a matching workflow makes no extra query. A ledger
+  row for another record, an unused or refused one, or one of another version makes nothing quiet.
+  If TINT's or T09E's job is in `main`, it gets the same line and a test. No frozen clause, no event
+  payload, no store code changes.
 - **Q40.111 Clean-up and restore.** `intake.sweep` as 5.7, ledger rows never sooner than 30 days
-  after their run; the restore hook of section 3.
+  after their run; the restore hook of section 3 with its line in `REPLAY_REQUIRED`, proven by a
+  restore through the real job, not by calling the hook.
+- **Q40.116 One end for every run.** `writtenBy` in `@erp/records` (a new file and one export line;
+  T12D changes `store/history.ts`) and `settleRun` as 5.4: ledger rows written through the store and
+  never settled get their link, version and action, also after the command log was emptied; the
+  others become `refused`; a second call changes nothing.
 - **Q40.112 Isolation and permissions.** K1 rows for the nine tables, every procedure and job;
-  attack cases 1, 3, 8, 9, 10, 11 and 15 of section 6; a K2 case for `targets`.
+  attack cases 1, 3, 8, 9, 10, 11, 15 and 16 of section 6; a K2 case for `targets`.
 - **Q40.113 No personal data beside staging.** No cell value in a run, an audit entry, an event,
   a log line or an error report; proven by a test that searches them for the fixture's values.
 - **Q40.114 Documents.** The lines of the acceptance step.
@@ -72,8 +85,8 @@ free for a repair. No online step. Branch `claude/final-build-timps1`. Needs: TI
 | KPI | Target | Command |
 | --- | --- | --- |
 | K1, K2 | whole; attack cases of Q40.112 refused | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
-| KIMP11 silence | 1,000 records written through the store with ledger rows and a matching workflow: 0 runs; with `setsOff: ['workflows']` 1,000; 1,000 made by hand 1,000 | `pnpm test packages/server/test/intake/mark.test.ts` |
-| Staging | 250,000 rows of 10 columns staged within 10 minutes of job time; stopped at 20 seeded points: the same rows | `pnpm test packages/server/test/intake/collect.slow.test.ts` |
+| KIMP17 silence | 1,000 records written through the store with ledger rows and a matching workflow: 0 runs; with `setsOff: ['workflows']` 1,000; 1,000 made by hand 1,000 | `pnpm test packages/server/test/intake/mark.test.ts` |
+| Staging | 250,000 rows of 10 columns staged within 10 minutes of job time; stopped at 20 seeded points: the same rows; the size of the table on disk is reported | `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/collect.slow.test.ts` |
 | K3, K6 | not worse than at the start | `pnpm kpi:k3 --gate`, `pnpm kpi:k6 --gate` |
 
 ## What changes for people using the app
@@ -112,10 +125,29 @@ C1, C5, C6, C7, C15, C16, C17, C18 and C20 of the design, with their reasons the
 | TIMPS1S06 | Collect | build | `intake/collect.ts`, `intake/stage.ts`, `jobs/intake-collect.ts`, `intake/jobs.ts`, `collect.start`, `tables.get`; the staging KPI | opus, high | opus, high | Q40.105, Q40.106, Q40.115 |
 | TIMPS1S07 | Targets and plan check | build | `intake/targets.ts`, `checkPlan` in `intake/plan.ts`, `plan.get`, `plan.save` | opus, high | opus, high | Q40.107 |
 | TIMPS1S08 | The proposal and its setting | build | `plan.propose`; `intake/settings.ts` with texts and `pnpm settings:docs`; a fake model in the tests | opus, high | opus, high | Q40.108, Q40.109 |
-| TIMPS1S09 | The import mark | build | `intake/mark.ts`, `linkOf`, the lines in `workflows-trigger.ts`; KIMP11 | opus, high | opus, high | Q40.110 |
+| TIMPS1S09 | The import mark | build | `intake/mark.ts`, `linkOf`, the lines in `workflows-trigger.ts`; `records/src/store/written.ts`, `intake/settle.ts` with `settleRun`; KIMP17 | opus, high | opus, high | Q40.110, Q40.116 |
 | TIMPS1S10 | Clean-up and restore | build | `jobs/intake-sweep.ts`, `projects.remove`, `markStagingStale`, `server-admin/src/restore/intake.ts`; the test of Q40.113 | opus, high | opus, high | Q40.111, Q40.113 |
-| TIMPS1S11 | Harden: independent review | harden | Findings repaired, each with a test; K1, K2 whole | opus, high | opus, high | Q40.100 to Q40.113, Q40.115 |
+| TIMPS1S11 | Harden: independent review | harden | Findings repaired, each with a test; K1, K2 whole | opus, high | opus, high | Q40.100 to Q40.113, Q40.115, Q40.116 |
 | TIMPS1S12 | Acceptance and documents | accept | `pnpm accept:run --only verify,check:selftest --strict`; the KPIs; ARCHITECTURE (tables, section 10, intake), BUILD_REPORT, HOWTO ("Ask whether an import made a record"), HUMAN_TODO, DECISIONS, UI_DEFERRED; the "ready" message with its `Deploy:` line (four additive migrations, no variable) and the deleted-files reading | sonnet, medium | opus, medium | all |
+
+What proves each step, beside the gates below (`T` is `packages/server/test`):
+
+| Step | Command |
+| --- | --- |
+| S01 | `pnpm test packages/intake packages/intake-files packages/config`; `pnpm check` |
+| S02 | `pnpm db:migrate`; `pnpm test packages/db/test/tenant-tables.test.ts` |
+| S03 | `node tools/verify.mjs --only typecheck`; the cases run and fail for the missing procedures, listed in the report |
+| S04 | `pnpm test T/intake/projects.test.ts`; attack cases 1 and 16 for projects |
+| S05 | `pnpm test T/intake/uploads.test.ts`; case 10 |
+| S06 | `pnpm test T/intake/collect.test.ts T/intake/stage.test.ts`; case 11; the staging KPI |
+| S07 | `pnpm test T/intake/plan.test.ts`; case 3; `pnpm kpi:k2 --gate` |
+| S08 | `pnpm test T/intake/propose.test.ts`; `pnpm check` |
+| S09 | `pnpm test T/intake/mark.test.ts T/intake/settle.test.ts packages/records/test/written.test.ts`; cases 8 and 9 |
+| S10 | `pnpm test T/intake/sweep.test.ts T/intake/no-values.test.ts packages/server-admin/test/restore/intake.test.ts` |
+| S11 | `pnpm kpi:k1 --gate`; `pnpm kpi:k2 --gate` |
+| S12 | the commands in its row |
+
+The attack cases are in `T/isolation/intake.test.ts`.
 
 Order: S01, S02, S03, then S04 to S12 as numbered. The gates of the build steps are the step's own
 checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and the report
