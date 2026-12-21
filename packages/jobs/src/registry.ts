@@ -64,6 +64,7 @@ const subscriptions = new Map<string, JobDef[]>();
 const outboxEntries = new Map<string, OutboxHandler>();
 let scrub: ((text: string) => string) | undefined;
 let reporter: JobErrorReporter | undefined;
+let afterRunHook: ((tenantId: string) => void | Promise<void>) | undefined;
 
 /** Empties every registry (tests); the scrubber stays. */
 export function clearRegistry(): void {
@@ -74,15 +75,24 @@ export function clearRegistry(): void {
 }
 
 /**
- * Sets what `scrubMessage` uses (the runner never shows a raw error message) and the reporter of
- * final job failures and stray worker errors. A call without one clears it.
+ * Sets what `scrubMessage` uses (the runner never shows a raw error message), the reporter of
+ * final job failures and stray worker errors, and `afterRun`, called with the tenant of every run
+ * once it has ended (the product adds what the tenant's cap on database work counted, design
+ * part 6, 2.9; its failure changes nothing of the run). A call without one clears it.
  */
 export function configureJobs(options: {
   scrub?: (text: string) => string;
   report?: JobErrorReporter;
+  afterRun?: (tenantId: string) => void | Promise<void>;
 }): void {
   scrub = options.scrub;
   reporter = options.report;
+  afterRunHook = options.afterRun;
+}
+
+/** The configured `afterRun` (module-internal: the runner). */
+export function configuredAfterRun(): ((tenantId: string) => void | Promise<void>) | undefined {
+  return afterRunHook;
 }
 
 /** The configured reporter (module-internal: the runner and the worker). */

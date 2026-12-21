@@ -7,6 +7,8 @@ import type { Actor, BillingState, Branding, TenantDb, TenantRuntime } from '@er
 import { GRANT_KEYS, type Grants } from '@erp/permissions';
 import type { AccessPolicy, RecordStore, SchemaView } from '@erp/records';
 import type { AuthSession, ClientAuth } from '../auth/index.ts';
+import type { FrontDoorOutcome } from '../limits/front-door.ts';
+import type { RateStore } from '../limits/rate.ts';
 import type { UsageCounters } from '../usage.ts';
 
 export interface TenantInfo {
@@ -92,6 +94,8 @@ export interface RequestContext {
   attributesHash: string;
   /** The usage counters of the request; a handler adds its metrics (`ai_requests`). */
   usage?: UsageCounters | undefined;
+  /** The request buckets that count this request (`limits.status` reads them); default the process's. */
+  rateStore?: RateStore | undefined;
   /**
    * Only for a procedure with `meta.access: 'lazy'`, which gets no access before its handler
    * (`config`, `schema`, `policy`, `store` are null and `grants` all `false`): the context with
@@ -156,6 +160,8 @@ export interface AppEnv {
   Variables: {
     requestId: string;
     host: HostInfo;
+    /** What the front door decided (`limits/front-door.ts`); set on `/api/rpc/*` of a tenant. */
+    frontDoor?: FrontDoorOutcome;
   };
 }
 
