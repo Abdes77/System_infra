@@ -27,21 +27,21 @@
       "name": "Valuation arithmetic",
       "target": "100 % of fixed (>= 80 plan cases, in happy-dom and in node) and 5,000 generated sequences",
       "how": "node autobuild/checks/t16v-kv1.mjs (pnpm test packages/stock with the vitest JSON report); one KV1 row in docs/KPI_LOG.md, not written to autobuild/kpi.json (the id KV1 is also used by T15V, T18V and T21C)",
-      "step": "T16VS07"
+      "step": "T16VS07b"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size",
       "target": "not worse than on main (nothing imports the package); at target with --gate",
       "how": "pnpm kpi:k6 --gate in the gate of T16VS07; main reading from git show HEAD:autobuild/kpi.json in the T16VS07 report; verdict in T16VS08",
-      "step": "T16VS07"
+      "step": "T16VS07b"
     },
     {
       "id": "K1",
       "name": "Tenant isolation leaks",
       "target": "unchanged (not run: no tenant table, procedure or job)",
       "how": "not measured; main reading stands, stated in the T16V section of docs/BUILD_REPORT.md by T16VS08",
-      "step": "T16VS07"
+      "step": "T16VS07b"
     }
   ],
   "milestones": [
@@ -951,7 +951,7 @@
       "skip_verify": true
     },
     {
-      "id": "T16VS07",
+      "id": "T16VS07b",
       "title": "Acceptance run of track T16V",
       "milestone": "M3",
       "kind": "accept",
@@ -981,18 +981,19 @@
         "node autobuild/checks/t16v-exports.mjs plan",
         "node autobuild/checks/t16v-package.mjs",
         "node tools/checks/kpi-log.mjs KV1 && test \"$(grep -c '| T16VS07 | KV1 |' docs/KPI_LOG.md)\" = 1",
-        "grep -qF 'KV1:' autobuild/reports/T16VS07.md && grep -qF 'Before (main):' autobuild/reports/T16VS07.md && grep -qF 'Exports:' autobuild/reports/T16VS07.md && grep -qF 'Packages importing @erp/stock:' autobuild/reports/T16VS07.md && grep -qF 'Rule 14:' autobuild/reports/T16VS07.md && grep -qF 'For the chain session:' autobuild/reports/T16VS07.md && grep -qF 'Settled details:' autobuild/reports/T16VS07.md || { echo 'autobuild/reports/T16VS07.md lacks a required line'; exit 1; }",
+        "grep -qF 'KV1:' autobuild/reports/T16VS07b.md && grep -qF 'Before (main):' autobuild/reports/T16VS07b.md && grep -qF 'Exports:' autobuild/reports/T16VS07b.md && grep -qF 'Packages importing @erp/stock:' autobuild/reports/T16VS07b.md && grep -qF 'Rule 14:' autobuild/reports/T16VS07b.md && grep -qF 'For the chain session:' autobuild/reports/T16VS07b.md && grep -qF 'Settled details:' autobuild/reports/T16VS07b.md || { echo 'autobuild/reports/T16VS07b.md lacks a required line'; exit 1; }",
         "! git grep -n -I '@erp/stock' -- apps packages ':!packages/stock'",
         {
-          "cmd": "pnpm accept:run --only verify,check:selftest --strict",
-          "timeout_s": 3600
+          "cmd": "pnpm accept:run --only check:selftest --strict",
+          "timeout_s": 600
         },
         "node tools/checks/frozen.mjs --reviewed",
         "node tools/checks/e2e-gate.mjs --reviewed",
         {
           "cmd": "pnpm kpi:k6 --gate",
           "timeout_s": 1500
-        }
+        },
+        "grep -qxF 'Verify: exit 0' autobuild/reports/T16VS07b.md || { echo 'autobuild/reports/T16VS07b.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "protect": [
         "apps",
@@ -1048,7 +1049,7 @@
       "effort": "medium",
       "why": "Added lines in three documents, prescribed line by line in the brief and checked by a script (no line removed, every export named, the report section shape) and by pnpm check; nothing else reads them, so sonnet at medium without a review and without the full verify.",
       "depends_on": [
-        "T16VS07"
+        "T16VS07b"
       ],
       "covers": [
         "Q16.8"

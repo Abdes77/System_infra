@@ -61,7 +61,8 @@
     },
     "T16VS07": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 3,
+      "rescued": true
     },
     "T16VS08": {
       "status": "todo",
@@ -76,6 +77,11 @@
       "model": "sonnet",
       "effort": "medium",
       "review": "none"
+    },
+    "T16VS07b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -86,17 +92,17 @@
     "T16VS04B",
     "T16VS05",
     "T16VS06",
-    "T16VS07",
+    "T16VS07b",
     "T16VS08"
   ],
   "watchdog": "trig_01RAeihTU3cerwxFE1cCVWyR",
   "runner_started_at": "2026-12-20T22:15:54Z",
   "last_failure": {
-    "id": "T16VS01",
+    "id": "T16VS07",
     "phase": "build",
-    "attempt": 4,
-    "summary": "The agent changed files it must not touch: autobuild/plan.json. They were restored. Do the work without editing them.",
+    "attempt": 3,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T16VS07.md) says:\nBlocked on the gate command `pnpm accept:run --only verify,check:selftest --strict`. The suite\n`verify` was stopped by the acceptance runner's own time limit both times (`fail 1001.1 s verify`,\n`timed out after 1000 s`). It was not a test failure: every test file that reported had passed\nbefore SIGTERM. The cause is in files this step may not change: `tools/accept/suites.json` gives\n`verify` `\"timeout\": 1000`, and the whole-repository `pnpm verify` now takes longer than that on\nthis 4-core machine. The last passing reading on 2026-12-18 was already 967.2 s, so only about\n33 s were left. This track's own tests add about 1.3 s (11 files in `packages/stock`, summed file\ndurations from `.tmp/t16v-kv1.json`: 1313 ms, of which `generated.test.ts` is 1010 ms), so they\nare not what pushes it over. The growth comes from the rest of the repository. The brief says\n\"a failure is reported, not repaired\", so I did not change the time limit or the tests.\n\nFix needed (outside this step): raise the `verify` timeout in `tools/accept/suites.json` (for\nexample to 1500 s) or make `pnpm verify` faster, then run the gate again.\n\nLast thirty lines of the failing command (from `docs/acceptance/suites.json`",
     "log": null,
-    "at": "2026-12-20T23:31:41Z"
+    "at": "2026-12-21T06:13:54Z"
   }
 }
