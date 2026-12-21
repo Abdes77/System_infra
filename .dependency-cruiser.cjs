@@ -24,6 +24,7 @@ const folders = [
   'packages/money',
   'packages/permissions',
   'packages/print',
+  'packages/purchasing',
   'packages/records',
   'packages/regions',
   'packages/runtime',
@@ -65,6 +66,7 @@ const allowed = {
   'packages/formula': [],
   'packages/i18n': [],
   'packages/money': [],
+  'packages/purchasing': [],
   'packages/script-sdk': [],
   // Server-only; imports the script SDK (root and /runtime, added below) and Node built-ins.
   'packages/script-sandbox': [],

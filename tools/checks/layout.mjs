@@ -13,6 +13,7 @@ const expected = {
     'jobs',
     'records',
     'permissions',
+    'purchasing',
     'config',
     'workflow',
     'blocks',

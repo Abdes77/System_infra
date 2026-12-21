@@ -44,9 +44,13 @@
       "attempts": 0
     },
     "T17PS01a": {
-      "status": "todo",
-      "attempts": 0,
-      "rescue_child": true
+      "status": "done",
+      "attempts": 2,
+      "rescue_child": true,
+      "done_at": "2026-12-21T01:41:44Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     }
   },
   "known": [
@@ -61,13 +65,5 @@
     "T17PS09"
   ],
   "watchdog": "trig_01EQmWvDL72mc7esMbjfv6XL",
-  "runner_started_at": "2026-12-20T22:24:37Z",
-  "last_failure": {
-    "id": "T17PS01",
-    "phase": "build",
-    "attempt": 4,
-    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…e and each one passes\nKF1 browser 1086/1086\n\n ✓ |browser| packages/formula/test/corpus-browser.test.ts (2 tests) 204ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |browser| packages/i18n/test/i18n.test.ts (8 tests) 141ms\n ✓ |node-isolated| packages/script-sdk/test/runtime.test.ts (34 tests) 269ms\n ✓ |browser| packages/runtime/test/device/store.test.ts (37 tests) 288ms\n ✓ |node-isolated| packages/server/test/signup/signup-code.test.ts (7 tests) 185ms\n ✓ |browser| apps/client/test/design-swaps.test.ts (20 tests) 203ms\n ✓ |browser| packages/runtime/test/data/command.test.tsx (23 tests) 102ms\n ✓ |browser| packages/blocks/test/contract/boundary.test.tsx (8 tests) 98ms\n ✓ |browser| packages/runtime/test/render/drawer.test.tsx (4 tests) 156ms\n ✓ |browser| packages/runtime/test/render/page.test.tsx (7 tests) 256ms\n ✓ |browser| packages/money/test/generated.test.ts (2001 tests) 135ms\n ✓ |browser| apps/client/test/read-only-banner.test.tsx (5 tests) 93ms\n ✓ |browser| apps/client/test/main-host-kind.test.ts (1 test) 112ms\n ✓ |browser| packages/runtime/test/print/print.test.tsx (8 tests) 224ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nstdout | packages/formula/test/bundle.test.ts > KF3 bundle size > @erp/formula/eval is at most 40000 bytes gzip and has no Chevrotain\nKF3 15.53 kB gzip\n\n ✓ |browser| packages/formula/test/bundle.test.ts (2 tests) 127ms\n ✓ |browser| packages/print/test/html.test.ts (36 tests) 205ms",
-    "log": "autobuild/logs/T17PS01.build.4.log",
-    "at": "2026-12-20T23:40:53Z"
-  }
+  "runner_started_at": "2026-12-20T22:24:37Z"
 }
