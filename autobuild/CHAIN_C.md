@@ -260,5 +260,13 @@ check-in it created itself).
   rule. Finding for the owner: an evaluator that checks a rule once for many records (a product
   change with its own section 12 review) would end it and would also make every per-record
   permission check cheaper.
+- 21 December 2026, 13:50 UTC: pull request 92's own `verify` (run 50808694272, head dbf1ba19)
+  is red on that same case (5,026 ms, test phase 1,909 s): the third slow-runner red on it
+  today (88, 91, 92). A re-run is no answer to that, so 92's re-run is not used. The repair
+  session is asked for the house's own repair, with measurement first: the file goes into
+  `ALONE_FILES` of vitest.config.ts (project `node-alone`, as
+  `packages/db/test/contract/sql-isolation.test.ts` did, "near its 5 s limit when not alone"),
+  the test file unchanged, isolation kept, reason recorded, independently reviewed. It is
+  pushed to pull request 92 after that head's `e2e` has ended.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
