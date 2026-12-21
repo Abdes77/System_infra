@@ -6,6 +6,14 @@
 // `import type` / `export type` for types.
 // Every name is exported by name from this file, never through a wildcard re-export.
 
+export {
+  allocate,
+  applyStatedTax,
+  calculatePurchase,
+  type PurchaseCalcLine,
+  type PurchaseCalculation,
+  type PurchaseRow,
+} from './calculate.ts';
 export { type GrniClearing, type GrniInput, grniClearing } from './grni.ts';
 export {
   checkReceipt,
@@ -36,3 +44,11 @@ export {
   QTY_ONE,
   roundDiv,
 } from './math.ts';
+export {
+  type DeterminePurchaseInput,
+  type DeterminePurchaseResult,
+  determinePurchaseTax,
+  PURCHASE_KINDS,
+  type PurchaseCode,
+  type PurchaseKind,
+} from './tax.ts';
