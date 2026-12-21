@@ -5001,6 +5001,7 @@ TSETS06: `staff.settingPresets.assign` accepts a named preset that has no rows y
 - T14SS09: T14SS05 the mention and buyer-field cases live in `test/packs/se-mention-cases.ts`; `einvoice` is `peppol-bis-billing-3` and `exports` is `['sie4']`.
 - T14SS09: T14SS06 the three node cases are named in `THREE` so a rename fails loudly; the sources that could not be read are copied into `docs/HUMAN_TODO.md` (items 9.T14S-1 to 9.T14S-8).
 - T14SS09: T14SS07 test details: a business buyer's number is `<VAT prefix>123456789` (`EL` for `GR`) with `vatValid: true`, outside the EU `vatValid: null`; the box cross-check uses one figure of 100 kronor; the load test asserts answers, not times.
+- T14S merge of main: main (94e5a6a5) ships T14U's `us` pack beside `eu` and `se`, so the four T14S tests that pinned the shipped set now expect PACKS ids `['eu', 'se', 'us']` and listPacks `['se', 'us']` (in `test/packs/se.test.ts` and `test/packs/shipped.node.test.ts`), add that `US` is not one of the 27 member states, and two titles that said "the one listed pack"/"lists only se" were renamed; every eu and se assertion is unchanged. The archived `t14s-checks.mjs` still expects `['eu', 'se']` and is not edited (archive).
 ## Final build, track T14U
 
 - T14US02: the US pack's purchases default is `US_NT`: a US purchase books no recoverable tax and use tax is out of scope; `US_ST` stays the default for sales only (`appliesTo` `sales`).

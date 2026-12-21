@@ -138,7 +138,7 @@ describe('Swedish tax codes', () => {
   });
 
   it('is a sound country pack of Sweden extending eu, registered after it', () => {
-    expect(PACKS.map((p) => (p as { id: unknown }).id)).toEqual(['eu', 'se']);
+    expect(PACKS.map((p) => (p as { id: unknown }).id)).toEqual(['eu', 'se', 'us']);
     expect(validatePack(RAW)).toEqual([]);
     expect(validatePack(SE)).toEqual([]);
     expect([RAW.format, RAW.id, RAW.kind, RAW.countries, RAW.extends]).toEqual([
@@ -1044,7 +1044,7 @@ describe('Sweden pack as a whole', () => {
 
   it('is clean for validatePack, raw and resolved, eu included', () => {
     expect(typeof window).toBe('object');
-    expect(PACKS.map((p) => (p as { id: string }).id)).toEqual(['eu', 'se']);
+    expect(PACKS.map((p) => (p as { id: string }).id)).toEqual(['eu', 'se', 'us']);
     expect(() => createRegistry(PACKS)).not.toThrow();
     expect(validatePack(EU)).toEqual([]);
     expect(validatePack(RAW)).toEqual([]);
@@ -1065,9 +1065,10 @@ describe('Sweden pack as a whole', () => {
     }
   });
 
-  it('is the one listed pack and the only member state with a pack', () => {
+  it('is listed beside us and is the only member state with a pack', () => {
     expect(typeof window).toBe('object');
-    expect(listPacks().map((p) => p.id)).toEqual(['se']);
+    expect(listPacks().map((p) => p.id)).toEqual(['se', 'us']);
+    expect(EU_COUNTRIES).not.toContain('US');
     expect(resolvePack('se')).toBe(SE);
     for (const cc of EU_COUNTRIES) {
       if (cc !== 'SE') expect([cc, packFor(cc)]).toEqual([cc, { ok: false, reason: 'no_pack' }]);

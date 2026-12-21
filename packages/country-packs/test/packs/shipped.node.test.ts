@@ -1,7 +1,8 @@
 // @vitest-environment node
-// The two shipped packs `eu` and `se` as a whole, the way a server loads them: in plain node, through
-// `createRegistry`, `validatePack` and the package's JSON Schema, raw and resolved. The block
-// `Sweden pack as a whole` of `se.test.ts` proves the same facts under happy-dom.
+// The shipped packs `eu` and `se` as a whole (T14U's `us` ships beside them and has its own tests),
+// the way a server loads them: in plain node, through `createRegistry`, `validatePack` and the
+// package's JSON Schema, raw and resolved. The block `Sweden pack as a whole` of `se.test.ts` proves
+// the same facts under happy-dom.
 import { EU_COUNTRIES } from '@erp/tax';
 import { beforeAll, describe, expect, it } from 'vitest';
 import schema from '../../schema/country-pack.schema.json' with { type: 'json' };
@@ -75,7 +76,7 @@ describe('shipped packs in node', () => {
 
   it('loads the JSON packs eu and se, deep-frozen', () => {
     expect(typeof window).toBe('undefined');
-    expect(PACKS.map((p) => (p as { id: string }).id)).toEqual(['eu', 'se']);
+    expect(PACKS.map((p) => (p as { id: string }).id)).toEqual(['eu', 'se', 'us']);
     expect(isDeepFrozen(PACKS)).toBe(true);
     expect(() => createRegistry(PACKS)).not.toThrow();
   });
@@ -100,9 +101,10 @@ describe('shipped packs in node', () => {
     }
   });
 
-  it('lists only se and answers no_pack or no_country for the rest', () => {
+  it('lists se and us and answers no_pack or no_country for the other member states', () => {
     expect(typeof window).toBe('undefined');
-    expect(listPacks().map((p) => p.id)).toEqual(['se']);
+    expect(listPacks().map((p) => p.id)).toEqual(['se', 'us']);
+    expect(EU_COUNTRIES).not.toContain('US');
     expect(resolvePack('se')).toBe(SE);
     expect(SE.kind).toBe('country');
     expect(SE.extends).toBeUndefined();
