@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-09T15:07:31Z",
   "runner": "01Mqro95bMwMqaJbJQehBHb5",
   "lean": true,
@@ -93,7 +93,8 @@
     "T14CS09a": {
       "status": "todo",
       "attempts": 0,
-      "rescue_child": true
+      "rescue_child": true,
+      "corrected": 1
     }
   },
   "known": [
@@ -112,11 +113,12 @@
   "runner_started_at": "2026-12-09T15:07:36Z",
   "taken_over_at": "2026-12-20T22:17:48Z",
   "last_failure": {
-    "id": "T14CS09",
+    "id": "T14CS09a",
     "phase": "build",
-    "attempt": 3,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T14CS09.md) says:\nThis is attempt 3, a retry after a gate command failed. The brief says: \"When a command of 'Done when'\nfails, or this is a retry after a gate command failed, write `STATUS: BLOCKED` with the command and\nthe failing tests or the last thirty lines of its output, and stop.\" No code was changed and nothing was repaired.\n\n## Failing gate command\n\n`pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`\nexited 1 in both runs of the gate (autobuild/logs/T14CS09.build.2.log):\n\n```\nfail       1001.1 s  verify\npass       2111.9 s  test:e2e        (190 passed, 0 failed, 0 flaky, 0 skipped; floor 184)\npass         32.9 s  check:selftest\npass          0.8 s  frozen:reviewed\npass            0 s  e2e-gate:reviewed\naccept: not passed: verify\n```\n\nThe failure is on time only. `docs/acceptance/suites.json` records `verify` as `\"timedOut\": true`,\n`\"exitCode\": null`. No failing test shows in the output: every test in the tail passed, and the run\nwas stopped by SIGTERM at the 1,000 s limit. The first gate run gave the same result (1001.1 s, timed out).\nLast thirty lines of the `verify` output (from `docs/acceptance/suites.json`, `tail`; the\n`<claude-code-hint>`",
+    "attempt": 2,
+    "summary": "The agent changed files it must not touch: autobuild/steps/T14CS09a.md. They were restored. Do the work without editing them.",
     "log": null,
-    "at": "2026-12-21T08:16:43Z"
-  }
+    "at": "2026-12-21T09:08:58Z"
+  },
+  "reason": "correcting the brief of rescue child T14CS09a"
 }
