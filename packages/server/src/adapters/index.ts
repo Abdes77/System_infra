@@ -144,6 +144,11 @@ export {
   taxReverseProblem,
 } from './tax-provider.ts';
 export {
+  assertTaxProviderConfig,
+  setTaxProviderForTests,
+  taxProviderAdapter,
+} from './tax-provider-choice.ts';
+export {
   type FakeTaxProvider,
   type FakeTaxSwitches,
   fakeTaxProvider,
