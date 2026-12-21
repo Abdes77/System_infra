@@ -209,8 +209,8 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TDSN | TDSNS10 (review) | Review of the TDSNS10 repairs (done on Opus at high) | `650cc980` |
 | TDSN | plan (completeness critic) | completeness and architecture critic of the plan (run on Opus) | `autobuild/PLAN_REVIEW.md` |
 | T11E | plan (completeness critic) | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/T11E/PLAN_REVIEW.md` |
-| T11E | T11ES04 | independent review (section 12, permissions) of the fourteen rollouts/changeSets procedures and their K2 rows, done on Opus at high; Fable second look owed | commits: (filled at closing) |
-| T11E | T11ES05 | independent review (section 12, tenant isolation) of the rollout and change-set isolation cases, done on Opus at high; Fable second look owed | commits: (filled at closing) |
+| T11E | T11ES04 | independent review (section 12, permissions) of the fourteen rollouts/changeSets procedures and their K2 rows, done on Opus at high; Fable second look owed | `git log --oneline --grep '^T11ES04'`: 18864614, 2a298d89 |
+| T11E | T11ES05 | independent review (section 12, tenant isolation) of the rollout and change-set isolation cases, done on Opus at high; Fable second look owed | `git log --oneline --grep '^T11ES05'`: fe64bb05, 8da97b37 |
 | TKNW | TKNWS03 | independent review of the knowledge tables 3700–3702 (tenant isolation) done on Opus at high; Fable second look owed | autobuild/reports/TKNWS03.review.md |
 | TKNW | TKNWS05 | independent review of the crawl's use of the gate (site policy, redirects, robots, private addresses) done on Opus at high; Fable second look owed | autobuild/reports/TKNWS05.review.md |
 | TKNW | TKNWS09 | independent review of the knowledge procedures (grants, effects, isolation inputs, crawl cap) done on Opus at high; Fable second look owed | autobuild/reports/TKNWS09.review.md |
