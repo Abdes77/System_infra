@@ -1,6 +1,8 @@
 // The United States pack (design part 14, P7; T14U): assembled from the JSON files of `packs/us/`.
 // US sales tax is rated only by the provider (Stripe Tax): the codes say "taxed", "exempt" or "not
-// collected" and never carry a rate. Later steps add `chart`, `reports` and the invoice section.
+// collected" and never carry a rate. The chart is `us-gaap-starter` (T14US01). Later steps add
+// `reports` and the invoice section.
+import chart from '../../packs/us/chart.json' with { type: 'json' };
 import pack from '../../packs/us/pack.json' with { type: 'json' };
 import tax from '../../packs/us/tax.json' with { type: 'json' };
 import type { CountryPack } from '../format.ts';
@@ -18,5 +20,5 @@ function deepFreeze<T>(value: T): T {
  * by `validatePack` in the tests and by the registry (T14US05).
  */
 export const US_PACK: CountryPack = deepFreeze(
-  structuredClone({ ...pack, tax }) as unknown as CountryPack,
+  structuredClone({ ...pack, tax, chart }) as unknown as CountryPack,
 );

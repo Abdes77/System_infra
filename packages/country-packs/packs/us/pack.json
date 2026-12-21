@@ -3,7 +3,7 @@
   "id": "us",
   "kind": "country",
   "countries": ["US"],
-  "version": "2026-12-21",
+  "version": "2026-12-21.1",
   "checkedOn": "2026-12-21",
   "name": { "en": "United States" },
   "sources": [
@@ -23,6 +23,12 @@
     {
       "topic": "States without a state sales tax (AK, DE, MT, NH, OR)",
       "source": "State revenue departments",
+      "readOn": "2026-12-21",
+      "note": "from memory"
+    },
+    {
+      "topic": "chart of accounts",
+      "source": "The usual US small-business chart layout with four-digit classes (1000 assets to 9000 income tax); account names written for this platform",
       "readOn": "2026-12-21",
       "note": "from memory"
     }
