@@ -12,6 +12,15 @@ export {
   valueAtRate,
   valueOf,
 } from './cost.ts';
+export type {
+  MoveKind,
+  PlanEntry,
+  PlanInput,
+  PlanIssue,
+  PlanLine,
+  PlanResult,
+} from './plan.ts';
+export { planMove, planReversal } from './plan.ts';
 export {
   formatQty,
   parseQty,
