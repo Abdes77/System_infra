@@ -203,5 +203,9 @@ check-in it created itself).
   deleted. No new track can start from T15J alone (T15I also needs T15D, T15K and chain B's
   T12D). T15V, T14C and the repair session were told that main moved. Draft pull request 90
   (T15P) is now one merge of main behind.
+- 21 December 2026, 12:27 UTC: main's own run on a011fca6 (run 50793792402): `verify` and
+  `migrate` green, `e2e` failed on the same browser test as pull request 89
+  (`e2e/device/settings.spec.ts:44`, the menu item never focused), so `deploy` was skipped.
+  The failed job was re-run once. The repair session has this test as its third repair.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
