@@ -462,6 +462,48 @@ describe('proposeDraftOps', () => {
     expect(result.ops).toHaveLength(1);
   });
 
+  it('a template draft is judged as a template: its own keys are no issue, an x_ key is repaired', async () => {
+    const page = (name: string, key: string) => {
+      const op = addPage(name);
+      return { ...op, object: { ...op.object, key } };
+    };
+    const template: Partial<ProposeDraftOpsInput> = {
+      owner: 'template',
+      doc: LAYER.doc as ConfigDoc,
+      layers: [],
+      patches: false,
+      keyPrefix: '',
+    };
+    setMockFixtures([
+      { match: 'template-clean', steps: [propose([page('orders', 'orders')])] },
+      {
+        match: 'template-reserved',
+        steps: [propose([page('orders', 'x_orders')]), propose([page('orders', 'orders')])],
+      },
+    ]);
+    const clean = await proposeDraftOps(input('template-clean', template));
+    expect(clean.issues).toEqual([]);
+    expect(clean.ops).toHaveLength(1);
+    // Accepted at once: no repair round was spent on a key that is right.
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.prompt.system).toContain('never starts with "x_"');
+    expect(seen[0]?.prompt.system).not.toContain('starts with ""');
+
+    seen = [];
+    const repaired = await proposeDraftOps(input('template-reserved', template));
+    expect(toolResults(seen[1]?.prompt as StepPrompt)).toEqual([
+      {
+        name: 'propose_ops',
+        output: {
+          type: 'json',
+          value: { accepted: false, issues: [{ path: 'ops.0', code: 'reserved_key' }] },
+        },
+      },
+    ]);
+    expect(repaired.issues).toEqual([]);
+    expect(repaired.doc.objects.some((o) => o.key === 'orders')).toBe(true);
+  });
+
   it('61 operations are too_many_ops and nothing applies', async () => {
     const ops = Array.from({ length: 61 }, (_, i) => addPage(`p${i}`));
     setMockFixtures([{ match: 'sixty-one', steps: [propose(ops), { text: 'Too many.' }] }]);

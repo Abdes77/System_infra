@@ -196,7 +196,8 @@ describe('templates.aiPropose', () => {
 
     // The role operation is dropped; the page is proposed and previewed.
     expect(data.ops.map((o) => o.object?.kind)).toEqual(['page']);
-    expect(data.issues).toContainEqual(expect.objectContaining({ code: 'kind_not_allowed' }));
+    // Nothing else is wrong with it: a template's own key is no `reserved_key`.
+    expect(data.issues).toEqual([{ path: 'ops.0', code: 'kind_not_allowed' }]);
     expect(data.doc.objects.some((o) => o.key === 'c4_page')).toBe(true);
     expect(data.doc.objects.some((o) => o.kind === 'role')).toBe(false);
 
@@ -235,6 +236,61 @@ describe('templates.aiPropose', () => {
     expect(page.status).toBe(422);
     expect((page.data as Proposed).data?.issues).toEqual([{ path: 'pageId', code: 'not_found' }]);
     expect(prompts).toEqual([]);
+  });
+
+  it('a proposal without issues is accepted at once and is what templates.draftApply then stores', async () => {
+    const key = unique('ap_').slice(0, 20);
+    const made = await call(owner, 'create', { key, name: `Template ${key}` });
+    const own = (made.data as { id: string }).id;
+    setMockFixtures([proposing('clean one', [pageAdd('clean_page')])]);
+    const res = await call(owner, 'aiPropose', {
+      templateId: own,
+      description: 'clean one: a page',
+      focus: 'page',
+    });
+    const data = res.data as Proposed;
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(data.issues).toEqual([]);
+    expect(prompts).toHaveLength(1);
+    const applied = await call(owner, 'draftApply', {
+      templateId: own,
+      draftRev: 0,
+      ops: data.ops,
+    });
+    expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+    const stored = applied.data as Proposed;
+    expect(stored.issues).toEqual([]);
+    expect(stored.doc).toEqual(data.doc);
+  });
+
+  it('a declined run answers AI_DECLINED and an unavailable model AI_UNAVAILABLE, each with its audit row', async () => {
+    const staff = await signInStaff('owner');
+    setMockFixtures([{ match: 'please decline', steps: [{ refusal: true }] }]);
+    const declined = await call(staff, 'aiPropose', {
+      templateId,
+      description: 'please decline this',
+      focus: 'any',
+    });
+    expect(declined.status).toBe(422);
+    expect(declined.data).toMatchObject({ code: 'AI_DECLINED', data: { model: 'mock' } });
+    const [row, ...more] = await auditRows(staff.staffId);
+    expect(more).toEqual([]);
+    expect(row?.detail).toMatchObject({ model: 'mock', error: 'refusal' });
+    expect(Number(row?.detail.tokens)).toBeGreaterThan(0);
+
+    // Another route configured, but no key for the default one: it cannot answer (no request is made).
+    const other = await signInStaff('owner');
+    vi.stubEnv('AI_BEDROCK_REGION', 'eu-central-1');
+    try {
+      const down = await call(other, 'aiPropose', { templateId, description: 'x', focus: 'any' });
+      expect(down.status).toBe(503);
+      expect(down.data).toMatchObject({ code: 'AI_UNAVAILABLE', data: { reason: 'route' } });
+    } finally {
+      vi.stubEnv('AI_BEDROCK_REGION', '');
+    }
+    const rows = await auditRows(other.staffId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.detail).toMatchObject({ tokens: 0, model: null, error: 'route' });
   });
 
   it('the 201st call of one staff member in a UTC day is daily_limit, on a key no tenant counter has', async () => {
