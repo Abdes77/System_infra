@@ -11,7 +11,7 @@
 // where they cannot read it. The invitation is sent in the request, after the commit (design 4.6:
 // no job, no outbox handler); portal roles (`roleIds`) come with T20B.
 import { PORTAL_USER_NAME_MAX } from '@erp/api-contract';
-import { commitChange, ForbiddenError, type TenantWriteTx } from '@erp/db';
+import { commitChange, ForbiddenError, OUTBOX_SOURCE, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { NotFoundError } from '@erp/records';
 import { brandingOf } from '../branding.ts';
@@ -489,11 +489,11 @@ export const portalUsers = {
           // its own transaction, so a resend that committed before this lock was taken is
           // counted (`erp_client` cannot read the audit rows; the message row is written by the
           // send after the commit, so counting those let concurrent resends pass the limit;
-          // T20AS15).
+          // T20AS15). Both outbox tables are counted (`OUTBOX_SOURCE`, T11A's dated log).
           const [counted] = await tx.query<{ n: number }>(
-            `select count(*)::int as n from tenant.outbox
-              where tenant_id = $1::uuid and topic = $2 and payload ->> 'portalUserId' = $3
-                and created_at > now() - interval '24 hours'`,
+            `select count(*)::int as n from ${OUTBOX_SOURCE} o
+              where o.tenant_id = $1::uuid and o.topic = $2 and o.payload ->> 'portalUserId' = $3
+                and o.created_at > now() - interval '24 hours'`,
             [tx.tenantId, INVITED_EVENT, id],
           );
           if ((counted?.n ?? 0) >= PORTAL_INVITATIONS_PER_DAY) {

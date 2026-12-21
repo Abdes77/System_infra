@@ -214,5 +214,11 @@
     "step": "TINB3S10",
     "severity": "medium",
     "fix": "The AI's handover (`handOver` of the reply commit) set the thread's hold to reason `ai`, by nobody, whatever hold it found. `recordFailure` (a turn's last attempt failed) hands over without the turn's pause check, so a member's live hold on the same thread, written while the model ran, became the AI's own; the send-time withhold ignores a hold of reason `ai`, so an AI message queued before the member took over was sent after the member's hold committed (QINB.47, D13, KINB7). `handOver` now keeps the reason and the member of a live hold that is not the AI's and only sets its end to 'infinity'."
+  },
+  {
+    "id": "F-37",
+    "step": "T06BS11",
+    "severity": "low",
+    "fix": "Closed by T06BS11: the trial's offer limits (`trial_limits` of `billing_state`, default `email.external` 0) were laid over the limits in the request path only (`tenant-state.ts`), while tenant mail read `tenant_runtime` limits directly, so a card-less trial sent external mail and added sending domains. `tenantAllowance` (packages/server/src/billing/state.ts) applies the billing state as the request path does (`allowanceIn`: trial, then read-only policy), and `tenantMailLimits` (packages/server/src/email/limits.ts) reads the limits through it for `sendEmail`'s tenant path, `emailDomains.add`/`list` and `emailSettings.get`."
   }
 ]

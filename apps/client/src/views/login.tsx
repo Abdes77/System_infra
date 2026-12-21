@@ -1,6 +1,6 @@
 // `/login`: the workspace's logo, name and colours, then the email, then the emailed code.
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
-import { AuthLayout, Button, Input, Label } from '@erp/ui';
+import { AuthLayout, BrandMark, Button, Input, Label } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
@@ -48,7 +48,13 @@ export function LoginPage() {
 
   return (
     <AuthLayout
-      logo={logoUrl ? <img src={logoUrl} alt={name ?? ''} className="h-12 w-auto" /> : undefined}
+      logo={
+        logoUrl ? (
+          <img src={logoUrl} alt={name ?? ''} className="h-12 w-auto" />
+        ) : (
+          <BrandMark className="h-12 w-auto" />
+        )
+      }
       title={name ?? t('signIn')}
     >
       <form onSubmit={submit} className="flex flex-col gap-4">

@@ -4,22 +4,57 @@
 
 import {
   createClientAuth,
+  depsOf,
   instanceOf,
   provisioning,
   SUPPORT_SESSION_SECONDS,
   workspaceOf,
 } from './instance.ts';
 import { routerOver } from './router.ts';
+import { deployedMethods } from './signin-methods.ts';
+import { survivesMethodCut } from './signin-policy.ts';
+import {
+  readSessionSignin,
+  type SessionRowLike,
+  sessionState,
+  touchIfDue,
+} from './signin-session.ts';
 import type { AuthDeps, AuthRouter, AuthSession, ClientAuth } from './types.ts';
 
-export { AUTH_ALLOWED, AUTH_BASE_PATH, AUTH_BLOCKED, type AuthRoute } from './allow-list.ts';
 export {
+  AUTH_ALLOWED,
+  AUTH_BASE_PATH,
+  AUTH_BLOCKED,
+  AUTH_CALLBACK_PROVIDERS,
+  AUTH_PLATFORM_ONLY,
+  AUTH_ROUTE_METHOD,
+  type AuthRoute,
+  expandRoute,
+} from './allow-list.ts';
+export {
+  addressVerified,
+  carriedSignin,
   createHandoffSession,
   createSupportSession,
+  founderProof,
+  HANDOFF_SECONDS,
+  type HandoffRefusal,
   type HandoffSession,
+  handoffPolicy,
+  handoffRefusal,
+  invitedHere,
+  isHookRefusal,
+  organizationHost,
+  sessionProof,
   supportSessionEnd,
 } from './handoff.ts';
-export { CODE_SECONDS, SESSION_SECONDS, SUPPORT_SESSION_SECONDS } from './instance.ts';
+export {
+  CODE_SECONDS,
+  SESSION_COOKIE_SECONDS,
+  SESSION_SECONDS,
+  SIGNIN_FRESH_SECONDS,
+  SUPPORT_SESSION_SECONDS,
+} from './instance.ts';
 
 /**
  * The staff workspace's address an instance was made for (`AuthDeps.workspace`, normalised), or
@@ -45,6 +80,48 @@ export {
   userNames,
   userTenants,
 } from './members.ts';
+export {
+  applyInput,
+  applyPolicy,
+  type SigninDeps,
+  SigninPolicyInvalidError,
+  signinDeps,
+} from './signin-apply.ts';
+export { LOCAL_PATH_MAX_LENGTH, localPath } from './signin-hooks.ts';
+export { deployedMethods, dormant } from './signin-methods.ts';
+export {
+  acceptableFirstFactors,
+  effectivePolicy,
+  FEATURE_SIGNIN_METHODS,
+  FEATURE_SIGNIN_POLICY,
+  type PolicyOf,
+  policyOf,
+  type SigninPolicy,
+  type SigninPolicyRow,
+  satisfies,
+  survivesMethodCut,
+} from './signin-policy.ts';
+export { assertSigninConfig } from './signin-providers.ts';
+export {
+  assertFreshSignIn,
+  NULL_METHODS,
+  type SessionState,
+  sessionState,
+  signinRequired,
+  touchIfDue,
+} from './signin-session.ts';
+export {
+  checkSignupCode,
+  clientAddressHash,
+  noteTrialRefused,
+  SIGNUP_CODE_ATTEMPTS,
+  type SignupCodeCheck,
+  type SignupCodeDeps,
+  type SignupCodeSend,
+  sendSignupCode,
+  TRIAL_REFUSED_SECONDS,
+  trialWasRefused,
+} from './signup-code.ts';
 export type {
   AuthDeps,
   AuthEndpoint,
@@ -69,43 +146,91 @@ export function createAuth(deps?: AuthDeps): ClientAuth {
   return createClientAuth(deps);
 }
 
-/** The router mounted at /api/auth: allow-listed routes reach the library, the rest get 404. */
+/**
+ * The router mounted at /api/auth: an allow-listed route reaches the library on the hosts it is
+ * allowed on, while its sign-in method is on and accepted by the host's policy; the rest get 404.
+ */
 export function authRouter(auth?: ClientAuth): AuthRouter {
   return routerOver(() => auth ?? sharedAuth());
 }
 
 /**
- * The session of a request's cookie, or null. A support session ends one hour after it was
- * created whatever its row says, so nothing that touched the row can make it last longer. The
- * workspace's instance shows no session issued on another host than its own.
+ * The session of a request's cookie, or null. The library is asked without its renewal
+ * (`disableRefresh`; design 2.8). A support session ends one hour after it was created whatever
+ * its row says, so nothing that touched the row can make it last longer. A session whose user has
+ * an authenticator while its methods hold no second factor is treated as absent (rule R-A, its
+ * second layer: tenancy.md §6.6). A session past its total limit is absent too. When the row just
+ * read shows less than 90 % of its idle limit left (or no total limit yet, a row from before the
+ * release), `touchIfDue` extends it; otherwise the read costs no statement beyond the library's.
+ * The workspace's instance shows no session issued on another host than its own.
  */
 export async function getSession(request: Request, auth?: ClientAuth): Promise<AuthSession | null> {
   const instance = instanceOf(auth ?? sharedAuth());
   const headers = new Headers(request.headers);
   headers.set('host', new URL(request.url).host);
-  const found = await instance.api.getSession({ headers });
+  const found = await instance.api.getSession({ headers, query: { disableRefresh: true } });
   if (!found) return null;
-  const session = found.session as typeof found.session & {
-    tenantId?: string | null;
-    supportStaffId?: string | null;
-    host?: string | null;
-  };
+  const session = found.session as typeof found.session &
+    SessionRowLike & {
+      tenantId?: string | null;
+      supportStaffId?: string | null;
+      host?: string | null;
+    };
   const supportStaffId = session.supportStaffId ?? null;
+  const now = new Date();
   let expiresAt = new Date(session.expiresAt);
   if (supportStaffId) {
     const limit = new Date(session.createdAt).getTime() + SUPPORT_SESSION_SECONDS * 1000;
-    if (!(limit > Date.now())) return null;
+    if (!(limit > now.getTime())) return null;
     if (expiresAt.getTime() > limit) expiresAt = new Date(limit);
   }
+  const signin = readSessionSignin(session);
+  const user = found.user as typeof found.user & { twoFactorEnabled?: boolean | null };
+  if (sessionState({ ...signin, supportStaffId }, user) === 'insufficient') return null;
+  if (signin.absoluteExpiresAt && !(signin.absoluteExpiresAt.getTime() > now.getTime())) {
+    return null;
+  }
+  const moved = await touchIfDue({ ...session, supportStaffId }, now);
+  if (moved) expiresAt = new Date(moved);
   return {
     sessionId: session.id,
+    token: session.token,
     userId: found.user.id,
     email: found.user.email,
     tenantId: session.tenantId ?? null,
     expiresAt,
     supportStaffId,
+    methods: signin.methods,
+    authenticatedAt: signin.authenticatedAt,
+    remember: signin.remember,
+    pending: signin.pending,
     host: session.host ?? null,
   };
+}
+
+/**
+ * Whether the request path treats `session` as absent because none of its first factors survives
+ * the method cut of its host any more (finding T05S14a F1; tenancy §6.5, design 2.4): the method was
+ * switched off for the deployment (`SIGNIN_METHODS`), or the tenant lost `signin.methods`. The
+ * session is not deleted: switched on again, it works again within its own limits. `features` are
+ * the tenant's features as the request path already read them (`tenant_runtime`), null on the
+ * platform address, so an ordinary request sends no statement more. An instance made with its own
+ * `tenantFeatures` (tests) is asked through it, so the cut is the one its session hook applies. A
+ * support session is outside the policy and never switched off.
+ */
+export async function signinSwitchedOff(
+  session: Pick<AuthSession, 'methods' | 'supportStaffId' | 'tenantId'>,
+  features: readonly string[] | null,
+  auth?: ClientAuth,
+): Promise<boolean> {
+  if (session.supportStaffId) return false;
+  const deps = depsOf(auth ?? sharedAuth());
+  const deployed = deployedMethods(process.env, deps.builtMethods);
+  if (session.tenantId === null) return !survivesMethodCut(session.methods, null, deployed);
+  const tenantFeatures = deps.tenantFeatures
+    ? await deps.tenantFeatures(session.tenantId)
+    : (features ?? []);
+  return !survivesMethodCut(session.methods, tenantFeatures, deployed);
 }
 
 /**

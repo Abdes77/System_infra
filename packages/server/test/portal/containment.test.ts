@@ -1,5 +1,5 @@
 // Containment of the two identities (KP1, docs/design/part-20.md 2.1, 2.7, 4.2, 4.3, 5.2;
-// tenancy §6.4): a member's cookie is nobody on a portal host, a portal cookie is nobody on a
+// tenancy §6.7): a member's cookie is nobody on a portal host, a portal cookie is nobody on a
 // workspace host or on another tenant's portal host; no member procedure and no `/api/auth/*` path
 // exists on a portal host, and no portal path on a workspace host; a disabled or removed portal
 // user's session is refused at the next request; in the read-only stage `portal.profileSet` is
@@ -8,7 +8,7 @@
 // only; the fake inbox only through the helpers (`readFakeInboxSince`).
 import { createHash } from 'node:crypto';
 import { contract, contractToJson } from '@erp/api-contract';
-import { type DbTarget, getTenantDb, platformApi } from '@erp/db';
+import { AUDIT_LOG_SOURCE, type DbTarget, getTenantDb, OUTBOX_SOURCE, platformApi } from '@erp/db';
 import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
 import { call, ORPCError } from '@orpc/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -288,7 +288,7 @@ describe('portal.me and portal.profileSet', () => {
     }>(
       a.tenantId,
       aTarget,
-      `select actor_user_id, object_id, detail, request_id from tenant.audit_log
+      `select actor_user_id, object_id, detail, request_id from ${AUDIT_LOG_SOURCE} a
         where tenant_id = $1::uuid and action = 'portal.user.profile' and object_id = $2`,
       [a.tenantId, session.portalUserId],
     );
@@ -304,7 +304,7 @@ describe('portal.me and portal.profileSet', () => {
     const events = await tsql<{ payload: unknown }>(
       a.tenantId,
       aTarget,
-      `select payload from tenant.outbox
+      `select payload from ${OUTBOX_SOURCE} o
         where tenant_id = $1::uuid and topic = 'portal.user.updated'
           and payload ->> 'portalUserId' = $2`,
       [a.tenantId, session.portalUserId],
@@ -355,7 +355,7 @@ describe('portal.me and portal.profileSet', () => {
     const audit = await tsql(
       a.tenantId,
       aTarget,
-      `select 1 from tenant.audit_log
+      `select 1 from ${AUDIT_LOG_SOURCE} a
         where tenant_id = $1::uuid and action = 'portal.user.profile' and object_id = $2`,
       [a.tenantId, portalUserId],
     );
@@ -418,7 +418,7 @@ describe('portal.me and portal.profileSet', () => {
     const audit = await tsql(
       a.tenantId,
       aTarget,
-      `select 1 from tenant.audit_log
+      `select 1 from ${AUDIT_LOG_SOURCE} a
         where tenant_id = $1::uuid and action = 'portal.user.profile' and object_id = $2`,
       [a.tenantId, session.portalUserId],
     );

@@ -14,6 +14,7 @@ import {
   type EmailDomain,
   getTenantDb,
   type Json,
+  OUTBOX_SOURCE,
   PlatformApiError,
   platformApi,
 } from '@erp/db';
@@ -26,7 +27,7 @@ import {
 import { scrubError } from '../adapters/scrub.ts';
 import { appDomain, tenantDomain } from '../domain.ts';
 import { checkDmarc, type DmarcVerdict, type TxtResolver } from './dmarc.ts';
-import { emailLimit } from './limits.ts';
+import { emailLimit, tenantMailLimits } from './limits.ts';
 
 /** The issue codes of the `VALIDATION` refusals of domains (and of senders, T09CS16). */
 export type EmailDomainRefusal =
@@ -184,9 +185,9 @@ export function emailDomainsOf(tenantId: string): Promise<EmailDomain[]> {
   return platformApi().email_domains_of(tenantId);
 }
 
-/** The tenant's limits of email (`platform_api.tenant_runtime`). */
-async function limitsOf(tenantId: string): Promise<Record<string, number> | null> {
-  return (await platformApi().tenant_runtime(tenantId))?.limits ?? null;
+/** The tenant's limits of email, a trial's offer limits laid over (`tenantMailLimits`). */
+function limitsOf(tenantId: string): Promise<Record<string, number> | null> {
+  return tenantMailLimits(tenantId);
 }
 
 /** The tenant's sending domains and how many it may hold. */
@@ -333,9 +334,9 @@ export async function checkEmailDomain(
         // only), so the count reads the event each check writes in the same transaction as its
         // audit row.
         const [count] = await tx.query<{ n: number }>(
-          `select count(*)::int as n from tenant.outbox
-            where tenant_id = $1::uuid and topic = 'email_domain.verify'
-              and payload->>'domain' = $2 and created_at > now() - interval '1 hour'`,
+          `select count(*)::int as n from ${OUTBOX_SOURCE} o
+            where o.tenant_id = $1::uuid and o.topic = 'email_domain.verify'
+              and o.payload->>'domain' = $2 and o.created_at > now() - interval '1 hour'`,
           [tx.tenantId, name],
         );
         if ((count?.n ?? 0) >= CHECKS_PER_HOUR) throw new EmailDomainRefused('rate_limited');

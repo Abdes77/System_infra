@@ -10,6 +10,7 @@
 //   `limit`, and no count, cursor or empty page tells that it existed;
 // - the staff id of a write never leaves the database, only whether there was one.
 import {
+  AUDIT_LOG_SOURCE,
   type SqlRunner,
   type TenantDb,
   type TenantReadTx,
@@ -380,7 +381,7 @@ export async function backfillVersionsFromAudit(
   const [row] = await tx.query<{ last_id: string | null; read: string; written: string }>(
     `with page as (
        select a.id, a.at, a.actor_user_id, a.actor_staff_id, a.action, a.object_id, a.detail
-       from tenant.audit_log a
+       from ${AUDIT_LOG_SOURCE} a
        where a.tenant_id = $1::uuid and a.object_kind = 'record'
          and a.action in ${AUDIT_ACTIONS}
          and ($2::uuid is null or a.id > $2::uuid)
@@ -421,7 +422,7 @@ export async function hasAuditAfter(
   afterAuditId: string | null,
 ): Promise<boolean> {
   const rows = await tx.query(
-    `select 1 from tenant.audit_log a
+    `select 1 from ${AUDIT_LOG_SOURCE} a
      where a.tenant_id = $1::uuid and a.object_kind = 'record' and a.action in ${AUDIT_ACTIONS}
        and ($2::uuid is null or a.id > $2::uuid)
      limit 1`,

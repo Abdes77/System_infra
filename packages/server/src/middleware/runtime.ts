@@ -1,9 +1,13 @@
-// Item 6 of the request path: the state of the tenant from `tenant_runtime` and its non-payment
-// stage from `billing_stage` (docs/design/part-01.md 2.5), read together and cached for 30 s.
-// The limits come from the function the app passes: the member API's `tenantLimits` (with
-// `limits.seats` from the subscription, see ../billing), the portal's the plan's as they are.
-// This file imports nothing of `billing/` or `auth/`.
-import { platformApi, type TenantRuntime } from '@erp/db';
+// Item 6 of the request path: the state of the tenant from `tenant_runtime` and its billing state
+// from `billing_state` (docs/design/part-06.md 2.13 and 4.3; the stage of docs/design/part-01.md
+// 2.5 is its `stage`), read together and cached for 30 s. A tenant whose billing state is
+// `closed` is closed before the job that stores it has run. The limits come from the function
+// the app passes: the member API's `tenantLimits` (with `limits.seats` from the subscription, see
+// ../billing), the portal's the plan's as they are. What the billing state does to the features
+// and limits (a trial's offer, a read-only policy) is applied by the function the app passes too:
+// the member API and the portal both pass `allowanceIn` (./allowance.ts), so a feature off for a
+// tenant is off in both. This file imports nothing of `billing/` or `auth/`.
+import { type BillingState, platformApi, type TenantRuntime } from '@erp/db';
 import { ttlCache } from './cache.ts';
 import type { TenantState } from './context.ts';
 
@@ -19,8 +23,18 @@ export type LimitsOf = (
   runtime: Pick<TenantRuntime, 'limits'>,
 ) => Promise<Record<string, number>>;
 
-/** Reads `tenant_runtime` and `billing_stage` through `platformApi`; one reader per app. */
-export function runtimeReaderWith(limitsOf: LimitsOf, now?: () => number): RuntimeReader {
+/** The features and limits a tenant's context holds once its billing state is applied. */
+export type AllowanceOf = (
+  current: { features: string[]; limits: Record<string, number> },
+  billing: BillingState,
+) => { features: string[]; limits: Record<string, number> };
+
+/** Reads `tenant_runtime` and `billing_state` through `platformApi`; one reader per app. */
+export function runtimeReaderWith(
+  limitsOf: LimitsOf,
+  now?: () => number,
+  allowanceOf?: AllowanceOf,
+): RuntimeReader {
   const cache = ttlCache<TenantState>(RUNTIME_TTL_MS, now);
   return {
     async get(tenantId) {
@@ -30,9 +44,17 @@ export function runtimeReaderWith(limitsOf: LimitsOf, now?: () => number): Runti
       if (!found) return null;
       const [limits, billing] = await Promise.all([
         limitsOf(tenantId, found),
-        platformApi().billing_stage(tenantId),
+        platformApi().billing_state(tenantId),
       ]);
-      const runtime: TenantState = { ...found, limits, billing };
+      const current = { features: [...found.features], limits };
+      const allowed = allowanceOf ? allowanceOf(current, billing) : current;
+      const runtime: TenantState = {
+        ...found,
+        status: billing.state === 'closed' ? 'closed' : found.status,
+        features: allowed.features,
+        limits: allowed.limits,
+        billing,
+      };
       cache.set(tenantId, runtime);
       return runtime;
     },

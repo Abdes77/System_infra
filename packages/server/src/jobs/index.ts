@@ -9,6 +9,7 @@ import { registerKnowledgeJobs } from '../knowledge/jobs.ts';
 import { reportError } from '../middleware/report.ts';
 import { registerScheduleJobs } from '../schedule/jobs.ts';
 import { registerWorkflowJobs } from '../workflows/index.ts';
+import { registerBillingNoticeJob } from './billing-notice.ts';
 import { registerCommentsNotifyJob } from './comments-notify.ts';
 import { registerConnectionsOAuthRefreshJob } from './connections-oauth-refresh.ts';
 import { registerFileJobs } from './file-jobs.ts';
@@ -16,6 +17,7 @@ import { registerFormulaRecalcJob } from './formula-recalc.ts';
 import { registerFormulaRecomputeJob } from './formula-recompute.ts';
 import { registerFormulaReconcileJob } from './formula-reconcile.ts';
 import { registerInvitationEmailJob } from './invitation-email.ts';
+import { registerLifecycleSweepJob } from './lifecycle-sweep.ts';
 import { registerNotificationsCleanupJob } from './notifications-cleanup.ts';
 import { registerNotificationsDeliverJob } from './notifications-deliver.ts';
 import { registerNotificationsDigestJob } from './notifications-digest.ts';
@@ -49,6 +51,7 @@ export function withholdJobMessage(_text: string): string {
 export function registerServerJobs(): void {
   configureJobs({ scrub: withholdJobMessage, report: reportError });
   registerInvitationEmailJob();
+  registerBillingNoticeJob();
   registerRecordCountsJob();
   registerRecordIndexFillJob();
   registerRecordJobs();
@@ -68,5 +71,6 @@ export function registerServerJobs(): void {
   registerPrintOutputsCleanupJob();
   registerReportsExportJobs();
   registerConnectionsOAuthRefreshJob();
+  registerLifecycleSweepJob();
   registerOutboxHandlers(outboxHandlers);
 }

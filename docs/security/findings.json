@@ -394,5 +394,16 @@
     "test": "packages/server/test/inbox/ai/takeover.test.ts (F-36: an AI message is queued, the customer writes again, the member holds the lead while the model runs and the model fails on the last attempt: the turn is recorded failed, the hold stays the member's until released, and the send job withholds the AI message with the code takeover; nothing is delivered)",
     "step": "TINB3S10",
     "closedBy": "packages/server/test/inbox/ai/takeover.test.ts"
+  },
+  {
+    "id": "F-37",
+    "title": "A card-less trial could send external mail and add sending domains: the offer's limits did not reach tenant mail",
+    "severity": "low",
+    "boundary": "Tenant mail as spam (track T09C) / Billing and trials (track T06B)",
+    "where": "packages/server/src/email/limits.ts, packages/server/src/email/domains.ts, packages/server/src/email/tenant-mail.ts, packages/server/src/email/settings.ts, packages/server/src/billing/state.ts",
+    "fix": "Closed by T06BS11: the trial's offer limits (`trial_limits` of `billing_state`, default `email.external` 0) were laid over the limits in the request path only (`tenant-state.ts`), while tenant mail read `tenant_runtime` limits directly, so a card-less trial sent external mail and added sending domains. `tenantAllowance` (packages/server/src/billing/state.ts) applies the billing state as the request path does (`allowanceIn`: trial, then read-only policy), and `tenantMailLimits` (packages/server/src/email/limits.ts) reads the limits through it for `sendEmail`'s tenant path, `emailDomains.add`/`list` and `emailSettings.get`.",
+    "test": "packages/server/test/isolation/billing.test.ts (F-37: a trialing tenant whose plan sets no `email.external` is refused `trial_no_domain` by `emailDomains.add` and its external mail is held)",
+    "step": "T06BS11",
+    "closedBy": "packages/server/test/isolation/billing.test.ts"
   }
 ]

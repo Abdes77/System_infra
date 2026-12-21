@@ -84,18 +84,25 @@ describe('the kinds of design part 38, 2.4', () => {
   // merge of main (restore manifest)"). TSCH's three schedule tables by TSCHS03a (docs/DECISIONS.md,
   // "TSCHS03a (restore manifest)"); TKNWS03 adds the three knowledge tables as `restore`; TINB3's
   // `inbox_ai_turns` (model calls already made) is `keep`; T19A adds script_invocations (keep);
-  // T20A's four portal tables are keep (T20AS01); T13D's two conversation tables are keep too.
+  // T20A's four portal tables are keep (T20AS01).
+  // T11A's two dated twins of the audit log and the outbox are `keep` like the old tables (T11AS01).
+  // T05S02 adds the sign-in policy `signin_policy` as `keep` (a security setting a restore must
+  // never weaken).
+  // T13D's two conversation tables are keep too (T13DS01).
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
-  it('keeps the change log and the feed epoch, 37 keep in all (T06A, with T19A, T20A and T13D)', () => {
+  it('keeps the change log and the feed epoch, 40 keep in all (T06A, T11A, T19A, T20A, T05, T13D)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(37);
+    expect(of('keep')).toHaveLength(40);
   });
 
-  it('has 48 restore, 35 keep, two counters, two transient and one guard', () => {
+  it('has 48 restore, 38 keep, two counters, two transient and one guard', () => {
     expect(of('restore')).toHaveLength(48);
     // T06A's two tables are counted by the case before this one.
-    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(35);
+    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(38);
+    expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
+    expect(TENANT_TABLES.ai_conversations?.restore).toBe('keep');
+    expect(TENANT_TABLES.ai_messages?.restore).toBe('keep');
     expect(TENANT_TABLES.integration_oauth?.restore).toBe('keep');
     expect(TENANT_TABLES.script_invocations?.restore).toBe('keep');
     expect(TENANT_TABLES.design_settings?.restore).toBe('keep');
@@ -107,8 +114,10 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('guard')).toEqual(['storage_state']);
     expect(TENANT_TABLES.files?.pageRows).toBe(20);
     expect(
-      ['audit_log', 'outbox', 'jobs_done', 'staff_access'].map((t) => TENANT_TABLES[t]?.restore),
-    ).toEqual(['keep', 'keep', 'keep', 'keep']);
+      ['audit_log', 'outbox', 'jobs_done', 'staff_access', 'audit_log_v2', 'outbox_v2'].map(
+        (t) => TENANT_TABLES[t]?.restore,
+      ),
+    ).toEqual(['keep', 'keep', 'keep', 'keep', 'keep', 'keep']);
     // Both record tables and both index tables of the split layout go back together.
     expect(
       ['records', 'records_v2', 'record_index', 'record_index_v2'].map(

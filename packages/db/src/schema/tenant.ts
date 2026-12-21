@@ -1057,18 +1057,22 @@ export const aiMessages = tenantSchema.table(
 /**
  * The workspace's own design pack (migration 0060, QDSN.3): a pack key or null (a reset); no
  * row, null or an unknown key means the platform default. `updatedBy` is null for the system.
+ * `mode` (migration 3830): `light` or `dark` fixes the mode the pack is shown in; null shows it in
+ * its own appearance.
  */
 export const designSettings = tenantSchema.table(
   'design_settings',
   {
     tenantId: uuid('tenant_id').notNull(),
     pack: text('pack'),
+    mode: text('mode'),
     updatedAt: at('updated_at').notNull().defaultNow(),
     updatedBy: uuid('updated_by'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId] }),
     check('design_settings_pack_check', sql`${t.pack} ~ '^[a-z][a-z0-9-]{1,39}$'`),
+    check('design_settings_mode_check', sql`${t.mode} in ('light', 'dark')`),
   ],
 );
 
