@@ -207,5 +207,14 @@ check-in it created itself).
   `migrate` green, `e2e` failed on the same browser test as pull request 89
   (`e2e/device/settings.spec.ts:44`, the menu item never focused), so `deploy` was skipped.
   The failed job was re-run once. The repair session has this test as its third repair.
+- 21 December 2026, 12:55 UTC: the repair session reported head 58d22cb3 (repairs 1 and 2,
+  reviewed, read by the chain session); it still owes repair 3 (the browser test) and the merge
+  of main a011fca6. T15V reported ready at 86ec0861 (10 of 10 steps, contains main a011fca6;
+  verify exit 0 in 1,297 s, e2e 190 passed; "Deploy: nothing", no start-up check). The chain
+  session's check found that its archive step had moved eleven review reports of other tracks
+  out of `autobuild/reports/`; T15V was told to move them back before its pull request is
+  opened. New check before every pull request: `git diff --name-status --diff-filter=D
+  origin/main...<branch> -- . ':!autobuild/archive'` prints nothing. The four tracks still
+  building were told.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
