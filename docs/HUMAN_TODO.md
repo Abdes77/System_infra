@@ -699,6 +699,14 @@ Each needs an account from item 2. The commands run from a computer with the rep
    `invalid_grant`, not `invalid_client`. Skipped in the build because no app registration exists.
    - Confirm: the command passes. Then sign in once by hand with each (Google and Microsoft), and
      once with a passkey on a phone and on a laptop.
+9.T18P-1 (from T18PS09, track T18P) **SIE 4 labels.** The SIE 4 labels and encoding in
+   `packages/ledger/src/sie.ts` were written from memory; confirm them with SIE-gruppen's format
+   description. The build could not reach SIE-gruppen's site (only npm and GitHub). The reader's
+   handling of other programs' extra fields (`#GEN` signature, `#VER` registration date and signature,
+   `#TRANS` quantity and signature, `#RTRANS`, `#BTRANS`, `#ADRESS`, `#KSUMMA`, `#PSALDO`, `#TAXAR`)
+   was written from memory too.
+   - Confirm: you compared the labels, their order, the quoting and code page 437 with the format
+     description and say which differ, or that all agree.
 
 ## 10. CI workflow
 

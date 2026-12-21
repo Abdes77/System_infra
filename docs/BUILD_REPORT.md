@@ -3685,3 +3685,67 @@ The other suites of `docs/acceptance/suites.json` also read `pass` or `skipped` 
 **Screens deferred** (`autobuild/UI_DEFERRED.md`, no new screen built by the owner's rule): the staff routes `plans`, `billing-policies` and `trials` (T06BS05 row) and the client billing page, the days left of a trial and the signup offer and code step (T06BS10 row). Until they exist the procedures named in the runbook section are called directly.
 
 Not verified: Stripe's own API pages could not be reached from the build machine, so the four Stripe calls were checked against the installed SDK's types only; the owner's check is in `docs/HUMAN_TODO.md` item 5.3. No plan has `billing.self_service` until the owner decides.
+
+## Final build, track T18P
+
+Track T18P added `packages/ledger` (`@erp/ledger`): the pure code of the ledger. It holds the account
+vocabulary (kinds, report lines, account roles and `checkChart`, which checks a country pack's chart
+against them), the checks of a journal entry, the invoice and payment posting rules (they book by
+account role and tax code, never by account number), the arithmetic behind the trial balance, balance
+sheet and income statement, the VAT figures and the EC sales list, and SIE 4 (a writer, a reader and
+code page 437). It has no dependency, and the import rules allow four packages to use it. Nothing
+changes for people using the app, because no package imports it yet; tracks T18L to T18X will use it.
+Starter charts and the Swedish tax-return boxes are not in it: they are country-pack data (T14S, T14U).
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T18PS01 | Package skeleton | done |
+| T18PS01a | Package skeleton, applied again (the first run failed on time only) | done |
+| T18PS02 | Accounts, report lines, roles | done |
+| T18PS03 | Entries | done |
+| T18PS04 | Invoice rule | done |
+| T18PS05 | Payment rule | done |
+| T18PS06 | Report arithmetic | done |
+| T18PS07 | VAT figures and EC list | done |
+| T18PS08 | Code page and SIE writer | done |
+| T18PS09 | SIE reader | done |
+| T18PS10 | Harden | done |
+| T18PS11 | Acceptance | done |
+| T18PS12 | Documents describe the ledger package as built | done |
+
+T18PS01a is the re-apply of T18PS01, which was closed for time only: its gates failed because
+`pnpm verify` ran past the 1,000 s limit on this container, not because a check failed. From T18PS01a
+to T18PS11a the gates ran `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and
+the test suite in two shards instead of the full `pnpm verify`; the full run is repeated at the
+track's closing. T18PS08a, T18PS10a and T18PS11a are rescue runs of T18PS08, T18PS10 and T18PS11.
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | not finished in time: stopped at 1,001.1 s (limit 1,000 s), no test failed; run as typecheck, lint, check and two test shards instead (41,036 passed, 0 failed, 41 skipped in about 1,034 s); the full run is repeated at closing |
+| `pnpm check:selftest` | exit 0, 198 fixtures of 35 checks, 21 December 2026 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 52 frozen files match the manifest and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions are reviewed |
+| `pnpm kpi:k6 --gate` | exit 0, navigation p95 66 ms, shell 317.24 kB gzip (`autobuild/kpi.json`, `docs/KPI_LOG.md`, 21 December 2026) |
+| `pnpm test packages/ledger` | exit 0, 16 test files and 821 tests passed |
+| `pnpm test packages/ledger/test/sie` | exit 0, 94 tests passed |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KP1 posting rules and report arithmetic | 100 % of fixed and generated cases | not applicable (the package is new) | 821 of 821 tests pass: the fixed tables in happy-dom and in node, 5,000 generated invoices (seed 180404), 1,000 payment sequences (seed 180505), 1,000 generated ledgers (seed 180606) | met |
+| KP2 SIE and code page | 100 % of round trips and the 256 bytes | not applicable (the package is new) | 94 of 94 tests pass: the 256 bytes, 2 golden files, 21 parse cases, 200 round trips (seed 0x51e4) | met |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 63.2 ms, shell 307.61 kB | navigation p95 66 ms, shell 317.24 kB | target met; "not worse" is not shown: the shell is 9.63 kB larger than main's reading, which was taken on 18 December 2026, and the navigation reading is 2.8 ms higher. Nothing imports `@erp/ledger` (`git grep` finds no importer), so the package is not in the bundle and the difference does not come from it; the cause was not investigated in this track, and the closing run measures K6 again |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 0 leaks, 1956 cases | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/ledger`; main's reading stands |
+| K2 permission matrix | 100 % of >= 500 cases | 100 %, 12945 of 12945 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/ledger`; main's reading stands |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 47.7 ms, grouped total 487.4 ms | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/ledger`; main's reading stands |
+| K4 migration under load | 0 failed of >= 5000 | 0 failed of 5113 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/ledger`; main's reading stands |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | signup 5.87 s, provisioning 3.23 s | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/ledger`; main's reading stands |
+| K7 template fixtures | 100 % of fixtures | 100 %, 69 of 69 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/ledger`; main's reading stands |
+
+Not verified: `pnpm test:e2e` and its floor (`node tools/accept/run.mjs --floor`) were not run for this
+track; they run at the track's closing (`autobuild/CHAIN.md`, step 6c), because the track changes no
+screen. The full `pnpm verify` ran only as its parts (see the table); T18PS11 stopped it on time. The
+SIE labels, their order and the reader's handling of other programs' extra fields were written from
+memory and not compared with SIE-gruppen's format description, whose site the build cannot reach
+(`docs/HUMAN_TODO.md`, item 9.T18P-1). An import of the sample file `golden/small.se` into a Swedish
+accounting program has not been done; that is the line of track T18S. The track adds no security
+finding.
