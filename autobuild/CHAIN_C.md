@@ -153,6 +153,8 @@ check-in it created itself).
 | T14E | session_01Mqro98JgfL8kDtVgL3SSt3 | trig_0116zngr1CudUvkVxwhS4uD5 (:08) |
 | T14C | session_01Mqro95bMwMqaJbJQehBHb5 | trig_01CfdgafYbUA8FXHX8U1C4dD (:08) |
 | T15V | session_01Mqro967382VoTuHUdQwP4f | none: merged (trig_01UoAJp5fHWcpAzwWCuLzKPE is switched off; its deletion was refused to the chain session on 21 December) |
+| T14S | session_01Mqro96FsCVaPfDYzkSxWz3 | none (its own) |
+| T14U | session_01Mqro98R6t2eCzGyTmAwkbH | none (its own) |
 
 ## Where chain C is
 
@@ -312,5 +314,10 @@ check-in it created itself).
   1,547 tests of the package pass, nothing deleted outside its archive): pull request 93 is
   open. If its `verify` is red on the 4,000 rules case it gets its one re-run, as 91 did.
   When it is merged, T14S and T14U start.
+- 21 December 2026, 14:12 UTC: T14S (the Sweden pack and the EU layer) and T14U (the United
+  States pack) are started, each in a session of its own, from 4786b90a of
+  `claude/keen-brahmagupta-qnntx5` (main f4d6a384, T14C's head 977cca56 and this file), on
+  `claude/final-build-t14s` and `claude/final-build-t14u`. Running now: T14E, T17P, T18P, T14S,
+  T14U and the second repair session; waiting on GitHub: pull requests 93 (T14C) and 92.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
