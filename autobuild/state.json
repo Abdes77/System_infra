@@ -65,8 +65,12 @@
       "rescued": true
     },
     "T16VS08": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T07:01:37Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "T16VS01b": {
       "status": "done",

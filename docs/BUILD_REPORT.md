@@ -3685,3 +3685,54 @@ The other suites of `docs/acceptance/suites.json` also read `pass` or `skipped` 
 **Screens deferred** (`autobuild/UI_DEFERRED.md`, no new screen built by the owner's rule): the staff routes `plans`, `billing-policies` and `trials` (T06BS05 row) and the client billing page, the days left of a trial and the signup offer and code step (T06BS10 row). Until they exist the procedures named in the runbook section are called directly.
 
 Not verified: Stripe's own API pages could not be reached from the build machine, so the four Stripe calls were checked against the installed SDK's types only; the owner's check is in `docs/HUMAN_TODO.md` item 5.3. No plan has `billing.self_service` until the owner decides.
+
+## Final build, track T16V
+
+Track T16V added `packages/stock` (`@erp/stock`): the pure code for the value of stock. It holds the
+exact arithmetic of quantities (six decimals, scaled by 10^6), costs and rates (scaled by 10^12),
+the moving average per product and warehouse (the last unit takes the remaining value, the zero
+rule writes a revaluation entry, negative stock only where the warehouse allows it), and the plans
+of a stock move and of its reversal (`planMove`, `planReversal`). It has no dependency, and nothing
+imports it yet. Nothing changes for people using the app; track T16C (stock in warehouses) will use
+it.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T16VS01 | Package skeleton | done |
+| T16VS02 | Quantities and costs | done |
+| T16VS03 | Applying entries | done |
+| T16VS04 | Plans: the tests (the 93 fixed cases in both environments) | done |
+| T16VS04B | Plans: the code (`planMove`, `planReversal`) | done |
+| T16VS05 | Generated cases (KV1) | done |
+| T16VS06 | Harden | done |
+| T16VS07 | Acceptance | done |
+| T16VS08 | Documents describe the stock valuation library as built | done |
+
+T16VS04 (tests only) and T16VS04B (the code) are the two steps split from the spec's "Plans" step.
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0 in 1,121 s (builder run of T16VS07b: 1298 test files passed, 24 skipped; 45,741 tests passed, 41 skipped); the acceptance run of T16VS07 timed out at 1,001.1 s against the 1,000 s suite limit, so `docs/acceptance/suites.json` still holds its row of 18 December 2026 (pass, 967.2 s) |
+| `pnpm check:selftest` | exit 0 in 25.7 s, 21 December 2026 (`docs/acceptance/suites.json`) |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 52 frozen files match the manifest and are reviewed (the gate passed it) |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions are reviewed (the gate passed it) |
+| `pnpm kpi:k6 --gate` | exit 0, navigation p95 63.8 ms, shell 317.25 kB gzip (`autobuild/kpi.json`) |
+| `pnpm test packages/stock` | exit 0, 11 test files and 5526 tests passed: 93 fixed plan cases (98 tests in happy-dom, 98 in node), 40 state and 46 number tests per environment, 5,000 of 5,000 generated sequences (seed 160705) |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KV1 valuation arithmetic | 100 % of fixed and generated cases | not applicable (the package is new) | 93 fixed plan cases pass in happy-dom and in node; 5,000 of 5,000 generated sequences agree with the exact-fraction reference (`pnpm test packages/stock`: 5526 tests passed) | met |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 63.2 ms, shell 307.61 kB | navigation p95 63.8 ms, shell 317.25 kB | worse in reading: the shell is 9.64 kB larger and the navigation reading is 0.6 ms above main's, although nothing imports `@erp/stock` and the track changes no app file; target met |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 0 leaks, 1956 cases | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/stock`; main's reading stands |
+| K2 permission matrix | 100 % of >= 500 cases | 100 %, 12945 of 12945 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/stock`; main's reading stands |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 47.7 ms, grouped total 487.4 ms | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/stock`; main's reading stands |
+| K4 migration under load | 0 failed of >= 5000 | 0 failed of 5113 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/stock`; main's reading stands |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | signup 5.87 s, provisioning 3.23 s | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/stock`; main's reading stands |
+| K7 template fixtures | 100 % of fixtures | 100 %, 69 of 69 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/stock`; main's reading stands |
+
+Not verified: the GitHub checks of the track's pull request (run at the track's closing); 
+`pnpm test:e2e`, which was not run because the track adds no screen and nothing imports the package. The
+acceptance run of `pnpm verify` ran past its suite limit by 1.1 s, so the full pass is the builder's
+run of 1,121 s, and the suite limit needs raising for a later full acceptance run. The track adds no
+security finding. The K6 shell reading is above main's with no importer, so the track session should
+compare it again after the merge of `main`.
