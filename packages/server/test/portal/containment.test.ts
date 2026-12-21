@@ -1,5 +1,5 @@
 // Containment of the two identities (KP1, docs/design/part-20.md 2.1, 2.7, 4.2, 4.3, 5.2;
-// tenancy §6.4): a member's cookie is nobody on a portal host, a portal cookie is nobody on a
+// tenancy §6.7): a member's cookie is nobody on a portal host, a portal cookie is nobody on a
 // workspace host or on another tenant's portal host; no member procedure and no `/api/auth/*` path
 // exists on a portal host, and no portal path on a workspace host; a disabled or removed portal
 // user's session is refused at the next request; in the read-only stage `portal.profileSet` is

@@ -27,7 +27,7 @@ import {
 import { scrubError } from '../adapters/scrub.ts';
 import { appDomain, tenantDomain } from '../domain.ts';
 import { checkDmarc, type DmarcVerdict, type TxtResolver } from './dmarc.ts';
-import { emailLimit } from './limits.ts';
+import { emailLimit, tenantMailLimits } from './limits.ts';
 
 /** The issue codes of the `VALIDATION` refusals of domains (and of senders, T09CS16). */
 export type EmailDomainRefusal =
@@ -185,9 +185,9 @@ export function emailDomainsOf(tenantId: string): Promise<EmailDomain[]> {
   return platformApi().email_domains_of(tenantId);
 }
 
-/** The tenant's limits of email (`platform_api.tenant_runtime`). */
-async function limitsOf(tenantId: string): Promise<Record<string, number> | null> {
-  return (await platformApi().tenant_runtime(tenantId))?.limits ?? null;
+/** The tenant's limits of email, a trial's offer limits laid over (`tenantMailLimits`). */
+function limitsOf(tenantId: string): Promise<Record<string, number> | null> {
+  return tenantMailLimits(tenantId);
 }
 
 /** The tenant's sending domains and how many it may hold. */

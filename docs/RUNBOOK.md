@@ -558,6 +558,24 @@ its own, so one refusal does not stop the others. To undo, open Upgrades, choose
 and Rollback: the newest upgrade is undone by a new version holding the pins and document from
 before, so history is kept. Rehearse with `pnpm rehearse:upgrade`.
 
+## Apply the CRM upgrade of track T10D
+
+Track T10D added the record types `quote`, `quote_line` and `interaction` and a quote print template to
+the template `crm`.
+
+1. On deploy, `pnpm seed:templates` publishes the new `crm` version. New customers get it at once.
+2. In the staff app open Upgrades and plan for the customers on the older version. The change list
+   shows the three record types with their fields and the quote print template added, and the roles
+   `admin`, `sales` and `viewer` changed. There is no conflict with a customer's own changes; this is
+   proved by `packages/server-admin/test/crm-upgrade.test.ts`. Then apply.
+3. The stored totals of existing records fill in the background; watch them with `formulas.status`.
+4. To undo, roll back as in "Upgrade a customer to a new template version, and roll it back".
+
+The quote print template is reachable only through the print procedures (`print.preview`,
+`print.render`) until the deferred quote page and `print.button` (T10AS11, `autobuild/UI_DEFERRED.md`)
+exist. Giving a customer the feature `print.templates` does not yet give its people a quote PDF in the
+app.
+
 ## Export and delete a tenant from the admin app
 
 The steps are in "Export one tenant" and "Delete one tenant" above; both are done in the staff
@@ -1595,6 +1613,46 @@ Variables (`docs/ARCHITECTURE.md` section 18): `RESTORE_SOURCE` (`none`, `fake`,
 (empty: Neon's own) and the secret `NEON_API_KEY`. The live check on Neon is
 `docs/HUMAN_TODO.md` item 12.TRST1-1.
 
+## Passkeys and the platform domain (track T05)
+
+A passkey is bound to the platform address `app.<APP_DOMAIN>` (its relying party id, design
+2.11 of `docs/design/part-05.md`). Changing `APP_DOMAIN` makes every passkey unusable: people
+then sign in with the emailed code (or a password) and add a passkey again on the account page.
+Announce such a change before making it.
+
+## Switch sign-in methods on, and what a secret or domain change breaks
+
+Passkeys and the platform domain: see "Passkeys and the platform domain (track T05)" above.
+
+- **Switch on.** Set `SIGNIN_METHODS` in the client project, for example
+  `password,passkey,totp,google,microsoft` (Google and Microsoft also need their client id and
+  secret, `docs/HUMAN_TODO.md` item 5.T05-1), and redeploy. Unset or empty keeps the emailed code
+  only. Then give each workspace the two feature keys `signin.methods` (accept the deployed methods)
+  and `signin.policy` (the workspace's own policy) in the admin app, tenant number one first. Both
+  keys start off.
+- **Switching a method off** (removing it from `SIGNIN_METHODS`) ends no session row: a session
+  proven only by that method answers 401 at its next request, and works again if the method is
+  switched back on within the session's own limits.
+- **Never remove `totp` from `SIGNIN_METHODS` once anyone has enrolled an authenticator**, and going
+  back to dormant (an empty `SIGNIN_METHODS`) counts as removing it. The authenticator routes then
+  answer 404 while the rule that a person with an authenticator needs the second factor still holds,
+  so that person can sign in only with a passkey. The API logs a warning at start when
+  `SIGNIN_METHODS` is set without `totp`.
+- **`AUTH_SECRET` changed:** everyone is signed out and every authenticator becomes unusable (its
+  secret is encrypted with it); people need a staff removal (below) and enrol again. Change it only
+  if it leaked, and announce it.
+- **`APP_DOMAIN` changed:** every passkey becomes unusable (it is bound to `app.<APP_DOMAIN>`);
+  people sign in with the emailed code or a password and add a passkey again.
+- **A browser cookie from before the release** (30 days) is not set again now that renewal is off
+  and ends 30 days after the library last set it; the session rows are kept. Say so if someone
+  asks why they were asked to sign in after a month.
+- **A person lost their authenticator and backup codes.** Staff with `tenants.write` (the `owner`
+  role) call the admin procedure `signin.authenticatorRemove` with `tenantId` (a workspace the
+  person belongs to) and `userId`. It deletes the authenticator, ends all the person's sessions on every
+  host, writes the audit row and emails the person a notice. A workspace admin cannot do this. The
+  person signs in with the emailed code and may enrol again. The admin screen for this is deferred
+  (`autobuild/UI_DEFERRED.md`).
+
 ## Live updates: after a restore or failover
 
 The change feed (`changes.feed`, `docs/ARCHITECTURE.md` "Live updates: the change feed") hands out
@@ -1963,3 +2021,19 @@ access key, the model id, the vendor's status page and the quota. `AI_DECLINED` 
 the model declined the question.
 
 After changing this section run `node tools/checks/runbook.mjs`; it must pass.
+
+## Plans, trial offers, stage overrides and the billing sweep (track T06B)
+
+The staff pages for these are deferred (`autobuild/UI_DEFERRED.md`); until they are built, call the staff API procedures named below with a staff session (`plans.*` and `trials.offers.save`/`end` need `plans.write`, the owner role; `overrides.setStage` and `trials.extend` need `billing.override`, which support also holds). Each call is audited with its reason.
+
+**Make a plan.** `plans.save` (key, name, description as a language map, `seatMin`, `seatMax`, `sort`, `public`, `status`, `billingPolicy`; null policy means `default`), then `plans.setFeature` once per feature and `plans.setLimit` once per limit (`plans.get` shows the result, `plans.list` the tenant counts). A plan is listed to tenants only when it is `public` and `active`, and it needs a Stripe price whose lookup key equals the plan key (`docs/HUMAN_TODO.md` item 5.3). No plan has the feature `billing.self_service` until the owner decides: giving it with `plans.setFeature` is what switches the billing user's plan and seat changes on for that plan's tenants. `billingPolicies.save` changes the grace days, shut days, trial read-only days, reminder days and the features kept in read-only mode (`expectedUpdatedAt` guards two people editing).
+
+**Make a trial offer.** Three scopes, all with `trials.offers.save`: a campaign offer (a code the visitor puts in the signup link, `?offer=<code>`), a prospect offer (one email address) and a plan offer (every signup for that plan; one active per plan). Set the days, `cardRequired` (false makes a card-less trial: a code is sent to the address and `signup.verify` checks it), `featuresOff`, `limits`, `maxUses` and `validUntil`. `trials.offers.list` shows uses; `trials.offers.end` stops one (the tenants already on it keep their trial). The scope of an offer cannot change: end it and make a new one. A card-less trial is refused (and the visitor is offered the normal Checkout) when the address had a card-less trial before, or a fourth comes from one network address within 24 hours.
+
+**Override a stage.** `overrides.setStage` for a tenant: `policy` (a key of `billingPolicies.list`, or null for the plan's), `graceDays` and `shutDays` (0 to 3650, or null for the policy's), `graceUntil` and `shutUntil` (a future ISO time, or null to clear) and a `reason` (1 to 500 characters; required with an `until`; at least one field must be sent). Who, when and why are stored and shown by `overrides.get`. It changes what the tenant may do at once (the state is computed, not stored by a job); the tenant's cached state is at most 30 s old.
+
+**Extend a trial.** `trials.extend` with `tenantId`, a new end `until` (an ISO time) and a `reason`: only for a card-less trial that never paid and is not yet closed (`no_trial` otherwise; a tenant already past its read-only days is refused, even before the sweep has closed it).
+
+**What the sweep does.** `billing-advance` runs from the every-minute cron but at most once in ten minutes for the whole installation. It stores each tenant's computed state, closes a card-less trial whose read-only time is over (never a failed payment), and sends the reminder notices: payment failed (policy days after the failure), trial ending (days before the end) and the moves to `restricted`, `shut` and `closed`. Each notice is mailed once per recipient. To see what it sent: the audit rows with action `billing.notice` in the tenant's audit log, the `platform.billing_notices` rows (`sent_at` null means not yet mailed; it is claimed again after an hour, three times at most) and the mail provider's log (idempotency key `billing-notice:<tenant>:<key>:<recipient>`). A failed notice is logged as `billing.notice_failed` with its kind and error code. `pnpm kpi:billing` runs the sweep against 200 tenants and kills the worker five times.
+
+**Deleting a tenant cancels its subscriptions.** `tenants.delete` now cancels each open Stripe subscription before it removes anything, so the manual step 12.8 of the launch checklist is gone. If Stripe refuses, the answer is `CONFLICT` with reason `stripe_cancel_failed` and the subscription id in `fields`, and nothing was deleted: cancel that subscription in the Stripe dashboard (or fix the key, `STRIPE_SECRET_KEY`), then call `tenants.delete` again; a subscription Stripe already cancelled counts as done. Cancelling the customer is still the accounts team's choice. `trial_uses` rows stay, so a deleted tenant's address cannot take a second card-less trial.

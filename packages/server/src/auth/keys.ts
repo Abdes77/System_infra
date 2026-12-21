@@ -38,6 +38,8 @@ export interface AuthWrites {
   readonly insert?: string;
   readonly update?: string;
   readonly delete?: string;
+  /** The column `delete` takes when it is not `key` (the authenticator of a user, by user id). */
+  readonly deleteBy?: string;
 }
 
 export interface AuthModelKeys {
@@ -47,8 +49,10 @@ export interface AuthModelKeys {
 }
 
 /**
- * The models of schema `auth` and their keys: the 38 functions of 0100 and 0107 (design 3.1) and
- * the 2 of 0108 (the sessions of a user).
+ * The models of schema `auth` and their keys: the 38 functions of 0100 and 0107 (design 3.1), the
+ * 2 of 0108 (the sessions of a user) and the 14 of 0501 (docs/design/part-05.md 3.2: passkeys,
+ * authenticators, and the writes of `account`). The library's names: model `twoFactor` is table
+ * `two_factor`; the passkey field `credentialID` is column `credential_id` (./adapter-functions.ts).
  */
 export const AUTH_KEYS = {
   user: {
@@ -80,8 +84,45 @@ export const AUTH_KEYS = {
     },
   },
   account: {
-    // Read only.
-    keys: { user_id: { rows: 'auth_account_by_user', paged: true, uuid: true } },
+    // One row per password (`credential`) and per linked Google or Microsoft account (0501):
+    // inserted without any provider token, and only its password changed afterwards. A linked
+    // account is found by the provider's subject id (`account_id`), never by its address.
+    keys: {
+      user_id: { rows: 'auth_account_by_user', paged: true, uuid: true },
+      account_id: { rows: 'auth_account_by_account_id' },
+      id: { uuid: true },
+    },
+    writes: { key: 'id', insert: 'auth_account_insert', update: 'auth_account_update' },
+  },
+  passkey: {
+    keys: {
+      id: { rows: 'auth_passkey_get', uuid: true },
+      user_id: { rows: 'auth_passkey_by_user', uuid: true },
+      credential_id: { rows: 'auth_passkey_by_credential' },
+    },
+    writes: {
+      key: 'id',
+      insert: 'auth_passkey_insert',
+      update: 'auth_passkey_update',
+      delete: 'auth_passkey_delete',
+    },
+  },
+  twoFactor: {
+    // A person's authenticator is read and deleted by its user; it is changed by its id, and the
+    // library's atomic changes (`incrementOne`: count a failure, lock, unlock, spend a backup
+    // code) are one statement of `auth_two_factor_increment` whose conditions come from a fixed
+    // list.
+    keys: {
+      user_id: { rows: 'auth_two_factor_by_user', uuid: true },
+      id: { uuid: true, also: ['auth_two_factor_increment'] },
+    },
+    writes: {
+      key: 'id',
+      insert: 'auth_two_factor_insert',
+      update: 'auth_two_factor_update',
+      delete: 'auth_two_factor_delete_by_user',
+      deleteBy: 'user_id',
+    },
   },
   verification: {
     keys: {

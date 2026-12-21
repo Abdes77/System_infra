@@ -380,6 +380,17 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   device_settings: (tenantId) => ({ row: { tenant_id: tenantId, mode: 'memory' } }),
+  // The sign-in policy (T05S02, tenant migration 0500): one row per tenant.
+  signin_policy: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      methods: ['email-code', 'passkey'],
+      second_factor: 'required',
+      idle_minutes: 720,
+      remember_idle_days: 30,
+      absolute_hours: 2160,
+    },
+  }),
   design_settings: (tenantId) => ({ row: { tenant_id: tenantId, pack: 'compact-dark-topbar' } }),
   computed_fields: (tenantId) => ({
     row: {

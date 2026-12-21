@@ -15,6 +15,9 @@ export {
   STAFF_AUTH_ALLOWED,
   STAFF_AUTH_BASE_PATH,
   STAFF_AUTH_BLOCKED,
+  STAFF_PASSKEY_FRESH_ROUTES,
+  STAFF_PASSKEY_FRESH_SECONDS,
+  STAFF_PASSKEY_SESSION_ROUTES,
   type StaffAuthRoute,
 } from './allow-list.ts';
 export { type CommandStaff, findStaffByEmail } from './command-staff.ts';
@@ -24,6 +27,8 @@ export {
   STAFF_SESSION_SECONDS,
   secondFactorKey,
   staffInstanceOf,
+  staffPasskeyOrigin,
+  staffPasskeyRpId,
 } from './instance.ts';
 export {
   editorRights,

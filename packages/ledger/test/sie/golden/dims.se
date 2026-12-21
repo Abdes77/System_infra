@@ -1,0 +1,43 @@
+#FLAGGA 0
+#PROGRAM "ERP Platform" "1.0"
+#FORMAT PC8
+#GEN 20270201
+#SIETYP 4
+#FNAMN "Dims \"Test\" AB"
+#RAR 0 20260701 20270630
+#RAR -1 20250701 20260630
+#VALUTA EUR
+#KONTO 1930 "Bank konto"
+#KONTO 2440 "Leverant”rsskulder"
+#KONTO 3010 "F”rs„ljning ?"
+#KONTO 4010 "Ink”p"
+#KTYP 1930 T
+#KTYP 2440 S
+#KTYP 3010 I
+#KTYP 4010 K
+#SRU 3010 7410
+#DIM 1 "Kostnadsst„lle"
+#DIM 6 "Projekt"
+#OBJEKT 1 "100" "F”rs„ljning"
+#OBJEKT 1 "200" "Ink”p"
+#OBJEKT 6 "P 1" "Projekt ett"
+#OBJEKT 6 "P-2" "Projekt tv†"
+#IB 0 1930 500.00
+#IB -1 1930 200.00
+#UB 0 1930 505.00
+#UB 0 2440 -15.45
+#UB -1 1930 500.00
+#RES 0 3010 -5.00
+#RES 0 4010 15.45
+#RES -1 3010 -300.00
+#VER "B 2" 7 20260803 "Faktura \"12\" \\ kund"
+{
+#TRANS 1930 {} 5.00
+#TRANS 3010 {1 "100" 6 "P 1"} -5.00 "" "Rad ett"
+}
+#VER A 1 20260930 "Ink”p"
+{
+#TRANS 4010 {1 "200"} 15.50
+#TRANS 4010 {6 "P-2"} -0.05
+#TRANS 2440 {} -15.45 "" "Leverant”r"
+}

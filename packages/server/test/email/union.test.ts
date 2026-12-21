@@ -401,8 +401,18 @@ describe('every caller chooses (T09CS13, design 2.23)', () => {
   // admins), never with text a tenant wrote nor to a list a tenant compiled.
   const expected: Record<string, string[]> = {
     'packages/server-admin/src/auth/instance.ts': ['platform:signInCodeMessage'],
+    // T05S10: the security notice "removed by support" to the person whose authenticator staff
+    // removed is platform mail like the client's own notices.
+    'packages/server-admin/src/procedures/signin.ts': ['platform:securityNoticeMessage'],
     // The invitation left the request for the job `auth.invitation.email` (T02A, merged later).
-    'packages/server/src/auth/instance.ts': ['platform:signInCodeMessage'],
+    // T05S07: the code call also builds the code that sets a password (`passwordCodeMessage`),
+    // and the security notice about the person's own sign-in is platform mail like the codes.
+    'packages/server/src/auth/instance.ts': [
+      'platform:signInCodeMessage',
+      'platform:securityNoticeMessage',
+    ],
+    // T06BS07b's signup code of a card-less trial: the sign-in code mail, to the signing-up user.
+    'packages/server/src/auth/signup-code.ts': ['platform:signInCodeMessage'],
     // T01A's notices to a tenant's admins about the platform's own work: its staff signing in as a
     // user, the custom domain it hosts (merged after T09C; decided as platform mail).
     'packages/server/src/domain-events.ts': ['platform:domainNoticeMessage'],
@@ -410,6 +420,9 @@ describe('every caller chooses (T09CS13, design 2.23)', () => {
     'packages/server/src/email/daily.ts': ['platform:domainFailedMessage'],
     'packages/server/src/email/reputation.ts': ['platform:sendingPausedMessage'],
     'packages/server/src/email/settings.ts': ['tenant:member'],
+    // T06BS09's billing reminders: the owner's billing mail to the person responsible for
+    // payment or the admins (docs/HOWTO.md "Send email"), platform mail counted for the tenant.
+    'packages/server/src/jobs/billing-notice.ts': ['platform:billingNoticeMessage'],
     'packages/server/src/jobs/invitation-email.ts': ['tenant:member'],
     // T20AS07's portal emails: the sign-in code is platform mail (a trial tenant's portal users
     // can still sign in); the invitation is tenant mail to someone outside the workspace.

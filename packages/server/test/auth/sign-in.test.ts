@@ -6,7 +6,13 @@ import { join } from 'node:path';
 import { createTestTenant } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInbox } from '../../src/adapters/email.ts';
-import { authRouter, createAuth, getSession, SESSION_SECONDS } from '../../src/auth/index.ts';
+import {
+  authRouter,
+  createAuth,
+  getSession,
+  SESSION_COOKIE_SECONDS,
+  SESSION_SECONDS,
+} from '../../src/auth/index.ts';
 import { signInAs } from '../../src/testing.ts';
 import { codeBox, cookieOf, get, post, sql, unique } from './support.ts';
 
@@ -162,6 +168,9 @@ describe('sessions and cookies', () => {
     expect(await answer.json()).toBeNull();
   });
 
+  // The cookie lives 90 days since step T05S04 (docs/design/part-05.md 2.8); the row decides when
+  // the session ends (the case above: 30 days unused here). The title stays as the test-count
+  // baseline (tools/test/count-baseline.json) names it.
   it('sets host-only cookies: no Domain, HttpOnly, Secure, SameSite=Lax, 30 days', () => {
     const cookies = res.headers.getSetCookie();
     expect(cookies.length).toBeGreaterThan(0);
@@ -170,7 +179,8 @@ describe('sessions and cookies', () => {
     expect(token).toMatch(/;\s*HttpOnly/i);
     expect(token).toMatch(/;\s*Secure/i);
     expect(token).toMatch(/;\s*SameSite=Lax/i);
-    expect(token).toMatch(new RegExp(`;\\s*Max-Age=${SESSION_SECONDS}`, 'i'));
+    expect(SESSION_COOKIE_SECONDS).toBe(90 * 24 * 60 * 60);
+    expect(token).toMatch(new RegExp(`;\\s*Max-Age=${SESSION_COOKIE_SECONDS}`, 'i'));
   });
 
   it('signs out: the session row is deleted', async () => {

@@ -1,14 +1,19 @@
 // Items 4 and 5 of the request path: the session of the host-only cookie and membership.
 // The session row carries the tenant it was issued for; a session whose tenant differs from the
 // host's is refused with 401 before membership is looked at (tenancy.md §6.2). On the staff
-// workspace's host (design part 19, 2.36) the session must also have been issued on that host.
+// workspace's host (design part 19, 2.36) the session must also have been issued on that host. An
+// enrolment-only session (`pending = 'second-factor'`, rule R-B of docs/design/part-05.md 2.10)
+// reaches no procedure: every one answers `SIGNIN_REQUIRED` (`reason: 'second-factor'`), before
+// membership.
+import type { SigninRequiredData } from '@erp/api-contract';
 import type { Actor } from '@erp/db';
 import { type AuthSession, type ClientAuth, createAuth, getSession } from '../auth/index.ts';
 import type { HostInfo, UserInfo } from './context.ts';
 
 export type SessionOutcome =
   | { ok: true; session: AuthSession; user: UserInfo; actor: Actor }
-  | { ok: false; status: 'UNAUTHENTICATED' | 'FORBIDDEN' };
+  | { ok: false; status: 'UNAUTHENTICATED' | 'FORBIDDEN' }
+  | { ok: false; status: 'SIGNIN_REQUIRED'; data: SigninRequiredData };
 
 interface MemberAnswer {
   members?: { user?: { name?: string | null; email?: string | null } }[];
@@ -71,6 +76,14 @@ export async function authenticate(
   // Both are null on app.<domain>.
   if (session.tenantId !== (host.tenant?.id ?? null)) {
     return { ok: false, status: 'UNAUTHENTICATED' };
+  }
+  // Rule R-B: only enrolment works in an enrolment-only session, and enrolment is no procedure.
+  if (session.pending === 'second-factor') {
+    return {
+      ok: false,
+      status: 'SIGNIN_REQUIRED',
+      data: { reason: 'second-factor', secondFactor: true },
+    };
   }
   let user: UserInfo = { id: session.userId, email: session.email, name: '' };
   if (host.tenant) {

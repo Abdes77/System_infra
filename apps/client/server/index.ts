@@ -4,21 +4,23 @@ import { assertSafeDbRole, UnsafeDbRoleError } from '@erp/db';
 import {
   brandingOf,
   createApp,
-  designOf,
+  designChoiceOf,
   platformDesignPack,
   type RouteModule,
   routes,
 } from '@erp/server';
 import { assertEgressConfig } from '@erp/server/adapters';
+import { assertSigninConfig } from '@erp/server/auth';
 import { shutdown } from '@erp/server/shutdown';
 import { serve } from '@hono/node-server';
 
 /**
  * `GET /api/branding/colors`: the colours of the workspace's host, before anyone is signed in:
  * those of its published theme over its stored branding (`brandingOf`), and `design`, the key of
- * the design pack the host shows (`designOf`: the workspace's own choice while it has the feature
- * `design.packs`, else the platform default). `branding.get` of the contract carries no colours;
- * the sign-in page and the shell set their theme from this answer.
+ * the design pack the host shows, and `mode`, the workspace's fixed mode or null (`designChoiceOf`:
+ * the workspace's own choice while it has the feature `design.packs`, else the platform default).
+ * `branding.get` of the contract carries no colours; the sign-in page and the shell set their
+ * theme from this answer.
  */
 export const brandingColors: RouteModule = {
   name: 'branding-colors',
@@ -28,9 +30,9 @@ export const brandingColors: RouteModule = {
       const tenant = c.get('host').tenant;
       if (!tenant) return c.json({ code: 'NOT_FOUND', message: 'Not found' }, 404);
       const { colors } = await brandingOf(tenant);
-      const design = await designOf(tenant);
+      const { design, mode } = await designChoiceOf(tenant);
       c.header('cache-control', 'no-cache');
-      return c.json({ colors, design });
+      return c.json({ colors, design, mode });
     });
   },
 };
@@ -67,6 +69,14 @@ export async function start(port: number): Promise<void> {
   }
   try {
     assertEgressConfig();
+  } catch (error) {
+    console.error(
+      `client API refuses to start: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    process.exit(1);
+  }
+  try {
+    assertSigninConfig();
   } catch (error) {
     console.error(
       `client API refuses to start: ${error instanceof Error ? error.message : String(error)}`,

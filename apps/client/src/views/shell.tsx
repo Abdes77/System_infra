@@ -4,7 +4,7 @@
 import { createRegistry, registerStandardBlocks } from '@erp/blocks';
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { AppRuntime, FEED_ME_POLL_MS, onFeed, RuntimeShell } from '@erp/runtime';
-import { useDesign } from '@erp/ui';
+import { BrandMark, useDesign } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, type RouterState, useRouter, useRouterState } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef } from 'react';
@@ -197,9 +197,16 @@ export function TenantShell() {
         sidebarTitle={t('common:sidebarTitle')}
         sidebarDescription={t('common:sidebarDescription')}
         closeLabel={t('common:close')}
+        {...(me.data.navigation ? { navigation: me.data.navigation } : {})}
+        bottomNavLabel={t('shell:navigation.label')}
+        moreLabel={t('common:more')}
         brand={
           <div className="flex items-center gap-2 px-2 py-1">
-            {logoUrl ? <img src={logoUrl} alt="" className="size-6 shrink-0" /> : null}
+            {logoUrl ? (
+              <img src={logoUrl} alt="" className="size-6 shrink-0" />
+            ) : (
+              <BrandMark className="size-6" />
+            )}
             <span className="truncate font-semibold">{name}</span>
           </div>
         }
@@ -234,6 +241,24 @@ export function TenantShell() {
                   key: 'groups',
                   label: t('shell:userGroups.menu'),
                   onSelect: () => router.navigate({ to: '/settings/groups' }),
+                },
+              ]
+            : []),
+          ...(me.data.features.includes('settings.module') && me.data.grants.customize === true
+            ? [
+                {
+                  key: 'navigation',
+                  label: t('shell:navigation.menu'),
+                  onSelect: () => router.navigate({ to: '/settings/navigation' }),
+                },
+              ]
+            : []),
+          ...(me.data.features.includes('design.packs') && me.data.grants.customize === true
+            ? [
+                {
+                  key: 'design',
+                  label: t('shell:design.menu'),
+                  onSelect: () => router.navigate({ to: '/settings/design' }),
                 },
               ]
             : []),
