@@ -348,5 +348,14 @@ check-in it created itself).
   built on its branches), so chain C does not repair it; it is a finding for the owner: the
   short form of KINB9 in `pnpm test` measures wall time beside the whole suite with 0.6 s of
   room.
+- 21 December 2026, 14:57 UTC: repair 4 is on pull request 92 (head d6b2a22b): the 4,000
+  rules file is in `ALONE_FILES`, the test file unchanged, 20 of 20 in `node-alone` at 2.6 to
+  3.6 s, about 3.4 s added at the end of the run, reviewed by an agent that saw only the diff.
+  The head holds T14C's head 977cca56 and main f4d6a384. The session's one whole test phase
+  had two failures in other files (`packages/server/test/isolation/print.test.ts` case 8,
+  which also fails alone on the unchanged branch there, and
+  `packages/server/test/signup/signup-code.test.ts` "refuses an expired code", 5 of 5 alone);
+  both are in `autobuild/FINDINGS.md` on that branch and not repaired. T18P was sent the head
+  to merge.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
