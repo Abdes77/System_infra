@@ -443,5 +443,14 @@ check-in it created itself).
   `e2e` on its first run and held main: merged into main as 94e5a6a5; T14U is answered "done".
   T14S is told to merge main at its closing and keep `us`, `eu` and `se` in `PACKS`. No chain C
   pull request is open but the held draft 90 (T15P). Running: T14E (documents step), T14S.
+- 21 December 2026, 21:25 UTC (check-in): chain B is running again. Its branch
+  `claude/final-build-b` says (commits 2b9929a0 and 417ff5e7, 21:16 and 21:21): "OWNER: resume
+  everything at full speed, ahead of the planned 24 Dec end of the pause"; its ten tracks resume,
+  T12D among them (which T15I and T18L wait for), and it re-gates T06C (pull request 71). Chain
+  B runs only its own tracks (the list at the top of its `autobuild/CHAIN_B.md`); none is a
+  track of chain C. What changes for chain C: main will move between a "ready" and a merge
+  more often, so "main moved, merge again" and the `MERGE_LOCK` reading before each merge
+  matter again. Main's run on 94e5a6a5 (T14U) is in progress. T14E finished its build (run
+  archived 21:03) and is in its closing merge of main; T14S is in its acceptance step.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
