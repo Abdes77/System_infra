@@ -4102,9 +4102,9 @@ staff screens are not built.
 | T11ES05b | KF3: a rollout over 1,000 tenants (`pnpm kpi:rollout`) | done | applied |
 | T11ES06 | Integration: a change set, two rollouts, a pause, a resume | done (2 attempts) | applied |
 | T11ES07 | Acceptance: run and record | done | none |
-| T11ES08 | Documents | this step | none |
+| T11ES08 | Documents | done | none |
 
-Readings of T11ES07 (`autobuild/reports/T11ES07.md`, 19 December 2026, before `main` was merged
+Readings of T11ES07 (`autobuild/archive/T11E/reports/T11ES07.md`, 19 December 2026, before `main` was merged
 into the track; "start" is the plan commit `f6d7f9f4`):
 
 | Suite or KPI | Result | Note |
@@ -4121,15 +4121,28 @@ into the track; "start" is the plan commit `f6d7f9f4`):
 | browser suite (track T11E) | pass | `pnpm test:e2e` 184 passed (floor 184, no browser test added); accessibility 29 passed |
 | kpi:rollout | pass | `pnpm kpi:rollout --gate`, KF3, 22.7 s (the new suite of this track, timeout 180 s; room made by lowering `test:pwa` from 240 s to 60 s) |
 
-- Not verified: after `main` was merged on 21 December 2026 the track did not run the whole
-  `pnpm verify` or `pnpm test:e2e` again (the track session runs them at closing). The repair after
-  the merge ran the narrow commands and `pnpm kpi:rollout --gate` (0 conditions broken;
-  rollout total 15.0 s and command 37.4 s, against 11.1 s and 22.3 s on another container). In the
-  full isolation folder 2 tests of `packages/server/test/isolation/print.test.ts` failed (not this
-  track; 17 of 17 passed alone). No real email of `rollout_paused` was sent (no email account in
-  the build). `rehearse:restore` failed twice during T11ES05b on "manifest matches the live
-  counts"; it is not a suite of this track, its entry was put back to `main`'s and it should be
-  looked at.
+Readings at closing (21 December 2026, `main` with T06B merged into the track):
+
+| Suite or KPI | Result | Note |
+| --- | --- | --- |
+| K1 (T11E closing) | pass | 0 leaks over 2333 cases; tables 91 of 91, procedures 204 of 204, jobs 46 of 46 |
+| K2 (T11E closing) | pass | 100 % (12974 of 12974 matrix cases) |
+| K3 (T11E closing) | pass | list p95 47.7 ms, grouped total 553.3 ms (`main`'s record: 47.7 / 487.4 ms, another container) |
+| K4 (T11E closing) | pass | 0 failed of 5111 requests with `1115_rollouts.sql` applied under load, 0 jobs lost or run twice; request latency p50 1,964 ms and p95 5,800 ms (`main`'s record: 54 and 1,642 ms, another container; latency has no target) |
+| K5 (T11E closing) | pass | signup 6.11 s, provisioning 1.3 s |
+| K6 (T11E closing) | pass | navigation p95 71.5 ms, shell 317.25 kB gzip |
+| K7 (T11E closing) | pass | 69 of 69 fixtures |
+| KF3 (T11E closing) | pass | 0 conditions broken; rollout total 15.1 s, command 36.2 s |
+| browser suite (T11E closing) | pass | 190 passed, 0 failed, 0 flaky |
+
+- `pnpm verify` at closing: exit 0 with 50,329 tests passed, in 1,390.7 s without a time limit; it is
+  over the 1,000 s limit of a gate (the owner's rule of 18 December 2026 applies), and the record of
+  the suite `verify` in `docs/acceptance/suites.json` is `main`'s own time-out.
+- Not verified: no real email of `rollout_paused` was sent (no email account in the build).
+  `rehearse:restore` failed twice during T11ES05b on "manifest matches the live counts"; it is not a
+  suite of this track, its entry was put back to `main`'s and it should be looked at. In one run of
+  the isolation folder 2 tests of `packages/server/test/isolation/print.test.ts` failed (not this
+  track); they passed alone and in the closing `pnpm verify`.
 - Left as noted by the reviews: a failed target is never tried again by a resume; a staff pause
   reason that is exactly a gate code raises the alert; a tenant publish in the instant before a
   rollback takes its lock can be rolled over (as `upgrades.rollback` could before); applying a
@@ -4138,8 +4151,8 @@ into the track; "start" is the plan commit `f6d7f9f4`):
   most often `packages/server-admin/test/fleet/alert-rules.test.ts` (a race with the credits
   tests).
 - Reviews owed to Fable (run on Opus at high): the independent reviews of T11ES04 (permissions)
-  and T11ES05 (tenant isolation). The plan critics and the other reviews of the track ran on Opus
-  as the plan chose and are not owed.
+  and T11ES05 (tenant isolation), and the completeness critic of the plan. The other reviews of the
+  track ran on Opus as the plan chose and are not owed.
 - Screens deferred to `autobuild/UI_DEFERRED.md` (the T11E line is there): the rollouts pages (list,
   create, preview report, start, pause, resume, cancel, rollback) and the change sets pages (create,
   preview, apply, then start a rollout). They call `rollouts.*`, `changeSets.*`, `templates.list`
