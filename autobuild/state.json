@@ -8,7 +8,7 @@
   "steps": {
     "T12ES01": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 4,
       "rescued": true
     },
     "T12ES02": {
@@ -102,7 +102,6 @@
     }
   },
   "known": [
-    "T12ES01",
     "T12ES01a",
     "T12ES02",
     "T12ES03",

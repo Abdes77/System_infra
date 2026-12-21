@@ -95,7 +95,7 @@
       "name": "Library facts",
       "target": "12 of 12 hold, or the fallback is built and named",
       "how": "pnpm test packages/server/test/sso/sso-library-facts.test.ts and ERP_SLOW_TESTS=1 pnpm test packages/server/test/sso/sso-library-facts.slow.test.ts (S11; suite sso:library-facts runs the first); rows of docs/research/company-sign-on.md",
-      "step": "T12ES01"
+      "step": "T12ES01a"
     }
   ],
   "milestones": [
@@ -109,79 +109,6 @@
     }
   ],
   "steps": [
-    {
-      "id": "T12ES01",
-      "title": "Prove the libraries: openid-client 6, @node-saml/node-saml 5, xml-crypto 6, facts S1 to S12",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Each fact decides which fallback later steps build and judging a half-holding fact (signature wrapping, customFetch through the gate) needs judgment, so opus at high as the spec sets; an opus-high review checks each test proves its fact against the real library.",
-      "depends_on": [],
-      "covers": [
-        "Q12.48"
-      ],
-      "checks": [
-        {
-          "cmd": "pnpm test packages/server/test/sso/sso-library-facts.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server/test/sso/sso-library-facts.slow.test.ts",
-          "timeout_s": 900
-        },
-        "node tools/checks/pins.mjs && node tools/checks/licences.mjs",
-        "grep -Eq '\"?openid-client\"?: 6\\.' pnpm-workspace.yaml && grep -Eq '\"@node-saml/node-saml\": 5\\.' pnpm-workspace.yaml && grep -Eq '\"?xml-crypto\"?: 6\\.' pnpm-workspace.yaml && node -e \"const d=require('./package.json').devDependencies;for(const n of ['xml-crypto','@node-saml/node-saml'])if(d[n]!=='catalog:'){console.error('root devDependencies lack '+n);process.exit(1)}\"",
-        "for n in $(seq 1 12); do grep -Eq \"^\\| S$n \\| (holds|fails) \\|\" docs/research/company-sign-on.md || { echo \"docs/research/company-sign-on.md misses the row of S$n\"; exit 1; }; done",
-        "test \"$(cat packages/server/test/sso/sso-library-facts.test.ts packages/server/test/sso/sso-library-facts.slow.test.ts | grep -oE \"['\\\"\\`]S([1-9]|1[0-2]): \" | tr -d \"'\\\"\\`\" | sort -u | wc -l)\" -eq 12",
-        "grep -q '^## Options' docs/research/company-sign-on.md && grep -q '^## Fallbacks' docs/research/company-sign-on.md && grep -q '^## Sources' docs/research/company-sign-on.md && test -f tools/idp-mock/saml.mjs && grep -q '^- T12ES01:' docs/DECISIONS.md"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        ".github",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/README.md",
-        "docs/plan",
-        "docs/design",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/kit",
-        "autobuild/CHAIN.md",
-        "autobuild/tracks.json",
-        "vitest.config.ts",
-        "playwright.config.ts",
-        "tools/verify.mjs",
-        "tools/kpi",
-        "tools/accept/run.mjs",
-        "tools/accept/test",
-        "tools/contract",
-        "e2e",
-        "tools/e2e-gate-allow.json",
-        "packages/db/online",
-        "docs/contracts",
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/permissions/test/contract",
-        "packages/records/test/contract",
-        "packages/server-admin/test/contract",
-        "packages/db/test/contract",
-        "packages/server/test/contract",
-        "tools/contract-frozen.json",
-        "packages/db/migrations",
-        "packages/blocks-staff",
-        "packages/api-contract-admin",
-        "packages/server-admin",
-        "apps/admin",
-        "packages/server/src",
-        "apps",
-        "templates"
-      ]
-    },
     {
       "id": "T12ES01a",
       "title": "Prove the libraries: openid-client 6, @node-saml/node-saml 5, xml-crypto 6, facts S1 to S12 (re-apply)",
