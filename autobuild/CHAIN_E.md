@@ -98,15 +98,15 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 | Track | Name | Needs | State |
 | --- | --- | --- | --- |
 | TADK | Kernel and spending guard (`@erp/ads`) | merged only | prepared |
-| TADN | Signals (`@erp/ads-signals`) | merged only | prepared |
-| TADW | Ad text: rules, checker, AI task `ads.text` | merged only | prepared |
+| TADN | Signals (`@erp/ads-signals`) | merged only | running since 21 December 2026, `session_01LiNex2UYkiYGWBn1cqxMM9`, branch `claude/final-build-tadn` |
+| TADW | Ad text: rules, checker, AI task `ads.text` | merged only | running since 21 December 2026, `session_01LiNewzqJ7G1wHSipk44WoT`, branch `claude/final-build-tadw` |
 | TADH | The door: sign-in dialects, manager credentials, transport, pacing | merged only | prepared |
-| TADY | The money: ledger, prepaid charges, renewals, refunds | merged only | prepared |
-| TADG | Wire: Google Ads | merged only | prepared |
-| TADF | Wire: Meta | merged only | prepared |
-| TADB | Wire: Microsoft Advertising | merged only | prepared |
-| TADT | Wire: TikTok | merged only | prepared |
-| TADL | Wire: LinkedIn | merged only | prepared |
+| TADY | The money: ledger, prepaid charges, renewals, refunds | merged only | running since 21 December 2026, `session_01LiNex15go1CQAPNbHyPUEa`, branch `claude/final-build-tady` |
+| TADG | Wire: Google Ads | merged only | running since 21 December 2026, `session_01LiNex2pyKuECfmqtrWKvp9`, branch `claude/final-build-tadg` |
+| TADF | Wire: Meta | merged only | running since 21 December 2026, `session_01LiNewyb5KSy22DdJd25ANu`, branch `claude/final-build-tadf` |
+| TADB | Wire: Microsoft Advertising | merged only | running since 21 December 2026, `session_01LiNex3ttVXDaAgweFziXj5`, branch `claude/final-build-tadb` |
+| TADT | Wire: TikTok | merged only | running since 21 December 2026, `session_01LiNex2W1Jh3JbmuBrW9tF6`, branch `claude/final-build-tadt` |
+| TADL | Wire: LinkedIn | merged only | running since 21 December 2026, `session_01LiNex3cw3y2ucirpZDiMUS`, branch `claude/final-build-tadl` |
 | TADS | Server core | TADK, TADH | designed |
 | TADM, TADP, TADA, TADI, TADV | design section 5 | TADS and more | designed |
 | TADG2, TADF2, TADB2, TADT2, TADL2, TADO | design section 5 | TADM and more | designed |
