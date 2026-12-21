@@ -429,5 +429,15 @@ check-in it created itself).
   `verify` and `e2e` on its first run and held main: merged into main as 70e8fbfc; the third
   repair session is answered "done". No chain C pull request is open but the held draft 90
   (T15P). Running: T14E (documents step, then closing), T14S, T14U.
+- 21 December 2026, 20:40 UTC: main's run on 70e8fbfc is green in all four jobs, `deploy`
+  included. T14U reported "ready" on head 1eeac209 (9 of 9 steps, `pnpm verify` exit 0 in
+  1,572 s with 50,165 passed, e2e 190, KC3 71 of 71): it holds main 70e8fbfc, deletes nothing,
+  has no migration, and changes outside `packages/country-packs` only documents and run
+  records; typecheck, lint, check, the two `--reviewed` checks and the package's 1,618 tests
+  exit 0 here. The shipped-registry test of T14C ("ships no pack yet") became "ships the US
+  pack", which the work needs (`PACKS` is no longer empty). `Deploy: nothing`. Pull request 97
+  is open. Its facts are from memory (no public source could be read) and wait for a US
+  accountant (`docs/HUMAN_TODO.md`). T14S edits the same `PACKS` line: it merges second and
+  keeps both entries. Running: T14E (documents step), T14S (step 6).
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
