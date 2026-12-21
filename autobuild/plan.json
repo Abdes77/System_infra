@@ -68,13 +68,13 @@
   ],
   "steps": [
     {
-      "id": "T17PS01",
-      "title": "Package @erp/purchasing: skeleton, layout and import rules",
+      "id": "T17PS01a",
+      "title": "Re-apply T17PS01's finished work (closed for verify timing only, owner rule 18 Dec)",
       "milestone": "M1",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Wiring a pure package after the @erp/tax example (same files, the same two shared check files) with every edge proven by commands (layout, import rules per folder, package.json shape, frozen lock file, the imports test, the DECISIONS line); no review, because those commands prove every line and the T17PS02 review reads the package files again.",
+      "why": "Wiring a pure package after the @erp/tax example (same files, the same two shared check files) with every edge proven by commands (layout, import rules per folder, package.json shape, frozen lock file, the imports test, the DECISIONS line); no review, because those commands prove every line and the T17PS02 review reads the package files again. Rescue: T17PS01 failed its gate four times only on the 1,000 s verify limit (every test passing); from T17PS01a on, under the owner rule of 18 December 2026 (docs/DECISIONS.md, \"T17P orchestrator\"): the gate does not run `pnpm verify` (it takes 1,100 to 1,300 s on this 4-CPU container against its 1,000 s limit); it runs the step's checks plus `node tools/verify.mjs --only typecheck|lint|check` and requires the builder's report line `Verify: exit 0 in <s> s`. The full `pnpm verify` runs in the acceptance step and at closing.",
       "depends_on": [],
       "covers": [
         "Q17.1"
@@ -87,7 +87,11 @@
         "node -e \"const c=require('./.dependency-cruiser.cjs');const n=new Set(c.forbidden.map((r)=>r.name));const importers=['apps/client','apps/admin'];const bad=[];if(!c.folders.includes('packages/purchasing'))bad.push('packages/purchasing not in folders');for(const f of c.folders){const s=f.split('/')[1];if(s==='purchasing')continue;if(s!=='script-sdk'&&!n.has('not-allowed:purchasing->'+s))bad.push('purchasing may import '+s);const want=!importers.includes(f);if(n.has('not-allowed:'+s+'->purchasing')!==want)bad.push(f+' -> purchasing '+(want?'allowed':'refused'));if(n.has('subpath:'+s+'->purchasing'))bad.push(s+'->purchasing limited to subpaths')}if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
         "pnpm install --frozen-lockfile",
         "test ! -e packages/purchasing/test/contract && node -e \"import('./packages/purchasing/src/index.ts')\" && ! grep -rn 'export \\*' packages/purchasing/src",
-        "test \"$(grep '^## ' docs/DECISIONS.md | tail -n 1)\" = '## Final build, track T17P' && awk '/^## Final build, track T17P$/{s=1;next} s' docs/DECISIONS.md | grep -q '^- T17PS01:'"
+        "test \"$(grep '^## ' docs/DECISIONS.md | tail -n 1)\" = '## Final build, track T17P' && awk '/^## Final build, track T17P$/{s=1;next} s' docs/DECISIONS.md | grep -q '^- T17PS01:'",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T17PS01a.md"
       ],
       "review": null,
       "protect": [
@@ -257,7 +261,8 @@
         "tools/checks/staff-jobs.mjs",
         "tools/checks/test",
         "tools/checks/verify-selftest.mjs"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T17PS02",
@@ -268,7 +273,7 @@
       "effort": "high",
       "why": "Half-away rounding on both signs, percentage parsing and the receipt rules that every later file builds on, with its own fixed cases in both environments; opus at high because the builder also writes the expected values, an opus review at high re-derives them, and the plan spot table checks the corners independently.",
       "depends_on": [
-        "T17PS01"
+        "T17PS01a"
       ],
       "covers": [
         "Q17.2",
@@ -285,7 +290,11 @@
         "! grep -rnE \"^[[:space:]]*(import|export|\\}).*from '\\.\\./src/\" packages/purchasing/test | grep -v \"from '\\.\\./src/index\\.ts'\"",
         "! grep -rnE \"Math\\.random|Date\\.now|new Date\\(|process\\.(env|argv|exit|cwd|platform|stdout|stderr|hrtime|nextTick|memoryUsage)|globalThis\\.|from 'node:|require\\(\" packages/purchasing/src && test ! -e packages/purchasing/src/starter.ts && ! grep -rqE 'starterPurchaseCodes|STARTER_PURCHASE' packages/purchasing/src",
         "for l in 'Rule 14:'; do grep -qF \"$l\" autobuild/reports/T17PS02.md || { echo \"report lacks $l\"; exit 1; }; done",
-        "test \"$(grep '^## ' docs/DECISIONS.md | tail -n 1)\" = '## Final build, track T17P' && awk '/^## Final build, track T17P$/{s=1;next} s' docs/DECISIONS.md | grep -q '^- T17PS02:'"
+        "test \"$(grep '^## ' docs/DECISIONS.md | tail -n 1)\" = '## Final build, track T17P' && awk '/^## Final build, track T17P$/{s=1;next} s' docs/DECISIONS.md | grep -q '^- T17PS02:'",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T17PS02.md"
       ],
       "review": {
         "model": "opus",
@@ -373,7 +382,8 @@
         "packages/purchasing/package.json",
         "packages/purchasing/tsconfig.json",
         "packages/purchasing/test/imports.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T17PS03",
@@ -401,7 +411,11 @@
         "node -e \"import('./packages/purchasing/src/index.ts').then((m)=>{const miss=['matchLine','matchStateOf','grniClearing'].filter((n)=>!(n in m));if(miss.length){console.error('src/index.ts does not export: '+miss.join(', '));process.exit(1)}})\"",
         "! grep -rnE \"^[[:space:]]*(import|export|\\}).*from '\\.\\./src/\" packages/purchasing/test | grep -v \"from '\\.\\./src/index\\.ts'\"",
         "! grep -rnE \"Math\\.random|Date\\.now|new Date\\(|process\\.(env|argv|exit|cwd|platform|stdout|stderr|hrtime|nextTick|memoryUsage)|globalThis\\.|from 'node:|require\\(\" packages/purchasing/src && test ! -e packages/purchasing/src/starter.ts && ! grep -rqE 'starterPurchaseCodes|STARTER_PURCHASE' packages/purchasing/src",
-        "test \"$(grep '^## ' docs/DECISIONS.md | tail -n 1)\" = '## Final build, track T17P' && awk '/^## Final build, track T17P$/{s=1;next} s' docs/DECISIONS.md | grep -q '^- T17PS03:'"
+        "test \"$(grep '^## ' docs/DECISIONS.md | tail -n 1)\" = '## Final build, track T17P' && awk '/^## Final build, track T17P$/{s=1;next} s' docs/DECISIONS.md | grep -q '^- T17PS03:'",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T17PS03.md"
       ],
       "review": {
         "model": "opus",
@@ -494,7 +508,8 @@
         "packages/purchasing/test/basics-run.ts",
         "packages/purchasing/test/basics.test.ts",
         "packages/purchasing/test/basics.node.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T17PS04",
@@ -521,7 +536,11 @@
         "! grep -rnE \"^[[:space:]]*(import|export|\\}).*from '\\.\\./src/\" packages/purchasing/test | grep -v \"from '\\.\\./src/index\\.ts'\"",
         "! grep -rnE \"Math\\.random|Date\\.now|new Date\\(|process\\.(env|argv|exit|cwd|platform|stdout|stderr|hrtime|nextTick|memoryUsage)|globalThis\\.|from 'node:|require\\(\" packages/purchasing/src && test ! -e packages/purchasing/src/starter.ts && ! grep -rqE 'starterPurchaseCodes|STARTER_PURCHASE' packages/purchasing/src",
         "for l in 'Rule 14:'; do grep -qF \"$l\" autobuild/reports/T17PS04.md || { echo \"report lacks $l\"; exit 1; }; done",
-        "test \"$(grep '^## ' docs/DECISIONS.md | tail -n 1)\" = '## Final build, track T17P' && awk '/^## Final build, track T17P$/{s=1;next} s' docs/DECISIONS.md | grep -q '^- T17PS04:'"
+        "test \"$(grep '^## ' docs/DECISIONS.md | tail -n 1)\" = '## Final build, track T17P' && awk '/^## Final build, track T17P$/{s=1;next} s' docs/DECISIONS.md | grep -q '^- T17PS04:'",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T17PS04.md"
       ],
       "review": {
         "model": "opus",
@@ -620,7 +639,8 @@
         "packages/purchasing/test/matching.test.ts",
         "packages/purchasing/test/matching.node.test.ts",
         "packages/purchasing/src/grni.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T17PS05",
@@ -646,7 +666,11 @@
         "node -e \"import('./packages/purchasing/src/index.ts').then((m)=>{const miss=['paymentStateOf','checkPayment','suggestQuantity'].filter((n)=>!(n in m));if(miss.length){console.error('src/index.ts does not export: '+miss.join(', '));process.exit(1)}})\"",
         "! grep -rnE \"^[[:space:]]*(import|export|\\}).*from '\\.\\./src/\" packages/purchasing/test | grep -v \"from '\\.\\./src/index\\.ts'\"",
         "! grep -rnE \"Math\\.random|Date\\.now|new Date\\(|process\\.(env|argv|exit|cwd|platform|stdout|stderr|hrtime|nextTick|memoryUsage)|globalThis\\.|from 'node:|require\\(\" packages/purchasing/src && test ! -e packages/purchasing/src/starter.ts && ! grep -rqE 'starterPurchaseCodes|STARTER_PURCHASE' packages/purchasing/src",
-        "test \"$(grep '^## ' docs/DECISIONS.md | tail -n 1)\" = '## Final build, track T17P' && awk '/^## Final build, track T17P$/{s=1;next} s' docs/DECISIONS.md | grep -q '^- T17PS05:'"
+        "test \"$(grep '^## ' docs/DECISIONS.md | tail -n 1)\" = '## Final build, track T17P' && awk '/^## Final build, track T17P$/{s=1;next} s' docs/DECISIONS.md | grep -q '^- T17PS05:'",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T17PS05.md"
       ],
       "review": {
         "model": "opus",
@@ -752,7 +776,8 @@
         "packages/purchasing/test/vat.node.test.ts",
         "packages/purchasing/src/tax.ts",
         "packages/purchasing/src/calculate.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T17PS06",
@@ -776,7 +801,11 @@
         "node -e \"import('./packages/purchasing/src/index.ts').then((m)=>{const bad=[];const s=(v)=>JSON.stringify(v,(k,x)=>typeof x==='bigint'?x+'n':x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).sort()):x);const eq=(a,b,w)=>{if(s(a)!==s(b))bad.push(w+': got '+s(a)+' want '+s(b))};const err=(f,code,w)=>{try{f();bad.push(w+': no error')}catch(e){if(!(e instanceof m.PurchaseMathError)||e.code!==code)bad.push(w+': threw '+((e&&e.code)||e))}};const Q=1000000n;const L={ordered:10n*Q,cancelled:0n,received:6n*Q,invoiced:0n};const mk=(o)=>({policy:'three_way',stock:false,line:L,qty:6n*Q,orderUnitPrice:1000n,orderDiscount:null,unitPrice:1000n,discount:null,quantityTolerance:'0',priceTolerance:'0',...o});const ok=(issue,inv)=>({ok:true,issue,after:{...L,invoiced:inv}});eq(m.matchLine(mk({})),ok(null,6n*Q),'exact');eq(m.matchLine(mk({qty:7n*Q})),ok('quantity',7n*Q),'beyond received, three_way');eq(m.matchLine(mk({qty:7n*Q,policy:'two_way'})),ok(null,7n*Q),'within ordered, two_way');eq(m.matchLine(mk({qty:10n*Q+1n,policy:'two_way'})),ok('quantity',10n*Q+1n),'beyond ordered, two_way');eq(m.matchLine(mk({qty:7200000n,quantityTolerance:'20'})),ok(null,7200000n),'quantity tolerance edge');eq(m.matchLine(mk({qty:7200001n,quantityTolerance:'20'})),ok('quantity',7200001n),'quantity tolerance passed');eq(m.matchLine(mk({qty:6n*Q+1n,stock:true})),{ok:false,code:'not_received',available:6n*Q},'not_received');eq(m.matchLine(mk({qty:6n*Q+1n,stock:true,policy:'two_way'})),{ok:false,code:'not_received',available:6n*Q},'not_received two_way');eq(m.matchLine(mk({stock:true})),ok(null,6n*Q),'stock line exact');eq(m.matchLine(mk({unitPrice:1010n,priceTolerance:'1'})),ok(null,6n*Q),'price tolerance edge');eq(m.matchLine(mk({unitPrice:1011n,priceTolerance:'1'})),ok('price',6n*Q),'price tolerance passed');eq(m.matchLine(mk({unitPrice:990n,priceTolerance:'1'})),ok(null,6n*Q),'price below, edge');eq(m.matchLine(mk({unitPrice:989n,priceTolerance:'1'})),ok('price',6n*Q),'price below, passed');eq(m.matchLine(mk({unitPrice:1250n,discount:'20'})),ok(null,6n*Q),'equal net prices');eq(m.matchLine(mk({unitPrice:1250n,discount:'19.9999'})),ok('price',6n*Q),'net price above by a fraction');eq(m.matchLine(mk({orderUnitPrice:0n,unitPrice:1n})),ok('price',6n*Q),'free order line charged');eq(m.matchLine(mk({orderUnitPrice:0n,unitPrice:0n})),ok(null,6n*Q),'both free');eq(m.matchLine(mk({qty:7n*Q,unitPrice:2000n})),ok('quantity',7n*Q),'quantity before price');const I={...L,invoiced:3n*Q};eq(m.matchLine(mk({line:I,qty:-2n*Q,unitPrice:5000n})),{ok:true,issue:null,after:{...I,invoiced:1n*Q}},'credit');eq(m.matchLine(mk({line:I,qty:-5n*Q,stock:true})),{ok:true,issue:null,after:{...I,invoiced:0n}},'credit clamped at 0');const O={...L,invoiced:7n*Q};eq(m.matchLine(mk({line:O,qty:-1n*Q,stock:true})),{ok:true,issue:null,after:{...O,invoiced:6n*Q}},'credit on a stock line invoiced beyond received');eq(m.matchLine(mk({line:O,qty:0n,stock:true})),{ok:true,issue:'quantity',after:O},'zero quantity on a stock line invoiced beyond received');err(()=>m.matchLine(mk({quantityTolerance:'x'})),'not_a_number','bad tolerance');err(()=>m.matchLine(mk({discount:'101'})),'out_of_range','bad discount');eq(m.matchStateOf([]),'unmatched','ms empty');eq(m.matchStateOf([{linked:false,issue:null}]),'unmatched','ms unlinked');eq(m.matchStateOf([{linked:true,issue:null},{linked:false,issue:null}]),'matched','ms matched');eq(m.matchStateOf([{linked:true,issue:'price'},{linked:false,issue:null}]),'variance','ms variance');eq(m.matchStateOf([{linked:true,issue:null},{linked:true,issue:'quantity'}]),'variance','ms variance quantity');const g=(o)=>m.grniClearing({receivedQty:3n*Q,receivedValue:1000n,invoicedBefore:0n,clearedBefore:0n,qty:1n*Q,netBase:340n,...o});eq(g({}),{clearedAfter:333n,grni:333n,variance:7n},'grni first third');eq(g({invoicedBefore:1n*Q,clearedBefore:333n,netBase:330n}),{clearedAfter:667n,grni:334n,variance:-4n},'grni second third');eq(g({invoicedBefore:2n*Q,clearedBefore:667n,netBase:333n}),{clearedAfter:1000n,grni:333n,variance:0n},'grni last third clears all');eq(g({receivedQty:2n*Q,receivedValue:1n,netBase:0n}),{clearedAfter:1n,grni:1n,variance:-1n},'grni half rounds away');eq(g({invoicedBefore:2n*Q,clearedBefore:667n,qty:-2n*Q,netBase:-680n}),{clearedAfter:0n,grni:-667n,variance:-13n},'grni credit back to 0');eq(g({invoicedBefore:3n*Q,clearedBefore:1000n,qty:-1n*Q,netBase:-340n}),{clearedAfter:667n,grni:-333n,variance:-7n},'grni credit');eq(g({receivedValue:0n,qty:2n*Q,netBase:50n}),{clearedAfter:0n,grni:0n,variance:50n},'grni zero received value');eq(g({receivedQty:4n*Q,receivedValue:1000n,invoicedBefore:2n*Q,clearedBefore:900n,qty:1n*Q,netBase:250n}),{clearedAfter:750n,grni:-150n,variance:400n},'grni moved average');eq(g({receivedQty:0n,receivedValue:5n,qty:0n,netBase:0n}),{clearedAfter:0n,grni:0n,variance:0n},'grni nothing invoiced comes first');eq(g({receivedQty:2n*Q,receivedValue:400n,invoicedBefore:2n*Q,clearedBefore:667n,qty:0n,netBase:0n}),{clearedAfter:400n,grni:-267n,variance:267n},'grni re-averaged after a reversal, all invoiced');eq(g({receivedQty:4n*Q,receivedValue:1000n,invoicedBefore:2n*Q,clearedBefore:900n,qty:0n,netBase:0n}),{clearedAfter:500n,grni:-400n,variance:400n},'grni re-averaged after a reversal');err(()=>g({receivedQty:6n*Q,invoicedBefore:7n*Q,qty:-1n*Q+1n}),'out_of_range','grni credit still beyond received');err(()=>g({qty:3n*Q+1n}),'out_of_range','grni beyond received');err(()=>g({qty:-1n}),'out_of_range','grni below 0');if(bad.length){console.error('T17PS03 spot table: '+bad.join(' | '));process.exit(1)}console.log('T17PS03 spot table: ok')}).catch((e)=>{console.error(e);process.exit(1)})\"",
         "! grep -rnE \"^[[:space:]]*(import|export|\\}).*from '\\.\\./src/\" packages/purchasing/test | grep -v \"from '\\.\\./src/index\\.ts'\"",
         "! grep -rnE \"Math\\.random|Date\\.now|new Date\\(|process\\.(env|argv|exit|cwd|platform|stdout|stderr|hrtime|nextTick|memoryUsage)|globalThis\\.|from 'node:|require\\(\" packages/purchasing/src && test ! -e packages/purchasing/src/starter.ts && ! grep -rqE 'starterPurchaseCodes|STARTER_PURCHASE' packages/purchasing/src",
-        "for l in 'Rule 14:' 'Duration:'; do grep -qF \"$l\" autobuild/reports/T17PS06.md || { echo \"report lacks $l\"; exit 1; }; done"
+        "for l in 'Rule 14:' 'Duration:'; do grep -qF \"$l\" autobuild/reports/T17PS06.md || { echo \"report lacks $l\"; exit 1; }; done",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T17PS06.md"
       ],
       "review": {
         "model": "opus",
@@ -888,7 +917,8 @@
         "packages/purchasing/test/payables.node.test.ts",
         "packages/purchasing/src/payables.ts",
         "packages/purchasing/src/suggest.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T17PS07",
@@ -899,7 +929,7 @@
       "effort": "medium",
       "why": "Probing a small pure package for the bounds the reviews left open, plus a seeded VAT test against the exact-fraction reference, with the earlier runners and harness protected and commands proving the exact export clauses, purity, every earlier case count and spot table; opus at medium as the spec suggests, with an opus review at medium.",
       "depends_on": [
-        "T17PS01",
+        "T17PS01a",
         "T17PS02",
         "T17PS03",
         "T17PS04",
@@ -937,7 +967,11 @@
         "node -e \"import('./packages/purchasing/src/index.ts').then((m)=>{const bad=[];const s=(v)=>JSON.stringify(v,(k,x)=>typeof x==='bigint'?x+'n':x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).sort()):x);const eq=(a,b,w)=>{if(s(a)!==s(b))bad.push(w+': got '+s(a)+' want '+s(b))};const err=(f,code,w)=>{try{f();bad.push(w+': no error')}catch(e){if(!(e instanceof m.PurchaseMathError)||e.code!==code)bad.push(w+': threw '+((e&&e.code)||e))}};eq(m.paymentStateOf(1000n,1000n),'open','open');eq(m.paymentStateOf(1000n,400n),'partial','partial');eq(m.paymentStateOf(1000n,0n),'paid','paid');eq(m.paymentStateOf(1000n,-5n),'paid','open below 0');eq(m.paymentStateOf(0n,0n),'paid','zero total');eq(m.paymentStateOf(1000n,1200n),'open','open above total');const c=(o,a)=>m.checkPayment(o,a);eq(c(1000n,400n),{ok:true,openAfter:600n},'pay');eq(c(1000n,1000n),{ok:true,openAfter:0n},'pay all');eq(c(1000n,1001n),{ok:false,code:'overpayment'},'overpayment');eq(c(0n,1n),{ok:false,code:'overpayment'},'pay on 0');eq(c(-200n,50n),{ok:false,code:'overpayment'},'pay on negative');eq(c(1000n,0n),{ok:false,code:'amount_zero'},'amount 0');eq(c(-200n,0n),{ok:false,code:'amount_zero'},'amount 0 on negative');eq(c(-200n,-150n),{ok:true,openAfter:-50n},'refund');eq(c(-200n,-200n),{ok:true,openAfter:0n},'refund all');eq(c(-200n,-201n),{ok:false,code:'refund_exceeds'},'refund beyond');eq(c(100n,-1n),{ok:false,code:'refund_exceeds'},'refund on positive');eq(c(0n,-1n),{ok:false,code:'refund_exceeds'},'refund on 0');const q=(onHand,minimum,reorderQuantity,onOrder)=>m.suggestQuantity({onHand,minimum,reorderQuantity,onOrder});eq(q(2n,10n,null,3n),5n,'needed');eq(q(2n,10n,20n,3n),20n,'reorder quantity');eq(q(2n,10n,4n,3n),5n,'needed above reorder quantity');eq(q(10n,10n,20n,0n),0n,'covered');eq(q(12n,10n,20n,0n),0n,'above minimum');eq(q(2n,10n,20n,8n),0n,'covered by orders');eq(q(-3n,0n,null,0n),3n,'negative stock');if(bad.length){console.error('T17PS05 spot table: '+bad.join(' | '));process.exit(1)}console.log('T17PS05 spot table: ok')}).catch((e)=>{console.error(e);process.exit(1)})\"",
         "node -e \"Promise.all([import('./packages/purchasing/src/index.ts'),import('./packages/purchasing/test/sequence-generate.ts'),import('./packages/purchasing/test/sequence-compare.ts')]).then(([m,g,c])=>{const bad=[];const seqs=g.generateSequences();if(g.SEQUENCE_COUNT!==3000||seqs.length!==3000)bad.push('not 3000 sequences');const r=c.runSequences(m,seqs);if(r.sequences!==3000)bad.push('ran '+r.sequences);if(r.steps<20000)bad.push('only '+r.steps+' steps');if(r.mismatches.length)bad.push(r.mismatches.length+' mismatches, first '+JSON.stringify(r.mismatches[0]));const min={three_way:1000,two_way:1000,stock:1000,non_stock:600,receipt:5000,over_receipt:100,quantity_positive:30,reversal:300,already_invoiced:30,invoice:5000,credit:1000,not_received:100,issue_quantity:100,issue_price:100,credit_clamped:30,cleared_in_full:300,half_tie:10,reaveraged:50};for(const [k,v] of Object.entries(min))if(!((r.counts[k]||0)>=v))bad.push('count '+k+' is '+r.counts[k]+', at least '+v);const trunc=(i)=>{const a=i.invoicedBefore+i.qty;const x=a===0n?0n:a===i.receivedQty?i.receivedValue:(a*i.receivedValue)/i.receivedQty;return {clearedAfter:x,grni:x-i.clearedBefore,variance:i.netBase-(x-i.clearedBefore)}};const planted={grniTruncated:{...m,grniClearing:trunc},priceIssueDropped:{...m,matchLine:(i)=>{const x=m.matchLine(i);return x.ok&&x.issue==='price'?{...x,issue:null}:x}},overReceiptAccepted:{...m,checkReceipt:(l,q)=>{const x=m.checkReceipt(l,q);return x.ok||x.code!=='over_receipt'?x:{ok:true,after:{...l,received:l.received+q}}}},creditNotClamped:{...m,matchLine:(i)=>{const x=m.matchLine(i);return x.ok&&i.qty<0n&&i.line.invoiced+i.qty<0n?{...x,after:{...x.after,invoiced:i.line.invoiced+i.qty}}:x}}};for(const [k,impl] of Object.entries(planted))if(c.runSequences(impl,seqs).mismatches.length===0)bad.push('planted fault '+k+' not found');if(bad.length){console.error(bad.join(' | '));process.exit(1)}console.log('sequences: '+r.sequences+', steps '+r.steps+', counts '+JSON.stringify(r.counts))})\"",
         "mkdir -p .tmp && rm -f .tmp/t17p-seq.json && pnpm exec vitest run packages/purchasing/test/sequences.test.ts --reporter=json --outputFile=.tmp/t17p-seq.json >/dev/null && node -e \"const j=require('./.tmp/t17p-seq.json');const f=j.testResults.find((x)=>x.name.endsWith('/sequences.test.ts'));if(!f||f.assertionResults.some((x)=>x.status!=='passed')){console.error('sequences.test.ts did not pass');process.exit(1)}const ms=Math.max(f.endTime-f.startTime,f.assertionResults.reduce((t,x)=>t+(x.duration||0),0));if(ms>15000){console.error('sequences.test.ts took '+Math.round(ms)+' ms, at most 15000');process.exit(1)}console.log('sequences.test.ts: '+Math.round(ms)+' ms')\"",
-        "for l in 'Probed:' 'Review items:'; do grep -qF \"$l\" autobuild/reports/T17PS07.md || { echo \"report lacks $l\"; exit 1; }; done"
+        "for l in 'Probed:' 'Review items:'; do grep -qF \"$l\" autobuild/reports/T17PS07.md || { echo \"report lacks $l\"; exit 1; }; done",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T17PS07.md"
       ],
       "review": {
         "model": "opus",
@@ -1042,7 +1076,8 @@
         "packages/purchasing/test/sequence-generate.ts",
         "packages/purchasing/test/sequence-compare.ts",
         "packages/purchasing/test/sequences.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T17PS08",
@@ -1053,7 +1088,7 @@
       "effort": "medium",
       "why": "Writes the KP1 row and copies main's readings; mechanical, every code file and document but the KPI log is protected so it cannot repair or weaken anything, and the gate itself runs the strict acceptance suites (verify last, so a time-only failure leaves every other reading) and the K6 gate, so sonnet at medium without a review.",
       "depends_on": [
-        "T17PS01",
+        "T17PS01a",
         "T17PS02",
         "T17PS03",
         "T17PS04",
