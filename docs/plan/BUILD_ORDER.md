@@ -197,3 +197,7 @@ Smaller items, corrected in the same pass:
 ## Part 37 and the part 36 split (10 December 2026, owner)
 
 The unified inbox (TINB, TINB2, TINB3, TINB4; `docs/design/part-36.md`) runs at priority 2. Part 37 ports the other useful packages of Abdes77/customer-support as separate modules (`docs/design/part-37.md`): TKNW (priority 3), TKNW2, TSCH, TSCH2, TOAU, TINT, TINT2, TEVL, TEVL2, TSET, TWEM (priority 4), TOBX (priority 6). The remaining channels of TCH stay last. Order and needs: `autobuild/tracks.json`.
+
+## Part 40: switching in (21 December 2026, owner)
+
+Importing data and preferences from the platforms customers use today, from files and from documents comes before sending data out: TINT and TINT2 (part 37) are paused, and part 40 (`docs/design/part-40.md`) is planned in thirteen tracks `TIMP*`. TIMPK, TIMPP and TIMPA need nothing unmerged; TIMPS needs T06C and TIMPD needs T09F (both chain B). No track is in `autobuild/tracks.json` yet: the chain that takes the part adds them.
