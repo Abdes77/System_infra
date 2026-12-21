@@ -27,6 +27,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `apps/admin` | staff single-page app and its API entry | static files + one Node function |
 | `packages/jobs` | the job registry, queueing, dispatcher, runner, schedules, rebuild, drain pass and worker loop (track T02A, section 20) | server |
 | `packages/regions` | signed messages between the control plane and the regions (track TS7D, design part 31, 2.21): `signEnvelope` and `verifyEnvelope` (with `expectFrom`), `sendEnvelope`, `readLimited`, `MemorySeenStore`, `generateKeyPair`, `loadPrivateKey`, `loadPublicKeys`, `pnpm regions:keygen`; `tenantId` is null for a region-wide message | server (nothing imports it until TS7E) |
+| `packages/ledger` | the ledger vocabulary, entry checks, posting rules, report arithmetic, VAT figures and SIE 4 (track T18P, section 6g) | pure (browser and server) |
 | `apps/worker` | the client job worker, `pnpm worker`; the staff worker is `apps/admin/server/worker.ts` (track T02A, section 20.7) | a long-running Node process |
 | `packages/script-sdk`, `packages/script-sandbox` | the types a staff script is written against and the runtime files that run it (`script-sdk`); the script compiler, the run limits and the sandboxes, local and Cloudflare (`script-sandbox`) (track T19A, "Staff scripts" below) | types: both; `script-sdk/runtime` and `script-sandbox`: server only |
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
@@ -43,6 +44,8 @@ money         -> (none)
 tax           -> (none)
 country-packs -> money, tax
 stock         -> (none)
+ledger        -> (none)
+purchasing    -> (none)
 einvoice      -> (none)
 workflow      -> (none)
 records       -> db
@@ -109,6 +112,14 @@ Further rules, each enforced by a check in `pnpm verify`:
   `builder` may import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T14C); its
   data files are JSON (the form `with { type: 'json' }`, no fallback to `.ts` files was needed); no package
   imports it yet (track T14K is the first).
+- `packages/ledger` imports nothing and has no dependency; `server`, `blocks`, `runtime` and `builder` may
+  import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T18P); no package
+  imports it yet (track T18L is the first).
+- `packages/purchasing` imports nothing and has no dependency; no package may import it yet, only
+  `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track T17P); like every
+  folder it may import `@erp/script-sdk` types through the loop that grants that to all, and
+  `packages/purchasing/test/imports.test.ts` keeps `src` free of workspace imports; track T17O adds
+  `server` and `blocks` (design part 17, D1).
 - `packages/einvoice` imports nothing and has no dependency; only `server` may import it; it is server-only,
   so, like `egress`, `apps/client` and `apps/admin` may not (`serverOnly` in `.dependency-cruiser.cjs`,
   track T15X); no package imports it yet (track T15S is the first).
@@ -1377,6 +1388,213 @@ sources by type stripping, so only erasable TypeScript is used.
   191 agreement fixtures valid or invalid for both the schema and `validatePack` (196 tests in each
   environment; they fail when the two disagree), 37 condition tests, 161 lookup tests (rate-change days
   included) and 48 hand-computed report cases (55 tests) in each environment.
+
+## 6g. Ledger library (track T18P)
+
+The design is `docs/design/part-18.md` (D8: the result lines are computed, there are no closing
+entries; D11: posting rules book by account roles, never by numbers; D17 to D19: VAT figures, the
+payment rule and SIE 4; section 4.1: the names; the re-cut L1, L2: charts and tax-return boxes are
+data of the country packs). The package is not used by the app yet. `packages/ledger` (`@erp/ledger`)
+is pure and browser-safe (no clock, no I/O, no Node module), has `"sideEffects": false`, one entry
+(`exports` has only `"."`, file `src/index.ts`) and no dependency. All money is whole minor units of
+one currency; the package never converts currencies (callers pass base-currency amounts). Starter
+charts and the tax-return boxes are country-pack data of T14S (Sweden, `se-bas`) and T14U (the US):
+this package keeps only the vocabulary a chart is checked against (`checkChart`), and T18L compares
+the report-line and role keys with `@erp/country-packs`. `src/index.ts` exports by name, never
+`export *`, 27 values and 34 types. The values are `ACCOUNT_KINDS`, `ACCOUNT_ROLES`,
+`REPORT_LINES`, `accountNumberOk`, `addSums`, `balanceSheet`, `checkChart`, `checkEntry`,
+`cp437Decode`, `cp437Encode`, `ecSalesList`, `entryTotals`, `incomeStatement`, `invoiceEntry`,
+`kindFitsReportLine`, `mergeLines`, `normalSide`, `parseSie`, `paymentEntry`, `reportLine`,
+`reverseLines`, `runningBalance`, `settlementLine`, `splitRange`, `trialBalance`, `wholeUnits` and
+`writeSie4`. The types are `AccountKind`, `AccountMap`, `AccountRole`, `BalanceSheet`, `ChartInput`,
+`ChartIssue`, `DayRange`, `EcInputRow`, `EcRow`, `EntryIssue`, `EntryLine`, `EntryTotals`,
+`IncomeStatement`, `InvoicePostingInput`, `LanguageMap`, `LedgerAccount`, `PaymentPostingInput`,
+`RangeSplit`, `ReportLine`, `RuleIssue`, `RuleResult`, `Section`, `Side`, `SieBalance`, `SieExport`,
+`SieFile`, `SieIssue`, `SieTrans`, `SieVoucher`, `SumRow`, `TrialBalance`, `TrialBalanceRow`,
+`VatFigure` and `VatRole`.
+
+- `types.ts`: `LanguageMap` (language tag to text, `en` always present), `AccountKind` (`asset`,
+  `liability`, `equity`, `income`, `expense`) and `Side` (`debit`, `credit`); types only.
+- `accounts.ts`: `ACCOUNT_KINDS` (the five kinds), `normalSide(kind)` (assets and expenses debit,
+  the rest credit), `REPORT_LINES` (30 lines: `bs.*` 10 to 190 and `pl.*` 10 to 110 in steps of
+  10, each with its statement, section, allowed kinds, order and English label; one kind per line
+  except `bs.untaxed`, `bs.vat.input`, `bs.vat.settlement` and `pl.appropriations`, which allow
+  two), `reportLine(key)` (the frozen entry or `null`), `ACCOUNT_ROLES` (28 roles with allowed kinds
+  and `usedBy` of `ledger`, `invoicing`, `inventory` or `purchasing`), `accountNumberOk(text)`
+  (`^[0-9A-Za-z][0-9A-Za-z.\-]{0,19}$`, false for a non-string), `kindFitsReportLine(kind, key)`
+  (false for an unknown line) and `checkChart(chart, { roles? })` (the issues of a chart given as
+  data, in the order accounts, role entries, unmapped roles, tax accounts: `bad_number`,
+  `duplicate_number`, `unknown_report_line`, `kind_report_line`, `unknown_role`, `unknown_account`,
+  `role_kind`, `role_unmapped`, each with its path such as `accounts.0.number`; `opts.roles` narrows
+  the roles that must be mapped; an account with a bad or duplicate number is still checked for
+  its line and kind but never found by a role or tax lookup). Types `ReportLine`, `AccountRole`,
+  `ChartInput` (a pack's chart section fits it) and `ChartIssue`. The tables are frozen all the way
+  down.
+- `entry.ts`: `EntryLine` (account id, `debit`, `credit`, optional description, cost centre,
+  project, partner, VAT number, tax code and `amountCurrency`), `EntryIssue`, `EntryTotals`;
+  `checkEntry(lines, { maxLines = 1000 })` (codes `no_lines`, `too_many_lines`, `line_empty`,
+  `line_both_sides`, `line_negative`, `out_of_range` and `unbalanced`, each with the path `lines`,
+  `lines.<i>` or `lines.<i>.debit`; the totals are checked only when no line has an issue; a
+  non-number amount is `out_of_range`), `entryTotals(lines)` (debit, credit and their difference;
+  a non-number makes the totals `NaN`, never coerced), `reverseLines(lines)` (sides swapped, input
+  unchanged) and `mergeLines(lines)` (one line per account, cost centre, project, partner, VAT
+  number and tax code, absent and `null` the same, in order of first appearance, netted to one side,
+  zero nets dropped; a group of one line keeps its `amountCurrency`, a larger group loses it).
+- `rules/types.ts`: `AccountMap` (`role(key)` and `taxAccount(taxCode, side)` return an account id or
+  `null`), `RuleIssue` (`account_missing` with the `role` or `taxCode`, or `source_unbalanced` with
+  the `difference`) and `RuleResult` (`{ ok: true, lines }` or `{ ok: false, issue }`); types only.
+- `rules/invoice.ts`: `InvoicePostingInput` and `invoiceEntry(input, map)`: receivables debited with
+  the total, revenue credited per line on its product account or else the role of its category
+  (`K` `sales_goods_eu`, `AE` `sales_services_eu`, `G` and `O` `sales_export`, `E` and `Z`
+  `sales_exempt`) or else `sales_goods` or `sales_services` by supply, output VAT credited per
+  non-zero tax row on the tax code's output account or else `output_vat`; the party (customer and
+  buyer VAT number) goes on every line; a negative amount goes to the other side; a credit note
+  swaps every side; the lines are merged. Refusals in order: `receivables` unmapped, the first
+  line without a revenue account (naming the general role), the first tax row without an account,
+  then `source_unbalanced`. An amount that is not a safe integer throws `RangeError` first.
+- `rules/payment.ts`: `PaymentPostingInput`, `paymentEntry(input, map)` (the method's role, `bank`,
+  `card`, `cash` or `other_payment`, debited with `bankBase`; `receivables` credited with
+  `clearedBase` and the customer as partner; the difference to `fx_gain` or `fx_loss`; a refund swaps
+  every side; a bad amount or method throws `RangeError`) and `settlementLine(receivableLeft, map,
+  customerId = null)` (the two closing lines that empty a receivable left by cents rounding, against
+  `fx_loss` when above 0 and `fx_gain` when below; 0 gives no lines and needs no account).
+- `sums.ts`: `SumRow`, `LedgerAccount` and the result types; `splitRange(from, to)` (the full
+  calendar months of an inclusive range as `months: { first, last }`, both `YYYY-MM-01`, or `null`,
+  and the edge days around them), `addSums(a, b)` (one row per account), `trialBalance(accounts,
+  opening, period, { includeZero? })` (rows in plain string order of the account number, with
+  totals), `balanceSheet(accounts, upTo, resultOfYear, resultEarlier)` (assets and equity and
+  liabilities as sections, the two computed result lines as fields of their own that count as
+  equity, and the difference of the totals, which is 0 for a ledger that balances),
+  `incomeStatement(accounts, sums)` (one section per `pl.*` line and five subtotals in order:
+  `gross_profit` = `pl.revenue` minus `pl.goods`, `operating_result`, `result_after_financial`,
+  `result_before_tax` and `result`) and `runningBalance(opening, lines)`. A section is kept when
+  one of its accounts is not 0; an unknown account, a repeated account id, an unknown report line
+  or a sum beyond the safe integers throws `RangeError`; a sum of 0 is `+0`.
+- `vat.ts`: `VatFigure` (tax code, category, rate class, role and signed debit-positive amount, with
+  `purchaseKind`), `VatRole`, `EcInputRow`, `EcRow`, `wholeUnits(minor, digits)` (minor units
+  divided by `10 ** digits`, dropped toward zero, never `-0`, `digits` 0 to 6) and
+  `ecSalesList(rows, digits = 2)` (the EC sales list: category `K` is goods and `AE` services,
+  grouped by the VAT number without white space, upper-cased, negated so sales are positive,
+  summed in minor units and truncated once; rows sorted in plain string order, `triangular` always
+  0, `country` the two leading letters).
+- `cp437.ts`: `cp437Encode(text)` and `cp437Decode(bytes)`, IBM code page 437 for all 256 bytes (a
+  character outside the page becomes `?`); the table of the upper 128 characters is copied from
+  iconv-lite 0.7.3 (MIT, `THIRD_PARTY.md`).
+- `sie.ts`: `writeSie4(input: SieExport)` (an SIE 4 file of type 4E as code page 437 bytes, every
+  line ended by CR LF, texts in double quotes with `\` and `"` escaped, amounts with the currency's
+  `digits` 0 to 4, `#DIM 1` and `#DIM 6` objects; the owner field is `entity`; a bad date, index or
+  `digits` throws `RangeError`) and `parseSie(bytes, { digits = 2 })` (reads such a file and those
+  of other programs; answers `{ ok: true, file }` with a `SieFile` and its warnings, or `{ ok:
+  false, issues }` with at most one issue per line and the line number; unknown labels are
+  warnings; a trailing run of 0x1A is dropped). Types `SieBalance`, `SieTrans`, `SieVoucher`,
+  `SieExport`, `SieFile` and `SieIssue`. The labels were written from memory (`docs/HUMAN_TODO.md`,
+  item 9.T18P-1).
+- Tests, `packages/ledger/test/`: KP1 (`pnpm test packages/ledger`, 821 of 821 tests in 16 files:
+  the fixed tables in happy-dom and in node, 5,000 generated invoices with seed 180404, 1,000
+  payment sequences with seed 180505 and 1,000 generated ledgers with seed 180606) and KP2
+  (`pnpm test packages/ledger/test/sie`, 94 of 94 tests: the 256 bytes against iconv-lite, 2 golden
+  files, 21 parse cases and 200 round trips with seed 0x51e4). `imports.test.ts` checks that the
+  package imports nothing.
+## 6h. Purchasing library (track T17P)
+
+The design is `docs/design/part-17.md` (D10 to D12: order-line quantities, three-way matching and the
+clearing of goods received not invoiced (GRNI); D16: purchase VAT with self-assessed reverse charge;
+D17: the reconciliation with the VAT a supplier stated; section 4.1: the names). The package is not
+used by the app yet. `packages/purchasing` (`@erp/purchasing`) is pure and browser-safe (no clock, no
+randomness, no I/O, no Node module), has `"sideEffects": false`, one entry (`exports` has only `"."`,
+file `src/index.ts`) and no dependency. Quantities are `bigint` scaled by 10^6 (`QTY_ONE`), amounts are
+whole minor units as `bigint`, percentages and rates are decimal strings with at most four digits after
+the point; no value passes through `Number`. Rounding is half away from zero (`docs/contracts/records.md`
+§6.7). The Swedish purchase tax codes are not this package's: they are data of the Sweden pack
+(`packs/se/tax.json`, track T14S, codes with `purchaseKind`, design part 17 re-cut U5), and the server
+builds `PurchaseCode` values from them; `starter.ts` was not built. `src/index.ts` exports by name,
+never `export *`, 23 values and 10 types (`test/surface.test.ts`): the values are `PURCHASE_KINDS`,
+`PurchaseMathError`, `QTY_ONE`, `allocate`, `applyPercent`, `applyStatedTax`, `calculatePurchase`,
+`checkPayment`, `checkReceipt`, `checkReceiptReversal`, `closeLine`, `determinePurchaseTax`,
+`grniClearing`, `invoiceStateOf`, `matchLine`, `matchStateOf`, `openQuantity`, `parsePercent`,
+`paymentStateOf`, `receiptStateOf`, `roundDiv`, `suggestQuantity` and `toInvoice`; the types are
+`LineQty`, `MatchPolicy`, `MatchInput`, `PurchaseKind`, `PurchaseCode`, `DeterminePurchaseInput`,
+`DeterminePurchaseResult`, `PurchaseCalcLine`, `PurchaseRow` and `PurchaseCalculation`. The helper
+result types stay inside their modules. No function changes its input; every object result is new.
+
+- `math.ts`: `QTY_ONE` (`1_000_000n`), `PurchaseMathError` (`code` `too_precise`, `out_of_range` or
+  `not_a_number`; the message is the code), `roundDiv(n, d)` (half away from zero for every sign; `d`
+  of 0 is `out_of_range`), `parsePercent(s)` (a percentage from 0 to 100 as its value x 10^4; any
+  string that is not `-?digits[.digits]` is `not_a_number`; below 0 or above 100 is `out_of_range`,
+  checked before precision; more than four significant decimals is `too_precise`; trailing zeros are
+  ignored) and `applyPercent(amount, percent)` (`roundDiv(amount x p, 100 x 10^4)`).
+- `lines.ts`: `LineQty` (`ordered`, `cancelled`, `received`, `invoiced`), `openQuantity` (`max(0,
+  ordered - cancelled - received)`), `checkReceipt` (`quantity_positive` when the quantity is not above
+  0, `over_receipt` when `received + qty > ordered - cancelled`; both carry `available = ordered -
+  cancelled - received`, which is not floored and can be negative), `checkReceiptReversal` (a quantity
+  not above 0 throws `out_of_range`; `already_invoiced` with `available = received - invoiced` when
+  `received - qty < invoiced`), `closeLine` (cancels what is still to receive), `receiptStateOf`
+  (`none`, `partial`, `full`; `full` when every line received at least `ordered - cancelled`),
+  `invoiceStateOf` (the three-way view: `full` when every line has `invoiced >= received`; `'full'`
+  means "everything received is invoiced", not "the order is invoiced in full", so a line with nothing
+  received and nothing invoiced does not stop it) and `toInvoice(line, policy)` (three-way `received -
+  invoiced`, two-way `ordered - cancelled - invoiced`, never below 0; another policy throws
+  `out_of_range`).
+- `match.ts`: `MatchPolicy` (`three_way` or `two_way`), `MatchInput`, `matchLine` and `matchStateOf`
+  (D11). `matchLine` throws `out_of_range` for another policy, parses both tolerances and both
+  discounts first, and takes `invoicedAfter = max(0, invoiced + qty)`. A stock line refuses an invoice
+  (`qty > 0`) that takes the invoiced quantity beyond what was received, under either policy, as
+  `not_received` with `available = received - invoiced`; a credit or a zero quantity is never refused.
+  A credit raises no issue. Issue `quantity` when the invoiced quantity exceeds the limit (`received`
+  three-way, `ordered - cancelled` two-way) x (1 + the quantity tolerance); else issue `price` when
+  the exact net unit prices `price x (100 % - discount)` differ by more than the price tolerance of
+  the order's net price (cross multiplication, no division); the quantity issue wins. `matchStateOf`
+  is `unmatched` when no line is linked (an empty list too), else `variance` when any line has an
+  issue, else `matched`.
+- `grni.ts`: `grniClearing` (D12), the cumulative average of the received value. The invoiced quantity
+  after the line must lie in 0 to the received quantity, else `out_of_range`. `clearedAfter` is 0 when
+  that quantity is 0, the whole received value when it equals the received quantity, else
+  `roundDiv(invoicedAfter x receivedValue, receivedQty)`; `grni = clearedAfter - clearedBefore` and
+  `variance = netBase - grni`; a credit gives negative results. For T17O and T17I: a receipt reversal
+  of a stock line calls `grniClearing` with the received quantity and value after the reversal, the
+  invoiced quantity and the cleared value as they stand, `qty: 0n` and `netBase: 0n`, and books the
+  returned `grni` (its `variance` is the same amount with the other sign); that re-averages, and when
+  the invoiced quantity equals the received quantity it clears the whole rest, so a line received and
+  invoiced in full leaves exactly 0 on GRNI. A credit on a stock line invoiced beyond what was
+  received (a two-way invoice before the goods) is accepted by `matchLine` but refused by
+  `grniClearing` (`out_of_range`): a gap of D11 and D15 that T17I must book.
+- `tax.ts`: `PurchaseKind` and `PURCHASE_KINDS` (`eu_goods`, `eu_services`, `non_eu_services`,
+  `domestic_reverse_goods`, `domestic_reverse_services`, `import`; frozen; T17I checks it against the
+  vocabulary of `@erp/country-packs`), `PurchaseCode` (`id`, `code`, `category`, `rateClass`, `rate`,
+  `kind`; `kind` is `null` for a domestic code), `DeterminePurchaseInput`, `DeterminePurchaseResult`
+  and `determinePurchaseTax` (D16), in order: a chosen code whose category is not `S` is kept (reason
+  `chosen`); an unknown supplier country is `supplier_country_required`; a supplier in the entity's
+  country keeps the chosen code (`domestic`); a supplier in another EU state gets the `eu_goods` or
+  `eu_services` code of the chosen code's rate class, a supplier outside the EU the `import` code for
+  goods and the `non_eu_services` code for services (`no_code_for_kind` when `find` gives none); a
+  code with a kind needs the self-assessed rate of its rate class (`no_self_rate`). `determinePurchaseTax`
+  is for entities in EU member states: T17I passes `inEu = isEu(supplier) && isEu(entity)` and does
+  not call it for an entity outside the EU. The result holds a copy of the code.
+- `calculate.ts`: `PurchaseCalcLine`, `PurchaseRow`, `PurchaseCalculation`, `calculatePurchase`,
+  `applyStatedTax` and `allocate` (D17). `calculatePurchase` gives one row per code id, ordered by code
+  then id; a domestic code gets charged VAT `applyPercent(taxable, rate)`, a code with a kind gets
+  self-assessed VAT at its `selfRate` (`not_a_number` when that is null) and no charged VAT; `total = netTotal + taxTotal`, so
+  self-assessed VAT is not owed to the supplier. Every row's rate must parse, and two lines of one code
+  id with different `selfRate` strings are `out_of_range`. `applyStatedTax(calc, stated, lineCount)`
+  throws `out_of_range` when `lineCount` is not a whole number from 0, then accepts a stated VAT equal to the computed one, otherwise accepts a difference of at most `max(1,
+  lineCount)` minor units and puts it on the domestic row (rate above 0) with the largest absolute VAT
+  (ties: the first), else `tax_mismatch` with the difference. `allocate(parts, target)` adds the
+  difference to the target on the part with the largest absolute value (ties: the first).
+- `payables.ts`: `paymentStateOf(total, open)` (`paid` when `open <= 0`, `open` when `open >= total`,
+  else `partial`; `total` is what was owed before any payment, net of credit notes) and `checkPayment(
+  open, amount)` (`amount_zero` first, `overpayment` when a payment makes the open amount negative,
+  `refund_exceeds` when a refund makes it positive, else `openAfter`).
+- `suggest.ts`: `suggestQuantity({ onHand, minimum, reorderQuantity, onOrder })`: `needed = minimum -
+  onHand - onOrder`; 0 when `needed <= 0`, else the larger of `needed` and the reorder quantity (null
+  is 0).
+- Tests (KP1): the fixed cases (290) run in both environments, `*.test.ts` in the `browser` project
+  (happy-dom) and `*.node.test.ts` (`// @vitest-environment node`), with 291 tests each; `sequences.test.ts`
+  runs 3,000 generated sequences (seed 386277414) of receipts, receipt reversals, invoice lines and
+  credit lines on one order line against the slow reference of `sequence-reference.ts`, written with
+  exact fractions (`fraction.ts`), and compares line states, issues and GRNI at every step, plus the
+  planted faults that the comparison must catch; `vat-generated.test.ts` runs 2,000 generated invoices
+  (seed `0x17072026`) through `calculatePurchase` and `applyStatedTax`; `edge`, `surface` and
+  `imports` have their own files (`imports.test.ts` keeps `src` free of workspace imports).
 
 ## 7. Permissions
 

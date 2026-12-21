@@ -22,9 +22,11 @@ const folders = [
   'packages/i18n',
   'packages/jobs',
   'packages/knowledge',
+  'packages/ledger',
   'packages/money',
   'packages/permissions',
   'packages/print',
+  'packages/purchasing',
   'packages/records',
   'packages/regions',
   'packages/runtime',
@@ -67,6 +69,7 @@ const allowed = {
   'packages/formula': [],
   'packages/i18n': [],
   'packages/money': [],
+  'packages/purchasing': [],
   'packages/script-sdk': [],
   // Server-only; imports the script SDK (root and /runtime, added below) and Node built-ins.
   'packages/script-sandbox': [],
@@ -74,6 +77,7 @@ const allowed = {
   'packages/stock': [],
   'packages/tax': [],
   'packages/country-packs': [T('money'), T('tax')],
+  'packages/ledger': [],
   'packages/scheduling': [T('formula', { subs: ['dates'] })],
   'packages/ui': [T('i18n')],
   'packages/jobs': [T('db')],
@@ -114,6 +118,7 @@ const allowed = {
     T('money'),
     T('tax'),
     T('country-packs'),
+    T('ledger'),
   ],
   'packages/runtime': [
     T('formula', browserFormula),
@@ -128,6 +133,7 @@ const allowed = {
     T('money'),
     T('tax'),
     T('country-packs'),
+    T('ledger'),
   ],
   'packages/builder': [
     T('formula', browserFormula),
@@ -144,6 +150,7 @@ const allowed = {
     T('workflow'),
     T('tax'),
     T('country-packs'),
+    T('ledger'),
   ],
   'packages/server': [
     T('db'),
@@ -165,6 +172,7 @@ const allowed = {
     T('regions'),
     T('scheduling'),
     T('knowledge'),
+    T('ledger'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
