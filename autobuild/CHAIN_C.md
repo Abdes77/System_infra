@@ -477,5 +477,15 @@ check-in it created itself).
   `money.*` procedures from section 10 of `docs/ARCHITECTURE.md`; the track adds the six rows
   and empties the list before the pull request. Open for the pull request's body: the blocked
   acceptance item (five suites of other tracks unrecorded on main too) and K6's shell reading.
+- 21 December 2026, 22:50 UTC: chain B merged its T06C (tenant limits, pull request 71, 192
+  files) at 22:44; main is 25c73fd5. Pull request 100 (T14S, head 8873bfe2 on 94e5a6a5) no
+  longer holds main: T14S is told "main moved, merge again" (documents only). T14E had come
+  back "ready" on 5086d71a (merge of T14S's head, section 10 repair done: `AWAITING_SECTION_10`
+  empty, two rows in ARCHITECTURE section 10, a diff-only reviewer approved) and is told to
+  merge main 25c73fd5 directly: T06C meets it in the frozen files (`tools/contract-frozen.json`,
+  `docs/contracts/tenancy.md`), `packages/db`, `packages/api-contract` and `packages/server`.
+  For that merge it keeps both tracks' work, records the frozen merge, makes its `money.*`
+  procedures meet T06C's limit rules and its `quota-sites` check, has the resolution reviewed
+  by an agent that sees only the merge, and runs K1, K2 and one full `pnpm verify`.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
