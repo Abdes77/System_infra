@@ -1,0 +1,131 @@
+{
+  "regime": "us_sales_tax",
+  "engine": "provider",
+  "provider": "stripe_tax",
+  "codes": [
+    {
+      "code": "US_ST",
+      "name": { "en": "Sales tax" },
+      "category": "S",
+      "rateClass": "standard",
+      "appliesTo": "sales"
+    },
+    {
+      "code": "US_EX",
+      "name": { "en": "Exempt sale" },
+      "category": "E",
+      "rateClass": "none",
+      "appliesTo": "sales",
+      "exemptionCode": "US-EXEMPT",
+      "exemptionText": { "en": "Exempt from sales tax" }
+    },
+    {
+      "code": "US_NT",
+      "name": { "en": "No sales tax collected" },
+      "category": "O",
+      "rateClass": "none",
+      "appliesTo": "both"
+    }
+  ],
+  "registrationSchemes": ["us_sales_tax"],
+  "exemptions": [
+    {
+      "id": "us-exempt-sale",
+      "exemptionCode": "US-EXEMPT",
+      "text": { "en": "Exempt from sales tax" },
+      "categories": ["E"]
+    }
+  ],
+  "regions": [
+    { "code": "AK", "name": "Alaska", "salesTax": false },
+    { "code": "AL", "name": "Alabama", "salesTax": true },
+    { "code": "AR", "name": "Arkansas", "salesTax": true },
+    { "code": "AZ", "name": "Arizona", "salesTax": true },
+    { "code": "CA", "name": "California", "salesTax": true },
+    { "code": "CO", "name": "Colorado", "salesTax": true },
+    { "code": "CT", "name": "Connecticut", "salesTax": true },
+    { "code": "DC", "name": "District of Columbia", "salesTax": true },
+    { "code": "DE", "name": "Delaware", "salesTax": false },
+    { "code": "FL", "name": "Florida", "salesTax": true },
+    { "code": "GA", "name": "Georgia", "salesTax": true },
+    { "code": "HI", "name": "Hawaii", "salesTax": true },
+    { "code": "IA", "name": "Iowa", "salesTax": true },
+    { "code": "ID", "name": "Idaho", "salesTax": true },
+    { "code": "IL", "name": "Illinois", "salesTax": true },
+    { "code": "IN", "name": "Indiana", "salesTax": true },
+    { "code": "KS", "name": "Kansas", "salesTax": true },
+    { "code": "KY", "name": "Kentucky", "salesTax": true },
+    { "code": "LA", "name": "Louisiana", "salesTax": true },
+    { "code": "MA", "name": "Massachusetts", "salesTax": true },
+    { "code": "MD", "name": "Maryland", "salesTax": true },
+    { "code": "ME", "name": "Maine", "salesTax": true },
+    { "code": "MI", "name": "Michigan", "salesTax": true },
+    { "code": "MN", "name": "Minnesota", "salesTax": true },
+    { "code": "MO", "name": "Missouri", "salesTax": true },
+    { "code": "MS", "name": "Mississippi", "salesTax": true },
+    { "code": "MT", "name": "Montana", "salesTax": false },
+    { "code": "NC", "name": "North Carolina", "salesTax": true },
+    { "code": "ND", "name": "North Dakota", "salesTax": true },
+    { "code": "NE", "name": "Nebraska", "salesTax": true },
+    { "code": "NH", "name": "New Hampshire", "salesTax": false },
+    { "code": "NJ", "name": "New Jersey", "salesTax": true },
+    { "code": "NM", "name": "New Mexico", "salesTax": true },
+    { "code": "NV", "name": "Nevada", "salesTax": true },
+    { "code": "NY", "name": "New York", "salesTax": true },
+    { "code": "OH", "name": "Ohio", "salesTax": true },
+    { "code": "OK", "name": "Oklahoma", "salesTax": true },
+    { "code": "OR", "name": "Oregon", "salesTax": false },
+    { "code": "PA", "name": "Pennsylvania", "salesTax": true },
+    { "code": "PR", "name": "Puerto Rico", "salesTax": true },
+    { "code": "RI", "name": "Rhode Island", "salesTax": true },
+    { "code": "SC", "name": "South Carolina", "salesTax": true },
+    { "code": "SD", "name": "South Dakota", "salesTax": true },
+    { "code": "TN", "name": "Tennessee", "salesTax": true },
+    { "code": "TX", "name": "Texas", "salesTax": true },
+    { "code": "UT", "name": "Utah", "salesTax": true },
+    { "code": "VA", "name": "Virginia", "salesTax": true },
+    { "code": "VT", "name": "Vermont", "salesTax": true },
+    { "code": "WA", "name": "Washington", "salesTax": true },
+    { "code": "WI", "name": "Wisconsin", "salesTax": true },
+    { "code": "WV", "name": "West Virginia", "salesTax": true },
+    { "code": "WY", "name": "Wyoming", "salesTax": true }
+  ],
+  "taxClasses": [
+    {
+      "id": "general-goods",
+      "label": { "en": "General goods" },
+      "supply": "goods",
+      "providerTaxCode": "txcd_99999999"
+    },
+    {
+      "id": "general-services",
+      "label": { "en": "General services" },
+      "supply": "services",
+      "providerTaxCode": "txcd_20030000"
+    },
+    {
+      "id": "electronically-supplied-services",
+      "label": { "en": "Electronically supplied services" },
+      "supply": "services",
+      "providerTaxCode": "txcd_10000000"
+    },
+    {
+      "id": "software-as-a-service",
+      "label": { "en": "Software as a service" },
+      "supply": "services",
+      "providerTaxCode": "txcd_10103000"
+    },
+    {
+      "id": "digital-goods",
+      "label": { "en": "Digital goods" },
+      "supply": "goods",
+      "providerTaxCode": "txcd_10201000"
+    }
+  ],
+  "defaults": {
+    "sales": "US_ST",
+    "purchases": "US_NT",
+    "taxClassGoods": "general-goods",
+    "taxClassServices": "general-services"
+  }
+}

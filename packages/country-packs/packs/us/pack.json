@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "id": "us",
+  "kind": "country",
+  "countries": ["US"],
+  "version": "2026-12-21",
+  "checkedOn": "2026-12-21",
+  "name": { "en": "United States" },
+  "sources": [
+    {
+      "topic": "Stripe product tax codes",
+      "source": "Stripe Tax, product tax codes list (docs.stripe.com/tax/tax-codes), read as the npm package @arraypress/stripe-tax-codes 2.0.0 (MIT), which copies Stripe's list",
+      "url": "https://www.npmjs.com/package/@arraypress/stripe-tax-codes",
+      "readOn": "2026-12-21",
+      "note": "docs.stripe.com was not reachable; the five codes were read in the package copy of the list"
+    },
+    {
+      "topic": "US sales tax regime, codes and exemption text",
+      "source": "Design part 14, P7 (the platform's own wording; no rate is kept, Stripe Tax rates every sale)",
+      "readOn": "2026-12-21",
+      "note": "from memory"
+    },
+    {
+      "topic": "States without a state sales tax (AK, DE, MT, NH, OR)",
+      "source": "State revenue departments",
+      "readOn": "2026-12-21",
+      "note": "from memory"
+    }
+  ]
+}
