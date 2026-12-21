@@ -49,6 +49,12 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 8. **Usage.** The account's 5-hour limit is shared with chain B's tracks. A track runs one
    builder or reviewer at a time unless its plan's steps are independent, and never more than
    two.
+9. **The contract file of a wire package.** `src/wire.ts` of every wire package, and the copy
+   TADS holds, is `autobuild/specs/part-41/wire.ts.txt` byte for byte (SHA-256
+   `c8a2010cc9f43ae96cf7d0761c33f1a683dbcd4ac89e49c36532fb1b07d764b3`): design 14.1 and 14.2 as
+   the repository's formatter leaves them. Where a spec says "byte for byte with the design", it
+   means this file, and the copy test compares with it. A track that finds a mistake in the
+   contract stops that step and reports it; it does not change its copy.
 
 ## The chain session
 

@@ -249,3 +249,43 @@ Written by the chain session as each spec writer reported (21 December 2026). Th
 - Permissions `advertising.read` and `advertising.money`, the same labels, and an idempotent grant to `support` are added by both TADY and TADH; whichever merges second keeps one line. TADY's staff router is `advertisingFunds`. `advertising.manage` is not TADY's.
 - TADM: connects its task list with `setFundsAlarm`, and feeds platform invoices to the staff procedure `funds.compare` per account and month.
 - `packages/server-admin/src/credits/compute.ts` counted every paid invoice as the subscription fee; TADY makes it skip advertising invoices. `delete.ts` is shared with chain B's T20E: expect a merge by hand.
+
+### The one contract file
+
+`autobuild/specs/part-41/wire.ts.txt` is design 14.1 and 14.2, one empty line between them, formatted once with the repository's formatter (SHA-256 `c8a2010cc9f43ae96cf7d0761c33f1a683dbcd4ac89e49c36532fb1b07d764b3`). Every wire package's `src/wire.ts`, and TADS's copy, is that file byte for byte; the copy tests compare with it, not with the design's text. Where a spec says "byte for byte with the design", this is what it means (`autobuild/CHAIN_E.md`, difference 9).
+
+### From TADF (Meta wire)
+
+- Meta's image upload takes bytes only (`mediaBy` is `'bytes'`); video goes by link. TADF2 hands over bytes, and TADH's larger request body serves Meta too.
+- `listLeadForms`, `createLeadForm` and `subscribeLeads` need the Page's token: the wire exports `PAGE_TOKEN_OPERATIONS`; TADH and TADF2 supply the Page's token and its proof as `oauthAccessToken` and `appSecretProof`.
+- `spend_cap`: read in cents, sent in whole units, 0 means no limit so the wire never sends 0. Whether `amount_spent` restarts after a change is unclear: TADF2 reads back and sets the cap again if it fell.
+- `setEndDay` takes one ad set per call and `listLeads` one form per call: TADF2 and TADS loop.
+- One headline, one text, at most one description and one image or video per ad. TADF2, TADA and TADX make one ad per variant.
+- `sales` runs as traffic (no dataset in the input). `removed` is archived, so figures stay readable.
+- `createAccount`: `UNFOUND` for `end_advertiser` and `media_agency` is confirmed on Meta's page; Meta has no trade field. `billingId` null leaves billing out, `group:<digits>` names an invoice group, other text sends `invoice=true` only.
+- `accountOf` is null for `/search`, `/me`, Pages, forms, leads and datasets: the ownership check of TADH and TADS knows those ids and accepts an empty list for `/search`.
+
+### From TADT (TikTok wire)
+
+- Accounts made since 15 January 2026 cannot use a custom identity where TikTok itself is a placement: each tenant needs a linked TikTok account (design 3.1, A25 and 14.4's table corrected). Identity id text is `<type>:<id>[:<bc_id>]` (TADM, TADT2). TADT2 still tests first.
+- Managing Upgraded Smart+ campaigns through the interface needs an approval through a TikTok sales representative (owner line TADT-1).
+- Smart+ has no traffic objective and the input has no pixel: `visits` and `sales` both aim at page views. TADK and TADA know that `sales` is not really optimised at TikTok.
+- Every ad needs a video and a cover image; picture-only ads are refused (`video_missing`). Radius and excluded places are refused.
+- TikTok's account list needs the app secret, which `WireSecretName` lacks: the wire goes through the Business Centers, and TADH keeps `advertiser_ids` from the sign-in answer for accounts outside one.
+- `listLeads`, `listAccounts`, `listObjects`, `listIdentities` and `listConversions` have cursor stages: an empty page with a `nextCursor` is not the end, and the same cursor back means wait 5 seconds or more (TADI, TADS). Lead forms are made by hand.
+- TADM: design 4.4 needs the transaction list before a transfer and no operation reads it: add a file such as `transactions.ts`. Creating an account or an ad has no repeat key. For transfers `accountOf` returns the Business Center: TADH and TADM check the target account themselves.
+- `trade` is TikTok's numeric industry id. `setEndDay` takes one ad group per call.
+- A refusal is a `TypeError` with a `WireError` as `cause`; TADS reads `cause`. Error 40016 is `rate`. A failed pause answers `code` 0 with `error_list`, read as an error.
+- With consent `unknown` this wire sends only the lead id while Meta's sends hashed data: TADC sets one rule.
+- `tools/ads/live-tiktok.mjs` belongs to TADT2 (each live check to its binding).
+
+### From TADL (LinkedIn wire)
+
+- Version `202611` (ends 16 November 2027). `maxResults` is 250: the design's 5,000 does not fit the gate's 262,144-byte body. The writers of TADG2, TADF2, TADB2 and TADT2 check their wire's number against the body limit too.
+- A campaign group can be created only `ACTIVE` or `DRAFT`: the wire creates `DRAFT` and reads it as paused. TADL2's live check confirms that an active campaign may sit under it.
+- Contract gaps, `wire.ts` unchanged: `setEndDay` lacks the start day; `setBid` lacks the goal (a wrong guess is refused with nothing changed); no operation ties later campaigns to a conversion rule (at most 200, those existing at creation); none subscribes to lead notifications, so leads are polled (TADI). LinkedIn's challenge request is out of scope.
+- LinkedIn has no manager account: for `manager.*`, `ctx.accountId` is our signed-in member's id, so `managerOf('linkedin').externalId` holds it (TADH, TADM). The account's zone always reads `UTC`. No payment call and no account cap; `group-budget.ts` is TADL2's.
+- For the kernel's capability data: no radius places, no keywords, no video, kind `feed` only, names at most 200 bytes, landing address at most 500 characters. The goals calls, sales and visits optimise for clicks.
+- Vendor words stand only in `src/vendor/words.json`; a test proves the check would refuse each entry; `no-crm-code.mjs` is untouched.
+- LinkedIn has no consent field for results: TADC decides. 401 at the lead endpoints can mean "no right" and is read as `permission`.
+- LinkedIn wants two texts shown to advertisers ("not political advertising", non-discrimination): in the terms and on the screens for later.
