@@ -1,18 +1,10 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-19T01:22:14Z",
   "runner": "01LiNewzHyDAiTPwPz7CN4Ps",
   "lean": true,
-  "current": {
-    "id": "T13FS04",
-    "phase": "build",
-    "attempt": 2,
-    "base": "030116ed6b7771b933704d83068172c9b55bda14",
-    "issued": true,
-    "issued_at": "2026-12-19T07:57:48Z",
-    "top": true
-  },
+  "current": null,
   "steps": {
     "T13FS01": {
       "status": "done",
@@ -44,10 +36,13 @@
       "review": "applied"
     },
     "T13FS04": {
-      "status": "todo",
+      "status": "blocked",
       "attempts": 2,
       "rescued": true,
-      "retried": true
+      "retried": true,
+      "partial_work": "autobuild/failed/T13FS04.patch",
+      "reason": "it failed every attempt and its one rescue. Last failure: The agent changed files it must not touch: packages (protected for this step: make the code satisfy these files instead of changing them); apps (protected for this step: make the code satisfy these files instead of changing them); templates (protected for this step: make the code satisfy these files instead of changing them); e2e (protected for this step: make the code satisfy these files instead of changing them); playwright.config.ts (protected for this step: make the code satisfy these files instead of changing them); vitest.config.ts (protected for this step: make the code satisfy these files instead of changing them); package.json (protected for this step: make the code satisfy these files instead of changing them); pnpm-lock.yaml (protected for this step: make the code satisfy these files instead of changing them); pnpm-workspace.yaml (protected for this step: make the code satisfy these files instead of changing them); .github (protected for this step: make the code satisfy these files instead of changing them); .env.example (protected for this step: make the code satisfy these files instead of changing them); .env.test (protected for this step: make the code satisfy these files instead of changing them); tools/checks (protected for this step: make the code satisfy these files instead of changing them); tools/kpi (protected for this step: make the code satisfy these files instead of changing them); tools/test (protected for this step: make the code satisfy these files instead of changing them); tools/verify.mjs (protected for this step: make the code satisfy these files instead of changing them); tools/accept/run.mjs (protected for this step: make the code satisfy these files instead of changing them); tools/contract-frozen.json (protected for this step: make the code satisfy these files instead of changing them); tools/contract-baseline.json (protected for this step: make the code satisfy these files instead of changing them); docs/contracts (protected for this step: make the code satisfy these files instead of changing them); CLAUDE.md (protected for this step: make the code satisfy these files instead of changing them); docs/REQUIREMENTS.md (protected for this step: make the code satisfy these files instead of changing them); docs/OPEN_QUESTIONS.md (protected for this step: make the code satisfy these files instead of changing them); docs/plan (protected for this step: make the code satisfy these files instead of changing them); docs/design (protected for this step: make the code satisfy these files instead of changing them); docs/ARCHITECTURE.md (protected for this step: make the code satisfy these files instead of changing them); docs/HOWTO.md (protected for this step: make the code satisfy these files instead of changing them); docs/THREAT_MODEL.md (protected for this step: make the code satisfy these files instead of changing them); docs/WORKFLOWS.md (protected for this step: make the code satisfy these files instead of changing them); autobuild/archive (protected for this step: make the code satisfy these files instead of changing them); autobuild/specs (protected for this step: make the code satisfy these files instead of changing them); autobuild/checks (protected for this step: make the code satisfy these files instead of changing them). They were restored. Do the work without editing them.",
+      "blocked_at": "2026-12-21T22:40:25Z"
     },
     "T13FS05": {
       "status": "todo",
@@ -76,10 +71,9 @@
   "last_failure": {
     "id": "T13FS04",
     "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T13FS04.md) says:\nBlocked on one item: `pnpm accept:run ... --strict` exits 1 because `frozen:reviewed` fails. Every other suite passed.\n\nDone when:\n- `pnpm verify`: exit 0, wall time 952.8 s (15 min 53 s). It is under the 1,000 s limit of the verify suite this time. 1192 test files passed, 22 skipped.\n- `pnpm accept:run --only test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:ai --strict`: exit 1 (NOT MET).\n  - pass: test:e2e 1965.4 s, test:a11y 369.4 s, check:selftest 33.2 s, kpi:k1 166.3 s, kpi:k2 58.4 s, e2e-gate:reviewed, kpi:ai 10.2 s.\n  - fail: `frozen:reviewed` (`node tools/checks/frozen.mjs --reviewed`). It reports \"no merge commit holds <contract> at <hash> and <hash>\" for three records in `docs/DECISIONS.md`: line 1281 (`docs/contracts/tenancy.md`), line 1442 (`docs/contracts/tenancy.md`) and line 1649 (`docs/contracts/permissions.md`).\n  - These records come from other tracks' frozen-contract changes. They are not T13F changes: this track changed no frozen file, and the diff check below is empty.\n  - Not repaired: the step forbids repairs and a weaker check. Whoever owns those records must supply the merge commits or the review.\n- `node tools/accept/ru",
+    "attempt": 2,
+    "summary": "The agent changed files it must not touch: packages (protected for this step: make the code satisfy these files instead of changing them); apps (protected for this step: make the code satisfy these files instead of changing them); templates (protected for this step: make the code satisfy these files instead of changing them); e2e (protected for this step: make the code satisfy these files instead of changing them); playwright.config.ts (protected for this step: make the code satisfy these files instead of changing them); vitest.config.ts (protected for this step: make the code satisfy these files instead of changing them); package.json (protected for this step: make the code satisfy these files instead of changing them); pnpm-lock.yaml (protected for this step: make the code satisfy these files instead of changing them); pnpm-workspace.yaml (protected for this step: make the code satisfy these files instead of changing them); .github (protected for this step: make the code satisfy these files instead of changing them); .env.example (protected for this step: make the code satisfy these files instead of changing them); .env.test (protected for this step: make the code satisfy these files instead of changing them); tools/checks (protected for this step: make the code satisfy these files instead of changing them); tools/kpi (protected for this step: make the code satisfy these files instead of changing them); tools/test (protected for this step: make the code satisfy these files instead of changing them); tools/verify.mjs (protected for this step: make the code satisfy these files instead of changing them); tools/accept/run.mjs (protected for this step: make the code satisfy these files instead of changing them); tools/contract-frozen.json (protected for this step: make the code satisfy these files instead of changing them); tools/contract-baseline.json (protected for this step: make the code satisfy these files instead of changing them); docs/contracts (protected for this step: make the code satisfy these files instead of changing them); CLAUDE.md (protected for this step: make the code satisfy these files instead of changing them); docs/REQUIREMENTS.md (protected for this step: make the code satisfy these files instead of changing them); docs/OPEN_QUESTIONS.md (protected for this step: make the code satisfy these files instead of changing them); docs/plan (protected for this step: make the code satisfy these files instead of changing them); docs/design (protected for this step: make the code satisfy these files instead of changing them); docs/ARCHITECTURE.md (protected for this step: make the code satisfy these files instead of changing them); docs/HOWTO.md (protected for this step: make the code satisfy these files instead of changing them); docs/THREAT_MODEL.md (protected for this step: make the code satisfy these files instead of changing them); docs/WORKFLOWS.md (protected for this step: make the code satisfy these files instead of changing them); autobuild/archive (protected for this step: make the code satisfy these files instead of changing them); autobuild/specs (protected for this step: make the code satisfy these files instead of changing them); autobuild/checks (protected for this step: make the code satisfy these files instead of changing them). They were restored. Do the work without editing them.",
     "log": null,
-    "at": "2026-12-19T07:57:42Z"
-  },
-  "reason": "owner pause until 2026-12-24 21:00 GMT"
+    "at": "2026-12-21T22:40:25Z"
+  }
 }
