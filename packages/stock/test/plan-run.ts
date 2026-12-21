@@ -72,6 +72,63 @@ export function registerPlanTests(windowType: 'object' | 'undefined'): void {
       }
     });
 
+    it('counts null as absent for qty, value and counted (T16VS04 "Line input issues")', () => {
+      // a caller reading stored lines may hand `null` where the field is missing; the types
+      // allow it only for `unitCost`, so the cast stands for that caller
+      const absent = null as unknown as bigint;
+      const base = { warehouse: 'W', balances: {}, allowNegative: {}, fallbackRate: {} };
+      // receipt: l1 qty null → quantity_required, l2 value null → cost_required, l3 planned:
+      // (0, 0) + (1, 10) = (1, 10), rate 10 per unit
+      expect(
+        planMove({
+          ...base,
+          kind: 'receipt',
+          lines: [
+            { key: 'l1', product: 'P', qty: absent, value: 1n },
+            { key: 'l2', product: 'P', qty: U, value: absent },
+            { key: 'l3', product: 'P', qty: U, value: 10n },
+          ],
+        }),
+      ).toEqual({
+        entries: [
+          {
+            line: 'l3',
+            warehouse: 'W',
+            product: 'P',
+            qty: U,
+            value: 10n,
+            type: 'move',
+            qtyAfter: U,
+            valueAfter: 10n,
+          },
+        ],
+        balances: { 'W|P': { qty: U, value: 10n, rate: 10_000_000_000_000n } },
+        lines: { l3: { delta: U, value: 10n } },
+        total: 10n,
+        issues: [
+          { line: 'l1', code: 'quantity_required' },
+          { line: 'l2', code: 'cost_required' },
+        ],
+      });
+      // issue, transfer, adjustment: qty null → quantity_required; count: counted null →
+      // counted_required; nothing planned
+      const only = (kind: PlanInput['kind'], line: PlanInput['lines'][number], extra = {}) =>
+        planMove({ ...base, ...extra, kind, lines: [line] });
+      const none = { entries: [], balances: {}, lines: {}, total: 0n };
+      const required = { ...none, issues: [{ line: 'l1', code: 'quantity_required' }] };
+      expect(only('issue', { key: 'l1', product: 'P', qty: absent })).toEqual(required);
+      expect(
+        only('transfer', { key: 'l1', product: 'P', qty: absent }, { toWarehouse: 'X' }),
+      ).toEqual(required);
+      expect(only('adjustment', { key: 'l1', product: 'P', qty: absent, unitCost: 1n })).toEqual(
+        required,
+      );
+      expect(only('count', { key: 'l1', product: 'P', counted: absent, unitCost: 1n })).toEqual({
+        ...none,
+        issues: [{ line: 'l1', code: 'counted_required' }],
+      });
+    });
+
     it('throws RangeError for two lines with one key, whatever the kind and the issues', () => {
       // a receipt of two good lines keyed l1
       const base = { warehouse: 'W', balances: {}, allowNegative: {}, fallbackRate: {} };
