@@ -159,5 +159,11 @@ check-in it created itself).
   alone (T16C also needs T15I). T15J, in closing, was told that main moved.
 - Of the tracks the accounting tracks need, only chain B's T12D is not in main (checked
   against `autobuild/archive/` on main, because `tracks.json` on main is out of date).
+- 21 December 2026, 10:36 UTC: main's own run on d2642a98 was green (verify, e2e, migrate,
+  deploy). T15J reported ready at a67f11da (8 of 8 steps, main d2642a98 merged; verify exit 0
+  in 1,159 s, e2e 190 of 190). Checked by the chain session (additions to `packages/tax` only,
+  no migration, no file or test removed, no raised limit, caps unchanged). Pull request 89
+  opened; merged when `verify` and `e2e` are green on its head, then T15J is answered "done"
+  and its extra check-ins deleted.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
