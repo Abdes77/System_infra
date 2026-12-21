@@ -12,6 +12,7 @@
 export { type AccessRuleUnits, accessRuleUnits } from './access-rules.ts';
 export * from './contract.ts';
 export { planUpgrade } from './diff.ts';
+export { FAIR_USE, type FairUse, fairUseOf } from './fair-use.ts';
 export * from './features.ts';
 export {
   changeIssues,

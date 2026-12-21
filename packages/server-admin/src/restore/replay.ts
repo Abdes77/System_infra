@@ -3,8 +3,8 @@
 // - `registerRestoreGuard(name, check)`: a guard that may refuse a run at the check phase (T11F
 //   adds "an open deletion or export");
 // - `registerRestoreReplay({ name, run })`: a hook the swap runs inside its transaction after the
-//   rows are loaded and the built-in step `config.republish` has run (T12I registers
-//   `privacy.erasures`);
+//   rows are loaded and the built-in steps `config.republish` and `records.imports.stop` have run
+//   (T12I registers `privacy.erasures`);
 // - `registerRestoreExcludedUsers(provider)`: users the auth phase never adds back;
 // - `REPLAY_REQUIRED`: a live table that needs a hook of that name, else the run is refused.
 // Each register function answers a function that removes what it registered.
@@ -75,8 +75,15 @@ export type RestoreExcludedUsersProvider = (
  * a new version above the live one. Its name cannot be registered.
  */
 export const CONFIG_REPUBLISH = 'config.republish';
-/** The names of the swap's built-in replay steps. */
-const BUILT_IN_REPLAYS: ReadonlySet<string> = new Set([CONFIG_REPUBLISH]);
+/**
+ * The replay step built into the swap (swap.ts) for CSV imports (design part 6, 2.11): every
+ * import the restore leaves `queued` or `running` becomes `failed` and its chunks are deleted.
+ * `tenant.command_log` is kept by a restore, so such an import resumed would skip the rows whose
+ * commands were claimed after the restore point. Its name cannot be registered.
+ */
+export const IMPORTS_STOP = 'records.imports.stop';
+/** The names of the swap's built-in replay steps, in the order the swap runs them. */
+export const BUILT_IN_REPLAYS: ReadonlySet<string> = new Set([CONFIG_REPUBLISH, IMPORTS_STOP]);
 
 /** A live table of schema `tenant` that needs the replay hook of that name (design 2.10). */
 export const REPLAY_REQUIRED: Readonly<Record<string, string>> = Object.freeze({
