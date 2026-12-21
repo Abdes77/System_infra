@@ -291,3 +291,20 @@ code).
 - T05 plan review: completeness and architecture critic of the plan (was fable high, ran on opus high) — commits: c124c07
 - T15J plan review: completeness and architecture critic of the plan (was fable high, ran on opus high; autobuild/CHAIN_C.md difference 4) — commits: af5f6f0bf
 - T18P plan review: completeness and architecture critic, run on opus high instead of fable — no commits (plan)
+| T12D | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/PLAN_REVIEW.md` (archive: `autobuild/archive/T12D/PLAN_REVIEW.md`) |
+| T12D | T12DS01 | independent review of the field tags, the computed-tag union and the configuration.md §2.3/§3.6 and records.md §3.1 change; done on Opus at high, Fable second look owed | the commits titled `T12DS01:` |
+| T12D | T12DS02 | independent permissions review of expandTagRules, the fail-closed rule for unexpanded roles and the coverIssues change; done on Opus at high, Fable second look owed | the commits titled `T12DS02:` |
+| T12D | T12DS02a | independent permissions review: every path from a stored role to a policy expands tags; the expansion cache never crosses tenants, versions or role sets; done on Opus at high, Fable second look owed | the commits titled `T12DS02a:` |
+| T12D | T12DS03 | independent permissions review of named actions in the policy (export defaulting to read, union, read-only, intersection, service rewrite, actionPolicy); done on Opus at high, Fable second look owed | the commits titled `T12DS03:` |
+| T12D | T12DS03a | independent review of the role shape check, the access.rules gate and roleVarsUsed for named actions; done on Opus at high, Fable second look owed | the commits titled `T12DS03a:` |
+| T12D | T12DS03b | independent review of store.allows, the export listing, the CSV export and the server print paths with their related records; done on Opus at high, Fable second look owed | the commits titled `T12DS03b:` |
+| T12D | T12DS03c | independent review that the resolved export answer never says more than the server would, and the configuration.md §5.8 change; done on Opus at high, Fable second look owed | the commits titled `T12DS03c:` |
+| T12D | T12DS04 | independent review of covers on every rule shape (equal conditions only, tags, named actions, via, role variables); done on Opus at high, Fable second look owed | the commits titled `T12DS04:` |
+| T12D | T12DS05 | independent review of the delegation and last-admin checks on members.setRoles, invite and remove (removal counts, concurrent demotion, support sessions); done on Opus at high, Fable second look owed | the commits titled `T12DS05:` |
+| T12D | T12DS06 | independent review that no order of draft operations or tag change publishes a role wider than the publisher, and of last_admin on publish (rollback, support sessions, staff API); done on Opus at high, Fable second look owed | the commits titled `T12DS06:` |
+| T12D | T12DS07a | independent review of the delegation matrix and its reference model; done on Opus at high, Fable second look owed | the commits titled `T12DS07a:` |
+| T12D | T12DS07b | independent review of the tags and actions matrices and their reference models; done on Opus at high, Fable second look owed | the commits titled `T12DS07b:` |
+| T12D | T12DS08 | independent isolation review of access.explain (another tenant's user and record, what the admin cannot see); done on Opus at high, Fable second look owed | the commits titled `T12DS08:` |
+| T12D | T12DS10 | second look at any permission or isolation repair made while integrating; done on Opus at high, Fable second look owed | the commits titled `T12DS10:` |
+| T12D | T12DS09 | independent review of the hardening pass (design 5.4 for T12D); done on Opus at high, Fable second look owed | the commits titled `T12DS09:` |
+| T12D | merge of main (21 December 2026) | independent review of the merge: report exports under `export`, `print.outputAttach` needs `export`, permissions.md §3.11; done on Opus at high, Fable second look owed | `c4b798c4c` and the commit after it; `autobuild/reports/T12DmergeMain.review.md` (archive: `autobuild/archive/T12D/reports/`) |

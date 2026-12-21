@@ -9,6 +9,7 @@ import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { parseCsv } from '../../src/procedures/csv.ts';
 import { testApp } from '../../src/testing.ts';
+import { inTenant } from '../print/support.ts';
 import {
   answer,
   crmWorkspace,
@@ -51,6 +52,17 @@ const exportOf = (m: Member, extra: Record<string, unknown> = {}) =>
   answer<{ csv: string; rows: number; truncated: boolean } & Failure>(
     as(m).call('records.exportCsv', { typeId: DEAL, ...extra }),
   );
+/** The row counts of the `records.exported` audit rows of `m`, oldest first. */
+const auditedRows = async (m: Member) =>
+  (
+    await inTenant<{ n: number }>(
+      ws.tenantId,
+      `select (detail->>'rows')::int as n from tenant.audit_log
+        where tenant_id = $1::uuid and action = 'records.exported' and actor_user_id = $2::uuid
+        order by id`,
+      [ws.tenantId, m.userId],
+    )
+  ).map((r) => r.n);
 /** The record ids of an export, sorted. */
 const idsOf = (csv: string): string[] =>
   parseCsv(csv)
@@ -108,6 +120,8 @@ describe('records.exportCsv needs export', () => {
     const res = await exportOf(ws.members.sales);
     expect(res.status, JSON.stringify(res.data)).toBe(403);
     expect(res.data.code).toBe('FORBIDDEN');
+    // A refused export is no export: nothing is recorded.
+    expect(await auditedRows(ws.members.sales)).toEqual([]);
     expect(await readIds(ws.members.sales)).toEqual([...deals.won, ...deals.lead].sort());
   });
 
@@ -122,6 +136,8 @@ describe('records.exportCsv needs export', () => {
     });
     expect(leads.status, JSON.stringify(leads.data)).toBe(200);
     expect(idsOf(leads.data.csv)).toEqual([]);
+    // The audit rows (design part 10, 2.27) count what was exported, not what is read.
+    expect(await auditedRows(ws.mover)).toEqual([deals.won.length, 0]);
   });
 
   it('exports what a role without an export rule reads', async () => {

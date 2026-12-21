@@ -18,7 +18,8 @@
 //   then a link signed for 60 seconds, as a download, named from the page title and the record's
 //   label read now.
 // - outputAttach (T10AS07, design 2.21): one of the caller's own outputs that the copy rule still
-//   gives them (so never under an honoured preview header), not attached yet, becomes an
+//   gives them (so never under an honoured preview header), not attached yet, whose record they
+//   may still export (`FORBIDDEN` otherwise, as a download), becomes an
 //   attachment of an `attachment` field the caller sees and may write, saved through the caller's
 //   own store (`attachStart`, `store.update`, `attachFinish` of `print/outputs.ts`); on any
 //   failure after the first step the file is put back to an output unless a record claimed it.
@@ -268,6 +269,16 @@ export function replayedOutput(result: Json | null): string {
   return id;
 }
 
+/**
+ * The file of one record is an export of it (design part 12, 2.14): the caller, who still reads
+ * the record (the copy rule), must still be allowed to export it, or it is `FORBIDDEN`. A file
+ * about no record (a report) was built under the caller's export rules and passes.
+ */
+async function needExport(ctx: TenantContext, row: OutputRow): Promise<void> {
+  if (row.typeId === null || row.recordId === null) return;
+  if (!(await ctx.store.allows(row.typeId, 'export', row.recordId))) throw new ForbiddenError();
+}
+
 export const print = {
   templates: impl.print.templates.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
@@ -459,15 +470,7 @@ export const print = {
     mapped(errors, async () => {
       const ctx = tenantContext(context);
       const row = await outputForDownload(ctx, input.outputId);
-      // The file of one record is an export of it (design part 12, 2.14): the caller, who still
-      // reads it (`outputForDownload`), must still be allowed to export it.
-      if (
-        row.typeId !== null &&
-        row.recordId !== null &&
-        !(await ctx.store.allows(row.typeId, 'export', row.recordId))
-      ) {
-        throw new ForbiddenError();
-      }
+      await needExport(ctx, row);
       const store = objectStore();
       if (!store) throw refuse('outputId', 'print_unavailable');
       let label = '';
@@ -507,6 +510,9 @@ export const print = {
       // A report is about no record (design 2.21 speaks of documents): its file stays in "My
       // files". Refused after the copy rule (a stale file keeps its answer), before any change.
       if (output.source === 'report') throw refuse('outputId', 'report_not_attachable');
+      // Attached, the file is given to every reader of that record: it needs `export` still, as a
+      // download does.
+      await needExport(ctx, output);
       attachableField(ctx, typeId, fieldId);
       const ref = { outputId: output.id, userId: user.id, fileId: output.fileId as string };
       const target = { typeId: record.typeId, recordId: record.id, fieldId };

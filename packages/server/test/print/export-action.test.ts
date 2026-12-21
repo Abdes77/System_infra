@@ -2,7 +2,7 @@
 // for a record the caller reads but may not export; the render job builds the document with the
 // caller's access under `actionPolicy(policy, 'export')`, so a related record whose type's export
 // is refused is absent from the PDF while the preview (a read) still shows it; `outputDownload`
-// is `FORBIDDEN` once the record is no longer exportable; a role without an `export` rule exports
+// and `outputAttach` are `FORBIDDEN` once the record is no longer exportable; a role without an `export` rule exports
 // what it reads.
 
 import { mkdtempSync } from 'node:fs';
@@ -22,6 +22,7 @@ import { testApp } from '../../src/testing.ts';
 import { COMPANY, DEAL, type Member, NAME, objectOf, STAGE } from '../procedures/support.ts';
 import {
   accessOf,
+  IMAGE_FIELD,
   type PrintWorkspace,
   pageWithRoot,
   printBlock,
@@ -35,7 +36,7 @@ const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
 const NO_DEAL_EXPORT = newId();
 /** Reads deals and companies; exports deals, no company. */
 const NO_COMPANY_EXPORT = newId();
-/** Reads deals and companies; exports won deals. */
+/** Reads and updates deals, reads companies; exports won deals. */
 const WON_EXPORT = newId();
 const read = { read: { allow: true } };
 const noExport = { actions: { export: { allow: false } } };
@@ -126,7 +127,12 @@ beforeAll(async () => {
   ws = await printWorkspace([
     role(NO_DEAL_EXPORT, 'x_no_deal_export', noExport, {}),
     role(NO_COMPANY_EXPORT, 'x_no_company_export', {}, noExport),
-    role(WON_EXPORT, 'x_won_export', { actions: { export: { allow: true, when: won } } }, {}),
+    role(
+      WON_EXPORT,
+      'x_won_export',
+      { update: { allow: true }, actions: { export: { allow: true, when: won } } },
+      {},
+    ),
     pageWithRoot(SHEET, 'x_export_sheet', sheet, 'Export sheet'),
   ]);
   const m = members();
@@ -220,5 +226,41 @@ describe('server PDFs need export', () => {
     expect(refused.status, JSON.stringify(refused.data)).toBe(403);
     expect(refused.data.code).toBe('FORBIDDEN');
     expect((await renderAs(wonOnly)).data.code).toBe('FORBIDDEN');
+  });
+
+  it('refuses outputAttach with FORBIDDEN while the record is not exportable', async () => {
+    const { wonOnly } = members();
+    const admin = await accessOf(ws, ws.members.admin.userId);
+    const stageTo = async (stage: string) => {
+      const current = await admin.store.get(DEAL, deal.id);
+      deal = await admin.store.update(DEAL, deal.id, {
+        expectedVersion: current?.version as number,
+        values: { [STAGE]: stage },
+      });
+    };
+    await stageTo('won');
+    const asked = await renderAs(wonOnly);
+    expect(asked.status, JSON.stringify(asked.data)).toBe(200);
+    await run();
+    const attach = () =>
+      call<{ row: RecordRow; code?: string }>(wonOnly, 'print.outputAttach', {
+        outputId: asked.data.outputId,
+        typeId: DEAL,
+        recordId: deal.id,
+        fieldId: IMAGE_FIELD,
+        expectedVersion: deal.version,
+      });
+    // Attached, the file could be downloaded through the record: it needs `export` as well.
+    await stageTo('lead');
+    const refused = await attach();
+    expect(refused.status, JSON.stringify(refused.data)).toBe(403);
+    expect(refused.data.code).toBe('FORBIDDEN');
+    expect((await readOutput(ws.db, asked.data.outputId))?.attachedAt).toBeNull();
+    expect((await admin.store.get(DEAL, deal.id))?.values[IMAGE_FIELD]).toBeUndefined();
+    // Control: the same person attaches it once the deal is exportable again.
+    await stageTo('won');
+    const attached = await attach();
+    expect(attached.status, JSON.stringify(attached.data)).toBe(200);
+    expect(attached.data.row.values[IMAGE_FIELD]).toHaveLength(1);
   });
 });
