@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-19T03:15:44Z",
-  "runner": "01LiNewysLcytFZt8dWmP5AZ",
+  "runner": "01LiNewyuCzDBDFi6j49XRs8",
   "lean": true,
   "current": {
     "id": "T21CS11",
     "phase": "build",
     "attempt": 1,
     "base": "d0bf89879f713390c18630c802da75c8fdad22b5",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-19T08:30:43Z"
   },
   "steps": {
@@ -137,7 +137,7 @@
     "T21CS15",
     "T21CS16"
   ],
-  "watchdog": "trig_01DmxXFSNCK2bLoFfZbWES6L",
+  "watchdog": null,
   "runner_started_at": "2026-12-19T03:15:48Z",
   "last_failure": {
     "id": "T21CS02a",
@@ -147,5 +147,6 @@
     "log": "autobuild/logs/T21CS02a.build.4.log",
     "at": "2026-12-19T08:30:40Z"
   },
-  "reason": "owner pause until 2026-12-24 21:00 GMT"
+  "reason": "owner pause until 2026-12-24 21:00 GMT",
+  "taken_over_at": "2026-12-21T21:22:18Z"
 }
