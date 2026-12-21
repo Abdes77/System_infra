@@ -122,7 +122,7 @@ check-in it created itself).
 | T18P | session_01Mqro96ybBgnXV7xn7Xji7U | trig_011N2b7UomFhGSf7SnworQ38 (:03), trig_019ScsGutH4PCchPJeqoeij1 (:23) |
 | T17P | session_01Mqro98jjZ5dGeqCbmXrUDm | trig_01QRYu7BAVvU4pFadTMGeoQW (:03), trig_018TcZwYt9kpqubQVnicQnQz (:23) |
 | T16V | session_01Mqro95WG6mK6Q29cgAFhbb | none: merged 21 December 2026, check-in deleted |
-| T15J | session_01Mqro971MqhCLrdtRk62Cnb | trig_01NznuAhWbL1XpNktLuW31Ri (:03), trig_01HMHtCPEhunpoMbNBeqgRK7 (:23) |
+| T15J | session_01Mqro971MqhCLrdtRk62Cnb | none: merged 21 December 2026, check-ins deleted |
 | T15P | session_01Mqro951rogCHmjbbaViqK8 | none (its own, :43) |
 | T14E | session_01Mqro98JgfL8kDtVgL3SSt3 | trig_0116zngr1CudUvkVxwhS4uD5 (:08) |
 | T14C | session_01Mqro95bMwMqaJbJQehBHb5 | trig_01CfdgafYbUA8FXHX8U1C4dD (:08) |
@@ -198,5 +198,10 @@ check-in it created itself).
   does to the hosted deployment (a new required variable, a start-up check, a migration). A
   track that needs a variable chain C cannot set is held as a draft pull request with the
   reason at the top.
+- 21 December 2026, 11:48 UTC: the re-run of both jobs of pull request 89 was green. It is
+  merged: main is a011fca6 (T16V and T15J). T15J was answered "done" and its extra check-ins
+  deleted. No new track can start from T15J alone (T15I also needs T15D, T15K and chain B's
+  T12D). T15V, T14C and the repair session were told that main moved. Draft pull request 90
+  (T15P) is now one merge of main behind.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
