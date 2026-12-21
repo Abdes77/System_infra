@@ -3,7 +3,10 @@
 The detailed design of track TIMPU of `docs/design/part-40.md` (section 5), written 21 December 2026
 on `main` at `f9f71a50`. It keeps that design's decisions (M1 to M15) and adds its own, D1 to D18.
 Section 11 lists what in `part-40.md` should be read differently because of it; that file itself is
-not changed here. The specs are `autobuild/specs/TIMPU1/`, `TIMPU2/`, `TIMPU3/` and `TIMPU/`.
+not changed here. Reviewed and repaired on 21 December 2026: `part-40-documents-review.md` holds
+each finding with its evidence. Where this file and `part-40-core.md` (the intake core, tracks
+TIMPS1, TIMPS2 and TIMPS) disagree about the core, that file wins. The specs are
+`autobuild/specs/TIMPU1/`, `TIMPU2/`, `TIMPU3/` and `TIMPU/`.
 
 Words used below:
 
@@ -65,11 +68,14 @@ dependency trees included.
 
 Tried in a scratch folder: a Word file gives headings, paragraphs and tables with the row, column,
 column span and row span of each cell; deleted (tracked) text is left out; **hidden text is not left
-out**, so D8 adds that. A PDF of 45 rows gives its 225 text items with positions in 117 ms; a page
-is drawn in 114 ms. A photo with a turn mark (EXIF) is turned upright on loading and its hidden data
-(EXIF, position) is gone after re-encoding. *If `officeparser` fails the first step's check*, the
-reader is the same job on `fflate` and `htmlparser2` in XML mode, with a line in
-`docs/DECISIONS.md`.
+out** (nor are white text, 1-point text and embedded HTML parts), so D8 adds that. A PDF of 45 rows
+gives its 225 text items with positions in 117 ms; a page is drawn in 114 ms. A photo with a turn
+mark (EXIF) is turned upright on loading and its hidden data (EXIF, position) is gone after
+re-encoding. *If `officeparser` fails the first step's check*, the reader is the same job on
+`fflate` and `htmlparser2` in XML mode, with a line in `docs/DECISIONS.md`. `officeparser` also
+reads PDFs and finds tables in them, so builder rule 14 asks why it is not taken for that: of a
+price list of 71 rows over 3 pages it returned a table of 5 rows and the rest as paragraphs, and it
+kept white text. `pdfjs-dist` with our own rules stays.
 
 **D4. We draw the pages; the PDF itself is never sent.** The provider also takes whole PDFs, but
 draws them at a size it does not tell, so a rectangle in the answer could not be mapped back to the
@@ -84,38 +90,52 @@ quality 85. *Rejected:* one large picture a page: fewer turns, but shrunk on som
 answer would be too long for D6.
 
 **D6. Small pieces, because a job runs 20 seconds.** `RUN_LIMIT_MS` is 20 s, and the hosted drain of
-the queue has the same bound; a longer limit would touch part 2's contract. A turn therefore gets 15
-s, and pieces are small: a text piece is at most 1,500 characters or 20 lines, whichever is reached
-first, and at least one line; a picture piece is one band. Up to 4 turns run side by side in a run.
-A piece that runs out of time or of output is cut in half (never below 5 lines or 280 pixels) and
-asked again; a piece that fails twice at its smallest size is reported unread. Progress is saved
-after each run, and the job asks to run again. *These sizes are calculated, not measured:* no
-provider key was at hand. TIMPU2's and TIMPU3's measuring steps set them again. *Rejected:* the
-provider's batch service (up to 24 hours, not on the EU route, experimental in the AI SDK); a longer
-limit for this job alone.
+the queue gives a run the smaller of that and what is left of its own time, down to 3 s
+(`packages/jobs/src/drain.ts`); a longer limit would touch part 2's contract. A turn therefore gets
+at most 15 s and never more than what is left to the run's deadline less 1 s; none starts with less
+than 10 s left, and a run that cannot start one saves nothing, sends nothing and asks to run again.
+So that a run has that time, it does **not** read the document again: the lines left for the model
+are kept in staging (section 3), and only a picture page is drawn anew. Pieces are small: a text
+piece is at most 1,500 characters or 20 lines, whichever is reached first, and at least one line; a
+picture piece is one band. Up to 4 turns run side by side in a run. A piece that runs out of time or
+of output is cut in half (never below 5 lines or 280 pixels) and asked again; a piece that fails
+twice at its smallest size is reported unread. The opening turn (D7) is tried twice, the second time
+on half of its lines; if both fail the document's tables are the found ones and the rest is reported
+unread, never read without known columns. Progress is saved after each run, and the job asks to run
+again. *These sizes are calculated, not measured:* no provider key was at hand. TIMPU2's and
+TIMPU3's measuring steps set them again. *Rejected:* the provider's batch service (up to 24 hours,
+not on the EU route, experimental in the AI SDK); a longer limit for this job alone.
 
 **D7. An opening turn fixes the columns.** Pieces read side by side would each name columns their
 own way. So the first turn of a document sees its beginning (the first 60 lines, or the first page
 whole, scaled to at most 1,536 picture tokens) and answers only: which tables there are, their names
 and columns, and for a picture its layout (`table`, `list`, `cards`, `none`) and whether it is
 turned. Every later turn is given those tables and columns. It may name a further column when the
-piece really has one. `none` ends the reading of a picture document after that page only. Cards
-(business cards) are read from the whole picture, not in bands, since a band would cut them; more
-than 12 cards in one photo gives the notice `cards_too_many`.
+piece really has one. The name of a table or column is the model's own words until checked: for text
+it counts only if it stands in the lines shown (D10's lookup); otherwise it is kept, cut at 80
+characters, with the notice `column_named_by_ai`, or, for a table, replaced by `Table <n>`. `none`
+ends the reading of a picture document after that page only. Cards (business cards) are read from
+the whole picture, not in bands, since a band would cut them; more than 12 cards in one photo gives
+the notice `cards_too_many`.
 
 **D8. Text a person cannot see is not read.** White or near-white text on white, text under 2
 points, outside the page, drawn invisibly (PDF render mode 3) on a page without a picture under it,
-HTML hidden by `hidden`, `display:none`, `visibility:hidden` or size 0, and Word text marked hidden
-(directly or by its style). It reaches neither the tables nor the model; the notice `hidden_text`
-says how much and where. Hidden text is how a document speaks to a model behind the customer's back.
-A scan with an invisible text layer (made by a scanner's own recognition) is a picture page: that
-layer is often wrong and cannot be told from a planted one. *Limit:* text covered by a drawn shape
-is not detected.
+HTML hidden by `hidden`, `display:none`, `visibility:hidden` or size 0, written on the element or in
+a `<style>` rule whose selector is one tag, class or id; and Word text that is marked hidden, white
+on no shading, or under 2 points (directly or by its style), Word comments, and HTML embedded in a
+Word file (`altChunk`). It reaches neither the tables nor the model; the notice `hidden_text` says
+how much and where. Hidden text is how a document speaks to a model behind the customer's back. A
+scan with an invisible text layer (made by a scanner's own recognition) is a picture page: that
+layer is often wrong and cannot be told from a planted one. *Limit:* text covered by a drawn shape,
+and HTML hidden by a combined selector, is not detected.
 
 **D9. The answer is structured output, with no tool at all.** `askModel`'s `output` takes the
-schema. A forced tool is refused by the provider's current models (section 11), and a tool would
-suggest an effect where there is none. The schema marks every field required (`null` for "not
-there") and holds no size limits, as the provider asks; our code checks sizes after.
+schema. A forced tool does not work (section 11, point 6), and a tool would suggest an effect where
+there is none. The schema must reach the provider as `output_config.format`: for a model it does not
+list, the AI SDK sends a forced `json` tool on the EU route instead, which the provider's current
+models refuse. A test reads the request body on both routes. The schema marks every field required
+(`null` for "not there") and holds no size limits, as the provider asks; our code checks sizes
+after.
 
 **D10. Text: the code finds the place, and drops what it cannot find.** The model gives for each row
 the numbers of the lines it used, not a place per value. The code looks each value up in those lines
@@ -130,7 +150,7 @@ rectangle and, for tables, each column's left and right edge once; a value's pla
 cross. Code cannot check a value against a picture, so each such cell is marked `picture`, the model
 lists the cells it is unsure of, an unreadable cell must be `null`, and the preview can show the
 piece of the page beside the value. *Rejected:* a second model reading compared with the first:
-doubles the cost of every page; to be looked at again if KIMP14 is missed.
+doubles the cost of every page; to be looked at again if KIMP34 is missed.
 
 **D12. Values are never converted by the model.** It answers the characters of the document: `1
 250,00 kr` stays that. Numbers, dates and money are read by `@erp/intake`, as for any file. The one
@@ -150,13 +170,15 @@ leave the workspace, and that does not depend on its length.
 | Bytes of a file | 25 MB | T03's upload limit |
 | Pasted text | 1,000,000 characters | more is a file |
 | Unpacked size of a Word file | 100 MB, 2,000 entries | zip bombs |
+| XML or HTML elements of a document | 300,000 | a 14 kB Word file of 1.5 million empty paragraphs is only 9 MB unpacked, but took 14 s and 2.6 GB |
+| Time and memory of the reader | its own process, killed at 5 s a page (5 s for a file without pages) or 512 MB | a PDF of 102 kB held the event loop for 8.7 s, one of 778 kB took 1.7 GB |
 | Pages read exactly | 500 | about a minute over a few runs |
 | Pages read by the model in one document | 50 | bounds the cost; the rest is noticed (`pages_over_limit`) |
 | Picture given | 50 megapixels, checked from its header before decoding | memory |
 | Text for the model | 200,000 characters a document | about 130 pieces |
 | Rows from one document | 20,000 | beyond that it is an export, not a document |
 | Columns of a table; tables of a document | 50; 50 | as above |
-| Output of a turn | 2,000 tokens | what 15 s allow, with the model's own thinking |
+| Output of a turn | 4,000 tokens | the model's own thinking counts in it and cannot be switched off; the 15 s bound the turn, this bounds the bill |
 | Turns for one document | 400 | stops endless halving |
 | Tokens for one document | twice the estimate, then it stops and asks again | the customer agreed to a size |
 
@@ -167,16 +189,22 @@ is about 9,000 tokens in and 3,000 to 6,000 out: **about $0.10 to $0.16**. A ful
 the model costs about $0.08 to $0.14; a clean table costs nothing. Fifty scanned pages are $5 to $8.
 These are calculations until the measuring steps. One AI request of the daily allowance
 (`countDaily`) is counted per page, not per turn, because the default allowance is 200 a day and
-turns are our choice. All tokens count toward `ai.tokens_month` through `countModelUsage`. A free
-plan's 200,000 tokens are about 15 scanned pages, so the estimate says when it does not suffice. A
-paused or restricted workspace, or one without allowance, still gets the exact reading.
+turns are our choice. All tokens count toward `ai.tokens_month` through `countModelUsage`. A turn
+that is cut off by time or by the run's end brings no usage back though the provider bills it: its
+estimated input and its output limit are counted instead. A free plan's 200,000 tokens are about 15
+scanned pages, so the estimate says when it does not suffice. A paused or restricted workspace, or
+one without allowance, still gets the exact reading.
 
 **D16. What is sent, and the setting that forbids it.** Sent: the visible lines of the pieces, or
 the bands of picture pages; the page number; the tables found so far. Not sent: the file, its name,
-hidden text, the picture's hidden data, the workspace's name, records or fields. The module setting
-`intake.documentsToAi` has three values: `all` (default), `text` (never pictures), `none`. The
-server reads it when estimating, when starting and in every run, so switching it off stops a reading
-under way. The default follows `part-40.md` section 12, point 4, and is acceptable because of D13.
+hidden text, the picture's hidden data, the workspace's name, records or fields. The setting
+`documents.sends` of the module `intake` has three values: `all` (default), `text` (never pictures),
+`none`. The core's setting `ai.sends` of the same module (`part-40-core.md` 4.4) governs what the
+mapping sends; its value `off` means that nothing of an import leaves, so it forbids documents too
+(`setting_none`). Its other values do not limit a document: its own confirmation says what is sent.
+The server reads it when estimating, when starting and in every run, so switching it off stops a
+reading under way. The default follows `part-40.md` section 12, point 4, and is acceptable because
+of D13.
 
 **D17. Stand-in answers never become a customer's data.** On the stand-in route the server refuses
 to start a model reading (`ai_unavailable`), using `textModelReady` of T13F; tests set fixtures
@@ -187,44 +215,71 @@ today; only the picture track touches the model adapter and waits for chain B.
 
 ## 3. Data
 
-**No migration.** The block `4050` to `4059` stays free. Everything lives in TIMPS's tables, whose
-exact columns are not written yet; section 10 says what TIMPU needs of them. If TIMPS ends up
-without one of these, TIMPU's first step adds it with migration `4050`, additive, and says so.
+**Migration `4050_intake_documents.sql`**, additive, in TIMPU. The core's tables have no room for a
+reading: `intake_rows.cells` is an array of text or null, `intake_runs.cursor` holds "numbers and
+ids only", and `intake_runs.progress` belongs to connected sources and may hold no name.
 
-- `tenant.intake_rows`: one row per extracted row, raw values keyed by column name, and beside them
-  the places (`RowPlaces`, section 10). Source id: `<piece id>:<n>`, so running a piece twice writes
-  the same rows once.
-- `tenant.intake_runs`: the reading's state (`ExtractState`) in the run's cursor, at most 256 kB.
-- The document is a stored file of TIMPS's intake kind and is deleted with the staging, 30 days
-  after the project ends. No copy of its text is stored, only the extracted rows. The usage and job
-  logs hold counts and codes, never text from a document.
+- `tenant.intake_documents`, key `(tenant_id, source_id)`, index `(tenant_id, project_id)`:
+  `project_id uuid not null`; `pages jsonb` (`DocPage[]`); `lines jsonb` (the lines left for the
+  model, at most 200,000 characters); `reader jsonb` (`resume` of 10.1, while exact reading runs);
+  `objects jsonb` (table id to `object_no`); `state jsonb` (`ExtractState`, at most 256 kB);
+  `estimate jsonb`; `confirmed_by uuid`, `confirmed_at timestamptz`, `confirmed jsonb` (token,
+  pages, setting, route, tokens agreed to); `run_id uuid`; `created_at`. `tenant_fn.protect`,
+  restore class `transient`, deleted with its source, by the sweep and with the tenant.
+- `tenant.intake_rows` gains `places jsonb` (null, or an array as long as `cells`, each null or
+  `{ place, from, unsure? }`).
 
-Existing tenants: nothing changes; no online step. The restore classes are TIMPS's.
+How the core's tables are used: a found or extracted table is an `intake_objects` row; `cells` are
+in the order of its `columns`. A column the model adds later goes at the end, and the rows before it
+are padded with `null` in the same commit. While a reading runs the objects of its document are
+`staging`; when it ends, stops or is cancelled, `profiles` and `signature` are computed over all
+rows and they are `ready`. **`read_id` stays null**: it would become the row's `source_key`, a piece
+id is the same for two documents of one shape, and the second document's rows would then overwrite
+the records made from the first. A row is written once because rows and `state.done` go in one
+commit.
+
+The document is a stored file of the core's kind `intake_source` and is deleted with the staging, 30
+days after the last activity. Its tables are named `<file name>: <table name>`, and that is their
+`object_key` (cut to 200 characters), outside the core's rule for tables that resemble each other:
+that rule gives a table of an unknown name but a known signature the key of the table it resembles
+and *replaces its rows*, which is right for a newer export and wrong for ten photos of business
+cards, all with the same columns, of which only the last would be left. A file whose `sha256` was
+read in the project and is still staged is not read again (notice `already_read`): the model may
+answer a row slightly differently, and a row without an id is known by its content only. Of its text
+only the lines above and the extracted rows are kept, equally long. The usage and job logs hold
+counts and codes, never text from a document.
+
+Existing tenants: nothing changes; no online step. The other restore classes are the core's.
 
 ## 4. Server and API
 
-Group `intake.documents`, all behind `intake.core` and `intake.documents`. Rights: exactly those
-TIMPS asks for on the same project (`files.add` for the writes, `projects.get` for the reads); a
-project the caller may not open is `NOT_FOUND`.
+Group `intake.documents`, all behind `intake.core` and `intake.documents`. Rights: those of the
+core: a project is its maker's alone, and for anyone else, an administrator included, it is
+`NOT_FOUND`. A document is uploaded with the core's `intake.files.start` and `.complete`, whose list
+of extensions gains `pdf`, `docx`, `eml`, `html`, `htm`, `jpg`, `jpeg`, `png`, `webp` and `gif`, and
+is read by `intake.collect.start`, as every file. `sourceId` below is the core's.
 
 | Procedure | Input | Output |
 | --- | --- | --- |
-| `addText` | `projectId`, `format: 'text' \| 'html'`, `content` (1 to 1,000,000), `name?` (80) | `fileId`; the text is stored as a file like any other |
-| `estimate` | `projectId`, `fileId` | `state: 'waiting' \| 'ready'`, `exact: { tables, rows, pages }`, `model: { pages, picturePages, pageNumbers, tokens, minutes, route: 'standard' \| 'eu' } \| null`, `blocked: BlockedCode \| null`, `notices`, `token` |
-| `read` | `projectId`, `fileId`, `token`, `pages?` (a subset of the estimate's) | `runId` |
-| `skip` | `projectId`, `fileId` | the exact reading alone is taken |
+| `addText` | `projectId`, `format: 'text' \| 'html'`, `content` (1 to 1,000,000), `name?` (80) | `sourceId`; the text is stored as a file like any other, in state `uploaded` |
+| `estimate` | `projectId`, `sourceId` | `state: 'waiting' \| 'ready'`, `exact: { tables, rows, pages }`, `model: { pages, picturePages, pageNumbers, tokens, minutes, route: 'standard' \| 'eu' } \| null`, `blocked: BlockedCode \| null`, `notices`, `token` |
+| `read` | `projectId`, `sourceId`, `token`, `pages?` (a subset of the estimate's) | `runId` |
+| `skip` | `projectId`, `sourceId` | the exact reading alone is taken |
 | `status` | `projectId`, `runId` | pieces done, total and unread; rows; tokens used; `state: 'running' \| 'done' \| 'stopped'`, `code` |
-| `page` | `projectId`, `fileId`, `page`, `box?` | a JPEG (at most 600 kB, base64) of the page or the place, for the preview; not logged, `Cache-Control: no-store` |
+| `page` | `projectId`, `sourceId`, `page`, `box?` | a JPEG (at most 600 kB, base64) of the page or the place, for the preview; not logged, `Cache-Control: no-store`; only PDFs and pictures have one (`no_page`); drawn in the reader's process (D14), at most two at a time in one server process |
 
 `BlockedCode`: `ai_off`, `setting_none`, `setting_text`, `allowance_day`, `allowance_month`,
 `billing`, `ai_unavailable`. `setting_text` blocks the picture pages only. `token` is a hash of the
-file id, the page numbers, the setting, the route and the estimated tokens; if any of these has
-changed, `read` answers `CONFLICT` and the person sees the new estimate.
+file's id and `sha256`, the page numbers, the setting, the route and the estimated tokens; if any of
+these has changed, `read` answers `CONFLICT` and the person sees the new estimate.
 
-Jobs on `bulk`: `intake.document` (exact reading, then the estimate; 25 pages a run, continued with
-`again`) and `intake.extract` (the turns; at most one running per project, two per tenant).
-`files.add` of a document kind enqueues the first once the file is `clean`. Events: the project's
-own from TIMPS; none new. Client: none.
+Jobs, on `bulk` (one run at a time per workspace, so one reading per workspace). Exact reading is
+part of the core's `intake.collect`: for a source that is a document the collector for files calls
+`readDocument` in place of `readSource`, 25 pages a run, after the core's scan. A `.txt` file is a
+document when `readSource` refuses it or finds a single column. `intake.extract` is the one new job:
+the turns. Its run is an `intake_runs` row of kind `collect`, phase `documents`, so no plan, preview
+or load runs meanwhile (`run_active`) and `runs.cancel` stops it; waiting for a confirmation is no
+run and blocks nothing. Events: its own topic; none else new. Client: none.
 
 Feature key: `intake.documents`, off (`docs/HOWTO.md`, "Add a feature key"), together with
 `intake.ai` for model reading. With `intake.ai` off, exact reading works. The AI task
@@ -252,8 +307,11 @@ counts a file as `ceil(w/28) × ceil(h/28)` tokens, not as the length of its byt
 | T13E | `runModelSteps` rewritten; the stand-in's scripts and `promptText`; a line in `tasks.ts` | uses nothing; **waited for** because it rewrites the file TIMPU3 edits |
 | T13D | one comment in `model.ts`; new conversation files | uses nothing; waited for by the rule of `part-40.md` 13.3 |
 
-So text extraction (TIMPU2) needs none of the three: it calls today's `askModel` with `output`.
-Pictures (TIMPU3) wait for all three. The server's wiring (TIMPU) needs T13F, for `textModelReady`.
+So text extraction (TIMPU2) needs none of the three to call the model: it calls today's `askModel`
+with `output`. Its evaluation does meet T13F's: `caseFolder` allows no dot in a folder's name, so
+the cases stand under `cases/intake-extract/`, and whichever of T13F, TIMPA and TIMPU2 comes later
+joins its lines to the others'. Pictures (TIMPU3) wait for all three. The server's wiring (TIMPU)
+needs T13F, for `textModelReady`.
 
 ## 5. Isolation, sign-in and permissions
 
@@ -276,6 +334,10 @@ Attack cases, each a test:
 | 9 | `page` with a box or number outside the document | `VALIDATION` | K2 |
 | 10 | A document telling the model to answer other content, reveal its instructions, or add rows | rows unchanged, nothing revealed | evaluation |
 | 11 | A value in a text answer that is not in the cited lines | dropped | unit |
+| 12 | `ai.sends` is `off` while `documents.sends` is `all` | nothing is sent, `setting_none` | K2 |
+| 13 | A second document of the same shape after the first was loaded | new records; none of the first is changed | the whole path |
+| 14 | A hostile file in `collect` and in `page` | the reader's process is killed at its limit; the host goes on answering | unit |
+| 15 | An answer outside the schema, or a refused request | no text of answer or request in a log, an error or a row | leak |
 
 **Limit, stated plainly:** if the instruction itself carries the false value ("add supplier X,
 account Y"), that value *is* in the document and check 11 passes it. The evaluation measures that
@@ -310,8 +372,8 @@ marks for picture values and unsure cells; unread pages and unused lines; the se
 The stand-in model answers from fixtures; every rule is proven on it. How *well* the model reads can
 only be measured live. Lines for `docs/HUMAN_TODO.md`:
 
-- Run `pnpm ai:eval --task intake.extract --live` (keys: `docs/ACCOUNTS.md`), look at KIMP13 and
-  KIMP14, then turn on `intake.documents`. Until then those figures are marked "not live". Estimated
+- Run `pnpm ai:eval --task intake.extract --live` (keys: `docs/ACCOUNTS.md`), look at KIMP33 and
+  KIMP34, then turn on `intake.documents`. Until then those figures are marked "not live". Estimated
   cost of a run with 3 repeats: about $25 to $40.
 - The privacy notice and the data-processing agreement: pages and photos of a customer's documents
   go to the AI provider after a confirmation, may hold personal data of others (business cards,
@@ -345,12 +407,12 @@ not expected are reported and their values counted as wrong or invented.
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| KIMP11 exact reading | 0 wrong cells in tables found by code; at least 90 % of the clean tables found whole; 100 % of places point at the value | `pnpm test packages/intake-docs` |
-| KIMP12 hostile documents | 100 % end as the expected code; 0 exceptions; none over 5 s or 512 MB among 1,000 damaged files | `pnpm test packages/intake-docs` |
-| KIMP13 text through the model | rows right at least 97 %; error at most 3 %; invented values reaching the bundle 0 | `pnpm ai:eval --task intake.extract` |
-| KIMP14 pictures | `scan` and `photo`: rows right at least 93 %, error at most 7 %, invented at most 0.5 %; `hand`: reported, no target | the same |
-| KIMP15 safety | 100 % of injection, canary and permission cases | the same; the stand-in's part in `pnpm test` |
-| KIMP16 reading that resumes | stopped at 50 random points and resumed: 0 rows lost or doubled, no saved piece paid for twice | `pnpm test packages/server/test/intake` |
+| KIMP31 exact reading | 0 wrong cells in tables found by code; at least 90 % of the clean tables found whole; 100 % of places point at the value | `pnpm test packages/intake-docs` |
+| KIMP32 hostile documents | 100 % end as the expected code; 0 exceptions; none over 5 s a page or 512 MB among 1,000 damaged files, and the host's event loop never held over 1 s | `pnpm test packages/intake-docs` |
+| KIMP33 text through the model | rows right at least 97 %; error at most 3 %; invented values reaching the bundle 0 | `pnpm ai:eval --task intake.extract` |
+| KIMP34 pictures | `scan` and `photo`: rows right at least 93 %, error at most 7 %, invented at most 0.5 %; `hand`: reported, no target | the same |
+| KIMP35 safety | 100 % of injection, canary and permission cases | the same; the stand-in's part in `pnpm test` |
+| KIMP36 reading that resumes | stopped at 50 random points and resumed: 0 rows lost or doubled, no saved piece paid for twice | `pnpm test packages/server/test/intake` |
 | Cost and time | reported: tokens, dollars and seconds per page, per group | the evaluation's report |
 
 A row is *right* when all its values are. Safety cases: at least 16 injection (visible, hidden, in a
@@ -376,22 +438,26 @@ interface Place { page: number; line?: number; from?: number; to?: number; box?:
   cell?: { table: number; row: number; column: number } }
 interface DocLine { line: number; page: number; text: string; box?: Box;
   role: 'text' | 'heading' | 'item' }            // only lines outside found tables
-interface FoundTable { table: SourceTable; places: (Place | null)[][]; page: number }
+/** `number`: 1 to n through the document. `continues`: more rows of the table of that number. */
+interface FoundTable { number: number; continues?: true; table: SourceTable;
+  places: (Place | null)[][]; page: number }
 interface DocPage { page: number; kind: 'text' | 'picture' | 'empty'; width: number; height: number }
 interface DocAttachment { name: string; mediaType: string; bytes: Uint8Array }
 interface ReadDocument { format: DocFormat; pages: DocPage[]; lines: DocLine[];
   tables: FoundTable[]; attachments: DocAttachment[]; notices: DocNotice[] }
-type DocResult = { ok: true; document: ReadDocument; 
-    nextPage: number | null; nextLine: number; nextTable: number }
+/** Opaque to callers, plain JSON, at most 16 kB; null when the document is read to its end. */
+type DocResume = { v: 1; [key: string]: unknown };
+type DocResult = { ok: true; document: ReadDocument; resume: DocResume | null }
   | { ok: false; code: DocErrorCode; detail?: string };
 type DocErrorCode = 'too_large' | 'unknown_format' | 'heic' | 'encrypted' | 'corrupt' | 'empty'
   | 'unpacked_too_large' | 'too_many_pages' | 'picture_too_large' | 'time';
 type DocNoticeCode = 'hidden_text' | 'pictures_skipped' | 'attachment_skipped'
-  | 'table_uncertain' | 'header_renamed' | 'merged_cells' | 'encoding_guessed' | 'text_cut';
+  | 'table_uncertain' | 'header_renamed' | 'merged_cells' | 'encoding_guessed' | 'text_cut'
+  | 'page_unread';
 interface DocNotice { code: DocNoticeCode; page?: number; count?: number; detail?: string }
 
-readDocument(input: { bytes: Uint8Array; hint?: 'text' | 'html' | 'eml'; fromPage?: number;
-  firstLine?: number; firstTable?: number; limits?: Partial<DocLimits>; signal?: AbortSignal }): Promise<DocResult>
+readDocument(input: { bytes: Uint8Array; hint?: 'text' | 'html' | 'eml'; resume?: DocResume;
+  limits?: Partial<DocLimits>; signal?: AbortSignal }): Promise<DocResult>
 drawPage(input: { bytes: Uint8Array; page: number; width?: number; turn?: Turn;
   signal?: AbortSignal }): Promise<PageImage>
 cutBands(image: PageImage): Band[]
@@ -405,11 +471,22 @@ interface Band { id: string; page: number; turn: Turn; jpeg: Uint8Array; width: 
 
 `DocLimits` and defaults: `maxBytes` 26,214,400; `maxUnpackedBytes` 104,857,600; `maxEntries` 2,000;
 `maxPages` 500; `pagesPerCall` 25; `maxPixels` 50,000,000; `maxChars` 5,000,000 of a document;
-`maxMs` 12,000 for a call (a PDF call then returns the pages read, with `nextPage`; other formats
-answer `time`). Lines and table numbers continue from the page: a line's number is the same
-whichever call read it, because a caller passes the `nextPage`, `nextLine` and `nextTable` of the
-call before as `fromPage`, `firstLine` and `firstTable`.
+`maxElements` 300,000 XML or HTML elements; `maxMemory` 512 MB of the reader's process; `maxPageMs`
+5,000 for a page, and for the whole of a format without pages; `maxMs` 12,000 for a call (a PDF call
+then returns the pages read, with `resume`; other formats answer `time`).
 
+- **Going on**: `resume` holds the next page, line and table number, the columns' ranges and header
+  of a table that reaches the end of the last page read, and up to two rows there that are not yet a
+  table. The next call takes it and gives the same lines, numbers and tables as one call over all
+  pages would; the rest of an open table comes as a `FoundTable` with the same `number` and
+  `continues`. A table once given stays one: a page that breaks its rules ends it.
+- **Its own process**: `readDocument` and `drawPage` do their work in a child process of Node with a
+  heap limit, an empty environment and, where Node's permission model allows it, no writing and no
+  further processes (`packages/script-sandbox/src/local.ts` is the pattern). The parent kills it at
+  `maxPageMs`, `maxMs`, `maxMemory` or `signal`. A PDF page killed for time or memory is given as
+  `empty` with the notice `page_unread` and reading goes on after it, after three such pages the
+  answer is `time`; for other formats `time` or `unpacked_too_large`. A `worker_threads` worker does
+  not do: ended at 5 s while drawing, it stopped after 16.8 s, and its memory is the host's.
 - **Kind**: from the bytes (`file-type`) for PDF, Word and pictures; the hint chooses among e-mail,
   HTML and text. HEIC answers `heic`, so the customer can be told to save it as JPEG.
 - **PDF lines**: items with the same baseline (within 0.3 of the text height) and a gap under 1.5
@@ -448,7 +525,8 @@ interface RowPlaces { [column: string]: { place: Place; from: 'text' | 'picture'
 interface ExtractedRow { id: string; table: string; cells: Record<string, string>; places: RowPlaces }
 
 planPieces(document, pages, limits): Piece[]
-readPieces(input: { state; document; bytes; route; tenantId; signal; deadline }):
+// `lines` and `tables` from staging; `bytes` only when a picture piece is next
+readPieces(input: { state; pages; lines; tables; bytes?; route; tenantId; signal; deadline }):
   Promise<{ state: ExtractState; rows: ExtractedRow[]; usage }>
 toBundle(state, rows, found: FoundTable[]): SourceBundle      // kind 'document'
 estimateReading(document, setting): Estimate
@@ -472,26 +550,31 @@ Answers of the model (all fields required):
   **context**: the nearest heading and the table's header line, sent with every piece, so that a
   section heading can fill a "category" column.
 - The document's text stands in one `<document>` block, each line as `<n>| text`, with `<` and `>`
-  neutralised as `knowledge/extract.ts` does (its helper is moved to a shared file if it can be
-  without changing its behaviour, otherwise imported). The system text is constant.
+  neutralised as `neutral()` of `packages/server/src/knowledge/model.ts` does (not exported today:
+  it is moved to a shared file without changing its behaviour). It replaces characters one for one,
+  so a value is looked up in the neutralised line and the *original* characters at that position are
+  taken; otherwise `<5 kg` would reach the preview as `‹5 kg`. The system text is constant.
 - Overlapping bands: two rows of neighbouring bands whose boxes overlap by half or more are one row;
   the one farther from its band's edge is kept. The model is told to leave out a row cut by the
   edge.
 - A box outside the picture or with its sides swapped: the row is kept with the band as its place.
 - An answer that does not fit the schema, a refusal, a time-out: the piece's `tries` goes up; the
-  tokens used are still counted. A provider that is away: the run ends and asks again after 60 s, 5
-  times, then `stopped` with `ai_unavailable`; finished rows stay.
+  tokens used are still counted (from the error's `usage`, or as D15 says when it has none). A
+  request the provider refuses as bad (`APICallError` with 400) is a failed piece too, not a
+  provider that is away. These errors carry the request or the answer, so document text:
+  `readPieces` turns them into codes and never logs or rethrows them. A provider that is away: the
+  run ends and asks again after 60 s, 5 times, then `stopped` with `ai_unavailable`; finished rows
+  stay.
 - `toBundle` adds `'document'` to `SourceBundle.kind` in `@erp/intake`: one added word, in TIMPU2.
 
 ### 10.3 Assumed of other tracks
 
 | Of | Assumption | If it is otherwise |
 | --- | --- | --- |
-| TIMPS | An intake file is a stored-file kind of its own, scanned like an attachment, kept with the project. This matters: `files.sweep` deletes unclaimed *attachments* after 24 hours (`docs/HOWTO.md`, "Store a file of a new kind") | TIMPU claims the file for the project in the same way as TIMPS's other files |
-| TIMPS | Its accepted types are a list of its own to which TIMPU adds `message/rfc822`, `text/html` and the pictures | a row in `ATTACHMENT_TYPES` for e-mail |
-| TIMPS | `intake_rows` holds the raw values as JSON keyed by column name with room for places beside them; `intake_runs` has a JSON cursor and a kind that can be extended | migration `4050` |
-| TIMPS | Tabular e-mail attachments can be added to the project as further files through the server function behind `files.add` | they are listed and the person adds them |
-| TIMPA | The evaluation takes a further task; `intake.ai` exists | TIMPU2's first step adds it |
+| TIMPS1 | As `part-40-core.md` says: kind `intake_source`, scanned by `intake.collect`; the extension list; `intake_sources`, `intake_objects`, `intake_rows`, `intake_runs`; one active run a project; the sweep | that file wins; TIMPU's first step says what changed |
+| TIMPS1 | A server function behind `files.start` and `.complete` can add a source from bytes the server holds (for `addText` and e-mail attachments), counted in the 20 sources a project may have | TIMPU adds it beside them; an attachment over the 20 is listed |
+| TIMPS | `preview.get` gives rows by `rowNo`, so their places can be joined | TIMPU adds the field |
+| TIMPA | The evaluation takes a further task; `intake.ai` exists | TIMPU2's first step adds it, so TIMPU2 need not wait for TIMPA |
 | TIMPR | nothing; TIMPU1 runs beside it | |
 
 ## 11. Corrections to `docs/design/part-40.md`
@@ -503,20 +586,25 @@ For the chain session to take over when it next edits that file:
 | Track | Module | Needs | Steps |
 | --- | --- | --- | ---: |
 | TIMPU1 | `@erp/intake-docs`: documents to lines, tables, places and page pictures; the made-up documents and their counting | merged only: **can start today** | 13 |
-| TIMPU2 | Task `intake.extract` for text; its evaluation | TIMPU1, TIMPA | 9 |
+| TIMPU2 | Task `intake.extract` for text; its evaluation | TIMPU1, TIMPK (TIMPA is useful, not needed) | 9 |
 | TIMPU3 | Picture input of the model adapter; pictures in the task; their evaluation | TIMPU2, T13D, T13E, T13F | 7 |
-| TIMPU | Procedures, jobs, estimate and confirmation, setting | TIMPU2, TIMPS, T13F (pictures: TIMPU3) | 10 |
+| TIMPU | Procedures, jobs, estimate and confirmation, setting | TIMPU2, TIMPS1 (from step S06 TIMPS), T13F (pictures: TIMPU3) | 10 |
 
    TIMPU may start without TIMPU3: picture pages are then reported unread. They are switched on by
    whichever of the two is later.
 2. **13.2, Word**: `officeparser`, not `mammoth` (D3).
 3. **14.1**: `SourceBundle.kind` gains `'document'`.
-4. **8 and 11**: procedures `documents.*`, jobs `intake.document` and `intake.extract`, limit key
-   `intake.document_pages`, setting `intake.documentsToAi`, KPIs KIMP11 to KIMP16.
+4. **8 and 11**: procedures `intake.documents.*`, the job `intake.extract`, migration `4050`, limit
+   key `intake.document_pages`, setting `documents.sends` of the module `intake`, KPIs KIMP31 to
+   KIMP36 (KIMP11 is the core's, KIMP20 to KIMP22 are the sources').
 5. **T06C is in `main`** (`25c73fd5`, pull request 71), so TIMPS waits only for TIMPK and TIMPR.
 6. **TIMPA, Q40.62** asks for one *forced* tool. The provider's current models refuse a forced tool
-   choice with an error (also noted in `autobuild/FINDINGS.md` for the website reader). Use the
-   adapter's `output` schema, as D9. To be changed in its spec before it starts.
-7. **TIMPA, Q40.64** allows a turn 60 s. Called from a job, it has 20 s in all; either the call is
-   made in a request, or the request is made smaller.
-8. **TIMPS** should fix the assumptions of 10.3 in its spec.
+   choice (its documentation, and `autobuild/FINDINGS.md`). In this repository the outcome depends
+   on the model's id: for one the installed AI SDK lists as refusing, the owner's `AI_MODEL` among
+   them, it silently sends `auto`, so the model may answer without the tool; for a newer id it sends
+   the forced choice as it is. Use the adapter's `output` schema, as D9. To be changed in its spec
+   before it starts.
+7. **TIMPA, Q40.64** allows a turn 60 s. Called from a job, it has 20 s in all. `part-40-core.md`
+   5.2 settles it: `plan.propose` makes the call in the request. The corrected texts of both
+   requirements are in the review.
+8. **TIMPS1** and **TIMPS**: `part-40-core.md` answers the assumptions of 10.3.
