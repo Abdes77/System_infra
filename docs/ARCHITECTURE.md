@@ -41,6 +41,7 @@ db            -> (none)
 i18n          -> (none)            ui -> i18n
 money         -> (none)
 tax           -> (none)
+country-packs -> money, tax
 stock         -> (none)
 einvoice      -> (none)
 workflow      -> (none)
@@ -104,6 +105,10 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/tax` imports nothing and has no dependency; `server`, `blocks`, `runtime` and `builder` may
   import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T15T); no package
   imports it yet (tracks T15K and T15I are the first).
+- `packages/country-packs` imports only `@erp/money` and `@erp/tax`; `server`, `blocks`, `runtime` and
+  `builder` may import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T14C); its
+  data files are JSON (the form `with { type: 'json' }`, no fallback to `.ts` files was needed); no package
+  imports it yet (track T14K is the first).
 - `packages/einvoice` imports nothing and has no dependency; only `server` may import it; it is server-only,
   so, like `egress`, `apps/client` and `apps/admin` may not (`serverOnly` in `.dependency-cruiser.cjs`,
   track T15X); no package imports it yet (track T15S is the first).
@@ -1265,6 +1270,113 @@ typed gets a `RangeError` (a programming error), never a figure.
   V_end − V_start` per key, quantity 0 implies value 0, and that a reversal returns quantity and value
   of every key to what they were before the move; `test/imports.test.ts` pins that `src` imports only
   its own files. `pnpm test packages/stock` runs all of it.
+
+## 6f. Country packs (track T14C)
+
+The design is `docs/design/part-14.md`, section "Country packs re-cut" (P1 to P5, the format, the registry,
+the lookups and the tax-report arithmetic). A country pack is the data one country's accounting and invoicing
+need (starter chart of accounts, tax codes with dated rates, tax returns, invoice legal mentions and numbering,
+e-invoice formats, exports, fiscal-year, date, number and currency defaults). Packs are reviewed data that
+ship with the code and change by a commit with its tests, never from the database; the tax regimes they
+choose (`eu_vat`, `us_sales_tax`) are code in `@erp/tax`. There is no fallback pack: a country without a pack
+answers `no_pack`. The package is not used by the app yet and holds no real country (T14S adds Sweden and the
+EU layer, T14U the United States, T14K the tenant side). `packages/country-packs` (`@erp/country-packs`) is
+pure and browser-safe (no clock, no random number, no I/O, no Node module), has `"sideEffects": false`, two
+entries (`exports` has `"."`, file `src/index.ts`, and `"./testing"`, file `src/testing.ts`) and the workspace
+dependencies `@erp/money` and `@erp/tax` only. What it answers is deeply frozen data. Money is whole minor
+units. `src/index.ts` exports by name, never `export *`, 35 values and 38 types; plain `node` loads the
+sources by type stripping, so only erasable TypeScript is used.
+
+- `format.ts`: `PACK_FORMAT` (`1`) and the types of design P3: `CountryPack`, `TaxSection`, `PackTaxCode`,
+  `DatedRate`, `NexusRule`, `ChartSection`, `ReportDef`, `BoxDef`, `FigureSelector`, `InvoiceSection`,
+  `Condition`, `PackFacts`, and two types of this track, `LayerTaxSection` and `LayerPack` (a layer carries
+  only what it can merge into a country pack: its tax section holds the regime, `foreign`, optional codes,
+  exemptions and tax classes, and its codes are rated like a `pack`-engine pack's), and `ForeignRates`.
+  `CountryPack.kind` stays `'country' | 'layer'`; a resolved country pack is always `kind: 'country'`. Types
+  only, besides `PACK_FORMAT`.
+- `vocabulary.ts`: the closed lists a pack may use, each frozen and typed `as const`: `ACCOUNT_KINDS`,
+  `REPORT_LINE_KEYS` (the report lines of part 18 4.1), `REPORT_LINE_KINDS` (the account kinds each report
+  line accepts: a default of this track, narrower than part 18 states, in `docs/DECISIONS.md`),
+  `RATE_CLASSES` (kept equal to `RateClass` of `@erp/tax` by a compile-time assertion), `ACCOUNT_ROLE_KEYS`
+  (the account roles of part 18 4.1), `VAT_ROLES`, `PURCHASE_KINDS` (the six kinds of part 17 D16 and D24),
+  `REGIMES` (`eu_vat`, `us_sales_tax`), `ENGINES` (`pack`, `provider`), `PROVIDERS` (`stripe_tax`),
+  `EINVOICE_FORMATS` (`peppol-bis-billing-3`), `EXPORT_FORMATS` (`sie4`), `NUMBER_TOKENS` (`{ENTITY}`, `{FY}`,
+  `{FYY}`, `{YYYY}`, `{YY}`, `{MM}`, `{seq:n}`), `FACT_KEYS` (the keys of `PackFacts`), `TAX_REASONS` (the
+  reasons of `DetermineResult`, kept equal to it by a compile-time assertion, so a typo in a
+  `{ fact: 'reasons', has }` condition is caught) and `US_REGIONS` (the 50 states, `DC` and `PR` with English
+  names, read from `data/us-regions.json`, sorted by code); and the types `AccountKind`, `ReportLineKey`,
+  `AccountRoleKey`, `VatRole`, `PurchaseKind`, `Regime`, `Engine`, `Provider`, `EinvoiceFormat`,
+  `ExportFormat`, `NumberToken`, `FactKey`, `TaxReason` and `UsRegion`.
+- `validate.ts`: `validatePack(data: unknown): PackIssue[]` (`{ path, code }`, in check order) and
+  `PACK_ISSUE_CODES`, the frozen list of the 34 codes of design P3 "Validation" (`format`, `id_shape`,
+  `rate`, `rate_order`, `role_unmapped`, `box_cycle`, `not_plain_data` and the rest), with the types
+  `PackIssue` and `PackIssueCode`. It has no dependency, never throws and never changes its input: it reads
+  each member once through its property descriptor and walks that plain copy, so a proxy or a getter cannot
+  answer twice. Rules beyond P3's table: `exemption_required` and `unknown_exemption` apply under `eu_vat`
+  only (the VATEX list is EU law); data nested deeper than 64 levels is `not_plain_data`; a text holding a
+  lone surrogate is `format`; a `-0` threshold is zero. The full list of settled details is the doc comment of
+  `validatePack` and `autobuild/reports/T14CS03.md`.
+- `conditions.ts`: the shape check of a `Condition` for the validator, and `evaluateCondition(cond, facts)`:
+  `all` of `[]` is true, `any` of `[]` false, `{ fact, has }` is list membership and `{ fact, eq }` is `===`
+  (a value of the wrong type is unequal). It throws `TypeError` for a condition that is none of the six
+  shapes, an object with members beyond a shape, an operand that is not a list or condition, a hole in a
+  list, a fact outside `FACT_KEYS` and nesting deeper than 10.
+- `registry.ts`: `PACKS` (the packs the platform ships, one line per pack, empty of content in this track),
+  `createRegistry(packs)`, `packFor(country)`, `resolvePack(id)`, `listPacks()`, `PackRegistryError` and the
+  types `PackRegistry`, `PackAnswer` and `RegistryIssue`. `packFor` answers `{ ok: true, pack }` or `{ ok:
+  false, reason: 'no_country' | 'no_pack' }` (`no_country` for a missing or malformed country, `no_pack` for
+  a country without a pack; never a layer, never a fallback). `createRegistry` copies its input, refuses it
+  with one `PackRegistryError` (its `issues` frozen, the message naming the count and the first issue) at the
+  first stage that finds an issue: every input through `validatePack` (an input that cannot be cloned or
+  whose `id` cannot be read is `not_plain_data`); then duplicate ids, an unknown or cyclic layer, two packs
+  for one country, `tax.foreign` in a country pack, and a layer of another regime than the pack's; then every
+  resolved pack through `validatePack` again, where a reference to a code of a layer is known. The standalone
+  `packFor`, `resolvePack` and `listPacks` use the registry of `PACKS`, created on first use. Every call
+  answers the same deeply frozen objects.
+- `resolve.ts`: the layer merge (internal to the registry, not exported from the package). The pack's own
+  values win; codes merge by `code`, exemptions and tax classes by `id`, reports by `id`, legal mentions by
+  `id`, `foreign` by country and rate class; merged members come after the pack's own, in its order; sources
+  are concatenated. Only a country pack drops a `foreign` entry for its own country (`countries[0]`) and
+  keeps no empty `foreign`; a layer without its own `tax` or `invoice` collects those of its layers.
+- `lookups.ts`: `taxCodesOn(pack, day, appliesTo?)` (the codes valid on `day` as `PackTaxCodeInfo`, with
+  `id` `<packId>:<code>`, `packId`, `packVersion`, `purchaseKind` and `providerRated`; under the `provider`
+  engine every code is kept with rate `'0'` and `providerRated: true`; `TypeError` for an `appliesTo` other
+  than `sales`, `purchases` or `undefined`), `findTaxCode(pack, day)` (the `find` of `determineTax`: the
+  pack's own codes by category or by rate class of category `S`; for another country of the layer a code
+  `OSS_<CC>_<ABBR>` synthesized from `foreign`, category `S`, with `ABBR` `STD`, `RED`, `RED2`, `SRED`,
+  `PARK`, `ZERO` or `NONE`, for example `OSS_DE_STD`: design P4 names `OSS_<CC>_<RATECLASS>`, shortened so
+  that every code fits 12 characters; only for a country of `^[A-Z]{2}$`), `rateOn(code, day)` (the rate
+  text of the last entry on or before `day`, or `null`), `legalMentions(pack, facts)` (the mentions whose
+  condition holds, in pack order), `nexusRule(pack, region, day)` and `form1099Threshold(pack, year)` (the
+  entry with the greatest `validFrom` on or before the day, or 31 December of the year; `-0` answered as
+  `0`; a year outside 1900 to 9999 answers `null`), `reportOf(pack, idOrKind)` (a deep copy) and
+  `defaultsOf(pack)` (`PackDefaults`: currency, time zone, fiscal-year start month, locale). A day that is
+  not a real `YYYY-MM-DD` day is a `RangeError` in every lookup that takes one, checked before any work.
+- `report.ts`: `evaluateTaxReport(def, figures, currency)` and the types `TaxFigure` and `TaxReportLine`
+  (design P5). A sum box adds the figures its selectors match (a `null` purchase kind counts as `'none'`),
+  negated when `sign` is `credit`; `whole_units_toward_zero` truncates each sum box toward zero to a whole
+  multiple of `10 ** currencyDigits(currency)` and keeps minor units (SEK 1,000.50 = 100050 answers 100000);
+  `minor_units` does not round; a formula box adds and subtracts the rounded boxes in dependency order;
+  lines come in definition order, labels copied, never `-0`. It takes three arguments, as design P5 writes
+  it (the currency decides the digits). A box or `rounding` of the wrong shape throws `TypeError`; an
+  unknown or repeated box, a cycle or a total outside the safe integer range throws `RangeError`.
+- `testing.ts` (entry `./testing`, test code only): `FIXTURE_PACKS` (`xa`: country `XA`, `eu_vat`, engine
+  `pack`, a 20-account chart, three codes, one return of five boxes; `xu`: country `XU`, `us_sales_tax`,
+  engine `provider`, a 20-account chart, three regions with nexus rules, the two US-style reports; deep-frozen
+  copies of `fixtures/xa.json` and `fixtures/xu.json`) and `fixtureRegistry()` (a new registry of both on every
+  call). `XA` and `XU` are ISO user-assigned codes, never real countries, and not EU countries for
+  `isEuCountry` of `@erp/tax`; only this file may import `../fixtures/`.
+- `schema/country-pack.schema.json`: JSON Schema 2020-12 for the same format, stricter than P3's text where
+  that never refuses a valid pack (it has no `format` keyword, and its `$id` is on the reserved `.invalid`
+  domain). `ajv` (MIT, a dev dependency of this package only) checks it in a test; the package itself never
+  loads the schema or `ajv`.
+- Tests (`packages/country-packs/test`): `imports.test.ts` proves `src` imports only `@erp/money`, `@erp/tax`
+  and its own files; the cases run in the `browser` (happy-dom) project and, from files marked
+  `// @vitest-environment node`, in node. KC1 (`pnpm test packages/country-packs`, 21 December 2026): 18
+  files, 1547 tests passed; 222 validator cases (224 tests in each environment, one per issue code at least),
+  191 agreement fixtures valid or invalid for both the schema and `validatePack` (196 tests in each
+  environment; they fail when the two disagree), 37 condition tests, 161 lookup tests (rate-change days
+  included) and 48 hand-computed report cases (55 tests) in each environment.
 
 ## 7. Permissions
 
@@ -2841,6 +2953,8 @@ staff worker's environment: comma-separated staff addresses that get the email o
 critical alert; empty means alerts are only shown in the app) and `FLEET_TICKS` (admin only; the
 staff worker runs fleet ticks unless it is `off`, read once at start; `.env.e2e` sets `off`).
 
+Track T15V (section "VIES and Peppol adapters (track T15V)"): `VIES_SOURCE`, `VIES_URL`, `EINVOICE_SOURCE`, `STORECOVE_URL` and the secret `STORECOVE_API_KEY` (client and the worker; `APP_ENV` decides the defaults: fixture in development and test, otherwise VIES live and the access point off), and for the live checks only `VIES_LIVE_REQUESTER` and `EINVOICE_LIVE_PARTICIPANT`.
+
 ## Outgoing calls and connectors (track T08A)
 
 Read from the code; where `docs/design/part-08.md` differs, the code is what is described.
@@ -3029,6 +3143,82 @@ For an address that is a staff user already (the recovery of `docs/RUNBOOK.md`),
 Since the merge of `main` into the track: migration `1201_staff_roles_main_permissions.sql` adds `credits.read`, `credits.manage`, `jobs.read` and `jobs.manage` to the `owner` row and `credits.read` and `jobs.read` to the `support` row of a database made before them (only added, only where missing, an edited `support` keeps its edit and gets the two names, a custom role is never touched). The sidebar of the admin app (`apps/admin/src/views/shell.tsx`) offers Operations only with `jobs.read`, Service credits only with `credits.read` and Staff only with `staff.manage`, because a role is now any mix of names; the pages themselves still answer "not allowed" to a direct address.
 
 Track T07A (push, section 23): `VAPID_PUBLIC_KEY` (client and worker; the public key, base64url), `VAPID_PRIVATE_KEY` (client and worker; secret) and `VAPID_SUBJECT` (client and worker; a `mailto:` address) together switch push on, and `pnpm push:keys` makes the pair; `FAKE_PUSH_DIR` (none: local and tests) is the folder of the fake push service; `LIVE_PUSH_ENDPOINT` (none: the live check `pnpm test:live push` only) is an endpoint copied from a real device.
+
+## VIES and Peppol adapters (track T15V)
+
+Track T15V built the two vendor adapters that the invoicing tracks call: the check of an EU VAT number against the
+European Commission's VIES service and the hand-over of a finished e-invoice to a Peppol access point (planned
+provider: Storecove). Nothing calls them yet and nothing changes for people using the app. T15K
+(`checkVatNumber`, the tax setup) will call the VIES adapter; T15S (the PDF and XML work, e-mail and Peppol
+delivery) will call the access-point adapter.
+
+**Files.** `packages/server/src/adapters/vies.ts`, `packages/server/src/adapters/einvoice.ts` and the internal
+`packages/server/src/adapters/vendor-http.ts`. `vendor-http.ts` holds `vendorRequest`, the limited request both
+adapters send through; it is not exported from `index.ts`, only the two adapters may import it (a test
+guards this), and it has no entry in the egress allow list. Everything below is exported from
+`@erp/server/adapters`: `ViesQuery`, `ViesAnswer`, `ViesAdapter`, `ViesAdapterOptions`, `viesAdapter(env?, opts?)`
+(`null` when `VIES_SOURCE` is `off`); `SenderInput`, `EInvoiceAdapter` (`registerSender`, `lookup`, `send`, `status`),
+`EInvoiceError`, `EInvoiceErrorCode`, `einvoiceAdapter(env?, opts?)` (`null` when the source is `off`) and
+`resetEInvoiceFixture` (for tests: empties the fixture's state). `opts` (`fetch`, `now`, `timeoutMs`, `maxBytes`) are
+test seams.
+
+**Variables.** `VIES_SOURCE` (`vies`, `fixture`, `off`), `VIES_URL` (default
+`https://ec.europa.eu/taxation_customs/vies/rest-api/check-vat-number`), `EINVOICE_SOURCE` (`storecove`, `fixture`,
+`off`), `STORECOVE_URL` (default `https://api.storecove.com/api/v2`) and `STORECOVE_API_KEY` (a secret). `APP_ENV`
+decides both sources when they are empty: in `development` and `test` both are the fixture (no network); anywhere else
+VIES is live (`vies`) and the access point is off (`null`), so a hosted deployment never reports a made-up "delivered"
+for a real invoice. T15S treats a `null` adapter as "Peppol unavailable" (no Peppol channel offered, no delivery
+attempted). An explicit `fixture` works everywhere. Both URLs must be https (http only for 127.0.0.1, ::1 and
+`localhost`) and carry no user info; they are the operator's environment, never a tenant setting. A bad value is a
+startup `Error`, and a `STORECOVE_URL` that holds the key is `not_configured`.
+
+**Limits** (`vendorRequest`): 8 s over the whole VIES request and 15 s over each access-point call, the body read
+included; at most 1 MiB (1,048,576 bytes) counted as read, whatever `content-length` says; every redirect (any 3xx)
+refused, even to the same host; https only except a loopback host.
+
+**What happens when a service fails.** VIES: only a clear answer is `valid` or `invalid`. A timeout, a network error,
+a non-200 status, a body that is not the expected JSON, a member-state error (for example `MS_UNAVAILABLE`,
+`MS_MAX_CONCURRENT_REQ`), and a 200 answer that contradicts itself (a `countryCode` other than the code sent, a
+`userError` that does not match `valid`, an `errorWrappers` that is not a list, an `actionSucceed` that is not `true`:
+`bad_answer`) all give `status: 'unavailable'` with a `detail`, and never throw. "`unavailable` is never `invalid`"
+(decision D13): T15K must never store "VIES unavailable" as evidence that a number is wrong. A country or number that is
+still malformed after the caller's normalisation throws a `RangeError` before any network call. Access point:
+every failure is an `EInvoiceError` whose `code` is `not_configured`, `invalid_participant`, `unauthorized`,
+`rate_limited`, `refused`, `not_found`, `receiver_rejected`, `unavailable`, `timeout`, `redirect_refused`, `too_large`
+or `bad_answer`; `transient` is true exactly for `rate_limited`, `unavailable` and `timeout` (T15S retries those and
+fails the delivery on the others). The message carries the code, the HTTP status, the method and the path, never a
+header, a body or the key; the adapter writes no log line.
+
+**The fixtures** (no network). VIES: a number starting `000` is `unavailable`; a number whose last character is an even
+digit is `valid` (name `Fixture <code> <number>`, request identifier `FIX-<number>`); every other number is `invalid`.
+A Swedish number ends in `01`, so the fixture never says a Swedish number is valid: tests use another state's number
+(for example `DE123456788`). Access point: `registerSender` gives `FIXREF-<legalEntityId>`; `lookup` of an id ending in
+`0` is unreachable, any other is reachable for invoices and credit notes; `send` to a receiver ending in `9` is
+`receiver_rejected`, otherwise it answers `FIXSEND-<n>`; `status` of such an id is `pending` the first time and
+`delivered` from the second. Idempotency is keyed on the pair `providerRef` and `idempotencyKey`: the same pair gives the
+same id, the same pair with another receiver or document type is `refused`. The state lives in the module (at most
+10,000 entries per map), and a well-formed `FIXSEND-<n>` another process sent is `delivered` (the API and the worker are
+separate processes).
+
+**Storecove, as built.** `registerSender` makes a legal entity and its Peppol identifier (and removes the entity again if
+the second call fails), `lookup` asks the discovery service once per document type, `send` posts the platform's UBL as
+it is (`parse: false`; the provider only carries a finished document), with a deterministic `idempotencyGuid` per
+`providerRef` and key, and `status` reads the sending evidence. The key lives only in the closure of the adapter and
+leaves only in the `authorization` header of a request to `STORECOVE_URL`. Paths and fields not confirmed against
+Storecove's own documentation (it answered a sign-in page) are listed in `docs/HUMAN_TODO.md` item 9.T15V-2. For T15S:
+the adapter trusts the `peppolId` it is given, so T15S must register only identifiers of the tenant's own legal entity
+(`docs/THREAT_MODEL.md`, "VIES and the Peppol access point (track T15V)").
+
+**Egress.** `tools/checks/egress-allow.json` has two entries, `packages/server/src/adapters/vies.ts` (the fixed
+Commission host, with the VAT number asked and the requester's own VAT number, no key) and
+`packages/server/src/adapters/einvoice.ts` (the fixed vendor host or `STORECOVE_URL`, with the platform's key,
+carrying UBL the platform built). `vendor-http.ts` has none.
+
+**Tests and live checks.** `packages/server/test/adapters/vendor-http.test.ts`, `vies.test.ts`, `einvoice.test.ts`,
+`t15v-dodges.test.ts` and `t15v-wiring.test.ts` (labels `source: `, `fixture: `, `stand-in: `, `wiring: `; the stand-ins
+are servers on 127.0.0.1); KV1 counts the 84 adapter cases. `pnpm test:live vies` and `pnpm test:live einvoice`
+(`packages/server/test/live/vies.live.test.ts`, `einvoice.live.test.ts`) skip without `ERP_LIVE=1`, and the second
+also without `STORECOVE_API_KEY`.
 
 ## The workflow engine (track T08E)
 

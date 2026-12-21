@@ -30,6 +30,7 @@ const expected = {
     'money',
     'stock',
     'tax',
+    'country-packs',
     'einvoice',
     'script-sdk',
     'script-sandbox',
