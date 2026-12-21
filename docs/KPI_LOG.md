@@ -1507,6 +1507,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-19 | T06BS12 | KB-trial | card-less trial signup 0.13 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s | information for K5 (inside its targets); pnpm kpi:billing |
 | 2026-12-21 | T14CS09 | KC1 | 1547 tests passed; 222 validator cases in happy-dom and node, 191 agreement fixtures, 48 report cases | target met |
 | 2026-12-21 | S081 | K6 | navigation p95 64.3 ms; shell 317.25 kB gzip | target met; visited p95 64.3 ms, hovered p95 37.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | T15VS09 | KV1 | 84 of 84 adapter cases passed (VIES 37, access point 47) | target met; track T15V |
 | 2026-12-21 | T15JS07 | KT2 | 95 determination and 112 nexus cases (and 58 input cases), 597 tests in happy-dom and 597 in node, all passed; T15T's 100 determine tests pass | target met |
 | 2026-12-21 | T15JS07 | K6 | navigation p95 76.1 ms; shell 317.25 kB gzip | target met; visited p95 76.1 ms, hovered p95 44.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | T16VS07 | KV1 | 93 fixed plan cases in happy-dom and in node, 5000 of 5000 generated sequences (seed 160705), 5526 tests | target met |
