@@ -15,14 +15,22 @@ import {
   normalizeTaxRate,
   readFakeEgress,
   reversedLineTax,
+  stripeTaxCalculator,
   TAX_MAX_LINES,
   type TaxCalcRequest,
+  type TaxProvider,
   taxAccountProblem,
   taxProviderChoice,
   taxRecordProblem,
   taxRequestProblem,
   taxReverseProblem,
 } from '../../src/adapters/index.ts';
+import {
+  CALCULATIONS_KEY,
+  DOWN,
+  recordedStripeAnswer,
+  serveStripe,
+} from './fixtures/stripe-tax/index.ts';
 import {
   runSharedCase,
   TAX_CASES_NOW,
@@ -848,4 +856,60 @@ describe('fake driver', () => {
     expect(Object.keys(fixture.states).length).toBeGreaterThan(3);
     expect(Object.values(fixture.states.WA.prefixes).some((p) => 'district' in p)).toBe(true);
   });
+});
+
+// ---------- the Stripe Tax driver on the shared calc cases ----------
+
+// Stripe's recorded answers (fixtures/stripe-tax) served by the file fake of the gate from a folder
+// of their own inside this file's FAKE_EGRESS_DIR: `responses.json` is rewritten before each call
+// with the answer recorded for its request, or with a recorded 503 after `down()`. A request the
+// driver must refuse itself (no recorded answer) may make no call.
+describe('stripe_tax', () => {
+  let stripeDir = '';
+  let downNext = false;
+
+  beforeAll(async () => {
+    stripeDir = join(egressDir, 'stripe_tax');
+    await mkdir(stripeDir, { recursive: true });
+    process.env.FAKE_EGRESS_DIR = stripeDir;
+  });
+
+  afterAll(() => {
+    process.env.FAKE_EGRESS_DIR = egressDir;
+  });
+
+  const noTransactions = async (): Promise<never> => {
+    throw new Error('stripe_tax harness: transactions are not among the calc cases');
+  };
+
+  const stripeHarness: TaxCaseHarness = {
+    make(): TaxProvider {
+      const driver = stripeTaxCalculator({ apiKey: 'sk_test_sharedCasesPlanted01' });
+      return {
+        provider: driver.provider,
+        async calculate(account, req) {
+          const served = downNext ? DOWN : recordedStripeAnswer(account, req);
+          if (!downNext) {
+            await serveStripe(stripeDir, served ? { [CALCULATIONS_KEY]: served } : {});
+          }
+          downNext = false;
+          const before = (await readFakeEgress(stripeDir)).length;
+          const answer = await driver.calculate(account, req);
+          const calls = (await readFakeEgress(stripeDir)).length - before;
+          expect(calls, 'calls through the gate').toBe(served ? 1 : 0);
+          return answer;
+        },
+        recordTransaction: noTransactions,
+        reverseTransaction: noTransactions,
+      };
+    },
+    async down() {
+      downNext = true;
+      await serveStripe(stripeDir, { [CALCULATIONS_KEY]: DOWN });
+    },
+  };
+
+  for (const c of TAX_PROVIDER_CASES.filter((x) => x.kind === 'calc')) {
+    it(c.id, () => runSharedCase(stripeHarness, c));
+  }
 });

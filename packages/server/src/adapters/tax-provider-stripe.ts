@@ -1,0 +1,311 @@
+// The Stripe Tax driver of the tax-provider adapter (design part 15, "Country packs re-cut", R4 and
+// R5): a calculation for the tenant's connected account, through the outgoing-call gate only.
+//
+// The installed `stripe` package is not used here: its HTTP client would bypass the gate (R4). Its
+// types (`stripe/esm/resources/Tax/Calculations.d.ts`, API version 2026-11-18.endive) are the
+// reference of the form body and of the answer read below, and type the recorded answers of the tests.
+//
+// The platform's secret key reaches the gate only as the secret `stripe_tax_key` (the request names
+// `{{secret:stripe_tax_key}}`), the connected account goes only into the `Stripe-Account` header and
+// the buyer's address only into the form body. Every failure `detail` is a stable word, at most
+// followed by ` (<error.type>/<error.code>)` when Stripe sent both as short `[a-z_]` words: never
+// Stripe's message (it can quote the address), the key, the account or an address. Nothing is
+// written to the console.
+//
+// Whether a US invoice posts, waits as a draft or fails depends on the mapping (R5): `unavailable`
+// (retry later) for a missing key, 401, 429, 5xx, a gate error, a body that is not JSON or a list
+// that does not end; `invalid_address` and `not_registered` from Stripe's own answers; `rejected`
+// for any other 4xx and for JSON that does not read as a calculation.
+import { EgressError, type EgressPolicy } from '@erp/egress';
+import { egress } from './egress.ts';
+import {
+  normalizeTaxRate,
+  type TaxBreakdownEntry,
+  type TaxCalcAnswer,
+  type TaxCalcLine,
+  type TaxCalcRequest,
+  type TaxProvider,
+  type TaxProviderFailure,
+  taxAccountProblem,
+  taxRequestProblem,
+} from './tax-provider.ts';
+
+export interface StripeTaxOptions {
+  /** The platform's Stripe secret key; empty answers every call `unavailable` (`key_missing`). */
+  apiKey: string;
+}
+
+export const STRIPE_TAX_HOST = 'api.stripe.com';
+/** The API version of the installed stripe 23.2.0 (`ApiVersion` of `stripe/esm/apiVersion.js`). */
+export const STRIPE_TAX_API_VERSION = '2026-11-18.endive';
+export const STRIPE_TAX_TIMEOUT_MS = 10_000;
+
+const BASE = `https://${STRIPE_TAX_HOST}/v1/tax/calculations`;
+const POLICY: EgressPolicy = {
+  hosts: [STRIPE_TAX_HOST],
+  ports: [443],
+  maxRedirects: 0,
+  timeoutMs: STRIPE_TAX_TIMEOUT_MS,
+};
+const KEY_SECRET = 'stripe_tax_key';
+/** Stripe's product tax code of nontaxable goods: such a line never makes `not_registered`. */
+const NONTAXABLE = 'txcd_00000000';
+/** Lists read per calculation, the first one in the calculation included. */
+const MAX_PAGES = 10;
+const PAGE_LIMIT = 100;
+const WHOLE_QUANTITY = /^[1-9][0-9]*$/;
+const WORD = /^[a-z_]{1,64}$/;
+const STRIPE_ID = /^[A-Za-z0-9_]{1,255}$/;
+const LEVELS: ReadonlySet<string> = new Set(['country', 'state', 'county', 'city', 'district']);
+
+function failure(kind: TaxProviderFailure['kind'], detail: string): TaxProviderFailure {
+  return { ok: false, kind, detail };
+}
+
+const unreadable = () => failure('rejected', 'unreadable_answer');
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Unix seconds of 12:00 UTC of a `YYYY-MM-DD` date (checked by `taxRequestProblem`). */
+function noonUtc(date: string): number {
+  const [year, month, day] = date.split('-').map(Number) as [number, number, number];
+  return Date.UTC(year, month - 1, day, 12) / 1000;
+}
+
+/**
+ * The form body of `POST /v1/tax/calculations`, in a fixed order. Prices are exclusive of tax; a
+ * whole-number quantity is sent as written, any other as `1` (Stripe takes whole quantities and the
+ * line amount is the line's total either way).
+ */
+export function encodeTaxCalculation(req: TaxCalcRequest): string {
+  const form = new URLSearchParams();
+  form.append('currency', req.currency.toLowerCase());
+  for (const [i, line] of req.lines.entries()) {
+    const item = `line_items[${i}]`;
+    form.append(`${item}[amount]`, String(line.amount));
+    form.append(`${item}[reference]`, line.reference);
+    form.append(`${item}[tax_code]`, line.taxCode);
+    form.append(`${item}[tax_behavior]`, 'exclusive');
+    form.append(`${item}[quantity]`, WHOLE_QUANTITY.test(line.quantity) ? line.quantity : '1');
+  }
+  const address = 'customer_details[address]';
+  const c = req.customer;
+  if (c.line1 !== '') form.append(`${address}[line1]`, c.line1);
+  if (c.city !== '') form.append(`${address}[city]`, c.city);
+  form.append(`${address}[state]`, c.region);
+  form.append(`${address}[postal_code]`, c.postalCode);
+  form.append(`${address}[country]`, c.country);
+  form.append('customer_details[address_source]', 'shipping');
+  if (c.exempt) form.append('customer_details[taxability_override]', 'customer_exempt');
+  form.append('tax_date', String(noonUtc(req.taxDate)));
+  form.append('expand[]', 'line_items.data.tax_breakdown');
+  return form.toString();
+}
+
+/** ` (<type>/<code>)` of a Stripe error object when both are short `[a-z_]` words, else nothing. */
+function errorSuffix(error: Record<string, unknown>): string {
+  const { type, code } = error;
+  if (typeof type === 'string' && WORD.test(type) && typeof code === 'string' && WORD.test(code)) {
+    return ` (${type}/${code})`;
+  }
+  return '';
+}
+
+/** The failure of an answer other than 200. */
+function statusFailure(status: number, json: unknown): TaxProviderFailure {
+  const error = isRecord(json) && isRecord(json.error) ? json.error : {};
+  const suffix = errorSuffix(error);
+  if (status === 401 || status === 429 || status >= 500) {
+    return failure('unavailable', `http_${status}${suffix}`);
+  }
+  if (status >= 400) {
+    if (status === 400 && error.code === 'customer_tax_location_invalid') {
+      return failure('invalid_address', `address_invalid${suffix}`);
+    }
+    if (error.code === 'stripe_tax_inactive') {
+      return failure('not_registered', `stripe_tax_inactive${suffix}`);
+    }
+    return failure('rejected', `http_${status}${suffix}`);
+  }
+  // A redirect (the policy follows none) or another success code: not an answer to read.
+  return failure('unavailable', `http_${status}`);
+}
+
+type Sent = { ok: true; json: unknown } | TaxProviderFailure;
+
+/** One call through the gate; the key only as a secret, the account only in its header. */
+async function send(apiKey: string, account: string, url: string, body?: string): Promise<Sent> {
+  const headers: Record<string, string> = {
+    authorization: `Bearer {{secret:${KEY_SECRET}}}`,
+    'stripe-account': account,
+    'stripe-version': STRIPE_TAX_API_VERSION,
+  };
+  if (body !== undefined) headers['content-type'] = 'application/x-www-form-urlencoded';
+  let status: number;
+  let text: string;
+  try {
+    const res = await egress().request(
+      {
+        method: body === undefined ? 'GET' : 'POST',
+        url,
+        headers,
+        ...(body === undefined ? {} : { body }),
+        secrets: { [KEY_SECRET]: apiKey },
+      },
+      POLICY,
+    );
+    status = res.status;
+    text = new TextDecoder().decode(res.body);
+  } catch (error) {
+    // The gate's errors name no value; anything else thrown on the way is treated the same.
+    return failure(
+      'unavailable',
+      error instanceof EgressError ? `egress_${error.code}` : 'egress_failed',
+    );
+  }
+  let json: unknown;
+  let parsed = true;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    parsed = false;
+  }
+  if (status !== 200) return statusFailure(status, parsed ? json : null);
+  if (!parsed) return failure('unavailable', 'bad_json');
+  return { ok: true, json };
+}
+
+/** A line-item list: its items, whether more follow, or `null` when it is no list. */
+function readList(value: unknown): { data: unknown[]; hasMore: boolean } | null {
+  if (!isRecord(value) || !Array.isArray(value.data) || typeof value.has_more !== 'boolean') {
+    return null;
+  }
+  return { data: value.data, hasMore: value.has_more };
+}
+
+const isAmount = (value: unknown): value is number => Number.isSafeInteger(value);
+
+/** One `tax_breakdown` entry, or `null` when it does not read. */
+function readEntry(value: unknown): TaxBreakdownEntry | null {
+  if (!isRecord(value) || !isRecord(value.jurisdiction)) return null;
+  const { jurisdiction: j, amount, taxable_amount: taxable, tax_rate_details: details } = value;
+  if (typeof j.level !== 'string' || !LEVELS.has(j.level)) return null;
+  if (typeof j.country !== 'string' || j.country === '') return null;
+  if (j.state !== null && j.state !== undefined && typeof j.state !== 'string') return null;
+  if (typeof j.display_name !== 'string') return null;
+  if (!isAmount(amount) || !isAmount(taxable)) return null;
+  let rate: string | null = '0';
+  if (details !== null && details !== undefined) {
+    if (!isRecord(details) || typeof details.percentage_decimal !== 'string') return null;
+    rate = normalizeTaxRate(details.percentage_decimal);
+    if (rate === null) return null;
+  }
+  const reason = value.taxability_reason;
+  if (reason !== null && reason !== undefined && typeof reason !== 'string') return null;
+  return {
+    level: j.level as TaxBreakdownEntry['level'],
+    country: j.country,
+    region: typeof j.state === 'string' ? j.state : null,
+    name: j.display_name,
+    code: null,
+    rate,
+    taxable,
+    tax: amount,
+    reason: typeof reason === 'string' ? reason : null,
+  };
+}
+
+/** One line item, or `null` when it does not read or its tax is not the sum of its entries. */
+function readLine(value: unknown): TaxCalcLine | null {
+  if (!isRecord(value) || typeof value.reference !== 'string' || !isAmount(value.amount_tax)) {
+    return null;
+  }
+  if (!Array.isArray(value.tax_breakdown)) return null;
+  const breakdown: TaxBreakdownEntry[] = [];
+  for (const raw of value.tax_breakdown as unknown[]) {
+    const entry = readEntry(raw);
+    if (entry === null) return null;
+    breakdown.push(entry);
+  }
+  const sum = breakdown.reduce((total, e) => total + e.tax, 0);
+  if (sum !== value.amount_tax) return null;
+  return { reference: value.reference, tax: value.amount_tax, breakdown };
+}
+
+/** The id of the last item of a page, for `starting_after`. */
+function lastId(items: readonly unknown[]): string | null {
+  const last = items.at(-1);
+  return isRecord(last) && typeof last.id === 'string' && STRIPE_ID.test(last.id) ? last.id : null;
+}
+
+/** Computes a calculation with Stripe Tax for a connected account (T15PS04 adds the transactions). */
+export function stripeTaxCalculator(
+  options: StripeTaxOptions,
+): Pick<TaxProvider, 'provider' | 'calculate'> {
+  async function calculate(account: string, req: TaxCalcRequest): Promise<TaxCalcAnswer> {
+    const problem = taxAccountProblem(account) ?? taxRequestProblem(req);
+    if (problem) return problem;
+    const apiKey = typeof options.apiKey === 'string' ? options.apiKey.trim() : '';
+    if (apiKey === '') return failure('unavailable', 'key_missing');
+
+    const sent = await send(apiKey, account, BASE, encodeTaxCalculation(req));
+    if (!sent.ok) return sent;
+    const calc = sent.json;
+    if (!isRecord(calc)) return unreadable();
+    const { id, expires_at: expiresAt, tax_amount_exclusive: totalTax } = calc;
+    if (typeof id !== 'string' || !STRIPE_ID.test(id)) return unreadable();
+    if (!isAmount(expiresAt) || !isAmount(totalTax)) return unreadable();
+    const expires = new Date(expiresAt * 1000);
+    if (Number.isNaN(expires.getTime())) return unreadable();
+
+    let page = readList(calc.line_items);
+    if (page === null) return unreadable();
+    const items = [...page.data];
+    let pages = 1;
+    while (page.hasMore) {
+      if (pages >= MAX_PAGES) return failure('unavailable', 'too_many_pages');
+      const after = lastId(page.data);
+      if (after === null) return unreadable();
+      const query = new URLSearchParams();
+      query.append('limit', String(PAGE_LIMIT));
+      query.append('expand[]', 'data.tax_breakdown');
+      query.append('starting_after', after);
+      const next = await send(apiKey, account, `${BASE}/${id}/line_items?${query.toString()}`);
+      if (!next.ok) return next;
+      page = readList(next.json);
+      if (page === null) return unreadable();
+      items.push(...page.data);
+      pages += 1;
+    }
+
+    // Every line of the request exactly once, answered in the request's order.
+    const byReference = new Map<string, TaxCalcLine>();
+    for (const raw of items) {
+      const line = readLine(raw);
+      if (line === null || byReference.has(line.reference)) return unreadable();
+      byReference.set(line.reference, line);
+    }
+    if (byReference.size !== req.lines.length) return unreadable();
+    const lines: TaxCalcLine[] = [];
+    for (const asked of req.lines) {
+      const line = byReference.get(asked.reference);
+      if (line === undefined) return unreadable();
+      lines.push(line);
+    }
+    if (lines.reduce((sum, l) => sum + l.tax, 0) !== totalTax) return unreadable();
+
+    // A taxable line where Stripe collects in no jurisdiction: the account is not registered there.
+    for (const [i, asked] of req.lines.entries()) {
+      if (asked.taxCode === NONTAXABLE) continue;
+      const entries = lines[i]?.breakdown ?? [];
+      if (!entries.some((e) => e.reason !== 'not_collecting')) {
+        return failure('not_registered', 'not_collecting');
+      }
+    }
+    return { ok: true, calculationId: id, expiresAt: expires.toISOString(), totalTax, lines };
+  }
+
+  return { provider: 'stripe_tax', calculate };
+}

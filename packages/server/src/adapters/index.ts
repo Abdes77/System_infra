@@ -148,3 +148,11 @@ export {
   type FakeTaxSwitches,
   fakeTaxProvider,
 } from './tax-provider-fake.ts';
+export {
+  encodeTaxCalculation,
+  STRIPE_TAX_API_VERSION,
+  STRIPE_TAX_HOST,
+  STRIPE_TAX_TIMEOUT_MS,
+  type StripeTaxOptions,
+  stripeTaxCalculator,
+} from './tax-provider-stripe.ts';
