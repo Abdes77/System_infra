@@ -8,8 +8,11 @@ import {
   type AccountKind,
   type BoxDef,
   type CountryPack,
+  defaultsOf,
+  evaluateCondition,
   evaluateTaxReport,
   findTaxCode,
+  legalMentions,
   PACKS,
   packFor,
   REPORT_LINE_KINDS,
@@ -22,6 +25,7 @@ import {
   taxCodesOn,
   validatePack,
 } from '../../src/index.ts';
+import { BASE_FACTS, SE_BUYER_FIELD_CASES, SE_MENTION_CASES } from './se-mention-cases.ts';
 import { SE_RETURN_CASES } from './se-return-cases.ts';
 
 /** The day `starter.ts` of `@erp/tax` was read. */
@@ -884,5 +888,120 @@ describe('Swedish VAT return', () => {
     expect(src?.note).toContain('from memory');
     expect(RAW.checkedOn).toBe(src?.readOn);
     expect(RAW.version.slice(0, 10) >= RAW.checkedOn).toBe(true);
+  });
+});
+
+describe('Swedish invoice rules and defaults', () => {
+  const LOCALE = {
+    language: 'sv',
+    numberLocale: 'sv-SE',
+    dateFormat: 'YYYY-MM-DD',
+    currency: 'SEK',
+    timeZone: 'Europe/Stockholm',
+    weekStart: 1,
+  };
+
+  it('has the locale, fiscal year, e-invoice format and export', () => {
+    expect(RAW.locale).toEqual(LOCALE);
+    expect(RAW.fiscalYear).toEqual({
+      defaultStartMonth: 1,
+      allowedStartMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    });
+    expect(RAW.einvoice).toEqual({
+      formats: ['peppol-bis-billing-3'],
+      default: 'peppol-bis-billing-3',
+    });
+    expect(RAW.exports).toEqual(['sie4']);
+  });
+
+  it('answers the workspace defaults', () => {
+    expect(defaultsOf(SE)).toEqual({
+      currency: 'SEK',
+      timeZone: 'Europe/Stockholm',
+      fiscalYearStartMonth: 1,
+      locale: LOCALE,
+    });
+  });
+
+  it('numbers gap-free per entity and fiscal year in one series with credit notes', () => {
+    expect(RAW.invoice?.numbering).toEqual({
+      gapFree: true,
+      perEntity: true,
+      perFiscalYear: true,
+      suggestedPattern: 'INV-{ENTITY}-{FY}-{seq:6}',
+      creditNotes: 'same_series',
+    });
+  });
+
+  it('requires the four seller fields', () => {
+    expect(RAW.invoice?.requiredSellerFields).toEqual([
+      'vatNumber',
+      'registrationNumber',
+      'legalName',
+      'address',
+    ]);
+  });
+
+  it('has the two Swedish mentions, in Swedish and English', () => {
+    const own = RAW.invoice?.legalMentions ?? [];
+    expect(own.map((m) => m.id)).toEqual(['se-f-skatt', 'se-reverse-charge']);
+    expect(own[0]?.when).toEqual({ fact: 'sellerFTax', eq: true });
+    expect(own[0]?.text).toEqual({ en: 'Approved for F-tax', sv: 'Godkänd för F-skatt' });
+    expect(own[1]?.when).toEqual({
+      any: [
+        { fact: 'reasons', has: 'reverse_charge' },
+        { fact: 'categories', has: 'AE' },
+      ],
+    });
+    expect(own[1]?.text).toEqual({ en: 'Reverse charge', sv: 'Omvänd betalningsskyldighet' });
+  });
+
+  it('merges the EU layer mentions in front of its own', () => {
+    expect(SE.invoice?.legalMentions.map((m) => m.id)).toEqual([
+      'eu-reverse-charge',
+      'eu-intra-goods',
+      'eu-export',
+      'eu-oss',
+      'se-f-skatt',
+      'se-reverse-charge',
+    ]);
+  });
+
+  for (const c of SE_MENTION_CASES) {
+    it(`answers the mentions of ${c.name}`, () => {
+      const ids = legalMentions(SE, { ...BASE_FACTS, ...c.facts }).map((m) => m.id);
+      expect([...ids].sort()).toEqual([...c.ids].sort());
+    });
+  }
+
+  it('writes the Swedish mention beside the EU text on reverse charge', () => {
+    const mentions = legalMentions(SE, {
+      ...BASE_FACTS,
+      categories: ['AE'],
+      reasons: ['reverse_charge'],
+      buyerEu: true,
+    });
+    expect(mentions.map((m) => m.text.sv)).toEqual([
+      'Omvänd betalningsskyldighet: köparen redovisar momsen (artikel 196 i direktiv 2006/112/EG).',
+      'Omvänd betalningsskyldighet',
+    ]);
+  });
+
+  for (const c of SE_BUYER_FIELD_CASES) {
+    it(`requires the buyer fields of ${c.name}`, () => {
+      const facts = { ...BASE_FACTS, ...c.facts };
+      const fields = (SE.invoice?.requiredBuyerFields ?? [])
+        .filter((r) => evaluateCondition(r.when, facts))
+        .flatMap((r) => r.fields);
+      expect([...new Set(fields)].sort()).toEqual(c.fields);
+    });
+  }
+
+  it('names its source, read from memory, and stays sound', () => {
+    const src = RAW.sources.find((s) => s.topic === 'Swedish invoice rules');
+    expect(src?.note).toContain('from memory');
+    expect(src?.readOn).toBe(RAW.checkedOn);
+    expect(validatePack(RAW)).toEqual([]);
+    expect(validatePack(SE)).toEqual([]);
   });
 });

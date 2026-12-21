@@ -4,11 +4,110 @@
   "kind": "country",
   "extends": ["eu"],
   "countries": ["SE"],
-  "version": "2026-12-21.2",
+  "version": "2026-12-21.3",
   "checkedOn": "2026-12-21",
   "name": {
     "en": "Sweden",
     "sv": "Sverige"
+  },
+  "locale": {
+    "language": "sv",
+    "numberLocale": "sv-SE",
+    "dateFormat": "YYYY-MM-DD",
+    "currency": "SEK",
+    "timeZone": "Europe/Stockholm",
+    "weekStart": 1
+  },
+  "fiscalYear": {
+    "defaultStartMonth": 1,
+    "allowedStartMonths": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+  },
+  "einvoice": {
+    "formats": ["peppol-bis-billing-3"],
+    "default": "peppol-bis-billing-3"
+  },
+  "exports": ["sie4"],
+  "invoice": {
+    "numbering": {
+      "gapFree": true,
+      "perEntity": true,
+      "perFiscalYear": true,
+      "suggestedPattern": "INV-{ENTITY}-{FY}-{seq:6}",
+      "creditNotes": "same_series"
+    },
+    "legalMentions": [
+      {
+        "id": "se-f-skatt",
+        "when": {
+          "fact": "sellerFTax",
+          "eq": true
+        },
+        "text": {
+          "en": "Approved for F-tax",
+          "sv": "Godkänd för F-skatt"
+        }
+      },
+      {
+        "id": "se-reverse-charge",
+        "when": {
+          "any": [
+            {
+              "fact": "reasons",
+              "has": "reverse_charge"
+            },
+            {
+              "fact": "categories",
+              "has": "AE"
+            }
+          ]
+        },
+        "text": {
+          "en": "Reverse charge",
+          "sv": "Omvänd betalningsskyldighet"
+        }
+      }
+    ],
+    "requiredSellerFields": ["vatNumber", "registrationNumber", "legalName", "address"],
+    "requiredBuyerFields": [
+      {
+        "when": {
+          "any": [
+            {
+              "fact": "kind",
+              "eq": "invoice"
+            },
+            {
+              "fact": "kind",
+              "eq": "credit_note"
+            }
+          ]
+        },
+        "fields": ["address"]
+      },
+      {
+        "when": {
+          "any": [
+            {
+              "fact": "reasons",
+              "has": "reverse_charge"
+            },
+            {
+              "fact": "reasons",
+              "has": "intra_eu_goods"
+            },
+            {
+              "fact": "categories",
+              "has": "AE"
+            },
+            {
+              "fact": "categories",
+              "has": "K"
+            }
+          ]
+        },
+        "fields": ["vatNumber"]
+      }
+    ]
   },
   "sources": [
     {
@@ -34,6 +133,12 @@
       "source": "Skatteverket, form SKV 4700 Mervärdesskattedeklaration (the VAT return: its sections A to I and box numbers 05 to 62) and its guidance on filling in the return",
       "readOn": "2026-12-21",
       "note": "from memory: skatteverket.se did not resolve from the build container, and the one short search of npm and GitHub found no readable MIT/Apache-2.0/BSD/ISC description of the boxes (the one MIT repository found could not be opened). The box numbers are the public fact; every label in Swedish and English is written for this platform. Boxes 06, 07, 08, 37, 38 and 41 are not built: no code of this pack feeds them."
+    },
+    {
+      "topic": "Swedish invoice rules",
+      "source": "Skatteverket, Fakturering (the content of an invoice: seller and buyer, organisation and VAT numbers, the text on reverse charge and F-tax) and the Swedish VAT Act (2023:200), chapter 17 (invoices); Bokföringslagen (1999:1078) on keeping the records; Council Directive 2006/112/EC, Article 226",
+      "readOn": "2026-12-21",
+      "note": "from memory: skatteverket.se was not reachable from the build container (the proxy refused it). One unbroken series of invoice numbers, a credit note being an invoice in it, is how the rules are read here; the seller and buyer fields are this platform's reading. The texts 'Godkänd för F-skatt' and 'Omvänd betalningsskyldighet' are the customary Swedish wording; the English texts are written for this platform. Domestic reverse-charge sales are not supported by this pack."
     }
   ]
 }
