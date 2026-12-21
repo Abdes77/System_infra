@@ -336,5 +336,17 @@ check-in it created itself).
   database and run the full verify once more, and to wait for the head of pull request 92.
   Order of merges: 93 (T14C), 92 (repairs, merges T14C's head before its push), then T18P
   (merges 92's head).
+- 21 December 2026, 14:45 UTC: main's `verify` and `migrate` on f4d6a384 are green (its `e2e`
+  still runs). T18P ran the full verify again on a rebuilt local database: exit 0 in 1,041 s,
+  47,783 passed (head bfd33ce6, documents only). Pull request 93 (T14C, head 977cca56), run
+  50818324542: `e2e` green; `verify` red on one test T14C does not touch,
+  `packages/server/test/inbox/ai/kpi.test.ts` KINB9 (p95 of 20 conversations 8,215 ms against
+  8,000 ms; the reading holds a fixed 5 s debounce wait, and was 7,374 and 7,418 ms in the
+  runs of pull requests 92 and 91, so the measured part went from 2.4 to 3.2 s on this
+  runner; test phase 1,801 s). The 4,000 rules case passed in this run. The one re-run of the
+  failed job is used. That test is inbox work of chain A (TINB3; TINB2 and TINB4 are half
+  built on its branches), so chain C does not repair it; it is a finding for the owner: the
+  short form of KINB9 in `pnpm test` measures wall time beside the whole suite with 0.6 s of
+  room.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
