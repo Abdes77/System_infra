@@ -30,35 +30,35 @@
       "name": "Posting rules and report arithmetic",
       "target": "100 % of fixed and generated cases",
       "how": "pnpm test packages/ledger and the vitest JSON check of T18PS11 (.tmp/t18p-kp1.json); one KP1 row in docs/KPI_LOG.md (not in autobuild/kpi.json: parts 10, 17 and 20 use the id KP1 too)",
-      "step": "T18PS11"
+      "step": "T18PS11a"
     },
     {
       "id": "KP2",
       "name": "SIE and code page",
       "target": "100 % of round trips and the 256 bytes",
       "how": "pnpm test packages/ledger/test/sie and the vitest JSON check of T18PS11 (.tmp/t18p-kp2.json), plus the plan checks against iconv-lite; one KP2 row in docs/KPI_LOG.md",
-      "step": "T18PS11"
+      "step": "T18PS11a"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size",
       "target": "not worse than on main (nothing imports the package yet); at target with --gate",
       "how": "pnpm kpi:k6 --gate in the gate of T18PS11; main reading from git show HEAD:autobuild/kpi.json in the T18PS11 report; verdict in T18PS12",
-      "step": "T18PS11"
+      "step": "T18PS11a"
     },
     {
       "id": "K1",
       "name": "Tenant isolation leaks",
       "target": "unchanged (not run: no tenant table, procedure or job)",
       "how": "not measured; main reading stands, stated in the T18P section of docs/BUILD_REPORT.md by T18PS12",
-      "step": "T18PS11"
+      "step": "T18PS11a"
     },
     {
       "id": "K4",
       "name": "Failed requests during an upgrade",
       "target": "unchanged (not run: no migration, no online step)",
       "how": "not measured; main reading stands, stated by T18PS12",
-      "step": "T18PS11"
+      "step": "T18PS11a"
     }
   ],
   "milestones": [
@@ -1435,13 +1435,13 @@
       }
     },
     {
-      "id": "T18PS11",
-      "title": "Acceptance run of track T18P",
+      "id": "T18PS11a",
+      "title": "Acceptance run of track T18P (verify as typecheck, lint, check and two test shards)",
       "milestone": "M5",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Runs the package tests, writes the KP1 and KP2 readings and copies main readings; mechanical, with all code and every document but the KPI log protected so it cannot repair or weaken anything, and the gate itself runs the strict acceptance suites (verify once, inside accept:run, hence skip_verify) and the K6 gate, so sonnet at medium without a review; the browser suite runs at the track closing (CHAIN.md step 6c).",
+      "why": "Runs the package tests, writes the KP1 and KP2 readings and copies main readings; mechanical, with all code and every document but the KPI log protected so it cannot repair or weaken anything, and the gate itself runs the strict acceptance suites (verify once, inside accept:run, hence skip_verify) and the K6 gate, so sonnet at medium without a review; the browser suite runs at the track closing (CHAIN.md step 6c). Rescue of T18PS11: its four gates failed only because pnpm verify inside accept:run stopped at 1,001.1 s (limit 1,000 s) with no failing test; an untimed full test run passed 41,036 tests, 0 failed. As for every build step since T18PS01a, the full suite runs in two shards each within 1,000 s; no limit raised, no test removed.",
       "skip_verify": true,
       "depends_on": [
         "T18PS01a",
@@ -1467,24 +1467,62 @@
         "Q18.10"
       ],
       "checks": [
-        "pnpm test packages/ledger",
-        "mkdir -p .tmp && rm -f .tmp/t18p-kp1.json && pnpm exec vitest run packages/ledger --reporter=json --outputFile=.tmp/t18p-kp1.json >/dev/null && node -e \"const j=require('./.tmp/t18p-kp1.json');if(!j.success||j.numFailedTests||j.numPendingTests||j.numTodoTests||j.numTotalTests<200){console.error('KP1: '+j.numPassedTests+' of '+j.numTotalTests+' passed, '+j.numPendingTests+' skipped');process.exit(1)}console.log('KP1 '+j.numPassedTests+' of '+j.numTotalTests)\"",
-        "mkdir -p .tmp && rm -f .tmp/t18p-kp2.json && pnpm exec vitest run packages/ledger/test/sie --reporter=json --outputFile=.tmp/t18p-kp2.json >/dev/null && node -e \"const j=require('./.tmp/t18p-kp2.json');if(!j.success||j.numFailedTests||j.numPendingTests||j.numTodoTests||j.numTotalTests<20){console.error('KP2: '+j.numPassedTests+' of '+j.numTotalTests+' passed');process.exit(1)}console.log('KP2 '+j.numPassedTests+' of '+j.numTotalTests)\"",
-        "node --input-type=module -e 'const m = await import(\"./packages/ledger/src/index.ts\"); const want = [\"ACCOUNT_KINDS\",\"ACCOUNT_ROLES\",\"REPORT_LINES\",\"accountNumberOk\",\"addSums\",\"balanceSheet\",\"checkChart\",\"checkEntry\",\"cp437Decode\",\"cp437Encode\",\"ecSalesList\",\"entryTotals\",\"incomeStatement\",\"invoiceEntry\",\"kindFitsReportLine\",\"mergeLines\",\"normalSide\",\"parseSie\",\"paymentEntry\",\"reportLine\",\"reverseLines\",\"runningBalance\",\"settlementLine\",\"splitRange\",\"trialBalance\",\"wholeUnits\",\"writeSie4\"]; const got = Object.keys(m).sort(); if (JSON.stringify(got) !== JSON.stringify(want)) { console.error(\"src/index.ts exports \" + got.join(\", \") + \"; want \" + want.join(\", \")); process.exit(1); }'",
-        "node --input-type=module -e 'const fs = await import(\"node:fs\"); const t = fs.readFileSync(\"packages/ledger/src/index.ts\", \"utf8\").replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\").replace(/\\/\\/.*$/gm, \"\"); const got = new Set([...t.matchAll(/export\\s+type\\s*\\{([^}]*)\\}/g)].flatMap((x) => x[1].split(\",\").map((s) => s.trim().split(/\\s+as\\s+/).pop()).filter(Boolean))); const miss = [\"AccountKind\",\"LanguageMap\",\"Side\",\"ReportLine\",\"AccountRole\",\"ChartInput\",\"ChartIssue\",\"EntryLine\",\"EntryIssue\",\"EntryTotals\",\"AccountMap\",\"RuleIssue\",\"RuleResult\",\"InvoicePostingInput\",\"PaymentPostingInput\",\"SumRow\",\"LedgerAccount\",\"TrialBalance\",\"TrialBalanceRow\",\"Section\",\"BalanceSheet\",\"IncomeStatement\",\"VatRole\",\"VatFigure\",\"EcInputRow\",\"EcRow\",\"SieBalance\",\"SieTrans\",\"SieVoucher\",\"SieExport\",\"SieFile\",\"SieIssue\"].filter((n) => !got.has(n)); if (miss.length) { console.error(\"src/index.ts has no export type { ... } of: \" + miss.join(\", \")); process.exit(1); }'",
-        "node -e \"const p=require('./packages/ledger/package.json');const bad=[];if(p.name!=='@erp/ledger')bad.push('name');if(p.version!=='0.0.0')bad.push('version');if(p.private!==true)bad.push('private');if(p.type!=='module')bad.push('type');if(p.sideEffects!==false)bad.push('sideEffects');if(JSON.stringify(p.exports)!==JSON.stringify({'.':'./src/index.ts'}))bad.push('exports');if(p.dependencies&&Object.keys(p.dependencies).length)bad.push('dependencies');if(p.peerDependencies&&Object.keys(p.peerDependencies).length)bad.push('peerDependencies');const dev=p.devDependencies||{};if(JSON.stringify(Object.keys(dev).sort())!==JSON.stringify(['typescript','vitest']))bad.push('devDependencies '+Object.keys(dev));for(const [k,v] of Object.entries(dev))if(v!=='catalog:')bad.push('devDependency '+k);if(!p.scripts||p.scripts.typecheck!=='tsc --noEmit')bad.push('scripts.typecheck');if(bad.length){console.error('packages/ledger/package.json: '+bad.join(', '));process.exit(1)}\"",
-        "node --input-type=module -e 'const m = await import(\"./packages/ledger/src/index.ts\"); const { createRequire } = await import(\"node:module\"); const fs = await import(\"node:fs\"); const dir = fs.readdirSync(\"node_modules/.pnpm\").find((n) => n.startsWith(\"iconv-lite@\")); const iconv = createRequire(import.meta.url)(\"./node_modules/.pnpm/\" + dir + \"/node_modules/iconv-lite\"); const all = Uint8Array.from({length:256}, (_, i) => i); const bad = []; const text = m.cp437Decode(all); const ref = iconv.decode(Buffer.from(all), \"cp437\"); if (text !== ref) for (let i = 0; i < 256; i++) if (text[i] !== ref[i]) bad.push(\"byte \" + i + \": \" + JSON.stringify(text[i]) + \" want \" + JSON.stringify(ref[i])); const back = m.cp437Encode(ref); if (!(back instanceof Uint8Array) || back.length !== 256 || back.some((b, i) => b !== i)) bad.push(\"cp437Encode of the 256 characters is not bytes 0 to 255\"); const q = m.cp437Encode(\"a€😀\\u0300b\"); if (Array.from(q).join() !== [97,63,63,63,98].join()) bad.push(\"outside the page: \" + Array.from(q).join()); if (Array.from(m.cp437Encode(\"ÅÄÖåäö\")).join() !== [143,142,153,134,132,148].join()) bad.push(\"Swedish letters\"); if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); }'",
-        "node --input-type=module -e 'const m = await import(\"./packages/ledger/src/index.ts\"); const bad = []; const canon = (v) => JSON.stringify(v, (k, x) => x && typeof x === \"object\" && !Array.isArray(x) && !(x instanceof Uint8Array) ? Object.fromEntries(Object.entries(x).sort()) : x); const eq = (a, b, w) => { if (canon(a) !== canon(b)) bad.push(w + \": got \" + canon(a)); }; const thr = (f, w) => { try { f(); bad.push(w + \": no RangeError\"); } catch (e) { if (!(e instanceof RangeError)) bad.push(w + \": not a RangeError\"); } }; \nconst g = await import(\"./packages/ledger/test/sie/sie-generate.ts\");\nconst list = g.generateSieExports(g.SIE_SEED, 200);\nif (!Array.isArray(list) || list.length !== 200) bad.push(\"generateSieExports gave \" + (list && list.length));\nlet objs = 0, quotes = 0, vouchers = 0;\nfor (const [i, x] of list.entries()) {\n  const r = m.parseSie(m.writeSie4(x), {digits:x.digits});\n  if (!r.ok) { bad.push(\"export \" + i + \": \" + canon(r.issues.slice(0, 3))); continue; }\n  const { flag, format, sieType, warnings, ...rest } = r.file; const { digits, ...want } = x;\n  eq(rest, want, \"export \" + i); eq([flag, format, sieType, warnings], [0, \"PC8\", 4, []], \"export \" + i + \" header\");\n  vouchers += x.vouchers.length; if (x.objects.length) objs++; if (JSON.stringify(x).includes(\"\\\\\\\"\")) quotes++;\n  if (bad.length > 10) break;\n}\nif (objs < 100 || quotes < 100 || vouchers < 2000) bad.push(\"generated exports too narrow: \" + [objs, quotes, vouchers].join(\", \"));\n if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); }'",
-        "node tools/checks/kpi-log.mjs KP1 && node tools/checks/kpi-log.mjs KP2 && test \"$(grep -c '| T18PS11 | KP1 |' docs/KPI_LOG.md)\" = 1 && test \"$(grep -c '| T18PS11 | KP2 |' docs/KPI_LOG.md)\" = 1",
-        "for w in 'KP1:' 'KP2:' 'Before (main):' 'Exports:' 'Packages importing @erp/ledger:' 'Sources:' 'For the chain session:' 'Settled details:'; do grep -qF \"$w\" autobuild/reports/T18PS11.md || { echo \"report lacks $w\"; exit 1; }; done",
-        "! git grep -n -I '@erp/ledger' -- apps packages ':!packages/ledger'",
+        {
+          "cmd": "pnpm test packages/ledger"
+        },
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/t18p-kp1.json && pnpm exec vitest run packages/ledger --reporter=json --outputFile=.tmp/t18p-kp1.json >/dev/null && node -e \"const j=require('./.tmp/t18p-kp1.json');if(!j.success||j.numFailedTests||j.numPendingTests||j.numTodoTests||j.numTotalTests<200){console.error('KP1: '+j.numPassedTests+' of '+j.numTotalTests+' passed, '+j.numPendingTests+' skipped');process.exit(1)}console.log('KP1 '+j.numPassedTests+' of '+j.numTotalTests)\""
+        },
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/t18p-kp2.json && pnpm exec vitest run packages/ledger/test/sie --reporter=json --outputFile=.tmp/t18p-kp2.json >/dev/null && node -e \"const j=require('./.tmp/t18p-kp2.json');if(!j.success||j.numFailedTests||j.numPendingTests||j.numTodoTests||j.numTotalTests<20){console.error('KP2: '+j.numPassedTests+' of '+j.numTotalTests+' passed');process.exit(1)}console.log('KP2 '+j.numPassedTests+' of '+j.numTotalTests)\""
+        },
+        {
+          "cmd": "node --input-type=module -e 'const m = await import(\"./packages/ledger/src/index.ts\"); const want = [\"ACCOUNT_KINDS\",\"ACCOUNT_ROLES\",\"REPORT_LINES\",\"accountNumberOk\",\"addSums\",\"balanceSheet\",\"checkChart\",\"checkEntry\",\"cp437Decode\",\"cp437Encode\",\"ecSalesList\",\"entryTotals\",\"incomeStatement\",\"invoiceEntry\",\"kindFitsReportLine\",\"mergeLines\",\"normalSide\",\"parseSie\",\"paymentEntry\",\"reportLine\",\"reverseLines\",\"runningBalance\",\"settlementLine\",\"splitRange\",\"trialBalance\",\"wholeUnits\",\"writeSie4\"]; const got = Object.keys(m).sort(); if (JSON.stringify(got) !== JSON.stringify(want)) { console.error(\"src/index.ts exports \" + got.join(\", \") + \"; want \" + want.join(\", \")); process.exit(1); }'"
+        },
+        {
+          "cmd": "node --input-type=module -e 'const fs = await import(\"node:fs\"); const t = fs.readFileSync(\"packages/ledger/src/index.ts\", \"utf8\").replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\").replace(/\\/\\/.*$/gm, \"\"); const got = new Set([...t.matchAll(/export\\s+type\\s*\\{([^}]*)\\}/g)].flatMap((x) => x[1].split(\",\").map((s) => s.trim().split(/\\s+as\\s+/).pop()).filter(Boolean))); const miss = [\"AccountKind\",\"LanguageMap\",\"Side\",\"ReportLine\",\"AccountRole\",\"ChartInput\",\"ChartIssue\",\"EntryLine\",\"EntryIssue\",\"EntryTotals\",\"AccountMap\",\"RuleIssue\",\"RuleResult\",\"InvoicePostingInput\",\"PaymentPostingInput\",\"SumRow\",\"LedgerAccount\",\"TrialBalance\",\"TrialBalanceRow\",\"Section\",\"BalanceSheet\",\"IncomeStatement\",\"VatRole\",\"VatFigure\",\"EcInputRow\",\"EcRow\",\"SieBalance\",\"SieTrans\",\"SieVoucher\",\"SieExport\",\"SieFile\",\"SieIssue\"].filter((n) => !got.has(n)); if (miss.length) { console.error(\"src/index.ts has no export type { ... } of: \" + miss.join(\", \")); process.exit(1); }'"
+        },
+        {
+          "cmd": "node -e \"const p=require('./packages/ledger/package.json');const bad=[];if(p.name!=='@erp/ledger')bad.push('name');if(p.version!=='0.0.0')bad.push('version');if(p.private!==true)bad.push('private');if(p.type!=='module')bad.push('type');if(p.sideEffects!==false)bad.push('sideEffects');if(JSON.stringify(p.exports)!==JSON.stringify({'.':'./src/index.ts'}))bad.push('exports');if(p.dependencies&&Object.keys(p.dependencies).length)bad.push('dependencies');if(p.peerDependencies&&Object.keys(p.peerDependencies).length)bad.push('peerDependencies');const dev=p.devDependencies||{};if(JSON.stringify(Object.keys(dev).sort())!==JSON.stringify(['typescript','vitest']))bad.push('devDependencies '+Object.keys(dev));for(const [k,v] of Object.entries(dev))if(v!=='catalog:')bad.push('devDependency '+k);if(!p.scripts||p.scripts.typecheck!=='tsc --noEmit')bad.push('scripts.typecheck');if(bad.length){console.error('packages/ledger/package.json: '+bad.join(', '));process.exit(1)}\""
+        },
+        {
+          "cmd": "node --input-type=module -e 'const m = await import(\"./packages/ledger/src/index.ts\"); const { createRequire } = await import(\"node:module\"); const fs = await import(\"node:fs\"); const dir = fs.readdirSync(\"node_modules/.pnpm\").find((n) => n.startsWith(\"iconv-lite@\")); const iconv = createRequire(import.meta.url)(\"./node_modules/.pnpm/\" + dir + \"/node_modules/iconv-lite\"); const all = Uint8Array.from({length:256}, (_, i) => i); const bad = []; const text = m.cp437Decode(all); const ref = iconv.decode(Buffer.from(all), \"cp437\"); if (text !== ref) for (let i = 0; i < 256; i++) if (text[i] !== ref[i]) bad.push(\"byte \" + i + \": \" + JSON.stringify(text[i]) + \" want \" + JSON.stringify(ref[i])); const back = m.cp437Encode(ref); if (!(back instanceof Uint8Array) || back.length !== 256 || back.some((b, i) => b !== i)) bad.push(\"cp437Encode of the 256 characters is not bytes 0 to 255\"); const q = m.cp437Encode(\"a€😀\\u0300b\"); if (Array.from(q).join() !== [97,63,63,63,98].join()) bad.push(\"outside the page: \" + Array.from(q).join()); if (Array.from(m.cp437Encode(\"ÅÄÖåäö\")).join() !== [143,142,153,134,132,148].join()) bad.push(\"Swedish letters\"); if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); }'"
+        },
+        {
+          "cmd": "node --input-type=module -e 'const m = await import(\"./packages/ledger/src/index.ts\"); const bad = []; const canon = (v) => JSON.stringify(v, (k, x) => x && typeof x === \"object\" && !Array.isArray(x) && !(x instanceof Uint8Array) ? Object.fromEntries(Object.entries(x).sort()) : x); const eq = (a, b, w) => { if (canon(a) !== canon(b)) bad.push(w + \": got \" + canon(a)); }; const thr = (f, w) => { try { f(); bad.push(w + \": no RangeError\"); } catch (e) { if (!(e instanceof RangeError)) bad.push(w + \": not a RangeError\"); } }; \nconst g = await import(\"./packages/ledger/test/sie/sie-generate.ts\");\nconst list = g.generateSieExports(g.SIE_SEED, 200);\nif (!Array.isArray(list) || list.length !== 200) bad.push(\"generateSieExports gave \" + (list && list.length));\nlet objs = 0, quotes = 0, vouchers = 0;\nfor (const [i, x] of list.entries()) {\n  const r = m.parseSie(m.writeSie4(x), {digits:x.digits});\n  if (!r.ok) { bad.push(\"export \" + i + \": \" + canon(r.issues.slice(0, 3))); continue; }\n  const { flag, format, sieType, warnings, ...rest } = r.file; const { digits, ...want } = x;\n  eq(rest, want, \"export \" + i); eq([flag, format, sieType, warnings], [0, \"PC8\", 4, []], \"export \" + i + \" header\");\n  vouchers += x.vouchers.length; if (x.objects.length) objs++; if (JSON.stringify(x).includes(\"\\\\\\\"\")) quotes++;\n  if (bad.length > 10) break;\n}\nif (objs < 100 || quotes < 100 || vouchers < 2000) bad.push(\"generated exports too narrow: \" + [objs, quotes, vouchers].join(\", \"));\n if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); }'"
+        },
+        {
+          "cmd": "node tools/checks/kpi-log.mjs KP1 && node tools/checks/kpi-log.mjs KP2 && test \"$(grep -c '| T18PS11 | KP1 |' docs/KPI_LOG.md)\" = 1 && test \"$(grep -c '| T18PS11 | KP2 |' docs/KPI_LOG.md)\" = 1"
+        },
+        {
+          "cmd": "for w in 'KP1:' 'KP2:' 'Before (main):' 'Exports:' 'Packages importing @erp/ledger:' 'Sources:' 'For the chain session:' 'Settled details:'; do grep -qF \"$w\" autobuild/reports/T18PS11a.md || { echo \"report lacks $w\"; exit 1; }; done"
+        },
+        {
+          "cmd": "! git grep -n -I '@erp/ledger' -- apps packages ':!packages/ledger'"
+        },
         {
           "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm accept:run --only verify --strict",
-          "timeout_s": 1100
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
         },
         {
           "cmd": "pnpm kpi:k6 --gate",
@@ -1533,14 +1571,14 @@
       "effort": "medium",
       "why": "Added lines in four documents with every place and fact named in the brief and the readings read from files; checks prove nothing was removed since the acceptance commit and every name is present, so sonnet at medium without a review: every name and section is checked by a command, and the track session reads the documents at closing.",
       "depends_on": [
-        "T18PS11"
+        "T18PS11a"
       ],
       "skip_verify": true,
       "covers": [
         "Q18.11"
       ],
       "checks": [
-        "base=$(git log -1 --format=%H --grep='^T18PS11: '); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/HUMAN_TODO.md docs/DECISIONS.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+        "base=$(git log -1 --format=%H --grep='^T18PS11a: '); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/HUMAN_TODO.md docs/DECISIONS.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
         "node tools/checks/findings.mjs --report",
         "pnpm check",
         "awk '/^## 1\\. /{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qE '^\\| `packages/ledger` \\|'",
