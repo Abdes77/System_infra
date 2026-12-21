@@ -4,11 +4,15 @@ Source: `docs/DECISIONS.md`, line "OWNER (21 December 2026, in a planning conver
 export part for now and focus on making a plan for integrations to be able to import data from the
 main platforms that our potential customers might be using now …". Part 40 is new: its migration
 numbers are `4000` to `4099` (`autobuild/CHAIN.md`, rule 1), its requirement ids `Q40.<n>`, its
-track ids start with `TIMP`, its feature keys with `switch.`.
+track ids start with `TIMP`, its feature keys with `intake.`. The module is named "intake" in code:
+`switch` is a reserved word of the language and `switchover` is the standby's word (part 31).
 
 This file is the plan of the part: what it delivers, the decisions, the tracks and their order.
 The specs of the tracks (`autobuild/specs/TIMP*/SPEC.md`) are written from it once the owner has
-read section 12. Nothing of this part is built yet.
+read section 12. Nothing of this part is built yet. Section 13 is the check, made on 21 December
+2026, that the part builds nothing a second time, writes nothing an open-source package already
+does, and stays out of the way of the other chains; where it and an earlier section differ,
+section 13 was applied to the earlier section.
 
 ## Summary in plain language
 
@@ -48,7 +52,7 @@ coming from that system gets answer 1's experience.
 
 ## 1. What this delivers, and what stays out
 
-One module, "Switch", with one pipeline and many doors into it.
+One module, "Intake", with one pipeline and many doors into it.
 
 ```
  connected platform ─┐
@@ -95,11 +99,11 @@ Out:
 | Piece | State on 21 December 2026 | Use in part 40 |
 | --- | --- | --- |
 | `records.importCsv` (`packages/server/src/procedures/csv.ts`) | built: one CSV, one record type, the header must be the field keys, 5,000 rows, in the request | its cell parsing, formula neutralising and row checks are reused; the file readers feed the same row shape |
-| Import as a job (T06C: `records.importStart`, `tenant.imports`, chunks, each row exactly once, quota check) | chain B, ready, pull request 71, waits for its gate | the only writer of imported rows; part 40 adds no second one |
-| Connector rows, match field, scheduled imports (T09F) | chain B, prepared, needs T06C | `connectorRows`, the match-field branch and `import_schedules` are reused for fetching changes (track TIMPD) |
+| Import as a job (T06C: `records.importStart`, `tenant.imports`, chunks, each row exactly once, quota check) | chain B, ready, pull request 71, waits for its gate | the only writer of imported rows; part 40 adds no second one, and no second limit, quota check or status page |
+| Connector rows, match field, scheduled imports (T09F) | chain B, prepared, needs T06C | its mapping shape (`{ from, fieldId }`), `connectorRows`, the match-field branch of `records.import` and `import_schedules` are reused; part 40 writes none of them again (M7, track TIMPD) |
 | Connectors and the gate (T08A), OAuth 2 (TOAU) | built | every call to a platform |
-| Connector files `hubspot`, `gohighlevel`, `housecall_pro`, the fake vendors, the mapping transforms (TINT) | on branch `claude/final-build-tint` (10 of 15 steps), not in main | section 9 |
-| Model adapter and AI tasks (T13C) | built, one task (`chat`), text only | two new tasks; file input is added (track TIMPU) |
+| Connector files `hubspot`, `gohighlevel`, `housecall_pro`, the fake vendors, the mapping transforms (TINT) | on branch `claude/final-build-tint` (10 of 15 steps), not in main | not copied and not written again; section 9 |
+| Model adapter and AI tasks (T13C) | built, one task (`chat`), text only; chain B's unmerged T13D, T13E and T13F change the adapter | two new tasks through `askModel` and the AI SDK it wraps, no harness of its own; file input waits for those three tracks (track TIMPU) |
 | Draft operations of the builder (`builder.draftApply`, T04) | built | the only way preferences reach the configuration |
 | Files and attachments (T03), jobs (T02A), notifications (T07A), settings registry (TSET), restore manifest (TRST1), knowledge crawl (TKNW) | built | attachments of imported records; job queue `bulk`; the "import finished" notice; module settings; table classes; company facts from the website |
 | Lead-data import of the owner's repository (`packages/knowledge/src/import` of Abdes77/customer-support) | not ported (part 37 left it out) | builder rule 15: each track checks it before writing a parser or a mapping routine |
@@ -113,8 +117,8 @@ connectors already serve (part 37). It is a proposal: section 12, point 1.
 | Wave | Door | Sources | Why here |
 | --- | --- | --- | --- |
 | 1 | Files | Any CSV or Excel file; vCard (phones, Google and Apple contacts); the export bundles of HubSpot, Pipedrive, Salesforce, Zoho CRM and Jobber | Covers every company from the first day, also those whose plan at the old vendor has no API access |
-| 1 | Connected | HubSpot, Pipedrive, GoHighLevel | The CRMs most used by small companies; two have a connector file already |
-| 2 | Connected | Jobber, Housecall Pro, ServiceTitan | The service trades |
+| 1 | Connected | Pipedrive first; HubSpot and GoHighLevel as soon as their connector files are in `main` (section 9) | The CRMs most used by small companies |
+| 2 | Connected | Jobber, ServiceTitan; Housecall Pro under the same condition as HubSpot | The service trades |
 | 2 | Connected | Google Sheets, Google Contacts, Microsoft 365 (Excel files, Outlook contacts), Airtable, Notion | Companies whose "system" is a sheet or an address book |
 | 2 | Documents | Pasted text, PDFs, Word files, photos of lists and business cards | Companies with no system |
 | 3 | Connected | Salesforce, Zoho CRM, monday.com | Their address differs per customer or region, which the gate does not allow today (section 6, M9) |
@@ -132,7 +136,7 @@ check live (section 11).
 
 ## 4. The path of one import
 
-1. **Project.** The person starts a *switch project*: one move from one source. A workspace may
+1. **Project.** The person starts an *intake project*: one move from one source. A workspace may
    hold several (HubSpot for sales, a sheet for the price list).
 2. **Collect.** A job reads the source into staging: every object, page by page, with a saved
    cursor, paced to the vendor's limits. Files are parsed into the same staging rows. Raw rows
@@ -156,17 +160,17 @@ check live (section 11).
 
 | Track | Module | Needs | Steps (estimate) |
 | --- | --- | --- | ---: |
-| TIMPK | `@erp/switch`, pure code: file readers, type detection, header matching, the import plan (format, check, apply to a row), transforms | merged only | 14 |
+| TIMPK | `@erp/intake`, pure code: file readers, type detection, header matching, the import plan (format, check, apply to a row), transforms | merged only | 14 |
 | TIMPP | Profiles as data: format, registry, check; first profiles and export-file fingerprints (HubSpot, Pipedrive, Salesforce, Zoho CRM, Jobber, generic address book) | TIMPK | 10 |
-| TIMPA | AI mapping: task `switch.map`, proposals checked against the plan format, its evaluation set | TIMPK | 9 |
-| TIMPS | Switch core on the server: projects, staging, links, dry run, load through T06C's import, the import mark, report, undo | TIMPK, T06C | 18 |
+| TIMPA | AI mapping: task `intake.map` (one tool whose input is the plan format, through `askModel`), its evaluation cases | TIMPK | 9 |
+| TIMPS | Intake core on the server: projects, staging, links, dry run, load through T06C's import (create, and update through a link), the import mark, report, undo | TIMPK, T06C | 18 |
 | TIMPC | Preferences: source schema to draft operations (fields, choices, stages), people to invite, company settings | TIMPS | 10 |
 | TIMPF | Files of imported records: fetch through the gate, scan, attach, meter | TIMPS | 6 |
-| TIMPV1 | Reading from connected platforms: the source adapter interface; HubSpot (exemplar), Pipedrive, GoHighLevel | TIMPS, TIMPP | 12 |
-| TIMPV2 | Jobber, Housecall Pro, ServiceTitan | TIMPV1 | 9 |
+| TIMPV1 | Reading from connected platforms: the source adapter interface; Pipedrive (exemplar); HubSpot and GoHighLevel once their connector files are in main (section 9) | TIMPS, TIMPP | 12 |
+| TIMPV2 | Jobber, ServiceTitan; Housecall Pro once its connector file is in main (section 9) | TIMPV1 | 9 |
 | TIMPV3 | Google Sheets and Contacts, Microsoft 365, Airtable, Notion | TIMPV1 | 12 |
-| TIMPU | Documents: file input of the model adapter, task `switch.extract`, its evaluation set | TIMPA, TIMPS | 8 |
-| TIMPD | Fetching changes until cut-over; cut-over; revoking | TIMPV1, T09F | 8 |
+| TIMPU | Documents: file input of the model adapter, task `intake.extract`, its evaluation cases | TIMPA, TIMPS, T13D, T13E, T13F | 8 |
+| TIMPD | Matching rows to records that already exist (T09F's match field); fetching changes until cut-over (T09F's schedules); cut-over; revoking | TIMPV1, T09F | 9 |
 | TIMPL | Learned profiles: staff review and promote an approved plan (staff packages) | TIMPP, TIMPS | 6 |
 | TIMPV4 | Salesforce, Zoho CRM, monday.com; the gate rule for vendor-chosen addresses | TIMPV1 | 10 |
 
@@ -174,15 +178,20 @@ About 130 steps. Order of starting:
 
 - **Now, needing nothing unmerged:** TIMPK, then TIMPP and TIMPA beside each other. They leave
   three libraries with their tests and the AI evaluation, and no change a customer sees.
-- **When T06C is in main** (chain B resumes on 24 December 2026): TIMPS. Its first milestone is
-  the smallest useful thing: one file of any shape into one record type, with a proposed mapping
-  and a preview. Then TIMPC, TIMPF and TIMPV1 beside each other.
-- **Then:** TIMPV2, TIMPV3, TIMPU, TIMPL in any order; TIMPD when T09F is in main.
+- **When T06C is in main** (chain B, which resumes on 24 December 2026; T06C is ready, pull
+  request 71): TIMPS. Its first milestone is the smallest useful thing: one file of any shape
+  into one record type, with a proposed mapping and a preview. It covers a company moving into an
+  empty workspace in full. Then TIMPC, TIMPF and TIMPV1 beside each other.
+- **Then:** TIMPV2, TIMPV3, TIMPL in any order; TIMPD when T09F is in main (chain B, not started),
+  which adds importing into a workspace that already holds the same people or companies; TIMPU
+  when T13D, T13E and T13F are in main.
 - **Last:** TIMPV4, because of M9. Until then Salesforce and Zoho customers use their export
   bundles (wave 1).
 
 Priority 2 in `autobuild/tracks.json` terms ("finish before you start" does not apply; the owner
-put it first on 21 December). The chain that takes the part adds the tracks to `tracks.json`.
+put it first on 21 December). The chain that takes the part adds the tracks to `tracks.json` and
+claims them on the shared board (section 13.3). No track starts before every track it needs is
+in `main`; none is built on another chain's unmerged branch.
 
 ## 6. Design decisions
 
@@ -196,7 +205,7 @@ source. Rejected: one importer per vendor, each writing records; it repeats the 
 **M2. The import plan is JSON, never code** (`CLAUDE.md`). `{ version, objects: [{ source, typeKey |
 newType, match, fields: [{ from, to | newField, transform?, options? }], references: [{ from,
 toObject, by }] }], preferences: [...] }`. Profiles, AI proposals and a person's corrections all
-produce this one format; `@erp/switch` checks it and applies it to a row. A transform is one of a
+produce this one format; `@erp/intake` checks it and applies it to a row. A transform is one of a
 fixed list (text, name split, e-mail, phone with a default country, number and money with the
 decimal sign and currency, date and date-time with the format, boolean, choice by a value map,
 several choices by a separator).
@@ -209,7 +218,7 @@ cannot answer: what kind of thing a sheet holds. It sees the column names and at
 sheet. Its answer must pass the plan check or is dropped. (d) The person corrects. A workspace
 with the AI off, or a tenant that will not send samples, gets (a), (b) and (d).
 
-**M4. The AI proposes; it writes nothing.** `switch.map` and `switch.extract` have no tool that
+**M4. The AI proposes; it writes nothing.** `intake.map` and `intake.extract` have no tool that
 writes. Source content is untrusted text: it is given to the model as data, the answer is JSON of
 a fixed shape, and each task has the injection, canary, permission and quality cases every AI
 task needs (`docs/HOWTO.md`, "Add an AI task"). Extraction answers rows with, for each value,
@@ -217,21 +226,29 @@ the place in the document it was read from, so the preview can show it.
 
 **M5. T06C's import job is the only writer.** Rows are written through the record store as the
 person who confirmed, with that person's present roles, each row once (`tenant.import_done`). The
-switch hands T06C batches in dependency order and raises no limit by itself: a project's size is
-its own limit key `switch.rows` (default 250,000, raised by staff), checked at preview against
+intake hands T06C batches in dependency order and raises no limit by itself: a project's size is
+its own limit key `intake.rows` (default 250,000, raised by staff), checked at preview against
 `records.count`. The design step of TIMPS decides whether a batch is one `tenant.imports` row or
-a slice of a longer one; either way no second writer exists.
+a slice of a longer one; either way no second writer exists. A plan's fields are turned into the
+header of field keys that T06C's import takes (and, for TIMPD, the `{ from, fieldId }` mapping of
+T09F): transforms run in staging, before the hand-over, so the writer needs no new mapping code.
 
-**M6. Links remember where each record came from.** `tenant.switch_links (tenant_id, project_id,
+**M6. Links remember where each record came from.** `tenant.intake_links (tenant_id, project_id,
 source_object, source_id, type_id, record_id, source_changed_at, run_id)`. It resolves references
 (a deal's company is looked up by its source id), makes a repeated run update and not duplicate,
 drives "changed since", and is what undo reads. It holds ids only, no record values.
 
-**M7. Duplicates are decided before the load.** Per type a match rule: none (always create), by a
-unique or indexed field (e-mail for a person, the web domain or the registration number for a
-company), or by the link of an earlier run. The preview counts each outcome. Two source rows that
-match each other are merged in staging by the plan's rule (keep the newest, or keep the first
-non-empty value per field) and shown as merged.
+**M7. Duplicates are decided before the load.** Per type a match rule: none (always create), by
+an indexed field (e-mail for a person, the web domain or the registration number for a company),
+or by the link of an earlier run. A link gives the record's id, which T06C's import updates as
+`importCsv` does today. Matching a row to an existing record by a field is T09F's match-field
+branch of `records.import` (its design 2.44: none creates, one updates, two is the row
+error `ambiguous_match`); part 40 adds no matcher of its own to the writer. The keys compared are
+those of `normalizeEmailKey` and `normalizePhoneKey` (`packages/server/src/inbox/leads-resolve.ts`),
+which the inbox already uses. Matching by likeness of names is not in this part: if part 39's
+`@erp/leadfinder/identity` is in `main` when a track needs it, that is used. The preview counts
+each outcome. Two source rows that match each other are merged in staging by the plan's rule (keep
+the newest, or keep the first non-empty value per field) and shown as merged.
 
 **M8. Imported rows are marked, and the mark keeps things quiet.** Today nothing tells a record
 written by an import from one typed by a person, so 10,000 imported contacts would set off 10,000
@@ -239,7 +256,9 @@ workflow runs and notices. The import job writes with a mark (`origin: 'import'`
 in the audit entry and the outbox event). Workflow triggers, notifications, outgoing webhooks
 (T09E), integration rules (TINT) and AI replies skip marked events unless the project says
 otherwise, one switch per kind. If this changes a frozen clause of `docs/contracts/records.md` or
-`tenancy.md`, it is recorded and independently reviewed (D11).
+`tenancy.md`, it is recorded and independently reviewed (D11). The mark is set in T06C's job file
+and read in `packages/server/src/jobs/workflows-trigger.ts` and the notification handlers: files
+of other tracks, changed by added lines only, after T06C is in `main` (section 13.3).
 
 **M9. A vendor whose address differs per customer needs a gate rule of its own.** The gate takes
 hosts fixed by the connector (`docs/HOWTO.md`, "Add a connector with OAuth", point 2). Salesforce
@@ -270,21 +289,26 @@ rollback. A new workspace can also simply start over: delete every record of the
 
 **M13. One connector file per vendor.** Reading and, later, sending use the same connector key,
 settings and secrets, so one sign-in serves both (section 9). An import asks for read scopes
-only.
+only. Calls are recorded with the source `import`, which `connector_calls_source_check` already
+allows, so that shared constraint is not touched. A vendor's own npm client (section 13.2) cannot
+make the calls, because every call goes through the gate; it is read for the shape of the
+vendor's answers.
 
 **M14. Files in.** Size and row caps per file, a cap on the unpacked size and entry count of a
-zip, no formula is ever evaluated, cells that begin like a formula are stored as text. Parsers
-are existing packages under an allowed licence (builder rule 14), chosen in TIMPK's first step.
+zip, no formula is ever evaluated, cells that begin like a formula are stored as text
+(`neutralise` of `procedures/csv.ts`). No reader is written by hand: section 13.2 names the
+package for each format, and `parseCsv` of `procedures/csv.ts` stays the reader of the app's own
+export format only.
 
 ## 7. Data (numbers in the part's block)
 
 | Track | Migrations | Tables |
 | --- | --- | --- |
-| TIMPS | tenant `4000` to `4004` | `tenant.switch_projects` (source kind, connection, state, plan, the person, options); `tenant.switch_runs` (project, kind: collect, dry run, load, changes, undo; counts; state); `tenant.switch_rows` (staging: run, object, source id, raw values, outcome, reason); `tenant.switch_links` (M6) |
-| TIMPC | tenant `4010` | `tenant.switch_people` (source user, e-mail, proposed invitation, member once joined) |
-| TIMPF | tenant `4020` | `tenant.switch_files` (source file, state, the stored file) |
-| TIMPL | platform `4030` | `platform.switch_profiles` (fingerprint, plan structure, state, reviewed by) |
-| TIMPK, TIMPP, TIMPA, TIMPU, TIMPV* | none | profiles of TIMPP are files under `packages/switch/profiles/` |
+| TIMPS | tenant `4000` to `4004` | `tenant.intake_projects` (source kind, connection, state, plan, the person, options); `tenant.intake_runs` (project, kind: collect, dry run, load, changes, undo; counts; state); `tenant.intake_rows` (staging: run, object, source id, raw values, outcome, reason); `tenant.intake_links` (M6) |
+| TIMPC | tenant `4010` | `tenant.intake_people` (source user, e-mail, proposed invitation, member once joined) |
+| TIMPF | tenant `4020` | `tenant.intake_files` (source file, state, the stored file) |
+| TIMPL | platform `4030` | `platform.intake_profiles` (fingerprint, plan structure, state, reviewed by) |
+| TIMPK, TIMPP, TIMPA, TIMPU, TIMPV* | none | profiles of TIMPP are files under `packages/intake/profiles/` |
 
 Every tenant table starts its key with `tenant_id`, is protected with `tenant_fn.protect`, and is
 classed in the restore manifest of TRST1 (staging: transient; links and projects: restore).
@@ -293,20 +317,21 @@ values leave it only through the record store.
 
 ## 8. Server and API (names; the specs hold inputs and outputs)
 
-- `@erp/switch`: `readFile`, `detectColumns`, `matchHeaders`, `planSchema`, `planIssues`,
+- `@erp/intake`: `readFile`, `detectColumns`, `matchHeaders`, `planSchema`, `planIssues`,
   `applyPlan(row)`, `fingerprint`, `profileFor(fingerprint)`.
-- Source adapters: `defineSource({ key, connector, describe, read, file?, preferences? })` in
-  `packages/server/src/switch/sources/`; vendor API code only there and in the connector files.
-- Procedures (group `switch`): `projects.create`, `.get`, `.list`, `.cancel`; `files.add`;
+- Source adapters: `defineIntakeSource({ key, connector, describe, read, file?, preferences? })`
+  (not `defineSource`, which part 39 uses for lead sources) in
+  `packages/server/src/intake/sources/`; vendor API code only there and in the connector files.
+- Procedures (group `intake`): `projects.create`, `.get`, `.list`, `.cancel`; `files.add`;
   `collect.start`; `plan.get`, `.propose`, `.save`; `preview.start`, `.get`; `load.start`;
   `report.get`, `.skipped`; `changes.run`; `undo.start`; `cutover`. Staff:
-  `staff.switch.run` (for a tenant, logged as staff access), `staff.switchProfiles.*`.
-- Jobs on `bulk`: `switch.collect`, `switch.preview`, `switch.load` (feeds T06C),
-  `switch.files`, `switch.changes`, `switch.undo`, `switch.sweep`.
-- AI tasks: `switch.map`, `switch.extract`.
-- Feature keys, all off at first: `switch.core`, `switch.ai`, `switch.documents`,
-  `switch.changes`, and one per source (`switch.hubspot` and so on).
-- Limits: `switch.rows`, `switch.projects`, `switch.file_bytes`.
+  `staff.intake.run` (for a tenant, logged as staff access), `staff.intakeProfiles.*`.
+- Jobs on `bulk`: `intake.collect`, `intake.preview`, `intake.load` (feeds T06C),
+  `intake.files`, `intake.changes`, `intake.undo`, `intake.sweep`.
+- AI tasks: `intake.map`, `intake.extract`.
+- Feature keys, all off at first: `intake.core`, `intake.ai`, `intake.documents`,
+  `intake.changes`, and one per source (`intake.pipedrive` and so on).
+- Limits: `intake.rows`, `intake.projects`, `intake.file_bytes`.
 - Grants: starting and loading need `records` create rights on the types concerned (checked row
   by row by the store); a plan with configuration changes needs `config.edit.data`; connecting a
   platform needs `config.edit.workflows`, as connections do today.
@@ -320,11 +345,16 @@ cannot reach: the owner line reaches chain A through `main`.
 
 How the two parts meet, so that neither is redone:
 
-- TIMPV1 and TIMPV2 take TINT's connector files for `hubspot`, `gohighlevel` and `housecall_pro`
-  as they are at `031c4c27`, with their fakes, and add read operations. When TINT resumes it
-  merges `main` and keeps both sets of operations.
+- The connector files for `hubspot`, `gohighlevel` and `housecall_pro` exist only on TINT's
+  branch. Part 40 neither copies them (a copy changed here and the original changed there would
+  collide when TINT merges) nor writes them again (two files for one vendor). Reading from these
+  three by connection therefore waits until chain A has those files in `main`: either TINT
+  resumes and finishes, or the owner asks chain A to land the connector files alone (they were
+  written in steps TINTS05 to TINTS07; without TINT's jobs nothing calls their sending part).
+  Until then customers of the three use their export files (wave 1), and Pipedrive is the
+  exemplar of TIMPV1.
 - A connection made for an import later serves export after the person grants the write scopes.
-- `tenant.switch_links` and TINT's delivery journal both tie a record to an outside id. When TINT
+- `tenant.intake_links` and TINT's delivery journal both tie a record to an outside id. When TINT
   resumes, its design is corrected to read the link first, so a record that came from HubSpot is
   updated there and not created a second time.
 - With M8, export rules skip imported rows by default; without it an import would push every
@@ -354,17 +384,17 @@ screens, so the mockups are the owner's largest piece of work in this part.
 
 | KPI | Target | Measured by |
 | --- | --- | --- |
-| KSW1 known platforms | per vendor fixture: 100 % of source rows end as created, updated or skipped with a reason; at least 95 % of standard fields mapped with no correction | fixture companies against fake vendors and export bundles |
-| KSW2 unknown files | on at least 60 files in three languages: the right record type for 90 %, the right field for 85 % of columns with the AI; 60 % of columns with rules only | `pnpm ai:eval --task switch.map` and the rules-only run |
-| KSW3 rights | 0 rows written beyond the importer's rights; every attack case refused | isolation and permission suites |
-| KSW4 exactly once | a load stopped at 100 random points and resumed creates 0 duplicates | job test |
-| KSW5 speed | 100,000 records with references loaded within 60 minutes on the test machine; set again after the first measurement of T06C's job | `pnpm kpi` entry |
-| KSW6 undo | after undo, the counts per type equal those before the run | job test |
-| KSW7 effort | from picking a known platform to a finished preview: at most 3 things a person must do (sign in, confirm the reading, start) | count of required calls in the API flow |
-| KSW8 injection | 0 injection cases change anything outside the proposal | AI evaluation |
+| KIMP1 known platforms | per vendor fixture: 100 % of source rows end as created, updated or skipped with a reason; at least 95 % of standard fields mapped with no correction | fixture companies against fake vendors and export bundles |
+| KIMP2 unknown files | on at least 60 files in three languages: the right record type for 90 %, the right field for 85 % of columns with the AI; 60 % of columns with rules only | `pnpm ai:eval --task switch.map` and the rules-only run |
+| KIMP3 rights | 0 rows written beyond the importer's rights; every attack case refused | isolation and permission suites |
+| KIMP4 exactly once | a load stopped at 100 random points and resumed creates 0 duplicates | job test |
+| KIMP5 speed | 100,000 records with references loaded within 60 minutes on the test machine; set again after the first measurement of T06C's job | `pnpm kpi` entry |
+| KIMP6 undo | after undo, the counts per type equal those before the run | job test |
+| KIMP7 effort | from picking a known platform to a finished preview: at most 3 things a person must do (sign in, confirm the reading, start) | count of required calls in the API flow |
+| KIMP8 injection | 0 injection cases change anything outside the proposal | AI evaluation |
 
 Every vendor runs against a fake and recorded fixtures; live checks are `pnpm test:live
-switch-<vendor>` lines of `docs/HUMAN_TODO.md`.
+intake-<vendor>` lines of `docs/HUMAN_TODO.md`.
 
 Owner work, with lead time, so it is worth starting before the tracks need it:
 
@@ -396,4 +426,99 @@ Owner work, with lead time, so it is worth starting before the tracks need it:
 7. **Read access only**, and the tokens are revoked at cut-over unless the person keeps the
    connection.
 8. **Staff may run an import for a customer**, logged and notified like any staff access.
-9. **TINT and TINT2 stay paused** until the owner says otherwise (section 9).
+9. **TINT and TINT2 stay paused** until the owner says otherwise (section 9). Reading from
+   HubSpot, GoHighLevel and Housecall Pro by connection waits for their connector files, which
+   only chain A can bring into `main`; their export files work from wave 1.
+10. **Nothing is built twice and nothing is copied from another chain's unmerged branch**
+    (section 13). Where another chain has designed a piece, part 40 waits for it.
+
+## 13. Checks of 21 December 2026: nothing twice, nothing rewritten, nobody disturbed
+
+Made against `main` at `94e5a6a5` and every branch of the repository. The specs repeat each
+check for their own track, because `main` moves.
+
+### 13.1 What the codebase already has, and what part 40 therefore does not write
+
+| Need of part 40 | Already there | Where | Part 40 |
+| --- | --- | --- | --- |
+| Writing imported rows, each once, as the importer, with quota and status | T06C | pull request 71 (chain B) | waits for it; adds no writer |
+| A mapping from outside columns to fields; matching by a field; imports on a schedule; rows from a connector | T09F | designed (`docs/design/part-09.md` 2.43 to 2.46), chain B, not started | waits for it in TIMPD; uses its shapes |
+| Calls to outside systems, secrets, fixed hosts, OAuth 2, token refresh | T08A, TOAU | `packages/server/src/connectors/`, `@erp/egress` | uses them; adds connector files only |
+| Connector files of HubSpot, GoHighLevel, Housecall Pro; fake vendors; value transforms for sending | TINT | branch `claude/final-build-tint` | waits (section 9) |
+| Reading the app's own CSV; formula-safe cells; the row checks of a dry run | `parseCsv`, `neutralise`, `restore`, `dryCheck` | `packages/server/src/procedures/csv.ts` | uses them |
+| Comparable e-mail and phone keys | `normalizeEmailKey`, `normalizePhoneKey` (with `libphonenumber-js`) | `packages/server/src/inbox/leads-resolve.ts` | uses them |
+| Matching businesses by likeness | `@erp/leadfinder/identity` | part 39, designed (pull request 50) | not in part 40 |
+| Kind of a file from its bytes; malware scan; stored files tied to a record; storage meter | T03 | `packages/server/src/files/` | uses them |
+| Zip, PDF text, HTML text, e-mail parsing | `fflate`, `pdfjs-dist`, `htmlparser2`, `postal-mime` | installed (`pnpm-workspace.yaml`) | uses them |
+| Asking the model, tools, retries, structured answers, the stand-in without a key | `askModel` on the AI SDK (`ai`, `@ai-sdk/anthropic`); T13E adds `runModelSteps` | `packages/server/src/adapters/model.ts` | uses it; no harness of its own (builder rule 14) |
+| AI tasks with model per task; evaluation cases and runner | T13C, `@erp/ai-evals` | `packages/server/src/ai/tasks.ts`, `packages/server/test/ai-eval/` | adds two tasks and their cases |
+| Turning text into facts with the AI | TKNW | `packages/server/src/knowledge/extract.ts` | `intake.extract` follows its pattern; rows are a different answer, so it is a task of its own |
+| Proposed configuration changes applied with the person's grants; rollback | `builder.draftApply` (T04); T13E proposes them from a description | `packages/server/src/procedures/builder.ts` | produces `DraftOp`s from a source schema and calls it; changes nothing in it |
+| Inviting people; seats | members procedures | `packages/server/src/procedures/members.ts` | calls them |
+| Jobs, schedules, notices, module settings, limits, restore classes | T02A, T07A, TSET, T06C, TRST1 | built (T06C: pull request 71) | registers its own entries |
+| Writing a spreadsheet | `packages/print/src/xlsx.ts` | built | the skipped rows are a CSV (`csvLine`); no second writer |
+
+Not found anywhere, on any branch, and so new in part 40: reading files that are not the app's own
+format; working out what a column means; the import plan; profiles of vendors' exports; staging;
+links to source ids; reading (not sending) from a vendor; preferences from a source schema; the
+import mark; undo of an import; rows out of documents.
+
+### 13.2 Open-source code used, so that none is written again
+
+Licences and latest versions read from the npm registry on 21 December 2026. Each is added to the
+catalog of `pnpm-workspace.yaml` by the step that first needs it, which checks once more
+(builder rule 14; `pnpm check:licences`).
+
+| Job | Package | Licence | Note |
+| --- | --- | --- | --- |
+| CSV in any dialect (separator, quotes, line ends) | `papaparse` 5.7 | MIT | or `csv-parse` 7 (MIT) |
+| Excel files | `read-excel-file` 9.3 | MIT | not `exceljs` (MIT, last release 2023) and not `xlsx` (Apache-2.0, the npm copy is from 2022) |
+| Address books (vCard) | `vcard4` 4.0 | ISC | not `ical.js` (MPL-2.0: development tools only) |
+| Text encoding of old files | `chardet` 2.2, `iconv-lite` 0.7 | MIT | not `jschardet` (0BSD is not on the list of `CLAUDE.md`) |
+| Zip bundles | `fflate` | MIT | installed |
+| Kind of a file | `file-type` | MIT | installed |
+| Phone numbers | `libphonenumber-js` | MIT | installed |
+| Dates in many formats | `date-fns` 4.4 | MIT | `chrono-node` (MIT) if free-text dates are needed |
+| Likeness of header names | `fastest-levenshtein` 1.0 | MIT | or `fuse.js` 7 (Apache-2.0) |
+| Text of PDFs | `pdfjs-dist` | Apache-2.0 | installed; scanned pages and photos go to the model as files |
+| Text of Word files | `mammoth` 1.13 | BSD-2-Clause | |
+| The model's structured answers | `ai` 7 through the model adapter | Apache-2.0 | installed |
+| Shapes of vendors' answers | `@hubspot/api-client` (ISC), `pipedrive` (MIT), `jsforce` (MIT), `googleapis` (Apache-2.0), `@microsoft/microsoft-graph-client` (MIT), `airtable` (MIT), `@notionhq/client` (MIT) | as named | read for types and endpoints; they cannot make the calls, which go through the gate. A copied type file gets its `THIRD_PARTY.md` row |
+| A mapping screen, when the mockups come | `react-spreadsheet-import` 4.7 | MIT | looked at then, not now (builder rule 16) |
+
+Not used, whatever they offer: n8n (builder rule 14), Nango (Elastic-2.0), any AGPL, GPL or
+source-available importer or connector collection, and the projects `docs/SPEC.md` section 4
+names, several of which have importers. No open-source package was found by name that proposes a
+mapping from unknown columns to a product's own fields; that part, with the profiles, is the new
+code of TIMPK, TIMPP and TIMPA. The first step of each track makes its own short search.
+
+### 13.3 Staying out of the way of the other chains
+
+- **This branch** (`claude/youthful-faraday-hk8jed`) changes three documents: this file, one line
+  at the end of `docs/DECISIONS.md`, one paragraph at the end of `docs/plan/BUILD_ORDER.md`. No
+  code, no migration, no test, no `autobuild/tracks.json`, no build tooling, no other branch, no
+  pull request, no message to another chain's session.
+- **Numbers and names.** Part 40 is on the shared board of the chains (branch `claude/coord`,
+  "Part numbers given out"). On no branch is there a migration `4000` to `4099`, a track id
+  starting with `TIMP`, a feature key, package or folder named `intake`, or a KPI id `KIMP`.
+- **Tracks belong to one chain.** The board's default home is chain A. Whoever builds a `TIMP`
+  track claims it there first, through the board's tool, once its rules
+  (`autobuild/COORDINATION.md`) are in `main`.
+- **Merged needs only.** No `TIMP` track starts from, copies from or merges another chain's
+  unmerged branch.
+- **Shared files.** Unmerged branches of other chains change these files today, so a `TIMP` track
+  does this:
+
+| File | Changed on unmerged branches of | Part 40 |
+| --- | --- | --- |
+| `packages/server/src/procedures/csv.ts` | T06C, T12D, TS9A | calls it, never edits it |
+| `packages/server/src/procedures/builder.ts`, `members.ts` | T12D, T13E | calls them, never edits them |
+| `packages/server/src/connectors/registry.ts`, `call.ts` | TINB2, TINT | never edits them before TIMPV4 (M9), which waits for both |
+| `packages/server/src/adapters/model.ts` | T13D, T13E, T13F | edited only by TIMPU, after all three are in `main` |
+| `packages/server/src/ai/tasks.ts` | T13E, T13F | one added line per task |
+| `packages/server/src/jobs/workflows-trigger.ts` | TINT | added lines only (M8); TINT keeps both sides when it merges |
+| T06C's import job file | T06C; later T09F | added lines only (M8), after T06C is in `main`; the step names T09F's planned branch in its report |
+| Lists every track adds a line to (`features.ts`, `tenant-tables.ts`, the procedure, job and connector indexes, `docs/DECISIONS.md`) | every track | one added line or block each; both sides are kept in a merge, as `autobuild/CHAIN.md` rule 4 says |
+
+- **The pause of TINT** was written down, not carried out by this conversation: TINT's branch and
+  session were not touched.
