@@ -7,6 +7,7 @@
 // and exactly `@erp/money` or `@erp/tax`. Packs are data: JSON files under `packs/<id>/`.
 // Add each new name here by name, never as a star export.
 
+export { evaluateCondition } from './conditions.ts';
 export type {
   BoxDef,
   ChartSection,
@@ -25,6 +26,17 @@ export type {
   TaxSection,
 } from './format.ts';
 export { PACK_FORMAT } from './format.ts';
+export type { PackDefaults, PackTaxCodeInfo } from './lookups.ts';
+export {
+  defaultsOf,
+  findTaxCode,
+  form1099Threshold,
+  legalMentions,
+  nexusRule,
+  rateOn,
+  reportOf,
+  taxCodesOn,
+} from './lookups.ts';
 export type { PackAnswer, PackRegistry, RegistryIssue } from './registry.ts';
 export {
   createRegistry,

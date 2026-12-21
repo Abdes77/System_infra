@@ -1,6 +1,8 @@
 // Conditions of a pack (design part 14, P3): the shape check that `validatePack` runs on every
-// `when` of `invoice`. Conditions are JSON, never code; T14CS06 adds their evaluation to this file.
+// `when` of `invoice`, and their evaluation over the facts of one invoice (T14CS06). Conditions are
+// JSON, never code.
 import { TAX_CATEGORIES } from '@erp/tax';
+import type { Condition, PackFacts } from './format.ts';
 import type { PackIssue, PackIssueCode } from './validate.ts';
 import { FACT_KEYS, TAX_REASONS } from './vocabulary.ts';
 
@@ -117,4 +119,32 @@ function walk(
   }
   // sellerCountry
   if (!COUNTRY.test(value)) add(`${path}.eq`, 'country');
+}
+
+/**
+ * Whether `cond` holds for `facts`. `all` of `[]` is true, `any` of `[]` false, `not` negates;
+ * `{ fact, has }` is true when the fact's list contains the value; `{ fact, eq }` compares with
+ * `===`. Facts are trusted as typed (the caller builds them); a condition that is none of the six
+ * shapes (which `validatePack` refuses) throws `TypeError`. Pure: never changes its input.
+ */
+export function evaluateCondition(cond: Condition, facts: PackFacts): boolean {
+  const c = cond as unknown;
+  if (!isRecord(c)) throw new TypeError('a condition is an object');
+  if (Object.hasOwn(c, 'all')) {
+    return (member(c, 'all') as Condition[]).every((x) => evaluateCondition(x, facts));
+  }
+  if (Object.hasOwn(c, 'any')) {
+    return (member(c, 'any') as Condition[]).some((x) => evaluateCondition(x, facts));
+  }
+  if (Object.hasOwn(c, 'not')) return !evaluateCondition(member(c, 'not') as Condition, facts);
+  const fact = member(c, 'fact');
+  if (typeof fact !== 'string' || !(FACT_KEYS as readonly string[]).includes(fact)) {
+    throw new TypeError(`a condition names an unknown fact: ${String(fact)}`);
+  }
+  const value = (facts as unknown as Record<string, unknown>)[fact];
+  if (Object.hasOwn(c, 'has')) {
+    return Array.isArray(value) && (value as unknown[]).includes(member(c, 'has'));
+  }
+  if (Object.hasOwn(c, 'eq')) return value === member(c, 'eq');
+  throw new TypeError('a fact condition has neither eq nor has');
 }
