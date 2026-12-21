@@ -28,6 +28,9 @@ rules are `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`.
 - **Q40.561 The proposal** by rules as 5.3, step 2. A file name is never sent to the AI.
 - **Q40.562 Matching.** Whole path first, then a unique last part; an address gives `link_only`.
 - **Q40.563 Procedures.** `intake.attachments.get`, `.start`, `.skipped` as 4.3.
+- **Q40.576 Files of a platform are listed** from `files` of source info as 5.5, `FilePlan`
+  `{ kind: 'source' }`; the test fills the table. The bytes come with TIMPFV; until then
+  `source_refused`.
 - **Q40.564 The run.** `intake.attachments` as 5.3, steps 3 to 6; one file that fails stops no other.
 - **Q40.565 Each once.** Stopped anywhere and started again, each file is attached once.
 - **Q40.566 Room.** P23, in every slice; what no longer fits is `storage_full`.
@@ -64,13 +67,13 @@ None. If one seems needed, stop and report.
 
 ## Out of scope
 
-- Files of a connected platform (TIMPFV). Files at an address in the data (P20).
+- The bytes of a connected platform's files (TIMPFV). Files at an address in the data (P20).
 - Pictures inside a spreadsheet or document. Making the field (TIMPC).
 - Any screen: the line of section 7a marked [TIMPF] goes to `autobuild/UI_DEFERRED.md`.
 
 ## Decisions taken by default
 
-P18, P19, P21, P22 and P23 of the design, with their reasons there. Files run after the load, never within it.
+P18, P19, P21, P22, P23 and P25 of the design, with their reasons there. Files run after the load, never within it.
 
 ## Step outline
 
@@ -81,11 +84,11 @@ P18, P19, P21, P22 and P23 of the design, with their reasons there. Files run af
 | TIMPFS03 | Attack cases first | test | `test/isolation/intake-files.test.ts`, inputs, jobs; they fail until S04 to S08 | opus, high | opus, high | Q40.571 |
 | TIMPFS04 | Reading the bundle | build | `bundle-files.ts` with hostile zips | opus, high | opus, high | Q40.559 |
 | TIMPFS05 | Plan, proposal, matching | build | `FilePlan` in `@erp/intake`; `intake/file-plan.ts`; `checkPlan` | opus, high | opus, high | Q40.560 to Q40.562 |
-| TIMPFS06 | Procedures and listing | build | `intake/attachments.ts`, contract, procedures, the first phase of the job | opus, high | opus, high | Q40.563, Q40.566 |
+| TIMPFS06 | Procedures and listing | build | `intake/attachments.ts`, contract, procedures, the first phase of the job | opus, high | opus, high | Q40.563, Q40.566, Q40.576 |
 | TIMPFS07 | The run | build | `jobs/intake-files.ts`: keep, scan, attach | opus, high | opus, high | Q40.564, Q40.566, Q40.567, Q40.569 |
 | TIMPFS08 | Again, undone, left over | build | Second run, new load, `files.sweep` in between, the call in `intake.sweep` | opus, high | opus, high | Q40.568 to Q40.570 |
 | TIMPFS09 | Stops and speed | test | KIMP14 and KIMP15 | opus, high | opus, high | Q40.565 |
-| TIMPFS10 | Harden: independent review | harden | Findings repaired, each with a test | opus, high | opus, high | Q40.557 to Q40.571 |
+| TIMPFS10 | Harden: independent review | harden | Findings repaired, each with a test | opus, high | opus, high | Q40.557 to Q40.571, Q40.576 |
 | TIMPFS11 | Acceptance and documents | accept | `pnpm accept:run --only verify,check:selftest --strict`; the KPIs; ARCHITECTURE, BUILD_REPORT, HUMAN_TODO, UI_DEFERRED, DECISIONS; the "ready" message with its `Deploy:` line (one additive migration, no variable) and the deleted-files reading | sonnet, medium | opus, medium | Q40.572 |
 
 Order: as numbered; S04 and S05 do not depend on each other.

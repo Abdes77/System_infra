@@ -5,13 +5,15 @@ design" below; section numbers, P and attack-case numbers are its; "core" is
 `docs/design/part-40-core.md`). This track proposes what the workspace lacks, shows it, hands out
 the draft operations and brings the plan in line after publishing. Step ids are `TIMPCS01` to
 `TIMPCS09`. Migration `4010`; `4013` to `4019` are free for repairs. No online step. Branch
-`claude/final-build-timpc`. Needs: TIMPS1 and TIMPCB in `main`. Not TIMPS and not T06C. The chain
-rules are `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`.
+`claude/final-build-timpc`. Needs: TIMPS1 and TIMPCB in `main`. Not TIMPS, and no connected
+platform. The chain rules are `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`.
 
 ## Where the track starts
 
 - `packages/server/src/intake-setup/` (TIMPCB) makes proposals and operations.
 - TIMPS1 has projects, staging, the plan with `needs`, `savePlan`, `checkPlan` and `ownProject`.
+- `tenant.intake_source_info` (TIMPS1) holds `fields` and `pipelines` of a connected platform once TIMPVW
+  is merged. This track reads it and fills it in its tests (P25).
 - `builder.draftApply`, `builder.publish`, `builder.rollback` and `builder.draftDiscard` exist and check
   feature and grants in the request path. They are called by the client only (P2). `builder.ts` is
   changed by T12D and T13E: this track does not touch it.
@@ -37,6 +39,9 @@ rules are `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`.
 - **Q40.525 The whole way.** A test drives the real procedures as a client would: plan, propose, ops,
   `draftApply`, `publish`, `settle`, preview-ready plan; then `rollback` and `revert`.
 - **Q40.526 A cut anywhere.** The same test stopped after each call and started again ends the same.
+- **Q40.574 Wishes from a platform.** `fields` and `pipelines` of source info are joined with the plan's
+  wishes as 5.1, step 1; a field with the same source key is one item; an item of a wrong shape is
+  passed over and counted.
 - **Q40.527 Documents.** The lines of the acceptance step.
 
 ## KPIs of this track
@@ -62,13 +67,13 @@ None. If one seems needed, stop and report.
 
 ## Out of scope
 
-- Pipelines and fields read from a connected platform (TIMPFV). People (TIMPCP).
+- Reading a platform (TIMPVW fills source info). People (TIMPCP).
 - Address, language, fiscal year (TIMPCW). Pages for new types, and any screen: the lines of section 7a
   marked [TIMPC] go to `autobuild/UI_DEFERRED.md`.
 
 ## Decisions taken by default
 
-P2 to P5, P9, P11, P12 and P24 of the design, with their reasons there.
+P2 to P5, P9, P11, P12, P24 and P25 of the design, with their reasons there.
 
 ## Step outline
 
@@ -77,11 +82,11 @@ P2 to P5, P9, P11, P12 and P24 of the design, with their reasons there.
 | TIMPCS01 | What exists | build | A report: `savePlan`, `needs`, the builder procedures, how grants are read in a handler; differences to the design | sonnet, medium | opus, medium | Q40.517 |
 | TIMPCS02 | Table | build | `4010_intake_setup.sql`, `tenant-tables.ts`, `schema/tenant.ts`, the lists of core step TIMPS1S02 | sonnet, medium | opus, medium | Q40.516 |
 | TIMPCS03 | Attack cases first | test | `test/isolation/intake-setup.test.ts`, inputs; they fail until S04 to S06 | opus, high | opus, high | Q40.524 |
-| TIMPCS04 | Propose, get, save | build | `intake/setup.ts`, contract and procedures | opus, high | opus, high | Q40.517, Q40.518, Q40.521 |
+| TIMPCS04 | Propose, get, save | build | `intake/setup.ts`, contract and procedures; wishes from plan and source info | opus, high | opus, high | Q40.517, Q40.518, Q40.521, Q40.574 |
 | TIMPCS05 | Operations | build | `setup.ops` | opus, high | opus, high | Q40.519, Q40.523 |
 | TIMPCS06 | Settle and revert | build | `setup.settle`, `setup.revert`, the `undo` part of the view | opus, high | opus, high | Q40.520, Q40.522 |
 | TIMPCS07 | The whole way | test | The tests of Q40.525 and Q40.526 against the real builder procedures | opus, high | opus, high | Q40.525, Q40.526 |
-| TIMPCS08 | Harden: independent review | harden | Findings repaired, each with a test | opus, high | opus, high | Q40.516 to Q40.526 |
+| TIMPCS08 | Harden: independent review | harden | Findings repaired, each with a test | opus, high | opus, high | Q40.516 to Q40.526, Q40.574 |
 | TIMPCS09 | Acceptance and documents | accept | `pnpm accept:run --only verify,check:selftest --strict`; the KPIs; ARCHITECTURE, BUILD_REPORT, UI_DEFERRED, DECISIONS; the "ready" message with its `Deploy:` line (one additive migration, no variable) and the deleted-files reading | sonnet, medium | opus, medium | Q40.527 |
 
 Order: as numbered.

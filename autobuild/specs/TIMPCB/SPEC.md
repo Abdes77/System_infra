@@ -59,7 +59,7 @@ None. If one seems needed, stop and report.
 
 ## Out of scope
 
-- Reading plans, projects or the database (TIMPC). Reading a platform's pipelines (TIMPFV).
+- Reading plans, projects or the database (TIMPC). Reading what a platform lists (TIMPC).
 - Pages and navigation. Removing or renaming anything.
 
 ## Decisions taken by default

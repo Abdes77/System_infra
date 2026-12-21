@@ -3,8 +3,8 @@
 The detailed design of the two tracks TIMPC and TIMPF of `docs/design/part-40.md`, which this
 document cuts into eight. It builds on `docs/design/part-40-core.md` ("core"; its decisions are
 C1 to C20) and `docs/design/part-40-sources.md` ("sources", on branch
-`claude/part-40-design-sources`). Decisions here are numbered P1 to P24. Code was read at
-`origin/main` 25c73fd50 of 21 December 2026, and T12D at 374d145cd. Requirement ids are Q40.500 to
+`claude/part-40-design-sources`). Decisions here are numbered P1 to P25. Code was read at
+`origin/main` 25c73fd50 of 21 December 2026, T12D at 374d145cd, core at 54216c676. Requirement ids are Q40.500 to
 Q40.583. Migrations: `4010` to `4012` (TIMPC, TIMPCP) and `4020` (TIMPF).
 
 Words used here:
@@ -13,6 +13,8 @@ Words used here:
   choices, stages and tags.
 - *Importer*: the person who made the project. Every run acts with this person's rights.
 - *Ledger*: `tenant.intake_writes`, one row for each record write of the intake (core, section 3).
+- *Source info*: `tenant.intake_source_info` (core, section 3): the fields, pipelines, users and files a
+  connected platform lists. TIMPS1 makes the table, TIMPVW fills it.
 - *Link*: a row of `tenant.intake_links`, from a source row to its record.
 - *Owner of a record*: the column `owner_id`. Many roles allow a change only of one's own records.
 
@@ -56,7 +58,7 @@ Words used here:
 | TIMPC | The set-up of a project: propose, show, apply, settle | TIMPS1, TIMPCB | 9 |
 | TIMPCP | People: list, match, ownership and person fields | TIMPS, TIMPCO | 11 |
 | TIMPF | Files of imported records from an export bundle | TIMPS, TIMPFB | 11 |
-| TIMPFV | Set-up, people and files from connected platforms | TIMPF, TIMPC, TIMPCP, TIMPVW | 9 |
+| TIMPFV | The bytes of files of connected platforms | TIMPF, TIMPVW | 6 |
 | TIMPCW | Workspace settings, once they exist | TIMPC, T14E, TF14 | 5 |
 
 TIMPC, TIMPCP and TIMPF can be built beside each other: each has files of its own and adds single
@@ -186,6 +188,12 @@ them once T14E (`money.entities`) and TF14 (`languages.settingsSet`) are merged.
 the sources design delivers account settings, so today the person types them. Rejected: settings of
 our own, which T14E and TF14 would then have to replace.
 
+**P25. What a platform lists is read from source info by the track that uses it.** TIMPC reads `fields`
+and `pipelines`, TIMPCP `users`, TIMPF `files`. The table exists from TIMPS1 on, so these tracks do not
+wait for a platform; their tests fill it. Its `items` are JSON of another track, so each reader checks
+the shape and passes over an item that does not fit, with a count. Only fetching bytes needs the
+platforms and stays in TIMPFV. Rejected: asking the platform a second time.
+
 ## 3. Data
 
 All in `packages/db/migrations/tenant/`. Every table starts its key with `tenant_id` and ends with
@@ -278,7 +286,7 @@ Each is one added call in `jobs/intake-sweep.ts`.
 | TIMPCW | `packages/server/src/intake/workspace-settings.ts` |
 | TIMPFB | `packages/server/src/kept-files/` (`keep.ts`, `attach.ts`, `fetch-link.ts`, `storage.ts`); `packages/server/test/kept-files/` |
 | TIMPF | `packages/intake-files/src/bundle-files.ts`; `packages/server/src/intake/{attachments,file-plan}.ts`; `jobs/intake-files.ts`; `procedures/intake/attachments.ts`; `contract/intake/attachments.ts` |
-| TIMPFV | `packages/server/src/intake/{connected-setup,connected-files}.ts`; one operation per platform beside its client |
+| TIMPFV | `packages/server/src/intake/connected-files.ts`; one operation per platform beside its client |
 
 `setRecordOwner` needs the inner functions of `store/write.ts` (`locked`, the computed values, the
 rule check). They are exported from that file for `owner.ts`; `update` itself does not change. T12D
@@ -368,7 +376,7 @@ feature `intake.files`.
 | `intake.people.save` | change | `{ projectId, people: { key, state: 'open' \| 'asked' \| 'member' \| 'left_out', email?, userId? }[] }` (1 to 100) | the people; `VALIDATION` `not_a_member`, `no_email`, `unknown_person` | TIMPCP |
 | `intake.people.start` | change | `{ projectId }` | `{ runId }`; `CONFLICT` `run_active`, `nothing_waiting` | TIMPCP |
 | `intake.attachments.get` | read | `{ projectId }` | `{ found: number, bytes, matched, notMatched, storage: { used, limit }, fits: boolean }` | TIMPF |
-| `intake.attachments.start` | change | `{ projectId, loadRunId, leaveOut: boolean }` | `{ runId }`; `CONFLICT` `run_active`, `not_loaded`, `nothing_to_attach`, `source_gone`; `QUOTA_EXCEEDED` unless `leaveOut` | TIMPF |
+| `intake.attachments.start` | change | `{ projectId, loadRunId, leaveOut: boolean }` | `{ runId }`; `CONFLICT` `run_active` (a paused run counts), `not_loaded`, `nothing_to_attach`, `source_gone`; `QUOTA_EXCEEDED` unless `leaveOut` | TIMPF |
 | `intake.attachments.skipped` | read | `{ projectId, runId, cursor? }` | `{ files: { name, source, reason }[], nextCursor }`, 100 a page | TIMPF |
 
 Each enters the lists core 4.3 names. Publishing, inviting and rolling back have no procedure here.
@@ -387,15 +395,17 @@ Queue `bulk`, the rules of core 4.5. No new event topic besides each job's own.
 | Job | Started by | Does |
 | --- | --- | --- |
 | `intake.people` | `people.start`; the end of a load with something to set; `intake.joined` | 5.2 |
-| `intake.joined` | the existing event `member.add` | reads the member by the payload's id in its own workspace, finds people in state `asked` with that `email_key`, sets `member`, starts `intake.people` per project; if a run is active, `again` in 300 s |
+| `intake.joined` | the existing event `member.add` | reads the member by the payload's id in its own workspace, finds people in state `asked` with that `email_key`, sets `member`, starts `intake.people` per project; if a run is active, `again` in 300 s for an hour. A paused run can block for days, so `intake.sweep` starts what is still due once a day |
 | `intake.attachments` | `attachments.start` | 5.3 |
 
 ## 5. How it works
 
 ### 5.1 Set-up
 
-1. **Wishes** come from the plan: `newType`, `newField` and `newOption`. With TIMPFV also from
-   `fields` and `pipelines` of a connected platform. `needs` of core counts the same things.
+1. **Wishes** come from the plan: `newType`, `newField` and `newOption`; `needs` of core counts the same
+   things. For a connected platform, `fields` of source info give their labels, types and choices, and
+   `pipelines` the stages with their outcome. Only objects the plan takes count. A column that core's
+   `noHome` names as `not_in_plan` is no wish until the person gives it a `newField` in the plan.
 2. **Propose** matches them with the published configuration (P6 to P10) and stores the items.
 3. **Show and change**: `setup.get`, `setup.save`. `needs` and the examples of the preview show the
    values that would get a place.
@@ -415,7 +425,7 @@ published are left out of `ops`; `settle` can be called again.
 
 1. **The list.** When a preview ends, the distinct values of the columns mapped to `ownerId` or to a
    `user` field are gathered from staging, 1,000 rows at a time, into `intake_people`. A row that
-   exists keeps its state. TIMPFV adds `users` of the platform with name, address and activity.
+   exists keeps its state. `users` of source info add name, address, activity and old role by the id.
    A person whose address is a member's gets state `member`; the importer sees and can change it.
 2. **During the load** `prepareRow` puts a member into a person field directly when one is known.
    Otherwise the cell stays empty with `unknown_person`, as in core.
@@ -470,7 +480,8 @@ finds them gone. A people run has no undo of its own.
    living run names, after 24 hours.
 
 A second run takes only rows that are `listed`, or skipped with a reason that can pass
-(`storage_full`, `forbidden`, `field_full`, `source_timeout`). After an undo and a new load the
+(`storage_full`, `forbidden`, `field_full`, `source_timeout`,
+`source_refused`). After an undo and a new load the
 record is another one: rows whose `record_id` differs from the link start again. Undoing the load
 removes created records, and the store detaches their files. A record that existed before keeps the
 files that were added; the report says how many.
@@ -481,11 +492,13 @@ files that were added; the report says how many.
 `forbidden`, `field_full`, `not_in_bundle`, `ambiguous_name`, `link_only`, `source_refused`,
 `source_timeout`, `source_gone`, `too_many`, `internal`.
 
-### 5.5 Files, fields and people of a connected platform (TIMPFV)
+### 5.5 Files of a connected platform
 
-- **Set-up and people**: `fields`, `pipelines` and `users` of an `IntakeSource` are read in the
-  collect run, page by page, and turned into wishes and people. The connector client is not changed.
-- **Files**: `files` lists them, `file(ctx, { id })` gives the bytes. The operation behind it is one
+- **Listing** (TIMPF): the first phase of the run turns the `files` of source info into rows with
+  origin `connector`; object and record id of the platform give the link (`i:<id>`, the form of
+  `read_id`). Source info goes after 30 days with staging; then `start` answers `source_gone`. Until
+  TIMPFV is merged these files end as `source_refused`.
+- **Getting** (TIMPFV): `file(ctx, { id })` gives the bytes. The operation behind it is one
   of two kinds: the answer of the platform's own host (with TINB2's `raw`, else base64 in JSON), or
   a link that `fetchLink` gets. For a link the platform's file names `fileHosts: LinkHost[]`, each
   taken from the platform's documentation with the address of the page in a comment. A storage host
@@ -672,19 +685,19 @@ corrected with a line in the report. Acceptance of every track:
 
 Assumed of unbuilt tracks: `savePlan`, `ownProject`, `needs`, `RunView` and the ledger of TIMPS1; the
 one place in TIMPS where a batch is settled, and its `prepareRow`; the readers' zip rules of TIMPR;
-`IntakeSource` of TIMPV1. Each track's first step reads them again and names differences. If a
+`IntakeSource` of TIMPV1; `intake_source_info` as core has it. Each track's first step reads them again and names differences. If a
 place for the one added call is missing, the step stops and reports.
 
 ## 11. Corrections
 
-1. **`part-40.md` section 5**: TIMPC and TIMPF become eight tracks (P1), 65 steps instead of 16.
+1. **`part-40.md` section 5**: TIMPC and TIMPF become eight tracks (P1), 62 steps instead of 16.
    TIMPC needs TIMPS1, not TIMPS. Three tracks need nothing unmerged.
 2. **Section 10, "never a role"**: a new record type needs the rule the builder adds (P10).
 3. **M10, "a text field when the feature is missing"**: that is a configuration change too (P11).
 4. **M10, core C13 and correction 5**: the owner is changed after the load by TIMPCO's function.
    `source_owner` of a link is not read: it holds the text of a cell, not the person's key.
 5. **Section 7**: `4010` is `intake_setup`; `intake_people` is `4011` with `intake_waiting`; `4012`
-   and `4020` extend `intake_runs.kind`.
+   and `4020` extend `intake_runs.kind`. Core at 54216c676 does not have the two words yet (7.).
 6. **Company settings**: `main` has a place for the look only (P24). `needs` of TIMPCW: T14E, TF14.
 7. **TIMPS1**: if it has not written migration `4000` yet, the words `people` and `files` belong in
    its check on `kind`.
