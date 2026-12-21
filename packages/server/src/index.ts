@@ -56,6 +56,15 @@ export type {
 } from './middleware/context.ts';
 export { tenantContext, tenantOf } from './middleware/context.ts';
 export { type ErrorReporter, reportError } from './middleware/report.ts';
+export {
+  MONEY_ENTITIES_LIMIT_DEFAULT,
+  MONEY_ENTITIES_LIMIT_KEY,
+  type RateAnswer,
+  type RateQuery,
+  type RateSource,
+  rateSourceFor,
+  usableCurrencies,
+} from './money/index.ts';
 export { procedures } from './procedures/index.ts';
 export {
   ProvisionError,

@@ -3,7 +3,9 @@
 // NOT_FOUND and leave B's row as it was; `money.context` and `money.entities.list` in A name no
 // entity of B. Case 8 and the list part of case 6 (same world): `money.rates.remove` in A with B's
 // key is NOT_FOUND and B's row is unchanged; B's manual USD to SEK rate of 99 never appears in A's
-// `money.rates.list`. Case 9 (at the very end): the online step
+// `money.rates.list`. Case 7 (same world, a fake platform): the rate source asked for A, then for
+// B, and in the reverse order, in one process: B's answer is the reference rate, never A's manual
+// rate, and the cache shared by both sources names no tenant. Case 9 (at the very end): the online step
 // 1415_money_default_entity, run for fresh tenants A and B, writes one entity per tenant in its own
 // tenant, and nothing on a second run. Case 3 (the describe before it): the three money
 // tables have row factories and the table-driven suite lists them. Case 2 (at the end): the cron job
@@ -25,6 +27,11 @@ import { loadSteps } from '../../../db/src/online.ts';
 import { tenantDbFor } from '../../../db/src/tenant-db.ts';
 import { fxAdapter } from '../../src/adapters/fx.ts';
 import { fxFetchJob, fxFetchMemory } from '../../src/money/fx-fetch.ts';
+import {
+  clearReferenceRateCache,
+  rateSourceFor,
+  referenceRateCacheEntries,
+} from '../../src/money/rates.ts';
 import { testApp } from '../../src/testing.ts';
 import {
   FX_BAND,
@@ -37,6 +44,7 @@ import {
   fxValidItem,
   shiftDay,
 } from '../isolation-inputs/money.ts';
+import { fakePlatform } from '../money/fakes.ts';
 import { entitiesOf, entityAuditOf, entityOutboxOf } from '../online/support.ts';
 import { callAs } from './api.ts';
 import { tenantRows } from './registry.ts';
@@ -356,6 +364,80 @@ describe('part 14: the manual rates with keys of another tenant', () => {
     );
     expect((asB.data as { rates: { rate: string }[] }).rates.map((r) => r.rate)).toEqual(['99']);
   });
+});
+
+describe('part 14: the rate source of two tenants in one process', () => {
+  let w: World;
+  beforeAll(async () => {
+    w = await theWorld();
+  }, 180_000);
+
+  /** 1.0923 USD and 11.4205 SEK per EUR: USD to SEK crossed is neither A's 10.5 nor B's 99. */
+  const REFERENCE = '10.45546095395';
+  const platformWithRates = (day: string) => {
+    const fake = fakePlatform();
+    fake.seed(day, [
+      { currency: 'SEK', rate: '11.4205' },
+      { currency: 'USD', rate: '1.0923' },
+    ]);
+    return fake;
+  };
+
+  it.each([
+    ['A, then B', ['a', 'b']],
+    ['B, then A', ['b', 'a']],
+  ] as const)(
+    "part 14 case 7: the rate source asked for %s: B's answer is the reference rate, never A's manual rate",
+    async (_order, order) => {
+      clearReferenceRateCache();
+      // A's rate of 10.5 is on its day; B's own rate of 99 is a day later, so on A's day B has no
+      // manual rate and only the reference rate (or a leak of A's) could answer.
+      const day = w.a.ids.manualRateDay;
+      expect(w.b.ids.manualRateDay > day).toBe(true);
+      const fake = platformWithRates(day);
+      const query = { from: 'USD', to: 'SEK', day };
+      const answers: Record<string, unknown> = {};
+      for (const who of order) {
+        const tenant = who === 'a' ? w.a : w.b;
+        answers[who] = await rateSourceFor(tenant.ids.tenantId, { platform: fake.api }).rateOn(
+          query,
+        );
+      }
+      expect(answers.a, "A's own manual rate").toEqual({
+        rate: '10.5',
+        day,
+        source: 'manual',
+        stale: false,
+      });
+      expect(answers.b, 'the reference rate for B').toEqual({
+        rate: REFERENCE,
+        day,
+        source: 'ecb',
+        stale: false,
+      });
+      // Both sources used the one cache of this platform: one platform call for the day.
+      expect(fake.count('fx_rates_on')).toBe(1);
+      const entries = referenceRateCacheEntries(fake.api);
+      expect(entries.map((e) => e.key)).toEqual([`ecb|${day}`]);
+      const text = JSON.stringify(entries);
+      for (const tenant of [w.a, w.b]) {
+        expect(leaksOf(entries, tenant), 'the cache').toEqual([]);
+        expect(text).not.toContain(tenant.ids.tenantId);
+      }
+      expect(text).not.toContain('10.5');
+      expect(text).not.toContain('"99"');
+      expect(referenceRateCacheEntries(), 'the process-wide cache').toEqual([]);
+
+      // The control: on its own day B answers with its own rate of 99, and A still with 10.5.
+      const later = { ...query, day: w.b.ids.manualRateDay };
+      expect(
+        await rateSourceFor(w.b.ids.tenantId, { platform: fake.api }).rateOn(later),
+      ).toMatchObject({ rate: '99', source: 'manual' });
+      expect(
+        await rateSourceFor(w.a.ids.tenantId, { platform: fake.api }).rateOn(later),
+      ).toMatchObject({ rate: '10.5', source: 'manual', day });
+    },
+  );
 });
 
 describe('part 14: the money tables of the tenant database', () => {
