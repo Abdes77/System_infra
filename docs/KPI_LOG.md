@@ -1505,3 +1505,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-19 | T06BS12 | KB2 | 100 % (425 of 425 cases pass) | target met; pnpm kpi:billing (whole run 186.0 s) |
 | 2026-12-19 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 186.0 s) |
 | 2026-12-19 | T06BS12 | KB-trial | card-less trial signup 0.13 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-21 | T14CS09 | KC1 | 1547 tests passed; 222 validator cases in happy-dom and node, 191 agreement fixtures, 48 report cases | target met |
+| 2026-12-21 | S081 | K6 | navigation p95 64.3 ms; shell 317.25 kB gzip | target met; visited p95 64.3 ms, hovered p95 37.1 ms; browser test e2e/perf/navigation.spec.ts |

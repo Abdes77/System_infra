@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-09T15:07:31Z",
   "runner": "01Mqro95bMwMqaJbJQehBHb5",
   "lean": true,
@@ -91,10 +91,14 @@
       "review": "applied"
     },
     "T14CS09a": {
-      "status": "todo",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "rescue_child": true,
-      "corrected": 1
+      "corrected": 1,
+      "done_at": "2026-12-21T10:35:11Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     }
   },
   "known": [
@@ -111,14 +115,5 @@
   ],
   "watchdog": "trig_01CfdgafYbUA8FXHX8U1C4dD",
   "runner_started_at": "2026-12-09T15:07:36Z",
-  "taken_over_at": "2026-12-20T22:17:48Z",
-  "last_failure": {
-    "id": "T14CS09a",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "The agent changed files it must not touch: autobuild/steps/T14CS09a.md. They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-21T09:08:58Z"
-  },
-  "reason": "correcting the brief of rescue child T14CS09a"
+  "taken_over_at": "2026-12-20T22:17:48Z"
 }
