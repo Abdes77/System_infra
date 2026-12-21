@@ -20,7 +20,7 @@ import { DENIED } from './support.ts';
 const words = (s: string): string[] => s.trim().split(/\s+/);
 const FUNCTIONS = words(`resolve_host tenant_runtime template_version latest_template
   signup_create signup_create_staff signup_get signup_mark_paid provision_tenant
-  billing_set_past_due handoff_create handoff_redeem branding_set usage_add funnel_track
+  billing_set_past_due handoff_create handoff_redeem branding_set usage_add usage_now funnel_track
   sweep_tenants job_cursor_get job_cursor_set billing_stage billing_state tenant_set_plan
   plans_public billing_advance billing_notices_claim billing_notice_sent trial_offer_resolve
   signup_set_offer signup_mark_trial billing_subscription_attach`).sort();
@@ -788,6 +788,81 @@ describe('platform_api (§3, R30)', () => {
     });
   });
 
+  describe('usage_now (§3)', () => {
+    const utcDay = (offset: number): string =>
+      new Date(Date.now() - offset * 86_400_000).toISOString().slice(0, 10);
+    const monthStart = `${new Date().toISOString().slice(0, 7)}-01`;
+    const put = (tenantId: string, offset: number, metric: string, value: number) =>
+      sql(
+        `insert into platform.usage_daily (tenant_id, day, metric, value)
+         values ($1::uuid, $2::date, $3, $4::bigint)`,
+        [tenantId, utcDay(offset), metric, value],
+      );
+    const now = async (tenantId: string) =>
+      (await pa().usage_now(tenantId)).filter((r) => r.metric.endsWith(RUN));
+    it('gives the newest value and its day, and the sum from the first UTC day of the month', async () => {
+      const { tenantId } = await createTestTenant({ planKey: PLAN });
+      const metric = `records_${RUN}`;
+      const days: [number, number][] = [
+        [0, 7],
+        [3, 4],
+        [20, 10],
+        [34, 100],
+      ];
+      for (const [offset, value] of days) await put(tenantId, offset, metric, value);
+      const month = days
+        .filter(([offset]) => utcDay(offset) >= monthStart)
+        .reduce((sum, [, value]) => sum + value, 0);
+      expect(await now(tenantId)).toEqual([
+        { metric, latest: 7, latestDay: utcDay(0), monthSum: month },
+      ]);
+    });
+    it('the newest day need not be today, and the month sum counts only days of this month', async () => {
+      const { tenantId } = await createTestTenant({ planKey: PLAN });
+      const metric = `storage_${RUN}`;
+      await put(tenantId, 34, metric, 9);
+      await put(tenantId, 33, metric, 8);
+      const [row] = await now(tenantId);
+      expect(row).toMatchObject({ metric, latest: 8, latestDay: utcDay(33) });
+      const month = [
+        [33, 8],
+        [34, 9],
+      ] as const;
+      expect(row?.monthSum).toBe(
+        month.filter(([o]) => utcDay(o) >= monthStart).reduce((n, [, v]) => n + v, 0),
+      );
+    });
+    it('leaves out days older than 35 days; a metric with only such days gives no row', async () => {
+      const { tenantId } = await createTestTenant({ planKey: PLAN });
+      const kept = `kept_${RUN}`;
+      const old = `old_${RUN}`;
+      await put(tenantId, 35, kept, 5);
+      await put(tenantId, 36, kept, 500);
+      await put(tenantId, 36, old, 1);
+      await put(tenantId, 90, old, 1);
+      expect(await now(tenantId)).toEqual([
+        {
+          metric: kept,
+          latest: 5,
+          latestDay: utcDay(35),
+          monthSum: utcDay(35) >= monthStart ? 5 : 0,
+        },
+      ]);
+    });
+    it("never counts another tenant's rows; an unknown tenant gives no row", async () => {
+      const a = await createTestTenant({ planKey: PLAN });
+      const b = await createTestTenant({ planKey: PLAN });
+      const metric = `shared_${RUN}`;
+      await put(a.tenantId, 0, metric, 1);
+      await put(b.tenantId, 0, metric, 1000);
+      await put(b.tenantId, 1, `only_b_${RUN}`, 3);
+      expect(await now(a.tenantId)).toEqual([
+        { metric, latest: 1, latestDay: utcDay(0), monthSum: 1 },
+      ]);
+      expect(await pa().usage_now(uuid())).toEqual([]);
+    });
+  });
+
   describe('funnel_track (§3)', () => {
     const events = (signupId: string) => {
       const text = `select event, tenant_id from platform.funnel_events
@@ -919,6 +994,7 @@ describe('platform_api (§3, R30)', () => {
         },
       ],
       ['usage_add', (a) => pa().usage_add(use(a.tenantId, 1))],
+      ['usage_now', (a) => pa().usage_now(a.tenantId)],
       ['funnel_track', (a) => pa().funnel_track(null, a.tenantId, 'workspace_first_opened')],
     ];
     it.each(CROSS)('%s', async (_fn, call) => {
