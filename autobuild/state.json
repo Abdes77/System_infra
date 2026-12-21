@@ -137,6 +137,16 @@
       "partial_work": "autobuild/failed/T14ES13b.patch",
       "reason": "its builder reported BLOCKED again after a rescue. Blocked on one \"Done when\" item only: `node tools/accept/run.mjs --check` exits 1 (\"no entry for suite signin:takeover, signin:routes, signin:existing-sessions, signin:library-facts, kpi:ai\"). These five suites come from other tracks via main (`tools/accept/suites.json`); HEAD's `docs/acceptance/suites.json` never had them, and no suite of this track's list is missing. Recording them needs those tracks' suites run; this step repairs nothing and was not told to run them. Everything else holds.",
       "blocked_at": "2026-12-21T17:43:39Z"
+    },
+    "T14ES14a": {
+      "status": "todo",
+      "attempts": 4,
+      "rescued": true
+    },
+    "T14ES14b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -155,17 +165,17 @@
     "T14ES13a",
     "T14ES13b",
     "T14ES14",
-    "T14ES14a"
+    "T14ES14b"
   ],
   "watchdog": "trig_0116zngr1CudUvkVxwhS4uD5",
   "runner_started_at": "2026-12-09T11:27:56Z",
   "taken_over_at": "2026-12-20T23:07:04Z",
   "last_failure": {
-    "id": "T14ES13b",
+    "id": "T14ES14a",
     "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T14ES13b.md) says:\nBlocked on one \"Done when\" item only: `node tools/accept/run.mjs --check` exits 1 (\"no entry for suite signin:takeover, signin:routes, signin:existing-sessions, signin:library-facts, kpi:ai\"). These five suites come from other tracks via main (`tools/accept/suites.json`); HEAD's `docs/acceptance/suites.json` never had them, and no suite of this track's list is missing. Recording them needs those tracks' suites run; this step repairs nothing and was not told to run them. Everything else holds.\n\nCommands\n- Command 1 (no verify, K4_STEP/K5_STEP/K6_STEP=T14ES13b, --strict): exit 0.\n- Command 2 (K3_STEP=T14ES13b, --only kpi:k3,kpi:k7): exit 0.\nVerify: exit 0 in 1226 s (pnpm verify, outside accept:run; 40640 tests passed, 43 skipped)\n\n| suite | result | seconds | counts |\n| --- | --- | --- | --- |\n| verify (separate run) | pass | 1226 | 40640 passed, 43 skipped |\n| test:e2e | pass | 2044.5 | 190 passed, 0 failed/flaky/skipped |\n| test:a11y | pass | 364.3 | 29 passed, 0 failed |\n| check:selftest | pass | 27.7 | |\n| frozen:reviewed | pass | 0.7 | |\n| e2e-gate:reviewed | pass | 0 | |\n| kpi:k1 | pass | 202.7 | |\n| kpi:k2 | pass | 58 | |\n| kpi:k3 | pass | 420.7 | |\n| kpi:k4 | pass | 187.5 | |",
-    "log": null,
-    "at": "2026-12-21T17:43:38Z"
+    "attempt": 4,
+    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n… the records out of scope 954ms\n   ✓ statements and rows of a scoped read on table storage (3)\n     ✓ a scoped lookup finds its entries through the v_id index, as many whatever the records out of scope 701ms\n ✓ |node-isolated| packages/config/test/server/resolve-cache.test.ts (11 tests) 3467ms\n   ✓ the resolved-configuration cache (9)\n     ✓ entry 501 pushes out the least recently used 1802ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/schedule/calendly-connect.test.ts (13 tests) 3901ms\n   ✓ calendly connect (10)\n     ✓ claims the route before any call, subscribes with the URL and the key, writes one row 532ms\n     ✓ refuses a second connect with schedule_calendly_connected and calls nothing 320ms\n     ✓ another tenant's connection id is NOT_FOUND, and nothing is claimed or called 351ms\n   ✓ calendly disconnect (3)\n     ✓ deletes the subscription, releases the route and deletes the row 392ms\n     ✓ a transient failure of the delete changes nothing; a lasting one disconnects anyway 327ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/crm-template-reach.test.ts (5 tests) 4101ms\n   ✓ the quote, quote line and interaction as each role reaches them (5)\n     ✓ records.get, list, totals and search give the viewer no money field of quote or quote_line 1101ms",
+    "log": "autobuild/logs/T14ES14a.build.4.log",
+    "at": "2026-12-21T19:47:51Z"
   }
 }

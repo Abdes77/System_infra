@@ -152,6 +152,8 @@ order. Several items change frozen contract files: the owner gave standing conse
    tenant. Today the access is only in the staff audit log.
    - Confirm: a browser test starts a support sign-in and finds the email and the list entry.
    - Done in track T01A (T01AS07, T01AS20, T01AS12): the support sign-in writes the tenant's `staff_access` row before the session exists, the tenant's admins are emailed, and `/settings/staff-access` lists every access; `e2e/support.spec.ts` finds the email and the entry.
+1.14 **Plans for the money features.** Decide which plans get `money.entities` and `money.currencies` (and, after T14N, `money.numbering`) and add them in `tools/seed/platform.mjs`. Until then switch them on per tenant with a staff override. (from T14E)
+1.15 **Signup and the currency.** Decide whether signup asks for country and currency. Today every new workspace's default company starts with base currency USD; the admin changes it under Settings, Company. (from T14E)
 
 ## 2. Accounts
 
@@ -460,6 +462,7 @@ explains each one in one line. Make each secret fresh, for example with
    15 or 30 minutes. Hobby limits to know: a cron at most once a day, and the function duration and
    regions of the plan. Check the current limits on Vercel's pricing page.
    - Confirm: both `/api/health` answer 200, and a monitor call with the secret answers 200.
+6.7 **After the release that carries T14E,** `pnpm db:online` must run (step `1415_money_default_entity`). (from T14E)
 
 ## 7. Create the first staff owner and enrol the authenticator
 
@@ -984,3 +987,4 @@ T13C (AI adapter, EU route, evaluation):
 - After 5.5 (AI key): run `pnpm ai:eval --task chat --live --models default --efforts high,medium --repeat 3` and commit the report under `docs/ai-eval/`; then `pnpm test:live` (the AI live tests).
 - For a customer that needs EU-only AI: enable Claude models on Amazon Bedrock in eu-central-1, create an access key limited to `bedrock:InvokeModel`, set `AI_BEDROCK_REGION`, `AI_BEDROCK_MODEL`, `AI_BEDROCK_ACCESS_KEY_ID`, `AI_BEDROCK_SECRET_ACCESS_KEY` (and, optional, `AI_BEDROCK_FALLBACK_MODEL`), run `pnpm test:live` (the Bedrock case), then switch `ai.route_eu` on for that tenant.
 - [ ] Autobuild could not build step T14ES13b "Acceptance run of track T14E (again, after the K4 repair)": its builder reported BLOCKED again after a rescue. Blocked on one "Done when" item only: `node tools/accept/run.mjs --check` exits 1 ("no entry for suite signin:takeover, signin:routes, signin:existing-sessions, signin:library-facts, kpi:ai"). These five suites come from other tracks via main (`tools/accept/suites.json`); HEAD's `docs/acceptance/suites.json` never had them, and no suite of this track's list is missing. Recording them needs those tracks' suites run; this step repairs nothing and was not told to run them. Everything else holds. Left out because they depend on it: T14ES14. Brief: autobuild/steps/T14ES13b.md. Its partial work is saved as autobuild/failed/T14ES13b.patch (apply with "git apply").
+- Track T14E, acceptance: step T14ES13b (the acceptance run) was blocked on one item, `node tools/accept/run.mjs --check`, which names five suites of other tracks with no entry in `docs/acceptance/suites.json` (`signin:takeover`, `signin:routes`, `signin:existing-sessions`, `signin:library-facts`, `kpi:ai`; `main` does not record them either). Every suite of this track passed. Run those five suites and record them (`pnpm accept:run` for each) before the final merge. K6's shell is 11.04 kB over main's (318.65 kB against 307.61 kB, the gate allows 1.0 kB): 1.29 kB comes from step T14ES11, the rest was already on the branch before it (`docs/DECISIONS.md`, `T14ES11: K6`); the target of 350 kB is met.

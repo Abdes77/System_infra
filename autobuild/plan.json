@@ -1901,13 +1901,13 @@
       }
     },
     {
-      "id": "T14ES14a",
-      "title": "Documents: what track T14E built (added lines only) (after the blocked acceptance)",
+      "id": "T14ES14b",
+      "title": "Documents: what track T14E built (added lines only), finished",
       "milestone": "M5",
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Writing down code that exists, in places the brief names, by added lines only; the report check, a no-removed-lines check and a grep for every name run as checks and all code is protected, so sonnet at medium; an opus review at medium (one tier above the spec's sonnet) compares each sentence with the code, since a wrong statement passes every grep. T14ES14 was skipped because T14ES13b was blocked on `accept:run --check` (five suites of other tracks, unrecorded on main too); T14ES14a writes the same documents and first restores the acceptance readings T14ES13b recorded (autobuild/failed/T14ES13b.patch), so the documents describe them.",
+      "why": "Writing down code that exists, in places the brief names, by added lines only; the report check, a no-removed-lines check and a grep for every name run as checks and all code is protected, so sonnet at medium; an opus review at medium (one tier above the spec's sonnet) compares each sentence with the code, since a wrong statement passes every grep. T14ES14 was skipped because T14ES13b was blocked on `accept:run --check` (five suites of other tracks, unrecorded on main too); T14ES14a writes the same documents and first restores the acceptance readings T14ES13b recorded (autobuild/failed/T14ES13b.patch), so the documents describe them. Replaced by T14ES14b at its rescue: attempts 2 and 4 failed only on the 1,000 s verify limit (builders' own full runs exited 0 in 1,179.6 to 1,306 s), attempts 1 and 3 because the brief asked to re-apply readings into protected files; T14ES14b has the gate of the build steps (chain C, verify time) and no such instruction.",
       "depends_on": [
         "T14ES13a"
       ],
@@ -1923,7 +1923,20 @@
         "for w in tenant.legal_entities tenant.currencies tenant.exchange_rates 1415_money_default_entity @erp/records/entities ensureDefaultEntity rateSourceFor pickRate moneyCounts convertedTotals money.context money.entities money.currencies money.rates.table useMoney MoneyState currencyDigits UI_DEFERRED; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE lacks $w\"; exit 1; }; done",
         "grep -q '1415_money_default_entity' docs/RUNBOOK.md && grep -q 'pnpm db:online' docs/RUNBOOK.md && grep -q 'tools/money/default-entities.ts --tenant' docs/RUNBOOK.md && grep -q 'rateSourceFor' docs/HOWTO.md",
         "grep -q '^## Final build, track T14E' docs/BUILD_REPORT.md && grep -q '^## Final build, track T14E' docs/DECISIONS.md && test \"$(grep -c '(from T14E)' docs/HUMAN_TODO.md)\" -ge 3 && grep -q '^- T14ES14:.*BLOCKS' docs/DECISIONS.md",
-        "test -z \"$(git status --porcelain -- apps packages tools e2e templates .github package.json .env.example docs/contracts docs/BLOCKS.md)\""
+        "test -z \"$(git status --porcelain -- apps packages tools e2e templates .github package.json .env.example docs/contracts docs/BLOCKS.md)\"",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T14ES14b.md"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -1992,7 +2005,8 @@
       "review": {
         "model": "opus",
         "effort": "medium"
-      }
+      },
+      "skip_verify": true
     }
   ]
 }
