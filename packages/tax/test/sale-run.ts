@@ -3,6 +3,7 @@
 // run the same tests; each test first asserts its environment.
 import { describe, expect, it } from 'vitest';
 import { determineTax } from '../src/determine.ts';
+import { nexusPeriod, nexusStatus } from '../src/nexus.ts';
 import { checkSaleInput, determineSaleTax, type SaleTaxInput } from '../src/sale.ts';
 import {
   type CaseCode,
@@ -14,6 +15,7 @@ import {
   TAX_CODES,
 } from './determine-cases.ts';
 import {
+  NEXUS_CASES,
   SALE_CASES,
   SALE_CODES,
   SALE_INPUT_CASES,
@@ -294,5 +296,92 @@ export function registerSaleTests(windowType: 'object' | 'undefined'): void {
       expect(sale.calls).toEqual(plain.calls);
       expect(dataOf(input)).toBe(before);
     });
+  });
+
+  describe('nexus arithmetic', () => {
+    const periodRows = NEXUS_CASES.flatMap((c) => (c.kind === 'period' ? [c] : []));
+    const statusRows = NEXUS_CASES.flatMap((c) => (c.kind === 'status' ? [c] : []));
+
+    it('has at least 44 rows, each with a unique why', () => {
+      expect(typeof window).toBe(windowType);
+      expect(NEXUS_CASES.length).toBeGreaterThanOrEqual(44);
+      expect(new Set(NEXUS_CASES.map((c) => c.why)).size).toBe(NEXUS_CASES.length);
+      for (const c of NEXUS_CASES) expect(c.why.length).toBeGreaterThan(0);
+    });
+
+    it.each(periodRows)('nexusPeriod: $why', (c) => {
+      expect(typeof window).toBe(windowType);
+      const rule = deepFreeze({ period: c.period });
+      const run = () => nexusPeriod(rule as never, c.day as never);
+      if ('error' in c.expected) {
+        const klass = c.expected.error === 'TypeError' ? TypeError : RangeError;
+        const other = c.expected.error === 'TypeError' ? RangeError : TypeError;
+        let caught: unknown = null;
+        try {
+          run();
+        } catch (error) {
+          caught = error;
+        }
+        expect(caught).toBeInstanceOf(klass);
+        expect(caught).not.toBeInstanceOf(other);
+      } else {
+        const first = run();
+        expect(first).toEqual(c.expected);
+        // A new array of new objects on each call.
+        const second = run();
+        expect(second).toEqual(first);
+        expect(second).not.toBe(first);
+        second.forEach((range, i) => {
+          expect(range).not.toBe(first[i]);
+        });
+        first[0] = { from: 'changed', to: 'changed' };
+        expect(run()).toEqual(c.expected);
+      }
+    });
+
+    it.each(statusRows)('nexusStatus: $why', (c) => {
+      expect(typeof window).toBe(windowType);
+      const run = (rule: unknown, totals: unknown) => nexusStatus(rule as never, totals as never);
+      if ('error' in c.expected) {
+        const klass = c.expected.error === 'TypeError' ? TypeError : RangeError;
+        const other = c.expected.error === 'TypeError' ? RangeError : TypeError;
+        let caught: unknown = null;
+        try {
+          run(c.rule, c.totals);
+        } catch (error) {
+          caught = error;
+        }
+        expect(caught).toBeInstanceOf(klass);
+        expect(caught).not.toBeInstanceOf(other);
+      } else {
+        const { reached, rangeIndex } = c.expected;
+        const totals = c.totals as { range: unknown }[];
+        const got = run(c.rule, totals);
+        expect(got.reached).toBe(reached);
+        if (rangeIndex === null) {
+          expect(got.range).toBeNull();
+        } else {
+          expect(got.range).toBe((totals[rangeIndex] as { range: unknown }).range);
+        }
+        expect(Object.keys(got).sort()).toEqual(['range', 'reached']);
+      }
+    });
+
+    it.each(statusRows.filter((c) => !('error' in c.expected)))(
+      'nexusStatus works on a deeply frozen input: $why',
+      (c) => {
+        expect(typeof window).toBe(windowType);
+        const rule = deepFreeze(structuredClone(c.rule));
+        const totals = deepFreeze(structuredClone(c.totals)) as { range: unknown }[];
+        const before = JSON.stringify([rule, totals]);
+        const got = nexusStatus(rule as never, totals as never);
+        const e = c.expected as { reached: boolean; rangeIndex: number | null };
+        expect(got.reached).toBe(e.reached);
+        if (e.rangeIndex !== null) {
+          expect(got.range).toBe((totals[e.rangeIndex] as { range: unknown }).range);
+        }
+        expect(JSON.stringify([rule, totals])).toBe(before);
+      },
+    );
   });
 }

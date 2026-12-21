@@ -4,7 +4,16 @@
   "started_at": "2026-12-20T22:17:39Z",
   "runner": "01Mqro971MqhCLrdtRk62Cnb",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T15JS04",
+    "phase": "review",
+    "attempt": 2,
+    "base": "caba82ca9d7ac673d488477ea817c61b324df802",
+    "issued": false,
+    "issued_at": "2026-12-21T03:26:00Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T15JS01": {
       "status": "todo",
@@ -29,7 +38,7 @@
     },
     "T15JS04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T15JS05": {
       "status": "todo",
@@ -70,11 +79,11 @@
   "watchdog": "trig_01ENCsundRvhuwkREXWr6CQ2",
   "runner_started_at": "2026-12-20T22:17:48Z",
   "last_failure": {
-    "id": "T15JS01",
+    "id": "T15JS04",
     "phase": "build",
-    "attempt": 4,
-    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…differences 0 (table storage; translated 95, long-digit literals refused 2; true on 1282 of 2850 rows)\n\n ✓ |node-isolated| packages/records/test/formula/to-expr-sql.test.ts (2 tests) 1365ms\n   ✓ toExpr equals the evaluator and SQL on json storage (1)\n     ✓ 100 generated formulas x 30 rows without a difference 617ms\n   ✓ toExpr equals the evaluator and SQL on table storage (1)\n     ✓ 100 generated formulas x 30 rows without a difference 379ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/billing/nonpayment.test.ts (11 tests) 1337ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKC1 p95 47.3 ms over 200 comments\n ✓ |node-isolated| packages/server/test/comments/kpi.test.ts (1 test) 1669ms\n   ✓ comments speed (short form, 200 comments) (1)\n     ✓ KC1: comments.list, first page, on a record with many comments 852ms\n ✓ |node-isolated| packages/server/test/inbox/reconcile.test.ts (7 tests) 1657ms\n   ✓ inbox.routes.reconcile (6)\n     ✓ releases an orphan route, re-claims a missing one and leaves a matching one 337ms\n     ✓ a claim another tenant holds sets the channel error with inbox_route_taken, tells the administrators once, and never takes the route 446ms\n     ✓ never releases or claims another tenant's routes 403ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />",
-    "log": "autobuild/logs/T15JS01.build.4.log",
-    "at": "2026-12-21T01:13:00Z"
+    "attempt": 1,
+    "summary": "\"grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T15JS04.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }\" exited with code 1 (twice in a row). Last output:\nreport line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing",
+    "log": "autobuild/logs/T15JS04.build.1.log",
+    "at": "2026-12-21T03:26:00Z"
   }
 }

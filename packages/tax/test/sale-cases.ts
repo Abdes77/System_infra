@@ -1332,3 +1332,464 @@ export const SALE_CASES: readonly SaleCase[] = [
     fail('regime_not_supported'),
   ),
 ];
+
+// ---------- the nexus arithmetic (T15JS04, contract 3) ----------
+
+export type NexusPeriodName =
+  | 'current_or_previous_calendar_year'
+  | 'previous_calendar_year'
+  | 'rolling_12_months'
+  | 'previous_four_quarters';
+
+export type NexusCaseRule = {
+  salesThreshold: number | null;
+  transactionThreshold: number | null;
+  combine: 'or' | 'and';
+  period: NexusPeriodName;
+};
+
+type NexusCaseRange = { from: string; to: string };
+type NexusCaseTotal = { range: NexusCaseRange; sales: number; transactions: number };
+
+export type NexusCase =
+  | {
+      why: string;
+      kind: 'period';
+      period: unknown;
+      day: unknown;
+      expected: NexusCaseRange[] | { error: 'TypeError' | 'RangeError' };
+    }
+  | {
+      why: string;
+      kind: 'status';
+      rule: unknown;
+      totals: unknown;
+      expected:
+        | { reached: boolean; rangeIndex: number | null }
+        | { error: 'TypeError' | 'RangeError' };
+    };
+
+function rg(from: string, to: string): NexusCaseRange {
+  return { from, to };
+}
+
+function pr(
+  why: string,
+  period: NexusPeriodName,
+  day: string,
+  expected: NexusCaseRange[],
+): NexusCase {
+  return { why, kind: 'period', period, day, expected };
+}
+
+function pe(
+  why: string,
+  period: unknown,
+  day: unknown,
+  error: 'TypeError' | 'RangeError',
+): NexusCase {
+  return { why, kind: 'period', period, day, expected: { error } };
+}
+
+const CUR_PREV = 'current_or_previous_calendar_year';
+const PREV_YEAR = 'previous_calendar_year';
+const ROLLING = 'rolling_12_months';
+const FOUR_Q = 'previous_four_quarters';
+
+/** A rule with a 100,000 USD (10,000,000 minor units) and a 200 transactions threshold. */
+function nr(over: Partial<NexusCaseRule> = {}): NexusCaseRule {
+  return {
+    salesThreshold: 10_000_000,
+    transactionThreshold: 200,
+    combine: 'or',
+    period: PREV_YEAR,
+    ...over,
+  };
+}
+
+function tt(range: NexusCaseRange, sales: number, transactions: number): NexusCaseTotal {
+  return { range, sales, transactions };
+}
+
+function sr(
+  why: string,
+  rule: unknown,
+  totals: unknown,
+  reached: boolean,
+  rangeIndex: number | null,
+): NexusCase {
+  return { why, kind: 'status', rule, totals, expected: { reached, rangeIndex } };
+}
+
+function se(
+  why: string,
+  rule: unknown,
+  totals: unknown,
+  error: 'TypeError' | 'RangeError',
+): NexusCase {
+  return { why, kind: 'status', rule, totals, expected: { error } };
+}
+
+const Y25 = rg('2025-01-01', '2025-12-31');
+const Y26 = rg('2026-01-01', '2026-12-20');
+const SALES = 10_000_000;
+
+/** A total with a hole at index 1 (`length` 2). */
+function holey(): NexusCaseTotal[] {
+  const list = [tt(Y25, SALES, 0)];
+  list.length = 2;
+  return list;
+}
+
+export const NEXUS_CASES: readonly NexusCase[] = [
+  // current_or_previous_calendar_year: this year to the day, then the whole year before.
+  pr('current year: an ordinary day', CUR_PREV, '2026-12-20', [
+    rg('2026-01-01', '2026-12-20'),
+    rg('2025-01-01', '2025-12-31'),
+  ]),
+  pr('current year: 1 January is a one-day range', CUR_PREV, '2026-01-01', [
+    rg('2026-01-01', '2026-01-01'),
+    rg('2025-01-01', '2025-12-31'),
+  ]),
+  pr('current year: 31 December', CUR_PREV, '2026-12-31', [
+    rg('2026-01-01', '2026-12-31'),
+    rg('2025-01-01', '2025-12-31'),
+  ]),
+  pr('current year: 29 February of a leap year', CUR_PREV, '2024-02-29', [
+    rg('2024-01-01', '2024-02-29'),
+    rg('2023-01-01', '2023-12-31'),
+  ]),
+  pr('current year: 29 February of 2000 (divisible by 400)', CUR_PREV, '2000-02-29', [
+    rg('2000-01-01', '2000-02-29'),
+    rg('1999-01-01', '1999-12-31'),
+  ]),
+  pr('current year: 28 February of a common year', CUR_PREV, '2025-02-28', [
+    rg('2025-01-01', '2025-02-28'),
+    rg('2024-01-01', '2024-12-31'),
+  ]),
+  pr(
+    'current year: the first accepted day 1901-01-01 reaches back to 1900',
+    CUR_PREV,
+    '1901-01-01',
+    [rg('1901-01-01', '1901-01-01'), rg('1900-01-01', '1900-12-31')],
+  ),
+  pr('current year: the last day 9999-12-31', CUR_PREV, '9999-12-31', [
+    rg('9999-01-01', '9999-12-31'),
+    rg('9998-01-01', '9998-12-31'),
+  ]),
+
+  // previous_calendar_year.
+  pr('previous year: mid March', PREV_YEAR, '2026-03-15', [rg('2025-01-01', '2025-12-31')]),
+  pr('previous year: 31 December is still in the same year', PREV_YEAR, '2025-12-31', [
+    rg('2024-01-01', '2024-12-31'),
+  ]),
+  pr('previous year: 1 January', PREV_YEAR, '2026-01-01', [rg('2025-01-01', '2025-12-31')]),
+  pr('previous year: 29 February of a leap year', PREV_YEAR, '2024-02-29', [
+    rg('2023-01-01', '2023-12-31'),
+  ]),
+  pr('previous year: 28 February after a leap year', PREV_YEAR, '2025-02-28', [
+    rg('2024-01-01', '2024-12-31'),
+  ]),
+  pr('previous year: first accepted day 1901-01-01', PREV_YEAR, '1901-01-01', [
+    rg('1900-01-01', '1900-12-31'),
+  ]),
+  pr('previous year: 31 December 1901', PREV_YEAR, '1901-12-31', [rg('1900-01-01', '1900-12-31')]),
+  pr('previous year: the last day 9999-12-31', PREV_YEAR, '9999-12-31', [
+    rg('9998-01-01', '9998-12-31'),
+  ]),
+
+  // rolling_12_months: the day after the same day a year ago, to the day.
+  pr('rolling: an ordinary day', ROLLING, '2026-12-20', [rg('2025-12-21', '2026-12-20')]),
+  pr('rolling: 31 December gives the whole year', ROLLING, '2026-12-31', [
+    rg('2026-01-01', '2026-12-31'),
+  ]),
+  pr('rolling: 1 January', ROLLING, '2026-01-01', [rg('2025-01-02', '2026-01-01')]),
+  pr('rolling: 29 February reads the year before as 28 February', ROLLING, '2024-02-29', [
+    rg('2023-03-01', '2024-02-29'),
+  ]),
+  pr('rolling: 28 February after a leap year starts on its 29 February', ROLLING, '2025-02-28', [
+    rg('2024-02-29', '2025-02-28'),
+  ]),
+  pr(
+    'rolling: 28 February of a leap year starts on 1 March of a common year',
+    ROLLING,
+    '2024-02-28',
+    [rg('2023-03-01', '2024-02-28')],
+  ),
+  pr('rolling: 29 February 2000', ROLLING, '2000-02-29', [rg('1999-03-01', '2000-02-29')]),
+  pr('rolling: 28 February 2001, the year after a leap year', ROLLING, '2001-02-28', [
+    rg('2000-02-29', '2001-02-28'),
+  ]),
+  pr('rolling: 28 February 1901 starts in 1900, which had no 29 February', ROLLING, '1901-02-28', [
+    rg('1900-03-01', '1901-02-28'),
+  ]),
+  pr('rolling: 31 March', ROLLING, '2026-03-31', [rg('2025-04-01', '2026-03-31')]),
+  pr('rolling: the first accepted day 1901-01-01', ROLLING, '1901-01-01', [
+    rg('1900-01-02', '1901-01-01'),
+  ]),
+  pr('rolling: 31 December 1901', ROLLING, '1901-12-31', [rg('1901-01-01', '1901-12-31')]),
+  pr('rolling: the last day 9999-12-31', ROLLING, '9999-12-31', [rg('9999-01-01', '9999-12-31')]),
+
+  // previous_four_quarters: from the start of this quarter a year ago to the end of last quarter.
+  pr('four quarters: February is in the first quarter', FOUR_Q, '2026-02-10', [
+    rg('2025-01-01', '2025-12-31'),
+  ]),
+  pr('four quarters: 31 March is the last day of the first quarter', FOUR_Q, '2026-03-31', [
+    rg('2025-01-01', '2025-12-31'),
+  ]),
+  pr('four quarters: 1 April starts the second quarter', FOUR_Q, '2026-04-01', [
+    rg('2025-04-01', '2026-03-31'),
+  ]),
+  pr('four quarters: 30 June ends the second quarter', FOUR_Q, '2026-06-30', [
+    rg('2025-04-01', '2026-03-31'),
+  ]),
+  pr('four quarters: 1 July starts the third quarter', FOUR_Q, '2026-07-01', [
+    rg('2025-07-01', '2026-06-30'),
+  ]),
+  pr('four quarters: 30 September ends the third quarter', FOUR_Q, '2026-09-30', [
+    rg('2025-07-01', '2026-06-30'),
+  ]),
+  pr('four quarters: 1 October starts the fourth quarter', FOUR_Q, '2026-10-01', [
+    rg('2025-10-01', '2026-09-30'),
+  ]),
+  pr('four quarters: an ordinary day of the fourth quarter', FOUR_Q, '2026-12-20', [
+    rg('2025-10-01', '2026-09-30'),
+  ]),
+  pr('four quarters: 31 December', FOUR_Q, '2026-12-31', [rg('2025-10-01', '2026-09-30')]),
+  pr('four quarters: 29 February of a leap year', FOUR_Q, '2024-02-29', [
+    rg('2023-01-01', '2023-12-31'),
+  ]),
+  pr('four quarters: mid May of a leap year ends on 31 March', FOUR_Q, '2024-05-15', [
+    rg('2023-04-01', '2024-03-31'),
+  ]),
+  pr('four quarters: 1 January', FOUR_Q, '2026-01-01', [rg('2025-01-01', '2025-12-31')]),
+  pr('four quarters: the first accepted day 1901-01-01', FOUR_Q, '1901-01-01', [
+    rg('1900-01-01', '1900-12-31'),
+  ]),
+  pr('four quarters: the last day 9999-12-31', FOUR_Q, '9999-12-31', [
+    rg('9998-10-01', '9999-09-30'),
+  ]),
+
+  // nexusPeriod throws.
+  pe('period throws: 29 February of a common year', ROLLING, '2026-02-29', 'RangeError'),
+  pe('period throws: 29 February 1900 was no day', ROLLING, '1900-02-29', 'RangeError'),
+  pe('period throws: month 13', ROLLING, '2026-13-01', 'RangeError'),
+  pe('period throws: 31 April', FOUR_Q, '2026-04-31', 'RangeError'),
+  pe('period throws: month 00', CUR_PREV, '2026-00-10', 'RangeError'),
+  pe('period throws: day 00', CUR_PREV, '2026-05-00', 'RangeError'),
+  pe('period throws: a one-digit month is the wrong shape', ROLLING, '2026-1-01', 'RangeError'),
+  pe('period throws: a day of 1900 is too early', ROLLING, '1900-06-15', 'RangeError'),
+  pe('period throws: 31 December 1900 is too early', PREV_YEAR, '1900-12-31', 'RangeError'),
+  pe('period throws: a five-digit year', PREV_YEAR, '10000-01-01', 'RangeError'),
+  pe('period throws: a time after the day', ROLLING, '2026-12-20T00:00', 'RangeError'),
+  pe('period throws: a trailing line break', ROLLING, '2026-12-20\n', 'RangeError'),
+  pe('period throws: a number is no day', ROLLING, 20261220, 'RangeError'),
+  pe('period throws: no day at all', ROLLING, undefined, 'RangeError'),
+  pe('period throws: an unknown period', 'monthly', '2026-12-20', 'RangeError'),
+  pe('period throws: the period is missing', undefined, '2026-12-20', 'RangeError'),
+
+  // nexusStatus, combine 'or'.
+  sr('or: sales exactly at the threshold', nr(), [tt(Y25, SALES, 0)], true, 0),
+  sr(
+    'or: sales one below and transactions one below',
+    nr(),
+    [tt(Y25, SALES - 1, 199)],
+    false,
+    null,
+  ),
+  sr('or: transactions alone reach it', nr(), [tt(Y25, 0, 200)], true, 0),
+  sr('or: sales alone reach it', nr(), [tt(Y25, SALES + 1, 3)], true, 0),
+  sr('or: transactions one below with sales zero', nr(), [tt(Y25, 0, 199)], false, null),
+  sr('or: both reached', nr(), [tt(Y25, 2 * SALES, 400)], true, 0),
+
+  // nexusStatus, combine 'and'.
+  sr('and: both exactly met', nr({ combine: 'and' }), [tt(Y25, SALES, 200)], true, 0),
+  sr(
+    'and: sales met, transactions one below',
+    nr({ combine: 'and' }),
+    [tt(Y25, SALES, 199)],
+    false,
+    null,
+  ),
+  sr(
+    'and: transactions met, sales one below',
+    nr({ combine: 'and' }),
+    [tt(Y25, SALES - 1, 200)],
+    false,
+    null,
+  ),
+  sr('and: sales alone, far above', nr({ combine: 'and' }), [tt(Y25, 9 * SALES, 0)], false, null),
+  sr('and: transactions alone, far above', nr({ combine: 'and' }), [tt(Y25, 1, 5000)], false, null),
+  sr('and: one below on both', nr({ combine: 'and' }), [tt(Y25, SALES - 1, 199)], false, null),
+
+  // null thresholds.
+  sr(
+    'null sales threshold: transactions reach it',
+    nr({ salesThreshold: null, combine: 'and' }),
+    [tt(Y25, 0, 200)],
+    true,
+    0,
+  ),
+  sr(
+    'null sales threshold: huge sales do not count',
+    nr({ salesThreshold: null }),
+    [tt(Y25, 9_000_000_000, 199)],
+    false,
+    null,
+  ),
+  sr(
+    'null transaction threshold: sales reach it, combine and',
+    nr({ transactionThreshold: null, combine: 'and' }),
+    [tt(Y25, SALES, 0)],
+    true,
+    0,
+  ),
+  sr(
+    'null transaction threshold: many transactions do not count',
+    nr({ transactionThreshold: null }),
+    [tt(Y25, SALES - 1, 100_000)],
+    false,
+    null,
+  ),
+  sr(
+    'both thresholds null never reach it',
+    nr({ salesThreshold: null, transactionThreshold: null }),
+    [tt(Y25, 9_000_000_000, 100_000)],
+    false,
+    null,
+  ),
+
+  // the ranges of a rule, order, edge values.
+  sr(
+    'previous year only: the current year is short, the previous year reaches it',
+    nr({ period: CUR_PREV }),
+    [tt(Y26, 5, 1), tt(Y25, SALES, 0)],
+    true,
+    1,
+  ),
+  sr(
+    'both ranges reach it: the first is answered',
+    nr({ period: CUR_PREV }),
+    [tt(Y26, SALES, 0), tt(Y25, SALES, 0)],
+    true,
+    0,
+  ),
+  sr(
+    'current year only: the first range reaches it, the second does not',
+    nr({ period: CUR_PREV }),
+    [tt(Y26, 0, 200), tt(Y25, 0, 0)],
+    true,
+    0,
+  ),
+  sr(
+    'neither range reaches it',
+    nr({ period: CUR_PREV }),
+    [tt(Y26, 1, 1), tt(Y25, 2, 2)],
+    false,
+    null,
+  ),
+  sr('no totals', nr(), [], false, null),
+  sr(
+    'negative sales (credit notes) do not reach it',
+    nr({ transactionThreshold: null }),
+    [tt(Y25, -500, 3)],
+    false,
+    null,
+  ),
+  sr(
+    'negative sales with a transaction count that reaches it, combine or',
+    nr(),
+    [tt(Y25, -SALES, 200)],
+    true,
+    0,
+  ),
+  sr(
+    'a threshold of zero is reached by zero',
+    nr({ salesThreshold: 0, transactionThreshold: null }),
+    [tt(Y25, 0, 0)],
+    true,
+    0,
+  ),
+  sr('a range of 1900 is accepted', nr(), [tt(rg('1900-01-01', '1900-12-31'), SALES, 0)], true, 0),
+  sr('a one-day range', nr(), [tt(rg('2026-03-01', '2026-03-01'), 0, 200)], true, 0),
+  sr(
+    'the largest safe integer as a threshold is not reached by one below',
+    nr({ salesThreshold: Number.MAX_SAFE_INTEGER, transactionThreshold: null }),
+    [tt(Y25, Number.MAX_SAFE_INTEGER - 1, 0)],
+    false,
+    null,
+  ),
+  sr(
+    'a four-quarter rule is accepted and measured like any other',
+    nr({ period: FOUR_Q }),
+    [tt(rg('2025-04-01', '2026-03-31'), SALES, 0)],
+    true,
+    0,
+  ),
+
+  // nexusStatus throws.
+  se('status throws: a rule that is null', null, [], 'TypeError'),
+  se('status throws: a negative sales threshold', nr({ salesThreshold: -1 }), [], 'RangeError'),
+  se('status throws: a fractional sales threshold', nr({ salesThreshold: 1.5 }), [], 'RangeError'),
+  se(
+    'status throws: a text transaction threshold',
+    nr({ transactionThreshold: '200' as never }),
+    [],
+    'RangeError',
+  ),
+  se(
+    'status throws: an unsafe integer threshold',
+    nr({ salesThreshold: 2 ** 53 }),
+    [],
+    'RangeError',
+  ),
+  se('status throws: a threshold left out', { combine: 'or', period: PREV_YEAR }, [], 'RangeError'),
+  se('status throws: combine xor', nr({ combine: 'xor' as never }), [], 'RangeError'),
+  se('status throws: period weekly', nr({ period: 'weekly' as never }), [], 'RangeError'),
+  se('status throws: totals is null', nr(), null, 'TypeError'),
+  se('status throws: totals is an object, not an array', nr(), { length: 0 }, 'TypeError'),
+  se('status throws: a total that is null', nr(), [null], 'TypeError'),
+  se('status throws: a hole in the totals', nr(), holey(), 'TypeError'),
+  se(
+    'status throws: a range that is null',
+    nr(),
+    [{ range: null, sales: 1, transactions: 1 }],
+    'TypeError',
+  ),
+  se('status throws: a total without a range', nr(), [{ sales: 1, transactions: 1 }], 'TypeError'),
+  se(
+    'status throws: from after to',
+    nr(),
+    [tt(rg('2025-12-31', '2025-01-01'), 1, 1)],
+    'RangeError',
+  ),
+  se('status throws: 30 February', nr(), [tt(rg('2025-02-30', '2025-12-31'), 1, 1)], 'RangeError'),
+  se(
+    'status throws: a range day before 1900',
+    nr(),
+    [tt(rg('1899-12-31', '1900-01-05'), 1, 1)],
+    'RangeError',
+  ),
+  se(
+    'status throws: a range day that is not text',
+    nr(),
+    [tt({ from: 20250101, to: '2025-12-31' } as never, 1, 1)],
+    'RangeError',
+  ),
+  se('status throws: fractional sales', nr(), [tt(Y25, 1.5, 1)], 'RangeError'),
+  se('status throws: sales that are NaN', nr(), [tt(Y25, Number.NaN, 1)], 'RangeError'),
+  se('status throws: negative transactions', nr(), [tt(Y25, 1, -1)], 'RangeError'),
+  se('status throws: fractional transactions', nr(), [tt(Y25, 1, 0.5)], 'RangeError'),
+  se(
+    'status throws: a malformed second total after a first that reaches the rule',
+    nr(),
+    [tt(Y25, SALES, 0), tt(Y25, 1, -1)],
+    'RangeError',
+  ),
+  se(
+    'status throws: a second total that is null after a first that reaches the rule',
+    nr(),
+    [tt(Y25, SALES, 0), null],
+    'TypeError',
+  ),
+];
