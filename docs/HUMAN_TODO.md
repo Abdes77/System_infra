@@ -1037,3 +1037,5 @@ From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes
    - Confirm: the reports are under `docs/ai-eval/`, and `intake.ai` is switched on only after them.
 12.TIMP-5 **The vendors' documentation sites cannot be reached from the build machines.** Before a connection is switched on, someone who can open them checks what its note marks as not read at the source, or the live check of 12.TIMP-3 proves it.
    - Confirm: the open points of the vendor's note are ticked or corrected.
+12.TIMP-6 (Claude, before `intake.files` is switched on for customers) **Check the files of an import once with a real export bundle** (12.TIMP-2) and the live scanner (item 2.13); for each connected platform, download one file with the test account.
+   - Confirm: the files are on the right records, and the platform's file came from a host its code names.

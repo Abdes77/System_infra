@@ -13,13 +13,17 @@ made on 21 December 2026, that the part builds nothing a second time, writes not
 package already does, and stays out of the way of the other chains; where it and an earlier section
 differ, section 13 was applied to the earlier section.
 
-Three detailed designs were written after this file, and their corrections are applied here. Each
+Four detailed designs were written after this file, and their corrections are applied here. Each
 has the exact tables, names and rules of its piece; this file only points to them:
 
-- `docs/design/part-40-core.md` ("the core design"): projects, staging, preview, load, report, undo.
+- `docs/design/part-40-core.md` ("the core design"): projects, staging, preview, load, report, undo. Its
+  independent review is `docs/design/part-40-core-review.md`; section 5 there fixes the names and
+  shapes the other designs use.
 - `docs/design/part-40-sources.md` ("the sources design"): reading from connected platforms. Its
   independent review is `docs/design/part-40-sources-review.md`.
 - `docs/design/part-40-documents.md` ("the documents design"): PDFs, Word files, e-mails, photos.
+- `docs/design/part-40-settings.md` ("the settings design"): what the workspace lacks, people and
+  owners, files of imported records.
 
 Where two of them disagree about a table, a procedure or a job, the core design wins. What is known
 of each outside system is in `docs/design/part-40-vendors/`.
@@ -185,8 +189,14 @@ what to check live (section 11).
 | TIMPS1 | Intake core 1: every table of the core, projects, uploads, staging, the plan, the import mark | TIMPK, TIMPR | 12 |
 | TIMPS2 | Intake core 2: undo | TIMPS1 | 7 |
 | TIMPS | Intake core 3: preview, load through T06C's import, report | TIMPS1; TIMPS2 before its step S11 | 13 |
-| TIMPC | Preferences: source schema to draft operations (fields, choices, stages), people to invite, company settings | TIMPS | 10, being designed |
-| TIMPF | Files of imported records: fetch through the gate, scan, attach, meter | TIMPS | 6, being designed |
+| TIMPCB | From a wished set-up to draft operations, pure functions | merged only | 6 |
+| TIMPCO | Handing a record to another owner, in the record store (changes frozen clauses) | merged only; the verdict of its design's review | 6 |
+| TIMPC | Preferences: the set-up of a project (record types, fields, choices, stages): propose, show, apply, settle | TIMPS1, TIMPCB | 9 |
+| TIMPCP | People: list, match, invite, ownership and person fields | TIMPS, TIMPCO | 11 |
+| TIMPCW | Workspace settings, once they exist | TIMPC, T14E, TF14 | 5 |
+| TIMPFB | Keeping a file: store, scan, attach, drop, fetch from a fixed host | merged only; the verdict of its design's review | 8 |
+| TIMPF | Files of imported records from an export bundle | TIMPS, TIMPFB | 11 |
+| TIMPFV | The bytes of files of connected platforms | TIMPF, TIMPVW | 6 |
 | TIMPV1 | Reading from connected platforms: the source interface, its test kit, Pipedrive (exemplar) | merged only | 9 |
 | TIMPVG | Google Sheets and Google Contacts | TIMPV1 | 6 |
 | TIMPVM | Outlook contacts | TIMPV1 | 5 |
@@ -207,17 +217,21 @@ what to check live (section 11).
 | TIMPD | Matching rows to records that already exist (T09F's match field); fetching changes until cut-over (T09F's schedules); cut-over; revoking | TIMPVW, T09F | 9, being designed |
 | TIMPL | Learned profiles: staff review and promote an approved plan (staff packages) | TIMPP, TIMPS | 6, being designed |
 
-28 tracks, about 220 steps. HubSpot, GoHighLevel and Housecall Pro by connection are about five
+34 tracks, about 266 steps. HubSpot, GoHighLevel and Housecall Pro by connection are about five
 steps more, once their connector files are in `main` (section 9). Order of starting:
 
-- **Started on 21 December 2026, needing nothing unmerged:** TIMPK, TIMPR, TIMPV1 and TIMPU1,
-  beside each other. They change nothing a customer sees.
-- **When TIMPK and TIMPR are in:** TIMPP, TIMPA and TIMPS1 beside each other. (T06C, which the
-  core's load uses, is in `main`.)
+- **Started on 21 December 2026, needing nothing unmerged:** TIMPK, TIMPR, TIMPV1, TIMPU1 and
+  TIMPCB, beside each other; and TIMPS1, ahead of its needs, with the steps that use neither TIMPK
+  nor TIMPR. They change nothing a customer sees.
+- **After the review of the settings design:** TIMPCO and TIMPFB, if its verdict allows it.
+- **When TIMPK and TIMPR are in:** TIMPP and TIMPA beside each other. (T06C, which the core's load
+  uses, is in `main`.)
 - **When TIMPS1 is in:** TIMPS2 and TIMPS beside each other. Together they give the smallest useful
   thing: files of any shape into the record types, with a proposed mapping, a preview, a report and
   undo. That covers a company moving into an empty workspace, for everything the workspace already
-  has a place for. Then TIMPC, TIMPF and TIMPL.
+  has a place for. TIMPC can start then too, once TIMPCB is in.
+- **When TIMPS is in:** TIMPCP, TIMPF and TIMPL beside each other; TIMPFV after TIMPF and TIMPVW;
+  TIMPCW when T14E and TF14 (other chains) are in.
 - **When TIMPV1 is in:** TIMPVG and TIMPVM first, then TIMPVA, TIMPVJ, TIMPVN and TIMPVD; TIMPVW as
   soon as TIMPS1 and TIMPP are in too, with the vendors there by then; TIMPVH as soon as TINB2 is.
 - **Documents:** TIMPU2 after TIMPU1 and TIMPA; TIMPU3 when T13D, T13E and T13F are in; TIMPU after
@@ -230,7 +244,8 @@ steps more, once their connector files are in `main` (section 9). Order of start
 Chain D keeps the list and the state of the tracks in `autobuild/CHAIN_D.md`, not in
 `autobuild/tracks.json`. No track starts before every track it needs is in `main` (or waits only for
 GitHub's checks, by the rule of `autobuild/CHAIN_D.md`); none is built on another chain's unmerged
-branch.
+branch. TIMPS1 is the one exception among chain D's own tracks: it merges the heads of TIMPK and
+TIMPR when they are far enough.
 
 ## 6. Design decisions
 
@@ -268,7 +283,8 @@ the place in the document it was read from, so the preview can show it.
 
 **M5. T06C's import job is the only writer.** Rows are written through the record store as the
 person who confirmed, with that person's present roles, each row once: every row has a command id,
-and `tenant.command_log` holds what each command did (there is no marker table of its own). The
+and `tenant.command_log` keeps a repeated command from writing twice (there is no marker table of
+its own). What a row became is read from the record's history. The
 intake hands T06C one `tenant.imports` row of at most 1,000 rows at a time, in dependency order, and
 changes no line of T06C's files (core design, C2 and C3). A project's size is its own limit key
 `intake.rows` (default 250,000, raised by staff); the records it would create are checked against
@@ -303,7 +319,7 @@ reacts to record events asks `isQuiet(db, write, kind)` (core design, C5 to C7).
 changes, T06C's job gets no line, and nobody outside the intake can set the mark. Today workflows are
 the only thing record events set off (a notice or an e-mail about a record comes from a workflow
 step), so the mark is read in one place, `packages/server/src/jobs/workflows-trigger.ts`; outgoing
-webhooks (T09E) and integration rules (TINT) ask the same question when they exist. A project may
+webhooks (T09E) and integration rules (TINT) must ask the same question (section 13.3). A project may
 switch each kind on. Imports made directly with `records.importCsv` or `records.importStart` are not
 marked and stay as loud as today.
 
@@ -321,11 +337,12 @@ fields and choices become `DraftOp`s for `builder.draftApply`; they are previewe
 like any change, and rolled back the same way. A source field that matches a template field is
 mapped, never duplicated. Several pipelines at the source become one choice field `pipeline` plus
 the stage choices. People become a list of invitations the person confirms, because each uses a
-seat. Imported records belong to the importer, and the link keeps the source's owner. Handing them
-over when that person joins needs a way to set `owner_id`, which the record store does not have: a
-change of `docs/contracts/records.md` §6.8 that TIMPC makes, or it gives this up (core design,
-C13). On a plan without the builder, values with no place
-are kept in one read-only text field, "Other imported details", so nothing is dropped.
+seat. An imported record first belongs to the importer; the link keeps the source's owner. After the
+load, and again when that person joins, the record is handed over by a new function of the record
+store that only the intake calls (TIMPCO; it changes `docs/contracts/records.md` and
+`permissions.md`, settings design, P13 to P17 and 6a). Without the builder feature or its grants
+nothing is changed: what has no place can only be mapped to a field that exists or left out, and the
+report counts it (P11).
 
 **M11. Learned profiles.** When a plan made for an unknown source is approved, its structure
 (source object and column names, targets, transforms; no values) can be offered to staff, if the
@@ -370,13 +387,13 @@ to the package. A source never picks objects by name, so the exception TINT made
 | Track | Migrations | Tables |
 | --- | --- | --- |
 | TIMPS1 | tenant `4000` to `4003` (`4004` to `4009` free for repairs) | nine: `tenant.intake_projects`, `tenant.intake_runs`, `tenant.intake_sources` (uploaded files), `tenant.intake_objects` (one per table of the source), `tenant.intake_source_info` (fields, pipelines, users and files a connected source tells of), `tenant.intake_rows` (staging), `tenant.intake_keys` (references by a column), `tenant.intake_links`, `tenant.intake_writes` (the ledger) |
-| TIMPC | tenant `4010` | `tenant.intake_people` (source user, e-mail, proposed invitation, member once joined) |
-| TIMPF | tenant `4020` | `tenant.intake_files` (source file, state, the stored file) |
+| TIMPC | tenant `4010` | `tenant.intake_setup` (what the workspace lacks, item by item, and the choice made for each) |
+| TIMPCP | tenant `4011`, `4012` | `tenant.intake_people` (people of the old system, and which member each one is), `tenant.intake_waiting` (values that wait until a person joins); `4012` adds the run kinds `people` and `files` |
+| TIMPF | tenant `4020` | `tenant.intake_files` (source file, state, reason, the stored file); the same run kinds as `4012`. If TIMPS1 puts both words into `4000`, neither re-creation is needed |
 | TIMPL | platform `4030` | `platform.intake_profiles` (fingerprint, plan structure, state, reviewed by) |
-| TIMPU | tenant `4050`, only if needed (`4051` to `4059` free) | none new: a place for "where this value was read" and for the state of a reading, which the core's tables do not have yet (documents design, sections 3 and 10.3) |
-| TIMPK, TIMPR, TIMPP, TIMPA, TIMPS2, TIMPS, TIMPU1 to TIMPU3, TIMPV* | none | profiles of TIMPP are files under `templates/crm/intake/` (M15) |
+| all others | none | profiles of TIMPP are files under `templates/crm/intake/` (M15). Documents use the core's tables, which have a place for where a value was read; `4050` is not needed (core review, section 5) |
 
-The columns are in section 3 of the core design. Every tenant table starts its key with `tenant_id`,
+The columns are in section 3 of the core design and section 3 of the settings design. Every tenant table starts its key with `tenant_id`,
 is protected with `tenant_fn.protect`, and is classed in the restore manifest of TRST1: projects,
 runs, sources, links and the ledger `restore`; objects, rows, keys and source info `transient`. A
 restore leaves transient tables as they are, so TIMPS1 adds a restore step that stops running imports
@@ -395,22 +412,27 @@ after the last activity in the project (core design, C20).
   bytes straight into the store, so adding a file is two calls); `collect.start`; `runs.get`,
   `.cancel`; `tables.get`; `plan.get`, `.propose`, `.save`; `preview.start`, `.get`; `load.start`;
   `report.get`, `.skipped`; `undo.start`, `.kept`. TIMPU adds `documents.*` (documents design,
-  section 4), TIMPD `changes.run` and `cutover`. Staff (TIMPL): `staff.intake.run` (for a tenant,
+  section 4), TIMPC `setup.*`, TIMPCP `people.*`, TIMPF `attachments.*` (settings design, 4.3), TIMPD
+  `changes.run` and `cutover`. Staff (TIMPL): `staff.intake.run` (for a tenant,
   logged as staff access), `staff.intakeProfiles.*`.
 - Jobs on `bulk`: `intake.collect` and `intake.sweep` (TIMPS1), `intake.undo` (TIMPS2),
-  `intake.preview` and `intake.load`, which feeds T06C (TIMPS), `intake.files` (TIMPF),
+  `intake.preview` and `intake.load`, which feeds T06C (TIMPS), `intake.people` and `intake.joined`
+  (TIMPCP), `intake.attachments` (TIMPF),
   `intake.changes` (TIMPD), `intake.document` and `intake.extract` (TIMPU).
 - AI tasks: `intake.map`, `intake.extract`.
-- Feature keys, all off at first: `intake.core`, `intake.ai`, `intake.documents`,
+- Feature keys, all off at first: `intake.core`, `intake.ai`, `intake.documents`, `intake.files`,
   `intake.changes`, and one per source (`intake.pipedrive` and so on). Loading needs `records.csv`
   too, whose job writes the rows.
 - Limits: `intake.rows` (250,000 a project), `intake.projects` (20 open ones a workspace),
-  `intake.file_bytes` (25 MB, never more), `intake.document_pages` (50).
+  `intake.file_bytes` (25 MB, never more), `intake.staged_bytes` (500 MB a project),
+  `intake.document_pages` (50), `intake.attachments` (50,000 files a project), `intake.people`
+  (2,000 a project).
 - Settings: `ai.sends` of the module `intake` says what of a table goes to the AI provider (core
   design, 4.4); `intake.documentsToAi` says it for documents (documents design, D16).
 - Rights: a project is seen by the person who made it and by nobody else. There is no new grant:
   each record type of a plan needs the right to create or update it, and the store checks every row
-  (core design, C17 and C18). A plan with configuration changes needs `config.edit.data`; connecting
+  (core design, C17 and C18). A plan with configuration changes needs `config.edit.data`,
+  and `config.edit.roles` too when it adds a record type; connecting
   a platform needs `config.edit.workflows`, as connections do today.
 
 ## 9. The export part (TINT, TINT2)
@@ -444,8 +466,10 @@ the staging and link tables (TIMPS1: another tenant's project, run or link is `N
 import mark (TIMPS1: it cannot be set from outside the intake's jobs); the load (TIMPS: a row is
 written only as the person, a hidden or read-only field in a plan is refused, a person removed
 during a load stops it); undo (TIMPS2: only the person's rights, nothing deleted that the run did not
-create); draft operations from a source schema (TIMPC: only kinds the person may edit, never a
-role); file readers (TIMPR, TIMPU1: zip and size caps, no formula or code run); the source adapters
+create); draft operations from a source schema (TIMPC: only kinds the person may edit; of a role
+only the rule for a new record type that the builder itself adds, settings design, P10); the change
+of a record's owner (TIMPCO, TIMPCP: no more than `update` allows, and only the intake calls it);
+kept and fetched files (TIMPFB, TIMPF, TIMPFV: fixed hosts, nothing usable before the scan); file readers (TIMPR, TIMPU1: zip and size caps, no formula or code run); the source adapters
 (TIMPV*: read scopes only, fixed hosts, no secret in an answer or a staged row); the gate rule of M9
 (TIMPVH, the whole track); the wiring of connected platforms (TIMPVW); the AI tasks (TIMPA, TIMPU2,
 TIMPU3: only the turn's tenant, injection cases); documents on the server (TIMPU: nothing is sent
@@ -475,8 +499,9 @@ screens, so the mockups are the owner's largest piece of work in this part.
 | KIMP9 never throws | 0 exceptions of `@erp/intake` over 5,000 generated rows and 2,000 generated tables | `pnpm test packages/intake` (TIMPK) |
 | KIMP10 readers | 100 % of fixed files read as expected, 100 % of hostile files end as the expected code, 0 exceptions and none over 5 s or 512 MB among 2,000 damaged files | `pnpm test packages/intake-files` (TIMPR) |
 | KIMP11 to KIMP16 documents | exact reading, hostile documents, text and pictures through the model, safety, a reading that resumes | documents design, section 9 |
-| KIMP17 silence | 1,000 imported and undone records with a matching workflow start 0 runs. The core design and the specs of TIMPS1 and TIMPS call it KIMP11, a number the documents design also uses | core design, section 9 |
+| KIMP17 silence | 1,000 imported and undone records with a matching workflow start 0 runs | core design, section 9 |
 | KIMP20 to KIMP22 connected platforms | complete reading, only reading, no secret in what is read | sources design, section 10 |
+| KIMP30 to KIMP33 preferences, people, files | set-up without doubled fields, owners set, files attached once or listed with a reason, speed | settings design, section 9 |
 
 Every vendor runs against a fake and recorded fixtures; live checks are `pnpm test:live
 intake-<vendor>` lines of `docs/HUMAN_TODO.md`.
@@ -615,6 +640,11 @@ code of TIMPK, TIMPP and TIMPA (TIMPR only wires the packages named above). The 
 | `packages/server/src/jobs/workflows-trigger.ts` | TINT | an import line and one `if` (M8, TIMPS1); TINT keeps both sides when it merges |
 | Lists every track adds a line to (`features.ts`, `tenant-tables.ts`, the procedure, job and connector indexes, `docs/DECISIONS.md`) | every track | one added line or block each; both sides are kept in a merge, as `autobuild/CHAIN.md` rule 4 says |
 
+- **What two tracks of other chains must do.** T09E (outgoing webhooks), when it is built, and TINT
+  (integration rules), when it resumes, each add one line: a call of the intake's `isQuiet` before
+  they write a row for a record (`webhooks.fanout` with `webhooks`, `integrations.plan` with
+  `integrations`; core design, C6). Without it every imported record would go to the outside
+  service. Whichever of TIMPS1 and the other track merges second adds the line, with a test.
 - **The pause of TINT** was written down, not carried out by this conversation: TINT's branch and
   session were not touched.
 
@@ -813,7 +843,8 @@ fill which field type: `text` and `name_part` fill `text` and `longText`; `email
 and `text`; `phone` fills `phone` and `text`; `url` fills `url` and `text`; `number`, `money`,
 `date`, `boolean`, `choice`, `multiChoice` fill the type of their name; `dateTime` fills
 `dateTime`; `reference` fills `reference`; `user` fills `user` and `ownerId`. No transform fills
-`multiReference`, `attachment` (track TIMPF) or `orgUnit` in version 1.
+`multiReference`, `attachment` or `orgUnit` in version 1; files have a part of their own in the plan,
+the optional `files`, which TIMPF adds (settings design, 4.2).
 
 `loadOrder(plan) → { levels: string[][]; later: { object: string; field: string }[] }`: objects
 ordered so that every `reference` points to an earlier level; a reference of an object to itself
