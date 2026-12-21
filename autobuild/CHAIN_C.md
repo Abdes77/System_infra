@@ -406,5 +406,14 @@ check-in it created itself).
   two extra check-ins are switched off. In main from chain C: T16V, T15J, T15V, T14C, T18P,
   T17P and the four test repairs. Running: T14E (acceptance step), T14S, T14U and the third
   repair session. Held: T15P (draft pull request 90). T17O still needs T15I (chain B's T12D).
+- 21 December 2026, 17:56 UTC: the third repair session finished (branch
+  `claude/chain-c-test-repairs-2`, head 0accf21d, main c05e9732 merged): `tx-limit.test.ts`
+  reads the deadline through fake timers in the one case; `backfill.test.ts` walks only its own
+  tenants (a mock of `sweep_tenants` that keeps the real query, with an assertion);
+  `tenant-drain.test.ts` (TK4, a true speed measurement) goes into `ALONE_FILES`, which adds
+  about 33 s at the end of every run. Each was measured first, shown to still catch its fault,
+  and reviewed by an agent that saw only the diff. Read by the chain session; pull request 96
+  is open, alone in line. Its whole test phase had one failure, the known
+  `tools/db/prune-test-tenants.test.ts` (120 s on a full local database).
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
