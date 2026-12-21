@@ -108,8 +108,9 @@
       "rescued": true
     },
     "T14ES14": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T14ES13b, which was not built"
     },
     "T14ES07a": {
       "status": "done",
@@ -130,9 +131,12 @@
       "review": "applied"
     },
     "T14ES13b": {
-      "status": "todo",
-      "attempts": 0,
-      "rescue_child": true
+      "status": "blocked",
+      "attempts": 1,
+      "rescue_child": true,
+      "partial_work": "autobuild/failed/T14ES13b.patch",
+      "reason": "its builder reported BLOCKED again after a rescue. Blocked on one \"Done when\" item only: `node tools/accept/run.mjs --check` exits 1 (\"no entry for suite signin:takeover, signin:routes, signin:existing-sessions, signin:library-facts, kpi:ai\"). These five suites come from other tracks via main (`tools/accept/suites.json`); HEAD's `docs/acceptance/suites.json` never had them, and no suite of this track's list is missing. Recording them needs those tracks' suites run; this step repairs nothing and was not told to run them. Everything else holds.",
+      "blocked_at": "2026-12-21T17:43:39Z"
     }
   },
   "known": [
@@ -156,11 +160,11 @@
   "runner_started_at": "2026-12-09T11:27:56Z",
   "taken_over_at": "2026-12-20T23:07:04Z",
   "last_failure": {
-    "id": "T14ES13",
+    "id": "T14ES13b",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T14ES13.md) says:\nThe first acceptance command ended with `exit 1`, so the second (kpi:k3, kpi:k7) and the other \"Done when\" commands were not run. Two suites failed, and each failed again on a second run. This step repairs nothing.\n\nFlaky check named in state.json: T14ES03 (`pnpm verify`).\n\n## Suites, first command (`.tmp/accept-1.log`)\n| suite | result | seconds |\n| --- | --- | --- |\n| verify | fail (timed out at the 1000 s limit) | 1001.1 |\n| test:e2e | pass | 2040.5 |\n| test:a11y | pass | 357.1 |\n| check:selftest | pass | 24.9 |\n| frozen:reviewed | pass | 0.7 |\n| e2e-gate:reviewed | pass | 0 |\n| kpi:k1 | pass | 161 |\n| kpi:k2 | pass | 50.4 |\n| kpi:k4 | fail (exit 1, no reading) | 100.6 |\n| kpi:k5 | pass | 33.3 |\n| kpi:k6 | pass | 142.1 |\n| kpi:k3, kpi:k7 | not run | - |\n\nPlaywright counts for test:e2e and test:a11y are in `docs/acceptance/suites.json`.\n\n## Second runs\n- verify, alone: failed again, timed out at 1001.1 s. SIGTERM came at 1000.7 s while `pnpm test` was still running node-isolated files (last lines: workflows/limits-concurrent, inbox/reconcile). No test failure was shown. This looks like the 1000 s suite limit being too short on this machine, not a failing test. `verify` normally n",
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T14ES13b.md) says:\nBlocked on one \"Done when\" item only: `node tools/accept/run.mjs --check` exits 1 (\"no entry for suite signin:takeover, signin:routes, signin:existing-sessions, signin:library-facts, kpi:ai\"). These five suites come from other tracks via main (`tools/accept/suites.json`); HEAD's `docs/acceptance/suites.json` never had them, and no suite of this track's list is missing. Recording them needs those tracks' suites run; this step repairs nothing and was not told to run them. Everything else holds.\n\nCommands\n- Command 1 (no verify, K4_STEP/K5_STEP/K6_STEP=T14ES13b, --strict): exit 0.\n- Command 2 (K3_STEP=T14ES13b, --only kpi:k3,kpi:k7): exit 0.\nVerify: exit 0 in 1226 s (pnpm verify, outside accept:run; 40640 tests passed, 43 skipped)\n\n| suite | result | seconds | counts |\n| --- | --- | --- | --- |\n| verify (separate run) | pass | 1226 | 40640 passed, 43 skipped |\n| test:e2e | pass | 2044.5 | 190 passed, 0 failed/flaky/skipped |\n| test:a11y | pass | 364.3 | 29 passed, 0 failed |\n| check:selftest | pass | 27.7 | |\n| frozen:reviewed | pass | 0.7 | |\n| e2e-gate:reviewed | pass | 0 | |\n| kpi:k1 | pass | 202.7 | |\n| kpi:k2 | pass | 58 | |\n| kpi:k3 | pass | 420.7 | |\n| kpi:k4 | pass | 187.5 | |",
     "log": null,
-    "at": "2026-12-21T15:16:05Z"
+    "at": "2026-12-21T17:43:38Z"
   }
 }
