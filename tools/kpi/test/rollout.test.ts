@@ -242,10 +242,11 @@ describe('the cleanup', () => {
     );
   });
 
-  it('removes the jobs the fleet’s configuration versions queued, while the fleet still exists', () => {
+  it('removes the jobs and feed ticks the fleet’s configuration versions wrote, while the fleet still exists', () => {
     // Every upgrade and the planted publish queue a `config.published` in `jobs.due`; no worker
-    // runs on `erp_perf`, so they would stay behind, keyed by tenants that are gone.
-    for (const table of ['jobs.due', 'jobs.failures']) {
+    // runs on `erp_perf`, so they would stay behind, keyed by tenants that are gone. Every save also
+    // writes one row of `feed.ticks` (part 6), which nothing expires there.
+    for (const table of ['jobs.due', 'jobs.failures', 'feed.ticks']) {
       const at = CLEANUP_SQL.indexOf(`delete from ${table}`);
       expect(at).toBeGreaterThan(-1);
       expect(CLEANUP_SQL.slice(at, CLEANUP_SQL.indexOf(';', at))).toContain(

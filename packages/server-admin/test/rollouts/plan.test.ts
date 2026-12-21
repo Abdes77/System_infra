@@ -217,8 +217,10 @@ const issuesOf = async (run: Promise<unknown>) => {
 };
 
 /**
- * The rows of the tenants' configuration, drafts, audit and outbox: planning writes none. Read per
- * tenant under its own `app.tenant_id`, as the tables are protected by tenant.
+ * The rows of the tenants' configuration, drafts, audit and outbox: planning writes none. The audit
+ * log and the outbox are both tables each: the database's flag `logs` decides which one a save
+ * writes (part 11, 4.1), and a fresh database writes the dated ones. Read per tenant under its own
+ * `app.tenant_id`, as the tables are protected by tenant.
  */
 const TENANT_TABLES = [
   'config_versions',
@@ -226,7 +228,9 @@ const TENANT_TABLES = [
   'config_draft_entries',
   'config_object_revs',
   'audit_log',
+  'audit_log_v2',
   'outbox',
+  'outbox_v2',
 ];
 const tenantWrites = () =>
   withConn('migrator', 'tenant', async (c) => {

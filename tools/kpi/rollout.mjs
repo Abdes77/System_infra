@@ -40,8 +40,9 @@ const KF3_ROLLOUTS = `(select r.id from platform.rollouts r
  * Removes every row of a run: the alert of its rollout, the targets and the rollout, the `kf3.*`
  * cursors, the feature override of the fleet and the jobs its configuration versions queued
  * (`jobs.due`: every upgrade and the planted publish queue a `config.published` that no worker
- * runs in `erp_perf`); then the fleet itself with the cleanup of `kpi:fleet`. Run as the database
- * superuser.
+ * runs in `erp_perf`) and the ticks of the change feed they wrote (`feed.ticks`: one per save, which
+ * nothing expires in `erp_perf`); then the fleet itself with the cleanup of `kpi:fleet`, whose
+ * `purge_tenant` takes every row of schema `tenant`. Run as the database superuser.
  */
 export const CLEANUP_SQL = `
   delete from platform.alerts where key in (select 'rollout_paused:' || id::text from ${KF3_ROLLOUTS});
@@ -53,6 +54,8 @@ export const CLEANUP_SQL = `
   delete from jobs.due
    where tenant_id in (select id from platform.tenants where subdomain like 'fleet-%');
   delete from jobs.failures
+   where tenant_id in (select id from platform.tenants where subdomain like 'fleet-%');
+  delete from feed.ticks
    where tenant_id in (select id from platform.tenants where subdomain like 'fleet-%');
   ${FLEET_CLEANUP_SQL}`;
 

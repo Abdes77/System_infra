@@ -16,3 +16,5 @@
 - T11ES05 gate (flaky, green on rerun):  FAIL  |node-isolated| packages/server/test/isolation/resolved-cache.test.ts [ packages/server/test/isolation/resolved-cache.test.ts ]
 - T11ES05b: rehearse:restore failed twice ('manifest matches the live counts') while measuring budgets; docs/acceptance/suites.json records it as fail — check at T11ES07/closing (keep main's entries, rerun own suites).
 - T11ES06 (design note): resuming after a gate pause moves to the next wave and never retries a failed target; the failed tenant stays on the old version (by design per contract; staff can create a new rollout).
+- T11E merge of main (21 Dec): packages/server/test/isolation/print.test.ts (2 tests, T10A case 8) failed in the whole isolation folder, 17 of 17 green alone; outside the track, already in FINDINGS (chain C, repair 4).
+- T11E merge of main (21 Dec): kpi:rollout passes, 15.0 s rollout and 37.4 s wall against 11.1 s and 22.3 s on 19 Dec (one run each, other container); read it again at closing.
