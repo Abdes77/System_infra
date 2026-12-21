@@ -282,5 +282,9 @@ check-in it created itself).
   f4d6a384 before it pushes repair 4 to pull request 92. Main's own `e2e` on f4d6a384 can be
   red on `e2e/device/settings.spec.ts:44` until pull request 92 is in main; it is not re-run
   for that. Nothing new can start from T15V alone (T15K also needs T14E, T14K and T14S).
+- 21 December 2026, 14:10 UTC: T14C merged main f4d6a384 (head 977cca56, quick checks exit 0,
+  1,547 tests of the package pass, nothing deleted outside its archive): pull request 93 is
+  open. If its `verify` is red on the 4,000 rules case it gets its one re-run, as 91 did.
+  When it is merged, T14S and T14U start.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
