@@ -165,6 +165,7 @@ describe('the gate', () => {
       'jobs.failures',
       'jobs.overview',
       'jobs.retry',
+      'limits.report',
       'overrides.get',
       'overrides.setFeature',
       'overrides.setGrace',
