@@ -292,6 +292,82 @@ describe('runLifecycleTick: the operation slice', () => {
     expect(ran.operation).toEqual({ kind: 'delete', outcome: 'done' });
   });
 
+  it('a cancel between two slices (lease released) is cleaned up once by the next tick', async () => {
+    const t = tenant();
+    const op = await createOperation(t, 'export');
+    const cleanup = vi.fn(async (_operation: Operation) => {});
+    const run = vi.fn<LifecycleRunner['run']>(async (_operation, ctx) => {
+      await ctx.checkpoint({ n: 1 }, {});
+      return { more: true };
+    });
+    const now = soon();
+    const seams = seamsOf([t], { export: { run, cleanup } });
+    const first = await runLifecycleTick({ budgetMs: 10_000, now, seams });
+    expect(first.operation).toEqual({ kind: 'export', outcome: 'more' });
+    expect((await rowOf(op.id))?.lease_until).toBeNull();
+    // No holder: nobody sees the cancel at a checkpoint.
+    await cancelOperation(op.id, 'staff_cancelled');
+    const next = await runLifecycleTick({ budgetMs: 10_000, now, seams });
+    expect(next.cleanup).toEqual({ kind: 'export' });
+    expect(next.operation).toBeNull();
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    expect(cleanup.mock.calls[0]?.[0]).toMatchObject({ id: op.id, state: 'cancelled' });
+    expect((await rowOf(op.id))?.lease_until).toBeNull();
+    const after = await runLifecycleTick({ budgetMs: 10_000, now: later(now, 3_600_000), seams });
+    expect(after.cleanup).toBeNull();
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    expect(run).toHaveBeenCalledTimes(1);
+    // A queued operation cancelled before it ran owes no cleanup.
+    const queued = await createOperation(t, 'export');
+    await cancelOperation(queued.id, 'staff_cancelled');
+    const idle = await runLifecycleTick({ budgetMs: 10_000, now: later(now, 3_600_000), seams });
+    expect(idle.cleanup).toBeNull();
+    expect(cleanup).toHaveBeenCalledTimes(1);
+  });
+
+  it('a cancel of a holder that stopped is cleaned up once its lease ended', async () => {
+    const t = tenant();
+    const op = await createOperation(t, 'export');
+    const cleanup = vi.fn(async (_operation: Operation) => {});
+    const runner: LifecycleRunner = {
+      async run(_operation, ctx) {
+        await ctx.checkpoint({ n: 1 }, {});
+        throw coded('crash');
+      },
+      cleanup,
+    };
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const now = soon();
+    const seams = seamsOf([t], { export: runner });
+    // The slice threw: the operation keeps its lease, like a holder whose process ended.
+    expect((await runLifecycleTick({ budgetMs: 10_000, now, seams })).operation).toEqual({
+      kind: 'export',
+      outcome: 'retry',
+    });
+    await cancelOperation(op.id, 'staff_cancelled');
+    const held = await runLifecycleTick({ budgetMs: 10_000, now: later(now, 30_000), seams });
+    expect(held.cleanup).toBeNull();
+    expect(cleanup).not.toHaveBeenCalled();
+    const ended = await runLifecycleTick({
+      budgetMs: 10_000,
+      now: later(now, LIFECYCLE_LEASE_MS + 1_000),
+      seams,
+    });
+    expect(ended.cleanup).toEqual({ kind: 'export' });
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    const again = await runLifecycleTick({
+      budgetMs: 10_000,
+      now: later(now, 3 * LIFECYCLE_LEASE_MS),
+      seams,
+    });
+    expect(again.cleanup).toBeNull();
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    expect(await getOperation(op.id)).toMatchObject({
+      state: 'cancelled',
+      errorCode: 'staff_cancelled',
+    });
+  });
+
   it(`${LIFECYCLE_MAX_ATTEMPTS} failed attempts end failed with the code and run cleanup once`, async () => {
     const t = tenant();
     const op = await createOperation(t, 'export');

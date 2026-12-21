@@ -178,7 +178,10 @@ export async function readOperationRow(
  * Cancels operation `id` with `code` in one statement: a `queued` operation, or a `running` one
  * of a kind of `CANCELLABLE_WHILE_RUNNING`, becomes `cancelled` with `finished_at`. A running
  * holder sees it at its next checkpoint and stops; the tick that sees it runs the kind's
- * cleanup. Throws `not_found` for an unknown id and `not_cancellable` for any other state.
+ * cleanup. A `running` one keeps a `lease_until` (its holder's, else now): an ended operation
+ * with a lease still owes its cleanup, which the tick runs once that lease ended, so a cancel
+ * between two slices or of a holder that died is cleaned up too. Throws `not_found` for an
+ * unknown id and `not_cancellable` for any other state.
  */
 export async function cancelOperation(
   id: string,
@@ -187,7 +190,8 @@ export async function cancelOperation(
 ): Promise<Operation> {
   const rows = await dbOf(opts).query<OperationRow>(
     `update platform.tenant_operations
-        set state = 'cancelled', error_code = $2, finished_at = now()
+        set state = 'cancelled', error_code = $2, finished_at = now(),
+            lease_until = case when state = 'running' then coalesce(lease_until, now()) end
       where id = $1::uuid
         and (state = 'queued' or (state = 'running' and kind = any($3::text[])))
       returning ${OPERATION_COLUMNS}`,

@@ -331,6 +331,7 @@ describe('the cron route of the admin API', () => {
   // T11FS04: the lifecycle tick runs after the fleet tick, with what is left of the cron budget.
   describe('the lifecycle tick', () => {
     const LIFECYCLE: LifecycleTickSummary = {
+      cleanup: null,
       operation: { kind: 'export', outcome: 'more' },
       perTick: {},
       hourly: {},
@@ -376,6 +377,9 @@ describe('the cron route of the admin API', () => {
       expect(lifecycleDidWork(LIFECYCLE)).toBe(true);
       expect(lifecycleDidWork({ ...LIFECYCLE, operation: null })).toBe(false);
       expect(lifecycleDidWork({ ...LIFECYCLE, operation: null, errors: { claim: 1 } })).toBe(true);
+      expect(lifecycleDidWork({ ...LIFECYCLE, operation: null, cleanup: { kind: 'export' } })).toBe(
+        true,
+      );
     });
 
     it('with lifecycleTick false none runs and the answer has no lifecycle', async () => {

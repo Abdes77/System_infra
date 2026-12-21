@@ -4,6 +4,7 @@
 // (`fleet/tick.ts`): a budget, a stop margin, parts, never a throw.
 //
 // One tick, in this order, never starting a unit with less than LIFECYCLE_STOP_MARGIN_MS left:
+//   0 runs the cleanup of one ended operation that still owes it (below);
 //   1 claims one due operation (queued and `not_before` passed, or running with an ended lease),
 //     the one whose last checkpoint (else its creation) is oldest, with the lease statement of
 //     2.9, and runs one slice of its kind's runner;
@@ -20,6 +21,10 @@
 // last checkpoint; it counts as an attempt (the claim adds one), and after LIFECYCLE_MAX_ATTEMPTS
 // the operation ends `failed` with the error's code. An operation that ends failed or cancelled
 // in the tick gets its kind's `cleanup` (idempotent; its failure is reported, never thrown).
+// An ended (`failed` or `cancelled`) operation whose `lease_until` is set still owes its cleanup:
+// the tick that ends it keeps its lease until the cleanup ran, and `cancelOperation` keeps (or
+// sets) one on a running operation. When nobody saw the end (a cancel between two slices, a
+// holder that died), step 0 claims it once that lease ended, runs the cleanup and clears it.
 import { authDb, type SqlRunner } from '@erp/db';
 import { reportableError, throttledReport } from '@erp/jobs';
 import { reportError } from '@erp/server';
@@ -92,6 +97,8 @@ export type SliceOutcome =
   | 'stopped';
 
 export interface LifecycleTickSummary {
+  /** The ended operation whose owed cleanup this tick ran; null when none. */
+  cleanup: { kind: OperationKind } | null;
   /** The operation slice of this tick: its kind and outcome; null when none was claimed. */
   operation: { kind: OperationKind; outcome: SliceOutcome } | null;
   perTick: Record<string, LifecyclePartReport>;
@@ -211,7 +218,10 @@ async function stopReason(run: Run, id: string): Promise<'cancelled' | 'lease_lo
   return row?.state === 'cancelled' ? 'cancelled' : 'lease_lost';
 }
 
-/** The kind's cleanup of an operation that ended without its runner finishing it; never throws. */
+/**
+ * The kind's cleanup of an operation that ended without its runner finishing it, then its owed
+ * lease cleared (a failed cleanup is reported, not tried again); never throws.
+ */
 async function cleanUp(run: Run, runner: LifecycleRunner, claimed: ClaimedOperation) {
   try {
     const now: Operation = (await getOperation(claimed.id, { db: run.db })) ?? claimed;
@@ -219,9 +229,51 @@ async function cleanUp(run: Run, runner: LifecycleRunner, claimed: ClaimedOperat
   } catch (error) {
     countError(run, `cleanup.${claimed.kind}`, error);
   }
+  try {
+    await run.db.query(
+      `update platform.tenant_operations set lease_until = null
+        where id = $1::uuid and state in ('failed', 'cancelled')`,
+      [claimed.id],
+    );
+  } catch (error) {
+    countError(run, `cleanup.${claimed.kind}`, error);
+  }
 }
 
-/** Ends the held operation `state` with `code`, then runs its cleanup when it was still held. */
+/**
+ * Claims one ended (`failed` or `cancelled`) operation that still owes its cleanup (its lease is
+ * set and ended), of the kinds with a runner and the seam's tenants, with a new lease, so two
+ * ticks never clean up the same one at once.
+ */
+async function claimCleanup(run: Run): Promise<ClaimedOperation | null> {
+  const kinds = Object.keys(run.runners).filter(
+    (k) => run.runners[k as OperationKind] !== undefined,
+  );
+  if (kinds.length === 0) return null;
+  const now = run.at();
+  const owed = `(state in ('failed', 'cancelled') and lease_until < $1::timestamptz)`;
+  const rows = await run.db.query<OperationRow>(
+    `update platform.tenant_operations set lease_until = $2::timestamptz
+      where id = (
+              select id from platform.tenant_operations
+               where kind = any($3::text[])
+                 and ($4::uuid[] is null or tenant_id = any($4::uuid[]))
+                 and ${owed}
+               order by lease_until, id
+               limit 1
+               for update skip locked)
+        and ${owed}
+      returning ${OPERATION_COLUMNS}`,
+    [now.toISOString(), leaseFrom(now), kinds, run.tenantIds],
+  );
+  const row = rows[0];
+  return row ? claimedOf(row) : null;
+}
+
+/**
+ * Ends the held operation `state` with `code`, keeping its lease (the cleanup is owed until it
+ * ran), then runs its cleanup when it was still held.
+ */
 async function endWith(
   run: Run,
   runner: LifecycleRunner,
@@ -233,7 +285,7 @@ async function endWith(
   const ended = await fenced(
     run,
     held,
-    `state = $3, error_code = $4, finished_at = $5::timestamptz, lease_until = null`,
+    `state = $3, error_code = $4, finished_at = $5::timestamptz`,
     [state, code, run.at().toISOString()],
   );
   const outcome = ended ? state : await stopReason(run, held.id);
@@ -328,6 +380,7 @@ export async function runLifecycleTick(
   const run = startRun(options.budgetMs, options);
   const seams = options.seams ?? {};
   const summary: LifecycleTickSummary = {
+    cleanup: null,
     operation: null,
     perTick: {},
     hourly: {},
@@ -342,6 +395,20 @@ export async function runLifecycleTick(
     ...(seams.tenantIds ? { tenantIds: seams.tenantIds } : {}),
     ...(seams.databaseIds ? { databaseIds: seams.databaseIds } : {}),
   };
+
+  // 0. the owed cleanup of one ended operation
+  if (run.left() >= LIFECYCLE_STOP_MARGIN_MS) {
+    try {
+      const ended = await claimCleanup(run);
+      const runner = ended ? run.runners[ended.kind] : undefined;
+      if (ended && runner) {
+        await cleanUp(run, runner, ended);
+        summary.cleanup = { kind: ended.kind };
+      }
+    } catch (error) {
+      countError(run, 'claim', error);
+    }
+  }
 
   // 1. one slice of one due operation
   if (run.left() < LIFECYCLE_STOP_MARGIN_MS) {

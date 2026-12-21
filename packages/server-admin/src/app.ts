@@ -126,9 +126,13 @@ export function fleetCronBudgetMs(startedAt: number, now: number = Date.now()): 
   return Math.max(0, Math.min(left, FLEET_CRON_BUDGET_MS));
 }
 
-/** Whether a lifecycle tick claimed an operation, ran or skipped a part, or counted an error. */
+/**
+ * Whether a lifecycle tick ran a cleanup, claimed an operation, ran or skipped a part, or counted
+ * an error.
+ */
 export function lifecycleDidWork(summary: LifecycleTickSummary): boolean {
   return (
+    summary.cleanup !== null ||
     summary.operation !== null ||
     summary.stoppedEarly ||
     Object.keys(summary.perTick).length > 0 ||
