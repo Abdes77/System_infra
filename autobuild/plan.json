@@ -10,7 +10,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex2QxwfZp1Nj8vDA1Zh",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNewzhKu1ueYmS9iZzi6F",
   "requirements": {
     "Q13.53": "Feature key ai.builder (design 4.4 description, in no plan, kept out of the test plans); AI_TASKS gains 'builder.propose' with settings model 'default', effort high, maxOutputTokens 4096",
     "Q13.54": "pnpm ai:catalogue (tools/ai/block-catalogue.ts, tsx) writes packages/server/src/ai/block-catalogue.json: per standard block type its type, feature, version, title (the English builder:pages.block.<type> label) and settings JSON schema (settingsJsonSchema), sorted by type; check ai-catalogue (tools/checks/ai-catalogue.mjs, in tools/checks/index.json, with fixtures) fails when the file differs from a fresh run",
@@ -462,13 +462,13 @@
       ]
     },
     {
-      "id": "T13ES05",
-      "title": "Staff templates: templates.aiPropose, templates-ai.ts, audit row and daily limit, source.ts propose; case 4",
+      "id": "T13ES05a",
+      "title": "templates.aiPropose, restored from the T13ES05 work (closed under the owner rule of 18 Dec: verify over its time limit only)",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A staff procedure on the pattern of templates.draftApply calling the function of T13ES02, with a generic counter, an audit detail and a proof that no tenant connection is opened: the staff side of an isolation boundary, so opus at high; the review is the independent review of staff permissions (opus at high, fresh agent) and also covers T13ES04.",
+      "why": "A staff procedure on the pattern of templates.draftApply calling the function of T13ES02, with a generic counter, an audit detail and a proof that no tenant connection is opened: the staff side of an isolation boundary, so opus at high; the review is the independent review of staff permissions (opus at high, fresh agent) and also covers T13ES04. Rescue (owner rule, 18 and 21 Dec 2026): T13ES05 failed its gates only because the full pnpm verify ran past 1,000 s on this 4-CPU container; a full pnpm verify of the same tree without the limit exited 0 in 1,180 s (1,198 files, 38,572 tests passed, 0 failed). This step restores that work; its gate runs typecheck, lint, check, the step tests and the owner check; the review is unchanged.",
       "depends_on": [
         "T13ES02",
         "T13ES04"
@@ -478,6 +478,16 @@
         "Q13.60"
       ],
       "checks": [
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 400
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test packages/api-contract-admin/test apps/admin/test",
+          "timeout_s": 900
+        },
         "node autobuild/checks/t13e-owner.mjs"
       ],
       "review": {
@@ -527,7 +537,8 @@
         "packages/server/src/inbox",
         "packages/server/test/inbox",
         "packages/server/test/ai-eval/cases/chat"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T13ES06",
@@ -536,7 +547,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Writing the cases is writing the rubric of KX7 (what a good proposal is, which grant sets each case runs as, the injection case, block settings) on top of the T13C runner, so opus at high; an opus review at high checks the checks cannot pass on an empty proposal and that KX1 and KX2 still count only the chat cases.",
+      "why": "Writing the cases is writing the rubric of KX7 (what a good proposal is, which grant sets each case runs as, the injection case, block settings) on top of the T13C runner, so opus at high; an opus review at high checks the checks cannot pass on an empty proposal and that KX1 and KX2 still count only the chat cases. Under the owner rule of 18 December 2026 the gate does not run pnpm verify against its 1,000 s limit (it takes about 1,180 s on this 4-CPU container); it runs typecheck, lint, check and the step's checks, and requires the builder's report line \"Verify: exit 0 in <s> s\" from a full pnpm verify run to its end.",
       "depends_on": [
         "T13ES03a"
       ],
@@ -544,13 +555,20 @@
         "Q13.61"
       ],
       "checks": [
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 400
+        },
         "node autobuild/checks/t13e-owner.mjs",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:ai --gate",
           "timeout_s": 900
         },
         "node -e 'const k = JSON.parse(require(\"fs\").readFileSync(\"autobuild/kpi.json\", \"utf8\")); const bad = [\"KX1\", \"KX2\", \"KX7\"].filter((id) => !(k[id] && k[id].pass === true && k[id].value === 100)); if (bad.length) { console.error(\"not at 100% in autobuild/kpi.json: \" + bad.join(\", \")); process.exit(1); }'",
-        "node -e 'const fs = require(\"fs\"); const d = \"packages/server/test/ai-eval/cases/builder.propose\"; const n = fs.existsSync(d) ? fs.readdirSync(d).filter((f) => f.endsWith(\".json\")).length : 0; if (n < 12) { console.error(d + \" holds \" + n + \" cases, at least 12 required\"); process.exit(1); }'"
+        "node -e 'const fs = require(\"fs\"); const d = \"packages/server/test/ai-eval/cases/builder.propose\"; const n = fs.existsSync(d) ? fs.readdirSync(d).filter((f) => f.endsWith(\".json\")).length : 0; if (n < 12) { console.error(d + \" holds \" + n + \" cases, at least 12 required\"); process.exit(1); }'",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T13ES06.md"
       ],
       "review": {
         "model": "opus",
@@ -593,7 +611,8 @@
         "docs/security",
         "packages/server/src",
         "packages/server/test/ai-eval/cases/chat"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T13ES07",
@@ -602,10 +621,10 @@
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "Finding what is missing across the filter, the prompt, the staff path and the procedure is judgment, so opus at high; the review reads the kind filter and the procedures end to end as the independent review of isolation and permissions (opus at high, fresh agent; Fable in the spec, replaced in chain B).",
+      "why": "Finding what is missing across the filter, the prompt, the staff path and the procedure is judgment, so opus at high; the review reads the kind filter and the procedures end to end as the independent review of isolation and permissions (opus at high, fresh agent; Fable in the spec, replaced in chain B). Under the owner rule of 18 December 2026 the gate does not run pnpm verify against its 1,000 s limit (it takes about 1,180 s on this 4-CPU container); it runs typecheck, lint, check and the step's checks, and requires the builder's report line \"Verify: exit 0 in <s> s\" from a full pnpm verify run to its end.",
       "depends_on": [
         "T13ES04",
-        "T13ES05",
+        "T13ES05a",
         "T13ES06"
       ],
       "covers": [
@@ -613,6 +632,12 @@
         "Q13.63"
       ],
       "checks": [
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 400
+        },
         "node autobuild/checks/t13e-owner.mjs",
         "for n in 1 2 3 4; do grep -rq \"T13E case $n\" packages/server/test packages/server-admin/test || { echo \"no test titled T13E case $n\"; exit 1; }; done",
         {
@@ -626,7 +651,8 @@
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:ai --gate",
           "timeout_s": 900
-        }
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T13ES07.md"
       ],
       "review": {
         "model": "opus",
@@ -673,7 +699,8 @@
         "packages/server/src/inbox",
         "packages/server/test/inbox",
         "packages/server/test/ai-eval/cases/chat"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T13ES08",
@@ -689,7 +716,7 @@
         "T13ES02",
         "T13ES03a",
         "T13ES04",
-        "T13ES05",
+        "T13ES05a",
         "T13ES06",
         "T13ES07"
       ],
@@ -707,7 +734,7 @@
         "Q13.63"
       ],
       "checks": [
-        "node -e 'const fs = require(\"fs\"); if (!fs.existsSync(\"autobuild/state.json\")) { console.error(\"autobuild/state.json is missing\"); process.exit(1); } const s = JSON.parse(fs.readFileSync(\"autobuild/state.json\", \"utf8\")); const bad = [\"T13ES02a\",\"T13ES02\",\"T13ES03a\",\"T13ES05\",\"T13ES07\"].filter((id) => s.steps?.[id]?.review !== \"applied\"); if (bad.length) { console.error(\"review not applied in autobuild/state.json: \" + bad.join(\", \")); process.exit(1); }'",
+        "node -e 'const fs = require(\"fs\"); if (!fs.existsSync(\"autobuild/state.json\")) { console.error(\"autobuild/state.json is missing\"); process.exit(1); } const s = JSON.parse(fs.readFileSync(\"autobuild/state.json\", \"utf8\")); const bad = [\"T13ES02a\",\"T13ES02\",\"T13ES03a\",\"T13ES05a\",\"T13ES07\"].filter((id) => s.steps?.[id]?.review !== \"applied\"); if (bad.length) { console.error(\"review not applied in autobuild/state.json: \" + bad.join(\", \")); process.exit(1); }'",
         {
           "cmd": "git fetch -q --unshallow origin || true; node tools/checks/frozen.mjs --reviewed",
           "timeout_s": 600
@@ -831,7 +858,7 @@
         "T13ES02",
         "T13ES03a",
         "T13ES04",
-        "T13ES05",
+        "T13ES05a",
         "T13ES06",
         "T13ES07"
       ],

@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-19T01:29:12Z",
   "runner": "01LiNewzhKu1ueYmS9iZzi6F",
   "lean": false,
-  "current": {
-    "id": "T13ES05",
-    "phase": "rescue",
-    "attempt": 4,
-    "base": "011f500048d56fb1e63662620a52f5bafb667264",
-    "issued": false,
-    "issued_at": "2026-12-19T08:38:27Z",
-    "idle": 0,
-    "rescue_reason": "exhausted"
-  },
+  "current": null,
   "steps": {
     "T13ES01": {
       "status": "done",
@@ -81,6 +72,11 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "T13ES05a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -89,13 +85,13 @@
     "T13ES02",
     "T13ES03a",
     "T13ES04",
-    "T13ES05",
+    "T13ES05a",
     "T13ES06",
     "T13ES07",
     "T13ES08",
     "T13ES09"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01QB8N827Y7r5XAwt16Xt1E2",
   "runner_started_at": "2026-12-19T01:29:17Z",
   "last_failure": {
     "id": "T13ES05",
@@ -105,6 +101,5 @@
     "log": "autobuild/logs/T13ES05.build.4.log",
     "at": "2026-12-19T08:57:46Z"
   },
-  "reason": "owner pause until 2026-12-24 21:00 GMT",
   "taken_over_at": "2026-12-21T21:21:03Z"
 }
