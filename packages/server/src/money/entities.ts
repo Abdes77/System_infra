@@ -494,17 +494,19 @@ export async function updateEntity(
   input: { id: string; expectedVersion: number; patch: EntityPatch },
 ): Promise<LegalEntity> {
   if (!isUuid(input.id)) throw new MoneyEntityNotFound();
+  // The stored form: the audit row, the command log and the events name the row as it is kept.
+  const id = input.id.toLowerCase();
   let before: LegalEntity | null = null;
   let given: Partial<Values> = {};
   try {
     const result = await commitChange<{ before: LegalEntity; after: LegalEntity }>(ctx.db, {
       actor: ctx.actor,
       action: 'money.entity.update',
-      object: { kind: 'legal_entity', id: input.id },
+      object: { kind: 'legal_entity', id },
       authorize: async () => {},
       validate: async (tx) => {
         await lockEntities(tx);
-        before = await lockedEntity(tx, input.id);
+        before = await lockedEntity(tx, id);
         if (before.version !== input.expectedVersion) throw new MoneyEntityConflict('version');
         const issues: ValidationIssue[] = [];
         given = checked(input.patch ?? {}, issues);
@@ -531,7 +533,7 @@ export async function updateEntity(
         return { before: old, after: await writeRow(tx, old.id, given) };
       },
       audit: (r) => ({ changes: changesOf(valuesOf(r.before), valuesOf(r.after)) }),
-      events: () => [{ topic: 'money.entity.updated', payload: { id: input.id } }],
+      events: () => [{ topic: 'money.entity.updated', payload: { id } }],
     });
     return shown(ctx, result.after);
   } catch (error) {
@@ -550,17 +552,19 @@ export async function setEntityArchived(
   input: { id: string; archived: boolean },
 ): Promise<LegalEntity> {
   if (!isUuid(input.id)) throw new MoneyEntityNotFound();
-  const current = await getEntityFor(ctx, input.id);
+  // The stored form: the audit row, the command log and the events name the row as it is kept.
+  const id = input.id.toLowerCase();
+  const current = await getEntityFor(ctx, id);
   if ((current.archivedAt !== null) === input.archived) return current;
   let before: LegalEntity | null = null;
   const result = await commitChange<{ before: LegalEntity; after: LegalEntity }>(ctx.db, {
     actor: ctx.actor,
     action: input.archived ? 'money.entity.archive' : 'money.entity.restore',
-    object: { kind: 'legal_entity', id: input.id },
+    object: { kind: 'legal_entity', id },
     authorize: async () => {},
     validate: async (tx) => {
       await lockEntities(tx);
-      before = await lockedEntity(tx, input.id);
+      before = await lockedEntity(tx, id);
       if ((before.archivedAt !== null) === input.archived) throw new SettledMeanwhile(before);
       if (input.archived && before.isDefault) refuse([{ path: 'id', code: 'is_default' }]);
       if (!input.archived && (await liveCount(tx)) >= limitOf(ctx)) {
@@ -569,12 +573,12 @@ export async function setEntityArchived(
     },
     apply: async (tx) => ({
       before: before as LegalEntity,
-      after: await writeRow(tx, input.id, {}, { archived: input.archived }),
+      after: await writeRow(tx, id, {}, { archived: input.archived }),
     }),
     audit: (r) => ({
       changes: { archivedAt: [r.before.archivedAt, r.after.archivedAt] },
     }),
-    events: () => [{ topic: 'money.entity.updated', payload: { id: input.id } }],
+    events: () => [{ topic: 'money.entity.updated', payload: { id } }],
   }).catch((error: unknown) => {
     if (error instanceof SettledMeanwhile) return { before: error.entity, after: error.entity };
     throw conflictOf(error);
@@ -591,18 +595,20 @@ export async function setDefaultEntity(
   input: { id: string },
 ): Promise<LegalEntity> {
   if (!isUuid(input.id)) throw new MoneyEntityNotFound();
-  const current = await getEntityFor(ctx, input.id);
+  // The stored form: the audit row, the command log and the events name the row as it is kept.
+  const id = input.id.toLowerCase();
+  const current = await getEntityFor(ctx, id);
   if (current.isDefault) return current;
   let previous: string | null = null;
   let before: LegalEntity | null = null;
   const result = await commitChange<{ before: LegalEntity; after: LegalEntity }>(ctx.db, {
     actor: ctx.actor,
     action: 'money.entity.default',
-    object: { kind: 'legal_entity', id: input.id },
+    object: { kind: 'legal_entity', id },
     authorize: async () => {},
     validate: async (tx) => {
       await lockEntities(tx);
-      before = await lockedEntity(tx, input.id);
+      before = await lockedEntity(tx, id);
       if (before.isDefault) throw new SettledMeanwhile(before);
       if (before.archivedAt !== null) refuse([{ path: 'id', code: 'archived' }]);
     },
@@ -617,12 +623,12 @@ export async function setDefaultEntity(
       previous = old[0]?.id ?? null;
       return {
         before: before as LegalEntity,
-        after: await writeRow(tx, input.id, {}, { isDefault: true }),
+        after: await writeRow(tx, id, {}, { isDefault: true }),
       };
     },
     audit: () => ({ changes: { isDefault: [false, true] } }),
     events: () => [
-      { topic: 'money.entity.updated', payload: { id: input.id } },
+      { topic: 'money.entity.updated', payload: { id } },
       ...(previous ? [{ topic: 'money.entity.updated', payload: { id: previous } }] : []),
     ],
   }).catch((error: unknown) => {
