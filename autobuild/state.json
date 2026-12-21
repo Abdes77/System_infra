@@ -1,17 +1,10 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-09T14:14:38Z",
   "runner": "01Mqro967382VoTuHUdQwP4f",
-  "lean": false,
-  "current": {
-    "id": "T15VS08",
-    "phase": "build",
-    "attempt": 1,
-    "base": "584363fec20be1559edfefa09bf95a94ed3645bc",
-    "issued": false,
-    "issued_at": "2026-12-09T21:35:31Z"
-  },
+  "lean": true,
+  "current": null,
   "steps": {
     "T15VS01": {
       "status": "done",
@@ -85,7 +78,8 @@
     },
     "T15VS08": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 4,
+      "rescued": true
     },
     "T15VS09": {
       "status": "todo",
@@ -94,6 +88,11 @@
     "T15VS10": {
       "status": "todo",
       "attempts": 0
+    },
+    "T15VS08a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -104,12 +103,19 @@
     "T15VS05",
     "T15VS06",
     "T15VS07",
-    "T15VS08",
+    "T15VS08a",
     "T15VS09",
     "T15VS10"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01UoAJp5fHWcpAzwWCuLzKPE",
   "runner_started_at": "2026-12-09T14:14:44Z",
-  "reason": "owner paused accounting",
-  "taken_over_at": "2026-12-20T22:20:35Z"
+  "taken_over_at": "2026-12-20T22:20:35Z",
+  "last_failure": {
+    "id": "T15VS08",
+    "phase": "build",
+    "attempt": 4,
+    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…\nstderr | apps/client/test/page-data-builder.test.tsx > the builder route loads its code and draft first > shows the error view in the content area when the builder chunk cannot be loaded\nTypeError: Failed to fetch dynamically imported module: http://acme.localhost/assets/builder.js\n    at get Builder (/home/user/System_infra/apps/client/test/page-data-builder.test.tsx:192:13)\n    at Object.get (file:///home/user/System_infra/node_modules/.pnpm/vitest@5.1.2_@opentelemetry+api@1.10.0_@types+node@22.20.7_happy-dom@21.0.4_vite@8.4.1__18c8ccd17df90a40677ae1fa3fc9027d/node_modules/vitest/dist/chunks/index.C7Nn66Gy.js:452:22)\n    at /home/user/System_infra/apps/client/src/views/builder.tsx:23:18\n    at async open (/home/user/System_infra/apps/client/src/page-chunk.tsx:64:17)\n    at async Function.load (/home/user/System_infra/apps/client/src/page-chunk.tsx:87:5)\n    at async loadBuilderPage (/home/user/System_infra/apps/client/src/views/builder.tsx:45:3)\n    at async loadResource (file:///home/user/System_infra/node_modules/.pnpm/@tanstack+router-core@1.172.0/node_modules/@tanstack/router-core/dist/esm/load-client.js:288:51) {\n  [stack]: [Getter/Setter],\n  [message]: 'Failed to fetch dynamically imported module: http://acme.localhost/assets/builder.js'\n}\n\nThe above error occurred in the <MatchInnerImpl> component.\n\nReact will try to recreate this component tree from scratch using the error boundary you provided, CatchBoundary.\n\nWarning: Error in route match: /auth/builder/builder",
+    "log": "autobuild/logs/T15VS08.build.4.log",
+    "at": "2026-12-21T03:54:25Z"
+  }
 }

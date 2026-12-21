@@ -1692,13 +1692,13 @@
       }
     },
     {
-      "id": "T15VS08",
-      "title": "Integration: the adapters through @erp/server/adapters, nothing else changed",
+      "id": "T15VS08a",
+      "title": "Re-apply T15VS08 (closed for verify timing only): the adapters through @erp/server/adapters",
       "milestone": "M3",
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "This step is itself the review of the unreviewed wiring step (live-skip logic, the secret's comment) and of the combined diff, so opus at high; its own mechanics (the wiring test, the changed-files list, every label, the live skips) are proven by always-run checks, so it has no separate review.",
+      "why": "This step is itself the review of the unreviewed wiring step (live-skip logic, the secret's comment) and of the combined diff, so opus at high; its own mechanics (the wiring test, the changed-files list, every label, the live skips) are proven by always-run checks, so it has no separate review. Rescue: T15VS08 failed its gate four times only on the 1,000 s verify limit (builders' full pnpm verify exited 0 in 1,244 to 1,396 s, every test passing); under the owner rule of 18 December 2026 and the T12G arrangement the gate runs the step checks plus typecheck, lint and check and requires the builder's Verify line; the full verify runs at acceptance (T15VS09) and closing.",
       "depends_on": [
         "T15VS07"
       ],
@@ -1717,7 +1717,11 @@
           "timeout_s": 600
         },
         "node tools/checks/egress-only.mjs && grep -q '\"packages/server/src/adapters/vies.ts\"' tools/checks/egress-allow.json && grep -q '\"packages/server/src/adapters/einvoice.ts\"' tools/checks/egress-allow.json && ! grep -q 'vendor-http' tools/checks/egress-allow.json && node -e \"const {execSync}=require('child_process');const old=JSON.parse(execSync('git show e12dcc39:tools/checks/egress-allow.json').toString());const now=require('./tools/checks/egress-allow.json');const have=new Set(now.map(e=>e.file+'|'+e.reason));const miss=old.filter(e=>!have.has(e.file+'|'+e.reason)).map(e=>e.file);if(miss.length){console.error('egress-allow.json entries removed or changed: '+miss.join(', '));process.exit(1)}\"",
-        "for l in 'Plan changes needed:' 'Review of T15VS06:'; do grep -qF \"$l\" autobuild/reports/T15VS08.md || { echo \"report lacks $l\"; exit 1; }; done"
+        "for l in 'Plan changes needed:' 'Review of T15VS06:'; do grep -qF \"$l\" autobuild/reports/T15VS08a.md || { echo \"report lacks $l\"; exit 1; }; done",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T15VS08a.md"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -1923,7 +1927,8 @@
         "packages/server/test/adapters/vendor-http.test.ts",
         "packages/server/src/adapters/vendor-http.ts"
       ],
-      "review": null
+      "review": null,
+      "skip_verify": true
     },
     {
       "id": "T15VS09",
@@ -1934,7 +1939,7 @@
       "effort": "medium",
       "why": "Running fixed commands and recording their readings is mechanical; every test, code file, tool and document but the KPI log is protected so nothing can be repaired or tuned (a red suite is reported BLOCKED), and the gate runs every command again including the long browser suite, so sonnet at medium without a review (the spec's).",
       "depends_on": [
-        "T15VS08"
+        "T15VS08a"
       ],
       "covers": [
         "Q15.20",
@@ -2186,7 +2191,11 @@
         "test \"$(grep -cE '^[0-9]+\\.T15V-[0-9]+ \\(from T15VS10, track T15V\\)' docs/HUMAN_TODO.md)\" -ge 4 && grep -q 'test:live vies' docs/HUMAN_TODO.md && grep -q 'test:live einvoice' docs/HUMAN_TODO.md && awk '/^## 1\\. /{s=1;next} /^## /{s=0} s' docs/HUMAN_TODO.md | grep -q 'Storecove'",
         "awk '/^## Boundaries/{s=1;next} /^## /{s=0} s' docs/THREAT_MODEL.md | grep 'track T15V' | grep -q 'STORECOVE_API_KEY' && awk '/^## Boundaries/{s=1;next} /^## /{s=0} s' docs/THREAT_MODEL.md | grep 'track T15V' | grep -q 'peppolId'",
         "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track T15V' && awk '/^## Final build, track T15V$/{s=1} s' docs/BUILD_REPORT.md | grep -q 'KV1' && awk '/^## Final build, track T15V$/{s=1} s' docs/BUILD_REPORT.md | grep -q 'K1' && grep -qx '## Final build, track T15V' docs/DECISIONS.md",
-        "test -z \"$(git status --porcelain -- apps packages tools e2e templates .env.example package.json pnpm-lock.yaml THIRD_PARTY.md)\""
+        "test -z \"$(git status --porcelain -- apps packages tools e2e templates .env.example package.json pnpm-lock.yaml THIRD_PARTY.md)\"",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T15VS10.md"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -2286,7 +2295,8 @@
       "review": {
         "model": "opus",
         "effort": "medium"
-      }
+      },
+      "skip_verify": true
     }
   ]
 }
