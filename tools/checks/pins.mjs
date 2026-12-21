@@ -109,6 +109,8 @@ const allowedMajor = {
   'file-type': '22',
   // In-memory IndexedDB for the device store tests of @erp/runtime (T13AS04; Apache-2.0, development only).
   'fake-indexeddb': '6',
+  // JSON Schema validator of the country-pack schema test (T14CS04; MIT, development only).
+  ajv: '8',
   // IMAP and SMTP clients of packages/server/src/adapters/mail-socket.ts only (TINBS04, design
   // part 36 D6; MIT and MIT-0).
   imapflow: '2',

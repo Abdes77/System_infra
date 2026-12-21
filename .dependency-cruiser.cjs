@@ -14,6 +14,7 @@ const folders = [
   'packages/blocks-staff',
   'packages/builder',
   'packages/config',
+  'packages/country-packs',
   'packages/db',
   'packages/egress',
   'packages/einvoice',
@@ -73,6 +74,7 @@ const allowed = {
   // Pure stock valuation (T16V): imports nothing; T16C lets server and blocks import it.
   'packages/stock': [],
   'packages/tax': [],
+  'packages/country-packs': [T('money'), T('tax')],
   'packages/ledger': [],
   'packages/scheduling': [T('formula', { subs: ['dates'] })],
   'packages/ui': [T('i18n')],
@@ -113,6 +115,7 @@ const allowed = {
     T('db', { subs: idOnly }),
     T('money'),
     T('tax'),
+    T('country-packs'),
     T('ledger'),
   ],
   'packages/runtime': [
@@ -127,6 +130,7 @@ const allowed = {
     T('db', { subs: idOnly }),
     T('money'),
     T('tax'),
+    T('country-packs'),
     T('ledger'),
   ],
   'packages/builder': [
@@ -143,6 +147,7 @@ const allowed = {
     T('money'),
     T('workflow'),
     T('tax'),
+    T('country-packs'),
     T('ledger'),
   ],
   'packages/server': [
@@ -160,6 +165,7 @@ const allowed = {
     T('einvoice'),
     T('settings-registry'),
     T('tax'),
+    T('country-packs'),
     T('script-sandbox'),
     T('regions'),
     T('scheduling'),
