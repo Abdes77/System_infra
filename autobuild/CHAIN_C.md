@@ -233,5 +233,13 @@ check-in it created itself).
   request is merged only when they are green. Reason: each full local closing takes about an
   hour and gives the same reading GitHub gives 35 minutes later; with seven tracks waiting in
   line it only delays every later merge.
+- 21 December 2026, 13:18 UTC: main's `e2e` on a011fca6 failed again on its one re-run, on the
+  same browser test (`e2e/device/settings.spec.ts:44`), so a011fca6 is not deployed; the hosted
+  test keeps d2642a98's build (T15J changes nothing an app uses). The repair session finished
+  (head dbf1ba19, three repairs, main a011fca6 merged, reviewed, read by the chain session):
+  pull request 92. It is open beside pull request 91 on purpose, as the one exception to "one
+  at a time": it repairs the test that keeps main red. Whichever of 91 and 92 is green first is
+  merged; the other then merges main (quick checks) and runs GitHub's checks again. If 91's
+  `e2e` fails on that same test, it is not re-run before 92 is in main.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
