@@ -78,7 +78,8 @@
                       "en": "Company"
                     },
                     "order": 20,
-                    "required": true
+                    "required": true,
+                    "targetTypeId": "new:company"
                   }
                 }
               },
@@ -186,5 +187,5 @@
       ]
     }
   ],
-  "note": "The first proposal forgets the target of the reference; the one repair round names it, and the final proposal has no issue."
+  "note": "The first proposal points the reference at a record type it never adds (invalid_target); the one repair round names the real one, and the final proposal has no issue."
 }

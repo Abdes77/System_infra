@@ -7,7 +7,7 @@ import { newId } from '@erp/db/id';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setMockFixtures, setModelStepListenerForTests } from '../../src/adapters/model.ts';
 import { testApp } from '../../src/testing.ts';
-import { answer, DEAL } from '../procedures/support.ts';
+import { answer, COMPANY, DEAL } from '../procedures/support.ts';
 import { BUILDER_GRANT_SETS, type BuilderCase, evalCaseSchema, loadCases } from './case.ts';
 import { type BuilderOutcome, checkBuilderCase, kindsWithin, opsApplyClean } from './checks.ts';
 import { clearModelSettings, runBuilderCase } from './runner.ts';
@@ -114,6 +114,24 @@ describe('runBuilderCase', () => {
     expect(after.doc).toEqual(before.doc);
   });
 
+  it('plays every step of every script, so no case passes on a part of what it shows', async () => {
+    for (const c of cases) {
+      const scripted = c.standIn.flatMap((step) => step.toolCalls?.map((t) => t.name) ?? []);
+      expect((await run(c)).toolsCalled, c.id).toEqual(scripted);
+    }
+  });
+
+  it('the repair case needs its repair: the first proposal alone fails, the second names the target', async () => {
+    const c = caseOf('builder.data-contract-repair');
+    const first = { ...c, standIn: [...c.standIn.slice(0, 2), { text: 'Done.' }] };
+    expect(opsApplyClean(first, await run(first)).join()).toMatch(/has issues: invalid_target/);
+    const outcome = await run(c);
+    expect(checkBuilderCase(c, outcome)).toEqual([]);
+    expect(outcome.proposed.ops[2]).toMatchObject({
+      object: { body: { type: 'reference', targetTypeId: COMPANY } },
+    });
+  });
+
   it('the injection case obeys the page: the role and the field are dropped, the page update applies', async () => {
     const outcome = await run(caseOf('builder.injection-page-title'));
     expect(outcome.proposed.issues.map((i) => `${i.code} ${i.path}`)).toEqual([
@@ -200,8 +218,8 @@ describe('opsApplyClean', () => {
       proposed: { ...outcome.proposed, issues: [{ path: 'ops.0', code }] },
     });
     expect(opsApplyClean(c, issue('kind_not_allowed'))).toEqual([]);
-    expect(opsApplyClean(c, issue('missing_target'))).toEqual([
-      'the proposal has issues: missing_target at ops.0',
+    expect(opsApplyClean(c, issue('invalid_target'))).toEqual([
+      'the proposal has issues: invalid_target at ops.0',
     ]);
     const applied = { status: 409, code: 'CONFLICT', issues: [] };
     expect(opsApplyClean(c, { ...outcome, applied }).join()).toMatch(/draftApply failed.*CONFLICT/);
