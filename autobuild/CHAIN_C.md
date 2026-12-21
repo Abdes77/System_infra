@@ -160,7 +160,7 @@ check-in it created itself).
 | T15J | session_01Mqro971MqhCLrdtRk62Cnb | none: merged 21 December 2026, check-ins deleted |
 | T15P | session_01Mqro951rogCHmjbbaViqK8 | none (its own, :43) |
 | T14E | session_01Mqro98JgfL8kDtVgL3SSt3 | trig_0116zngr1CudUvkVxwhS4uD5 (:08) |
-| T14C | session_01Mqro95bMwMqaJbJQehBHb5 | trig_01CfdgafYbUA8FXHX8U1C4dD (:08) |
+| T14C | session_01Mqro95bMwMqaJbJQehBHb5 | none: merged (trig_01CfdgafYbUA8FXHX8U1C4dD is switched off) |
 | T15V | session_01Mqro967382VoTuHUdQwP4f | none: merged (trig_01UoAJp5fHWcpAzwWCuLzKPE is switched off; its deletion was refused to the chain session on 21 December) |
 | T14S | session_01Mqro96FsCVaPfDYzkSxWz3 | none (its own) |
 | T14U | session_01Mqro98R6t2eCzGyTmAwkbH | none (its own) |
@@ -362,5 +362,12 @@ check-in it created itself).
   pull requests now run GitHub's checks side by side and merge in this order: 93 (T14C), 92
   (repairs), 94 (T18P). Nothing can start from T18P alone (T18L also needs T15D, T12D, T14K
   and T14S).
+- 21 December 2026, 15:07 UTC: main's run on f4d6a384 (T15V) is green in all four jobs,
+  `deploy` included: the hosted test now runs T15J and T15V. Pull request 93's one re-run of
+  `verify` was green (`e2e` green on the first run): T14C is merged into main as 6fbbbfe6 and
+  answered "done"; its check-in is switched off. Main's tree is exactly the tree of T14C's
+  head, and a trial merge of main into the heads of pull requests 92 (d6b2a22b) and 94
+  (5adb1401) changes no file, so neither merges again; their checks, running since 14:55 and
+  15:00, stand. T14K still waits for T14E.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
