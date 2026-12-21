@@ -3,7 +3,8 @@
 What was reviewed: `docs/design/part-40-core.md` and the specs of TIMPS1, TIMPS2 and TIMPS, at
 `54216c67`. The reviewer did not write them. The code was read on `main` at `25c73fd5`, which holds
 T06C; file and line numbers are of that commit. Sister designs: `part-40-sources.md` at `e7dbefe7`,
-`part-40-documents.md` at `65ff3c6b`. Only documents were changed. No test was run: there is no code
+`part-40-documents.md` at `65ff3c6b`; in a second pass `part-40-sources.md` as reviewed
+(`54c24965`) and `part-40-settings.md` (preferences, people, files) at `e8772893`. Only documents were changed. No test was run: there is no code
 yet, and every statement below comes from reading.
 
 **Verdict.** The shape of the design holds: T06C's import job is reused without a changed line, the
@@ -120,13 +121,26 @@ command that proves it: each spec has a table now. `packages/db/test/tenant-tabl
 refuses a change without an event (`packages/db/src/write-path.ts:168`). C3 still counted T06C among
 the unmerged branches that change `csv.ts`; they are T12D and TS9A.
 
+**19. Nothing let a paused run go on.** The core left it to TIMPVW, and TIMPVW's spec has no procedure
+for it. Changed: `intake.collect.start` on a project with a paused run lets that run go on under its
+own id (4.3, 5.1; Q40.115).
+
+**20. Asked for by the sister designs, checked and right.** Kind `deleted` in `intake_source_info`;
+the vendor account in `source_config.account`, set once; run kinds `people` and `files`. The last two
+write ledger rows without an import, which `settleRun` would have passed over: a cut run would have
+left the link at an old version, and undo would have kept the record as `changed`. `settleRun` now
+covers them (3, 5.4, 10; Q40.100, Q40.115, Q40.116). `stagePage` writes inside the caller's
+transaction, so TIMPVW's page and cursor in one `commitChange(ctx.db, …)` fit it as it is.
+
 ## 2. The point left open: a record's owner
 
 The store sets `owner_id` to whoever writes (`packages/records/src/store/write.ts:293`, §6.8).
 Settled: the source's owner stays on `intake_links.source_owner` and nowhere else; a mapped field of
-type `user` works. Setting the real owner needs a changed frozen clause and its own independent
-review, and belongs to TIMPC. The cost: until then a role that sees only its own records sees no
-imported one, and the customer must be told (C13, section 8).
+type `user` works. The settings design then hands records over after the load with a new store
+function, `setRecordOwner` (TIMPCO, a frozen clause with its own independent review; not judged
+here). It fits the core: its writes carry command ids of the ledger. Two costs: until the hand-over a
+role that sees only its own records sees no imported one, and the customer must be told (C13,
+section 8); after it, an importer who may delete only their own records can no longer undo them.
 
 ## 3. What stays open
 
@@ -171,7 +185,10 @@ For `docs/design/part-40-sources.md` and TIMPVW:
 | Pausing on `signed_out`, `connection_off` | run state `paused`, code in `error_code`; still the project's one active run; cancelled after 30 days |
 | Rows once | `stagePage(tx, …)`, upsert by `intake_rows.read_id` within project and object, not by run; `source_changed_at` |
 | Start and end of an object | `beginObject(db, …)`, called until done, never on resuming; `endObject(tx, …)` |
-| Commits | page and cursor in one `commitChange(ctx.db, …)`. Q40.337 of TIMPVW says `ctx.commit`: that closes the event after the first page and must be corrected |
+| Commits | page and cursor in one `commitChange(ctx.db, …)`; `ctx.commit` only for the last write, as the reviewed Q40.337 says |
+| Ids gone at the vendor | `intake_source_info`, `kind = 'deleted'` |
+| Vendor account | `source_config.account`, `{ id, label }` or null |
+| Going on after a pause | `intake.collect.start`, which answers the same run id |
 | Limits | `too_many_rows` at `intake.rows`, `too_many_bytes` at `intake.staged_bytes`, both per project |
 
 For `docs/design/part-40-documents.md` and TIMPU:
@@ -189,5 +206,16 @@ For `docs/design/part-40-documents.md` and TIMPU:
 | Bundle | `SourceBundle.kind` `'document'`, added by TIMPU2; staging does not store it |
 | Migration 4050 | not needed |
 
-Both: KPI ids KIMP17 (silence) and KIMP1b are the core's; KIMP11 to 16 stay with the documents and
-KIMP20 to 22 with the sources. `intake_links.source_owner` is the one place for a source's owner.
+For `docs/design/part-40-settings.md`, TIMPCP and TIMPF:
+
+| Need | Name in the core |
+| --- | --- |
+| Run kinds | `people` and `files` in `4000`, constraint `intake_runs_kind_check`. `4012` and the first lines of `4020` fall away; if they stay, their list must hold all nine kinds, else they would take `document` and `extract` away |
+| Ledger | `pass` 3 and 4, `import_id` null; the same states |
+| The added call at settling | `intake/settle.ts`, in the commit that settles; also reached by `settleRun` |
+| Users, fields, pipelines, files of a platform | `tenant.intake_source_info` |
+| Stored files | `intake_source` is the uploaded source; `intake_file` stays TIMPF's own kind |
+
+All: KPI ids KIMP17 (silence) and KIMP1b are the core's; KIMP11 to 16 stay with the documents and
+KIMP20 to 22 with the sources. The settings design uses KIMP12 to 15 for
+other things than the documents design: it takes KIMP30 to 33 instead. `intake_links.source_owner` is the one place for a source's owner.
