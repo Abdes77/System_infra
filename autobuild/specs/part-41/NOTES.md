@@ -205,3 +205,27 @@ of leads without an advertising API. Automation of a platform's website.
   advertising when the funded balance runs out; it is never a debt.
 - **Vendor documentation is reachable** from chain E's environment
   (`system-infra-advertising`): builders read the vendor's own pages before writing a shape.
+
+## 8. What the first specs found, for the specs of the later tracks
+
+Written by the chain session as each spec writer reported (21 December 2026). The writer of a later track's spec (TADS, TADM, TADP, TADA, the bindings) reads this section; each point names the spec that holds the detail.
+
+### From TADW (ad text)
+
+- Requirement ids per track: the row of the track in the tracks table of design section 5 times 100 (TADK 101, TADN 201, TADW 301, TADH 401, TADY 501, TADG 601, TADF 701, TADB 801, TADT 901, TADL 1001; later tracks go on in the table's order).
+- Performance Max's short description is a second `length` rule for a field. Whoever compares `CAPABILITIES.texts` with the ad-text rules (TADS, TADK) takes the first rule per field.
+- Only English and Spanish are checked; another language is the error `not_supported`. TADA writes in one of the two.
+- `writeAdTexts` throws `ModelUnavailableError('provider')` on a provider failure or a time-out and has 17 seconds in all, because a job run has 20. TADA uses one job slice per call and may ask for fewer variants.
+- TADW edits `packages/server/test/ai/tasks.test.ts` and one branch in `packages/server/test/ai-eval/cli.ts`, where chain B's T13E and T13F work too: expect a merge by hand there.
+
+### From TADB (Microsoft wire)
+
+- Microsoft takes a campaign's places only in a second request after the campaign exists, and a campaign switched on without them advertises worldwide. The wire exports `microsoftTargeting` beside `AdsWire`. `applyChange` (one request per change) and `AdsBinding` have no place for follow-up requests: TADS and TADB2 need one, and no Microsoft campaign goes active before `readTargets` shows the plan's places and `PeopleIn`.
+- A search campaign's own end date is not honoured by Microsoft; it sits on the ad groups. TADS reads it there, and `set_end_day` names all ad groups.
+- For the kernel and the planner: at least one place; no `maxClickMinor` (refused, 611274); no age or gender limit and no audience facets (they only change bids).
+- `findTargets` answers `not_supported`: place ids come from a downloaded file. The goal `calls` needs two extra requests (`microsoftCall`).
+- Ad group, ad and keyword requests name the account only in a header: TADS checks that the object belongs to the account before it sends.
+- `listAccounts` can return an empty first page with a cursor; callers follow it. An empty report link after success means no rows.
+- A goal's `id` is its name. A wire that must refuse every result sends an empty list instead of throwing.
+- Insertion orders (the hard limit) are TADB2's, as design section 11 says. The report download host is `*.blob.core.windows.net`; another host fails as `unexpected_host`.
+- For TADH: scopes `https://ads.microsoft.com/msads.manage offline_access`, tenant `common`, a second sign-in factor is required.
