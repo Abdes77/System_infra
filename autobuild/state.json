@@ -64,7 +64,8 @@
     },
     "T18PS08": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "T18PS09": {
       "status": "todo",
@@ -90,6 +91,11 @@
       "model": "sonnet",
       "effort": "medium",
       "review": "none"
+    },
+    "T18PS08a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -100,7 +106,7 @@
     "T18PS05",
     "T18PS06",
     "T18PS07",
-    "T18PS08",
+    "T18PS08a",
     "T18PS09",
     "T18PS10",
     "T18PS11",
@@ -109,11 +115,11 @@
   "watchdog": "trig_01LFx2ZgDpbGTdr6y9Fwy9ie",
   "runner_started_at": "2026-12-20T22:28:45Z",
   "last_failure": {
-    "id": "T18PS01",
+    "id": "T18PS08",
     "phase": "build",
-    "attempt": 4,
-    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…ai-evals/test/checks.test.ts (17 tests) 13ms\n ✓ |node-isolated| packages/server/test/notifications/people.test.ts (14 tests) 24ms\n ✓ |node-isolated| tools/print/samples.test.ts (9 tests) 24ms\n ✓ |node-isolated| packages/permissions/test/contract/policy.test.ts (19 tests) 31ms\n ✓ |browser| packages/runtime/test/offline/overlay.test.ts (26 tests) 23ms\n ✓ |browser| packages/formula/test/decimal.test.ts (23 tests) 19ms\n ✓ |browser| packages/money/test/currencies.test.ts (7 tests) 25ms\n ✓ |browser| packages/einvoice/test/formats.test.ts (3 tests) 19ms\n ✓ |browser| packages/tax/test/edge.test.ts (63 tests) 34ms\n ✓ |browser| packages/builder/test/forms/expr-id-lists.test.ts (11 tests) 18ms\n ✓ |browser| packages/blocks/test/fields/print-id-lists.test.ts (7 tests) 16ms\n ✓ |browser| packages/runtime/test/offline/texts.test.ts (4 tests) 16ms\n ✓ |browser| packages/formula/test/expr.test.ts (25 tests) 20ms\n ✓ |browser| packages/formula/test/messages.test.ts (6 tests) 14ms\n ✓ |browser| packages/runtime/test/offline/connection.test.ts (18 tests) 21ms\n ✓ |browser| packages/print/test/blocks/totals.test.ts (5 tests) 16ms\n ✓ |browser| packages/builder/test/roles-editor/copy.test.ts (15 tests) 12ms\n ✓ |browser| packages/blocks/test/list/definition.test.ts (10 tests) 21ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/permissions/test/read-only.test.ts (5 tests) 13ms\n ✓ |browser| packages/workflow/test/template.test.ts (11 tests) 16ms",
-    "log": "autobuild/logs/T18PS01.build.4.log",
-    "at": "2026-12-21T01:13:48Z"
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T18PS08.md) says:\nThe step is fully built and every check of the step passes except one, `node tools/verify.mjs --only check`, which fails at `no-crm-code`.\nThe brief requires that check, and it conflicts with the type the brief fixes. Getting past it would mean changing a file this step may not change, or\nhiding the word from the check, which rule 4 forbids.\n\n## What blocks\n\n`tools/checks/no-crm-code.mjs` fails on the word `company` as an identifier or in a string anywhere in\n`packages/*/src`. The brief fixes `SieExport.company: { name: string; orgNumber: string | null }`. The plan's\nwrite check calls `writeSie4` with literal JSON that has the key `\"company\"`, so `src/sie.ts` has to name that\nproperty. The output:\n\n```\nno-crm-code check failed:\n  packages/ledger/src/sie.ts:30: the identifier \"company\"\n  packages/ledger/src/sie.ts:111: the word \"company\" in a string\n  packages/ledger/src/sie.ts:113: the identifier \"company\"\n  packages/ledger/src/sie.ts:113: the word \"company\" in a string\n```\n\n(The string hits are template strings that contain `input.company`.) The check sits outside this step's paths\n(\"everything else outside packages/ledger\" is frozen). Renaming the key would break the plan's write",
+    "log": null,
+    "at": "2026-12-21T07:06:22Z"
   }
 }
