@@ -7,10 +7,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
+  AWAY_H,
   board,
   emptyState,
   LANE_HOLD_H,
-  LEASE_H,
+  next,
   ops,
   parse,
   prune,
@@ -48,6 +49,7 @@ type View = {
   catalog: typeof catalog;
   merged: Set<string>;
   branches: Record<string, string>;
+  progress?: Record<string, { done: number; total: number }>;
   landed: Set<string>;
 };
 const view = (h = 0, extra: Partial<View> = {}): View => ({
@@ -109,7 +111,7 @@ describe('claim', () => {
     expect(() => ops.claim(state, { chain: 'a', track: 'X9' }, view())).toThrow(Refused);
     expect(() => ops.claim(state, { chain: 'a', track: 'M1' }, view())).toThrow(/already in main/);
     expect(() => ops.claim(state, { chain: 'b', track: 'B2' }, view())).toThrow(
-      /needs A2 in main first/,
+      /needs A2 in main or in the lane first/,
     );
     expect(ops.claim(state, { chain: 'b', track: 'B2', early: true }, view())).toBe(
       "B2 is chain b's",
@@ -141,23 +143,79 @@ describe('claim', () => {
     expect(state.claims.A1).toMatchObject({ chain: 'b', order: 1 });
   });
 
-  it('lets a track be taken over only from a chain that is silent, on a branch that is quiet', () => {
+  it('lets a track be taken over only from a chain that is away, and only on a copy of its branch', () => {
     const state = joined();
+    const old = 'claude/final-build-a1';
     ops.claim(state, { chain: 'a', track: 'A1' }, view());
-    const late = LEASE_H + 1;
-    ops.beat(state, { chain: 'b' }, view(late));
-    const busy = view(late, { branches: { 'claude/final-build-a1': at(late - 2) } });
+    // Chain b keeps working; chain a is not heard from again.
+    ops.beat(state, { chain: 'b' }, view(AWAY_H - 1));
+    expect(() => ops.claim(state, { chain: 'b', track: 'A1' }, view(AWAY_H - 1))).toThrow(
+      /claimed by chain a, heard from 5\.0 h ago/,
+    );
+    const late = AWAY_H + 1;
+    const busy = view(late, { branches: { [old]: at(late - 2) } });
     expect(() => ops.claim(state, { chain: 'b', track: 'A1' }, busy)).toThrow(
       /its branch had a commit 2\.0 h ago/,
     );
-    const quiet = view(late, { branches: { 'claude/final-build-a1': at(0) } });
-    expect(ops.claim(state, { chain: 'b', track: 'A1' }, quiet)).toBe(
+    const quiet = view(late, { branches: { [old]: at(0) } });
+    expect(status(state, quiet, 'A1').status).toBe('stranded');
+    expect(() => ops.claim(state, { chain: 'b', track: 'A1' }, quiet)).toThrow(
+      /has work of chain a on claude\/final-build-a1: continue it on a copy, --branch claude\/final-build-a1-b/,
+    );
+    expect(() => ops.claim(state, { chain: 'b', track: 'A1', branch: old }, quiet)).toThrow(
+      /on a copy/,
+    );
+    expect(ops.claim(state, { chain: 'b', track: 'A1', branch: `${old}-b` }, quiet)).toBe(
       'A1 taken over from chain a by chain b',
     );
-    expect(state.claims.A1).toMatchObject({ chain: 'b', from: 'a', at: at(late) });
+    expect(state.claims.A1).toEqual({ chain: 'b', from: 'a', at: at(late), branch: `${old}-b` });
     // Chain a wakes up: the track is no longer its own.
     expect(() => ops.claim(state, { chain: 'a', track: 'A1' }, view(late + 1))).toThrow(
       /claimed by chain b/,
+    );
+  });
+
+  it('takes what a chain marked away left at once; only the chain or an order marks it', () => {
+    const state = fresh();
+    ops.beat(state, { chain: 'b' }, view());
+    ops.claim(state, { chain: 'b', track: 'B1' }, view());
+    const until = at(40);
+    expect(() => ops.away(state, { chain: 'b', targets: ['a'], until }, view())).toThrow(
+      /only the chain itself or an owner order/,
+    );
+    expect(() => ops.away(state, { chain: 'b', targets: ['b'], until: at(-1) }, view())).toThrow(
+      /--until/,
+    );
+    ops.order(
+      state,
+      { chain: 'b', text: 'account a is at its weekly limit until Tuesday' },
+      view(),
+    );
+    ops.away(state, { chain: 'b', targets: ['a'], until, order: 1 }, view());
+    expect(board(state, view())).toContain(`a  away until ${until.slice(0, 16)}Z (order 1)`);
+    // Chain a never joined the board, and its branch of A2 has work from an hour ago.
+    const v = view(1, { branches: { 'claude/final-build-a2': at(0) } });
+    expect(ops.claim(state, { chain: 'b', track: 'A1' }, v)).toBe("A1 is chain b's");
+    expect(() => ops.claim(state, { chain: 'b', track: 'A2' }, v)).toThrow(/on a copy/);
+    ops.claim(state, { chain: 'b', track: 'A2', branch: 'claude/final-build-a2-b' }, v);
+    // Its own next command ends the mark.
+    ops.beat(state, { chain: 'a' }, view(2));
+    expect(state.chains.a.away).toBeUndefined();
+    expect(board(state, view(2))).toContain('a  heard from 0.0 h ago');
+  });
+
+  it('counts a need that waits in the lane as met, and names the branch to start from', () => {
+    const state = joined();
+    ops.claim(state, { chain: 'a', track: 'A2' }, view());
+    expect(status(state, view(), 'B2')).toMatchObject({ status: 'waiting', open: ['A2'] });
+    ops.join(state, { chain: 'a', pr: 7, track: 'A2', deploy: 'nothing' }, view());
+    expect(status(state, view(), 'B2')).toMatchObject({
+      status: 'free',
+      open: [],
+      from: ['claude/final-build-a2'],
+    });
+    expect(ops.claim(state, { chain: 'b', track: 'B2' }, view())).toBe(
+      "B2 is chain b's; a need waits in the lane: start from claude/final-build-a2",
     );
   });
 
@@ -321,20 +379,91 @@ describe('orders, features and part numbers', () => {
     ops.home(state, { chain: 'a', targets: ['part:14'], to: 'c', order: 1 }, view());
     expect(status(state, view(), 'C1').home).toBe('c');
   });
+
+  it('passes a track a chain was building with its branch; one moved by an order goes on a copy', () => {
+    const state = joined();
+    const v = view(0, {
+      branches: { 'claude/final-build-a1': at(0), 'claude/final-build-a2': at(0) },
+    });
+    ops.claim(state, { chain: 'a', track: 'A1' }, v);
+    ops.claim(state, { chain: 'a', track: 'A2' }, v);
+    // Chain a stops its session of A1 and hands it on: chain b continues on the same branch.
+    ops.home(state, { chain: 'a', targets: ['A1'], to: 'b' }, v);
+    expect(state.claims.A1).toBeUndefined();
+    expect(state.handed.A1).toEqual({ from: 'a', branch: 'claude/final-build-a1', at: at(0) });
+    expect(board(state, v)).toContain('A1     free     passed on by chain a');
+    ops.claim(state, { chain: 'b', track: 'A1' }, v);
+    expect(state.claims.A1).toEqual({ chain: 'b', at: at(0), branch: 'claude/final-build-a1' });
+    expect(state.handed.A1).toBeUndefined();
+    // An order moves A2 while chain a may still be building it: its claim stays until chain b
+    // takes the track, on a copy.
+    ops.order(state, { chain: 'b', text: 'A2 goes to chain b' }, v);
+    ops.home(state, { chain: 'b', targets: ['A2'], to: 'b', order: 1 }, v);
+    expect(state.claims.A2.chain).toBe('a');
+    expect(() => ops.claim(state, { chain: 'b', track: 'A2', order: 1 }, v)).toThrow(/on a copy/);
+    ops.claim(state, { chain: 'b', track: 'A2', order: 1, branch: 'claude/final-build-a2-b' }, v);
+    expect(state.claims.A2).toMatchObject({ chain: 'b', from: 'a' });
+  });
 });
 
 describe('the board', () => {
-  it('names what one chain waits for from another, and the silent chain', () => {
+  it('names what one chain waits for from another, and the chain that is away', () => {
     const state = joined();
     ops.claim(state, { chain: 'a', track: 'A2' }, view());
-    ops.beat(state, { chain: 'b' }, view(LEASE_H + 2));
-    const text = board(state, view(LEASE_H + 2, { branches: { 'claude/final-build-a2': at(1) } }));
-    expect(text).toContain(`a  heard from 26.0 h ago (silent over ${LEASE_H} h`);
+    const late = AWAY_H + 2;
+    ops.beat(state, { chain: 'b' }, view(late));
+    const v = view(late, {
+      branches: { 'claude/final-build-a2': at(1) },
+      progress: { 'claude/final-build-a2': { done: 3, total: 4 } },
+    });
+    const text = board(state, v);
+    expect(text).toContain(`a  heard from 8.0 h ago (silent over ${AWAY_H} h, so away`);
     expect(text).toContain('A2  chain a  waited for by B2 (b)');
     expect(text).toContain('B1  chain b  waited for by C1 (c)');
-    expect(text).toContain('A2     claimed  last commit 25.0 h ago');
+    expect(text).toContain('A2     stranded 3/4 steps; last commit 7.0 h ago; its chain is away');
     expect(text).toContain('In main: 1 of 6 tracks');
     expect(readme(state)).toContain('- A2: chain a, since 2026-12-22T00:00Z');
+  });
+
+  it('lists what a chain may start, best first, and shows its idle places', () => {
+    const state = joined();
+    ops.claim(state, { chain: 'a', track: 'A2' }, view());
+    const late = AWAY_H + 2;
+    ops.beat(state, { chain: 'b', slots: 3 }, view(late));
+    ops.beat(state, { chain: 'c', slots: 2 }, view(late));
+    const v = view(late, {
+      branches: { 'claude/final-build-a2': at(1) },
+      progress: { 'claude/final-build-a2': { done: 3, total: 4 } },
+    });
+    // For chain b: first what another chain waits for, the nearly finished one before the new
+    // one: A2 (chain a left it one step from done; B2 waits for it), then B1 (chain c's C1
+    // waits for it); then what else chain a left.
+    expect(next(state, v, 'b').map((x: { id: string }) => x.id)).toEqual(['A2', 'B1', 'A1']);
+    expect(next(state, v, 'b')[0]).toMatchObject({
+      kind: 'left',
+      owner: 'a',
+      branch: 'claude/final-build-a2-b',
+      base: 'claude/final-build-a2',
+    });
+    // Chain c has nothing of its own to start (C1 waits for B1): it takes what chain a left, and
+    // helps chain b, which is working, only because nothing of its own is free.
+    expect(next(state, v, 'c').map((x: { id: string; kind: string }) => [x.id, x.kind])).toEqual([
+      ['A2', 'left'],
+      ['B1', 'help'],
+      ['A1', 'left'],
+    ]);
+    ops.claim(state, { chain: 'b', track: 'B1' }, v);
+    const text = board(state, v);
+    expect(text).toContain('b  heard from 0.0 h ago; orders read 0 of 0; 1 of 3 places busy');
+    expect(text).toContain('chain b: 2 idle; can start A2 (left by a, on a copy), A1');
+    expect(text).toContain('chain c: 2 idle; can start A2 (left by a, on a copy), A1');
+    expect(() => ops.beat(state, { chain: 'b', slots: 0 }, v)).toThrow(/--slots/);
+    // Everything is taken or waits: no idle place is shown as fillable.
+    ops.claim(state, { chain: 'b', track: 'A2', branch: 'claude/final-build-a2-b' }, v);
+    ops.claim(state, { chain: 'b', track: 'A1' }, v);
+    expect(board(state, v)).toContain(
+      'chain c: 2 idle; nothing can start: everything left waits for a need',
+    );
   });
 
   it('reads the command line', () => {
